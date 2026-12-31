@@ -292,8 +292,10 @@ export function useNativeChatHarnessSwitch(args: {
   const pickedFence = picked ? pickedAtSwitchFence.get(picked) : undefined
   const staleForSwitchFence =
     switchFence !== null && pickedFence !== undefined && pickedFence < switchFence
+  const hostBehindPickedFence =
+    switchFence !== null && pickedFence !== undefined && switchFence < pickedFence
   useEffect(() => {
-    if (!watchesPick || !picked) {
+    if (!watchesPick || !picked || hostBehindPickedFence) {
       return
     }
     if (!pickedAtSwitchFence.has(picked) && switchFence !== null) {
@@ -312,6 +314,7 @@ export function useNativeChatHarnessSwitch(args: {
   }, [
     activeAgent,
     activeOptimistic,
+    hostBehindPickedFence,
     picked,
     switchFence,
     scopeKey,
@@ -322,16 +325,17 @@ export function useNativeChatHarnessSwitch(args: {
   ])
 
   const effectivePicked = staleForSwitchFence ? undefined : picked
+  const staged = hostBehindPickedFence ? undefined : stagedTargetSelection
   const current = useMemo(
     () =>
       resolveHarnessSwitchCurrent({
         activeAgent,
         picked: effectivePicked,
         activeOptimistic,
-        stagedTargetSelection,
+        stagedTargetSelection: staged,
         stagedTargetSupported
       }),
-    [activeAgent, effectivePicked, activeOptimistic, stagedTargetSelection, stagedTargetSupported]
+    [activeAgent, effectivePicked, activeOptimistic, staged, stagedTargetSupported]
   )
   const clearingPick = activeOptimistic?.clearingPick
   const hasPick = Boolean(current || clearingPick)

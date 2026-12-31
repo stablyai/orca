@@ -36,9 +36,7 @@ export function useStructuredSessionSelectionReads(args: {
       prev.stamp !== hostOptionStamp &&
       !(prev.stamp === '' && hostOptionStamp === answeredStamp)
     const turnChanged = prev.turnId !== turnId
-    if (hostOptionStamp !== '') {
-      prev.stamp = hostOptionStamp
-    }
+    prev.stamp = hostOptionStamp
     prev.turnId = turnId
     if (stampChanged || turnChanged) {
       rereadOptions()
