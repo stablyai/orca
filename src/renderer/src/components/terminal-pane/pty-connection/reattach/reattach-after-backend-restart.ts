@@ -110,6 +110,6 @@ async function attachInPlace(
   void Promise.resolve(session.hiddenRestore.inFlight)
     .catch(() => {})
     .then(() => serializer.settle(true, reply))
-    .catch(() => serializer.abandon(generation))
+    .catch(() => serializer.settle(false, reply))
   return true
 }
