@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { sharedBotOnHost } from '@/lib/workspace/ownership/bot-member-limit'
 import { useNativeChatViewGuard } from './pane/ownership/native-chat-view-memory'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -238,6 +239,9 @@ export function NativeChatAutomationCardDetails({
   const { details, reload, replace } = useAutomationCardDetails(environmentId, automationId)
   const target: AutomationHostTarget =
     environmentId === null ? { kind: 'local' } : { kind: 'environment', environmentId }
+  const hostId = getRuntimeTargetHostId(target)
+  // On a shared bot one that is somebody else's answers as a deleted one does.
+  const deleted = details.status === 'deleted' && sharedBotOnHost(hostId) === null
   return (
     <div className="@container mt-3 border-t border-border pt-3">
       {details.status === 'loading' ? (
@@ -245,11 +249,11 @@ export function NativeChatAutomationCardDetails({
           className="size-4 animate-spin text-muted-foreground"
           aria-label={t('components.native-chat.automationSaved.loading', 'Loading')}
         />
-      ) : details.status === 'deleted' ? (
+      ) : deleted ? (
         <p className="text-sm text-muted-foreground">
           {t('components.native-chat.automationSaved.deleted', 'This automation was deleted')}
         </p>
-      ) : details.status === 'error' ? (
+      ) : details.status === 'error' || details.status === 'deleted' ? (
         <p className="text-sm text-muted-foreground">
           {t('components.native-chat.automationSaved.loadFailed', 'Couldn’t read this automation')}
         </p>
@@ -269,7 +273,7 @@ export function NativeChatAutomationCardDetails({
           variant="link"
           size="inlineText"
           className="mt-3"
-          onClick={() => openBotAutomation(getRuntimeTargetHostId(target), automationId, null)}
+          onClick={() => openBotAutomation(hostId, automationId, null)}
         >
           {t('components.native-chat.automationSaved.openFullPage', 'Open page')}
         </Button>

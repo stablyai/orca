@@ -1,7 +1,7 @@
 // The window re-applies these at every start, so each store must leave an ordinary Windows project
 // alone even when it sits inside a moved workspace's folder.
 import { beforeEach, expect, it, vi } from 'vitest'
-import type { WslMovePendingRendererRewrite } from '../../../../../shared/wsl-move/wsl-move-renderer-rewrite-types'
+import type { WslMovePendingRendererRewrite } from '#shared/wsl-move/wsl-move-renderer-rewrite-types'
 
 // Only a hook reads it; loading the real one takes most of the test's time.
 vi.mock('@/store/index', () => ({ useAppStore: {} }))
@@ -68,6 +68,7 @@ beforeEach(() => {
     setItem: (key: string, value: string) => void values.set(key, value)
   })
   vi.stubGlobal('window', {
+    addEventListener: () => {},
     api: { wslMove: { listPendingRendererRewrites: async () => [move] } }
   })
 })

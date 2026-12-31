@@ -8,7 +8,6 @@ import {
   AutomationOwnerConflictError
 } from '../../shared/automations/ownership/automation-owner-conflict'
 import type { AutomationDestination } from '../../shared/automations/ownership/automation-owner-precondition'
-import type { SshTargetSummary } from '../../shared/remote-runtime/ssh/ssh-types'
 import type { Repo } from '../../shared/repository/repo-types'
 import { getRepoRoutingConnectionId } from '../../shared/execution-host/execution-host'
 import { getManagedOrcadSshTargetId } from '../../shared/execution-host/managed-orcad-execution-host'
@@ -23,7 +22,7 @@ import {
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 /** Empty selectors mean the execution host cannot change. */
-export type AutomationDestinationTarget = { repo?: string; workspace?: string }
+type AutomationDestinationTarget = { repo?: string; workspace?: string }
 
 export type AutomationCreateParams = Omit<
   AutomationCreateInput,
@@ -59,7 +58,7 @@ async function sshTargetGeneration(
   client: RuntimeClient,
   targetId: string
 ): Promise<number | undefined> {
-  const { targets } = await fetchSshTargetSummaries<SshTargetSummary>(client)
+  const { targets } = await fetchSshTargetSummaries(client)
   const match = targets.find((candidate) => candidate.id === targetId)
   if (!match) {
     throw new AutomationOwnerConflictError(AUTOMATION_OWNER_CONFLICT_CODES.invalidDestination)

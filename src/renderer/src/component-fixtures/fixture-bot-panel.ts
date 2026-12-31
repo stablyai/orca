@@ -2,21 +2,21 @@ import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-owners
 import { withBotConnectorRuntime } from '@/lib/bot-connector-host-calls.test-fixture'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import type { AppState } from '@/store/types'
-import { mascotAvatar } from '../../../shared/bot-avatar'
-import type { Bot } from '../../../shared/bot-types'
-import type { BotActivity, BotWorkerRow } from '../../../shared/bots/work/bot-activity-model'
-import type { BotAutomationRow } from '../../../shared/bots/automations/bot-automation-rows'
-import { suggestionSource, type Suggestion } from '../../../shared/bots/look-around/bot-look-around'
-import type { AgentDotState } from '../../../shared/agent-dot-state'
-import type { BotChatTreeChat } from '../../../shared/bots/chat-tree/bot-chat-tree'
-import type { BotItem } from '../../../shared/bots/items/bot-items'
+import { mascotAvatar } from '#shared/bot-avatar'
+import type { Bot } from '#shared/bot-types'
+import type { BotActivity, BotWorkerRow } from '#shared/bots/work/bot-activity-model'
+import type { BotAutomationRow } from '#shared/bots/automations/bot-automation-rows'
+import { suggestionSource, type Suggestion } from '#shared/bots/look-around/bot-look-around'
+import type { AgentDotState } from '#shared/agent-dot-state'
+import type { BotChatTreeChat } from '#shared/bots/chat-tree/bot-chat-tree'
+import type { BotItem } from '#shared/bots/items/bot-items'
 import type {
   AgentStatusEntry,
   AgentStatusState
-} from '../../../shared/agent-status/contracts/agent-status-types'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+} from '#shared/agent-status/contracts/agent-status-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { stubBots } from './fixture-bots'
-import { chatPaneKey } from '../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 
 export const fixtureCos: Bot = {
   id: 'bot-cos',

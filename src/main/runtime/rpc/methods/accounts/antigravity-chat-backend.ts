@@ -2,7 +2,7 @@ import { isAbsolute } from 'node:path'
 import type {
   AntigravityAccountState,
   AntigravityAccountTarget
-} from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
+} from '#shared/agent-accounts/antigravity/antigravity-account-types'
 import {
   forgetAntigravityHostAcpChecks,
   isAntigravityHostAccountHome,
@@ -24,7 +24,7 @@ import {
   savedChatAuthIsPersonal,
   savedChatAuthUsesAgyLogin
 } from '../../../../antigravity/chat/antigravity-chat-route'
-import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { antigravityUsesFileStoreAsync } from '../../../../antigravity/credentials/native-file-credentials'
 import { envSelectsAgyAdcAuth } from '../../../../antigravity/chat/antigravity-chat-credential'
 import { AGY_HOST_SELECTION } from '../../../../antigravity/accounts/agy-account-selection'
@@ -40,7 +40,7 @@ const LAUNCH_HOME_WAIT_MS = 1_000
 
 /** The agy new chats on this host would run, found where launches look; bare when absent. */
 async function hostAgyInput(runtime: OrcaRuntimeService) {
-  const settings = runtime.requireStore().getSettings()
+  const settings = runtime.parts.host.requireStore().getSettings()
   const started = antigravityLaunchSettingsSignature(settings)
   const env = await resolveHostStructuredAgentLaunchEnvironment('antigravity', settings)
   // Someone is looking (a chat or Settings), so agy may be started once to answer.
@@ -51,7 +51,8 @@ async function hostAgyInput(runtime: OrcaRuntimeService) {
     settings,
     { startsProgram: true }
   )
-  return antigravityLaunchSettingsSignature(runtime.requireStore().getSettings()) === started
+  return antigravityLaunchSettingsSignature(runtime.parts.host.requireStore().getSettings()) ===
+    started
     ? input
     : null
 }
@@ -61,7 +62,7 @@ async function hostChatRoute(
   runtime: OrcaRuntimeService,
   input?: Awaited<ReturnType<typeof hostAgyInput>>
 ) {
-  const settings = runtime.requireStore().getSettings()
+  const settings = runtime.parts.host.requireStore().getSettings()
   const orcaHome = !savedChatAuthIsPersonal(settings.antigravityChatAuth)
   // Enterprise runs on Orca's home but with agy's login, so its sign-in is read too.
   if (orcaHome && !savedChatAuthUsesAgyLogin(settings.antigravityChatAuth)) {
@@ -71,7 +72,7 @@ async function hostChatRoute(
   const isCurrent = () =>
     Boolean(
       agy &&
-      antigravityLaunchSettingsSignature(runtime.requireStore().getSettings()) ===
+      antigravityLaunchSettingsSignature(runtime.parts.host.requireStore().getSettings()) ===
         antigravityLaunchSettingsSignature(agy.settings)
     )
   return {
@@ -120,7 +121,7 @@ export function sharedAgyLaunchHome(
 
 /** agy in the terminal and on agy's own home starts with the shell's AGY_ADC_AUTH. */
 async function agyLaunchUsesAdc(runtime: OrcaRuntimeService): Promise<boolean> {
-  const settings = runtime.requireStore().getSettings()
+  const settings = runtime.parts.host.requireStore().getSettings()
   return envSelectsAgyAdcAuth(
     await resolveHostStructuredAgentLaunchEnvironment('antigravity', settings)
   )
@@ -174,7 +175,7 @@ export async function withAntigravityChatBackend(
   ])
   const stillCurrent =
     !input ||
-    antigravityLaunchSettingsSignature(runtime.requireStore().getSettings()) ===
+    antigravityLaunchSettingsSignature(runtime.parts.host.requireStore().getSettings()) ===
       antigravityLaunchSettingsSignature(input.settings)
   if (!stillCurrent) {
     return state

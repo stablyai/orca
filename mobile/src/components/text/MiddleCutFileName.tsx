@@ -1,5 +1,5 @@
 import { StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native'
-import { sliceAtCodeUnitLimit } from '../../../../src/shared/text/surrogate-safe-text-slice'
+import { sliceAtGraphemeCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 // Room kept for the end of a long name: its extension and a few letters before it.
 const NAME_END = 6
@@ -15,7 +15,7 @@ export function MiddleCutFileName({ name, style }: { name: string; style: StyleP
       </Text>
     )
   }
-  const split = sliceAtCodeUnitLimit(name, name.length - keep).length
+  const split = sliceAtGraphemeCodeUnitLimit(name, name.length - keep).length
   return (
     <View style={styles.name}>
       <Text style={[style, styles.nameStart]} numberOfLines={1}>

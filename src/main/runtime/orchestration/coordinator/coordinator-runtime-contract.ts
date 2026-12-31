@@ -1,5 +1,5 @@
-import type { AgentLaunchProfileSettings } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
-import type { WorkerTerminalHostScope } from '../../../../shared/orchestration/workers/worker-terminal-host-scope'
+import type { AgentLaunchProfileSettings } from '#shared/agent-launch/choices/tui-agent-launch-defaults'
+import type { WorkerTerminalHostScope } from '#shared/orchestration/workers/worker-terminal-host-scope'
 import type { DispatchPreambleSendOptions } from '../workers/launch/worker-dispatch-preamble'
 import type { OrchestrationCliTarget } from '../workers/launch/orchestration-cli-command'
 
@@ -11,6 +11,8 @@ export type WorktreeDrift = {
 
 export type CoordinatorRuntime = {
   parts: {
+    // Optional launch-settings store for deciding Windows brief-pointer sandbox hints.
+    host?: { requireStore(): { getSettings(): AgentLaunchProfileSettings } }
     input: {
       sendTerminalAgentPrompt(
         handle: string,
@@ -30,6 +32,8 @@ export type CoordinatorRuntime = {
       // The worker's native/WSL pane determines its packaged CLI name.
       getTerminalOrchestrationCliTarget(handle: string): OrchestrationCliTarget
     }
+    // Pane-only fallback retains reservation identity in lightweight fakes.
+    records?: { getTerminalPaneKey(handle: string): string | null }
     launches: {
       createTerminal(
         worktreeSelector?: string,
@@ -50,8 +54,4 @@ export type CoordinatorRuntime = {
       probeWorktreeDrift(worktreeSelector: string): Promise<WorktreeDrift>
     }
   }
-  // Pane-only fallback retains reservation identity in lightweight fakes.
-  getTerminalPaneKey?(handle: string): string | null
-  // Optional launch-settings store for deciding Windows brief-pointer sandbox hints.
-  requireStore?(): { getSettings(): AgentLaunchProfileSettings }
 }

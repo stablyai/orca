@@ -1,27 +1,24 @@
 import { runWithFinally } from '@/lib/run-with-finally'
 import { toast } from 'sonner'
-import type { AgentSessionGoalDisplay } from '../../../../../../shared/agent-session/thread-goals/agent-session-goal-check-display'
+import type { AgentSessionGoalDisplay } from '#shared/agent-session/thread-goals/agent-session-goal-check-display'
 import { useCallback, useMemo } from 'react'
-import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   agentOwnedThreadGoalCommand,
   agentSessionThreadGoalReport
-} from '../../../../../../shared/agent-session/thread-goals/agent-session-thread-goal-report'
-import type { AgentSessionOptionsResult } from '../../../../../../shared/agent-session/options/protocol/agent-session-options-result'
-import type {
-  AgentSessionThreadGoalChange,
-  AgentSessionThreadGoalResult
-} from '../../../../../../shared/agent-session/thread-goals/agent-session-thread-goal-wire'
+} from '#shared/agent-session/thread-goals/agent-session-thread-goal-report'
+import type { AgentSessionOptionsResult } from '#shared/agent-session/options/protocol/agent-session-options-result'
+import type { AgentSessionThreadGoalChange } from '#shared/agent-session/thread-goals/agent-session-thread-goal-wire'
 import {
   agentSessionThreadGoalFailureOutcome,
   type AgentSessionThreadGoalOutcome
-} from '../../../../../../shared/agent-session/failures/agent-session-write-failure'
-import { getNativeChatAgentProfile } from '../../../../../../shared/native-chat/input/commands/native-chat-agent-profiles'
+} from '#shared/agent-session/failures/agent-session-write-failure'
+import { getNativeChatAgentProfile } from '#shared/native-chat/input/commands/native-chat-agent-profiles'
 import type {
   CaptureStructuredAgentSessionPresentation,
   StructuredAgentSessionWrite
 } from '../structured/writes/use-structured-agent-session-mutate'
-import { rowsBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import { rowsBesideStreamedText } from '#shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import { useNativeChatViewGuard } from '../../pane/ownership/native-chat-view-memory'
 
 const NO_PENDING: readonly AgentSessionThreadGoalChange[] = []
@@ -82,11 +79,9 @@ export function useStructuredAgentSessionThreadGoal(args: {
       const isCurrent = capturePresentation()
       return await runWithFinally(
         async (): Promise<AgentSessionThreadGoalOutcome> => {
-          const outcome = await write<AgentSessionThreadGoalResult>(
-            'agentSession.threadGoal',
-            'agentSession.threadGoal',
-            { change: request }
-          )
+          const outcome = await write('agentSession.threadGoal', 'agentSession.threadGoal', {
+            change: request
+          })
           if (outcome.kind === 'done') {
             return 'accepted'
           }

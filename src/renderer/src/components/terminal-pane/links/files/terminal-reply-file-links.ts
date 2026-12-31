@@ -2,10 +2,10 @@ import type { IBuffer, ILink } from '@xterm/xterm'
 import type { Nodes } from 'mdast'
 import remarkParse from 'remark-parse'
 import { unified } from 'unified'
-import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import { parseTerminalMarkdownFileHref } from '../../../../../../shared/terminal/links/terminal-markdown-file-links'
-import { terminalRangeHasOscLink } from '../../../../../../shared/terminal/links/terminal-osc-link-cells'
-import type { ParsedTerminalFileLink } from '../../../../../../shared/terminal/links/terminal-links'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { parseTerminalMarkdownFileHref } from '#shared/terminal/links/terminal-markdown-file-links'
+import { terminalRangeHasOscLink } from '#shared/terminal/links/terminal-osc-link-cells'
+import type { ParsedTerminalFileLink } from '#shared/terminal/links/terminal-links'
 
 type ReplyFileLink = {
   parsed: ParsedTerminalFileLink

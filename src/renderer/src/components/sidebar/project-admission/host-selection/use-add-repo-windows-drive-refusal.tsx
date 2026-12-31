@@ -2,14 +2,14 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import type { WslHostWindowsDriveRefusal } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
-import type { AddRepoExistingWorkspaceSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
+} from '#shared/execution-host/execution-host'
+import type { WslHostWindowsDriveRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
+import type { AddRepoExistingWorkspaceSource } from '#shared/telemetry/schemas/telemetry-property-schemas'
 import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
 import type { AddRepoDialogStep } from '../dialog/add-repo-dialog-types'
 import { AddRepoWindowsDriveNotice } from './AddRepoWindowsDriveNotice'
 import { useWslHostWindowsDriveFolderAdd } from './use-wsl-host-windows-drive-folder-add'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 
 type RefusedAction = 'add' | 'create'
 

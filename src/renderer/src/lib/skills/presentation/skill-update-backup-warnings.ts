@@ -1,10 +1,10 @@
 import { toast } from 'sonner'
-import type { BundledSkillInstallResult } from '../../../../../shared/skills/bundled/bundled-skill-plan'
+import type { BundledSkillInstallResult } from '#shared/skills/bundled/bundled-skill-plan'
 import {
   bundledSkillOpBackupPaths,
   bundledSkillOpPublished
-} from '../../../../../shared/skills/bundled/bundled-skill-backup-refusal'
-import { skillBackupDirectory } from '../../../../../shared/skills/bundled/bundled-skill-locations'
+} from '#shared/skills/bundled/bundled-skill-backup-refusal'
+import { skillBackupDirectory } from '#shared/skills/bundled/bundled-skill-locations'
 import { translate } from '@/i18n/i18n'
 
 function warnAboutEdits(title: string, description: string, host?: string): void {

@@ -16,10 +16,9 @@ import { journalSqlReads } from '../../../../../native-chat/agent-session-journa
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import { isAgentStatusFresh } from '#shared/agent-status/contracts/agent-status-freshness'
+import type { MessageFact as Fact } from '#shared/orchestration/mailbox/orchestration-check-output'
+import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { resolveOrchestrationCaller } from '../runs/run-scope'
-
-/** `at` is absent where Orca stored no time. */
-type Fact = { state: 'yes' | 'no' | 'unknown'; at?: string }
 
 const UNKNOWN: Fact = { state: 'unknown' }
 const NO: Fact = { state: 'no' }
@@ -28,17 +27,14 @@ const yes = (at: unknown): Fact =>
     ? { state: 'yes', at: new Date(at).toISOString() }
     : { state: 'yes' }
 
-/** What stored records prove about one message, told only to its sender or recipient. */
+/** What stored records prove about one message, or undefined for anyone but its sender or recipient. */
 export async function readMessageProgress(id: string, from: string | undefined, ctx: RpcContext) {
   const db = ctx.runtime.parts.orchestration.getOrchestrationDb()
   const message = db.inbox.getMessageById(id)
-  if (!callerIsParty(db, message, from, ctx) || !message) {
-    // The caller is checked first and the answer is the same, so an id cannot be probed.
-    throw new Error(
-      `Message not found: ${id}. Only its sender or recipient can look it up, and mail sent with --on is kept by that server.`
-    )
+  if (!message || !callerIsParty(db, message, from, ctx)) {
+    return undefined
   }
-  const { to_handle: to, created_at: sentAt } = message
+  const { to_handle: to } = message
   const runId = to.startsWith('run:') ? to.slice('run:'.length) : ''
   const dispatchId = to.startsWith('dispatch:') ? to.slice('dispatch:'.length) : ''
   const run = db.runs.getRun(runId)
@@ -51,7 +47,7 @@ export async function readMessageProgress(id: string, from: string | undefined, 
     db.runs.getRun(message.run_id)?.home_database === 'remote' ||
     isPeerCoordinatorAddress(run?.coordinator_handle)
   ) {
-    return { id, to, sentAt, seen: UNKNOWN, working: UNKNOWN, done: UNKNOWN }
+    return { seen: UNKNOWN, working: UNKNOWN, done: UNKNOWN }
   }
   const done = readDone(db, message, [
     to,
@@ -63,28 +59,38 @@ export async function readMessageProgress(id: string, from: string | undefined, 
   // Read again: the Run may name another session since Seen. Its time has whole seconds.
   const bound = db.runs.getRun(runId)
   const moved = !!bound && !!seen.at && Date.parse(bound.updated_at) + 999 >= Date.parse(seen.at)
-  return { id, to, sentAt, seen, working: moved ? UNKNOWN : readWorking(ctx, message, seen), done }
+  return { seen, working: moved ? UNKNOWN : readWorking(ctx, message, seen), done }
 }
 
 function callerIsParty(
   db: OrchestrationDb,
-  message: MessageRow | undefined,
+  message: MessageRow,
   from: string | undefined,
   { runtime, orchestrationCaller, orchestrationCompatibilityEvidence }: RpcContext
 ): boolean {
-  const caller =
-    from || orchestrationCaller
-      ? resolveOrchestrationCaller(runtime, {
-          callerTerminalHandle: from ?? '',
-          callerSession: orchestrationCaller,
-          callerEvidence: orchestrationCaller ? undefined : orchestrationCompatibilityEvidence
-        })
-      : null
+  // A paired Orca forwards for any of its terminals, so its call proves no party.
+  if ((!from && !orchestrationCaller) || orchestrationCaller?.kind === 'peer') {
+    return false
+  }
+  let caller: ReturnType<typeof resolveOrchestrationCaller>
+  try {
+    caller = resolveOrchestrationCaller(runtime, {
+      callerTerminalHandle: from ?? '',
+      callerSession: orchestrationCaller,
+      callerEvidence: orchestrationCaller ? undefined : orchestrationCompatibilityEvidence
+    })
+  } catch (error) {
+    // A refused caller still finds the message, as anyone does.
+    if (error instanceof OrchestrationError) {
+      return false
+    }
+    throw error
+  }
   const address = caller && mailboxAddressOf(caller)
   const pane = caller?.paneKey ?? undefined
   const ranIn = orchestrationCaller ? undefined : orchestrationCompatibilityEvidence?.paneKey
   // A terminal that names another one gets no answer, also before its agent's hooks attest it.
-  if (!message || !address || (ranIn && !(pane && isEquivalentPaneKey(ranIn, pane)))) {
+  if (!caller || !address || (ranIn && !(pane && isEquivalentPaneKey(ranIn, pane)))) {
     return false
   }
   const own = [
@@ -171,7 +177,8 @@ function readWorking({ runtime }: RpcContext, message: MessageRow, seen: Fact): 
   const pane =
     typeof custody === 'object'
       ? chatPaneKey(custody.sessionId)
-      : (mailboxOwnerPane(db, message.to_handle) ?? runtime.getTerminalPaneKey(message.to_handle))
+      : (mailboxOwnerPane(db, message.to_handle) ??
+        runtime.parts.records.getTerminalPaneKey(message.to_handle))
   const row = pane && seen.at ? runtime.parts.agents.readAgentStatusOfPanes([pane])[0] : undefined
   if (
     !seen.at ||

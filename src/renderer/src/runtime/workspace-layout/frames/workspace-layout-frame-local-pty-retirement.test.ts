@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
+import { LAYOUT_CACHE_ORACLE_ENV } from '#shared/workspace-layout/layout-cache-oracle-diff'
 import { collectTabPtyIds } from '@/components/terminal/tab-lifecycle/terminal-close-ptys'
 import * as fixtures from './local-pty-retirement.test-fixture'
 const { WT, TAB_ID, LEAF_A, LEAF_B, SINGLE_ROOT, SPLIT_ROOT, makeLayout, pane } = fixtures

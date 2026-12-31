@@ -7,12 +7,12 @@ import type { WebRuntimeSubscribeOptions } from './web-runtime-subscription-cont
 import {
   parseExecutionHostId,
   toRuntimeExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { Worktree } from '../../../../../shared/worktree/types'
+} from '#shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { Worktree } from '#shared/worktree/types'
 import {
   getClientForEnvironment,
   observeWebRuntimeStatus,
@@ -33,20 +33,44 @@ import type {
 } from '#shared/rpc-contract/rpc-typed-call'
 import { RUNTIME_CONNECTION_CHANGED_MESSAGE } from './web-runtime-request-registry'
 
-export type WebRuntimeResultCaller = <TResult>(
-  method: string,
+export type WebRuntimeResultCaller = {
+  <Method extends TypedReplyMethod>(
+    method: Method,
+    ...rest: ParamsThen<RpcSendParams<Method>, [timeoutMs?: number]>
+  ): Promise<RpcResultByMethod[Method]>
+  <TResult, Method extends string = string>(
+    method: UntypedReplyMethod<Method, string>,
+    params?: unknown,
+    timeoutMs?: number
+  ): Promise<TResult>
+}
+
+export type WebRuntimeEnvelopeCaller = {
+  <Method extends TypedReplyMethod>(
+    method: Method,
+    ...rest: ParamsThen<RpcSendParams<Method>, [timeoutMs?: number]>
+  ): Promise<RuntimeRpcResponse<RpcResultByMethod[Method]>>
+  <TResult, Method extends string = string>(
+    method: UntypedReplyMethod<Method, string>,
+    params?: unknown,
+    timeoutMs?: number
+  ): Promise<RuntimeRpcResponse<TResult>>
+}
+
+export async function callRuntimeEnvelope<Method extends TypedReplyMethod>(
+  method: Method,
+  ...rest: ParamsThen<
+    RpcSendParams<Method>,
+    [timeoutMs?: number, responseTimeoutMs?: number, beforeSend?: () => void]
+  >
+): Promise<RuntimeRpcResponse<RpcResultByMethod[Method]>>
+export async function callRuntimeEnvelope<TResult = unknown, Method extends string = string>(
+  method: UntypedReplyMethod<Method, string>,
   params?: unknown,
   timeoutMs?: number,
-  responseTimeoutMs?: number
-) => Promise<TResult>
-
-export type WebRuntimeEnvelopeCaller = <TResult>(
-  method: string,
-  params?: unknown,
-  timeoutMs?: number,
-  responseTimeoutMs?: number
-) => Promise<RuntimeRpcResponse<TResult>>
-
+  responseTimeoutMs?: number,
+  beforeSend?: () => void
+): Promise<RuntimeRpcResponse<TResult>>
 export async function callRuntimeEnvelope<TResult = unknown>(
   method: string,
   params?: unknown,
@@ -173,6 +197,32 @@ async function callPinnedToRuntime(
   })
 }
 
+type EnvironmentCallOptions = {
+  signal?: AbortSignal
+  onDispatched?: () => void
+  responseTimeoutMs?: number
+  chatImage?: boolean
+}
+
+type EnvironmentCallTail = [
+  timeoutMs?: number,
+  expectedEnvironmentPairingRevision?: number,
+  expectedEnvironmentRuntimeId?: string,
+  forceStatusProbe?: true,
+  callOptions?: EnvironmentCallOptions
+]
+
+export async function callEnvironmentEnvelope<Method extends TypedReplyMethod>(
+  selector: string,
+  method: Method,
+  ...rest: ParamsThen<RpcSendParams<Method>, EnvironmentCallTail>
+): Promise<RuntimeRpcResponse<RpcResultByMethod[Method]>>
+export async function callEnvironmentEnvelope<TResult = unknown, Method extends string = string>(
+  selector: string,
+  method: UntypedReplyMethod<Method, string>,
+  params?: unknown,
+  ...rest: EnvironmentCallTail
+): Promise<RuntimeRpcResponse<TResult>>
 export async function callEnvironmentEnvelope<TResult = unknown>(
   selector: string,
   method: string,
@@ -181,7 +231,7 @@ export async function callEnvironmentEnvelope<TResult = unknown>(
   expectedEnvironmentPairingRevision?: number,
   expectedEnvironmentRuntimeId?: string,
   forceStatusProbe?: true,
-  callOptions?: { signal?: AbortSignal; onDispatched?: () => void; responseTimeoutMs?: number }
+  callOptions?: EnvironmentCallOptions
 ): Promise<RuntimeRpcResponse<TResult>> {
   const environment = resolveEnvironment(selector)
   const assertPairing = () => assertEnvironmentPairing(selector, expectedEnvironmentPairingRevision)
@@ -209,7 +259,8 @@ export async function callEnvironmentEnvelope<TResult = unknown>(
     },
     0,
     callOptions?.signal,
-    params
+    params,
+    callOptions?.chatImage
   )
   if (manuallyDisconnectedEnvironmentIds.has(environment.id)) {
     return manuallyDisconnectedResponse(environment)
@@ -319,6 +370,7 @@ export const callWebRuntimeEnvironment: PreloadApi['runtimeEnvironments']['call'
   params,
   timeoutMs,
   responseTimeoutMs,
+  chatImage,
   expectedEnvironmentPairingRevision,
   expectedEnvironmentRuntimeId
 }) =>
@@ -330,7 +382,7 @@ export const callWebRuntimeEnvironment: PreloadApi['runtimeEnvironments']['call'
     expectedEnvironmentPairingRevision,
     expectedEnvironmentRuntimeId,
     undefined,
-    responseTimeoutMs !== undefined ? { responseTimeoutMs } : undefined
+    { responseTimeoutMs, chatImage }
   )
 
 export const getWebRuntimeStatus: PreloadApi['runtimeEnvironments']['getStatus'] = ({
@@ -341,7 +393,7 @@ export const getWebRuntimeStatus: PreloadApi['runtimeEnvironments']['getStatus']
 }) =>
   observeOnly
     ? observeWebRuntimeStatus(selector, timeoutMs, force)
-    : callEnvironmentEnvelope<RuntimeStatus>(
+    : callEnvironmentEnvelope<Extract<RpcResultByMethod['status.get'], RuntimeStatus>>(
         selector,
         'status.get',
         undefined,

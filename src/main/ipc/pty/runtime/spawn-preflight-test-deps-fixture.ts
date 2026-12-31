@@ -1,4 +1,4 @@
-import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { finishPtyShutdown } from '../provider/liveness'
 import type { PtyRuntimeControllerDeps } from './controller-deps'
 

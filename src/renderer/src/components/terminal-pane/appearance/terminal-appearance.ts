@@ -12,7 +12,6 @@ import {
 } from '@/lib/terminal/appearance/terminal-theme'
 import { buildFontFamily } from '../../../../../shared/styles/monospace-font-family'
 import { pluginFontFamilyWhenLoaded } from '@/store/plugins/appearance/plugin-fonts'
-import '@/lib/pane-manager/pane-layout/pane-tree-ops'
 import { safeFit, safeFitAndThen } from '@/lib/pane-manager/terminal-fit/pane-fit'
 
 import { canApplyPaneMetricOptions } from '@/lib/pane-manager/terminal-fit/pane-fit-measurability'

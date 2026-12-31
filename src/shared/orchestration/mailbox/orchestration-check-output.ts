@@ -10,6 +10,9 @@ import {
 import { ORCHESTRATION_LEGACY_RUN_ID } from '../orchestration-rpc-contract'
 import { escapeTerminalControlCharacters } from '../../terminal/output/terminal-control-character-escape'
 
+/** `at` is absent where Orca stored no time. */
+export type MessageFact = { state: 'yes' | 'no' | 'unknown'; at?: string }
+
 export type OrchestrationMessageSummary = {
   id: string
   run_id?: string
@@ -25,6 +28,10 @@ export type OrchestrationMessageSummary = {
   /** `inbox` only, on a worker's question; `question_told` is why its worker was told to go on. */
   question_status?: 'pending' | 'answered' | 'closed'
   question_told?: 'unanswered' | 'dropped' | null
+  /** `inbox --id` only, for the message's sender or recipient; older hosts omit all three. */
+  seen?: MessageFact
+  working?: MessageFact
+  done?: MessageFact
   follow_up?: ReportFollowUpAction
   /** The open item a finished worker was started for, as the host read it for this check. */
   for_item?: BotItemReportFact

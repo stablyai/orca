@@ -30,23 +30,34 @@ type BlockerArgs = {
   /** The rows the host holds for one pane right now, read by key. */
   readPaneRows: (paneKey: string) => readonly AgentSwitchRow[]
   pathOfWorktree: (worktreeId: string) => string | undefined
+  /** The folder a chat keeps running in after its tab moved to another workspace. */
+  pinnedChatFolder: (paneKey: string) => string | undefined
   /** Built once per switch from this checkout's candidates: is a terminal row's terminal still live? */
   buildTerminalLiveness: (candidates: readonly AgentSwitchRow[]) => (row: TerminalRef) => boolean
   probeProcess: (paneKey: string) => Promise<AgentProcessVerdict | null>
+  placements: (paneKeys: ReadonlySet<string>) => (row: AgentSwitchRow) => string | undefined
+  currentAgent: (paneKey: string) => AgentSwitchRow | undefined
   now?: () => number
 }
 
-/** A busy agent of this host whose workspace is the checkout or a folder inside it. */
-function isBusyInCheckout(row: AgentSwitchRow, args: BlockerArgs): boolean {
+function isBusyLocal(row: AgentSwitchRow): boolean {
   if (row.state === 'done' || row.restoredUnconfirmed === true || row.providerSessionOnly) {
     return false
   }
   // Relayed rows describe another machine's checkout, even when the path text matches.
-  if (!isLocalHookConnectionId(row.connectionId)) {
+  return isLocalHookConnectionId(row.connectionId)
+}
+
+function isBusyInCheckout(row: AgentSwitchRow, args: BlockerArgs): boolean {
+  if (!isBusyLocal(row)) {
     return false
   }
-  const path = row.worktreeId ? args.pathOfWorktree(row.worktreeId) : undefined
-  return path !== undefined && isPathInsideOrEqual(args.checkoutPath, path)
+  const inCheckout = (path: string | undefined): boolean =>
+    path !== undefined && isPathInsideOrEqual(args.checkoutPath, path)
+  return (
+    inCheckout(row.worktreeId ? args.pathOfWorktree(row.worktreeId) : undefined) ||
+    (row.structuredHost !== undefined && inCheckout(args.pinnedChatFolder(row.paneKey)))
+  )
 }
 
 function isRecent(row: AgentSwitchRow, now: number): boolean {
@@ -80,13 +91,14 @@ function blockerMessage(row: AgentSwitchRow, onlyProcessIsLive: boolean): string
  * Switching files under a busy agent breaks its work. A busy row blocks while its evidence is
  * recent, or while Orca verifies that exact agent process is still running (a long silent tool).
  * A verified exit, or a newer row that is no longer busy here, releases it. Only this checkout's
- * rows reach liveness, probes and the keyed re-read; the snapshot is walked once per switch.
+ * rows reach literal liveness, probes and the keyed re-read.
  */
 export async function findAgentSwitchBlocker(args: BlockerArgs): Promise<string | null> {
   const now = args.now ?? Date.now
-  const candidates = args.readRows().filter((row) => isBusyInCheckout(row, args))
+  const rows = args.readRows()
+  const candidates = rows.filter((row) => isBusyInCheckout(row, args))
   if (candidates.length === 0) {
-    return null
+    return placedBlocker(rows, args, now)
   }
   const isLive = args.buildTerminalLiveness(candidates)
   // Like the sidebar: a closed terminal's row no longer describes a running agent.
@@ -97,16 +109,82 @@ export async function findAgentSwitchBlocker(args: BlockerArgs): Promise<string 
   const verdicts = await Promise.all(
     probed.map((row) => args.probeProcess(row.paneKey).catch(() => null))
   )
+  const checked = new Set<string>()
   // The probes are async; only each pane's current row decides, judged again in full.
   for (const [index, row] of probed.entries()) {
     const verdict = verdicts[index]
     const latest = args.readPaneRows(row.paneKey).find(admitted)
-    if (verdict === 'exited' || !latest) {
+    if (!latest) {
+      continue
+    }
+    checked.add(row.paneKey)
+    if (verdict === 'exited') {
       continue
     }
     const recent = isRecent(latest, now())
     if (recent || verdict === 'live') {
       return blockerMessage(latest, !recent)
+    }
+  }
+  const unchecked = rows.filter((row) => !checked.has(row.paneKey))
+  return placedBlocker(unchecked, args, now)
+}
+
+// A hook can still name the workspace the terminal left. Only add refusals after literal admission.
+async function placedBlocker(
+  rows: readonly AgentSwitchRow[],
+  args: BlockerArgs,
+  now: () => number
+): Promise<string | null> {
+  const pending = new Map<string, AgentSwitchRow>()
+  for (const row of rows) {
+    if (!row.structuredHost && isBusyLocal(row)) {
+      pending.set(row.paneKey, row)
+    }
+  }
+  if (!pending.size) {
+    return null
+  }
+  const locate = args.placements(new Set(pending.keys()))
+  const candidates: { row: AgentSwitchRow; occupant: string }[] = []
+  for (const row of pending.values()) {
+    const occupant = locate(row)
+    if (occupant) {
+      candidates.push({ row, occupant })
+    }
+  }
+  // Match the four shared continuation read slots.
+  const batchSize = 4
+  for (let start = 0; start < candidates.length; start += batchSize) {
+    const batch = candidates.slice(start, start + batchSize)
+    const verdicts = await Promise.all(
+      batch.map(({ row }) => args.probeProcess(row.paneKey).catch(() => null))
+    )
+    let current: ReturnType<BlockerArgs['placements']> | undefined
+    for (const [index, { row, occupant }] of batch.entries()) {
+      const verdict = verdicts[index]
+      if (verdict === 'exited') {
+        continue
+      }
+      const latest = args.currentAgent(row.paneKey)
+      if (
+        !latest ||
+        latest.structuredHost ||
+        latest.paneKey !== row.paneKey ||
+        latest.agentType !== row.agentType ||
+        latest.connectionId !== row.connectionId ||
+        !isBusyLocal(latest)
+      ) {
+        continue
+      }
+      const recent = isRecent(latest, now())
+      if (!recent && verdict !== 'live') {
+        continue
+      }
+      current ??= args.placements(new Set(batch.map(({ row }) => row.paneKey)))
+      if (current(latest) === occupant) {
+        return blockerMessage(latest, !recent)
+      }
     }
   }
   return null

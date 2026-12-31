@@ -1,9 +1,9 @@
 import { useMemo } from 'react'
-import type { BrowserPageZoomDirection } from '../../../../../../shared/browser/site-settings/browser-page-zoom'
+import type { BrowserPageZoomDirection } from '#shared/browser/site-settings/browser-page-zoom'
 import type {
   BrowserPageSiteDisplay,
   BrowserSiteColorScheme
-} from '../../../../../../shared/browser/site-settings/browser-site-display'
+} from '#shared/browser/site-settings/browser-site-display'
 
 /** Reads and changes a page's site zoom and color scheme wherever the page renders: this desktop or its host. */
 export type BrowserPageSiteDisplaySource = {

@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import { explicitRefSourceOf } from './chat-app-registry'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { botConnectedChatApps, explicitRefSourceOf } from './chat-app-registry'
+import { listsTeams } from '#shared/connector-cloud-features'
 
 describe('explicitRefSourceOf URL host matching', () => {
   it('matches connector hosts only on a DNS label boundary', () => {
@@ -27,4 +28,36 @@ describe('explicitRefSourceOf URL host matching', () => {
       cases.map(([, source]) => source)
     )
   })
+
+  const account = 'plugin:acme.my-app/my-app//Team notes'
+  const titles = ['plugin: auth', 'plugin:releases', account, `${account}: draft`]
+  titles.push(`${account}:room:group/extra`, `${account}:draft:workspace`)
+  const places = [`${account}:room%3A1:group`, `${account}:workspace`]
+  afterEach(() => vi.unstubAllGlobals())
+
+  it.each([
+    ['off', null],
+    ['main', 'plugin']
+  ])('leaves a search for a title alone, with chat app plugins %s', async (mode, source) => {
+    vi.resetModules()
+    vi.stubGlobal('ORCA_CHAT_APP_PLUGINS', mode)
+    const { explicitRefSourceOf: sourceOf } = await import('./chat-app-registry')
+    expect(titles.map(sourceOf)).toEqual(titles.map(() => null))
+    expect(places.map(sourceOf)).toEqual([source, source])
+    expect(['telegram:1:2', 'plugin:a/b//c:room:group'].map(sourceOf)).toEqual([
+      'telegram',
+      'plugin'
+    ])
+  })
+})
+
+it('names Teams to an agent only while the cloud lists it, whatever company is still saved', () => {
+  const companyId = '11111111-1111-4111-8111-111111111111'
+  const bot = { teamsCompanies: [{ companyId, state: 'installed' as const, since: 1 }] }
+  const told = (listed: string[] | null) =>
+    botConnectedChatApps(bot, {
+      cloudHasTeams: listsTeams(listed && new Set(listed))
+    })
+  expect([told(null), told(['slack.teams']), told(['teams'])]).toEqual([[], [], ['teams']])
+  expect(botConnectedChatApps(bot)).toEqual([])
 })

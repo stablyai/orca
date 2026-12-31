@@ -70,6 +70,65 @@ function gestureLeavesEnd(gesture: ReaderGesture, transcript: HTMLElement): bool
   })
 }
 
+/** The tallest a section can open with its summary still in view at the end of the transcript. */
+function disclosureRoomAtEnd(details: HTMLElement, transcript: HTMLElement): number {
+  // scrollHeight would count the blank space under a transcript shorter than its viewport.
+  const content = transcript.lastElementChild ?? details
+  const below = content.getBoundingClientRect().bottom - details.getBoundingClientRect().bottom
+  const { paddingBottom, scrollPaddingTop } = getComputedStyle(transcript)
+  const insets =
+    (Number.parseFloat(paddingBottom) || 0) + (Number.parseFloat(scrollPaddingTop) || 0)
+  return transcript.clientHeight - insets - below
+}
+
+function openedHeight(details: HTMLElement): number {
+  const { top, height } = details.getBoundingClientRect()
+  const text = details.ownerDocument.createRange()
+  // The opening transition still clips the box, so measure to the last child that draws something.
+  for (let child = details.lastChild; child; child = child.previousSibling) {
+    text.selectNodeContents(child)
+    const box = (child instanceof Element ? child : text).getBoundingClientRect()
+    if (box.height > 0) {
+      return box.bottom - top
+    }
+  }
+  return height
+}
+
+/** How far a height-limited box around the section, such as a folded message, can still grow. */
+function enclosingGrowthLimit(details: HTMLElement, transcript: HTMLElement): number {
+  let limit = Number.POSITIVE_INFINITY
+  for (let box = details.parentElement; box && box !== transcript; box = box.parentElement) {
+    const { maxHeight } = getComputedStyle(box)
+    if (maxHeight.endsWith('px')) {
+      limit = Math.min(limit, Number.parseFloat(maxHeight) - box.getBoundingClientRect().height)
+    }
+  }
+  return limit
+}
+
+function leaveEndForMessage(
+  button: Element,
+  transcript: HTMLElement,
+  onLeaveEnd: () => void
+): void {
+  // Stop any in-flight follow before its next animation frame.
+  if (transcript.scrollHeight > transcript.clientHeight) {
+    onLeaveEnd()
+    return
+  }
+  // A short transcript may still fit after opening. Keep following in that case.
+  requestAnimationFrame(() => {
+    if (
+      transcript.contains(button) &&
+      button.getAttribute('aria-expanded') === 'true' &&
+      transcript.scrollHeight > transcript.clientHeight
+    ) {
+      onLeaveEnd()
+    }
+  })
+}
+
 type ReaderScrollCallbacks = {
   /** No gesture when a find step scrolls for the reader. */
   onReaderScroll: (gesture?: ReaderGesture) => void
@@ -81,13 +140,13 @@ type ReaderScrollCallbacks = {
   onReaderAct?: () => void
 }
 
-export type NativeChatReaderScrollInputHandlers = Pick<
+type NativeChatReaderScrollInputHandlers = Pick<
   React.HTMLAttributes<HTMLDivElement>,
-  'onWheel' | 'onTouchMove' | 'onKeyDown' | 'onPointerDown' | 'tabIndex' | 'role'
+  'onWheel' | 'onTouchMove' | 'onKeyDown' | 'onPointerDown' | 'onClick' | 'tabIndex' | 'role'
 >
 
 /** Invalidate pending navigation on input, and detach only when the transcript can move away. */
-export function nativeChatReaderScrollInputHandlers({
+function nativeChatReaderScrollInputHandlers({
   onReaderAct,
   onReaderScroll,
   onLeaveEnd,
@@ -109,6 +168,37 @@ export function nativeChatReaderScrollInputHandlers({
   return {
     tabIndex: 0,
     role: 'region',
+    onClick: (event) => {
+      const { target, currentTarget } = event
+      if (event.defaultPrevented || !(target instanceof Element)) {
+        return
+      }
+      const control = target.closest('a, button, input, select, textarea')
+      if (control) {
+        if (control.matches('[data-native-chat-message-fold][aria-expanded="false"]')) {
+          leaveEndForMessage(control, currentTarget, onLeaveEnd)
+        }
+        return
+      }
+      const details = target.closest(
+        '.native-chat-markdown details:not([open]) > summary'
+      )?.parentElement
+      if (details instanceof HTMLDetailsElement) {
+        // Read before opening: with reduced motion the boxes have already grown by the next frame.
+        const closedHeight = details.getBoundingClientRect().height
+        const roomToGrow = Math.max(0, disclosureRoomAtEnd(details, currentTarget) - closedHeight)
+        const growthLimit = enclosingGrowthLimit(details, currentTarget)
+        requestAnimationFrame(() => {
+          if (!details.open || !currentTarget.contains(details)) {
+            return
+          }
+          // Under a pixel is rounding: at a scaled zoom a full box can measure short of its max-height.
+          if (Math.min(openedHeight(details) - closedHeight, growthLimit) > roomToGrow + 1) {
+            onLeaveEnd()
+          }
+        })
+      }
+    },
     onWheel: (event) => {
       if (event.ctrlKey || event.deltaY === 0) {
         return

@@ -1,10 +1,10 @@
-import type { BrowserSetGrabModeResult } from '../../../../../../shared/browser/element-grab/browser-grab-types'
+import type { BrowserSetGrabModeResult } from '#shared/browser/element-grab/browser-grab-types'
 import type { BrowserGuestToolsTransport } from '../browser-guest-tools-transport'
 
 /** How long Draw waits for the frame a host promised after its teardown before failing. */
-export const REMOTE_CLEAN_FRAME_DEADLINE_MS = 5_000
+const REMOTE_CLEAN_FRAME_DEADLINE_MS = 5_000
 /** Hosts that promise no frame get this long to stream the repaint; a still page sends none. */
-export const REMOTE_UNMARKED_FRAME_GRACE_MS = 1_000
+const REMOTE_UNMARKED_FRAME_GRACE_MS = 1_000
 
 export type RemoteCleanCaptureRequest = {
   pageId: string
@@ -13,7 +13,7 @@ export type RemoteCleanCaptureRequest = {
   cancelled: boolean
   abortWait: (() => void) | null
 }
-export type PendingRemoteCleanCapture = { current: RemoteCleanCaptureRequest | null }
+type PendingRemoteCleanCapture = { current: RemoteCleanCaptureRequest | null }
 export type RemoteStreamedFrames = {
   url: string | null
   cleanMark: number | undefined

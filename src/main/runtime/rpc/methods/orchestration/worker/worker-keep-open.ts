@@ -13,8 +13,8 @@ import { resolveStructuredWorkerIdentityForSession } from '../../../../orchestra
 import {
   OrchestrationWorkerKeepOpenParams,
   OrchestrationWorkerSubjectParams
-} from '../../../../../../shared/rpc-contract/orchestration/orchestration-worker-release-params'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+} from '#shared/rpc-contract/orchestration/orchestration-worker-release-params'
+import { errorMessage } from '#shared/errors/error-message'
 
 export const ORCHESTRATION_WORKER_KEEP_OPEN_METHODS = [
   defineOrchestrationMethod({
@@ -107,7 +107,10 @@ function resolveWorkerPaneKey(
       runtime.parts.orchestration.getOrchestrationDb()
     )?.paneKey
   }
-  return params.paneKey ?? (params.terminal ? runtime.getTerminalPaneKey(params.terminal) : null)
+  return (
+    params.paneKey ??
+    (params.terminal ? runtime.parts.records.getTerminalPaneKey(params.terminal) : null)
+  )
 }
 
 /** Stop changes this side before the worker's host can refuse a kept worker, so the host is asked first;

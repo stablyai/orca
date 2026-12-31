@@ -19,7 +19,7 @@ import {
   type IndexedLayoutRecords,
   type WorkspaceLayoutRecordChange
 } from '#shared/workspace-layout/published-layout/workspace-layout-records'
-import { isMainLayoutCacheOracleEnabled } from './layout-cache-oracle-gate'
+import { isMainLayoutCacheOracleEnabled } from '../../../persistence/terminal-topology/layout-cache-oracle-gate'
 import { withLiveTitles } from './published-pane-live-titles'
 import { paneStartFactsOf, withPaneStartFacts, type PaneFactSources } from './pane-start-statuses'
 import {
@@ -214,7 +214,7 @@ export function laidLayout(
   return laid(layout, liveFactsOf(layout, sources))
 }
 
-export function shownRecordsOf(shown: ShownLayout): IndexedLayoutRecords | null {
+function shownRecordsOf(shown: ShownLayout): IndexedLayoutRecords | null {
   if (shown.records === undefined) {
     shown.records = indexPublishedLayout(shown.layout)
   }

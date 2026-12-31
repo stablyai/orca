@@ -4,8 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useRemoteServerUpdates } from '@/runtime/hosts/updates/use-remote-server-updates'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { OrcaAccountServerStatus } from '../../../../../shared/orca-account-server-sign-in'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 
 const NO_ACCOUNTS: ReadonlyMap<string, string | null> = new Map()
 
@@ -32,7 +31,7 @@ export function useServerAccounts(
       }
       asked.current.add(environmentId)
       const target = botHostTarget(toRuntimeExecutionHostId(environmentId))
-      void callRuntimeRpc<OrcaAccountServerStatus>(target, 'orcaAccount.status')
+      void callRuntimeRpc(target, 'orcaAccount.status')
         .then(
           (status) => (status.state === 'signed-in' ? (status.email ?? null) : null),
           // An older server can't say; nothing is shown rather than a guess.

@@ -3,12 +3,12 @@ import type { Translate } from '@/i18n/use-translate'
 import {
   isConnectedRuntimeHostState,
   type RuntimeHostConnectionState as RuntimeServerConnectionState
-} from '../../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
+} from '#shared/remote-runtime/host-status/runtime-host-connection-state'
 import type {
   RemoteServerUpdateEntry,
   RemoteServerUpdatePhase
-} from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
-import { getRemoteServerNewerThanClientVersion } from '../../../../../../shared/remote-runtime/host-updates/remote-server-version-skew'
+} from '#shared/remote-runtime/host-updates/remote-server-update-coordinator'
+import { getRemoteServerNewerThanClientVersion } from '#shared/remote-runtime/host-updates/remote-server-version-skew'
 import { getRuntimeServerConnectionLabel } from '../catalog/runtime-environment-host-details'
 
 import { getRemoteServerUpdatePhaseLabel } from '../updates/RemoteServerUpdateStatus'
@@ -25,7 +25,7 @@ export function isRemoteServerUpdateInFlight(entry: RemoteServerUpdateEntry | un
   return entry !== undefined && UPDATING_PHASES.has(entry.phase)
 }
 
-export type RuntimeServerStatusInput = {
+type RuntimeServerStatusInput = {
   connectionState: RuntimeServerConnectionState
   accessRevoked: boolean
   compatibilityBlocked: boolean

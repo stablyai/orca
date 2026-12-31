@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { COORDINATOR_PANE_KEY, createOrchestrationRpcHarness } from '../rpc-test-harness'
+import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 
 const observation = { state: { kind: 'waiting' } }
 const point = async () => ({ kind: 'mail-observation', observation })
@@ -23,8 +24,12 @@ it('reports only what stored facts prove, and only to the sender or recipient', 
   vi.spyOn(runtime.parts.records, 'getTerminalPaneKey').mockImplementation(
     (handle) => PANES[handle] ?? null
   )
-  const look = async (id: string, from = 'term_worker') =>
-    await call('orchestration.inbox', { id, from }, ctx)
+  const find = async (id: string, from?: string, asked = ctx) =>
+    await call('orchestration.inbox', { id, from }, asked)
+  const look = async (id: string) => {
+    const found = await find(id, 'term_worker')
+    return Object(found).messages[0]
+  }
   const states = (seen: string, working: string, done: string) => ({
     seen: { state: seen },
     working: { state: working },
@@ -36,15 +41,18 @@ it('reports only what stored facts prove, and only to the sender or recipient', 
   const pulled = mail('term_worker', `run:${runId}`)
   expect(await look(pulled)).toMatchObject(states('no', 'no', 'no'))
   const third = { ...ctx, orchestrationCompatibilityEvidence: { paneKey: PANES.term_third } }
-  const named = (id: string) => call('orchestration.inbox', { id, from: 'term_worker' }, third)
   const attest = vi.spyOn(runtime.parts.orchestration, 'verifyOrchestrationCompatibilityCaller')
-  for (const id of [pulled, 'msg_none']) {
-    await expect(look(id, 'term_third')).rejects.toThrow(`Message not found: ${id}`)
-    attest.mockReturnValueOnce(null)
-    await expect(named(id)).rejects.toThrow(`Message not found: ${id}`)
-    attest.mockImplementationOnce(() => expect.fail('fenced'))
-    await expect(named(id)).rejects.toThrow('fenced')
-  }
+  const plain = await find(pulled)
+  expect(plain).toMatchObject({ messages: [{ id: pulled }], count: 1 })
+  expect(JSON.stringify(plain)).not.toMatch(/"(seen|working|done)"/)
+  expect(await find(pulled, 'term_third')).toEqual(plain)
+  attest.mockReturnValueOnce(null)
+  expect(await find(pulled, 'term_worker', third)).toEqual(plain)
+  attest.mockImplementationOnce(() => {
+    throw new OrchestrationError('consumer_fenced', 'fenced')
+  })
+  expect(await find(pulled, 'term_worker', third)).toEqual(plain)
+  expect(await find('msg_none', 'term_third')).toEqual({ messages: [], count: 0 })
   await call('orchestration.check', { terminal: 'term_coord', run: runId }, ctx)
   expect(await look(pulled)).toMatchObject(states('yes', 'unknown', 'no'))
   db.db.exec(`UPDATE runs SET updated_at = '2026-01-01 00:00:00'`)
@@ -68,8 +76,8 @@ it('reports only what stored facts prove, and only to the sender or recipient', 
   })
   expect(await look(offered)).toMatchObject(states('unknown', 'unknown', 'no'))
   const remote = mail('term_worker', `run:${runId}`)
-  const values = `VALUES (?, 'c', ?, 'e', 'd', NULL, NULL, NULL)`
-  db.db.prepare(`INSERT INTO remote_owned_questions ${values}`).run(remote, runId ?? null)
+  const asked = `remote_owned_questions (message_id, conversation_id, run_id, environment_id, dispatch_id)`
+  db.db.prepare(`INSERT INTO ${asked} VALUES (?, 'c', ?, 'e', 'd')`).run(remote, runId ?? null)
   expect(await look(remote)).toMatchObject(states('unknown', 'unknown', 'unknown'))
   const unproven = mail('term_worker', 'term_other')
   db.inbox.markAsReadAndDelivered([unproven], { kind: 'orca' })

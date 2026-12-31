@@ -4,7 +4,7 @@ import {
   DIRECTION_SAMPLE_CHARS,
   firstStrongTextDirection,
   type TextDirection
-} from '../../../../../src/shared/text/first-strong-text-direction'
+} from '#shared/text/first-strong-text-direction'
 import { inlineLabel, plainText } from '../parsing/mobile-markdown-plain-text'
 import {
   mobileMarkdownBlockIsLiteral,

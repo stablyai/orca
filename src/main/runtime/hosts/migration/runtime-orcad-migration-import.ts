@@ -29,7 +29,7 @@ import type { RuntimeStore, RuntimeStoreParts } from '../../construction/runtime
 
 type MigrationImport = NonNullable<RuntimeStoreParts['orcadCatalogImports']>
 
-export type RuntimeOrcadMigrationImportHost = {
+type RuntimeOrcadMigrationImportHost = {
   getStore(): RuntimeStore | null
   requireStore(): RuntimeStore
   catalogCommitted(): void

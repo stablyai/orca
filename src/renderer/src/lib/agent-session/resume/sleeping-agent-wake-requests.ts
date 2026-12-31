@@ -5,17 +5,14 @@ import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { getWorktreeDeleteStateKey } from '@/store/slices/worktrees/teardown/worktree-delete-state'
 import { onScreenHostId } from '@/store/slices/workspace-attention/workspace-unread-flag-reads'
 import { awaitsWorktreeDeleteRetry } from '@/lib/workspace/activation/initial-surface/automatic-default-surface'
-import * as hosts from '../../../../../shared/execution-host/execution-host'
+import * as hosts from '#shared/execution-host/execution-host'
 import { sleepingAgentRecordIndex } from '@/store/terminals/sleep/sleeping-agent-record-index'
-import {
-  parseLegacyNumericPaneKey,
-  parsePaneKey
-} from '../../../../../shared/workspace-layout/stable-pane-id'
-import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { parseLegacyNumericPaneKey, parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
 import {
   hasClosedTerminalTabRecord,
   type ClosedTerminalTabTombstonesByTabId
-} from '../../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
+} from '#shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
 
 export type RetainedWake = {
   host?: hosts.ExecutionHostId

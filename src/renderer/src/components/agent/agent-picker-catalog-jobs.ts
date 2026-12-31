@@ -1,12 +1,13 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { shallow } from '@/store/shallow'
 import { optionCatalogAgent } from '#shared/agent-session/options/option-catalog-agent'
-import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
-import { readAgentSessionErrorRefusal } from '../../../../shared/agent-session/failures/agent-session-write-failure'
+import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
+import { readAgentSessionErrorRefusal } from '#shared/agent-session/failures/agent-session-write-failure'
 import {
   isRecoverableRemoteRuntimeConnectionError,
   isRuntimeRpcQueueOverloadError,
   toRemoteRuntimeClientErrorLike
-} from '../../../../shared/remote-runtime/remote-runtime-client-error-classification'
+} from '#shared/remote-runtime/remote-runtime-client-error-classification'
 
 const MAX_PENDING_DEMAND_MODELS = 32
 const hasUnknownEfforts = (view: AgentPickerEntry | undefined, model: string) =>
@@ -35,7 +36,9 @@ export function requeueAgentPickerCatalogs(
   jobs: AgentPickerCatalogJob[],
   queued: { catalog: Set<number>; refresh: Set<number> },
   matches: (view: AgentPickerEntry) => boolean,
-  mode?: 'relist' | 'invalidate'
+  mode?: 'relist' | 'invalidate',
+  /** What still stands after an invalidation, such as another agent's account change. */
+  saved?: (entry: AgentPickerEntry) => AgentPickerEntry['catalog'] | undefined
 ): AgentPickerEntry[] {
   return jobs.reduce((next, job, index) => {
     const view = next[job.index]
@@ -51,7 +54,9 @@ export function requeueAgentPickerCatalogs(
     queued.refresh.delete(index)
     queued.catalog.add(index)
     return updateAgentPickerCatalog(next, job, {
-      ...(mode === 'invalidate' ? { catalog: { origin: 'unknown' as const } } : {}),
+      ...(mode === 'invalidate'
+        ? { catalog: saved?.(view) ?? { origin: 'unknown' as const } }
+        : {}),
       catalogRead: 'pending'
     })
   }, entries)
@@ -133,7 +138,7 @@ function agentPickerCatalogReconnecting(error: unknown): boolean {
       : !['runtime_timeout', 'timeout', 'remote_runtime_busy'].includes(like.code))
   )
 }
-export function agentPickerCatalogFailure(error: unknown): 'unsupported' | 'failed' | 'retry' {
+function agentPickerCatalogFailure(error: unknown): 'unsupported' | 'failed' | 'retry' {
   // Why: hosts before 1.4.248 refuse a session-less catalog read until something starts their
   // chat host, so that refusal is retryable, not final.
   const refusal = readAgentSessionErrorRefusal(error)
@@ -144,12 +149,11 @@ export function agentPickerCatalogFailure(error: unknown): 'unsupported' | 'fail
     return 'retry'
   }
   if (
-    typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    (error.code === 'method_not_found' ||
-      error.code === 'structured_agent_session_unsupported' ||
-      error.code === 'forbidden')
+    isMethodMissing(error, HOSTS_BEFORE.v1_4_214) ||
+    (typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      (error.code === 'structured_agent_session_unsupported' || error.code === 'forbidden'))
   ) {
     return 'unsupported'
   }
@@ -223,7 +227,7 @@ export function updateAgentPickerCatalog(
 
 // Transient failures (an older host still starting its chat host, a dropped bridge) recover
 // within seconds; a few spaced retries keep an open picker from settling on built-in models.
-export const AGENT_PICKER_CATALOG_RETRY_DELAYS_MS = [1_000, 3_000, 10_000] as const
+const AGENT_PICKER_CATALOG_RETRY_DELAYS_MS = [1_000, 3_000, 10_000] as const
 
 /** Bounded retries per job; a new job (reopen or invalidation) starts over. */
 export class AgentPickerCatalogRetries {

@@ -4,12 +4,12 @@ import {
   type SessionSearchFileIdentity,
   type SessionSearchIndexedFile
 } from './session-search-file-cursor'
-import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import type { TranscriptSessionIdentity } from '../../ai-vault/transcripts/session-transcript-consumers'
 import { fileVersionStamp, type SessionFileCandidate } from '../../ai-vault/session-scanner-types'
 import type SyncDatabase from '../../sqlite/sync-database'
 import { EMPTY_CONTENT_HASH, type SessionContentHash } from './session-search-content-hash'
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { bumpIndexGeneration } from './session-search-index-generation'
 import type {
   AntigravityColumnUpdate,

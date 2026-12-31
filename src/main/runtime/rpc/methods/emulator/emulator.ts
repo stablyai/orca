@@ -1,7 +1,7 @@
 import { defineMethod } from '../../core'
 import path from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   AddFileParams,
   AttachParams,
@@ -30,8 +30,9 @@ import {
   TapParams,
   TypeParams,
   WorktreeParam
-} from '../../../../../shared/rpc-contract/emulator/emulator-params'
+} from '#shared/rpc-contract/emulator/emulator-params'
 import { emulatorViewerOf } from '../../../emulator/emulator-viewers'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 const InstallParams = lazyZodSchema(() =>
   z.object({
@@ -52,7 +53,8 @@ export const EMULATOR_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ListParams,
-    handler: async (params, { runtime }) => runtime.emulatorList(params)
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['emulator.list']> =>
+      runtime.emulatorList(params)
   }),
   defineMethod({
     name: 'emulator.attach',
@@ -60,7 +62,7 @@ export const EMULATOR_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: AttachParams,
-    handler: async (params, context) =>
+    handler: async (params, context): Promise<RpcResultByMethod['emulator.attach']> =>
       context.runtime.emulatorAttach(params, emulatorViewerOf(context))
   }),
   defineMethod({
@@ -109,7 +111,11 @@ export const EMULATOR_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorktreeParam,
-    handler: async (params, { runtime }) => runtime.emulatorSyncKeyboardLayout(params)
+    handler: async (
+      params,
+      { runtime }
+    ): Promise<RpcResultByMethod['emulator.syncKeyboardLayout']> =>
+      runtime.emulatorSyncKeyboardLayout(params)
   }),
   defineMethod({
     name: 'emulator.checkInput',
@@ -125,7 +131,8 @@ export const EMULATOR_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: EmulatorRepairInputParams,
-    handler: async (params, { runtime }) => runtime.emulatorRepairInput(params)
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['emulator.repairInput']> =>
+      runtime.emulatorRepairInput(params)
   }),
   defineMethod({
     name: 'emulator.keyboard',
@@ -133,7 +140,8 @@ export const EMULATOR_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: EmulatorKeyboardParams,
-    handler: async (params, { runtime }) => runtime.emulatorKeyboard(params)
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['emulator.keyboard']> =>
+      runtime.emulatorKeyboard(params)
   }),
   defineMethod({
     name: 'emulator.rotate',
@@ -170,7 +178,8 @@ export const EMULATOR_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: ListParams,
-    handler: async (params, { runtime }) => runtime.emulatorListTabs(params)
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['emulator.listTabs']> =>
+      runtime.emulatorListTabs(params)
   }),
   defineMethod({
     name: 'emulator.closeTab',
@@ -178,7 +187,8 @@ export const EMULATOR_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: CloseEmulatorTabParams,
-    handler: async (params, { runtime }) => runtime.emulatorCloseTab(params)
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['emulator.closeTab']> =>
+      runtime.emulatorCloseTab(params)
   }),
   defineMethod({
     name: 'emulator.shutdown',
@@ -186,7 +196,7 @@ export const EMULATOR_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ShutdownParams,
-    handler: async (params, context) =>
+    handler: async (params, context): Promise<RpcResultByMethod['emulator.shutdown']> =>
       context.runtime.emulatorShutdown(
         {
           ...params,
@@ -210,7 +220,8 @@ export const EMULATOR_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: EmulatorAvailabilityParams,
-    handler: async (params, { runtime }) => runtime.emulatorAvailability(params)
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['emulator.availability']> =>
+      runtime.emulatorAvailability(params)
   }),
   defineMethod({
     name: 'emulator.listDevices',
@@ -218,7 +229,8 @@ export const EMULATOR_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: EmulatorListDevicesParams,
-    handler: async (params, { runtime }) => runtime.emulatorListDevices(params)
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['emulator.listDevices']> =>
+      runtime.emulatorListDevices(params)
   }),
   defineMethod({
     name: 'emulator.addFile',
@@ -226,7 +238,8 @@ export const EMULATOR_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: AddFileParams,
-    handler: async (params, { runtime }) => runtime.emulatorAddFile(params)
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['emulator.addFile']> =>
+      runtime.emulatorAddFile(params)
   }),
   defineMethod({
     name: 'emulator.install',
@@ -282,7 +295,8 @@ export const EMULATOR_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ScreenshotParams,
-    handler: async (params, { runtime }) => runtime.emulatorScreenshot(params)
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['emulator.screenshot']> =>
+      runtime.emulatorScreenshot(params)
   }),
   defineMethod({
     name: 'emulator.readCapture',
@@ -290,7 +304,8 @@ export const EMULATOR_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ReadCaptureParams,
-    handler: async (params, { runtime }) => runtime.emulatorReadCapture(params)
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['emulator.readCapture']> =>
+      runtime.emulatorReadCapture(params)
   }),
   defineMethod({
     name: 'emulator.unregisterActive',

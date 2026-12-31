@@ -31,7 +31,7 @@ import type { GetSelectedCodexHomePath } from '../../../pty/host-env/types'
 import { isCurrentPtyExit, ptyOwnership } from '../../../providers/pty/ownership-state'
 import { inProcessProvider } from './in-process'
 import { clearProviderPtyState } from './state-cleanup'
-import { visibleRendererPtys } from '../delivery/visibility-state'
+import { visibleRendererPtys } from '../../../pty/delivery/visibility-state'
 import {
   awaitWslAgentPluginGuestReadiness,
   loadWslHookRelayManager
@@ -120,7 +120,7 @@ export function configureLocalPtyProvider(args: {
               machineOnly: ctx?.isWsl === true
             })
           : Promise.resolve(false),
-        runtime?.hasPairedRemoteClients?.() ?? Promise.resolve(false)
+        runtime?.parts.host.hasPairedRemoteClients() ?? Promise.resolve(false)
       ])
     await readPersistedWindowsPathSegmentsAsync()
     const env = buildPtyHostEnv(id, baseEnv, {
@@ -147,7 +147,7 @@ export function configureLocalPtyProvider(args: {
       claudeSideloadRefused,
       networkProxySettings: ptySettings,
       explicitEnv: ctx?.explicitEnv,
-      routeBrowserOpensToClient: runtime?.shouldRelayTerminalBrowserOpens?.(),
+      routeBrowserOpensToClient: runtime?.parts.host.shouldRelayTerminalBrowserOpens(),
       hasPairedRemoteClients,
       hostAllowsOsc52Clipboard: ptySettings?.terminalAllowOsc52Clipboard !== false
     })
@@ -156,7 +156,7 @@ export function configureLocalPtyProvider(args: {
     const preAllocatedHandle =
       requestedHandle && trustedTerminalHandleEnv.has(requestedHandle)
         ? requestedHandle
-        : runtime?.preAllocateHandleForPty(id)
+        : runtime?.parts.records.preAllocateHandleForPty(id)
     if (requestedHandle && requestedHandle !== preAllocatedHandle) {
       delete env.ORCA_TERMINAL_HANDLE
     }
@@ -170,7 +170,7 @@ export function configureLocalPtyProvider(args: {
     )
     stampRuntimeSourceEnv(
       env,
-      getRuntimeSourceStamp(runtime, getAppEnvironment().getPath('userData'))
+      getRuntimeSourceStamp(runtime?.parts.host, getAppEnvironment().getPath('userData'))
     )
     if (ctx?.isWsl === true) {
       addOrcaWslInteropEnv(env)

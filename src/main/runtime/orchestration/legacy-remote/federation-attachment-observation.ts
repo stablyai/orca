@@ -1,10 +1,10 @@
 import type {
   RuntimeTerminalInteractiveWait,
   RuntimeTerminalShow
-} from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+} from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { WorkerObservationRuntime } from '../terminal-authority/release/worker-terminal-release-runtime'
 import { OrchestrationError } from '../orchestration-error'
-import { parseWorkerTerminalHostScope } from '../../../../shared/orchestration/workers/worker-terminal-host-scope'
+import { parseWorkerTerminalHostScope } from '#shared/orchestration/workers/worker-terminal-host-scope'
 import type { RemoteDispatchAttachmentRow } from '../db/orchestration-records'
 import { orchestrationTimestampToMs } from '../../rpc/methods/orchestration/worker/output/worker-output'
 
@@ -50,8 +50,10 @@ export async function inspectRemoteAttachment(
   }
   const exact = db.remoteAuthority.isObservedRemoteAttachmentProcessCurrent({
     dispatchId,
-    paneKey: runtime.getTerminalPaneKey(attachment.terminal_handle),
-    processIncarnation: runtime.getTerminalProcessIncarnation(attachment.terminal_handle)
+    paneKey: runtime.parts.records.getTerminalPaneKey(attachment.terminal_handle),
+    processIncarnation: runtime.parts.records.getTerminalProcessIncarnation(
+      attachment.terminal_handle
+    )
   })
   if (!exact) {
     return { terminal, exact, status: 'identity_changed' }

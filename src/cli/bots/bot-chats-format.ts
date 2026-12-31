@@ -1,10 +1,10 @@
 // `orca bot chats` as text: each chat's id first (all `--chat` takes), then its title, when it was
 // last active, and its last exchange, as `orca worktree ps` shows an agent's.
 import { BOT_HOME_NAME } from '#shared/bots/chats/bot-home-of'
-import { BOT_CHAT_ID_PREFIX, type BotChatRow } from '../../shared/bots/chats/bot-chat-row'
+import { BOT_CHAT_ID_PREFIX, type BotChatRow } from '#shared/bots/chats/bot-chat-row'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import { botAddressArgument } from '../../shared/bot-roster'
-import { quotePosixDoubleQuotedUnlessPlain } from '../../shared/shell/launch/shell-argument-quoting'
+import { botAddressArgument } from '#shared/bot-roster'
+import { quotePosixDoubleQuotedUnlessPlain } from '#shared/shell/launch/shell-argument-quoting'
 import { ago, oneLine } from '../workspaces/worktree-ps-format'
 
 type BotChatsResult = RpcResultByMethod['bots.chats']
@@ -58,6 +58,12 @@ export function formatBotChats(
 
 type BotChatsCloseResult = RpcResultByMethod['bots.chats.close']
 
+const CLOSED_AS = {
+  closed: 'Closed',
+  'already-closed': 'Already closed',
+  'tab-closed': 'Tab closed, still answers its conversation'
+} as const
+
 /** `orca bot chats close` as text: a line for each chat, then how a closed one opens again. */
 export function formatBotChatsClose({ bot, chats }: BotChatsCloseResult): string {
   const lines = chats.map((chat) => {
@@ -65,12 +71,16 @@ export function formatBotChatsClose({ bot, chats }: BotChatsCloseResult): string
     const name = `${BOT_CHAT_ID_PREFIX}${chat.chatId}${title ? `  ${JSON.stringify(title)}` : ''}`
     return chat.status === 'refused'
       ? `Left open: ${name}  ${chat.reason}`
-      : `${chat.status === 'closed' ? 'Closed' : 'Already closed'}: ${name}`
+      : `${CLOSED_AS[chat.status]}: ${name}`
   })
-  return chats.some((chat) => chat.status === 'closed')
-    ? [
-        ...lines,
-        `Open one again: orca bot chats open <chat-id> --bot=${quotePosixDoubleQuotedUnlessPlain(bot)}`
-      ].join('\n')
-    : lines.join('\n')
+  const botFlag = `--bot=${quotePosixDoubleQuotedUnlessPlain(bot)}`
+  return [
+    ...lines,
+    ...(chats.some((chat) => chat.status === 'tab-closed')
+      ? [`A chat with only its tab closed is still in Chats and in: orca bot chats ${botFlag}`]
+      : []),
+    ...(chats.some((chat) => chat.status === 'closed' || chat.status === 'tab-closed')
+      ? [`Open one again: orca bot chats open <chat-id> ${botFlag}`]
+      : [])
+  ].join('\n')
 }

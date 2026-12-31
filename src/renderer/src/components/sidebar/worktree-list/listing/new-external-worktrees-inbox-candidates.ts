@@ -7,20 +7,17 @@ import {
   getRepoHostIdentityForParts
 } from '#shared/repository/repo-host-identity'
 import { detectedWorktreesForNotice } from './external-worktree-notice-owner'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import type {
-  WorktreeVisibilityDefaults,
-  Repo
-} from '../../../../../../shared/repository/repo-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { WorktreeVisibilityDefaults, Repo } from '#shared/repository/repo-types'
 import { getRepoOwnerWorktreeVisibilityDefaults } from '../../../../store/slices/worktrees/listing/worktree-visibility-defaults-by-host'
-import type { DetectedWorktreeListResult, Worktree } from '../../../../../../shared/worktree/types'
+import type { DetectedWorktreeListResult, Worktree } from '#shared/worktree/types'
 import {
   getNewExternalWorktreeInboxWorktrees,
   shouldOfferNewExternalWorktreeInbox
-} from '../../../../../../shared/worktree/visibility/external-worktree-inbox'
-import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
-import { isRepoHiddenFromProjects } from '../../../../../../shared/project/catalog/hidden-projects'
-import type { NewExternalWorktreesInboxCandidate } from '../../../../../../shared/sidebar-list/row-types'
+} from '#shared/worktree/visibility/external-worktree-inbox'
+import { isGitRepoKind } from '#shared/repository/repo-kind'
+import { isRepoHiddenFromProjects } from '#shared/project/catalog/hidden-projects'
+import type { NewExternalWorktreesInboxCandidate } from '#shared/sidebar-list/row-types'
 
 export function buildNewExternalWorktreesInboxCandidates(args: {
   repos: readonly Repo[]
@@ -64,7 +61,7 @@ export function buildNewExternalWorktreesInboxCandidates(args: {
       continue
     }
     const inboxWorktrees = getNewExternalWorktreeInboxWorktrees(
-      detectedWorktreesForNotice(args.detectedWorktreesByRepo[repo.id], repo, args.allRepos),
+      detectedWorktreesForNotice(args.detectedWorktreesByRepo, repo, args.allRepos),
       repo,
       visibilityDefaults
     )

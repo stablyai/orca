@@ -32,13 +32,17 @@ export type HostProfile = {
   lastConnected: number
   /** The phone's sign-in that brought this computer; it is there only with that one. Absent when paired by code. */
   openedBy?: string
+  /** Only on a page: the app says this one stays listed, which it knows from the account's list. */
+  keptByAccount?: true
+  /** Only on a page, in place of `openedBy`: which sign-in opened it stays in the app. */
+  openedByAccount?: true
   /** Set by Disconnect; pairing again drops it. */
   userDisconnected?: boolean
   /** Relay routing, joined from the overlay; only `setRelayRouting` and pairing write it. */
   relay?: MobileRelayEndpoint
 }
 
-export type HostDirectEndpointOrigin = 'host' | 'manual'
+type HostDirectEndpointOrigin = 'host' | 'manual'
 
 export type HostCredentialStatus = 'ready' | 'temporarily-unavailable' | 'missing'
 

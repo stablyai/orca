@@ -1,4 +1,4 @@
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 
 export type StructuredSendAnswer =
   /** Still the chat's to hand over: a card waiting, paused or returned, or a handoff not yet answered.

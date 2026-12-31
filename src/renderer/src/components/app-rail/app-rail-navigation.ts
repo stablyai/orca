@@ -21,7 +21,7 @@ type PageCloseActions = Pick<
 >
 
 /** The store API the rail navigates through (the real `useAppStore`, or a fake in tests). */
-export type RailNavigationStore = {
+type RailNavigationStore = {
   getState: () => AppState
   setState: (partial: Pick<AppState, 'worktreeNavHistoryIndex'>) => void
 }
@@ -86,13 +86,13 @@ export function returnToTerminalView(store: RailNavigationStore): void {
 }
 
 /** The list column's two rail items: Workspaces shows the workspace list, Activity the inbox. */
-export type ListRailItemId = 'workspaces' | 'activity'
+type ListRailItemId = 'workspaces' | 'activity'
 
 function listRailItemBody(item: ListRailItemId): UISlice['sidebarBody'] {
   return item === 'activity' ? 'agents' : 'workspaces'
 }
 
-export function isListRailItemActive(
+function isListRailItemActive(
   state: Pick<UISlice, 'activeView' | 'sidebarBody'> &
     Partial<Pick<AppState, 'settings' | 'appRailIntroStage'>>,
   item: ListRailItemId
@@ -126,7 +126,7 @@ export function activateListRailItem(store: RailNavigationStore, item: ListRailI
 }
 
 /** Re-clicking an active Workspaces toggles the list; from anywhere else it returns to the list and never collapses it. */
-export function activateWorkspacesRailItem(store: RailNavigationStore): void {
+function activateWorkspacesRailItem(store: RailNavigationStore): void {
   activateListRailItem(store, 'workspaces')
 }
 

@@ -27,9 +27,10 @@ import {
   botItemSnoozeDayRange,
   botItemSnoozePickerPresets,
   botItemSnoozePresetName,
+  botItemSnoozePresetUntil,
   botItemSnoozeSlotOn,
   botItemSnoozeSlots
-} from '../../../../../../shared/bots/items/bot-item-snooze'
+} from '#shared/bots/items/bot-item-snooze'
 import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
 import { useBotItemOffline } from '../bot-item-offline-context'
 
@@ -170,7 +171,7 @@ export function BotItemSnoozeDialog({
                 autoFocus={index === 0}
                 onClick={() => {
                   if (!offline) {
-                    onSnooze(preset.at)
+                    onSnooze(botItemSnoozePresetUntil(preset))
                   }
                 }}
               >

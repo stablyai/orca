@@ -1,7 +1,7 @@
 import { emulatorDevicePreference } from '../../emulator/emulator-opening-preference'
 import type { EmulatorBridge } from '../../emulator/emulator-bridge'
 import { EmulatorError } from '../../emulator/emulator-errors'
-import { emulatorFailureText } from '../../../shared/emulator/emulator-failure-copy'
+import { emulatorFailureText } from '#shared/emulator/emulator-failure-copy'
 import {
   disabledEmulatorAvailability,
   inspectEmulatorAvailability,

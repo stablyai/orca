@@ -2,7 +2,7 @@ import type {
   AiVaultSessionTitle,
   AiVaultSessionTitlesArgs,
   AiVaultSessionTitlesResult
-} from '../../../../../../shared/ai-vault/contracts/ai-vault-session-title'
+} from '#shared/ai-vault/contracts/ai-vault-session-title'
 import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import {

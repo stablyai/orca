@@ -5,8 +5,8 @@ import { reportAgentWorkspaceActivation } from '@/lib/workspace/activation/workt
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 export function isActiveWorkspaceCopy(worktreeId: string, hostId?: ExecutionHostId): boolean {
   const state = useAppStore.getState()

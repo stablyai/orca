@@ -13,7 +13,7 @@ export type LedgerRepo = Pick<
 >
 
 /** Where a removed project lived; a re-add at the same place may claim its chats. */
-export type RemovedProjectLocation = {
+type RemovedProjectLocation = {
   repoId: string
   path: string
   kind: RepoKind

@@ -7,11 +7,7 @@ import {
   requiredString
 } from '../rpc-param-primitives'
 
-export type DispatchMutationMessageType =
-  | 'worker_done'
-  | 'heartbeat'
-  | 'escalation'
-  | 'decision_gate'
+type DispatchMutationMessageType = 'worker_done' | 'heartbeat' | 'escalation' | 'decision_gate'
 
 export function isDispatchMutationMessageType(
   type: string | undefined
@@ -120,14 +116,16 @@ export const ReplyParams = lazyZodSchema(() =>
 export const InboxParams = lazyZodSchema(() =>
   z.object({
     limit: OptionalFiniteNumber,
+    // One message, however old; the other filters still apply.
+    id: OptionalString,
+    // Who asks: with `id`, the message's sender or recipient also gets its progress.
+    from: OptionalString,
     // Filter inbox by handle to agree with check --all.
     terminal: OptionalString,
     // Only this Run's mail; a paired Orca's inbox is always narrowed to its Run.
     run: OptionalString,
     // Only worker questions no one has answered yet, even ones check already returned.
-    pendingQuestions: OptionalBoolean,
-    id: OptionalString,
-    from: OptionalString
+    pendingQuestions: OptionalBoolean
   })
 )
 

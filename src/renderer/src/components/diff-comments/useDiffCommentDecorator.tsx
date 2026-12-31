@@ -1,4 +1,4 @@
-import { pathSpellingMatcher } from '../../../../shared/git/status/git-path-decoration'
+import { pathSpellingMatcher } from '#shared/git/status/git-path-decoration'
 import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import type { GitHubImageIntake } from '@/components/github/use-github-image-uploads'
 import {
@@ -21,10 +21,12 @@ import { getRenderSignature, renderDiffCommentZoneCard } from './diff-comment-zo
 import type { DecoratedDiffComment } from './decorated-diff-comment'
 import { NotesViewTabContext } from '../editor/review-note-delivery/notes-placement-workspace'
 import {
+  NOTE_ZONE_ORDINAL,
   resizeDiffCommentZone,
   ZONE_CHROME_PX,
   ZONE_LINE_PX,
   ZONE_MIN_PX,
+  type DraftZoneEntry,
   type ZoneEntry
 } from './diff-comment-view-zone-entry'
 import type { DiffCommentLineRange, DiffCommentLineTarget } from './diff-comment-line-range'
@@ -45,11 +47,7 @@ type DecoratorArgs = {
   pendingCommentTarget?: DiffCommentLineTarget | null
   // Markdown editors already bind this chord through their input bindings.
   addNoteShortcutEnabled?: boolean
-  onCreateComment?: (args: {
-    lineNumber: number
-    startLine?: number
-    body: string
-  }) => Promise<boolean>
+  onCreateComment?: DraftZoneEntry['createComment']
   imageUploadAddress?: GitHubImageIntake['address']
   draftPlaceholder?: string
   draftSubmitLabel?: string
@@ -364,6 +362,7 @@ export function useDiffCommentDecorator({
         const commentId = c.id
         const delegate: monacoEditor.IViewZone = {
           afterLineNumber: c.lineNumber,
+          ordinal: NOTE_ZONE_ORDINAL,
           heightInPx,
           domNode: dom,
           suppressMouseDown: false,

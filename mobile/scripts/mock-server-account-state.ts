@@ -1,7 +1,7 @@
 import {
   buildCodexResetCreditExpectedScope,
   type CodexResetCreditExpectedScope
-} from '../../src/shared/agent-accounts/codex/codex-reset-credit-scope'
+} from '#shared/agent-accounts/codex/codex-reset-credit-scope'
 
 type MockCodexUsage = {
   availableResetCredits: number

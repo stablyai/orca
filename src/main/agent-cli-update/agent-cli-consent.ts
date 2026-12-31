@@ -1,12 +1,13 @@
+import type { AgentCliConsentReply } from '#shared/rpc-contract/host-management/agent-cli-update-rpc-results'
 import { randomUUID } from 'node:crypto'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
-import { managesUpdates } from '../../shared/orca-profiles/orca-cloud-team-policy'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { managesUpdates } from '#shared/orca-profiles/orca-cloud-team-policy'
 import {
   agentCliUpdateSettingsForMode,
   effectiveAgentCliUpdateMode,
   isAgentCliAutoUpdateByDefault,
   resolveAgentCliUpdateMode
-} from '../../shared/updater/agent-cli-update-mode'
+} from '#shared/updater/agent-cli-update-mode'
 import {
   captureAgentCliPolicy,
   getActiveAgentCliPolicy,
@@ -92,7 +93,7 @@ export async function readAgentCliConsent(owner: AgentCliConsentOwner) {
   return snapshot(owner)
 }
 
-function snapshot(owner: AgentCliConsentOwner) {
+function snapshot(owner: AgentCliConsentOwner): AgentCliConsentReply {
   const { store } = owner
   const settings = store.getSettings()
   const fence = captureAgentCliPolicy()

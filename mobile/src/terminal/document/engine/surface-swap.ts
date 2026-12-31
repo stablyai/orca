@@ -5,7 +5,7 @@ import { SIDEBAR_SWIPE_OWNER_ATTRIBUTE } from '../surface-input/sidebar-swipe-ha
 import type { TerminalDocumentScope } from '../document-scope'
 import type { TerminalDocumentTerminal } from '../document-terminal-shape'
 
-export type TerminalSurfaceSwap = {
+type TerminalSurfaceSwap = {
   oldTerm: TerminalDocumentTerminal | null
   oldSurface: HTMLElement | null
   nextSurface: HTMLElement

@@ -13,6 +13,13 @@ const OS_PORT_ATTEMPTS = 5
 /** Throws EADDRINUSE when a local server already answers on the port: a [::] or [::1] one would take
  *  a browser's localhost first, and macOS and Windows let a 127.0.0.1 bind shadow a 0.0.0.0 one. */
 export async function assertLoopbackPortFree(port: number): Promise<void> {
+  if (heldByForwardHere(port)) {
+    throw Object.assign(new Error(`listen EADDRINUSE: 127.0.0.1:${port} is held by a forward`), {
+      code: 'EADDRINUSE',
+      syscall: 'listen',
+      port
+    })
+  }
   await Promise.all([
     assertIpv6LoopbackPortFree(port),
     assertPortNotShadowingListener('127.0.0.1', port, LOOPBACK_PROBE_TIMEOUT_MS)
@@ -86,7 +93,12 @@ type FreeLocalPortForward = {
   reservedLocalPorts?: ReadonlySet<number>
   /** For a forward whose start can return before it listens: wait this long for 127.0.0.1 to answer,
    *  while `isOpen` says the forward is still up. */
-  listening?: { timeoutMs: number; isOpen: (entry: PortForwardEntry) => Promise<boolean> }
+  listening?: {
+    timeoutMs: number
+    isOpen: (entry: PortForwardEntry) => Promise<boolean>
+    /** True when the forward already listens, so only `isOpen` is checked and no connection is made. */
+    listensOnStart?: (entry: PortForwardEntry) => boolean
+  }
 }
 
 // One automatic start at a time across every host: a start that hasn't bound yet leaves its port
@@ -102,8 +114,18 @@ export function addForwardOnFreeLocalPort(
     const entry = await startOnFreeLocalPort(forward)
     const { listening } = forward
     if (listening) {
-      await waitForLoopbackListener(entry.localPort, listening.timeoutMs, () =>
-        listening.isOpen(entry)
+      await (
+        listening.listensOnStart?.(entry)
+          ? listening.isOpen(entry).then((open) => {
+              if (!open) {
+                throw new Error(
+                  `Port forward on 127.0.0.1:${entry.localPort} closed while starting`
+                )
+              }
+            })
+          : waitForLoopbackListener(entry.localPort, listening.timeoutMs, () =>
+              listening.isOpen(entry)
+            )
       ).catch(async (error: unknown) => {
         await forward.remove(entry.id)
         throw error

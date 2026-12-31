@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { NativeChatBackgroundTasksStatus } from '../NativeChatBackgroundTasksStatus'
-import type { AgentChildWorkView } from '../../../../../../../shared/agent-status/child-work/agent-status-child-work-view'
-import type { AgentChildWorkWorkflowAgent } from '../../../../../../../shared/agent-status/child-work/agent-status-child-work-workflow'
+import type { AgentChildWorkView } from '#shared/agent-status/child-work/agent-status-child-work-view'
+import type { AgentChildWorkWorkflowAgent } from '#shared/agent-status/child-work/agent-status-child-work-workflow'
 import type { WorkerDockRowView } from './WorkerDockRow'
 
 // Dev-only: the runs and the strip the agent dock fixtures share.

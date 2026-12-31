@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { pastedReturnAddress } from '#shared/pasted-return-address'
 import { sliceTailAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { BotToolServer } from '#shared/bot-tools'
 import { codexThread, codexToolProblems, isTakenByCodexStdio } from './bot-tools-codex'
@@ -30,7 +31,7 @@ const LoginStarted = lazyZodSchema(() => z.object({ authorizationUrl: z.string()
 const SIGN_IN_TIMEOUT_MS = 600_000
 const LINK_WAIT_MS = 30_000
 
-export type BotToolSignInStatus = 'pending' | 'done' | 'failed' | 'none'
+type BotToolSignInStatus = 'pending' | 'done' | 'failed' | 'none'
 
 type SignIn = {
   /** Where it waits for the browser, so a pasted address goes only there. */
@@ -124,7 +125,7 @@ export async function finishBotToolSignIn(
   const callback = signIn?.status === 'pending' ? signIn.callback : null
   let url: URL
   try {
-    url = new URL(address.trim())
+    url = new URL(callback ? pastedReturnAddress(address, callback) : address.trim())
   } catch {
     throw new BotFailureError('toolSignInAddressIncomplete')
   }

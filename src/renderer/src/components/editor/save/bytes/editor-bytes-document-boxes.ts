@@ -4,7 +4,7 @@ import type { CustomEditorBinaryDocument } from '../../plugin-editors/plugin-cus
  * A binary custom editor's bytes last read or saved, and the unsaved edit. Kept apart from the
  * text drafts so a text save can never write bytes as text; not kept across restarts.
  */
-export type BytesDocument = {
+type BytesDocument = {
   saved: CustomEditorBinaryDocument
   savedSha256: string
   draft: CustomEditorBinaryDocument | null

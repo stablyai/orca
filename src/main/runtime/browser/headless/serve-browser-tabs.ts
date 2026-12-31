@@ -1,10 +1,10 @@
-import { redactBrowserMetadata } from '../../../../shared/browser/browser-metadata-redaction'
+import { redactBrowserMetadata } from '#shared/browser/browser-metadata-redaction'
 // List saved headless browser tabs immediately; start pages lazily on first use, never merely on host restart.
 
 import { BrowserError } from '../../../browser/browser-error'
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import type { BrowserTabInfo } from '../../../../shared/browser/runtime/runtime-browser-contracts'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import type { BrowserTabInfo } from '#shared/browser/runtime/runtime-browser-contracts'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   findSavedBrowserPage,
   withClosedServeBrowserTab,
@@ -35,7 +35,7 @@ import {
   type SavedPartition,
   type RestorableBrowserPage
 } from './serve-browser-page-restore-list'
-import type { BrowserTabClientHost } from '../../../../shared/browser/client-hosting/browser-tab-client-host'
+import type { BrowserTabClientHost } from '#shared/browser/client-hosting/browser-tab-client-host'
 import {
   applyLoggedLayoutCommand,
   PendingLayoutApplies,

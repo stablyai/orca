@@ -7,7 +7,7 @@ import { assertJsonTextStructureWithinLimits } from '../json-stream/json-text-st
 export const HOOK_REQUEST_MAX_BYTES = 1.25 * 1024 * 1024
 const HOOK_REQUEST_INITIAL_BUFFER_BYTES = 4 * 1024
 
-export class HookRequestPayloadTooLargeError extends Error {
+class HookRequestPayloadTooLargeError extends Error {
   constructor(readonly maxBytes: number = HOOK_REQUEST_MAX_BYTES) {
     super(`payload too large (limit ${maxBytes} bytes)`)
     this.name = 'HookRequestPayloadTooLargeError'
@@ -170,4 +170,4 @@ export function readRequestBody(req: IncomingMessage): Promise<unknown> {
   })
 }
 
-export function ignoreSettledRequestError(): void {}
+function ignoreSettledRequestError(): void {}

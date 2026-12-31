@@ -1,11 +1,8 @@
-import {
-  getUtf8ByteLengthForCodePoint,
-  readUtf8CodePointAt
-} from '../../../../../../shared/text/utf8-byte-limits'
+import { getUtf8ByteLengthForCodePoint, readUtf8CodePointAt } from '#shared/text/utf8-byte-limits'
 
-export const COMMENT_BODY_NONBLANK_SCAN_MAX_BYTES = 64 * 1024
+const COMMENT_BODY_NONBLANK_SCAN_MAX_BYTES = 64 * 1024
 
-export type CommentBodySubmitState =
+type CommentBodySubmitState =
   | { status: 'empty' }
   | { status: 'too-large-leading-whitespace' }
   | { status: 'ready'; body: string }

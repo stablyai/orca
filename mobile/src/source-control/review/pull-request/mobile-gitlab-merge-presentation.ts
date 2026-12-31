@@ -1,11 +1,8 @@
-import type {
-  GitHubPRMergeMethod,
-  PRInfo
-} from '../../../../../src/shared/github/pull-requests/pull-request-types'
+import type { GitHubPRMergeMethod, PRInfo } from '#shared/github/pull-requests/pull-request-types'
 import {
   resolveGitLabMRMergeState,
   type GitLabMRMergeStateKind
-} from '../../../../../src/shared/gitlab/gitlab-mr-merge-state'
+} from '#shared/gitlab/gitlab-mr-merge-state'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import type { PrMergePresentation } from './actions/pr-actions-state'
 

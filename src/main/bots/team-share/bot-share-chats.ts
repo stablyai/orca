@@ -30,9 +30,10 @@ import type {
   RpcCallerScope
 } from '../../runtime/rpc/callers/rpc-caller-scope'
 import type { RpcContext } from '../../runtime/rpc/core'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { RuntimeBotsPart } from '../../runtime/agent-session/runtime-bots-part'
 import type { RuntimeOrchestrationPart } from '../../runtime/orchestration/runtime-orchestration-part'
 import { botOfSession } from '../chats/bot-session-tabs'
+import type { BotShareRoles } from './bot-share-roles'
 import { actingShareScopeOf } from './teammate-view-caller'
 import {
   readBotConversationActsFor,
@@ -74,6 +75,26 @@ export function actingTeammateOf(
   return actingShareScopeOf(context.callerScope)
 }
 
+/** For a connector saved at the end of a long wait: its teammate may have lost the right meanwhile. */
+export function requireStillFullAccess(context: Pick<RpcContext, 'callerScope' | 'runtime'>): void {
+  const teammate = actingTeammateOf(context)
+  if (teammate && context.runtime.parts.bots.records.shareRoles.accessOf(teammate) !== 'full') {
+    throw new Error('denied')
+  }
+}
+
+/** Ends a sign-in this call started, once the teammate who called may no longer change the agent;
+ *  nothing for the owner's own. */
+export function endSignInWithAccess(
+  context: Pick<RpcContext, 'callerScope' | 'runtime'>,
+  signIn: Parameters<BotShareRoles['endWithAccess']>[1]
+): void {
+  const teammate = actingTeammateOf(context)
+  if (teammate) {
+    context.runtime.parts.bots.records.shareRoles.endWithAccess(teammate, signIn)
+  }
+}
+
 /** Whom a teammate's new chat acts for: them, as their share row names them now, never the owner. */
 export function botShareAsker(
   bot: Pick<Bot, 'shares'>,
@@ -100,8 +121,11 @@ function botShareAccountAsker(bot: Pick<Bot, 'shares'>, accountId: string): BotR
  *  Written only for a chat that does not exist yet: attaching to one that does (an old owner chat
  *  with no record included) never names whose it is. */
 export function stampHomeChatActsFor(
-  runtime: Pick<OrcaRuntimeService, 'bots'> & {
-    parts: { orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'> }
+  runtime: {
+    parts: {
+      bots: Pick<RuntimeBotsPart, 'records'>
+      orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'>
+    }
   },
   workspaceId: string,
   sessionId: string,
@@ -109,7 +133,7 @@ export function stampHomeChatActsFor(
   /** Someone viewing `person`'s workspace: the chat is theirs, its tab stays in that list. */
   author?: ChatAuthor
 ): void {
-  const bots = runtime.bots.list()
+  const bots = runtime.parts.bots.records.list()
   const teammate = person === 'owner' ? null : tabListTeammate(person)
   const home = bots.find((entry) => folderWorkspaceKey(entry.folderWorkspaceId) === workspaceId)
   // Outside a Home, the agent of whoever starts it: the teammate whose list, or the viewer of his.
@@ -162,8 +186,11 @@ export function chatAuthorOf(scope: RpcCallerScope | undefined): ChatAuthor | un
  *  (`starter_person`), never its tab: outside a Home a teammate's worker takes the host's one list
  *  and is still theirs. A starter Orca cannot name records nothing, so it never reads as the owner. */
 export function stampWorkerChatActsFor(
-  runtime: Pick<OrcaRuntimeService, 'bots'> & {
-    parts: { orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'> }
+  runtime: {
+    parts: {
+      bots: Pick<RuntimeBotsPart, 'records'>
+      orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'>
+    }
   },
   workspaceId: string,
   sessionId: string,
@@ -174,7 +201,7 @@ export function stampWorkerChatActsFor(
     return
   }
   const accountId = starter.startsWith('account:') ? starter.slice('account:'.length) : ''
-  const bots = runtime.bots.list()
+  const bots = runtime.parts.bots.records.list()
   const agent =
     bots.find((bot) => folderWorkspaceKey(bot.folderWorkspaceId) === workspaceId) ??
     bots.find((bot) =>
@@ -203,11 +230,11 @@ export function botShareChatIsTheirs(
 
 /** Whether a teammate reaches a session: any chat of the shared agent, whoever it is for (rule 1). */
 export function botShareReachesSession(
-  sources: Pick<OrcaRuntimeService, 'bots'>,
+  sources: { parts: { bots: Pick<RuntimeBotsPart, 'records'> } },
   scope: BotShareCallerScope,
   sessionId: string
 ): boolean {
-  return botOfSession(sources.bots, sessionId)?.id === scope.botId
+  return botOfSession(sources.parts.bots.records, sessionId)?.id === scope.botId
 }
 
 /** Whose empty chat New chat may open again: one that acts for its opener alone, since reopening
@@ -217,12 +244,12 @@ export function botShareReachesSession(
 export function emptyChatReusableBy(
   sources: BotConversationActsForSources,
   scope: BotShareCallerScope | null
-): (chatId: string) => boolean {
+): (chatId: string, newChatId?: string) => boolean {
   const teammate = scope && !scope.viewsOwnerList ? scope.accountId : null
-  return (chatId) => {
+  return (chatId, newChatId) => {
     const recorded = readBotConversationActsFor(sources, chatId)
     // One started in another person's list stays there: New chat in their own never reopens it.
-    if (recorded?.listHolder !== undefined) {
+    if (recorded?.listHolder !== undefined || recorded?.newChatId !== newChatId) {
       return false
     }
     if (teammate) {

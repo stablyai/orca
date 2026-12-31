@@ -22,6 +22,7 @@ import {
   type NativeChatMessage
 } from '../../../../../../src/shared/native-chat/native-chat-types'
 import type { AgentType } from '../../../../../../src/shared/agent-status/contracts/agent-status-types'
+import type { MobileNativeChatOwnInputs } from '../../composer/delivery/mobile-native-chat-send'
 import type { MobileNativeChatStatus } from '../../status/mobile-native-chat-session-status'
 import { orderNativeChatDisplayMessages } from '../../../../../../src/shared/native-chat/transcript/messages/native-chat-message-order'
 import type { Translate } from '../../../../i18n/mobile-i18n'
@@ -57,7 +58,7 @@ function mobileNativeChatEmptyStateCopy(
 }
 
 /** An empty chat's copy, and the agent whose mark heads a new chat. */
-export type MobileNativeChatEmptyState = NativeChatEmptyStateCopy & { agent?: string }
+type MobileNativeChatEmptyState = NativeChatEmptyStateCopy & { agent?: string }
 
 export function mobileNativeChatEmptyState(
   status: MobileNativeChatStatus,
@@ -100,6 +101,8 @@ export type MobileNativeChatPendingItem = {
   images?: string[]
   sentAt?: number
   pendingSend?: NativeChatMessage['pendingSend']
+  /** Refused: it belongs to no turn until it is sent again with these. */
+  resend?: MobileNativeChatOwnInputs
 }
 
 export function foldMobileNativeChatMessages(
@@ -117,7 +120,7 @@ export function isMobileNativeChatSource(message: NativeChatMessage): boolean {
   return isRootAgentJournalItem(message) && !isUndrawnProviderFrameMessage(message)
 }
 
-export function prepareMobileNativeChatMessages(
+function prepareMobileNativeChatMessages(
   messages: readonly NativeChatMessage[],
   agent: AgentType,
   recordSource?: (message: NativeChatMessage, visible: boolean) => void
@@ -190,6 +193,7 @@ export function buildMobileNativeChatTransientData({
       ],
       timestamp: item.sentAt ?? null,
       pendingSend: item.pendingSend ?? 'active',
+      ...(item.resend ? { unsent: true as const } : {}),
       source: 'transcript'
     })
   }

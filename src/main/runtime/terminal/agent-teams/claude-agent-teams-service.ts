@@ -2,8 +2,8 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import {
   CLAUDE_AGENT_TEAMS_TMUX_DIR,
   splitTmuxCommand
-} from '../../../../shared/agent-launch/startup/claude-agent-teams-tmux-compat'
-import { errorMessage } from '../../../../shared/errors/error-message'
+} from '#shared/agent-launch/startup/claude-agent-teams-tmux-compat'
+import { errorMessage } from '#shared/errors/error-message'
 import type { ClaudeAgentTeamsTmuxDispatcher } from './claude-agent-teams-tmux-dispatcher'
 import { resolvePathEnvKey } from '../../../pty/environment/windows-path-segment-merge'
 import { teammateMcpRelayEnv } from '../../../mcp-servers/terminal/agent-teams-teammate-mcp-env'

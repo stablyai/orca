@@ -1,7 +1,7 @@
 import {
   isNativeChatPickedSkillDraft,
   nativeChatCommandTokenPosition
-} from '../../../../../../shared/native-chat/input/commands/native-chat-side-chat-command'
+} from '#shared/native-chat/input/commands/native-chat-side-chat-command'
 import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { projectNativeChatPastedText } from '../../paste/native-chat-composer-pasted-text-references'
 import {

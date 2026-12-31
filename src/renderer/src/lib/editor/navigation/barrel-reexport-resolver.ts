@@ -11,7 +11,7 @@ const MAX_TOTAL_VISITED_FILES = 16
 
 type ModuleTarget = { filePath: string; relativePath: string }
 
-export type ResolveBarrelReexportParams = {
+type ResolveBarrelReexportParams = {
   startFilePath: string
   startRelativePath: string
   startContent: string
