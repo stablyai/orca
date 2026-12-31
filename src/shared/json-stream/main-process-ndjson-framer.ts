@@ -28,7 +28,7 @@ export type NdjsonRejectedRecord =
     }
   | { kind: 'invalid-json'; line: string; error: Error }
 
-export type IncrementalNdjsonFramer = {
+type IncrementalNdjsonFramer = {
   feed(chunk: string): void
   resume(): void
   reset(): void
@@ -36,7 +36,7 @@ export type IncrementalNdjsonFramer = {
   takeTail(): string
 }
 
-export type IncrementalNdjsonFramerOptions = {
+type IncrementalNdjsonFramerOptions = {
   maxLineBytes?: number
   shouldPause?: () => boolean
   /** Read before each new line, unparsed; true pauses ahead of it, as `shouldPause` does after. */
@@ -304,9 +304,9 @@ export function encodeNdjson(msg: unknown, maxLineBytes = NDJSON_MAX_LINE_BYTES)
   return `${line}\n`
 }
 
-export type NdjsonParser = Pick<IncrementalNdjsonFramer, 'feed' | 'reset'>
+type NdjsonParser = Pick<IncrementalNdjsonFramer, 'feed' | 'reset'>
 
-export type NdjsonParserOptions = Pick<IncrementalNdjsonFramerOptions, 'maxLineBytes'>
+type NdjsonParserOptions = Pick<IncrementalNdjsonFramerOptions, 'maxLineBytes'>
 
 export function createNdjsonParser(
   onMessage: (msg: unknown) => void,

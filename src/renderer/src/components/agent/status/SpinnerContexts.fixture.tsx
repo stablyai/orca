@@ -1,7 +1,10 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { BotAvatarTile } from '@/components/bots/BotAvatar'
-import { BotPreviewEdge, BotPreviewWorkingRing } from '@/components/bots/bot-preview-indicators'
-import { PREVIEW_TRACK_HEIGHT } from '@/components/bots/use-bot-preview-scroll'
+import { BotAvatarTile } from '@/components/bots/avatars/BotAvatar'
+import {
+  BotPreviewEdge,
+  BotPreviewWorkingRing
+} from '@/components/bots/sidebar/rows/bot-preview-indicators'
+import { PREVIEW_TRACK_HEIGHT } from '@/components/bots/sidebar/rows/use-bot-preview-scroll'
 import { NativeChatTurnActivityLine } from '@/components/native-chat/messages/reasoning/NativeChatTurnActivityLine'
 
 // Temporary audit sheet: the working marks that have no context fixture of their own, in their real parts.
@@ -26,7 +29,7 @@ export const botStripEdge = defineFixture({
             </span>
           ))}
         </div>
-        <BotPreviewEdge direction={1} count={3} attention={0} signal="working" onPage={() => {}} />
+        <BotPreviewEdge direction={1} signals={['working', null, null]} onPage={() => {}} />
       </div>
     </div>
   )

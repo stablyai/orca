@@ -1,9 +1,12 @@
 // Lightweight pure-scalar connector return-link contract (zero runtime dependencies) so WebView
 // boot code can validate and parse `orca://<source>/link?t=<token>` without pulling cloud schemas.
 
-/** The services a person connects in one browser trip (checked against the cloud contract by connector-mirrored-constants.test.ts). */
+/** The services offered for a sign-in of their own (part of the cloud contract's list of this name). */
 export const CONNECTOR_CONNECT_SOURCES = ['linear', 'github', 'slack', 'discord'] as const
-export type ConnectorConnectSource = (typeof CONNECTOR_CONNECT_SOURCES)[number]
+export type ConnectorSignInSource = (typeof CONNECTOR_CONNECT_SOURCES)[number]
+/** Every service a browser trip can come back from: Teams only from a bot's setup (`bots.teams.setUp`). */
+export const CONNECTOR_TRIP_SOURCES = [...CONNECTOR_CONNECT_SOURCES, 'teams'] as const
+export type ConnectorConnectSource = (typeof CONNECTOR_TRIP_SOURCES)[number]
 export type ConnectorLinkSource = ConnectorConnectSource
 
 /**
@@ -29,7 +32,7 @@ export function parseConnectorLinkUrl(value: string): ConnectorLinkDeepLink | nu
   } catch {
     return null
   }
-  const source = CONNECTOR_CONNECT_SOURCES.find((known) => known === url.host)
+  const source = CONNECTOR_TRIP_SOURCES.find((known) => known === url.host)
   const token = url.searchParams.get('t')
   return url.protocol === 'orca:' &&
     source !== undefined &&

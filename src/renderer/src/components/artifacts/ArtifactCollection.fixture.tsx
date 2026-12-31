@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import type { ArtifactListItem } from '../../../../shared/artifacts/artifacts'
+import type { ArtifactListItem } from '#shared/artifacts/artifacts'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { RailPage } from '@/components/rail-page/RailPage'
 import { RailPageHeader } from '@/components/rail-page/RailPageHeader'
@@ -66,6 +66,7 @@ function Scene({ deleteBusy = false }: { deleteBusy?: boolean }): React.JSX.Elem
           deleteArtifacts={async () => false}
           clearSelectionRef={clearSelectionRef}
           hasMore={false}
+          loading={false}
           loadingMore={false}
           loadMore={() => {}}
         />

@@ -11,9 +11,14 @@ export const BACKEND_READY_BOOT_ROOT_SUFFIXES = [
   '/src/main/core-desktop/desktop-core-startup-failure.ts',
   '/src/main/system/system-boot.ts',
   '/src/main/wsl/discovery/wsl-installation.ts',
-  '/src/main/startup/shell-environment/hydrate-shell-path.ts',
+  '/src/main/shell-environment/hydrate-shell-path.ts',
   '/src/main/startup/linux-runtime/linux-realtime-scheduling-guard.ts',
   '/src/main/updater/lifecycle/serve-supervisor-install-park.ts'
+] as const
+
+export const RENDERER_RECOVERY_ROOT_SUFFIXES = [
+  '/src/main/window/renderer-recovery/renderer-recovery-reload-watchdog.ts',
+  '/src/main/window/renderer-recovery/renderer-recovery-reload-policy.ts'
 ] as const
 
 // The renderer's first agentSession RPCs; packed-backend-lazy-misc would also load every lazy domain.
@@ -52,6 +57,7 @@ export const DESKTOP_BROWSER_MODULE_PATHS = [
   '/src/main/runtime/browser/',
   '/src/main/ipc/browser/',
   '/src/main/ipc/runtime-environments/browser-hosting/',
+  '/src/main/runtime/environments/browser-hosting/',
   '/src/main/ipc/doc-preview-grant-ipc.ts'
 ] as const
 
@@ -74,7 +80,7 @@ export const DESKTOP_BOOT_ROOT_SUFFIXES = [
   '/src/main/startup/main-window/main-window-controller.ts',
   '/src/main/startup/main-window/main-window-core-services.ts',
   '/src/main/core-desktop/desktop-core-shutdown.ts',
-  '/src/main/ipc/browser/desktop-browser-bridge-reconcile.ts',
+  '/src/main/runtime/desktop-browser-bridge/desktop-browser-bridge-reconcile.ts',
   '/src/main/runtime/rpc/methods/plugins/plugin-list-rpc.ts'
 ] as const
 
@@ -91,8 +97,8 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/startup/quit/installed-bundle-replaced-prompt.ts',
   '/src/main/startup/pty-startup/legacy-worker-renderer-recovery.ts',
   '/src/main/runtime/terminal/adoption/unshown-live-terminal-placement.ts',
-  '/src/main/startup/shell-environment/windows-shell-path-hydration.ts',
-  '/src/main/startup/shell-environment/windows-desktop-shell-path-startup.ts',
+  '/src/main/shell-environment/windows-shell-path-hydration.ts',
+  '/src/main/shell-environment/windows-desktop-shell-path-startup.ts',
   '/src/main/startup/windows-install-permissions/windows-install-dir-acl-recovery.ts',
   '/src/main/startup/serve-launch/serve-options.ts',
   '/src/main/updater/windows-bridge-onehop/config.ts',
@@ -102,6 +108,7 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/computer/macos-permissions/macos-permission-status-leftover-reap.ts',
   '/src/main/cli/appimage/appimage-copy-pre-extraction.ts',
   '/src/main/runtime/push/desktop-push-service.ts',
+  '/src/main/runtime/mobile-cloud-relay/desktop-relay-service.ts',
   '/src/main/notifications/execution-host-push-coverage.ts',
   '/src/main/star-nag/service.ts',
   '/src/main/plugins/installation/plugin-git-temp-sweep.ts',
@@ -119,7 +126,7 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   // Desktop maintenance and worker recovery.
   '/src/main/agent-hooks/installation/managed-agent-hook-controls.ts',
   '/src/main/agent-cli-update/agent-cli-auto-update.ts',
-  '/src/main/acp/text-task/acp-text-task-homes-at-launch.ts',
+  '/src/main/agent-acp/acp-text-task-homes-at-launch.ts',
   '/src/main/memory/hydrate-local-pty-registry.ts',
   '/src/main/pty/history/history-gc-worktree-ids.ts',
   '/src/main/workspaces/catalog/repo-git-remote-identity-enrichment.ts',
@@ -127,6 +134,10 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/runtime/repositories/runtime-repository-fork-backfill.ts',
   '/src/main/runtime/agent-session/lifecycle/pr-watch-workspace-sources.ts',
   '/src/main/runtime/rpc/methods/host-management/managed-runtime-install.ts',
+  // The new-tab menu's shell checks on Windows; packed-backend-lazy-misc would also load every lazy domain.
+  '/src/main/runtime/rpc/methods/host-management/host-capabilities.ts',
+  // Stats & usage settings; the same reason.
+  '/src/main/runtime/rpc/methods/host-management/stats.ts',
   // Initial renderer requests, including the empty workspace.
   '/src/main/ipc/browser/desktop-browser-bridge-wiring.ts',
   // Shared with Windows move recovery before there is a browser client host.
@@ -134,7 +145,7 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   // Plugin guests and filesystem downloads share these helpers with the on-demand browser.
   '/src/main/browser/guest-lifecycle/input/shortcuts/browser-guest-shortcut-forwarding.ts',
   '/src/main/window/editing/editable-context-menu.ts',
-  '/src/main/ipc/filesystem/downloads/filesystem-download-promotion.ts',
+  '/src/main/filesystem/downloads/filesystem-download-promotion.ts',
   '/src/main/ipc/mobile.ts',
   '/src/main/ipc/preflight/preflight.ts',
   '/src/main/linear/accounts/linear-account-client.ts',
@@ -151,12 +162,12 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/ipc/memory.ts',
   '/src/main/avatar-generation/avatar-generation-ipc.ts',
   '/src/main/runtime/integrations/skill/runtime-bundled-skill-install.ts',
-  '/src/main/runtime/rpc/methods/bots-list.ts',
-  '/src/main/runtime/rpc/methods/bot-groups.ts',
-  '/src/main/runtime/rpc/methods/bots-access.ts',
-  '/src/main/runtime/rpc/methods/mcp-stale-sessions.ts',
+  '/src/main/runtime/rpc/methods/bots/roster/bots-list.ts',
+  '/src/main/runtime/rpc/methods/bots/groups/bot-groups.ts',
+  '/src/main/runtime/rpc/methods/bots/access/bots-access.ts',
+  '/src/main/runtime/rpc/methods/mcp-servers/mcp-stale-sessions.ts',
   // MCP connections and WSL uploads read these; inside packed-backend-lazy-bots they would load every bot module.
-  '/src/main/bots/bot-of-caller.ts',
+  '/src/main/bots/access/bot-of-caller.ts',
   '/src/main/archive/ustar-entry-header.ts',
   // A new profile opens the home folder and a terminal.
   '/src/main/ipc/filesystem/watchers/filesystem-watcher-local-subscription.ts',
@@ -179,9 +190,13 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   // Helpers lazy-bots shares with workspace and remote; inside it they would load every bot module.
   '/src/shared/concurrency/coalescing-keyed-runner.ts',
   // Chat status lines the Google setup cards share with lazy-bots and orchestration-db cards.
-  '/src/main/bots/bot-chat-status-line.ts',
+  '/src/main/bots/chats/bot-chat-status-line.ts',
   // Google Docs and Telegram share this pattern. PR refresh must not pull in bots through it.
   '/src/shared/markdown/markdown-glob-stars.ts',
+  // Gmail drafts and paired-server replies share this. PR refresh must not pull in the orchestration database through it.
+  '/src/shared/remote-runtime/paired-request-budget.ts',
+  // PR file contents and the plugin catalog share this; PR files must not load plugin startup through it.
+  '/src/main/git/objects/git-blob-sha1.ts',
   // Boot agentSession.availability, preflight RPCs and plugin workspace names; inside
   // packed-backend-lazy-orchestration-db they would load the database graph on every profile.
   '/src/main/runtime/agent-session/launch/structured-agent-availability.ts',

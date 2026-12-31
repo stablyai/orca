@@ -1,19 +1,34 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { PLUGIN_HOST_API } from '../../../../shared/plugins/workers/plugin-host-api'
-import { PLUGIN_TERMINAL_READ_MAX_LINES } from '../../../../shared/plugins/workers/plugin-host-api-workspace-methods'
-import { bind, type BoundPluginHostMethod } from './plugin-host-method-bind'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { PLUGIN_HOST_API } from '#shared/plugins/workers/plugin-host-api'
+import {
+  PLUGIN_TERMINAL_READ_MAX_LINES,
+  pluginWorkspaceId
+} from '#shared/plugins/workers/plugin-host-api-workspace-methods'
+import {
+  bind,
+  type BoundPluginHostMethod,
+  type PluginHostMethodContext
+} from './plugin-host-method-bind'
 import { PluginHostCallError } from './plugin-host-call-scope'
 import { claimPluginReplacedActionRun } from '../../commands/plugin-command-replacement-deadline'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   pluginHostEffect as effect,
   pluginHostRenderer as renderer,
   pluginHostRpc as rpc,
   pluginWorkspaceSelector as workspaceSelector
 } from './plugin-host-runtime-call'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId
+} from '#shared/execution-host/execution-host'
+import { canonicalWorktreeIdentity } from '#shared/worktree/identity'
+import type { PluginHostServices } from './plugin-host-method-bindings'
 import { listPluginProjects, listPluginWorkspaces } from './plugin-host-workspace-list'
 import { recordPluginOpenedTerminal } from './plugin-opened-terminals'
+import { pluginWorkspaceRuntimeHost } from './plugin-wsl-host-workspace-id'
 
 const api = PLUGIN_HOST_API
 const DEFAULT_READ_LINES = 200
@@ -26,6 +41,17 @@ const folderUpdateAnswer = lazyZodSchema(() =>
 )
 const worktreeSetAnswer = lazyZodSchema(() =>
   z.object({ worktree: z.object({ displayName: z.string() }) })
+)
+const worktreeShowAnswer = lazyZodSchema(() =>
+  z.object({
+    worktree: z.object({
+      id: z.string(),
+      repoId: z.string(),
+      path: z.string(),
+      hostId: z.string().default(LOCAL_EXECUTION_HOST_ID),
+      instanceId: z.string().optional()
+    })
+  })
 )
 const terminalCreateAnswer = lazyZodSchema(() =>
   z.object({ terminal: z.object({ handle: z.string() }) })
@@ -50,26 +76,80 @@ function failureDetail(error: unknown): string {
   if (error instanceof PluginHostCallError) {
     return error.detail ?? error.message
   }
-  return error instanceof Error ? error.message : String(error)
+  return errorMessage(error)
+}
+
+/** Null when unknown; the window then opens nothing on a WSL host. */
+async function runningWslHosts({ wslHosts }: PluginHostServices) {
+  return (await wslHosts?.list().catch(() => null)) ?? null
+}
+
+/** The id of a WSL host's workspace, also for one from before its project moved there; else null. */
+async function wslHostWorkspaceId(
+  ctx: PluginHostMethodContext,
+  workspaceId: string
+): Promise<string | null> {
+  if (pluginWorkspaceRuntimeHost(workspaceId)) {
+    return workspaceId
+  }
+  const { wslHosts } = ctx.services
+  if (!wslHosts || parseWorkspaceKey(workspaceId)?.type === 'folder') {
+    return null
+  }
+  // The desktop keeps a moved project's rows, so opening the old id would report success and show nothing.
+  // A failed lookup refuses the open: it doesn't show that the project never moved.
+  const { worktree } = worktreeShowAnswer.parse(
+    await rpc(ctx.services)('worktree.show', { worktree: workspaceSelector(workspaceId) })
+  )
+  // Only this computer's projects move; an SSH host can have a project with the same id.
+  if (worktree.hostId !== LOCAL_EXECUTION_HOST_ID) {
+    return null
+  }
+  const { id, instanceId } = worktree
+  const moved = await wslHosts.movedTo(worktree)
+  if (!moved) {
+    return null
+  }
+  if (!moved.environmentId || !instanceId) {
+    throw new PluginHostCallError('action_failed', 'no workspace has this id')
+  }
+  return pluginWorkspaceId({
+    id,
+    identityKey: canonicalWorktreeIdentity({
+      worktreeId: id,
+      executionHostId: toRuntimeExecutionHostId(moved.environmentId),
+      instanceId
+    })
+  })
 }
 
 export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
-  'workspace.list': bind(api['workspace.list'], async (params, { services }) =>
+  'workspace.list': bind(api['workspace.list'], async (params, { services, scope }) =>
     listPluginWorkspaces(
       rpc(services),
       params?.includeStatus === true,
-      services.runtimeRpc ?? services
+      services.runtimeRpc ?? services,
+      { hosts: services.wslHosts, signal: scope.signal }
     )
   ),
   'project.list': bind(api['project.list'], async (_params, { services }) =>
     listPluginProjects(rpc(services))
   ),
   'workspace.open': bind(api['workspace.open'], async ({ workspaceId }, ctx) => {
+    const hostWorkspaceId = await wslHostWorkspaceId(ctx, workspaceId)
+    if (hostWorkspaceId) {
+      // The runtime lists none of a WSL host's workspaces; Orca's window shows them.
+      const wslHosts = await runningWslHosts(ctx.services)
+      ctx.scope.assertActive()
+      await renderer(ctx.services).openWslHostWorkspace(hostWorkspaceId, wslHosts)
+      return { opened: true as const }
+    }
     const scope = parseWorkspaceKey(workspaceId)
     if (scope?.type === 'folder') {
       // The runtime activates Git worktrees only; Orca's window shows a folder workspace.
+      const wslHosts = await runningWslHosts(ctx.services)
       ctx.scope.assertActive()
-      await renderer(ctx.services).openFolderWorkspace(scope.folderWorkspaceId)
+      await renderer(ctx.services).openFolderWorkspace(scope.folderWorkspaceId, wslHosts)
       return { opened: true as const }
     }
     await effect(ctx, 'worktree.activate', { worktree: workspaceSelector(workspaceId) })
@@ -182,8 +262,9 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
     return { terminalId }
   }),
   'editor.open': bind(api['editor.open'], async ({ workspaceId, path }, { services, scope }) => {
+    const wslHosts = await runningWslHosts(services)
     scope.assertActive()
-    await renderer(services).openFile(workspaceId, path)
+    await renderer(services).openFile(workspaceId, path, wslHosts)
     return { opened: true as const }
   }),
   'commands.run': bind(api['commands.run'], async ({ action }, { pluginId, services, scope }) => {

@@ -25,7 +25,7 @@ export class RemoteNodeRuntimeSelfTestError extends RelayHostAnsweredError {
             `${installHint(missing)} Then reconnect. (${exit}: ${output})`
         : `The pinned Node runtime did not run on the host (${exit}): ${output}`
     )
-    this.name = 'RemoteNodeRuntimeSelfTestError'
+    this.name = missing ? 'RemoteNodeRuntimeMissingLibraryError' : 'RemoteNodeRuntimeSelfTestError'
   }
 }
 

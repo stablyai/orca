@@ -1,5 +1,5 @@
 import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
+import type { AppState, AppStoreSet } from '../../types'
 import {
   WORKSPACE_CLEANUP_CLASSIFIER_VERSION,
   type WorkspaceCleanupCandidate,
@@ -8,32 +8,32 @@ import {
   type WorkspaceCleanupScanProgress,
   type WorkspaceCleanupScanResult,
   type WorkspaceCleanupUnverifiedRemovalConsent
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup'
+} from '#shared/workspace-cleanup/workspace-cleanup'
 import {
   getWorkspaceCleanupCandidateHostId,
   getWorkspaceCleanupCandidateIdentity
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
+} from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
 import { applyWorkspaceCleanupDismissal } from './workspace-cleanup-dismissal'
 import type {
   WorkspaceCleanupRemoveOptions,
   WorkspaceCleanupRemoveResult
 } from './workspace-cleanup-removal'
 import { deferAsyncActions } from '../../lazy-async-slice-actions'
-import { applyWorkspaceCleanupGitEvidence } from '@/components/workspace-cleanup/candidate-evidence/workspace-cleanup-git-evidence'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { applyWorkspaceCleanupGitEvidence } from '@/store/slices/workspace-cleanup/workspace-cleanup-git-evidence'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 
 type WorkspaceCleanupViewedCandidate = {
   viewedAt: number
   fingerprint: string
 }
 
-export type WorkspaceCleanupGitAttemptedState = {
+type WorkspaceCleanupGitAttemptedState = {
   revision: number
   scannedAt: number
   identities: readonly string[]
 }
 
-export type WorkspaceCleanupMergeGitEvidenceArgs = {
+type WorkspaceCleanupMergeGitEvidenceArgs = {
   revision: number
   scannedAt: number
   candidates: readonly WorkspaceCleanupCandidate[]
@@ -217,7 +217,7 @@ export const createWorkspaceCleanupSlice: StateCreator<AppState, [], [], Workspa
 
 // Consent release stays here so it still runs when the lazy removal chunk fails to load.
 function createDeferredWorkspaceCleanupActions(
-  set: Parameters<StateCreator<AppState>>[0],
+  set: AppStoreSet,
   get: () => AppState
 ): Pick<
   WorkspaceCleanupSlice,

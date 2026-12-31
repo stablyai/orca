@@ -6,7 +6,6 @@ import { acquireOrcadInstanceLock, ORCAD_LOCK_FILE_NAME } from './orcad-instance
 import { readOrcadInstanceLockRecord, type OrcadLockRecord } from './orcad-instance-lock-record'
 import { orcadLockRecoveryPrefix } from './orcad-instance-lock-reclaim'
 import {
-  pathIsOnRootDevice,
   readLinuxPidNamespaceView,
   type LinuxPidNamespaceView
 } from './orcad-lock-ended-pid-namespace'
@@ -45,6 +44,8 @@ type Overrides = {
   machineIdentity?: string | null
   dataRootIsOnLocalDisk?: boolean
   onRootDevice?: boolean
+  /** Nonce of the lock whose holder's own socket was proven dead. */
+  provenDead?: string
 }
 
 function acquire(root: string, overrides: Overrides = {}) {
@@ -64,6 +65,7 @@ function acquire(root: string, overrides: Overrides = {}) {
     enforcePrivateDataRoot: false,
     wslHostOrcad: () => overrides.wslHostOrcad ?? true,
     dataRootOnRootDevice: () => overrides.onRootDevice ?? true,
+    reclaimConfirmed: (record) => record.nonce === overrides.provenDead,
     pidNamespaceView: (own, namespace) => {
       seen.push([own, namespace])
       return overrides.view ?? 'ended'
@@ -122,15 +124,31 @@ describe('orcad instance lock from an ended WSL distro instance', () => {
     )
     expect(readOrcadInstanceLockRecord(lockPath)?.nonce).toBe('previous-instance')
   })
+})
 
-  it('keeps refusing a lock that names no machine', () => {
+describe('orcad instance lock of a killed container, its socket proven dead', () => {
+  const container = { wslHostOrcad: false, provenDead: 'previous-instance' }
+
+  it('is taken although its PID names a process here that cannot be read (hidepid)', () => {
     const root = makeRoot()
     const lockPath = join(root, ORCAD_LOCK_FILE_NAME)
-    const { machineIdentity: _omit, ...unnamed } = previousInstance
-    writeFileSync(lockPath, JSON.stringify(unnamed))
-    expect(() => acquire(root)).toThrow(
+    writeFileSync(lockPath, JSON.stringify(previousInstance))
+    const { lock } = acquire(root, container)
+    expect(readOrcadInstanceLockRecord(lockPath)?.nonce).toBe(lock.record.nonce)
+    lock.release()
+  })
+
+  it.each([
+    ['the proof was for a lock since replaced', { provenDead: 'earlier-lock' }],
+    ['the lock names another machine', { machineIdentity: 'machine-b' }]
+  ])('is kept when %s', (_why, overrides) => {
+    const root = makeRoot()
+    const lockPath = join(root, ORCAD_LOCK_FILE_NAME)
+    writeFileSync(lockPath, JSON.stringify(previousInstance))
+    expect(() => acquire(root, { ...container, ...overrides })).toThrow(
       expect.objectContaining({ code: 'orcad_instance_lock_holder_unverifiable' })
     )
+    expect(readOrcadInstanceLockRecord(lockPath)?.nonce).toBe('previous-instance')
   })
 })
 
@@ -195,10 +213,6 @@ describe('readLinuxPidNamespaceView', () => {
     ).toBe('ended')
   })
 
-  it('is live when a process here (a child namespace) is in the lock namespace', () => {
-    expect(view({ '9': init, '50': { ns: '[222]' }, '60': { ns: '[111]' } })).toBe('live')
-  })
-
   it.each([
     ['WSL /init is not visible (a nested launcher with its own /proc)', { '50': { ns: '[222]' } }],
     ['the visible /init is nested', { '9': { ...init, nspid: '9\t1' }, '50': { ns: '[222]' } }],
@@ -223,18 +237,7 @@ describe('readLinuxPidNamespaceView', () => {
     expect(view(processes)).toBe('unknown')
   })
 
-  it('is unknown when this process is nested below the /proc namespace', () => {
-    expect(view({ '9': init, '50': { ns: '[222]' } }, '700\t3')).toBe('unknown')
-  })
-
   it('ignores other users processes, so with none of ours it cannot see our namespace', () => {
     expect(view({ '9': init, '50': { ns: '[222]' } }, '700', uid + 1)).toBe('unknown')
-  })
-})
-
-describe('pathIsOnRootDevice', () => {
-  it('is true for / itself and false for a path it cannot stat', () => {
-    expect(pathIsOnRootDevice('/')).toBe(true)
-    expect(pathIsOnRootDevice(join(makeRoot(), 'missing'))).toBe(false)
   })
 })

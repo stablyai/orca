@@ -10,6 +10,7 @@ import {
   Presentation,
   Sheet,
   Smartphone,
+  TabletSmartphone,
   TerminalSquare,
   Workflow,
   type LucideIcon
@@ -64,6 +65,12 @@ const BUILT_IN: TabBarCreateRowItem[] = [
     label: 'New Mobile Emulator',
     icon: <Smartphone className={ICON} />,
     actionId: 'tab.newSimulator',
+    run: noop
+  },
+  {
+    id: 'mobile-emulator-device',
+    label: 'Choose Emulator Device…',
+    icon: <TabletSmartphone className={ICON} />,
     run: noop
   }
 ]

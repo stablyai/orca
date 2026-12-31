@@ -2,12 +2,11 @@ import {
   providerDiagnostic,
   providerDiagnosticOf,
   withProviderDiagnostic
-} from '../../../../shared/agent-session/failures/agent-session-failure'
-import '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+} from '#shared/agent-session/failures/agent-session-failure'
 import { AgentSessionAcquisitionRefusal } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { providerStartupFailureFact } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
 import { AgentSessionStartFailure } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
-import { redactString } from '../../../../shared/observability/redactor'
+import { redactString } from '#shared/observability/redactor'
 import type { ClaudeStructuredLaunch } from '../launch/claude-structured-launch-resolution'
 
 const EXIT_STATUS = /^\((?:code|signal) [^)]*\)$/

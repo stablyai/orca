@@ -2,11 +2,13 @@
 // computer the browser comes back to the host's listener; on a remote host from Desktop, a local
 // loopback listener catches the return and relays the query; on a paired web client (or if binding
 // fails), its address is pasted back.
-import React, { useEffect, useRef, useState } from 'react'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { useTranslate } from '@/i18n/use-translate'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { BotToolLogo } from '@/components/bots/apps/BotToolLogo'
@@ -15,17 +17,17 @@ import {
   BotAppOutcome,
   BotAppStepHeader
 } from '@/components/bots/apps/BotAppStepParts'
-import { SignInAddressPaste } from '@/components/bots/SignInAddressPaste'
-import { botToolErrorMessage } from '@/components/bots/bot-tools-client'
-import { BotToolPasteRefused } from '@/components/bots/bot-tool-host-sign-in'
+import { SignInAddressPaste } from '@/components/bots/tools/SignInAddressPaste'
+import { botToolErrorMessage } from '@/components/bots/tools/bot-tools-client'
+import { BotToolPasteRefused } from '@/components/bots/tools/bot-tool-host-sign-in'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import { openBotToolSignInPage as openPage } from '@/components/bots/bot-tool-sign-in-state'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { openBotToolSignInPage as openPage } from '@/lib/bots/settings/bot-tool-sign-in-state'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   botToolSignInFailureWords,
   botToolSignInPastedQuery,
   type BotToolSignInAttemptView
-} from '../../../../../shared/bot-tool-sign-in'
+} from '#shared/bot-tool-sign-in'
 import {
   cancelMcpServerSignIn,
   finishMcpServerSignIn,
@@ -36,7 +38,7 @@ import {
   openOwnedRemoteLoopback,
   type OwnedRemoteLoopbackHandle
 } from '@/runtime/mcp-servers/remote-oauth-loopback'
-import type { OauthLoopbackOutcome } from '../../../../../shared/oauth-loopback-ipc'
+import type { OauthLoopbackOutcome } from '#shared/oauth-loopback-ipc'
 import { finishRelayedMcpSignIn } from './mcp-server-sign-in-relay'
 import { mcpServerTitle } from './mcp-server-words'
 import { useStableMcpTarget } from './use-mcp-servers'
@@ -62,6 +64,9 @@ function hostRefuses(error: unknown): boolean {
 
 /** Terminal wait errors that retrying cannot fix (flow ended/gone, invalid params, forbidden). */
 function isTerminalWaitError(error: unknown): boolean {
+  if (isMethodMissing(error, HOSTS_BEFORE.v1_4_278)) {
+    return true
+  }
   if (!(error instanceof RuntimeRpcCallError)) {
     return false
   }
@@ -69,7 +74,6 @@ function isTerminalWaitError(error: unknown): boolean {
     error.code === 'invalid_argument' ||
     error.code === 'forbidden' ||
     error.code === 'unauthorized' ||
-    error.code === 'method_not_found' ||
     error.code === 'mcp_servers_not_yet' ||
     error.code === 'mcp_server_no_sign_in'
   ) {
@@ -83,13 +87,15 @@ function SignInFlow({
   hostName,
   server,
   onRetry,
-  onClose
+  onClose,
+  onDraftChange
 }: {
   target: RuntimeClientTarget
   hostName: string
   server: McpSignInServer
   onRetry: () => void
   onClose: () => void
+  onDraftChange: (dirty: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const target = useStableMcpTarget(givenTarget)
@@ -165,7 +171,7 @@ function SignInFlow({
         }
         if (view.state === 'failed') {
           flowRef.current = null
-          const line = botToolSignInFailureWords(view.code, hostNameRef.current, tRef.current)
+          const line = botToolSignInFailureWords(view, hostNameRef.current, tRef.current)
           settledOutcome = { ok: false, line }
           fail(line)
           return
@@ -201,7 +207,7 @@ function SignInFlow({
       }
       if (view.state === 'failed') {
         loopback?.cancel()
-        fail(botToolSignInFailureWords(view.code, hostNameRef.current, tRef.current))
+        fail(botToolSignInFailureWords(view, hostNameRef.current, tRef.current))
         return
       }
       if (view.state !== 'waiting') {
@@ -342,6 +348,7 @@ function SignInFlow({
               }
               await finishMcpServerSignIn(target, waiting.flowId, query)
             }}
+            onDraftChange={onDraftChange}
             describeError={botToolErrorMessage}
           />
         ) : null
@@ -364,26 +371,36 @@ export function McpServerSignInDialog({
 }): React.JSX.Element {
   const t = useTranslate()
   const [attempt, setAttempt] = useState(0)
+  const [hasSignInDraft, setHasSignInDraft] = useState(false)
+  const close = useCallback(() => {
+    setHasSignInDraft(false)
+    onClose()
+  }, [onClose])
   return (
-    <Dialog open={server !== null} onOpenChange={(open) => (open ? undefined : onClose())}>
+    <Dialog open={server !== null} onOpenChange={(open) => (open ? undefined : close())}>
       <DialogContent
         size="flush"
         showCloseButton={false}
         aria-describedby={undefined}
         className="sm:max-w-115"
+        onInteractOutside={preventOutsideDismissWhenDirty(() => hasSignInDraft)}
       >
         <DialogTitle className="sr-only">
           {t('bots.connectors.finishInBrowser', 'Finish in your browser')}
         </DialogTitle>
-        <BotAppStepHeader onClose={onClose} />
+        <BotAppStepHeader onClose={close} />
         {server ? (
           <SignInFlow
             key={`${server.id}:${attempt}`}
             target={target}
             hostName={hostName}
             server={server}
-            onRetry={() => setAttempt((value) => value + 1)}
-            onClose={onClose}
+            onRetry={() => {
+              setHasSignInDraft(false)
+              setAttempt((value) => value + 1)
+            }}
+            onClose={close}
+            onDraftChange={setHasSignInDraft}
           />
         ) : null}
       </DialogContent>

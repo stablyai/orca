@@ -1,4 +1,5 @@
-import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import type { AgentHookInstallStatus } from '#shared/agent-hook-listener/configuration/agent-hook-types'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   adoptFileObservation,
   captureFileObservation
@@ -35,7 +36,25 @@ export async function runCodexHookPassEffectsOffMain(
     })
   } catch (error) {
     adoptFileObservation({ matches: false, files: [] })
-    return recoverAfterWorkerFailure(request, configMirror, error, configPreparation)
+    const effects = await recoverAfterWorkerFailure(request, configMirror, error, configPreparation)
+    if (
+      request.mode !== 'refresh' ||
+      !request.launch ||
+      !configMirror ||
+      configPreparation?.check
+    ) {
+      return effects
+    }
+    // Shared starts still owe one hook refresh after settings recovery.
+    try {
+      result = await runCodexHookPassOnTrustWorker({
+        ...request,
+        configMirror: configPreparation?.run() === false ? configMirror : null,
+        observation: null
+      })
+    } catch {
+      return effects
+    }
   }
   adoptFileObservation(result.observation ?? { matches: false, files: [] })
   if (result.config) {
@@ -60,8 +79,7 @@ export async function runCodexHookPassEffectsOffMain(
 
 /**
  * The worker died or timed out and has exited. Off cleanup and the owed config mirror are retried
- * once, guarded, on a fresh worker; the hook pass itself is never replayed. Only if that also fails
- * do they run on main, as they did before the pass moved off it.
+ * once, guarded, on a fresh worker. Only if that also fails do they run on main.
  */
 async function recoverAfterWorkerFailure(
   request: CodexHookPassRequest,
@@ -148,6 +166,6 @@ function hookPassUnavailable(runtimeHomePath: string, error: unknown): AgentHook
     state: 'error',
     configPath: getConfigPath(runtimeHomePath),
     managedHooksPresent: false,
-    detail: `Codex hooks could not be written: ${error instanceof Error ? error.message : String(error)}`
+    detail: `Codex hooks could not be written: ${errorMessage(error)}`
   }
 }

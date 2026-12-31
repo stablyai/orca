@@ -23,7 +23,7 @@ export type LocalBaseRefUpdateSuggestion = {
   behind: number
 }
 
-export type WorktreeBaseStatusKind = 'checking' | 'current' | 'drift' | 'base_changed' | 'unknown'
+type WorktreeBaseStatusKind = 'checking' | 'current' | 'drift' | 'base_changed' | 'unknown'
 
 export type WorktreeBaseStatusEvent = {
   repoId: string

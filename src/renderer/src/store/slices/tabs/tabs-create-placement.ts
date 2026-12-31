@@ -1,11 +1,11 @@
-import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Worktree } from '#shared/worktree/types'
 import { isExecutionHostAliasForWorktree } from '@/lib/workspace/ownership/worktree-execution-host-alias'
 
 type WorktreeHostAliases = Pick<Worktree, 'hostId' | 'runtimeOwnerEnvironmentId'>
 
-export type UnifiedTabCreatePlacementInput = {
+type UnifiedTabCreatePlacementInput = {
   groups: readonly TabGroup[]
   tabs: readonly Tab[]
   activeGroupId: string | undefined
@@ -17,7 +17,7 @@ export type UnifiedTabCreatePlacementInput = {
   lookupWorktrees: () => readonly WorktreeHostAliases[]
 }
 
-export type UnifiedTabCreatePlacement = {
+type UnifiedTabCreatePlacement = {
   /** A live group, or undefined to let ensureGroup pick its first-group/new-root fallback. */
   groupId: string | undefined
   anchorTabId: string | undefined

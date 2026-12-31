@@ -1,8 +1,8 @@
 import {
   isBrowserSiteColorScheme,
   type BrowserSiteDisplay
-} from '../../../../shared/browser/site-settings/browser-site-display'
-import { normalizeBrowserPageZoomLevel } from '../../../../shared/browser/site-settings/browser-page-zoom'
+} from '#shared/browser/site-settings/browser-site-display'
+import { normalizeBrowserPageZoomLevel } from '#shared/browser/site-settings/browser-page-zoom'
 import { createBrowserProfileSiteStore } from '../browser-profile-site-store'
 
 // Drop the legacy shared local-files key so old global display settings do not linger.
@@ -45,7 +45,7 @@ export function updateBrowserSiteDisplay(
   site: string,
   update: BrowserSiteDisplay
 ): void {
-  store.set(profileId, site, parseSiteDisplay({ ...store.get(profileId, site), ...update }, site))
+  store.update(profileId, site, (current) => parseSiteDisplay({ ...current, ...update }, site))
 }
 
 export function forgetBrowserSiteDisplay(profileId: string): void {

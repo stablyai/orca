@@ -1,8 +1,5 @@
-import type {
-  SshConnectionState,
-  SshConnectionStatus
-} from '../../../../src/shared/remote-runtime/ssh/ssh-types'
-import { ORCAD_RECLAIM_STALE_LOCK_FLAG } from '../../../../src/shared/remote-runtime/orcad-lifecycle/orcad-stale-lock-reclaim'
+import type { SshConnectionState, SshConnectionStatus } from '#shared/remote-runtime/ssh/ssh-types'
+import { ORCAD_RECLAIM_STALE_LOCK_FLAG } from '#shared/remote-runtime/orcad-lifecycle/orcad-stale-lock-reclaim'
 import type { Translate } from '../../i18n/mobile-i18n'
 
 // Keep unread SSH fields optional so an omitted member cannot drop auth-failed state into connected fallback.

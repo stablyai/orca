@@ -4,11 +4,11 @@ import { Collapse } from '@/components/ui/collapse'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
-import { formatBytes } from '../../../../../shared/text/format-bytes'
+import { formatBytes } from '#shared/text/format-bytes'
 import type {
   WorkspaceCleanupRun,
   WorkspaceCleanupRunRow
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup-run'
+} from '#shared/workspace-cleanup/workspace-cleanup-run'
 import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../section-layout/SettingsGroup'
 import { formatCleanupRunTrigger } from './workspace-cleanup-run-labels'
 import { WorkspaceCleanupReasonChip } from './workspace-cleanup-reason-chip'

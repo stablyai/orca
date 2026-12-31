@@ -2,14 +2,14 @@ import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, rmSync } from 'node:fs'
 import { mkdir, readdir, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { errnoCodeOrUnknown } from '../../shared/errors/errno-code'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import {
   ARTIFACT_MAX_CONTENT_BYTES,
   ARTIFACT_MAX_REQUEST_BYTES,
   artifactContentByteLength
-} from '../../shared/artifacts/artifacts'
-import { bestEffortFsyncDirectorySync } from '../../shared/secure-storage/secure-file'
-import { bestEffortFsyncDirectory } from '../../shared/secure-storage/secure-file-async-write'
+} from '#shared/artifacts/artifacts'
+import { bestEffortFsyncDirectorySync } from '#shared/secure-storage/secure-file'
+import { bestEffortFsyncDirectory } from '#shared/secure-storage/secure-file-async-write'
 import {
   serializeArtifactFileChange,
   writeArtifactFileWhileCurrent
@@ -25,9 +25,9 @@ import {
   type ArtifactCreateIntent
 } from './artifact-create-intent-file'
 
-export { MAX_ARTIFACT_CREATE_INTENT_BYTES, type ArtifactCreateIntent }
+export type { ArtifactCreateIntent }
 
-export const MAX_PENDING_ARTIFACT_CREATES = 32
+const MAX_PENDING_ARTIFACT_CREATES = 32
 
 function intentDirectory(profileId: string, userDataPath: string): string {
   return join(getOrcaProfileDirectory(profileId, userDataPath), 'artifact-create-intents')

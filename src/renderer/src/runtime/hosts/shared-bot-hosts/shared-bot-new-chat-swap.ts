@@ -6,19 +6,19 @@ import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import {
   isSharedBotNewChatId,
   type SharedBotHostView
-} from '../../../../../shared/bots/shared-bot-hosts'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/bots/shared-with-me/shared-bot-hosts'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { readSharedBotHosts, subscribeSharedBotHosts } from './shared-bot-host-catalog'
 
 /** Moves one placeholder tab to the chat its host started for it: the chat opens through the same
  *  path as any of the agent's chats, and the placeholder closes only once it has. */
-export async function swapSharedBotNewChat(
+async function swapSharedBotNewChat(
   host: Pick<SharedBotHostView, 'environmentId' | 'botId'>,
   workspaceId: string,
   tab: Pick<Tab, 'id' | 'entityId'>
 ): Promise<boolean> {
-  const { sessionId } = await callRuntimeRpc<{ sessionId: string }>(
+  const { sessionId } = await callRuntimeRpc(
     { kind: 'environment', environmentId: host.environmentId },
     'bots.session.start',
     { botId: host.botId, newChatId: tab.entityId }

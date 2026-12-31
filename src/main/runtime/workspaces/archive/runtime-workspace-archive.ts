@@ -1,40 +1,79 @@
 import {
   getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import { keptCheckoutCertainty, type SetupDecision } from '../../../../shared/worktree/create-types'
-import { splitWorktreeId, worktreeIdentityKey } from '../../../../shared/worktree/id'
-import type { Worktree } from '../../../../shared/worktree/types'
-import { invalidateAuthorizedRootsCacheForRepo } from '../../../ipc/worktrees/removal/registered-worktree-roots-scoped-invalidation'
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import {
+  keptCheckoutCertainty,
+  type RemoveWorktreeResult,
+  type SetupDecision
+} from '#shared/worktree/create-types'
+import { splitWorktreeId, worktreeIdentityKey } from '#shared/worktree/id'
+import type { Worktree } from '#shared/worktree/types'
+import { invalidateAuthorizedRootsCacheForRepo } from '../../../workspaces/authorized-roots/registered-worktree-roots-scoped-invalidation'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
-import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { assertWslMoveRepoWritable } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { findPendingWorktreeRemovalConflict } from '../../../workspaces/removal/worktree-removal-table'
 import { withProjectWorktreeCreate } from '../../../workspaces/creation/worktree-create-in-flight'
 import {
   getExplicitWorktreeIdSelector,
-  type RemoveManagedWorktreeOptions
+  type RemoveManagedWorktreeOptions,
+  type RuntimeWorktreeRemovalTarget
 } from '../catalog/runtime-worktree-selection'
-import { createdWorktreeLifecycleIdentity } from '../lifecycle/worktree-lifecycle-event'
-import { RuntimeNestedWorktreeRemoval } from '../removal/runtime-nested-worktree-removal'
-import { readUnattendedSetupTrustContext } from '../../../workspace-hooks/effective-hook-config'
+import {
+  createdWorktreeLifecycleIdentity,
+  type RuntimeWorktreeLifecycleEvent
+} from '../lifecycle/worktree-lifecycle-event'
+import type { UnattendedSetupTrustContext } from '../../../workspace-hooks/effective-hook-config'
+import type { Repo } from '#shared/repository/repo-types'
+import type { LocalProjectGhExecOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import { WORKSPACE_SELECTOR_NOT_FOUND } from '../catalog/workspace-selector-candidates'
 
-export type ArchiveManagedWorktreeResult = {
+type ArchiveManagedWorktreeResult = {
   worktreeId: string
   path: string
   branch: string
   warning?: string
 }
 
-export type RestoreArchivedWorktreeResult = {
+type RestoreArchivedWorktreeResult = {
   worktree: Worktree
   warning?: string
 }
 
-export abstract class RuntimeWorkspaceArchive extends RuntimeNestedWorktreeRemoval {
+type ArchiveManagedWorktreeOptions = Pick<
+  RemoveManagedWorktreeOptions,
+  'hostId' | 'resolvedTarget' | 'beforePtyStop' | 'afterPtyStop'
+>
+
+type RestoreArchivedWorktreeOptions = { hostId?: string; setupDecision?: SetupDecision }
+
+type RuntimeWorkspaceArchiveHost = {
+  requireStore(): RuntimeStore
+  resolveRemovalTarget(
+    selector: string,
+    requiredHostId?: ExecutionHostId
+  ): Promise<RuntimeWorktreeRemovalTarget>
+  removeManagedWorktree(
+    selector: string,
+    options: RemoveManagedWorktreeOptions
+  ): Promise<RemoveWorktreeResult & { warning?: string }>
+  getLocalGitExecutionOptionArgs(repo: Repo): [] | [LocalProjectGhExecOptions]
+  readSetupTrust(): UnattendedSetupTrustContext | undefined
+  invalidateScan(repoId: string): void
+  notifyWorktreesChanged(repoId: string): void
+  showManagedWorktree(selector: string, hostId: ExecutionHostId): Promise<Worktree>
+  emitWorktreeLifecycle(event: RuntimeWorktreeLifecycleEvent): void
+}
+
+export class RuntimeWorkspaceArchive {
   // The lifecycle queue is off in some builds; archive and restore of one workspace must never overlap.
   private readonly archiveOperations = new Set<string>()
+
+  constructor(private readonly host: RuntimeWorkspaceArchiveHost) {}
 
   private async exclusiveArchiveOperation<T>(
     worktreeId: string,
@@ -53,51 +92,48 @@ export abstract class RuntimeWorkspaceArchive extends RuntimeNestedWorktreeRemov
   }
 
   /** Delete the checkout through the normal removal refusals, keeping the branch and every workspace record. */
-  async archiveManagedWorktree(
+  async archive(
     worktreeSelector: string,
-    options: Pick<RemoveManagedWorktreeOptions, 'hostId' | 'resolvedTarget' | 'beforePtyStop'> = {}
+    options: ArchiveManagedWorktreeOptions = {}
   ): Promise<ArchiveManagedWorktreeResult> {
-    const store = this.requireStore()
+    const store = this.host.requireStore()
     const requiredHostId = parseExecutionHostId(options.hostId)?.id
     const target =
       options.resolvedTarget ??
-      (await this.resolveWorktreeRemovalTarget(worktreeSelector, requiredHostId))
+      (await this.host.resolveRemovalTarget(worktreeSelector, requiredHostId))
     return this.exclusiveArchiveOperation(target.id, async () => {
       const {
         markWorktreeCheckoutArchived,
         resolveArchivableCheckout,
         unmarkArchiveIfCheckoutRemains
       } = await import('./workspace-archive-checkout')
-      const { hostId } = await resolveArchivableCheckout(store, target, requiredHostId)
+      const checkout = await resolveArchivableCheckout(store, target, requiredHostId)
+      const { hostId } = checkout
       let warning: string | undefined
-      let keptOutcome = false
       try {
-        const removal = await this.removeManagedWorktree(`id:${target.id}`, {
+        const removal = await this.host.removeManagedWorktree(`id:${target.id}`, {
           archive: {
             markArchived: (worktree) =>
-              markWorktreeCheckoutArchived(store, target.id, hostId, worktree)
+              markWorktreeCheckoutArchived(store, target.id, checkout, worktree)
           },
           runHooks: true,
           deleteBranch: false,
           waitForBackgroundRemoval: true,
           resolvedTarget: target,
           ...(options.hostId ? { hostId: options.hostId } : {}),
-          beforePtyStop: options.beforePtyStop
+          beforePtyStop: options.beforePtyStop,
+          afterPtyStop: options.afterPtyStop
         })
         if (removal.replacementCheckoutAtPath) {
-          keptOutcome = true
           throw new Error(
             keptCheckoutCertainty(removal) === 'unconfirmed'
               ? "Couldn't check with Git, so archiving didn't finish."
-              : 'A replacement checkout appeared at this path, so the workspace was not archived.'
+              : "A replacement checkout appeared at this path. Orca couldn't confirm whether the workspace was archived."
           )
         }
         warning = removal.warning
       } catch (error) {
-        // A kept outcome means the archive didn't finish; roll back regardless of certainty.
-        await unmarkArchiveIfCheckoutRemains(store, target, hostId, {
-          checkoutKnownPresent: keptOutcome
-        })
+        await unmarkArchiveIfCheckoutRemains(store, target, checkout)
         throw error
       }
       const archived = readWorktreeMetaForHost(store, target.id, hostId)?.archivedCheckout
@@ -115,14 +151,14 @@ export abstract class RuntimeWorkspaceArchive extends RuntimeNestedWorktreeRemov
   }
 
   /** Recreate an archived workspace's checkout at its old path from its kept branch. */
-  async restoreArchivedWorktree(
+  async restore(
     worktreeSelector: string,
-    options: { hostId?: string; setupDecision?: SetupDecision } = {}
+    options: RestoreArchivedWorktreeOptions = {}
   ): Promise<RestoreArchivedWorktreeResult> {
     const worktreeId = getExplicitWorktreeIdSelector(worktreeSelector) ?? worktreeSelector
     const parsed = splitWorktreeId(worktreeId)
     if (!parsed) {
-      throw new Error('selector_not_found')
+      throw new Error(WORKSPACE_SELECTOR_NOT_FOUND)
     }
     return this.exclusiveArchiveOperation(worktreeId, () =>
       this.restoreArchivedCheckout(worktreeId, parsed.repoId, parsed.worktreePath, options)
@@ -133,9 +169,9 @@ export abstract class RuntimeWorkspaceArchive extends RuntimeNestedWorktreeRemov
     worktreeId: string,
     repoId: string,
     path: string,
-    options: { hostId?: string; setupDecision?: SetupDecision }
+    options: RestoreArchivedWorktreeOptions
   ): Promise<RestoreArchivedWorktreeResult> {
-    const store = this.requireStore()
+    const store = this.host.requireStore()
     const [
       { resolveWorktreeRemovalRepoOwner },
       { resolveWorktreeRemovalRoute },
@@ -189,19 +225,18 @@ export abstract class RuntimeWorkspaceArchive extends RuntimeNestedWorktreeRemov
         repo,
         worktreePath: path,
         settings: store.getSettings(),
-        runtimeTarget: this.getLocalGitExecutionOptionArgs(repo)[0],
+        runtimeTarget: this.host.getLocalGitExecutionOptionArgs(repo)[0],
         shouldUseSetupRunner: false,
-        trust: readUnattendedSetupTrustContext(this),
+        trust: this.host.readSetupTrust(),
         warning: includeCopyWarning
       })
       return setup.warning
     })
-    this.invalidateResolvedWorktreeCache()
-    this.invalidateWorktreeScanCacheForRepo(repo.id)
+    this.host.invalidateScan(repo.id)
     invalidateAuthorizedRootsCacheForRepo(store, repo)
-    this.notifyWorktreesChanged(repo.id)
-    const worktree = await this.showManagedWorktree(`id:${worktreeId}`, hostId)
-    this.emitWorktreeLifecycle({
+    this.host.notifyWorktreesChanged(repo.id)
+    const worktree = await this.host.showManagedWorktree(`id:${worktreeId}`, hostId)
+    this.host.emitWorktreeLifecycle({
       kind: 'created',
       worktreeId,
       path: worktree.path,

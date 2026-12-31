@@ -5,7 +5,7 @@ import {
   GOOGLE_SETUP_ALLOW_NAMES_UP_TO,
   type GoogleSetupAction,
   type GoogleSetupBlocker
-} from '../../../../../../shared/google/google-setup-blocker'
+} from '#shared/google/google-setup-blocker'
 import { googleSetupServicesList, googleSetupStepTitle } from './google-setup-card-copy'
 
 export function googleSetupActionText(action: GoogleSetupAction): string {

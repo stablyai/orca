@@ -1,21 +1,30 @@
-import { useCallback, useEffect, useMemo } from 'react'
+import type { MobileSessionGroups } from './mobile-session-groups'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { View } from 'react-native'
 import { stylesSheet } from './mobile-session-styles'
 import { useThemedStyles } from '../theme/themed-styles'
-import type { MobileSessionController } from './use-mobile-session-controller'
-import { MobileSessionContentRow } from './MobileSessionContentRow'
-import { MobileSessionHeader } from './MobileSessionHeader'
-import { MobileSessionSheets } from './MobileSessionSheets'
-import { MobileWorkerAutoCloseStrip } from './tabs/MobileWorkerAutoCloseStrip'
+import {
+  MobileSessionContentRow,
+  type MobileSessionContentRowController
+} from './MobileSessionContentRow'
+import { MobileSessionHeader, type MobileSessionHeaderController } from './MobileSessionHeader'
+import { MobileSessionSheets, type MobileSessionSheetsController } from './MobileSessionSheets'
+import {
+  MobileWorkerAutoCloseStrip,
+  type MobileWorkerAutoCloseStripController
+} from './tabs/MobileWorkerAutoCloseStrip'
 import {
   BotChatOpenContext,
   BotItemNumberOpenContext,
   BotItemOpenContext,
   BotPanelOpenContext
-} from '../bots/bot-item-open'
-import { openBotChatTab } from './bot-chat-tab-open'
+} from '../bots/items/bot-item-open'
+import { openBotChatTab, type BotChatTabScope } from './bot-chat-tab-open'
 import { useResponsiveLayout } from '../layout/responsive-layout'
-import { MobileSessionSidebar } from './tabs/MobileSessionSidebar'
+import {
+  MobileSessionSidebar,
+  type MobileSessionSidebarController
+} from './tabs/MobileSessionSidebar'
 import { MobileSessionSidebarStage } from './tabs/MobileSessionSidebarStage'
 import { useMobileSessionSidebar } from './tabs/use-mobile-session-sidebar'
 import { SidebarPageDragContext } from './tabs/sidebar-page-drag'
@@ -23,19 +32,66 @@ import {
   MobileSessionTabSummariesContext,
   useMobileSessionTabSummaryChannel
 } from './tabs/use-mobile-session-tab-summaries'
+import { SessionStepStage } from './motion/SessionStepStage'
+import { useSessionPageMotion } from './motion/use-session-page-motion'
 import { SESSION_PANE_INTENT_PARAM } from './session-pane-intent'
 import { useSessionRouteRequest } from './use-session-route-request'
 
-export function MobileSessionSurface({ controller }: { controller: MobileSessionController }) {
+type MobileSessionSurfaceController = Pick<
+  MobileSessionGroups,
+  | 'route'
+  | 'workspace'
+  | 'tabState'
+  | 'selection'
+  | 'tabSwitching'
+  | 'accessorySelection'
+  | 'presentation'
+  | 'bot'
+  | 'nativeSessions'
+> &
+  MobileSessionSidebarController &
+  MobileSessionHeaderController &
+  MobileWorkerAutoCloseStripController &
+  MobileSessionContentRowController &
+  MobileSessionSheetsController
+
+export function MobileSessionSurface({
+  controller
+}: {
+  controller: MobileSessionSurfaceController
+}) {
   const styles = useThemedStyles(stylesSheet)
-  const { setMobileSessionRootRef } = controller
+  const { setMobileSessionRootRef } = controller.accessorySelection
   const layout = useResponsiveLayout()
-  const { itemsOnPhone, openBotPanel, openNativeSession, worktreeId, sessionTabs } = controller
-  const { switchSessionTab, activeSessionTabId, routeBot, openItemNumber } = controller
-  const homeChatId = routeBot?.bot.chatSessionId
+  const { itemsOnPhone, openBotPanel, routeBot, openItemNumber } = controller.bot
+  const { rememberChat } = controller.fileActions.chatReturn
+  const latestChatTabScope: BotChatTabScope = {
+    client: controller.connection.client,
+    routeBot,
+    sessionTabs: controller.tabState.sessionTabs,
+    activeSessionTabId: controller.tabState.activeSessionTabId,
+    switchSessionTab: controller.tabSwitching.switchSessionTab,
+    openNativeSession: controller.nativeSessions.openNativeSession,
+    worktreeId: controller.route.worktreeId
+  }
+  const chatTabScopeRef = useRef(latestChatTabScope)
+  useEffect(() => {
+    chatTabScopeRef.current = latestChatTabScope
+  })
+  const openChat = useCallback(
+    (chat: { chatId: string; home?: true }) => {
+      openBotChatTab(
+        { chatId: chat.chatId, home: chat.home === true },
+        chatTabScopeRef.current,
+        (opened) => rememberChat(opened)
+      )
+    },
+    [rememberChat]
+  )
   // From the wide layout up the sidebar docks as a column; a phone, sideways too, slides the session aside.
   const sidebar = useMobileSessionSidebar(layout.isWideLayout)
   const summaries = useMobileSessionTabSummaryChannel()
+  const motion = useSessionPageMotion()
   // A notification naming a tab here lands on that tab, not behind the sidebar.
   const paneRequest = useSessionRouteRequest('paneKey', SESSION_PANE_INTENT_PARAM)
   const { open: sidebarOpen, docked: sidebarDocked, close: closeSidebar } = sidebar
@@ -45,9 +101,11 @@ export function MobileSessionSurface({ controller }: { controller: MobileSession
     }
   }, [paneRequest])
   const connectionIssue =
-    controller.presentedConnState !== 'connected' ||
-    controller.connectionEscalated ||
-    controller.showConnectionRetry
+    controller.presentation.presentedConnState !== 'connected' ||
+    controller.presentation.connectionEscalated ||
+    controller.presentation.showConnectionRetry
+  // The header beside a docked sidebar names the outage already.
+  const besideOutage = connectionIssue && sidebarDocked
   const openItem = useMemo(
     () =>
       itemsOnPhone ? (itemUid: string) => openBotPanel({ item: itemUid, fromChat: true }) : null,
@@ -69,41 +127,36 @@ export function MobileSessionSurface({ controller }: { controller: MobileSession
         : null,
     [itemsOnPhone, routeBotId, openBotPanel, automationIds]
   )
-  const openChat = useCallback(
-    (chat: { chatId: string; home?: true }) =>
-      openBotChatTab(
-        { chatId: chat.chatId, home: chat.home === true },
-        {
-          homeChatId,
-          sessionTabs,
-          activeSessionTabId,
-          switchSessionTab,
-          openNativeSession,
-          worktreeId
-        }
-      ),
-    [homeChatId, sessionTabs, activeSessionTabId, switchSessionTab, openNativeSession, worktreeId]
-  )
   return (
     <View ref={setMobileSessionRootRef} style={styles.container}>
       <MobileSessionSidebarStage
         sidebar={sidebar}
-        cardLabel={controller.activeSessionTab?.title || controller.worktreeName}
+        cardLabel={
+          controller.selection.activeSessionTab?.title || controller.workspace.worktreeName
+        }
         panel={
           <MobileSessionSidebar
             controller={controller}
             sidebar={sidebar}
             summaries={summaries}
-            place={controller.terminalSummary}
-            connectionIssue={connectionIssue}
+            place={
+              besideOutage
+                ? (controller.presentation.place ?? '')
+                : controller.presentation.terminalSummary
+            }
+            connectionIssue={connectionIssue && !besideOutage}
           />
         }
       >
-        <View style={styles.kavInner}>
+        <SessionStepStage
+          tabId={controller.tabState.activeSessionTabId}
+          step={controller.fileActions.chatReturn.stepRef}
+        >
           <MobileSessionHeader
             controller={controller}
             summaries={summaries}
             sidebar={sidebar}
+            motion={motion}
             connectionIssue={connectionIssue}
           />
           <MobileWorkerAutoCloseStrip controller={controller} />
@@ -117,6 +170,7 @@ export function MobileSessionSurface({ controller }: { controller: MobileSession
                     <MobileSessionTabSummariesContext.Provider value={summaries}>
                       <MobileSessionContentRow
                         controller={controller}
+                        motion={motion}
                         connectionIssue={connectionIssue}
                       />
                     </MobileSessionTabSummariesContext.Provider>
@@ -125,7 +179,7 @@ export function MobileSessionSurface({ controller }: { controller: MobileSession
               </BotChatOpenContext.Provider>
             </BotItemNumberOpenContext.Provider>
           </BotItemOpenContext.Provider>
-        </View>
+        </SessionStepStage>
       </MobileSessionSidebarStage>
       <MobileSessionSheets controller={controller} />
     </View>

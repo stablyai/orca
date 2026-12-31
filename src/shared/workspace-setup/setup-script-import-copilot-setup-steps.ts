@@ -5,7 +5,9 @@ import {
   pushSetupScriptImportUnsupportedField
 } from './setup-script-import-command-limits'
 import { SETUP_SCRIPT_IMPORT_MAX_COMMAND_PARTS } from './setup-script-import-limits'
-import { asRecord, collectPresentFields, parseYamlObject } from './setup-script-import-parsers'
+import { posixSetupStep, type ImportedStep } from './posix-setup-step'
+import { collectPresentFields, parseYamlObject } from './setup-script-import-parsers'
+import { asPlainRecord } from '../validation/plain-record'
 
 const COPILOT_SETUP_STEPS_PATH = '.github/workflows/copilot-setup-steps.yml'
 // The only job the agent runs; any other job in the file is ignored there too.
@@ -17,13 +19,12 @@ const GITHUB_WORKSPACE_REFERENCE = /\$\{GITHUB_WORKSPACE\}|\$GITHUB_WORKSPACE\b/
 const SAFE_WORKING_DIRECTORY = /^[A-Za-z0-9_@%+=:,./][A-Za-z0-9_@%+=:,./-]*$/
 
 type RunDefaults = { shell?: unknown; workingDirectory?: unknown }
-type ImportedStep = { run: string; workingDirectory?: string; pipefail: boolean }
 
 export async function inspectCopilotSetupStepsConfig(
   readFile: SetupScriptImportFileRead
 ): Promise<SetupScriptImportCandidate | null> {
   const workflow = parseYamlObject(await readFile(COPILOT_SETUP_STEPS_PATH))
-  const job = asRecord(asRecord(workflow?.jobs)?.[COPILOT_SETUP_JOB])
+  const job = asPlainRecord(asPlainRecord(workflow?.jobs)?.[COPILOT_SETUP_JOB])
   if (!workflow || !job || !Array.isArray(job.steps)) {
     return null
   }
@@ -42,7 +43,7 @@ export async function inspectCopilotSetupStepsConfig(
   const imported: ImportedStep[] = []
   for (let index = 0; index < job.steps.length; index++) {
     const step = stepToImported(
-      asRecord(job.steps[index]),
+      asPlainRecord(job.steps[index]),
       defaults,
       `steps.${index}`,
       unsupportedFields
@@ -51,7 +52,7 @@ export async function inspectCopilotSetupStepsConfig(
       imported.push(step)
     }
   }
-  const commands = imported.map((step) => stepToShell(step, imported.length > 1))
+  const commands = imported.map((step) => posixSetupStep(step, imported.length > 1))
   if (imported.some((step) => step.pipefail)) {
     commands.unshift('#!/usr/bin/env bash')
   }
@@ -72,8 +73,8 @@ function resolveRunDefaults(
   workflow: Record<string, unknown>,
   job: Record<string, unknown>
 ): RunDefaults {
-  const workflowRun = asRecord(asRecord(workflow.defaults)?.run)
-  const jobRun = asRecord(asRecord(job.defaults)?.run)
+  const workflowRun = asPlainRecord(asPlainRecord(workflow.defaults)?.run)
+  const jobRun = asPlainRecord(asPlainRecord(job.defaults)?.run)
   return {
     shell: jobRun?.shell ?? workflowRun?.shell,
     workingDirectory: jobRun?.['working-directory'] ?? workflowRun?.['working-directory']
@@ -127,21 +128,4 @@ function stepToImported(
     return null
   }
   return { run, workingDirectory, pipefail: shell === 'bash' }
-}
-
-/** Each Actions step is its own process, so a subshell keeps one step's cd/exit/set from leaking. */
-function stepToShell(step: ImportedStep, isolateStep: boolean): string {
-  if (!isolateStep && !step.workingDirectory && !step.pipefail) {
-    return step.run
-  }
-  const lines = ['(']
-  if (step.workingDirectory) {
-    lines.push(`cd ${step.workingDirectory} || exit 1`)
-  }
-  // Actions enables pipefail for explicit bash, so keep it scoped to that step.
-  if (step.pipefail) {
-    lines.push('set -o pipefail')
-  }
-  lines.push(step.run, ')')
-  return lines.join('\n')
 }

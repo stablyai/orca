@@ -1,3 +1,4 @@
+import type { NativeChatLaunchToolbar } from '../native-chat-composer-types'
 import { NativeChatComposerDraftNotSavedIcon } from '../../drafts/NativeChatComposerDraftNotSavedIcon'
 import { NativeChatRoomContext } from '../../native-chat-room-context'
 import { memo, useContext } from 'react'
@@ -5,8 +6,10 @@ import { ArrowUp, CircleStop, CornerDownRight, ListEnd, Loader2, Save, Square } 
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import { getScreenSubmitShortcutLabel } from '@/lib/keyboard/screen-submit-shortcut'
+import { getNativeChatSendShortcutLabel } from '@/lib/keyboard/native-chat-send-shortcut-label'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import { nativeChatSendShortcut } from '../../../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
 import type { NativeChatFollowUpBehavior } from '../../../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import type {
   SessionOptionDescriptor,
@@ -17,7 +20,10 @@ import {
   NativeChatComposerToolbar,
   type NativeChatComposerControl
 } from './NativeChatComposerToolbar'
-import { NativeChatSessionOptionPickers } from '../../session/options/controls/NativeChatSessionOptionPickers'
+import {
+  NativeChatSessionOptionPickers,
+  type NativeChatSessionOptionPickersProps
+} from '@/components/native-chat/session/options/controls/NativeChatSessionOptionPickers'
 import type { NativeChatHarnessSwitchControl } from '../../session/options/structured/use-native-chat-harness-switch'
 import { NativeChatComposerPermissionPicker } from '../../session/options/controls/NativeChatPermissionModePicker'
 import { NativeChatComposerGoalChip } from './NativeChatComposerGoalChip'
@@ -62,6 +68,7 @@ export type NativeChatComposerActionsProps = {
   steerInterrupts?: boolean
   onSteerPreview?: () => void
   onStop?: () => void
+  stepEffortRef?: NativeChatSessionOptionPickersProps['stepEffortRef']
   sessionOptionsSurface: SessionOptionsSurface | null
   sessionOptionsSnapshot: SessionOptionDescriptor[]
   sessionOptionsPickerRequest?: NativeChatOptionPickerRequest | null
@@ -73,8 +80,8 @@ export type NativeChatComposerActionsProps = {
   contextUsage?: NativeChatContextUsageSummary | null
   /** The chat's agent, whose permission modes the picker describes. */
   agent?: string
-  /** A launch prompt: dictation is its only control; launching is the panel's. */
-  launchPrompt?: boolean
+  /** A launch prompt: dictation is its only control, or the page's own row; launching is the panel's. */
+  launchPrompt?: boolean | NativeChatLaunchToolbar
 }
 
 // Memoized: typing re-renders the composer per keystroke, and these controls rarely change with it.
@@ -102,6 +109,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   steerInterrupts = false,
   onSteerPreview,
   onStop,
+  stepEffortRef,
   sessionOptionsSurface,
   sessionOptionsSnapshot,
   sessionOptionsPickerRequest,
@@ -114,6 +122,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
 }: NativeChatComposerActionsProps): React.JSX.Element {
   const t = useTranslate()
   useUiLanguageRevision()
+  const sendShortcut = useAppStoreKey('settings', nativeChatSendShortcut)
   const saveReason =
     editSession && sendDisabled && saveReasonId ? editSession.saveBlockedReason : undefined
   const room = useContext(NativeChatRoomContext)
@@ -137,25 +146,31 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
     }
   }
   const sendReason = stops ? null : (sendBlockedReason ?? null)
-  const sendHint =
-    sendReason ??
-    (!stops && alternateSend
+  const alternateShortcut = getNativeChatSendShortcutLabel(sendShortcut, 'alternate')
+  const alternateHint =
+    !stops && alternateSend
       ? alternateSend === 'steer'
         ? steerInterrupts
           ? t(
               'components.native-chat.composer.alternateInterruptHint',
               '{{shortcut}} to interrupt & send',
-              {
-                shortcut: getScreenSubmitShortcutLabel()
-              }
+              { shortcut: alternateShortcut }
             )
           : t('components.native-chat.composer.alternateSteerHint', '{{shortcut}} to steer', {
-              shortcut: getScreenSubmitShortcutLabel()
+              shortcut: alternateShortcut
             })
         : t('components.native-chat.composer.alternateQueueHint', '{{shortcut}} to queue', {
-            shortcut: getScreenSubmitShortcutLabel()
+            shortcut: alternateShortcut
           })
-      : null)
+      : null
+  // Enter sending is what people expect; only the other choices need saying.
+  const plainHint =
+    sendShortcut !== 'enter' && !stops && !editSession
+      ? t('components.native-chat.composer.sendShortcutHint', '{{shortcut}} to send', {
+          shortcut: getNativeChatSendShortcutLabel(sendShortcut)
+        })
+      : null
+  const sendHint = sendReason ?? ([plainHint, alternateHint].filter(Boolean).join(' · ') || null)
   const interruptsPreview =
     steerInterrupts && isWorking && (steerPreview === 'steer' || steerPreview === 'steer-queued')
   const steerPreviewLabel =
@@ -221,24 +236,55 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
       onHoldEnd={onDictationHoldEnd}
     />
   )
+  if (typeof launchPrompt === 'object') {
+    return (
+      <NativeChatComposerToolbar
+        left={[
+          {
+            id: 'attach',
+            content: launchPrompt.attach?.({ disabled: attachDisabled, onAttach }) ?? attach
+          }
+        ]}
+        focusComposer={focusComposer}
+        right={[
+          { id: 'agent', content: launchPrompt.agent },
+          { id: 'dictation', priority: 2, content: dictation }
+        ]}
+        primary={launchPrompt.primary}
+      />
+    )
+  }
   if (launchPrompt) {
     return <div className="flex items-center text-muted-foreground">{dictation}</div>
   }
 
+  // A pick puts the caret back in the box, so Enter sends instead of opening the list again.
+  const permissions = (afterPick?: () => void) => (
+    <NativeChatComposerPermissionPicker
+      surface={sessionOptionsSurface}
+      snapshot={sessionOptionsSnapshot}
+      {...(agent ? { agent } : {})}
+      switchAgent={harnessSwitch?.pendingSwitch?.agent}
+      focusComposer={afterPick}
+    />
+  )
   const left: NativeChatComposerControl[] = [
     { id: 'attach', priority: 6, content: attach },
-    ...(roomReplies ? [{ id: 'room-replies', priority: 6, content: roomReplies }] : []),
+    ...(roomReplies
+      ? [
+          {
+            id: 'room-replies',
+            priority: 6,
+            content: roomReplies(focusComposer),
+            overflow: roomReplies
+          }
+        ]
+      : []),
     {
       id: 'permissions',
       priority: 5,
-      content: (
-        <NativeChatComposerPermissionPicker
-          surface={sessionOptionsSurface}
-          snapshot={sessionOptionsSnapshot}
-          {...(agent ? { agent } : {})}
-          switchAgent={harnessSwitch?.pendingSwitch?.agent}
-        />
-      )
+      content: permissions(focusComposer),
+      overflow: permissions
     },
     ...(mode
       ? [
@@ -284,6 +330,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
       id: 'model',
       content: (
         <NativeChatSessionOptionPickers
+          stepEffortRef={stepEffortRef}
           surface={sessionOptionsSurface}
           snapshot={sessionOptionsSnapshot}
           isWorking={isWorking}
@@ -318,7 +365,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
             id: 'cancel',
             priority: 3,
             content: (
-              <Button type="button" variant="ghost" size="sm" onClick={editSession.cancel}>
+              <Button type="button" variant="chat-ghost" size="sm" onClick={editSession.cancel}>
                 {t('common.cancel', 'Cancel')}
               </Button>
             )

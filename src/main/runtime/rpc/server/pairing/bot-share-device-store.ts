@@ -5,19 +5,17 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
-import type { DeviceScope } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { isDevicePublicKeyB64 } from '../../../../../shared/remote-runtime/pairing/device-key-proof'
-import {
-  hardenExistingSecureFile,
-  isUnreadableError
-} from '../../../../../shared/secure-storage/secure-file'
-import { writeSecureFileAsync } from '../../../../../shared/secure-storage/secure-file-async-write'
+import type { DeviceScope } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { isDevicePublicKeyB64 } from '#shared/remote-runtime/pairing/device-key-proof'
+import { hardenExistingSecureFile, isUnreadableError } from '#shared/secure-storage/secure-file'
+import { writeSecureFileAsync } from '#shared/secure-storage/secure-file-async-write'
 import type { RelayDeviceBinding } from '../../../mobile-cloud-relay/pairing/relay-revoke-outbox'
-import { isMissingFileError, quarantineCorruptRegistry } from './device-registry-corruption'
+import { quarantineCorruptRegistry } from './device-registry-corruption'
 import type { AccountPhone } from './device-entry'
 import { validAccountPhone, validRelayBinding } from './device-registry-row-validation'
 import { BOT_SHARE_DEVICES_FILENAME } from './mobile-pairing-files'
-import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 export type BotShareGrant = { botId: string; accountId: string }
 
@@ -237,7 +235,7 @@ export class BotShareDeviceStore {
         console.error('[runtime] Refused unreadable share device rows')
       }
     } catch (error) {
-      if (isMissingFileError(error)) {
+      if (isFileMissing(error)) {
         return
       }
       this.unreadable = isUnreadableError(error)

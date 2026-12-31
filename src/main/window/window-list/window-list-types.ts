@@ -1,4 +1,4 @@
-import type { WindowChromeUIState } from '../../../shared/ui-chrome/window-chrome-ui-state'
+import type { WindowChromeUIState } from '#shared/ui-chrome/window-chrome-ui-state'
 import type { FullAppWindowKind } from '../app-window-registry'
 import { MIN_HEIGHT, MIN_WIDTH } from '../main-window/main-window-visual-lifecycle'
 import type { WindowRect } from '../presentation/window-bounds-validation'
@@ -37,6 +37,8 @@ export type PersistedWindowRecord = {
 export type PersistedWindowListFile = {
   readonly version: typeof PERSISTED_WINDOW_LIST_VERSION
   readonly windows: PersistedWindowRecord[]
+  /** Absent in files of versions that saved a project window's folds without showing them. */
+  readonly projectWindowsFold?: true
 }
 
 export type PlannedRestoreWindow<Kind extends FullAppWindowKind = FullAppWindowKind> = {
@@ -54,8 +56,12 @@ export type PlannedRestoreWindow<Kind extends FullAppWindowKind = FullAppWindowK
 export type PlannedPrimaryRestoreWindow = PlannedRestoreWindow<'main'>
 export type PlannedSecondaryRestoreWindow = PlannedRestoreWindow<SecondaryAppWindowKind>
 
-export type WindowRestoreFilterResult =
-  | { readonly restorable: true; readonly payload?: unknown }
+type WindowRestoreFilterResult =
+  | {
+      readonly restorable: true
+      readonly payload?: unknown
+      readonly kind?: SecondaryAppWindowKind
+    }
   | { readonly restorable: false }
 
 export type WindowRestoreFilter = (record: PersistedWindowRecord) => WindowRestoreFilterResult

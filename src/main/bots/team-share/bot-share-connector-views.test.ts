@@ -1,25 +1,68 @@
 import { describe, expect, it } from 'vitest'
-import type { ConnectorBotSlackStateResponse } from '../../../shared/connector-bot-slack-contract'
-import type { ConnectorGitHubState } from '../../../shared/connector-bot-github-contract'
-import type { ConnectorLinearState } from '../../../shared/connector-bot-linear-contract'
-import type { GoogleStatusView } from '../../../shared/google/google-connect-types'
-import type { BotTools } from '../../../shared/bot-tools'
-import type { ComposioStatus } from '../../../shared/composio/composio-apps'
-import { makeTestBot } from '../bot.test-fixture'
-import {
-  botShareComposioStatus,
-  botShareGitHubState,
-  botShareGoogleStatus,
-  botShareLinearState,
-  botShareSlackState,
-  botShareTools
-} from './bot-share-connector-views'
+import type { GoogleStatusView } from '#shared/google/google-connect-types'
+import { makeTestBot } from '../core/bot.test-fixture'
+import type { ConnectorBotTeamsCompany } from '#shared/connector-bot-teams-contract'
+import { botShareGoogleStatus, botShareTeamsState } from './bot-share-connector-views'
 
 // Every value a teammate must not read says SECRET, including a field no view knows yet.
 const FUTURE = { futureField: 'SECRET future field' }
 const leaks = (view: unknown): boolean => JSON.stringify(view).includes('SECRET')
 
 describe('a teammate’s view of the shared bot’s connectors', () => {
+  it('reads a Teams company by its state and the teams it can’t read, and nothing newer', () => {
+    const team = { id: '19:design', name: 'Design' }
+    const company = { companyId: 'acme', state: 'installed' as const, since: 1 }
+    const actionUrl = 'https://admin.example/SECRET'
+    const unreadableTeams = [{ ...team, ...FUTURE }]
+    const view = botShareTeamsState({
+      companies: [{ ...company, actionUrl, unreadableTeams, ...FUTURE }]
+    })
+    expect(view).toEqual({ companies: [{ ...company, unreadableTeams: [team] }] })
+  })
+
+  it('gives a teammate the page for the company’s admin only while it carries nothing of the owner’s', () => {
+    const companyId = '11111111-1111-4111-8111-111111111111'
+    const app = `client_id=${companyId.replaceAll('1', '2')}`
+    const back = `redirect_uri=${encodeURIComponent('https://connect.example/teams/allowed')}`
+    const page = `https://login.microsoftonline.com/${companyId}/adminconsent`
+    const given = (actionUrl: string, state: ConnectorBotTeamsCompany['state'] = 'consent') =>
+      botShareTeamsState(
+        { companies: [{ companyId, state, since: 1, actionUrl }] },
+        'https://connect.example'
+      ).companies[0]?.actionUrl
+    const plain = `${page}?${app}&${back}`
+    expect(given(plain)).toBe(plain)
+    expect(given(plain, 'review')).toBeUndefined()
+    // What is handed out is what was checked, not the text it was read from.
+    const detour = encodeURIComponent('/SECRET/..') + encodeURIComponent('/teams/allowed')
+    expect(given(plain.replace(companyId, `SECRET/../${companyId}`))).toBe(plain)
+    expect(given(plain.replace(encodeURIComponent('/teams/allowed'), detour))).toBe(plain)
+    const admin = `https://admin.teams.microsoft.com/policies/manage-apps/${companyId}`
+    const inTeams = `https://teams.microsoft.com/l/app/${companyId}`
+    expect([given(admin, 'review'), given(inTeams, 'published')]).toEqual([admin, inTeams])
+    expect([given(`${admin}?a=SECRET`, 'review'), given(admin, 'published')]).toEqual([
+      undefined,
+      undefined
+    ])
+    for (const other of [
+      `${plain}&state=SECRET`,
+      `${plain}&code=SECRET`,
+      `${plain}&${app}`,
+      `${plain}#SECRET`,
+      `${page}?${app}`,
+      `${page}?client_id=SECRET&${back}`,
+      `${page}?${app}&${back}${encodeURIComponent('?state=SECRET')}`,
+      `${page}/SECRET?${app}&${back}`,
+      plain.replace('connect.example', 'connect.example%3A8443'),
+      plain.replace('connect.example', 'SECRET.example'),
+      plain.replace(companyId, 'organizations'),
+      plain.replace('https://', 'https://SECRET@'),
+      plain.replace('login.microsoftonline.com', 'login.example')
+    ]) {
+      expect([other, given(other)]).toEqual([other, undefined])
+    }
+  })
+
   it('reads Google accounts by label and which services work, never the owner’s app or project', () => {
     const view = botShareGoogleStatus(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: carries an unknown field on purpose.
@@ -73,89 +116,5 @@ describe('a teammate’s view of the shared bot’s connectors', () => {
       }
     ])
     expect(view.bots).toEqual([{ id: 'bot-shared', name: 'Shared' }])
-  })
-
-  it('reads where Slack, Linear and GitHub are connected, without install links or other agents', () => {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: carries unknown fields on purpose.
-    const slack = {
-      state: 'installed',
-      teamId: 'T1',
-      appId: 'A1',
-      botUserId: 'U-bot',
-      installerUserId: 'U-owner',
-      teamName: 'Acme',
-      ...FUTURE,
-      teams: [{ state: 'created', teamId: 'T2', appId: 'A2', ...FUTURE }]
-    } as ConnectorBotSlackStateResponse
-    expect(leaks(botShareSlackState(slack))).toBe(false)
-    expect(botShareSlackState(slack)).toMatchObject({ state: 'installed', teamName: 'Acme' })
-
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: carries unknown fields on purpose.
-    const linear = {
-      installUrl: 'https://linear.app/install?token=SECRET',
-      workspaces: [
-        {
-          workspaceId: 'w1',
-          name: 'Acme',
-          urlKey: 'acme',
-          installed: true,
-          userId: 'u1',
-          userName: 'Owner',
-          defaultBotId: 'SECRET-bot-other',
-          ...FUTURE
-        }
-      ],
-      ...FUTURE
-    } as ConnectorLinearState
-    expect(leaks(botShareLinearState(linear, 'bot-shared'))).toBe(false)
-    expect(botShareLinearState(linear, 'bot-shared').workspaces[0]).toMatchObject({
-      name: 'Acme',
-      defaultBotId: null
-    })
-
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: carries unknown fields on purpose.
-    const github = {
-      installUrl: 'https://github.com/apps/orca/installations/new?state=SECRET',
-      account: { userId: '1', login: 'owner', ...FUTURE },
-      accounts: [
-        { userId: '1', login: 'owner', installations: ['7'], defaultBotId: 'bot-shared', ...FUTURE }
-      ],
-      installations: [
-        { installationId: '7', accountLogin: 'acme', repositories: [{ fullName: 'acme/app' }] }
-      ],
-      defaultBotId: 'SECRET-bot-other',
-      ...FUTURE
-    } as ConnectorGitHubState
-    expect(leaks(botShareGitHubState(github, 'bot-shared'))).toBe(false)
-    expect(botShareGitHubState(github, 'bot-shared')).toMatchObject({
-      accounts: [{ login: 'owner', defaultBotId: 'bot-shared' }],
-      installations: [{ accountLogin: 'acme', repositories: [{ fullName: 'acme/app' }] }],
-      defaultBotId: null
-    })
-  })
-
-  it('reads tools by name and sign-in state, and Composio by whether it works', () => {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: carries unknown fields on purpose.
-    const tools = {
-      agent: 'claude',
-      own: [
-        {
-          name: 'db',
-          detail: 'npx db-mcp --key=SECRET',
-          remote: false,
-          signIn: { state: 'signed-in', limited: false, ...FUTURE },
-          ...FUTURE
-        }
-      ],
-      inherited: [{ name: 'fs', ...FUTURE }]
-    } as BotTools
-    expect(leaks(botShareTools(tools))).toBe(false)
-    expect(botShareTools(tools).own).toEqual([
-      { name: 'db', detail: '', remote: false, signIn: { state: 'signed-in', limited: false } }
-    ])
-
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: carries an unknown field on purpose.
-    const composio = { key: 'ok', limit: null, added: true, ...FUTURE } as ComposioStatus
-    expect(botShareComposioStatus(composio)).toEqual({ key: 'ok', limit: null, added: true })
   })
 })

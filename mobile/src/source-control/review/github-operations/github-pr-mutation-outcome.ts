@@ -1,10 +1,12 @@
-import type { RpcMethodName } from '../../../../../src/shared/rpc-contract/rpc-params-catalog.generated'
+import type { RpcMethodName } from '#shared/rpc-contract/rpc-params-catalog.generated'
 import { translate } from '../../../i18n/mobile-i18n'
 import { refusedRpcMessageOrFallback } from '../../../transport/rpc/rpc-refusal-message'
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
 import type { GitHubPrMutationStatus } from './github-pr-mutation-reply-schema'
 
-export type GitHubPrMutationOutcome = { ok: true } | { ok: false; error: string }
+export type GitHubPrMutationOutcome =
+  | { ok: true; commentId?: number; queued?: boolean }
+  | { ok: false; error: string; bodyNotSent?: boolean }
 
 function requestFailedFallback(method: string): string {
   return translate('session.githubPrRpc.requestFailed', 'Request failed: {{method}}', { method })
@@ -55,8 +57,11 @@ export async function settleGithubPrMutation(
   } catch (error) {
     return { ok: false, error: refusedRpcMessageOrFallback(error, fallback) }
   }
-  if (!status.structured || status.ok === true) {
+  if (!status.structured) {
     return { ok: true }
+  }
+  if (status.ok === true) {
+    return { ok: true, commentId: status.commentId, queued: status.queued }
   }
   return { ok: false, error: extractMutationError(status.error, method) }
 }

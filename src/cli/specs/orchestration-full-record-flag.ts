@@ -6,8 +6,24 @@ export function withFullRecordFlag(spec: CommandSpec): CommandSpec {
     return spec
   }
   return {
-    ...spec,
+    path: spec.path,
+    aliases: spec.aliases,
+    retiredPaths: spec.retiredPaths,
+    argumentMode: spec.argumentMode,
+    destructive: spec.destructive,
+    hidden: spec.hidden,
+    summary: spec.summary,
+    rootHelp: spec.rootHelp,
     usage: spec.usage.replace(/\[--json\]$/, '[--json] [--full]'),
-    allowedFlags: [...spec.allowedFlags, 'full']
+    allowedFlags: [...spec.allowedFlags, 'full'],
+    repeatableFlags: spec.repeatableFlags,
+    booleanFlags: spec.booleanFlags,
+    valueFlags: spec.valueFlags,
+    positionalArgs: spec.positionalArgs,
+    variadicPositional: spec.variadicPositional,
+    examples: spec.examples,
+    notes: spec.notes,
+    browserPageTarget: spec.browserPageTarget,
+    identityFlagRoles: spec.identityFlagRoles
   }
 }
