@@ -104,7 +104,7 @@ type ServerLayoutApply = {
 export type ServerMoveDrawnTabs = Partial<Pick<AppState, 'groupsByWorktree'>> &
   ServerRemoteClientDrawn
 
-/** Null when the change is not sent to the paired server: a command it does not take, a workspace no server frames draw, or a
+/** Null when the change is not sent to the paired server, e.g. a command it does not take, a workspace no server frames draw, or a
  *  tab the server's frames do not hold. */
 export function serverLayoutApplyFor(
   environmentId: string,

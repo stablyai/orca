@@ -111,7 +111,7 @@ export function inAnySlackWorkspace(
     : listed
 }
 
-/** Where a setup opened now begins; null: the bot's own approval in Slack. */
+/** Where a setup opened now begins; null: no Orca step to resume there, so the caller goes by the bot's own state in Slack. */
 export function slackOrcaStart(
   state: ConnectorBotSlackStateResponse,
   teamId: string

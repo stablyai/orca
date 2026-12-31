@@ -186,7 +186,7 @@ export type WindowRefusalCode = Extract<LayoutApplyReply, { ok: false }>['code']
 
 export type LayoutApplyHandlers = {
   apply: (result: LayoutCommandResult, origin: LayoutApplyOrigin) => void
-  /** A paired server may own the layout, not main: the window makes the change itself. */
+  /** Main refused, as a paired server may own the layout: the caller makes the change itself, or gives up. */
   asToday: () => void
   refused?: (code: WindowRefusalCode) => void
   /** A sleeping recipe VM or a host stopped idle refused the command unsent: `done(true)` sends it again, `done(false)` is `call_failed`. */

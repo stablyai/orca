@@ -73,7 +73,7 @@ export function projectWslHostChatNamingPush(
   )
   const rawRecipe = pickConversationNameRecipe(normalized.actions?.conversationName, false)
   const hasArgs = Boolean(rawRecipe.agentArgs?.trim())
-  // As usesChatAgentForNaming decides: CLI args alone also mean CLI naming, which then takes the top-level agentId.
+  // As usesChatAgentForNaming decides, CLI args alone also mean CLI naming; a recipe that sets no agentId then takes the top-level one.
   const effectiveAgentId =
     rawRecipe.agentId !== undefined ? rawRecipe.agentId : hasArgs ? normalized.agentId : null
   const recipe: HostChatNamingRecipe = {
