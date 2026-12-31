@@ -37,19 +37,22 @@ export type NativeChatVisualReadOutcome =
   | { ok: true; document: NativeChatVisualDocument }
   | { ok: false; reason: AgentSessionVisualReadError | 'unavailable' }
 
-const MAX_CACHED_DOCUMENTS = 24
-const MAX_CACHED_CHARS = 6 * 1024 * 1024
+const MAX_CACHED_DOCUMENTS = 12
+const MAX_CACHED_CHARS = 3 * 1024 * 1024
 const READ_TIMEOUT_MS = 15_000
+const VISUAL_CACHE_IDLE_TTL_MS = 2 * 60_000
 
-const MAX_SHOWN_CHARS = 64 * 1024 * 1024
+const MAX_SHOWN_CHARS = 12 * 1024 * 1024
 
 // Raw pages as the host sent them, for revalidation; `shown` adds the image reads each last showed.
 const cache = new Map<string, NativeChatVisualDocument>()
+let rawCacheIdleTimer: ReturnType<typeof setTimeout> | null = null
 export const nativeChatVisualImageLabels = () => visualImageLabels(translate)
 
 const shown = createNativeChatVisualShownPages<NativeChatVisualDocument>(
   MAX_SHOWN_CHARS,
-  nativeChatVisualImageLabels
+  nativeChatVisualImageLabels,
+  VISUAL_CACHE_IDLE_TTL_MS
 )
 const inFlight = new Map<string, Promise<NativeChatVisualReadOutcome>>()
 // A fresh read still waiting behind another; later saves join it instead of queueing their own.
@@ -111,6 +114,24 @@ async function inlineImages(
   return document === 'abandoned' ? { ok: false, reason: 'unavailable' } : { ok: true, document }
 }
 
+function touchRawCacheIdleTimer(): void {
+  if (rawCacheIdleTimer !== null) {
+    clearTimeout(rawCacheIdleTimer)
+    rawCacheIdleTimer = null
+  }
+  if (cache.size === 0) {
+    return
+  }
+  rawCacheIdleTimer = setTimeout(() => {
+    rawCacheIdleTimer = null
+    if (inFlight.size > 0) {
+      touchRawCacheIdleTimer()
+      return
+    }
+    cache.clear()
+  }, VISUAL_CACHE_IDLE_TTL_MS)
+}
+
 function remember(key: string, document: NativeChatVisualDocument): void {
   cache.delete(key)
   cache.set(key, document)
@@ -125,6 +146,7 @@ function remember(key: string, document: NativeChatVisualDocument): void {
     cache.delete(oldestKey)
     chars -= oldest.html.length
   }
+  touchRawCacheIdleTimer()
 }
 
 function isKnownReadError(value: unknown): value is AgentSessionVisualReadError {

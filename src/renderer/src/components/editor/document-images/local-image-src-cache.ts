@@ -49,16 +49,69 @@ export {
   subscribeToLocalImageCacheKey
 } from './local-image-cache-key-listeners'
 
-const BLOB_URL_CACHE_MAX_SIZE = 48
+const BLOB_URL_CACHE_MAX_SIZE = 32
 // Reusable unpinned cache ceiling; active pinned views share a higher cap so visible images and 50 MiB attachments still display.
-const BLOB_URL_CACHE_MAX_BYTES = 32 * 1024 * 1024
+const BLOB_URL_CACHE_MAX_BYTES = 12 * 1024 * 1024
 const BLOB_URL_CACHE_PINNED_MAX_BYTES = 128 * 1024 * 1024
+const IDLE_UNPINNED_BLOB_TTL_MS = 2 * 60_000
 
 export const blobUrlCache = new Map<string, string>()
 const blobUrlCacheBytes = new Map<string, number>()
+const unpinnedLastUsedAt = new Map<string, number>()
+let unpinnedIdleTimer: ReturnType<typeof setTimeout> | null = null
 export const inFlightBlobUrlLoads = new Map<string, Promise<string | null>>()
 // Files changed since their last read began; a cached URL stays on screen until its reread ends.
 const changedImageKeys = new Set<string>()
+
+function clearUnpinnedIdleTimer(): void {
+  if (unpinnedIdleTimer !== null) {
+    clearTimeout(unpinnedIdleTimer)
+    unpinnedIdleTimer = null
+  }
+}
+
+function sweepIdleUnpinnedBlobs(): void {
+  unpinnedIdleTimer = null
+  const now = monotonicNow()
+  const evictedKeys: string[] = []
+  let nextDelayMs: number | undefined
+  for (const [key, lastUsedAt] of unpinnedLastUsedAt) {
+    if (!blobUrlCache.has(key)) {
+      unpinnedLastUsedAt.delete(key)
+      continue
+    }
+    if (isLocalImageInUse(key)) {
+      unpinnedLastUsedAt.delete(key)
+      continue
+    }
+    const ageMs = now - lastUsedAt
+    if (ageMs >= IDLE_UNPINNED_BLOB_TTL_MS) {
+      unpinnedLastUsedAt.delete(key)
+      evictLocalImageCacheKey(blobUrlCache, blobUrlCacheBytes, key, evictedKeys)
+    } else {
+      const remaining = Math.max(1_000, IDLE_UNPINNED_BLOB_TTL_MS - ageMs)
+      nextDelayMs = nextDelayMs === undefined ? remaining : Math.min(nextDelayMs, remaining)
+    }
+  }
+  if (evictedKeys.length > 0) {
+    notifyKeysListeners(evictedKeys)
+  }
+  if (nextDelayMs !== undefined) {
+    unpinnedIdleTimer = setTimeout(sweepIdleUnpinnedBlobs, nextDelayMs)
+  }
+}
+
+function markUnpinnedLastUsed(key: string): void {
+  if (!blobUrlCache.has(key) || isLocalImageInUse(key)) {
+    unpinnedLastUsedAt.delete(key)
+    return
+  }
+  unpinnedLastUsedAt.delete(key)
+  unpinnedLastUsedAt.set(key, monotonicNow())
+  if (unpinnedIdleTimer === null) {
+    unpinnedIdleTimer = setTimeout(sweepIdleUnpinnedBlobs, IDLE_UNPINNED_BLOB_TTL_MS)
+  }
+}
 
 const retryOnFailure = new Set<string>()
 
@@ -150,6 +203,7 @@ export function cacheLocalImageBlob(key: string, url: string, byteLength: number
     clearLocalImageGrace(key)
     scheduleLocalImageGracePrune(now, blobUrlCache, pruneImageCache)
   }
+  markUnpinnedLastUsed(key)
   notifyKeysListeners(evictedKeys)
   notifyKeyListeners(key)
   return true
@@ -191,6 +245,7 @@ export function touchLocalImageCache(key: string): void {
   if (url !== undefined) {
     blobUrlCache.delete(key)
     blobUrlCache.set(key, url)
+    markUnpinnedLastUsed(key)
   }
 }
 
@@ -202,6 +257,7 @@ export function unpinLocalImageCache(key: string): void {
     blobUrlCache,
     pruneImageCache
   )
+  markUnpinnedLastUsed(key)
 }
 
 export function subscribeToLocalImageCacheInvalidation(listener: () => void): () => void {
@@ -332,6 +388,8 @@ function invalidateLocalImagesAt(
 }
 
 export function resetLocalImageCacheState(): void {
+  clearUnpinnedIdleTimer()
+  unpinnedLastUsedAt.clear()
   revokeAllPendingBlobUrls()
   for (const url of blobUrlCache.values()) {
     URL.revokeObjectURL(url)

@@ -16,9 +16,9 @@ import {
 import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { decodeBase64Bytes } from '@/lib/base64-bytes'
 
-const MAX_CACHE_BYTES = 24 * 1024 * 1024
-const MAX_CACHE_ENTRIES = 96
-const CACHE_TTL_MS = 30 * 60_000
+const MAX_CACHE_BYTES = 8 * 1024 * 1024
+const MAX_CACHE_ENTRIES = 48
+const CACHE_TTL_MS = 5 * 60_000
 const downloads = new PrioritySemaphore(3)
 type ImageEntry = { url: string; bytes: number; users: number; expiresAt: number }
 const entries = new Map<string, ImageEntry>()

@@ -16,8 +16,9 @@ import {
 
 export { resolveNativeChatTileGeometry, resolveThumbnailImageClassName }
 
-const MAX_THUMBNAIL_CACHE_ENTRIES = 128
-const MAX_THUMBNAIL_CACHE_BYTES = 16 * 1024 * 1024
+const MAX_THUMBNAIL_CACHE_ENTRIES = 64
+const MAX_THUMBNAIL_CACHE_BYTES = 8 * 1024 * 1024
+const IDLE_THUMBNAIL_TTL_MS = 2 * 60_000
 
 type ThumbnailHandle = Omit<ThumbnailJobResult, 'byteSize'> & { release: () => void }
 
@@ -25,6 +26,7 @@ type ThumbnailCacheEntry = ThumbnailJobResult & {
   key: string
   ephemeralNegative: boolean
   refs: number
+  idleSince: number
 }
 
 type InFlightJob = {
@@ -39,11 +41,50 @@ type InFlightJob = {
 const thumbnailCache = new Map<string, ThumbnailCacheEntry>()
 const inFlightJobs = new Map<string, InFlightJob>()
 let cachedBytes = 0
+let thumbnailIdleTimer: ReturnType<typeof setTimeout> | null = null
+
+function clearThumbnailIdleTimer(): void {
+  if (thumbnailIdleTimer !== null) {
+    clearTimeout(thumbnailIdleTimer)
+    thumbnailIdleTimer = null
+  }
+}
+
+function sweepIdleThumbnails(): void {
+  thumbnailIdleTimer = null
+  const now = Date.now()
+  let nextDelayMs: number | undefined
+  for (const entry of thumbnailCache.values()) {
+    if (entry.refs > 0) {
+      continue
+    }
+    const ageMs = now - entry.idleSince
+    if (ageMs >= IDLE_THUMBNAIL_TTL_MS) {
+      deleteCacheEntry(entry)
+    } else {
+      const remaining = Math.max(1_000, IDLE_THUMBNAIL_TTL_MS - ageMs)
+      nextDelayMs = nextDelayMs === undefined ? remaining : Math.min(nextDelayMs, remaining)
+    }
+  }
+  if (nextDelayMs !== undefined) {
+    thumbnailIdleTimer = setTimeout(sweepIdleThumbnails, nextDelayMs)
+  }
+}
+
+function scheduleThumbnailIdleSweep(): void {
+  if (thumbnailIdleTimer !== null || thumbnailCache.size === 0) {
+    return
+  }
+  thumbnailIdleTimer = setTimeout(sweepIdleThumbnails, IDLE_THUMBNAIL_TTL_MS)
+}
 
 function deleteCacheEntry(entry: ThumbnailCacheEntry): void {
   if (thumbnailCache.get(entry.key) === entry) {
     thumbnailCache.delete(entry.key)
     cachedBytes = Math.max(0, cachedBytes - entry.byteSize)
+    if (thumbnailCache.size === 0) {
+      clearThumbnailIdleTimer()
+    }
   }
   if (entry.url) {
     URL.revokeObjectURL(entry.url)
@@ -79,7 +120,11 @@ function retainEntry(entry: ThumbnailCacheEntry): ThumbnailHandle {
       if (entry.url === null && entry.ephemeralNegative) {
         deleteCacheEntry(entry)
       } else {
+        entry.idleSince = Date.now()
         evictUnusedThumbnails()
+        if (thumbnailCache.get(entry.key) === entry) {
+          scheduleThumbnailIdleSweep()
+        }
       }
     }
   }
@@ -146,7 +191,8 @@ function handleWaiterSettlement(
     key,
     ...result,
     ephemeralNegative: /^data:/i.test(src),
-    refs: 0
+    refs: 0,
+    idleSince: Date.now()
   }
   thumbnailCache.set(key, entry)
   cachedBytes += entry.byteSize

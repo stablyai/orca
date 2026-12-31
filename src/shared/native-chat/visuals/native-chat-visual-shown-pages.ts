@@ -17,6 +17,7 @@ type ShownPage<P> = {
   images: NativeChatVisualImages
   staticLinks: ReadonlySet<string>
   chars: number
+  lastUsedAt: number
 }
 
 /** A page after local image resolution; `hasLocalImages` is true whenever host image refs were resolved. */
@@ -29,13 +30,60 @@ type NativeChatVisualShownPage<P extends { html: string; revision: string }> = P
 // Charged per entry besides its characters, so empty values still count toward the bound.
 const ENTRY_CHARS = 1024
 
+function createIdleEntrySweeper<P>(
+  entries: Map<string, ShownPage<P>>,
+  waiting: ReadonlyMap<string, number>,
+  forget: (key: string) => void,
+  idleTtlMs: number | undefined
+): { schedule: () => void; clear: () => void } {
+  let timer: ReturnType<typeof setTimeout> | null = null
+  const clear = (): void => {
+    if (timer !== null) {
+      clearTimeout(timer)
+      timer = null
+    }
+  }
+  const sweep = (): void => {
+    timer = null
+    if (idleTtlMs === undefined) {
+      return
+    }
+    const now = Date.now()
+    let nextDelayMs: number | undefined
+    for (const [key, entry] of entries) {
+      if (waiting.has(key)) {
+        continue
+      }
+      const ageMs = now - entry.lastUsedAt
+      if (ageMs >= idleTtlMs) {
+        forget(key)
+      } else {
+        const remaining = Math.max(1_000, idleTtlMs - ageMs)
+        nextDelayMs = nextDelayMs === undefined ? remaining : Math.min(nextDelayMs, remaining)
+      }
+    }
+    if (nextDelayMs !== undefined) {
+      timer = setTimeout(sweep, nextDelayMs)
+    }
+  }
+  return {
+    clear,
+    schedule: () => {
+      if (idleTtlMs !== undefined && timer === null && entries.size > 0) {
+        timer = setTimeout(sweep, idleTtlMs)
+      }
+    }
+  }
+}
+
 /**
  * Pages as last shown, bounded by the characters their HTML and image reads hold (LRU). `chat` keys
  * the host and session, so pages of one chat share image reads; `labels` name placeholders.
  */
 export function createNativeChatVisualShownPages<P extends { html: string; revision: string }>(
   maxChars: number,
-  labels: () => NativeChatVisualImageLabels
+  labels: () => NativeChatVisualImageLabels,
+  idleTtlMs?: number
 ) {
   const entries = new Map<string, ShownPage<P>>()
   // Who still waits on each shared read, so a read nobody waits for stops fetching images.
@@ -47,13 +95,19 @@ export function createNativeChatVisualShownPages<P extends { html: string; revis
     if (entry) {
       entries.delete(key)
       chars -= entry.chars
+      if (entries.size === 0) {
+        idleSweeper.clear()
+      }
     }
   }
+  const idleSweeper = createIdleEntrySweeper(entries, waiting, forget, idleTtlMs)
   const get = (key: string): ShownPage<P> | undefined => {
     const entry = entries.get(key)
     if (entry) {
+      entry.lastUsedAt = Date.now()
       entries.delete(key)
       entries.set(key, entry)
+      idleSweeper.schedule()
     }
     return entry
   }
@@ -138,7 +192,14 @@ export function createNativeChatVisualShownPages<P extends { html: string; revis
       }
       forget(key)
       const staticLinks = extractNativeChatVisualStaticLinks(page.html)
-      const entry = { chat, page, images, staticLinks, chars: ENTRY_CHARS + page.html.length }
+      const entry = {
+        chat,
+        page,
+        images,
+        staticLinks,
+        chars: ENTRY_CHARS + page.html.length,
+        lastUsedAt: Date.now()
+      }
       for (const read of images.reads.values()) {
         entry.chars += read.ok ? read.uri.length : 0
       }
@@ -151,6 +212,7 @@ export function createNativeChatVisualShownPages<P extends { html: string; revis
           }
           forget(oldest)
         }
+        idleSweeper.schedule()
       }
       return withImages(entry)
     }
