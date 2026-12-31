@@ -1954,7 +1954,8 @@
       "waitingFor": "{{host}} の接続待ち",
       "waiting": "コンピュータの接続待ち",
       "reconnect": "再接続",
-      "nothingChanged": "コンピュータに接続できません。何も変更されていません。"
+      "nothingChanged": "コンピュータに接続できません。何も変更されていません。",
+      "mayHaveGoneThrough": "接続が切れました。処理は完了している可能性があります。再試行する前に確認してください。"
     },
     "noMatch": {
       "title": "一致なし",
@@ -6224,7 +6225,7 @@
     "filterPickers": {
       "allTeams": "全チーム",
       "changeStatus": "ステータスを変更",
-      "statesFailed": "ステータスを読み込めませんでした。開き直して再試行してください。",
+      "statesFailed": "ステータスを読み込めませんでした。",
       "loadingStates": "ステータスを読み込み中…",
       "noStates": "利用可能なステータスがありません。",
       "switchWorkspaceFailed": "ワークスペースの切り替えに失敗しました",
