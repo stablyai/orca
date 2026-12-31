@@ -11,7 +11,7 @@ import {
   partialRuntimeStore,
   storeFolderWorkspace
 } from '../../construction/test-context/runtime-store-partial-fixture'
-import { syncCustomCliProcessConfigs } from '../../../../shared/agent-status/process/custom-cli-process-registry'
+import { syncCustomCliProcessConfigs } from '#shared/agent-status/process/custom-cli-process-registry'
 import { withDurableRuntimeStore } from '../../construction/test-context/runtime-durable-store-fixture'
 import {
   committingSpawn,
