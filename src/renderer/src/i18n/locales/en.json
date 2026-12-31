@@ -37906,6 +37906,12 @@
     "couldNotLoadChecks": "Couldn't load checks",
     "loadingChecks": "Loading checks",
     "noChecksYet": "No checks yet",
-    "openOnProvider": "Open on {{provider}}"
+    "openOnProvider": "Open on {{provider}}",
+    "retry": "Retry",
+    "statusChangeFailed": "Couldn't change status",
+    "statusRefreshFailed": "Couldn't refresh status",
+    "writePermissionDenied": "You don't have permission to change this {{review}}.",
+    "writeUnreachable": "Can't reach {{host}}.",
+    "writeFailureDetails": "Details"
   }
 }
