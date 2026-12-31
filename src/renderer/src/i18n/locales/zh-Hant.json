@@ -26094,6 +26094,17 @@
         "text": "此專案已移至 {{distro}} 主機，因此新聊天會在那裡開始。",
         "open": "在那裡開啟新聊天"
       },
+      "move": {
+        "continuesOn": "在 {{computer}} 上繼續",
+        "connect": "連線",
+        "tryAgain": "重試",
+        "keepHere": "留在這裡",
+        "notThere": "聊天不在 {{computer}} 上。",
+        "cannotReach": "無法連線到 {{computer}}。聊天可能已經在那裡。",
+        "movingTo": "正在移動到 {{computer}}…",
+        "unpaired": "此聊天位於 {{computer}}，但它已不再配對。",
+        "deleted": "此聊天已在 {{computer}} 上刪除。"
+      },
       "groupMember": {
         "sendInRoom": "請在群組聊天中傳送訊息。"
       },
