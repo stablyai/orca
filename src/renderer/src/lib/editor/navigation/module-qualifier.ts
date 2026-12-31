@@ -5,9 +5,9 @@ import {
   findNameBindings,
   findNameNodeAtCursor,
   findScope,
-  isCommonJsRequire,
   isInScope,
-  pickInnermostBindings
+  pickInnermostBindings,
+  replacesRequire
 } from './lexical-name-scope'
 
 /** The `store` of `store.open`, when an import may bind it to a whole module. */
@@ -115,7 +115,8 @@ function findRequiredModule(qualifier: Node, sourceText: string): ModuleQualifie
   return requireSpecifier.length <= 512 &&
     !requireSpecifier.includes('\\') &&
     isRelativeSpecifier(requireSpecifier) &&
-    isCommonJsRequire(sourceText, callee)
+    findNameBindings(sourceText, 'require', callee).length === 0 &&
+    !replacesRequire(sourceText, callee)
     ? { requireSpecifier }
     : null
 }

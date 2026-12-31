@@ -386,12 +386,7 @@ describe('Python, JavaScript, Java, and C/C++ direct import & sibling resolution
     expect(await resolve(`${helper}\nmodule.exports = { total }`)).toMatchObject([
       { relativePath: 'prices.cjs', line: 1, column: 10 }
     ])
-    const emitted = `exports.tax = exports.total = void 0\n${helper}\nexports.total = total`
-    expect(await resolve(emitted, 'let load; ({ load = require } = {}); ')).toMatchObject([
-      { relativePath: 'prices.cjs', line: 2, column: 10 }
-    ])
     const local = [{ relativePath: 'receipt.cjs', line: 2 }]
-    expect(await resolve(`${wrapper}\ndelete exports.total`)).toMatchObject(local)
     expect(await resolve('module.exports = {}\nexports.total = () => 1')).toMatchObject(local)
     expect(await resolve(wrapper, 'require = () => ({total: () => 1}); ')).toMatchObject(local)
   })

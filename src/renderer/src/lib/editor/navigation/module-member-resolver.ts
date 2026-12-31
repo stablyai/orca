@@ -76,7 +76,6 @@ async function resolveRequiredMember(
   if (
     !target ||
     signal?.aborted ||
-    /\.mjs$/i.test(target.relativePath) ||
     resolveGrammarForFile(target.relativePath)?.id !== 'javascript'
   ) {
     return []
