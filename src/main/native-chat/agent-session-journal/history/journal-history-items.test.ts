@@ -379,66 +379,44 @@ describe('initial client tail sizing and boundary turn preservation', () => {
       output: { head: 'x'.repeat(bytes), byteLength: bytes, digest: 'd', truncated: false }
     }
   })
+  const tailRead = (
+    db: Database.Database,
+    extra: Partial<Parameters<typeof readJournalDomainHistoryPage>[1]> = {}
+  ) =>
+    readJournalDomainHistoryPage(db, {
+      sessionId: target.sessionId,
+      direction: 'tail',
+      limit: AGENT_SESSION_INITIAL_HISTORY_LIMIT,
+      ...extra
+    })
 
   it('reuses hydrate turn targeting only on initial every-agent client tail with explicit initial limit', () => {
-    const rows: Row[] = []
-    for (let t = 0; t < 12; t += 1) {
-      rows.push(user(`u-${t}`), turn(`t-${t}`, `u-${t}`))
-      for (let c = 0; c < 10; c += 1) {
-        rows.push(toolRow(`tool-${t}-${c}`, `t-${t}`))
-      }
-      rows.push(reply(`r-${t}`, inTurn(`t-${t}`)))
-    }
+    const rows: Row[] = Array.from({ length: 12 }, (_, t) => [
+      user(`u-${t}`),
+      turn(`t-${t}`, `u-${t}`),
+      ...Array.from({ length: 10 }, (_, c) => toolRow(`tool-${t}-${c}`, `t-${t}`)),
+      reply(`r-${t}`, inTurn(`t-${t}`))
+    ]).flat()
     const db = openDb(rows)
     try {
-      const initialTail = readJournalDomainHistoryPage(db, {
-        sessionId: target.sessionId,
-        direction: 'tail',
-        limit: AGENT_SESSION_INITIAL_HISTORY_LIMIT
-      })
+      const initialTail = tailRead(db)
       expect(initialTail.ok).toBe(true)
       if (!initialTail.ok) {
         return
       }
       expect(initialTail.page.direction).toBe('tail')
       expect(initialTail.page.items.length).toBeGreaterThan(AGENT_SESSION_INITIAL_HISTORY_LIMIT)
-      const turnMarkers = initialTail.page.items.filter((item) => item.body.kind === 'turn')
-      expect(turnMarkers.length).toBe(10)
+      expect(initialTail.page.items.filter((item) => item.body.kind === 'turn')).toHaveLength(10)
 
-      const excluded = [
-        readJournalDomainHistoryPage(db, {
-          sessionId: target.sessionId,
-          direction: 'tail',
-          limit: AGENT_SESSION_INITIAL_HISTORY_LIMIT,
-          reader: { form: 'bounded' }
-        }),
-        readJournalDomainHistoryPage(db, {
-          sessionId: target.sessionId,
-          direction: 'tail',
-          limit: AGENT_SESSION_INITIAL_HISTORY_LIMIT,
-          scope: 'own-agent'
-        }),
-        readJournalDomainHistoryPage(db, {
-          sessionId: target.sessionId,
-          direction: 'tail',
-          limit: AGENT_SESSION_INITIAL_HISTORY_LIMIT,
-          rowReplay: true
-        }),
-        readJournalDomainHistoryPage(db, {
-          sessionId: target.sessionId,
-          direction: 'tail',
-          limit: 40
-        }),
-        readJournalDomainHistoryPage(db, {
-          sessionId: target.sessionId,
-          direction: 'tail'
-        })
-      ]
-      for (const res of excluded) {
-        expect(res.ok).toBe(true)
-        if (res.ok) {
-          expect(res.page.items.length).toBeLessThanOrEqual(AGENT_SESSION_INITIAL_HISTORY_LIMIT)
-        }
+      for (const extra of [
+        { reader: { form: 'bounded' as const } },
+        { scope: 'own-agent' as const },
+        { rowReplay: true },
+        { limit: 40 },
+        { limit: undefined }
+      ]) {
+        const res = tailRead(db, extra)
+        expect(res.ok && res.page.items.length <= AGENT_SESSION_INITIAL_HISTORY_LIMIT).toBe(true)
       }
 
       const beforeRes = readJournalDomainHistoryPage(db, {
@@ -447,127 +425,149 @@ describe('initial client tail sizing and boundary turn preservation', () => {
         cursor: initialTail.page.window.nextCursor,
         limit: AGENT_SESSION_INITIAL_HISTORY_LIMIT
       })
-      expect(beforeRes.ok).toBe(true)
-      if (beforeRes.ok) {
-        expect(beforeRes.page.direction).toBe('before')
-        expect(beforeRes.page.items.length).toBeLessThanOrEqual(AGENT_SESSION_INITIAL_HISTORY_LIMIT)
-      }
+      expect(
+        beforeRes.ok &&
+          beforeRes.page.direction === 'before' &&
+          beforeRes.page.items.length <= AGENT_SESSION_INITIAL_HISTORY_LIMIT
+      ).toBe(true)
     } finally {
       db.close()
     }
   })
 
-  it('extends initial tail cut to the boundary turn marker and keeps partial page when unavailable or oversized', () => {
-    const rows: Row[] = [user('u-boundary'), turn('t-boundary', 'u-boundary')]
-    for (let c = 0; c < 15; c += 1) {
-      rows.push(toolRow(`b-tool-${c}`, 't-boundary'))
-    }
-    for (let t = 0; t < 10; t += 1) {
-      rows.push(user(`u-${t}`), turn(`t-${t}`, `u-${t}`))
-      for (let c = 0; c < 4; c += 1) {
-        rows.push(toolRow(`tool-${t}-${c}`, `t-${t}`))
-      }
-      rows.push(reply(`r-${t}`, inTurn(`t-${t}`)))
-    }
+  const withTail = (
+    rows: readonly Row[],
+    fn: (db: Database.Database, res: ReturnType<typeof readJournalDomainHistoryPage>) => void
+  ) => {
     const db = openDb(rows)
     try {
-      const res = readJournalDomainHistoryPage(db, {
-        sessionId: target.sessionId,
-        direction: 'tail',
-        limit: AGENT_SESSION_INITIAL_HISTORY_LIMIT
-      })
-      expect(res.ok).toBe(true)
-      if (!res.ok) {
-        return
-      }
-      // 10 newer turns have 70 own rows; 5 more rows land inside t-boundary -> cut extends to t-boundary!
-      expect(res.page.items[0]?.itemId).toBe('t-boundary')
-      expect(res.page.items.some((item) => item.itemId === 'b-tool-0')).toBe(true)
-      expect(res.page.hasOlder).toBe(true)
+      fn(db, tailRead(db))
     } finally {
       db.close()
     }
+  }
 
-    // Missing/hidden boundary turn marker retains a valid partial page without throwing.
-    const orphanRows: Row[] = []
-    for (let c = 0; c < 10; c += 1) {
-      orphanRows.push(toolRow(`orphan-${c}`, 't-missing'))
-    }
-    for (let t = 0; t < 10; t += 1) {
-      orphanRows.push(user(`u-${t}`), turn(`t-${t}`, `u-${t}`), reply(`r-${t}`, inTurn(`t-${t}`)))
-    }
-    // Add extra rows so total exceeds 75 while boundary is in t-missing.
-    for (let i = 0; i < 40; i += 1) {
-      orphanRows.push(toolRow(`pad-${i}`, 't-9'))
-    }
-    const missingDb = openDb(orphanRows)
-    try {
-      const res = readJournalDomainHistoryPage(missingDb, {
-        sessionId: target.sessionId,
-        direction: 'tail',
-        limit: AGENT_SESSION_INITIAL_HISTORY_LIMIT
-      })
-      expect(res.ok).toBe(true)
-      if (res.ok) {
-        expect(res.page.items.length).toBeGreaterThanOrEqual(AGENT_SESSION_INITIAL_HISTORY_LIMIT)
-        expect(res.page.items.some((item) => item.itemId === 't-missing')).toBe(false)
+  it('extends initial tail cut to the boundary turn marker and keeps partial page when unavailable or oversized', () => {
+    const tenTurns = (prefix: string, toolsPerTurn = 0) =>
+      Array.from({ length: 10 }, (_, t) => [
+        user(`${prefix}u-${t}`),
+        turn(`${prefix}t-${t}`, `${prefix}u-${t}`),
+        ...Array.from({ length: toolsPerTurn }, (_, c) =>
+          toolRow(`${prefix}tool-${t}-${c}`, `${prefix}t-${t}`)
+        ),
+        reply(`${prefix}r-${t}`, inTurn(`${prefix}t-${t}`), 32)
+      ]).flat()
+
+    withTail(
+      [
+        user('u-boundary'),
+        turn('t-boundary', 'u-boundary'),
+        ...Array.from({ length: 15 }, (_, c) => toolRow(`b-tool-${c}`, 't-boundary')),
+        ...tenTurns('', 4)
+      ],
+      (_db, res) => {
+        expect(res.ok).toBe(true)
+        if (!res.ok) {
+          return
+        }
+        expect(res.page.items[0]?.itemId).toBe('t-boundary')
+        expect(res.page.items.some((item) => item.itemId === 'b-tool-0')).toBe(true)
+        expect(res.page.hasOlder).toBe(true)
       }
-    } finally {
-      missingDb.close()
-    }
+    )
 
-    // Exceeding max-own rows retains the valid partial page without exceeding AGENT_SESSION_HYDRATE_MAX_OWN_ROWS.
-    const hugeTurnRows: Row[] = [user('u-huge'), turn('t-huge', 'u-huge')]
-    for (let c = 0; c < AGENT_SESSION_HYDRATE_MAX_OWN_ROWS + 10; c += 1) {
-      hugeTurnRows.push(toolRow(`huge-${c}`, 't-huge'))
-    }
-    for (let t = 0; t < 10; t += 1) {
-      hugeTurnRows.push(user(`u-${t}`), turn(`t-${t}`, `u-${t}`), reply(`r-${t}`, inTurn(`t-${t}`)))
-    }
-    const hugeDb = openDb(hugeTurnRows)
-    try {
-      const res = readJournalDomainHistoryPage(hugeDb, {
-        sessionId: target.sessionId,
-        direction: 'tail',
-        limit: AGENT_SESSION_INITIAL_HISTORY_LIMIT
-      })
-      expect(res.ok).toBe(true)
-      if (res.ok) {
-        expect(res.page.items.some((item) => item.itemId === 't-huge')).toBe(false)
-        expect(res.page.items.length).toBeLessThanOrEqual(AGENT_SESSION_HYDRATE_MAX_OWN_ROWS)
+    withTail(
+      [
+        ...Array.from({ length: 10 }, (_, c) => toolRow(`orphan-${c}`, 't-missing')),
+        ...tenTurns(''),
+        ...Array.from({ length: 40 }, (_, i) => toolRow(`pad-${i}`, 't-9'))
+      ],
+      (_db, res) => {
+        expect(res.ok && res.page.items.length >= AGENT_SESSION_INITIAL_HISTORY_LIMIT).toBe(true)
+        expect(res.ok && res.page.items.some((item) => item.itemId === 't-missing')).toBe(false)
       }
-    } finally {
-      hugeDb.close()
-    }
+    )
 
-    // Byte-cap safety: an oversized boundary turn stays under INITIAL_HISTORY_PAGE_CONTENT_BUDGET_BYTES.
+    withTail(
+      [
+        user('u-huge'),
+        turn('t-huge', 'u-huge'),
+        ...Array.from({ length: AGENT_SESSION_HYDRATE_MAX_OWN_ROWS + 10 }, (_, c) =>
+          toolRow(`huge-${c}`, 't-huge')
+        ),
+        ...tenTurns('')
+      ],
+      (_db, res) => {
+        expect(res.ok && res.page.items.some((item) => item.itemId === 't-huge')).toBe(false)
+        expect(res.ok && res.page.items.length <= AGENT_SESSION_HYDRATE_MAX_OWN_ROWS).toBe(true)
+      }
+    )
+
     const heavyBytes = Math.floor(INITIAL_HISTORY_PAGE_CONTENT_BUDGET_BYTES / 6)
-    const byteRows: Row[] = [
-      user('u-heavy'),
-      turn('t-heavy', 'u-heavy'),
-      ...Array.from({ length: 10 }, (_, i) => reply(`heavy-${i}`, inTurn('t-heavy'), heavyBytes)),
-      ...Array.from({ length: 10 }, (_, t) => [
-        user(`bu-${t}`),
-        turn(`bt-${t}`, `bu-${t}`),
-        reply(`br-${t}`, inTurn(`bt-${t}`), 32)
-      ]).flat(),
-      ...Array.from({ length: 42 }, (_, i) => toolRow(`bpad-${i}`, 'bt-9', 16))
-    ]
-    const byteDb = openDb(byteRows)
-    try {
-      const res = readJournalDomainHistoryPage(byteDb, {
-        sessionId: target.sessionId,
-        direction: 'tail',
-        limit: AGENT_SESSION_INITIAL_HISTORY_LIMIT
-      })
-      expect(res.ok).toBe(true)
-      if (res.ok) {
-        const totalBytes = Buffer.byteLength(JSON.stringify(res.page.items), 'utf8')
-        expect(totalBytes).toBeLessThanOrEqual(INITIAL_HISTORY_PAGE_CONTENT_BUDGET_BYTES + 8_192)
+    withTail(
+      [
+        user('u-heavy'),
+        turn('t-heavy', 'u-heavy'),
+        ...Array.from({ length: 10 }, (_, i) => reply(`heavy-${i}`, inTurn('t-heavy'), heavyBytes)),
+        ...tenTurns('b'),
+        ...Array.from({ length: 42 }, (_, i) => toolRow(`bpad-${i}`, 'bt-9', 16))
+      ],
+      (_db, res) => {
+        expect(res.ok).toBe(true)
+        if (!res.ok) {
+          return
+        }
+        expect(Buffer.byteLength(JSON.stringify(res.page.items), 'utf8')).toBeLessThanOrEqual(
+          INITIAL_HISTORY_PAGE_CONTENT_BUDGET_BYTES + 8_192
+        )
         expect(res.page.items.some((item) => item.itemId === 't-heavy')).toBe(false)
       }
-    } finally {
-      byteDb.close()
-    }
+    )
+  })
+
+  it('caps subagent group closure at AGENT_SESSION_HYDRATE_MAX_OWN_ROWS on initial tail and preserves before cursor', () => {
+    const subagent = (itemId: string, id: string, label: string): Row => ({
+      itemId,
+      turnScope: inTurn('t-span'),
+      body: {
+        kind: 'message',
+        role: 'assistant',
+        state: 'completed',
+        blocks: [{ type: 'subagent', id, label, state: 'completed', groupId: 'grp-span' }]
+      }
+    })
+    withTail(
+      [
+        user('u-span'),
+        turn('t-span', 'u-span'),
+        subagent('sa-a', 'agent-a', 'A'),
+        ...Array.from({ length: 600 }, (_, i) => reply(`m-${i + 1}`, inTurn('t-span'), 4)),
+        subagent('sa-b', 'agent-b', 'B')
+      ],
+      (db, tail) => {
+        expect(tail.ok).toBe(true)
+        if (!tail.ok) {
+          return
+        }
+        const ownCount = tail.page.items.filter(
+          (item) =>
+            item.body.kind !== 'message' || !item.body.blocks.some((b) => b.type === 'subagent')
+        ).length
+        expect(ownCount).toBeLessThanOrEqual(AGENT_SESSION_HYDRATE_MAX_OWN_ROWS)
+        expect(tail.page.hasOlder).toBe(true)
+        expect(tail.page.items.some((item) => item.itemId === 'sa-a')).toBe(false)
+        expect(tail.page.items.at(-1)?.itemId).toBe('sa-b')
+
+        const before = readJournalDomainHistoryPage(db, {
+          sessionId: target.sessionId,
+          direction: 'before',
+          cursor: tail.page.window.nextCursor,
+          limit: AGENT_SESSION_INITIAL_HISTORY_LIMIT
+        })
+        expect(
+          before.ok && before.page.items.at(-1)?.sequence === tail.page.items[0]!.sequence - 1
+        ).toBe(true)
+      }
+    )
   })
 })

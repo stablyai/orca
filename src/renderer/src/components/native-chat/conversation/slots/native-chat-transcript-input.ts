@@ -25,13 +25,8 @@ export type NativeChatTranscriptSlotsInput = {
   turnKeys: readonly (string | undefined)[]
   /** The turn with only its tail loaded, so its rows cannot prove it quiet. */
   partialTurnKey?: string
-  /** Partial turn key already painted on this visit's first exposed commit; keep it visible on prepend. */
-  paintedPartialTurnKey?: string
-  /** Oldest sequence of this visit's first exposed suffix; older prepends stay separate from it. */
-  frozenFoldBoundarySeq?: number
-  /** Opening tail position while catching up; newer additions start a separate run. */
-  openingTailSeq?: number
-  openingTailIndex?: number
+  /** First exposed suffix cut for this visit: separates prepended/catch-up folds and protects painted partial turns. */
+  paintedCut?: NativeChatPaintedCut
   /** The current turn owns the running clock and live rows; undefined before a turn opens. */
   liveTurnKey: string | undefined
   receipts: ReadonlyMap<string, NativeChatResolvedPrompt>
@@ -85,107 +80,99 @@ export function parentQueueSendsNext(subagentId: string | null, queueSendsNext?:
   return subagentId === null && Boolean(queueSendsNext)
 }
 
-type PaintedSuffixAnchor =
-  | { visitKey: string; generation: number; cleared: true }
-  | {
-      visitKey: string
-      generation: number
-      cleared?: false
-      frozenFoldBoundarySeq: number
-      firstMemberId: string
-      paintedPartialTurnKey: string | undefined
-      openingTailSeq: number | undefined
-      openingTailIndex: number | undefined
-    }
-
-type PaintedCut = {
-  frozenFoldBoundarySeq: number | undefined
-  paintedPartialTurnKey: string | undefined
-  openingTailSeq: number | undefined
-  openingTailIndex: number | undefined
+type NativeChatPaintedCut = {
+  readonly frozenFoldBoundarySeq?: number
+  readonly openingTailSeq?: number
+  readonly openingTailIndex?: number
+  /** Stable painted member id of an initially partial turn; keeps it visible across reanchoring. */
+  readonly paintedPartialMemberId?: string
 }
 
-const NO_PAINTED_CUT: PaintedCut = {
-  frozenFoldBoundarySeq: undefined,
-  paintedPartialTurnKey: undefined,
-  openingTailSeq: undefined,
-  openingTailIndex: undefined
+export function nativeChatCutZone(
+  pos: NativeChatMessage['journalPosition'],
+  { frozenFoldBoundarySeq, openingTailSeq, openingTailIndex }: NativeChatPaintedCut
+): -1 | 0 | 1 | undefined {
+  if (!pos) {
+    return undefined
+  }
+  return frozenFoldBoundarySeq !== undefined && pos.sequence < frozenFoldBoundarySeq
+    ? -1
+    : openingTailSeq !== undefined &&
+        (pos.sequence > openingTailSeq ||
+          (pos.sequence === openingTailSeq && pos.index > (openingTailIndex ?? 0)))
+      ? 1
+      : 0
 }
 
 export function createPaintedSuffixCut() {
-  let anchor: PaintedSuffixAnchor | null = null
+  let anchor:
+    | { visitKey: string; cleared: true }
+    | { visitKey: string; cleared?: false; firstMemberId: string; cut: NativeChatPaintedCut }
+    | null = null
   return {
-    read(visitKey: string, generation: number, loadedMessageIds?: ReadonlySet<string>): PaintedCut {
-      if (
-        !anchor ||
+    read(visitKey: string, loadedIds?: ReadonlySet<string>): NativeChatPaintedCut | undefined {
+      return !anchor ||
         anchor.cleared ||
         anchor.visitKey !== visitKey ||
-        anchor.generation !== generation ||
-        (loadedMessageIds && !loadedMessageIds.has(anchor.firstMemberId))
-      ) {
-        return NO_PAINTED_CUT
-      }
-      return {
-        frozenFoldBoundarySeq: anchor.frozenFoldBoundarySeq,
-        paintedPartialTurnKey: anchor.paintedPartialTurnKey,
-        openingTailSeq: anchor.openingTailSeq,
-        openingTailIndex: anchor.openingTailIndex
-      }
+        (loadedIds && !loadedIds.has(anchor.firstMemberId))
+        ? undefined
+        : anchor.cut
     },
-    commit(args: {
-      visitKey: string
-      generation: number
-      readCurrent: boolean | undefined
-      isExposed: boolean
-      hasDrawnSlots: boolean
-      loadedMessageIds?: ReadonlySet<string>
-      structureRows: readonly NativeChatMessage[]
-      partialTurnKey: string | undefined
-    }): void {
-      if (anchor && anchor.visitKey !== args.visitKey) {
+    commit(
+      visitKey: string,
+      loadedIds: ReadonlySet<string> | undefined,
+      args: {
+        isVisible?: boolean
+        firstScreen?: unknown
+        readPhase: string
+        hasDrawnSlots: boolean
+        readCurrent?: boolean
+        structureRows: readonly NativeChatMessage[]
+        turnKeys: readonly (string | undefined)[]
+        partialTurnKey?: string
+      }
+    ): void {
+      if (anchor && anchor.visitKey !== visitKey) {
         anchor = null
       }
       if (anchor) {
-        if (
-          !anchor.cleared &&
-          args.loadedMessageIds &&
-          !args.loadedMessageIds.has(anchor.firstMemberId)
-        ) {
-          anchor = { visitKey: args.visitKey, generation: args.generation, cleared: true }
+        if (!anchor.cleared && loadedIds && !loadedIds.has(anchor.firstMemberId)) {
+          anchor = { visitKey, cleared: true }
         }
         return
       }
-      if (!args.isExposed || !args.hasDrawnSlots) {
+      if (
+        args.isVisible === false ||
+        args.firstScreen ||
+        args.readPhase !== 'ready' ||
+        !args.hasDrawnSlots
+      ) {
         return
       }
-      const firstMember = args.structureRows.find(
-        (row) =>
-          row.journalPosition !== undefined &&
-          (!args.loadedMessageIds || args.loadedMessageIds.has(row.id))
-      )
-      if (!firstMember?.journalPosition) {
+      const isLoaded = (row: NativeChatMessage) => !loadedIds || loadedIds.has(row.id)
+      const first = args.structureRows.find((r) => r.journalPosition !== undefined && isLoaded(r))
+      if (!first?.journalPosition) {
         return
       }
-      let openingTailSeq: number | undefined
-      let openingTailIndex: number | undefined
-      if (args.readCurrent === false) {
-        for (let i = args.structureRows.length - 1; i >= 0; i -= 1) {
-          const pos = args.structureRows[i]!.journalPosition
-          if (pos) {
-            openingTailSeq = pos.sequence
-            openingTailIndex = pos.index
-            break
-          }
-        }
-      }
+      const tail =
+        args.readCurrent === false
+          ? args.structureRows.findLast((r) => r.journalPosition !== undefined && isLoaded(r))
+              ?.journalPosition
+          : undefined
+      const paintedPartialMemberId =
+        args.partialTurnKey === undefined
+          ? undefined
+          : args.structureRows.find(
+              (row, i) => args.turnKeys[i] === args.partialTurnKey && isLoaded(row)
+            )?.id
       anchor = {
-        visitKey: args.visitKey,
-        generation: args.generation,
-        frozenFoldBoundarySeq: firstMember.journalPosition.sequence,
-        firstMemberId: firstMember.id,
-        paintedPartialTurnKey: args.partialTurnKey,
-        openingTailSeq,
-        openingTailIndex
+        visitKey,
+        firstMemberId: first.id,
+        cut: {
+          frozenFoldBoundarySeq: first.journalPosition.sequence,
+          ...(tail ? { openingTailSeq: tail.sequence, openingTailIndex: tail.index } : {}),
+          ...(paintedPartialMemberId ? { paintedPartialMemberId } : {})
+        }
       }
     }
   }

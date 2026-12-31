@@ -1,12 +1,35 @@
 // Reobserve the prefetch sentinel after each page/reset to keep loading until prepends move it out; the virtualizer preserves position.
 
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { NATIVE_CHAT_MAX_FILL_PAGES } from '#shared/native-chat/transcript/folding/native-chat-fill-page-limit'
+import type { ChatFillOutcome } from '#shared/telemetry/schemas/telemetry-open-performance-schemas'
+import type { NativeChatOlderPageResult } from '@/runtime/native-chat/session-read/native-chat-pagination'
 import type { NativeChatCatchUp } from './native-chat-catch-up'
 import {
   NATIVE_CHAT_FOLLOW_REARM_PX,
   readerGestureDirection,
   type ReaderGesture
 } from '../scroll/native-chat-autoscroll'
+
+export function isNativeChatExposedBotHomeAtRest(
+  botHome: { bot: { chatSessionId: string | null } | null; firstScreen: unknown } | undefined,
+  session: { sessionId: string | null; readPhase: string; returnToLive?: unknown },
+  scope: { agentId: string | null; inSheet: boolean; pagesHistory: boolean },
+  exposedAtRest: boolean
+): boolean {
+  const id = botHome?.bot?.chatSessionId
+  return (
+    exposedAtRest &&
+    !botHome?.firstScreen &&
+    session.readPhase === 'ready' &&
+    scope.agentId === null &&
+    !scope.inSheet &&
+    scope.pagesHistory &&
+    session.returnToLive === undefined &&
+    id != null &&
+    id === session.sessionId
+  )
+}
 
 export function handleNativeChatOlderHistoryGesture(
   gesture: ReaderGesture | undefined,
@@ -15,45 +38,15 @@ export function handleNativeChatOlderHistoryGesture(
   readerLeavesEnd: () => void,
   askForOlder: () => void
 ): void {
-  if (!gesture || readerGestureDirection(gesture) === 1) {
+  const direction = gesture ? readerGestureDirection(gesture) : 1
+  if (direction === 1 || (homeRestManual && direction >= 0)) {
     return
   }
-  if (
-    homeRestManual &&
-    showOlderHistory &&
-    (gesture.kind === 'touch-drag' || readerGestureDirection(gesture) < 0)
-  ) {
+  if (homeRestManual && showOlderHistory) {
     readerLeavesEnd()
   }
   askForOlder()
 }
-
-export function isNativeChatExposedBotHomeAtRest(
-  botHome: { bot: { chatSessionId: string | null } | null; firstScreen: unknown } | undefined,
-  session: { sessionId: string | null; readPhase: string; returnToLive?: unknown },
-  scope: { agentId: string | null; inSheet: boolean; pagesHistory: boolean },
-  isVisible: boolean,
-  hasDrawnSlots: boolean,
-  browsing: boolean
-): boolean {
-  const botChatSessionId = botHome?.bot?.chatSessionId
-  return (
-    isVisible &&
-    !botHome?.firstScreen &&
-    session.readPhase === 'ready' &&
-    hasDrawnSlots &&
-    !browsing &&
-    scope.agentId === null &&
-    !scope.inSheet &&
-    scope.pagesHistory &&
-    session.returnToLive === undefined &&
-    botChatSessionId != null &&
-    botChatSessionId === session.sessionId
-  )
-}
-import { NATIVE_CHAT_MAX_FILL_PAGES } from '#shared/native-chat/transcript/folding/native-chat-fill-page-limit'
-import type { ChatFillOutcome } from '#shared/telemetry/schemas/telemetry-open-performance-schemas'
-import type { NativeChatOlderPageResult } from '@/runtime/native-chat/session-read/native-chat-pagination'
 
 const NATIVE_CHAT_OLDER_HISTORY_PREFETCH_PX = 600
 

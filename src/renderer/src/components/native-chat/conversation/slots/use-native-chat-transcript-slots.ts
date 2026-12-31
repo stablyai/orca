@@ -62,15 +62,7 @@ const ALWAYS_DRAW_USAGE_LIMIT = (): boolean => true
 export function useNativeChatTranscriptSlots(
   input: Omit<
     NativeChatTranscriptSlotsInput & Parameters<typeof useNativeChatLiveStep>[1],
-    | 'liveThoughtIds'
-    | 'workers'
-    | 'usageLimitNoticeDraws'
-    | 'heldUp'
-    | 'showsMcpApp'
-    | 'paintedPartialTurnKey'
-    | 'frozenFoldBoundarySeq'
-    | 'openingTailSeq'
-    | 'openingTailIndex'
+    'liveThoughtIds' | 'workers' | 'usageLimitNoticeDraws' | 'heldUp' | 'showsMcpApp' | 'paintedCut'
   > & {
     /** `messages` as of their last change other than a streaming reply's text, row for row. */
     structureMessages?: readonly NativeChatMessage[]
@@ -97,11 +89,13 @@ export function useNativeChatTranscriptSlots(
     }
   }
 ) {
-  const { line, structureMessages, session, isVisible = true, botHome } = input
+  const { line, structureMessages, session, isVisible, botHome } = input
   const agentName = session.agent
-  const visitKey = `${input.transcriptKey}:${session.transcriptIdentity ?? ''}:${session.olderHistoryGeneration}`
-  const olderHistoryGeneration = session.olderHistoryGeneration
-  const isExposed = isVisible && !botHome?.firstScreen && session.readPhase === 'ready'
+  const visitKey = [
+    input.transcriptKey,
+    session.transcriptIdentity,
+    session.olderHistoryGeneration
+  ].join(':')
   const visualOwner = useContext(NativeChatVisualOwnerContext)
   const inSubagentSheet = useContext(NativeChatInSubagentSheet)
   const antigravityAuth = useNativeChatAntigravityAuth()
@@ -208,14 +202,9 @@ export function useNativeChatTranscriptSlots(
   const structureRows = structureMessages?.length === messages.length ? structureMessages : messages
   const [paintedSuffix] = useState(createPaintedSuffixCut)
   const paintedCut = useMemo(
-    () =>
-      recomputeOn([structureRows], () =>
-        paintedSuffix.read(visitKey, olderHistoryGeneration, loadedMessageIds)
-      ),
-    [paintedSuffix, visitKey, olderHistoryGeneration, structureRows, loadedMessageIds]
+    () => recomputeOn([structureRows], () => paintedSuffix.read(visitKey, loadedMessageIds)),
+    [paintedSuffix, visitKey, structureRows, loadedMessageIds]
   )
-  const { frozenFoldBoundarySeq, paintedPartialTurnKey, openingTailSeq, openingTailIndex } =
-    paintedCut
   const foldedRequestMail = useBotRequestFoldedMail(botChat ? structureRows : undefined)
   const resolvedAskMessageIds = useResolvedAskMessageIds(botChat, chatBot, structureRows)
   const liveTail = useMemo(() => {
@@ -300,10 +289,7 @@ export function useNativeChatTranscriptSlots(
       typography,
       turnKeys,
       partialTurnKey,
-      paintedPartialTurnKey,
-      frozenFoldBoundarySeq,
-      openingTailSeq,
-      openingTailIndex,
+      paintedCut,
       liveTurnKey,
       receipts,
       turnStatuses,
@@ -354,10 +340,7 @@ export function useNativeChatTranscriptSlots(
       liveTurnKey,
       openedPullRequests,
       partialTurnKey,
-      paintedPartialTurnKey,
-      frozenFoldBoundarySeq,
-      openingTailSeq,
-      openingTailIndex,
+      paintedCut,
       receipts,
       subagentHeads,
       turnDiffs,
@@ -372,27 +355,30 @@ export function useNativeChatTranscriptSlots(
     () => streamedTranscript(buildInput, structureRows, messages),
     [streamedTranscript, buildInput, structureRows, messages]
   )
+  const firstScreen = botHome?.firstScreen
   const hasDrawnSlots = slots.length > 0
   useLayoutEffect(() => {
-    paintedSuffix.commit({
-      visitKey,
-      generation: olderHistoryGeneration,
-      readCurrent: session.readCurrent,
-      isExposed,
+    paintedSuffix.commit(visitKey, loadedMessageIds, {
+      isVisible,
+      firstScreen,
+      readPhase: session.readPhase,
       hasDrawnSlots,
-      loadedMessageIds,
+      readCurrent: session.readCurrent,
       structureRows,
+      turnKeys,
       partialTurnKey
     })
   }, [
     paintedSuffix,
     visitKey,
-    olderHistoryGeneration,
-    session.readCurrent,
-    isExposed,
-    hasDrawnSlots,
     loadedMessageIds,
+    isVisible,
+    firstScreen,
+    session.readPhase,
+    hasDrawnSlots,
+    session.readCurrent,
     structureRows,
+    turnKeys,
     partialTurnKey
   ])
   const keepsLineSpace = tailRow === 'activity' && owesLineSpace

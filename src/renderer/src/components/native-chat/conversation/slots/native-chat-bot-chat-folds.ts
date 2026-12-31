@@ -22,7 +22,10 @@ import { NATIVE_CHAT_ONE_LINE_ROW_PX } from '../../viewport/virtualization/nativ
 import { nativeChatBotFoldDisclosureKey } from '../../messages/disclosure/native-chat-disclosure-keys'
 import { nativeChatMessageSlotHeight } from './native-chat-message-slot-height'
 import { timedSlotMessages } from './native-chat-timed-slot-messages'
-import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
+import {
+  nativeChatCutZone,
+  type NativeChatTranscriptSlotsInput
+} from './native-chat-transcript-input'
 import type {
   NativeChatMessageSlot,
   NativeChatTranscriptSlot
@@ -136,9 +139,7 @@ export function nativeChatGroupedSlots(
     | 'resolvedAskMessageIds'
     | 'timedRows'
     | 'unfoldBotUpdates'
-    | 'frozenFoldBoundarySeq'
-    | 'openingTailSeq'
-    | 'openingTailIndex'
+    | 'paintedCut'
   >
 ): NativeChatTranscriptSlot[] {
   const withQuestions = slots.map((slot) => {
@@ -214,50 +215,27 @@ function fadesToUpdate(
   )
 }
 
-export function nativeChatCutZone(
-  pos: NativeChatMessage['journalPosition'],
-  {
-    frozenFoldBoundarySeq,
-    openingTailSeq,
-    openingTailIndex
-  }: Pick<
-    NativeChatTranscriptSlotsInput,
-    'frozenFoldBoundarySeq' | 'openingTailSeq' | 'openingTailIndex'
-  >
-): -1 | 0 | 1 | undefined {
-  if (!pos) {
-    return undefined
-  }
-  if (frozenFoldBoundarySeq !== undefined && pos.sequence < frozenFoldBoundarySeq) {
-    return -1
-  }
-  if (
-    openingTailSeq !== undefined &&
-    (pos.sequence > openingTailSeq ||
-      (pos.sequence === openingTailSeq && pos.index > (openingTailIndex ?? 0)))
-  ) {
-    return 1
-  }
-  return 0
-}
-
 /** Slots with each run of two or more updates folded into its first; a lone update stays plain. */
 function nativeChatBotChatFolds(
   slots: readonly NativeChatTranscriptSlot[],
   workers: readonly OrchestrationSessionWorker[],
-  cut: Pick<
+  {
+    timedRows,
+    foldedRequestMail,
+    resolvedAskMessageIds,
+    unfoldBotUpdates,
+    typography,
+    paintedCut
+  }: Pick<
     NativeChatTranscriptSlotsInput,
     | 'timedRows'
     | 'foldedRequestMail'
     | 'resolvedAskMessageIds'
     | 'unfoldBotUpdates'
     | 'typography'
-    | 'frozenFoldBoundarySeq'
-    | 'openingTailSeq'
-    | 'openingTailIndex'
+    | 'paintedCut'
   > = {}
 ): NativeChatTranscriptSlot[] {
-  const { timedRows, foldedRequestMail, resolvedAskMessageIds, unfoldBotUpdates, typography } = cut
   const timedAnchors = timedRows?.length
     ? nativeChatBotTimedAnchors(timedSlotMessages(slots), timedRows)
     : NO_TIMED_ANCHORS
@@ -329,13 +307,15 @@ function nativeChatBotChatFolds(
     }
     members = []
   }
-  const hasCut = cut.frozenFoldBoundarySeq !== undefined || cut.openingTailSeq !== undefined
+  const hasCut =
+    paintedCut !== undefined &&
+    (paintedCut.frozenFoldBoundarySeq !== undefined || paintedCut.openingTailSeq !== undefined)
   let activeZone: -1 | 0 | 1 | undefined
   for (const slot of slots) {
     if (hasCut && slot.kind === 'message') {
       const zone = nativeChatCutZone(
         (slot.message.mergedEvents?.at(-1) ?? slot.message).journalPosition,
-        cut
+        paintedCut
       )
       if (zone !== undefined) {
         if (activeZone !== undefined && zone !== activeZone) {

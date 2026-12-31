@@ -164,9 +164,7 @@ function selectJournalDomainHistoryHeaders({
           stopAt = (hasSubagentGroup ? 2 : 1) * rows.length
           if (own < maxOwnRows) {
             const missing = groupTurnIds.filter((id) => !seenItemIds.has(id))
-            if (missing.length > 0) {
-              missingTurnIds = new Set(missing)
-            }
+            missingTurnIds = missing.length > 0 ? new Set(missing) : undefined
           }
         }
         groupOwn = 0
@@ -191,16 +189,12 @@ function selectJournalDomainHistoryHeaders({
       missingTurnIds?.delete(itemId)
       if (row.root === 1 && row.subagent_row === 0) {
         groupOwn += 1
-        if (row.turn_marker === 1) {
-          groupTurns += 1
-        }
+        groupTurns += Number(row.turn_marker === 1)
         if (stopAt === undefined && typeof row.turn_item_id === 'string') {
           groupTurnIds.push(row.turn_item_id)
         }
       }
-      if (row.subagent_group_key !== null) {
-        hasSubagentGroup = true
-      }
+      hasSubagentGroup ||= row.subagent_group_key !== null
     }
   } else {
     rows = query.all(...prefix, from, end, cap)
@@ -271,11 +265,8 @@ function extendCutToMissingTurns(
     return whole
   }
   const missing = new Set(group.flatMap((h) => (h.own && h.turnItemId ? [h.turnItemId] : [])))
-  if (missing.size === 0) {
-    return whole
-  }
   for (const header of headers) {
-    if (header.sequence < whole) {
+    if (header.sequence < whole || missing.size === 0) {
       break
     }
     missing.delete(header.itemId)
@@ -324,6 +315,7 @@ function historyWindow(
     turns += group.filter((header) => header.own && header.turnMarker).length
     if (windowTargetReached(own, turns, limit, turnTarget)) {
       let whole = extendCutToMissingTurns(headers, group, group[0]!.sequence, own, maxOwnRows)
+      const bounded = whole
       const firstOf = new Map<string, number>()
       for (const header of headers) {
         if (header.subagentGroupKey !== null) {
@@ -336,6 +328,18 @@ function historyWindow(
         }
         if (header.subagentGroupKey !== null) {
           whole = Math.min(whole, firstOf.get(header.subagentGroupKey)!)
+        }
+      }
+      if (turnTarget && whole < bounded) {
+        let expandedOwn = 0
+        for (const header of headers) {
+          if (header.sequence < whole) {
+            break
+          }
+          if (header.own && ++expandedOwn > maxOwnRows) {
+            whole = bounded
+            break
+          }
         }
       }
       return headers.filter((header) => header.sequence >= whole)

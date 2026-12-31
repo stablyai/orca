@@ -246,15 +246,19 @@ describe('bounded initial history window, outline index, and indexed earlier-ope
       rowsScanned: number
     }[] = []
     for (const totalRows of [300, 3_000, 30_000]) {
-      // 10 rows per turn (user + turn + 7 tools + reply) -> 30 / 300 / 3,000 turns.
       const db = buildToolHeavyJournal(totalRows / 10, 7, 32)
       try {
         let sqlCalls = 0
         let rowsScanned = 0
+        const wrapped = new WeakSet<object>()
         const origPrepare = db.prepare.bind(db)
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test spy wraps prepare with identical signature.
         db.prepare = ((sql: string) => {
           const stmt = origPrepare(sql)
+          if (wrapped.has(stmt)) {
+            return stmt
+          }
+          wrapped.add(stmt)
           const origAll = stmt.all.bind(stmt)
           const origGet = stmt.get.bind(stmt)
           const origIterate = stmt.iterate.bind(stmt)
@@ -290,14 +294,13 @@ describe('bounded initial history window, outline index, and indexed earlier-ope
         if (!res.ok) {
           continue
         }
-        const turns = res.page.items.filter((item) => item.body.kind === 'turn').length
         const oldest = res.page.items[0]
         const oldestTurnId =
           oldest?.turnScope?.kind === 'turn' ? oldest.turnScope.turnItemId : undefined
         counts.push({
           rows: totalRows,
           returned: res.page.items.length,
-          turns,
+          turns: res.page.items.filter((item) => item.body.kind === 'turn').length,
           boundaryPresent:
             oldestTurnId === undefined ||
             res.page.items.some((item) => item.itemId === oldestTurnId),
@@ -320,10 +323,13 @@ describe('bounded initial history window, outline index, and indexed earlier-ope
       { rows: 3_000, returned: 99, turns: 10, boundaryPresent: true },
       { rows: 30_000, returned: 99, turns: 10, boundaryPresent: true }
     ])
-    // Identical O(1) SQL calls and rows scanned across 10x and 100x history growth.
-    expect(counts[1]!.sqlCalls).toBe(counts[0]!.sqlCalls)
-    expect(counts[2]!.sqlCalls).toBe(counts[0]!.sqlCalls)
-    expect(counts[1]!.rowsScanned).toBe(counts[0]!.rowsScanned)
-    expect(counts[2]!.rowsScanned).toBe(counts[0]!.rowsScanned)
+    expect([counts[1]!.sqlCalls, counts[2]!.sqlCalls]).toEqual([
+      counts[0]!.sqlCalls,
+      counts[0]!.sqlCalls
+    ])
+    expect([counts[1]!.rowsScanned, counts[2]!.rowsScanned]).toEqual([
+      counts[0]!.rowsScanned,
+      counts[0]!.rowsScanned
+    ])
   })
 })

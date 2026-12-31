@@ -142,7 +142,16 @@ type ReaderScrollCallbacks = {
 
 type NativeChatReaderScrollInputHandlers = Pick<
   React.HTMLAttributes<HTMLDivElement>,
-  'onWheel' | 'onTouchMove' | 'onKeyDown' | 'onPointerDown' | 'onClick' | 'tabIndex' | 'role'
+  | 'onWheel'
+  | 'onTouchStart'
+  | 'onTouchMove'
+  | 'onTouchEnd'
+  | 'onTouchCancel'
+  | 'onKeyDown'
+  | 'onPointerDown'
+  | 'onClick'
+  | 'tabIndex'
+  | 'role'
 >
 
 /** Invalidate pending navigation on input, and detach only when the transcript can move away. */
@@ -152,10 +161,15 @@ function nativeChatReaderScrollInputHandlers({
   onLeaveEnd,
   onScrollGesture
 }: ReaderScrollCallbacks): NativeChatReaderScrollInputHandlers {
+  let lastTouchY: number | null = null
+  const resetTouch = (): void => {
+    lastTouchY = null
+  }
   const report = (gesture: ReaderGesture, event: React.SyntheticEvent<HTMLDivElement>): void => {
     const transcript = event.currentTarget
-    if (gestureReachesTranscript(event.target, transcript, readerGestureDirection(gesture))) {
-      if (gesture.kind !== 'content-press' && gesture.kind !== 'touch-drag') {
+    const direction = readerGestureDirection(gesture)
+    if (gestureReachesTranscript(event.target, transcript, direction)) {
+      if (gesture.kind !== 'content-press') {
         onReaderScroll(gesture)
       }
       if (gestureLeavesEnd(gesture, transcript)) {
@@ -163,6 +177,9 @@ function nativeChatReaderScrollInputHandlers({
       } else {
         onScrollGesture(gesture)
       }
+    } else if (gesture.kind === 'touch-drag' && direction === 0) {
+      // A directionless drag still ends pending navigation, without reporting upward transcript intent.
+      onReaderScroll()
     }
   }
   return {
@@ -205,11 +222,17 @@ function nativeChatReaderScrollInputHandlers({
       }
       report({ kind: 'wheel', deltaY: event.deltaY, zoom: event.ctrlKey }, event)
     },
-    // A drag has no direction to check against nested scrollers, so it always ends pending navigation.
-    onTouchMove: (event) => {
-      onReaderScroll({ kind: 'touch-drag' })
-      report({ kind: 'touch-drag' }, event)
+    onTouchStart: (event) => {
+      lastTouchY = event.touches.length === 1 ? event.touches[0]!.clientY : null
     },
+    onTouchMove: (event) => {
+      const touch = event.touches.length === 1 ? event.touches[0] : undefined
+      const deltaY = touch && lastTouchY !== null ? lastTouchY - touch.clientY : undefined
+      lastTouchY = touch ? touch.clientY : null
+      report(deltaY !== undefined ? { kind: 'touch-drag', deltaY } : { kind: 'touch-drag' }, event)
+    },
+    onTouchEnd: resetTouch,
+    onTouchCancel: resetTouch,
     onKeyDown: (event) => {
       onReaderAct?.()
       if (!READER_SCROLL_KEYS.has(event.key) || isEditableTarget(event.target)) {

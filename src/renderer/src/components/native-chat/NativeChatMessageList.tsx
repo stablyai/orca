@@ -302,9 +302,7 @@ export function NativeChatMessageList({
     botHome,
     session,
     scope,
-    isVisible,
-    slots.length > 0,
-    historyRetention.browsing
+    isVisible && slots.length > 0 && !historyRetention.browsing
   )
   const olderHistory = useNativeChatOlderHistoryAutoload({
     scrollRef,
