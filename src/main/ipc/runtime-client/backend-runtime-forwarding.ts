@@ -19,7 +19,7 @@ import type { BackendControlCallOptions } from '../../backend-desktop/backend-he
 import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { backendRoleMessages } from '../../backend-desktop/backend-supervisor-state'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
-import { isPersonsAct } from './backend-repeatable-reads'
+import { canSendAgain, isPersonsAct } from './backend-repeatable-reads'
 import { handleDesktopHostAction, routeBackendHostSend } from './backend-desktop-host-actions'
 import { DesktopRuntimeSenderLifecycle } from '../../window/desktop-runtime-sender-lifecycle'
 
@@ -143,7 +143,8 @@ export function createBackendRuntimeForwarder(
                 ? backend.readRuntimeControl(BACKEND_RUNTIME_CALL_METHOD, params, lifetime.signal)
                 : backend.callRuntimeControl(BACKEND_RUNTIME_CALL_METHOD, params, undefined, {
                     waitSignal: lifetime.signal,
-                    holdUntilBack: isPersonsAct(args.method)
+                    holdUntilBack: isPersonsAct(args.method),
+                    sendAgain: canSendAgain(args.method, args.params)
                   })
             // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The private backend control peer returns the RpcDispatcher's RuntimeRpcResponse directly.
             return (await response) as RuntimeRpcResponse<unknown>
