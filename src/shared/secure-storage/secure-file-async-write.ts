@@ -14,6 +14,7 @@ import { restrictWindowsFileAsync, writeRestrictedWindowsFile } from './secure-p
 
 type SecureWriteAsyncOptions = {
   durable?: SecureFileDurability
+  /** Optional async gate run after staging and re-checked before each Windows compatible-mode rename retry. */
   beforePublish?: () => Promise<boolean>
   shouldPublish?: () => boolean
   onPublished?: () => void
@@ -29,6 +30,9 @@ export async function writeSecureFileAsync(
   if (process.platform === 'win32') {
     if (options.durable === 'compatible') {
       return writeWindowsStagedFileAsync(targetPath, contents, options)
+    }
+    if (options.beforePublish && !(await options.beforePublish())) {
+      return false
     }
     return writeSecureFile(targetPath, contents, options)
   }
@@ -128,10 +132,6 @@ async function writeWindowsStagedFileAsync(
     } finally {
       await handle.close()
     }
-    if (options.beforePublish && !(await options.beforePublish())) {
-      await rm(tmpFile, { force: true })
-      return false
-    }
     const published = await retryWindowsRenameWithBackoff(() => {
       if (options.shouldPublish && !options.shouldPublish()) {
         return false
@@ -140,7 +140,7 @@ async function writeWindowsStagedFileAsync(
       options.onPublished?.()
       recordPublishedSecureFile(targetPath, restricted)
       return true
-    })
+    }, options.beforePublish)
     if (!published) {
       await rm(tmpFile, { force: true })
       return false
