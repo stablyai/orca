@@ -33,6 +33,7 @@
     },
     "usage": {
       "percentLeft": "Осталось {{value}}%",
+      "resetsIn": "Сброс через {{duration}}",
       "balance": "Баланс",
       "balanceBreakdown": "Пополнено: {{toppedUp}} · Начислено: {{granted}}",
       "currencyBalance": "Баланс ({{currency}})",
