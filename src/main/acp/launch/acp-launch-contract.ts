@@ -227,10 +227,7 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   /** Other tools use this command name too: a file that exits non-zero on `--version` is passed over. */
   refusedVersionIsAnotherProgram?: true
   /** Searched after PATH. */
-  installDirectories(input: {
-    env: Readonly<Record<string, string>>
-    homePath: string
-  }): string[] | Promise<string[]>
+  installDirectories(input: { env: Readonly<Record<string, string>>; homePath: string }): string[]
   /** Installed only on request, then kept at its pin when it `updatesToPin`; takes precedence over
    *  PATH and excludes `minimumVersions`. */
   managedRuntime?: ManagedRuntime

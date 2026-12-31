@@ -194,7 +194,7 @@ function agentCliInstallation(
     }
     const env = await resolveHostStructuredAgentLaunchEnvironment(agent, settings)
     const homePath = env.HOME ?? env.USERPROFILE ?? homedir()
-    const dirs = (await spec?.installDirectories({ env, homePath })) ?? []
+    const dirs = spec?.installDirectories({ env, homePath }) ?? []
     const found = await findHostProgram(spec?.command ?? agent, env, dirs)
     if (found === null || isPathInsideOrEqual(managedRuntime.root(dataDirectory), found)) {
       return false
