@@ -5434,6 +5434,7 @@
       "selectAll": "Alles auswählen"
     },
     "terminalInput": {
+      "notSentAsking": "Nicht gesendet, der Agent hat eine Frage",
       "notSentReconnecting": "Nicht gesendet, Verbindung wird wiederhergestellt"
     }
   },
