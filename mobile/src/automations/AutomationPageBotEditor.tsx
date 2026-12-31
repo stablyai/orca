@@ -87,7 +87,7 @@ export function AutomationPageBotEditor(props: {
               <SettingsNote error>
                 {t(
                   'automations.mobile.hostUnreachable',
-                  'Could not reach this host. Reconnect, then refresh to check its current state.'
+                  "Couldn't reach your computer. Reconnect, then refresh to check."
                 )}
               </SettingsNote>
               <ListGroup>
