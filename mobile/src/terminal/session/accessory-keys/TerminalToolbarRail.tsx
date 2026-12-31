@@ -65,7 +65,7 @@ export function useToolbarRailRoom({
   width: number
 }) {
   const strip = useSideRailStrip()
-  const overKeyboard = strip !== null && !sideRailLayout(strip, true).slots.includes('main')
+  const overKeyboard = strip !== null && !sideRailLayout(strip, ['keys']).slots.includes('main')
   // Over the keyboard the strip has no room for the arrows' own pad, so the D-pad button is back.
   const railPad = rail && directionPadEnabled && !overKeyboard
   // Sideways over the keyboard the terminal is too short to float the pad.

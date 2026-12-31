@@ -189,6 +189,21 @@ export function NavBarButton({
   )
 }
 
+/** The look of a strip button for a control that keeps its own press rules, e.g. a composer's; null anywhere else. */
+export function useRailButtonStyle(filled = false): StyleProp<ViewStyle> | null {
+  const styles = useThemedStyles(stylesSheet)
+  const inRail = useContext(InRailContext)
+  const { size } = useSideRailButton()
+  return (
+    inRail && [
+      styles.button,
+      styles.glass,
+      filled && styles.prominent,
+      { width: size, height: size }
+    ]
+  )
+}
+
 const barButtonTypes = new Set<unknown>([NavBarButton])
 
 /** Lets a component that draws one NavBarButton share a bar's capsule with its neighbours. */

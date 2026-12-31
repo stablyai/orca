@@ -45,14 +45,9 @@ import { useKeyboardPersistingTaps } from '../platform/keyboard/keyboard-persist
 import { MobileDictationLiveContext } from '../dictation/mobile-dictation-live-context'
 import { heldPressStyle } from '../platform/held-press-long-press'
 import { getResponsiveLayoutMetrics } from '../layout/responsive-layout-metrics'
-import {
-  activeTerminalGround,
-  useTerminalKeysPlace,
-  useTerminalRailGround
-} from '../terminal/session/accessory-keys/terminal-rail-ground'
+import { useTerminalDockPlace } from '../terminal/session/accessory-keys/use-terminal-dock-place'
 import { terminalRailStylesSheet } from '../terminal/session/accessory-keys/terminal-rail-styles'
 import { terminalToolbarStylesSheet } from '../terminal/session/accessory-keys/terminal-toolbar-styles'
-import { useSideRailStrip } from '../layout/side-rail'
 import { useTerminalInInstalledApp } from '../terminal/session/accessory-keys/terminal-in-installed-app'
 import {
   usePhoneDockExpansion,
@@ -87,15 +82,7 @@ export function MobileSessionCommandDock({
   /** How far the open keys reach up over the terminal, which lifts its output like the keyboard. */
   onOverlapChange?: (overlap: number) => void
 }) {
-  const strip = useSideRailStrip()
-  const ground = useTerminalRailGround(session)
-  // The pill stands in the iPhone Duo's side strip, and the field stays in the page.
-  const inRail = strip !== null && ground !== null ? { side: strip.side, ground } : undefined
-  // A tab on its way covers the page but not the strip, so its keys wait too.
-  const controller =
-    inRail && session.presentation.pendingTabCovers
-      ? { ...session, liveInput: { ...session.liveInput, canSend: false } }
-      : session
+  const { controller, inRail, keysOverField, railGround, panel } = useTerminalDockPlace(session)
   const inputStyles = useThemedStyles(composerInputStylesSheet)
   const toolbarStyles = useThemedStyles(terminalToolbarStylesSheet)
   const railStyles = useThemedStyles(terminalRailStylesSheet)
@@ -121,9 +108,8 @@ export function MobileSessionCommandDock({
   const { insets } = controller.screenLayout
   const { liveInputHiddenRef } = controller.liveInput
   const dockShown = sessionCommandDockShown(controller)
-  const { keysOverField } = useTerminalKeysPlace()
   const fieldHidden = phoneBar && !rail.keysInRail && !inRail && !keysOverField
-  const pillShown = fieldHidden || keysOverField || inRail !== undefined
+  const pillShown = fieldHidden || keysOverField || inRail
   const [ownWidth, setOwnWidth] = useState(0)
   const dockWidth = fieldHidden ? windowSize.width - insets.left - insets.right : ownWidth
   useLayoutEffect(() => {
@@ -201,7 +187,7 @@ export function MobileSessionCommandDock({
         dockStyles.dock,
         { paddingBottom: insets.bottom },
         fieldHidden && { paddingLeft: insets.left, paddingRight: insets.right },
-        inRail && { backgroundColor: inRail.ground },
+        railGround !== null && { backgroundColor: railGround },
         follow
       ]}
       onLayout={(event) => setOwnWidth(event.nativeEvent.layout.width)}
@@ -253,11 +239,8 @@ export function MobileSessionCommandDock({
                   statusShown: fieldHidden && (dictating || isAttaching),
                   width: dockWidth,
                   maxPadBottom: fieldHidden ? terminalHeight : terminalHeight - keyboardLift,
-                  rail: inRail !== undefined,
-                  panel:
-                    fieldHidden || !strip
-                      ? undefined
-                      : { side: strip.side, ground: activeTerminalGround(session) }
+                  rail: inRail,
+                  panel
                 }
               : undefined
           }
