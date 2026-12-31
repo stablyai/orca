@@ -491,6 +491,7 @@
       "automationUpdated": "{{name}} を更新しました",
       "automationCreated": "{{name}} を作成しました",
       "title": "変更内容",
+      "remembered_one": "{{count}} 件記憶しました",
       "remembered_other": "{{count}} 件記憶しました"
     },
     "card": {
@@ -1533,6 +1534,7 @@
         "title": "{{name}} を {{app}} からインポートしました",
         "unchanged": "{{app}} では何も変更されていません。",
         "soulOnComputer": "ソウルとメモリーはコンピュータの Orca で開いてください。",
+        "automations_one": "{{count}} 件のオートメーション",
         "automations_other": "{{count}} 件のオートメーション",
         "pausedTitle": "{{things}}を一時停止中",
         "pausedWhy": "古い {{name}} をオフにしてから、オンにしてください。",
@@ -2518,6 +2520,7 @@
         "runs": "実行履歴",
         "since": "{{time}} 以降に {{count}} 回実行",
         "all": "すべて",
+        "count_one": "{{count}} 回実行",
         "count_other": "{{count}} 回実行"
       },
       "botFold": {
@@ -8434,8 +8437,11 @@
           "commented": "コメント追加 · {{status}}",
           "linkedTo": "{{name}} をリンク · {{status}}",
           "linked": "リンク済み · {{status}}",
+          "itemsAdded_one": "アイテムを {{count}} 件追加",
           "itemsAdded_other": "アイテムを {{count}} 件追加",
+          "itemsDone_one": "アイテムを {{count}} 件完了",
           "itemsDone_other": "アイテムを {{count}} 件完了",
+          "itemsUpdated_one": "アイテムを {{count}} 件更新",
           "itemsUpdated_other": "アイテムを {{count}} 件更新",
           "fromChat": "「{{chat}}」から"
         },
