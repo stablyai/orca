@@ -333,8 +333,6 @@ export function mobileAgentSessionStartNoticeSay(t: Translate): AgentSessionStar
       t('session.startNotice.folderNotPrivate', NOTICE.folderNotPrivate, values),
     exitedWhileStarting: (values) =>
       t('session.startNotice.exitedWhileStarting', NOTICE.exitedWhileStarting, values),
-    checkInTerminal: (values) =>
-      t('session.startNotice.checkInTerminal', NOTICE.checkInTerminal, values),
     keepFolderPrivate: () => t('session.startNotice.keepFolderPrivate', NOTICE.keepFolderPrivate),
     heldByOrcaServer: () => t('session.startNotice.heldByOrcaServer', NOTICE.heldByOrcaServer),
     couldNotContinue: (values) =>
