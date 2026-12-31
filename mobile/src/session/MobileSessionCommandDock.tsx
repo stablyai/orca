@@ -34,6 +34,7 @@ import {
 } from '../terminal/session/accessory-keys/use-session-terminal-key-rail'
 import { terminalDockStylesSheet } from '../terminal/session/accessory-keys/terminal-dock-styles'
 import { useThemedStyles } from '../theme/themed-styles'
+import { AppColorScheme } from '../theme/AppColorScheme'
 import { MotionView } from '../components/motion/css-transition'
 import { useKeyboardFollow } from '../components/motion/keyboard-follow'
 import { MobileSessionColumnContext } from './mobile-session-column'
@@ -44,7 +45,11 @@ import { useKeyboardPersistingTaps } from '../platform/keyboard/keyboard-persist
 import { MobileDictationLiveContext } from '../dictation/mobile-dictation-live-context'
 import { heldPressStyle } from '../platform/held-press-long-press'
 import { getResponsiveLayoutMetrics } from '../layout/responsive-layout-metrics'
-import { useTerminalRailGround } from '../terminal/session/accessory-keys/terminal-rail-ground'
+import {
+  activeTerminalGround,
+  useTerminalKeysPlace,
+  useTerminalRailGround
+} from '../terminal/session/accessory-keys/terminal-rail-ground'
 import { terminalRailStylesSheet } from '../terminal/session/accessory-keys/terminal-rail-styles'
 import { terminalToolbarStylesSheet } from '../terminal/session/accessory-keys/terminal-toolbar-styles'
 import { useSideRailStrip } from '../layout/side-rail'
@@ -116,10 +121,11 @@ export function MobileSessionCommandDock({
   const { insets } = controller.screenLayout
   const { liveInputHiddenRef } = controller.liveInput
   const dockShown = sessionCommandDockShown(controller)
-  const fieldHidden = phoneBar && !rail.keysInRail && !inRail
-  const pillShown = fieldHidden || inRail !== undefined
-  const [railDockWidth, setRailDockWidth] = useState(0)
-  const dockWidth = inRail ? railDockWidth : windowSize.width - insets.left - insets.right
+  const { keysOverField } = useTerminalKeysPlace()
+  const fieldHidden = phoneBar && !rail.keysInRail && !inRail && !keysOverField
+  const pillShown = fieldHidden || keysOverField || inRail !== undefined
+  const [ownWidth, setOwnWidth] = useState(0)
+  const dockWidth = fieldHidden ? windowSize.width - insets.left - insets.right : ownWidth
   useLayoutEffect(() => {
     liveInputHiddenRef.current = dockShown && fieldHidden
     return () => {
@@ -132,7 +138,7 @@ export function MobileSessionCommandDock({
     terminalHeight,
     width: dockWidth,
     keyboardLift,
-    besideRail: inRail !== undefined
+    fieldShown: !fieldHidden
   })
   const overlap = expansion.height ?? 0
   useLayoutEffect(() => {
@@ -198,17 +204,19 @@ export function MobileSessionCommandDock({
         inRail && { backgroundColor: inRail.ground },
         follow
       ]}
-      onLayout={(event) => setRailDockWidth(event.nativeEvent.layout.width)}
+      onLayout={(event) => setOwnWidth(event.nativeEvent.layout.width)}
     >
       {(!pillShown || expansion.sheetScope !== null) && (
-        <MobileTerminalMoreKeysSheet
-          key={pillShown ? expansion.sheetScope : 'row-or-rail'}
-          controller={controller}
-          visible={pillShown ? expansion.sheetVisible : rail.moreKeysVisible}
-          besideRail={rail.keysInRail}
-          phoneBar={pillShown || phoneBar}
-          onClose={pillShown ? expansion.collapse : rail.closeMoreKeys}
-        />
+        <AppColorScheme>
+          <MobileTerminalMoreKeysSheet
+            key={pillShown ? expansion.sheetScope : 'row-or-rail'}
+            controller={controller}
+            visible={pillShown ? expansion.sheetVisible : rail.moreKeysVisible}
+            besideRail={rail.keysInRail}
+            phoneBar={pillShown || phoneBar}
+            onClose={pillShown ? expansion.collapse : rail.closeMoreKeys}
+          />
+        </AppColorScheme>
       )}
       {rail.keysInRail ? null : (
         <MobileSessionAccessoryKeys
@@ -222,8 +230,8 @@ export function MobileSessionCommandDock({
               ? {
                   trailing: (
                     <View
-                      // The strip keeps the keyboard for all it holds.
-                      ref={inRail ? undefined : keepsKeyboard}
+                      // Around a field that shows, the strip or the pill keeps the keyboard.
+                      ref={fieldHidden ? keepsKeyboard : undefined}
                       style={inRail ? railStyles.trailing : dockStyles.toolbarTrailing}
                     >
                       {mic(
@@ -242,10 +250,14 @@ export function MobileSessionCommandDock({
                     </View>
                   ),
                   status: liveStatus,
-                  statusShown: dictating || isAttaching,
+                  statusShown: fieldHidden && (dictating || isAttaching),
                   width: dockWidth,
-                  maxPadBottom: inRail ? terminalHeight - keyboardLift : terminalHeight,
-                  rail: inRail
+                  maxPadBottom: fieldHidden ? terminalHeight : terminalHeight - keyboardLift,
+                  rail: inRail !== undefined,
+                  panel:
+                    fieldHidden || !strip
+                      ? undefined
+                      : { side: strip.side, ground: activeTerminalGround(session) }
                 }
               : undefined
           }
@@ -270,7 +282,7 @@ export function MobileSessionCommandDock({
             onDismissKeyboard={controller.terminalSend.dismissSoftwareKeyboard}
           />
           {liveField}
-          {inRail ? null : mic(inputStyles.controlButton)}
+          {pillShown ? null : mic(inputStyles.controlButton)}
         </View>
       )}
     </MotionView>

@@ -27,6 +27,7 @@ import { useKeyboardPersistingTaps } from '../../../platform/keyboard/keyboard-p
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
+import { AppColorScheme } from '../../../theme/AppColorScheme'
 import type { TerminalAccessoryKey } from '../../key-input/terminal-accessory-keys'
 import {
   TERMINAL_ACCESSORY_KEY_DEFINITIONS,
@@ -436,14 +437,16 @@ export function MobileTerminalToolbar({
           <View style={styles.trailing}>{trailing}</View>
         </View>
       )}
-      <MobileTerminalHistorySheet
-        visible={historyOpen}
-        activeHandle={controller.tabState.activeHandle}
-        canSend={canSend}
-        isBracketedPaste={() => isActiveTerminalBracketedPaste(controller)}
-        onClose={() => setHistoryOpen(false)}
-        onSend={(text, options) => sendTerminalHistoryText(controller, text, options)}
-      />
+      <AppColorScheme>
+        <MobileTerminalHistorySheet
+          visible={historyOpen}
+          activeHandle={controller.tabState.activeHandle}
+          canSend={canSend}
+          isBracketedPaste={() => isActiveTerminalBracketedPaste(controller)}
+          onClose={() => setHistoryOpen(false)}
+          onSend={(text, options) => sendTerminalHistoryText(controller, text, options)}
+        />
+      </AppColorScheme>
     </View>
   )
 }

@@ -22,13 +22,13 @@ export function phoneDockHeight({
   terminalHeight,
   keyboardLift,
   metrics,
-  besideRail = false
+  fieldShown = false
 }: {
   terminalHeight: number
   keyboardLift: number
   metrics: TerminalKeyboardAvoidanceMetrics | undefined
-  /** Beside the iPhone Duo's strip, where the field in view keeps the keyboard. */
-  besideRail?: boolean
+  /** On an iPhone Duo, where the field in view keeps the keyboard. */
+  fieldShown?: boolean
 }): number | null {
   if (terminalHeight <= 0) {
     return null
@@ -41,5 +41,5 @@ export function phoneDockHeight({
     return Math.min(PHONE_DOCK_MAX_HEIGHT, room)
   }
   const all = Math.floor(terminalHeight - keyboardLift)
-  return besideRail && all >= RAIL_PANEL_MIN_HEIGHT ? Math.min(PHONE_DOCK_MIN_HEIGHT, all) : null
+  return fieldShown && all >= RAIL_PANEL_MIN_HEIGHT ? Math.min(PHONE_DOCK_MIN_HEIGHT, all) : null
 }

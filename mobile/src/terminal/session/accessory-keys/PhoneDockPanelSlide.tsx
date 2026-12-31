@@ -7,7 +7,7 @@ import { DOCK_TOP_GAP, terminalDockStylesSheet } from './terminal-dock-styles'
 
 type Insets = { left: number; right: number }
 /** Beside the iPhone Duo's side strip: the edge the panel keeps to, and what it stands on. */
-type Beside = { side: 'left' | 'right'; width: number; ground: string }
+type Beside = { side: 'left' | 'right'; ground: string }
 
 /** Slides the open keys up from behind the toolbar and back; they stay drawn until they have gone. */
 export function PhoneDockPanelSlide({
@@ -72,20 +72,16 @@ function Slide({
     }
   }, [open])
   return (
-    <View
-      ref={windowRef}
-      style={[
-        styles.panelWindow,
-        beside && { width: beside.width, [beside.side === 'right' ? 'left' : 'right']: 'auto' }
-      ]}
-      pointerEvents={open ? 'box-none' : 'none'}
-    >
+    <View ref={windowRef} style={styles.panelWindow} pointerEvents={open ? 'box-none' : 'none'}>
       <MotionView
         ref={slideRef}
         style={[
           styles.panelGround,
           beside
-            ? { backgroundColor: beside.ground }
+            ? {
+                alignItems: beside.side === 'right' ? 'flex-end' : 'flex-start',
+                backgroundColor: beside.ground
+              }
             : { paddingLeft: insets.left, paddingRight: insets.right },
           { transform: [{ translateY: open && placed ? 0 : travel }] },
           transition

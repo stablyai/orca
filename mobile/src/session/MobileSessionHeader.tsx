@@ -48,6 +48,7 @@ import { mobileForkAccessibleName } from './fork/mobile-fork-marked-name'
 import { stylesSheet } from './mobile-session-styles'
 import { useTerminalRailGround } from '../terminal/session/accessory-keys/terminal-rail-ground'
 import { useThemedStyles } from '../theme/themed-styles'
+import { AppColorScheme } from '../theme/AppColorScheme'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useHostSidebarReveal } from '../layout/host-sidebar-reveal'
 import { RouteBesideHostListContext } from '../navigation/route-shown'
@@ -373,12 +374,14 @@ export function MobileSessionHeader({
           </SafeAreaView>
         </View>
       </GestureDetector>
-      <MobileSessionHeaderMoreMenu
-        controller={controller}
-        tabs={tabs}
-        anchorRef={botItems ? titleRef : moreRef}
-        align={botItems ? 'center' : 'end'}
-      />
+      <AppColorScheme>
+        <MobileSessionHeaderMoreMenu
+          controller={controller}
+          tabs={tabs}
+          anchorRef={botItems ? titleRef : moreRef}
+          align={botItems ? 'center' : 'end'}
+        />
+      </AppColorScheme>
     </View>
   )
 }

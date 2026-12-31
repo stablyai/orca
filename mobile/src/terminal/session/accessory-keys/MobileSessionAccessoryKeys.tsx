@@ -102,8 +102,10 @@ export function MobileSessionAccessoryKeys({
     statusShown: boolean
     width: number
     maxPadBottom: number
-    /** The pill stands in the iPhone Duo's side strip, and the open keys beside it on this ground. */
-    rail?: { side: 'left' | 'right'; ground: string }
+    /** The pill stands in the iPhone Duo's side strip. */
+    rail: boolean
+    /** There the open keys keep to the strip's side, on this ground. */
+    panel?: { side: 'left' | 'right'; ground: string }
   }
 }) {
   const styles = useThemedStyles(terminalDockStylesSheet)
@@ -126,12 +128,13 @@ export function MobileSessionAccessoryKeys({
       smartRailEnabled ? resolveMobileTerminalTabSmartKeys(activeSessionTab, terminals) : null,
     [smartRailEnabled, activeSessionTab, terminals]
   )
-  const rail = toolbar?.rail
+  const rail = toolbar?.rail ?? false
+  const panel = toolbar?.panel
   const touch = useTerminalKeyRowTouch({
     scrollRef,
     latest: latestSmartKeys,
     cancelAccessoryRepeat,
-    vertical: rail !== undefined
+    vertical: rail
   })
   const smartKeys = touch.shown
   const keyboardHold = useKeyboardHoldRelease(stopAccessoryRepeat, keyboardPresses, touch.disarm)
@@ -229,13 +232,13 @@ export function MobileSessionAccessoryKeys({
         <PhoneDockPanelSlide
           height={dockHeight}
           insets={controller.screenLayout.insets}
-          beside={rail && { ...rail, width: panelWidth }}
+          beside={panel}
         >
           {(height) => (
             <MobileTerminalPhoneDockKeys
               controller={controller}
               height={height}
-              width={rail && panelWidth}
+              width={panel && panelWidth}
               smartKeys={latestSmartKeys}
               preparePress={prepareBuiltInPress}
               keyboardPresses={keyboardPresses}
@@ -260,7 +263,7 @@ export function MobileSessionAccessoryKeys({
           maxPadBottom={toolbar?.maxPadBottom ?? 0}
           smartKeys={smartKeys}
           onSmartKey={sendSmartKey}
-          rail={rail !== undefined}
+          rail={rail}
           onEnter={() => void prepareBuiltInPress(builtIn('enter')).tap()}
         />
       </>

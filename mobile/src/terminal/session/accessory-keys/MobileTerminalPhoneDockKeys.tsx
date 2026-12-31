@@ -239,7 +239,7 @@ export function MobileTerminalPhoneDockKeys({
   return (
     <View
       ref={setRegion}
-      style={[styles.panelFrame, { height }]}
+      style={[styles.panelFrame, { height, width }]}
       role="group"
       accessibilityLabel={t('session.terminalToolbar.shortcuts', 'Shortcuts')}
       {...touch.rowTouchHandlers}
