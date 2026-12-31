@@ -2,9 +2,12 @@ import { useEffect } from 'react'
 import { flushSync } from 'react-dom'
 import { getProjectGroupSubtreeIds } from '#shared/project/groups/project-groups'
 import { getProjectGroupHeaderKey } from '#shared/sidebar-list/sections/group-keys'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { readBotHiddenWorktreeIdentities } from '@/components/bots/workspaces/use-bot-listed-worktree-identities'
 import { isAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { getPublishedVisibleWorktreeShortcutTargets } from '../worktree-list/listing/visible-worktrees'
 import { spaceIdOfProject } from '@/lib/spaces/space-layout'
@@ -68,8 +71,11 @@ function showSpaceOfOpenWorkspace(): void {
   if (
     workspace &&
     !listed &&
-    !workspace.botOwner &&
-    state.repos.some((repo) => repo.id === workspace.repoId)
+    state.repos.some((repo) => repo.id === workspace.repoId) &&
+    // Bots list these, and Bots show in every Space.
+    !readBotHiddenWorktreeIdentities(state, readRuntimeStatuses()).has(
+      getWorktreeHostIdentity(workspace)
+    )
   ) {
     showSpaceOfProject(workspace.repoId)
   }

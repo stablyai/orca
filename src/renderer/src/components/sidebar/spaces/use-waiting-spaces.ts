@@ -1,4 +1,6 @@
 import { useMemo } from 'react'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { useBotHiddenWorktreeIdentities } from '@/components/bots/workspaces/use-bot-listed-worktree-identities'
 import { mapAgentStatusStateToVisualStatus } from '@/lib/agent-status/aggregation/worktree-agent-status'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { selectKnownWorktreeById } from '@/store/workspaces/selection/known-worktree-selection'
@@ -6,6 +8,8 @@ import { spaceIdOfProject, type SpaceLayout } from '@/lib/spaces/space-layout'
 
 /** Spaces with an agent that needs an answer, which the list on screen may not show. */
 export function useWaitingSpaces(layout: SpaceLayout): ReadonlySet<string> {
+  // Bots list these, and Bots show in every Space.
+  const listedByBots = useBotHiddenWorktreeIdentities()
   const ids = useAppStoreFields(
     [
       'agentStatusByPaneKey',
@@ -29,7 +33,7 @@ export function useWaitingSpaces(layout: SpaceLayout): ReadonlySet<string> {
         if (
           workspace &&
           !workspace.isArchived &&
-          !workspace.botOwner &&
+          !listedByBots.has(getWorktreeHostIdentity(workspace)) &&
           state.repos.some((repo) => repo.id === workspace.repoId)
         ) {
           waiting.add(spaceIdOfProject(layout, workspace.repoId))
