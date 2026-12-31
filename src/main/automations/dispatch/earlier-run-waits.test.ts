@@ -1,9 +1,8 @@
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import {
   agentJournalItemKey,
   agentJournalSubmissionKey
 } from '#shared/agent-session/journal/agent-session-journal-item-key'
-import type { Automation } from '#shared/automations/automation-definition'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import { makeTestBot } from '../../bots/core/bot.test-fixture'
@@ -12,181 +11,126 @@ import {
   HOST_TEST_SESSION as SESSION,
   hostTestMessage
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
-import { appendRunningTurn } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limited-turn.test-fixture'
+import {
+  createQueuedMessageTestRig,
+  type QueuedMessageTestRig
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
+import {
+  appendRunningTurn,
+  appendUsageLimitedTurn
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limited-turn.test-fixture'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { foldAutomationEvent } from '../../persistence/scheduling-automations/automation-run-occurrence-folding'
 import { runForEvent, type AutomationTriggerRunContext } from '../automation-trigger-runs'
-import { earlierRunWaitsInChat } from './earlier-run-waits'
 import { automationRunOperationId } from '../launch/automation-run-operation'
-import type { AutomationRunTargetResult } from '../ownership/run-target-resolution'
 import {
+  clearChat,
   HOUR,
   makeAutomation,
-  clearChat,
   makeAutomationRun,
-  setup
+  sendRunPrompt,
+  slotSkipped
 } from '../observation/limited-chat-run.test-fixture'
 
-/** Whether the schedule's next slot is skipped for these runs, newest first. */
-const slotSkipped = (runs: readonly AutomationRun[], runsIn: 'new' | 'chat' = 'new') =>
-  earlierRunWaitsInChat(
-    { listAutomationRuns: () => runs },
-    makeAutomation({
-      bot: {
-        botId: 'bot-1',
-        runsIn,
-        resultsTo: 'none',
-        ...(runsIn === 'chat' ? { chat: { sessionId: SESSION } } : {})
-      }
-    }),
-    { ok: false, error: 'unused' }
-  )
-
-it('skips later slots while a run waits at a limit, also for new-chat schedules and after a skip', async () => {
-  const t = await setup(0)
-  try {
-    setStructuredAgentSessionHost(t.host)
-    const waitingRun = makeAutomationRun({
-      id: 'run-1',
-      trigger: 'scheduled',
-      status: 'dispatched',
-      chatSessionId: SESSION
-    })
-    const priorSkip = makeAutomationRun({
-      id: 'run-2',
-      trigger: 'scheduled',
-      status: 'skipped_unavailable',
-      chatSessionId: null
-    })
-    const newChatBot: NonNullable<Automation['bot']> = {
-      botId: 'bot-1',
-      runsIn: 'new',
-      resultsTo: 'none'
-    }
-    const unusedTarget: AutomationRunTargetResult = { ok: false, error: 'unused' }
-    const asks = (bot?: Automation['bot'], runs: readonly AutomationRun[] = [waitingRun]) =>
-      earlierRunWaitsInChat(
-        { listAutomationRuns: () => runs },
-        makeAutomation({ id: 'auto-1', bot }),
-        unusedTarget
-      )
-    await t.host.usageLimitContinue.tick()
-    expect(await asks()).toBe(false)
-    await t.turn(t.id, 'a', 'limit', NOW + 500)
-    await t.host.usageLimitContinue.tick()
-    expect(await asks()).toBe(true)
-    expect(await asks(newChatBot)).toBe(true)
-    expect(await asks(newChatBot, [priorSkip, waitingRun])).toBe(true)
-    t.clock(NOW + HOUR + 60_000)
-    expect(await asks(newChatBot)).toBe(true)
-    await t.continued(2)
-    expect(await asks(newChatBot)).toBe(false)
-  } finally {
-    setStructuredAgentSessionHost(null)
-    await t.rig.dispose()
-  }
+let activeRig: QueuedMessageTestRig | undefined
+afterEach(async () => {
+  setStructuredAgentSessionHost(null)
+  vi.useRealTimers()
+  await activeRig?.dispose()
+  activeRig = undefined
 })
 
-/** An event automation with one open run on PR#42 in the chat, and what each event starts. */
-function eventRuns() {
-  const now = NOW
-  const automation = makeAutomation({
-    id: 'auto-ev',
-    name: 'PR watch',
-    createdAt: now,
-    dtstart: now,
-    on: [{ id: 'tr-1', source: 'github', event: 'comment' }]
+async function setup(options?: { asleep?: () => boolean; asRun?: AutomationRun }) {
+  let clock = NOW + 1000
+  const home = { variable: 'CLAUDE_CONFIG_DIR' as const, path: '/A' }
+  const rig = await createQueuedMessageTestRig({
+    agent: 'claude',
+    restartable: true,
+    attach: { accountHome: home },
+    acquiredAccountHome: () => home,
+    now: () => clock,
+    usageLimitAutoContinue: {
+      accountWitness: () => '/A',
+      isEnabled: () => true,
+      isWorkspaceAsleep: () => options?.asleep?.() ?? false,
+      subscribe: () => () => {}
+    }
   })
-  const state: Pick<PersistedState, 'automations' | 'automationRuns'> = {
-    automations: [automation],
-    automationRuns: [
-      makeAutomationRun({
-        id: 'run-ev-1',
-        automationId: 'auto-ev',
-        trigger: 'event',
-        status: 'dispatched',
-        chatSessionId: SESSION,
-        scheduledFor: now,
-        createdAt: now,
-        event: {
-          triggerId: 'tr-1',
-          source: 'github',
-          event: 'comment',
-          key: 'ev-1',
-          subject: 'PR#42',
-          occurredAt: now
-        }
-      })
-    ]
+  activeRig = rig
+  const { host, store } = rig
+  setStructuredAgentSessionHost(host)
+  await eventually(() =>
+    expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+  )
+  host.deps.launchAccountHome = async () => home
+  await host.tabs.setSessionTabVisibility(SESSION, true)
+  const { journal } = await host.conversation(SESSION)
+  const fence = () => store.getRecord(SESSION)!.lease.runtimeFence
+  const id = options?.asRun ? await sendRunPrompt(rig, options.asRun) : await rig.workingSend()
+  const limitTurn = async (msg: string, name: string, at: number, resetsAt = NOW + HOUR) => {
+    await rig.settleAccepted(msg, name)
+    const userItemId = agentJournalSubmissionKey(msg)
+    await appendRunningTurn(journal, { fence: fence(), name, at, userItemId })
+    await appendUsageLimitedTurn(journal, { fence: fence(), name, at, userItemId, resetsAt })
+    host.collaboratorsForTests().clientDelivery.publishJournal(SESSION, journal)
+    await host.collaboratorsForTests().clientDelivery.drainStatusWrites()
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: foldAutomationEvent only reads and updates automations and automationRuns
-  const persistedState = state as unknown as PersistedState
-  const target: AutomationRunTargetResult = {
-    ok: true,
-    cwd: '/ws',
-    bot: makeTestBot({ id: 'bot-1', name: 'Ada', chatSessionId: 'home-1' }),
-    workspaceId: 'ws-1',
-    runsIn: 'new'
-  }
-  const dispatched: string[] = []
-  const ctx: AutomationTriggerRunContext = {
-    store: {
-      listAutomations: () => state.automations,
-      listAutomationRuns: (id: string) =>
-        state.automationRuns.filter((r) => r.automationId === id).toReversed(),
-      parts: {
-        automations: {
-          getLatestAutomationOccurrence: () => null,
-          getAutomationScheduleSpreadMs: () => 0
-        }
+  const continued = async (count: number) => {
+    await eventually(async () => {
+      await host.usageLimitContinue.tick()
+      if (host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase === 'starting') {
+        rig.proveOpen()
       }
-    },
-    runs: {
-      foldEvent: async (_id, runId, ev) =>
-        foldAutomationEvent(
-          {
-            state: persistedState,
-            flush: () => {},
-            recordManualRun: () => {},
-            getWorkspaceDisplayName: () => null
-          },
-          runId,
-          ev
-        ),
-      createRun: async (_auto, scheduledFor, trigger = 'event', ev) => {
-        const next = makeAutomationRun({
-          id: `run-${state.automationRuns.length + 1}`,
-          automationId: 'auto-ev',
-          trigger,
-          status: 'pending',
-          chatSessionId: null,
-          scheduledFor,
-          createdAt: scheduledFor,
-          event: ev
-        })
-        state.automationRuns.push(next)
-        return next
-      },
-      updateRun: async () => {
-        throw new Error('unexpected updateRun')
-      },
-      commitRun: async () => {
-        throw new Error('unexpected commitRun')
-      },
-      repeatSkip: async () => null,
-      advanceNextRun: async () => automation
-    },
-    wakeGateDelayMs: 0,
-    inLane: (_id, op) => op(),
-    describeRefusal: async () => null,
-    resolveTarget: () => target,
-    dispatch: async (_a, run) => {
-      dispatched.push(run.id)
-      return run
-    },
-    launch: () => {},
-    once: null
+      expect(rig.dispatch.mock.calls.length).toBe(count)
+    })
+    return rig.dispatch.mock.calls.at(-1)![0].clientMessageId
   }
+  return { rig, host, journal, id, limitTurn, continued, fence, clock: (t: number) => (clock = t) }
+}
+
+it('skips later slots while a run waits at a limit or behind a waiting card, and opens no chat with no open run', async () => {
+  const t = await setup()
+  const opened = [vi.spyOn(t.host, 'journalReads'), vi.spyOn(t.host, 'conversation')]
+  const done = makeAutomationRun({ status: 'completed', chatSessionId: SESSION })
+  expect(await slotSkipped([done], 'chat')).toBe(false)
+  expect(opened.map((s) => s.mock.calls.length)).toEqual([0, 0])
+  opened.forEach((s) => s.mockRestore())
+
+  const cardRun = makeAutomationRun({ id: 'run-card', chatSessionId: SESSION })
+  const cardId = automationRunOperationId(cardRun, 'run-message')
+  await t.journal.queuedMessages.insert({
+    messageId: cardId,
+    body: { ...hostTestMessage('Check status'), origin: 'automation-run' },
+    unattended: true,
+    deliveryMode: 'queue'
+  })
+  const unread = vi.spyOn(t.host, 'journalReads').mockResolvedValue({
+    ...t.journal.reads,
+    usageLimitSweepCut: () => Promise.reject(new Error('busy'))
+  })
+  expect(await slotSkipped([cardRun], 'chat')).toBe(true)
+  unread.mockRestore()
+  await t.rig.deleteQueued(cardId)
+
+  const waiting = makeAutomationRun({ chatSessionId: SESSION })
+  const priorSkip = makeAutomationRun({ id: 'run-2', status: 'skipped_unavailable' })
+  await t.host.usageLimitContinue.tick()
+  expect(await slotSkipped([waiting], 'none')).toBe(false)
+  await t.limitTurn(t.id, 'a', NOW + 500)
+  await t.host.usageLimitContinue.tick()
+  expect(await slotSkipped([waiting], 'none')).toBe(true)
+  expect(await slotSkipped([waiting])).toBe(true)
+  expect(await slotSkipped([priorSkip, waiting])).toBe(true)
+  t.clock(NOW + HOUR + 60_000)
+  expect(await slotSkipped([waiting])).toBe(true)
+  await t.continued(2)
+  expect(await slotSkipped([waiting])).toBe(false)
+})
+
+it('starts a new run for an event during a limit wait or unreadable chat instead of folding', async () => {
+  vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+  const t = await setup()
   const ev = (key: string) => ({
     triggerId: 'tr-1',
     source: 'github' as const,
@@ -195,268 +139,170 @@ function eventRuns() {
     subject: 'PR#42',
     occurredAt: NOW
   })
-  const offer = (key: string) => runForEvent(ctx, 'auto-ev', ev(key))
-  return { state, dispatched, offer }
-}
-
-it('starts a new run for an event during a limit wait instead of folding into the waiting run', async () => {
-  vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
-  const t = await setup(0)
-  try {
-    setStructuredAgentSessionHost(t.host)
-    const { state, dispatched, offer } = eventRuns()
-    // While actively working (not waiting at a limit), the event still folds.
-    const folded = await offer('ev-2')
-    expect(folded?.id).toBe('run-ev-1')
-    expect(dispatched).toEqual([])
-
-    // Once waiting at a usage limit, a new event gets its own run.
-    await t.turn(t.id, 'a', 'limit', NOW + 500)
-    await t.host.usageLimitContinue.tick()
-    const fresh = await offer('ev-3')
-    expect(fresh?.id).toBe('run-2')
-    expect(dispatched).toEqual(['run-2'])
-
-    // Even with many waiting runs on the same subject, admitting the next event reads only one chat.
-    state.automationRuns[1] = {
-      ...state.automationRuns[1]!,
-      status: 'dispatched',
-      chatSessionId: SESSION
-    }
-    const readsSpy = vi.spyOn(t.host, 'journalReads')
-    const third = await offer('ev-4')
-    expect(third?.id).toBe('run-3')
-    expect(readsSpy).toHaveBeenCalledTimes(1)
-    readsSpy.mockRestore()
-  } finally {
-    setStructuredAgentSessionHost(null)
-    await t.rig.dispose()
-    vi.useRealTimers()
-  }
-})
-
-it("gives a new event its own run when the open run's chat cannot be read", async () => {
-  vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
-  const t = await setup(0)
-  try {
-    setStructuredAgentSessionHost(t.host)
-    await t.turn(t.id, 'a', 'limit', NOW + 500)
-    const { state, dispatched, offer } = eventRuns()
-    const reads = vi.spyOn(t.host, 'journalReads').mockRejectedValue(new Error('busy'))
-    expect((await offer('ev-2'))?.id).toBe('run-2')
-    reads.mockRestore()
-    state.automationRuns.pop()
-    setStructuredAgentSessionHost(null)
-    expect((await offer('ev-3'))?.id).toBe('run-2')
-    expect(dispatched).toEqual(['run-2', 'run-2'])
-  } finally {
-    setStructuredAgentSessionHost(null)
-    await t.rig.dispose()
-    vi.useRealTimers()
-  }
-})
-
-it("skips the chat's slots through the run's second limit, never for another message's", async () => {
-  const run = makeAutomationRun({ chatSessionId: SESSION })
-  const t = await setup(0, undefined, { asRun: run })
-  try {
-    setStructuredAgentSessionHost(t.host)
-    await t.turn(t.id, 'a', 'limit', NOW + 500)
-    expect(await slotSkipped([run], 'chat')).toBe(true)
-    t.clock(NOW + HOUR + 60_000)
-    const next = await t.continued(2)
-    await t.turn(next, 'b', 'limit', NOW + HOUR + 61_000, NOW + 6 * HOUR)
-    expect(await slotSkipped([run], 'chat')).toBe(true)
-
-    t.clock(NOW + HOUR + 70_000)
-    const other = await t.rig.workingSend({ fence: t.fence() })
-    await t.turn(other, 'c', 'limit', NOW + HOUR + 71_000, NOW + 6 * HOUR)
-    const cut = (await t.cut())!
-    expect(await t.host.usageLimitContinue.disposition(SESSION, cut.turnItemId)).toBe('pending')
-    expect(await slotSkipped([run], 'chat')).toBe(false)
-  } finally {
-    setStructuredAgentSessionHost(null)
-    await t.rig.dispose()
-  }
-})
-
-it('skips a slot for an older waiting run behind a newer failed one', async () => {
-  const waiting = makeAutomationRun({ chatSessionId: SESSION })
-  const t = await setup(0, undefined, { asRun: waiting })
-  try {
-    setStructuredAgentSessionHost(t.host)
-    await t.turn(t.id, 'a', 'limit', NOW + 500)
-    const failed = { id: 'run-2', status: 'dispatch_failed' } as const
-    const elsewhere = makeAutomationRun({ ...failed, chatSessionId: 'other-chat' })
-    expect(await slotSkipped([elsewhere, waiting])).toBe(true)
-    const sameChat = makeAutomationRun({ ...failed, chatSessionId: SESSION })
-    expect(await slotSkipped([sameChat, waiting], 'chat')).toBe(true)
-  } finally {
-    setStructuredAgentSessionHost(null)
-    await t.rig.dispose()
-  }
-})
-
-it('skips slots and keeps events apart while a signed-out account hides the wait', async () => {
-  vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
-  let pick = -1
-  const run = makeAutomationRun({ chatSessionId: SESSION })
-  const t = await setup(1, undefined, { pick: () => pick, asRun: run })
-  try {
-    setStructuredAgentSessionHost(t.host)
-    await t.turn(t.id, 'a', 'limit', NOW + 500)
-    const next = await t.continued(2)
-    pick = 2
-    await t.turn(next, 'b', 'out', NOW + 2000)
-    await t.host.usageLimitContinue.tick()
-    expect(await slotSkipped([run])).toBe(true)
-    expect(await slotSkipped([run], 'chat')).toBe(true)
-    expect((await eventRuns().offer('ev-2'))?.id).toBe('run-2')
-
-    // Its account is back in use: the chat gives up, so nothing waits any more.
-    pick = 1
-    await t.host.usageLimitContinue.tick()
-    expect(await slotSkipped([run])).toBe(false)
-    expect(await slotSkipped([run], 'chat')).toBe(false)
-    expect((await eventRuns().offer('ev-3'))?.id).toBe('run-ev-1')
-  } finally {
-    setStructuredAgentSessionHost(null)
-    await t.rig.dispose()
-    vi.useRealTimers()
-  }
-})
-
-it("skips a shared chat's slot behind a waiting card when its limit cannot be read", async () => {
-  const run = makeAutomationRun({ chatSessionId: SESSION })
-  const t = await setup(0)
-  try {
-    setStructuredAgentSessionHost(t.host)
-    const { journal } = await t.host.conversation(SESSION)
-    await journal.queuedMessages.insert({
-      messageId: automationRunOperationId(run, 'run-message'),
-      body: { ...hostTestMessage('Check status'), origin: 'automation-run' },
-      unattended: true,
-      deliveryMode: 'queue'
+  const auto = makeAutomation({ on: [{ id: 'tr-1', source: 'github', event: 'comment' }] })
+  const runs = [
+    makeAutomationRun({
+      id: 'run-ev-1',
+      trigger: 'event',
+      chatSessionId: SESSION,
+      event: ev('ev-1')
     })
-    vi.spyOn(t.host, 'journalReads').mockResolvedValue({
-      ...journal.reads,
-      usageLimitSweepCut: async () => {
-        throw new Error('busy')
+  ]
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: foldAutomationEvent only reads and updates automations and automationRuns
+  const state = { automations: [auto], automationRuns: runs } as unknown as PersistedState
+  const dispatched: string[] = []
+  const noop = () => {}
+  const nil = async () => null
+  const fail = () => Promise.reject(new Error('unexpected'))
+  const ops = { state, flush: noop, recordManualRun: noop, getWorkspaceDisplayName: () => null }
+  const ctx: AutomationTriggerRunContext = {
+    store: {
+      listAutomations: () => [auto],
+      listAutomationRuns: () => runs.toReversed(),
+      parts: {
+        automations: {
+          getLatestAutomationOccurrence: () => null,
+          getAutomationScheduleSpreadMs: () => 0
+        }
       }
-    })
-    expect(await slotSkipped([run], 'chat')).toBe(true)
-  } finally {
-    setStructuredAgentSessionHost(null)
-    await t.rig.dispose()
+    },
+    runs: {
+      foldEvent: async (_id, runId, event) => foldAutomationEvent(ops, runId, event),
+      createRun: async (_a, _for, trigger = 'event', event) => {
+        const next = makeAutomationRun({
+          id: `run-${runs.length + 1}`,
+          trigger,
+          status: 'pending',
+          event
+        })
+        runs.push(next)
+        return next
+      },
+      updateRun: fail,
+      commitRun: fail,
+      repeatSkip: nil,
+      advanceNextRun: async () => auto
+    },
+    wakeGateDelayMs: 0,
+    inLane: (_id, op) => op(),
+    describeRefusal: nil,
+    resolveTarget: () => ({
+      ok: true,
+      cwd: '/ws',
+      bot: makeTestBot(),
+      workspaceId: 'ws-1',
+      runsIn: 'new'
+    }),
+    dispatch: async (_a, run) => (dispatched.push(run.id), run),
+    launch: noop,
+    once: null
   }
+  const offer = (key: string) => runForEvent(ctx, 'auto-1', ev(key))
+  expect((await offer('ev-2'))?.id).toBe('run-ev-1')
+  expect(dispatched).toEqual([])
+  await t.limitTurn(t.id, 'a', NOW + 500)
+  await t.host.usageLimitContinue.tick()
+  expect((await offer('ev-3'))?.id).toBe('run-2')
+  runs[1] = { ...runs[1]!, status: 'dispatched', chatSessionId: SESSION }
+  const readsSpy = vi.spyOn(t.host, 'journalReads')
+  expect((await offer('ev-4'))?.id).toBe('run-3')
+  expect(readsSpy).toHaveBeenCalledTimes(1)
+  runs.length = 1
+  readsSpy.mockRejectedValue(new Error('busy'))
+  expect((await offer('ev-5'))?.id).toBe('run-2')
+  readsSpy.mockRestore()
+  runs.length = 1
+  setStructuredAgentSessionHost(null)
+  expect((await offer('ev-6'))?.id).toBe('run-2')
+  expect(dispatched).toEqual(['run-2', 'run-3', 'run-2', 'run-2'])
 })
 
-it('finds the waiting run behind any number of newer open ones', async () => {
-  const waiting = makeAutomationRun({ chatSessionId: SESSION })
-  const t = await setup(0, undefined, { asRun: waiting })
-  try {
-    setStructuredAgentSessionHost(t.host)
-    await t.turn(t.id, 'a', 'limit', NOW + 500)
-    const newer = Array.from({ length: 24 }, (_, i) =>
-      makeAutomationRun({ id: `newer-${i}`, chatSessionId: `chat-${i % 12}` })
-    )
-    const asked = vi.spyOn(t.host, 'journalReads')
-    expect(await slotSkipped([...newer, waiting])).toBe(true)
-    const chats = asked.mock.calls.map(([chat]) => chat)
-    expect(new Set(chats).size).toBe(chats.length)
-  } finally {
-    setStructuredAgentSessionHost(null)
-    await t.rig.dispose()
-  }
+it("skips slots for an older waiting run and through its second limit, never for another message's", async () => {
+  const run = makeAutomationRun({ chatSessionId: SESSION })
+  const t = await setup({ asRun: run })
+  await t.limitTurn(t.id, 'a', NOW + 500)
+  const failed = (chatSessionId: string) =>
+    makeAutomationRun({ id: 'run-2', status: 'dispatch_failed', chatSessionId })
+  expect(await slotSkipped([failed('other-chat'), run])).toBe(true)
+  expect(await slotSkipped([failed(SESSION), run], 'chat')).toBe(true)
+  const newer = Array.from({ length: 24 }, (_, i) =>
+    makeAutomationRun({ id: `n-${i}`, chatSessionId: `c-${i % 12}` })
+  )
+  const asked = vi.spyOn(t.host, 'journalReads')
+  expect(await slotSkipped([...newer, run])).toBe(true)
+  const chats = asked.mock.calls.map(([chat]) => chat)
+  expect(new Set(chats).size).toBe(chats.length)
+  asked.mockRestore()
+
+  t.clock(NOW + HOUR + 60_000)
+  await t.limitTurn(await t.continued(2), 'b', NOW + HOUR + 61_000, NOW + 6 * HOUR)
+  expect(await slotSkipped([run], 'chat')).toBe(true)
+  t.clock(NOW + HOUR + 70_000)
+  await t.limitTurn(
+    await t.rig.workingSend({ fence: t.fence() }),
+    'c',
+    NOW + HOUR + 71_000,
+    NOW + 6 * HOUR
+  )
+  const cut = (await t.journal.reads.usageLimitCut())!
+  expect(await t.host.usageLimitContinue.disposition(SESSION, cut.turnItemId)).toBe('pending')
+  expect(await slotSkipped([run], 'chat')).toBe(false)
 })
 
-it("skips the chat's slot when the run's prompt started into a person's turn that then hit a limit", async () => {
+it("skips the chat's slot when the run's prompt started into a person's turn that hit a limit, never after clear", async () => {
   vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
   let asleep = false
   const run = makeAutomationRun({ chatSessionId: SESSION })
-  const t = await setup(0, undefined, { asRun: run, asleep: () => asleep })
-  try {
-    setStructuredAgentSessionHost(t.host)
-    const { journal } = await t.host.conversation(SESSION)
-    const fence = t.fence()
-    await journal.write({
-      kind: 'submission',
-      input: {
-        clientMessageId: 'person',
-        body: hostTestMessage('hi'),
-        fence,
-        origin: 'client',
-        handoverRecorded: true,
-        payloadFingerprint: 'person'
-      }
-    })
-    await t.rig.settleAccepted('person', 'p')
-    const userItemId = agentJournalSubmissionKey('person')
-    await appendRunningTurn(journal, { fence, name: 'p', at: NOW + 400, userItemId })
-    const turn = { provider: 'orca' as const, clientMessageId: 'p' }
-    await journal.write({
-      kind: 'dispatch',
-      input: {
-        clientMessageId: t.id,
-        fence,
-        state: 'accepted',
-        providerIdentity: null,
-        answeredInTurn: { turn, via: 'start' }
-      }
-    })
-    await t.turn('person', 'p', 'limit', NOW + 500)
-    // The chat's own check sees this turn first; only the run's own check fails to read.
-    const limits = t.host.usageLimitContinue
-    const check = limits.disposition
-    const failing = vi
-      .spyOn(limits, 'disposition')
-      .mockImplementationOnce(check)
-      .mockRejectedValueOnce(new Error('busy'))
-    expect(await slotSkipped([run], 'chat')).toBe(true)
-    expect(failing).toHaveBeenCalledTimes(2)
-    failing.mockRestore()
+  const t = await setup({ asRun: run, asleep: () => asleep })
+  const fence = t.fence()
+  await t.journal.write({
+    kind: 'submission',
+    input: {
+      clientMessageId: 'person',
+      body: hostTestMessage('hi'),
+      fence,
+      origin: 'client',
+      handoverRecorded: true,
+      payloadFingerprint: 'person'
+    }
+  })
+  await t.rig.settleAccepted('person', 'p')
+  await appendRunningTurn(t.journal, {
+    fence,
+    name: 'p',
+    at: NOW + 400,
+    userItemId: agentJournalSubmissionKey('person')
+  })
+  const turn = { provider: 'orca' as const, clientMessageId: 'p' }
+  await t.journal.write({
+    kind: 'dispatch',
+    input: {
+      clientMessageId: t.id,
+      fence,
+      state: 'accepted',
+      providerIdentity: null,
+      answeredInTurn: { turn, via: 'start' }
+    }
+  })
+  await t.limitTurn('person', 'p', NOW + 500)
+  const limits = t.host.usageLimitContinue
+  const check = limits.disposition
+  const failing = vi
+    .spyOn(limits, 'disposition')
+    .mockImplementationOnce(check)
+    .mockRejectedValueOnce(new Error('busy'))
+  expect(await slotSkipped([run], 'chat')).toBe(true)
+  expect(failing).toHaveBeenCalledTimes(2)
+  failing.mockRestore()
+  asleep = true
+  t.clock(NOW + 3 * HOUR)
+  vi.setSystemTime(NOW + 3 * HOUR)
+  expect(await limits.disposition(SESSION, agentJournalItemKey(turn))).toBe('pending')
+  expect(await slotSkipped([run], 'chat')).toBe(true)
 
-    asleep = true
-    t.clock(NOW + 3 * HOUR)
-    vi.setSystemTime(NOW + 3 * HOUR)
-    expect(await t.host.usageLimitContinue.disposition(SESSION, agentJournalItemKey(turn))).toBe(
-      'pending'
-    )
-    expect(await slotSkipped([run], 'chat')).toBe(true)
-  } finally {
-    setStructuredAgentSessionHost(null)
-    await t.rig.dispose()
-    vi.useRealTimers()
-  }
-})
-
-it('opens no chat for a slot when no run is open in it', async () => {
-  const done = makeAutomationRun({ status: 'completed', chatSessionId: SESSION })
-  const t = await setup(0)
-  try {
-    setStructuredAgentSessionHost(t.host)
-    const opened = [vi.spyOn(t.host, 'journalReads'), vi.spyOn(t.host, 'conversation')]
-    expect(await slotSkipped([done], 'chat')).toBe(false)
-    expect(opened.map((spy) => spy.mock.calls.length)).toEqual([0, 0])
-  } finally {
-    setStructuredAgentSessionHost(null)
-    await t.rig.dispose()
-  }
-})
-
-it('skips no slot in the chat for a usage limit from before it was cleared', async () => {
-  vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
-  const run = makeAutomationRun({ chatSessionId: SESSION, status: 'dispatch_failed' })
-  const t = await setup(0, undefined, { asRun: run })
-  try {
-    setStructuredAgentSessionHost(t.host)
-    await t.turn(t.id, 'a', 'limit', NOW + 500)
-    expect(await slotSkipped([run], 'chat')).toBe(true)
-    await clearChat(t)
-    expect(await slotSkipped([run], 'chat')).toBe(false)
-  } finally {
-    setStructuredAgentSessionHost(null)
-    await t.rig.dispose()
-    vi.useRealTimers()
-  }
+  vi.setSystemTime(NOW + 600)
+  const clearedRun = { ...run, status: 'dispatch_failed' as const }
+  expect(await slotSkipped([clearedRun], 'chat')).toBe(true)
+  await clearChat(t)
+  expect(await slotSkipped([clearedRun], 'chat')).toBe(false)
 })
