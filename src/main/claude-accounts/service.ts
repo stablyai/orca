@@ -26,10 +26,7 @@ import {
 } from '../providers/accounts/host-account-mutation-queue'
 import type { NetworkProxySettings } from '../../shared/network/network-proxy'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
-import {
-  accountHoldsNoLogin,
-  type ClaudeSelectionOutcome
-} from './selection/claude-account-selection-sync'
+import type { ClaudeSelectionOutcome } from './selection/claude-account-selection-sync'
 import { createSignInTracker } from '../telemetry/account-sign-in-telemetry'
 
 type ClaudeAccountServiceStore = Omit<ClaudeAccountStore, 'getSettings'> & {
@@ -126,18 +123,7 @@ export class ClaudeAccountService {
         }),
       router.systemDefaultLoginAsync()
     ])
-    const state = this.selection.list()
-    const managed = await Promise.all(
-      state.accounts.map(async (account) =>
-        !account.needsSignIn &&
-        account.home &&
-        !account.runsOnSystemDefault &&
-        (await accountHoldsNoLogin(account.home))
-          ? { ...account, needsSignIn: true as const }
-          : account
-      )
-    )
-    return this.withSystemDefaultSignInStatus({ ...state, accounts: managed })
+    return this.withSystemDefaultSignInStatus(this.selection.list())
   }
 
   readonly withSystemDefaultSignInStatus = (

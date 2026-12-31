@@ -320,13 +320,6 @@ it('keeps the observed System default when a legacy login appears mid-listing', 
   })
 })
 
-it('marks a managed account whose access and refresh logins both expired as needing sign-in', async () => {
-  const { service, home } = savedAccounts([{}])
-  writeExpiredLogin(home('0'), 'a@example.test')
-
-  expect((await service.listAccountsAsync()).accounts[0]).toMatchObject({ needsSignIn: true })
-})
-
 it('refuses to select a managed account whose access and refresh logins both expired', async () => {
   const { service, home, settings } = savedAccounts([{}])
   writeExpiredLogin(home('0'), 'a@example.test')
