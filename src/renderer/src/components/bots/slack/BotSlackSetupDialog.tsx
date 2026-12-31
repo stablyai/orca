@@ -8,7 +8,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { toast } from 'sonner'
 import { signedOutHere } from '@/lib/host-copy/bot-host-copy'
 import { BOT_SLACK_DESKTOP_ERRORS } from '#shared/connector-bot-slack-contract'
-import { slackOrcaWorkspace } from '#shared/bots/slack-orca-setup'
+import { SLACK_APP_LIMIT, slackOrcaWorkspace } from '#shared/bots/slack-orca-setup'
 import { botSlackErrorMessage } from './bot-slack-copy'
 import { slackTeamState } from '@/lib/bot-slack-state'
 import { focusOpenedBrowserLink } from '@/lib/browser/navigation/browser-link-focus'
@@ -402,7 +402,14 @@ function BotSlackSetupFlow({
               {step.code === BOT_SLACK_DESKTOP_ERRORS.signedOut ? (
                 <BotHostSignInButton bot={bot} onClose={onClose} />
               ) : (
-                <Button onClick={() => void retry()}>
+                <Button
+                  onClick={() =>
+                    // The app is made by now, so starting over would lose the workspace.
+                    void (limit && step.detail === SLACK_APP_LIMIT
+                      ? setUp(limit.teamId, limit.sharedAccountId)
+                      : retry())
+                  }
+                >
                   {t('bots.slack.setup.retry', 'Try again')}
                 </Button>
               )}

@@ -44,7 +44,7 @@ export function botSlackErrorMessage(
       if (reason === SLACK_APP_LIMIT) {
         return translate(
           'bots.slack.errors.appLimit',
-          'This Slack workspace has reached its limit of apps. Remove one in Slack or upgrade the Slack plan, then try again.'
+          'This Slack workspace has reached its limit of apps. Make room by removing apps in Slack or upgrade the Slack plan, then try again.'
         )
       }
       if (slackOrcaLimit(reason)) {
