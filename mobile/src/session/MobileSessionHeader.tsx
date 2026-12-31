@@ -14,7 +14,7 @@ import {
   MobileSessionHeaderMoreMenu,
   type MobileSessionHeaderMoreMenuController
 } from './MobileSessionHeaderMoreMenu'
-import { useAgentViewSwitch, useSwitchInMenu } from './use-agent-view-switch'
+import { mobileAgentViewSwitch } from './native-chat/conversation/mobile-native-chat-toggle-action'
 import { MobileSessionTitleBlock, sessionTitleTabMark } from './MobileSessionTitleBlock'
 import { MobileSessionTabMark } from './tabs/MobileSessionTabMark'
 import { isForkedChatTab, type MobileSessionTabSummary } from './tabs/mobile-session-tab-rows'
@@ -41,6 +41,7 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { sessionTabPaneKey } from '#shared/remote-runtime/session-graph/session-tab-pane-key'
 import { useSessionHeaderActions } from './use-session-header-actions'
 import { SessionThreadsButton } from './threads/SessionThreadsButton'
+import { useIsStepping, useOpensBeside } from '../navigation/open-beside'
 import { useHostSidebarReveal } from '../layout/host-sidebar-reveal'
 import { RouteBesideHostListContext } from '../navigation/route-shown'
 import { useNavRail, useNavRailRoomOverKeyboard } from '../layout/nav-rail'
@@ -77,20 +78,46 @@ const AgentViewButton = asNavBarButton(function AgentViewButton({
   controller: MobileSessionHeaderController
   press: (action: () => void) => () => void
 }) {
-  const { showNativeChat } = controller.nativeChat.nativeChatController
+  const t = useMobileTranslation()
+  const { activeSessionTab } = controller.selection
+  const { activeSessionTabId, activeHandle } = controller.tabState
+  const { nativeChatController, nativeChatTranscriptIsLocalReadable } = controller.nativeChat
+  const { sessionViewReady, showNativeChat, setTabView } = nativeChatController
   const overKeyboard = useNavRailRoomOverKeyboard() !== null
-  const inMenu = useSwitchInMenu(controller.screenLayout.canDockPanel)
-  const view = useAgentViewSwitch(controller)
-  // Over the keyboard the strip holds Back and what the message needs, one button each; with the strip full it is in ⋯.
-  if (!view || inMenu || (overKeyboard && showNativeChat)) {
+  // With Feed's steps or the work beside a chat in the strip there is no room, and ⋯ has it too.
+  const stepping = useIsStepping()
+  const crowded = useOpensBeside() && (stepping || controller.screenLayout.canDockPanel)
+  if (
+    crowded ||
+    // The strip then holds Back and what the message needs, one button each.
+    (overKeyboard && showNativeChat) ||
+    !sessionViewReady ||
+    activeSessionTab?.type !== 'terminal' ||
+    activeSessionTab.id !== activeSessionTabId
+  ) {
     return null
+  }
+  const view = {
+    terminalHandle: activeHandle,
+    isChat: showNativeChat,
+    nativeChatTranscriptIsLocalReadable,
+    t
+  }
+  const action = mobileAgentViewSwitch({ ...view, tab: activeSessionTab })
+  if (!action) {
+    return null
+  }
+  const switchView = () => {
+    controller.terminalWebview.stopTerminalScroll()
+    controller.terminalSend.dismissSoftwareKeyboard()
+    setTabView(activeSessionTabId, showNativeChat ? 'terminal' : 'chat')
   }
   return (
     <NavBarButton
-      accessibilityLabel={view.label}
+      accessibilityLabel={action.label}
       icon={SquareTerminal}
       swap={{ icon: MessageSquare, shown: !showNativeChat }}
-      onPress={press(view.switchView)}
+      onPress={press(switchView)}
     />
   )
 })

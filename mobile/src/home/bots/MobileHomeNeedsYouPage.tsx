@@ -216,7 +216,8 @@ function NeedsYouFullPage({
   const { active, bottomInset, onOpenBot } = tab
   const { listedRows, folders, asks, askCount, askingBotIds, pins, barHeight, onBarHeight } = opts
   const { places, onPin } = pins
-  const screenActive = active && tab.screenFocused !== false
+  const listAway = useContext(ListFoldContext)?.folded === true
+  const screenActive = active && !listAway && tab.screenFocused !== false
   const clearQuery = useCallback(() => setQuery(''), [])
   useEffect(() => {
     const frame = requestAnimationFrame(() => focusNode(backRef.current))

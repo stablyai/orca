@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useRef, type ReactNode } from 'react'
 import { ChevronDown, ChevronUp } from 'lucide-react-native'
 import { StyleSheet, Text, View } from 'react-native'
 import { useSegments } from 'expo-router'
+import type { ActivityBotRow } from '../activity/activity-entries'
 import { botHomeWorktreeId } from '../bots/core/host-bots-read'
 import { asNavBarButton, NavBarButton, NavBarButtonGroup } from '../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -34,8 +35,12 @@ export function isAskBeside(ask: FeedAsk, beside: Beside | null): boolean {
     ? beside?.hostId === ask.row.hostId &&
         beside.targetId === ask.row.entry.worktreeId &&
         beside.paneKey === ask.row.entry.agent.paneKey
-    : beside?.hostId === ask.bot.pairedHostId && beside.targetId === botHomeWorktreeId(ask.bot.bot)
+    : isBotBeside(ask.bot, beside)
 }
+
+/** Whether this bot is, on whichever of its asks. */
+export const isBotBeside = (bot: ActivityBotRow, beside: Beside | null): boolean =>
+  beside?.hostId === bot.pairedHostId && beside.targetId === botHomeWorktreeId(bot.bot)
 
 /** On an opened iPhone Duo: the first thing that needs you opens beside Feed by itself, and the side strip steps through the rest. */
 export function FeedAskSteps({
@@ -63,8 +68,8 @@ export function FeedAskSteps({
   const first = asks.find((ask) => ask.kind !== 'agent' || !ask.row.offline)
   // Once each time the phone is opened, and only for what waits then: nothing opens by itself later, or after Back.
   const settled = useRef(false)
-  const openFirst = useEffectEvent(async (ask: FeedAsk) => {
-    if ((await isHomeInView('feed')) && shownBeside() === null) {
+  const open = useEffectEvent((ask: FeedAsk) => {
+    if (active && focused && shownBeside() === null) {
       openUnasked(() => onOpen(ask))
     }
   })
@@ -76,7 +81,7 @@ export function FeedAskSteps({
     } else if (active && focused && !settled.current) {
       settled.current = first !== undefined || ready
       if (first) {
-        void openFirst(first)
+        void isHomeInView('feed').then((inView) => inView && open(first))
       }
     }
   }, [active, first, focused, hasBeside, opensBeside, ready])

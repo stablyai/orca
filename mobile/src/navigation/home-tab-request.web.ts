@@ -9,11 +9,13 @@ import { useRouteHandoff } from './route-handoff.web'
 
 // The app sends its facts anew on every change; the same request stays one object.
 let kept: HomeTabRequest | null = null
+let heardAt: number | null = null
 // The app hears of it a moment later, and until then goes on naming it.
 let endedAt: number | null = null
 function requested(): HomeTabRequest | null {
   const next = readPageComputers()?.facts().homeTab ?? null
-  if (next !== null && next.at > (kept?.at ?? 0)) {
+  if (next !== null && next.at !== heardAt) {
+    heardAt = next.at
     kept = next
   }
   return kept?.at === endedAt ? null : kept

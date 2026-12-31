@@ -14,7 +14,7 @@ import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { formatTimeAgo } from '../worktree/agent-lineage/agent-row-display'
 import { ListMoves } from '../components/motion/ListMoves'
-import { FeedAskSteps, isAskBeside } from './FeedAskSteps'
+import { FeedAskSteps, isAskBeside, isBotBeside } from './FeedAskSteps'
 import { useShownBeside } from '../navigation/open-beside'
 import { MobileHomeFeedAskRow } from './MobileHomeFeedAskRow'
 import { feedAskRows, feedAskText, type FeedAskRow } from './feed-ask-rows'
@@ -170,7 +170,7 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(live: {
         ask={feedAskText(line.first, t)}
         more={line.more}
         age={age}
-        lit={isAskBeside(line.first, besideFeed)}
+        lit={isBotBeside(bot, besideFeed)}
         dimmed={silent}
         agent={botChat}
         handlers={props.handlers}

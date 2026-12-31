@@ -88,7 +88,7 @@ export function HomePanes({ children }: { children: ReactNode }) {
       wide={wide}
       atList={atHome}
       folded={folded}
-      onTouchScreen={touchBeside}
+      onUseScreen={touchBeside}
       list={
         <ListFoldContext value={fold}>
           <MobileHomeScreen />
