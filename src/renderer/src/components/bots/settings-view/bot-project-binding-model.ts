@@ -1,7 +1,7 @@
-import { BOT_MAX_BOUND_PROJECTS } from '#shared/bot-types'
+import { BOT_MAX_BOUND_PROJECTS, BOT_MAX_PROJECT_SECRET_GRANTS } from '#shared/bot-types'
 import type { ProjectSecretDeclaration } from '#shared/project/project-config-types'
 
-export type BotProjectBindingRow<Project> =
+type BotProjectBindingRow<Project> =
   | { kind: 'project'; id: string; project: Project }
   | { kind: 'missing'; id: string }
 
@@ -49,4 +49,12 @@ export function botProjectDeclaredSecrets(
     }
   }
   return secrets
+}
+
+/** Whether a secret's switch is off because the bot already holds its whole grant limit. */
+export function botProjectSecretGrantAtLimit(
+  grantedNames: ReadonlySet<string>,
+  name: string
+): boolean {
+  return !grantedNames.has(name) && grantedNames.size >= BOT_MAX_PROJECT_SECRET_GRANTS
 }

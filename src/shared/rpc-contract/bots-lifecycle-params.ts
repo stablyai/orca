@@ -10,6 +10,7 @@ import {
   BOT_MAX_DISCORD_SERVERS,
   BOT_MAX_SKILL_PROJECTS,
   BOT_MAX_BOUND_PROJECTS,
+  BOT_MAX_PROJECT_SECRET_GRANTS,
   BOT_MAX_MEMBERS,
   BotMemberSchema,
   BotItemsStaleSchema,
@@ -234,7 +235,10 @@ export const BotUpdate = lazyZodSchema(() =>
         /** The bot's only bound Project; projectIds sets several. */
         projectId: z.string().min(1).max(256).nullable().optional(),
         projectIds: BotProjectIds.nullable().optional(),
-        projectSecretGrants: z.array(z.string().min(1).max(128)).max(100).optional(),
+        projectSecretGrants: z
+          .array(z.string().min(1).max(128))
+          .max(BOT_MAX_PROJECT_SECRET_GRANTS)
+          .optional(),
         // Only the changed fields; the host merges them into the saved setting.
         lookAround: BotLookAroundSchema.omit({ since: true }).partial().optional(),
         // Only the changed fields, like Look around.

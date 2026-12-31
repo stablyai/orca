@@ -37,6 +37,7 @@ export {
   BOT_MAX_DISCORD_SERVERS,
   BOT_MAX_SKILL_PROJECTS,
   BOT_MAX_BOUND_PROJECTS,
+  BOT_MAX_PROJECT_SECRET_GRANTS,
   botProjectIds,
   botCreateProjectBindingParams,
   isPrimaryBoundProject,

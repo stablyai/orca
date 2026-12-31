@@ -35095,7 +35095,8 @@
       "sharingOn": "On",
       "project": "Project",
       "standaloneBot": "None (standalone)",
-      "secretGrantDetail": "Allow this bot to use this project secret during owner-approved runs."
+      "secretGrantDetail": "Allow this bot to use this project secret during owner-approved runs.",
+      "secretGrantLimit": "This bot can use up to {{limit}} project secrets. Turn one off to allow another."
     },
     "items": {
       "activity": {

@@ -5,9 +5,15 @@ import {
   parseExecutionHostId
 } from '#shared/execution-host/execution-host'
 import { getProjectHostIds } from '#shared/project/catalog/project-compatibility-host-merge'
-import { BOT_MAX_BOUND_PROJECTS, botProjectIds, type Bot } from '#shared/bot-types'
+import {
+  BOT_MAX_BOUND_PROJECTS,
+  BOT_MAX_PROJECT_SECRET_GRANTS,
+  botProjectIds,
+  type Bot
+} from '#shared/bot-types'
 import { BOTS_MULTI_PROJECT_BINDING_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
+import type { ProjectSecretDeclaration } from '#shared/project/project-config-types'
 import { composeQuickOpenText } from '#shared/quick-open/quick-open-path-search'
 import { useBotHostHas } from '@/lib/bot-host-status'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -29,12 +35,63 @@ import {
   botProjectBindingIsStandalone,
   botProjectBindingRows,
   botProjectDeclaredSecrets,
+  botProjectSecretGrantAtLimit,
   toggleBotProjectBinding
 } from './bot-project-binding-model'
 
 type BotProjectBindingGroupProps = {
   bot: Bot
   update: (updates: BotUpdateParams['updates']) => Promise<Bot | null>
+}
+
+function BotProjectSecretGrantRows({
+  secrets,
+  granted,
+  atLimit,
+  onToggle
+}: {
+  secrets: readonly ProjectSecretDeclaration[]
+  granted: ReadonlySet<string>
+  atLimit: boolean
+  onToggle: (name: string) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <>
+      {secrets.map((decl) => (
+        <SettingsInsetRow
+          key={decl.name}
+          icon={<KeyRound />}
+          title={decl.name}
+          detail={
+            decl.description ??
+            t(
+              'bots.settingsView.secretGrantDetail',
+              'Allow this bot to use this project secret during owner-approved runs.'
+            )
+          }
+          end={
+            <Switch
+              size="compact"
+              checked={granted.has(decl.name)}
+              disabled={botProjectSecretGrantAtLimit(granted, decl.name)}
+              aria-label={decl.name}
+              onCheckedChange={() => onToggle(decl.name)}
+            />
+          }
+        />
+      ))}
+      {atLimit ? (
+        <p data-inset-row="" className="px-3 py-2 text-xs leading-4 text-muted-foreground">
+          {t(
+            'bots.settingsView.secretGrantLimit',
+            'This bot can use up to {{limit}} project secrets. Turn one off to allow another.',
+            { limit: BOT_MAX_PROJECT_SECRET_GRANTS }
+          )}
+        </p>
+      ) : null}
+    </>
+  )
 }
 
 export function BotProjectBindingGroup({
@@ -73,6 +130,7 @@ export function BotProjectBindingGroup({
   }, [bot.hostId, boundKey, projectHostSetups, projects, repos])
   const declaredSecrets = botProjectDeclaredSecrets(boundProjects)
   const grantedSet = new Set(bot.projectSecretGrants ?? [])
+  const grantLimitReached = grantedSet.size >= BOT_MAX_PROJECT_SECRET_GRANTS
 
   const applyProjectIds = (nextIds: string[]): void => {
     const seq = ++pendingSeq.current
@@ -102,6 +160,9 @@ export function BotProjectBindingGroup({
   }
 
   const handleToggleSecretGrant = (name: string): void => {
+    if (botProjectSecretGrantAtLimit(grantedSet, name)) {
+      return
+    }
     const next = grantedSet.has(name)
       ? [...grantedSet].filter((entry) => entry !== name)
       : [...grantedSet, name]
@@ -212,28 +273,12 @@ export function BotProjectBindingGroup({
           }
         />
       ))}
-      {[...declaredSecrets.values()].map((decl) => (
-        <SettingsInsetRow
-          key={decl.name}
-          icon={<KeyRound />}
-          title={decl.name}
-          detail={
-            decl.description ??
-            t(
-              'bots.settingsView.secretGrantDetail',
-              'Allow this bot to use this project secret during owner-approved runs.'
-            )
-          }
-          end={
-            <Switch
-              size="compact"
-              checked={grantedSet.has(decl.name)}
-              aria-label={decl.name}
-              onCheckedChange={() => handleToggleSecretGrant(decl.name)}
-            />
-          }
-        />
-      ))}
+      <BotProjectSecretGrantRows
+        secrets={[...declaredSecrets.values()]}
+        granted={grantedSet}
+        atLimit={grantLimitReached}
+        onToggle={handleToggleSecretGrant}
+      />
     </>
   )
 }

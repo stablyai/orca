@@ -180,6 +180,8 @@ export const BOT_MAX_DISCORD_SERVERS = BOT_MAX_CONNECTOR_WORKSPACES - 1
 export const BOT_MAX_SKILL_PROJECTS = 20
 /** Most Projects one bot can be bound to. */
 export const BOT_MAX_BOUND_PROJECTS = 20
+/** Most Project secret grants one bot can hold. */
+export const BOT_MAX_PROJECT_SECRET_GRANTS = 100
 const BotSlackLinkSchema = lazyZodSchema(() => BotSlackAppSchema.extend(createBotLinkOwner()))
 const BotLinearLinkSchema = lazyZodSchema(() => BotLinearSchema.extend(createBotLinkOwner()))
 const BotDiscordLinkSchema = lazyZodSchema(() =>
@@ -288,7 +290,11 @@ export const BotSchema = lazyZodSchema(() =>
       .catch(undefined),
     /** Explicit owner-approved subset of the bound Project's declared secret names this bot may use.
      *  Absent or malformed reads as none — never ambient inheritance. */
-    projectSecretGrants: z.array(z.string().min(1).max(128)).max(100).optional().catch([]),
+    projectSecretGrants: z
+      .array(z.string().min(1).max(128))
+      .max(BOT_MAX_PROJECT_SECRET_GRANTS)
+      .optional()
+      .catch([]),
     /** Its place in the sidebar's Bots list, set by a drag; a bot without one follows the placed bots. */
     sidebarOrder: z.number().int().nonnegative().optional(),
     /** The bot's Chat, its one ongoing conversation; null until first opened. */
