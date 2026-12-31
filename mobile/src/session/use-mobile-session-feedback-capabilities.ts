@@ -8,7 +8,8 @@ import { NO_MOBILE_BROWSER_HOST_SUPPORT } from '../browser/mobile-browser-host-s
 import type { StructuredAgentSessionHostSupport } from './native-chat/agent-session/mobile-structured-agent-session-host-support'
 import { failToast } from '../components/feedback/fail-toast'
 
-// As long as an action toast stays elsewhere on the phone.
+// As long as toasts stay elsewhere on the phone.
+const TOAST_MS = 3_000
 const TOAST_WITH_ACTION_MS = 5_000
 
 export function useMobileSessionFeedbackCapabilities(
@@ -104,9 +105,9 @@ export function useMobileSessionFeedbackCapabilities(
 
   // Words alone, or the shared toast shape with its action (e.g. the update line's Update), held longer to reach it. False once the session has gone.
   const showToast = useCallback(
-    (toast: string | ToastContent, durationMs = 1200): boolean => {
+    (toast: string | ToastContent, durationMs = TOAST_MS): boolean => {
       const content = toastContent(toast)
-      const shownMs = content.action ? Math.max(durationMs, TOAST_WITH_ACTION_MS) : durationMs
+      const shownMs = Math.max(durationMs, content.action ? TOAST_WITH_ACTION_MS : TOAST_MS)
       if (!mountedRef.current) {
         return false
       }
