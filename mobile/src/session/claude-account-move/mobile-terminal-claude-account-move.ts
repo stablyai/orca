@@ -6,6 +6,7 @@ import type { MobileSessionTab } from '../tabs/mobile-session-tabs'
 import { AccountsSnapshotSchema, type AccountsSnapshot } from '../../accounts/accounts-snapshot'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
+import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
 import { getManagedAccountPrimaryLabel } from '../../../../src/shared/agent-accounts/managed-account-display-names'
 import type { ClaudePaneFolder } from '../../../../src/shared/agent-accounts/claude/claude-pane-account-folder'
 import type {
@@ -187,7 +188,7 @@ export function mobileClaudeAccountChoices(
   return [
     {
       value: CLAUDE_SYSTEM_DEFAULT_CHOICE,
-      label: t('accounts.screen.default', 'System default'),
+      label: cliLoginLabel('claude', t),
       needsSignIn: session.systemDefaultNeedsSignIn,
       otherOrganization: otherOrganization.includes(null)
     },
