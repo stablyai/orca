@@ -5,6 +5,7 @@ import type { EditorEvents } from '@tiptap/core'
 import { getLinkBubblePosition, type LinkBubbleState } from './RichMarkdownLinkBubble'
 import {
   createEditableMarkdownLinkBubble,
+  getRichMarkdownSelectedLinkAttributes,
   getRichMarkdownSelectionLinkBubble
 } from './rich-markdown-selected-link-actions'
 import {
@@ -69,7 +70,7 @@ export function applyRichMarkdownLinkSave(
   editor.commands.focus()
 }
 
-export function applyRichMarkdownLinkRemove(
+function applyRichMarkdownLinkRemove(
   editor: Editor,
   targetRange?: { from: number; to: number }
 ): void {
@@ -182,7 +183,7 @@ export function useLinkBubble(
     if (!editor) {
       return
     }
-    if (editor.isActive('link')) {
+    if (getRichMarkdownSelectedLinkAttributes(editor)) {
       editor.chain().focus().extendMarkRange('link').unsetLink().run()
       cancelHoverBubble()
       setLinkBubble(null)

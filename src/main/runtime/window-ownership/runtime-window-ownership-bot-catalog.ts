@@ -45,9 +45,7 @@ export function collectLocalBotIdsByHome(
   return existingBotIdsByHome
 }
 
-export type CatalogBotGroupsSource =
-  | readonly CatalogBotGroupRef[]
-  | (() => readonly CatalogBotGroupRef[])
+type CatalogBotGroupsSource = readonly CatalogBotGroupRef[] | (() => readonly CatalogBotGroupRef[])
 
 function resolveBotGroups(source?: CatalogBotGroupsSource): readonly CatalogBotGroupRef[] {
   return typeof source === 'function' ? source() : (source ?? [])

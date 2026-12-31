@@ -25,19 +25,19 @@ import type { StructuredAgentSessionRequestFailure } from '../../native-chat/age
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { settleBotRequestFailure } from '../../runtime/rpc/methods/orchestration/messaging/bot-request-outcome'
 import { codexTurnLifecycleIdentity } from '../../codex/structured/journal/codex-structured-journal-translation-turns'
-import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   agentSessionFailureFact,
   type AgentSessionFailureKind
-} from '../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
+} from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import type {
   AgentJournalRenderItem,
   AgentJournalSnapshot
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { testOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address-test-fixture'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { makeTestBot } from '../core/bot.test-fixture'
 import { sideChatFailureAlertId } from './bot-side-chat-failure-alert'
 

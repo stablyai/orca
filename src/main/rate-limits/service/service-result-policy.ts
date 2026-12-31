@@ -1,17 +1,17 @@
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { isUnattributedAntigravityReading } from '#shared/agent-usage/rate-limits/antigravity-unconfirmed-usage'
-import { withoutResetWindows } from '../../../shared/agent-usage/rate-limits/without-reset-windows'
-import { hasUsageData } from '../../../shared/agent-usage/display/usage-provider-windows'
-import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
+import { withoutResetWindows } from '#shared/agent-usage/rate-limits/without-reset-windows'
+import { hasUsageData } from '#shared/agent-usage/display/usage-provider-windows'
+import { isSameUsageSlot } from '#shared/agent-usage/rate-limits/account-usage-observations'
 import { hasNoClaudePlan, usageSignedOutAt } from '#shared/agent-usage/rate-limits/usage-sign-out'
 import {
   isCodexUsageSignInRequired,
   isCodexUsageUnavailable
-} from '../../../shared/agent-accounts/codex/codex-auth-errors'
+} from '#shared/agent-accounts/codex/codex-auth-errors'
 import {
   isClaudeUsageWaitingForClaude,
   isCodexUsageWaitingForCodex
-} from '../../../shared/agent-usage/status-copy/usage-waiting-for-cli'
+} from '#shared/agent-usage/status-copy/usage-waiting-for-cli'
 import {
   isWslDistroNotRunningRefusal,
   wslNotRunningRefusalDistro
@@ -127,6 +127,12 @@ function mergeWithPrevious(
   const freshLogin = fresh.usageMetadata?.loginIdentity
   const isSameKnownLogin =
     freshLogin !== undefined && freshLogin === previous.usageMetadata?.loginIdentity
+  if (
+    fresh.usageMetadata?.grokPlanRefused &&
+    (!isSameKnownLogin || previous.usageMetadata?.lastSuccessfulSource === 'cli')
+  ) {
+    return fresh
+  }
   // Only these lapsed tokens renew themselves when their CLI next runs; others may be a real expiry.
   const staleThresholdMs =
     failureKind === 'rate-limited' ||

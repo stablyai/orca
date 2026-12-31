@@ -136,7 +136,13 @@ function planDeleteOrder(
 
 export async function runWorktreeDeletesInParallel(
   targets: readonly WorktreeDeleteTarget[],
-  options: WorktreeDeleteWithToastOptions = {},
+  {
+    mayForce,
+    ...options
+  }: WorktreeDeleteWithToastOptions & {
+    /** Narrows `force` to the targets whose changes the user confirmed. */
+    mayForce?: (target: WorktreeDeleteTarget) => boolean
+  } = {},
   /** Delete with Descendants: each child's lineage parent, which must wait for the child and stay if it stays. */
   lineageParentIdentityByIdentity?: ReadonlyMap<HostScopedWorktreeKey, HostScopedWorktreeKey>
 ): Promise<WorktreeRemovalTarget[]> {
@@ -250,8 +256,10 @@ export async function runWorktreeDeletesInParallel(
           target.displayName,
           {
             ...options,
-            // A normal confirmation never waives fresh dirty checks for a multi-repo task.
-            ...(currentTarget.taskFolderRoot ? { force: false } : {}),
+            // A normal confirmation never waives fresh dirty checks for a multi-repo task, or for changes it did not show.
+            ...(currentTarget.taskFolderRoot || mayForce?.(target) === false
+              ? { force: false }
+              : {}),
             suppressPreservedBranchToast: aggregatePreservedBranches,
             ...(snapshotPruneBatch ? { snapshotPruneBatchId: snapshotPruneBatch.batchId } : {}),
             onPreservedBranch

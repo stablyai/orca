@@ -35,7 +35,7 @@ export function ServerUpdateLink({ children }: { children: string }): React.JSX.
 
 /** One paired server's switch: whether its agents may message the bots on a computer. The one
  *  owner of this switch, in that computer's group in Settings › Bots. */
-export function PairedServerAgentAccessSwitch({
+function PairedServerAgentAccessSwitch({
   serverName,
   platform,
   checked,

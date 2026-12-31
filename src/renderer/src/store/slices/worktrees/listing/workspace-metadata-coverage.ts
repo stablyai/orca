@@ -131,7 +131,7 @@ export function requireWorkspaceMetadataCoverage(
  * Where a listing stands against the newest record that touched its projection. `stale` read before
  * that record; `unstamped` comes from a path, host or producer run that can't say; `unknown` has nothing to check.
  */
-export function workspaceMetadataListingCoverage(
+function workspaceMetadataListingCoverage(
   key: string,
   repoId: string,
   hostId: ExecutionHostId,

@@ -1,26 +1,26 @@
-import type { AgentJournalTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
+import type { AgentJournalTurnOutcome } from '#shared/agent-status/lifecycle/agent-turn-outcome'
 import {
   JOURNAL_CONNECTOR_REPLY_PROSE_BYTES,
   type JournalConnectorReplyFill,
   type JournalConnectorReplyKey,
   type JournalConnectorReplyReadOptions,
   type JournalConnectorReplyRow
-} from '../../shared/agent-session/journal/journal-connector-reply'
+} from '#shared/agent-session/journal/journal-connector-reply'
 import {
   connectorReplyConversationKey,
   connectorReplyTurnOutcome,
   type ConnectorReplyStamp
-} from '../../shared/agent-session/journal/journal-connector-reply-turn'
-import type { ConnectorFailure } from '../../shared/connectors/connector-cloud-contract'
-import type { ConnectorWorkLink } from '../../shared/connector-work-link-contract'
+} from '#shared/agent-session/journal/journal-connector-reply-turn'
+import type { ConnectorFailure } from '#shared/connectors/connector-cloud-contract'
+import type { ConnectorWorkLink } from '#shared/connector-work-link-contract'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { capAnswer } from '../connector-cloud/connector-snapshot'
 import type { AgentSessionJournalReads } from '../native-chat/agent-session-journal/journal-reads'
-import { isQuietBotResult } from '../../shared/bot-quiet-result'
-import { isSlackDirectMessage } from '../../shared/connectors/slack-direct-message'
+import { isQuietBotResult } from '#shared/bot-quiet-result'
+import { isSlackDirectMessage } from '#shared/connectors/slack-direct-message'
 import type { EmptyTurnRetry } from './external-conversation-reply-empty-retry'
-import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 
 export type EndedTurnReplies = {
   sessionId: string

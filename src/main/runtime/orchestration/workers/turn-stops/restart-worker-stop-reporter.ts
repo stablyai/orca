@@ -22,7 +22,7 @@ import type { TerminalWorkerTurnStops } from './terminal-worker-turn-stops'
 import type { TerminalWorkerRestartResume } from '../restart-resume/terminal-worker-restart-resume'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 
-export type RestartWorkerStopReporterHost = {
+type RestartWorkerStopReporterHost = {
   runtimeId: string
   launch: StructuredAgentSessionLaunchContinuationOnce
   messageWaiters: Pick<RuntimeMessageWaiters, 'onWaitEnded'>

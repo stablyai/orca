@@ -1,7 +1,7 @@
 // Agents of the servers a desktop relays to on Home, listed under that desktop and labelled with the server.
 // Its own WSL hosts also add their workspace counts to its card.
-import { groupedBy } from '../../../src/shared/collections/grouped-by'
-import type { MobileRelayHost } from '../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
+import { groupedBy } from '#shared/collections/grouped-by'
+import type { MobileRelayHost } from '#shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import { liveHostAgents } from '../agents/agent-list-rows'
 import type { DirectPairing } from '../host-descriptors/direct-pairing-installations'
 import type { ConnectionState } from '../transport/connection/connection-state'
@@ -34,7 +34,7 @@ export function homeWslHosts(
 
 /** A relayed host whose rows its desktop can't send in one reply: Home shows it unavailable. */
 export const HOME_ROWS_TOO_LARGE = 'too-large'
-type SeenRows = WorktreeCatalogRows & { deletesSeen: number }
+type SeenRows = WorktreeCatalogRows & { writesSeen: number }
 export type HomeWslHostRows = SeenRows | typeof HOME_ROWS_TOO_LARGE
 
 export type HomeWslHostList = {
@@ -141,7 +141,7 @@ function wslHostAgentEntries(
 type Added = {
   wslWorkspaces?: {
     hostId: MobileRelayHost['hostId']
-    deletesSeen?: number
+    writesSeen?: number
     rows: readonly Worktree[]
   }[]
   agents: HomeAgentEntry[]
@@ -293,8 +293,8 @@ export function withWslHostAgents(
     )
     if (info.rows && listed.length) {
       sum.wslWorkspaces ??= []
-      const deletesSeen = snapshot === HOME_ROWS_TOO_LARGE ? undefined : snapshot.deletesSeen
-      sum.wslWorkspaces.push({ hostId: host.hostId, deletesSeen, rows: listed })
+      const writesSeen = snapshot === HOME_ROWS_TOO_LARGE ? undefined : snapshot.writesSeen
+      sum.wslWorkspaces.push({ hostId: host.hostId, writesSeen, rows: listed })
     }
     sum.totalWorktrees += listed.length
     sum.activeCount += listed.filter(isWorktreeActive).length

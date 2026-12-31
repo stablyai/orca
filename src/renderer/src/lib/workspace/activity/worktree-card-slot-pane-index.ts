@@ -87,7 +87,7 @@ export function forEachPaneDisplayer(paneKey: string, visit: (worktreeId: string
  * (unconfirmed restores are never fresh; host-owned structured sessions always are).
  * Mirrors `isAgentStatusFresh`: fresh while `now - evidence <= staleAfter`.
  */
-export function agentStatusStaleAt(entry: AgentStatusEntry): number | null {
+function agentStatusStaleAt(entry: AgentStatusEntry): number | null {
   if (entry.restoredUnconfirmed === true || entry.structuredHostOwned === true) {
     return null
   }

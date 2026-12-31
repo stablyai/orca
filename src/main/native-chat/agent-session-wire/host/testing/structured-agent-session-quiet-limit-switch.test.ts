@@ -223,7 +223,7 @@ it('follows the selected account when its old agent retires during attribution',
   }
 })
 
-it.each(['send', 'timeout'] as const)(
+it.each(['send', 'timeout', 'cancel'] as const)(
   'rechecks a provider hold before reporting a move (%s)',
   async (mode) => {
     let now = NOW + 1000
@@ -246,7 +246,7 @@ it.each(['send', 'timeout'] as const)(
         expect(checks).toBeGreaterThan(1)
       })
       expect(rig.dispatch).not.toHaveBeenCalled()
-      if (mode === 'timeout') {
+      if (mode !== 'send') {
         for (let n = 0; n < 6; n++) {
           now += 10_000
           await rig.store.renewLeases([
@@ -260,6 +260,11 @@ it.each(['send', 'timeout'] as const)(
         }
         await limit.tick()
         expect(await decision).toBe('held')
+        if (mode === 'cancel') {
+          await limit.cancel({ sessionId: SESSION, turnItemId: turnId, resetsAt: RESET })
+          expect(await limit.noticeAt(SESSION, turnId)).toBeUndefined()
+          return
+        }
         expect(rig.dispatch).not.toHaveBeenCalled()
       }
       held = false
@@ -281,7 +286,7 @@ it('publishes the finish and reset time while a schedule defers the switch verdi
   try {
     const record = store.getRecord(SESSION)!
     vi.spyOn(store, 'getRecord').mockReturnValue({ ...record, provider: 'antigravity' })
-    host.deps.adapter.usageLimitWork = () => 'schedule-or-workflow'
+    host.deps.adapter.usageLimitWork = () => ({ command: false, schedule: true })
     const id = await ctx.failWithUsageLimit()
     const verdict = host.usageLimitContinue.awaitLimitSwitch(SESSION, id)
     await host.usageLimitContinue.tick()
@@ -306,7 +311,7 @@ it('leaves an opted-out schedule alone while another provider switches', async (
   try {
     const record = store.getRecord(SESSION)!
     vi.spyOn(store, 'getRecord').mockReturnValue({ ...record, provider: 'antigravity' })
-    host.deps.adapter.usageLimitWork = () => 'schedule-or-workflow'
+    host.deps.adapter.usageLimitWork = () => ({ command: false, schedule: true })
     const { sessions, clientDelivery } = host.collaboratorsForTests()
     const work = retainedStructuredAgentSessionWork(
       {
@@ -319,7 +324,7 @@ it('leaves an opted-out schedule alone while another provider switches', async (
     )
     const id = await scheduled.failWithUsageLimit()
     await host.usageLimitContinue.tick()
-    expect([work.holdsAccountSwitch?.(), work.nonAgentChildWorkOpen?.(true)]).toEqual([false, true])
+    expect([work.holdsAccountSwitch?.(), work.nonAgentChildWorkOpen?.(true)]).toEqual([true, true])
     expect(await host.usageLimitContinue.awaitLimitSwitch(SESSION, id)).toBeNull()
     expect(scheduled.completions).toEqual([name])
   } finally {

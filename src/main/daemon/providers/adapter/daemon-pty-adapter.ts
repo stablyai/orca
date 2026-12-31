@@ -1,9 +1,9 @@
 import { basename } from 'node:path'
 import { existsSync } from 'node:fs'
-import type { PtyFencedTerminationRequest } from '../../../../shared/terminal/pty/lifecycle/pty-fenced-termination'
-import type { TerminalOscColorQueryReplyColors } from '../../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
-import type { TerminalLimitUpdate } from '../../../../shared/terminal/runtime-policy/terminal-limit-policy'
-import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
+import type { PtyFencedTerminationRequest } from '#shared/terminal/pty/lifecycle/pty-fenced-termination'
+import type { TerminalOscColorQueryReplyColors } from '#shared/terminal/protocol/queries/terminal-osc-color-reply'
+import type { TerminalLimitUpdate } from '#shared/terminal/runtime-policy/terminal-limit-policy'
+import type { PtyCellSize } from '#shared/terminal/pty/pty-cell-size'
 import { readDaemonPidRecord } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import type { HistoryManager } from '../../history/storage/history-manager'
 import { supportsDaemonFencedTermination } from '../../protocol/daemon-fenced-kill-request'
@@ -86,6 +86,9 @@ export class DaemonPtyAdapter implements IPtyProvider {
     this.parts.audit.getLastAuditObservation()
   onAuditEligibilityObservation: Parts['audit']['onAuditEligibilityObservation'] = (listener) =>
     this.parts.audit.onAuditEligibilityObservation(listener)
+  followSocket = (socketPath: string): void => {
+    this.client.socketPath = socketPath
+  }
   isRetainedForChats = (): boolean => this.client.getDaemonIdentity()?.retainedForChats === true
   onLegacyReleased = (listener: (retained: boolean) => void): (() => void) => (
     this.client.legacyReleaseListeners.add(listener),

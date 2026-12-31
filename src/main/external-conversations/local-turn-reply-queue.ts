@@ -1,7 +1,7 @@
 // One durable retry queue for desktop connectors' owned turn-end replies (e.g. worker reports).
-import type { JournalConnectorFilledReply } from '../../shared/agent-session/journal/journal-connector-reply'
-import type { ConnectorTurnOrigin } from '../../shared/connectors/connector-cloud-contract'
-import type { ConnectorWorkLink } from '../../shared/connector-work-link-contract'
+import type { JournalConnectorFilledReply } from '#shared/agent-session/journal/journal-connector-reply'
+import type { ConnectorTurnOrigin } from '#shared/connectors/connector-cloud-contract'
+import type { ConnectorWorkLink } from '#shared/connector-work-link-contract'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { chatPaneKey, type ChatNews } from './external-conversation-chat'
 import type { EndedChatTurn } from './external-conversation-ended-turn'
@@ -17,6 +17,7 @@ import {
 import { conversationPane } from './external-conversation-types'
 import { enqueueLocalFilledReply } from '../local-connectors/disconnect-replies'
 import { localReplyAccount, localTurnReplyEntry } from './local-connector-replies'
+import { noteLarkReport } from '../lark/lark-own-answers'
 
 const RETRY_BASE_MS = 1_000
 const RETRY_MAX_MS = 30_000
@@ -64,6 +65,7 @@ export class LocalTurnReplyQueue {
     if (!entry) {
       return false
     }
+    noteLarkReport(event)
     const key = `${entry.account}\0${entry.deliveryId}`
     if (this.queuedKeys.has(key)) {
       return true
@@ -91,6 +93,7 @@ export class LocalTurnReplyQueue {
     if (!entry) {
       return false
     }
+    noteLarkReport(event)
     try {
       if (await enqueueLocalFilledReply(journal, entry)) {
         if (!this.disposed) {

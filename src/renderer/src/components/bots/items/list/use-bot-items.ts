@@ -389,7 +389,7 @@ type BotItemShowReply = RpcResultByMethod['bots.items.owner.show']
 
 /** What a call without `eventsOnly` gets. */
 export type BotItemShow = Extract<BotItemShowReply, { item: object }>
-export type BotItemShowEvents = Exclude<BotItemShowReply, BotItemShow>
+type BotItemShowEvents = Exclude<BotItemShowReply, BotItemShow>
 
 type BotItemShowPage =
   | { after: string; eventsOnly?: boolean }

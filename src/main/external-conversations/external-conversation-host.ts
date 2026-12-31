@@ -1,7 +1,8 @@
+import type { SlackNotice } from './external-conversation-reply-recovery'
 import type { ConversationReplyFill } from './external-conversation-reply-fill'
 import type { AgentPaneChange } from '../agent-hooks/observations/agent-transition-detector'
-import type { AgentStatusIpcPayload } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { ConnectorActsFor } from '../../shared/connectors/connector-cloud-contract'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { ConnectorActsFor } from '#shared/connectors/connector-cloud-contract'
 import type { DeliveryReceipts } from './external-conversation-delivery-receipts'
 import type { ExternalConversationLinkStore } from './external-conversation-links'
 import type { ConversationPlaceNamer } from './external-conversation-place'
@@ -68,6 +69,7 @@ export type ExternalConversationSeamDeps = {
   /** Whether the cloud routes a bot's prompts by who raised them, so it may see prompts of turns
    *  its conversation didn't ask for; false, it sees none of those. */
   promptsAudience: () => boolean
+  slackNotice?: SlackNotice
   /** Fills the reply outbox rows an ended turn answered; null while no journal is open. */
   replyFill: () => ConversationReplyFill | null
   /** Persists a desktop owned turn-end reply into the shared outbox; true when the outbox owns it. */
@@ -80,6 +82,10 @@ export type ExternalConversationSeamDeps = {
   /** A delivery was admitted to this chat through the reply outbox. */
   replyAdmitted: (sessionId: string) => void
   slackMirror: () => SlackMirror | null
+  /** The reply outbox took an answer of Orca's own: wakes whoever posts it. */
+  repliesFilled: () => void
+  /** Saves pending store writes to disk; one that fails is tried again by the store. */
+  flush: () => Promise<void>
   /** A watch began, after its snapshot: turn ends held while none watched (the Slack mirror's
    *  among them) are told now. */
   watched: () => void

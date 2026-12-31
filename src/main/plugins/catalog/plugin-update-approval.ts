@@ -3,7 +3,7 @@ import {
   pluginUpdateNeedsApproval,
   type PluginUpdateAccessGrowth,
   type PluginVmRecipeIdentities
-} from '../../../shared/plugins/approval/plugin-update-access-growth'
+} from '#shared/plugins/approval/plugin-update-access-growth'
 import { readPluginVmRecipeIdentities } from '../contributions/plugin-vm-recipe-identities'
 import {
   livePluginActivationState,
