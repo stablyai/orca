@@ -17,6 +17,8 @@ export function AccountNoComputer(props: {
   unreachable: boolean
   updateNeeded: boolean
   onScanCode: () => void
+  /** What floats over the screen's foot, e.g. Home's tab bar. */
+  bottomInset?: number
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -56,7 +58,7 @@ export function AccountNoComputer(props: {
           </Text>
         ) : null}
       </ScrollView>
-      <View style={styles.foot}>
+      <View style={[styles.foot, { marginBottom: props.bottomInset ?? 0 }]}>
         <SheetSecondaryButton
           icon={ScanQrCode}
           label={t('account.noComputer.scan', 'Scan QR code instead')}

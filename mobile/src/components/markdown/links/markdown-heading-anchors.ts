@@ -1,5 +1,5 @@
 import type { Heading, Nodes, Root } from 'mdast'
-import { decodeURIComponentOrOriginal } from '../../../../../src/shared/text/lenient-uri-decoding'
+import { decodeURIComponentOrOriginal } from '#shared/text/lenient-uri-decoding'
 
 // What desktop's github-slugger leaves out of a heading's id: everything but letters and other
 // alphabetic characters, marks, digits, `_`, `-` and spaces.

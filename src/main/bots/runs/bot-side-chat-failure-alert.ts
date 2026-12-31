@@ -37,7 +37,7 @@ import { runtimeBotChats } from '../chats/bot-chat-session'
 import { botHomeOfChat } from '../access/bot-conversation-acts-for'
 import { botChatTakingMailNow } from '../../runtime/rpc/methods/bots/chats/chat-reach'
 
-export type BotSideChatFailureContext = {
+type BotSideChatFailureContext = {
   error: ChatRequestError | null
   why: 'failed' | 'failed-continues'
   reason?: string

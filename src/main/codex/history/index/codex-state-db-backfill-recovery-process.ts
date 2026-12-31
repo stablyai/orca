@@ -25,7 +25,7 @@ export type CodexBackfillRecoveryChild = Pick<
 > &
   EventEmitter
 
-export type CodexBackfillRecoveryProcess = {
+type CodexBackfillRecoveryProcess = {
   child: CodexBackfillRecoveryChild
   supervised: boolean
 }

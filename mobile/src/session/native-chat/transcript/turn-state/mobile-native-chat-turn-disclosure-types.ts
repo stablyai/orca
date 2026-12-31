@@ -24,7 +24,8 @@ export type MobileNativeChatTurnDisclosureInput = {
   activityText?: string | null
   retry?: AgentSessionTurnRetryActivity | null
   stopping?: boolean
-  lineYields?: boolean
+  /** A question, ask or permission is waiting on the person. */
+  waitingOnYou?: boolean
   receipts?: ReadonlyMap<string, NativeChatResolvedPrompt> | null
   scopeKey: string
   /** The reader scrolled up or opened a row, so a turn that ends under them stays open. */
@@ -35,7 +36,10 @@ export type MobileNativeChatTurnDisclosureInput = {
 
 export type MobileNativeChatTurnDisclosureResult = {
   active: NativeChatTurnStatus | null
+  /** The runs that name opened steps, whatever is folded. */
   presentation: MobileNativeChatRunPresentation
+  /** The members of each run on screen, by its head's index. */
+  drawnRuns: ReadonlyMap<number, readonly NativeChatMessage[]>
   activeActivityText: string | null
   onToggleTurn: (turnKey: string) => void
   resolveRow: (index: number, message: NativeChatMessage) => MobileNativeChatTurnRow

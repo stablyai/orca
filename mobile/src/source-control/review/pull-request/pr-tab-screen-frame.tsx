@@ -16,6 +16,8 @@ export type ScreenProps = {
   bottomInset?: number
   /** Opens a PR file in the app's diff; without it, file links fall back to GitHub. */
   onOpenFile?: (filePath: string) => void
+  /** The finger is on this file's row. */
+  onPressInFile?: (filePath: string) => void
 }
 
 export function ScreenFrame({

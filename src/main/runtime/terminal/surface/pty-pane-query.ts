@@ -36,7 +36,7 @@ export type PtyPaneSource = Pick<
 export type PtyPaneOf = (pty: PtyPaneSource) => PtyPane
 
 /** The pane main's layout binds a terminal to; null when no pane main owns holds it. */
-export type MainPaneOfPty = (ptyId: string) => { tabId: string; leafId: string } | null
+type MainPaneOfPty = (ptyId: string) => { tabId: string; leafId: string } | null
 
 const NO_PANE: PtyPane = Object.freeze({ tabId: null, paneKey: null, recordedAtGraphSequence: 0 })
 
@@ -186,7 +186,7 @@ export function findMainPaneForPty(
   )
 }
 
-export function findMainTerminalPane(
+function findMainTerminalPane(
   ptyId: string,
   leaves: MainTerminalSurfaces['leaves'],
   facts: MainTerminalSurfaces['paneFacts'],

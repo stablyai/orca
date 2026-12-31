@@ -34,7 +34,7 @@ function allows(compiled: CompiledHostPatterns, url: string): boolean {
   )
 }
 
-export type ExtensionRequestTarget = {
+type ExtensionRequestTarget = {
   url: string
   /** Serialised initiator origin; null or "null" when opaque or absent. */
   initiator: string | null

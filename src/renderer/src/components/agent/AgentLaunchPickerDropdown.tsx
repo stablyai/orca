@@ -20,7 +20,8 @@ import {
   AgentPickerCommandChoices,
   AgentPickerEmptySearch,
   choiceMatches,
-  type AgentPickerChoice
+  type AgentPickerChoice,
+  type CustomChatTab
 } from './agent-picker-search-rows'
 import { useRetiredAgentPickerDrafts } from './AgentLaunchPickerMenu'
 import {
@@ -141,17 +142,54 @@ export type AgentLaunchPickerDropdownProps = {
   loadingAgents?: number
 }
 
+function AgentPickerChoicesOnly(props: AgentLaunchPickerDropdownProps) {
+  const t = useTranslate()
+  if (!props.selectAgentOnTab) {
+    return null
+  }
+  if (props.inPopover) {
+    return (
+      <>
+        {props.choices?.length ? (
+          <PopoverChoices choices={props.choices} disabled={props.disabled} />
+        ) : (
+          <div role="status" className="px-2.5 py-2 text-xs text-muted-foreground">
+            {t('auto.components.tab.bar.QuickLaunchButton.e518f544b1', 'No agents detected')}
+          </div>
+        )}
+        {props.footer}
+      </>
+    )
+  }
+  return props.choices?.length ? (
+    props.choices.map((choice) => (
+      <DropdownMenuItem key={choice.id} onSelect={choice.onSelect}>
+        {choice.icon}
+        {choice.label}
+      </DropdownMenuItem>
+    ))
+  ) : (
+    <DropdownMenuItem disabled>
+      {t('auto.components.tab.bar.QuickLaunchButton.e518f544b1', 'No agents detected')}
+    </DropdownMenuItem>
+  )
+}
+
 /** A form's agent dropdown: the agent rail beside the shared setup card, then where the agent opens. */
 export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps) {
-  const t = useTranslate()
   const { entries, agent, draftScope, onPaneChange, blankTerminal, variant = 'launch' } = props
   const isSwitcher = variant === 'switcher'
+  const tabs = props.choices?.filter((choice): choice is CustomChatTab =>
+    Boolean(choice.customChat)
+  )
   const leadingChoices = props.choices?.filter((choice) => choice.leading)
-  const underChoices = props.choices?.filter((choice) => !choice.leading && !choice.searchOnly)
+  const underChoices = props.choices?.filter(
+    (choice) => !choice.leading && !choice.searchOnly && !choice.customChat
+  )
   const searchChoices = props.choices?.filter((choice) => choice.leading || choice.searchOnly)
   const leadingRows = useRef<HTMLDivElement>(null)
   useRetiredAgentPickerDrafts(entries, draftScope, 'select')
-  const [paneAgent, setPaneAgent] = useState<Agent | null>(() =>
+  const [paneAgent, setPaneAgent] = useState<string | null>(() =>
     agentPickerOpeningAgent(entries, agent, props.keptAgent)
   )
   // Carries a cross-agent search pick into the newly mounted pane so async form writes can't show a stale model.
@@ -168,54 +206,55 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
   const scrollReveal = useScrollRevealScrollbar()
   // Why: the keyed pane remounts its search, so a switch made from search focuses the new one.
   const [focusSearch, setFocusSearch] = useState(false)
-  const pane: AgentPickerEntry | undefined =
+  const builtIn =
     entries.find((entry) => entry.agent === paneAgent) ??
     entries.find((entry) => entry.rows.some(agentMenuRowReady)) ??
     entries.find((entry) => entry.surfaces.length > 0) ??
     entries[0]
+  const tab = tabs?.find((candidate) => (switched ? candidate.id === paneAgent : candidate.checked))
+  const pane = tab ?? builtIn ?? tabs?.[0]
   if (!pane) {
-    if (!props.selectAgentOnTab) {
-      return null
-    }
-    if (props.inPopover) {
-      return (
-        <>
-          {props.choices?.length ? (
-            <PopoverChoices choices={props.choices} disabled={props.disabled} />
-          ) : (
-            <div role="status" className="px-2.5 py-2 text-xs text-muted-foreground">
-              {t('auto.components.tab.bar.QuickLaunchButton.e518f544b1', 'No agents detected')}
-            </div>
-          )}
-          {props.footer}
-        </>
-      )
-    }
-    return props.choices?.length ? (
-      props.choices.map((choice) => (
-        <DropdownMenuItem key={choice.id} onSelect={choice.onSelect}>
-          {choice.icon}
-          {choice.label}
-        </DropdownMenuItem>
-      ))
-    ) : (
-      <DropdownMenuItem disabled>
-        {t('auto.components.tab.bar.QuickLaunchButton.e518f544b1', 'No agents detected')}
-      </DropdownMenuItem>
-    )
+    return <AgentPickerChoicesOnly {...props} />
   }
-  const showPane = (next: Agent, fromSearch: boolean, picked?: AgentPickerDraft) => {
+  const paneId = 'customChat' in pane ? pane.id : pane.agent
+  const showPane = (
+    next: Agent | CustomChatTab,
+    fromSearch: boolean,
+    picked?: AgentPickerDraft
+  ) => {
+    const nextId = typeof next === 'string' ? next : next.id
     setFocusSearch(fromSearch)
     setSearchPick(picked)
-    setPaneAgent(next)
+    setPaneAgent(nextId)
     setSwitched(true)
-    if (next !== pane.agent) {
+    if (nextId !== paneId) {
       setSearching(false)
       props.onSearchQueryChange?.('')
     }
-    onPaneChange(next)
+    if (typeof next === 'string') {
+      onPaneChange(next)
+    }
   }
-  const listedEntries = listAgentPickerEntries(entries, '', [pane.agent, props.keptAgent, agent])
+  const chatTabs = tabs?.map((choice) => ({
+    ...choice,
+    onSelect: (pickedModel = false) => {
+      showPane(choice, Boolean(railPane.searchSlot?.contains(document.activeElement)))
+      if (
+        !pickedModel &&
+        !props.disabled &&
+        !props.browseOnTab &&
+        props.selectAgentOnTab &&
+        !choice.checked
+      ) {
+        choice.customChat.selectAgent?.()
+      }
+    }
+  }))
+  const listedEntries = listAgentPickerEntries(entries, '', [
+    builtIn?.agent,
+    props.keptAgent,
+    agent
+  ])
   const railEntries = searching
     ? entries.filter(
         (entry) => listedEntries.includes(entry) || matchingAgents.includes(entry.agent)
@@ -223,7 +262,8 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
     : listedEntries
   const rail: AgentPickerAgentRailProps = {
     entries: props.loadingAgents ? [] : railEntries,
-    pane: terminalPane ? null : pane.agent,
+    pane: terminalPane ? null : paneId,
+    chatTabs,
     blankTerminal,
     defaultAgent: props.defaultAgent,
     onSetDefault: props.onSetDefault,
@@ -310,22 +350,23 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
       ) : (
         // Why keyed: each agent's pane owns its own kept setup and search.
         <AgentLaunchPickerPane
-          key={pane.agent}
+          key={paneId}
           {...props}
           choices={underChoices}
           leadingChoices={searchChoices}
+          chatTabs={chatTabs}
           initialQuery={switched ? '' : props.initialQuery}
           entry={pane}
           focusSearch={focusSearch}
           searchInputRef={props.searchInputRef ?? (props.inPopover ? focusLoadedSearch : undefined)}
-          searchPick={searchPick?.agent === pane.agent ? searchPick : undefined}
+          searchPick={searchPick?.agent === paneId ? searchPick : undefined}
           onShowAgent={(next, picked) => showPane(next, true, picked)}
           onSearchQueryChange={(query) => {
             setSearching(query.trim().length > 0)
             props.onSearchQueryChange?.(query)
           }}
-          suppressEmptySearch={props.suppressEmptySearch}
-          modelListHeader={props.modelListHeader}
+          suppressEmptySearch={'customChat' in pane ? false : props.suppressEmptySearch}
+          modelListHeader={'customChat' in pane ? null : props.modelListHeader}
           onSearchMatches={setMatchingAgents}
           frame={railPane.frame}
           searchSlot={railPane.searchSlot}

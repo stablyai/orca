@@ -14,7 +14,7 @@ import {
   buildFixCommitFailurePrompt,
   hasExpandedCommitFailureDetails,
   summarizeCommitFailure
-} from '../../../../src/shared/source-control/recovery/source-control-commit-failure'
+} from '#shared/source-control/recovery/source-control-commit-failure'
 import type { MobileCommitFailureRecovery } from './mobile-commit-failure-recovery'
 import { offlineRefusal, useActionError } from '../../query/offline-refusal'
 

@@ -48,7 +48,7 @@ export function hasExplicitIdleTitle(record: TuiIdleEvidenceRecord): boolean {
 }
 
 /** Session boundaries prove a new session awaits input; program OSC 7501 done also proves rest. Ordinary hook done belongs only to the authoritative hook lane. */
-export function hasFreshDoneFirstPartyStatus(
+function hasFreshDoneFirstPartyStatus(
   status: FirstPartyAgentStatus,
   staleAfterMs = AGENT_STATUS_STALE_AFTER_MS
 ): boolean {
@@ -83,7 +83,7 @@ export function nameOnlyIdleNeedsCorroboration(
 }
 
 /** Tier 3: a title-derived idle, usable only once the stream has also gone quiet. */
-export function hasSustainedTitleIdle(
+function hasSustainedTitleIdle(
   record: TuiIdleEvidenceRecord,
   agent: TuiAgent | null | undefined,
   quiescenceMs: number,
@@ -123,7 +123,7 @@ export function hasQuietOutput(
 /** Closed lanes require stronger rest evidence; after-paint lanes require agent output beyond shell echo; open unknown panes may settle without an output clock. */
 export type QuietForegroundLane = 'closed' | 'after-paint' | 'open'
 
-export function quietForegroundLaneForTerminalAgent(
+function quietForegroundLaneForTerminalAgent(
   agent: TerminalAgent | null | undefined
 ): QuietForegroundLane {
   if (!isTuiAgent(agent)) {

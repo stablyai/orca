@@ -1,21 +1,7 @@
 import type { BrowserWorkspace } from '../browser/workspaces/browser-workspace-types'
+import { pruneTabGroupLayout } from '../workspace-layout/tab-groups/tab-group-moves'
 import type { Tab, TabGroup, TabGroupLayoutNode } from '../workspace-layout/tab-groups/tab-types'
 import type { PersistedBrowserPage, WorkspaceSessionState } from './workspace-session-state-types'
-
-function pruneLayoutToGroupIds(
-  layout: TabGroupLayoutNode | undefined,
-  validGroupIds: ReadonlySet<string>
-): TabGroupLayoutNode | null {
-  if (!layout) {
-    return null
-  }
-  if (layout.type === 'leaf') {
-    return validGroupIds.has(layout.groupId) ? layout : null
-  }
-  const first = pruneLayoutToGroupIds(layout.first, validGroupIds)
-  const second = pruneLayoutToGroupIds(layout.second, validGroupIds)
-  return first && second ? { ...layout, first, second } : (first ?? second)
-}
 
 function isSubsetOf(subset: ReadonlySet<string>, superset: ReadonlySet<string>): boolean {
   if (subset.size > superset.size) {
@@ -282,7 +268,7 @@ export function dedupeWorkspaceSessionBrowserWorkspaces(
         if (groupsResult.groups.length < worktreeGroups.length) {
           const survivingIds = new Set(groupsResult.groups.map((g) => g.id))
           const currentLayout = session.tabGroupLayouts?.[worktreeId]
-          const pruned = pruneLayoutToGroupIds(currentLayout, survivingIds)
+          const pruned = pruneTabGroupLayout(currentLayout, survivingIds)
           if (pruned && pruned !== currentLayout) {
             nextLayouts ??= { ...session.tabGroupLayouts }
             nextLayouts[worktreeId] = pruned

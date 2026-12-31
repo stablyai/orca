@@ -70,7 +70,7 @@ const WATCH_SIZE_SCRIPT = `(() => {
   })
 })()`
 
-export function parseBrowserExtensionPopupSize(value: unknown): Size | null {
+function parseBrowserExtensionPopupSize(value: unknown): Size | null {
   if (typeof value !== 'object' || value === null || !('width' in value) || !('height' in value)) {
     return null
   }

@@ -11,7 +11,7 @@ import type { AntigravityDeliveryScreenHold } from './antigravity-mail-screen-gu
 import type { PtyHookRows } from '../query/pty-hook-rows'
 import type { TrustedTerminalScreens } from '../output/trusted-terminal-screens'
 
-export type AntigravityMailGuardHost = {
+type AntigravityMailGuardHost = {
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   getRecipientAgent(ptyId: string): TerminalAgent | null
   getDisplayTitle(ptyId: string): string | null
