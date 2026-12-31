@@ -511,6 +511,7 @@ function multiTurnBotSession(session = CEDAR) {
       take(reportId)
       return reportId
     },
+    take,
     openLink,
     placeRemote: (
       link: ReturnType<typeof openLink>,
@@ -689,6 +690,48 @@ it.each(['succeeded', 'failed'] as const)(
     ])
   }
 )
+
+it('settles a handoff held for remote work on the local report turn that leaves the chat idle', async () => {
+  const chat = multiTurnBotSession()
+  const [remoteHandoff] = chat.openHandoffs('t_open_remote')
+  const link = chat.openLink(CEDAR)
+  const remote = chat.placeRemote(link, 'remote_first', CEDAR)
+  await chat.runTurn('t_remote_started', null)
+  const [localHandoff] = chat.openHandoffs('t_open_local')
+  turn(CEDAR, localHandoff!)
+  const worker = await start()
+  const outcomes = () =>
+    [remoteHandoff, localHandoff].map((id) => db.botRequestOutcomes.getBotRequestOutcome(id!))
+  await chat.runTurn('t_remote_done', [chat.finishRemote(link, remote.taskId, remote.dispatchId)])
+  expect(outcomes()).toEqual([null, null])
+  const report = acceptReport(worker)
+  chat.take(report)
+  await chat.runTurn('t_local_done', [report])
+  expect(outcomes()).toEqual(['unanswered', 'unanswered'])
+})
+
+it('settles a reported handoff while pending mail holds a displaced one', async () => {
+  const chat = multiTurnBotSession()
+  const [displaced, reported] = chat.openHandoffs('t_open', 2)
+  turn(CEDAR, reported!)
+  const worker = await start()
+  await chat.runTurn('t_person', null)
+  db.botRequests.admitBotRequest({
+    rootKey: 'msg_question',
+    fromBotId: BIRCH,
+    toBotId: CEDAR,
+    purpose: 'question',
+    depth: 0,
+    record: '{}',
+    message: { ...handoffMail(BIRCH, CEDAR), id: 'msg_question', type: 'question' }
+  })
+  const report = acceptReport(worker)
+  chat.take(report)
+  await chat.runTurn('t_report', [report])
+  expect(
+    [displaced, reported].map((id) => db.botRequestOutcomes.getBotRequestOutcome(id!))
+  ).toEqual([null, 'unanswered'])
+})
 
 it('settles a turn’s own handoff when the paired-server check fails', async () => {
   const chat = multiTurnBotSession()

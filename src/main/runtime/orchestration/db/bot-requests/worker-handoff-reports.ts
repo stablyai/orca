@@ -72,32 +72,6 @@ function remoteWorkPending(db: OrchestrationDbConnection, sessions: string): boo
   )
 }
 
-// A remote worker's report has no local dispatch_contexts row or handoff link, so once it lands
-// and no other work remains, recover open chat handoffs the same way an idle turn does.
-function hasRemoteReport(
-  db: OrchestrationDbConnection,
-  sessions: string,
-  reportsJson: string
-): boolean {
-  return (
-    db.db
-      .prepare(
-        `WITH chat AS (SELECT value FROM json_each(?1))
-       SELECT 1 FROM json_each(?2) taken
-       CROSS JOIN messages m ON m.id = taken.value
-       CROSS JOIN message_dispatch_provenance p ON p.message_id = m.id
-       CROSS JOIN remote_dispatches rd ON rd.dispatch_id = p.dispatch_id
-       CROSS JOIN runs r ON r.id = rd.run_id
-       WHERE m.type = 'worker_done' AND m.read = 1 AND m.run_id = r.id AND m.to_handle = 'run:' || r.id
-         AND (rd.creator_orca_session_id IN chat
-           OR (r.legacy = 0 AND r.coordinator_orca_session_id_generation = r.consumer_generation
-             AND r.coordinator_orca_session_id IN chat))
-       LIMIT 1`
-      )
-      .get(sessions, reportsJson) !== undefined
-  )
-}
-
 const sessionsOf = (handles: readonly string[]) =>
   JSON.stringify(handles.map((handle) => handle.slice(ORCA_SESSION_ADDRESS_PREFIX.length)))
 
@@ -109,18 +83,24 @@ export function readRemoteWorkPending(
 }
 
 /** Another request or a person's turn can displace the handoff a worker was started on.
- *  With worker mail, only an accepted report of the current attempt can recover the link.
- *  A remote worker has no link, so its report recovers the whole chat once nothing else runs. */
+ *  An accepted report of the current attempt recovers its link. Any clean turn recovers displaced
+ *  handoffs once the chat is idle. Pending paired-server work holds both. */
 export function readWorkerHandoffs(
   db: OrchestrationDbConnection,
   { botId, handles, reports }: { botId: string; handles: string[]; reports: string[] }
-): { ids: string[]; answered?: string[]; old?: string[]; otherReports: string[] } | null {
+): {
+  ids: string[]
+  /** Recovered because the chat is idle, not through a report's link. */
+  displaced?: string[]
+  answered?: string[]
+  old?: string[]
+  otherReports: string[]
+} | null {
   if (!handles.every((handle) => handle.startsWith(ORCA_SESSION_ADDRESS_PREFIX))) {
     return null
   }
   const chat = JSON.stringify(handles)
   const sessions = sessionsOf(handles)
-  const reportsJson = JSON.stringify(reports)
   const linked = db.db
     .prepare(
       `WITH chat AS (SELECT value FROM json_each(?))
@@ -150,11 +130,8 @@ export function readWorkerHandoffs(
              AND origin.coordinator_orca_session_id_generation = origin.consumer_generation
              AND origin.coordinator_orca_session_id IN chat)))`
     )
-    .all(sessions, reportsJson, botId, chat)
-  const chatRows =
-    reports.length === 0 || hasRemoteReport(db, sessions, reportsJson)
-      ? readChatHandoffs(db, chat, botId, sessions)
-      : []
+    .all(sessions, JSON.stringify(reports), botId, chat)
+  const chatRows = readChatHandoffs(db, chat, botId, sessions)
   if ((linked.length === 0 && chatRows.length === 0) || remoteWorkPending(db, sessions)) {
     return null
   }
@@ -254,6 +231,7 @@ export function readWorkerHandoffs(
     const old = new Set(superseded.filter((row) => row.old === 1).map((row) => row.id))
     return {
       ids: ids.filter((id) => !answered.has(id)),
+      displaced: ids.filter((id) => !linkedIds.has(id)),
       answered: ids.filter((id) => answered.has(id)),
       old: ids.filter((id) => old.has(id)),
       otherReports: []

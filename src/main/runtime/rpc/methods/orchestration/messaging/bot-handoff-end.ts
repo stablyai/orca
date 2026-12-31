@@ -113,7 +113,7 @@ export async function finishBotHandoffs(
       .get(sessionId, exclude)
   const version = (exclude: string | null = ignore) => state(exclude)?.stamp
   // A held request settles on the turn the server's report, failure or unlinking wakes, or any later
-  // one. A failed check must not hold it: nothing would wake the chat again.
+  // clean turn once the chat is idle. A failed check must not hold it: nothing would wake the chat.
   if (requestIds.length > 0 && state(null)?.linked === 1) {
     const remote = await orchestrationReader()
       .read(db, 'remoteWorkPending', { handles })
@@ -159,15 +159,15 @@ export async function finishBotHandoffs(
       if (!result) {
         return
       }
-      const ids = result.ids.filter((id) => !own.includes(id))
-      const answered = result.answered?.filter((id) => !own.includes(id))
+      // Pending mail holds displaced handoffs, never one whose own worker reported.
+      const held =
+        result.displaced && hasPendingFollowUpMail(db, sessionMailboxes(db, handles), own)
+          ? result.displaced
+          : []
+      const skip = new Set([...own, ...held])
+      const ids = result.ids.filter((id) => !skip.has(id))
+      const answered = result.answered?.filter((id) => !skip.has(id))
       if (ids.length === 0 && !answered?.length) {
-        return
-      }
-      if (
-        (workerReports.length === 0 || result.answered !== undefined) &&
-        hasPendingFollowUpMail(db, sessionMailboxes(db, handles), own)
-      ) {
         return
       }
       const exclude = JSON.stringify([...own, ...result.otherReports])
