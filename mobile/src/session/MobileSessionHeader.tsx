@@ -1,20 +1,11 @@
 import type { MobileSessionGroups } from './mobile-session-groups'
-import { useContext, useRef, useState, useSyncExternalStore } from 'react'
+import { useContext, useRef, useSyncExternalStore } from 'react'
 import { StyleSheet, View, type HostInstance } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { GestureDetector } from 'react-native-gesture-handler'
-import {
-  ChevronLeft,
-  GitBranch,
-  MessageSquare,
-  MoreHorizontal,
-  PanelLeftOpen,
-  SquareTerminal
-} from 'lucide-react-native'
+import { ChevronLeft, MessageSquare, PanelLeftOpen, SquareTerminal } from 'lucide-react-native'
 import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
-import { ItemsIcon, ItemsNeedYouIcon } from '../components/icons/ItemsIcons'
 import { NavBar, NavBarRefreshLine } from '../components/nav-bar/NavBar'
-import { CountBadge } from '../components/feedback/CountBadge'
 import { useRefreshHint } from '../query/refresh-hint'
 import { asNavBarButton, NavBarButton } from '../components/nav-bar/NavBarButton'
 import { useRedial } from '../components/host-connection/use-redial'
@@ -23,11 +14,9 @@ import {
   MobileSessionHeaderMoreMenu,
   type MobileSessionHeaderMoreMenuController
 } from './MobileSessionHeaderMoreMenu'
-import { mobileSessionHeaderMenuScopeKey } from './mobile-header-menu-target'
 import { mobileAgentViewSwitch } from './native-chat/conversation/mobile-native-chat-toggle-action'
 import { MobileSessionTitleBlock, sessionTitleTabMark } from './MobileSessionTitleBlock'
 import { MobileSessionTabMark } from './tabs/MobileSessionTabMark'
-import { MobileSessionTabsButton } from './tabs/MobileSessionTabsButton'
 import { isForkedChatTab, type MobileSessionTabSummary } from './tabs/mobile-session-tab-rows'
 import { storedSessionTabForPane } from './tabs/notification-pane-tab'
 import { SESSION_PANE_INTENT_PARAM } from './session-pane-intent'
@@ -44,15 +33,13 @@ import {
 } from './tabs/use-mobile-session-tab-summaries'
 import { useNow } from '../hooks/use-now'
 import type { MobileSessionSidebar } from './tabs/use-mobile-session-sidebar'
-import { isPendingTabListed } from './tabs/pending-new-tab'
 import type { SessionPageMotion } from './motion/use-session-page-motion'
 import { mobileForkAccessibleName } from './fork/mobile-fork-marked-name'
 import { stylesSheet } from './mobile-session-styles'
 import { useThemedStyles } from '../theme/themed-styles'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { prStateIcon } from '../source-control/review/status/pr-state-token'
 import { sessionTabPaneKey } from '#shared/remote-runtime/session-graph/session-tab-pane-key'
-import { useCachedHostWorktrees } from './tabs/use-cached-host-worktrees'
+import { useSessionHeaderActions } from './use-session-header-actions'
 import { SessionThreadsButton } from './threads/SessionThreadsButton'
 import { useHostSidebarReveal } from '../layout/host-sidebar-reveal'
 import { RouteBesideHostListContext } from '../navigation/route-shown'
@@ -127,30 +114,6 @@ const AgentViewButton = asNavBarButton(function AgentViewButton({
   )
 })
 
-/** The workspace's changes, one tap away in a side strip; marked as the sidebar marks them. */
-const SourceControlButton = asNavBarButton(function SourceControlButton({
-  hostId,
-  worktreeId,
-  active,
-  onPress
-}: {
-  hostId: string
-  worktreeId: string
-  active: boolean
-  onPress: () => void
-}) {
-  const t = useMobileTranslation()
-  const pr = useCachedHostWorktrees(hostId)?.find((row) => row.worktreeId === worktreeId)?.linkedPR
-  return (
-    <NavBarButton
-      icon={pr ? prStateIcon(pr.state) : GitBranch}
-      active={active}
-      accessibilityLabel={t('session.header.sourceControl', 'Source control')}
-      onPress={onPress}
-    />
-  )
-})
-
 /** The tab the remembered strip says this opens on, named before the computer confirms it. */
 function useOpeningTab(
   { bulkClose, terminalState }: MobileSessionHeaderController,
@@ -183,10 +146,9 @@ export function MobileSessionHeader({
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const { hostId, worktreeId, isFloatingWorkspaceRoute } = controller.route
+  const { hostId, worktreeId } = controller.route
   const { forceReconnectHost, connState } = controller.connection
   const { worktreeName } = controller.workspace
-  const { setHeaderMoreActionsTarget } = controller.sheets
   const { canReturnToChat, handleBack, chatReturn } = controller.fileActions
   const { presentation } = controller
   const { pendingTab } = presentation
@@ -198,9 +160,7 @@ export function MobileSessionHeader({
     ? mobileSessionStatusLabel('reconnecting', t)
     : presentation.terminalSummary
   const statusDot = answering ? { state: 'reconnecting' as const } : presentation.statusDot
-  const { routeBot, botStatus, itemsOnPhone, openBotPanel } = controller.bot
-  const { activePanel, canDockPanel } = controller.screenLayout
-  const { handlePanelTap } = controller.panelRoutes
+  const { routeBot, botStatus } = controller.bot
   const { terminalResume } = controller.subscriptions
   const { activeSessionTab } = controller.selection
   const { activeSessionTabId } = controller.tabState
@@ -211,18 +171,7 @@ export function MobileSessionHeader({
     (catchingUp || pendingTab !== null) && connState === 'connected'
   )
   const inRail = useNavRail()
-  const moreRef = useRef<HostInstance>(null)
   const titleRef = useRef<HostInstance>(null)
-  // A bot's home trades ⋯ for its Items; in the side strip both fit, elsewhere the title still opens the menu, centred under it.
-  const botItems = itemsOnPhone && routeBot ? routeBot : null
-  const [menuUnderTitle, setMenuUnderTitle] = useState(false)
-  const openMenu = (underTitle = false) => {
-    setMenuUnderTitle(underTitle)
-    controller.terminalWebview.stopTerminalScroll()
-    controller.terminalSend.dismissSoftwareKeyboard()
-    const scopeKey = mobileSessionHeaderMenuScopeKey(hostId, worktreeId)
-    setHeaderMoreActionsTarget({ scopeKey, tabId: activeSessionTab?.id ?? null })
-  }
   const revealSidebar = useHostSidebarReveal()
   const besideHostList = useContext(RouteBesideHostListContext)
   const showsBack = !besideHostList || canReturnToChat || chatReturn.canReturn
@@ -255,6 +204,10 @@ export function MobileSessionHeader({
       action()
     }
   }
+  const { trailing, menu, openMenu } = useSessionHeaderActions(
+    { controller, tabs, sidebar, inRail, titleRef },
+    press
+  )
   const workspace = routeBot
     ? routeBot.bot.name
     : worktreeName || t('session.header.terminalTitle', 'Terminal')
@@ -331,60 +284,6 @@ export function MobileSessionHeader({
       onRetry={press(redial)}
     />
   )
-  // In the side strip one tab needs no switcher; what else it opened is in ⋯.
-  const showsTabs =
-    !inRail || tabs.length > 1 || pendingTab !== null || (sidebar.docked && sidebar.open)
-  const trailing = (
-    <>
-      {inRail && !botItems && !isFloatingWorkspaceRoute ? (
-        <SourceControlButton
-          hostId={hostId}
-          worktreeId={worktreeId}
-          active={canDockPanel && activePanel === 'sourceControl'}
-          onPress={press(() => handlePanelTap('sourceControl'))}
-        />
-      ) : null}
-      {botItems ? (
-        <NavBarButton
-          icon={botItems.needsYou > 0 && !inRail ? ItemsNeedYouIcon : ItemsIcon}
-          badge={inRail ? <CountBadge count={botItems.needsYou} /> : undefined}
-          active={activePanel === 'items'}
-          accessibilityLabel={
-            botItems.needsYou > 0
-              ? t('session.header.itemsNeedYou', 'Items, {{count}} need you', {
-                  count: botItems.needsYou
-                })
-              : t('session.header.items', 'Items')
-          }
-          // Docked and open, it closes again as the sidebar row does.
-          onPress={press(() =>
-            activePanel === 'items' ? handlePanelTap('items') : openBotPanel({ tab: 'items' })
-          )}
-        />
-      ) : null}
-      {!botItems || inRail ? (
-        <NavBarButton
-          ref={moreRef}
-          accessibilityLabel={t('session.header.moreActions', 'More session actions')}
-          icon={MoreHorizontal}
-          disabled={pendingTab !== null}
-          onPress={press(() => openMenu())}
-        />
-      ) : null}
-      {showsTabs ? (
-        <MobileSessionTabsButton
-          tabs={tabs}
-          loaded={tabs.length > 0 || controller.terminalState.terminalsLoaded}
-          activeTabId={activeSessionTabId}
-          opening={pendingTab !== null && !isPendingTabListed(pendingTab, tabs)}
-          active={sidebar.docked && sidebar.open}
-          onPress={press(sidebar.toggle)}
-        />
-      ) : null}
-    </>
-  )
-  // Over the keyboard the side strip has no ⋯ to open from.
-  const underTitle = inRail ? menuUnderTitle : botItems !== null
   return (
     <View ref={topChrome.ref} style={barStyles.overChat} onLayout={topChrome.onLayout}>
       <GestureDetector gesture={swipe.gesture} touchAction="pan-y">
@@ -418,13 +317,7 @@ export function MobileSessionHeader({
           </SafeAreaView>
         </View>
       </GestureDetector>
-      <MobileSessionHeaderMoreMenu
-        controller={controller}
-        tabs={tabs}
-        anchorRef={underTitle ? titleRef : moreRef}
-        align={underTitle ? 'center' : 'end'}
-        onShowTabs={showsTabs ? undefined : sidebar.toggle}
-      />
+      <MobileSessionHeaderMoreMenu controller={controller} tabs={tabs} {...menu} />
     </View>
   )
 }
