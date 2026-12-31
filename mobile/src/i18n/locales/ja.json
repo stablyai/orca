@@ -2066,10 +2066,10 @@
     "codexResetCreditAction": {
       "activeAccountHint": "アクティブな Codex アカウントに対し、獲得したリセット枠を 1 回使用します",
       "earnedReset": "獲得済みの Codex レート制限リセット枠",
-      "resetting": "リセット中…",
+      "resetting": "使用中…",
       "resettingLabel": "Codex のレート制限をリセット中",
       "scopedHint": "{{scopeLabel}} に対し、獲得したリセット枠を 1 回使用します",
-      "useReset": "リセット枠を使用",
+      "useReset": "使用",
       "useResetLabel": "Codex レート制限リセット枠を使用"
     },
     "customKeyModal": {
@@ -2162,7 +2162,6 @@
       "sendUnsentNotes": "未送信のメモを送信",
       "statusUnreadable": "このホストの状態を読み取れませんでした。再試行中…",
       "terminal": "ターミナル",
-      "terminalLabel": "{{title}} ({{id}})",
       "unsentNotes_one": "未送信のメモ {{count}} 件",
       "unsentNotes_other": "未送信のメモ {{count}} 件",
       "mergeRequest": "MR"
@@ -9901,7 +9900,7 @@
         "slackRefusedReason": "Slack がアプリのセットアップを拒否しました: {{reason}}",
         "unknownBot": "Orca Cloud はまだこのボットを認識していません。1 分ほどしてから、もう一度お試しください。",
         "wrongWorkspace": "このボットの Slack アプリは別のワークスペースにあります。先に Slack から削除してください。",
-        "workspaceLimit": "このボットは、すでに上限である {{count}} 件の Slack ワークスペースに追加されています。いずれかのワークスペースから削除して、もう一度お試しください。",
+        "workspaceLimit": "このボットは、まだインストールされていないものも含めて、Slack ワークスペースの上限 {{count}} 件に達しています。ワークスペースから 1 つずつ削除し、そのたびにもう一度お試しください。",
         "notInstalled": "先にこのボットを Slack に追加してください。",
         "unreachable": "Orca Cloud に接続できませんでした。接続を確認して、もう一度お試しください。",
         "appLimit": "この Slack ワークスペースはアプリ数の上限に達しています。Slack でアプリを削除して空きを作るか、Slack のプランをアップグレードしてから、もう一度お試しください。",
