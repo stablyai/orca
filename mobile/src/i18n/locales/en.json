@@ -9653,6 +9653,18 @@
         "notYet": "Finish setup first to pick the people who can ask {{name}} in Teams.",
         "noMatchDetail": "Only people in a team you share with {{name}} can be added. Anyone else gets a private note to ask you."
       }
+    },
+    "delete": {
+      "chats": "Its chats are deleted.",
+      "chatsShared_one": "Its chats, and those of the {{count}} person it's shared with, are deleted.",
+      "chatsShared_other": "Its chats, and those of the {{count}} people it's shared with, are deleted.",
+      "trash": "Its folder, with its soul and memory, moves to the Trash.",
+      "recycleBin": "Its folder, with its soul and memory, moves to the Recycle Bin.",
+      "erased": "Its folder, with its soul and memory, is deleted for good.",
+      "staysInUse": "Its folder stays: a project or workspace uses it.",
+      "staysOtherOrca": "Its folder stays: another Orca on that computer has this bot too.",
+      "stays": "Its folder stays: {{path}} may not be only this bot's.",
+      "agentCopy": "Copies kept by {{agents}} stay."
     }
   },
   "mobileWebShell": {

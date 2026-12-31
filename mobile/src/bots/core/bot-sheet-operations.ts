@@ -3,9 +3,22 @@ import { BotActivityViewSchema, type BotActivityView } from '#shared/bots/work/b
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import { phoneBotReply, type PhoneBot } from './host-bots-operations'
+import type { BotDeletePlan } from '#shared/bots/deletion/bot-delete-plan'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { botMemberSource, type BotMember } from '#shared/bot-types'
 
 export type SheetBot = PhoneBot
+
+const BotDeletePlanReply = z.looseObject({
+  people: z.number(),
+  folder: z.looseObject({
+    path: z.string(),
+    result: z.enum(['trash', 'recycle-bin', 'erased', 'stays', 'gone']),
+    why: z.enum(['other-orca', 'in-use', 'not-its-own']).optional()
+  }),
+  agentsKeepingCopies: z.array(z.string())
+})
 
 export const botUpdate = bindDeferredRpcOperation(
   defineRpcOperation({
@@ -38,7 +51,7 @@ export const botAvatarUpload = bindDeferredRpcOperation(
   })
 )
 
-/** Its folder, soul and memory stay: the phone never sends deleteFolder, as the desktop never does. */
+/** `everything` only as `readBotDeletePlan` told the person. */
 export const botDelete = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'bots.delete',
@@ -48,6 +61,27 @@ export const botDelete = bindDeferredRpcOperation(
     read: rpcResultVariant('bot-deleted', z.looseObject({ deleted: z.boolean() }))
   })
 )
+
+const botDeletePlan = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'bots.delete-plan',
+    method: 'bots.deletePlan',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('bot-delete-plan', BotDeletePlanReply)
+  })
+)
+
+/** What a whole delete will do; null on a host that only knows how to keep the folder and chats. */
+export async function readBotDeletePlan(
+  client: RpcClient,
+  botId: string
+): Promise<BotDeletePlan | null> {
+  const response = await botDeletePlan.request(client, { botId }, { failWhenDisconnected: true })
+  return !response.ok && isMethodMissing(response.error, HOSTS_BEFORE.v1_4_330)
+    ? null
+    : botDeletePlan.interpret(response)
+}
 
 /** A New bot from the phone; the host speaks first in its Home Chat, as for one made on the desktop. */
 export const botCreate = bindDeferredRpcOperation(

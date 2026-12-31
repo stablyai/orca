@@ -12,7 +12,9 @@ import { RouteOfflineBanner } from '../../components/host-connection/RouteOfflin
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerError } from '../../platform/haptics/haptics'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { botAvatarUpload, botDelete } from '../core/bot-sheet-operations'
+import type { BotDeletePlan } from '../../../../src/shared/bots/deletion/bot-delete-plan'
+import { botDeleteSentences } from '../../../../src/shared/bots/deletion/bot-delete-copy'
+import { botAvatarUpload, botDelete, readBotDeletePlan } from '../core/bot-sheet-operations'
 import { useBotSettingSaves } from './use-bot-setting-saves'
 import { phoneAccessHost } from '../access/bot-access-request-copy'
 import type { BotAccessRequests } from '../access/use-bot-access-requests'
@@ -39,12 +41,16 @@ import { useMobileBotConnectorSettings } from '../connectors/MobileBotConnectors
 import { useBotSoulMemorySkills } from '../soul-memory/use-bot-soul-memory-skills'
 import { useMobileBotSharingSettings } from '../sharing/MobileBotSharing'
 import { useBotSharedFromSettings } from '../sharing/MobileBotSharedFrom'
-import { botSaveErrorMessage } from '../core/mobile-bot-sheet-copy'
+import { botAgentLabel, botSaveErrorMessage } from '../core/mobile-bot-sheet-copy'
 import { botFailureMessage } from '../core/bot-failure-message'
 import { useBotScheduleSettings } from './MobileBotScheduleSettings'
 import { whoCanAskLine } from './bot-settings-lines'
 import { DrillRow } from '../../host-screen/workspace-options/workspace-option-rows'
 import { failToast } from '../../components/feedback/fail-toast'
+
+/** A refusal written for people, such as a folder the Trash wouldn't take; a bare code is none. */
+const hostSentence = (error: unknown): string | null =>
+  error instanceof Error && error.message.includes(' ') ? error.message : null
 
 /** Pages that claim Back themselves, for the pages they open. */
 const OWN_BACK: readonly SettingsRootPage[] = ['tools', 'look-around', 'tidy-up', 'original']
@@ -93,7 +99,7 @@ export function MobileBotSettingsTab(props: {
   const offlineBanner = (
     <RouteOfflineBanner host={{ name: props.hostName, client: props.client, online: connected }} />
   )
-  const [deleting, setDeleting] = useState(false)
+  const [deleting, setDeleting] = useState<{ plan: BotDeletePlan | null } | null>(null)
   const [page, setPage] = useState(typeof props.initialPage === 'string' ? props.initialPage : null)
   const target = typeof props.initialPage === 'object' ? props.initialPage : undefined
   const pageOnly = props.pageOnly && target?.kind !== 'work-choice'
@@ -193,11 +199,26 @@ export function MobileBotSettingsTab(props: {
     }
   }
 
-  const deleteBot = async (client: RpcClient) => {
+  const askToDelete = async (client: RpcClient) => {
+    setSaving(true)
+    try {
+      setDeleting({ plan: await readBotDeletePlan(client, bot.id) })
+    } catch (error) {
+      failToast(props.showToast, errorMessage(error), 1800)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const deleteBot = async (client: RpcClient, plan: BotDeletePlan | null) => {
     setSaving(true)
     try {
       botDelete.interpret(
-        await botDelete.request(client, { botId: bot.id }, { failWhenDisconnected: true })
+        await botDelete.request(
+          client,
+          { botId: bot.id, ...(plan ? { everything: true } : {}) },
+          { failWhenDisconnected: true }
+        )
       )
       props.home.onDeleted()
     } catch (error) {
@@ -211,7 +232,8 @@ export function MobileBotSettingsTab(props: {
                 'Its folder has unsaved editor changes. Save or close them on {{host}}, then delete again.',
                 { host: props.hostName }
               )
-            : t('bots.settings.deleteFailed', 'Something went wrong. Try again.'),
+            : (hostSentence(error) ??
+              t('bots.settings.deleteFailed', 'Something went wrong. Try again.')),
         1800
       )
     } finally {
@@ -230,22 +252,24 @@ export function MobileBotSettingsTab(props: {
         <ConfirmContent
           title={t('bots.settings.deleteTitle', 'Delete {{name}}?', { name: bot.name })}
           message={
-            props.home.folderPath
-              ? t(
-                  'bots.settings.deleteDetail',
-                  'Its folder stays at {{path}}, with its soul and memory.',
-                  { path: props.home.folderPath }
-                )
-              : t(
-                  'bots.settings.deleteDetailNoPath',
-                  'Its folder stays on {{host}}, with its soul and memory.',
-                  { host: props.hostName }
-                )
+            deleting.plan
+              ? botDeleteSentences(t, deleting.plan, botAgentLabel)
+              : props.home.folderPath
+                ? t(
+                    'bots.settings.deleteDetail',
+                    'Its folder stays at {{path}}, with its soul and memory.',
+                    { path: props.home.folderPath }
+                  )
+                : t(
+                    'bots.settings.deleteDetailNoPath',
+                    'Its folder stays on {{host}}, with its soul and memory.',
+                    { host: props.hostName }
+                  )
           }
           confirmLabel={t('bots.settings.deleteConfirm', 'Delete bot')}
           destructive
-          onCancel={() => setDeleting(false)}
-          onConfirm={() => props.client && void deleteBot(props.client)}
+          onCancel={() => setDeleting(null)}
+          onConfirm={() => props.client && void deleteBot(props.client, deleting.plan)}
         />
       )
     }
@@ -342,7 +366,7 @@ export function MobileBotSettingsTab(props: {
           void draw((saved) => ({ notifications: { ...saved.notifications, [key]: on } }))
         }
         setWorkChoice={(updates) => void save(updates)}
-        onDelete={() => setDeleting(true)}
+        onDelete={() => props.client && void askToDelete(props.client)}
         rows={features.flatMap((feature) => feature.rows)}
         header={
           <>

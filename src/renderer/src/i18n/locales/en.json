@@ -35755,7 +35755,6 @@
       "deleteCount_other": "Delete {{count}} Bots…",
       "deleteTitle_one": "Delete {{count}} bot?",
       "deleteTitle_other": "Delete {{count}} bots?",
-      "deleteDescription": "Their folders stay on disk, with their soul and memory: {{names}}.",
       "deleteConfirm_one": "Delete {{count}} bot",
       "deleteConfirm_other": "Delete {{count}} bots",
       "andMore": "{{names}} and {{count}} more",
@@ -36443,6 +36442,21 @@
       "teamPaused": "This agent's computer can't check your team right now. You can use it again once it can.",
       "askAdmin": "Only an Admin can do this. Ask {{names}}.",
       "adminOnly": "Only an Admin can do this."
+    },
+    "delete": {
+      "chats": "Its chats are deleted.",
+      "chatsShared_one": "Its chats, and those of the {{count}} person it's shared with, are deleted.",
+      "chatsShared_other": "Its chats, and those of the {{count}} people it's shared with, are deleted.",
+      "trash": "Its folder, with its soul and memory, moves to the Trash.",
+      "recycleBin": "Its folder, with its soul and memory, moves to the Recycle Bin.",
+      "erased": "Its folder, with its soul and memory, is deleted for good.",
+      "staysInUse": "Its folder stays: a project or workspace uses it.",
+      "staysOtherOrca": "Its folder stays: another Orca on that computer has this bot too.",
+      "stays": "Its folder stays: {{path}} may not be only this bot's.",
+      "agentCopy": "Copies kept by {{agents}} stay.",
+      "manyTrash": "{{names}}. Their chats are deleted. Their folders, with their soul and memory, move to the Trash.",
+      "manyRecycleBin": "{{names}}. Their chats are deleted. Their folders, with their soul and memory, move to the Recycle Bin.",
+      "manyErased": "{{names}}. Their chats and folders, with their soul and memory, are deleted for good."
     }
   },
   "plugins": {
