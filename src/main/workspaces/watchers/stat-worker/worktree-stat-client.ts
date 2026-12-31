@@ -1,5 +1,6 @@
 import { realpath } from 'node:fs/promises'
 import { memoizeSuccessfulLoad } from '#shared/concurrency/memoize-successful-load'
+import { resolveGitCommonDir, resolveGitDir } from '../../../git/source-control/resolve-git-dir'
 import type { WorktreeStatQuery, WorktreeStatResult } from './worktree-stat-protocol'
 
 export const WORKTREE_STAT_RETRY_MS = 2_000
@@ -21,8 +22,16 @@ export function createWorktreeStatOwner(): { owner: number; forget: () => void }
 /** A folder that returned and leaves again before the next Git look must not count as missing all along. */
 export async function forgetMissingGitPath(path: string): Promise<void> {
   const queries = await loadQueries.peek()?.catch(() => null)
-  // Git looks use the real path; the caller may have a link.
-  queries?.forgetMissing(await realpath(path).catch(() => path))
+  if (!queries) {
+    return
+  }
+  // A linked worktree's Git folder is in its main project, which nothing else may be looking for.
+  const gitDir = await resolveGitDir(path)
+  const commonDir = await resolveGitCommonDir(gitDir).catch(() => gitDir)
+  for (const gitPath of [path, commonDir]) {
+    // Git looks use the real path; the caller may have a link.
+    queries.forgetMissing(await realpath(gitPath).catch(() => gitPath))
+  }
 }
 
 export async function readWorktreeStats(

@@ -16,6 +16,15 @@ const drive = vi.hoisted(() => ({ connected: false }))
 vi.mock('node:fs/promises', async (original) => ({
   ...(await original<typeof FsPromises>()),
   realpath: async (path: string) => path.replace('link', 'project'),
+  readFile: async (path: string) => {
+    if (path === join('/mnt/worktree', '.git')) {
+      return `gitdir: ${join('/mnt/project', '.git', 'worktrees', 'w')}`
+    }
+    if (path === join('/mnt/project', '.git', 'worktrees', 'w', 'commondir')) {
+      return '../..'
+    }
+    throw Object.assign(new Error('missing'), { code: 'ENOENT' })
+  },
   stat: async () => {
     if (drive.connected) {
       return { isDirectory: () => true }
@@ -97,7 +106,10 @@ it('lets a Git scan go before looks that already wait, but never keeps the looks
 })
 
 // Git status missed a returned folder for over half a minute when it had left again between two Git looks.
-it('starts the Git waits again when a folder was back between two Git looks', async () => {
+it.each([
+  ['a link to the project', '/mnt/link'],
+  ['a linked worktree', '/mnt/worktree']
+])('starts the Git waits again when %s was back between two Git looks', async (_name, folder) => {
   vi.useFakeTimers({ now: 2_000_000 })
   const gitDir = join('/mnt/project', '.git')
   const lookAtGit = () =>
@@ -110,15 +122,15 @@ it('starts the Git waits again when a folder was back between two Git looks', as
     })
   const seesGit = async (): Promise<boolean> => {
     await lookAtGit()
-    const folder = await readWorktreeStats({ type: 'directory', path: join(gitDir, 'worktrees') })
-    return folder.type === 'directory' && folder.exists
+    const seen = await readWorktreeStats({ type: 'directory', path: join(gitDir, 'worktrees') })
+    return seen.type === 'directory' && seen.exists
   }
   await lookAtGit()
   await vi.advanceTimersByTimeAsync(5_000)
   await lookAtGit()
 
   const back = vi.fn()
-  watchForPathAvailability('/mnt/link', back)
+  watchForPathAvailability(folder, back)
   drive.connected = true
   await vi.advanceTimersByTimeAsync(1_000)
   expect(back).toHaveBeenCalledOnce()
