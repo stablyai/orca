@@ -142,7 +142,7 @@ export function MobileNativeChatQueuedMessages({
   const commandStop = useQueuedCommandStopSheet(cards, { busyIds, run }, t)
   const [menuFor, setMenuFor] = useState<string | null>(null)
   // Folded by default above a prompt card, open above the composer; a choice holds until that changes.
-  const { hostName } = useContext(MobileNativeChatNoticeContext)
+  const { hostName, accountSignIn } = useContext(MobileNativeChatNoticeContext)
   const abovePrompt = useContext(MobileNativeChatQueueAbovePromptContext)
   const [openChoice, setOpenChoice] = useState<{ open: boolean; abovePrompt: boolean } | null>(null)
   const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(() => new Set())
@@ -370,6 +370,7 @@ export function MobileNativeChatQueuedMessages({
             account={kept.account}
             hostName={hostName}
             place="chat"
+            signInSaved={accountSignIn?.signInSaved}
             sending={kept.sending}
             onSend={kept.send}
           />

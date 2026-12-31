@@ -13,18 +13,22 @@ export function MobileKeptAccountLine({
   hostName,
   place,
   sending,
+  signInSaved,
   onSend
 }: {
   account: KeptChatAccount
   hostName: string | null
   place: 'chat' | 'terminal'
   sending: boolean
+  signInSaved?: (id: string) => void
   onSend: () => void
 }): React.JSX.Element {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const removed = account.state === 'removed'
+  const id = account.accountId
+  const action = removed ? onSend : id && signInSaved ? () => signInSaved(id) : undefined
   const name = account.label ?? t('accounts.screen.default', 'System default')
   const text = removed
     ? t('chat.keptAccount.removed', 'Account removed')
@@ -43,12 +47,16 @@ export function MobileKeptAccountLine({
       <AlertCircle size={16} color={colors.statusAmberText} strokeWidth={2} style={styles.icon} />
       <View style={styles.words}>
         <Text style={styles.text}>{text}</Text>
-        {removed ? (
+        {action ? (
           <MobilePendingButton
             label={
-              place === 'chat'
-                ? t('chat.keptAccount.sendWith', 'Send with {{account}}', { account: name })
-                : t('chat.keptAccount.continueWith', 'Continue with {{account}}', { account: name })
+              !removed
+                ? t('chat.notice.signIn', 'Sign in')
+                : place === 'chat'
+                  ? t('chat.keptAccount.sendWith', 'Send with {{account}}', { account: name })
+                  : t('chat.keptAccount.continueWith', 'Continue with {{account}}', {
+                      account: name
+                    })
             }
             // A long address wraps, so no language loses its verb.
             numberOfLines={0}
@@ -57,7 +65,7 @@ export function MobileKeptAccountLine({
             spinnerColor={colors.skillToken}
             pending={sending}
             hitSlop={ACTION_HIT_SLOP}
-            onPress={onSend}
+            onPress={action}
           />
         ) : null}
       </View>
