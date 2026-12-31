@@ -64,6 +64,8 @@ export type TelemetrySettings = {
   chatMessageSentDays?: Partial<Record<'desktop' | 'mobile' | 'switch', number>>
   /** UTC day (`YYYY-MM-DD`) `agent_started` was last queued per `agent_kind`. */
   agentStartedDays?: Record<string, string>
+  /** UTC day index and accepted count per event key with a `single` delivery rule. */
+  eventDeliverySingleCounts?: Record<string, { day: number; count: number }>
   /** UTC day of the last reported long-running agent hook; caps reports at once every two days. */
   agentHookRanLongDay?: number
   /** UTC day `claude_added_model_refused` was last reported; at most one a day. */
