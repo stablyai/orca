@@ -36413,7 +36413,7 @@
       "changed": "Etwas hat sich geändert. {{name}} wurde noch nicht gelöscht.",
       "agentCopies_one": "{{agents}} behält eine eigene Kopie der Chats.",
       "agentCopies_other": "{{agents}} behalten eigene Kopien der Chats.",
-      "copiesLeft": "Einige Chats sind noch in {{agents}}, weil sie benutzt werden oder nicht gelöscht werden konnten."
+      "copiesLeft": "Einige Chats sind möglicherweise noch in {{agents}}."
     }
   },
   "plugins": {

@@ -10279,7 +10279,7 @@
       "changed": "Bir şey değişti, bu yüzden {{name}} henüz silinmedi.",
       "agentCopies_one": "{{agents}}, sohbetlerin kendi kopyasını tutar.",
       "agentCopies_other": "{{agents}}, sohbetlerin kendi kopyasını tutar.",
-      "copiesLeft": "Bazı sohbetler kullanımda oldukları veya silinemedikleri için hâlâ {{agents}} içinde."
+      "copiesLeft": "Bazı sohbetler hâlâ {{agents}} içinde olabilir."
     }
   },
   "sidebar": {

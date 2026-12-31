@@ -42,11 +42,9 @@ export const copiesLeftText = (
   agents: readonly string[],
   nameAgents: NameAgents
 ): string =>
-  t(
-    'bots.delete.copiesLeft',
-    "Some chats are still in {{agents}}, because they're in use or couldn't be deleted.",
-    { agents: nameAgents(agents) }
-  )
+  t('bots.delete.copiesLeft', 'Some chats may still be in {{agents}}.', {
+    agents: nameAgents(agents)
+  })
 
 export function botDeleteText(
   t: Translate,

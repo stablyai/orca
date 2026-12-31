@@ -10407,7 +10407,7 @@
       "changed": "情況有變，因此 {{name}} 尚未刪除。",
       "agentCopies_one": "{{agents}} 會保留自己的聊天副本。",
       "agentCopies_other": "{{agents}} 會保留自己的聊天副本。",
-      "copiesLeft": "部分聊天仍在 {{agents}} 中，因為它們正在使用或無法刪除。"
+      "copiesLeft": "部分聊天可能仍在 {{agents}} 中。"
     }
   },
   "hostMutation": {

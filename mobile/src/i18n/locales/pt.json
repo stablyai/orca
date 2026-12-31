@@ -10693,7 +10693,7 @@
       "agentCopies_one": "{{agents}} mantém a própria cópia dos chats.",
       "agentCopies_other": "{{agents}} mantêm as próprias cópias dos chats.",
       "agentCopies_many": "{{agents}} mantêm as próprias cópias dos chats.",
-      "copiesLeft": "Alguns chats ainda estão em {{agents}}, porque estão em uso ou não puderam ser excluídos."
+      "copiesLeft": "Alguns chats ainda podem estar em {{agents}}."
     }
   },
   "hostMutation": {

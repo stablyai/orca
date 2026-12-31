@@ -37219,7 +37219,7 @@
       "agentCopies_one": "{{agents}} guarda su propia copia de los chats.",
       "agentCopies_other": "{{agents}} guardan sus propias copias de los chats.",
       "agentCopies_many": "{{agents}} guardan sus propias copias de los chats.",
-      "copiesLeft": "Algunos chats siguen en {{agents}}, porque están en uso o no se pudieron eliminar."
+      "copiesLeft": "Es posible que algunos chats sigan en {{agents}}."
     }
   },
   "plugins": {
