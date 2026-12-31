@@ -1,3 +1,4 @@
+import { KnownRuntimeEnvironmentSchema } from '../remote-runtime/host-catalog/runtime-environment-schemas'
 import { savedBrowserTabsSchema } from './backend-saved-browser-tabs'
 import { BACKEND_TELEMETRY_MAIN_TRACK_CHANNEL } from './backend-telemetry-ipc-channels'
 import {
@@ -47,6 +48,7 @@ export const BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD = 'runtime-cleanup.connec
 export const BACKEND_RUNTIME_TERMINAL_INVOKE_METHOD = 'runtime-terminal.invoke'
 export const BACKEND_RUNTIME_TERMINAL_NOTIFY_METHOD = 'runtime-terminal.notify'
 export const BACKEND_BROWSER_STREAM = 'runtime-browser-stream.start'
+export const BACKEND_BROWSER_GRAB = 'runtime-browser-grab.call'
 export const BACKEND_BROWSER_VIEWER = 'runtime-browser-viewer.message'
 export const BACKEND_BROWSER_HOST = 'runtime-browser.host'
 export const BACKEND_BROWSER_COMMAND = 'runtime-browser.command'
@@ -274,6 +276,10 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
     }),
     savedBrowserTabsSchema,
     z.object({ op: z.literal('appMetrics') }),
+    z.object({
+      op: z.literal('restartToFinishMove'),
+      reason: z.enum(['wsl-drive-conversion', 'distro-worktree-move'])
+    }),
     z.object({ op: z.literal('desktopAway') }),
     z.object({
       op: z.literal('uninstall'),
@@ -366,7 +372,8 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
           kind: z.literal('status'),
           status: z.enum(MOBILE_RELAY_STATUSES),
           cellUrl: z.string().optional(),
-          clockOffsetMs: z.number().optional()
+          clockOffsetMs: z.number().optional(),
+          reason: z.string().optional()
         }),
         z.object({
           kind: z.literal('pairing'),
@@ -402,6 +409,32 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       action: BackendWindowHostActionSchema
     }),
     z.object({ op: z.literal('raiseWindow'), windowKey: z.string().min(1) }),
+    z.object({
+      op: z.literal('wslMoveBrowser'),
+      action: z.discriminatedUnion('kind', [
+        z.object({ kind: z.literal('sessionsReady') }),
+        z.object({ kind: z.literal('orcaProfileId') }),
+        z.object({ kind: z.literal('listBrowserProfiles') }),
+        z.object({
+          kind: z.literal('resolveHostStorage'),
+          args: z.tuple([z.string(), KnownRuntimeEnvironmentSchema])
+        }),
+        z.object({
+          kind: z.literal('bindHostPartition'),
+          args: z.tuple([
+            z.object({
+              orcaProfileId: z.string(),
+              storageScope: z.string(),
+              authorityConnectionIdentity: z.string(),
+              pairingAuthorityConnectionIdentity: z.string()
+            }),
+            z.string()
+          ])
+        }),
+        z.object({ kind: z.literal('copyCookies'), args: z.tuple([z.string(), z.string()]) }),
+        z.object({ kind: z.literal('flushCookies'), args: z.tuple([z.string()]) })
+      ])
+    }),
     z.object({ op: z.literal('shownVisibleWindow') }),
     z.object({ op: z.literal('confirmElevatedRestart') }),
     z.object({
@@ -425,3 +458,8 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
   ])
 )
 export type BackendRuntimeCoreIpcHostParams = z.infer<typeof BackendRuntimeCoreIpcHostParamsSchema>
+
+export type BackendWslMoveBrowserAction = Extract<
+  BackendRuntimeCoreIpcHostParams,
+  { op: 'wslMoveBrowser' }
+>['action']

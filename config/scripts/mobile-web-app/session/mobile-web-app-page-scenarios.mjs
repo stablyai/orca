@@ -63,6 +63,7 @@ const HOME_SCENARIO = {
     'native.sharedagents.act',
     'sharedAgents.phone.watch',
     'stats.summary',
+    'updater.getStatus',
     'worktree.lineageList'
   ],
   async run({ page, calls, settle }) {

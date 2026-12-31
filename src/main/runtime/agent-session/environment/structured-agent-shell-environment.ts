@@ -1,3 +1,4 @@
+import { SHELL_BOOKKEEPING_VARIABLES } from '../../../shell-environment/shell-bookkeeping-variables'
 import { resolveProfileLoadingShell } from '../../../shell-environment/hydrate-shell-path'
 import {
   PendingCatalogEnvironment,
@@ -102,21 +103,8 @@ export function structuredAgentBaseEnvironment(input: {
 // Share one capture across launch bursts while discovering newly installed CLIs without restart.
 const SHELL_ENVIRONMENT_TTL_MS = 10_000
 
-// PATH is tracked through command resolution. Shell and prompt bookkeeping can vary per capture.
-const IGNORED_CATALOG_SHELL_VARIABLES = new Set([
-  'PATH',
-  '_',
-  'SHLVL',
-  'TERM_SESSION_ID',
-  'SHELL_SESSION_ID',
-  'ATUIN_HISTORY_ID',
-  'ATUIN_SESSION',
-  'FNM_MULTISHELL_PATH',
-  'MCFLY_HISTORY',
-  'MCFLY_SESSION_ID',
-  'POSH_SESSION_ID',
-  'STARSHIP_SESSION_KEY'
-])
+// Catalog command resolution tracks PATH separately.
+const IGNORED_CATALOG_SHELL_VARIABLES = new Set(['PATH', ...SHELL_BOOKKEEPING_VARIABLES])
 
 // Catalog snapshots can only compare a settled environment with previous launches.
 type ShellEnvironmentRead = boolean | CatalogEnvironmentStatus
@@ -158,7 +146,7 @@ export async function hostShellEnvironment(
   return withSavedPath
 }
 
-/** Moves whenever the capture `hostShellEnvironment` serves is replaced; synchronous, starts nothing. */
+/** Tracks changes to the cached shell environment; synchronous, starts nothing. */
 export function hostShellEnvironmentRevision(): number {
   return loginShellEnvironmentRevision()
 }

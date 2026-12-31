@@ -5997,8 +5997,8 @@
             "copyTerminalId": "复制终端 ID",
             "2cf85a6a55": "复制窗格 ID",
             "06c2b0f043": "均衡窗格大小",
-            "98bccf4fa2": "向下拆分终端",
-            "20e565d865": "向右拆分终端",
+            "98bccf4fa2": "向下拆分窗格",
+            "20e565d865": "向右拆分窗格",
             "8a7ddb8b8a": "派生智能体会话...",
             "0a82b0608c": "添加快捷命令...",
             "9528a65ef8": "没有快捷命令",
@@ -6408,8 +6408,8 @@
             "20baa43c05": "无",
             "60f958ec75": "固定标签",
             "417722e9c2": "取消固定标签",
-            "splitTerminalRight": "向右拆分终端",
-            "splitTerminalDown": "向下拆分终端"
+            "splitTerminalRight": "向右拆分窗格",
+            "splitTerminalDown": "向下拆分窗格"
           },
           "TabBar": {
             "b1a132357f": "新标签页",
@@ -7263,7 +7263,7 @@
           "4f8368c272": "仅 Orca 工作树",
           "cfe2282ffa": "未知",
           "7765a4c3e1": "不适用",
-          "2d41fd45c6": "• 上次扫描错误：{{value0}}",
+          "2d41fd45c6": " • 上次扫描错误：{{value0}}",
           "rangeLast7Days": "过去 7 天",
           "rangeLast30Days": "过去 30 天",
           "rangeLast90Days": "过去 90 天",
@@ -7312,7 +7312,7 @@
           "4fe8820098": "所有本地 Codex 使用情况",
           "201766b754": "仅 Orca 工作树",
           "bf6cf2d4dd": "未知",
-          "8a6655f7a2": "• 上次扫描错误：{{value0}}",
+          "8a6655f7a2": " • 上次扫描错误：{{value0}}",
           "rangeLast7Days": "过去 7 天",
           "rangeLast30Days": "过去 30 天",
           "rangeLast90Days": "过去 90 天",
@@ -7353,7 +7353,7 @@
           "144a6050e9": "所有本地 OpenCode 使用情况",
           "e04c58327c": "仅 Orca 工作树",
           "362231082f": "未知",
-          "6cc7782458": "• 上次扫描错误：{{value0}}",
+          "6cc7782458": " • 上次扫描错误：{{value0}}",
           "rangeLast7Days": "过去 7 天",
           "rangeLast30Days": "过去 30 天",
           "rangeLast90Days": "过去 90 天",
@@ -18235,6 +18235,14 @@
           "pairedDescription": "重新配对之前，它无法连接。",
           "removed": "手机已移除",
           "notRemoved": "无法移除手机"
+        },
+        "relayUnavailableReason": {
+          "network": "Orca 无法连接 Relay 服务。请检查网络连接或 DNS，或使用局域网",
+          "timeout": "Relay 服务未及时响应。请检查网络连接，或使用局域网",
+          "proxy": "Orca 无法应用你的代理设置，因此未连接 Relay。请检查代理设置，或使用局域网",
+          "serverError": "Relay 服务返回错误（HTTP {{status}}）。请稍后重试，或使用局域网",
+          "connectionClosed": "Orca 与 Relay 服务的连接已关闭。请稍后重试，或使用局域网",
+          "unknown": "Orca Relay 当前未连接。请稍后重试，或使用局域网"
         }
       },
       "gitlab": {
@@ -18473,8 +18481,8 @@
           "WorkbenchAnimatedVisual": {
             "633a91e358": "思考中…",
             "932c4b3a97": ">",
-            "ca2cfbf188": "向下拆分终端",
-            "e370fa8c2b": "向右拆分终端",
+            "ca2cfbf188": "向下拆分窗格",
+            "e370fa8c2b": "向右拆分窗格",
             "b85eab49dd": "src/auth/session.ts",
             "99f5224f1e": "编辑",
             "0d93c298a7": "抛出 src/auth",
@@ -22580,7 +22588,6 @@
         "codeLanguagePick": "代码块语言",
         "retryUpload": "重试上传",
         "uploadFailed": "上传失败",
-        "uploadingLabel": "正在上传",
         "waitingForUpload": "正在等待上传完成…",
         "pasteSaving": "正在保存粘贴的文本…",
         "preparingDrop": "正在准备拖放的文件…",
@@ -24663,6 +24670,7 @@
         "continuesOn": "在 {{computer}} 上继续",
         "connect": "连接",
         "tryAgain": "重试",
+        "continueInCopy": "在副本中继续",
         "keepHere": "留在这里",
         "notThere": "聊天不在 {{computer}} 上。",
         "cannotReach": "无法连接到 {{computer}}。聊天可能已经在那里。",
@@ -27749,6 +27757,16 @@
         "insert": "插入",
         "codeBlock": "代码块",
         "math": "数学公式"
+      },
+      "page": {
+        "titlePlaceholder": "未命名页面",
+        "starterTodo": "待办清单",
+        "starterTracker": "项目跟踪",
+        "starterWeekly": "每周更新",
+        "starterFeedback": "反馈跟踪",
+        "moreTemplates": "更多模板",
+        "templateReadError": "无法读取模板。",
+        "templatesDescription": "选择要插入的 Markdown 模板。"
       }
     },
     "fileLoad": {
@@ -29117,6 +29135,13 @@
     "failed": "无法打开文件"
   },
   "terminal": {
+    "accountRefusal": {
+      "removed": "{{agent}} 账户已移除",
+      "removedDetail": "此终端的对话已随之删除。",
+      "unreadable": "无法读取 {{agent}} 账户",
+      "tryAgain": "重试",
+      "trying": "正在重试…"
+    },
     "codexRestart": {
       "sharedWindowsHistory": "Orca 无法使用所选账号安全地重启 Codex。请再次尝试“重新启动”，或打开新的 Codex 窗格。",
       "title": "已切换 Codex 账户",
@@ -30388,8 +30413,8 @@
       "terminalToggleNativeChat": "在聊天界面和终端之间切换",
       "terminalClosePane": "关闭当前窗格",
       "terminalCopySessionId": "复制会话 ID",
-      "terminalSplitRight": "向右拆分终端",
-      "terminalSplitDown": "向下拆分终端",
+      "terminalSplitRight": "向右拆分窗格",
+      "terminalSplitDown": "向下拆分窗格",
       "terminalSwitchInputSource": "切换输入法/语言（原生）",
       "newAgentTab": "新建 {{agent}} 标签页",
       "eca3c9fdd7": "选择标签页 1–9",
@@ -33590,6 +33615,7 @@
       "emptySubtitle": "向 {{name}} 提出任何问题。它会在各个聊天之间记住重要的事",
       "nothingToReport": "没有需要汇报的内容",
       "mentionPaused": "已暂停",
+      "mentionNameOnHost": "{{host}} 上的 {{name}}",
       "mentionUnreachable": "无法联系",
       "mentionPlaceholder": "有问题尽管问，@ 或 /",
       "mentionLabel": "提及的 bot：{{name}}",
@@ -35317,7 +35343,7 @@
         "slackRefusedReason": "Slack 拒绝设置该应用：{{reason}}",
         "unknownBot": "Orca Cloud 尚未识别此 bot。请过一分钟后重试",
         "wrongWorkspace": "此 bot 的 Slack 应用位于另一个工作区。请先将其从 Slack 中移除",
-        "workspaceLimit": "此 bot 已加入 {{count}} 个 Slack 工作区，达到上限。请先将它从其中一个工作区移除，然后重试",
+        "workspaceLimit": "此 bot 已达到 {{count}} 个 Slack 工作区的上限，包括尚未安装的工作区。请每次将它从一个工作区中移除，然后重试",
         "notInstalled": "请先将此 bot 添加到 Slack",
         "signedOut": "登录 Orca Cloud 以连接 Slack",
         "unreachable": "无法连接到 Orca Cloud。请检查网络连接，然后重试",

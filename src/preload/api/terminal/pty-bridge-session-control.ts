@@ -1,3 +1,4 @@
+import type { TerminalBufferKind } from '#shared/terminal/predictive-echo/contracts'
 import type { EarlyAttachOutput } from '#shared/terminal/pty/lifecycle/early-attach-output'
 import type { PtyCellSize } from '#shared/terminal/pty/pty-cell-size'
 import type { PtyMainBufferSnapshot } from '#shared/terminal/replay/pty-main-buffer-snapshot'
@@ -255,8 +256,11 @@ export const ptySessionControlApi = {
     opts?: { scrollbackRows?: number }
   ): Promise<PtyMainBufferSnapshot | null> =>
     ipcRenderer.invoke('pty:getMainBufferSnapshot', { id, opts }),
-  getPlaceholderImages: (id: string, imageIds: number[]): Promise<string[]> =>
-    ipcRenderer.invoke('pty:getPlaceholderImages', { id, imageIds }),
+  getPlaceholderImages: (
+    id: string,
+    imageIds: number[],
+    screen: TerminalBufferKind
+  ): Promise<string[]> => ipcRenderer.invoke('pty:getPlaceholderImages', { id, imageIds, screen }),
   getRendererDeliveryDebugSnapshot: (): Promise<{
     pendingPtyCount: number
     pendingChars: number

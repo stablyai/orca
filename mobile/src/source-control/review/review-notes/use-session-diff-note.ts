@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
+import { translate } from '../../../i18n/mobile-i18n'
 import { placePickedLines, type LineRange } from '../diff-state/mobile-diff-line-changes'
 import type { MobileDiffLine } from '../diff-state/mobile-diff-lines'
 import { newMobileDiffCommentId } from './mobile-diff-comments'
@@ -30,7 +31,7 @@ export function useSessionDiffNote(input: {
   const startNote = useCallback(
     (line: number) => {
       setNote({ id: newMobileDiffCommentId(), pickedAt: { startLine: line, line }, lines })
-      actions?.onStart()
+      void actions?.readAgain()
     },
     [actions, lines]
   )
@@ -40,14 +41,24 @@ export function useSessionDiffNote(input: {
       return
     }
     const { id, pickedAt } = note
-    void actions
-      .onAdd({ id, filePath, lineNumber: place.line, pickedAt, body: draft })
-      .then((added) => {
-        if (added) {
-          setNote((open) => (open === note ? null : open))
-          onSaved(draft)
-        }
-      })
+    const readLine = async () => {
+      // A newer read that took over may have seen an edit this one missed.
+      const doc = (await actions.readAgain()) ?? (await actions.readAgain())
+      if (doc === null || doc.status === 'error') {
+        throw new Error(
+          doc?.message ?? translate('session.useDiffComments.saveNoteFailed', 'Failed to save note')
+        )
+      }
+      return doc.status === 'ready' && doc.kind === 'diff'
+        ? (placePickedLines({ ...pickedAt, lines: note.lines }, doc.lines)?.line ?? null)
+        : null
+    }
+    void actions.onAdd({ id, filePath, pickedAt, body: draft }, readLine).then((added) => {
+      if (added) {
+        setNote((open) => (open === note ? null : open))
+        onSaved(draft)
+      }
+    })
   }, [actions, draft, filePath, note, onSaved, place])
 
   return {
