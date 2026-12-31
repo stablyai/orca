@@ -17,10 +17,12 @@ import {
 } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { recheckNativeChatComposerDraftImagesIn } from './native-chat-composer-draft-image-check'
 
+const testWindow: { api?: unknown } = window
+
 afterEach(() => {
   vi.restoreAllMocks()
   clearNativeChatComposerDraftsForTests()
-  delete (window as { api?: unknown }).api
+  delete testWindow.api
 })
 
 it('marks a deleted image after a draft move and skips unrelated drafts on sweep', async () => {
@@ -29,7 +31,7 @@ it('marks a deleted image after a draft move and skips unrelated drafts on sweep
   await hydrateNativeChatComposerDrafts()
 
   const pathExists = vi.fn().mockResolvedValue(false)
-  ;(window as { api?: unknown }).api = { fs: { pathExists } }
+  testWindow.api = { fs: { pathExists } }
 
   const fromScope = 'agent-session:from'
   const toScope = 'agent-session:to'
