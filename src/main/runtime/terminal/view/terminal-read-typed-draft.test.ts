@@ -3,6 +3,7 @@ import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
 import { projectTerminalVisibleLines } from '../../../daemon/emulation/terminal-screen-projection'
 import { readTerminalComposerTypedText } from '#shared/terminal/input/terminal-composer-draft'
 import { providerVisibleScreenHasComposerDraft } from '../input/agent-composer-draft-reader'
+import { buildVisibleSnapshotReadFallback } from '../output/tail/terminal-tail-read'
 
 const FRAME = '─'.repeat(80)
 
@@ -66,6 +67,28 @@ it('reads a draft whole, past a prompt sign copied into it, or not at all', asyn
     // Mail still waits where only the daemon's snapshot shows it.
     expect(providerVisibleScreenHasComposerDraft(scrolled, 'claude', false, true)).toBe(true)
     expect(readTerminalComposerTypedText(emulator.getCursorLineContext())).toBeNull()
+  } finally {
+    emulator.dispose()
+  }
+})
+
+it('hands a phone the visible part of a scrolled draft only when that is too tall to clear', async () => {
+  const emulator = new HeadlessEmulator({ cols: 80, rows: 40 })
+  const hiddenRows = `─── ↓ 9 more ${'─'.repeat(67)}`
+  const read = async (lines: string[]) => {
+    await emulator.write(
+      `\x1b[H\x1b[2J${FRAME}\r\n❯ \x1b7${lines.join('\r\n  ')}\r\n${hiddenRows}\x1b8`
+    )
+    const projection = projectTerminalVisibleLines(emulator)
+    // A check before Enter must not take the part for the whole.
+    expect(projection).not.toHaveProperty('draft')
+    const stream = { handle: 'term', status: 'running' as const, tail: [], truncated: false }
+    return buildVisibleSnapshotReadFallback({ ...stream, nextCursor: null }, projection, 1)
+  }
+  try {
+    const tall = Array.from({ length: 18 }, (_, index) => `line ${index + 1}`)
+    expect((await read(tall)).draft).toBe(tall.join('\n'))
+    expect(await read(tall.slice(0, 3))).not.toHaveProperty('draft')
   } finally {
     emulator.dispose()
   }

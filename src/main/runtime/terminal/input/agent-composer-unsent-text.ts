@@ -82,7 +82,7 @@ export function composerDraftCursor(
 export function providerScreenHoldsUnsentText(
   screen: Pick<
     RuntimeVisibleTerminalState,
-    'lines' | 'draft' | 'composerDraft' | 'composerScrolled'
+    'lines' | 'draft' | 'composerDraft' | 'composerScrolledPart'
   > | null,
   agent: TerminalAgent | null,
   isAntigravity: boolean
@@ -93,7 +93,7 @@ export function providerScreenHoldsUnsentText(
   if (isAntigravity) {
     return providerVisibleScreenHasComposerDraft(screen, agent, true, false)
   }
-  if (screen.composerScrolled) {
+  if (screen.composerScrolledPart !== undefined) {
     return true
   }
   const holds =

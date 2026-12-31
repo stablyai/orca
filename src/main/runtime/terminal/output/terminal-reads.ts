@@ -120,12 +120,6 @@ export class TerminalReads {
     if (projection.lines.length === 0) {
       return { ...read, source: 'screen-unavailable' }
     }
-    return buildVisibleSnapshotReadFallback(
-      read,
-      projection.lines,
-      opts.limit,
-      projection.draft,
-      projection.tailRows
-    )
+    return buildVisibleSnapshotReadFallback(read, projection, opts.limit)
   }
 }

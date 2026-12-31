@@ -260,7 +260,7 @@ export function verifyDeferredPointerOnProviderScreen(
 export function providerVisibleScreenHasComposerDraft(
   screen: Pick<
     RuntimeVisibleTerminalState,
-    'lines' | 'draft' | 'composerDraft' | 'composerScrolled'
+    'lines' | 'draft' | 'composerDraft' | 'composerScrolledPart'
   > | null,
   agent: TerminalAgent | null,
   isAntigravity: boolean,
@@ -281,7 +281,7 @@ export function providerVisibleScreenHasComposerDraft(
     allowProjectedDraft &&
     (agent === 'minimax-code'
       ? miniMaxCodeProjectedDraftHolds(screen.draft)
-      : screen.composerScrolled === true || Boolean(projectedComposerDraft(screen)))
+      : screen.composerScrolledPart !== undefined || Boolean(projectedComposerDraft(screen)))
   )
 }
 

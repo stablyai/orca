@@ -1,11 +1,14 @@
 // @vitest-environment happy-dom
 import { act, renderHook } from '@testing-library/react'
+import { Terminal } from '@xterm/xterm'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION,
   RUNTIME_PROTOCOL_VERSION
 } from '#shared/remote-runtime/protocol/protocol-version'
 import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import { readTerminalComposerDraft } from '@/components/terminal-pane/chat/terminal-composer-draft-read'
+import { resolveNativeChatInputLineSend } from '../../drafts/native-chat-launch-draft-send'
 import { useNativeChatPendingDelivery } from '../../session/terminal/delivery/use-native-chat-pending-delivery'
 import { useNativeChatSendLifecycle } from '../../session/terminal/send/use-native-chat-send-lifecycle'
 import { useNativeChatPtyComposerSend } from './use-native-chat-pty-composer-send'
@@ -127,4 +130,27 @@ it('marks a message when the core dies with its text in flight and never resends
   expect(pending.map((entry) => entry.text)).toEqual([MESSAGE])
   expect(notices.get(`pending:${pending[0]!.id}`)).toEqual({ text: expect.any(String) })
   expect(chat.typed).toEqual([MESSAGE])
+})
+
+it('refuses a send over a scrolled terminal draft that no clear can empty', async () => {
+  const terminal = new Terminal({ cols: 80, rows: 40, allowProposedApi: true })
+  const clearFor = async (lines: number) => {
+    const draft = Array.from({ length: lines }, (_, index) => `line ${index + 1}`).join('\r\n  ')
+    const written = Promise.withResolvers<void>()
+    terminal.write(
+      `\x1b[H\x1b[2J${'─'.repeat(80)}\r\n❯ \x1b7${draft}\r\n─── ↓ 9 more ${'─'.repeat(67)}\x1b8`,
+      written.resolve
+    )
+    await vi.advanceTimersByTimeAsync(50)
+    await written.promise
+    expect(readTerminalComposerDraft(terminal)).toBeNull()
+    return resolveNativeChatInputLineSend((options) => readTerminalComposerDraft(terminal, options))
+      .clearInput
+  }
+  try {
+    expect(await clearFor(18)).toBeNull()
+    expect(await clearFor(3)).toHaveLength(58)
+  } finally {
+    terminal.dispose()
+  }
 })

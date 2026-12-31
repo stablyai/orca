@@ -34,7 +34,7 @@ function projectComposer(
   options?: TerminalGridReadOptions
 ): {
   region: TerminalComposerDraft | null
-  scrolled: boolean
+  scrolledPart: string | undefined
   typed: string | undefined
   pane: TerminalPaneColumns | undefined
 } {
@@ -43,14 +43,14 @@ function projectComposer(
     detectTerminalComposerDraft(context) ?? detectHiddenCursorMiniMaxCodeDraft(context)
   // Why not part of a draft: a client sizes its clear by `draft` and would leave the hidden rows behind,
   // and a check before Enter would take that part for the whole.
-  const scrolled = composer?.scrolled === true
-  const region = scrolled ? null : composer
+  const scrolledPart = composer?.scrolled ? composer.text : undefined
+  const region = composer?.scrolled ? null : composer
   // Null means the typed text could not be verified, so report it as painted; '' means none was typed.
   // A projection has no agent, so MiniMax Code's editor is known by its rules around the `›` row.
   const typed =
     region &&
     (readMiniMaxCodeComposerDraft(context) ?? readTerminalComposerTypedText(context) ?? region.text)
-  return { region, scrolled, typed: typed || undefined, pane: context?.paneColumns }
+  return { region, scrolledPart, typed: typed || undefined, pane: context?.paneColumns }
 }
 
 export function projectTerminalRows(
@@ -90,8 +90,13 @@ export function projectTerminalRows(
 export function projectTerminalTailLines(
   emulator: TerminalProjectionEmulator,
   limit: number
-): { lines: string[]; tailRows: RuntimeTerminalRowMetadata[]; draft?: string } {
-  const { region, typed, pane } = projectComposer(emulator)
+): {
+  lines: string[]
+  tailRows: RuntimeTerminalRowMetadata[]
+  draft?: string
+  composerScrolledPart?: string
+} {
+  const { region, scrolledPart, typed, pane } = projectComposer(emulator)
   const range = region ? emulator.getVisibleBufferRange() : null
   const visibleCount =
     range && range.endExclusive === range.totalLength ? range.endExclusive - range.start : 0
@@ -102,7 +107,8 @@ export function projectTerminalTailLines(
   }
   return {
     ...projectTerminalRows(tail, limit),
-    ...(typed ? { draft: typed } : {})
+    ...(typed ? { draft: typed } : {}),
+    ...(scrolledPart === undefined ? {} : { composerScrolledPart: scrolledPart })
   }
 }
 
@@ -114,10 +120,10 @@ export function projectTerminalVisibleLines(
   tailRows: RuntimeTerminalRowMetadata[]
   draft?: string
   composerDraft?: string
-  composerScrolled?: boolean
+  composerScrolledPart?: string
 } {
   const visible = emulator.getVisibleRows(options)
-  const { region, scrolled, typed, pane } = projectComposer(emulator, options)
+  const { region, scrolledPart, typed, pane } = projectComposer(emulator, options)
   if (region) {
     blankComposerRows(emulator, visible, region, pane)
   }
@@ -125,7 +131,7 @@ export function projectTerminalVisibleLines(
     ...projectTerminalRows(visible),
     ...(typed ? { draft: typed } : {}),
     ...(region ? { composerDraft: region.text } : {}),
-    ...(scrolled ? { composerScrolled: true } : {})
+    ...(scrolledPart === undefined ? {} : { composerScrolledPart: scrolledPart })
   }
 }
 

@@ -219,8 +219,8 @@ export type RuntimeTerminalProjection = Pick<RuntimeTerminalRead, 'draft' | 'tai
   lines: string[]
   /** The composer as painted, dim suggestions included, for internal held-prompt checks. */
   composerDraft?: string
-  /** The composer holds a draft too tall to show whole, so both draft fields are left out. */
-  composerScrolled?: boolean
+  /** What the composer shows of a draft too tall to show whole; both draft fields are then left out. */
+  composerScrolledPart?: string
 }
 
 export type RuntimeTerminalRead = {
@@ -236,7 +236,8 @@ export type RuntimeTerminalRead = {
   latestCursor?: string
   returnedLineCount?: number
   source?: 'stream' | 'screen' | 'screen-unavailable'
-  /** Text the user typed in the composer, excluded from `tail`. A dim prompt suggestion is omitted. */
+  /** Text the user typed in the composer, excluded from `tail`. A dim prompt suggestion is omitted.
+   *  Of a draft too tall to show whole, the visible part, and only when that alone is too tall to clear. */
   draft?: string
 }
 

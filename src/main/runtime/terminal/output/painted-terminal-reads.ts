@@ -74,13 +74,7 @@ export class PaintedTerminalReads {
     if (recoveredWorkerFallback || neverAttachedProviderFallback) {
       const providerProjection = await this.readProviderTail(ptyId, opts.limit, providerSnapshot)
       if (providerProjection.lines.length > 0) {
-        return buildVisibleSnapshotReadFallback(
-          read,
-          providerProjection.lines,
-          opts.limit,
-          providerProjection.draft,
-          providerProjection.tailRows
-        )
+        return buildVisibleSnapshotReadFallback(read, providerProjection, opts.limit)
       }
     }
     const knownAlternateScreen = this.screens.isAlternate(ptyId)
@@ -112,13 +106,7 @@ export class PaintedTerminalReads {
     if (projection.lines.length === 0) {
       return read
     }
-    return buildVisibleSnapshotReadFallback(
-      read,
-      projection.lines,
-      opts.limit,
-      projection.draft,
-      projection.tailRows
-    )
+    return buildVisibleSnapshotReadFallback(read, projection, opts.limit)
   }
 
   // ConPTY absolute cursor paints overwrite text that raw tails retain, including ghost PSReadLine predictions; read rendered cells.
@@ -130,13 +118,7 @@ export class PaintedTerminalReads {
   ): Promise<RuntimeTerminalRead> {
     const projection = await this.readRenderedTail(ptyId, limit, providerSnapshot)
     return projection.lines.length > 0
-      ? buildVisibleSnapshotReadFallback(
-          read,
-          projection.lines,
-          limit,
-          projection.draft,
-          projection.tailRows
-        )
+      ? buildVisibleSnapshotReadFallback(read, projection, limit)
       : read
   }
 
