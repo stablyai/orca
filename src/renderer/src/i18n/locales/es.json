@@ -38427,6 +38427,7 @@
     }
   },
   "startPage": {
+    "botMentionBlocked": "Vuelve al chat en el equipo original o quita las menciones de bots para enviar.",
     "searchingFor": "Buscando «{{query}}»…",
     "chatWith": "Chatear con {{name}}",
     "messageContact": "Enviar mensaje a {{name}}",
