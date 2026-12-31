@@ -19,6 +19,8 @@ import {
   forgetAntigravityHostAcpChecks,
   readyAntigravityHostAcpVersion
 } from '../acp/antigravity-host-acp'
+import { providerStartupFailureFact } from '../../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
+import { connectorFailure } from '../../external-conversations/external-conversation-failure'
 import { agentModelCatalogStore } from '../../native-chat/agent-model-catalog/agent-model-catalog-store'
 
 let credentialPresence: 'present' | 'absent' | 'locked' = 'absent'
@@ -196,7 +198,16 @@ it('refuses unverifiable saved-account launches separately from outdated agy', a
   using _enabled = vi.spyOn(selection, 'privateAntigravityAccountsEnabled').mockReturnValue(true)
   const account = { key: 'a', target: 'a' }
   await expect(prepareChatProfile(account)).rejects.toThrow(/could not check/i)
-  await expect(prepareChatProfile(account, '1.5.15')).rejects.toThrow(/update agy/i)
+  const refusal: unknown = await prepareChatProfile(account, '1.5.15').catch((error) => error)
+  const failure = providerStartupFailureFact(refusal)
+  expect(failure).toMatchObject({
+    kind: 'startFailed',
+    refusal: {
+      details: { agentInstallation: { agent: 'antigravity', installedVersion: '1.5.15' } }
+    }
+  })
+  // A bot's chat app must not tell its people to send again into the same refusal.
+  expect(connectorFailure(failure, 'antigravity').category).toBe('not_set_up')
 })
 
 it('does not let a superseded command probe overwrite a newer command auth result', async () => {
