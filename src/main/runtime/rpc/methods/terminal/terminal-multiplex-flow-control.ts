@@ -8,6 +8,7 @@ import {
   isMultiplexStreamAttached,
   type TerminalMultiplexConnection
 } from './terminal-multiplex-connection'
+import { missesPausedOutput } from './terminal-multiplex-output-pause'
 import type { TerminalMultiplexStream } from './terminal-stream-types'
 import {
   ackLinkHasRoomForHistory,
@@ -94,8 +95,7 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
           holdOutputLostAfterSnapshot(state, stream, stream.recoveryImage!.seq)
         return
       }
-      if (stream.ackRecoveryImageOutdated && isBehindSentOutput(stream, numbering, serialized)) {
-        // A pause dropped output that this image misses.
+      if (missesPausedOutput(stream, numbering, serialized)) {
         stream.ackPendingOutputOverflowed = true
         return
       }
