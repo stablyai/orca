@@ -21,7 +21,7 @@ export type FocusedChatTabSelection = {
 const LOCAL_CHAT_FOCUS_OWNER = { environmentId: LOCAL_STRUCTURED_SESSION_OWNER } as const
 
 /** Drop unfulfilled frame-path focus intents after this window so a failed launch cannot fire later. */
-const FRAME_CHAT_FOCUS_INTENT_TTL_MS = 15_000
+export const FRAME_CHAT_FOCUS_INTENT_TTL_MS = 15_000
 
 function focusedChatTabSelectionPatch(
   state: AppState,
