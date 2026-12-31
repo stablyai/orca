@@ -3362,7 +3362,9 @@
       "searchNeedsYou": "Sizi bekleyenlerde ara"
     },
     "computers": {
-      "pairComputer": "Bir bilgisayar eşleştir"
+      "pairComputer": "Bir bilgisayar eşleştir",
+      "updateLabel": "{{state}}, {{computer}} üzerinde Orca",
+      "updateAllNote": "Her bilgisayar yeniden başlarken kısa bir süre erişilemez olur. Bu bir sohbeti veya terminali durduracaksa önce size sorulur."
     },
     "hostCard": {
       "activeCount": "{{count}} etkin",
@@ -3481,9 +3483,7 @@
       "orca": "Orca",
       "updatingTo": "{{version}} sürümüne güncelleniyor…",
       "hide": "Gizle",
-      "version": "Sürüm",
       "updateOrca": "Orca'yı güncelle",
-      "restarting": "{{host}} üzerinde Orca yeniden başlatılıyor…",
       "notBack": "{{host}} henüz yeniden bağlanmadı",
       "mayStillInstall": "Kurulum hâlâ sürüyor olabilir.",
       "checkAgain": "Yeniden kontrol et",
@@ -3491,7 +3491,6 @@
       "restartOrca": "Orca'yı yeniden başlat",
       "downloading": "İndiriliyor",
       "percent": "%{{percent}}",
-      "download": "İndir",
       "failedGeneric": "Güncelleme tamamlanmadan durdu.",
       "failedManual": "Bu bilgisayarın elle güncellenmesi gerekiyor.",
       "failedPolicy": "Güncelleme politikanız bu güncellemeye izin vermiyor.",
@@ -3503,7 +3502,6 @@
       "failedTimeout": "Bilgisayar güncellemeyle ilgili yanıt vermeyi bıraktı.",
       "failedOffline": "Bilgisayarla bağlantı kesildi.",
       "impactUnknown": "Orada nelerin çalıştığı kontrol edilemedi. Orca'nın kendi çalıştırdığı ajanlar ve terminaller duracak.",
-      "willRestart": "Yeniden başlatılacaklar",
       "moreRestart": "{{number}} tane daha",
       "sshTerminal": "SSH terminali",
       "chat": "Sohbet",
@@ -3539,7 +3537,19 @@
         "serveUpdateIncomplete": "Sunucu güncellemesi tamamlanamadı: {{reason}}",
         "updateServerUnreachable": "Güncelleme sunucusuna ulaşılamadı. Birkaç dakika sonra tekrar deneyin.",
         "releaseNotReady": "Bu cihaz için daha yeni bir sürüm henüz kullanıma sunulmadı. Daha sonra tekrar kontrol edin."
-      }
+      },
+      "waitingNote": "Orada hiçbir şey çalışmadığında Orca hemen yeniden başlar. Uygulamayı açık tutun.",
+      "restartingNote": "{{host}} kısa bir süre erişilemez olur.",
+      "hideNote": "Bunu gizleyip çalışmaya devam edebilirsiniz. Açık terminaller çalışmaya devam eder.",
+      "restartWhenQuiet": "Hiçbir şey çalışmıyorken yeniden başlat",
+      "restartNow": "Şimdi yeniden başlat",
+      "downloaded": "İndirildi",
+      "downloadingVersion": "{{version}} indiriliyor",
+      "waitingStep": "Çalışan bir şey kalmaması bekleniyor",
+      "restartingStep": "Orca yeniden başlatılıyor",
+      "restartStops": "Şimdi yeniden başlatmak şunları durdurur",
+      "waitingToRestart": "Yeniden başlatma bekleniyor",
+      "readyToRestart": "Yeniden başlat"
     },
     "updateNotice": {
       "toast": "{{host}} üzerinde daha yeni bir Orca sürümü gerekiyor",

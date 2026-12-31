@@ -3518,7 +3518,9 @@
       "viewAllNeedsYou": "Tout voir dans {{title}}, {{asks}}, {{bots}}"
     },
     "computers": {
-      "pairComputer": "Appairer un ordinateur"
+      "pairComputer": "Appairer un ordinateur",
+      "updateLabel": "{{state}}, Orca sur {{computer}}",
+      "updateAllNote": "Chaque ordinateur est indisponible un instant pendant son redémarrage. Une confirmation est demandée si cela doit arrêter un chat ou un terminal."
     },
     "hostCard": {
       "activeCount": "{{count}} actif(s)",
@@ -3638,9 +3640,7 @@
       "orca": "Orca",
       "updatingTo": "Mise à jour vers {{version}}…",
       "hide": "Masquer",
-      "version": "Version",
       "updateOrca": "Mettre Orca à jour",
-      "restarting": "Redémarrage d'Orca sur {{host}}…",
       "notBack": "{{host}} n'est pas revenu en ligne",
       "mayStillInstall": "L'installation est peut-être encore en cours.",
       "checkAgain": "Revérifier",
@@ -3648,7 +3648,6 @@
       "restartOrca": "Redémarrer Orca",
       "downloading": "Téléchargement",
       "percent": "{{percent}} %",
-      "download": "Télécharger",
       "failedGeneric": "La mise à jour s'est arrêtée avant la fin.",
       "failedManual": "Cet ordinateur doit être mis à jour manuellement.",
       "failedPolicy": "Cette mise à jour n’est pas autorisée par votre politique de mise à jour.",
@@ -3660,7 +3659,6 @@
       "failedTimeout": "L'ordinateur ne donne plus de nouvelles de la mise à jour.",
       "failedOffline": "Connexion à l'ordinateur perdue.",
       "impactUnknown": "Impossible de vérifier ce qui s'y exécute. Les agents et les terminaux exécutés par Orca lui-même s'arrêteront.",
-      "willRestart": "Vont redémarrer",
       "moreRestart": "{{number}} de plus",
       "sshTerminal": "Terminal SSH",
       "chat": "Chat",
@@ -3697,7 +3695,19 @@
         "serveUpdateIncomplete": "La mise à jour du serveur ne s’est pas terminée : {{reason}}",
         "updateServerUnreachable": "Impossible de joindre le serveur de mise à jour. Réessayez dans quelques minutes.",
         "releaseNotReady": "Aucune version plus récente n'est encore disponible pour cet appareil. Vérifiez à nouveau plus tard."
-      }
+      },
+      "waitingNote": "Orca redémarre dès que rien n’y est en cours. Gardez l’app ouverte.",
+      "restartingNote": "{{host}} est indisponible un instant.",
+      "hideNote": "Vous pouvez masquer ceci et continuer à travailler. Les terminaux ouverts restent actifs.",
+      "restartWhenQuiet": "Redémarrer quand rien n’est en cours",
+      "restartNow": "Redémarrer maintenant",
+      "downloaded": "Téléchargé",
+      "downloadingVersion": "Téléchargement de {{version}}",
+      "waitingStep": "En attente que rien ne soit en cours",
+      "restartingStep": "Redémarrage d’Orca",
+      "restartStops": "Redémarrer maintenant arrête",
+      "waitingToRestart": "En attente de redémarrage",
+      "readyToRestart": "Redémarrer"
     },
     "updateNotice": {
       "toast": "Nécessite une version plus récente d'Orca sur {{host}}",
@@ -7191,8 +7201,8 @@
       "allOutcomes": "Tous les résultats",
       "couldNotStart": "Démarrage impossible",
       "deleteRetained": "Supprimer « {{name}} » et ses exécutions conservées ?",
-      "couldNotVerifyTheOriginalAgentPaneReconnectAndTryAgain": "Impossible de vérifier le panneau d’origine de l’agent. Reconnectez-vous et réessayez.",
-      "theOriginalAgentPaneIsNoLongerAvailableToOpenSavedOutputRemainsHere": "Le panneau d’origine de l’agent ne peut plus être ouvert. La sortie enregistrée reste ici.",
+      "couldNotVerifyTheOriginalAgentPaneReconnectAndTryAgain": "Impossible de vérifier le volet d’origine de l’agent. Reconnectez-vous et réessayez.",
+      "theOriginalAgentPaneIsNoLongerAvailableToOpenSavedOutputRemainsHere": "Le volet d’origine de l’agent ne peut plus être ouvert. La sortie enregistrée reste ici.",
       "allRuns": "Toutes les exécutions",
       "scheduledFor": "Planifiée pour",
       "openAgent": "Ouvrir l’agent",
