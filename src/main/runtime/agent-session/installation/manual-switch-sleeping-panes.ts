@@ -1,3 +1,5 @@
+import { transcriptOwner } from '../../../ipc/pty/spawn/claude-kept-resume'
+import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import type { Pick } from './manual-switch-selection'
 import { recordTerminalPaneAccount } from '../../../pty/pane/terminal-pane-account-registry'
 
@@ -7,6 +9,7 @@ export function sleepingPanes(pick: Pick, previous?: Map<string, () => boolean>)
   if (pick.provider !== 'claude' || !terminal?.resumePaneAccount) {
     return saves
   }
+  const router = getClaudeProfileRouter()
   const agents = pick.runtime.parts.agents
   for (const row of agents.getAgentProviderSessionRows()) {
     const { paneKey, providerSession: session, paneSleep: sleep } = row
@@ -26,7 +29,9 @@ export function sleepingPanes(pick: Pick, previous?: Map<string, () => boolean>)
     if (previous && !previous.has(key)) {
       continue
     }
-    const owner = terminal.resumePaneAccount({ paneKey, pty: { ptyId, incarnationId }, session })
+    const saved = terminal.resumePaneAccount({ paneKey, pty: { ptyId, incarnationId }, session })
+    const owner =
+      saved === undefined && router ? transcriptOwner(router, session.transcriptPath) : saved
     if (owner === pick.accountId) {
       continue
     }
