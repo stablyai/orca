@@ -1,7 +1,6 @@
 import { isMethodUnknown } from '#shared/older-versions/hosts-before'
 import { isHostPlatform } from '../../../shared/execution-host/host-platform-label'
 import {
-  pairedRuntimeConnectionIdentity,
   pairedRuntimeConnectionToken,
   type PairedRuntimeConnection
 } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
@@ -21,7 +20,7 @@ import { readOrcaCliVersion } from '../../cli-version'
 import { prepareRecipeVmEnvironmentCall } from '../pairing/recipe-vm-wake-gate'
 import { sendReconnectingWslHost } from '../pairing/wsl-host-reconnect-gate'
 import { resolveRemoteConnection } from '../pairing/runtime-remote-pairing'
-import { normalizeAppVersion, remoteRefusal } from './client-error-recovery'
+import { remoteRefusal } from './client-error-recovery'
 import { RuntimeClientError, RuntimeRpcFailureError } from './types'
 import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { assertMachineRelays, relayedRefusalForCli } from './relayed-wsl-route'
@@ -42,7 +41,7 @@ export class RemoteRuntimeCompatGate {
   private checked = false
   private connectionAfterWake: PairedRuntimeConnection | null = null
   private serverName: string | null = null
-  private verifiedVersion: { runtimeId: string | null; version: string | null } | null = null
+  private serverVersion: string | null = null
   private relayedHostStatus: RuntimeStatus | null = null
 
   constructor(
@@ -79,17 +78,11 @@ export class RemoteRuntimeCompatGate {
       )) === 'reload'
     ) {
       // A resume re-pairs the VM's server: this and later requests use the saved pairing.
-      const previous = this.connectionAfterWake ?? args.connection
-      const reloaded = await resolveRemoteConnection(
+      this.connectionAfterWake = await resolveRemoteConnection(
         this.userDataPath,
         null,
         this.environmentSelector
       )
-      this.connectionAfterWake = reloaded
-      if (!reloaded || !samePairedConnection(previous, reloaded)) {
-        this.checked = false
-        this.verifiedVersion = null
-      }
     }
     const connection = this.connectionAfterWake ?? args.connection
     if (this.relayed) {
@@ -102,9 +95,6 @@ export class RemoteRuntimeCompatGate {
         response._meta.runtimeId,
         args.method === 'status.get' ? response.result : undefined
       )
-      if (args.method === 'status.get') {
-        this.verifiedVersion = verifiedVersionFromStatus(response.result, response._meta.runtimeId)
-      }
     }
     return response
   }
@@ -124,7 +114,7 @@ export class RemoteRuntimeCompatGate {
           this.connectionAfterWake = reloaded
           // A reconnect may have replaced the server, so check its version again.
           this.checked = false
-          this.verifiedVersion = null
+          this.serverVersion = null
         }
         return this.sendDirect<TResult>({ ...args, timeoutMs }, reloaded ?? connection)
       }
@@ -155,7 +145,7 @@ export class RemoteRuntimeCompatGate {
         if (response.ok === false) {
           throw new RuntimeRpcFailureError(response)
         }
-        this.noteVerifiedStatus(response.result, response._meta.runtimeId)
+        this.noteVerifiedStatus(response.result)
         this.recordUsage(connection, response._meta.runtimeId, response.result)
       },
       args.envelope,
@@ -249,13 +239,13 @@ export class RemoteRuntimeCompatGate {
     })
     if (response.ok) {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a status.get reply is the host's RuntimeStatus.
-      this.noteRelayedHostStatus(response.result as RuntimeStatus, response._meta.runtimeId)
+      this.noteRelayedHostStatus(response.result as RuntimeStatus)
     }
     return response
   }
 
-  private noteRelayedHostStatus(status: RuntimeStatus, runtimeId?: string | null): void {
-    this.noteVerifiedStatus(status, runtimeId)
+  private noteRelayedHostStatus(status: RuntimeStatus): void {
+    this.noteVerifiedStatus(status)
     this.relayedHostStatus = status
   }
 
@@ -307,53 +297,21 @@ export class RemoteRuntimeCompatGate {
     return environments.find((saved) => saved.id === selector)?.name ?? selector
   }
 
-  noteVerifiedStatus(status: RuntimeStatus, runtimeId?: string | null): void {
+  noteVerifiedStatus(status: RuntimeStatus): void {
     assertRuntimeCompatible(status, this.serverName ?? 'the server')
-    this.verifiedVersion = verifiedVersionFromStatus(status, runtimeId ?? null)
+    this.serverVersion = typeof status.appVersion === 'string' ? status.appVersion : null
     this.checked = true
   }
 
   refusal(response: RuntimeRpcFailure, method: string): RuntimeRpcFailureError {
-    const replyRuntimeId = response._meta?.runtimeId || null
-    if (
-      this.verifiedVersion?.runtimeId &&
-      replyRuntimeId &&
-      replyRuntimeId !== this.verifiedVersion.runtimeId
-    ) {
-      this.verifiedVersion = null
+    if (this.relayed) {
+      return new RuntimeRpcFailureError(response)
     }
-    const serverVersion = this.verifiedVersion?.version ?? null
     return remoteRefusal(response, method, {
       serverName: this.serverName,
-      serverVersion,
-      clientVersion: isMethodUnknown(response.error) ? readOrcaCliVersion() : null,
-      relayed: this.relayed !== null
+      serverVersion: this.serverVersion,
+      clientVersion: isMethodUnknown(response.error) ? readOrcaCliVersion() : null
     })
-  }
-}
-
-function samePairedConnection(a: PairedRuntimeConnection, b: PairedRuntimeConnection): boolean {
-  return (
-    a.endpoint === b.endpoint &&
-    a.hostPublicKeyB64 === b.hostPublicKeyB64 &&
-    pairedRuntimeConnectionIdentity(a) === pairedRuntimeConnectionIdentity(b) &&
-    a.pairedDeviceId === b.pairedDeviceId
-  )
-}
-
-function verifiedVersionFromStatus(
-  status: unknown,
-  fallbackRuntimeId: string | null
-): { runtimeId: string | null; version: string | null } {
-  const record = status && typeof status === 'object' ? status : null
-  const statusRuntimeId =
-    record && 'runtimeId' in record && typeof record.runtimeId === 'string' && record.runtimeId
-      ? record.runtimeId
-      : null
-  const appVersion = record && 'appVersion' in record ? record.appVersion : undefined
-  return {
-    runtimeId: statusRuntimeId ?? (fallbackRuntimeId || null),
-    version: normalizeAppVersion(appVersion)
   }
 }
 
