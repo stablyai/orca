@@ -3485,7 +3485,10 @@
         "openSite": "{{site}} を開こうとしています",
         "useTool": "{{tool}} を使おうとしています"
       },
-      "moreWaiting": "あと {{count}} 件が待機中"
+      "moreWaiting": "あと {{count}} 件が待機中",
+      "previousAsk": "前の要対応",
+      "nextAsk": "次の要対応",
+      "askPosition": "{{at}}/{{count}}"
     },
     "bottomBar": {
       "new": "新規"
@@ -3493,7 +3496,10 @@
     "beside": {
       "opensFullScreen": "全画面で開きます",
       "nothingOpen": "何も開いていません",
-      "pickFromList": "リストから選ぶとここに開きます。"
+      "pickFromList": "リストから選ぶとここに開きます。",
+      "foldList": "リストをたたむ",
+      "allClear": "対応待ちはありません。次は何をしますか？",
+      "whatsNext": "次は何をしますか？"
     }
   },
   "hooks": {
