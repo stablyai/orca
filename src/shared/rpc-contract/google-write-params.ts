@@ -47,6 +47,12 @@ const createEventFields = () => ({
   duration: Short.optional(),
   tz: Short.optional(),
   where: z.string().max(1_024).optional(),
+  colorId: z
+    .string()
+    .trim()
+    .max(32)
+    .regex(/^(?:[1-9]\d*|default)$/, 'Use a Google Calendar event color ID or default.')
+    .optional(),
   body: Text.optional(),
   with: People,
   allDay: z.boolean().optional(),

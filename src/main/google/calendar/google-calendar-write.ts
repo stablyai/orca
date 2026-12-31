@@ -33,6 +33,7 @@ export type CalendarEventFields = {
   allDay?: boolean
   tz?: string
   where?: string
+  colorId?: string
   body?: string
   with: string[]
   meet?: boolean
@@ -106,6 +107,7 @@ export async function createCalendarEvent(
       json: {
         summary: args.title.trim(),
         ...startAndEnd(start, end, minutes, timeZone),
+        ...(args.colorId && args.colorId !== 'default' ? { colorId: args.colorId } : {}),
         ...(args.where ? { location: args.where } : {}),
         ...(args.body ? { description: args.body } : {}),
         ...(attendees.length > 0 ? { attendees: attendees.map((email) => ({ email })) } : {}),
@@ -146,6 +148,10 @@ export async function updateCalendarEvent(
   }
   if (args.where !== undefined) {
     patch.location = args.where
+  }
+  if (args.colorId !== undefined) {
+    // Calendar PATCH clears an override with null. Omitting it keeps the existing color.
+    patch.colorId = args.colorId === 'default' ? null : args.colorId
   }
   if (args.body !== undefined) {
     patch.description = args.body
@@ -199,7 +205,7 @@ export async function updateCalendarEvent(
   }
   if (Object.keys(patch).length === 0) {
     throw new GoogleToolError(
-      'Nothing to change: pass --title, --start, --end, --duration, --where, --body, --with, --without or --meet.'
+      'Nothing to change: pass --title, --start, --end, --duration, --where, --color-id, --body, --with, --without or --meet.'
     )
   }
   const updated = await api.send(

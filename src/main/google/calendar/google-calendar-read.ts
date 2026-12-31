@@ -53,6 +53,7 @@ export const EventSchema = lazyZodSchema(() =>
     summary: z.string().optional(),
     description: z.string().optional(),
     location: z.string().optional(),
+    colorId: z.string().nullish(),
     htmlLink: z.string().optional(),
     hangoutLink: z.string().optional(),
     recurringEventId: z.string().optional(),
@@ -211,6 +212,7 @@ export function eventSummary(calendarId: string, event: CalendarEvent): Calendar
     start: event.start.dateTime ?? event.start.date ?? '',
     end: event.end.dateTime ?? event.end.date ?? '',
     allDay: event.start.dateTime === undefined,
+    ...(event.colorId ? { colorId: event.colorId } : {}),
     ...(event.location ? { location: event.location } : {}),
     ...(meet ? { meetUrl: meet } : {}),
     attendees: event.attendees.map((attendee): CalendarAttendee => ({

@@ -42,6 +42,18 @@ function storedEvent({
   return { writes, reads, update }
 }
 
+it('sets and clears only the event color without rewriting times or guests', async () => {
+  const { writes, update } = storedEvent({ attendees: [{ email: 'guest@example.test' }] })
+  await update({ colorId: '7' })
+  await update({ colorId: 'default' })
+  await update({ title: 'New title' })
+  expect(writes.map((write) => write.json)).toEqual([
+    { colorId: '7' },
+    { colorId: null },
+    { summary: 'New title' }
+  ])
+})
+
 it('keeps the stored answer of a guest named in both --with and --without', async () => {
   const guest = {
     email: 'guest@example.test',

@@ -81,9 +81,11 @@ const on = (flags: Flags, name: string) => flags.get(name) === true
 /** The flags every event write shares. */
 async function eventFields(flags: Flags, cwd: string) {
   const body = await readTextOrFileFlag(flags, cwd, 'body', false)
+  const colorId = getPresentNonBlankStringFlag(flags, 'color-id')
   return {
     ...googleCallParams(flags),
     ...calendarTarget(flags),
+    ...(colorId === undefined ? {} : { colorId }),
     // A blank value (an unset shell variable) must fail, not read as omitted: an update would keep the old time.
     ...optional(flags, ['title', 'start', 'end', 'duration', 'tz'], getPresentNonBlankStringFlag),
     ...(body === undefined ? {} : { body }),
