@@ -59,7 +59,6 @@ function HostOffHover({ linkedItems }: { linkedItems: WorkspaceAttachment[] }): 
         onManageLinks={noop}
         onOpenReviewInOrca={noop}
         hoverControl={{ ...control, hoverOpen: true }}
-        openDelay={0}
       >
         <span style={{ display: 'inline-block', width: 1, height: 1 }} />
       </WorktreeCardDetailsHover>

@@ -1,5 +1,6 @@
 import { satisfiesOrcaEngineRange } from '../manifest/plugin-manifest-engine-range'
 import {
+  PLUGIN_CHAT_APPS_SINCE,
   PLUGIN_COMPONENTS_CATALOG_2_SINCE,
   PLUGIN_COMPONENTS_CATALOG_4_SINCE,
   PLUGIN_DERIVED_PUBLISHER_SINCE,
@@ -20,6 +21,7 @@ import {
 } from '../contributions/plugin-status-bar-item-contribution'
 import { PLUGIN_COMMAND_REPLACES_SINCE } from '../contributions/plugin-command-contribution'
 import { PLUGIN_APPEARANCE_SINCE } from '../workers/plugin-host-api-appearance'
+import { PLUGIN_CHAT_APPS_ENABLED } from '../contributions/plugin-chat-app-contribution'
 import { PLUGIN_FONTS_SINCE } from '../contributions/plugin-font-contribution'
 import { PLUGIN_MCP_SERVERS_SINCE } from '../contributions/plugin-mcp-server-contribution'
 import { PLUGIN_EDITOR_TYPOGRAPHY_SINCE } from '../workers/plugin-host-api-editor-typography'
@@ -56,7 +58,8 @@ export const PLUGIN_SCHEMA_NEWEST_SINCE = [
   PLUGIN_HOST_API_1_10_SINCE,
   PLUGIN_HOST_API_1_11_SINCE,
   PLUGIN_MCP_SERVERS_SINCE,
-  PLUGIN_TASK_SOURCES_SINCE
+  PLUGIN_TASK_SOURCES_SINCE,
+  ...(PLUGIN_CHAT_APPS_ENABLED ? [PLUGIN_CHAT_APPS_SINCE] : [])
 ].reduce((newest, version) => (satisfiesOrcaEngineRange(version, `>=${newest}`) ? version : newest))
 
 /**

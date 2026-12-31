@@ -8,7 +8,8 @@ import { pluginCapabilitySchema } from '../capabilities/plugin-capabilities'
 import { orcaEngineRangeSchema } from './plugin-manifest-engine-range'
 import {
   pluginContributesFields,
-  pluginReservedContributesFields
+  pluginReservedContributesFields,
+  pluginSwitchedContributesFields
 } from '../contributions/plugin-contribution-points'
 import { pluginIdSchema, pluginRelativePathSchema } from './plugin-manifest-fields'
 import { pluginManifestDetailFields } from '../catalog/plugin-detail-fields'
@@ -139,7 +140,11 @@ const pluginManifestFields = {
       )
     ),
   contributes: z
-    .object({ ...pluginContributesFields, ...pluginReservedContributesFields })
+    .object({
+      ...pluginContributesFields,
+      ...pluginSwitchedContributesFields,
+      ...pluginReservedContributesFields
+    })
     .strict()
     // Why prefault: runs `{}` through the schema, so every family's own default applies.
     .prefault({})
@@ -216,6 +221,12 @@ function buildPluginManifestSchema(enforceEngineFloor: boolean) {
             message:
               'contributes.taskSources requires manifestVersion 2 and engines.orca >= 1.4.292'
           })
+        }
+        const { chatApps } = manifest.contributes
+        // Why only this field: format 1 never had a floor, and manifests of today must keep passing.
+        if (enforceEngineFloor && chatApps) {
+          const used = { engines: manifest.engines, contributes: { chatApps } }
+          validatePluginEngineFloor(pluginManifestV1Object, used, ctx)
         }
       }),
       pluginManifestV2Object.superRefine((manifest, ctx) => {

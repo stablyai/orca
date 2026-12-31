@@ -13,7 +13,7 @@ import {
   isPierreHighlightsReady,
   subscribePierreHighlightsReady
 } from '@/lib/syntax-highlighting/pierre-highlights-loader'
-import { createListenerSet } from '../../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 const LIGHT_THEME = 'orca-chat-light-plus'
 const DARK_THEME = 'orca-chat-dark-plus'

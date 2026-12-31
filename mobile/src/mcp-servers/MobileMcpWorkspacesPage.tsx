@@ -82,6 +82,7 @@ export function MobileMcpWorkspacesPage(props: {
               <ListRow
                 key={workspace.key}
                 title={workspace.name}
+                wrapTitle
                 leading={<Folder size={18} color={colors.textSecondary} />}
                 selected={on}
                 accessibilityRole="checkbox"

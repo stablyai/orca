@@ -36,6 +36,7 @@ type ContributionValidationManifest = {
     settings: { key: string }[]
     statusBarItems: { id: string; command?: string }[]
     mcpServers: { name: string }[]
+    chatApps?: IdentifiedContribution[]
   }
   capabilities: { kind: string }[]
 }
@@ -241,6 +242,21 @@ export function validatePluginManifestContributions(
       code: 'custom',
       path: ['main'],
       message: 'required when contributes.hooks is non-empty'
+    })
+  }
+  const chatApps = manifest.contributes.chatApps ?? []
+  rejectDuplicateValues(
+    chatApps.map((chatApp) => chatApp.id),
+    String,
+    'chatApps',
+    'chat app id',
+    ctx
+  )
+  if (!manifest.main && chatApps.length > 0) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['main'],
+      message: 'required when contributes.chatApps is non-empty'
     })
   }
   if (!manifest.main && manifest.contributes.events.length > 0) {

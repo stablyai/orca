@@ -1,9 +1,9 @@
 import type { PaletteFieldProfile, PaletteIdentifierOptions } from './indexed-field'
 import type { PaletteDocumentInput, PaletteEvidenceFieldSource } from './palette-document'
 
-export const PALETTE_EVIDENCE_SEPARATOR = ' · '
+const PALETTE_EVIDENCE_SEPARATOR = ' · '
 
-export type PaletteEvidencePart = {
+type PaletteEvidencePart = {
   key: string
   text: string
   profile: PaletteFieldProfile

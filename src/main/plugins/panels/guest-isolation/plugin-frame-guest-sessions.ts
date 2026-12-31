@@ -8,12 +8,12 @@ import {
   pluginDeclarativeHostUrl,
   pluginFrameUrl,
   readPluginFramePartitionKey
-} from '../../../../shared/plugins/frames/plugin-frame-guest'
-import type { PluginFrameGuest } from '../../../../shared/plugins/frames/plugin-frame-bridge'
-import type { PluginFrameSurface } from '../../../../shared/plugins/frames/plugin-panel-shell'
+} from '#shared/plugins/frames/plugin-frame-guest'
+import type { PluginFrameGuest } from '#shared/plugins/frames/plugin-frame-bridge'
+import type { PluginFrameSurface } from '#shared/plugins/frames/plugin-panel-shell'
 import type { ValidDiscoveredPlugin } from '../../discovery/plugin-discovery'
 import { pluginFrameContentRevision } from '../../development/plugin-dev-revision'
-import type { KeybindingOverrides } from '../../../../shared/keybindings/types'
+import type { KeybindingOverrides } from '#shared/keybindings/types'
 import { createPluginFrameRequestHandler } from '../plugin-frame-protocol'
 import { findPluginFrameContribution } from '../plugin-panel-frame-loader'
 import { pluginFrameAttachKey } from './plugin-frame-request-policy'

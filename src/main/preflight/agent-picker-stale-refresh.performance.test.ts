@@ -113,7 +113,7 @@ import {
 import { invalidatePersistedWindowsPathCache } from '../pty/environment/windows-environment-path'
 import { runAsWslExecUserAct } from '../wsl/discovery/wsl-background-exec-gate'
 import { invalidateWslGuestEnvironment } from '../wsl/execution/wsl-guest-environment'
-import { resetCodexAppDiscoveryCachesForTests } from '../../shared/shell/command-resolution/codex-app-launcher'
+import { resetCodexAppDiscoveryCachesForTests } from '#shared/shell/command-resolution/codex-app-launcher'
 import { beginExplicitNativeAgentRefresh } from './background-agent-revalidation'
 import * as installedAgentDetection from './installed-agent-detection'
 import {

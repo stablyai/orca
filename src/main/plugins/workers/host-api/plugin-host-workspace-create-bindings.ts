@@ -1,7 +1,7 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { PLUGIN_HOST_API } from '../../../../shared/plugins/workers/plugin-host-api'
-import { pluginWorkspaceId } from '../../../../shared/plugins/workers/plugin-host-api-workspace-methods'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { PLUGIN_HOST_API } from '#shared/plugins/workers/plugin-host-api'
+import { pluginWorkspaceId } from '#shared/plugins/workers/plugin-host-api-workspace-methods'
 import { WorktreeCreateSetupChoiceRefusedError } from '../../../runtime/workspaces/creation/worktree-create-setup-choice-refusal'
 import { bind, type BoundPluginHostMethod } from './plugin-host-method-bind'
 import { PluginHostCallError } from './plugin-host-call-scope'
@@ -83,7 +83,7 @@ export const PLUGIN_WORKSPACE_CREATE_HANDLERS = {
     const name =
       params.name?.trim() ||
       (
-        await import('../../../../shared/worktree/naming/worktree-name-suggestion')
+        await import('#shared/worktree/naming/worktree-name-suggestion')
       ).suggestCreatureNameForPaths(existing.map((w) => w.path))
     const linkedItems = params.linkedItem
       ? [
@@ -189,7 +189,7 @@ async function withCreatedWorkspace(
 ): Promise<unknown> {
   const known = new Set(before.map((worktree) => worktree.id))
   const { suggestionPathBasename } =
-    await import('../../../../shared/worktree/naming/worktree-name-suggestion')
+    await import('#shared/worktree/naming/worktree-name-suggestion')
   const created = await projectWorktrees(call, project).then(
     (after) =>
       after.filter(

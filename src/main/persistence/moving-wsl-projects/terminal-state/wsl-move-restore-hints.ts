@@ -5,7 +5,7 @@ import {
   type WslMappedDrive
 } from '#shared/wsl-move/wsl-mapped-drive-paths'
 
-export type WslMoveRestoreHint = { paneKey: string; cwd: string }
+type WslMoveRestoreHint = { paneKey: string; cwd: string }
 
 export type WslMoveRestoreHintPane = {
   paneKey: string
@@ -38,10 +38,11 @@ export type ColdRestoreReader = {
     sessionId: string,
     opts?: { ignoreCleanEnd?: boolean; wslDistro?: string }
   ) => Promise<ColdRestoreDetection>
+  historyVersion: (sessionId: string) => Promise<string>
 }
 
 export async function captureWslMoveRestoreHints(
-  reader: ColdRestoreReader,
+  reader: Pick<ColdRestoreReader, 'detectColdRestoreState'>,
   panes: readonly WslMoveRestoreHintPane[],
   distro: string,
   mappedDrives: readonly WslMappedDrive[] = []

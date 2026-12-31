@@ -122,6 +122,7 @@ export function StartPageSourceMenu({
   const controller = useSmartWorkspaceNameFieldController({
     findsSources: true,
     githubItemType,
+    githubTitleType: pageItemType(page, ''),
     repos: card.eligibleRepos,
     selectedRepo: card.selectedRepo,
     repoId: card.repoId,

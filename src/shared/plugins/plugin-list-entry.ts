@@ -72,7 +72,7 @@ export type PluginHostNewFile = {
   icon?: string
 }
 
-export type PluginHostFont = {
+type PluginHostFont = {
   /** The manifest's family name; clients register it as `pluginFontFamilyName`. */
   family: string
   faces: {
@@ -142,6 +142,8 @@ export type PluginHostListEntry = {
   hasWorker: boolean
   /** The MCP servers its manifest adds, each with its URL or command line. Absent on older hosts. */
   mcpServers?: { name: string; detail: string }[]
+  /** The chat apps its manifest adds. Absent when it adds none, and on older hosts. */
+  chatApps?: { id: string; name: string }[]
   vmRecipes?: {
     id: string
     name: string

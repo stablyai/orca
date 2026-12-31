@@ -12,6 +12,7 @@ import {
   RouteBackActiveContext,
   RouteShownContext
 } from '../../navigation/route-shown'
+import { redialClient } from './connection-retry-action'
 import type { ConnectionState } from './connection-state'
 import { PageClientContext } from './page-client-context.web'
 import type { HostProfile } from '../../host-catalog/host-profile'
@@ -48,8 +49,8 @@ export function RpcClientProvider({
       release: () => {},
       releaseAndCloseIfUnused: () => {},
       closeIfUnused: () => {},
-      // Null hides reconnect controls the page cannot fulfill; wait for shell recovery.
-      forceReconnect: null,
+      forceReconnect: async () => redialClient(client),
+      redialsRefused: false,
       refreshHostClient: () => {},
       forgetHostClient: () => {},
       disconnectHostClient: () => {},
@@ -57,6 +58,7 @@ export function RpcClientProvider({
       hasPendingAcquisition: () => false,
       // Nothing mounts before `init`, so the page's state is never the unknown this answers null for.
       getKnownState: () => client.getState(),
+      isUserDisconnected: () => false,
       getExistingClient: (hostId) => (acquiredRef.current.has(hostId) ? client : null),
       /** A placeholder the shell swaps for this device's real identity, never the credential. */
       getClientId: () => BRIDGE_PAGE_CLIENT_ID,

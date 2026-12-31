@@ -1,17 +1,17 @@
-import { ipcMain, type IpcMainInvokeEvent } from 'electron'
+import type { IpcMainInvokeEvent } from 'electron'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import type { PluginFrameEntry } from '../../../shared/plugins/frames/plugin-frame-bridge'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { PluginFrameEntry } from '#shared/plugins/frames/plugin-frame-bridge'
 import type { Store } from '../../persistence/loading-store/store'
 import type { PluginService } from '../../plugins/plugin-service'
 import { bindPluginPanelOwnerLifecycle } from '../../plugins/panels/panel-lifetime/plugin-panel-owner-lifecycle'
-import { preparePluginFrameGuest } from '../../plugins/panels/guest-isolation/plugin-frame-guest-sessions'
+import type { preparePluginFrameGuest } from '../../plugins/panels/guest-isolation/plugin-frame-guest-sessions'
 import { isPluginFrameIsolationEnabled } from '../../plugins/panels/guest-isolation/plugin-frame-isolation'
 import {
   notePluginFrameTheme,
   pluginFrameThemeSchema
 } from '../../plugins/panels/guest-isolation/plugin-frame-theme-snapshot'
-import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import type { IpcHandleRegistrar } from '../lazy-ipc-group'
 import { rendererPanelOwner } from './plugin-panel-owner-key'
 
 const readPanelEntryArgsSchema = lazyZodSchema(() =>
@@ -46,7 +46,8 @@ type FrameRequest = { pluginKey: string; surface: 'panel' | 'editor' | 'taskSour
 export function registerPluginFrameEntryHandlers(
   store: Pick<Store, 'getSettings'>,
   pluginService: PluginService,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar,
+  prepareGuest: typeof preparePluginFrameGuest
 ): void {
   const openFrameEntry = async (
     sender: IpcMainInvokeEvent['sender'],
@@ -72,7 +73,7 @@ export function registerPluginFrameEntryHandlers(
     if (!entry || !isolated) {
       return entry
     }
-    const guest = await preparePluginFrameGuest(pluginKey, frame.surface, id)
+    const guest = await prepareGuest(pluginKey, frame.surface, id)
     if (!guest) {
       // Fail closed: with isolation on, the srcdoc iframe is never a fallback for a setup failure.
       pluginService.panels.revokeSession(ownerKey, entry.sessionToken)

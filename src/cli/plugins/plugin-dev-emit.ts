@@ -4,7 +4,7 @@ import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { printPluginResult, requirePluginPathArg } from './plugin-cli-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callPlugins, devTargetParams, stringFlag } from './plugin-runtime'
-import { errorMessage } from '../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** `--data` as JSON; shared by `dev emit` and `dev request`. */
 export function parseDataFlag(ctx: HandlerContext): PluginJsonValue | undefined {

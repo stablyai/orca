@@ -14,7 +14,6 @@ import type { RuntimeProviderPreflightStatus } from '@/components/task-page/sour
 import { buildExecutionHostRegistry } from '../../../../shared/execution-host/execution-host-registry'
 import { getHostDisplayLabelOverrides } from '../../../../shared/execution-host/host-setting-overrides'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { TASK_SOURCE_CONTEXT_RUNTIME_CAPABILITY } from '../../../../shared/work-items/task-source-runtime-capabilities'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { getTaskPageRepoSourceContext } from '../../lib/work-items/task-repo-source-context'
 export function useTaskPageRuntimeHosts(
@@ -129,11 +128,7 @@ export function useTaskPageRuntimeHosts(
         continue
       }
       const host = hostRegistryById.get(context.hostId)
-      if (
-        host?.kind !== 'runtime' ||
-        host.health !== 'available' ||
-        !host.capabilities?.includes(TASK_SOURCE_CONTEXT_RUNTIME_CAPABILITY)
-      ) {
+      if (host?.kind !== 'runtime' || host.health !== 'available' || !host.capabilities) {
         continue
       }
       hostIds.add(parsed.id)

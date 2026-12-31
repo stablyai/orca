@@ -2,7 +2,7 @@ import React from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { hostCopyCodeText } from '@/lib/host-copy/host-copy-text'
-import { GOOGLE_SIGN_IN_EXPIRED } from '../../../../../shared/google/google-connect-types'
+import { GOOGLE_SIGN_IN_EXPIRED } from '#shared/google/google-connect-types'
 
 /** Google's Access blocked page never returns to Orca, so the way out is offered up front. */
 export function GoogleAccessBlockedLine({ onNewApp }: { onNewApp: () => void }): React.JSX.Element {
