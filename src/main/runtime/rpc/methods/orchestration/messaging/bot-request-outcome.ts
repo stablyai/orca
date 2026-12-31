@@ -93,17 +93,20 @@ export async function settleBotRequestFailure(
   if (notice === 'superseded') {
     return
   }
-  if (notice === 'moved' || notice === 'held' || submission?.continuesTurnItemId) {
-    if (limited) {
-      await chat.settle(failure.id, {
-        why: 'held',
-        reason:
-          notice === 'held'
-            ? 'Orca could not move this chat to another account yet. It is still trying.'
-            : undefined
-      })
-    }
+  const switching = notice === 'moved' || notice === 'held'
+  if (switching) {
+    await chat.settle(failure.id, {
+      why: 'held',
+      reason:
+        notice === 'held'
+          ? 'Orca could not move this chat to another account yet. It is still trying.'
+          : undefined
+    })
+  }
+  if (switching || submission?.continuesTurnItemId) {
     await recheckBotHandoffs(runtime, db, failure.sessionId)
+  }
+  if (switching) {
     return
   }
   const scheduled = limited ? undefined : await host?.readUsageLimitContinue(failure.sessionId)
