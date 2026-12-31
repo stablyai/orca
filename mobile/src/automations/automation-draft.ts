@@ -193,11 +193,38 @@ function editableFields(draft: AutomationDraft): UpdateFields {
   }
 }
 
+export function mergeAutomationPrecheck(
+  draft: AutomationDraft,
+  original: AutomationDraft,
+  current: Pick<MobileAutomation, 'precheck'> | null
+): UpdateFields['precheck'] {
+  const commandEdited = draft.precheckCommand !== original.precheckCommand
+  const timeoutEdited = draft.precheckTimeout !== original.precheckTimeout
+  const saved = current?.precheck ?? null
+  const command = commandEdited ? draft.precheckCommand.trim() : saved?.command
+  if (!command) {
+    return null
+  }
+  if (saved && !timeoutEdited) {
+    return { command, timeoutSeconds: saved.timeoutSeconds }
+  }
+  const rawTimeout = Number(draft.precheckTimeout)
+  return { command, timeoutSeconds: Number.isFinite(rawTimeout) ? rawTimeout : 60 }
+}
+
 export function automationDraftPatch(
   draft: AutomationDraft,
-  original: AutomationDraft
+  original: AutomationDraft,
+  current?: Pick<MobileAutomation, 'precheck'> | null
 ): UpdateFields {
   const fields: Record<string, unknown> = editableFields(draft)
+  if (
+    current !== undefined &&
+    (draft.precheckCommand !== original.precheckCommand ||
+      draft.precheckTimeout !== original.precheckTimeout)
+  ) {
+    fields.precheck = mergeAutomationPrecheck(draft, original, current)
+  }
   const before: Record<string, unknown> = editableFields(original)
   // The host keeps the saved pin unless a write names the decision, so a re-decided save always names it.
   const patch: UpdateFields = automationSetupRedecided(draft, original)
@@ -289,9 +316,10 @@ export function automationUpdateParams(
   id: string,
   draft: AutomationDraft,
   original: AutomationDraft,
-  targets: AutomationTargets
+  targets: AutomationTargets,
+  currentPrecheck?: Pick<MobileAutomation, 'precheck'> | null
 ): Pick<RpcSendParams<'automation.update'>, 'id' | 'updates' | 'destination'> {
-  const updates = automationDraftPatch(draft, original)
+  const updates = automationDraftPatch(draft, original, currentPrecheck)
   if (
     !draft.targetEdited &&
     draft.setupId === original.setupId &&
