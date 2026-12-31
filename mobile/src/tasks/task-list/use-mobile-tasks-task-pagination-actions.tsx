@@ -5,31 +5,18 @@ import {
   applyWindowPageLimit,
   deriveAdvertisedTotalPages,
   resolveEmptyPageOutcome
-} from '../../../../src/shared/work-items/work-item-empty-page'
+} from '#shared/work-items/work-item-empty-page'
+import { hasRepoWithFullPage } from '#shared/work-items/work-item-pagination'
 import { translate } from '../../i18n/mobile-i18n'
 import type { TaskListLoadingModel } from './use-mobile-tasks-task-list-loading'
 import { githubRowsPerRepo } from './github-task-order'
 import { useCallback, useState } from 'react'
+import { useAskedRefresh } from '../../components/list/use-asked-refresh'
 import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import { buildPartialRepositoryNotice } from '../repositories/mobile-tasks-repository-presentation'
 import { linearAccountConnect } from './mobile-task-list-operations'
 import { TrackerAccountDestinationError, trackerAccountWriteClient } from './tracker-account-host'
-
-function hasRepoWithFullPage(
-  page: readonly Extract<TaskItem, { provider: 'github' }>[],
-  perRepoLimit: number
-): boolean {
-  const rowsByRepo = new Map<string, number>()
-  for (const item of page) {
-    const rows = (rowsByRepo.get(item.source.repoId) ?? 0) + 1
-    if (rows >= perRepoLimit) {
-      return true
-    }
-    rowsByRepo.set(item.source.repoId, rows)
-  }
-  return false
-}
 
 export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel) {
   const {
@@ -52,6 +39,7 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
     loadLinearContext,
     loadTasks,
     loading,
+    repoListReload,
     revalidating,
     selectedHostedRepos,
     setError,
@@ -65,6 +53,7 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
     setLinearConnectState,
     setLinearConnected,
     setRetryingGithubSourceRepoPaths,
+    setShowFilterSheet,
     setShowLinearConnect,
     setVisibleProviders,
     taskUiReady,
@@ -123,6 +112,7 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
         setLinearConnectState('idle')
         setLinearConnectError('')
         setShowLinearConnect(false)
+        setShowFilterSheet(false)
         setError(err.message)
         return
       }
@@ -184,7 +174,10 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
   const githubCanLoadUncountedNextPage =
     !githubCountedTotalPages &&
     (provenPageLimit === null || githubPages.length < provenPageLimit) &&
-    hasRepoWithFullPage(githubPages.at(-1) ?? [], githubPerRepoLimit)
+    hasRepoWithFullPage(
+      (githubPages.at(-1) ?? []).map((item) => item.source.repoId),
+      githubPerRepoLimit
+    )
   // Pages kept or left from another filter stand in while a list loads; paging from them would mix old and new rows.
   // The end of this read, whatever the count said; Refresh starts a new read.
   const [stoppedAt, setStoppedAt] = useState<{ generation: number; page: number } | null>(null)
@@ -367,6 +360,12 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
       tasksSupported
     ]
   )
+  // Refresh and Retry are user acts: bypass cached repos and allow starting a stopped WSL distro.
+  const refreshTasks = useCallback(() => {
+    void repoListReload().catch(() => {})
+    return loadTasks({ silent: true, wakeWslDistro: true })
+  }, [loadTasks, repoListReload])
+  const [pullingTasks, pullTasks] = useAskedRefresh(refreshTasks)
   return {
     ...model,
     connectLinearAccount,
@@ -380,6 +379,9 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
     githubCanShowPagination,
     githubCanRetryPage,
     handleGitHubPageChange,
+    refreshTasks,
+    pullingTasks,
+    pullTasks,
     retryGitHubPage: () => handleGitHubPageChange(githubPages.length, true)
   }
 }

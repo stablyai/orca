@@ -1,6 +1,7 @@
 import {
   readAgentHookAdmission,
-  type AgentHookAdmission
+  type AgentHookAdmission,
+  type AgentHookWriteTarget
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import type { AgentHookNotice } from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
@@ -12,7 +13,7 @@ import {
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { nativeChatPreferenceFor } from '../../../shared/agent-launch/choices/structured-native-chat-launch-route'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { getPtyIdForPaneKey, reattachedPtys } from '../../ipc/pty/pane/key-state'
+import { getPtyIdForPaneKey, reattachedPtys } from '../../pty/pane/key-state'
 import { windowHearsPty } from '../../runtime/client/events/window-relay-guard'
 import { wslLocalPtyPresence } from '../wsl-relay/wsl-local-pty-presence'
 import { isHookStartupQuitting } from './agent-hook-birth-proof'
@@ -82,7 +83,7 @@ async function settleAwaitingLaunch(
 }
 
 /** An admitted live hook from a local terminal pane; remote, WSL guest and chat panes have no local PTY here. */
-function noteFirstLocalCliHook(paneKey: string): void {
+function noteFirstLocalCliHook(paneKey: string, agent?: AgentHookWriteTarget): void {
   const bound = desktop
   const ptyId = getPtyIdForPaneKey(paneKey)
   if (
@@ -101,7 +102,14 @@ function noteFirstLocalCliHook(paneKey: string): void {
     .then(
       (won) => {
         retryDelayMs = 0
-        return won && bound.sendToPty(ptyId, { kind: 'on' })
+        return (
+          won &&
+          bound.sendToPty(ptyId, {
+            kind: 'on',
+            source: 'first_launch',
+            ...(agent ? { agent } : {})
+          })
+        )
       },
       (error: unknown) => {
         retryDelayMs = Math.min(Math.max(retryDelayMs * 2, FIRST_RETRY_MS), MAX_RETRY_MS)
@@ -118,7 +126,7 @@ function noteFirstLocalCliHook(paneKey: string): void {
 /** The hook server's per-event listener: set only while the profile awaits its first CLI hook. */
 export function firstLocalCliHookListener(
   settings: AgentStatusHooksSettings
-): ((paneKey: string) => void) | undefined {
+): ((paneKey: string, agent?: AgentHookWriteTarget) => void) | undefined {
   return isAwaitingLaunch(settings) ? noteFirstLocalCliHook : undefined
 }
 
@@ -181,14 +189,7 @@ export function noteAgentHookSettingsEdit(
     ) {
       return false
     }
-    send({ kind: 'on' })
+    send({ kind: 'on', source: 'switched_to_terminal' })
     return true
   }
-}
-
-export function resetFirstCliLaunchHookNoticeForTesting(): void {
-  desktop = undefined
-  settling = false
-  retryDelayMs = 0
-  retryAt = 0
 }

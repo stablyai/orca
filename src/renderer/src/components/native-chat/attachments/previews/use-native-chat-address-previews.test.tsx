@@ -6,8 +6,8 @@ import type { ChatAddressPreviewResult } from '../../../../../../shared/file-pre
 import { useNativeChatAddressPreviews } from './use-native-chat-address-previews'
 import { useNativeChatComposerHandle } from '../../composer/editor/use-native-chat-composer-handle'
 import type { NativeChatComposerInput } from '../../composer/editor/native-chat-composer-input'
-import { clearNativeChatComposerDraftsForTests } from '../../drafts/native-chat-draft-reset'
-import { nativeChatPastedTextOperations } from '../../paste/native-chat-pasted-text-reference'
+import { clearNativeChatComposerDraftsForTests } from '../../../../store/native-chat/drafts/native-chat-draft-reset'
+import { nativeChatPastedTextOperations } from '../../../../store/native-chat/drafts/native-chat-pasted-text-reference'
 
 const originalApi = Object.getOwnPropertyDescriptor(window, 'api')
 afterEach(() => {

@@ -7,7 +7,7 @@ import { isWindowsReservedDeviceName } from '../filesystem/windows-entry-name'
 import {
   isDeviceNamespacePath,
   isNetworkSharePath
-} from '../ipc/filesystem/access/automatic-load-path-text'
+} from '../filesystem/access/automatic-load-path-text'
 
 export const CHAT_PREVIEW_MAX_SOURCE_LENGTH = 8192
 export const CHAT_PREVIEW_MAX_ID_LENGTH = 128

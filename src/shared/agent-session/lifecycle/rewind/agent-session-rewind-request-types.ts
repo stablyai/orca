@@ -20,6 +20,7 @@ export type AgentSessionRewindNotice =
   | 'pending'
   | 'files-restore-failed-after-rewind'
   | 'files-restore-partial-after-rewind'
+  | 'files-kept-after-rewind'
 
 export function agentSessionRewindReasonNotice(
   reason: string | undefined
@@ -83,7 +84,10 @@ export type AgentSessionRewindInput = {
     itemId: string,
     signal?: AbortSignal
   ) => Promise<AgentSessionRewindCheckpointAvailability>
-  notify: { error: (text: string) => void; message: (text: string) => void }
+  notify: {
+    error: (text: string, options?: { duration: number }) => void
+    message: (text: string) => void
+  }
 }
 
 export type AgentSessionRewindConfirmAnswer =

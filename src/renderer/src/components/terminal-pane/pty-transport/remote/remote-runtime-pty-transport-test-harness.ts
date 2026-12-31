@@ -9,7 +9,7 @@ import {
   decodeTerminalStreamFrame,
   decodeTerminalStreamJson,
   decodeTerminalStreamText
-} from '../../../../../../shared/terminal/stream/terminal-stream-protocol'
+} from '#shared/terminal/stream/terminal-stream-protocol'
 
 /**
  * Test files keep `subscriptionCallbacks`/`resolvedPaneHandle` as their own bindings so specs can
@@ -244,6 +244,17 @@ export function installFakeServerPaneHost(
         : { handle: host.handle, tabId: 'host-tab-1', leafId: 'pane:1', worktreeId: 'wt-1' }
       return { ok: true, result: { terminal } }
     }
+    if (
+      request.method === 'terminal.send' &&
+      params &&
+      typeof params === 'object' &&
+      'terminal' in params &&
+      'text' in params
+    ) {
+      const terminal = String(params.terminal)
+      host.inputs.set(terminal, received(terminal) + String(params.text))
+      return { ok: true, result: { send: { accepted: true } } }
+    }
     return { ok: true, result: {} }
   })
   mocks.subscriptionSendBinary.mockImplementation((bytes: Uint8Array<ArrayBufferLike>) => {
@@ -281,7 +292,7 @@ export function installFakeServerPaneHost(
     [...host.streams].findLast(([, t]) => t === terminal)![0]
   async function announceSleep(handle: string): Promise<void> {
     const { applyHostWorkspaceRowEvent } =
-      await import('@/hooks/ipc-events/workspace-catalog/worktree-metadata-set-events')
+      await import('@/app-shell/ipc-events/workspace-catalog/worktree-metadata-set-events')
     applyHostWorkspaceRowEvent('env-1', {
       type: 'worktreeTerminalSleepState',
       worktreeId: 'wt-1',

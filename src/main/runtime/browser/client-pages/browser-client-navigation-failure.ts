@@ -1,5 +1,5 @@
-import type { BrowserClientAutomationMethod } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
-import { redactKagiSessionToken } from '../../../../shared/browser/navigation/browser-url'
+import type { BrowserClientAutomationMethod } from '#shared/browser/client-hosting/browser-client-automation-protocol'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
 import { browserClientPageRefusal } from './browser-client-page-refusal-copy'
 
 const NAVIGATION_METHODS = new Set<BrowserClientAutomationMethod>([

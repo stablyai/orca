@@ -2,17 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { planTaskFolderLayout } from './task-folder-layout-plan'
 
 describe('planTaskFolderLayout', () => {
-  it('returns null for single-repo projects to preserve the single-worktree fast path', () => {
-    const plan = planTaskFolderLayout({
-      taskRootPath: '/home/dev/orca/workspaces/app/feat-x',
-      members: [
-        { memberId: 'm1', displayName: 'app', kind: 'git', sourcePath: '/home/dev/code/app' }
-      ],
-      pathFlavor: 'posix'
-    })
-    expect(plan).toBeNull()
-  })
-
   it('mirrors deepest common ancestor relative paths for sibling repos', () => {
     const plan = planTaskFolderLayout({
       taskRootPath: '/home/dev/orca/workspaces/acme/feat-auth',

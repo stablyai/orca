@@ -1,7 +1,7 @@
 import type { StructuredQuestionReader as Reader } from '../../push/notifications/structured-question-recovery'
 import type { OpenedAgentSessionRecordStore } from '../records/agent-session-record-store-slot'
 import type { RuntimeMobileNotificationController as Controller } from '../../push/notifications/runtime-mobile-notification-controller'
-import { structuredAgentSessionAwaitsAnswer } from '../../../../shared/agent-session/view/structured-agent-session-async-questions'
+import { structuredAgentSessionAwaitsAnswer } from '#shared/agent-session/view/structured-agent-session-async-questions'
 
 const owners = new WeakMap<Controller, [OpenedAgentSessionRecordStore['store'], Reader]>()
 

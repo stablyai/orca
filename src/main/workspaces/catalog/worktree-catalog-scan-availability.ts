@@ -1,12 +1,12 @@
 import { realpath } from 'node:fs/promises'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
-import { WorktreeCatalogUnavailableError } from '../../../shared/worktree/catalog/worktree-catalog-availability'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
+import { WorktreeCatalogUnavailableError } from '#shared/worktree/catalog/worktree-catalog-availability'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../shared/concurrency/abort-signal-reason'
-import { toWslExecutionSpace } from '../../../shared/file-access/wsl-paths'
-import { readGitCommandFailureText } from '../../../shared/git/commands/git-command-failure-text'
+} from '#shared/concurrency/abort-signal-reason'
+import { toWslExecutionSpace } from '#shared/file-access/wsl-paths'
+import { readGitCommandFailureText } from '#shared/git/commands/git-command-failure-text'
 import { isUnavailablePathError } from '../../filesystem/path-availability-watch'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import {
@@ -53,6 +53,19 @@ export async function listRegisteredWorktreeCatalog(
   options: GitWorktreeExecOptions = {},
   fresh = false
 ): Promise<GitWorktreeInfo[]> {
+  return annotateSparseCheckoutStatus(
+    repoPath,
+    await listRegisteredWorktreeGraph(repoPath, { ...options, keepDistrosStopped: true }, fresh),
+    options
+  )
+}
+
+/** The verified registrations alone, without a sparse-checkout probe per worktree. */
+export async function listRegisteredWorktreeGraph(
+  repoPath: string,
+  options: GitWorktreeExecOptions = {},
+  fresh = false
+): Promise<GitWorktreeInfo[]> {
   const rows = await (fresh ? listWorktreesStrict : listVisibleWorktreeGraphSharedStrict)(
     repoPath,
     options
@@ -68,7 +81,7 @@ export async function listRegisteredWorktreeCatalog(
       `Git could not confirm the registered repository at ${repoPath}.`
     )
   }
-  return annotateSparseCheckoutStatus(repoPath, rows, options)
+  return rows
 }
 
 async function catalogProvesExternalBareStore(

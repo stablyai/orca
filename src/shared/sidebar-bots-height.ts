@@ -2,8 +2,8 @@
 export const SIDEBAR_BOTS_MIN_HEIGHT = 88
 /** The Bots header alone (`min-h-12`): a short window can squeeze the section this far. */
 const SIDEBAR_BOTS_MIN_STORED_HEIGHT = 48
-/** The open Threads section's `min-h-28`. */
-export const SIDEBAR_THREADS_MIN_HEIGHT = 112
+/** Threads needs its header (40), one full row (50), sticky Done (36), padding and border (9), rounded up to `min-h-34`. */
+export const SIDEBAR_THREADS_MIN_HEIGHT = 136
 const SIDEBAR_BOTS_MAX_STORED_HEIGHT = 4000
 
 /** A saved Bots section cap in px, or null for the default content-sized 40% cap. */

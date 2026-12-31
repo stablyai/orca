@@ -29,21 +29,7 @@ export type PendingNativeChatImage = {
   readonly previewUri: string
 }
 
-export function appendPendingNativeChatImages(
-  current: readonly PendingNativeChatImage[],
-  uploaded: readonly Omit<PendingNativeChatImage, 'id'>[],
-  idCounter: { current: number }
-): PendingNativeChatImage[] {
-  return [
-    ...current,
-    ...uploaded.map((image) => {
-      idCounter.current += 1
-      return { id: `img-${idCounter.current}`, ...image }
-    })
-  ]
-}
-
-export type ImageSlotHold = {
+type ImageSlotHold = {
   /** Re-checks capacity after saving a tile (e.g. if the draft moved) before publishing it. */
   readonly confirmTile: () => boolean
   /** Releases any held slots from this batch that were not confirmed. */
@@ -86,7 +72,7 @@ export async function saveMobileChatImage(
   }, waitForReconnect)
 }
 
-export type UploadNativeChatImagesDeps<S = MobileImageSource> = {
+type UploadNativeChatImagesDeps<S = MobileImageSource> = {
   readonly canContinue?: () => boolean
   readonly client: MobileClipboardImageRpcSender
   readonly attachmentSessionId?: string | null

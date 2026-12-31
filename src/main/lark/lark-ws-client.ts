@@ -25,7 +25,6 @@ import {
 } from './lark-pbbp2'
 import { pullLarkWsEndpoint } from './lark-ws-endpoint'
 
-export type { LarkWsEventHandlers } from './lark-pbbp2'
 export type LarkWsErrorInfo = {
   code?: number
   authRejected: boolean

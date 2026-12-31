@@ -2,8 +2,8 @@ import type { AppState } from '../../types'
 import type {
   WorkspaceCleanupCandidate,
   WorkspaceCleanupScanProgress
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup'
-import { getWorkspaceCleanupCandidateIdentity } from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
+} from '#shared/workspace-cleanup/workspace-cleanup'
+import { getWorkspaceCleanupCandidateIdentity } from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
 import { supersedeInFlightWorkspaceCleanupScans } from './workspace-cleanup-broad-scan-registry'
 import { cancelWorkspaceCleanupHostScan } from './workspace-cleanup-host-scan'
 import {
@@ -213,6 +213,7 @@ function buildWorkspaceCleanupLocalStateToken(state: AppState): readonly unknown
     selectWorktreesByRepo(state),
     selectDetectedWorktreesByRepo(state),
     state.runtimeAgentOrchestrationByPaneKey,
+    state.remoteAgentOrchestrationByHost,
     state.paneForegroundAgentByPaneKey,
     state.lastVisitedAtByWorktreeId,
     state.workspaceCleanupViewedCandidates,

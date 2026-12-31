@@ -1,9 +1,9 @@
 // Index project owner/repo slugs to path-backed Repo rows lazily via owner-routed gh.repoSlug. Exclude unresolved repos and retain unknown-repo fallback; rebuild on catalog changes, with cached main-process remote resolution.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { isWslDistroNotRunningRefusal } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { isWslDistroNotRunningRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import {
   deleteRepoSlugCacheKey,
   nextRepoSlugFailureRetryDelay,
@@ -20,7 +20,7 @@ import {
 import {
   githubRepoIdentityKey,
   repoUpstreamIdentityKey
-} from '../../../../../shared/github/repositories/repository-identity-key'
+} from '#shared/github/repositories/repository-identity-key'
 import { createBoundedGenerationMap } from '../../bounded-generation-map'
 
 const slugResolutionInFlight = new Map<string, Promise<string | null>>()
@@ -95,7 +95,7 @@ export async function resolveRepoSlug(repo: Repo): Promise<string | null> {
     try {
       const result =
         target.kind === 'environment'
-          ? await callRuntimeRpc<{ owner: string; repo: string; host?: string } | null>(
+          ? await callRuntimeRpc(
               target,
               'github.repoSlug',
               { repo: repo.id },

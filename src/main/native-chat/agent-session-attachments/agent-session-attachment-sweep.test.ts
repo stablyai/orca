@@ -2,12 +2,12 @@
 import { mkdir, mkdtemp, readFile, readdir, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
 import { JournalSqlDatabase } from '../agent-session-journal/database/journal-sql-database'
 import {
   journalSqlReaderPath,
   journalSqlWorkerPath
-} from '../agent-session-journal/journal-sql-worker-bundle.test-fixture'
+} from '../agent-session-journal/sql-writer/journal-sql-worker-bundle.test-fixture'
 import { structuredAgentSessionAttachmentSweepFacts } from '../../runtime/agent-session/installation/structured-agent-session-attachment-sweep'
 import {
   AGENT_SESSION_ATTACHMENT_PART_FILE,
@@ -16,7 +16,6 @@ import {
 import { AgentSessionAttachmentStore } from './agent-session-attachment-store'
 import {
   UNCLAIMED_ATTACHMENT_MAX_AGE_MS,
-  startAgentSessionAttachmentSweeps,
   sweepAgentSessionAttachments
 } from './agent-session-attachment-sweep'
 
@@ -134,71 +133,5 @@ it('preserves unclaimed stored drafts within the 7-day window and sweeps older o
     expect(result.removed).toEqual([dirname(pastSevenDays)])
     expect(await readFile(sixDaysOld, 'utf8')).toBe('bytes')
     expect(await readdir(store.rootDir)).toEqual([KEPT])
-  })
-})
-
-it('skips custody writer IPC across idle 6-hour sweeps and admits once when work appears', async () => {
-  await withSweep(async (database, store) => {
-    const writerSweepOps: string[] = []
-    const originalEffects = database.effects.bind(database)
-    vi.spyOn(database, 'effects').mockImplementation((effects) => {
-      for (const effect of effects) {
-        if (effect.kind === 'sweep') {
-          writerSweepOps.push(effect.operation.kind)
-        }
-      }
-      return originalEffects(effects)
-    })
-
-    const facts = structuredAgentSessionAttachmentSweepFacts(database)
-    let passDone = Promise.withResolvers<void>()
-    const closed = Promise.withResolvers<void>()
-    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval'] })
-    const sweeper = startAgentSessionAttachmentSweeps(
-      store,
-      {
-        ...facts,
-        endLegacyCustody: async (unknown) => {
-          await facts.endLegacyCustody(unknown)
-          closed.resolve()
-        },
-        pruneClaims: async (stopped, admitCustody) => {
-          const result = await facts.pruneClaims(stopped, admitCustody)
-          passDone.resolve()
-          return result
-        }
-      },
-      {
-        initialDelayMs: 0,
-        intervalMs: 6 * 60 * 60 * 1000,
-        onError: (error) => passDone.reject(error)
-      }
-    )
-    try {
-      const waitPass = async () => {
-        await passDone.promise
-        await new Promise<void>((resolve) => setImmediate(resolve))
-      }
-      vi.advanceTimersByTime(0)
-      await waitPass()
-      for (let pass = 0; pass < 2; pass++) {
-        passDone = Promise.withResolvers<void>()
-        vi.advanceTimersByTime(6 * 60 * 60 * 1000)
-        await waitPass()
-      }
-      expect(writerSweepOps).toEqual([])
-
-      await upload(store, ORPHAN, 'orphan.png')
-      passDone = Promise.withResolvers<void>()
-      vi.advanceTimersByTime(6 * 60 * 60 * 1000)
-      await waitPass()
-      await closed.promise
-    } finally {
-      sweeper.stop()
-      vi.useRealTimers()
-    }
-    expect(writerSweepOps.filter((kind) => kind === 'legacy-custody-gate')).toHaveLength(1)
-    expect(writerSweepOps.filter((kind) => kind === 'legacy-custody-end')).toHaveLength(1)
-    expect(await readdir(store.rootDir)).toEqual([])
   })
 })

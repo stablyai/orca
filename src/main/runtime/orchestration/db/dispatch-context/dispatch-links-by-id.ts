@@ -1,8 +1,8 @@
+import { OrchestrationStore } from '../orchestration-store'
 // The columns that place a Dispatch under the chat that created it. A bot's chats tree re-reads only the
 // Dispatches a change touched, by id, instead of its whole history.
 import { STRUCTURED_WORKER_INCARNATION_PREFIX } from '../../terminal-authority/structured-sessions/structured-worker-incarnation'
 import type { DispatchContextRow } from '../orchestration-records'
-import type { OrchestrationDb } from '../orchestration-db'
 import { exposeUtcTimestamp } from '../utc-timestamp'
 import type { CreatedDispatch } from './dispatch-context-store'
 
@@ -136,18 +136,13 @@ export const DISPATCH_LINKS_CREATED_BY_PANES_SQL = `
   SELECT ${REMOTE_DISPATCH_LINK_COLUMNS} FROM remote_dispatches rd ${REMOTE_DISPATCH_LINK_JOINS}
   WHERE rd.creator_pane_key IN (SELECT value FROM json_each(?1))`
 
-/** These Dispatches, as `listDispatchLinksCreatedByAny` reads them; an unknown id is left out. */
-export function listDispatchLinksByIds(
-  this: OrchestrationDb,
-  dispatchIds: readonly string[]
-): DispatchCreatorLink[] {
-  return dispatchIds.length === 0
-    ? []
-    : dispatchLinkRows(this.db.prepare(DISPATCH_LINKS_BY_IDS_SQL).all(JSON.stringify(dispatchIds)))
-}
-
-export type DispatchLinksByIdMethods = { listDispatchLinksByIds: typeof listDispatchLinksByIds }
-
-export function attachDispatchLinksById(ctor: { prototype: object }): void {
-  Object.assign(ctor.prototype, { listDispatchLinksByIds })
+export class DispatchLinkStore extends OrchestrationStore {
+  /** These Dispatches, as `listDispatchLinksCreatedByAny` reads them; an unknown id is left out. */
+  listDispatchLinksByIds(dispatchIds: readonly string[]): DispatchCreatorLink[] {
+    return dispatchIds.length === 0
+      ? []
+      : dispatchLinkRows(
+          this.db.prepare(DISPATCH_LINKS_BY_IDS_SQL).all(JSON.stringify(dispatchIds))
+        )
+  }
 }

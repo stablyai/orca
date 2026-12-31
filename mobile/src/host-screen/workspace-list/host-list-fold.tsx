@@ -2,7 +2,7 @@ import { useCallback } from 'react'
 import { useSectionFolds } from '../../components/list/section-fold'
 import type { Section, WorkspaceListItem } from '../../worktree/workspace-list/workspace-list-types'
 
-export function sectionFoldKey(section: Section): string {
+function sectionFoldKey(section: Section): string {
   return section.collapseKey ?? section.key
 }
 

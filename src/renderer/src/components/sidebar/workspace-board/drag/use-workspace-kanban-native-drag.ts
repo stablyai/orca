@@ -1,10 +1,9 @@
 import { useCallback, useState } from 'react'
-import '../../workspace-status/presentation/workspace-status'
 import {
   hasWorkspaceDragData,
   readWorkspaceDragDataIds
 } from '../../workspace-status/presentation/workspace-status-drag-data'
-import type { WorkspaceStatus } from '../../../../../../shared/worktree/types'
+import type { WorkspaceStatus } from '#shared/worktree/types'
 
 export function useWorkspaceKanbanNativeDrag(
   dropWorktreesAtEndOfStatus: (worktreeIds: readonly string[], status: WorkspaceStatus) => void

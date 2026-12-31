@@ -2,7 +2,7 @@ import type { GitHubRepositoryIdentity } from '../repositories/repository-identi
 
 export type PRState = 'open' | 'closed' | 'merged' | 'draft'
 
-export type IssueState = 'open' | 'closed'
+type IssueState = 'open' | 'closed'
 
 export type CheckStatus = 'pending' | 'success' | 'failure' | 'neutral'
 
@@ -12,6 +12,8 @@ export type PRReviewDecision = 'APPROVED' | 'CHANGES_REQUESTED' | 'REVIEW_REQUIR
 
 export type PRConflictSummary = {
   baseRef: string
+  /** The remote that holds baseRef; absent when it is origin. */
+  baseRemote?: string
   baseCommit: string
   commitsBehind: number
   files: string[]

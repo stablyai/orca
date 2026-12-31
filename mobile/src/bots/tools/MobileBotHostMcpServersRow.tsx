@@ -6,7 +6,8 @@ import {
   isMcpServerOnInWorkspace,
   MCP_SERVERS_RUNTIME_CAPABILITY,
   normalizeMcpAgentId
-} from '../../../../src/shared/mcp-servers/mcp-servers'
+} from '#shared/mcp-servers/mcp-servers'
+import { errorMessage } from '#shared/errors/error-message'
 import { MobileSwitch } from '../../components/controls/MobileSwitch'
 import { ListRow } from '../../components/list/ListGroup'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
@@ -18,6 +19,7 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useRouteRelaysCapability } from '../../worktree/execution-hosts/workspace-server-context'
 import { botToolSetHostMcpServers } from './bot-tool-operations'
+import { failToast } from '../../components/feedback/fail-toast'
 
 export function MobileBotHostMcpServersRow(props: {
   client: RpcClient | null
@@ -92,9 +94,7 @@ export function MobileBotHostMcpServersRow(props: {
       .request(client, { botId: props.botId, enabled }, { failWhenDisconnected: true })
       .then((reply) => botToolSetHostMcpServers.interpret(reply))
       .then(() => props.onChanged())
-      .catch((caught: unknown) =>
-        props.showToast(caught instanceof Error ? caught.message : String(caught))
-      )
+      .catch((caught: unknown) => failToast(props.showToast, errorMessage(caught)))
       .finally(() => setPending(null))
   }
   return (

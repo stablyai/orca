@@ -1,9 +1,11 @@
-import { assertClipboardImageByteLengthWithinLimit } from '../../../shared/clipboard/clipboard-image'
-import { callRuntimeEnvironment } from '../../ipc/runtime-environments/requests/runtime-environment-transport-routing'
-import { relayedWslHostCall } from '../../ipc/runtime-environments/relayed-wsl/relayed-wsl-host-calls'
+import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { assertClipboardImageByteLengthWithinLimit } from '#shared/clipboard/clipboard-image'
+import { callRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
+import { relayedWslHostCall } from '../../runtime/environments/relayed-wsl/relayed-wsl-host-calls'
 
 const CLIPBOARD_IMAGE_UPLOAD_CHUNK_BASE64_CHARS = 512 * 1024
-const CLIPBOARD_IMAGE_SINGLE_FRAME_FALLBACK_BASE64_CHARS = 256 * 1024
 const CLIPBOARD_IMAGE_SAVE_TIMEOUT_MS = 30_000
 
 /** One clipboard upload call on the host. A WSL host relayed through a paired machine goes on that
@@ -16,6 +18,8 @@ function sendClipboardUploadCall(
   /** Cleanup nobody asked for: it must never wake a host Orca stopped idle. */
   background = false
 ): ReturnType<typeof callRuntimeEnvironment> {
+  // The paste itself; its later chunks only follow it.
+  const personAsked = !background && method === 'clipboard.startImageUpload'
   return (
     relayedWslHostCall(userDataPath, {
       selector: runtimeEnvironmentId,
@@ -24,6 +28,7 @@ function sendClipboardUploadCall(
       timeoutMs: CLIPBOARD_IMAGE_SAVE_TIMEOUT_MS,
       background,
       wake: !background,
+      personAsked,
       wakeBudget: method === 'clipboard.startImageUpload' ? undefined : false
     }) ??
     callRuntimeEnvironment(
@@ -35,18 +40,31 @@ function sendClipboardUploadCall(
       undefined,
       undefined,
       // A paste is the user's own act: it may wake an idle-stopped WSL host (#46567).
-      background ? { background: true } : { wake: true }
+      background ? { background: true } : { wake: true, ...(personAsked ? { personAsked } : {}) }
     )
   )
 }
 
-async function callRuntimeClipboardMethod<TResult>(
+async function callRuntimeClipboardMethod<Method extends TypedReplyMethod>(
+  userDataPath: string,
+  runtimeEnvironmentId: string,
+  method: Method,
+  params: RpcSendParams<Method>
+): Promise<RpcResultByMethod[Method]>
+async function callRuntimeClipboardMethod(
+  userDataPath: string,
+  runtimeEnvironmentId: string,
+  method: 'clipboard.abortImageUpload' | 'clipboard.appendImageUploadChunk',
+  params: unknown,
+  background?: boolean
+): Promise<unknown>
+async function callRuntimeClipboardMethod(
   userDataPath: string,
   runtimeEnvironmentId: string,
   method: string,
   params: unknown,
   background?: boolean
-): Promise<TResult> {
+): Promise<unknown> {
   const response = await sendClipboardUploadCall(
     userDataPath,
     runtimeEnvironmentId,
@@ -57,7 +75,7 @@ async function callRuntimeClipboardMethod<TResult>(
   if (!response.ok) {
     throw new Error(response.error.message)
   }
-  return response.result as TResult
+  return response.result
 }
 
 async function saveClipboardImageBase64InRuntime(
@@ -74,17 +92,6 @@ async function saveClipboardImageBase64InRuntime(
     { expectedBase64Length: contentBase64.length, connectionId, ...(fileName ? { fileName } : {}) }
   )
   if (!startResponse.ok) {
-    if (
-      startResponse.error.code === 'method_not_found' &&
-      contentBase64.length <= CLIPBOARD_IMAGE_SINGLE_FRAME_FALLBACK_BASE64_CHARS
-    ) {
-      return callRuntimeClipboardMethod<string>(
-        userDataPath,
-        runtimeEnvironmentId,
-        'clipboard.saveImageAsTempFile',
-        { contentBase64, connectionId }
-      )
-    }
     throw new Error(startResponse.error.message)
   }
   const result = startResponse.result
@@ -116,7 +123,7 @@ async function saveClipboardImageBase64InRuntime(
         }
       )
     }
-    const remotePath = await callRuntimeClipboardMethod<string>(
+    const remotePath = await callRuntimeClipboardMethod(
       userDataPath,
       runtimeEnvironmentId,
       'clipboard.commitImageUpload',

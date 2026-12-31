@@ -1,46 +1,55 @@
+import type { TaskPageGroups } from '../../task-page-groups'
 import { cn } from '@/lib/class-names'
 import { LIST_TABLE_SPAN_TRACKS_CLASS } from '@/lib/list-interaction/list-table-layout'
 import { RailPageScroll } from '@/components/rail-page/RailPage'
-import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   resolveLinearIssueEmptyKind,
   shouldOfferLinearIssueFetchMore
 } from './task-page-linear-issue-empty-state'
 import { Button } from '@/components/ui/button'
-import { LinearIcon } from '@/components/task-page/task-page-localized-options'
 import { isIntegrationCredentialDecryptionError } from '../../../../../../shared/secure-storage/integration-credential-errors'
 import {
   clampLinearIssueListLimit,
   LINEAR_ISSUE_LIST_MAX
 } from '../../../../../../shared/linear/issue-read-limits'
 import { GITHUB_TASK_HEADER_SURFACE_CLASS, LINEAR_ITEM_LIMIT } from '../../task-page-source-context'
-import { TaskPageLinearIssueBoardColumns } from './IssueBoardColumns'
+import {
+  TaskPageLinearIssueBoardColumns,
+  type TaskPageLinearIssueBoardColumnsGroups
+} from './IssueBoardColumns'
 import { TaskPageLinearIssueTable } from './IssueTable'
+import { LinearIcon } from '@/components/icons/LinearIcon'
+export type TaskPageLinearIssueBoardGroups = Pick<
+  TaskPageGroups,
+  | 'linearIssueList'
+  | 'linearFilterState'
+  | 'linearView'
+  | 'activeLinearList'
+  | 'linearFilters'
+  | 'linearListPage'
+> &
+  TaskPageLinearIssueBoardColumnsGroups
+
 export function TaskPageLinearIssueBoard({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: TaskPageLinearIssueBoardGroups
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const { setLinearIssueLimit, linearIssuesHasMore, linearError } = groups.linearIssueList
+  const { linearAttributeFilter } = groups.linearFilterState
+  const { linearMode, linearViewMode, linearGroupBy } = groups.linearView
   const {
-    linearMode,
-    setLinearIssueLimit,
-    linearIssuesHasMore,
-    linearAttributeFilter,
-    linearViewMode,
-    linearGroupBy,
-    effectiveLinearDisplayProperties,
-    linearIssueGridStyle,
     activeLinearIssues,
     activeLinearIssueLoading,
     activeLinearIssueError,
-    linearError,
     activeLinearIssueHasCollectionError,
-    activeLinearIssueContextLabel,
-    linearSearchActive,
-    filteredLinearIssues
-  } = model
+    activeLinearIssueContextLabel
+  } = groups.activeLinearList
+  const { linearSearchActive } = groups.linearFilters
+  const { filteredLinearIssues } = groups.linearListPage
+  const { effectiveLinearDisplayProperties, linearIssueGridStyle } = groups.linearPresentation
   // Why: the plain list's own read decides; host-wide status flags any broken workspace.
   const linearLoginUnreadable =
     activeLinearIssues.length === 0 &&
@@ -59,7 +68,7 @@ export function TaskPageLinearIssueBoard({
         // Inside the scroller so the header scrolls sideways with the rows; sticky so it stays on top.
         <div
           className={cn(
-            'sticky top-0 z-30 grid h-8 items-center gap-3 border-b border-border/50 rail-page-row-gutter text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground max-lg:!hidden lg:grid-cols-[var(--linear-grid-template)] [&>span]:min-w-0 [&>span]:truncate',
+            'sticky top-0 z-30 grid h-8 items-center gap-3 border-b border-border/50 rail-page-row-gutter text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground max-lg:!hidden lg:grid-cols-[var(--linear-grid-template)] [&>span]:line-clamp-2 [&>span]:min-w-0 [&>span]:leading-3.5 [&>span]:wrap-break-word [&>span]:hyphens-auto',
             GITHUB_TASK_HEADER_SURFACE_CLASS,
             LIST_TABLE_SPAN_TRACKS_CLASS
           )}
@@ -232,9 +241,9 @@ export function TaskPageLinearIssueBoard({
       ) : null}
 
       {linearViewMode === 'board' ? (
-        <TaskPageLinearIssueBoardColumns model={model} />
+        <TaskPageLinearIssueBoardColumns groups={groups} />
       ) : (
-        <TaskPageLinearIssueTable model={model} />
+        <TaskPageLinearIssueTable groups={groups} />
       )}
     </RailPageScroll>
   )

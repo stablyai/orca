@@ -6,29 +6,29 @@ import {
   type PointerEventHandler,
   type RefObject
 } from 'react'
-import { createPortal, flushSync } from 'react-dom'
+import { flushSync } from 'react-dom'
 import {
   formatNativeChatQuote,
   nativeChatSelectionText,
   shadowTreeSelection
 } from '../../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 import { readNativeChatTranscriptSelection } from '../../selection-quotes/native-chat-transcript-selection'
-import { Clipboard, Image as ImageIcon, SquareTerminal } from 'lucide-react'
+import { Clipboard, Copy, Image as ImageIcon, SquareTerminal } from 'lucide-react'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuShortcut,
-  DropdownMenuTrigger
+  DropdownMenuShortcut
 } from '@/components/ui/dropdown-menu'
+import { DropdownMenuPointAnchor } from '@/components/ui/dropdown-menu-point-anchor'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   copyNativeChatImage,
   readNativeChatCopyImage,
   type NativeChatCopyImage
 } from '../../media/images/native-chat-image-copy'
-import { isMacPlatform } from '../routing/native-chat-shortcut'
+import { isMacPlatform } from '@/lib/keyboard/native-chat-shortcut'
 import { formatOptionalPrimaryShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
@@ -37,8 +37,8 @@ import { NativeChatCopyOrcaSessionIdMenuItem } from './NativeChatCopyOrcaSession
 import { NativeChatSelectionQuote } from '../../selection-quotes/NativeChatSelectionQuote'
 import { NativeChatPaneMenuItems } from './NativeChatPaneMenuItems'
 import { NativeChatStructuredPaneMenuItems } from './NativeChatStructuredPaneMenuItems'
-import type { NativeChatComposerHandle } from '../../composer/native-chat-composer-types'
-import { AgentSessionContinuationMenuItem } from '@/components/agent-session-continuation/AgentSessionContinuationMenuItem'
+import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
+import { isPaneHeaderButtonsTarget } from '@/components/pane-header/PaneHeaderButtons'
 import { AgentSessionContextCopyMenuItem } from '@/components/terminal-pane/clipboard/AgentSessionContextCopyMenuItem'
 import {
   noNativeChatContextMenuTarget,
@@ -55,10 +55,13 @@ import type { NativeChatFileLinkContext } from '../../links/actions/native-chat-
 import type { NativeChatMessageListHandle } from '../../messages/actions/use-native-chat-reveal-latest'
 import type { NativeChatRewindSurface } from '../../messages/actions/use-native-chat-rewind-host'
 import { useNativeChatStandaloneMenu } from './use-native-chat-standalone-menu'
+import { useNativeChatShownChat } from '../ownership/use-native-chat-shown-chat'
 import type { NativeChatSessionMenuSource } from './use-native-chat-session-context-actions'
 
 type NativeChatContextMenuState = {
   open: boolean
+  /** The chat it was opened in; its targets mean nothing in another one. */
+  shownChat: string | undefined
   point: { x: number; y: number }
   selectedText: string
   canPaste: boolean
@@ -73,9 +76,6 @@ export type UseNativeChatContextMenuArgs = {
   enabled?: boolean
   /** Bridge-only escape hatch; structured sessions have no terminal view. */
   onSwitchToTerminal?: () => void
-  /** Hand off a standalone structured chat; terminal panes supply their own action. */
-  onHandOff?: () => void
-  handOffDisabled?: boolean
   actions: NativeChatContextMenuActions
   showTerminalPaneActions?: boolean
   splitShortcutLabels?: { right: string; down: string }
@@ -85,7 +85,7 @@ export type UseNativeChatContextMenuArgs = {
   resolveOrcaSessionId?: () => Promise<string | null>
 } & NativeChatContextMenuTargetArgs
 
-export type NativeChatContextMenuTargetArgs = {
+type NativeChatContextMenuTargetArgs = {
   messageListRef?: RefObject<Partial<
     Pick<NativeChatMessageListHandle, 'messageCopyText' | 'messageReplyBot'>
   > | null>
@@ -104,12 +104,7 @@ export type NativeChatContextMenuActions = {
   canExpandPane: boolean
   isPaneExpanded: boolean
   onToggleExpand: () => void
-  canContinueAgentSessionInNewSession: boolean
-  onContinueAgentSessionInNewSession: () => void
   onCopyAgentSessionContext: () => void
-  onSetTitle: () => void
-  canClearPaneTitle: boolean
-  onClearPaneTitle: () => void
   onCopyTerminalId: () => void
   onCopyPaneId: () => void
   canCopyAgentSessionId: boolean
@@ -126,12 +121,7 @@ export const emptyNativeChatContextMenuActions: Omit<NativeChatContextMenuAction
   canExpandPane: false,
   isPaneExpanded: false,
   onToggleExpand: () => {},
-  canContinueAgentSessionInNewSession: false,
-  onContinueAgentSessionInNewSession: () => {},
   onCopyAgentSessionContext: () => {},
-  onSetTitle: () => {},
-  canClearPaneTitle: false,
-  onClearPaneTitle: () => {},
   onCopyTerminalId: () => {},
   onCopyPaneId: () => {},
   canCopyAgentSessionId: false,
@@ -145,8 +135,6 @@ export function useNativeChatContextMenu({
   composerRef,
   enabled = true,
   onSwitchToTerminal,
-  onHandOff,
-  handOffDisabled,
   actions,
   showTerminalPaneActions = true,
   splitShortcutLabels,
@@ -164,8 +152,10 @@ export function useNativeChatContextMenu({
 } {
   const t = useTranslate()
   const menuOpenedAtRef = useRef(0)
+  const shownChat = useNativeChatShownChat()
   const [state, setState] = useState<NativeChatContextMenuState>({
     open: false,
+    shownChat,
     point: { x: 0, y: 0 },
     selectedText: '',
     canPaste: false,
@@ -183,16 +173,19 @@ export function useNativeChatContextMenu({
     Boolean(target.quoteText ?? target.link ?? target.codeText ?? target.messageText) ||
     (target.rewindItemId !== null && rewind !== undefined) ||
     target.slackPostedItemId !== null
-  const hasSessionItems = onFind !== undefined || onHandOff !== undefined || showTerminalPaneActions
+  const hasSessionItems = onFind !== undefined || showTerminalPaneActions
   const hasItems =
     hasEditItems || hasSessionItems || chatPane !== undefined || resolveOrcaSessionId !== undefined
 
-  if (!enabled && state.open) {
+  if (state.open && (!enabled || state.shownChat !== shownChat)) {
     setState({ ...state, open: false, image: undefined })
   }
 
   const onContextMenuCapture = useCallback(
     (event: React.MouseEvent<HTMLElement>) => {
+      if (isPaneHeaderButtonsTarget(event.target)) {
+        return
+      }
       event.stopPropagation()
       if (opensNativeEditableMenu(event.target)) {
         // A cancelled event opens no native menu that could consume the hint.
@@ -216,6 +209,7 @@ export function useNativeChatContextMenu({
       }
       setState({
         open: true,
+        shownChat,
         point: { x: event.clientX, y: event.clientY },
         selectedText: missesSelection ? '' : selectedText,
         canPaste: isEditableTarget(event.target),
@@ -229,7 +223,7 @@ export function useNativeChatContextMenu({
         })
       })
     },
-    [composerRef, enabled, fileLinkContext, messageListRef, rootRef]
+    [composerRef, enabled, fileLinkContext, messageListRef, rootRef, shownChat]
   )
 
   const setOpen = useCallback((open: boolean) => {
@@ -255,19 +249,10 @@ export function useNativeChatContextMenu({
           composerRef={composerRef}
           enabled={enabled && !(state.open && hasItems)}
         />
-        {/* Portal to body so viewport-relative clientX/clientY coordinates are unaffected by container-type:size on NativeChatSurface. */}
-        {createPortal(
-          <DropdownMenuTrigger asChild>
-            <button
-              aria-hidden
-              tabIndex={-1}
-              className="pointer-events-none fixed size-px opacity-0"
-              style={{ left: state.point.x, top: state.point.y }}
-            />
-          </DropdownMenuTrigger>,
-          document.body
-        )}
+        <DropdownMenuPointAnchor {...state.point} />
         <DropdownMenuContent
+          // A swapped-out chat's menu goes at once rather than fading out over the next chat.
+          key={shownChat}
           data-native-chat-context-menu=""
           className="min-w-56"
           sideOffset={0}
@@ -311,9 +296,6 @@ export function useNativeChatContextMenu({
           {hasEditItems && hasSessionItems ? <DropdownMenuSeparator /> : null}
           {onFind ? <NativeChatFindMenuItem onSelect={() => onFind(state.returnFocusTo)} /> : null}
           {standaloneMenu.quickCommands}
-          {onHandOff ? (
-            <AgentSessionContinuationMenuItem disabled={handOffDisabled} onSelect={onHandOff} />
-          ) : null}
           {standaloneMenu.sessionItems}
           {showTerminalPaneActions ? (
             <>
@@ -322,17 +304,12 @@ export function useNativeChatContextMenu({
                   <SquareTerminal />
                   {t(
                     'components.tab.bar.SortableTabContextMenu.switchToTerminalView',
-                    'Continue in terminal'
+                    'Continue in Terminal'
                   )}
                   {shortcutLabel ? (
                     <DropdownMenuShortcut>{shortcutLabel}</DropdownMenuShortcut>
                   ) : null}
                 </DropdownMenuItem>
-              ) : null}
-              {actions.canContinueAgentSessionInNewSession ? (
-                <AgentSessionContinuationMenuItem
-                  onSelect={actions.onContinueAgentSessionInNewSession}
-                />
               ) : null}
               <AgentSessionContextCopyMenuItem onSelect={actions.onCopyAgentSessionContext} />
             </>
@@ -350,7 +327,10 @@ export function useNativeChatContextMenu({
           ) : !chatPane && resolveOrcaSessionId ? (
             <>
               {hasEditItems || hasSessionItems ? <DropdownMenuSeparator /> : null}
-              <NativeChatCopyOrcaSessionIdMenuItem resolveOrcaSessionId={resolveOrcaSessionId} />
+              <NativeChatCopyOrcaSessionIdMenuItem
+                resolveOrcaSessionId={resolveOrcaSessionId}
+                icon={<Copy />}
+              />
             </>
           ) : null}
         </DropdownMenuContent>

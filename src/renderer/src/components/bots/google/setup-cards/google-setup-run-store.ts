@@ -1,5 +1,6 @@
 // Each bot's Google setup run as its setup cards read it. One read per bot however many cards it has
 // in the chat; the host's bots-changed notice (sent on every run change) has it read again.
+import { isRefusedByHost } from '#shared/older-versions/hosts-before'
 import { useEffect, useSyncExternalStore } from 'react'
 import { openBotHomeTab } from '@/lib/bot-catalog'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
@@ -7,12 +8,11 @@ import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import {
   botChangeBotIds,
   type BotChangeScope
-} from '../../../../../../shared/bots/bot-change-scope'
+} from '../../../../../../shared/bots/core/bot-change-scope'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import { hasRuntimeRpcErrorCode } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import type { Bot } from '../../../../../../shared/bot-types'
 import type {
   GOOGLE_SETUP_STARTED_FROM,
@@ -25,12 +25,16 @@ import {
   type GoogleSetupRun
 } from '../../../../../../shared/google/google-setup-run'
 import type { GoogleSetupBlocker } from '../../../../../../shared/google/google-setup-blocker'
+import { createListenerSet } from '../../../../../../shared/collections/listener-set'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
 
 type Entry = {
   bot: BotRef
   run: GoogleSetupRun | null
   /** Where the host says the setup is stuck, and the owner's buttons; null while it moves. */
-  blocker: GoogleSetupBlocker | null
+  blocker?: GoogleSetupBlocker | null
   readers: number
   /** Every run id read or asked for, so a card from an unseen run reads once, not on every render. */
   known: Set<string>
@@ -40,22 +44,16 @@ type Entry = {
 }
 
 /** The host's run and where it's stuck, as one reading. */
-type Snapshot = { run: GoogleSetupRun | null; blocker: GoogleSetupBlocker | null }
+type Snapshot = Pick<Entry, 'run' | 'blocker'>
 
 // By botRefKey.
 const entries = new Map<string, Entry>()
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 // Mounted cards across all bots; the window listens for bots-changed only while there are some.
 let attached = 0
 let stopListening: (() => void) | null = null
 
-function emit(): void {
-  for (const listener of listeners) {
-    listener()
-  }
-}
-
-const sameBlocker = (a: GoogleSetupBlocker | null, b: GoogleSetupBlocker | null): boolean =>
+const sameBlocker = (a: Entry['blocker'], b: Entry['blocker']): boolean =>
   JSON.stringify(a) === JSON.stringify(b)
 
 function store(key: string, ticket: number, snapshot: Snapshot): void {
@@ -74,36 +72,26 @@ function store(key: string, ticket: number, snapshot: Snapshot): void {
   }
   entry.run = run
   entry.blocker = blocker
-  emit()
+  listeners.notify()
 }
 
-/** Calls the host and applies its reply, unless a later request's reply is already in. */
-type SetupCall =
-  | { method: 'bots.googleSetup.read'; params: { botId: string } }
-  | {
-      method: 'bots.googleSetup.answer'
-      params: {
-        botId: string
-        card: GoogleSetupCard
-        values: string[]
-        runId?: string
-        copy?: number
-      }
-    }
-  | {
-      method: 'bots.googleSetup.write'
-      params: { botId: string; change: { action: 'cancel'; runId: string } }
-    }
-  | {
-      method: 'bots.googleSetup.importHostKey'
-      params: { botId: string; runId: string; file?: { name: string; id: string } }
-    }
+type SetupMethod = Extract<TypedReplyMethod, `bots.googleSetup.${string}`>
+/** Only a bot's own start is routed elsewhere. */
+type SetupReply<Method extends SetupMethod> = Extract<RpcResultByMethod[Method], Snapshot>
 
-async function call<T extends Snapshot>(bot: BotRef, { method, params }: SetupCall): Promise<T> {
+/** Calls the host and applies its reply, unless a later request's reply is already in. */
+async function call<Method extends SetupMethod>(
+  bot: BotRef,
+  request: { method: Method; params: RpcSendParams<Method> }
+): Promise<SetupReply<Method>>
+async function call(
+  bot: BotRef,
+  { method, params }: { method: SetupMethod; params: RpcSendParams<SetupMethod> }
+): Promise<Snapshot> {
   const key = botRefKey(bot)
   const entry = entries.get(key)
   const ticket = entry ? ++entry.asked : 0
-  const snapshot = await callBotRpc<T>(bot, method, params)
+  const snapshot = await callBotRpc<SetupMethod, Snapshot>(bot, method, params)
   store(key, ticket, snapshot)
   return snapshot
 }
@@ -169,11 +157,6 @@ function attach(bot: BotRef): () => void {
   }
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
 /** The bot's setup run; null until read, or when it has none. A card from a run this window hasn't
  *  seen (a setup started since) reads again, once. */
 export function useGoogleSetupRun(bot: BotRef | null, runId?: string): GoogleSetupRun | null {
@@ -181,7 +164,10 @@ export function useGoogleSetupRun(bot: BotRef | null, runId?: string): GoogleSet
   const botId = bot?.id ?? null
   const key = bot ? botRefKey(bot) : null
   useEffect(() => (hostId && botId ? attach({ hostId, id: botId }) : undefined), [hostId, botId])
-  const run = useSyncExternalStore(subscribe, () => (key ? entries.get(key)?.run : null) ?? null)
+  const run = useSyncExternalStore(
+    listeners.subscribe,
+    () => (key ? entries.get(key)?.run : null) ?? null
+  )
   useEffect(() => {
     const entry = key ? entries.get(key) : undefined
     if (!entry || !run || !runId || entry.known.has(runId)) {
@@ -196,7 +182,7 @@ export function useGoogleSetupRun(bot: BotRef | null, runId?: string): GoogleSet
 /** Where the bot's setup is stuck and what the owner can press, as the host last said. */
 export function useGoogleSetupBlocker(bot: BotRef): GoogleSetupBlocker | null {
   const key = botRefKey(bot)
-  return useSyncExternalStore(subscribe, () => entries.get(key)?.blocker ?? null)
+  return useSyncExternalStore(listeners.subscribe, () => entries.get(key)?.blocker ?? null)
 }
 
 /** Records the owner's answer and tells the bot, with no message in the chat. */
@@ -226,9 +212,7 @@ export async function stopGoogleSetup(bot: BotRef, runId: string): Promise<void>
   })
 }
 
-export type HostKeyImport =
-  | { found: true }
-  | { found: false; candidates: GoogleSetupKeyCandidate[] }
+type HostKeyImport = { found: true } | { found: false; candidates: GoogleSetupKeyCandidate[] }
 
 /** Import file for a bot on another host: that host imports the key its Orca browser saved in the
  *  bot's home, or lists the files to pick from (`file` is the pick). Null for a local bot, or a host
@@ -242,13 +226,13 @@ export async function importGoogleSetupKeyOnHost(
     return null
   }
   try {
-    const reply = await call<Snapshot & HostKeyImport>(bot, {
+    const reply = await call(bot, {
       method: 'bots.googleSetup.importHostKey',
       params: { botId: bot.id, runId, ...(file ? { file: { name: file.name, id: file.id } } : {}) }
     })
     return reply.found ? { found: true } : { found: false, candidates: reply.candidates ?? [] }
   } catch (error) {
-    if (hasRuntimeRpcErrorCode(error, 'method_not_found')) {
+    if (isRefusedByHost(error)) {
       return null
     }
     throw error
@@ -261,7 +245,7 @@ export async function startGoogleSetupInChat(
   from: (typeof GOOGLE_SETUP_STARTED_FROM)[number],
   options?: { newApp?: true }
 ): Promise<GoogleSetupRun> {
-  const { run } = await callBotRpc<{ run: GoogleSetupRun }>(bot, 'bots.googleSetup.start', {
+  const { run } = await callBotRpc(bot, 'bots.googleSetup.start', {
     botId: bot.id,
     from,
     ...options

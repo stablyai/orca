@@ -5,7 +5,7 @@ import {
   type QueryObserverResult
 } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo } from 'react'
-import { isBotItemSnoozed, type BotItem } from '../../../src/shared/bots/bot-items'
+import { isBotItemSnoozed, type BotItem } from '../../../src/shared/bots/items/bot-items'
 import type { HomeBotRow } from '../home/bots/home-bot-rows'
 import { homeBotsQuery } from '../home/bots/home-bots-query'
 import { hostObserverOptions } from '../query/host-query'
@@ -71,7 +71,7 @@ function pruneObsoleteBotItemQueries(
   })
 }
 
-export type ActivityBotItemsOptions = {
+type ActivityBotItemsOptions = {
   /** Cap on uncleared bots whose item lists are read; bots matching `alwaysRead` still read too. */
   maxItemBots?: number
   alwaysRead?: (bot: ActivityBotRow) => boolean

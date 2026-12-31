@@ -3,8 +3,8 @@ import type { StructuredAgentSessionChildWorkProducer } from '../../../native-ch
 import type {
   AgentSessionBackgroundTask,
   AgentSessionBackgroundTaskState
-} from '../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
-import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
+} from '#shared/agent-session/background-tasks/agent-session-background-task-wire'
+import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
 import {
   observeCodexExecutionFrame,
   readCodexBackgroundTaskFrame,
@@ -16,13 +16,14 @@ import {
   type CodexBackgroundCommandChange,
   type CodexListedBackgroundTerminals
 } from './codex-background-command-tracker'
+import type { CodexBackgroundTerminal } from './codex-background-terminals'
 import { CodexChildWorkEvidence } from './codex-child-work-evidence'
 import type { CodexAbandonedCommand } from '../prompts/codex-prompt-registry'
 import type { CodexStructuredSessionAdapterDeps } from '../session-lifecycle/codex-structured-session-state'
 import { boundSubagentLabel } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-subagent-item'
-import { codexChildCommandDescription } from '../../../../shared/agent-hook-listener/providers/codex/codex-child-command-description'
+import { codexChildCommandDescription } from '#shared/agent-hook-listener/providers/codex/codex-child-command-description'
 
-export type CodexChildWorkSink = {
+type CodexChildWorkSink = {
   deliver: (evidence: AgentChildWorkEvidence[]) => void
   now: () => number
 }
@@ -198,15 +199,35 @@ export class CodexBackgroundTaskTracker {
     }
   }
 
-  /** Codex drops some commands' completions (openai/codex#53488); unlisted ones have ended. */
+  /** Codex drops some commands' completions (openai/codex#53488); returns the unlisted, now ended. */
   endUnlisted(
     threadId: string,
     itemIds: readonly string[],
     listed: CodexListedBackgroundTerminals
-  ): void {
+  ): string[] {
     const ended = this.commands.endUnlisted(threadId, itemIds, listed)
     this.childWork.restateCommands(ended)
     if (this.updateProjection([], ended)) {
+      this.refresh()
+    }
+    return ended.map(({ itemId }) => itemId)
+  }
+
+  /** Applies what Codex's list proves: commands' processes and stop support; callers then publish. */
+  adoptListed(terminals: readonly CodexBackgroundTerminal[]): void {
+    // Empty can also mean the thread is gone, which proves nothing about stops.
+    if (terminals.length === 0) {
+      return
+    }
+    const adopted = this.commands.adoptListed(terminals)
+    // This list is the answer the stop probe would ask for, and an idle chat sends no frame to ask on.
+    this.beginTerminalStopProbe()
+    if (this.terminalStops === 'probing') {
+      this.settleTerminalStopProbe('supported')
+    } else {
+      this.childWork.restateCommands(adopted)
+    }
+    if (this.updateProjection([], adopted)) {
       this.refresh()
     }
   }
