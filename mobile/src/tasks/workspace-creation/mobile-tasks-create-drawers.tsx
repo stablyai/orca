@@ -190,6 +190,7 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
               title={t('tasks.tasksCreateDrawers.fileInRow', 'File in')}
               value={fileInSlug(selectedCreateIssuePreference)}
               picker
+              disabled={!taskUiReady}
               onPress={() => setPickingFileIn(true)}
             />
           ) : null}
@@ -204,7 +205,8 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
         onClose={() => setPickingSource(false)}
       />
       <PickerModal
-        visible={visible && sources !== null && pickingFileIn}
+        // Its pick is saved on the computer at once.
+        visible={visible && taskUiReady && sources !== null && pickingFileIn}
         title={t('tasks.tasksCreateDrawers.fileInRow', 'File in')}
         options={(['upstream', 'origin'] as const).map((preference) => ({
           value: preference,

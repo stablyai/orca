@@ -124,6 +124,12 @@ function PushedItem<Item>(props: {
       close()
     }
   }, [close, leaving, open, opened, page])
+  // The page under it can finish leaving first and take this one along mid-slide.
+  const leaves = useRef<(() => void) | null>(null)
+  useLayoutEffect(() => {
+    leaves.current = leaving ? props.onLeft : null
+  })
+  useEffect(() => () => leaves.current?.(), [])
   const back = () => {
     if (leaving) {
       props.onBackUnder?.()

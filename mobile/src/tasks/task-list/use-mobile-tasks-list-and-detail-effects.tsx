@@ -179,13 +179,21 @@ export function useMobileTasksListAndDetailEffects(
   }, [client, linearTeamId, linearWorkspaceId, picksLinearStatus, statesAttempt, tasksSupported])
 
   // A change whose answer was lost can still have gone through.
-  const { clearItemFailure, itemFailures } = model
+  const { clearItemFailure, itemFailures, items } = model
   useEffect(() => {
-    const key = actionItem && taskItemResultKey(actionItem)
-    if (key && itemFailures.some((it) => it.key === key && it.wanted === actionItem.status)) {
-      clearItemFailure(key)
+    for (const { key, wanted } of itemFailures) {
+      const landed = (wanted ? [actionItem, ...items] : []).some(
+        (item) =>
+          item &&
+          item.provider !== 'gitlabTodo' &&
+          item.status === wanted &&
+          taskItemResultKey(item) === key
+      )
+      if (landed) {
+        clearItemFailure(key)
+      }
     }
-  }, [actionItem, clearItemFailure, itemFailures])
+  }, [actionItem, clearItemFailure, itemFailures, items])
 
   // Keyed on identity: status edits, refreshes and reconnects hand over a new object for the same item.
   const actionIdentity = actionItem && taskItemIdentity(actionItem)

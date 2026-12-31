@@ -50,7 +50,7 @@ export function useMobileTasksClientSettingsActions(model: ProjectProjectionMode
       patchTaskHydration(queryClient, hostId, (kept) => ({
         ...kept,
         linearWorkspaceId,
-        linearTeamIds: undefined
+        linearTeamIds: kept.linearWorkspaceId === linearWorkspaceId ? kept.linearTeamIds : undefined
       })),
     [hostId, queryClient]
   )
