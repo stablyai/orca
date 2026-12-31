@@ -65,6 +65,7 @@ import { AutomationListTableHeader } from './AutomationListTableHeader'
 import { AutomationListToolbar } from './AutomationListToolbar'
 import { AutomationListGroupSection } from './AutomationListGroupSection'
 import { useAutomationListGroups } from './use-automation-list-groups'
+import { useAutomationListSelection } from './use-automation-list-selection'
 import { LIST_TABLE_SCROLL_EDGE_SENTINEL_CLASS } from '@/lib/list-interaction/list-table-layout'
 import { useScrolledUnder } from '@/lib/list-interaction/use-scrolled-under'
 import { AUTOMATIONS_FLUSH_TABS_CLASS } from '../use-automations-list-chrome'
@@ -115,6 +116,8 @@ type AutomationsListPanelProps = {
   runNow: (row: AutomationListRow) => void
   openEditDialog: (row: AutomationListRow) => void
   toggleAutomation: (row: AutomationListRow) => void
+  setAutomationsEnabled: (rows: readonly AutomationListRow[], enabled: boolean) => void
+  deleteAutomations: (rows: readonly AutomationListRow[]) => void
   reviewSkippedSetup?: (row: AutomationListRow, content: SetupTrustMismatch) => void
   requestDeleteAutomation: (row: AutomationListRow) => void
   requestExternalAction: (
@@ -178,6 +181,7 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
     () => orderedItems.filter((item) => item.kind === 'local').map((item) => item.id),
     [orderedItems]
   )
+  const selection = useAutomationListSelection(orderedItems, listRef)
   const visibleItems = React.useMemo(
     () => orderedItems.map((item) => ({ kind: item.kind, id: item.id })),
     [orderedItems]
@@ -320,6 +324,9 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
     onRunNow: props.runNow,
     onEdit: props.openEditDialog,
     onToggle: props.toggleAutomation,
+    onSetEnabled: props.setAutomationsEnabled,
+    onDeleteBatch: props.deleteAutomations,
+    selection,
     onDelete: props.requestDeleteAutomation,
     onReviewSetup: props.reviewSkippedSetup
   }
@@ -394,7 +401,11 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
                         key={item.id}
                         {...rowProps}
                         row={item.row}
-                        isSelected={selectedExternalKey === null && selectedRowKey === item.row.key}
+                        isSelected={
+                          selection.selectedKeys.size > 0
+                            ? selection.selectedKeys.has(item.row.key)
+                            : selectedExternalKey === null && selectedRowKey === item.row.key
+                        }
                       />
                     ) : (
                       <AutomationListExternalRow

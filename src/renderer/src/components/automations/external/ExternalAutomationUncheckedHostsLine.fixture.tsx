@@ -9,6 +9,7 @@ import {
 } from '@/components/rail-page/RailPage'
 import { RailPageNav, RailPageToolbar } from '@/components/rail-page/RailPageToolbar'
 import { makeAutomation, makeAutomationListRow } from '../automations-page-fixtures'
+import { useAutomationListSelection } from '../listing/use-automation-list-selection'
 import { AutomationListLocalRow } from '../listing/AutomationListLocalRow'
 import { AutomationListTableHeader } from '../listing/AutomationListTableHeader'
 import type {
@@ -65,6 +66,8 @@ const rows = [
 )
 
 function Rows(): React.JSX.Element {
+  const listRef = useRef<HTMLDivElement>(null)
+  const selection = useAutomationListSelection([], listRef)
   return (
     <>
       {rows.map((row) => (
@@ -85,6 +88,9 @@ function Rows(): React.JSX.Element {
           onRunNow={noop}
           onEdit={noop}
           onToggle={noop}
+          onSetEnabled={noop}
+          onDeleteBatch={noop}
+          selection={selection}
           onDelete={noop}
         />
       ))}
