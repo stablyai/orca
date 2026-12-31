@@ -1,1 +1,1 @@
-{ "commit": "860dd3d3b70ade9b07f7f96d4b60ffbf4e487300", "version": "1.4.329-hourly.202612311200", "archs": ["arm64"], "plain": false }
+{ "commit": "a0b43e21a99fe9d1cb66e46f7ad97fd0512832bc", "version": "1.4.329-hourly.202612311100", "archs": ["x64"], "plain": true }
