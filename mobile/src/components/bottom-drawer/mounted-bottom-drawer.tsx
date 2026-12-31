@@ -44,7 +44,7 @@ import {
   SheetFillContext,
   type PagerScroll
 } from '../nav-bar/sheet-page-scroll'
-import { useResponsiveLayout } from '../../layout/responsive-layout'
+import { useWindowLayout } from '../../layout/responsive-layout'
 import { useWindowSafeAreaInsets } from '../../layout/side-safe-area'
 import { RouteModal } from '../../navigation/route-modal'
 import { stretchDoubleTap } from '../../platform/repeat-tap'
@@ -173,7 +173,7 @@ export function MountedBottomDrawer({
     fillAvailable
   })
   // Cap/center tablet width while retaining phone’s bottom anchor and drag/keyboard transforms.
-  const { isWideLayout, modalMaxWidth } = useResponsiveLayout()
+  const { isWideLayout, modalMaxWidth } = useWindowLayout()
   const insideModalHost = useBottomDrawerModalHost() !== null
   const stageHeight = screenHeight
   const floats = !fillAvailable
@@ -294,6 +294,7 @@ export function MountedBottomDrawer({
   )
 
   const contentInset = !edgeToEdge && styles.contentInset
+  // Page: without enableContextMenu the detectors cancel contextmenu, and Android shows no Copy menu for selected text.
   const content = !contentScrollable ? (
     <View
       style={[contentInset, styles.staticContent, fillAvailable && styles.staticContentFill]}
@@ -302,9 +303,9 @@ export function MountedBottomDrawer({
       {children}
     </View>
   ) : dragContentToDismiss ? (
-    <GestureDetector gesture={contentPanGesture}>
+    <GestureDetector gesture={contentPanGesture} enableContextMenu>
       <Animated.View collapsable={false} style={styles.scrollFrame} pointerEvents={contentTouches}>
-        <GestureDetector gesture={scrollGesture}>
+        <GestureDetector gesture={scrollGesture} enableContextMenu>
           <Animated.ScrollView
             ref={scrollRef}
             style={overflows && styles.overflows}

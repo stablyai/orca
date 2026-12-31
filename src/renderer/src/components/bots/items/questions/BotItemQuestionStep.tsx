@@ -256,6 +256,7 @@ export function BotItemQuestionStep({
       return
     }
     steps.bind(index)
+    onDropLine(index)
     actions.edit(words)
   }
   const runAfterHold = useEffectEvent(() => {
