@@ -69,8 +69,31 @@ export async function carryKeptAcpBackgroundWork(
         : (lastTurn?.completedAt ?? lastTurn?.startedAt ?? 0)
     for (let at = 0; at < taskIds.length; at += READ_BATCH) {
       const batch = taskIds.slice(at, at + READ_BATCH)
-      for (const row of await Promise.all(batch.map((id) => read(`background-task:${id}`)))) {
-        const blocks = row?.body.kind === 'message' ? backgroundTaskBlocks(row.body.blocks) : []
+      const taskRows = await Promise.all(batch.map((id) => read(`background-task:${id}`)))
+      const rowBlocks = taskRows.map((row) => ({
+        row,
+        blocks: row?.body.kind === 'message' ? backgroundTaskBlocks(row.body.blocks) : []
+      }))
+      const spawnToolIds = [
+        ...new Set(
+          rowBlocks.flatMap(({ blocks }) =>
+            blocks.flatMap((block) =>
+              block.parentToolUseId === block.taskId ? [block.taskId] : []
+            )
+          )
+        )
+      ]
+      const toolNames = new Map<string, string>()
+      if (spawnToolIds.length > 0) {
+        const toolRows = await Promise.all(spawnToolIds.map((id) => read(`tool:${id}`)))
+        for (let i = 0; i < spawnToolIds.length; i++) {
+          const toolRow = toolRows[i]
+          if (toolRow?.body.kind === 'tool-call') {
+            toolNames.set(spawnToolIds[i]!, toolRow.body.name)
+          }
+        }
+      }
+      for (const { row, blocks } of rowBlocks) {
         // Carry resumes the saved silence deadline; a fresh clock here would extend it on every reattach.
         const resumedAt = Math.max(lastTurnAt, row?.observedAt ?? 0) || Date.now()
         for (const live of blocks.map((block) =>
@@ -80,7 +103,8 @@ export async function carryKeptAcpBackgroundWork(
             wakeTaskIds.has(block.taskId),
             resumedAt,
             // Orca inferred these pins at turn end, so they stay out of live child work as before.
-            wakeTaskIds.has(block.taskId) && !child.spec.dialect?.detachedCallsReportNoEnd
+            wakeTaskIds.has(block.taskId) && !child.spec.dialect?.detachedCallsReportNoEnd,
+            toolNames.get(block.taskId)
           )
         )) {
           if (live) {

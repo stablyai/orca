@@ -34,6 +34,7 @@ import {
   unwrapAntigravityWarningFrame
 } from './antigravity-executor-error'
 import { antigravityQuotaFailure, isAntigravityQuotaNotice } from './antigravity-quota-notice'
+import { antigravityScheduleTaskLabel } from './antigravity-schedule-task-label'
 import { aliasAntigravityToolInputKeys } from './antigravity-tool-input-keys'
 import {
   ANTIGRAVITY_MODEL_VARIANT_FAMILIES,
@@ -241,8 +242,10 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   reactiveWakeups: true,
   // agy emits usage_update once per model step; wakeups inside an open prompt start a new step.
   usageEndsModelStep: true,
-  // agy 1.5.10+ keeps session/prompt open while backgrounded run_command calls keep running (#54642).
+  // agy 1.5.10+ keeps session/prompt open while backgrounded run_command or schedule calls keep running (#54642, #66112).
   inTurnBackgroundExecute: true,
+  inTurnBackgroundCall: (call) => call.execute === true || call.name === 'schedule',
+  backgroundTaskLabel: antigravityScheduleTaskLabel,
   agentTaskKill: ANTIGRAVITY_AGENT_TASK_KILL,
   // Schedules and workflows start asynchronously in agy and survive non-cancel turn errors;
   // backgrounded run_command calls are already tracked by inTurnBackgroundExecute.
