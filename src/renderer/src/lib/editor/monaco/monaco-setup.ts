@@ -10,6 +10,7 @@ import htmlWorker from 'monaco-editor/esm/vs/language/html/html.worker?worker'
 import tsWorker from 'monaco-editor/esm/vs/language/typescript/ts.worker?worker'
 import { registerAstroLanguage } from '../../monaco-languages/register-astro'
 import { registerCMakeLanguage } from '../../monaco-languages/register-cmake'
+import { registerCSharpLanguage } from '@/lib/monaco-languages/register-csharp'
 import { registerCudaLanguage } from '../../monaco-languages/register-cuda'
 import { registerDotenvLanguage } from '../../monaco-languages/register-dotenv'
 import { registerGlimmerLanguages } from '../../monaco-languages/register-glimmer'
@@ -124,6 +125,7 @@ runMonacoSetupSteps([
   ['Groovy language registration', () => registerGroovyLanguage(monaco)],
   ['HCL language registration', () => registerHclLanguage(monaco)],
   ['CMake language registration', () => registerCMakeLanguage(monaco)],
+  ['C# language registration', () => registerCSharpLanguage(monaco)],
   ['Make language registration', () => registerMakeLanguage(monaco)],
   ['Julia language registration', () => registerJuliaLanguage(monaco)],
   ['Python language registration', () => registerPythonLanguage(monaco)],
