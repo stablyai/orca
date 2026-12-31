@@ -20,7 +20,7 @@ import { isPairedWebClientWindow } from '../chrome/desktop-window-chrome'
 import { isAppRailIntroAudience } from '../../components/app-rail/intro/app-rail-intro-audience'
 import { openAppRailIntro } from '../../components/app-rail/intro/app-rail-intro-actions'
 import { useBotsEnabled, useHasBot } from '../../lib/bot-catalog'
-import type { OnboardingState } from '../../../../shared/onboarding/onboarding-state-types'
+import type { OnboardingState } from '#shared/onboarding/onboarding-state-types'
 import { appStoreActions } from '@/store/actions'
 import { selectOnboardingSettled } from '@/store/onboarding/onboarding-settled-gate'
 

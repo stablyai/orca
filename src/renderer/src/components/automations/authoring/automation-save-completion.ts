@@ -1,4 +1,4 @@
-import type { Automation } from '../../../../../shared/automations/automation-definition'
+import type { Automation } from '#shared/automations/automation-definition'
 import { useAppStore } from '@/store/index'
 import type { AutomationCreateDestination } from './automation-create-destination'
 import type { AutomationSaveContext } from './automation-save-context'

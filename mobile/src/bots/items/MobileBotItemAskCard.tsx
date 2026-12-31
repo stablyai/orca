@@ -49,14 +49,11 @@ const ANSWER_LINES = { min: 2, max: 7 }
 export function MobileBotItemAskStrip({
   prompt
 }: {
-  prompt: MobileNativeChatCollapsedPrompt | null
-}): React.JSX.Element | null {
+  prompt: MobileNativeChatCollapsedPrompt
+}): React.JSX.Element {
   const colors = useMobileColors()
   const styles = useThemedStyles(stripStylesSheet)
   const t = useMobileTranslation()
-  if (!prompt) {
-    return null
-  }
   return (
     <Pressable
       testID="bot-item-prompt-strip"
@@ -83,7 +80,7 @@ const stripStylesSheet = themedStyleSheet((colors) => ({
     marginTop: spacing.sm,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
-    borderRadius: radii.surface,
+    borderRadius: radii.group,
     borderWidth: 1,
     borderColor: colors.borderSubtle,
     backgroundColor: colors.sheetGroup

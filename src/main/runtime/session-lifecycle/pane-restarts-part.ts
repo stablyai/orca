@@ -1,3 +1,4 @@
+import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
 import { normalizeAgentProviderSession } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
@@ -134,7 +135,7 @@ export class PaneRestartsPart implements PaneRestarts {
         const beforeStop = () =>
           (selected() === account ||
             (process.platform !== 'win32' &&
-              store.getSettings().automaticAccountSwitching === true)) &&
+              isAutomaticSwitchingOn(store.getSettings(), 'codex'))) &&
           owner.isCurrent() &&
           sharing() &&
           readCodexSession()?.id === providerSession.id

@@ -32,6 +32,7 @@ export type MainChunkGraphSets = {
   sttWorkerIds: Set<string>
   sessionScannerIds: Set<string>
   zodFreeWorkerIds: Set<string>
+  codexTrustWorkerIds: Set<string>
   zodLightWorkerIds: Set<string>
   zodIsolatedWorkerIds: Set<string>
   zodIsolatedStaticIds: Set<string>
@@ -161,7 +162,14 @@ export function classifyMainBuildModule(
     return `${UNPACKED_CHUNK_PREFIX}daemon-zodfree-shared`
   }
   if (sets.zodFreeWorkerIds.has(id) && (sets.cliIds.has(id) || sets.unpackedWorkerIds.has(id))) {
-    return `${UNPACKED_CHUNK_PREFIX}worker-zodfree`
+    // The Zod workers (journal, bots, SQLite reader) need few of these and would load the whole chunk for them.
+    if (sets.zodIsolatedWorkerIds.has(id) || sets.zodLightWorkerIds.has(id)) {
+      return `${UNPACKED_CHUNK_PREFIX}worker-zodfree-shared`
+    }
+    // Main and the Codex trust worker load worker-zodfree, so code neither needs (mostly orchestration reads) stays out.
+    return isMainStatic || sets.codexTrustWorkerIds.has(id)
+      ? `${UNPACKED_CHUNK_PREFIX}worker-zodfree`
+      : `${UNPACKED_CHUNK_PREFIX}worker-zodfree-lazy`
   }
   if (sets.cliIds.has(id) && sets.zodLightWorkerIds.has(id)) {
     return `${UNPACKED_CHUNK_PREFIX}cli-zod-light`

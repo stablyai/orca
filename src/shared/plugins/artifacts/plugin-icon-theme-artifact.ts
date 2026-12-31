@@ -7,8 +7,8 @@ import {
   type PluginArtifactStrictness
 } from './plugin-theme-artifact'
 
-export const PLUGIN_ICON_THEME_SLOTS = ['file', 'folder', 'folder-open'] as const
-export type PluginIconThemeSlot = (typeof PLUGIN_ICON_THEME_SLOTS)[number]
+const PLUGIN_ICON_THEME_SLOTS = ['file', 'folder', 'folder-open'] as const
+type PluginIconThemeSlot = (typeof PLUGIN_ICON_THEME_SLOTS)[number]
 
 const ICON_THEME_MAPPING_LIMIT = 512
 
@@ -129,7 +129,7 @@ export function pluginIconThemeIconRefs<Ref>(
 }
 
 export const PLUGIN_ICON_SVG_MAX_BYTES = 64 * 1024
-export const PLUGIN_ICON_THEME_MAX_SVGS = 512
+const PLUGIN_ICON_THEME_MAX_SVGS = 512
 
 /** A cheap host-side gate; the renderer parses each SVG with the browser's XML parser and keeps
  *  only allowlisted elements and attributes before drawing it as an image. */

@@ -35,7 +35,7 @@ import type { ChatAppSayOptions } from './chat-app-answer-rows'
 import { approvalInOnePost, isAllOnButtons } from './chat-app-approval-text'
 import { isPressedAt, postAt, type PressedPlace } from './chat-app-file-posts'
 import type { ChatAppOutbox } from './chat-app-outbox'
-import { cutPosts, escapePostText } from './chat-app-post-text'
+import { cutPosts, escapePostText, unitOf } from './chat-app-post-text'
 import type { ChatAppStateStore } from './chat-app-state-store'
 import type { ChatAppWorkingPosts } from './chat-app-working-posts'
 
@@ -59,24 +59,35 @@ type Card = {
   /** As they were sent, in the order of the options. */
   buttons?: readonly ChatButton[]
   isApproval: boolean
+  /** The app has no buttons: a reply with the number or the words counts as a press. */
+  isTyped: boolean
   /** The assistant works on meanwhile, so other words are for it. */
   isAside: boolean
   /** Nobody knows whether it arrived. Only a press would prove it. */
-  isUnsure?: true
+  isUnsure: boolean
 }
 
+const LATER_MS = 15_000
+const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms).unref?.())
+const HOUR_MS = 60 * 60_000
 const NOT_SHOWN = 'This needs your approval, and it cannot be shown here in full.'
+const OWN_WORDS =
+  'Only your own words can answer that question. Reply without files or forwarded messages, or answer in Orca.'
 const CLOSED = 'This can no longer be answered here.'
 export const UNSURE = "Couldn't confirm your answer. Check in Orca."
 
 /** Says only what `answered` takes in that place. */
-function howToAnswer(isDirect: boolean, datesAll: boolean, what: string): string {
+function howToAnswer(isDirect: boolean, datesAll: boolean, isChoice: boolean): string {
+  const what = isChoice ? 'the number or the words of your choice' : 'your answer'
   if (!datesAll) {
     // Not every app has replies either.
     return `Reply to this message with ${what}, or answer in Orca.`
   }
   return isDirect ? `Type ${what} here.` : `Reply to this message and mention me with ${what}.`
 }
+
+const meaningsOf = (choices: readonly Option[] = []): string =>
+  fitOptionMeanings((room) => optionMeanings(choices, room, true).join('\n'))
 
 /** None when the app has no room for all. */
 function buttonsOf(
@@ -90,6 +101,34 @@ function buttonsOf(
     return { id: `${token}-${index}`, label: option.label, ...(style ? { style } : {}) }
   })
   return buttons.length > 0 && buttons.length <= (most ?? 0) ? buttons : undefined
+}
+
+/** What somebody decides on, for an app without buttons. Always a reply: a lone "1" allows nothing.
+ *  All in one post, so that nobody decides on a part of it. */
+function inReply(
+  whole: string | null,
+  options: readonly Option[],
+  token: string,
+  limits: { text: Parameters<typeof cutPosts>[1] } | undefined,
+  isDirect: boolean
+) {
+  const buttons = buttonsOf(options, options.length, token, true)
+  if (!whole || !limits || !buttons) {
+    return undefined
+  }
+  const list = options.map(({ label }, index) => `${index + 1}. ${escapePostText(label)}`)
+  const how = `Reply to this message${isDirect ? '' : ' and mention me'} with the number or the words of your choice, or answer in Orca.`
+  const said = [whole, list.join('\n'), how].join('\n\n')
+  return cutPosts(said, limits.text).length === 1
+    ? { said, card: { text: whole, buttons } }
+    : undefined
+}
+
+/** Which post it became. */
+function arrived(result: Awaited<ReturnType<ChatAppOutbox['say']>>, chat: string) {
+  const { id: post, sentAt } = result.kind === 'done' ? result : {}
+  const at = post ? postAt(post, { ...result, chat }) : { chat, thread: result.sentTo }
+  return { post, at, sentAt }
 }
 
 /** Shows the questions of an assistant in the chat app, and reads what people type as the answer. */
@@ -151,6 +190,29 @@ export class ChatAppQuestions {
     this.watch(true)
   }
 
+  /** The press that a reply stands for in an app without buttons, or what to say to it; null when it
+   *  answers nothing that is decided with buttons elsewhere. */
+  typed(
+    externalId: string,
+    { id, chat, thread, replyTo, sender, text, files, forwarded }: ChatIncoming
+  ): ChatPress | string | null {
+    const message = replyTo?.id
+    const card = this.cards
+      .under(externalId)
+      .find(({ isTyped, at }) => isTyped && at.message === message && at.chat === chat.id)
+    if (!card || !message || !isPressedAt(card.at, { chat: chat.id, thread, message })) {
+      return null
+    }
+    if (files?.length || forwarded.length > 0) {
+      return OWN_WORDS
+    }
+    const choice = typedChoice(card.options ?? [], text)
+    const button = card.buttons?.[card.options?.findIndex((it) => it.id === choice) ?? -1]
+    return button
+      ? { id, at: { ...card.at, message }, button: button.id, sender }
+      : 'That is none of the choices. Reply with a number or the words.'
+  }
+
   /** True when the message was the answer to a question, and needs nothing more. */
   async answered(
     seam: ExternalConversationSeam,
@@ -158,7 +220,7 @@ export class ChatAppQuestions {
     deliveryId: string,
     { asker, reply }: ConnectorStartInput,
     message: ChatIncoming,
-    mayAnswer: boolean
+    mayAnswer: () => boolean
   ): Promise<boolean> {
     const { replyTo, sender, sentAt, addressed } = message
     const { kind, account } = parsePluginConversation(key.externalId)
@@ -173,7 +235,7 @@ export class ChatAppQuestions {
       replyTo.id === card?.at.message &&
       message.chat.id === card.at.chat
     const answers = (card: Card) =>
-      mayAnswer &&
+      mayAnswer() &&
       !sender.bot &&
       (replyTo
         ? isReplyTo(card)
@@ -199,7 +261,7 @@ export class ChatAppQuestions {
       await this.say(
         key.externalId,
         isOpen
-          ? 'Only your own words can answer that question. Reply without files or forwarded messages, or answer in Orca.'
+          ? OWN_WORDS
           : 'That question can no longer be answered here. Write what you want as a new message.'
       )
       return true
@@ -215,6 +277,7 @@ export class ChatAppQuestions {
       deliveryId,
       message: { text, asker, reply },
       mayAnswer: answers,
+      mayStillAnswer: mayAnswer,
       sendsItself: ({ isAside }) => isAside,
       choice,
       retire: this.retire,
@@ -237,13 +300,15 @@ export class ChatAppQuestions {
     seam: ExternalConversationSeam,
     { id: account, appName, binding }: ChatAppInboxAccount,
     { id, at, button, sender }: ChatPress,
-    roleNow: () => SenderRole | null
+    roleNow: () => SenderRole | null,
+    mayStillAnswer: () => boolean
   ): Promise<ChatPressed> {
     const [token = ''] = button.split('-')
     const card = this.cards.find(token) ?? (await this.onTheWay.get(token))
     if (!card || this.cards.isSettled(token)) {
       // Such as one of before a restart.
-      return { note: CLOSED, post: { buttons: [] } }
+      // Orca keeps no texts, and a post without one could be emptied: it stays as it is.
+      return { note: CLOSED }
     }
     const place = parsePluginConversation(card.externalId)
     const choice = card.options?.[card.buttons?.findIndex((it) => it.id === button) ?? -1]
@@ -255,6 +320,8 @@ export class ChatAppQuestions {
     if (this.answering.has(card)) {
       return { note: 'Somebody is answering this already.' }
     }
+    // Perhaps the first word of the app on which post it became.
+    card.at = card.at.message ? card.at : at
     const over = Promise.withResolvers<void>()
     this.hold(card, over.promise)
     try {
@@ -275,7 +342,8 @@ export class ChatAppQuestions {
           text: choice.label,
           context: []
         },
-        reply: { account: localReplyAccount(key)!, bindingId: binding }
+        reply: { account: localReplyAccount(key)!, bindingId: binding },
+        mayStillAnswer
       })
       if (result.outcome !== 'accepted') {
         // Whoever was faster says so in the post.
@@ -294,7 +362,7 @@ export class ChatAppQuestions {
     const { account } = parsePluginConversation(externalId)
     const limits = this.deps.outbox.connectionOf(account)?.limits.text
     const line = (limits && cutPosts(escapePostText(end), limits)[0]) ?? ''
-    const room = limits ? limits.max - Buffer.byteLength(line) - 2 : 0
+    const room = limits ? limits.max - unitOf(limits).size(line) - 2 : 0
     const head = limits && room > 0 ? cutPosts(text, { ...limits, max: room })[0] : undefined
     return [head, line].filter(Boolean).join('\n\n')
   }
@@ -317,9 +385,9 @@ export class ChatAppQuestions {
   private ops({ conversation }: ConversationEvent): PromptCardOps<Card> {
     let card: Card | null = null
     return {
-      post: async (prompt) => {
+      post: async (prompt, isOpen) => {
         const token = randomBytes(6).toString('hex')
-        const posted = this.post(conversation, prompt, token)
+        const posted = this.post(conversation, prompt, token, isOpen)
         this.onTheWay.set(token, posted)
         try {
           card = await posted
@@ -346,10 +414,15 @@ export class ChatAppQuestions {
     }
   }
 
+  private linkedTo(conversation: ConversationEvent['conversation']): string | undefined {
+    return this.deps.seam()?.linkedChat(conversation)?.sessionId
+  }
+
   private async post(
     conversation: ConversationEvent['conversation'],
     prompt: ConnectorPrompt,
-    token: string
+    token: string,
+    isOpen: () => boolean
   ): Promise<Card | null> {
     const { externalId } = conversation
     const { kind, account, chat: first } = parsePluginConversation(externalId)
@@ -359,7 +432,14 @@ export class ChatAppQuestions {
     const { masked, text, how: elsewhere } = connectorPromptText(prompt, isDirect)
     const choices = takesTypedChoice(prompt) ? prompt.options : undefined
     const takesWords = choices || (prompt.kind === 'unsupported' && prompt.byReply)
-    const asksIn = this.deps.seam()?.linkedChat(conversation)?.sessionId
+    const asksIn = this.linkedTo(conversation)
+    // It may close while the post waits for another one of the chat.
+    const before = async () => isOpen()
+    // The same post again: an app may have it already, and knows it by its id.
+    const again = async (afterMs = LATER_MS) => {
+      await delay(Math.min(Math.max(afterMs, 1_000), HOUR_MS))
+      return isOpen()
+    }
     const limits = outbox.connectionOf(account)?.limits
     const isApproval = prompt.kind === 'approval'
     // An approval, or something that Orca itself asks.
@@ -367,38 +447,35 @@ export class ChatAppQuestions {
     const whole = decides && limits ? await approvalInOnePost(decides, text, limits.text) : null
     const options = choices ?? (whole ? decides?.options : undefined) ?? []
     const buttons = buttonsOf(options, limits?.buttons?.max, token, isApproval)
-    const list = fitOptionMeanings((room) => optionMeanings(choices ?? [], room, true).join('\n'))
+    const list = meaningsOf(choices)
     const how = takesWords
-      ? howToAnswer(
-          isDirect,
-          state.datesAll(account),
-          choices ? 'the number or the words of your choice' : 'your answer'
-        )
+      ? howToAnswer(isDirect, state.datesAll(account), choices !== undefined)
       : elsewhere
     const shown = decides ? (whole ?? NOT_SHOWN) : text
     const inWords = masked ? text : [shown, list, how].filter(Boolean).join('\n\n')
     const beside = decides || isAllOnButtons(options) ? shown : `${shown}\n\n${list}`
-    const pressed = buttons && (await this.say(externalId, beside, { asksIn, buttons }))
+    const pressed =
+      buttons && (await this.say(externalId, beside, { asksIn, again, before, buttons }))
     const hasButtons = pressed !== undefined && pressed.kind !== 'never'
-    const result = hasButtons ? pressed : await this.say(externalId, inWords, { asksIn })
+    const byReply = inReply(buttons ? null : whole, options, token, limits, isDirect)
+    const result = hasButtons
+      ? pressed
+      : await this.say(externalId, byReply?.said ?? inWords, { asksIn, again, before })
     const { chat = state.chatNow(account, first) } = result
     if (chat !== state.chatNow(account, first)) {
       // The group got its new id meanwhile, and nobody can answer in the old one.
-      return this.post(conversation, prompt, token)
+      return this.post(conversation, prompt, token, isOpen)
     }
     // It may be there, so it is not asked again.
     const isUnsure = result.kind === 'unknown'
-    if (isUnsure && !hasButtons) {
-      return null
-    }
     if (result.kind !== 'done' && !isUnsure) {
       throw new Error(`the chat app did not take it: ${result.kind}`)
     }
-    if (masked) {
+    if (masked || (isUnsure && !hasButtons)) {
       return null
     }
-    const { id: post, sentAt } = result.kind === 'done' ? result : {}
-    if (takesWords && post) {
+    const { post, ...where } = arrived(result, chat)
+    if ((takesWords || byReply) && post) {
       state.asked(account, chat, post)
       // Not awaited: somebody may answer at once.
       void state.saved().catch(() => undefined)
@@ -407,14 +484,14 @@ export class ChatAppQuestions {
       token,
       externalId,
       promptId: prompt.promptId,
-      at: post ? postAt(post, { ...result, chat }) : { chat, thread: result.sentTo },
-      ...(hasButtons ? { text: result.post, buttons } : {}),
-      sentAt,
+      ...where,
+      ...(hasButtons ? { text: result.post, buttons } : byReply?.card),
       choices,
       options,
       isApproval,
+      isTyped: byReply !== undefined,
       isAside: isAsyncQuestionPrompt(prompt),
-      ...(isUnsure ? { isUnsure } : {})
+      isUnsure
     }
   }
 
