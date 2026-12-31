@@ -3698,7 +3698,8 @@
     "worktreeDelete": {
       "trustArchiveScriptFailed": "無法將封存指令碼設為信任。",
       "keptUnconfirmed": "無法透過 Git 確認，因此 Orca 保留了此工作區。",
-      "keptListed": "Git 顯示此路徑仍有簽出目錄，因此 Orca 保留了此工作區。"
+      "keptListed": "Git 顯示此路徑仍有簽出目錄，因此 Orca 保留了此工作區。",
+      "archiveScriptChanged": "封存指令碼未執行：orca.yaml 在你核准後已變更。工作區已保留。再次刪除即可檢閱新指令碼。"
     }
   },
   "navigation": {
@@ -7073,6 +7074,7 @@
       "earlierRunQueued": "先前的排程執行仍在等待啟動，因此 Orca 略過了這次執行。",
       "mailSenderNotConfirmed": "有新郵件符合此規則，但 Orca 無法根據 Gmail 的檢查結果確認寄件者，因此已略過。",
       "chatMoveInProgress": "此聊天正在移轉中。未傳送訊息。",
+      "gitIndexLocked": "Git 的 index.lock 檔案正在阻擋此工作區，因此 Orca 略過了這次執行。請等待 Git 完成。如果此處沒有正在執行的 Git 指令，請刪除該檔案後再試。若要尋找該檔案，請在此工作區中執行：git rev-parse --git-path index.lock",
       "sessionBusy": "工作階段忙碌中",
       "precheckDidNotExit": "預檢未在 {{seconds}} 秒內結束。",
       "newWorkspaceDidNotStart": "新工作區及其代理程式未在 {{seconds}} 秒內啟動。",

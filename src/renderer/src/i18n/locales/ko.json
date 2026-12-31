@@ -31478,6 +31478,7 @@
       "earlierRunQueued": "이전 예약 실행이 아직 시작을 기다리고 있어 Orca가 이 실행을 건너뛰었습니다.",
       "mailSenderNotConfirmed": "새 이메일이 이 규칙과 일치했지만 Orca가 Gmail의 확인 결과로 발신자를 확인할 수 없어 건너뛰었습니다.",
       "chatMoveInProgress": "이 채팅을 이동하고 있습니다. 메시지를 보내지 않았습니다.",
+      "gitIndexLocked": "Git의 index.lock 파일이 이 워크스페이스를 막고 있어 Orca가 이 실행을 건너뛰었습니다. Git 작업이 끝날 때까지 기다리세요. 여기서 실행 중인 Git 명령이 없다면 이 파일을 삭제한 후 다시 시도하세요. 파일 위치를 확인하려면 이 워크스페이스에서 다음을 실행하세요: git rev-parse --git-path index.lock",
       "sessionBusy": "세션 사용 중",
       "precheckDidNotExit": "사전 검사가 {{seconds}}초 안에 끝나지 않았습니다.",
       "newWorkspaceDidNotStart": "새 워크스페이스와 에이전트가 {{seconds}}초 안에 시작되지 않았습니다.",
