@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { formatOrchestrationCheckText } from './orchestration-check-output'
+import {
+  formatOrchestrationCheckText,
+  workerQuestionHoldCommand
+} from './orchestration-check-output'
 
 describe('formatOrchestrationCheckText message text', () => {
   it('gives back code as it was sent, tabs included, and still spells out terminal controls', () => {
@@ -30,5 +33,35 @@ describe('formatOrchestrationCheckText message text', () => {
         '  key\tvalue'
       ].join('\n')
     )
+  })
+
+  it('shows the hold command only for open Run worker questions', () => {
+    const question = {
+      id: 'msg_q1',
+      delivery_contract: 'current_delivery' as const,
+      type: 'question',
+      from_handle: 'dispatch:ctx_1',
+      to_handle: 'run:run_1',
+      subject: 'Question',
+      body: 'Option A or B?'
+    }
+    const hold =
+      "orca orchestration send --to dispatch:ctx_1 --thread-id msg_q1 --subject 'Asking the user' --body '...'"
+    expect(workerQuestionHoldCommand(question, 'run:run_1')).toBe(hold)
+    expect(
+      workerQuestionHoldCommand({ ...question, question_status: 'answered' }, 'run:run_1')
+    ).toBeUndefined()
+    expect(
+      workerQuestionHoldCommand({ ...question, from_handle: 'term_peer' }, 'run:run_1')
+    ).toBeUndefined()
+    expect(workerQuestionHoldCommand(question, 'term_coord')).toBeUndefined()
+
+    const output = formatOrchestrationCheckText({ messages: [question], count: 1 }, 'run:run_1')
+    expect(output).toContain(`[Hold while asking the user: ${hold}]`)
+    const closed = formatOrchestrationCheckText(
+      { messages: [{ ...question, question_status: 'closed' }], count: 1 },
+      'run:run_1'
+    )
+    expect(closed).not.toContain('[Hold while asking the user:')
   })
 })

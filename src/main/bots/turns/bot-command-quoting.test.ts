@@ -86,6 +86,12 @@ describe('commands shown to a bot', () => {
       { kind: 'mail_sender', to: 'bot:Scout', chat: 'chat-1' },
       { kind: 'mail_sender', to: 'bot:Scout' }
     ]
+    const workerQuestion: MessageRow = {
+      ...mail,
+      id: 'msg_wq1',
+      from_handle: 'dispatch:ctx_1',
+      to_handle: 'run:run_1'
+    }
     const told = [
       ...generatedBotHomeFiles(makeTestBot()).map((file) => file.text),
       botRulesBlock('claude', { name: 'Scout', slack: null, choices }),
@@ -94,6 +100,7 @@ describe('commands shown to a bot', () => {
       WAKING_PLACE_REFUSAL,
       botRosterCommands({ questions }),
       formatMessageBanner(mail),
+      formatMessageBanner(workerQuestion),
       formatOrchestrationCheckText({ messages: [mail], count: 1 }, mail.to_handle),
       ...followUps.map((followUp) => formatMessageBanner(mail, { followUp })),
       ...Object.values(botRequestView(request({}), 'msg_1', 'orca_session_id:scout')),
@@ -101,6 +108,9 @@ describe('commands shown to a bot', () => {
     ].join('\n')
 
     expect(told).toContain("bot memory forget --fact '<its words>'")
+    expect(told).toContain(
+      "[Hold while asking the user: orca orchestration send --to dispatch:ctx_1 --thread-id msg_wq1 --subject 'Asking the user' --body '...']"
+    )
     expect(told).not.toMatch(FREE_TEXT_IN_DOUBLE_QUOTES)
   })
 })

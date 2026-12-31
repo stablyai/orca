@@ -31,7 +31,13 @@ export type QuestionPartyFacts = {
 }
 
 export type QuestionKind = 'worker-ask' | 'remote-ask' | 'bot'
-export type QuestionNotice = { messageId: string; taker: string; kind: QuestionKind }
+export type QuestionNotice = {
+  messageId: string
+  taker: string
+  kind: QuestionKind
+  /** True when the taker is still live and receives mail for this question's mailbox. */
+  takerReceivesMailbox?: boolean
+}
 
 /** The question tables, worker asks first: telling one can wake a worker started for another. */
 const QUESTION_TABLE: Record<QuestionKind, string> = {
@@ -318,12 +324,12 @@ export function reconcileQuestions(
     const notice = runLifecycleWriteTransaction(db.db, 'agent_question_notice', () => {
       // Decided again inside the write, so a commit that raced the reads above is seen; a worker
       // ask told just before can have woken the worker started for this one.
+      const mailbox = kind !== 'bot' ? (db.inbox.getMessageById(messageId)?.to_handle ?? '') : ''
       if (
         busy(db, facts, taker) ||
         linkedWorking(db, facts, messageId) ||
         // A bot's asker is told its question is held; a worker just stays waiting.
-        (kind !== 'bot' &&
-          facts.awaitsPerson(taker, db.inbox.getMessageById(messageId)?.to_handle ?? '')) ||
+        (kind !== 'bot' && facts.awaitsPerson(taker, mailbox)) ||
         (kind === 'bot' && passedOnWorking(db, facts, messageId))
       ) {
         return null
@@ -334,7 +340,14 @@ export function reconcileQuestions(
       if (!still) {
         return null
       }
-      const decided: QuestionNotice = { messageId, taker, kind }
+      const decided: QuestionNotice = {
+        messageId,
+        taker,
+        kind,
+        ...(kind !== 'bot' && mailbox !== '' && facts.mailboxes(taker).includes(mailbox)
+          ? { takerReceivesMailbox: true }
+          : {})
+      }
       if (write(decided) !== 'told') {
         return null
       }

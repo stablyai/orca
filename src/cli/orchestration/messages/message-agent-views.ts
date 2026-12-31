@@ -2,9 +2,10 @@ import {
   formatOrchestrationCheckText,
   formatUnacknowledgedDeliveryNotice,
   isLegacyReadOnlyMessage,
+  workerQuestionHoldCommand,
   type OrchestrationCheckOutput,
   type OrchestrationMessageSummary
-} from '../../../shared/orchestration/mailbox/orchestration-check-output'
+} from '#shared/orchestration/mailbox/orchestration-check-output'
 import { formatBotItemReportHint } from '../../../shared/bots/items/bot-item-report-hint'
 import { formatReportFollowUpLine } from '../../../shared/orchestration/mailbox/orchestration-report-follow-up'
 import { escapeTerminalControlCharacters } from '../../../shared/terminal/output/terminal-control-character-escape'
@@ -26,6 +27,10 @@ export type MessageView = {
   askerTold?: 'unanswered' | 'dropped'
   /** What to do after a finished task's report, with its command; the runtime chooses it. */
   followUp?: string
+  /** Reply command for an open question returned by `check`. */
+  reply?: string
+  /** Hold command keeping a Run worker waiting while its coordinator asks the user. */
+  hold?: string
   /** The open item a finished worker was started for, and how to update it. */
   forItem?: string
   // Kept nested so sender-written payload can never stand in for Orca's own fields.
@@ -34,9 +39,33 @@ export type MessageView = {
 
 export function toMessageView(
   message: OrchestrationMessageSummary,
-  options: { legacyCompatibilityActive?: boolean; recipient?: boolean } = {}
+  options: {
+    legacyCompatibilityActive?: boolean
+    recipient?: boolean
+    checkedTerminal?: string
+  } = {}
 ): MessageView {
   const type = message.type ?? 'status'
+  const readOnly = isLegacyReadOnlyMessage(message, options.legacyCompatibilityActive)
+  const cli = orchestrationCliName()
+  const questionActions =
+    options.checkedTerminal !== undefined &&
+    !readOnly &&
+    !message.follow_up &&
+    type === 'question' &&
+    message.question_status !== 'answered' &&
+    message.question_status !== 'closed'
+      ? (() => {
+          const target = message.to_handle ?? options.checkedTerminal
+          const from =
+            target.startsWith('run:') || target.startsWith('dispatch:') ? '' : ` --from ${target}`
+          const hold = workerQuestionHoldCommand({ ...message, type }, target, cli)
+          return {
+            reply: `${cli} orchestration reply --id ${message.id}${from} --body '...'`,
+            ...(hold ? { hold } : {})
+          }
+        })()
+      : undefined
   return {
     id: message.id,
     type,
@@ -48,17 +77,16 @@ export function toMessageView(
       : {}),
     ...(message.body ? { body: message.body } : {}),
     ...(message.priority && message.priority !== 'normal' ? { priority: message.priority } : {}),
-    ...(isLegacyReadOnlyMessage(message, options.legacyCompatibilityActive)
-      ? { readOnly: true as const }
-      : {}),
+    ...(readOnly ? { readOnly: true as const } : {}),
     ...(options.recipient && message.read !== undefined ? { handled: message.read === 1 } : {}),
     ...(message.question_status ? { questionStatus: message.question_status } : {}),
     ...(message.question_told ? { askerTold: message.question_told } : {}),
-    ...(message.follow_up && !isLegacyReadOnlyMessage(message, options.legacyCompatibilityActive)
-      ? { followUp: formatReportFollowUpLine(message.follow_up, orchestrationCliName()) }
+    ...(message.follow_up && !readOnly
+      ? { followUp: formatReportFollowUpLine(message.follow_up, cli) }
       : {}),
-    ...(message.for_item && !isLegacyReadOnlyMessage(message, options.legacyCompatibilityActive)
-      ? { forItem: formatBotItemReportHint(message.for_item, orchestrationCliName()) }
+    ...questionActions,
+    ...(message.for_item && !readOnly
+      ? { forItem: formatBotItemReportHint(message.for_item, cli) }
       : {}),
     ...payloadView(message)
   }
@@ -146,13 +174,20 @@ function actionLineFor(message: OrchestrationMessageSummary, view: MessageView, 
   if (view.followUp) {
     return view.followUp
   }
-  if (view.type !== 'question') {
+  if (
+    view.type !== 'question' ||
+    view.questionStatus === 'answered' ||
+    view.questionStatus === 'closed'
+  ) {
     return undefined
   }
   const target = message.to_handle ?? checked
+  const cli = orchestrationCliName()
   const from =
     target.startsWith('run:') || target.startsWith('dispatch:') ? '' : ` --from ${target}`
-  return `Reply: ${orchestrationCliName()} orchestration reply --id ${message.id}${from} --body '...'`
+  const reply = view.reply ?? `${cli} orchestration reply --id ${message.id}${from} --body '...'`
+  const hold = view.hold ?? workerQuestionHoldCommand(message, target, cli)
+  return hold ? `Reply: ${reply}\nHold while asking the user: ${hold}` : `Reply: ${reply}`
 }
 
 type CheckAgentResult = OrchestrationCheckOutput & { replayed?: boolean; next?: string }
@@ -180,7 +215,7 @@ export function checkView(
       )
       return {
         messages: value.messages.map((message) =>
-          toMessageView(message, { legacyCompatibilityActive })
+          toMessageView(message, { legacyCompatibilityActive, checkedTerminal })
         ),
         // Only an older host that does not ack on read needs the id back for --ack.
         deliveryId:

@@ -47,7 +47,7 @@ function setupCoordinator() {
   const { reconciler, stop } = startRestingQuestionReconciler(
     db,
     async (taker) => workerAskNotices(runtime, taker),
-    { chatRunning: async () => turn }
+    { chatRunning: async () => turn, chatReceiving: () => DOCS_CHAT }
   )
   onTestFinished(() => {
     stop()
@@ -194,6 +194,24 @@ it("ends a worker's rest on its ask once Orca tells it to decide", async () => {
   const { db, ask, dispatch } = setup()
   await ask('none', false)
   expect(db.questions.awaitsAnswerToLatestQuestion(dispatch.id)).toBe(false)
+  const notices = db.inbox.getAllMessages(`dispatch:${dispatch.id}`)
+  expect(notices[0]?.body).toContain(
+    'Your coordinator ended its turn without answering your question'
+  )
+  expect(notices[0]?.body).toContain('It still coordinates this Run')
+})
+
+it('says the coordinator stopped when a retired chat coordinator releases a held ask', async () => {
+  const { db, reconciler, ask, dispatch } = setup()
+  const held = await ask('threaded', false)
+  retireCoordinatorChatRuns(db, DOCS_CHAT)
+  await Promise.resolve()
+  await reconciler.settled()
+  expect(db.questions.getQuestion(held.id)?.told).toBe('unanswered')
+  const notices = db.inbox.getAllMessages(`dispatch:${dispatch.id}`)
+  expect(notices.find((m) => m.subject === 'Re: Question')?.body).toContain(
+    'Your coordinator stopped without answering your question'
+  )
 })
 
 it("rests a paired worker on its ask through its coordinator's hold, but not Orca's notice", () => {
@@ -301,6 +319,10 @@ it.each([
     }
     await reconciler.settled()
     expect(db.questions.getQuestion(message.id)?.told).toBe('unanswered')
+    const notices = db.inbox.getAllMessages(
+      `dispatch:${db.questions.getQuestionRaw(message.id)?.dispatch_id}`
+    )
+    expect(notices[0]?.body).toContain('Your coordinator stopped without answering your question')
   }
 )
 

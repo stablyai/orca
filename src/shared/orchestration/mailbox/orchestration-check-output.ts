@@ -191,6 +191,24 @@ function formatQuotedMessageField(label: string, value?: string): string {
     .join('\n')}`
 }
 
+/** The command that holds a Run worker's open question while its coordinator asks the user. */
+export function workerQuestionHoldCommand(
+  message: Pick<OrchestrationMessageSummary, 'id' | 'type' | 'from_handle' | 'question_status'>,
+  targetHandle: string,
+  cli = 'orca'
+): string | undefined {
+  if (
+    message.type !== 'question' ||
+    !message.from_handle.startsWith('dispatch:') ||
+    !targetHandle.startsWith('run:') ||
+    message.question_status === 'answered' ||
+    message.question_status === 'closed'
+  ) {
+    return undefined
+  }
+  return `${cli} orchestration send --to ${message.from_handle} --thread-id ${message.id} --subject 'Asking the user' --body '...'`
+}
+
 function formatLegacyAwareCheckMessages(
   messages: OrchestrationMessageSummary[],
   checkedTerminal: string,
@@ -221,6 +239,10 @@ function formatLegacyAwareCheckMessages(
             ? ''
             : ` --from ${replyTarget}`
         lines.push(`[Reply: orca orchestration reply --id ${message.id}${replyFrom} --body '...']`)
+        const hold = workerQuestionHoldCommand(message, replyTarget)
+        if (hold) {
+          lines.push(`[Hold while asking the user: ${hold}]`)
+        }
       }
       if (!legacyReadOnly && message.for_item) {
         lines.push(

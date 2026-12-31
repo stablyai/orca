@@ -10,7 +10,8 @@ import {
 import { ORCHESTRATION_LEGACY_RUN_ID } from '../../../../../shared/orchestration/orchestration-rpc-contract'
 import type { OrchestrationCliCommand } from '../../workers/launch/orchestration-cli-command'
 import type { OrchestrationMailContent } from '../../../../../shared/agent-session/journal/agent-session-message-source'
-import { offersReplyHint } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
+import { offersReplyHint } from '#shared/orchestration/mailbox/background-wake-sender'
+import { workerQuestionHoldCommand } from '#shared/orchestration/mailbox/orchestration-check-output'
 import { isTerminalHandle } from '../../../../../shared/terminal/terminal-handle-prefix'
 import {
   formatReportFollowUpLine,
@@ -191,6 +192,10 @@ export function formatMessageBannerWithContent(
     lines.push(
       `[Reply: ${options.cliCommand ?? 'orca'} orchestration reply --id ${msg.id}${explicitFrom} --body '...']`
     )
+    const hold = workerQuestionHoldCommand(msg, msg.to_handle, options.cliCommand ?? 'orca')
+    if (hold) {
+      lines.push(`[Hold while asking the user: ${hold}]`)
+    }
   }
   if (authority === 'current' && options.reportItem) {
     lines.push(`[${formatBotItemReportHint(options.reportItem, options.cliCommand ?? 'orca')}]`)
