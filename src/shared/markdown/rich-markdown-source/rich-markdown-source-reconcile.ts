@@ -1,6 +1,6 @@
 import { diffArrays, type ChangeObject } from 'diff'
-import { createMarkdownFenceTracker } from '#shared/markdown/markdown-fence-scanner'
-import { detectDominantEol, restoreEol, toLf } from '#shared/editor/saving/editor-line-endings'
+import { createMarkdownFenceTracker } from '../markdown-fence-scanner'
+import { detectDominantEol, restoreEol, toLf } from '../../editor/saving/editor-line-endings'
 import { diffWithinBudget, type DiffBudget } from './rich-markdown-diff-budget'
 import { matchListIndents, nestsListsLikeEdit } from './rich-markdown-list-indent-style'
 import {
