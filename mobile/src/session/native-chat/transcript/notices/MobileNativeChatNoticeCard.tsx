@@ -78,8 +78,10 @@ export function MobileNativeChatNoticeCard({
   // A heading takes no full stop.
   const heading = text.length > HEADING ? text : text.replace(/[.。]$/u, '')
   const line = <Icon size={NOTIFICATION_MARK} strokeWidth={2} color={ink} />
-  const clips = !action && !detailsOnly && mayClip(text, fontScale)
-  const show = details || clips ? () => setOpen(true) : undefined
+  const show =
+    details || (!action && !detailsOnly && mayClip(text, fontScale))
+      ? () => setOpen(true)
+      : undefined
   return (
     <MobileNativeChatLongPressContent onLongPress={onLongPress} style={undefined}>
       {action ? (

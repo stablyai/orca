@@ -108,12 +108,24 @@ const START_FAILURE_ENDINGS: readonly AgentSessionFailureWordsContext[] = [
   { command: 'compact' }
 ]
 
+const START_FAILURE_KINDS: ReadonlySet<AgentSessionFailureFact['kind']> = new Set([
+  'hostStopped',
+  'conversationHeldByOrcaServer',
+  'providerStartFailed',
+  'launchPreparationFailed',
+  'startFailed',
+  'restartFailed'
+])
+
 /** What a host wrote `text` for, only when it is a whole sentence for this failure. */
 export function recordedStartFailure(
   text: string,
   fact: AgentSessionFailureFact,
   agentNames: readonly (string | undefined)[]
 ): AgentSessionFailureWordsContext | undefined {
+  if (!START_FAILURE_KINDS.has(fact.kind)) {
+    return undefined
+  }
   return START_FAILURE_ENDINGS.find((context) =>
     // Some hosts record these words without the agent's name.
     [...agentNames, undefined].some(
