@@ -8,7 +8,10 @@ import type { StructuredAgentSessionHost } from '../../../../../../native-chat/a
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import { readWorkerDock } from '../../../../../orchestration/dock/worker-dock-read'
-import { readWorkerHandoffs } from '../../../../../orchestration/db/bot-requests/worker-handoff-reports'
+import {
+  readRemoteWorkPending,
+  readWorkerHandoffs
+} from '../../../../../orchestration/db/bot-requests/worker-handoff-reports'
 import { orchestrationReader } from '../../../../../orchestration/db/reader-worker/orchestration-reader-client'
 import {
   closeRemoteRunLink,
@@ -375,6 +378,10 @@ function multiTurnBotSession(session = CEDAR) {
     { ...cedar.bot, id: CEDAR, chatSessionId: session }
   ])
   vi.spyOn(orchestrationReader(), 'read').mockImplementation(async (connection, read, args) => {
+    if (read === 'remoteWorkPending' && 'handles' in args) {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runs the real remoteWorkPending query in-memory.
+      return readRemoteWorkPending(connection, args) as never
+    }
     if (read !== 'workerHandoffs' || !('reports' in args) || !('botId' in args)) {
       throw new Error(`Unexpected read: ${read}`)
     }
@@ -665,15 +672,31 @@ it('holds a cleared chat’s worker-report turn for its root’s remote work and
   }
 })
 
-it('keeps a failed local worker’s handoff open on a displaced turn that also takes a remote worker_done', async () => {
+it.each(['succeeded', 'failed'] as const)(
+  'settles every displaced handoff on one turn that takes a %s local and a remote report',
+  async (outcome) => {
+    const chat = multiTurnBotSession()
+    const handoffs = chat.openHandoffs('t_open', 2)
+    const localReport = await chat.completeLocalWorker(handoffs[0]!, outcome)
+    const link = chat.openLink(CEDAR)
+    const remote = chat.placeRemote(link, 'mixed_remote', CEDAR)
+    await chat.runTurn('t_person', null)
+    const remoteReport = chat.finishRemote(link, remote.taskId, remote.dispatchId)
+    await chat.runTurn('t_reports', [localReport, remoteReport])
+    expect(handoffs.map((id) => db.botRequestOutcomes.getBotRequestOutcome(id))).toEqual([
+      'unanswered',
+      'unanswered'
+    ])
+  }
+)
+
+it('settles a turn’s own handoff when the paired-server check fails', async () => {
   const chat = multiTurnBotSession()
-  const [failedHandoff, remoteHandoff] = chat.openHandoffs('t_mixed_open', 2)
-  const failedLocalReport = await chat.completeLocalWorker(failedHandoff!, 'failed')
-  const link = chat.openLink(CEDAR)
-  const remote = chat.placeRemote(link, 'mixed_remote', CEDAR)
-  await chat.runTurn('t_mixed_person', null)
-  const remoteReport = chat.finishRemote(link, remote.taskId, remote.dispatchId)
-  await chat.runTurn('t_mixed_reports', [failedLocalReport, remoteReport])
-  expect(db.botRequestOutcomes.getBotRequestOutcome(failedHandoff!)).toBeNull()
-  expect(db.botRequestOutcomes.getBotRequestOutcome(remoteHandoff!)).toBe('unanswered')
+  chat.openLink(CEDAR)
+  const [handoff] = chat.openHandoffs('t_open')
+  const report = await chat.completeLocalWorker(handoff!)
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  vi.spyOn(orchestrationReader(), 'read').mockRejectedValue(new Error('reader down'))
+  await chat.runTurn('t_report', [report])
+  expect(db.botRequestOutcomes.getBotRequestOutcome(handoff!)).toBe('unanswered')
 })
