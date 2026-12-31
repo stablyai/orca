@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { runProcess } from '@orca/process-host'
+import type { Repo } from '#shared/repository/repo-types'
 import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
@@ -207,9 +208,9 @@ it.each([
 it("keeps a file that a phone's delete sheet did not show, before the archive script runs", async () => {
   const { scratch, path, canonicalPath, repo } = await initReplacementFixture()
   try {
-    const withScript = {
+    const withScript: Repo = {
       ...repo,
-      hookSettings: { scripts: { setup: '', archive: 'echo ran > archive-ran.txt' } }
+      hookSettings: { mode: 'auto', scripts: { setup: '', archive: 'echo ran > archive-ran.txt' } }
     }
     const store = partialRuntimeStore({
       getProjects: () => [],
