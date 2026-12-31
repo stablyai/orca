@@ -45,7 +45,8 @@ const rawText = (error: unknown): string =>
   (error instanceof Error ? error.message : typeof error === 'string' ? error : '').trim()
 const isRaw = (raw: string, longest: number): boolean =>
   raw.length > longest || RAW_TEXT.some((pattern) => pattern.test(raw))
-const knownErrorOf = (raw: string, t: Translate): string | null =>
+/** Plain words for a code a computer answers with; null when it is none of those. */
+export const knownErrorText = (raw: string, t: Translate): string | null =>
   raw === 'runtime_unavailable'
     ? t(
         'common.loadError.stillLoading',
@@ -59,7 +60,7 @@ const knownErrorOf = (raw: string, t: Translate): string | null =>
  */
 export function loadErrorLine(error: unknown, t: Translate): string {
   const raw = rawText(error)
-  const known = knownErrorOf(raw, t)
+  const known = knownErrorText(raw, t)
   if (known || !isRaw(raw, LONGEST) || TRANSPORT_FAILURE.test(raw) || PROTOCOL_TEXT.test(raw)) {
     return known ?? describeLoadError(error, t).message
   }
@@ -95,7 +96,7 @@ export function describeLoadError(
   if (unreachable) {
     return { message: unreachable, details: raw }
   }
-  const known = knownErrorOf(raw, t)
+  const known = knownErrorText(raw, t)
   if (known || isRaw(raw, longest)) {
     return { message: missingMethodText(error, t) ?? known ?? generic, details: raw }
   }
