@@ -16,7 +16,7 @@ vi.mock('./pr-refresh-rate-limit-gate', () => ({
 type Cadence = 'default' | 'off'
 let reads: Map<string, number[]>
 
-function pendingOutcome(): PRRefreshOutcome {
+function readOutcome(mergeable = false): PRRefreshOutcome {
   return {
     kind: 'found',
     fetchedAt: Date.now(),
@@ -27,13 +27,13 @@ function pendingOutcome(): PRRefreshOutcome {
       url: 'https://github.com/org/repo/pull/1',
       checksStatus: 'success',
       updatedAt: '2026-12-17T00:00:00Z',
-      mergeable: 'UNKNOWN',
-      mergeStateStatus: 'UNKNOWN'
+      mergeable: mergeable ? 'MERGEABLE' : 'UNKNOWN',
+      mergeStateStatus: mergeable ? 'CLEAN' : 'UNKNOWN'
     }
   }
 }
 
-function countingRead(_repoPath: string, branch: string): PreparedPRBranchRead {
+function countingRead(_repoPath: string, branch: string, mergeable = false): PreparedPRBranchRead {
   const prepared: PreparedPRBranchRead = {
     key: branch,
     matchesRequest: () => true,
@@ -46,7 +46,7 @@ function countingRead(_repoPath: string, branch: string): PreparedPRBranchRead {
     hold: () => () => {},
     readResult: async (settle) => {
       reads.set(branch, [...(reads.get(branch) ?? []), Date.now()])
-      const raw = pendingOutcome()
+      const raw = readOutcome(mergeable)
       const outcome = settle ? settle(raw, { retained: true, current: () => true }) : raw
       return { outcome, sequence: reads.get(branch)!.length, current: () => true }
     },
@@ -54,7 +54,7 @@ function countingRead(_repoPath: string, branch: string): PreparedPRBranchRead {
     scheduleError: () => {},
     pending: () => null,
     withExecution: (operation) => operation(),
-    read: async () => pendingOutcome()
+    read: async () => readOutcome(mergeable)
   }
   return prepared
 }
@@ -63,7 +63,6 @@ async function manualRefreshOnce(
   count: number,
   options: { selected?: boolean; cadence?: Cadence } = {}
 ) {
-  vi.resetModules()
   const policy = await import('#shared/source-control/hosted-review/review-refresh-policy')
   policy.setPRAutoRefreshCadence(options.cadence ?? 'default')
   const { setPRRefreshRendererPort } = await import('./pr-refresh-renderer-port')
@@ -88,6 +87,7 @@ const advanceTo = (ms: number) => vi.advanceTimersByTimeAsync(ms - (Date.now() -
 const START = new Date('2026-12-17T12:00:00Z').getTime()
 
 beforeEach(() => {
+  vi.resetModules()
   vi.useFakeTimers()
   vi.setSystemTime(START)
   reads = new Map()
@@ -106,6 +106,16 @@ it('reads one pending PR once, then once more at its 30s follow-up', async () =>
   expect(total()).toBe(1)
   await advanceTo(31_000)
   expect(total()).toBe(2)
+})
+
+// #72409: GitHub events do not announce when a pending PR becomes mergeable.
+it('reads a covered pending PR at 30s, then waits five minutes once mergeable', async () => {
+  const { prEventListener } = await import('./pr-event-listener')
+  using _coverage = vi.spyOn(prEventListener, 'covers').mockReturnValue(true)
+  await manualRefreshOnce(1)
+  preparePRBranchRead.mockImplementation(async (repo, branch) => countingRead(repo, branch, true))
+  await advanceTo(330_000)
+  expect(reads.get('b0')).toEqual([START, START + 30_000, START + 330_000])
 })
 
 it.each([10, 100])('makes one read per PR in the first 29s for %i pending PRs', async (n) => {
@@ -143,7 +153,6 @@ it.each([10, 100])(
 )
 
 it('keeps foreground re-exposure freshness at 60s for a pending PR under Reduced and Off', async () => {
-  vi.resetModules()
   const policy = await import('#shared/source-control/hosted-review/review-refresh-policy')
   const candidatePolicy = await import('./pr-refresh-candidate-policy')
   const candidate: GitHubPRRefreshCandidate = {

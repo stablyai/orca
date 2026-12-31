@@ -230,20 +230,21 @@ export function hasStaleHead(candidate: GitHubPRRefreshCandidate): boolean {
   )
 }
 
+export function hasPendingMergeability(candidate: GitHubPRRefreshCandidate): boolean {
+  return isMergeabilityPending({
+    state: candidate.cachedPRState,
+    mergeable: candidate.cachedMergeable,
+    mergeStateStatus: candidate.cachedMergeStateStatus
+  })
+}
+
 export function refreshIntervalForCandidate(
   candidate: GitHubPRRefreshCandidate,
   cadence?: PRAutoRefreshCadence,
   includePending = true
 ): number {
   const fresh = candidate.cachedFetchedAt != null && !hasStaleHead(candidate)
-  const pending =
-    includePending &&
-    fresh &&
-    isMergeabilityPending({
-      state: candidate.cachedPRState,
-      mergeable: candidate.cachedMergeable,
-      mergeStateStatus: candidate.cachedMergeStateStatus
-    })
+  const pending = includePending && fresh && hasPendingMergeability(candidate)
   const quiet = fresh && !pending ? quietPRIntervalForCandidate(candidate) : null
   if (quiet !== null) {
     return scaleReviewRefreshInterval(quiet, cadence) ?? Number.POSITIVE_INFINITY
