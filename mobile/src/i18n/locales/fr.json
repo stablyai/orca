@@ -245,6 +245,7 @@
       "notificationSettingsFailed": "Impossible de mettre à jour les paramètres de notification. Réessayez.",
       "progress": "Progression de la prise en main",
       "saveChoiceFailed": "Impossible d'enregistrer votre choix. Réessayez.",
+      "saveChoiceUnconfirmed": "Orca n’a pas pu confirmer que votre choix a été enregistré.",
       "stepProgress": "Étape {{step}} sur {{total}}"
     },
     "notifications": {

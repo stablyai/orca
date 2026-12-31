@@ -169,6 +169,7 @@
       "notificationSettingsFailed": "無法更新通知設定，請重試。",
       "progress": "入門導覽進度",
       "saveChoiceFailed": "無法儲存你的選擇，請重試。",
+      "saveChoiceUnconfirmed": "Orca 無法確認你的選擇是否已儲存。",
       "stepProgress": "第 {{step}} 步，共 {{total}} 步"
     },
     "notifications": {

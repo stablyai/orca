@@ -442,6 +442,7 @@
   "app": {
     "mobileOnboarding": {
       "saveChoiceFailed": "Your choice could not be saved. Try again.",
+      "saveChoiceUnconfirmed": "Orca couldn’t confirm that your choice was saved.",
       "notificationSettingsFailed": "Notification settings could not be updated. Try again.",
       "progress": "Onboarding progress",
       "stepProgress": "Step {{step}} of {{total}}"

@@ -806,6 +806,7 @@
       "updateHost": "Actualiza este servidor para editar su configuración de inicio de agentes.",
       "readFailed": "No se pudo leer la configuración de agentes. Comprueba la conexión con el host e inténtalo de nuevo.",
       "saveFailed": "No se pudo guardar la configuración de agentes. Comprueba la conexión con el host e inténtalo de nuevo.",
+      "choiceSaveUnconfirmed": "Orca no pudo confirmar que tu elección se haya guardado.",
       "hostDefaults": "Valores predeterminados para nuevos agentes en el host seleccionado.",
       "defaultOpensAs": "Abrir {{value0}} como",
       "defaultOpensAsChat": "Chat",
