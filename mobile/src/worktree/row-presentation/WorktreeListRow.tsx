@@ -59,6 +59,8 @@ type Props = {
   agentActivityDisplayMode: AgentActivityDisplayMode
   /** Null until a live read says (rows from the phone's store carry no agent state). */
   status: WorktreeStatus | null
+  /** The finger has stayed on the row, a moment before its tap ends. */
+  onPressIn?: (item: Worktree) => void
   onPress: (item: Worktree) => void
   onAgentPress?: (item: Worktree, paneKey: string) => void
   statusLive?: boolean
@@ -86,6 +88,7 @@ function WorktreeListRowComponent({
   cardDetails,
   agentActivityDisplayMode,
   status: rowStatus,
+  onPressIn,
   onPress,
   onAgentPress,
   statusLive,
@@ -232,6 +235,7 @@ function WorktreeListRowComponent({
             pressed && (item.isActive ? styles.worktreeRowActivePressed : styles.worktreeRowPressed)
           ]}
           disabled={isReadOnly}
+          onPressIn={() => onPressIn?.(item)}
           onPress={guardPress(() => onPress(item))}
           onLongPress={openActions}
           delayLongPress={400}
