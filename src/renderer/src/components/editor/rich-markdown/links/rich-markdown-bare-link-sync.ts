@@ -80,6 +80,11 @@ function unlinkedWordTail(doc: ProseMirrorNode, pos: number, type: MarkType): st
   return tail
 }
 
+function textBefore(doc: ProseMirrorNode, pos: number): string {
+  const { parent, parentOffset } = doc.resolve(pos)
+  return parent.textBetween(Math.max(0, parentOffset - 2), parentOffset)
+}
+
 function keepsDestinations(transaction: Transaction): boolean {
   return Boolean(
     // Reloaded content and undo bring back their own destinations.
@@ -149,6 +154,10 @@ export function createBareLinkSyncPlugin(options: BareLinkOptions): Plugin {
             const text = live.text + (endsEarly ? '' : unlinkedWordTail(doc, live.to, type))
             // Formatting a URL leaves its text, and so its destination, unchanged.
             if (!live.mark.eq(run.mark) || text === run.text) {
+              continue
+            }
+            // Changing marks here would cancel the shortcut that turns `[label](url)` into a link or image.
+            if (text === `${run.text})` && textBefore(doc, live.from).endsWith('](')) {
               continue
             }
             tr.removeMark(live.from, live.to, type)
