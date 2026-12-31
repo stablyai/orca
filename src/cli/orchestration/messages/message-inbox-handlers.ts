@@ -150,7 +150,12 @@ function inboxRowView(view: MessageView): MessageView {
   const kept =
     payload && typeof payload === 'object'
       ? Object.entries(payload).flatMap(([key, value]) => {
-          if (key === 'options' && view.type === 'question' && Array.isArray(value)) {
+          if (
+            key === 'options' &&
+            view.type === 'question' &&
+            Array.isArray(value) &&
+            value.length
+          ) {
             const words = value.map((option) =>
               previewBody(typeof option === 'string' ? option : JSON.stringify(option))
             )
