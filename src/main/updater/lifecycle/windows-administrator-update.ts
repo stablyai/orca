@@ -18,7 +18,11 @@ export async function prepareWindowsUpdateRelaunch(
     return
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Windows uses NsisUpdater, whose spawnLog is protected.
-  const nsis = updater as { spawnLog: SpawnInstaller }
+  const nsis = updater as { spawnLog?: SpawnInstaller }
+  // Losing administrator rights is better than losing the update.
+  if (typeof nsis.spawnLog !== 'function') {
+    return
+  }
   const spawnInstaller = nsis.spawnLog.bind(updater)
   configured.add(updater)
   nsis.spawnLog = (command, args = [], ...rest) => {

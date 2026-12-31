@@ -86,4 +86,5 @@ it('keeps /D= last and preserves only confirmed administrator rights across an u
   expect(await installerArgs([true], [true])).toEqual(KEPT)
   expect(await installerArgs([false])).toEqual(DROPPED)
   expect(await installerArgs([null, null])).toEqual(DROPPED)
+  await expect(prepareWindowsUpdateRelaunch({}, async () => true)).resolves.toBeUndefined()
 })
