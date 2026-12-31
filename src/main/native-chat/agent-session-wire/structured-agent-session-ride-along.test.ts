@@ -188,7 +188,7 @@ it('gives Codex a changed SOUL.md above the message, anew after each compaction'
   bot.compacted()
   vi.setSystemTime(Date.UTC(2026, 10, 10))
   const after = codexParams('0.175.0', await bot.send(words('More')))
-  expect(after.additionalContext?.orca_soul.value).toContain('Be loud.')
+  expect(after.additionalContext?.orca_soul?.value).toContain('Be loud.')
   expect(after.additionalContext).not.toEqual(changed.additionalContext)
 })
 
@@ -206,8 +206,8 @@ it('points Codex to the message for a SOUL.md too long to go above it', async ()
   bot.editSoul(`Be loud.\n${'x'.repeat(40_000)}`)
   const { additionalContext, input } = codexParams('0.175.0', await bot.send(words('Hello')))
   expect(JSON.stringify(input)).toContain('Be loud.')
-  expect(additionalContext?.orca_soul.kind).toBe('application')
-  expect(additionalContext?.orca_soul.value).toContain('the newest one is in the message')
+  expect(additionalContext?.orca_soul?.kind).toBe('application')
+  expect(additionalContext?.orca_soul?.value).toContain('the newest one is in the message')
 })
 
 // A copy loses its quoted spans, and Antigravity then runs a command that someone only quoted.

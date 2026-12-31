@@ -9,6 +9,7 @@ import type {
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { hasReachedAppVersion } from '#shared/app-lifecycle/identity/app-version'
 import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat-types'
+import { codexTurnContext } from './codex-turn-context-input'
 import type { CodexTurnHost, CodexTurnInput } from './codex-structured-turn-contract'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
@@ -179,15 +180,24 @@ export function codexTurnParams(
   mcpAppContext?: string
 ) {
   const version = host.launchedCli?.runningVersion
-  if (!standing || !version || !hasReachedAppVersion(version, STANDING.minVersion)) {
-    return { input: turnInputFor(host, body, mcpAppContext) }
+  const mail = codexTurnContext(host, body)
+  const apart = version && hasReachedAppVersion(version, STANDING.minVersion) ? standing : undefined
+  const fits = apart && Buffer.byteLength(apart.text) <= STANDING.maxBytes
+  if (apart) {
+    // Codex skips a repeat, but a compaction may have put older opening instructions after the last one.
+    const value = `${fits ? apart.text : STANDING_IN_MESSAGE}\n\n[Sent ${new Date().toISOString()}]`
+    host.sentSoul = {
+      threadId: host.threadId,
+      entry: { orca_soul: { value, kind: 'application' } }
+    }
   }
-  const fits = Buffer.byteLength(standing.text) <= STANDING.maxBytes
-  // Codex skips a repeat, but a compaction may have put older opening instructions after the last one.
-  const value = `${fits ? standing.text : STANDING_IN_MESSAGE}\n\n[Sent ${new Date().toISOString()}]`
+  const blocks = (fits ? apart.blocks : mail && body.beside?.blocks) ?? body.blocks
+  // A set replaces the last one, so mail carries the last soul entry along; Codex skips the repeat.
+  const soul = host.sentSoul?.threadId === host.threadId ? host.sentSoul.entry : null
+  const additionalContext: typeof mail = apart || mail ? { ...mail, ...soul } : null
   return {
-    input: turnInputFor(host, fits ? { ...body, blocks: standing.blocks } : body, mcpAppContext),
-    additionalContext: { orca_soul: { value, kind: 'application' } }
+    input: turnInputFor(host, { ...body, blocks }, mcpAppContext),
+    ...(additionalContext ? { additionalContext } : {})
   }
 }
 

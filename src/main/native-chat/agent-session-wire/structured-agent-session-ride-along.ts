@@ -25,6 +25,7 @@ import {
   sendCarriesRideAlong,
   withRideAlong
 } from './structured-agent-session-automation-results'
+import { workerMailLine } from './structured-worker-mail-line'
 import {
   markReplacementCaughtUp,
   readReplacementCatchUp,
@@ -180,29 +181,42 @@ export function structuredAgentSessionRideAlong(
         ...limitedWorkflows,
         source && !isPromptCommand(body) ? source : null
       ].filter((part): part is string => !!part)
-      const compose = (text?: string): AgentJournalMessageItem => {
+      const compose = (
+        words: AgentJournalMessageItem,
+        text = plan?.text
+      ): AgentJournalMessageItem => {
         if (!carried && text) {
           // One context block ahead of the words: merging them would glue it on with a single `\n`.
           return {
-            ...sent,
-            blocks: [{ type: 'text', text: [...ahead, text].join('\n\n') }, ...sent.blocks]
+            ...words,
+            blocks: [{ type: 'text', text: [...ahead, text].join('\n\n') }, ...words.blocks]
           }
         }
         return prepend(
-          withRideAlong(sent, [...(text ? [text] : []), ...automationResultsRideAlong(results)]),
+          withRideAlong(words, [...(text ? [text] : []), ...automationResultsRideAlong(results)]),
           ahead
         )
       }
       // A plan may only vouch for what the launch gave, with nothing to say.
-      const message = compose(plan?.text)
+      const message = compose(sent)
+      const line = ctx.record?.()?.provider === 'codex' ? workerMailLine(ctx.sessionId, sent) : null
       const standing = plan?.standing
-      // Unchanged, it must stay the same object: `dispatchedBody` keeps its quoted spans by that.
-      return standing
-        ? {
-            ...message,
-            standing: { text: standing.text, blocks: compose(standing.rest).blocks }
-          }
-        : message
+      if (!line && !standing) {
+        // Unchanged, it must stay the same object: `dispatchedBody` keeps its quoted spans by that.
+        return message
+      }
+      return {
+        ...message,
+        ...(line ? { beside: { blocks: compose(line.words).blocks, mail: line.mail } } : {}),
+        ...(standing
+          ? {
+              standing: {
+                text: standing.text,
+                blocks: compose(line?.words ?? sent, standing.rest).blocks
+              }
+            }
+          : {})
+      }
     },
     uncertain: async () => {
       const keys = plan?.uncertain?.()
