@@ -320,6 +320,9 @@ async function stopSilentBesideOlder(
   retired: RestartOptions['confirmedRetired'],
   isCanceled: () => boolean
 ): Promise<RestartPreparation> {
+  if (!hasStandInProvider()) {
+    return askAgain(options, retired)
+  }
   const { relay } = await discoverRestartRelay(getDaemonRuntimeDirPath())
   if (retired || relay) {
     // The silent question named neither, so ask about them before anything ends.
@@ -348,7 +351,7 @@ export async function prepareDaemonRestart(
     throw new Error('Daemon restart canceled during shutdown')
   }
   let retired = targeted ? undefined : await discoverRetiredMacPrimaries()
-  if (options.onlyIfSilent && hasStandInProvider()) {
+  if (options.onlyIfSilent && !start) {
     return stopSilentBesideOlder(options, retired, isRestartCanceled)
   }
   if (
@@ -358,9 +361,6 @@ export async function prepareDaemonRestart(
     throw new DaemonEndpointOwnershipError(
       'The retired macOS terminal service changed before restart'
     )
-  }
-  if (options.onlyIfSilent && !start) {
-    return askAgain(options, retired)
   }
   if (!start) {
     if (options.confirmedRetired && !options.confirmedDaemon) {
