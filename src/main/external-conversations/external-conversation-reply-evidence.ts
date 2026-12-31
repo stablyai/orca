@@ -47,6 +47,9 @@ export type ReplyRecoveryVerdict = {
   toolsRan?: true
 }
 
+const isLost = ({ dispatchState, recovered }: AgentJournalSubmission): boolean =>
+  dispatchState === 'unknown' && recovered === true
+
 // The machine lost track of the request across a restart: it may have finished.
 export const UNCONFIRMED: ConnectorFailure = { category: 'unconfirmed' }
 
@@ -179,16 +182,43 @@ export async function readReplyEvidence(
     if (submission?.dispatchState === 'rejected') {
       return { outcome: 'failed', ...rejectionOf(submission) }
     }
-    if (submission?.dispatchState === 'unknown' && submission.recovered === true) {
+    if (submission && isLost(submission)) {
       return { outcome: 'interrupted', failure: UNCONFIRMED }
     }
     return null
+  }
+  // A send its process died with is answered only if a cut names it. None will once a later send was
+  // lost too (a cut names the newest) or a restart's "Continue." sent since was refused, with none open.
+  const passedOver = (sent: AgentJournalSubmission): boolean => {
+    if (!isLost(sent)) {
+      return false
+    }
+    const later = snapshot.submissions.slice(snapshot.submissions.indexOf(sent) + 1)
+    return (
+      later.every(
+        (next) =>
+          isLost(next) || next.dispatchState === 'accepted' || next.dispatchState === 'rejected'
+      ) &&
+      later.some(
+        (next) =>
+          isLost(next) ||
+          (next.dispatchState === 'rejected' &&
+            next.submittedAt >= (sent.resolvedAt ?? Number.POSITIVE_INFINITY) &&
+            isRestartContinue(next))
+      )
+    )
+  }
+  const isRestartContinue = ({ clientMessageId }: AgentJournalSubmission): boolean => {
+    const key = agentJournalSubmissionKey(clientMessageId)
+    const body = snapshot.items.find((item) => item.itemId === key)?.body
+    return body?.kind === 'message' && body.origin === 'restart-continuation'
   }
   return {
     snapshot,
     messageOf,
     submissionOf,
     inCut,
+    passedOver,
     turnOpenedBy,
     cutOpener,
     claimVerdict,
@@ -351,21 +381,23 @@ export function rowVerdict(
     if (submission.dispatchState === 'rejected') {
       return rejectedSendVerdict(submission, rejectionOf)
     }
-    if (
-      submission.dispatchState === 'unknown' &&
-      submission.recovered === true &&
-      submission.reason === DISPATCH_DOUBT_PROVIDER_EXITED
-    ) {
+    if (isLost(submission) && submission.reason === DISPATCH_DOUBT_PROVIDER_EXITED) {
       return { outcome: 'interrupted' }
     }
   }
-  // Delivered, no turn proves it took it, and a turn after it ended with the chat idle. Accepted
-  // before a restart: the machine lost track of it. Accepted in this process: a send handed into
-  // a running turn (Claude records no steer), answered together with it. Still queued: owed.
+  // Delivered, no turn proves it took it, and the chat is idle after a later turn ended or it was
+  // passed over. Accepted before a restart: the machine lost track of it. Accepted in this process:
+  // a send handed into a running turn (Claude records no steer), answered together with it. Still
+  // queued: owed.
   const at = view.messageOf(row)?.sequence ?? 0
   const queued = submission?.handoverRecorded === true && submission.handedOverAt === undefined
-  if (queued || !(settled && idle && at > 0 && at < lastEnded)) {
+  if (queued || !settled || !idle || at === 0) {
     return null
+  }
+  if (at >= lastEnded) {
+    return submission && view.passedOver(submission)
+      ? { outcome: 'interrupted', failure: UNCONFIRMED }
+      : null
   }
   return (submission?.submittedAt ?? 0) < startedAt
     ? { outcome: 'interrupted', failure: UNCONFIRMED }

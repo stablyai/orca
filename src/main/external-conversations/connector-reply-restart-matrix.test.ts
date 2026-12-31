@@ -167,6 +167,38 @@ describe('a restart cut, continued at launch', () => {
       d3: { outcome: 'interrupted', category: 'unconfirmed', head: 'd3' }
     })
   })
+
+  it('tells a sender the continuation does not name when it is refused, never the one it may still name', async () => {
+    const lost = { dispatchState: 'unknown', recovered: true } as const
+    const p = start({ continuationsSettled: Promise.resolve() })
+    admit(p.db, 'm1', asked('d1'))
+    p.show([p.message('m1')], [submissionOf('m1', lost)])
+    await p.recovery.boot()
+    expect(p.outcomes()).toEqual({ d1: { outcome: null } })
+    admit(p.db, 'm2', asked('d2'))
+    p.show([...p.items(), p.message('m2')], [submissionOf('m1', lost), submissionOf('m2', lost)])
+    const connectorClaim = await p.recovery.claimFor('chat-1', { turnId: 'm2', kind: 'restart' })
+    admit(p.db, 'c1', {
+      kind: 'message',
+      role: 'user',
+      origin: 'restart-continuation',
+      blocks: [{ type: 'text', text: 'Continue.' }],
+      connectorClaim: connectorClaim!
+    })
+    const sent = [submissionOf('m1', lost), submissionOf('m2', lost)]
+    p.show(
+      [...p.items(), p.message('c1')],
+      [...sent, submissionOf('c1', { dispatchState: 'pending' })]
+    )
+    await p.publish()
+    expect(p.outcomes()).toEqual({ d1: { outcome: null }, d2: { outcome: null } })
+    p.show(p.items(), [...sent, submissionOf('c1', { dispatchState: 'rejected' })])
+    await p.publish()
+    expect(p.outcomes()).toMatchObject({
+      d1: { outcome: 'interrupted', category: 'unconfirmed' },
+      d2: { outcome: 'failed' }
+    })
+  })
 })
 
 describe('a claimed reply whose own request is not in this journal', () => {
