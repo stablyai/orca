@@ -10085,7 +10085,7 @@
           "workspacesFailed": "Impossible de retirer {{count}} espaces de travail de cet hôte. L'hôte a été conservé pour vous permettre de réessayer.",
           "advanced": "Avancé",
           "alsoForgetLocalHint": "Les retire uniquement d'Orca. Les fichiers, worktrees et branches distants restent intacts.",
-          "wslHostEndsRunningChats": "Les chats en cours s’arrêtent avec le serveur. Si un chat doit d’abord être fermé, Orca n’arrête rien et vous prévient. L’historique des chats reste dans la distribution ; ajoutez-la de nouveau pour voir ses chats.",
+          "wslHostEndsRunningChats": "Les chats en cours s’arrêtent avec le serveur. Si un chat doit d’abord être fermé, Orca n’arrête rien et vous prévient. L’historique des chats reste dans la distro ; ajoutez-la de nouveau pour voir ses chats.",
           "wslHostEndsTerminalsUnlessShared": "Retire {{value0}} d'Orca. Sauf si un autre Orca ouvert sur cet ordinateur l'utilise, cela ferme aussi ses terminaux ouverts et arrête le serveur d'Orca dans cette distro. Les fichiers de la distro restent intacts.",
           "hostKeepsWorkspaces_one": "Retire {{host}} et ses identifiants de cet ordinateur. Son {{count}} espace de travail reste dans Orca — les fichiers distants ne sont pas modifiés.",
           "hostKeepsWorkspaces_other": "Retire {{host}} et ses identifiants de cet ordinateur. Ses {{count}} espaces de travail restent dans Orca — les fichiers distants ne sont pas modifiés.",
