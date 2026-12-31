@@ -76,8 +76,10 @@ export class ShellCommandFinishes {
       tracker.lastCommandFinishSequence = records.nextTitleObservationSequence()
     }
     if (pty?.customCliLaunch) {
-      delete pty.customCliLaunch
-      this.deps.tabs.touchMobileSessionSnapshotsForPty(ptyId)
+      void agents.ptyForegroundAgent.finishCustomCli(
+        ptyId,
+        tracker?.lastCommandFinishSequence ?? records.nextTitleObservationSequence()
+      )
     }
     input.releaseScreenIdle(ptyId, null)
     output.terminalSideEffects.record(ptyId, { kind: 'command-finished', exitCode })

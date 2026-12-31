@@ -71,6 +71,37 @@ export class RuntimePtyForegroundAgent {
 
   constructor(private readonly deps: Dependencies) {}
 
+  /** A CLI can forward a nested shell's finish mark while it still owns the terminal. */
+  async finishCustomCli(ptyId: string, sequence: number): Promise<void> {
+    const pty = this.deps.getPty(ptyId)
+    const launch = pty?.customCliLaunch
+    if (!pty || !launch) {
+      return
+    }
+    // SSH and WSL can report the relay rather than the command. Keep trusting their marks.
+    if (!pty.connectionId && !pty.isWsl) {
+      const pending = this.read(ptyId, sequence)
+      if (pending) {
+        const result = await withTimeoutResult(pending, TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS)
+        if (result.ok && result.value.controller !== this.deps.getController()) {
+          return
+        }
+        if (
+          result.ok &&
+          result.value.process &&
+          !isShellProcess(result.value.process.replace(/^-/, ''))
+        ) {
+          launch.sawProgram = true
+          return
+        }
+      }
+    }
+    if (this.deps.getPty(ptyId) === pty && pty.customCliLaunch === launch) {
+      delete pty.customCliLaunch
+      this.deps.touchSnapshot(ptyId)
+    }
+  }
+
   read(ptyId: string, afterTitle = 0): Promise<PtyForegroundProcessRead> | null {
     const controller = this.deps.getController()
     if (!controller) {
