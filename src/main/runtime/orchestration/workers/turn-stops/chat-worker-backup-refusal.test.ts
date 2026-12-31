@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
-import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import {
+  agentJournalItemKey,
+  agentJournalSubmissionKey
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentSessionLaunchedAccount } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { deferred } from '../../../../acp/process/testing/acp-scripted-agent.test-support'
@@ -10,12 +14,17 @@ import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-ses
 import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { HOST_TEST_NOW as NOW } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { eventually } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
-import { appendUsageLimitedTurn } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limited-turn.test-fixture'
+import {
+  appendFailedTurn,
+  appendUsageLimitedTurn
+} from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limited-turn.test-fixture'
 import {
   usageLimitContinueMessageId,
   usageLimitContinueTag
 } from '../../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import type { StructuredAgentSessionRequestFailure } from '../../../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
+import { openJournalDomainDatabase } from '../../../../native-chat/agent-session-journal/database/journal-domain-database'
+import { journalDomainDatabasePath } from '../../../../native-chat/agent-session-journal/database/journal-host-database'
 import { settleBotRequestFailure } from '../../../rpc/methods/orchestration/messaging/bot-request-outcome'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import {
@@ -388,7 +397,7 @@ describe('backup account refusal after usage limit', () => {
     expect('quotaStop' in snapshot ? snapshot.quotaStop : undefined).toBeUndefined()
   }, 15_000)
 
-  it('[guard] ordinary bot quota callback matches main read counts (1 readUsageLimitContinue, 0 disposition per call)', async () => {
+  it('[guard] ordinary bot quota callback matches main read counts (1 noticeAt, 0 readUsageLimitContinue, 0 disposition per call)', async () => {
     const botSession = SESSIONS[0]
     const folderId = 'folder-bot-quota-reads'
     const workspaceId = folderWorkspaceKey(folderId)
@@ -401,6 +410,7 @@ describe('backup account refusal after usage limit', () => {
     })
     const localDb = new OrchestrationDb(':memory:')
     const readUsageLimitContinue = vi.fn(async () => ({ state: 'scheduled' as const }))
+    const noticeAt = vi.fn(async () => NOW + 60_000)
     const awaitLimitSwitch = vi.fn(async () => null)
     const disposition = vi.fn(async () => 'pending' as const)
     const host = {
@@ -414,7 +424,7 @@ describe('backup account refusal after usage limit', () => {
         }
       },
       readUsageLimitContinue,
-      usageLimitContinue: { awaitLimitSwitch, disposition },
+      usageLimitContinue: { noticeAt, awaitLimitSwitch, disposition },
       journalReads: async () => ({
         turnAttribution: async () => ({ messages: [] }),
         operationWindow: async () => ({ items: [], submissions: [] })
@@ -472,16 +482,331 @@ describe('backup account refusal after usage limit', () => {
     }
     try {
       await settleBotRequestFailure(runtime, failure)
-      expect(readUsageLimitContinue).toHaveBeenCalledTimes(1)
+      expect(noticeAt).toHaveBeenCalledTimes(1)
+      expect(readUsageLimitContinue).toHaveBeenCalledTimes(0)
       expect(disposition).toHaveBeenCalledTimes(0)
 
       for (let i = 0; i < 9; i++) {
         await settleBotRequestFailure(runtime, failure)
       }
-      expect(readUsageLimitContinue).toHaveBeenCalledTimes(10)
+      expect(noticeAt).toHaveBeenCalledTimes(10)
+      expect(readUsageLimitContinue).toHaveBeenCalledTimes(0)
       expect(disposition).toHaveBeenCalledTimes(0)
     } finally {
       localDb.close()
     }
   })
+
+  it.each([
+    {
+      label: 'legacy managed record without route matches managed retry with same accountId',
+      from: {
+        accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: '/homes/a' },
+        accountId: 'a'
+      },
+      same: {
+        accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: '/homes/a' },
+        accountId: 'a',
+        route: 'managed' as const
+      },
+      moved: {
+        accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: '/homes/b' },
+        accountId: 'b',
+        route: 'managed' as const
+      }
+    },
+    {
+      label: 'managed retry whose home differs only by trailing slash is the same account',
+      from: {
+        accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: '/homes/a' },
+        accountId: 'a',
+        route: 'managed' as const
+      },
+      same: {
+        accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: '/homes/a/' },
+        accountId: 'a',
+        route: 'managed' as const
+      },
+      moved: {
+        accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: '/homes/b' },
+        accountId: 'b',
+        route: 'managed' as const
+      }
+    },
+    {
+      label: 'system login whose home differs only by trailing slash is the same account',
+      from: {
+        accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: '/homes/sys' },
+        route: 'system' as const
+      },
+      same: {
+        accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: '/homes/sys/' },
+        route: 'system' as const
+      },
+      moved: {
+        accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: '/homes/sys-other' },
+        route: 'system' as const
+      }
+    }
+  ])(
+    'launch account identity: $label',
+    async ({ from, same, moved }) => {
+      const ctx = await startBackupRefusalRig({
+        workerCount: 1,
+        accounts: ['a', 'b'],
+        switchingOn: false,
+        autoContinueOn: false
+      })
+      const worker = ctx.workers[0]!
+      const sessionId = worker.sessionId
+      const fence = ctx.store.getRecord(sessionId)!.lease.runtimeFence
+      const sql = openJournalDomainDatabase(journalDomainDatabasePath(ctx.rig.root)).db
+      try {
+        const pinLaunch = (
+          itemId: string,
+          account: Omit<AgentSessionLaunchedAccount, 'fence'> | null
+        ) => {
+          sql
+            .prepare(
+              'UPDATE journal_items SET launch_account_json = ? WHERE session_id = ? AND item_id = ?'
+            )
+            .run(account ? JSON.stringify({ fence, ...account }) : null, sessionId, itemId)
+        }
+        const resetsAt = ctx.now() + 60 * 60_000
+        const rootName = 'limit-account-id'
+        const rootId = agentJournalItemKey({ provider: 'orca', clientMessageId: rootName })
+        await appendUsageLimitedTurn(ctx.rig.journal(sessionId), {
+          fence,
+          resetsAt,
+          name: rootName,
+          at: ctx.now()
+        })
+        pinLaunch(rootId, from)
+        const appendRefusal = async (
+          account: Omit<AgentSessionLaunchedAccount, 'fence'> | null,
+          hex: string
+        ) => {
+          ctx.advance(100)
+          const contId = usageLimitContinueMessageId(
+            ctx.now(),
+            usageLimitContinueTag({ turnItemId: rootId, resetsAt }),
+            hex
+          )
+          await ctx.rig.journal(sessionId).appendSubmission({
+            clientMessageId: contId,
+            payloadFingerprint: `fp-${hex}`,
+            body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'continue' }] },
+            origin: 'host',
+            fence,
+            usageLimitContinuation: { turnItemId: rootId, resetsAt, resetFromSwitch: true }
+          })
+          const turnName = `refusal-id-${hex}`
+          const turnId = agentJournalItemKey({ provider: 'orca', clientMessageId: turnName })
+          await appendFailedTurn(
+            ctx.rig.journal(sessionId),
+            {
+              fence,
+              name: turnName,
+              at: ctx.now(),
+              userItemId: agentJournalSubmissionKey(contId)
+            },
+            agentSessionFailureFact('providerResponseFailed', {
+              noSubscription: true,
+              detail: { text: 'No active subscription', audience: 'person' }
+            })
+          )
+          pinLaunch(turnId, account)
+          await ctx.publish(sessionId)
+          return turnId
+        }
+
+        // Same account in legacy/slash-variant form is NOT a move: keeps main's path (fails task).
+        const sameTurnId = await appendRefusal(same, '0000000000000001')
+        await ctx.settleReports()
+        const sameSnap = await ctx.rig.journal(sessionId).reads.requestFailure('turn', sameTurnId)
+        expect('quotaStop' in sameSnap ? sameSnap.quotaStop : undefined).toBeUndefined()
+        expect(ctx.d.dispatches.getDispatchContextById(worker.dispatchId)?.status).toBe('failed')
+
+        // Missing and unknown launch records also keep main's path.
+        const unknownTurnId = await appendRefusal(
+          { accountHome: moved.accountHome, route: 'unknown' },
+          '0000000000000002'
+        )
+        const unknownSnap = await ctx.rig
+          .journal(sessionId)
+          .reads.requestFailure('turn', unknownTurnId)
+        expect('quotaStop' in unknownSnap ? unknownSnap.quotaStop : undefined).toBeUndefined()
+
+        const missingTurnId = await appendRefusal(null, '0000000000000003')
+        const missingSnap = await ctx.rig
+          .journal(sessionId)
+          .reads.requestFailure('turn', missingTurnId)
+        expect('quotaStop' in missingSnap ? missingSnap.quotaStop : undefined).toBeUndefined()
+
+        // A real move to another account still classifies as a backup-account refusal.
+        const movedTurnId = await appendRefusal(moved, '0000000000000004')
+        const movedSnap = await ctx.rig.journal(sessionId).reads.requestFailure('turn', movedTurnId)
+        expect('quotaStop' in movedSnap ? movedSnap.quotaStop : undefined).toEqual({
+          retries: [rootId],
+          refused: true
+        })
+      } finally {
+        sql.close()
+      }
+    },
+    15_000
+  )
+
+  it.each([
+    ['local', false],
+    ['relay', true]
+  ] as const)(
+    'long refusal chain (9 hops) sends one notice, while a second limit and intervening mail still notify (%s)',
+    async (_, paired) => {
+      const ctx = await startBackupRefusalRig({
+        paired,
+        workerCount: 1,
+        accounts: ['a', 'b', 'c']
+      })
+      const worker = ctx.workers[0]!
+      const sessionId = worker.sessionId
+      const currentFence = () => ctx.store.getRecord(sessionId)!.lease.runtimeFence
+      const sql = openJournalDomainDatabase(journalDomainDatabasePath(ctx.rig.root)).db
+      try {
+        const pinLaunch = (itemId: string, accountId: string) => {
+          sql
+            .prepare(
+              'UPDATE journal_items SET launch_account_json = ? WHERE session_id = ? AND item_id = ?'
+            )
+            .run(
+              JSON.stringify({
+                fence: currentFence(),
+                accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: `/homes/${accountId}` },
+                accountId,
+                route: 'managed'
+              }),
+              sessionId,
+              itemId
+            )
+        }
+        const noticeCount = () =>
+          paired ? ctx.relayedMessages(0).length : ctx.unreadMailboxMessages().length
+        const appendSwitchedRefusal = async (
+          rootId: string,
+          resetsAt: number,
+          accountId: string,
+          hex: string
+        ) => {
+          ctx.advance(100)
+          const contId = usageLimitContinueMessageId(
+            ctx.now(),
+            usageLimitContinueTag({ turnItemId: rootId, resetsAt }),
+            hex
+          )
+          await ctx.rig.journal(sessionId).appendSubmission({
+            clientMessageId: contId,
+            payloadFingerprint: `fp-${hex}`,
+            body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'continue' }] },
+            origin: 'host',
+            fence: currentFence(),
+            usageLimitContinuation: { turnItemId: rootId, resetsAt, resetFromSwitch: true }
+          })
+          await ctx.host.mutations.settleLateDispatch({
+            sessionId,
+            clientMessageId: contId,
+            providerIdentity: {
+              provider: 'claude',
+              sessionId: `thread-${sessionId}`,
+              uuid: `user-${contId}`
+            }
+          })
+          const turnName = `chain-refusal-${hex}`
+          const turnId = agentJournalItemKey({ provider: 'orca', clientMessageId: turnName })
+          await appendFailedTurn(
+            ctx.rig.journal(sessionId),
+            {
+              fence: currentFence(),
+              name: turnName,
+              at: ctx.now(),
+              userItemId: agentJournalSubmissionKey(contId)
+            },
+            agentSessionFailureFact('notSignedIn')
+          )
+          pinLaunch(turnId, accountId)
+          await ctx.publish(sessionId)
+          await ctx.settleReports()
+        }
+
+        // Chain 1: A moves quietly to B, then 9 backup accounts refuse in a row (crossing hop 8).
+        await ctx.moveAllToBackupB()
+        ctx.setSettings({ switchingOn: false, autoContinueOn: false })
+        const root1 = agentJournalItemKey({
+          provider: 'orca',
+          clientMessageId: `limit-a-${worker.dispatchId}`
+        })
+        const resetsAt1 = NOW + 60 * 60_000
+        await ctx.failBackupTurn(0, 'notSignedIn')
+        await ctx.settleReports()
+        ctx.expectSingleRefusalNotice(0)
+
+        for (let i = 2; i <= 9; i++) {
+          await appendSwitchedRefusal(root1, resetsAt1, `b${i}`, `${i}`.padStart(16, '0'))
+          expect(noticeCount()).toBe(1)
+          ctx.expectOpen(0)
+        }
+        ctx.expectSingleRefusalNotice(0)
+
+        // Chain 2: a second independent usage limit in the same chat gives a second notice.
+        const resetsAt2 = NOW + 120 * 60_000
+        const root2Name = 'limit-chain-2'
+        const root2 = agentJournalItemKey({ provider: 'orca', clientMessageId: root2Name })
+        ctx.setSettings({ switchingOn: true, autoContinueOn: true })
+        await appendUsageLimitedTurn(ctx.rig.journal(sessionId), {
+          fence: currentFence(),
+          resetsAt: resetsAt2,
+          name: root2Name,
+          at: ctx.now()
+        })
+        pinLaunch(root2, 'b')
+        await ctx.publish(sessionId)
+        await eventually(async () => {
+          await ctx.host.usageLimitContinue.tick()
+          expect(ctx.selected()).toBe('c')
+          expect(ctx.dispatchCountFor(sessionId)).toBe(2)
+        })
+        await ctx.settleContinue(0)
+        await ctx.settleReports()
+        expect(noticeCount()).toBe(1)
+
+        ctx.setSettings({ switchingOn: false, autoContinueOn: false })
+        await ctx.failBackupTurn(0, 'noSubscription')
+        await ctx.settleReports()
+        expect(noticeCount()).toBe(2)
+        ctx.expectOpen(0)
+
+        await appendSwitchedRefusal(root2, resetsAt2, 'b11', '00000000000000b1')
+        expect(noticeCount()).toBe(2)
+        ctx.expectOpen(0)
+
+        // Intervening coordinator mail within chain 2 triggers a fresh refusal notice, then dedupes again.
+        ctx.d.messages.insertMessage({
+          from: 'coord',
+          to: `dispatch:${worker.dispatchId}`,
+          subject: 'Update',
+          body: 'Keep going on another account',
+          type: 'status'
+        })
+        await appendSwitchedRefusal(root2, resetsAt2, 'b12', '00000000000000b2')
+        expect(noticeCount()).toBe(3)
+        ctx.expectOpen(0)
+
+        await appendSwitchedRefusal(root2, resetsAt2, 'b13', '00000000000000b3')
+        expect(noticeCount()).toBe(3)
+        ctx.expectOpen(0)
+      } finally {
+        sql.close()
+      }
+    },
+    15_000
+  )
 })

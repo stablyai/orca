@@ -13,6 +13,7 @@ import { nativeChatUsageLimitOfRow } from '#shared/native-chat/transcript/contin
 import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { readUsageLimitChain } from '../journal-sql-status-cuts'
 import { readJournalSqlSignedOutContinue } from '../continuation/journal-sql-signed-out-continue'
+import { sameAccountHome } from '../../agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import * as failures from '#shared/agent-session/failures/agent-session-failure'
 
 export type JournalRequestFailureSnapshot = AgentJournalSnapshot & {
@@ -163,28 +164,24 @@ export function readJournalSqlRequestFailure(
               { kind: 'turn', verdict: 'failure', item: items[0]!, position, lifecycle },
               null
             )
-            const accountOf = (id: string) => {
+            const launchAccount = (id: string) => {
               const a = state.itemLaunchAccount(id)
               return a &&
                 a.route !== 'unknown' &&
                 (a.accountId !== undefined || a.route === 'system')
-                ? JSON.stringify([a.route ?? null, a.accountHome, a.accountId ?? 'system'])
+                ? a
                 : null
             }
-            const from = cut && !cut.switchOnly ? accountOf(cut.turnItemId) : null
-            const here = from ? accountOf(operation.id) : null
-            if (cut && from && here && from !== here) {
-              const retries: string[] = []
-              for (const prev of state.select({
-                kind: 'turns',
-                root: true,
-                beforePosition: position
-              })) {
-                if (retries.push(prev.item.itemId) >= 6 || prev.item.itemId === cut.turnItemId) {
-                  break
-                }
-              }
-              quotaStop = { retries, refused: true }
+            const from = cut && !cut.switchOnly ? launchAccount(cut.turnItemId) : null
+            const here = from ? launchAccount(operation.id) : null
+            const moved =
+              from !== null &&
+              here !== null &&
+              (from.accountId !== undefined || here.accountId !== undefined
+                ? from.accountId !== here.accountId
+                : !sameAccountHome(from.accountHome, here.accountHome))
+            if (cut && moved) {
+              quotaStop = { retries: [cut.turnItemId], refused: true }
             }
           }
         }

@@ -151,12 +151,12 @@ export async function escalateChatWorkerError(
     if (!limit?.switchHeld && resetsAt && resetsAt <= 8.64e15 && limit?.resetsAt === undefined) {
       limit = { continues: false, ...limit, resetsAt }
     }
+    const retries = failure?.quotaStop?.retries
     const baseRequestError = buildChatWorkerRequestError(
-      request,
+      refused && retries?.[0] ? { ...request, id: retries[0] } : request,
       { ...error, kind, text, detail },
       refused ? { continues: false, mayContinue: true, unconfirmed: true } : limit
     )
-    const retries = failure?.quotaStop?.retries
     const retry =
       quotaTurn && (refused || limit?.continues) && retries?.length
         ? { sessionId: request.sessionId, ids: retries }
