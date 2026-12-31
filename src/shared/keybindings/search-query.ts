@@ -63,10 +63,10 @@ function matchesSearchKey(actionId: KeybindingActionId, bindingKey: string, quer
   )
 }
 
-/** True when the query names a whole chord (`ctrl+a`), which only conflict identity should match. */
+/** True for a modifier plus a key (`ctrl+a`), which only conflict identity should match; not `+` or `+a`. */
 export function isWholeChordSearch(rawQuery: string, platform: NodeJS.Platform): boolean {
-  const query = spellQueryForParser(rawQuery, platform)
-  return query.includes('+') && parseKeybinding(query) !== null
+  const chord = parseKeybinding(spellQueryForParser(rawQuery, platform))
+  return chord !== null && (chord.mod || chord.meta || chord.control || chord.alt || chord.shift)
 }
 
 /**
