@@ -2,14 +2,10 @@ import {
   arrangeByFolders,
   botFolderMirrorKeys,
   type BotFolderMirror
-} from '../../../../src/shared/bots/folders/bot-folder-mirror'
-import {
-  botFolderId,
-  botFolderKey,
-  indexBotFolders
-} from '../../../../src/shared/bots/folders/bot-folder-tree'
-import { botSearchTextMatcher } from '../../../../src/shared/bots/sidebar/bot-sidebar-search'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
+} from '#shared/bots/folders/bot-folder-mirror'
+import { botFolderId, botFolderKey, indexBotFolders } from '#shared/bots/folders/bot-folder-tree'
+import { botSearchTextMatcher } from '#shared/bots/sidebar/bot-sidebar-search'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { mobileBotAvatarSource, type MobileBotAvatarSource } from '../../bots/host-bot-row-facts'
 import { hostBotsKey } from '../../bots/core/host-bots-read'
 import type { HomeBotRow } from './home-bot-row-views'

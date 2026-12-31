@@ -7,6 +7,7 @@ import { botFolderKey, botFolderPath, indexBotFolders } from '#shared/bots/folde
 import { unfoldBotFolders } from './bot-folder-unfold'
 import { clearSettlements } from './bot-folder-settlement'
 import {
+  type ArrivingFolds,
   finishFolderClick,
   savedClicks,
   withFoldHistory,
@@ -67,7 +68,7 @@ function read(): Snapshot {
   }
 }
 
-type FoldTarget = { folded: boolean; queue: symbol; clickedAt: number }
+type FoldTarget = ReturnType<typeof startFolderClick>
 let pendingToggles = new Map<string, FoldTarget>()
 const readPendingToggles = () => pendingToggles
 export const hasPendingBotFolderToggle = (id: string): boolean => pendingToggles.has(id)
@@ -227,7 +228,7 @@ export function saveFolders(
   }: {
     recoverOnCreate?: boolean
     offerRetry?: boolean
-    foldedAt?: number
+    foldedAt?: number | ArrivingFolds
     onWrite?: () => void
   } = {}
 ): Promise<boolean> {
@@ -255,7 +256,8 @@ export function saveFolders(
       foldedAt,
       undefined,
       queued || publishing,
-      failedMirrorAt
+      // A later save can overtake a publication that never settles.
+      failedMirrorAt ?? (publishing && raw !== confirmedLayout ? 'pending' : undefined)
     )
     if (next.folders.length || next.loose.length) {
       localStorage.setItem(key, serializeFolderLayout(next))
@@ -264,14 +266,14 @@ export function saveFolders(
     }
     failedMirrorAt = undefined
     onWrite?.()
-    if (foldedAt === undefined && next.recentFolds?.length) {
+    if (typeof foldedAt !== 'number' && next.recentFolds?.length) {
       retainBotFolderFolds(next)
     }
     notifyBotFolders(raw)
     return true
   }
   const result = withFolderLock(commit, offerRetry)
-  if (foldedAt !== undefined && navigator.locks?.query) {
+  if (typeof foldedAt === 'number' && navigator.locks?.query) {
     // Observe contention without releasing the request or changing the write order.
     void navigator.locks
       .query()
@@ -351,8 +353,11 @@ function advanceBotFolderFoldRevision(id: string): void {
   withdrawBotFolderHandoff(id)
 }
 
-export function cancelPendingBotFolderToggle(id: string): void {
-  if (pendingToggles.has(id)) {
+export function cancelPendingBotFolderToggle(id: string, at?: number): void {
+  const target = pendingToggles.get(id)
+  if (target) {
+    // Earlier moves still settle with this queue's result.
+    target.queue.canceledAt = at ?? performance.timeOrigin + performance.now()
     pendingToggles = new Map(pendingToggles)
     pendingToggles.delete(id)
     notifyBotFolders()

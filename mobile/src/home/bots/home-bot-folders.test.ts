@@ -3,12 +3,12 @@ import { expect, it, vi } from 'vitest'
 
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' }, AppState: {} }))
 
-import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../../src/shared/bots/sidebar/bot-sidebar-view'
-import { normalizeBotFolderMirror } from '../../../../src/shared/bots/folders/bot-folder-mirror'
+import { DEFAULT_BOT_SIDEBAR_VIEW } from '#shared/bots/sidebar/bot-sidebar-view'
+import { normalizeBotFolderMirror } from '#shared/bots/folders/bot-folder-mirror'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { hostBotsKey } from '../../bots/core/host-bots-read'
 import { phoneBotSchema } from '../../bots/core/host-bots-operations'
 import type { Translate } from '../../i18n/mobile-i18n'

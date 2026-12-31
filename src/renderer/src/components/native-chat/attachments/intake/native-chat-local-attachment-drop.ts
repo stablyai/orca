@@ -67,7 +67,11 @@ type NamedRefusalKind = Exclude<FileRefusal['kind'], 'wsl-offline'>
 type LocalAttachmentEntryOutcome =
   | { kind: 'readable'; entry: ReadableAttachment }
   | { kind: 'upload'; entry: NativeChatReservedAttachment }
-  | { kind: 'refused'; refusal: FileRefusal; entry: NativeChatReservedAttachment }
+  | {
+      kind: 'refused'
+      refusal: FileRefusal
+      entry: NativeChatReservedAttachment
+    }
   | { kind: 'failed'; name: string; entry: NativeChatReservedAttachment }
 
 function refusedEntry(

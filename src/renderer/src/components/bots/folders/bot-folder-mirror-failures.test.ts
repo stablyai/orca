@@ -20,6 +20,7 @@ const continuous = [1, 2, 30, 31, 64].map((length) => ({
 }))
 it.each([
   ...continuous,
+  { name: 'an unanswered initial publication', count: 64, fails: undefined, second: 0 },
   { name: 'one recovery', count: 68, fails: (i: number) => i >= 2 && i < 33, second: 2 },
   {
     name: 'rejected preview after two successes',
@@ -35,6 +36,7 @@ it.each([
   }
 ])('keeps the departure fold across $name', async ({ count, fails, second }) => {
   let now = 100
+  const pending = fails ? undefined : Promise.withResolvers<void>()
   let reject = false
   let groups: string[] = []
   vi.stubGlobal('performance', { timeOrigin: 0, now: () => now })
@@ -55,6 +57,7 @@ it.each([
           throw new Error('Mirror unavailable')
         }
         groups = botFolderHandoffKeys(botSidebarFolders)
+        return pending?.promise
       }
     }
   })
@@ -67,7 +70,7 @@ it.each([
   const stop = installBotFolderMirror()
   try {
     await setImmediate()
-    reject = true
+    reject = !!fails
     unfoldBotFolder('local/here', () => true)
     await setImmediate()
     expect(readBotFolders()[0]?.folded).toBe(false)
@@ -75,7 +78,7 @@ it.each([
     expect(source.collapsedGroups).toEqual(['bot-folder:team'])
     let later = source
     for (let i = 1; i <= count; i++) {
-      reject = fails(i)
+      reject = fails?.(i) ?? false
       now += 10
       toggleBotFolder(readBotFolders()[0]!)
       await setImmediate()
@@ -94,6 +97,8 @@ it.each([
     snapshotBotFolderHandoff(move, new Set(['team']), ['out'], [], { folders, earlier })
     expect(readBotFolderHandoff(move, folders).get('team')).toBe(false)
   } finally {
+    pending?.resolve()
+    await setImmediate()
     stop()
     vi.unstubAllGlobals()
     snapshotBotFolderHandoff(undefined)

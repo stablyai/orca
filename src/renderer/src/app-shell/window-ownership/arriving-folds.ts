@@ -24,7 +24,7 @@ import {
   readBotFolders,
   saveFolders
 } from '@/components/bots/folders/bot-folder-storage'
-import type { BotFolder } from '@/components/bots/folders/bot-sidebar-folders'
+import type { BotFolder, FolderLayout } from '@/components/bots/folders/bot-sidebar-folders'
 import {
   botFolderMembers,
   receivingBotFolderOrigins,
@@ -61,6 +61,7 @@ import { folderWorkspaceKey } from '../../../../shared/workspace/identity/worksp
 import { getWorktreeIdFromHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 
 type ArrivingBotFold = {
+  arrivedAt?: number
   foldedBefore: boolean
   members: ReturnType<typeof botFolderMembers>
   folded: boolean
@@ -82,6 +83,7 @@ function rememberBotFoldArrivals(
   folders: readonly BotFolder[],
   held: ReadonlyMap<string, readonly string[]>
 ): void {
+  const arrivedAt = performance.timeOrigin + performance.now()
   const members = botFolderMembers(folders)
   const unchanged = unchangedBotBranch(folders)
   for (const folder of folders) {
@@ -128,9 +130,10 @@ function rememberBotFoldArrivals(
     if (choices.includes(undefined)) {
       continue
     }
-    cancelPendingBotFolderToggle(id)
+    cancelPendingBotFolderToggle(id, arrivedAt)
     const origin = originOf(arrivals[0]!)
     pendingBotFolds.set(id, {
+      arrivedAt,
       foldedBefore,
       members,
       folded: choices.includes(true),
@@ -237,7 +240,7 @@ function savePendingBotFolds(retry = true): void {
   let handled: Map<string, ArrivingBotFold> | undefined
   let changed = false
   const waiting = new Set<string>()
-  void saveFolders((layout) => {
+  const edit = (layout: FolderLayout) => {
     // This edit includes requests that arrived while waiting for the lock.
     botFoldSaveRequested = false
     handled = new Map(pendingBotFolds)
@@ -251,7 +254,8 @@ function savePendingBotFolds(retry = true): void {
       return { ...folder, folded }
     })
     return changed ? { ...layout, folders } : layout
-  }).then((saved) => {
+  }
+  void saveFolders(edit, { foldedAt: pendingBotFolds }).then((saved) => {
     if (handled && (saved || !changed)) {
       for (const [id, choice] of handled) {
         if (pendingBotFolds.get(id) === choice && !waiting.has(id)) {

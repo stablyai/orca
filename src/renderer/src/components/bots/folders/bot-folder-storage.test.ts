@@ -17,7 +17,9 @@ import {
   withdrawBotFolderHandoff
 } from './bot-folder-handoff'
 import {
+  cancelPendingBotFolderToggle,
   foldsBeforeLaterClicks,
+  mirrorArrivingBotFolds,
   readBotFolders,
   saveFolders,
   toggleBotFolder,
@@ -291,6 +293,54 @@ it.each(['another click', 'a returning fold'])(
     expect(read()).toEqual([false, true, false])
   }
 )
+
+it('settles a queued click only for moves sampled before its cancellation', async () => {
+  const lock = Promise.withResolvers<void>()
+  let now = 100
+  vi.stubGlobal('performance', { timeOrigin: 0, now: () => now })
+  vi.stubGlobal('navigator', {
+    locks: { request: (_: string, run: () => boolean) => lock.promise.then(run) }
+  })
+  vi.stubGlobal('api', { ui: { set: async () => {} } })
+  localStorage.setItem(
+    BOT_FOLDER_KEY,
+    JSON.stringify({ folders: [{ id: 'team', name: 'Team', keys: ['local/crew'], folded: true }] })
+  )
+  const depart = (transfer: string, workspace: string) =>
+    snapshotBotFolderHandoff(transfer, new Set(['team']), [workspace], [['team', false]])
+  toggleBotFolder(readBotFolders()[0]!)
+  now = 106
+  depart('move:1:105', 'out')
+  now = 110
+  cancelPendingBotFolderToggle('team')
+  mirrorArrivingBotFolds(() => new Map([['team', false]]))
+  now = 116
+  depart('move:2:115', 'returning')
+  mirrorArrivingBotFolds(undefined)
+  now = 120
+  lock.resolve()
+  await setImmediate()
+  const folders = readBotFolders()
+  expect(folders[0]!.folded).toBe(true)
+  expect(readBotFolderHandoff('move:1:105', folders).get('team')).toBe(true)
+  expect(readBotFolderHandoff('move:2:115', folders).get('team')).toBe(false)
+})
+
+it('keeps a move during the wait for an inherited fold to reach storage', async () => {
+  vi.stubGlobal('performance', { timeOrigin: 0, now: () => 120 })
+  vi.stubGlobal('navigator', { locks: { request: async (_: string, run: () => boolean) => run() } })
+  localStorage.setItem(
+    BOT_FOLDER_KEY,
+    JSON.stringify({ folders: [{ id: 'team', name: 'Team', keys: ['local/crew'], folded: true }] })
+  )
+  await saveFolders(
+    (layout) => ({ ...layout, folders: layout.folders.map((f) => ({ ...f, folded: false })) }),
+    { foldedAt: new Map([['team', { arrivedAt: 110 }]]) }
+  )
+  const current = readBotFolders()[0]!.folded
+  expect(foldsBeforeLaterClicks('move:1:105').get('team') ?? current).toBe(true)
+  expect(foldsBeforeLaterClicks('move:2:115').get('team') ?? current).toBe(false)
+})
 
 it('uses the saved result of a queued fold when later writes outlive both histories', async () => {
   let now = 100

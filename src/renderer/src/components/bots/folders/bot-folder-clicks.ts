@@ -13,6 +13,7 @@ type Click = {
   preceding: SavedClick[]
   folded: boolean
   clickedAt: number
+  queue: { canceledAt?: number }
   finishedAt?: number
   saved?: boolean
 }
@@ -42,7 +43,7 @@ export function startFolderClick(
   id: string,
   before: boolean,
   folders: readonly BotFolder[],
-  previous?: { folded: boolean; queue: symbol },
+  previous?: Pick<Click, 'folded' | 'queue'>,
   raw: string | null = null
 ) {
   const click = {
@@ -51,7 +52,7 @@ export function startFolderClick(
     preceding: savedClicks(raw).filter(([folder]) => folder === id),
     before,
     folded: !(previous?.folded ?? before),
-    queue: previous?.queue ?? Symbol(),
+    queue: previous?.queue ?? { canceledAt: undefined },
     clickedAt: performance.timeOrigin + performance.now()
   }
   active.add(click)
@@ -141,6 +142,7 @@ export function capturedFolderClicks(
       (!leaving || leaving.has(id)) &&
       sharedAtMove(click, candidates.get(id), at) &&
       clickedAt <= at &&
+      (click.queue.canceledAt === undefined || at < click.queue.canceledAt) &&
       (finishedAt === undefined || at <= finishedAt) &&
       clickedAt >= (captured.get(id)?.clickedAt ?? -Infinity)
     ) {
@@ -397,7 +399,7 @@ export function savedClicks(raw: string | null, onGap?: HistoryGap): SavedClick[
   return raw?.includes('"recentFolds"') ? restoredChanges(JSON.parse(raw), onGap) : []
 }
 
-function recordMirrorFailure(
+function recordUnconfirmedFold(
   waits: Map<string, FoldDelays>,
   changes: SavedClick[],
   failedAt: number
@@ -483,29 +485,33 @@ function storeChanges(
   return { ...next, folders, recentFolds: changes.slice(-recentCompletions) }
 }
 
-// A click is visible immediately. Arrivals and reveals take effect only under the lock.
+export type ArrivingFolds = ReadonlyMap<string, { arrivedAt?: number }>
+
+// A move can sample an inherited fold while its write is still waiting for the lock.
 export function withFoldHistory(
   raw: string | null,
   before: FolderLayout,
   next: FolderLayout,
-  foldedAt?: number,
+  foldedAt?: number | ArrivingFolds,
   committedAt = performance.timeOrigin + performance.now(),
   delayed = false,
-  failedMirrorAt?: number
+  unconfirmed?: number | 'pending'
 ): FolderLayout & { recentFolds?: SavedClick[] } {
   const stored: StoredHistory =
     before.folders.length && raw?.includes('"recentFolds"') ? JSON.parse(raw) : {}
   let recentFolds = recentChanges(stored)
   const waits = new Map<string, FoldDelays>()
   const displaced = intervals(stored, waits)
-  if (failedMirrorAt !== undefined) {
-    recordMirrorFailure(waits, recentFolds, failedMirrorAt)
+  const unconfirmedAt = unconfirmed === 'pending' ? recentFolds.at(-1)?.[1] : unconfirmed
+  if (unconfirmedAt !== undefined) {
+    recordUnconfirmedFold(waits, recentFolds, unconfirmedAt)
   }
   const previous = new Map(before.folders.map(({ id, folded }) => [id, folded]))
-  const changedAt = foldedAt ?? committedAt
   for (const { id, folded } of next.folders) {
     const prior = previous.get(id)
     if (prior !== undefined && prior !== folded) {
+      const changedAt =
+        typeof foldedAt === 'number' ? foldedAt : (foldedAt?.get(id)?.arrivedAt ?? committedAt)
       recentFolds.push([id, changedAt, prior])
       if (delayed) {
         const delays = waits.get(id)
@@ -520,7 +526,7 @@ export function withFoldHistory(
     return next
   }
   if (
-    foldedAt === undefined &&
+    typeof foldedAt !== 'number' &&
     (before.folders.length !== next.folders.length ||
       next.folders.some(
         ({ id, keys }, i) => before.folders[i]?.id !== id || before.folders[i]?.keys !== keys
