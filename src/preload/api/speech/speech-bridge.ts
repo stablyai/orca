@@ -35,14 +35,14 @@ type Recording = {
   port: MessagePort
   ready: boolean
   sealed: boolean
-  limit: boolean
-  off: () => void
+  off?: () => void
+  remainingCloudSamples?: number
 }
 const recordings = new Map<string, Recording>()
 function retire(sessionId: string, run = recordings.get(sessionId)): void {
   if (run && recordings.get(sessionId) === run) {
     recordings.delete(sessionId)
-    run.off()
+    run.off?.()
     run.replay = undefined
     run.port.close()
     audioPorts.delete(sessionId)
@@ -119,11 +119,6 @@ function watchRecording(sessionId: string, run: Recording): () => void {
     }
   }
   const off = [
-    onStream('speech:audioLimit', (args) => {
-      if (Array.isArray(args) && args[0]?.sessionId === sessionId) {
-        run.limit = true
-      }
-    }),
     onStream('speech:final', progress),
     onStream('speech:coverage', progress),
     onStream('speech:replay', (args) => {
@@ -176,9 +171,7 @@ export const speechApi = {
       const run: Recording = {
         port: port1,
         ready: false,
-        sealed: false,
-        limit: false,
-        off: () => {}
+        sealed: false
       }
       run.off = watchRecording(sessionId, run)
       recordings.set(sessionId, run)
@@ -226,6 +219,14 @@ export const speechApi = {
           }
         } else {
           port1.close()
+          if (
+            result &&
+            typeof result === 'object' &&
+            'cloudSampleLimit' in result &&
+            typeof result.cloudSampleLimit === 'number'
+          ) {
+            run.remainingCloudSamples = result.cloudSampleLimit
+          }
         }
       } catch (error) {
         port2.close()
@@ -280,13 +281,16 @@ export const speechApi = {
       if (!run?.ready || run.sealed) {
         return Promise.resolve(false)
       }
-      if (run.limit) {
-        run.limit = false
-        return Promise.resolve(true)
-      }
       if (!sendStream({ t: 'speech', c: 'speech:feedAudio', p: [bytes, sampleRate, sessionId] })) {
         retire(sessionId, run)
         dispatchStream('speech:error', [{ sessionId, error: STT_WORKER_EXITED_ERROR }])
+      } else if (run.remainingCloudSamples !== undefined) {
+        // The document stream accepts only 16 kHz PCM, so this is also the upload sample count.
+        run.remainingCloudSamples -= samples.length
+        if (run.remainingCloudSamples <= 0) {
+          run.sealed = true
+          return Promise.resolve(true)
+        }
       }
       return Promise.resolve(false)
     }

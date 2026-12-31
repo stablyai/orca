@@ -52,7 +52,6 @@ export const SPEECH_REPLAY_CHANNELS = ['speech:replaceAudio', 'speech:audioBehin
 export const SPEECH_PUSH_CHANNELS = [
   'speech:replay',
   'speech:coverage',
-  'speech:audioLimit',
   'speech:ready',
   'speech:partial',
   'speech:final',
