@@ -13,7 +13,7 @@ import type { RuntimeNotifier } from './runtime-notifier-contract'
 /** What a relay names: the workspace whose tabs it acts on (a teammate's own is a `person:` key),
  *  and the terminal or page it acts on, whose stamped holder says whose list it is in. Never a tab
  *  id: a chat's or file's is shared by every list in a workspace. */
-export type WindowRelayTarget = {
+type WindowRelayTarget = {
   worktreeId?: string | null
   ptyId?: string | null
   browserPageId?: string | null
@@ -31,7 +31,7 @@ type RelayArgs<M extends NotifierMethod> = Parameters<RuntimeNotifier[M]>
 /** `host`: a host-wide event with no workspace, forwarded untouched. `notice`: a fact the window
  *  mirrors; dropped for a teammate's target, as no window shows it. `act`: the window changes its
  *  tabs; for a teammate's target a branching site missed `windowOwns`, so it is refused. */
-export type WindowRelayRow<M extends NotifierMethod> =
+type WindowRelayRow<M extends NotifierMethod> =
   | 'host'
   | {
       kind: 'notice' | 'act'
@@ -111,7 +111,7 @@ type DesktopChannelRow = { kind: 'notice' | 'act'; fields: readonly PayloadField
 
 /** Every channel main sends or requests of the window through the desktop surface. Agent status
  *  names no workspace of its own: its one source classifies each pane (`ownerWindowShowsAgentPane`). */
-export const DESKTOP_CHANNEL_TABLE: Readonly<Record<string, DesktopChannelRow>> = {
+const DESKTOP_CHANNEL_TABLE: Readonly<Record<string, DesktopChannelRow>> = {
   'terminal:requestTabMount': { kind: 'act', fields: ['worktreeId', 'ptyId'] },
   'terminal:requestTabCreate': { kind: 'act', fields: ['worktreeId'] },
   'browser:requestTabCreate': {

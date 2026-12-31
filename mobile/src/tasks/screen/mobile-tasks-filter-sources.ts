@@ -1,4 +1,4 @@
-import type { TaskProvider } from '../../../../src/shared/work-items/task-providers'
+import type { TaskProvider } from '#shared/work-items/task-providers'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import { PROVIDER_LABELS } from '../task-list/mobile-task-view-options'
 import type { TaskBoard } from './mobile-tasks-filter-selection'

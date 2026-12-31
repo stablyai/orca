@@ -2,7 +2,7 @@ import { MobileNativeChatImageRowContext } from '../message-actions/mobile-nativ
 import {
   sameNativeChatTurnDiff,
   type NativeChatTurnDiff
-} from '../../../../../../src/shared/native-chat/tools/native-chat-turn-diffs'
+} from '#shared/native-chat/tools/native-chat-turn-diffs'
 import { MobileNativeChatTurnDiffRollup } from '../tool-results/MobileNativeChatTurnDiffRollup'
 import {
   MobileNativeChatCardRowContext,
@@ -24,7 +24,7 @@ import { mobileNativeChatRowIsBarOnly } from '../messages/mobile-native-chat-mes
 import { MobileNativeChatWorkerApprovalReceipts } from '../messages/MobileNativeChatWorkerApprovalReceipts'
 import { useMobileFoldedIntoBotRequest } from '../bot-cards/mobile-bot-request-folded-mail'
 import { MOBILE_NATIVE_CHAT_GAP, mobileNativeChatTurnDiffGap } from './mobile-native-chat-row-gaps'
-import { deriveNativeChatRowContent } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-row-content'
+import { deriveNativeChatRowContent } from '#shared/native-chat/transcript/row-content/native-chat-row-content'
 import { MobileNativeChatQuietTurnContext } from '../message-content/MobileNativeChatAnswerProse'
 import {
   resolveMobileNativeChatRowProps,
@@ -34,7 +34,7 @@ import { equalMobileNativeChatRowContent } from './mobile-native-chat-row-projec
 import { mobileNativeChatRowId } from '../viewport/mobile-native-chat-reading-place'
 import type { MobileNativeChatVisualSource } from '../../visual/mobile-native-chat-visual-read'
 import type { MobileNativeChatMessageDetail } from './use-mobile-native-chat-message-detail'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 
 type Recovery = MobileNativeChatVisualSource & {
   load: (id: string) => Promise<void>

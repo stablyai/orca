@@ -2,19 +2,16 @@
 // it has, again on the host's settings notice (sent on every run change), a reconnect or the foreground.
 import { useEffect, useSyncExternalStore } from 'react'
 import { AppState } from 'react-native'
-import type {
-  GoogleSetupAction,
-  GoogleSetupBlocker
-} from '../../../../../../src/shared/google/google-setup-blocker'
+import type { GoogleSetupAction, GoogleSetupBlocker } from '#shared/google/google-setup-blocker'
 import {
   googleSetupAnswerCopy,
   type GoogleSetupCard,
   type GoogleSetupRun
-} from '../../../../../../src/shared/google/google-setup-run'
+} from '#shared/google/google-setup-run'
 import { startHostBotRefresh } from '../../../../bots/core/host-bot-refresh'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { googleSetupAnswer, googleSetupRead } from './mobile-bot-card-operations'
-import { createListenerSet } from '../../../../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 type MobileGoogleSetup = { run: GoogleSetupRun | null; blocker: GoogleSetupBlocker | null }
 

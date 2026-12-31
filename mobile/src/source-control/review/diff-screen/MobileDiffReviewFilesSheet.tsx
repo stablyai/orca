@@ -6,13 +6,13 @@ import {
   compactSourceControlTree,
   flattenSourceControlTree,
   type SourceControlTreeNode
-} from '../../../../../src/shared/source-control/listing/source-control-tree'
-import { STATUS_LABELS } from '../../../../../src/shared/git/status/git-status-labels'
+} from '#shared/source-control/listing/source-control-tree'
+import { STATUS_LABELS } from '#shared/git/status/git-status-labels'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
-} from '../../../../../src/shared/quick-open/quick-open-path-search'
-import { foldSearchText } from '../../../../../src/shared/locale-lowercase-index'
+} from '#shared/quick-open/quick-open-path-search'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import {
   mobileDiffReviewItemSubtitle,
