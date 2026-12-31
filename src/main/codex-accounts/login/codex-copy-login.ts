@@ -1,3 +1,4 @@
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { redactProviderTokens } from '#shared/observability/redactor'
 import { assertWslDistroAllowed } from '@orca/process-host/wsl-distro-allowlist'
 import { CODEX_LOGIN_CANCELLED_MESSAGE } from '#shared/agent-accounts/codex/codex-auth-errors'
@@ -116,7 +117,12 @@ export async function copyCodexLoginLink(options: {
       throw Object.assign(new HostCopyError('codexSignInTimedOut'), { signInOutcome: 'timeout' })
     }
     if (providerExecutableMissing(error)) {
-      const needsConsole = options.openAuthUrl && (await powerShellFindsCodex(command, hostEnv))
+      const needsConsole =
+        options.openAuthUrl &&
+        (await waitForPromiseWithSignal(
+          powerShellFindsCodex(command, hostEnv),
+          controller.signal
+        ).catch(() => false))
       if (controller.signal.aborted) {
         throw new Error(CODEX_LOGIN_CANCELLED_MESSAGE)
       }
