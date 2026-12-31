@@ -173,19 +173,14 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
     }
   }
 
-  /** `confirmedExit`: a command mark or a reattached shell ended the launch (a quit or a stop: the
-   *  host tells); false when the hook server already recorded the exit; undefined: the PTY exited. */
-  protected retirePtyAgentLaunchAuthority(
-    ptyId: string,
-    confirmedExit?: boolean,
-    shellProven = false
-  ): void {
+  /** `confirmedExit`: a command mark finished the launched command (whether its agent quit or
+   *  stopped is the host's proof to tell); undefined when the PTY exited. */
+  protected retirePtyAgentLaunchAuthority(ptyId: string, confirmedExit?: boolean): void {
     this.forgetAgyInvocation(ptyId)
-    const pty = this.ptysById.get(ptyId)
-    const finishedBefore = pty?.launchEvidence?.kind === 'gone'
+    const finishedBefore = this.ptysById.get(ptyId)?.launchEvidence?.kind === 'gone'
+    const pty = this.retireHeldLaunch(ptyId)
     const receipt = this.restoredOrchestrationAuthorityByPtyId.get(ptyId)
     const launch = pty && (pty.launchToken || pty.launchAgent || pty.launchCommandAgent)
-    this.retireHeldLaunch(ptyId, confirmedExit === undefined || shellProven)
     // A restored receipt whose launch already finished retires nothing; an agent typed since is
     // the launchless mark's to prove.
     if (!pty || (!launch && (!receipt || finishedBefore))) {
@@ -193,13 +188,17 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
       this.noticeLaunchlessCommandMark(ptyId, confirmedExit)
       return
     }
-    // Before the delete below: a receipt-only pane's key comes from its receipt.
+    const exited = confirmedExit === true && Boolean(launch || receipt)
+    // Why: collect before the delete below, which drops the restored-authority receipt a
+    // receipt-only pane's key comes from.
     const paneKeys = this.collectPaneKeysForPty(ptyId)
     const changed = Boolean(pty.launchToken || pty.launchIncarnationId)
     this.restoredOrchestrationAuthorityByPtyId.delete(ptyId)
     this.terminalIdentity.setPtyLaunchIdentity(pty, null, null)
+    pty.launchAgent = null
+    pty.launchCommandAgent = null
     for (const paneKey of paneKeys) {
-      this.retireAgentHookCompatibilityAuthorityFn?.(paneKey, { confirmedExit })
+      this.retireAgentHookCompatibilityAuthorityFn?.(paneKey, { confirmedExit: exited })
     }
     if (changed) {
       void this.refreshAgentSenderAssociations().catch(console.warn)

@@ -4,7 +4,7 @@ import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-c
 import type { TerminalCreateOptions } from './terminal-create-options'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import { isLaunchFinished, recordFreshLaunch } from './launch-evidence'
+import { recordFreshLaunch } from './launch-evidence'
 import { awaitTerminalLaunchPaint } from '../input/terminal-command-paint-record'
 import {
   copySleepingAgentLaunchConfig,
@@ -85,9 +85,7 @@ export function recordTerminalLaunchMetadata(
     const nextIncarnation =
       nextToken && !pty.launchIncarnationId ? pty.incarnationId : pty.launchIncarnationId
     writeLaunchIdentity(pty, nextToken, nextIncarnation)
-    if (!isLaunchFinished(pty)) {
-      pty.launchAgent ??= result.launchAgent ?? null
-    }
+    pty.launchAgent ??= result.launchAgent ?? null
     return null
   }
   pty.launchConfig = launch.launchConfig ? copySleepingAgentLaunchConfig(launch.launchConfig) : null
