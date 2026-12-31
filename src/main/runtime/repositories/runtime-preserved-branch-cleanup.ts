@@ -1,31 +1,25 @@
+import { randomUUID } from 'node:crypto'
 import type {
   ForceDeleteWorktreeBranchResult,
   RemoveWorktreeResult
-} from '../../../shared/worktree/create-types'
-import type { GitPushTarget } from '../../../shared/worktree/types'
-import { preservedBranchCleanupScopeKey } from '../../../shared/git/branches/preserved-branch-cleanup'
+} from '#shared/worktree/create-types'
+import type { GitPushTarget, GitWorktreeInfo } from '#shared/worktree/types'
 import {
-  getRepoRoutingConnectionId,
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
-import { forceDeleteLocalBranch } from '../../git/worktrees/removal/worktree-branch-removal'
-import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
-import { cleanupUnusedWorktreePushTargetRemote } from '../../ipc/worktrees/worktree-remote'
-import { getLocalProjectWorktreeGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
-import { SshHostNotServedError } from '../../providers/ssh-host-not-served-error'
+  canOfferPreservedBranchCleanup,
+  preservedBranchCleanupScopeKey
+} from '#shared/git/branches/preserved-branch-cleanup'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
-import { assertWslMoveRepoWritable } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
-import { resolveWorktreeRemovalRepoOwner } from '../../workspaces/removal/worktree-removal-repo-owner'
-import { parseExactWorktreeIdSelector } from '../workspaces/catalog/runtime-worktree-selection'
+import type { PreservedBranchCleanupTarget } from './runtime-preserved-branch-force-delete'
 
-type PreservedBranchCleanupTarget = {
-  worktreeId: string
-  hostId?: ExecutionHostId
-  branchName: string
-  head: string
-  pushTarget?: GitPushTarget
+// Keep the original error and its structured refusal through the RPC dispatcher.
+export const retiredBranchCleanupErrors = new WeakSet<Error>()
+
+export function rejectRetiredBranchCleanup(error: unknown): never {
+  if (error instanceof Error) {
+    retiredBranchCleanupErrors.add(error)
+  }
+  throw error
 }
 
 export class RuntimePreservedBranchCleanup {
@@ -40,17 +34,21 @@ export class RuntimePreservedBranchCleanup {
     fallbackHead: string | undefined,
     pushTarget: GitPushTarget | undefined
   ): void {
-    if (result?.preservedBranch) {
+    if (canOfferPreservedBranchCleanup(result)) {
       const head = result.preservedBranch.head ?? fallbackHead
       if (!head) {
         throw new Error(
           `Cannot safely offer force-delete for preserved branch "${result.preservedBranch.branchName}" without its saved commit.`
         )
       }
+      // A checkout can be recreated at the same path, branch and commit.
+      const cleanupId = randomUUID()
+      result.preservedBranch = { ...result.preservedBranch, cleanupId }
       this.targets.set(preservedBranchCleanupScopeKey({ worktreeId, hostId }), {
         worktreeId,
         ...(hostId ? { hostId } : {}),
         branchName: result.preservedBranch.branchName,
+        cleanupId,
         head,
         ...(pushTarget ? { pushTarget } : {})
       })
@@ -63,11 +61,56 @@ export class RuntimePreservedBranchCleanup {
     this.targets.delete(preservedBranchCleanupScopeKey({ worktreeId, hostId }))
   }
 
+  suspend(worktreeId: string, hostId?: ExecutionHostId) {
+    const key = preservedBranchCleanupScopeKey({ worktreeId, hostId })
+    const target = this.targets.get(key)
+    if (!target) {
+      return undefined
+    }
+    // An archive hook can unlist the replacement before Git removal is accepted.
+    target.retiring = true
+    let retireOnRelease = false
+    return {
+      drained: target.deleting?.catch(() => {}),
+      retire: () => {
+        retireOnRelease = true
+      },
+      onRefusal:
+        (checkout: GitWorktreeInfo, read: () => Promise<GitWorktreeInfo[]>) =>
+        async (error: unknown): Promise<never> => {
+          // A failed hook or stale registration cleanup can still have removed the checkout.
+          if (this.targets.get(key) === target) {
+            const rows = await read().catch(() => [])
+            retireOnRelease = !rows.some(
+              (row) =>
+                !row.prunable &&
+                row.path === checkout.path &&
+                row.branch === checkout.branch &&
+                row.head === checkout.head
+            )
+          }
+          throw error
+        },
+      reject: (error: unknown) => {
+        if (retireOnRelease || this.targets.get(key) !== target) {
+          rejectRetiredBranchCleanup(error)
+        }
+        throw error
+      },
+      release: () => {
+        if (retireOnRelease && this.targets.get(key) === target) {
+          this.targets.delete(key)
+        }
+        delete target.retiring
+      }
+    }
+  }
+
   preserveHead(
     result: RemoveWorktreeResult | undefined,
     fallbackHead: string | undefined
   ): RemoveWorktreeResult {
-    if (!result?.preservedBranch || result.preservedBranch.head || !fallbackHead) {
+    if (!canOfferPreservedBranchCleanup(result) || result.preservedBranch.head || !fallbackHead) {
       return result ?? {}
     }
     return {
@@ -80,77 +123,23 @@ export class RuntimePreservedBranchCleanup {
     worktreeSelector: string,
     branchName: string,
     expectedHead: string,
-    hostId?: string
+    hostId?: string,
+    cleanupId?: string
   ): Promise<ForceDeleteWorktreeBranchResult> {
     const store = this.getStore()
     if (!store) {
       throw new Error('runtime_unavailable')
     }
-    const removalTarget = parseExactWorktreeIdSelector(worktreeSelector)
-    const normalizedHostId = parseExecutionHostId(hostId)?.id
-    const exactTarget = removalTarget
-      ? this.targets.get(
-          preservedBranchCleanupScopeKey({
-            worktreeId: removalTarget.id,
-            hostId: normalizedHostId
-          })
-        )
-      : undefined
-    const legacyMatches =
-      removalTarget && !hostId
-        ? [...this.targets.values()].filter(
-            (target) =>
-              target.worktreeId === removalTarget.id &&
-              target.branchName === branchName &&
-              target.head === expectedHead
-          )
-        : []
-    const target = exactTarget ?? (legacyMatches.length === 1 ? legacyMatches[0] : undefined)
-    if (
-      !removalTarget ||
-      !target ||
-      target.branchName !== branchName ||
-      target.head !== expectedHead
-    ) {
-      throw new Error(`No preserved branch cleanup is pending for "${branchName}".`)
-    }
-    const repoOwner = resolveWorktreeRemovalRepoOwner(store, removalTarget.repoId, target.hostId)
-    if (repoOwner.kind === 'ambiguous') {
-      throw new Error(
-        `Workspace identity is ambiguous across hosts: ${removalTarget.id}. Retry with an explicit host.`
-      )
-    }
-    const repo = repoOwner.kind === 'resolved' ? repoOwner.repo : undefined
-    if (!repo) {
-      throw new Error('repo_not_found')
-    }
-    assertWslMoveRepoWritable(store, repo)
-    if (isFolderRepo(repo)) {
-      throw new Error('Folder workspaces do not have local Git branches.')
-    }
-
-    const sshTargetId = getRepoRoutingConnectionId(repo)
-    if (sshTargetId) {
-      throw new SshHostNotServedError(sshTargetId)
-    }
-    const options = getLocalProjectWorktreeGitOptions(store, repo)
-    await (Object.keys(options).length > 0
-      ? forceDeleteLocalBranch(
-          repo.path,
-          target.branchName,
-          target.head,
-          (argv, cwd) => gitExecFileAsync(argv, { cwd, ...options }),
-          options
-        )
-      : forceDeleteLocalBranch(repo.path, target.branchName, target.head))
-    await cleanupUnusedWorktreePushTargetRemote(
-      repo.path,
-      removalTarget.id,
-      target.pushTarget,
+    const { forceDeletePreservedBranch } = await import('./runtime-preserved-branch-force-delete')
+    return forceDeletePreservedBranch({
+      targets: this.targets,
       store,
-      options
-    )
-    this.delete(removalTarget.id, target.hostId)
-    return { deleted: true }
+      worktreeSelector,
+      branchName,
+      expectedHead,
+      hostId,
+      deleteTarget: (worktreeId, targetHostId) => this.delete(worktreeId, targetHostId),
+      cleanupId
+    })
   }
 }

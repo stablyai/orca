@@ -1,41 +1,17 @@
-import { revealTerminalPane } from '@/lib/workspace/activation/reveal-terminal-pane'
-import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
-import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
-import {
-  structuredAgentSessionOwnerForTab,
-  structuredAgentSessionTargetForTab
-} from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { revealAgentPane } from '@/lib/workspace/activation/reveal-agent-pane'
+import { selectActivityInboxEnabled } from '@/lib/activity-center-enabled'
 import { useAppStore } from '@/store/index'
-import type { DashboardRevealAgentArgs } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
+import type { DashboardRevealAgentArgs } from '#shared/agent-status/presentation/dashboard-snapshot'
 
 export function revealDashboardAgent(args: DashboardRevealAgentArgs): boolean {
-  const state = useAppStore.getState()
-  const tab = state.unifiedTabsByWorktree[args.worktreeId]?.find(
-    (candidate) =>
-      candidate.id === args.tabId &&
-      candidate.worktreeId === args.worktreeId &&
-      candidate.contentType === 'agent-session'
+  return revealAgentPane(
+    {
+      worktreeId: args.worktreeId,
+      tabId: args.tabId,
+      leafId: args.leafId,
+      executionHostId: args.executionHostId ?? null
+    },
+    // Why: like Cmd-J, leave only the Activity inbox, which cannot show the workspace; the legacy Agents list highlights it.
+    { showWorkspaceList: selectActivityInboxEnabled(useAppStore.getState()) }
   )
-  if (tab) {
-    const owner = structuredAgentSessionOwnerForTab(state, tab)
-    const target = structuredAgentSessionTargetForTab(state, tab)
-    if (!target) {
-      return false
-    }
-    if (
-      activateAndRevealWorkspace(
-        args.worktreeId,
-        owner ? { executionHostId: owner } : undefined
-      ) === false
-    ) {
-      return false
-    }
-    return activateStructuredAgentSessionTab({ worktreeId: args.worktreeId, tabId: tab.id, target })
-  }
-  return revealTerminalPane({
-    worktreeId: args.worktreeId,
-    tabId: args.tabId,
-    leafId: args.leafId,
-    executionHostId: args.executionHostId ?? null
-  })
 }

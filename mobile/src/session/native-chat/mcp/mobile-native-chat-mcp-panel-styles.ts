@@ -1,17 +1,17 @@
 import { StyleSheet } from 'react-native'
-import { colors, radii, spacing, typography } from '../../../theme/mobile-theme'
+import { radii, spacing, typography } from '../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../theme/themed-styles'
 
 const DOT = 8
 const RING = 10
-const ROW_MIN_HEIGHT = 44
-const CLOSE_SIZE = 32
+const ROW_MIN_HEIGHT = 52
+const CLOSE_SIZE = 44
 /** Where a row's name starts, so the lines under it line up with the name. */
 const NAME_INSET = spacing.md + RING + spacing.sm
 
-export const mcpPanelStyles = themedStyleSheet(() => ({
+export const mcpPanelStylesSheet = themedStyleSheet((colors) => ({
   header: {
-    minHeight: CLOSE_SIZE + spacing.xs,
+    minHeight: CLOSE_SIZE,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
@@ -41,7 +41,7 @@ export const mcpPanelStyles = themedStyleSheet(() => ({
     justifyContent: 'center'
   },
   pressed: {
-    backgroundColor: colors.bgRaised
+    backgroundColor: colors.translucentFill
   },
   list: {
     borderTopWidth: StyleSheet.hairlineWidth,
@@ -49,6 +49,21 @@ export const mcpPanelStyles = themedStyleSheet(() => ({
   },
   listContent: {
     paddingBottom: spacing.xs
+  },
+  footer: {
+    minHeight: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    paddingHorizontal: spacing.md,
+    marginTop: spacing.xs,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.composerBorder
+  },
+  footerText: {
+    color: colors.textSecondary,
+    fontSize: 13,
+    fontWeight: '500'
   },
   groupLabel: {
     paddingHorizontal: spacing.md,
@@ -123,6 +138,14 @@ export const mcpPanelStyles = themedStyleSheet(() => ({
     paddingBottom: spacing.sm,
     marginTop: -spacing.xs
   },
+  rowHint: {
+    color: colors.textSecondary,
+    fontSize: typography.metaSize,
+    paddingLeft: NAME_INSET,
+    paddingRight: spacing.md,
+    paddingBottom: spacing.sm,
+    marginTop: -spacing.xs
+  },
   pasteBox: {
     paddingLeft: NAME_INSET,
     paddingRight: spacing.sm,
@@ -143,10 +166,10 @@ export const mcpPanelStyles = themedStyleSheet(() => ({
     flex: 1
   },
   button: {
-    height: 32,
-    minWidth: 32,
+    height: 36,
+    minWidth: 36,
     paddingHorizontal: spacing.md,
-    borderRadius: radii.control,
+    borderRadius: radii.button,
     alignItems: 'center',
     justifyContent: 'center'
   },
@@ -155,7 +178,7 @@ export const mcpPanelStyles = themedStyleSheet(() => ({
     paddingHorizontal: spacing.lg
   },
   buttonPrimary: {
-    backgroundColor: colors.textPrimary
+    backgroundColor: colors.accentBlue
   },
   buttonSecondary: {
     backgroundColor: colors.translucentFill
@@ -164,12 +187,12 @@ export const mcpPanelStyles = themedStyleSheet(() => ({
     paddingHorizontal: spacing.sm
   },
   buttonLabel: {
-    fontSize: 13,
+    fontSize: 15,
     fontWeight: '600',
     color: colors.textPrimary
   },
   buttonLabelPrimary: {
-    color: colors.bgBase
+    color: colors.onAccent
   },
   buttonLabelPlain: {
     fontWeight: '500',

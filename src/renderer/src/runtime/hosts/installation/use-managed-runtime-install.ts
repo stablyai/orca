@@ -5,17 +5,17 @@ import {
 import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useCallback, useEffect, useMemo } from 'react'
 import { useAppStore } from '@/store'
-import { isAgentSessionHandleProvider } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { isAgentSessionHandleProvider } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   MANAGED_RUNTIME_INSTALL_RUNTIME_CAPABILITY,
   MANAGED_RUNTIME_REMOVE_RUNTIME_CAPABILITY
-} from '../../../../../shared/agent-launch/installation/managed-runtime-install'
-import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/agent-launch/installation/managed-runtime-install'
+import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   hostStructuredAgentsReadFailed,
   loadHostStructuredAgents,
@@ -52,6 +52,7 @@ export type ManagedRuntimeInstallObservation =
     }
 
 // Installs and removals whose agent list was read again; shared by every observer of one.
+const MAX_RE_DETECTED_OPERATIONS = 128
 const reDetectedAfter = new Set<string>()
 
 const INACTIVE: ManagedRuntimeInstallObservation = { kind: 'inactive' }
@@ -149,6 +150,12 @@ export function useManagedRuntimeInstall(
   useEffect(() => {
     if (!settled || reDetectedAfter.has(settled)) {
       return
+    }
+    if (reDetectedAfter.size >= MAX_RE_DETECTED_OPERATIONS) {
+      const oldest = reDetectedAfter.values().next().value
+      if (oldest !== undefined) {
+        reDetectedAfter.delete(oldest)
+      }
     }
     reDetectedAfter.add(settled)
     const store = useAppStore.getState()

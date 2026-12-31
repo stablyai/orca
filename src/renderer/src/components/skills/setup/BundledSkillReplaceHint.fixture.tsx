@@ -3,14 +3,21 @@ import { defineFixture } from '../../../component-fixtures/component-fixture'
 import type {
   BundledSkillInstallResult,
   BundledSkillPlan
-} from '../../../../../shared/skills/bundled/bundled-skill-plan'
+} from '#shared/skills/bundled/bundled-skill-plan'
 import { Button } from '@/components/ui/button'
+import { useIntlLocale } from '@/i18n/use-translate'
+import type { BuiltInUiLanguage } from '#shared/i18n/ui-language'
+import { pinFixtureLanguage, waitForFixtureLanguage } from '../skill-fixture-language'
 import { BrowserAction } from '../../feature-wall/setup/browser/FeatureWallBrowserAction'
 import { BundledSkillInstallStatus } from './BundledSkillInstallStatus'
 import { BundledSkillReplaceHint } from './BundledSkillReplaceHint'
-import { bundledSkillSetupAttentionMessage } from './bundled-skill-setup-result-copy'
-import { summarizeBundledSkillOutcomes } from '../../../../../shared/skills/bundled/bundled-skill-summary'
-import { skillBackupLocation, type SkillBackupHost } from '../freshness/skill-backup-location'
+import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
+import { bundledSkillSetupAttentionMessage } from '@/lib/skills/presentation/bundled-skill-setup-result-copy'
+import { summarizeBundledSkillOutcomes } from '#shared/skills/bundled/bundled-skill-summary'
+import {
+  skillBackupLocation,
+  type SkillBackupHost
+} from '@/lib/skills/presentation/skill-backup-location'
 
 const HOME = '/home/dev'
 const REMOTE: SkillBackupHost = { kind: 'remote', name: 'build-box' }
@@ -146,17 +153,24 @@ export const featureWallReplace = defineFixture({
     }
   },
   render: () => (
-    <div className="flex h-24 items-end p-3">
-      <BrowserAction done />
-    </div>
+    <ConfirmationDialogProvider>
+      <div className="flex h-24 items-end p-3">
+        <BrowserAction done />
+      </div>
+    </ConfirmationDialogProvider>
   ),
   interact: openReplaceTooltip
 })
 
-/** Settings' line for a copy Orca won't replace (a former skill name). */
-export const attentionLine = defineFixture({
-  width: 420,
-  render: () => (
+// Why remount per locale: the message is memoized without the language, so a line first rendered
+// before the pinned language applied would keep the earlier one.
+function AttentionLine(): React.JSX.Element {
+  const locale = useIntlLocale()
+  return <AttentionLineInLocale key={locale} />
+}
+
+function AttentionLineInLocale(): React.JSX.Element {
+  return (
     <div className="p-3">
       <BundledSkillInstallStatus
         install={{ state: { kind: 'idle' }, retry: () => undefined }}
@@ -167,4 +181,19 @@ export const attentionLine = defineFixture({
       />
     </div>
   )
-})
+}
+
+function attentionLineFixture(language: BuiltInUiLanguage = 'en') {
+  return defineFixture({
+    width: 420,
+    render: () => <AttentionLine />,
+    setup: () => pinFixtureLanguage(language),
+    interact: (frame) => waitForFixtureLanguage(frame, language)
+  })
+}
+
+/** Settings' line for a copy Orca won't replace (a former skill name). */
+export const attentionLine = attentionLineFixture()
+/** The longest locales beside Retry at the Settings row width. */
+export const attentionLineGerman = attentionLineFixture('de')
+export const attentionLineRussian = attentionLineFixture('ru')

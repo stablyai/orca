@@ -1,6 +1,6 @@
-import { Eraser, Monitor, Pencil, Smartphone, X } from 'lucide-react-native'
+import { Eraser, Monitor, Pencil, Smartphone } from 'lucide-react-native'
 import type { ActionSheetAction } from '../../../components/sheets/ActionSheetModal'
-import { translate } from '../../../i18n/mobile-i18n'
+import type { Translate } from '../../../i18n/mobile-i18n'
 import type { MobileNativeChatTab } from '../../../session/native-chat/conversation/mobile-native-chat-eligibility'
 import { getMobileNativeChatToggleActions } from '../../../session/native-chat/conversation/mobile-native-chat-toggle-action'
 
@@ -14,79 +14,62 @@ export function getMobileTerminalActionSheetActions<
   tabs: readonly Tab[]
   isTabChatView: (tabId: string) => boolean
   nativeChatTranscriptIsLocalReadable: boolean
-  onDismiss: () => void
   onToggleChat: (tabId: string) => void
+  /** Resume in new chat, for a terminal whose conversation a chat can take over. */
+  chatContinuationActions: ActionSheetAction[]
   isPhoneMode: (handle: string) => boolean
   onToggleDisplayMode: (handle: string) => void
   onRename: (target: Target) => void
   onClear: (target: Target) => void
-  /** Fallback for a live handle with no matching session tab. */
-  onClose: (target: Target) => void
-  /** Preferred path runs host teardown and records the local tombstone. */
-  onCloseSessionTab: (tab: Tab) => void
-  bulkCloseActions?: (anchorTabId: string | undefined) => ActionSheetAction[]
-  /** Allow Auto-Close, on a worker the user kept open. */
-  workerActions?: ActionSheetAction[]
+  t: Translate
 }): ActionSheetAction[] {
-  const { target } = args
+  const { target, t } = args
   if (!target) {
     return []
   }
   const phoneMode = args.isPhoneMode(target.handle)
-  const sessionTab = args.tabs.find((tab) => tab.terminal === target.handle)
+  const chatToggle = getMobileNativeChatToggleActions({
+    terminalHandle: target.handle,
+    tabs: args.tabs,
+    isTabChatView: args.isTabChatView,
+    nativeChatTranscriptIsLocalReadable: args.nativeChatTranscriptIsLocalReadable,
+    onToggle: args.onToggleChat,
+    t
+  })
+  const readsChat =
+    chatToggle.length > 0 &&
+    args.tabs.some((tab) => tab.terminal === target.handle && args.isTabChatView(tab.id))
+  // The chat covers the terminal, so its width and Clear would act there on something unseen.
+  const onTerminal = (action: ActionSheetAction) => (readsChat ? [] : [action])
   return [
-    ...getMobileNativeChatToggleActions({
-      terminalHandle: target.handle,
-      tabs: args.tabs,
-      isTabChatView: args.isTabChatView,
-      nativeChatTranscriptIsLocalReadable: args.nativeChatTranscriptIsLocalReadable,
-      onClose: args.onDismiss,
-      onToggle: args.onToggleChat
-    }),
-    {
+    ...chatToggle,
+    ...args.chatContinuationActions,
+    ...onTerminal({
       id: 'toggleDisplayMode',
       label: phoneMode
-        ? translate('session.terminalActionSheetActions.switchToDesktop', 'Switch to Desktop')
-        : translate('session.terminalActionSheetActions.switchToPhone', 'Switch to Phone'),
+        ? t('session.terminalActionSheetActions.useDesktopWidth', 'Use desktop width')
+        : t('session.terminalActionSheetActions.fitToPhone', 'Fit to phone'),
       icon: phoneMode ? Monitor : Smartphone,
       onPress: () => {
-        args.onDismiss()
         args.onToggleDisplayMode(target.handle)
       }
-    },
+    }),
     {
       id: 'rename',
-      label: translate('session.terminalActionSheetActions.rename', 'Rename'),
+      label: t('session.terminalActionSheetActions.rename', 'Rename'),
       icon: Pencil,
       closeBeforePress: true,
       onPress: () => {
         args.onRename(target)
       }
     },
-    {
+    ...onTerminal({
       id: 'clearTerminal',
-      label: translate('session.terminalActionSheetActions.clearTerminal', 'Clear Terminal'),
+      label: t('session.terminalActionSheetActions.clearTerminal', 'Clear terminal'),
       icon: Eraser,
       onPress: () => {
-        args.onDismiss()
         args.onClear(target)
       }
-    },
-    ...(args.workerActions ?? []),
-    {
-      id: 'close',
-      label: translate('session.tabMenu.closeTab', 'Close Tab'),
-      icon: X,
-      destructive: true,
-      onPress: () => {
-        args.onDismiss()
-        if (sessionTab) {
-          args.onCloseSessionTab(sessionTab)
-          return
-        }
-        args.onClose(target)
-      }
-    },
-    ...(args.bulkCloseActions?.(sessionTab?.id) ?? [])
+    })
   ]
 }

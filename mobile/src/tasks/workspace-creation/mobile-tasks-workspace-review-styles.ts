@@ -1,7 +1,7 @@
 import { themedStyleSheet } from '../../theme/themed-styles'
-import { colors, radii, spacing, typography } from '../../theme/mobile-theme'
+import { radii, spacing, typography } from '../../theme/mobile-theme'
 
-export const mobileTasksWorkspaceReviewStyles = themedStyleSheet(() => ({
+export const mobileTasksWorkspaceReviewStylesSheet = themedStyleSheet((colors) => ({
   workspaceCreateForm: {
     gap: 0
   },
@@ -75,93 +75,6 @@ export const mobileTasksWorkspaceReviewStyles = themedStyleSheet(() => ({
     fontSize: typography.bodySize,
     color: colors.textPrimary,
     fontWeight: '600'
-  },
-  reviewerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    borderRadius: radii.surface,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs
-  },
-  reviewerAvatar: {
-    width: 24,
-    height: 24,
-    borderRadius: radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.bgRaised
-  },
-  reviewerAvatarText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.textSecondary
-  },
-  reviewerInfo: {
-    flex: 1,
-    minWidth: 0
-  },
-  reviewerName: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: colors.textPrimary
-  },
-  reviewerMeta: {
-    fontSize: 11,
-    color: colors.textMuted
-  },
-  reviewerState: {
-    flexShrink: 0,
-    fontSize: 11,
-    color: colors.textSecondary
-  },
-  projectFieldCard: {
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    borderRadius: radii.surface,
-    padding: spacing.sm,
-    gap: spacing.xs
-  },
-  projectFieldName: {
-    flex: 1,
-    minWidth: 0,
-    fontSize: 12,
-    fontWeight: '600',
-    color: colors.textPrimary
-  },
-  projectFieldValue: {
-    maxWidth: 140,
-    fontSize: 12,
-    color: colors.textMuted
-  },
-  projectIterationList: {
-    gap: spacing.xs
-  },
-  projectIterationCopy: {
-    flex: 1,
-    minWidth: 0,
-    gap: 2
-  },
-  detailLine: {
-    fontSize: 12,
-    lineHeight: 17,
-    color: colors.textSecondary
-  },
-  fileActionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-    paddingVertical: 2
-  },
-  fileCard: {
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    borderRadius: radii.surface,
-    padding: spacing.sm,
-    gap: spacing.xs
   },
   pipelineStatusChip: {
     flexShrink: 0,

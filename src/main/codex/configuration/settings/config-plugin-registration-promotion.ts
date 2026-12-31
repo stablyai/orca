@@ -7,6 +7,7 @@ import {
   normalizeCodexRegistrationValue,
   parseCodexRegistrationTimestamp,
   readCodexRegistrationEntries,
+  readCodexRegistrationRootsDefinedOutsideTables,
   type CodexRegistrationEntry,
   type CodexRegistrationRoot
 } from '../toml/config-toml-plugin-registration-tables'
@@ -25,7 +26,7 @@ export type CodexRegistrationPromotion =
   | { kind: 'append'; key: string; block: string }
   | { kind: 'field'; key: string; field: string; raw: string | null }
 
-export type CodexRegistrationBaseline = ReadonlyMap<string, ReadonlyMap<string, string>>
+type CodexRegistrationBaseline = ReadonlyMap<string, ReadonlyMap<string, string>>
 
 export function planCodexRegistrationPromotion(
   runtimeConfig: string,
@@ -40,10 +41,16 @@ export function planCodexRegistrationPromotion(
     plugins: []
   }
   const fields: CodexRegistrationPromotion[] = []
+  // A `[root.name]` table beside an inline, dotted or array definition would redefine a key.
+  const definedOutsideTables = readCodexRegistrationRootsDefinedOutsideTables(systemConfig)
   for (const entry of runtimeEntries.values()) {
     const systemEntry = systemEntries.get(entry.key)
     if (!systemEntry) {
-      if (!mirroredRegistrations.has(entry.key)) {
+      if (
+        !mirroredRegistrations.has(entry.key) &&
+        !definedOutsideTables.has(entry.key) &&
+        !definedOutsideTables.has(entry.root)
+      ) {
         appends[entry.root].push({ kind: 'append', key: entry.key, block: entry.block })
       }
       continue
@@ -235,8 +242,8 @@ function appendRegistrationBlock(content: string, block: string, usesCrlf: boole
   const eol = usesCrlf ? '\r\n' : '\n'
   const rendered = block
     .split('\n')
-    .map((line) => withCrLine(line.replace(/\r$/, ''), usesCrlf))
-    .join('\n')
+    .map((line) => line.replace(/\r$/, ''))
+    .join(eol)
   if (content.trim() === '') {
     return `${rendered}${eol}`
   }

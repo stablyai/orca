@@ -1,14 +1,11 @@
 import { Trans } from 'react-i18next'
 import { DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+import type { Worktree } from '#shared/worktree/types'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import { i18n } from '@/i18n/i18n'
 
-export function DeleteWorktreeDialogDescription({
+function DeleteWorktreeDialogDescription({
   description,
   targetClassName,
   targetName
@@ -54,7 +51,9 @@ export function DeleteWorktreeDialogHeading({
   const remoteHostLabel = host && host.kind !== 'local' ? hostLabelById.get(host.id) : undefined
   return (
     <DialogHeader>
-      <DialogTitle className="break-all">{title}</DialogTitle>
+      <DialogTitle title={title}>
+        <span className="block min-w-0 truncate">{title}</span>
+      </DialogTitle>
       {remoteHostLabel ? (
         <DialogDescription size="compact">
           {t('worktree.delete.onHost', 'On {{host}}', { host: remoteHostLabel })}

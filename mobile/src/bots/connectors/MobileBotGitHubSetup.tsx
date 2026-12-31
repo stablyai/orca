@@ -9,8 +9,9 @@ import {
   BOT_GITHUB_OFF,
   GITHUB_BOT_MENTION,
   type ConnectorGitHubInstallation
-} from '../../../../src/shared/connector-bot-github-contract'
-import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/bot-templates'
+} from '#shared/connector-bot-github-contract'
+import { BOT_CONNECTOR_NAMES } from '#shared/bots/create/bot-templates'
+import { joinSentences } from '#shared/text/sentence-joining'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
@@ -18,16 +19,16 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { openConnectorLink, GITHUB_LINK_HOSTS } from './connector-link'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
-import { colors } from '../../theme/mobile-theme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { PhoneBot } from '../host-bots-operations'
-import { MobileConnectorSourceIcon } from '../MobileConnectorSourceIcon'
+import type { PhoneBot } from '../core/host-bots-operations'
+import { MobileConnectorLogo } from './MobileConnectorSourceIcon'
 import { ConnectorHandoff, useFollowHost } from './MobileConnectorAccountParts'
 import { connectorAccountErrorMessage } from './mobile-connector-account-copy'
 import { MobileConnectorTryIt } from './MobileConnectorTryIt'
 import type { ConnectorPage } from './connector-pages'
 import type { PhoneGitHubView } from './use-phone-connector-account'
-import { usePhoneConnectTrip, useSignInOnOpen } from './use-phone-connect-trip'
+import { usePhoneConnectTrip } from './use-phone-connect-trip'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 /** The repositories as one line, as the desktop's gitHubInstallationLabel. */
 function gitHubRepositoriesLine(
@@ -43,7 +44,7 @@ export function MobileBotGitHubSetup(props: {
   client: RpcClient | null
   bot: PhoneBot
   github: { view: PhoneGitHubView; refresh: () => Promise<void> }
-  /** Opens on GitHub's sign-in with the account picker. */
+  /** Opened for a sign-in its opener started; once that is cancelled, the page closes. */
   signIn: boolean
   hostName: string
   online: boolean
@@ -56,13 +57,21 @@ export function MobileBotGitHubSetup(props: {
   /** On GitHub, after Try it: its page takes over. */
   onDone: () => void
 }) {
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const { bot, github, hostName } = props
   const [saving, setSaving] = useState(false)
   const [opened, setOpened] = useState(false)
   const [done, setDone] = useState(false)
-  const { trip, start, cancel, showSignIn } = usePhoneConnectTrip('github', github.refresh)
-  useSignInOnOpen(props.signIn, trip, start)
+  const { trip, start, cancel, showSignIn, here } = usePhoneConnectTrip('github', github.refresh)
+  // The sign-in may show here a moment after the page opens, so only one seen running can be cancelled.
+  const running = useRef(false)
+  useEffect(() => {
+    if (props.signIn && running.current && trip.status === 'idle') {
+      props.onClose()
+    }
+    running.current = trip.status === 'waiting'
+  })
   useBackClaim(() => {
     if (done) {
       props.onDone()
@@ -79,8 +88,8 @@ export function MobileBotGitHubSetup(props: {
         ? 'checking'
         : !state
           ? 'failed'
-          : // A sign-in this page opened for that failed shows its error, not the account it replaced.
-            !state.account || (props.signIn && trip.status === 'failed')
+          : // Until the sign-in this page opened for links, it never shows the accounts linked before.
+            !state.account || (props.signIn && trip.status !== 'linked')
             ? 'connect'
             : state.installations.length === 0
               ? 'install'
@@ -131,7 +140,7 @@ export function MobileBotGitHubSetup(props: {
       />
     )
   }
-  const mark = <MobileConnectorSourceIcon source="github" size={28} />
+  const mark = <MobileConnectorLogo source="github" size={28} />
   const error = (code: string) => connectorAccountErrorMessage('github', code, hostName, t)
   const openInstall = () => {
     if (state) {
@@ -171,13 +180,19 @@ export function MobileBotGitHubSetup(props: {
               footer={
                 failed
                   ? undefined
-                  : `${t('bots.connect.opensOnHost', 'Opens in Orca’s browser on {{host}}.', {
-                      host: hostName
-                    })} ${t('bots.github.connect.readsOnly', 'Orca only reads your GitHub username and id.')}`
+                  : joinSentences([
+                      t('bots.connect.opensOnHost', 'Opens in Orca’s browser on {{host}}.', {
+                        host: hostName
+                      }),
+                      t(
+                        'bots.github.connect.readsOnly',
+                        'Orca only reads your GitHub username and id.'
+                      )
+                    ])
               }
             >
               <ListRow
-                leading={<MobileConnectorSourceIcon source="github" size={20} />}
+                leading={<MobileConnectorLogo source="github" size={20} />}
                 title={BOT_CONNECTOR_NAMES.github}
                 subtitle={t(
                   'bots.github.connect.pickSubtitle',
@@ -207,6 +222,7 @@ export function MobileBotGitHubSetup(props: {
             hostName={hostName}
             message={t('bots.github.connect.handoffPick', 'Sign in and choose the repositories.')}
             onOpenPage={showSignIn ? () => showSignIn(props.page) : null}
+            here={here}
           />
         )
       case 'install':
@@ -227,16 +243,22 @@ export function MobileBotGitHubSetup(props: {
               accent
               title={t('bots.github.setup.install', 'Install the Orca app')}
               subtitle={
-                trip.status === 'linked' && trip.link?.install === 'requested'
+                state?.ipAllowListBlocked
                   ? t(
-                      'bots.github.connect.requested',
-                      'An owner of the organization has been asked to approve the Orca app.'
+                      'bots.github.connect.ipAllowList',
+                      'Your organization\'s IP allow list blocks Orca. In your GitHub organization settings, under IP allow list, turn on "Enable IP allow list configuration for installed GitHub Apps".'
                     )
-                  : t(
-                      'bots.github.connect.notInstalled',
-                      'The Orca app is not on any of your repositories yet.'
-                    )
+                  : trip.status === 'linked' && trip.link?.install === 'requested'
+                    ? t(
+                        'bots.github.connect.requested',
+                        'An owner of the organization has been asked to approve the Orca app.'
+                      )
+                    : t(
+                        'bots.github.connect.notInstalled',
+                        'The Orca app is not on any of your repositories yet.'
+                      )
               }
+              subtitleLines={state?.ipAllowListBlocked ? 0 : 2}
               accessory={
                 opened ? <ActivityIndicator size="small" color={colors.textSecondary} /> : undefined
               }
@@ -258,7 +280,7 @@ export function MobileBotGitHubSetup(props: {
             {(state?.installations ?? []).map((installation) => (
               <ListRow
                 key={installation.installationId}
-                leading={<MobileConnectorSourceIcon source="github" size={20} />}
+                leading={<MobileConnectorLogo source="github" size={20} />}
                 title={installation.accountLogin}
                 subtitle={gitHubRepositoriesLine(installation, (account) =>
                   t('bots.github.allRepositories', 'All repositories of {{account}}', {
@@ -278,8 +300,12 @@ export function MobileBotGitHubSetup(props: {
         subtitle={t('bots.setup.for', 'for {{name}}', { name: bot.name })}
         leading={
           step === 'waiting'
-            ? { label: t('bots.connect.cancel', 'Cancel'), onPress: cancel }
-            : { label: t('bots.github.setup.close', 'Close'), onPress: props.onClose }
+            ? { label: t('bots.connect.cancel', 'Cancel'), symbol: 'close', onPress: cancel }
+            : {
+                label: t('bots.github.setup.close', 'Close'),
+                symbol: 'close',
+                onPress: props.onClose
+              }
         }
         trailing={
           step === 'turn-on'
@@ -287,6 +313,7 @@ export function MobileBotGitHubSetup(props: {
                 label: bot.github
                   ? t('bots.github.setup.finish', 'Done')
                   : t('bots.connect.turnOnShort', 'Turn on'),
+                symbol: bot.github ? 'check' : undefined,
                 busy: saving,
                 disabled: !props.online,
                 onPress: () => void turnOn()

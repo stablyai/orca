@@ -1,36 +1,37 @@
-import { useMemo, useState } from 'react'
-import { View } from 'react-native'
+import { useCallback, useMemo, useRef, useState } from 'react'
+import { View, type SectionList } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChevronLeft, History, MessageSquarePlus, Play, RefreshCw } from 'lucide-react-native'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
-import {
-  MobileSegmentedControl,
-  type MobileSegment
-} from '../components/controls/MobileSegmentedControl'
+import { triggerSelection } from '../platform/haptics/haptics'
 import { NavBar } from '../components/nav-bar/NavBar'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { useWorkspaceClient } from '../worktree/execution-hosts/use-workspace-client'
 import { useWorkspaceRouteHandoff } from '../navigation/workspace-route-handoff'
 import { getWorktreeLabel } from '../worktree/row-presentation/worktree-label'
-import * as AiVault from '../../../src/shared/ai-vault/contracts/ai-vault-types'
+import * as AiVault from '#shared/ai-vault/contracts/ai-vault-types'
 import { useMobileAgentHistoryState } from './use-mobile-agent-history-state'
 import { useAgentHistoryWorkspaceContext } from './use-agent-history-workspace-context'
 import { useRefreshHint } from '../query/refresh-hint'
-import { buildMobileAgentHistorySections } from './agent-history-sections'
+import { SearchScroll } from '../components/list/SearchScroll'
+import {
+  buildMobileAgentHistorySections,
+  type MobileAgentHistorySection
+} from './agent-history-sections'
 import { shouldShowMobileCurrentWorktreeBadge } from './agent-history-current-worktree-badge'
 import { MobileAgentSessionHistoryList } from './MobileAgentSessionHistoryList'
-import { buildMobileAgentHistoryResumeActionState } from './agent-history-session-card'
-import { styles } from './agent-history-styles'
+import { stylesSheet } from './agent-history-styles'
 import {
   MobileLoadErrorState,
   MobileNoMatchState,
-  MobileOfflineState,
   MobileStateView
 } from '../components/feedback/MobileStateView'
+import { RouteOfflineBanner } from '../components/host-connection/RouteOfflineBanner'
+import { MobileOfflineState } from '../components/host-connection/MobileOfflineState'
 import {
   AgentHistoryInterruptedNotice,
   AgentHistoryResumeNotice,
   AgentHistoryScanNotices,
+  agentHistoryInterruptedShown,
   AgentHistoryHandoffNotice
 } from './AgentHistoryNotices'
 import {
@@ -40,14 +41,17 @@ import {
 } from './AgentHistoryBottomBar'
 import { useAgentHistoryRestartOffer } from './use-agent-history-restart-offer'
 import { TransientToast } from '../components/feedback/TransientToast'
-import { useNow } from '../hooks/use-now'
 import { useMobileResumeOperationOwnership } from './use-mobile-resume-operation-ownership'
-import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { AgentHistoryHandoffDrawer } from './AgentHistoryHandoffSheet'
 import { useAgentHistoryHandoff } from './use-agent-history-handoff'
+import { latestSessionConversationTurn } from '#shared/ai-vault/session-display/ai-vault-session-display'
+import { blockingAiVaultScanIssue } from '#shared/ai-vault/scanning/ai-vault-scan-issue-state'
 import { useAgentHistorySessionResume } from './use-agent-history-session-resume'
+import { useThemedStyles } from '../theme/themed-styles'
+import { LoadedContent } from '../components/motion/LoadedContent'
 
 export type MobileAgentSessionHistoryPanelProps = {
   hostId: string
@@ -55,14 +59,6 @@ export type MobileAgentSessionHistoryPanelProps = {
   name?: string
   /** `handoff`: opened from the workspace menu to pick a session to hand off. */
   origin?: string
-}
-
-function scopeSegments(t: Translate): MobileSegment<AiVault.AiVaultScope>[] {
-  return [
-    { value: 'workspace', label: t('agentHistory.panel.workspace', 'Workspace') },
-    { value: 'project', label: t('agentHistory.panel.project', 'Project') },
-    { value: 'all', label: t('agentHistory.panel.all', 'All') }
-  ]
 }
 
 export function MobileAgentSessionHistoryPanel(props: MobileAgentSessionHistoryPanelProps) {
@@ -75,7 +71,7 @@ function MobileAgentSessionHistoryPanelContent({
   name = '',
   origin = ''
 }: MobileAgentSessionHistoryPanelProps) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const router = useWorkspaceRouteHandoff()
   const { client, state: connState } = useWorkspaceClient(hostId)
@@ -85,17 +81,17 @@ function MobileAgentSessionHistoryPanelContent({
     client,
     connState
   )
-  const { worktrees, worktreesLoaded, projectSetups } = useAgentHistoryWorkspaceContext(
-    client,
-    connState
-  )
+  const { worktrees, worktreesLoaded, projectSetups, reloadWorkspaceContext } =
+    useAgentHistoryWorkspaceContext(client, connState, hostId, worktreeId)
   const [query, setQuery] = useState('')
-  const [agents, setAgents] = useState<readonly AiVault.AiVaultAgent[]>(AiVault.AI_VAULT_AGENTS)
+  const clearSearch = useCallback(() => setQuery(''), [])
+  const list = useRef<SectionList<AiVault.AiVaultSession, MobileAgentHistorySection>>(null)
+  const [selectedAgents, setSelectedAgents] = useState<readonly AiVault.AiVaultAgent[] | null>(null)
+  const [sessionKind, setSessionKind] = useState<AiVault.AiVaultSessionKind>('all')
   const [sort, setSort] = useState<AiVault.AiVaultSort>(AGENT_HISTORY_DEFAULT_SORT)
   const [searchBarHeight, setSearchBarHeight] = useState(0)
   const insets = useSafeAreaInsets()
-  const now = useNow(30_000)
-  const worktreeLabel = getWorktreeLabel(name, worktreeId)
+  const worktreeLabel = getWorktreeLabel(name, worktreeId, t)
   const pickingHandoff = origin === 'handoff'
   const [actionSession, setActionSession] = useState<AiVault.AiVaultSession | null>(null)
 
@@ -108,27 +104,49 @@ function MobileAgentSessionHistoryPanelContent({
     scopeFilterPaths,
     onSelectScope,
     onRefresh,
+    readAt,
     retry
-  } = useMobileAgentHistoryState({ hostId, worktreeId, worktrees, worktreesLoaded, projectSetups })
+  } = useMobileAgentHistoryState({
+    hostId,
+    worktreeId,
+    worktrees,
+    worktreesLoaded,
+    projectSetups,
+    reloadWorkspaceContext
+  })
 
   const sessions = screenState.kind === 'ready' ? screenState.sessions : EMPTY_SESSIONS
+  // The filter sheet keeps the last loaded sessions' agents while a newly picked scope loads.
+  const [sheetSessions, setSheetSessions] = useState(sessions)
+  if (screenState.kind === 'ready' && sheetSessions !== sessions) {
+    setSheetSessions(sessions)
+  }
+  const allAgents = useMemo(() => {
+    const seen = new Set<AiVault.AiVaultAgent>(AiVault.AI_VAULT_AGENTS)
+    const merged: AiVault.AiVaultAgent[] = [...AiVault.AI_VAULT_AGENTS]
+    for (const session of [...sheetSessions, ...sessions]) {
+      if (!seen.has(session.agent)) {
+        seen.add(session.agent)
+        merged.push(session.agent)
+      }
+    }
+    return merged
+  }, [sheetSessions, sessions])
+  const agents = selectedAgents ?? allAgents
+  const setAgents = (next: readonly AiVault.AiVaultAgent[]): void =>
+    setSelectedAgents(agentHistoryShowsEveryAgent(next, allAgents) ? null : next)
   const issues = screenState.kind === 'ready' ? screenState.issues : EMPTY_ISSUES
-  const sessionsById = useMemo(
-    () => new Map(sessions.map((session) => [session.id, session])),
-    [sessions]
-  )
   const sections = useMemo(
     () =>
       buildMobileAgentHistorySections(sessions, {
         query,
         agents,
+        sessionKind,
         sort,
         scope,
-        scopeFilterPaths,
-        activeWorktreePath,
-        now
+        scopeFilterPaths
       }),
-    [sessions, query, agents, sort, scope, scopeFilterPaths, activeWorktreePath, now, t]
+    [sessions, query, agents, sessionKind, sort, scope, scopeFilterPaths]
   )
 
   const showRefreshLine = useRefreshHint(revalidating)
@@ -141,13 +159,12 @@ function MobileAgentSessionHistoryPanelContent({
     claimOwnership: claimResumeOwnership,
     isBusy: resume.isBusy,
     setBusySessionId: resume.setBusySessionId,
-    showMessage: setResumeMessage
+    showMessage: setResumeMessage,
+    showToast: resume.showResumeToast
   })
 
-  const resumeActionStateBySessionId = useMemo(
-    () => buildMobileAgentHistoryResumeActionState(sessions, resumingSessionId),
-    [resumingSessionId, sessions]
-  )
+  // A failed scan explains the empty list, so it outranks every other notice.
+  const scanBlocked = blockingAiVaultScanIssue({ sessions, issues }) !== null
 
   return (
     <View style={styles.container}>
@@ -163,113 +180,133 @@ function MobileAgentSessionHistoryPanelContent({
           title={
             pickingHandoff
               ? t('agentHistory.handoff.title', 'Hand off to agent')
-              : t('agentHistory.panel.title', 'Agent Session History')
+              : t('agentHistory.panel.title', 'Agent history')
           }
           subtitle={worktreeLabel}
-          refreshing={showRefreshLine}
+          // The bar's line is the busy state for a tapped Refresh too.
+          refreshing={showRefreshLine || refreshing}
           trailing={
+            // The page's list can't be pulled in the WebView, and an empty one has nothing to pull.
             <NavBarButton
               icon={RefreshCw}
-              onPress={() => void onRefresh()}
-              accessibilityLabel={t('agentHistory.panel.refreshSessions', 'Refresh agent sessions')}
+              onPress={() => {
+                triggerSelection()
+                void onRefresh()
+              }}
+              disabled={refreshing || connState !== 'connected'}
+              accessibilityLabel={t('agentHistory.panel.refreshSessions', 'Refresh agent threads')}
             />
-          }
-          accessory={
-            screenState.kind === 'ready' ? (
-              <MobileSegmentedControl
-                segments={scopeSegments(t)}
-                selected={scope}
-                onSelect={onSelectScope}
-                fill
-                style={styles.scopeTabs}
-              />
-            ) : null
           }
         />
       </SafeAreaView>
+      <RouteOfflineBanner hasData={screenState.kind === 'ready'} asOf={readAt} />
 
       {screenState.kind === 'loading' ? (
         <MobileStateView
           loading
-          title={t('agentHistory.panel.loading', 'Loading agent sessions…')}
+          title={t('agentHistory.panel.loading', 'Loading agent threads…')}
+          bottomInset={searchBarHeight}
         />
       ) : screenState.kind === 'unsupported' ? (
-        <MobileStateView
-          icon={History}
-          title={t('agentHistory.panel.unavailable', 'Agent Session History Unavailable')}
-          message={t(
-            'agentHistory.panel.updateHost',
-            'Update Orca on this host to browse agent session history.'
-          )}
+        <HostUpdateNotice
+          variant="screen"
+          feature={t('agentHistory.panel.needsNewerOrca', 'Agent history needs a newer version.')}
         />
       ) : screenState.kind === 'error' && connState !== 'connected' ? (
-        <MobileOfflineState onReconnect={retry} />
+        <MobileOfflineState bottomInset={searchBarHeight} />
       ) : screenState.kind === 'error' ? (
-        <MobileLoadErrorState error={screenState.message} onRetry={retry} />
+        <MobileLoadErrorState
+          error={screenState.message}
+          onRetry={retry}
+          bottomInset={searchBarHeight}
+        />
       ) : (
-        <>
-          <AgentHistoryInterruptedNotice offer={restartOffer} />
-          <AgentHistoryScanNotices sessions={sessions} issues={issues} />
+        <LoadedContent fill>
+          {/* One notice at most: why the list is empty, what just happened, what waits, what the scan found. */}
           <AgentHistoryResumeNotice
-            message={resumeMessage}
+            message={scanBlocked ? null : resumeMessage}
             onDismiss={() => setResumeMessage(null)}
           />
-          <AgentHistoryHandoffNotice notice={handoff.notice} onDismiss={handoff.dismissNotice} />
-          {sections.length === 0 ? (
-            query ? (
+          <AgentHistoryHandoffNotice
+            notice={scanBlocked || resumeMessage ? null : handoff.notice}
+            onDismiss={handoff.dismissNotice}
+          />
+          {scanBlocked ? (
+            <AgentHistoryScanNotices hostId={hostId} sessions={sessions} issues={issues} />
+          ) : resumeMessage || handoff.notice ? null : (
+            <>
+              <AgentHistoryInterruptedNotice offer={restartOffer} />
+              {agentHistoryInterruptedShown(restartOffer) ? null : (
+                <AgentHistoryScanNotices hostId={hostId} sessions={sessions} issues={issues} />
+              )}
+            </>
+          )}
+          {sections.length === 0 && !query ? (
+            sessionKind !== 'all' ? (
               <MobileNoMatchState
-                message={t('agentHistory.panel.noSearchResults', 'No sessions match your search.')}
-                onClear={() => setQuery('')}
+                onClear={() => setSessionKind('all')}
+                clearLabel={t('agentHistory.panel.showAllSessions', 'Show all thread types')}
                 bottomInset={searchBarHeight}
               />
-            ) : !agentHistoryShowsEveryAgent(agents) ? (
+            ) : !agentHistoryShowsEveryAgent(agents, allAgents) ? (
               <MobileNoMatchState
-                onClear={() => setAgents(AiVault.AI_VAULT_AGENTS)}
+                onClear={() => setSelectedAgents(null)}
                 clearLabel={t('agentHistory.panel.showAllAgents', 'Show all agents')}
                 bottomInset={searchBarHeight}
               />
             ) : (
               <MobileStateView
                 icon={History}
-                title={t('agentHistory.panel.noSessions', 'No agent sessions')}
-                message={t(
-                  'agentHistory.panel.emptyScope',
-                  'No past agent sessions in this scope.'
-                )}
+                title={t('agentHistory.panel.noSessions', 'No agent threads')}
                 bottomInset={searchBarHeight}
               />
             )
           ) : (
             <MobileAgentSessionHistoryList
               sections={sections}
-              sessionsById={sessionsById}
+              searching={query.trim() !== ''}
+              activeWorktreePath={activeWorktreePath}
               refreshing={refreshing}
               showCurrentWorktreeBadges={shouldShowMobileCurrentWorktreeBadge(scope)}
-              resumeActionStateBySessionId={resumeActionStateBySessionId}
+              resumingSessionId={resumingSessionId}
               onResume={pickingHandoff ? handoff.open : onResumeSession}
               primaryAction={pickingHandoff ? 'handoff' : 'resume'}
               onLongPress={pickingHandoff ? undefined : setActionSession}
-              onRefresh={() => void onRefresh()}
+              onRefresh={onRefresh}
               bottomPadding={searchBarHeight}
+              list={list}
+              onClearSearch={clearSearch}
             />
           )}
-          <AgentHistoryBottomBar
-            query={query}
-            onQueryChange={setQuery}
-            bottomInset={insets.bottom}
-            onCoveredHeightChange={setSearchBarHeight}
-            sessions={sessions}
-            agents={agents}
-            sort={sort}
-            onAgentsChange={setAgents}
-            onSortChange={setSort}
-          />
-        </>
+          <SearchScroll query={query} list={list} />
+        </LoadedContent>
+      )}
+      {/* Outside the states, so a scope picked in its sheet keeps the sheet while that scope loads or fails. */}
+      {screenState.kind === 'unsupported' ? null : (
+        <AgentHistoryBottomBar
+          query={query}
+          onQueryChange={setQuery}
+          bottomInset={insets.bottom}
+          onCoveredHeightChange={setSearchBarHeight}
+          sessions={sheetSessions}
+          scope={scope}
+          agents={agents}
+          sessionKind={sessionKind}
+          onSessionKindChange={setSessionKind}
+          sort={sort}
+          onScopeChange={onSelectScope}
+          onAgentsChange={setAgents}
+          onSortChange={setSort}
+        />
       )}
       <TransientToast message={resume.resumeToast} bottomInset={searchBarHeight} />
       <ActionSheetModal
         visible={actionSession !== null}
         title={actionSession?.title}
+        // The last thing said, so a long-press shows where the session left off before resuming it.
+        {...(actionSession
+          ? { message: latestSessionConversationTurn(actionSession)?.text.trim() || undefined }
+          : {})}
         onClose={() => setActionSession(null)}
         actions={
           actionSession

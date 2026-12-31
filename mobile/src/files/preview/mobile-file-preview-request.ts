@@ -1,5 +1,9 @@
-import { terminalArtifactPreviewMatchesBase } from '../terminal-artifacts/mobile-file-preview-editability'
-import { mobileFileMedia } from '../media/mobile-file-media'
+import { terminalArtifactPreviewMatchesBase } from './mobile-file-preview-editability'
+import {
+  mobileFileMedia,
+  mobileImageFileMedia,
+  mobileTerminalArtifactMedia
+} from '../media/mobile-file-media'
 import { classifyMobileArtifact } from './mobile-artifact-kind'
 import type { RpcAcceptedResult } from '../../transport/rpc/rpc-accepted-result'
 import type { RpcFailure, RpcResponse } from '../../transport/rpc/rpc-wire-types'
@@ -12,6 +16,7 @@ import {
   type MobileFilePreviewRpcSender
 } from './mobile-file-preview-operations'
 import {
+  isFileTooLargePreviewRefusal,
   normalizeMobileFilePreviewResult,
   previewError,
   previewErrorFromRefusal,
@@ -23,9 +28,10 @@ import {
   type MobileTerminalArtifactPreviewSource,
   type TerminalArtifactRetryOptions
 } from '../terminal-artifacts/mobile-terminal-artifact-grant-refresh'
+import { readCachedLargeHtmlPreview, settleMobileFilePreviewRead } from './mobile-html-chunk-read'
 
-export type MobileFilePreviewReadMethod = 'files.read' | 'files.readPreview'
-export type MobileTerminalArtifactPreviewReadMethod =
+type MobileFilePreviewReadMethod = 'files.read' | 'files.readPreview'
+type MobileTerminalArtifactPreviewReadMethod =
   | 'files.readTerminalArtifact'
   | 'files.readTerminalArtifactPreview'
 
@@ -37,14 +43,14 @@ export type MobileFilePreviewSource =
     }
   | MobileTerminalArtifactPreviewSource
 
-export type MobileFilePreviewRequest =
+type MobileFilePreviewRequest =
   | {
       method: MobileFilePreviewReadMethod
       params: { worktree: string; relativePath: string }
     }
   | {
       method: MobileTerminalArtifactPreviewReadMethod
-      params: { worktree: string; absolutePath: string; grantId: string }
+      params: { worktree: string; absolutePath: string; grantId: string; forSave?: boolean }
     }
 
 // Carry raw refusal codes: the preview uses them as fallback copy and grant refresh uses them to detect stale grants.
@@ -67,18 +73,14 @@ export function createMobileFilePreviewRequest(
       ? { source: 'worktree' as const, worktreeId: worktreeIdOrSource, relativePath: relativePath! }
       : worktreeIdOrSource
   if (source.source === 'terminalArtifact') {
-    const method =
-      classifyMobileArtifact(source.absolutePath) === 'image'
-        ? 'files.readTerminalArtifactPreview'
-        : 'files.readTerminalArtifact'
-    return {
-      method,
-      params: {
-        worktree: `id:${source.worktreeId}`,
-        absolutePath: source.absolutePath,
-        grantId: source.grantId
-      }
+    const params = {
+      worktree: `id:${source.worktreeId}`,
+      absolutePath: source.absolutePath,
+      grantId: source.grantId
     }
+    return classifyMobileArtifact(source.absolutePath) === 'image'
+      ? { method: 'files.readTerminalArtifactPreview', params }
+      : { method: 'files.readTerminalArtifact', params: { ...params, forSave: false } }
   }
   return {
     method:
@@ -86,6 +88,19 @@ export function createMobileFilePreviewRequest(
     params: {
       worktree: `id:${source.worktreeId}`,
       relativePath: source.relativePath
+    }
+  }
+}
+
+/** A save's own read: it may start the file's stopped WSL distro, as its write does. */
+function createSaveCheckRequest(source: TerminalArtifactSource): MobileFilePreviewRequest {
+  return {
+    method: 'files.readTerminalArtifact',
+    params: {
+      worktree: `id:${source.worktreeId}`,
+      absolutePath: source.absolutePath,
+      grantId: source.grantId,
+      forSave: true
     }
   }
 }
@@ -139,21 +154,24 @@ export async function loadMobileFilePreview(
   relativePath?: string,
   options: TerminalArtifactRetryOptions = {}
 ): Promise<MobileFilePreviewResult> {
-  const media =
+  let source: MobileFilePreviewSource =
     typeof worktreeIdOrSource === 'string'
-      ? mobileFileMedia(worktreeIdOrSource, relativePath)
-      : worktreeIdOrSource.source === 'worktree'
-        ? mobileFileMedia(worktreeIdOrSource.worktreeId, worktreeIdOrSource.relativePath)
-        : null
+      ? { source: 'worktree', worktreeId: worktreeIdOrSource, relativePath: relativePath! }
+      : worktreeIdOrSource
+  const media =
+    source.source === 'worktree'
+      ? mobileFileMedia(source.worktreeId, source.relativePath)
+      : mobileTerminalArtifactMedia(source)
   if (media) {
     return { status: 'ready', kind: 'media', media }
   }
-  let source = worktreeIdOrSource
-  let read = await sendMobileFilePreviewRead(
-    client,
-    createMobileFilePreviewRequest(source, relativePath)
-  )
-  if (!read.accepted && typeof source !== 'string' && source.source === 'terminalArtifact') {
+  const largeCachedHtml = await readCachedLargeHtmlPreview(client, source, options)
+  if (largeCachedHtml) {
+    return largeCachedHtml
+  }
+  const request = createMobileFilePreviewRequest(source)
+  let read = await sendMobileFilePreviewRead(client, request)
+  if (!read.accepted && source.source === 'terminalArtifact') {
     const refreshed = await refreshTerminalArtifactSourceAfterGrantFailure(
       client,
       source,
@@ -163,16 +181,20 @@ export async function loadMobileFilePreview(
     if (refreshed && options.isCurrent?.() !== false) {
       source = refreshed
       options.onTerminalArtifactSourceRefreshed?.(refreshed)
-      read = await sendMobileFilePreviewRead(
-        client,
-        createMobileFilePreviewRequest(source, relativePath)
-      )
+      read = await sendMobileFilePreviewRead(client, createMobileFilePreviewRequest(source))
     }
   }
-  const previewPath = typeof source === 'string' ? relativePath! : previewPathForSource(source)
-  return read.accepted
-    ? normalizeMobileFilePreviewResult(previewPath, read.payload)
-    : previewErrorFromRefusal(read.refusal)
+  if (!read.accepted && isFileTooLargePreviewRefusal(read.refusal)) {
+    const largeImage =
+      request.method === 'files.readPreview' ||
+      request.method === 'files.readTerminalArtifactPreview'
+        ? mobileImageFileMedia(source)
+        : null
+    if (largeImage) {
+      return { status: 'ready', kind: 'media', media: largeImage }
+    }
+  }
+  return settleMobileFilePreviewRead(client, source, read, options)
 }
 
 export async function saveMobileTerminalArtifactPreview(
@@ -218,7 +240,7 @@ export async function saveMobileTerminalArtifactPreview(
     client,
     writeSource,
     write.refusal,
-    options
+    { ...options, forSave: true }
   )
   if (!refreshed || options.isCurrent?.() === false) {
     return previewErrorFromRefusal(write.refusal)
@@ -252,7 +274,7 @@ async function verifyTerminalArtifactBaseContent(
   | { status: 'error'; error: MobileFilePreviewResult }
 > {
   let readSource = source
-  let read = await sendMobileFilePreviewRead(client, createMobileFilePreviewRequest(readSource))
+  let read = await sendMobileFilePreviewRead(client, createSaveCheckRequest(readSource))
   let refreshed = false
   if (options.isCurrent?.() === false) {
     return { status: 'error', error: previewError('Save canceled') }
@@ -262,14 +284,14 @@ async function verifyTerminalArtifactBaseContent(
       client,
       readSource,
       read.refusal,
-      options
+      { ...options, forSave: true }
     )
     if (!nextSource || options.isCurrent?.() === false) {
       return { status: 'error', error: previewErrorFromRefusal(read.refusal) }
     }
     readSource = nextSource
     refreshed = true
-    read = await sendMobileFilePreviewRead(client, createMobileFilePreviewRequest(readSource))
+    read = await sendMobileFilePreviewRead(client, createSaveCheckRequest(readSource))
   }
   if (!read.accepted) {
     return { status: 'error', error: previewErrorFromRefusal(read.refusal) }
@@ -298,8 +320,4 @@ async function writeTerminalArtifactPreview(
     }),
     terminalArtifactWrite.interpret
   )
-}
-
-function previewPathForSource(source: MobileFilePreviewSource): string {
-  return source.source === 'terminalArtifact' ? source.absolutePath : source.relativePath
 }

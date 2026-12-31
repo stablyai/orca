@@ -1,9 +1,9 @@
 // Unreadable journals fail closed; source-specific directories preserve older-build compatibility.
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { writeSecureJsonFileWithinLimit } from '../../../../shared/secure-storage/bounded-secure-json-file'
-import { errorMessage } from '../../../../shared/errors/error-message'
-import { readNodeFileSyncWithinLimit } from '../../../../shared/file-content/node-bounded-file-reader'
+import { writeSecureJsonFileWithinLimit } from '#shared/secure-storage/bounded-secure-json-file'
+import { errorMessage } from '#shared/errors/error-message'
+import { readNodeFileSyncWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 import { syncDirectoryDurablySync } from '../../../filesystem/durable-file-write'
 
 const JOURNAL_FILE = /^[A-Za-z0-9_-]{1,128}\.json$/
@@ -12,7 +12,7 @@ const JOURNAL_TEMPORARY = /^[A-Za-z0-9_-]{1,128}\.json\.(\d+)\.\d+\.[0-9a-f]+\.t
 // Spares a write another instance may still be finishing.
 const TEMPORARY_SWEEP_MIN_AGE_MS = 60_000
 
-export type MigrationJournalDirectory<T extends { migrationId: string }> = {
+type MigrationJournalDirectory<T extends { migrationId: string }> = {
   directory: (userDataPath: string) => string
   /** Throws rather than skipping an unreadable record. */
   list: (userDataPath: string) => T[]
@@ -30,9 +30,10 @@ export function createMigrationJournalDirectory<T extends { migrationId: string 
   /** Remove other processes' writes that died before their rename (the WSL move journal only). */
   sweepOrphanedTemporaries?: boolean
 }): MigrationJournalDirectory<T> {
-  // Frequent hidden-row checks would otherwise reparse full manifests.
-  const parsed = new Map<string, { key: string; records: T[] }>()
+  // Frequent hidden-row checks would otherwise reparse full manifests; cache per file so one write spares the rest.
+  const parsed = new Map<string, Map<string, { version: string; record: T }>>()
   const swept = new Set<string>()
+  const loggedDamage = new Map<string, string>()
   const directory = (userDataPath: string): string => join(userDataPath, options.directoryName)
   const fileVersion = (path: string): string => {
     try {
@@ -43,7 +44,7 @@ export function createMigrationJournalDirectory<T extends { migrationId: string 
       throw options.unreadable(errorMessage(error))
     }
   }
-  const readFile = (path: string, migrationId: string): T => {
+  const readFile = (path: string, migrationId: string, version: string): T => {
     try {
       const raw = readNodeFileSyncWithinLimit(path, options.maxFileBytes).buffer.toString('utf8')
       const record = options.parse(JSON.parse(raw))
@@ -52,6 +53,11 @@ export function createMigrationJournalDirectory<T extends { migrationId: string 
       }
       return record
     } catch (error) {
+      // Hosts are asked about often; name each version of a damaged file once.
+      if (loggedDamage.get(path) !== version) {
+        loggedDamage.set(path, version)
+        console.error(`[migration-journal] Could not read this journal; left it unchanged: ${path}`)
+      }
       throw options.unreadable(errorMessage(error))
     }
   }
@@ -68,6 +74,7 @@ export function createMigrationJournalDirectory<T extends { migrationId: string 
     list: (userDataPath) => {
       const dir = directory(userDataPath)
       if (!existsSync(dir)) {
+        parsed.delete(dir)
         return []
       }
       let names: string[]
@@ -90,14 +97,21 @@ export function createMigrationJournalDirectory<T extends { migrationId: string 
         }
         files.push({ name, path: join(dir, name) })
       }
-      const key = files.map((file) => `${file.name}:${fileVersion(file.path)}`).join('|')
-      const cached = parsed.get(dir)
-      if (cached?.key === key) {
-        return [...cached.records]
+      const prev = parsed.get(dir)
+      const next = new Map<string, { version: string; record: T }>()
+      const records: T[] = []
+      for (const file of files) {
+        const version = fileVersion(file.path)
+        const cached = prev?.get(file.name)
+        const record =
+          cached?.version === version
+            ? cached.record
+            : readFile(file.path, file.name.slice(0, -'.json'.length), version)
+        next.set(file.name, { version, record })
+        records.push(record)
       }
-      const records = files.map((file) => readFile(file.path, file.name.slice(0, -'.json'.length)))
-      parsed.set(dir, { key, records })
-      return [...records]
+      parsed.set(dir, next)
+      return records
     },
     write: (userDataPath, record) => {
       const valid = options.parse(record)
@@ -118,7 +132,7 @@ export function createMigrationJournalDirectory<T extends { migrationId: string 
       if (created) {
         syncDirectoryDurablySync(userDataPath)
       }
-      parsed.delete(dir)
+      parsed.get(dir)?.delete(`${valid.migrationId}.json`)
       changed(userDataPath)
     },
     remove: (userDataPath, migrationId) => {
@@ -127,7 +141,7 @@ export function createMigrationJournalDirectory<T extends { migrationId: string 
       }
       const dir = directory(userDataPath)
       rmSync(join(dir, `${migrationId}.json`), { force: true })
-      parsed.delete(dir)
+      parsed.get(dir)?.delete(`${migrationId}.json`)
       if (existsSync(dir)) {
         syncDirectoryDurablySync(dir)
       }

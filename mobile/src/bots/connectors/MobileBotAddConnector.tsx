@@ -2,37 +2,43 @@
 // and the category filter in the bar under the thumb, as Tasks has them. Lists what the phone can add: Orca's
 // connectors, the apps Add to <bot> lists, Composio's apps, then Add by URL. A tap adds; one already on the bot
 // says Added and opens its page.
-import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/bot-templates'
+import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/create/bot-templates'
+import { foldSearchText } from '../../../../src/shared/locale-lowercase-index'
 import {
   BOT_APP_CATEGORIES,
   BOT_MCP_APPS,
   type BotAppCategory,
   type BotMcpApp
-} from '../../../../src/shared/bots/bot-mcp-apps'
+} from '../../../../src/shared/bots/connectors/bot-mcp-apps'
 import { useState, type ReactNode } from 'react'
 import { View } from 'react-native'
-import { Plus, SlidersHorizontal, Webhook } from 'lucide-react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { Plus, ListFilter, Webhook } from 'lucide-react-native'
 import { MobileNoMatchState } from '../../components/feedback/MobileStateView'
+import { AppLogo } from '../../components/icons/AppLogo'
 import { LIST_LEADING_INSET, ListRow } from '../../components/list/ListGroup'
 import { BottomSearchBar } from '../../components/nav-bar/BottomSearchBar'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
-import { useSheetPageFooter } from '../../components/nav-bar/sheet-page-scroll'
+import {
+  SheetPageSearchScroll,
+  useSheetPageFooter
+} from '../../components/nav-bar/sheet-page-scroll'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { SettingsSection } from '../../settings/settings-screen-frame'
-import { colors, radii } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
-import { MobileConnectorSourceIcon, MobileGoogleMark } from '../MobileConnectorSourceIcon'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { MobileConnectorLogo } from './MobileConnectorSourceIcon'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { AppLogo } from './MobileBotComposio'
 import { useComposioCatalog } from './use-composio-catalog'
-import { botMcpAppLine, composioCuratedAppLine } from '../../../../src/shared/bots/bot-app-lines'
+import {
+  botMcpAppLine,
+  composioCuratedAppLine
+} from '../../../../src/shared/bots/connectors/bot-app-lines'
 
 type Filter = BotAppCategory | 'mine' | null
 
 /** One row; `added` rows open the bot's own page for it, the rest add it. */
-export type AddConnectorOption = {
+type AddConnectorOption = {
   id: 'slack' | 'github' | 'linear' | 'google' | 'webhooks'
   added: boolean
   /** Added and can take another workspace or org here. */
@@ -52,15 +58,6 @@ const CATEGORY: Record<AddConnectorOption['id'], BotAppCategory | null> = {
   linear: 'docs',
   google: 'mail',
   webhooks: null
-}
-
-/** An app's own logo, its corners rounded so a full-square logo reads as a small app tile. */
-export function AppLogoMark({ slug }: { slug: string }) {
-  return (
-    <View style={styles.logo}>
-      <AppLogo slug={slug} size={ICON} />
-    </View>
-  )
 }
 
 export function MobileBotAddConnector(props: {
@@ -84,8 +81,9 @@ export function MobileBotAddConnector(props: {
     onAddByUrl: () => void
   }
 }) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
   const t = useMobileTranslation()
+  const insets = useSafeAreaInsets()
   const [query, setQuery] = useState('')
   const [picked, setFilter] = useState<Filter>(null)
   const [filtering, setFiltering] = useState(false)
@@ -103,22 +101,22 @@ export function MobileBotAddConnector(props: {
     slack: {
       name: BOT_CONNECTOR_NAMES.slack,
       line: t('bots.apps.line.slack', 'Messages and mentions'),
-      icon: <MobileConnectorSourceIcon source="slack" size={ICON} />
+      icon: <MobileConnectorLogo source="slack" size={ICON} />
     },
     github: {
       name: BOT_CONNECTOR_NAMES.github,
       line: t('bots.apps.line.github', 'Mentions and events on issues and PRs'),
-      icon: <MobileConnectorSourceIcon source="github" size={ICON} />
+      icon: <MobileConnectorLogo source="github" size={ICON} />
     },
     linear: {
       name: BOT_CONNECTOR_NAMES.linear,
       line: t('bots.apps.line.linear', 'Assigned issues and mentions'),
-      icon: <MobileConnectorSourceIcon source="linear" size={ICON} />
+      icon: <MobileConnectorLogo source="linear" size={ICON} />
     },
     google: {
       name: BOT_CONNECTOR_NAMES.google,
       line: t('bots.apps.line.google', 'Gmail, Calendar and Drive, as you'),
-      icon: <MobileGoogleMark size={ICON} />
+      icon: <MobileConnectorLogo source="google" size={ICON} />
     },
     webhooks: {
       name: t('bots.webhooks.name', 'Webhooks'),
@@ -137,7 +135,7 @@ export function MobileBotAddConnector(props: {
   }
   const mineLabel = t('bots.apps.onBot', 'On {{bot}}', { bot: props.botName })
   const listed = props.options.filter((option) => option.added || option.add)
-  const needle = query.trim().toLocaleLowerCase()
+  const needle = foldSearchText(query.trim())
   // In Add to <bot>'s order: by category, then as listed.
   const mcpApps = BOT_APP_CATEGORIES.flatMap((category) =>
     BOT_MCP_APPS.filter((app) => app.category === category)
@@ -151,13 +149,13 @@ export function MobileBotAddConnector(props: {
     (option) =>
       (filter === null || (filter === 'mine' ? option.added : CATEGORY[option.id] === filter)) &&
       (needle === '' ||
-        `${copy[option.id].name} ${copy[option.id].line}`.toLocaleLowerCase().includes(needle))
+        foldSearchText(`${copy[option.id].name} ${copy[option.id].line}`).includes(needle))
   )
   const mcpShown = mcpApps.filter(
     (app) =>
       (filter === null ||
         (filter === 'mine' ? props.apps.added.has(app.id) : app.category === filter)) &&
-      (needle === '' || `${app.name} ${botMcpAppLine(app, t)}`.toLocaleLowerCase().includes(needle))
+      (needle === '' || foldSearchText(`${app.name} ${botMcpAppLine(app, t)}`).includes(needle))
   )
   const { composio } = props
   const added = (slug: string) => composio.active.includes(slug)
@@ -179,7 +177,7 @@ export function MobileBotAddConnector(props: {
           (!direct.has(app.slug) || added(app.slug)) &&
           (filter === null || (filter === 'mine' && added(app.slug))) &&
           (needle === '' ||
-            `${app.name} ${composioCuratedAppLine(app, t)}`.toLocaleLowerCase().includes(needle))
+            foldSearchText(`${app.name} ${composioCuratedAppLine(app, t)}`).includes(needle))
       )
   const appsShown = fromCatalog || browsing || needle !== '' ? apps : apps.slice(0, COMPOSIO_SHOWN)
   const categories = BOT_APP_CATEGORIES.filter(
@@ -198,9 +196,10 @@ export function MobileBotAddConnector(props: {
         placeholder={t('bots.apps.search', 'Search apps')}
         bottomInset={0}
         inSheet
+        roomBelow={insets.bottom}
         onCoveredHeightChange={setBarHeight}
         leading={{
-          icon: SlidersHorizontal,
+          icon: ListFilter,
           accessibilityLabel: filterLabel
             ? t('bots.apps.filterActive', 'Filter, {{filter}}', { filter: filterLabel })
             : t('bots.apps.filter', 'Filter'),
@@ -224,7 +223,11 @@ export function MobileBotAddConnector(props: {
       <>
         <SheetHeader
           title={t('bots.apps.filter', 'Filter')}
-          trailing={{ label: t('common.done', 'Done'), onPress: () => setFiltering(false) }}
+          trailing={{
+            label: t('common.done', 'Done'),
+            symbol: 'check',
+            onPress: () => setFiltering(false)
+          }}
         />
         <SettingsSection first radioGroup>
           {choice(null, t('bots.apps.all', 'All apps'))}
@@ -261,6 +264,7 @@ export function MobileBotAddConnector(props: {
                 const { name, line, icon } = copy[option.id]
                 return (
                   <ListRow
+                    emphasis="content"
                     key={option.id}
                     leading={icon}
                     title={name}
@@ -285,8 +289,9 @@ export function MobileBotAddConnector(props: {
                 const onBot = props.apps.added.has(app.id)
                 return (
                   <ListRow
+                    emphasis="content"
                     key={app.id}
-                    leading={<AppLogoMark slug={app.id} />}
+                    leading={<AppLogo slug={app.id} />}
                     title={app.name}
                     subtitle={botMcpAppLine(app, t)}
                     subtitleLines={1}
@@ -309,8 +314,9 @@ export function MobileBotAddConnector(props: {
                 const own = curated.get(app.slug)
                 return (
                   <ListRow
+                    emphasis="content"
                     key={app.slug}
-                    leading={<AppLogoMark slug={app.slug} />}
+                    leading={<AppLogo slug={app.slug} />}
                     title={app.name}
                     subtitle={own ? composioCuratedAppLine(own, t) : undefined}
                     subtitleLines={1}
@@ -341,7 +347,6 @@ export function MobileBotAddConnector(props: {
                 <ListRow
                   leading={null}
                   title={t('bots.apps.composio.browseAll', 'Browse Composio apps')}
-                  navigates
                   onPress={() => setBrowsing(true)}
                 />
               ) : null}
@@ -358,11 +363,8 @@ export function MobileBotAddConnector(props: {
           onPress={props.apps.onAddByUrl}
         />
       </SettingsSection>
+      <SheetPageSearchScroll query={query} />
       <View style={{ height: barHeight }} />
     </>
   )
 }
-
-const styles = themedStyleSheet(() => ({
-  logo: { borderRadius: radii.mark, overflow: 'hidden' }
-}))

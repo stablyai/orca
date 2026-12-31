@@ -1,21 +1,40 @@
 /** Admit, refuse duplicate orcad ownership, connect (possibly booting), then persist the environment and WSL record. */
-import { errorMessage } from '../../../shared/errors/error-message'
-import { addWslHostEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
-import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
+import { errorMessage } from '#shared/errors/error-message'
+import { addWslHostEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
+import {
+  pinnableWslLinuxUser,
+  type WslHostDeploymentRecord
+} from '#shared/remote-runtime/host-store/wsl-host-deployment-store'
 import {
   wslHostEnvironmentLabel,
   type WslHostAddResult
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import {
   admitWslHostDistro,
   wslHostAddRefusal,
   wslHostNewWorkRefusal
 } from './wsl-host-add-admission'
-import { abandonWslHostAdd, connectForWslHostAdd } from './wsl-host-first-connect'
+import { askAgainAfterSleep, wslHostFailureReason } from './wsl-host-failure-reason'
+import {
+  abandonWslHostAdd,
+  connectForWslHostAdd,
+  wslHostAddCommandRefusal
+} from './wsl-host-first-connect'
+import { noteWslHostSetupError } from './wsl-host-setup-failures'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
 import { wslHostSshManagedRefusal } from './wsl-host-ssh-orcad-conflict'
-import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
+import type { WslOrcadConnection } from '../orcad/connection/wsl-orcad-connection-types'
 import { defaultWslOrcadEnvironmentId } from '../orcad/wsl-orcad-deploy'
+import { readdPendingWslHost } from './wsl-host-removal'
+import type { WslHostDistroCandidate } from './wsl-host-distro-list'
+
+export type WslHostAddRequest = {
+  distro: string
+  startIfStopped?: boolean
+  setAsideLeftovers?: boolean
+  /** Orca's own Add: a distro that stopped since the list was read is never started again. */
+  noBoot?: true
+}
 
 /** What registration reads from and reports to the service that owns the hosts. */
 export type WslHostRegistrationContext = {
@@ -35,7 +54,7 @@ export type WslHostRegistrationContext = {
 
 export async function registerWslHost(
   context: WslHostRegistrationContext,
-  args: { distro: string; startIfStopped?: boolean }
+  args: WslHostAddRequest
 ): Promise<WslHostAddResult> {
   const refusal = wslHostNewWorkRefusal(context.deps)
   if (refusal) {
@@ -61,17 +80,35 @@ export async function registerWslHost(
   }
   const { distro } = admission
   const userDataPath = context.deps.userDataPath()
-  const sharing = await wslHostSshManagedRefusal(distro.name, userDataPath, (name) =>
-    context.wsl().readOrcadPublicKey(name)
-  )
-  if (sharing) {
-    return sharing
-  }
-  const environmentId = defaultWslOrcadEnvironmentId(distro.name)
-  const connected = await connectForWslHostAdd(context.wsl(), distro.name, () =>
+  const lateRefusal = () =>
     generation === context.disableGeneration()
       ? wslHostNewWorkRefusal(context.deps)
       : wslHostAddRefusal('disabled', 'turnedOff')
+  const started = await startColdDistroForAdd(context, distro, () => lateRefusal() === null)
+  if (started) {
+    return started
+  }
+  const noBoot = args.noBoot === true
+  const sharing = await wslHostSshManagedRefusal(
+    distro.name,
+    userDataPath,
+    (name) =>
+      noBoot
+        ? context.wsl().readOrcadPublicKey(name, true)
+        : askAgainAfterSleep((attempt) => context.wsl().readOrcadPublicKey(name, attempt.noBoot)),
+    noBoot ? undefined : wslHostAddCommandRefusal
+  )
+  if (sharing) {
+    await abandonWslHostAdd(context.wsl(), distro.name)
+    return sharing
+  }
+  const environmentId = defaultWslOrcadEnvironmentId(distro.name)
+  const connected = await connectForWslHostAdd(
+    context.wsl(),
+    distro.name,
+    lateRefusal,
+    // Strict: the request crossed from the renderer.
+    { ...(args.setAsideLeftovers === true ? { setAsideLeftovers: true } : {}), noBoot }
   )
   if (!('connection' in connected)) {
     return connected
@@ -87,10 +124,12 @@ export async function registerWslHost(
         distro: distro.name,
         distroId: distro.id,
         localPort: connection.localPort,
-        remotePort: connection.remotePort
+        remotePort: connection.remotePort,
+        ...pinnedUser(connection)
       }
     })
   } catch (error) {
+    void noteWslHostSetupError(distro.name, error, { adding: true })
     await abandonWslHostAdd(context.wsl(), distro.name)
     return { ok: false, kind: 'failed', message: errorMessage(error) }
   }
@@ -100,4 +139,60 @@ export async function registerWslHost(
   }
   context.deps.ready(environmentId, distro.name)
   return { ok: true, environmentId }
+}
+
+/**
+ * A stopped or unconfirmed distro boots under the holder's boot deadline before any in-distro
+ * read: the key read's 30 s exec timeout would otherwise spend itself on a cold boot.
+ */
+async function startColdDistroForAdd(
+  context: Pick<WslHostRegistrationContext, 'deps' | 'wsl'>,
+  distro: { name: string; state: WslHostDistroCandidate['state'] },
+  stillWanted: () => boolean
+): Promise<Extract<WslHostAddResult, { ok: false }> | null> {
+  if (distro.state === 'running') {
+    return null
+  }
+  const connector = context.wsl()
+  context.deps.publishAddProgress?.(distro.name, {
+    state: 'connecting',
+    addStage: 'starting-distro'
+  })
+  try {
+    await connector.startForAdd(distro.name)
+    return null
+  } catch (error) {
+    void noteWslHostSetupError(distro.name, error, { adding: true, stillWanted })
+    await abandonWslHostAdd(connector, distro.name)
+    const reason = wslHostFailureReason(error)
+    return {
+      ok: false,
+      kind: 'failed',
+      message: errorMessage(error),
+      failureReason: reason === 'other' ? 'distro_start' : reason
+    }
+  }
+}
+
+/** The account the Add's server runs as, pinned so a later default-user change keeps it (#49180). */
+function pinnedUser(connection: WslOrcadConnection): { linuxUser?: string } {
+  const linuxUser = pinnableWslLinuxUser(connection.linuxUser)
+  return linuxUser ? { linuxUser } : {}
+}
+
+/** An Add of a distro whose Remove didn't finish keeps that host (withdrawing the Remove) instead. */
+export async function addOrKeepWslHost(
+  context: WslHostRegistrationContext & { keep: (environmentId: string) => Promise<void> },
+  args: WslHostAddRequest
+): Promise<WslHostAddResult> {
+  const unfinishedRemoval = await context.recordForDistro(args.distro)
+  if (unfinishedRemoval?.pendingStop) {
+    const { environmentId } = unfinishedRemoval
+    return readdPendingWslHost(args, {
+      listDistros: () => context.wsl().listDistros(),
+      keep: () => context.keep(environmentId),
+      environmentId
+    })
+  }
+  return registerWslHost(context, args)
 }

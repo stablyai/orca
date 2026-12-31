@@ -1,6 +1,9 @@
-import type { OrcaRuntimeService } from '../../../../../orca-runtime'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
+import type { RuntimeBotsPart } from '../../../../../agent-session/runtime-bots-part'
+import type { RuntimeOrchestrationPart } from '../../../../../orchestration/runtime-orchestration-part'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
-import { botOfSession } from '../../../../../../bots/bot-session-tabs'
+import { botOfSession } from '../../../../../../bots/chats/bot-session-tabs'
 
 /** Whether a started worker stays open after it reports when the caller asked nothing. A worker in its
  *  own new workspace is that workspace's chat, so it stays; one a bot's chat started (itself, or through
@@ -36,7 +39,7 @@ export function coordinatorKeepOpenByDefault(
 }
 
 // Walks the recorded creators up to the root coordinator, whose session is the Run's when unrecorded.
-function startedForBot(
+export function startedForBot(
   db: OrchestrationDb,
   dispatchId: string,
   isBotChat: (sessionId: string) => boolean
@@ -45,13 +48,15 @@ function startedForBot(
   let id: string | null = dispatchId
   while (id && !seen.has(id) && seen.size < 100) {
     seen.add(id)
-    const context = db.getDispatchContextById(id)
+    const context = db.dispatches.getDispatchContextById(id)
     if (!context) {
       return false
     }
     const session =
       context.creator_orca_session_id ??
-      (context.creator_dispatch_id ? null : db.getRun(context.run_id)?.coordinator_orca_session_id)
+      (context.creator_dispatch_id
+        ? null
+        : db.runs.getRun(context.run_id)?.coordinator_orca_session_id)
     if (session && isBotChat(session)) {
       return true
     }
@@ -62,7 +67,12 @@ function startedForBot(
 
 /** Tells the CLI whether to keep the worker open when it asked nothing; older CLIs ignore it. */
 export function withKeepOpenDefault<T>(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb' | 'bots'>,
+  runtime: {
+    parts: {
+      bots: Pick<RuntimeBotsPart, 'records'>
+      orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'>
+    }
+  },
   worktree: string | undefined,
   receipt: T
 ): T {
@@ -74,10 +84,13 @@ export function withKeepOpenDefault<T>(
     return receipt
   }
   const keepOpenByDefault = workerKeepOpenByDefault(
-    runtime.getOrchestrationDb(),
+    runtime.parts.orchestration.getOrchestrationDb(),
     worktree,
     dispatchId,
-    (sessionId) => botOfSession(runtime.bots, sessionId) !== null
+    (sessionId) => botOfSession(runtime.parts.bots.records, sessionId) !== null
   )
-  return { ...receipt, keepOpenByDefault }
+  return { ...receipt, keepOpenByDefault } satisfies AddedReplyField<
+    WorkerStartReceipt,
+    'keepOpenByDefault'
+  >
 }

@@ -5,10 +5,7 @@ import type {
   NativeSyntheticEvent,
   ScrollViewInstance
 } from 'react-native'
-import {
-  sameSmartKeySet,
-  type AgentSmartKeySet
-} from '../../../../../src/shared/terminal/input/agent-smart-keys'
+import { sameSmartKeySet, type AgentSmartKeySet } from '#shared/terminal/input/agent-smart-keys'
 
 // The same movement the Duo rail allows before a touch stops counting as a press.
 const PRESS_MOVE_SLOP = 8
@@ -18,6 +15,12 @@ const RELEASE_SETTLE_MS = 300
 /** A web click with no pointer behind it: VoiceOver, Switch Control or a keyboard. */
 export function isAccessibilityClick(event: GestureResponderEvent): boolean {
   return event.type === 'click' && 'detail' in event.nativeEvent && event.nativeEvent.detail === 0
+}
+
+// The phone dock's open keys read the finger from the page's own touch event, which keeps its
+// points in `touches`; the row is left as it was, cancelled by its sideways scroll on the page.
+function touchPoint(event: GestureResponderEvent, fromPage: boolean) {
+  return (fromPage && event.nativeEvent.touches?.[0]) || event.nativeEvent
 }
 
 /** A web click from a finger or mouse; one that never pressed its key landed on a key that moved. */
@@ -33,18 +36,21 @@ function isPointerClick(event: GestureResponderEvent): boolean {
 export function useTerminalKeyRowTouch({
   scrollRef,
   latest,
-  cancelAccessoryRepeat
+  cancelAccessoryRepeat,
+  vertical = false
 }: {
   scrollRef: RefObject<ScrollViewInstance | null>
   latest: AgentSmartKeySet | null
   cancelAccessoryRepeat: () => void
+  /** The phone dock's open keys, which scroll up and down. */
+  vertical?: boolean
 }) {
   const [shown, setShown] = useState(latest)
   const touchRef = useRef({ down: false, moved: false, x: 0, y: 0 })
   const settleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pressRevisionRef = useRef(0)
   const armedRef = useRef(new Map<string, number>())
-  const scrollXRef = useRef(0)
+  const scrollOffsetRef = useRef(0)
   const latestRef = useRef(latest)
   // From touch-down until that touch's press lands (or the settle timer runs out).
   const holding = () => touchRef.current.down || settleTimerRef.current !== null
@@ -93,14 +99,15 @@ export function useTerminalKeyRowTouch({
 
   return {
     shown,
+    cancelPresses,
     rowTouchHandlers: {
       onTouchStart: (event: GestureResponderEvent) => {
-        const { pageX, pageY } = event.nativeEvent
+        const { pageX, pageY } = touchPoint(event, vertical)
         touchRef.current = { down: true, moved: false, x: pageX, y: pageY }
         clearSettleTimer()
       },
       onTouchMove: (event: GestureResponderEvent) => {
-        const { pageX, pageY } = event.nativeEvent
+        const { pageX, pageY } = touchPoint(event, vertical)
         const start = touchRef.current
         if (!start.moved && Math.hypot(pageX - start.x, pageY - start.y) > PRESS_MOVE_SLOP) {
           start.moved = true
@@ -115,9 +122,10 @@ export function useTerminalKeyRowTouch({
     },
     // Only a finger moving the row cancels: the page also reports settling, focus and reset scrolls.
     onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      const x = event.nativeEvent.contentOffset.x
-      const moved = x !== scrollXRef.current
-      scrollXRef.current = x
+      const { x, y } = event.nativeEvent.contentOffset
+      const offset = vertical ? y : x
+      const moved = offset !== scrollOffsetRef.current
+      scrollOffsetRef.current = offset
       if (moved && touchRef.current.down) {
         cancelPresses()
       }
@@ -125,6 +133,10 @@ export function useTerminalKeyRowTouch({
     /** Marks a key as pressed; call from onPressIn. */
     arm: (id: string): void => {
       armedRef.current.set(id, pressRevisionRef.current)
+    },
+    /** Forgets a key's press-in, for a press that ended without its release. */
+    disarm: (id: string): void => {
+      armedRef.current.delete(id)
     },
     /** Whether a key armed by a touch still counts, for a hold that starts before release. */
     stillArmed: (id: string): boolean => armedRef.current.get(id) === pressRevisionRef.current,
@@ -139,3 +151,5 @@ export function useTerminalKeyRowTouch({
     }
   }
 }
+
+export type KeyRowTouch = ReturnType<typeof useTerminalKeyRowTouch>

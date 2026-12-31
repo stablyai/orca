@@ -1,59 +1,111 @@
-import { powerMonitor } from 'electron'
+import { app, ipcMain } from 'electron'
+import { keepServerSharedBotHosts } from '../../bots/shared-with-me/server-shared-bot-hosts'
 import { join } from 'node:path'
-import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
-import { installConnectorHost } from '../../connector-cloud/connector-host-install'
-import { registerGoogleSetupHandlers } from '../../ipc/google-setup'
-import { registerSlackHandOffHandlers } from '../../ipc/slack-hand-off'
-import { registerAvatarGenerationHandlers } from '../../avatar-generation/avatar-generation-ipc'
-import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
+import type { ConnectorHost } from '../../connector-cloud/connector-host-install'
+import { registerSharedBotHostsHandlers } from '../../ipc/shared-bot-hosts'
+import { pairedRuntimeBrowserClientHostsAnyPage } from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
+import { getLoadedBrowserHub, whenBrowserHubLoaded } from '../../browser/hub/browser-hub-loader'
 import { installGoogleSetupHostWatch } from '../../google/google-setup-host-watch'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
+import { onSystemResume } from '../../power/system-power-lifecycle'
+import { retireStateOfEndedSharedHosts } from '../../runtime/environments/saved-runtime-environments'
+import { whenBotSubsystemsLoaded } from '../../runtime/construction/bot-subsystems-slot'
+import { remoteCliBrowserScopeWorkspaceId } from '../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import { mainProcessState as state } from '../main-process-state'
+import { installChatAppAccounts } from '../plugin-startup/install-chat-app-accounts'
+import {
+  isMainProcessCloudFenced,
+  mainProcessConnectorCloud,
+  refreshSharedBotHosts,
+  setMainProcessSharedBotHosts
+} from './cloud-lifecycle'
 
 /**
  * The desktop's or Electron `orca serve`'s connector, as this process's own Orca account.
  * Created before the window exists, so its sign-in and sign-out hooks always find it.
  */
 export function installMainProcessConnectorCloud(serve: boolean): void {
-  if (!state.core.runtime || !state.store) {
+  if (isMainProcessCloudFenced() || !state.core.runtime || !state.store) {
     return
   }
   const runtime = state.core.runtime
   const userDataPath = getProfileUserDataPath()
-  const host = installConnectorHost({
-    runtime,
-    store: state.store,
-    userDataPath,
-    kind: serve ? 'serve' : 'desktop',
-    isFenced: () => state.isQuitting
+  // Now for a profile that loaded the bot subsystems before its runtime; else once they load on demand.
+  whenBotSubsystemsLoaded(({ installConnectorHost }) => {
+    if (isMainProcessCloudFenced() || !state.store) {
+      return
+    }
+    const deferred = connectAsked
+    host = installConnectorHost({
+      runtime,
+      store: state.store,
+      userDataPath,
+      kind: serve ? 'serve' : 'desktop',
+      isFenced: isMainProcessCloudFenced
+    })
+    if (!serve) {
+      installChatAppAccounts(runtime, state.store, userDataPath)
+    }
+    if (deferred) {
+      connectWhenProxyReady()
+      // Shares read while no connector ran found none.
+      refreshSharedBotHosts()
+    }
   })
   // `orca serve` runs agents too, with its own offscreen browser or a paired desktop's.
   installGoogleSetupHostWatch(runtime, {
-    setStandingDownloadClaim: (resolver) => browserManager.setStandingDownloadClaim(resolver),
-    getWorktreeIdForTab: (id) => browserManager.getWorktreeIdForTab(id),
+    setStandingDownloadClaim: (resolver) =>
+      whenBrowserHubLoaded(({ browserManager }) =>
+        browserManager.downloadClaims.setStandingClaim(resolver)
+      ),
+    getWorktreeIdForTab: (id) => getLoadedBrowserHub()?.browserManager.getWorktreeIdForTab(id),
+    isRemoteHostedPage: (id) =>
+      remoteCliBrowserScopeWorkspaceId() !== undefined ||
+      (id !== undefined &&
+        pairedRuntimeBrowserClientHostsAnyPage(
+          getLoadedBrowserHub()?.browserManager.getOwningTabIdForPage(id) ?? id
+        )),
     keyStagingDir: join(userDataPath, 'google-setup-keys')
   })
   if (serve) {
+    const shared = keepServerSharedBotHosts(
+      userDataPath,
+      state.store,
+      retireStateOfEndedSharedHosts
+    )
+    shared.start(runtime, isMainProcessCloudFenced, state.initialProxyApplicationReady)
+    setMainProcessSharedBotHosts(shared.hosts)
     return
   }
-  powerMonitor.on('resume', host.refreshLinearLogins)
-  registerGoogleSetupHandlers()
-  registerSlackHandOffHandlers(() => runtime.getConnectorCloud())
-  registerAvatarGenerationHandlers(() => runtime.getCommitMessageAgentEnvironmentResolvers())
+  const store = state.store
+  const sharedBotHosts = registerSharedBotHostsHandlers({
+    userDataPath,
+    isFenced: isMainProcessCloudFenced,
+    runtime,
+    store,
+    registrar: ipcMain,
+    onFocus: (listener) => app.on('browser-window-focus', listener)
+  })
+  setMainProcessSharedBotHosts(sharedBotHosts)
+  onSystemResume(() => {
+    host?.refreshLinearLogins()
+    refreshSharedBotHosts()
+  })
 }
 
-/** This process's connector, for the startup, auth and quit hooks. */
-export function mainProcessConnectorCloud(): ConnectorCloud | null {
-  return state.core.runtime?.getConnectorCloud() ?? null
-}
+let host: ConnectorHost | null = null
+let connectAsked = false
 
-/** Quit and relaunch: the relay host and the connector stop taking cloud work before teardown. */
-export function fenceMainProcessCloudOnQuit(): void {
-  state.core.relayHost?.fence()
-  mainProcessConnectorCloud()?.fence()
+function connectWhenProxyReady(): void {
+  void state.initialProxyApplicationReady.then(() => {
+    // First: it needs no poll, so a connector that can't start doesn't stop it.
+    host?.startPhoneAccess()
+    mainProcessConnectorCloud()?.connect()
+  })
 }
 
 // Registered with the relay; like it, the first request waits for the persisted proxy.
 export function connectMainProcessConnectorCloud(): void {
-  void state.initialProxyApplicationReady.then(() => mainProcessConnectorCloud()?.connect())
+  connectAsked = true
+  connectWhenProxyReady()
 }

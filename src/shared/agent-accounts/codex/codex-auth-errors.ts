@@ -1,11 +1,19 @@
+import { iterateLines } from '../../text/line-iteration'
+
 /** Carries the sign-in link of an in-flight `codex login` from main to every window. */
 export const CODEX_PENDING_LOGIN_URL_CHANGED_CHANNEL = 'codexAccounts:pendingLoginUrlChanged'
 
 /** The rejection a cancelled `codex login` produces; the Accounts pane reads it to keep a cancellation out of the error toast. */
 export const CODEX_LOGIN_CANCELLED_MESSAGE = 'Codex sign-in was cancelled.'
 
+/** The rejection a Codex sign-in produces when its console closes before credentials are written. */
+export const CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE = "Codex sign-in didn't finish"
+
 // Codex app-server sends this only for a login that is not ChatGPT (API key or Bedrock); missing auth reads differently.
 const CODEX_API_KEY_RATE_LIMIT_ERROR_RE = /chatgpt authentication required to read rate limits/i
+
+// Codex app-server sends this when it finds no login in any credential store.
+const CODEX_SIGN_IN_MISSING_ERROR_RE = /codex account authentication required to read rate limits/i
 
 const CODEX_AUTH_ERROR_PATTERNS = [
   /access token could not be refreshed/i,
@@ -55,8 +63,20 @@ export function isCodexUsageSignInRequired(limits: {
   )
 }
 
+/** The login has no ChatGPT usage to read (API key, Bedrock, unreadable); no refresh or sign-in changes that. */
+export function isCodexUsageUnavailable(limits: {
+  provider: string
+  usageMetadata?: { failureKind?: string }
+}): boolean {
+  return limits.provider === 'codex' && limits.usageMetadata?.failureKind === 'usage-unavailable'
+}
+
 export function isCodexApiKeyRateLimitError(error: string | null | undefined): boolean {
   return CODEX_API_KEY_RATE_LIMIT_ERROR_RE.test(error?.trim() ?? '')
+}
+
+export function isCodexSignInMissingError(error: string | null | undefined): boolean {
+  return CODEX_SIGN_IN_MISSING_ERROR_RE.test(error?.trim() ?? '')
 }
 
 export function extractCodexAuthError(output: string | null | undefined): string | null {
@@ -65,7 +85,7 @@ export function extractCodexAuthError(output: string | null | undefined): string
   }
 
   let cleanPrefix = ''
-  for (const rawLine of iterateCodexOutputLines(output)) {
+  for (const rawLine of iterateLines(output)) {
     const line = rawLine.replace(ANSI_ESCAPE_RE, '').trim()
     if (!line) {
       continue
@@ -80,25 +100,4 @@ export function extractCodexAuthError(output: string | null | undefined): string
   }
 
   return isCodexAuthError(cleanPrefix) ? cleanPrefix : null
-}
-
-function* iterateCodexOutputLines(output: string): Generator<string> {
-  let lineStart = 0
-
-  for (let index = 0; index < output.length; index++) {
-    const code = output.charCodeAt(index)
-    if (code !== 10 && code !== 13) {
-      continue
-    }
-
-    yield output.slice(lineStart, index)
-    if (code === 13 && output.charCodeAt(index + 1) === 10) {
-      index++
-    }
-    lineStart = index + 1
-  }
-
-  if (lineStart <= output.length) {
-    yield output.slice(lineStart)
-  }
 }

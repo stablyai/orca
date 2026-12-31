@@ -1,8 +1,8 @@
 import { PRCheckEmptyDetails } from '@/components/github/pr-check-empty-details'
-import { isCompletePRCheckOwner } from '../../../../../shared/github/checks/complete-pr-check-owner'
+import { PRChecksTabLoading } from '@/components/github/pr-check-tab-loading'
+import { isCompletePRCheckOwner } from '#shared/github/checks/complete-pr-check-owner'
 import { usePRCheckRefreshOwner } from '@/lib/work-items/github/use-pr-check-refresh-owner'
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { LoaderCircle } from 'lucide-react'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { cn } from '@/lib/class-names'
 import { SpinnerFrame } from '@/components/ui/LoadingSpinner'
@@ -16,19 +16,19 @@ import {
   canUseGitHubRepoContext,
   getGitHubSourceRuntimeHost
 } from '@/lib/work-items/github/github-source-runtime-context'
-import { getBrokenChecks } from '../../../../../shared/source-control/checks/pr-checks-fix-prompt'
-import { githubRepoIdentityKey } from '../../../../../shared/github/repositories/repository-identity-key'
-import type { PRCheckDetail } from '../../../../../shared/github/checks/check-types'
+import { getBrokenChecks } from '#shared/source-control/checks/pr-checks-fix-prompt'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
 import type {
   GitHubWorkItem,
   GitHubWorkItemDetails
-} from '../../../../../shared/github/work-items/work-item-types'
+} from '#shared/github/work-items/work-item-types'
 import {
   type TaskSourceContext,
   getTaskSourceCacheScope
-} from '../../../../../shared/work-items/task-source-context'
+} from '#shared/work-items/task-source-context'
 
-import { sortChecksBySeverity } from '../../../../../shared/source-control/checks/pr-check-severity-order'
+import { sortChecksBySeverity } from '#shared/source-control/checks/pr-check-severity-order'
 import {
   getCheckCountChips,
   getCheckCounts,
@@ -70,7 +70,7 @@ export function ChecksTab({
   checks: GitHubWorkItemDetails['checks']
   loading: boolean
   variant?: 'compact' | 'page'
-  onChecksUpdated: (checks: PRCheckDetail[]) => void
+  onChecksUpdated: (checks: PRCheckDetail[], refreshedOwner?: GitHubWorkItem) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const { checkOwner, onOwnerUpdated } = usePRCheckRefreshOwner(item, sourceContext)
@@ -213,12 +213,26 @@ export function ChecksTab({
     await fixBrokenGitHubChecks({
       item,
       repoId,
+      repoPath,
+      prRepo,
+      sourceContext,
       fixingChecks,
       failedChecksLength: failedChecks.length,
       list,
+      mountedRef,
       setFixingChecks
     })
-  }, [failedChecks.length, fixingChecks, item, list, repoId])
+  }, [
+    failedChecks.length,
+    fixingChecks,
+    item,
+    list,
+    mountedRef,
+    prRepo,
+    repoId,
+    repoPath,
+    sourceContext
+  ])
 
   const requestCheckDetails = useCallback(
     (check: PRCheckDetail, key: string): void => {
@@ -285,6 +299,7 @@ export function ChecksTab({
     canFixBrokenChecks,
     failedChecksLength: failedChecks.length,
     listLength: list.length,
+    holdRerunSlot: loading && list.length === 0,
     onRefresh: () => {
       void handleRefresh()
     },
@@ -302,6 +317,7 @@ export function ChecksTab({
       summaryColor={summaryColor}
       counts={overallCounts}
       showSummary={isCompletePRCheckOwner(checkOwner)}
+      summaryLoading={loading && list.length === 0}
       summaryLabel={summaryLabel}
       listLength={list.length}
       refreshAction={refreshAction}
@@ -311,14 +327,7 @@ export function ChecksTab({
   )
 
   if (loading && list.length === 0) {
-    return (
-      <>
-        {variant === 'compact' ? compactHeader : null}
-        <div className="flex items-center justify-center py-10">
-          <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
-        </div>
-      </>
-    )
+    return <PRChecksTabLoading variant={variant} compactHeader={compactHeader} actions={actions} />
   }
   if (list.length === 0) {
     return (

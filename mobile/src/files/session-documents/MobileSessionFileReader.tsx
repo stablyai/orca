@@ -1,45 +1,48 @@
 import { MobileFileMediaPreview } from '../media/MobileFileMediaPreview'
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
 import { useState, useEffect, useCallback, useMemo } from 'react'
-import {
-  FlatList,
-  View,
-  Text,
-  ScrollView,
-  Pressable,
-  Platform,
-  type ListRenderItem
-} from 'react-native'
-import { Copy, MessageSquare, Send } from 'lucide-react-native'
-import { MobileSyntaxSegments } from '../../components/code-presentation/MobileSyntaxSegments'
+import { FlatList, View, Text, Pressable, Platform, type ListRenderItem } from 'react-native'
+import { MessageSquare, Send } from 'lucide-react-native'
 import {
   buildPlainMobileDiffSyntaxLines,
-  highlightMobileCode,
   highlightMobileDiffLines,
   resolveMobileSyntaxLanguage
 } from './mobile-file-syntax'
 import { MobileHtmlPreview } from '../preview/documents/MobileHtmlPreview'
+import { MobileFilePreviewShareStatus } from '../preview/MobileFilePreviewShareStatus'
+import { MobileFilePreviewSourceText } from '../preview/MobileFilePreviewSourceText'
+import { useMobileFilePreviewShare } from '../preview/use-mobile-file-preview-share'
 import { MobilePanZoomImage } from '../media/presentation/MobilePanZoomImage'
 import { MobileSvgPreview } from '../preview/documents/MobileSvgPreview'
-import { colors, pressedStyle } from '../../theme/mobile-theme'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import {
+  MobilePreviewSourceTabs,
+  type MobilePreviewMode
+} from '../preview/documents/MobilePreviewSourceTabs'
+import { pressedStyle } from '../../theme/mobile-theme'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { useMobileCopyResult } from '../../platform/clipboard/use-mobile-copy-feedback'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { styles } from '../../session/mobile-session-styles'
-import type { DiffComment } from '../../../../src/shared/file-review/diff-comment-types'
+import { stylesSheet } from '../../session/mobile-session-styles'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import type {
   DiffCommentActions,
   DiffSyntaxState,
   RenderableDiffLine
 } from '../../source-control/review/review-notes/mobile-review-comment-state'
-import type { FileDocState, FileSyntaxState } from './session-document-state'
+import type { FileDocState } from './session-document-state'
+import { useDiffLineColours } from './use-diff-line-colours'
 import { DiffLineRow } from '../../source-control/review/review-notes/MobileSessionDiffLineRow'
 import { sendableMobileDiffComments } from '../../source-control/review/review-notes/mobile-diff-comments'
+import { CopyIcon } from '../../components/code-presentation/CopyIcon'
 import { MobileLoadErrorState, MobileStateView } from '../../components/feedback/MobileStateView'
 import { useDurableDraftField } from '../../drafts/durable-draft-fields'
+import { useThemedStyles } from '../../theme/themed-styles'
+import { LoadedContent } from '../../components/motion/LoadedContent'
 
 type FileReaderProps = {
   doc: FileDocState | undefined
   client?: MobileFilePreviewRpcSender | null
+  worktreeId?: string
   title: string
   relativePath: string
   documentId?: string
@@ -48,6 +51,8 @@ type FileReaderProps = {
   // Where an unsaved note waits through leaving the file and the app being killed.
   noteDraftKey?: string
 }
+
+const NO_LINES: RenderableDiffLine[] = []
 
 export function FileReader(props: FileReaderProps) {
   return (
@@ -58,21 +63,36 @@ export function FileReader(props: FileReaderProps) {
 function FileReaderDocument({
   doc,
   client = null,
+  worktreeId,
   title,
   relativePath,
+  documentId,
   language,
   diffCommentActions,
   noteDraftKey
 }: FileReaderProps) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const syntaxLanguage = useMemo(
-    () => resolveMobileSyntaxLanguage(relativePath || title, language),
-    [language, relativePath, title]
+  const share = useMobileFilePreviewShare(
+    documentId ?? null,
+    worktreeId,
+    title,
+    doc?.status === 'error' ? (doc.sharePath ?? '') : ''
   )
-  const [fileSyntax, setFileSyntax] = useState<FileSyntaxState | null>(null)
+  const { runCopy, copiedKey, copiedLabel, copyAnnouncement } = useMobileCopyResult(
+    t('session.useDiffComments.notesCopied', 'Notes copied')
+  )
+  const diffLanguage = useMemo(
+    () =>
+      doc?.status === 'ready' && doc.kind === 'diff'
+        ? resolveMobileSyntaxLanguage(relativePath || title, language)
+        : null,
+    [doc, language, relativePath, title]
+  )
   const [diffSyntax, setDiffSyntax] = useState<DiffSyntaxState | null>(null)
   const [activeCommentLine, setActiveCommentLine] = useState<number | null>(null)
+  const [previewMode, setPreviewMode] = useState<MobilePreviewMode>('preview')
   const [keptNote, setKeptNote] = useDurableDraftField(noteDraftKey ?? null, 'note')
   const [localNote, setLocalNote] = useState('')
   const [commentDraft, setCommentDraft] = noteDraftKey
@@ -84,6 +104,24 @@ function FileReaderDocument({
         ? buildPlainMobileDiffSyntaxLines(doc.lines)
         : [],
     [doc]
+  )
+  const activeDiffSyntax =
+    diffSyntax && diffSyntax.doc === doc && diffSyntax.language === diffLanguage
+      ? diffSyntax.lines
+      : null
+  const diffRows = useMemo(
+    () =>
+      (activeDiffSyntax ?? NO_LINES).map((line, lineIndex) => ({
+        kind: 'line' as const,
+        line,
+        lineIndex
+      })),
+    [activeDiffSyntax]
+  )
+  const { colourOf, onViewableItemsChanged } = useDiffLineColours(
+    diffLanguage ?? 'plaintext',
+    activeDiffSyntax ?? NO_LINES,
+    diffRows
   )
   const diffCommentsForFile = useMemo(
     () =>
@@ -128,7 +166,7 @@ function FileReaderDocument({
   const renderDiffLine: ListRenderItem<RenderableDiffLine> = useCallback(
     ({ item, index }) => (
       <DiffLineRow
-        line={item}
+        line={colourOf(index) ?? item}
         title={title}
         index={index}
         comments={
@@ -151,6 +189,7 @@ function FileReaderDocument({
     [
       activeCommentLine,
       cancelComment,
+      colourOf,
       commentDraft,
       diffCommentActions,
       diffCommentsByLine,
@@ -160,42 +199,42 @@ function FileReaderDocument({
   )
 
   useEffect(() => {
-    if (doc?.status !== 'ready') {
+    if (doc?.status !== 'ready' || doc.kind !== 'diff' || !diffLanguage) {
       return undefined
     }
 
-    // Defer highlighting one tick so large files appear as plain text immediately.
+    // Defer highlighting one tick so large diffs appear as plain text immediately.
     const timer = setTimeout(() => {
-      if (doc.kind === 'file' || doc.kind === 'html' || doc.kind === 'svg') {
-        setFileSyntax({
-          doc,
-          language: syntaxLanguage,
-          segments: highlightMobileCode(doc.content, syntaxLanguage).segments
-        })
-        return
-      }
-      if (doc.kind === 'diff') {
-        setDiffSyntax({
-          doc,
-          language: syntaxLanguage,
-          lines: highlightMobileDiffLines(doc.lines, syntaxLanguage)
-        })
-      }
+      setDiffSyntax({
+        doc,
+        language: diffLanguage,
+        lines: highlightMobileDiffLines(doc.lines, diffLanguage)
+      })
     }, 0)
 
     return () => clearTimeout(timer)
-  }, [doc, syntaxLanguage])
+  }, [diffLanguage, doc])
 
   if (!doc || doc.status === 'loading') {
     return <MobileStateView loading title={t('session.fileReader.loading', 'Loading file…')} />
   }
   if (doc.status === 'error') {
-    return <MobileLoadErrorState error={doc.message} />
+    return (
+      <View style={styles.markdownEditor}>
+        {share ? <MobileFilePreviewShareStatus {...share} /> : null}
+        <MobileLoadErrorState
+          error={doc.message}
+          action={
+            share && !share.busy && !share.failure
+              ? { label: t('files.fileExplorerRowActions.share', 'Share'), onPress: share.onPress }
+              : null
+          }
+        />
+      </View>
+    )
   }
 
   if (doc.kind === 'diff') {
-    const activeDiffSyntax =
-      diffSyntax?.doc === doc && diffSyntax.language === syntaxLanguage ? diffSyntax.lines : null
     const count = diffCommentActions?.comments.length ?? 0
     const unsentCommentCount = diffCommentActions
       ? sendableMobileDiffComments(
@@ -205,11 +244,13 @@ function FileReaderDocument({
       : 0
     const commentsBusy = diffCommentActions?.busy === true
     const canCopyNotes = count > 0 && !commentsBusy
+    const copied = copiedKey === relativePath
     const canSendNotes = unsentCommentCount > 0 && !commentsBusy
     return (
-      <View style={styles.markdownEditor}>
+      <LoadedContent style={styles.markdownEditor}>
         {diffCommentActions ? (
           <View style={styles.diffNotesToolbar}>
+            {copyAnnouncement}
             <View style={styles.diffNotesTitleRow}>
               <MessageSquare size={14} color={colors.textSecondary} strokeWidth={2.2} />
               <Text style={styles.diffNotesTitle}>
@@ -230,11 +271,19 @@ function FileReaderDocument({
                   pressed && pressedStyle
                 ]}
                 disabled={!canCopyNotes}
-                onPress={() => void diffCommentActions.onCopyAll()}
+                onPress={() => void runCopy(relativePath, diffCommentActions.onCopyAll)}
+                accessibilityRole="button"
                 accessibilityLabel={t('session.fileReader.copyReviewNotes', 'Copy review notes')}
               >
-                <Copy size={13} color={colors.textSecondary} strokeWidth={2.2} />
-                <Text style={styles.diffNotesActionText}>{t('common.copy', 'Copy')}</Text>
+                <CopyIcon
+                  copied={copied}
+                  size={13}
+                  color={colors.textSecondary}
+                  strokeWidth={2.2}
+                />
+                <Text style={styles.diffNotesActionText}>
+                  {copied ? copiedLabel : t('common.copy', 'Copy')}
+                </Text>
               </Pressable>
               <Pressable
                 style={({ pressed }) => [
@@ -244,6 +293,7 @@ function FileReaderDocument({
                 ]}
                 disabled={!canSendNotes}
                 onPress={diffCommentActions.onSendAll}
+                accessibilityRole="button"
                 accessibilityLabel={t(
                   'session.fileReader.sendReviewNotes',
                   'Send review notes to AI'
@@ -259,6 +309,7 @@ function FileReaderDocument({
         ) : null}
         <FlatList
           data={activeDiffSyntax ?? plainDiffLines}
+          onViewableItemsChanged={onViewableItemsChanged}
           style={styles.filePreviewScroll}
           contentContainerStyle={styles.filePreviewContent}
           keyExtractor={(line, index) =>
@@ -271,7 +322,7 @@ function FileReaderDocument({
           removeClippedSubviews={Platform.OS !== 'web'}
           keyboardShouldPersistTaps="handled"
         />
-      </View>
+      </LoadedContent>
     )
   }
 
@@ -280,57 +331,70 @@ function FileReaderDocument({
   }
   if (doc.kind === 'image') {
     return (
-      <View style={styles.imagePreviewContainer}>
+      <LoadedContent style={styles.imagePreviewContainer}>
         <MobilePanZoomImage
           uri={doc.dataUri}
           label={t('session.fileReader.imageLabel', '{{title}} image', { title })}
         />
-      </View>
+      </LoadedContent>
     )
   }
 
-  const renderSourceText = (content: string) => (
+  const renderSourceText = (
+    content: string,
+    options?: { truncated?: boolean; byteLength?: number }
+  ) => (
     <View style={styles.markdownEditor}>
-      <ScrollView
-        style={styles.filePreviewScroll}
-        contentContainerStyle={styles.filePreviewContent}
-      >
-        <Text
-          selectable
-          style={styles.filePreviewText}
-          accessibilityLabel={t('session.fileReader.previewLabel', '{{title}} preview', { title })}
-        >
-          <MobileSyntaxSegments
-            segments={
-              fileSyntax?.doc === doc && fileSyntax.language === syntaxLanguage
-                ? fileSyntax.segments
-                : [{ text: content, kind: 'plain' }]
-            }
-          />
-        </Text>
-      </ScrollView>
+      <MobileFilePreviewSourceText
+        relativePath={relativePath || title}
+        language={language}
+        content={content}
+        truncated={options?.truncated}
+        byteLength={options?.byteLength}
+        accessibilityLabel={t('session.fileReader.previewLabel', '{{title}} preview', { title })}
+      />
     </View>
   )
 
   if (doc.kind === 'html') {
     return (
-      <View style={styles.markdownEditor}>
-        <MobileHtmlPreview html={doc.content} renderSource={() => renderSourceText(doc.content)} />
-      </View>
+      <LoadedContent style={styles.markdownEditor}>
+        <MobilePreviewSourceTabs
+          mode={previewMode}
+          onModeChange={setPreviewMode}
+          previewLabel={t('components.htmlPreview.previewRenderedHtml', 'Preview rendered HTML')}
+          sourceLabel={t('components.htmlPreview.viewHtmlSource', 'View HTML source')}
+        />
+        <MobileHtmlPreview
+          html={doc.content}
+          mode={previewMode}
+          renderSource={() => renderSourceText(doc.content)}
+        />
+      </LoadedContent>
     )
   }
 
   if (doc.kind === 'svg' && !doc.truncated) {
     return (
-      <View style={styles.markdownEditor}>
+      <LoadedContent style={styles.markdownEditor}>
+        <MobilePreviewSourceTabs
+          mode={previewMode}
+          onModeChange={setPreviewMode}
+          previewLabel={t('components.svgPreview.previewDrawing', 'Preview drawing')}
+          sourceLabel={t('components.svgPreview.viewSource', 'View SVG source')}
+        />
         <MobileSvgPreview
           markup={doc.content}
           title={title}
+          mode={previewMode}
           renderSource={() => renderSourceText(doc.content)}
         />
-      </View>
+      </LoadedContent>
     )
   }
 
-  return renderSourceText(doc.content)
+  return renderSourceText(doc.content, {
+    truncated: doc.truncated,
+    byteLength: doc.byteLength
+  })
 }

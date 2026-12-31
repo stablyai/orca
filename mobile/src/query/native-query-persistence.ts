@@ -1,4 +1,4 @@
-import { AppState, Platform } from 'react-native'
+import { AppState, Platform, type NativeEventSubscription } from 'react-native'
 import type { QueryClient } from '@tanstack/react-query'
 import { processDeviceStore } from '../device-store/device-store'
 import {
@@ -8,24 +8,29 @@ import {
 } from './host-query-persistence'
 import { hostScopeKey } from './host-query-key'
 
+type KeptHostsEntry = {
+  hosts: Set<string>
+  subscription: NativeEventSubscription
+}
+
 // Per native world, the paired hosts whose data it keeps in the device store.
-const keptHosts = new WeakMap<QueryClient, Set<string>>()
+const keptHosts = new WeakMap<QueryClient, KeptHostsEntry>()
 
 function keptHostsOf(queryClient: QueryClient): Set<string> {
   const existing = keptHosts.get(queryClient)
   if (existing) {
-    return existing
+    return existing.hosts
   }
   const hosts = new Set<string>()
-  keptHosts.set(queryClient, hosts)
   // Pending writes go to disk when the app leaves the foreground, as a page's do on hide.
-  AppState.addEventListener('change', (state) => {
+  const subscription = AppState.addEventListener('change', (state) => {
     if (state !== 'active') {
       for (const hostId of hosts) {
         void hostQueryPersistenceOf(queryClient, hostId)?.flush()
       }
     }
   })
+  keptHosts.set(queryClient, { hosts, subscription })
   return hosts
 }
 
@@ -63,7 +68,14 @@ export async function nativeQueryStoreReady(): Promise<boolean> {
 
 /** Drops a removed host's queries from this world and stops storing them; the store wipe follows. */
 export function forgetNativeHostQueries(queryClient: QueryClient, hostId: string): void {
-  keptHosts.get(queryClient)?.delete(hostId)
+  const entry = keptHosts.get(queryClient)
+  if (entry) {
+    entry.hosts.delete(hostId)
+    if (entry.hosts.size === 0) {
+      entry.subscription.remove()
+      keptHosts.delete(queryClient)
+    }
+  }
   // Removed while the persistence still listens, so it forgets what it restored for this host.
   queryClient.removeQueries({ queryKey: hostScopeKey(hostId) })
   hostQueryPersistenceOf(queryClient, hostId)?.stop()

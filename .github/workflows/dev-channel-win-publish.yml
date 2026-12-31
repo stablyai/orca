@@ -29,7 +29,8 @@ jobs:
     if: github.repository == 'stablyai/orca'
     environment: adhoc-mac-build
     runs-on: ubuntu-latest
-    timeout-minutes: 165
+    # Longest adhoc wait (155) plus both upload attempts.
+    timeout-minutes: 200
     env:
       CHANNEL: ${{ inputs.channel }}
       TAG: ${{ inputs.tag }}
@@ -39,7 +40,7 @@ jobs:
         run: |
           set -euo pipefail
           case "$CHANNEL" in
-            hourly|daily|adhoc) ;;
+            hourly|adhoc) ;;
             *) echo "::error::Unknown dev channel '$CHANNEL'."; exit 1 ;;
           esac
           if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-${CHANNEL}\.[0-9]+$ ]]; then
@@ -65,6 +66,17 @@ jobs:
             fi
           done
 
+      # Its own folder: checkout empties the one it uses.
+      - name: Checkout the publication wait
+        if: inputs.wait_for_mac_job != ''
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: .workflow-tools
+          sparse-checkout: config/scripts/release/publication/github-refusals.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
       - name: Wait for successful macOS publication
         if: inputs.wait_for_mac_job != ''
         uses: actions/github-script@v8
@@ -72,19 +84,11 @@ jobs:
           MAC_JOB: ${{ inputs.wait_for_mac_job }}
         with:
           script: |
-            const deadline = Date.now() + 150 * 60_000
-            while (Date.now() < deadline) {
-              const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
-                ...context.repo, run_id: context.runId, filter: 'latest', per_page: 100
-              })
-              const mac = jobs.find(job => job.name === process.env.MAC_JOB)
-              if (mac?.status === 'completed') {
-                if (mac.conclusion !== 'success') throw new Error('macOS publication did not succeed')
-                return
-              }
-              await new Promise(resolve => setTimeout(resolve, 15_000))
-            }
-            throw new Error('Timed out waiting for macOS publication')
+            const { waitForMacPublication } = await import(
+              `${process.env.GITHUB_WORKSPACE}/.workflow-tools/config/scripts/release/publication/github-refusals.mjs`
+            )
+            const { MAC_JOB: macJob, CHANNEL: channel } = process.env
+            await waitForMacPublication({ github, context, core }, { macJob, channel })
 
       - name: Mint dev channel repo token
         id: app_token
@@ -116,6 +120,19 @@ jobs:
           command: gh release upload "$TAG" staged-windows/orca-windows-setup.exe staged-windows/orca-windows-setup.exe.blockmap staged-windows/latest.yml --clobber --repo "stablyai/orca-$CHANNEL"
         env:
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
+
+      - name: Upload optional Bun AOT runtime assets
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.app_token.outputs.token }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          assets=(staged-windows/orca-runtime-*)
+          if (( ${#assets[@]} > 0 )); then
+            gh release upload "$TAG" "${assets[@]}" --clobber --repo "stablyai/orca-$CHANNEL"
+          fi
 
       - name: Verify Windows update manifest published
         shell: bash

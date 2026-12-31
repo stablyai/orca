@@ -1,9 +1,11 @@
-import { translate } from '../../i18n/mobile-i18n'
+import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import type { Translate } from '../../i18n/mobile-i18n'
 
 export type MobileFilePreviewParamValue = string | string[] | undefined
 
 export type MobileFilePreviewRouteParams = {
   hostId: string
+  executionHost?: ExecutionHostId
   worktreeId: string
   relativePath?: string
   source?: 'worktree' | 'terminalArtifact' | 'chatAttachment'
@@ -14,8 +16,11 @@ export type MobileFilePreviewRouteParams = {
   cwd?: string
   nativeChatTab?: string
   nativeChatSession?: string
+  readOnly?: '1'
+  confined?: '1'
   line?: string
   column?: string
+  anchor?: string
   name?: string
   worktreeName?: string
 }
@@ -41,8 +46,11 @@ type RawPreviewRouteParams = {
   cwd?: MobileFilePreviewParamValue
   nativeChatTab?: MobileFilePreviewParamValue
   nativeChatSession?: MobileFilePreviewParamValue
+  readOnly?: MobileFilePreviewParamValue
+  confined?: MobileFilePreviewParamValue
   line?: MobileFilePreviewParamValue
   column?: MobileFilePreviewParamValue
+  anchor?: MobileFilePreviewParamValue
   name?: MobileFilePreviewParamValue
   worktreeName?: MobileFilePreviewParamValue
 }
@@ -56,7 +64,8 @@ function optionalSingleParam(value: MobileFilePreviewParamValue): string | undef
 }
 
 export function normalizeMobileFilePreviewRouteParams(
-  params: RawPreviewRouteParams
+  params: RawPreviewRouteParams,
+  t: Translate
 ): MobileFilePreviewRouteState {
   const hostId = singleParam(params.hostId)
   const worktreeId = singleParam(params.worktreeId)
@@ -79,12 +88,13 @@ export function normalizeMobileFilePreviewRouteParams(
             worktreeId,
             source,
             absolutePath,
+            ...(singleParam(params.confined) === '1' ? { confined: '1' as const } : {}),
             name: optionalSingleParam(params.name)
           }
         }
       : {
           ok: false,
-          message: translate('files.filePreviewScreen.loadFailed', 'Unable to load preview')
+          message: t('files.filePreviewScreen.loadFailed', 'Unable to load preview')
         }
   }
   if (source === 'terminalArtifact') {
@@ -107,8 +117,10 @@ export function normalizeMobileFilePreviewRouteParams(
         cwd: optionalSingleParam(params.cwd),
         nativeChatTab: optionalSingleParam(params.nativeChatTab),
         nativeChatSession: optionalSingleParam(params.nativeChatSession),
+        readOnly: singleParam(params.readOnly) === '1' ? '1' : undefined,
         line: optionalSingleParam(params.line),
         column: optionalSingleParam(params.column),
+        anchor: optionalSingleParam(params.anchor),
         name: optionalSingleParam(params.name),
         worktreeName: optionalSingleParam(params.worktreeName)
       }
@@ -127,8 +139,10 @@ export function normalizeMobileFilePreviewRouteParams(
       worktreeId,
       relativePath,
       source: 'worktree',
+      ...(singleParam(params.confined) === '1' ? { confined: '1' as const } : {}),
       line: optionalSingleParam(params.line),
       column: optionalSingleParam(params.column),
+      anchor: optionalSingleParam(params.anchor),
       name: optionalSingleParam(params.name),
       worktreeName: optionalSingleParam(params.worktreeName)
     }

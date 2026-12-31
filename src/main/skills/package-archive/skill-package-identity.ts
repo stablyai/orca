@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto'
 import type { Dirent } from 'node:fs'
-import { lstat, open, opendir } from 'node:fs/promises'
+import { lstat, open } from 'node:fs/promises'
 import { isAbsolute, join, relative, sep } from 'node:path'
+import { openDirectory } from '#shared/open-directory'
+import { compareCodeUnits } from '#shared/text/compare-code-units'
 
 export type SkillBundleFileIdentity = {
   path: string
@@ -103,10 +105,6 @@ function sha256(bytes: Buffer): string {
   return createHash('sha256').update(bytes).digest('hex')
 }
 
-function compareCodeUnits(left: string, right: string): number {
-  return left === right ? 0 : left < right ? -1 : 1
-}
-
 function normalizedText(bytes: Buffer): Buffer {
   const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
   return Buffer.from(text.replace(/\r\n/g, '\n').replace(/\r/g, '\n'), 'utf8')
@@ -178,22 +176,26 @@ export async function observeSkillPackage(
   return { files, observedDigest: skillPackageDigest(files) }
 }
 
-/** Throws what observeSkillPackage would for this folder's shape (links, special files, depth, counts,
- *  sizes by lstat), without reading or hashing its files (`skipDirectory` may read what it needs). A
- *  file that can't be read, or changes before it is, can still fail the real observation. */
+/** The folder's file sizes in path order. Throws what observeSkillPackage would for this folder's
+ *  shape (links, special files, depth, counts, sizes by lstat), without reading or hashing its files
+ *  (`skipDirectory` may read what it needs). A file that can't be read, or changes before it is, can
+ *  still fail the real observation. */
 export async function checkSkillPackageShape(
   packageRoot: string,
   limits: SkillPackageObservationLimits = SKILL_PACKAGE_OBSERVATION_LIMITS,
   skipDirectory?: (absolutePath: string) => Promise<boolean>,
   signal?: AbortSignal
-): Promise<void> {
+): Promise<{ path: string; size: number }[]> {
+  const sizes: { path: string; size: number }[] = []
   await walkSkillPackage(packageRoot, limits, {
     signal,
     platform: process.platform,
     inferShebangExecutables: false,
     skipDirectory,
-    readContents: false
+    readContents: false,
+    onUnreadFile: (path, size) => sizes.push({ path, size })
   })
+  return sizes.sort((left, right) => compareCodeUnits(left.path, right.path))
 }
 
 async function walkSkillPackage(
@@ -207,6 +209,7 @@ async function walkSkillPackage(
     skipDirectory?: (absolutePath: string) => Promise<boolean>
     /** false: sizes come from lstat and no file is read, so no identities are returned. */
     readContents: boolean
+    onUnreadFile?: (path: string, size: number) => void
   }
 ): Promise<SkillBundleFileIdentity[]> {
   const { executablePaths, signal, platform, inferShebangExecutables, skipDirectory } = options
@@ -224,7 +227,7 @@ async function walkSkillPackage(
     if (signal?.aborted) {
       throw new Error('skill-install-cancelled')
     }
-    const directoryHandle = await opendir(directory)
+    const directoryHandle = await openDirectory(directory)
     const entries: Dirent[] = []
     try {
       for (;;) {
@@ -297,6 +300,7 @@ async function walkSkillPackage(
             throw new Error('skill-package-total-size-limit')
           }
           totalBytes += fileStat.size
+          options.onUnreadFile?.(manifestPath, fileStat.size)
           continue
         }
         const bytes = await readBoundedSkillFile(

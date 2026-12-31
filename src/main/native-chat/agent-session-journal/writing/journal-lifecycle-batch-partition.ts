@@ -1,9 +1,10 @@
-import { journalRowSchemaVersion } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { journalRowSchemaVersion } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   journalLifecycleMutationRow,
   journalLifecycleMutationItemId
 } from './journal-lifecycle-mutation'
 import type { JournalLifecycleMutationInput } from './journal-lifecycle-mutation'
+import { turnEndStopMayDecide } from '../context-epochs/journal-stop-turn-end'
 import type {
   JournalLifecycleBatchRow,
   JournalLifecycleMutation
@@ -13,7 +14,7 @@ import {
   MAX_JOURNAL_LIFECYCLE_BATCH_MUTATIONS
 } from '../durable-rows/journal-row-schema'
 
-export type JournalLifecycleMutationChunk<T = JournalLifecycleMutationInput> = {
+type JournalLifecycleMutationChunk<T = JournalLifecycleMutationInput> = {
   settlementId: string
   mutations: T[]
 }
@@ -127,12 +128,14 @@ function sizedAsStopped(mutation: JournalLifecycleMutationInput): JournalLifecyc
   if (
     mutation.kind !== 'item' ||
     mutation.body.kind !== 'turn' ||
-    mutation.body.state !== 'interrupted' ||
-    mutation.body.outcome !== undefined
+    !turnEndStopMayDecide(mutation.body)
   ) {
     return mutation
   }
-  return { ...mutation, body: { ...mutation.body, outcome: 'cancellation' } }
+  return {
+    ...mutation,
+    body: { ...mutation.body, state: 'interrupted', outcome: 'cancellation' }
+  }
 }
 
 function toLifecycleMutationRow(mutation: JournalLifecycleMutationInput): JournalLifecycleMutation {

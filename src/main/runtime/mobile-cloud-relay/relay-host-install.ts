@@ -1,11 +1,14 @@
 // The cloud relay on any host: the desktop app, Electron `orca serve` and orcad.
+import { recordRelayHistory } from '../../observability/relay-history'
+import { onSystemResume } from '../../power/system-power-lifecycle'
 import { getOrcaCloudAuthConfig } from '../../orca-profiles/cloud-auth/profile-cloud-auth-config'
 import { onTeamFeatureBlockChanged } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../shared/orca-profiles/orca-cloud-team-policy'
 import type { OrcaRuntimeRpcServer } from '../rpc/server/runtime-rpc'
 import { RELAY_HOST_CLOSE_REASON } from '../../../shared/remote-runtime/relay/relay-host-close-reason'
+import type { ProxyLookupSession } from '../../network/electron-default-proxy-session'
 import type { MobileRelayStatusPublisher } from '../../../shared/remote-runtime/relay/mobile-relay-status'
-import { DesktopRelayService } from './desktop-relay-service'
+import type { DesktopRelayService } from './desktop-relay-service'
 import { createDesktopRelayServiceInstaller } from './desktop-relay-service-installer'
 
 export type RelayHostOptions = {
@@ -17,6 +20,7 @@ export type RelayHostOptions = {
   whenNetworkReady: Promise<unknown>
   /** Quitting or relaunching: nothing new starts. */
   isFenced: () => boolean
+  proxySession?: ProxyLookupSession
   onStatus: MobileRelayStatusPublisher
 }
 
@@ -41,22 +45,29 @@ export function installRelayHost(options: RelayHostOptions): RelayHost {
     runtimeRpc: options.runtimeRpc,
     whenNetworkReady: options.whenNetworkReady,
     isFenced: options.isFenced,
-    create: () => {
+    create: async () => {
       const cloudAuth = getOrcaCloudAuthConfig()
-      return cloudAuth.configured
-        ? new DesktopRelayService({
-            authConfig: cloudAuth.config,
-            userDataPath: options.userDataPath,
-            appVersion: options.appVersion,
-            runtimeRpc: options.runtimeRpc,
-            onStatus: options.onStatus
-          })
-        : null
+      if (!cloudAuth.configured) {
+        return null
+      }
+      const { DesktopRelayService } = await import('./desktop-relay-service')
+      return new DesktopRelayService({
+        authConfig: cloudAuth.config,
+        userDataPath: options.userDataPath,
+        appVersion: options.appVersion,
+        proxySession: options.proxySession,
+        runtimeRpc: options.runtimeRpc,
+        onStatus: (status, ...detail) => {
+          recordRelayHistory('status', status)
+          options.onStatus(status, ...detail)
+        }
+      })
     },
     onInstalled: (installed) => {
       service = installed
     }
   })
+  const stopWatchingWake = onSystemResume(() => recordRelayHistory('computer-woke'))
   const stopWatchingPolicy = onTeamFeatureBlockChanged(
     ORCA_CLOUD_TEAM_POLICY_FLAGS.mobileRelay,
     (blocked) => {
@@ -86,6 +97,7 @@ export function installRelayHost(options: RelayHostOptions): RelayHost {
     ensureLive: () => service?.ensureLive(),
     stop: () => {
       stopWatchingPolicy()
+      stopWatchingWake()
       options.runtimeRpc.setMobileRelayPairingProviderInstaller(null)
       options.runtimeRpc.setMobileRelayPairingProvider(null)
       service?.stop()

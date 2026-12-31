@@ -6,47 +6,36 @@ import {
   DropdownMenuSeparator
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '../../../store/index'
-import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { AccountUsageList } from './AccountUsageList'
+import { normalizeUsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
 
 export function AccountSwitchList({
   heading,
-  showResetColumn = false,
   children
 }: {
   heading: string
-  /** Only lists that render per-window rows with resets (Antigravity) label a Reset column. */
-  showResetColumn?: boolean
   children: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  const display = normalizeUsagePercentageDisplay(
-    useAppStore((state) => state.usagePercentageDisplay)
-  )
+  const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
   return (
     <div className="pb-1">
       <DropdownMenuLabel>
         <span className="flex items-center gap-2">
           <span className="min-w-0 flex-1 truncate">{heading}</span>
           <span className="flex shrink-0 items-end gap-1 text-right">
-            <span
-              className={
-                showResetColumn ? 'min-w-8 whitespace-nowrap' : 'min-w-9 whitespace-nowrap'
-              }
-            >
+            <span className="min-w-9 whitespace-nowrap">
               {display === 'used'
                 ? t('auto.components.status.bar.AccountSwitchList.used', 'Used')
                 : t('auto.components.status.bar.AccountSwitchList.left', 'Left')}
             </span>
-            {showResetColumn ? (
-              <span className="w-11 shrink-0 whitespace-normal break-all">
-                {t('auto.components.status.bar.AccountSwitchList.reset', 'Reset')}
-              </span>
-            ) : null}
           </span>
         </span>
       </DropdownMenuLabel>
-      <div className="max-h-[min(300px,40vh)] overflow-y-auto scrollbar-sleek">{children}</div>
+      <div className="@container/accounts max-h-[min(300px,40vh)] overflow-y-auto scrollbar-sleek">
+        {children}
+      </div>
     </div>
   )
 }
@@ -61,42 +50,52 @@ export function AccountSwitchSignedOutHeading(): React.JSX.Element {
   )
 }
 
-/**
- * Account list plus a settings link. When the only row is the active account the panel already
- * names, the list is a duplicate, so it becomes a prompt to add another instead.
- */
+/** The accounts plus a settings link; the account popover also shows the live reading and every limit. */
 export function AccountSwitchSection({
-  heading,
-  targets,
-  panelShowsActiveAccount,
+  readings,
+  unlisted,
+  rosterKnown,
+  onlyActiveAccount,
   onOpenSettings,
   children
 }: {
-  heading: string
-  targets: readonly { active: boolean }[]
-  panelShowsActiveAccount: boolean
+  /** What the account popover's rows show; chat's picker leaves it out and keeps its short list. */
+  readings?: React.ComponentProps<typeof AccountUsageList>['readings']
+  /** The live reading when no listed account can hold it. */
+  unlisted?: React.ReactNode
+  /** Until the host lists its accounts, the empty roster's only row would claim "System default". */
+  rosterKnown: boolean
+  onlyActiveAccount: boolean
   onOpenSettings: () => void
   children: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  if (panelShowsActiveAccount && targets.length === 1 && targets[0].active) {
-    return (
-      <>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={onOpenSettings}>
-          <UserPlus className="size-3.5" />
-          {t('auto.components.status.bar.StatusBar.addAnotherAccount', 'Add another account…')}
-        </DropdownMenuItem>
-      </>
-    )
-  }
+  const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
   return (
     <>
-      <AccountSwitchList heading={heading}>{children}</AccountSwitchList>
-      <DropdownMenuSeparator />
-      <DropdownMenuItem onSelect={onOpenSettings}>
-        {t('auto.components.status.bar.StatusBar.75ded02687', 'Manage Accounts…')}
-      </DropdownMenuItem>
+      {readings ? (
+        <AccountUsageList readings={readings} display={display} listed={rosterKnown}>
+          {unlisted}
+          {rosterKnown ? children : null}
+        </AccountUsageList>
+      ) : rosterKnown && !onlyActiveAccount ? (
+        <AccountSwitchList
+          heading={t('auto.components.status.bar.AccountSwitchList.accounts', 'Accounts')}
+        >
+          {children}
+        </AccountSwitchList>
+      ) : null}
+      {rosterKnown ? (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={onOpenSettings}>
+            {onlyActiveAccount ? <UserPlus className="size-3.5" /> : null}
+            {onlyActiveAccount
+              ? t('auto.components.status.bar.StatusBar.addAnotherAccount', 'Add another account…')
+              : t('auto.components.status.bar.StatusBar.75ded02687', 'Manage Accounts…')}
+          </DropdownMenuItem>
+        </>
+      ) : null}
     </>
   )
 }

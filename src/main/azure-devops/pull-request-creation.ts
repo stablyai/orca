@@ -1,30 +1,36 @@
-import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { hostedReviewSshConnectionId } from '../source-control/hosted-review-execution-host'
-import { Buffer } from 'node:buffer'
+import {
+  getHostedReviewLocalGitOptions,
+  type HostedReviewExecutionOptions
+} from '../source-control/hosted-review-git-options'
 import type {
   CreateHostedReviewInput,
   CreateHostedReviewResult
-} from '../../shared/source-control/hosted-review/hosted-review-contracts'
+} from '#shared/source-control/hosted-review/hosted-review-contracts'
+import { errorMessage } from '#shared/errors/error-message'
+import { HostedReviewApiRequestError } from '../source-control/hosted-review-api-request'
 import {
-  normalizeHostedReviewBaseRef,
-  normalizeHostedReviewHeadRef
-} from '../../shared/source-control/hosted-review/hosted-review-refs'
-import {
-  HostedReviewApiRequestError,
-  requestHostedReviewJson
-} from '../source-control/hosted-review-api-request'
-import { readHostedPullRequestTemplate } from '../source-control/pull-request-template'
+  EXISTING_PULL_REQUEST,
+  UNCONFIRMED_PULL_REQUEST,
+  findCreatedPullRequest,
+  postPullRequest,
+  resolvePullRequestFields,
+  withExistingPullRequest,
+  type CreatePullRequestFailure
+} from '../source-control/rest-pull-request-creation'
 import {
   AZURE_DEVOPS_MAX_REQUEST_ATTEMPTS,
   azureDevOpsApiVersionForOrigin,
+  azureDevOpsAuthHeadersForUrl,
+  getAzureDevOpsAuthConfig,
   recordAzureDevOpsApiVersionRejection,
   resolveAzureDevOpsGitApiBaseUrl
 } from './azure-devops-api-request'
 import { getAzureDevOpsPullRequestForBranch } from './client'
 import { mapAzureDevOpsPullRequest, type RawAzureDevOpsPullRequest } from './pull-request-mappers'
+import { getRepository } from './repository-lookup'
 import { getAzureDevOpsRepoRef, type AzureDevOpsRepoRef } from './repository-ref'
-
-const CREATE_REQUEST_TIMEOUT_MS = 60_000
 
 type AzureDevOpsCreateAuthConfig = {
   pat: string | null
@@ -50,17 +56,6 @@ export function isAzureDevOpsReviewCreationAuthenticated(): boolean {
   return Boolean(config.pat || config.accessToken)
 }
 
-function authHeaders(config: AzureDevOpsCreateAuthConfig): Record<string, string> {
-  if (config.accessToken) {
-    return { Authorization: `Bearer ${config.accessToken}` }
-  }
-  if (config.pat) {
-    const encoded = Buffer.from(`${config.username ?? ''}:${config.pat}`).toString('base64')
-    return { Authorization: `Basic ${encoded}` }
-  }
-  return {}
-}
-
 function apiUrl(repo: AzureDevOpsRepoRef, path: string): URL {
   const baseUrl = resolveAzureDevOpsGitApiBaseUrl(repo)
   const url = new URL(`${baseUrl.replace(/\/+$/, '')}${path}`)
@@ -72,16 +67,13 @@ function apiUrl(repo: AzureDevOpsRepoRef, path: string): URL {
 async function requestCreatePullRequest(
   repo: AzureDevOpsRepoRef,
   path: string,
-  init: Omit<RequestInit, 'signal'>
+  authHeaders: Record<string, string>,
+  requestBody: object
 ): Promise<RawAzureDevOpsPullRequest> {
   for (let attempt = 1; ; attempt++) {
     const url = apiUrl(repo, path)
     try {
-      return await requestHostedReviewJson<RawAzureDevOpsPullRequest>(
-        url,
-        init,
-        CREATE_REQUEST_TIMEOUT_MS
-      )
+      return await postPullRequest<RawAzureDevOpsPullRequest>(url, authHeaders, requestBody)
     } catch (error) {
       if (
         attempt >= AZURE_DEVOPS_MAX_REQUEST_ATTEMPTS ||
@@ -102,12 +94,8 @@ function azureBranchRef(branch: string): string {
   return `refs/heads/${branch.replace(/^refs\/heads\//, '')}`
 }
 
-function apiErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
-function classifyCreateError(error: unknown): CreateHostedReviewResult {
-  const message = apiErrorMessage(error)
+function classifyCreateError(error: unknown): CreatePullRequestFailure {
+  const message = errorMessage(error)
   if (message) {
     console.warn('createAzureDevOpsPullRequest failed:', message)
   }
@@ -124,25 +112,15 @@ function classifyCreateError(error: unknown): CreateHostedReviewResult {
       ok: false,
       code: 'auth_required',
       error:
-        'Create PR failed: Azure DevOps is not authenticated. Next step: set ORCA_AZURE_DEVOPS_TOKEN in this environment.',
+        'Create PR failed: Azure DevOps is not authenticated. Next step: set ORCA_AZURE_DEVOPS_TOKEN in this environment (and ORCA_AZURE_DEVOPS_API_BASE_URL for self-hosted servers).',
       reason: 'auth_required'
     }
   }
   if (status === 409 || lower.includes('already exists') || lower.includes('active pull request')) {
-    return {
-      ok: false,
-      code: 'already_exists',
-      error: 'A pull request already exists for this branch.',
-      reason: 'existing_review'
-    }
+    return EXISTING_PULL_REQUEST
   }
-  if (error instanceof HostedReviewApiRequestError && error.timedOut) {
-    return {
-      ok: false,
-      code: 'unknown_completion',
-      error: 'PR creation may have completed. Refreshing branch review state...',
-      reason: 'creation_unconfirmed'
-    }
+  if (error instanceof HostedReviewApiRequestError && error.unconfirmed) {
+    return UNCONFIRMED_PULL_REQUEST
   }
   if (status === 400 || status === 422 || lower.includes('validation')) {
     return {
@@ -162,19 +140,11 @@ function classifyCreateError(error: unknown): CreateHostedReviewResult {
   }
 }
 
-async function findExistingPullRequest(
-  repoPath: string,
-  head: string,
-  connectionId?: string | null
-): Promise<{ number: number; url: string } | null> {
-  const existing = await getAzureDevOpsPullRequestForBranch(repoPath, head, null, connectionId)
-  return existing ? { number: existing.number, url: existing.url } : null
-}
-
 export async function createAzureDevOpsPullRequest(
   repoPath: string,
   input: CreateHostedReviewInput,
-  executionHostId: ExecutionHostId
+  executionHostId: ExecutionHostId,
+  options: HostedReviewExecutionOptions = {}
 ): Promise<CreateHostedReviewResult> {
   if (input.provider !== 'azure-devops') {
     return {
@@ -188,7 +158,11 @@ export async function createAzureDevOpsPullRequest(
   // The Azure DevOps REST calls run on this client; only the git reads under them are routed.
   const connectionId = hostedReviewSshConnectionId(executionHostId)
 
-  const repo = await getAzureDevOpsRepoRef(repoPath, connectionId)
+  const repo = await getAzureDevOpsRepoRef(
+    repoPath,
+    connectionId,
+    getHostedReviewLocalGitOptions(options)
+  )
   if (!repo) {
     return {
       ok: false,
@@ -198,30 +172,11 @@ export async function createAzureDevOpsPullRequest(
     }
   }
 
-  const base = normalizeHostedReviewBaseRef(input.base)
-  const head = input.head ? normalizeHostedReviewHeadRef(input.head) : ''
-  const title = input.title.trim()
-  if (!base || !head || !title) {
-    return {
-      ok: false,
-      code: 'validation',
-      error: 'Create PR failed: base branch, head branch, and title are required.',
-      reason: 'base_head_title_required'
-    }
+  const fields = await resolvePullRequestFields(repoPath, input, connectionId)
+  if (!fields.ok) {
+    return fields
   }
-  if (head.toLowerCase() === base.toLowerCase()) {
-    return {
-      ok: false,
-      code: 'validation',
-      error: 'Create PR failed: choose a different base branch before creating a pull request.',
-      reason: 'same_base_branch'
-    }
-  }
-
-  const body =
-    input.useTemplate && !input.body?.trim()
-      ? await readHostedPullRequestTemplate(repoPath, connectionId)
-      : (input.body ?? '')
+  const { base, head, title, body } = fields
   const requestBody = {
     sourceRefName: azureBranchRef(head),
     targetRefName: azureBranchRef(base),
@@ -230,50 +185,26 @@ export async function createAzureDevOpsPullRequest(
     ...(input.draft ? { isDraft: true } : {})
   }
 
+  const findPullRequest = () =>
+    getAzureDevOpsPullRequestForBranch(repoPath, head, null, connectionId, options)
   try {
     const raw = await requestCreatePullRequest(
       repo,
       `/_apis/git/repositories/${encodePathSegment(repo.repository)}/pullRequests`,
-      {
-        method: 'POST',
-        headers: {
-          Accept: 'application/json',
-          'Content-Type': 'application/json',
-          ...authHeaders(getAuthConfig())
-        },
-        body: JSON.stringify(requestBody)
-      }
+      azureDevOpsAuthHeadersForUrl(
+        resolveAzureDevOpsGitApiBaseUrl(repo),
+        getAzureDevOpsAuthConfig()
+      ),
+      requestBody
     )
-    const created = mapAzureDevOpsPullRequest(raw, 'neutral', repo.webBaseUrl)
+    // The API host may not serve web pages, so ask the server for the repository's own link.
+    const { webBaseUrl } = raw._links?.web?.href ? repo : await getRepository(repo)
+    const created = mapAzureDevOpsPullRequest(raw, 'neutral', webBaseUrl)
     if (created) {
       return { ok: true, number: created.number, url: created.url }
     }
-    const found = await findExistingPullRequest(repoPath, head, connectionId).catch(() => null)
-    return found
-      ? { ok: true, ...found }
-      : {
-          ok: false,
-          code: 'unknown_completion',
-          error: 'PR creation may have completed. Refreshing branch review state...',
-          reason: 'creation_unconfirmed'
-        }
+    return await findCreatedPullRequest(findPullRequest)
   } catch (error) {
-    const classified = classifyCreateError(error)
-    if (
-      !classified.ok &&
-      (classified.code === 'already_exists' || classified.code === 'unknown_completion')
-    ) {
-      const existing = await findExistingPullRequest(repoPath, head, connectionId).catch(() => null)
-      if (existing) {
-        return {
-          ok: false,
-          code: 'already_exists',
-          error: 'A pull request already exists for this branch.',
-          reason: 'existing_review',
-          existingReview: existing
-        }
-      }
-    }
-    return classified
+    return withExistingPullRequest(classifyCreateError(error), findPullRequest)
   }
 }

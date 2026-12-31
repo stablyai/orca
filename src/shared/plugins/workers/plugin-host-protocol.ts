@@ -1,18 +1,21 @@
 import { z } from 'zod'
-import {
-  PLUGIN_COMMAND_LIMIT,
-  PLUGIN_EVENT_NAMES,
-  pluginCommandIdSchema
-} from '../manifest/plugin-manifest'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { PLUGIN_CHAT_APP_LIMIT } from '../contributions/plugin-chat-app-contribution'
+import { PLUGIN_COMMAND_LIMIT } from '../contributions/plugin-command-contribution'
+import { PLUGIN_EVENT_NAMES } from '../contributions/plugin-event-contribution'
+import { pluginCommandIdSchema, pluginIdSchema } from '../manifest/plugin-manifest-fields'
 import { PLUGIN_CAPABILITY_KINDS } from '../capabilities/plugin-capabilities'
 import { pluginEvent, type PluginEvent } from '../frames/plugin-protocol'
 import { pluginWorkerPanelPostSchema } from './plugin-panel-bridge-protocol'
+import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 
 /**
  * The worker fork channel, on the shared envelope (plugin-protocol.ts). Validate both sides:
  * third-party worker code cannot supply trusted structure. Host calls are the worker's `req`s;
  * the methods and events below are the host's lifecycle traffic.
  */
+
+export const PLUGIN_HOST_STRUCTURED_IPC_ENV = 'ORCA_PLUGIN_HOST_STRUCTURED_IPC'
 
 export const WORKER_EVENTS = {
   /** host → worker, {@link PluginWorkerInit}. */
@@ -38,47 +41,74 @@ export const WORKER_METHODS = {
   runHook: 'hook.run'
 } as const
 
-export const pluginWorkerInitSchema = z.object({
-  /** Qualified `<publisher>.<id>` key. */
-  pluginId: z.string().min(1),
-  pluginRoot: z.string().min(1),
-  mainEntry: z.string().min(1),
-  /** Worker-side early refusals only; host rechecks every call regardless of declared grants. */
-  grantedCapabilities: z.array(z.enum(PLUGIN_CAPABILITY_KINDS)),
-  /** A development plugin: `host.has` also answers for proposed methods. */
-  allowProposed: z.boolean().optional()
-})
+export const pluginWorkerInitSchema = lazyZodSchema(() =>
+  z.object({
+    /** Qualified `<publisher>.<id>` key. */
+    pluginId: z.string().min(1),
+    pluginRoot: z.string().min(1),
+    mainEntry: z.string().min(1),
+    /** Worker-side early refusals only; host rechecks every call regardless of declared grants. */
+    grantedCapabilities: z.array(z.enum(PLUGIN_CAPABILITY_KINDS)),
+    /** A development plugin: `host.has` also answers for proposed methods. */
+    allowProposed: z.boolean().optional(),
+    /** The plugin keeps a chat app connected: it gets `orca.chat`. */
+    holdsConnection: z.boolean().optional(),
+    /** How long `deactivate` may take; absent means {@link PLUGIN_WORKER_SHUTDOWN_GRACE_MS}. */
+    shutdownGraceMs: z.number().int().positive().optional()
+  })
+)
 
-export const pluginWorkerInvokeParamsSchema = z.object({
-  commandId: z.string().min(1),
-  args: z.unknown().optional()
-})
+export const pluginWorkerInvokeParamsSchema = lazyZodSchema(() =>
+  z.object({
+    commandId: z.string().min(1),
+    args: z.unknown().optional()
+  })
+)
 
-export const pluginWorkerDeliverParamsSchema = z.object({
-  event: z.enum(PLUGIN_EVENT_NAMES),
-  payload: z.unknown()
-})
+export const pluginWorkerDeliverParamsSchema = lazyZodSchema(() =>
+  z.object({
+    event: z.enum(PLUGIN_EVENT_NAMES),
+    payload: z.unknown()
+  })
+)
 
-export const pluginWorkerReadySchema = z.object({
-  /** Command ids the worker registered handlers for (⊆ manifest commands). */
-  commands: z.array(pluginCommandIdSchema).max(PLUGIN_COMMAND_LIMIT)
-})
+export const pluginWorkerReadySchema = lazyZodSchema(() =>
+  z.object({
+    /** Command ids the worker registered handlers for (⊆ manifest commands). */
+    commands: z.array(pluginCommandIdSchema).max(PLUGIN_COMMAND_LIMIT),
+    /** Ids passed to `orca.chat.register`; only from a worker that has `orca.chat`. */
+    chatApps: z.array(pluginIdSchema).max(PLUGIN_CHAT_APP_LIMIT).optional(),
+    /** Those of them that have a `signIn`. */
+    chatSignIns: z.array(pluginIdSchema).max(PLUGIN_CHAT_APP_LIMIT).optional()
+  })
+)
 
-export const pluginWorkerLogSchema = z.object({
-  level: z.enum(['info', 'warn', 'error']),
-  message: z.string().max(8192)
-})
+export const pluginWorkerLogSchema = lazyZodSchema(() =>
+  z.object({
+    level: z.enum(['info', 'warn', 'error']),
+    message: z.string().max(8192)
+  })
+)
 
-export const pluginWorkerFatalSchema = z.object({ error: z.string().max(8192) })
+export const pluginWorkerFatalSchema = lazyZodSchema(() =>
+  z.object({
+    error: z.string().max(8192),
+    /** The file itself is at fault, so another try gives the same. */
+    cannotLoad: z.literal(true).optional()
+  })
+)
 
+export type PluginWorkerReady = z.infer<typeof pluginWorkerReadySchema>
 export type PluginWorkerInit = z.infer<typeof pluginWorkerInitSchema>
 
-const pluginWorkerChildEventSchema = z.discriminatedUnion('event', [
-  z.object({ event: z.literal(WORKER_EVENTS.ready), payload: pluginWorkerReadySchema }),
-  z.object({ event: z.literal(WORKER_EVENTS.log), payload: pluginWorkerLogSchema }),
-  z.object({ event: z.literal(WORKER_EVENTS.fatal), payload: pluginWorkerFatalSchema }),
-  z.object({ event: z.literal(WORKER_EVENTS.panelPost), payload: pluginWorkerPanelPostSchema })
-])
+const pluginWorkerChildEventSchema = lazyZodSchema(() =>
+  z.discriminatedUnion('event', [
+    z.object({ event: z.literal(WORKER_EVENTS.ready), payload: pluginWorkerReadySchema }),
+    z.object({ event: z.literal(WORKER_EVENTS.log), payload: pluginWorkerLogSchema }),
+    z.object({ event: z.literal(WORKER_EVENTS.fatal), payload: pluginWorkerFatalSchema }),
+    z.object({ event: z.literal(WORKER_EVENTS.panelPost), payload: pluginWorkerPanelPostSchema })
+  ])
+)
 
 /** A worker → host lifecycle event, or null for anything else. */
 export function readPluginWorkerEvent(
@@ -89,15 +119,22 @@ export function readPluginWorkerEvent(
 }
 
 export function pluginWorkerLog(level: 'info' | 'warn' | 'error', message: string): PluginEvent {
-  return pluginEvent(WORKER_EVENTS.log, { level, message: message.slice(0, 8192) })
+  return pluginEvent(WORKER_EVENTS.log, { level, message: sliceAtCodeUnitLimit(message, 8192) })
 }
 
-export function pluginWorkerFatal(error: string): PluginEvent {
-  return pluginEvent(WORKER_EVENTS.fatal, { error: error.slice(0, 8192) })
+export function pluginWorkerFatal(error: string, cannotLoad = false): PluginEvent {
+  return pluginEvent(WORKER_EVENTS.fatal, {
+    error: sliceAtCodeUnitLimit(error, 8192),
+    ...(cannotLoad ? { cannotLoad } : {})
+  })
 }
 
 export const PLUGIN_WORKER_READY_TIMEOUT_MS = 10_000
 export const PLUGIN_WORKER_INVOKE_TIMEOUT_MS = 30_000
+/** Bounds deactivate on shutdown: the parent SIGKILLs after it, and an orphaned worker exits after it. */
+export const PLUGIN_WORKER_SHUTDOWN_GRACE_MS = 2_000
+/** The same bound for a worker that holds a chat app connection. */
+export const PLUGIN_CONNECTION_SHUTDOWN_GRACE_MS = 5_000
 /** Dispose idle workers and refork on their next trigger. */
 export const PLUGIN_WORKER_IDLE_REAP_MS = 5 * 60_000
 /** How often the main process sweeps for idle workers. */

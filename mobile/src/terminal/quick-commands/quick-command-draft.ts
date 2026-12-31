@@ -2,16 +2,15 @@ import type {
   TerminalQuickCommand,
   TerminalQuickCommandAction,
   TerminalQuickCommandScope
-} from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-types'
-import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
-import './quick-commands'
-import { getTerminalQuickCommandBodySize } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-prompt-limit'
+} from '#shared/terminal/quick-commands/terminal-quick-command-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { getTerminalQuickCommandBodySize } from '#shared/terminal/quick-commands/terminal-quick-command-prompt-limit'
 import {
   isTerminalAgentQuickCommand as isAgentQuickCommand,
   MAX_QUICK_COMMAND_LABEL_LENGTH,
   MAX_QUICK_COMMAND_TERMINAL_TEXT_LENGTH,
   supportsTerminalAgentQuickCommand
-} from '../../../../src/shared/terminal/quick-commands/terminal-quick-commands'
+} from '#shared/terminal/quick-commands/terminal-quick-commands'
 
 // Retain command and agent/prompt edits across Action switches so toggling cannot discard typing.
 export type QuickCommandDraft = {

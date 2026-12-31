@@ -1,7 +1,7 @@
 // Lost acknowledgements may hide delivered sends: hold them quietly until the transcript confirms them, or hand them back at the deadline. Structured sends own a separate hold.
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   findLandedUnconfirmedSends,
   type UnconfirmedSend
@@ -14,10 +14,30 @@ import {
   useMobileNativeChatSavedInFlightVersion
 } from './mobile-native-chat-in-flight-sends'
 import type { MobileNativeChatSendOrigin } from '../../transcript/sending/mobile-native-chat-pending-echo'
+import { translate } from '../../../../i18n/mobile-i18n'
 import { createUnconfirmedSendDeadlines } from './unconfirmed-send-deadlines'
 
-export const UNCONFIRMED_SEND_MESSAGE = 'Delivery unconfirmed — check chat before retrying'
-export const UNCONFIRMED_SEND_RESTORED_MESSAGE = 'Not confirmed. Restored to the box.'
+export function unconfirmedSendMessage(): string {
+  return translate(
+    'chat.sendError.deliveryUnconfirmed',
+    'Delivery unconfirmed — check chat before retrying'
+  )
+}
+
+export function unconfirmedSendRestoredMessage(): string {
+  return translate(
+    'chat.sendError.deliveryUnconfirmedRestored',
+    'Not confirmed. Restored to the box.'
+  )
+}
+
+export function messageNotSentText(): string {
+  return translate('session.structuredSendDelivery.messageNotSent', 'Message not sent')
+}
+
+export function messageNotSentDisconnectedText(): string {
+  return translate('chat.sendError.notSentDisconnected', 'Message not sent (disconnected)')
+}
 
 type HeldSend = UnconfirmedSend & {
   inFlightId: string | null
@@ -152,11 +172,11 @@ export function useMobileNativeChatUnconfirmedSends(args: {
         restored: true,
         // A TUI holds a mid-turn send with no transcript row until the turn ends, so its absence proves nothing.
         onUnconfirmed: send.queuedDuringWork
-          ? () => onSendError(UNCONFIRMED_SEND_MESSAGE)
+          ? () => onSendError(unconfirmedSendMessage())
           : () => {
-              returnMobileNativeChatInFlightSend(send.id)
+              const inBox = returnMobileNativeChatInFlightSend(send.id)
               onSendError(
-                send.command ? UNCONFIRMED_SEND_MESSAGE : UNCONFIRMED_SEND_RESTORED_MESSAGE
+                inBox && !send.command ? unconfirmedSendRestoredMessage() : unconfirmedSendMessage()
               )
             }
       })

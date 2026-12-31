@@ -1,6 +1,7 @@
 // The JSON header carries the unhashed worktree ID needed for history GC; raw history follows.
 import { z } from 'zod'
-import { ORCAD_MIGRATION_BLOB_KIND_CONTRACTS } from '../../../../shared/orcad-migration/orcad-migration-blob-transfer'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { ORCAD_MIGRATION_BLOB_KIND_CONTRACTS } from '#shared/orcad-migration/orcad-migration-blob-transfer'
 import { hashWorktreeId } from '../../../pty/history/terminal-history-id'
 
 // fish history lives outside Orca's store and cannot migrate.
@@ -8,26 +9,28 @@ export const ORCAD_MIGRATION_SHELL_HISTORY_SHELLS = ['zsh', 'bash'] as const
 
 export type OrcadMigrationShellHistoryShell = (typeof ORCAD_MIGRATION_SHELL_HISTORY_SHELLS)[number]
 
-export const ORCAD_MIGRATION_SHELL_HISTORY_VERSION = 1
+const ORCAD_MIGRATION_SHELL_HISTORY_VERSION = 1
 /** Bound header scanning; worktree IDs contain a repo ID and path. */
 export const ORCAD_MIGRATION_SHELL_HISTORY_HEADER_SCAN_BYTES = 16 * 1024
 const NEWLINE = 0x0a
 
-const HeaderSchema = z.object({
-  version: z.literal(ORCAD_MIGRATION_SHELL_HISTORY_VERSION),
-  worktreeId: z.string().min(1),
-  loginShell: z.literal(true).optional()
-})
+const HeaderSchema = lazyZodSchema(() =>
+  z.object({
+    version: z.literal(ORCAD_MIGRATION_SHELL_HISTORY_VERSION),
+    worktreeId: z.string().min(1),
+    loginShell: z.literal(true).optional()
+  })
+)
 
 export const MAX_ORCAD_MIGRATION_SHELL_HISTORY_BYTES =
   ORCAD_MIGRATION_BLOB_KIND_CONTRACTS['shell-history'].maxBytes
 
-export type OrcadMigrationShellHistoryKey = {
+type OrcadMigrationShellHistoryKey = {
   worktreeHash: string
   shell: OrcadMigrationShellHistoryShell
 }
 
-export type OrcadMigrationShellHistoryHeader = {
+type OrcadMigrationShellHistoryHeader = {
   worktreeId: string
   /** WSL bridge history uses bash_history for the distro login shell when no zsh sibling exists. */
   loginShell: boolean

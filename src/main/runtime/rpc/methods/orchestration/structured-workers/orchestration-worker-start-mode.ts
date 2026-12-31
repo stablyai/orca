@@ -6,12 +6,12 @@ import {
   readAgentLaunchModeSettings,
   resolveAgentLaunchModeOnHost,
   type AgentLaunchModeSettings,
+  type AgentLaunchSupportPlace,
   type AgentLaunchModeVocabulary
 } from '../../../../../agent-launch/agent-launch-mode'
 
 import type { AgentLaunchModeReceipt } from '../../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
-import type { OrcaRuntimeService } from '../../../../orca-runtime'
 
 type WorkerStartModeReceipt = AgentLaunchModeReceipt
 
@@ -50,12 +50,12 @@ export function decideWorkerStartMode(args: {
 }
 
 export async function resolveWorkerStartModeOnHost(
-  runtime: Pick<OrcaRuntimeService, 'getStructuredAgentSessionCreateSupport'>,
+  runtime: Parameters<typeof resolveAgentLaunchModeOnHost>[0],
   mode: WorkerStartModeReceipt,
-  worktreeId: string | undefined,
+  place: AgentLaunchSupportPlace | undefined,
   agent: TuiAgent | undefined
 ): Promise<WorkerStartModeReceipt> {
-  return resolveAgentLaunchModeOnHost(runtime, mode, worktreeId, agent, WORKER_START_VOCABULARY)
+  return resolveAgentLaunchModeOnHost(runtime, mode, place, agent, WORKER_START_VOCABULARY)
 }
 
 export function downgradeWorkerStartModeForHost(
@@ -66,7 +66,7 @@ export function downgradeWorkerStartModeForHost(
 }
 
 export function readWorkerStartModeSettings(
-  runtime: Parameters<typeof readAgentLaunchModeSettings>[0]
+  host: Parameters<typeof readAgentLaunchModeSettings>[0]
 ): AgentLaunchModeSettings | null {
-  return readAgentLaunchModeSettings(runtime)
+  return readAgentLaunchModeSettings(host)
 }

@@ -1,31 +1,35 @@
-import { type BrowserWindow, ipcMain } from 'electron'
+import type { BrowserWindow } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { Store } from '../../persistence/loading-store/store'
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type {
   ProjectHostSetupCreateArgs,
   ProjectHostSetupCreateResult,
   ProjectHostSetupDeleteArgs,
   ProjectHostSetupDeleteResult,
-  ProjectHostSetupExistingFolderArgs,
   ProjectHostSetupResult,
   ProjectHostSetupUpdateArgs,
   ProjectHostSetupUpdateResult
-} from '../../../shared/project/project-types'
-import { getProjectHostSetupForRepo } from '../../../shared/project/host-setup/project-host-setup-lookup'
+} from '#shared/project/project-types'
+import { getProjectHostSetupForRepo } from '#shared/project/host-setup/project-host-setup-lookup'
 import {
   linkImportedFolderToProject,
   type RepositoryMetadataOwner
 } from '../../workspaces/catalog/imported-folder-project-link'
-import { readCurrentGitRemoteIdentity } from '../../workspaces/catalog/repo-git-remote-identity'
 import {
-  getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+  holdProjectRow,
+  keepProjectRow,
+  releaseProjectRow,
+  runProjectAdd
+} from '../../persistence/tracking-repos/project-add-claims'
+import { readCurrentGitRemoteIdentity } from '../../workspaces/catalog/repo-git-remote-identity'
+import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/worktree-root-preparation'
 import { updateProjectHostSetupWithProvenKind } from '../../workspaces/catalog/folder-repo-git-conversion'
-import { invalidateAuthorizedRootsCache } from '../worktrees/removal/registered-worktree-roots-cache'
+import { runWorktreeChangeInvalidators } from '../../workspaces/catalog/worktree-change-invalidators'
+import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import { emitRepoAdded } from './repo-added-telemetry'
-import { notifyReposChanged } from './repos-changed-notification'
+import { notifyReposChanged } from '../../runtime/events/repos-changed-notification'
 import {
   ProjectHostSetupCreateIpcArgs,
   ProjectHostSetupDeleteIpcArgs,
@@ -34,7 +38,8 @@ import {
   parseProjectGroupIpcArgs
 } from './repo-ipc-arg-schemas'
 import { addLocalRepoFromPath } from './local-repo-registration'
-import { sshHostWithoutServerMessage } from '../../../shared/project/host-setup/project-host-setup-target'
+import { restoreOrphanedChats } from '../../runtime/repositories/orphaned-chat-restore'
+import { sshHostWithoutServerMessage } from '#shared/project/host-setup/project-host-setup-target'
 import { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry'
 import {
   assertWslMoveHostSetupIdWritable,
@@ -51,11 +56,12 @@ function buildProjectHostSetupResult(store: Store, repo: Repo): ProjectHostSetup
 }
 
 export function registerProjectHostSetupHandlers(
-  mainWindow: BrowserWindow,
+  mainWindow: BrowserWindow | null,
   store: Store,
-  metadata: RepositoryMetadataOwner
+  metadata: RepositoryMetadataOwner,
+  ipc: IpcHandleRegistrar
 ): void {
-  ipcMain.handle(
+  ipc.handle(
     'projectHostSetups:create',
     (_event, rawArgs: ProjectHostSetupCreateArgs): ProjectHostSetupCreateResult => {
       const args = parseProjectGroupIpcArgs(
@@ -73,7 +79,7 @@ export function registerProjectHostSetupHandlers(
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'projectHostSetups:update',
     async (_event, rawArgs: ProjectHostSetupUpdateArgs): Promise<ProjectHostSetupUpdateResult> => {
       const args = parseProjectGroupIpcArgs(
@@ -102,7 +108,7 @@ export function registerProjectHostSetupHandlers(
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'projectHostSetups:delete',
     (_event, rawArgs: ProjectHostSetupDeleteArgs): ProjectHostSetupDeleteResult => {
       const args = parseProjectGroupIpcArgs(
@@ -111,7 +117,7 @@ export function registerProjectHostSetupHandlers(
         'project_host_setup_delete_invalid_args'
       )
       assertWslMoveHostSetupIdWritable(store, args)
-      const result = store.deleteProjectHostSetup(args)
+      const result = store.deleteProjectHostSetup(args, 'window')
       if (!result) {
         throw new Error(`Project host setup not found: ${args.setupId}`)
       }
@@ -120,12 +126,8 @@ export function registerProjectHostSetupHandlers(
     }
   )
 
-  ipcMain.handle(
-    'projectHostSetups:setupExistingFolder',
-    async (
-      _event,
-      rawArgs: ProjectHostSetupExistingFolderArgs
-    ): Promise<ProjectHostSetupResult> => {
+  ipc.handle('projectHostSetups:setupExistingFolder', (_event, rawArgs: unknown) =>
+    runProjectAdd(async (setup): Promise<ProjectHostSetupResult> => {
       const args = parseProjectGroupIpcArgs(
         ProjectHostSetupExistingFolderIpcArgs,
         rawArgs,
@@ -135,9 +137,17 @@ export function registerProjectHostSetupHandlers(
       if (!parsedHost) {
         throw new Error(`Unsupported host: ${args.hostId}`)
       }
+      if (parsedHost.kind === 'local' && args.kind === 'folder') {
+        const { assertExistingLocalFolder } =
+          await import('../../workspaces/catalog/existing-local-folder')
+        await assertExistingLocalFolder(args.path, store)
+      }
       const result =
         parsedHost.kind === 'local'
-          ? await addLocalRepoFromPath(store, args.path, args.kind)
+          ? await addLocalRepoFromPath(store, args.path, args.kind, args.displayName, {
+              preserveExistingKind: true,
+              keepFolderKind: true
+            })
           : parsedHost.kind === 'ssh'
             ? {
                 error: sshHostWithoutServerMessage(
@@ -152,25 +162,26 @@ export function registerProjectHostSetupHandlers(
       if ('error' in result) {
         throw new Error(result.error)
       }
+      const held = holdProjectRow(store, result.repo, !result.alreadyExisted, setup)
       // Stored remotes may predate changes made in the checkout.
       const folderRemote =
-        result.alreadyExisted || result.repo.gitRemoteIdentity === undefined
-          ? await readCurrentGitRemoteIdentity(result.repo)
-          : result.repo
+        result.alreadyExisted || held.gitRemoteIdentity === undefined
+          ? await readCurrentGitRemoteIdentity(held)
+          : held
       let aligned: ProjectHostSetupResult
       try {
         const repo = await linkImportedFolderToProject(
           () => store,
-          result.repo,
+          held,
           folderRemote,
-          { ...args, hostId: getRepoExecutionHostId(result.repo) },
+          { ...args, hostId: getRepoExecutionHostId(held) },
           metadata
         )
         aligned = buildProjectHostSetupResult(store, repo)
+        keepProjectRow(store, repo)
       } catch (err) {
         // Failed linking must not leave a newly registered repo or authorization root.
-        if (!result.alreadyExisted) {
-          store.removeProjectForHost(result.repo)
+        if (releaseProjectRow(store, held, setup)) {
           invalidateAuthorizedRootsCache()
         }
         notifyReposChanged(mainWindow)
@@ -178,11 +189,17 @@ export function registerProjectHostSetupHandlers(
       }
       invalidateAuthorizedRootsCache()
       notifyReposChanged(mainWindow)
+      if (aligned.repo.linkedFolderProjectId) {
+        runWorktreeChangeInvalidators(aligned.repo.id)
+      }
       emitRepoAdded('folder_picker', result.alreadyExisted)
       if (result.alreadyExisted) {
         await prepareLocalWorktreeRootForRepo(store, aligned.repo)
+      } else {
+        // Only now: a failed link above deletes the new row without a removal tombstone.
+        void restoreOrphanedChats(store, aligned.repo)
       }
       return aligned
-    }
+    })
   )
 }

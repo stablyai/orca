@@ -10,6 +10,7 @@ import {
   type BundledSkillPlanEntry
 } from './bundled-skill-plan'
 import type { SkillInstallProviderId } from '../installation/skill-install-providers'
+import { bundledSkillOpPublished } from './bundled-skill-backup-refusal'
 import { bundledSkillLocation, type BundledSkillLocation } from './bundled-skill-locations'
 
 /** Ordered by precedence: a skill shows its highest state. */
@@ -81,7 +82,7 @@ export function bundledSkillPlanState(entry: BundledSkillPlanEntry): BundledSkil
   }, 'current')
 }
 
-export type BundledSkillPlanSummary = {
+type BundledSkillPlanSummary = {
   /** Badge: only global-scope rewrites; link-only work is "Install for <agent>", never an update. */
   badge: 'update' | 'repair' | null
   hasWork: boolean
@@ -268,14 +269,14 @@ export function bundledSkillOutcomeText(outcome: BundledSkillOutcome): BundledSk
   }, 'No change')
 }
 
-export type BundledSkillLeftAlone = {
+type BundledSkillLeftAlone = {
   path: string
   reason: string
   /** For translated surfaces; null for a reason this build does not know. */
   code: BundledSkillLeaveReason | null
 }
 
-export type BundledSkillOutcomeSummary = {
+type BundledSkillOutcomeSummary = {
   name: string
   text: BundledSkillOutcomeText
   /** Printed as warnings; never part of the exit code. */
@@ -290,9 +291,7 @@ function leaveReasonText(reason: string | undefined): string {
     : 'This copy was kept as it is'
 }
 
-export function summarizeBundledSkillOutcome(
-  outcome: BundledSkillOutcome
-): BundledSkillOutcomeSummary {
+function summarizeBundledSkillOutcome(outcome: BundledSkillOutcome): BundledSkillOutcomeSummary {
   const text = bundledSkillOutcomeText(outcome)
   const leftAlone = outcome.ops
     .filter((op) => op.kind === 'leave')
@@ -306,7 +305,7 @@ export function summarizeBundledSkillOutcome(
     name: outcome.name,
     text,
     leftAlone,
-    line: leftAlone.length > 0 ? `${text} \u00B7 1 skipped: ${reasons}` : text
+    line: leftAlone.length > 0 ? `${text} \u00B7 ${leftAlone.length} skipped: ${reasons}` : text
   }
 }
 
@@ -314,7 +313,7 @@ export type BundledSkillResultSummary = {
   ok: boolean
   /** The CLI's exit code: 1 only when an op failed or found the disk changed. */
   exitCode: 0 | 1
-  /** Skills the run changed: "Updated N skills · M skipped". */
+  /** Skills with at least one published operation, including partial successes. */
   changedCount: number
   leftAloneCount: number
   skills: BundledSkillOutcomeSummary[]
@@ -328,8 +327,7 @@ export function summarizeBundledSkillOutcomes(
   return {
     ok,
     exitCode: ok ? 0 : 1,
-    changedCount: skills.filter((skill) => ['Updated', 'Installed', 'Linked'].includes(skill.text))
-      .length,
+    changedCount: result.skills.filter((skill) => skill.ops.some(bundledSkillOpPublished)).length,
     leftAloneCount: skills.filter((skill) => skill.leftAlone.length > 0).length,
     skills
   }

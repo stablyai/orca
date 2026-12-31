@@ -1,44 +1,76 @@
-import type { TaskPageComposerActionsModel } from '../use-task-page-composer-actions'
+import { useMemo } from 'react'
+import type { TaskPageGroups } from '../task-page-groups'
+import { RailPageScroll } from '@/components/rail-page/RailPage'
+import { cn } from '@/lib/class-names'
+import { LIST_TABLE_SPAN_TRACKS_CLASS } from '@/lib/list-interaction/list-table-layout'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
+import { IconTaskStartSplit } from '@/components/bots/send-to-bot/IconTaskStartSplit'
+import { SendToBotMenuItem } from '@/components/bots/send-to-bot/TaskStartSplit'
+import { gitlabSendTarget } from '@/components/bots/send-to-bot/send-task-to-bot-open'
+import { useBotsEnabled, useHasReachableBot } from '@/lib/bot-catalog'
 import { ArrowRight, ExternalLink } from 'lucide-react'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { getWorkItemRepo } from '@/lib/work-items/work-item-repo-row'
+import {
+  buildGitLabWorkItemWorkspaceIndex,
+  findGitLabWorkItemWorkspace
+} from '@/lib/work-items/gitlab/gitlab-work-item-workspace-attachment'
+import type { GitLabWorkItem } from '#shared/gitlab/gitlab-types'
+import { folderWorkspaceToWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
+import {
+  GITLAB_ISSUE_SEARCH_UPDATE_REQUIRED_MESSAGE,
+  GITLAB_MR_INVOLVEMENT_UPDATE_REQUIRED_MESSAGE
+} from '#shared/source-control/runtime/source-control-runtime-capabilities'
 export function TaskPageGitLabItemList({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: Pick<
+    TaskPageGroups,
+    'repoCatalog' | 'gitlabPage' | 'codeHostDetail' | 'gitlabList' | 'workspaceActions'
+  >
 }): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const {
-    gitlabItems,
-    gitlabLoading,
-    gitlabError,
-    gitlabEmptyState,
-    displayedGitLabItems,
-    openGitLabDetailPage,
-    handleUseGitLabItem
-  } = model
+  const hasReachableBot = useHasReachableBot(useBotsEnabled())
+  const { gitlabEmptyState } = groups.gitlabPage
+  const { openGitLabDetailPage } = groups.codeHostDetail
+  const { gitlabItems, gitlabLoading, gitlabError, displayedGitLabItems } = groups.gitlabList
+  const { repos, allWorktrees, folderWorkspaces } = groups.repoCatalog
+  const { handleOpenOrUseGitLabItem } = groups.workspaceActions
+  const workspaceIndex = useMemo(
+    () =>
+      buildGitLabWorkItemWorkspaceIndex([
+        ...allWorktrees,
+        ...folderWorkspaces.map(folderWorkspaceToWorktree)
+      ]),
+    [allWorktrees, folderWorkspaces]
+  )
   return (
-    <div className="flex min-h-0 max-h-full flex-col rounded-md border border-t-0 border-border/50 bg-muted/50 overflow-hidden rounded-t-none shadow-sm">
-      <div className="flex-none grid grid-cols-[80px_minmax(0,3fr)_120px_110px_50px] gap-3 border-b border-border/50 px-3 py-2 text-[10px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
-        <span>{t('auto.components.TaskPage.eb10c32872', 'ID')}</span>
-        <span>{t('auto.components.TaskPage.16cba35bee', 'Title')}</span>
-        <span>{t('auto.components.TaskPage.00b7ffb952', 'Type / State')}</span>
-        <span>{t('auto.components.TaskPage.f362667d55', 'Updated')}</span>
-        <span />
-      </div>
-      <div
-        className="min-h-0 flex-initial overflow-y-auto scrollbar-sleek"
-        style={{
-          scrollbarGutter: 'stable'
-        }}
-      >
+    <div className="flex min-h-0 max-h-full flex-col overflow-hidden bg-background">
+      <RailPageScroll className="min-h-0 flex-initial overflow-y-auto scroll-pt-8 scrollbar-sleek">
+        {/* Inside the scroller so the header scrolls sideways with the rows; sticky so it stays on top. */}
+        <div
+          className={cn(
+            'sticky top-0 z-30 grid grid-cols-[80px_minmax(0,3fr)_120px_110px_50px] gap-3 border-b border-border/50 bg-background rail-page-row-gutter py-2 text-[10px] font-medium uppercase tracking-[0.16em] text-muted-foreground',
+            LIST_TABLE_SPAN_TRACKS_CLASS
+          )}
+        >
+          <span>{t('auto.components.TaskPage.eb10c32872', 'ID')}</span>
+          <span>{t('auto.components.TaskPage.16cba35bee', 'Title')}</span>
+          <span>{t('auto.components.TaskPage.00b7ffb952', 'Type / State')}</span>
+          <span>{t('auto.components.TaskPage.f362667d55', 'Updated')}</span>
+          <span />
+        </div>
         {gitlabError ? (
-          <div className="border-b border-border px-4 py-4 text-sm text-destructive">
-            {gitlabError}
+          <div className="border-b border-border px-4 py-4 text-sm text-destructive wrap-anywhere">
+            {gitlabError === GITLAB_ISSUE_SEARCH_UPDATE_REQUIRED_MESSAGE
+              ? t('codeHost.errors.gitlab.issueSearchUpdateRequired', gitlabError)
+              : gitlabError === GITLAB_MR_INVOLVEMENT_UPDATE_REQUIRED_MESSAGE
+                ? t('codeHost.errors.gitlab.mrInvolvementUpdateRequired', gitlabError)
+                : gitlabError}
           </div>
         ) : null}
         {gitlabLoading && gitlabItems.length === 0 ? (
@@ -49,7 +81,10 @@ export function TaskPageGitLabItemList({
             }).map((_, i) => (
               <div
                 key={i}
-                className="grid w-full gap-3 px-3 py-2 grid-cols-[80px_minmax(0,3fr)_120px_110px_50px]"
+                className={cn(
+                  'grid gap-3 rail-page-row-gutter py-2 grid-cols-[80px_minmax(0,3fr)_120px_110px_50px]',
+                  LIST_TABLE_SPAN_TRACKS_CLASS
+                )}
               >
                 <div className="h-4 w-16 animate-pulse rounded bg-muted/70" />
                 <div>
@@ -89,7 +124,10 @@ export function TaskPageGitLabItemList({
                   openGitLabDetailPage(item)
                 }
               }}
-              className="grid w-full cursor-pointer gap-3 px-3 py-2 text-left grid-cols-[80px_minmax(0,3fr)_120px_110px_50px] hover:bg-muted/50"
+              className={cn(
+                'grid cursor-pointer gap-3 rail-page-row-gutter py-2 text-left grid-cols-[80px_minmax(0,3fr)_120px_110px_50px] hover:bg-muted/50',
+                LIST_TABLE_SPAN_TRACKS_CLASS
+              )}
             >
               <span className="font-mono text-xs text-muted-foreground">
                 {/* Why: GitLab uses !N for MRs and #N for issues — match gitlab.com so rows map to web links. */}
@@ -107,37 +145,26 @@ export function TaskPageGitLabItemList({
                 {item.updatedAt ? new Date(item.updatedAt).toLocaleDateString(intlLocale) : ''}
               </span>
               <div className="flex items-center justify-end gap-1">
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="icon-xs"
-                      data-contextual-tour-target="tasks-start-workspace"
-                      onClick={(event) => {
-                        event.stopPropagation()
-                        handleUseGitLabItem(item)
-                      }}
-                      aria-label={
-                        item.type === 'mr'
-                          ? t(
-                              'auto.components.TaskPage.startWorkspaceFromMr',
-                              'Start workspace from MR {{number}}',
-                              { number: item.number }
-                            )
-                          : t(
-                              'auto.components.TaskPage.startWorkspaceFromIssue',
-                              'Start workspace from issue {{number}}',
-                              { number: item.number }
-                            )
-                      }
-                    >
-                      <ArrowRight className="size-3.5" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent side="bottom" sideOffset={6}>
-                    {t('auto.components.TaskPage.9497f2787c', 'Start workspace')}
-                  </TooltipContent>
-                </Tooltip>
+                <IconTaskStartSplit
+                  menu={
+                    hasReachableBot ? (
+                      <SendToBotMenuItem target={gitlabSendTarget(item, 'list')} />
+                    ) : null
+                  }
+                >
+                  <GitLabItemWorkspaceButton
+                    item={item}
+                    variant={hasReachableBot ? 'ghost-on-accent' : 'ghost'}
+                    hasAttachedWorkspace={
+                      findGitLabWorkItemWorkspace(
+                        workspaceIndex,
+                        item,
+                        getWorkItemRepo(repos, item)
+                      ) !== null
+                    }
+                    onOpenOrCreate={handleOpenOrUseGitLabItem}
+                  />
+                </IconTaskStartSplit>
                 <button
                   type="button"
                   onClick={(e) => {
@@ -153,7 +180,55 @@ export function TaskPageGitLabItemList({
             </div>
           ))}
         </div>
-      </div>
+      </RailPageScroll>
     </div>
+  )
+}
+
+function GitLabItemWorkspaceButton({
+  item,
+  variant,
+  hasAttachedWorkspace,
+  onOpenOrCreate
+}: {
+  item: GitLabWorkItem
+  variant: 'ghost' | 'ghost-on-accent'
+  hasAttachedWorkspace: boolean
+  onOpenOrCreate: (item: GitLabWorkItem) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const openLabel = hasAttachedWorkspace
+    ? t('auto.components.GitHubItemDialog.726db41722', 'Open workspace')
+    : null
+  const startLabel =
+    item.type === 'mr'
+      ? t('auto.components.TaskPage.startWorkspaceFromMr', 'Start workspace from MR {{number}}', {
+          number: item.number
+        })
+      : t(
+          'auto.components.TaskPage.startWorkspaceFromIssue',
+          'Start workspace from issue {{number}}',
+          { number: item.number }
+        )
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant={variant}
+          size="icon-xs"
+          data-contextual-tour-target="tasks-start-workspace"
+          onClick={(event) => {
+            event.stopPropagation()
+            onOpenOrCreate(item)
+          }}
+          aria-label={openLabel ?? startLabel}
+        >
+          <ArrowRight className="size-3.5" />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom" sideOffset={6}>
+        {openLabel ?? t('auto.components.TaskPage.9497f2787c', 'Start workspace')}
+      </TooltipContent>
+    </Tooltip>
   )
 }

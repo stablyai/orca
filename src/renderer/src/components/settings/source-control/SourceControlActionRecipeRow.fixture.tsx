@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { SourceControlActionRecipeRow } from './SourceControlActionRecipeRow'
-import type { SourceControlActionLaunchPreferences } from '../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
+import type { SourceControlActionLaunchPreferences } from '#shared/source-control/ai/recipes/source-control-ai-actions'
 
 function Row(): React.JSX.Element {
   const [draft, setDraft] = useState({
@@ -19,7 +19,6 @@ function Row(): React.JSX.Element {
       <SourceControlActionRecipeRow
         actionId="fixChecks"
         selectedAgent="claude"
-        defaultTuiAgent="claude"
         draftValue={draft}
         baseValue={draft}
         isSavingTemplate={false}

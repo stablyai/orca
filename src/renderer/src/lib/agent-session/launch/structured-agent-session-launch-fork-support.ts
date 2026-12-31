@@ -1,12 +1,12 @@
 import {
   AGENT_SESSION_CREATE_FORK_RUNTIME_CAPABILITY,
   AGENT_SESSION_CREATE_FORK_ORIGINAL_RUNTIME_CAPABILITY
-} from '../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
+} from '#shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import {
   AGENT_SESSION_AGENTS_METHOD,
   decodeAgentSessionAgentsResult
-} from '../../../../../shared/agent-session/agent-discovery/agent-session-registered-agents'
-import { nativeChatForkRequiresInheritedOriginal } from '../../../../../shared/native-chat/transcript/turns/native-chat-fork-offer'
+} from '#shared/agent-session/agent-discovery/agent-session-registered-agents'
+import { nativeChatForkRequiresInheritedOriginal } from '#shared/native-chat/transcript/turns/native-chat-fork-offer'
 import { runtimeEnvironmentCapabilityProof } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { structuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
@@ -15,11 +15,8 @@ import {
   StructuredAgentSessionCreateRefusalError,
   StructuredAgentSessionCreateUnknownOutcomeError
 } from './structured-agent-session-launch-errors'
-import type {
-  AgentSessionHistoryPage,
-  AgentSessionHistoryResult
-} from '../../../../../shared/agent-session/agent-session-wire'
-import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionHistoryPage } from '#shared/agent-session/agent-session-wire'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionLaunchIntent } from './structured-agent-session-launch-intent'
 
 /** The refusal a fork gets from a host that does not advertise forks; nothing was sent to it. */
@@ -88,19 +85,21 @@ async function requiresInheritedOriginal(
   const agents = decodeAgentSessionAgentsResult(
     await callStructuredAgentSession(intent.target, AGENT_SESSION_AGENTS_METHOD, {})
   )
-  const fork = agents?.find((row) => row.agent === intent.agent)?.capabilities.fork
+  const capabilities = agents?.find((row) => row.agent === intent.agent)?.capabilities
+  const fork = capabilities?.fork
   if (!fork) {
     throw new Error('Fork support is unavailable')
   }
-  if (fork === 'checkpoint') {
+  // Orca copies a reply the agent's own latest-only fork can't, so no original is needed.
+  if (fork !== 'tip' || capabilities.portableFork) {
     return false
   }
   const pages: AgentSessionHistoryPage[] = []
-  let history = await callStructuredAgentSession<AgentSessionHistoryResult>(
-    intent.target,
-    'agentSession.history',
-    { sessionId: source.sessionId, direction: 'tail', limit: 200 }
-  )
+  let history = await callStructuredAgentSession(intent.target, 'agentSession.history', {
+    sessionId: source.sessionId,
+    direction: 'tail',
+    limit: 200
+  })
   for (;;) {
     if (!history.ok) {
       throw new Error('Child history is unavailable')
@@ -109,16 +108,12 @@ async function requiresInheritedOriginal(
     if (!history.page.hasOlder) {
       break
     }
-    history = await callStructuredAgentSession<AgentSessionHistoryResult>(
-      intent.target,
-      'agentSession.history',
-      {
-        sessionId: source.sessionId,
-        direction: 'before',
-        cursor: history.page.window.oldest ?? undefined,
-        limit: 200
-      }
-    )
+    history = await callStructuredAgentSession(intent.target, 'agentSession.history', {
+      sessionId: source.sessionId,
+      direction: 'before',
+      cursor: history.page.window.oldest ?? undefined,
+      limit: 200
+    })
   }
   const items: AgentJournalRenderItem[] = pages.toReversed().flatMap((page) => page.items)
   if (!items.some((item) => item.itemId === source.throughItemId)) {

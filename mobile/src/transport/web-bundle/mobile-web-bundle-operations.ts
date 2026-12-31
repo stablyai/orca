@@ -5,7 +5,7 @@ import {
   MOBILE_WEB_BUNDLE_MANIFEST_METHOD,
   MOBILE_WEB_BUNDLE_RANGE_METHOD,
   type MobileWebBundleErrorCode
-} from '../../../../src/shared/mobile-web-bundle/bundle-rpc-contract'
+} from '#shared/mobile-web-bundle/bundle-rpc-contract'
 import {
   MobileWebBundleBrotliRangeReplySchema,
   MobileWebBundleChunkReplySchema,
@@ -14,7 +14,6 @@ import {
 } from './mobile-web-bundle-reply-schemas'
 import { isRpcDeliveryUnknown } from '../rpc/rpc-delivery-ambiguity'
 import { defineRpcOperation } from '../rpc/rpc-operation'
-import '../connection/stable-logical-rpc-client'
 import { isLogicalClientCutoverError } from '../connection/logical-client-cutover-error'
 import { rpcResultVariant } from '../rpc/rpc-operation-result-reader'
 

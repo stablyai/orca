@@ -1,23 +1,23 @@
-import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import type { DirEntry } from '../../../../../shared/file-listing/directory-entry'
+import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import type { DirEntry } from '#shared/file-listing/directory-entry'
 import {
   dirEntryPageAfter,
   type DirEntryCursor,
   type DirEntryPage
-} from '../../../../../shared/file-listing/file-dir-page'
-import { sortDirEntries } from '../../../../../shared/file-listing/file-name-sort'
-import { FILE_READ_DIR_PAGED_RUNTIME_CAPABILITY } from '../../../../../shared/file-access/files-runtime-capabilities'
+} from '#shared/file-listing/file-dir-page'
+import { sortDirEntries } from '#shared/file-listing/file-name-sort'
+import { FILE_READ_DIR_PAGED_RUNTIME_CAPABILITY } from '#shared/file-access/files-runtime-capabilities'
 import {
   isRuntimeHostContactRevoked,
   lastVerifiedRuntimeStatus
-} from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+} from '#shared/remote-runtime/host-status/runtime-host-status'
 import type { RuntimeFileOperationArgs } from '../runtime-file-client-types'
 import { getRemoteFileArgs } from '../runtime-file-routing'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { readRuntimeDirectory } from './runtime-directory-read'
 
 function hostServesDirPages(environmentId: string): boolean {
-  const entry = readRuntimeStatuses().get(environmentId)
+  const entry = readRuntimeHostStatusEntry(environmentId)
   return (
     !isRuntimeHostContactRevoked(entry) &&
     lastVerifiedRuntimeStatus(entry)?.capabilities?.includes(
@@ -55,7 +55,7 @@ export async function readRuntimeDirectoryPage(
   if (!remoteArgs || !hostServesDirPages(remoteArgs.target.environmentId)) {
     return wholeFolderAfter(await readRuntimeDirectory(context, dirPath, options), page.after)
   }
-  const result = await callRuntimeRpc<DirEntryPage | DirEntry[]>(
+  const result = await callRuntimeRpc(
     remoteArgs.target,
     'files.readDir',
     {

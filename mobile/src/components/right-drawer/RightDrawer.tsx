@@ -1,12 +1,13 @@
+import { glassSurface } from '../../components/glass/glass-surface'
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { View, Pressable, StyleSheet, Platform, Keyboard } from 'react-native'
 import { useSafeAreaFrame, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler'
 import Animated, { useSharedValue, useAnimatedStyle } from 'react-native-reanimated'
+import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
-import { colors, radii, spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { radii, spacing } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 // Reuse BottomDrawer’s anchor-independent mount-before-commit gate.
 import { resolveBottomDrawerMounted } from '../bottom-drawer/bottom-drawer-mount-state'
 import { resolveRightDrawerPanelWidth } from './right-drawer-panel-width'
@@ -16,7 +17,7 @@ import {
   bottomDrawerTravel
 } from '../bottom-drawer/bottom-drawer-drag-motion'
 import { hideDrawer, showDrawer, useDrawerDrag } from '../bottom-drawer/use-bottom-drawer-drag'
-import { useDrawerReducedMotion } from '../bottom-drawer/bottom-drawer-constants'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 
 type Props = {
@@ -66,10 +67,11 @@ function MountedRightDrawer({
   zIndex = 1000,
   widthPx
 }: MountedRightDrawerProps) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
   const progress = useSharedValue(0)
   const fade = useSharedValue(0)
-  const reducedMotion = useDrawerReducedMotion()
+  const reducedMotion = useReduceMotion()
   const motion = useMemo(() => ({ progress, fade, reducedMotion }), [progress, fade, reducedMotion])
   const { width: screenWidth } = useSafeAreaFrame()
   const insets = useSafeAreaInsets()
@@ -101,14 +103,18 @@ function MountedRightDrawer({
   )
 
   const drag = useDrawerDrag({ ...motion, extent, screenExtent: screenWidth, onDismiss: onClose })
-  const scrollGesture = Gesture.Native()
+  const scrollGesture = useMemo(() => Gesture.Native(), [])
   // Positive horizontal swipe dismisses; activeOffset leaves vertical ScrollView gestures intact.
-  const panGesture = Gesture.Pan()
-    .activeOffsetX([-8, 8])
-    .simultaneousWithExternalGesture(scrollGesture)
-    .onBegin(() => drag.begin())
-    .onUpdate((e) => drag.follow(e.translationX))
-    .onEnd((e) => drag.release(e.velocityX))
+  const panGesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .activeOffsetX([-8, 8])
+        .simultaneousWithExternalGesture(scrollGesture)
+        .onBegin(() => drag.begin())
+        .onUpdate((e) => drag.follow(e.translationX))
+        .onEnd((e) => drag.release(e.velocityX)),
+    [drag, scrollGesture]
+  )
 
   // Web has no worklet plugin; mapper hooks need this explicit dependency list.
   const drawerStyle = useAnimatedStyle(() => {
@@ -133,7 +139,12 @@ function MountedRightDrawer({
     >
       <GestureHandlerRootView style={styles.root}>
         <Animated.View style={[styles.backdrop, backdropStyle]}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel={t('common.close', 'Close')}
+          />
         </Animated.View>
 
         <View style={styles.anchor} pointerEvents="box-none">
@@ -167,7 +178,7 @@ function MountedRightDrawer({
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors, scheme) => ({
   overlay: {
     ...StyleSheet.absoluteFill,
     zIndex: 1000
@@ -187,8 +198,9 @@ const styles = themedStyleSheet(() => ({
   drawer: {
     height: '100%',
     backgroundColor: colors.bgBase,
-    borderTopLeftRadius: radii.surface,
-    borderBottomLeftRadius: radii.surface,
+    ...glassSurface('sheet', scheme, {}),
+    borderTopLeftRadius: radii.sheet,
+    borderBottomLeftRadius: radii.sheet,
     paddingHorizontal: spacing.md,
     borderLeftWidth: StyleSheet.hairlineWidth,
     borderLeftColor: colors.borderSubtle,

@@ -1,21 +1,24 @@
-import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import {
   getRepoDialableSshTargetId,
   isRepoOnCatalogHost,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
+} from '#shared/execution-host/execution-host'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import { inspectWorkspaceHooks } from '../../workspace-hooks/workspace-hook-inspection'
-import { resolveRepoForExecutionHost } from '../worktrees/repo-host-ownership'
+import { resolveRepoForExecutionHost } from '../../workspaces/removal/repo-host-ownership'
 import type { WorktreeIpcContext } from '../worktrees/worktree-ipc-context'
-import type { SetupHooksCreateSource } from '../../../shared/worktree/setup-hooks-create-source'
+import type { SetupHooksCreateSource } from '#shared/worktree/setup-hooks-create-source'
 import { readCreateSourceSetupHooks } from '../../workspace-hooks/create-source-setup-hooks'
 import { getWorktreeCreatePrefetchGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
 
-export function registerWorktreeHookCheckHandler(context: WorktreeIpcContext): void {
+export function registerWorktreeHookCheckHandler(
+  context: Pick<WorktreeIpcContext, 'store' | 'runtime'>,
+  ipc: IpcHandleRegistrar
+): void {
   const { store, runtime } = context
 
-  ipcMain.handle(
+  ipc.handle(
     'hooks:check',
     async (
       _event,
@@ -55,7 +58,7 @@ export function registerWorktreeHookCheckHandler(context: WorktreeIpcContext): v
         const created = await readCreateSourceSetupHooks({
           repo,
           source: args.createSource,
-          runtime,
+          runtime: runtime.parts.workspaces.remoteFetches,
           gitOptions: getWorktreeCreatePrefetchGitOptions(store, repo)
         })
         if (created) {
@@ -63,7 +66,8 @@ export function registerWorktreeHookCheckHandler(context: WorktreeIpcContext): v
             status: 'ok',
             hasHooks: created.hooks !== null,
             hooks: created.hooks,
-            mayNeedUpdate: false
+            mayNeedUpdate: false,
+            ...(created.unreadable ? { unreadable: true } : {})
           }
         }
       }

@@ -1,48 +1,19 @@
 import { themedStyleSheet } from '../../theme/themed-styles'
-import { colors, radii, spacing, typography } from '../../theme/mobile-theme'
+import { radii, spacing, typography } from '../../theme/mobile-theme'
 
-export const mobileTasksChromeStyles = themedStyleSheet(() => ({
+export const mobileTasksChromeStylesSheet = themedStyleSheet((colors) => ({
+  // Grey under the list's white groups in light, as Settings does.
   container: {
     flex: 1,
-    backgroundColor: colors.bgBase
-  },
-  topChrome: {
-    backgroundColor: colors.bgBase
-  },
-  iconButton: {
-    width: 32,
-    height: 32,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  providerSwitch: {
-    marginHorizontal: spacing.md,
-    marginTop: spacing.sm,
-    backgroundColor: colors.bgPanel
-  },
-  // At least the screen's width, so chips that fit stretch to fill it.
-  toolbar: {
-    flexGrow: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md
-  },
-  filterSheetHeader: {
-    marginBottom: spacing.xs
-  },
-  filterFootnote: {
-    fontSize: 12,
-    color: colors.textMuted,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm
+    backgroundColor: colors.groupedPage
   },
   errorBanner: {
+    marginHorizontal: spacing.lg,
+    marginVertical: spacing.xs,
+    paddingVertical: spacing.md,
     paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-    backgroundColor: colors.bgPanel,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderSubtle
+    borderRadius: radii.group,
+    backgroundColor: colors.translucentFill
   },
   errorText: {
     color: colors.statusRed,
@@ -79,7 +50,7 @@ export const mobileTasksChromeStyles = themedStyleSheet(() => ({
   sourceErrorRetry: {
     borderWidth: 1,
     borderColor: colors.borderSubtle,
-    borderRadius: radii.control,
+    borderRadius: radii.button,
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.xs
   },
@@ -120,36 +91,9 @@ export const mobileTasksChromeStyles = themedStyleSheet(() => ({
     marginTop: spacing.md,
     minWidth: 160
   },
-  list: {
-    paddingTop: spacing.xs
-  },
-  repoSectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.xs,
-    backgroundColor: colors.bgBase
-  },
   repoSectionDot: {
     width: 8,
     height: 8,
     borderRadius: radii.pill
-  },
-  repoSectionTitle: {
-    flex: 1,
-    minWidth: 0,
-    fontSize: 11,
-    fontWeight: '600',
-    color: colors.textMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5
-  },
-  separator: {
-    height: 1,
-    backgroundColor: colors.borderSubtle,
-    marginLeft: spacing.lg + 26,
-    marginRight: spacing.lg
   }
 }))

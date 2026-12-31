@@ -4,30 +4,27 @@ import {
   hostStableKey,
   ownerKey,
   toStableCatalogRef
-} from '../../../../../shared/automations/ownership/automation-owner-key'
+} from '#shared/automations/ownership/automation-owner-key'
 import { resolveAutomationRunTarget } from '../runs/automation-run-open-target'
 import {
   capturedAutomationOwner,
   capturedAutomationOwnerKey
 } from '../hosts/automation-captured-owner'
-import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
-import { getWorktreePathBasenameFromId } from '../../../../../shared/worktree/id'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import { getWorktreePathBasenameFromId } from '#shared/worktree/id'
 import {
   canonicalExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   toSshExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { buildExternalAutomationListEntries } from '../external/external-automation-list-entries'
 import { externalAutomationScopeEntries } from '../external/external-automation-scope-gating'
-import { externalAutomationUncheckedNotice } from '../external/external-automation-unchecked-hosts'
-import {
-  buildAutomationListViewItems,
-  filterAutomationListRows,
-  filterExternalAutomationListEntries,
-  sortAutomationListViewItems
-} from './automation-list-view'
+import { externalAutomationUncheckedSummary } from '../external/external-automation-unchecked-hosts'
+import { buildAutomationListViewItems, sortAutomationListViewItems } from './automation-list-view'
+import { usePausedBots } from '@/lib/bot-catalog'
 import { useIntlLocale } from '@/i18n/use-translate'
+import { automationListBotHost, withPausedBots } from './automation-list-bot-host'
 import { unscopedAutomationListRows } from './automation-list-row-identity'
 import { useAutomationHostCatalog } from '../hosts/use-automation-host-catalog'
 import { useAutomationListSearch } from './use-automation-list-search'
@@ -52,7 +49,6 @@ export function useAutomationsPageListState({
     | 'selectedExternalKey'
     | 'selectedAutomationRuns'
     | 'workspaceNameCacheRef'
-    | 'selectExternalKey'
     | 'setSelectedAutomationRunPageId'
     | 'setSelectedRowKey'
     | 'setRunHistoryAcquisitionToken'
@@ -70,7 +66,6 @@ export function useAutomationsPageListState({
     selectedExternalKey,
     selectedAutomationRuns,
     workspaceNameCacheRef,
-    selectExternalKey,
     setSelectedAutomationRunPageId,
     setSelectedRowKey,
     setRunHistoryAcquisitionToken
@@ -84,19 +79,24 @@ export function useAutomationsPageListState({
     scopeEntries: externalScopeEntries
   })
   const unscopedRows = useMemo(() => unscopedAutomationListRows(automations), [automations])
-  const visibleRows = hostCatalog.rows.answered ? hostCatalog.rows.rows : unscopedRows
+  const listedRows = hostCatalog.rows.answered ? hostCatalog.rows.rows : unscopedRows
+  const pausedBots = usePausedBots()
+  const visibleRows = useMemo(
+    () => withPausedBots(listedRows, pausedBots, hostCatalog.desktopAliasEnvironmentId),
+    [hostCatalog.desktopAliasEnvironmentId, listedRows, pausedBots]
+  )
   const capturedAutomationOwners = hostCatalog.rows.capturedOwners
+  const botHostId = listFilter.bot?.hostId ?? null
+  const botHost = useMemo(
+    () =>
+      botHostId === null
+        ? null
+        : automationListBotHost(botHostId, hostCatalog.desktopAliasEnvironmentId),
+    [botHostId, hostCatalog.desktopAliasEnvironmentId]
+  )
   const externalAutomationEntries = useMemo(
     () => buildExternalAutomationListEntries(scopedExternal.managers),
     [scopedExternal.managers]
-  )
-  const attributeFilteredRows = useMemo(
-    () => filterAutomationListRows(visibleRows, listFilter),
-    [listFilter, visibleRows]
-  )
-  const attributeFilteredExternalEntries = useMemo(
-    () => filterExternalAutomationListEntries(externalAutomationEntries, listFilter),
-    [externalAutomationEntries, listFilter]
   )
   const selectAutomationRow = useCallback(
     (rowKey: string | null): void => {
@@ -140,14 +140,12 @@ export function useAutomationsPageListState({
     searchCounts
   } = useAutomationListSearch({
     listSearchQuery,
-    rows: attributeFilteredRows,
-    externalAutomationEntries: attributeFilteredExternalEntries,
+    listFilter,
+    botHost,
+    rows: visibleRows,
+    externalAutomationEntries,
     repoMap,
-    worktreeMap,
-    selectedRowKey: selectedRow?.key ?? null,
-    selectedExternalKey,
-    selectAutomationRow,
-    selectExternalKey
+    worktreeMap
   })
   const runTargetFor = useCallback(
     (run: AutomationRun) => {
@@ -208,8 +206,8 @@ export function useAutomationsPageListState({
       }),
     [runTargetFor, selectedAutomationRuns, workspaceNameCacheRef]
   )
-  const externalManagersUncheckedNotice = useMemo(
-    () => externalAutomationUncheckedNotice(scopedExternal.failures, hostCatalog.entries),
+  const externalManagersUnchecked = useMemo(
+    () => externalAutomationUncheckedSummary(scopedExternal.failures, hostCatalog.entries),
     [hostCatalog.entries, scopedExternal.failures]
   )
   // Pass locale into the sort memo because collation can change without row writes.
@@ -235,7 +233,7 @@ export function useAutomationsPageListState({
     visibleRows,
     capturedAutomationOwners,
     externalAutomationEntries,
-    externalManagersUncheckedNotice,
+    externalManagersUnchecked,
     selectedExternal,
     selectedRow,
     selected,

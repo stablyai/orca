@@ -1,14 +1,14 @@
 // A connector setup's last page, the desktop's ConnectorTryIt: how to ask the bot, ready to copy, then Done.
 import type { ReactNode } from 'react'
-import { Copy } from 'lucide-react-native'
-import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/bot-templates'
+import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/create/bot-templates'
 import { ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { useClipboardWriter } from '../../platform/clipboard/clipboard'
+import { useMobileCopyFeedback } from '../../platform/clipboard/use-mobile-copy-feedback'
 import { SettingsSection } from '../../settings/settings-screen-frame'
-import { colors } from '../../theme/mobile-theme'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { CopyIcon } from '../../components/code-presentation/CopyIcon'
+import { failToast } from '../../components/feedback/fail-toast'
 
 export function MobileConnectorTryIt(props: {
   /** Titled as the connector's own page, which Done opens. */
@@ -26,33 +26,40 @@ export function MobileConnectorTryIt(props: {
   /** Also what Back does: the setup's own back claim calls it. */
   onDone: () => void
 }) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
   const t = useMobileTranslation()
-  const clipboard = useClipboardWriter()
+  const { copyText, copiedText, copiedLabel, copyAnnouncement } = useMobileCopyFeedback()
   const { prompt, showToast } = props
   const copy = prompt.copy
+  const copied = copy !== undefined && copiedText === copy
   return (
     <>
+      {copyAnnouncement}
       <SheetHeader
         title={BOT_CONNECTOR_NAMES[props.connector]}
         subtitle={props.subtitle}
-        trailing={{ label: t('common.done', 'Done'), onPress: props.onDone }}
+        trailing={{ label: t('common.done', 'Done'), symbol: 'check', onPress: props.onDone }}
       />
       {props.banner}
       <SettingsSection first title={props.heading} footer={props.footer}>
         <ListRow
           title={prompt.text}
           wrapTitle
-          accessory={copy ? <Copy size={17} color={colors.textSecondary} /> : undefined}
+          accessory={
+            copy ? <CopyIcon copied={copied} size={17} color={colors.textSecondary} /> : undefined
+          }
           accessibilityLabel={
-            copy ? t('bots.setup.copyHowToAsk', 'Copy {{text}}', { text: copy }) : undefined
+            copied
+              ? copiedLabel
+              : copy
+                ? t('bots.setup.copyHowToAsk', 'Copy {{text}}', { text: copy })
+                : undefined
           }
           onPress={
             copy
               ? () =>
-                  void clipboard.writeText(copy).then(
-                    () => showToast(t('common.copied', 'Copied')),
-                    () => showToast(t('bots.settings.copyFailed', 'Couldn’t copy'))
+                  void copyText(copy, () =>
+                    failToast(showToast, t('bots.settings.copyFailed', 'Couldn’t copy'))
                   )
               : undefined
           }

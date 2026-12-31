@@ -7,18 +7,25 @@ import {
   BOTS_ITEM_COMMENT_QUESTION_ID_RUNTIME_CAPABILITY,
   BOTS_ITEM_COMMENT_REQUEST_ID_RUNTIME_CAPABILITY,
   BOTS_ITEM_COMMENT_SKILLS_RUNTIME_CAPABILITY
-} from '../../../../src/shared/bot-runtime-capabilities'
+} from '#shared/bot-runtime-capabilities'
 import {
   BotItemCommentMayHaveArrived,
   botItemPendingCommentText,
   createBotItemPendingCommentsHook
-} from '../../../../src/shared/bots/bot-item-pending-comments'
-import type { BotItemEvent } from '../../../../src/shared/bots/bot-items'
+} from '#shared/bots/items/bot-item-pending-comments'
+import type { Bot } from '#shared/bot-types'
+import { botSharePersonName } from '#shared/bots/chats/bot-home-of'
+import type { BotItemEvent } from '#shared/bots/items/bot-items'
+import { rereadBotItemViews } from '#shared/bots/items/bot-item-view-rereads'
+import { errorMessage } from '#shared/errors/error-message'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
+import { useKeptBotItemComments } from './bot-item-kept-comments'
 import { commentOnBotItem } from './bot-item-operations'
 import { botItemWriteFailure } from './use-bot-item-moves'
+import { phoneBotItemReturnText } from './phone-bot-item-refused-reply'
+import { failToast } from '../../components/feedback/fail-toast'
 
 const usePendingComments = createBotItemPendingCommentsHook({ useEffect, useSyncExternalStore })
 
@@ -29,7 +36,8 @@ export function usePhoneBotItemPendingComments({
   events,
   hostName,
   showToast,
-  returnText
+  draftKey,
+  shareViewer
 }: {
   client: RpcClient | null
   /** One item on one host. */
@@ -38,15 +46,23 @@ export function usePhoneBotItemPendingComments({
   events: readonly BotItemEvent[]
   hostName: string
   showToast: (message: string) => void
-  /** A replaced question's reply, dropped: its words back to the comment box if it is empty. */
-  returnText: (text: string) => void
+  /** The item's comment box draft, which a refused reply's words go back to. */
+  draftKey: string
+  shareViewer?: Bot['shareViewer']
 }) {
   const t = useMobileTranslation()
+  useKeptBotItemComments(key)
   const requestIds = useRouteCapability(BOTS_ITEM_COMMENT_REQUEST_ID_RUNTIME_CAPABILITY)
   const skills = useRouteCapability(BOTS_ITEM_COMMENT_SKILLS_RUNTIME_CAPABILITY)
   const questionIds = useRouteCapability(BOTS_ITEM_COMMENT_QUESTION_ID_RUNTIME_CAPABILITY)
   const plain = useRouteCapability(BOTS_ITEM_COMMENT_PLAIN_RUNTIME_CAPABILITY)
   const skipped = useRouteCapability(BOTS_ITEM_COMMENT_SKIPPED_RUNTIME_CAPABILITY)
+  const person = shareViewer
+    ? {
+        accountId: shareViewer.accountId,
+        name: botSharePersonName({ shareViewer }, shareViewer.accountId)
+      }
+    : undefined
   return usePendingComments(key, events, {
     post: async (entry) => {
       const outcome = client
@@ -72,18 +88,21 @@ export function usePhoneBotItemPendingComments({
       return outcome.result
     },
     failed: (error, replaced) =>
-      showToast(
+      failToast(
+        showToast,
         replaced
           ? t('bots.items.ask.replaced', 'The agent asked a new question. Read it, then reply.')
-          : error instanceof Error
-            ? error.message
-            : String(error)
+          : errorMessage(error)
       ),
-    returnText,
+    returnText: phoneBotItemReturnText(key, draftKey),
+    // The host has a question the page hasn't read: the page open now (maybe not the one this was
+    // sent from, after Back and the item again) reads it, so its box stops naming the old one.
+    refresh: () => rereadBotItemViews(key),
     requestIds,
     questionIds,
     plain,
     skills,
-    skipped
+    skipped,
+    ...(person ? { person } : {})
   })
 }

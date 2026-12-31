@@ -1,10 +1,13 @@
 import type { AppState } from '../types'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { EditorBufferKeepRequest } from '../slices/editor/buffers/editor-buffer-kept'
-import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  dropKeptLateEdits,
+  type EditorBufferKeepRequest
+} from '../slices/editor/buffers/editor-buffer-kept'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { buildTerminalTabRetirementPlans } from '../terminals/retirement/terminal-tab-retirement'
-import { cancelStructuredLaunchesForWorktrees } from '../slices/worktrees/teardown/purged-structured-launch-retirement'
-import { collectHostTwinPurgeScopes } from '../slices/worktrees/teardown/host-twin-purge-scopes'
+import { cancelStructuredLaunchesForWorktrees } from '../slices/worktrees/teardown/purge/purged-structured-launch-retirement'
+import { collectHostTwinPurgeScopes } from '../slices/worktrees/teardown/purge/host-twin-purge-scopes'
 import { omitRecordKeys } from '../slices/worktrees/teardown/record-key-omission'
 import { removeWorkspaceUnreadState } from '../slices/workspace-attention/workspace-unread-removal'
 import {
@@ -14,7 +17,7 @@ import {
   type RemovedHostTwinState
 } from './repo-removal-host-twin-attribution'
 
-export type RemovedHostTwins = {
+type RemovedHostTwins = {
   /** Twin ids with the hosts that still publish them. */
   twinHostIds: Map<string, ExecutionHostId[]>
   /** Per attributed host (a paired runtime's copy names its SSH host), its surfaces there. */
@@ -130,6 +133,17 @@ export function closeRemovedHostTwinState(
               .flatMap((entry) => [...entry.twinHostIds.keys()])
           ])
         ].map((id) => ({ id, hostId }))
+      ),
+      editorBufferKept: dropKeptLateEdits(
+        state.editorBufferKept,
+        (kept) =>
+          hostTwinIds.has(kept.worktreeId) &&
+          removedHostCanonicalizer(
+            state,
+            kept.worktreeId,
+            hostId,
+            hostTwinIds.get(kept.worktreeId) ?? []
+          )(kept.hostId) === hostId
       ),
       suppressedPtyExitIds: omitRecordKeys(state.suppressedPtyExitIds, retiredPtyIds),
       pendingPaneAccountRestarts: omitRecordKeys(state.pendingPaneAccountRestarts, retiredPtyIds),

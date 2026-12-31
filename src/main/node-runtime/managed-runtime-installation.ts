@@ -7,17 +7,22 @@ import type {
   ManagedRuntimeInstallState,
   ManagedRuntimeOperation,
   ManagedRuntimeProgram
-} from '../../shared/agent-launch/installation/managed-runtime-install'
+} from '#shared/agent-launch/installation/managed-runtime-install'
+import { errorMessage } from '#shared/errors/error-message'
 import type { MainHttpClient } from '../network/http-client'
 import { RevisionedState, type RevisionClock } from '../runtime/events/revisioned-state'
 import {
-  reclaimRuntimeReleases,
   resolveInstalledRuntimeRelease,
   runtimeReleaseMayBePublished,
   type ManagedRuntime
 } from './managed-runtime-release'
 import { installFailureText, installRuntimeRelease } from './managed-runtime-release-install'
-import { ManagedRuntimeAutoUpdater, type AutomaticRunFlags } from './managed-runtime-auto-updater'
+import { reclaimRuntimeReleases } from './managed-runtime-release-reclaim'
+import {
+  ManagedRuntimeAutoUpdater,
+  type AutomaticInstall,
+  type AutomaticRunFlags
+} from './managed-runtime-auto-updater'
 
 const DEADLINE_MS = 45 * 60_000
 
@@ -25,6 +30,8 @@ export type ManagedRuntimeInstallationDeps = {
   dataDirectory: string
   program: ManagedRuntimeProgram
   findExternal: () => Promise<boolean>
+  /** Whether this host has a build to download, known without asking the release server. */
+  hostHasBuild?: () => boolean
   /** Told the release launches resolve to each time this reads the disk; null when none is whole. */
   onRelease?: (folder: string | null) => void
   /** False while Orca shouldn't keep this copy current; absent means it should. */
@@ -40,14 +47,9 @@ export type ManagedRuntimeInstallationDeps = {
 
 type Run = { id: string; controller: AbortController; committed: boolean } & AutomaticRunFlags
 
-let releasesRevision = 0
-/** Rises whenever an install or removal settles, so answers that read Orca's copies retire. */
-export function managedRuntimeReleasesRevision(): number {
-  return releasesRevision
-}
-
-const releaseChangeListeners = new Set<() => void>()
-export function onManagedRuntimeReleasesChanged(listener: () => void): () => void {
+type ReleaseChangeListener = (agent: string, releaseChanged: boolean) => void
+const releaseChangeListeners = new Set<ReleaseChangeListener>()
+export function onManagedRuntimeReleasesChanged(listener: ReleaseChangeListener): () => void {
   releaseChangeListeners.add(listener)
   return () => releaseChangeListeners.delete(listener)
 }
@@ -77,6 +79,7 @@ export class ManagedRuntimeInstallation {
     this.autoUpdater = new ManagedRuntimeAutoUpdater(runtime, this.root, {
       enabled: () => this.deps.updatesEnabled?.() !== false,
       busy: () => this.running !== null,
+      hostHasBuild: deps.hostHasBuild,
       status: () => this.status(),
       install: (options) => this.install(options),
       ...(deps.watchUpdatesEnabled && { watchEnabled: deps.watchUpdatesEnabled }),
@@ -88,23 +91,16 @@ export class ManagedRuntimeInstallation {
     this.mutation = this.reclaim()
   }
 
-  /** Reread disk/PATH on fresh reads or phase changes, never byte-progress updates. */
+  /** Reread disk/PATH on fresh reads or phase changes, without a release lookup. */
   async status(fresh = true): Promise<ManagedRuntimeInstallState> {
     const { value: operation, revision } = this.state.get()
     const phase = `${operation?.id}:${operation?.phase}`
     let facts = this.facts
-    if (fresh && this.runtime.refreshPin) {
-      await this.runtime.refreshPin().catch((error: unknown) => {
-        console.warn(`[managed-runtime] ${this.agent} latest release unknown:`, error)
-      })
-    }
     if (fresh || facts?.phase !== phase) {
       const read = this.readInstalledFacts()
       facts = { phase, read }
       this.facts = facts
-      read.catch(() => {
-        this.facts = this.facts?.read === read ? null : this.facts
-      })
+      read.catch(() => (this.facts = this.facts?.read === read ? null : this.facts))
     }
     return {
       agent: this.agent,
@@ -122,26 +118,32 @@ export class ManagedRuntimeInstallation {
   private async readInstalledFacts(): Promise<InstalledFacts> {
     const pin = this.runtime.pin()
     const { release, broken, unreadable } = resolveInstalledRuntimeRelease(this.root, pin)
-    if (!unreadable) {
+    // Until a pin is known, a verified local copy is usable and has no known update.
+    const installedCurrent = release !== null && (pin === null || release.current)
+    if (!unreadable || installedCurrent) {
       this.deps.onRelease?.(release?.folder ?? null)
     }
     // Unreadable is not absent; preserve clients’ last known installation state.
-    if (unreadable && !release?.current) {
+    if (unreadable && !installedCurrent) {
       throw new Error(`Couldn't read the installed ${this.runtime.label} files on this host.`)
     }
     const source = (await this.deps.findExternal()) ? 'external' : release ? 'managed' : null
     const installed = {
       installedVersion: release?.version ?? null,
-      installedCurrent: release?.current ?? false
+      installedCurrent
     }
     // A pinned update this process will still run needs no Update; otherwise it does.
     const pinPending = await this.autoUpdater.pending({ source, ...installed })
+    const damaged = !installedCurrent && (pin ? broken.includes(pin.version) : broken.length > 0)
     return {
-      available: pin !== null,
+      // A runtime that follows its latest release has no pin until something installed asks.
+      available:
+        pin !== null ||
+        (this.runtime.refreshPin !== undefined && this.deps.hostHasBuild?.() !== false),
       version: pin?.version ?? null,
       ...(pin && { downloadBytes: pin.archiveBytes }),
       ...installed,
-      ...(pin && !release?.current && broken.includes(pin.version) && { damaged: true }),
+      ...(damaged && { damaged: true }),
       canRemove: release !== null || broken.length > 0,
       source,
       // A copy Orca isn't keeping current offers its own Update.
@@ -151,8 +153,8 @@ export class ManagedRuntimeInstallation {
     }
   }
 
-  updateIfBehind(): Promise<void> {
-    return this.autoUpdater.updateIfBehind(() => runtimeReleaseMayBePublished(this.root))
+  updateIfBehind(onSettled?: AutomaticInstall['onSettled']): Promise<void> {
+    return this.autoUpdater.updateIfBehind(() => runtimeReleaseMayBePublished(this.root), onSettled)
   }
 
   /** Turned off mid-download: stop the automatic install before it publishes, without declining it. */
@@ -161,7 +163,7 @@ export class ManagedRuntimeInstallation {
   }
 
   /** Join installs; canceled work must finish cleanup before another begins. */
-  install(options?: { automatic: true }): ManagedRuntimeOperation {
+  install(options?: AutomaticInstall): ManagedRuntimeOperation {
     const { label } = this.runtime
     const pin = this.runtime.pin()
     // A runtime that follows its latest release looks it up when the install runs.
@@ -189,6 +191,12 @@ export class ManagedRuntimeInstallation {
     this.running = run
     this.state.set(operation)
     this.mutation = this.mutation.then(() => this.runInstall(run))
+    if (options?.onSettled) {
+      // A branch off the queue, so a throw here can't reach the next install.
+      void this.mutation
+        .then(() => options.onSettled?.(run))
+        .catch((error: unknown) => console.warn('[managed-runtime] result not reported:', error))
+    }
     return operation
   }
 
@@ -245,8 +253,8 @@ export class ManagedRuntimeInstallation {
       if (settles) {
         // Reread the disk now so onRelease learns the outcome even when no client is watching.
         void this.status(false).catch(() => {})
-        releasesRevision += 1
-        releaseChangeListeners.forEach((listener) => listener())
+        const releaseChanged = patch.phase === 'succeeded' || operation.kind === 'remove'
+        releaseChangeListeners.forEach((listener) => listener(this.agent, releaseChanged))
       }
     }
   }
@@ -311,7 +319,7 @@ export class ManagedRuntimeInstallation {
       await this.autoUpdater.forget().catch(() => undefined)
       this.publish(run, { phase: 'succeeded' })
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
+      const message = errorMessage(error)
       this.publish(run, { phase: 'failed', error: message })
     } finally {
       this.running = this.running === run ? null : this.running
@@ -319,8 +327,9 @@ export class ManagedRuntimeInstallation {
   }
 
   private async reclaim(): Promise<void> {
-    const { release, unreadable } = resolveInstalledRuntimeRelease(this.root, this.runtime.pin())
-    if (!unreadable) {
+    const pin = this.runtime.pin()
+    const { release, unreadable } = resolveInstalledRuntimeRelease(this.root, pin)
+    if (!unreadable || (release && (pin === null || release.current))) {
       this.deps.onRelease?.(release?.folder ?? null)
     }
     if (unreadable) {

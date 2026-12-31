@@ -7,18 +7,15 @@ import {
   KNOWN_TUI_AGENT_DETECTION_COMMANDS,
   resolveDetectedTuiAgentIds,
   type TuiAgentDetectionCommand
-} from '../../shared/agent-launch/catalog/tui-agent-detection-commands'
-import { hydrateShellPathForAgentDetection } from '../ipc/command-path/agent-detection-shell-path'
-import {
-  getPreflightWslTarget,
-  type PreflightRuntimeContext
-} from '../ipc/preflight/preflight-runtime-target'
+} from '#shared/agent-launch/catalog/tui-agent-detection-commands'
+import { hydrateShellPathForAgentDetection } from '../command-path/agent-detection-shell-path'
+import { getPreflightWslTarget, type PreflightRuntimeContext } from './preflight-runtime-target'
 import { detectAgentCommandsOnHost } from './agent-command-detection'
-import { normalizeDisabledTuiAgents } from '../../shared/agent-launch/catalog/tui-agent-selection'
-import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
-import type { TuiAgentDetectionRuntime } from '../../shared/agent-launch/catalog/tui-agent-config-types'
-import { extractExecutableToken } from '../../shared/agent-launch/installation/managed-agent-command-token'
-import { isTuiAgent } from '../../shared/agent-launch/catalog/tui-agent-config'
+import { normalizeDisabledTuiAgents } from '#shared/agent-launch/catalog/tui-agent-selection'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { TuiAgentDetectionRuntime } from '#shared/agent-launch/catalog/tui-agent-config-types'
+import { extractExecutableToken } from '#shared/agent-launch/installation/managed-agent-command-token'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { readInstalledManagedAgents } from './managed-agent-detection'
 
 export type InstalledAgentDetectionOptions = {
@@ -26,17 +23,24 @@ export type InstalledAgentDetectionOptions = {
   disabledTuiAgents?: readonly TuiAgent[]
   /** Settings → Agents command overrides on this host; a resolvable override counts as installed. */
   agentCmdOverrides?: Partial<Record<TuiAgent, string>> | null
+  /** Probe only this agent, for a caller that checks one agent rather than listing them all. */
+  onlyTuiAgent?: TuiAgent
+  /** Passive revalidation: reuse already-hydrated Windows registry PATH and Codex app dirs without new queries. */
+  useCachedPathOnly?: boolean
 }
 
 function activeDetectionCommands(
   options?: InstalledAgentDetectionOptions
 ): TuiAgentDetectionCommand[] {
   const disabled = new Set(normalizeDisabledTuiAgents(options?.disabledTuiAgents))
-  if (disabled.size === 0) {
+  const only = options?.onlyTuiAgent
+  if (disabled.size === 0 && !only) {
     return KNOWN_TUI_AGENT_DETECTION_COMMANDS
   }
   // A disabled agent is not a detection result even when another agent probes the same command.
-  return KNOWN_TUI_AGENT_DETECTION_COMMANDS.filter((command) => !disabled.has(command.id))
+  return KNOWN_TUI_AGENT_DETECTION_COMMANDS.filter(
+    (command) => !disabled.has(command.id) && (!only || command.id === only)
+  )
 }
 
 /** Options carrying only configured overrides, so hosts without any keep the plain PATH probe. */
@@ -98,7 +102,7 @@ function overrideProbeCommands(
 export async function detectInstalledAgents(
   context?: PreflightRuntimeContext,
   options?: InstalledAgentDetectionOptions
-): Promise<string[]> {
+): Promise<TuiAgent[]> {
   const runtime = getPreflightWslTarget(context) ? 'wsl' : process.platform
   const commands = activeDetectionCommands(options)
   // Why: a CLI outside PATH (e.g. agy in a custom install dir) is reachable only through its override.
@@ -109,7 +113,10 @@ export async function detectInstalledAgents(
       ...[...overrides.values()].map((probe) => probe.command)
     ])
   ]
-  const found = await detectAgentCommandsOnHost(probeCommands, { context })
+  const found = await detectAgentCommandsOnHost(probeCommands, {
+    context,
+    ...(options?.useCachedPathOnly ? { useCachedPathOnly: true } : {})
+  })
   const detected = resolveDetectedTuiAgentIds(commands, found, runtime)
   // Orca's own copies live on this host, not in a WSL guest; terminals get their folders on PATH.
   if (runtime !== 'wsl') {
@@ -135,7 +142,7 @@ export async function detectInstalledAgents(
 export async function detectInstalledAgentsWithShellPathHydration(
   context?: PreflightRuntimeContext,
   options?: InstalledAgentDetectionOptions
-): Promise<string[]> {
+): Promise<TuiAgent[]> {
   await hydrateShellPathForAgentDetection(context)
   return detectInstalledAgents(context, options)
 }

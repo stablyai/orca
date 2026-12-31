@@ -23,7 +23,7 @@ export function decodedBase64Length(base64: string): number {
 /** Decode a large base64 payload into a Blob in slices, yielding between them, so a photo-sized
  *  image never holds the renderer in one long task. Null once `superseded` says the read no longer
  *  matters, checked after every yield and before the Blob is built. */
-export async function base64ToBlobInSlices(
+async function base64ToBlobInSlices(
   base64: string,
   mimeType: string,
   superseded: () => boolean = () => false,
@@ -56,11 +56,18 @@ export async function base64ToBlobInSlices(
  *  before any decoding: a photo it cannot keep would only cost a long decode) or the read is stale. */
 export function decodeLocalImageForCache(
   cacheKey: string,
-  read: { content: string; mimeType?: string },
+  read: { content: string; binaryBytes?: Uint8Array<ArrayBuffer>; mimeType?: string },
   superseded: () => boolean
 ): Promise<Blob | null> {
+  const mimeType = read.mimeType ?? 'image/png'
+  if (read.binaryBytes && read.binaryBytes.byteLength > 0) {
+    if (!localImageBlobFits(cacheKey, read.binaryBytes.byteLength)) {
+      return Promise.resolve(null)
+    }
+    return Promise.resolve(superseded() ? null : new Blob([read.binaryBytes], { type: mimeType }))
+  }
   if (!localImageBlobFits(cacheKey, decodedBase64Length(read.content))) {
     return Promise.resolve(null)
   }
-  return base64ToBlobInSlices(read.content, read.mimeType ?? 'image/png', superseded)
+  return base64ToBlobInSlices(read.content, mimeType, superseded)
 }

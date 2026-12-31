@@ -2,20 +2,24 @@ import { dropReaderlessRunQuestions } from '../../../../orchestration/db/questio
 import { deletedCoordinatorChat } from './deleted-coordinator-chat'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-import { clampOrchestrationAskTimeoutMs } from '../../../../../../shared/orchestration/mailbox/orchestration-ask-timeout'
+import { clampOrchestrationAskTimeoutMs } from '#shared/orchestration/mailbox/orchestration-ask-timeout'
 import { isGroupAddress } from '../../../../orchestration/addressing/groups/group-addressing'
 import { dispatchReportMailbox } from '../../../../orchestration/workers/reports/dispatch-report-mailbox'
-import { AskParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
+import { AskParams } from '#shared/rpc-contract/orchestration/orchestration-params'
 import { rejectFederatedExplicitTarget } from '../routing'
 import { askRemoteRunHome } from '../../../../orchestration/legacy-remote/ask-remote'
 import {
   mailboxAddressOf,
-  runCoordinatorKey
+  runCoordinatorKey,
+  sessionCallerOf
 } from '../../../../orchestration/addressing/orchestration-caller-identity'
+import { currentCoordinatorAddress } from '../runs/displaced-coordinator'
 import { resolveOrchestrationParty } from '../../../../orchestration/addressing/orchestration-party'
 import { assertLifecycleCallerIsNotAnotherParty } from './lifecycle-caller-fence'
 import { assertWorkerCanReport } from '../../../../orchestration/workers/reports/worker-report-admission'
+import { resolveWorkerReporterIdentity } from '../../../../orchestration/workers/reports/reminted-worker-reporter'
 import { finishedWorkerDispatch, refuseFinishedRemoteWorker } from './finished-worker-mail'
+import { newWorkSenderMailbox } from './new-work-sender-mailbox'
 import { isDispatchAssignee } from '../../../../orchestration/db/dispatch-context/dispatch-lookup'
 import {
   askedQuestionReceipt,
@@ -31,6 +35,8 @@ export const ORCHESTRATION_ASK_METHODS = [
       targets: { to: 'party', resume: 'message', run: 'run' }
     },
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: AskParams,
     handler: async (
       params,
@@ -50,11 +56,27 @@ export const ORCHESTRATION_ASK_METHODS = [
         )
       }
 
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       const from = params.from ?? 'unknown'
       // Echo the clamped budget on every return so callers report time actually waited.
       const timeoutMs = clampOrchestrationAskTimeoutMs(params.timeoutMs)
-      const paneKey = runtime.getTerminalPaneKey(from) ?? undefined
+      // A runtime restart can reissue a surviving worker PTY's handle; recover it by exact incarnation.
+      // A resumed question's server-owned Dispatch can select which of the handle's recorded histories
+      // to try, but recovery still proves that Dispatch's handle, pane, host, process and custody.
+      const reporter = resolveWorkerReporterIdentity(runtime, db, {
+        from,
+        authority: undefined,
+        sessionCaller: orchestrationCaller,
+        evidence: orchestrationCompatibilityEvidence,
+        candidateDispatchId: params.resume
+          ? db.questions.getQuestion(params.resume)?.dispatch_id
+          : undefined
+      })
+      const paneKey = reporter.paneKey ?? undefined
+      // A recovered asker's stale handle names no process, so each answer take re-proves the recovery.
+      const callerCurrent = reporter.recovered
+        ? () => reporter.processIncarnation() !== null
+        : undefined
       if (!orchestrationCaller) {
         assertLifecycleCallerIsNotAnotherParty(runtime, {
           from,
@@ -62,7 +84,9 @@ export const ORCHESTRATION_ASK_METHODS = [
           evidence: orchestrationCompatibilityEvidence
         })
       }
-      const remoteAttachment = paneKey ? db.findActiveRemoteAttachmentForPane(paneKey) : undefined
+      const remoteAttachment = paneKey
+        ? db.remoteStops.findActiveRemoteAttachmentForPane(paneKey)
+        : undefined
       if (remoteAttachment && paneKey) {
         rejectFederatedExplicitTarget(params, remoteAttachment.home_run_id)
         return askRemoteRunHome({
@@ -74,10 +98,12 @@ export const ORCHESTRATION_ASK_METHODS = [
           paneKey,
           dispatchId: remoteAttachment.dispatch_id,
           taskId: remoteAttachment.task_id,
-          workerState: remoteAttachment.state
+          workerState: remoteAttachment.state,
+          processIncarnation: reporter.processIncarnation,
+          callerCurrent
         })
       }
-      const workingDispatch = db.getActiveDispatchForIdentity(from, paneKey)
+      const workingDispatch = db.dispatchLookup.getActiveDispatchForIdentity(from, paneKey)
       // A finished worker still asks its coordinator; the question changes nothing about its Task.
       const askingDispatch =
         workingDispatch ??
@@ -87,13 +113,14 @@ export const ORCHESTRATION_ASK_METHODS = [
             address: from,
             paneKey: paneKey ?? null,
             orcaSessionId: orchestrationCaller?.orcaSessionId ?? null,
-            processIncarnation: () => runtime.getTerminalProcessIncarnation(from) ?? undefined
+            // A restart-reissued reporter proves its process by the same recovered incarnation.
+            processIncarnation: () => reporter.processIncarnation() ?? undefined
           },
           { run: undefined, dispatchId: undefined, dispatch: undefined },
           'question'
         )
       if (!askingDispatch) {
-        refuseFinishedRemoteWorker(db, paneKey, undefined)
+        refuseFinishedRemoteWorker(db, { address: from, paneKey }, undefined)
         throw new OrchestrationError(
           'dispatch_inactive',
           'ask requires an active supervised Dispatch.'
@@ -103,13 +130,13 @@ export const ORCHESTRATION_ASK_METHODS = [
         assertWorkerCanReport({
           dispatchId: workingDispatch.id,
           from,
-          workerState: db.getWorkerDispatch(workingDispatch.id)?.state,
+          workerState: db.workerDispatches.getWorkerDispatch(workingDispatch.id)?.state,
           processCurrent:
             !workingDispatch.process_incarnation ||
-            db.isDispatchProcessCurrent({
+            db.workerStops.isDispatchProcessCurrent({
               dispatchId: workingDispatch.id,
               paneKey: paneKey ?? null,
-              processIncarnation: runtime.getTerminalProcessIncarnation(from)
+              processIncarnation: reporter.processIncarnation()
             })
         })
       }
@@ -118,10 +145,10 @@ export const ORCHESTRATION_ASK_METHODS = [
           ?.split(',')
           .map((s) => s.trim())
           .filter(Boolean) ?? []
-      let question = params.resume ? db.getQuestion(params.resume) : undefined
+      let question = params.resume ? db.questions.getQuestion(params.resume) : undefined
       if (params.resume) {
         // Its own question from a finished Dispatch stays resumable after a follow-up starts.
-        const askedBy = question && db.getDispatchContextById(question.dispatch_id)
+        const askedBy = question && db.dispatches.getDispatchContextById(question.dispatch_id)
         if (!question || !askedBy || !isDispatchAssignee(askedBy, from, paneKey)) {
           throw new OrchestrationError(
             'question_not_found',
@@ -129,7 +156,7 @@ export const ORCHESTRATION_ASK_METHODS = [
           )
         }
       } else {
-        const run = db.getRun(askingDispatch.run_id)
+        const run = db.runs.getRun(askingDispatch.run_id)
         if (!run || run.legacy === 1) {
           throw new OrchestrationError(
             'run_not_found',
@@ -143,32 +170,46 @@ export const ORCHESTRATION_ASK_METHODS = [
           )
         }
         const reportTo = dispatchReportMailbox(db, askingDispatch)
+        const target = params.to ? resolveOrchestrationParty(params.to, db).address : null
         if (
           params.to &&
           params.to !== `run:${run.id}` &&
           params.to !== reportTo &&
-          resolveOrchestrationParty(params.to, db).address !==
-            mailboxAddressOf(runCoordinatorKey(run))
+          // The handle the Run stored stays a valid name for it: run-show still prints it.
+          target !== mailboxAddressOf(runCoordinatorKey(run)) &&
+          target !== currentCoordinatorAddress(runtime, db, run)
         ) {
           throw new OrchestrationError(
             'dispatch_run_mismatch',
             `ask from Dispatch ${askingDispatch.id} must target its owning Run ${run.id}.`
           )
         }
+        const session = sessionCallerOf(orchestrationCaller)
+        // A finished worker whose Run no one reads asks the chat that sent the work it is on now.
+        const newWorkSender =
+          !workingDispatch && !params.to && session && reportTo === `run:${run.id}`
+            ? await newWorkSenderMailbox(runtime, db, {
+                sessionId: session.sessionId,
+                orcaSessionId: session.orcaSessionId,
+                runId: run.id
+              })
+            : null
         // An explicit Run or coordinator target still reaches the Run; otherwise the asker's creator.
-        const to = params.to && params.to !== reportTo ? `run:${run.id}` : reportTo
-        const created = db.createQuestion({
+        const to =
+          newWorkSender ?? (params.to && params.to !== reportTo ? `run:${run.id}` : reportTo)
+        const created = db.questions.createQuestion({
           runId: run.id,
           dispatchId: askingDispatch.id,
           askerHandle: from,
           question: params.question as string,
           options,
-          to
+          to,
+          outsideRun: newWorkSender !== null
         })
         question = created.question
         // No one coordinates the Run, or its chat was deleted: its worker is told at once.
         dropReaderlessRunQuestions(db, run.id, deletedCoordinatorChat(run))
-        runtime.notifyMessageArrived(to, created.message.type)
+        runtime.parts.mail.notifyMessageArrived(to, created.message.type)
       }
 
       const questionId = question.message_id
@@ -179,11 +220,12 @@ export const ORCHESTRATION_ASK_METHODS = [
       return waitForQuestionAnswer({
         runtime,
         questionId,
-        readQuestion: () => db.getQuestion(questionId),
+        readQuestion: () => db.questions.getQuestion(questionId),
         closedMessage: `Question ${questionId} closed because its Dispatch is inactive.`,
         timeoutMs,
         signal,
-        recordMutationReceipt
+        recordMutationReceipt,
+        callerCurrent
       })
     }
   })

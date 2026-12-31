@@ -1,7 +1,15 @@
 import type { OrchestrationDb } from '../orchestration-db'
+import {
+  REMOTE_DISPATCH_COLUMNS,
+  REMOTE_DISPATCH_RECORD_COLUMNS,
+  REMOTE_OWNED_QUESTION_COLUMNS
+} from '../remote-row-column-lists'
 import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
 import type { RemoteRunLinkRow } from './remote-run-links'
+import { REMOTE_DISPATCH_SETTLED_SQL } from '../questions/question-states-read'
+import { currentRunCoordinatorAddressesSql } from '../runs/run-coordinator-orca-session'
 import { writtenRow } from './written-row'
+import type { RemoteCreatorColumns } from './remote-placement-hold'
 
 export type RemoteDispatchRow = {
   dispatch_id: string
@@ -14,6 +22,10 @@ export type RemoteDispatchRow = {
   last_failure: string | null
   agent: string | null
   last_report: string | null
+  dispatched_at: string | null
+  completed_at: string | null
+  progress_note: string | null
+  progress_updated_at: string | null
   stop_owed: number
   stop_count: number
   stop_attempt: number
@@ -23,7 +35,9 @@ export type RemoteDispatchRow = {
   task_settled_here: number
   created_at: string
   updated_at: string
-}
+  asker_proven: number
+  worktree_id: string | null
+} & RemoteCreatorColumns
 
 const SETTLED_WORKER_STATES = ['succeeded', 'failed', 'stopped', 'abandoned']
 /** `task_settled_here` for an attempt abandoned here, which a retry may follow at once. */
@@ -39,16 +53,16 @@ export function isRemoteDispatchTerminal(
     : SETTLED_WORKER_STATES.includes(record.worker_state)
 }
 
-/** Counted as a local Dispatch would be: active while its Dispatch is pending or dispatched there. */
-/** A prior a retry may follow, by the local rule: its worker settled there, or it was abandoned here. */
+/** A retryable prior: settled there or abandoned here, never circuit_broken. */
 export function isRemoteAttemptSettledForRetry(
   record: Pick<RemoteDispatchRow, 'status' | 'worker_state' | 'task_settled_here'>
 ): boolean {
   return (
-    record.task_settled_here === ABANDONED_HERE ||
-    (record.worker_state === null
-      ? record.status === 'failed'
-      : ['failed', 'stopped', 'abandoned'].includes(record.worker_state))
+    record.status !== 'circuit_broken' &&
+    (record.task_settled_here === ABANDONED_HERE ||
+      (record.worker_state === null
+        ? record.status === 'failed'
+        : ['failed', 'stopped', 'abandoned'].includes(record.worker_state)))
   )
 }
 
@@ -60,10 +74,10 @@ export function getRemoteDispatch(
   db: OrchestrationDb,
   dispatchId: string
 ): RemoteDispatchRow | undefined {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table returns exactly its row shape.
-  return db.db.prepare('SELECT * FROM remote_dispatches WHERE dispatch_id = ?').get(dispatchId) as
-    | RemoteDispatchRow
-    | undefined
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: explicit column projection matches RemoteDispatchRow.
+  return db.db
+    .prepare(`SELECT ${REMOTE_DISPATCH_COLUMNS} FROM remote_dispatches WHERE dispatch_id = ?`)
+    .get(dispatchId) as RemoteDispatchRow | undefined
 }
 
 type RemoteDispatchListRow = RemoteDispatchRow & {
@@ -77,7 +91,7 @@ export function listRemoteDispatches(
   db: OrchestrationDb,
   scope: { runId?: string; limit: number }
 ): RemoteDispatchListRow[] {
-  const select = `SELECT record.*, link.state AS link_state, link.server_name AS server_name
+  const select = `SELECT ${REMOTE_DISPATCH_RECORD_COLUMNS}, link.state AS link_state, link.server_name AS server_name
     FROM remote_dispatches record
     LEFT JOIN remote_run_links link ON link.conversation_id = record.conversation_id`
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the record's columns plus the joined link's state and name.
@@ -100,41 +114,45 @@ export function countRemoteDispatches(db: OrchestrationDb, runId: string | undef
   return row.count
 }
 
-/** Identity only: which server runs the Dispatch and for which Task. State comes from the server's queue. */
-export function ensureRemoteDispatchRecord(
+/** This Orca's own receipt of the start proves its placement's asker asked for the attempt, when
+ *  the attempt's record names that asker: only then does its start outcome report where it was
+ *  asked. Adoption alone proves no one. */
+export function markRemoteAskerProven(
   db: OrchestrationDb,
-  link: RemoteRunLinkRow,
-  identity: { dispatchId: string; taskId: string; agent?: string | null }
-): RemoteDispatchRow {
+  dispatchId: string,
+  placement: RemoteCreatorColumns
+): void {
   db.db
     .prepare(
-      `INSERT INTO remote_dispatches (dispatch_id, conversation_id, run_id, environment_id, task_id, agent)
-       VALUES (?, ?, ?, ?, ?, ?)
-       ON CONFLICT(dispatch_id) DO UPDATE SET agent = COALESCE(remote_dispatches.agent, excluded.agent)`
+      `UPDATE remote_dispatches SET asker_proven = 1
+       WHERE dispatch_id = ? AND creator_orca_session_id IS ? AND creator_handle IS ?
+         AND creator_turn_source IS ?`
     )
     .run(
-      identity.dispatchId,
-      link.conversation_id,
-      link.run_id,
-      link.environment_id,
-      identity.taskId,
-      identity.agent ?? null
+      dispatchId,
+      placement.creator_orca_session_id,
+      placement.creator_handle,
+      placement.creator_turn_source
     )
-  return writtenRow(getRemoteDispatch(db, identity.dispatchId), `Dispatch ${identity.dispatchId}`)
 }
 
 /** The server's state for the Dispatch, applied in its queue order. A terminal state sends any stop owed at once: its receipt is now the proof. */
 export function recordRemoteDispatchState(
   db: OrchestrationDb,
   dispatchId: string,
-  state: Pick<RemoteDispatchRow, 'status' | 'worker_state' | 'last_failure' | 'agent'>
+  state: Pick<RemoteDispatchRow, 'status' | 'worker_state' | 'last_failure' | 'agent'> &
+    Partial<Pick<RemoteDispatchRow, 'dispatched_at' | 'completed_at'>>
 ): RemoteDispatchRow {
   const terminal = isRemoteDispatchTerminal(state)
   db.db
     .prepare(
       `UPDATE remote_dispatches SET
          status = ?, worker_state = ?, last_failure = ?, agent = COALESCE(?, agent),
-         stop_retry_at = CASE WHEN ? THEN NULL ELSE stop_retry_at END,
+         stop_retry_at = CASE WHEN ?5 THEN NULL ELSE stop_retry_at END,
+         progress_note = CASE WHEN ?5 THEN NULL ELSE progress_note END,
+         progress_updated_at = CASE WHEN ?5 THEN NULL ELSE progress_updated_at END,
+         dispatched_at = COALESCE(?, dispatched_at),
+         completed_at = COALESCE(?, completed_at),
          updated_at = datetime('now')
        WHERE dispatch_id = ?`
     )
@@ -144,6 +162,8 @@ export function recordRemoteDispatchState(
       state.last_failure,
       state.agent,
       terminal ? 1 : 0,
+      state.dispatched_at ?? null,
+      state.completed_at ?? null,
       dispatchId
     )
   return writtenRow(getRemoteDispatch(db, dispatchId), `Dispatch ${dispatchId}`)
@@ -221,10 +241,10 @@ export function listOwedRemoteStops(
   environmentId: string,
   now: number
 ): RemoteDispatchRow[] {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table returns exactly its row shape.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: explicit column projection matches RemoteDispatchRow.
   return db.db
     .prepare(
-      `SELECT record.* FROM remote_dispatches record
+      `SELECT ${REMOTE_DISPATCH_RECORD_COLUMNS} FROM remote_dispatches record
        JOIN remote_run_links link
          ON link.conversation_id = record.conversation_id AND link.state = 'open'
        WHERE record.environment_id = ? AND record.stop_owed = 1
@@ -301,22 +321,38 @@ export type RemoteOwnedQuestionRow = {
   ended: 'answered' | 'unanswered' | 'dropped' | null
 }
 
-/** A question a remote worker asked here, which its server answers. */
+/** A question a remote worker asked here, which its server answers. `held`: 1 while its worker still
+ *  runs and who held it still coordinates the Run, as COORDINATOR_HOLDS reads a local worker's. */
 export function getRemoteOwnedQuestion(
   db: OrchestrationDb,
   messageId: string
-): RemoteOwnedQuestionRow | undefined {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table returns exactly its row shape.
+): (RemoteOwnedQuestionRow & { held: 0 | 1 }) | undefined {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: explicit column projection matches RemoteOwnedQuestionRow, and EXISTS is 0 or 1.
   return db.db
-    .prepare('SELECT * FROM remote_owned_questions WHERE message_id = ?')
-    .get(messageId) as RemoteOwnedQuestionRow | undefined
+    .prepare(
+      `SELECT ${REMOTE_OWNED_QUESTION_COLUMNS}, EXISTS (SELECT 1 FROM runs r
+         WHERE r.id = asked.run_id AND asked.held_by IN ${currentRunCoordinatorAddressesSql('r')}
+           AND NOT EXISTS (SELECT 1 FROM remote_dispatches rd
+             WHERE rd.dispatch_id = asked.dispatch_id AND ${REMOTE_DISPATCH_SETTLED_SQL})) AS held
+       FROM remote_owned_questions asked WHERE message_id = ?`
+    )
+    .get(messageId) as (RemoteOwnedQuestionRow & { held: 0 | 1 }) | undefined
 }
 
-/** Its answer reached the worker's computer: no notice is owed, even after one went. */
-export function recordRemoteAskAnswered(db: OrchestrationDb, messageId: string): void {
+const ANSWERED_SQL = `UPDATE remote_owned_questions SET ended = 'answered', awaiting = NULL
+  WHERE message_id = ?1`
+const HELD_SQL = `UPDATE remote_owned_questions SET held_by = ?3
+  WHERE message_id = ?1 AND dispatch_id = ?2 AND EXISTS (SELECT 1 FROM runs r
+    WHERE r.id = run_id AND ?3 IN ${currentRunCoordinatorAddressesSql('r')})`
+
+/** Mail about it reached the worker's computer. Its answer: no notice is owed, even after one went.
+ *  Other mail (`sent`) holds it, when the Run's current coordinator sent it to the asker. */
+export function recordRemoteAskMail(
+  db: OrchestrationDb,
+  messageId: string,
+  sent?: { dispatchId: string | undefined; from: string | undefined }
+): void {
   db.db
-    .prepare(
-      `UPDATE remote_owned_questions SET ended = 'answered', awaiting = NULL WHERE message_id = ?`
-    )
-    .run(messageId)
+    .prepare(sent ? HELD_SQL : ANSWERED_SQL)
+    .run(...(sent ? [messageId, sent.dispatchId ?? null, sent.from ?? null] : [messageId]))
 }

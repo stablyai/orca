@@ -1,9 +1,7 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import {
-  runCoordinatorKey,
-  runBoundToCoordinator
-} from '../../addressing/orchestration-caller-identity'
-import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../shared/orchestration/mailbox/orchestration-party-identity'
+import { runCoordinatorKey } from '../../addressing/orchestration-caller-identity'
+import { partyReadsRoleMailbox } from '../../addressing/role-mailbox-reader'
+import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '#shared/orchestration/mailbox/orchestration-party-identity'
 import { isEquivalentPaneKey } from '../../db/pane-key-match'
 
 /** Capture only the actor whose exact binding was validated for this answer. */
@@ -12,22 +10,22 @@ export function acceptedAnswerSender(
   role: string,
   caller?: OrchestrationCallerIdentity
 ): () => string | undefined {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const binding = () => {
     try {
       if (role.startsWith('run:')) {
-        const run = db.getRun(role.slice(4))
+        const run = db.runs.getRun(role.slice(4))
         return run
           ? {
               ...runCoordinatorKey(run),
               generation: run.consumer_generation,
               incarnation: run.coordinator_handle
-                ? runtime.getTerminalProcessIncarnation(run.coordinator_handle)
+                ? runtime.parts.records.getTerminalProcessIncarnation(run.coordinator_handle)
                 : null
             }
           : null
       }
-      const dispatch = db.getDispatchContextById(role.slice(9))
+      const dispatch = db.dispatches.getDispatchContextById(role.slice(9))
       return dispatch
         ? {
             terminalHandle: dispatch.assignee_handle,
@@ -45,8 +43,8 @@ export function acceptedAnswerSender(
   const actorObservation = () =>
     caller?.terminalHandle
       ? {
-          paneKey: runtime.getTerminalPaneKey(caller.terminalHandle),
-          incarnation: runtime.getTerminalProcessIncarnation(caller.terminalHandle)
+          paneKey: runtime.parts.records.getTerminalPaneKey(caller.terminalHandle),
+          incarnation: runtime.parts.records.getTerminalProcessIncarnation(caller.terminalHandle)
         }
       : null
   const expected = JSON.stringify(binding())
@@ -71,20 +69,12 @@ export function acceptedAnswerSender(
           caller.paneKey &&
           !isEquivalentPaneKey(
             caller.paneKey,
-            runtime.getTerminalPaneKey(caller.terminalHandle) ?? ''
+            runtime.parts.records.getTerminalPaneKey(caller.terminalHandle) ?? ''
           )
         ) {
           return
         }
-        if (role.startsWith('run:')) {
-          const run = db.getRun(role.slice(4))
-          if (!run || !runBoundToCoordinator(run, caller)) {
-            return
-          }
-        } else if (
-          db.getActiveDispatchForIdentity(caller.address, caller.paneKey ?? undefined)?.id !==
-          role.slice(9)
-        ) {
+        if (!partyReadsRoleMailbox(db, role, caller)) {
           return
         }
       }
@@ -94,7 +84,7 @@ export function acceptedAnswerSender(
         terminalHandle: actor.terminalHandle,
         orcaSessionId: actor.orcaSessionId
       }
-      const snapshot = runtime.orchestrationSenderNames.snapshotOf(
+      const snapshot = runtime.parts.mail.orchestrationSenderNames.snapshotOf(
         caller ? { ...party, address: caller.address } : party
       )
       return JSON.stringify({
@@ -102,7 +92,8 @@ export function acceptedAnswerSender(
         sender: {
           party: { ...party, terminalHandle: null },
           name: snapshot.name,
-          ...(snapshot.agent ? { agent: snapshot.agent } : {})
+          ...(snapshot.agent ? { agent: snapshot.agent } : {}),
+          ...(snapshot.botWorker ? { botWorker: true } : {})
         }
       })
     } catch {

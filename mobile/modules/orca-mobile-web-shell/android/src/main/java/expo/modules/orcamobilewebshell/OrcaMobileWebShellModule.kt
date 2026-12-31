@@ -3,13 +3,13 @@ package expo.modules.orcamobilewebshell
 import android.content.ActivityNotFoundException
 import android.content.ComponentCallbacks2
 import android.content.Context
-import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import androidx.webkit.WebViewCompat
-import androidx.webkit.WebViewFeature
+import com.facebook.react.bridge.ReactContext
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.functions.Queues
@@ -36,6 +36,31 @@ class OrcaMobileWebShellModule : Module() {
     override fun onLowMemory() = discardSpare()
   }
 
+  private fun presentInViewer(
+    uri: String,
+    mime: String,
+    folder: String,
+    allowedMimeByExtension: Map<String, String>,
+    noViewerCode: String
+  ) {
+    val activity = appContext.currentActivity ?: throw Exceptions.MissingActivity()
+    val (parsedUri, canonicalMime) = validateDocumentViewerTarget(
+      uriString = uri,
+      mime = mime,
+      packageName = activity.packageName,
+      cacheDir = activity.cacheDir,
+      folder = folder,
+      allowedMimeByExtension = allowedMimeByExtension
+    )
+    val intent = buildDocumentViewerIntent(parsedUri, canonicalMime)
+    try {
+      activity.startActivity(intent)
+    } catch (error: ActivityNotFoundException) {
+      // The bridge forwards this code to the page as a refusal it can name.
+      throw CodedException(noViewerCode, "No installed app opens $canonicalMime", error)
+    }
+  }
+
   // Callbacks and OnDestroy can run off the main thread, and the pool's WebViews must not.
   private fun discardSpare() {
     main.post { MobileWebShellSparePool.discardAll() }
@@ -48,6 +73,7 @@ class OrcaMobileWebShellModule : Module() {
       callbacksContext = appContext.reactContext?.applicationContext?.also {
         it.registerComponentCallbacks(memoryCallbacks)
       }
+      (appContext.reactContext as? ReactContext)?.addExtraWindowEventListener(MobileWebShellKeyboardMotion.sheets)
     }
 
     OnDestroy {
@@ -70,43 +96,76 @@ class OrcaMobileWebShellModule : Module() {
       Uri.fromFile(directory).toString()
     }
 
+    Function("keyboardMotion") { MobileWebShellKeyboardMotion.current() }
+
     // Lets isolation-unavailable name the WebView to update.
     Function("currentWebViewProvider") {
       val context = appContext.reactContext ?: return@Function null
       val info = WebViewCompat.getCurrentWebViewPackage(context) ?: return@Function null
       val version = info.versionName ?: return@Function null
       val name = info.applicationInfo?.loadLabel(context.packageManager)?.toString() ?: info.packageName
-      val hasShellFeatures = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) &&
-        WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
+      val hasShellFeatures = mobileWebShellNetworkFence(context) != MobileWebShellNetworkFence.UNAVAILABLE
       mapOf("name" to name, "version" to version, "hasShellFeatures" to hasShellFeatures)
     }
 
-    AsyncFunction("prepareSpareDocument") { directory: String, sessionId: String ->
+    AsyncFunction("prepareSpareDocument") { directory: String, sessionId: String, pathname: String? ->
       val activity = appContext.currentActivity ?: return@AsyncFunction false
-      MobileWebShellSparePool.prepare(activity, directory, sessionId)
+      MobileWebShellSparePool.prepare(activity, directory, sessionId, pathname)
     }.runOnQueue(Queues.MAIN)
 
-    AsyncFunction("claimSpareDocument") { directory: String ->
-      MobileWebShellSparePool.claim(directory)
+    AsyncFunction("claimSpareDocument") { directory: String, pathname: String? ->
+      MobileWebShellSparePool.claim(directory, pathname)
     }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("discardSpareDocument") {
       MobileWebShellSparePool.discardAll()
     }.runOnQueue(Queues.MAIN)
 
+    AsyncFunction("liftLaunchCover") {
+      MobileWebShellLaunchCover.lift()
+    }.runOnQueue(Queues.MAIN)
+
+    Function("launchCoverIsPicture") { MobileWebShellLaunchCover.isPicture }
+
+    Function("keepLaunchPicture") {
+      appContext.currentActivity?.let { activity ->
+        main.post { MobileWebShellLaunchPicture.keep(activity) }
+      }
+      Unit
+    }
+
+    Function("rememberLaunchPage") { note: String? ->
+      val context = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+      MobileWebShellLaunchPage.remember(context, note)
+    }
+
     // Takes a FileProvider content:// URI; the grant lets the chosen viewer read Orca's cache file.
     AsyncFunction("presentPdf") { uri: String ->
+      presentInViewer(
+        uri = uri,
+        mime = PDF_DOCUMENT_MIME,
+        folder = "orca-pdf",
+        allowedMimeByExtension = PDF_MIME_BY_EXTENSION,
+        noViewerCode = "native_pdf_no_viewer"
+      )
+    }
+
+    AsyncFunction("presentDocument") { uri: String, mime: String ->
+      presentInViewer(
+        uri = uri,
+        mime = mime,
+        folder = "orca-document",
+        allowedMimeByExtension = OFFICE_MIME_BY_EXTENSION,
+        noViewerCode = "native_document_no_viewer"
+      )
+    }
+
+    // Check before transferring up to 256 MB over mobile/relay when no installed app handles the type.
+    AsyncFunction("canPresentDocument") { mime: String ->
       val activity = appContext.currentActivity ?: throw Exceptions.MissingActivity()
-      val intent = Intent(Intent.ACTION_VIEW).apply {
-        setDataAndType(Uri.parse(uri), "application/pdf")
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-      }
-      try {
-        activity.startActivity(intent)
-      } catch (error: ActivityNotFoundException) {
-        // The bridge forwards this code to the page as a refusal it can name.
-        throw CodedException("native_pdf_no_viewer", "No installed app opens PDFs", error)
-      }
+      val (probeUri, canonicalMime) = buildDocumentProbeTarget(activity.packageName, mime)
+      val intent = buildDocumentViewerIntent(probeUri, canonicalMime)
+      activity.packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY).isNotEmpty()
     }
 
     AsyncFunction("shareImage") { uri: String, mime: String ->
@@ -114,10 +173,11 @@ class OrcaMobileWebShellModule : Module() {
       presentImageShareSheet(activity, Uri.parse(uri), mime)
     }
 
+    // Off the queue every module shares: a video can be 256 MB.
     AsyncFunction("saveImageToPhotos") { uri: String, mime: String ->
       val context = appContext.reactContext ?: throw Exceptions.ReactContextLost()
       saveImageToGallery(context, Uri.parse(uri), mime)
-    }
+    }.runOnQueue(appContext.backgroundCoroutineScope)
 
     View(OrcaMobileWebShellView::class) {
       Events("onLoadState", "onBridgeMessage", "onExternalNavigation")
@@ -132,6 +192,10 @@ class OrcaMobileWebShellModule : Module() {
 
       Prop("bridgeEnabled") { view: OrcaMobileWebShellView, value: Boolean ->
         view.setBridgeEnabled(value)
+      }
+
+      Prop("appPage") { view: OrcaMobileWebShellView, value: Boolean ->
+        view.setAppPage(value)
       }
 
       AsyncFunction("postBridgeMessage") { view: OrcaMobileWebShellView, json: String ->

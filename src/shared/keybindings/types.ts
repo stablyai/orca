@@ -87,6 +87,8 @@ export type KeybindingActionId =
   | 'tab.openQuickCommandsMenu'
   | 'browser.find'
   | 'chat.find'
+  | 'chat.increaseEffort'
+  | 'chat.decreaseEffort'
   | 'browser.back'
   | 'browser.forward'
   | 'browser.reload'
@@ -104,6 +106,9 @@ export type KeybindingActionId =
   | 'editor.copyContext'
   | 'editor.previousChange'
   | 'editor.nextChange'
+  | 'editor.navigateBack'
+  | 'editor.navigateForward'
+  | 'editor.goToSymbolInWorkspace'
   | 'editor.addReviewNote'
   | 'sourceControl.sendReviewNotes'
   | 'fileExplorer.undo'
@@ -111,7 +116,9 @@ export type KeybindingActionId =
   | 'fileExplorer.copyPath'
   | 'fileExplorer.copyRelativePath'
   | 'fileExplorer.delete'
+  | 'fileExplorer.toggleDotfiles'
   | 'settings.search'
+  | 'page.search'
   | 'terminal.copySelection'
   | 'terminal.selectAll'
   | 'terminal.paste'
@@ -159,6 +166,10 @@ export type KeybindingFileSnapshot = {
   commonOverrides: KeybindingOverrides
   platformOverrides: Partial<Record<KeybindingPlatform, KeybindingOverrides>>
   diagnostics: KeybindingFileDiagnostic[]
+  /** Published with `overrides` so readers never pair this predicate with another map; absent = inactive. */
+  floatingWorkspaceShortcutsActive?: boolean
+  /** Increases with every publish from one source; readers drop a snapshot older than one they applied. */
+  generation?: number
 }
 
 export type PlatformBindings = {
@@ -174,7 +185,8 @@ export type KeybindingDefinition = {
   scope: KeybindingScope
   searchKeywords: readonly string[]
   defaultBindings: PlatformBindings
-  allowInTerminal?: boolean
+  // 'non-default-chords': under Terminal first, only chords the user chose run.
+  allowInTerminal?: boolean | 'non-default-chords'
   // Leaving it out means a focused text field keeps every key.
   allowInTextField?: 'non-default-chords'
   // The chat prompt mirrors the terminal, so it yields even the default chords.
@@ -200,6 +212,12 @@ export type KeybindingInput = {
   metaKey?: boolean
   ctrlKey?: boolean
   shiftKey?: boolean
+  altGraph?: boolean
+  getModifierState?: (key: 'AltGraph') => boolean
+  // IME ownership; React events nest it in nativeEvent. Composing keydowns never match by physical key.
+  isComposing?: boolean
+  keyCode?: number
+  nativeEvent?: { isComposing?: boolean; keyCode?: number }
   // Set only by the double-tap detector; always a physical token (never 'Mod').
   doubleTapModifier?: PhysicalModifierToken
 }
@@ -233,4 +251,6 @@ export type FindKeybindingConflictOptions = {
   relevantActionIds?: Iterable<KeybindingActionId>
   /** Include native interception for Settings writes, diagnostics and inherited defaults; saved overrides use scope-only checks. */
   includeMainProcessInterception?: boolean
+  /** Settings and save checks only; the inherited-defaults resolver must not drop tab chords for it. */
+  includeWorkspaceCapture?: boolean
 }

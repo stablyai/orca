@@ -1,34 +1,34 @@
+import type { AgentSessionResumeTrigger } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
+import { disposeAgentCliAutoUpdate } from '../runtime/construction/runtime-agent-cli-auto-update'
 import type { DesktopCore } from './desktop-core'
 import type { DesktopCoreProfile } from './desktop-core-startup-failure'
 import type { NamedQuitTeardown } from '../startup/quit/quit-teardown-deadline'
 import { settleWithinMs } from '../startup/quit/quit-teardown-deadline'
-import { killWslChannelsInCloseGrace } from '../wsl/execution/wsl-command-channel'
-import { markHostShuttingDown } from '../startup/quit/host-shutdown-state'
-import { killAllPty } from '../ipc/pty/provider/kill-all'
+import { cleanUpGrokHooksOnWindows } from '../startup/quit/grok-hook-cleanup'
+import { markHostShuttingDown } from '../host/host-shutdown-state'
+import { killAllPty } from '../providers/pty/kill-all'
 import * as daemon from '../daemon/providers/lifecycle/daemon-provider-state'
 import { beginSshShutdown } from '../ipc/ssh/ssh-shutdown-drain'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { botToolRelay } from '../bots/tool-relay/bot-tool-relay'
-import { wslHookRelayManager } from '../agent-hooks/wsl-relay/wsl-hook-relay-manager'
-import { removeManagedAgentHooksAsync } from '../agent-hooks/installation/managed-agent-hook-controls'
+import { disposeLoadedWslHookRelays } from '../agent-hooks/wsl-relay/lazy-wsl-hook-relay'
 import { stopStructuredAgentSessionRuntime } from '../runtime/agent-session/installation/structured-agent-session-runtime'
 import { setStructuredAgentSessionTeardownTrigger } from '../runtime/agent-session/installation/structured-agent-session-runtime-teardown'
+import {
+  beginProviderRelayQuit,
+  providerRelayDetachesSettled
+} from '../provider-relay/app-provider-relays'
 import { awaitRuntimeFileWatcherUnsubscribes } from '../runtime/files/watch/file-watcher-leases'
 import { clearRuntimeMetadataIfOwned } from '../runtime/rpc/server/runtime-metadata'
-import { stopCodexStateDbBackfillRecoveries } from '../codex/history/index/codex-state-db-backfill-recovery'
-import { stopCodexAccountHistoryWork } from '../codex/history/shared-store/codex-account-history-index'
-import { awaitPackedRefsLockRelease } from '../git/refs/maintenance/local-repo-ref-maintenance'
 import { worktreeRemovalLifetime } from '../workspaces/removal/worktree-removal-lifetime'
-import { cancelHistoryGc } from '../pty/history/terminal-history-gc'
-import { fenceMainProcessCloudOnQuit } from '../startup/cloud-startup/main-process-connector-startup'
 import { ConnectorTurnEvents } from '../connector-cloud/connector-turn-events'
+import { settleGoogleSetupRuns } from '../google/google-setup-runs'
+import { closeSettingsFile } from '../settings-file/settings-file-startup'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
-import { flushUnsavedCloudSessions } from '../orca-profiles/cloud-session/profile-cloud-session-owner'
 import { getWorkspaceCleanupRunner } from '../workspaces/cleanup/workspace-cleanup-runner-registry'
+import { PLUGIN_WORKER_SHUTDOWN_GRACE_MS } from '#shared/plugins/workers/plugin-host-protocol'
 import { shutdownWatchersOnce } from '../startup/quit/filesystem-watcher-quit-shutdown'
 
-// Config deletion is best effort, not durable state.
-const GROK_HOOK_CLEANUP_DEADLINE_MS = 2_000
 // Allow pack-refs time to terminate and unlink its lock.
 const REF_MAINTENANCE_QUIT_DEADLINE_MS = 2_000
 
@@ -43,27 +43,20 @@ export type DesktopCoreShutdownNative = {
   retireBrowserClientHosts(): NamedQuitTeardown[]
   /** Dev-parent death leaves its temporary profile ownerless, so the daemon is shut down instead. */
   isDevParentShutdown(): boolean
+  /** `orca open` must be able to read it once the runtime metadata is gone. */
+  installOnQuitRecorded: Promise<void>
 }
 
-/** Before-quit: fence new work while a renderer can still veto. `releaseAgentAwake` keeps its place. */
-export function fenceDesktopCore(core: DesktopCore, releaseAgentAwake: () => void): void {
-  flushUnsavedCloudSessions()
-  fenceMainProcessCloudOnQuit()
-  core.runtimeRpc?.setMobileRelayPairingProvider(null)
-  core.uninstallHookStatusRepublish?.()
-  core.uninstallHookStatusRepublish = null
-  releaseAgentAwake()
-  // Beforeunload may veto; wait for ref locks now but uninstall only after committed quit. isQuitting already blocks new attempts.
-  core.repoMaintenanceShutdown = awaitPackedRefsLockRelease()
-  // Delay PTY cleanup until scrollback capture; exit events otherwise unmount the renderer callbacks.
-  core.rateLimits?.stop()
-  // History GC is idempotent and rescheduled next launch; a vetoed quit costs only a deferred sweep.
-  cancelHistoryGc()
+/** A Windows update ends all teardown after 4 s, and a worker left running would lock the app's files. */
+function pluginCloseLimitMs(trigger: 'update' | 'quit'): number | undefined {
+  return trigger === 'update' && process.platform === 'win32'
+    ? PLUGIN_WORKER_SHUTDOWN_GRACE_MS
+    : undefined
 }
 
 function stopPluginsAndSessions(
   core: DesktopCore,
-  trigger: 'update' | 'quit'
+  trigger: AgentSessionResumeTrigger
 ): {
   pluginHostShutdown: Promise<void>
   codexBackfillRecoveryShutdown: Promise<unknown>
@@ -77,48 +70,53 @@ function stopPluginsAndSessions(
   core.stopTeamPluginPolicy?.()
   core.stopTeamPluginPolicy = null
   if (core.runtime) {
+    disposeAgentCliAutoUpdate(core.runtime)
     getWorkspaceCleanupRunner(core.runtime)?.stop()
   }
   // Plugin hosts are forked children; dispose escalates to SIGKILL, and the teardown join keeps Electron from exiting first and orphaning them.
-  core.pluginKillListService?.dispose()
-  core.pluginKillListService = null
-  core.pluginMarketplaceService = null
-  core.pluginMarketplaceInstaller = null
-  core.pluginAutoUpdater?.dispose()
-  core.pluginAutoUpdater = null
-  core.pluginUpdateReviewNotices = null
-  const pluginHostShutdown = core.pluginService?.dispose() ?? Promise.resolve()
-  const codexBackfillRecoveryShutdown = stopCodexStateDbBackfillRecoveries()
-  stopCodexAccountHistoryWork()
+  core.stopLazyPluginWatchers?.()
+  core.stopLazyPluginWatchers = null
+  core.ensurePluginsInitialized = null
+  core.onPluginsInitialized = null
+  const pendingPluginInit = core.pendingPluginInitialization
+  core.pendingPluginInitialization = null
+  let pluginHostShutdown: Promise<void>
+  if (pendingPluginInit) {
+    // Wait for in-flight lazy plugin init to finish its disposed-rollback before exiting.
+    pluginHostShutdown = pendingPluginInit
+  } else {
+    core.pluginKillListService?.dispose()
+    core.pluginKillListService = null
+    core.pluginMarketplaceService = null
+    core.pluginMarketplaceInstaller = null
+    core.ensurePluginMarketplaceServices = null
+    core.pluginAutoUpdater?.dispose()
+    core.pluginAutoUpdater = null
+    core.pluginUpdateReviewNotices = null
+    const existingPluginService = core.pluginService
+    core.pluginService = null
+    pluginHostShutdown =
+      existingPluginService?.dispose(pluginCloseLimitMs(trigger)) ?? Promise.resolve()
+  }
+  const codexBackfillRecoveryShutdown = Promise.all([
+    import('../codex/history/rollouts/codex-session-ledger-cache').then(
+      ({ auditCoverageCache, healCache }) => {
+        auditCoverageCache.reset()
+        healCache.reset()
+      }
+    ),
+    import('../codex/history/index/codex-state-db-backfill-recovery').then(
+      ({ stopCodexStateDbBackfillRecoveries }) => stopCodexStateDbBackfillRecoveries()
+    ),
+    import('../codex/history/shared-store/codex-account-history-index').then(
+      ({ stopCodexAccountHistoryWork }) => stopCodexAccountHistoryWork()
+    )
+  ]).then(() => {})
   // Stamp resume reasons before stopping sessions; an update restart was not a user quit.
   setStructuredAgentSessionTeardownTrigger(trigger)
+  beginProviderRelayQuit()
   const structuredAgentSessionShutdown = stopStructuredAgentSessionRuntime()
-  core.pluginService = null
   return { pluginHostShutdown, codexBackfillRecoveryShutdown, structuredAgentSessionShutdown }
-}
-
-function cleanUpGrokHooksOnWindows(): Promise<void> {
-  // Windows bare hook paths lack POSIX ORCA_PANE_KEY guards, so remove Grok hooks on quit; bound cleanup because GROK_HOME can be a stalled network mount.
-  if (process.platform !== 'win32') {
-    return Promise.resolve()
-  }
-  return settleWithinMs(
-    removeManagedAgentHooksAsync({ agents: ['grok'] }),
-    GROK_HOOK_CLEANUP_DEADLINE_MS
-  ).then((settled) => {
-    if (settled.outcome === 'timed-out') {
-      console.warn('[agent-hooks] Grok hook cleanup on quit timed out')
-      return
-    }
-    if (settled.outcome === 'failed') {
-      console.warn('[agent-hooks] Grok hook cleanup on quit failed:', settled.error)
-      return
-    }
-    // Removal failures can be fulfilled status results; inspect their detail too.
-    for (const status of settled.value.filter((entry) => entry.detail)) {
-      console.warn(`[agent-hooks] ${status.agent} hook cleanup on quit: ${status.detail}`)
-    }
-  })
 }
 
 /**
@@ -129,16 +127,18 @@ function cleanUpGrokHooksOnWindows(): Promise<void> {
 export function beginDesktopCoreShutdown(
   core: DesktopCore,
   profile: DesktopCoreProfile,
-  trigger: 'update' | 'quit',
+  trigger: AgentSessionResumeTrigger,
   native: DesktopCoreShutdownNative
 ): NamedQuitTeardown[] {
   const runtime = core.runtime
+  runtime?.parts.browser.flushBrowserMetadataChanges()
   // Include pane grids still inside their write burst in final save.
-  const paneGridFlush = runtime?.flushPaneGrids() ?? null
+  const paneGridFlush = runtime?.parts.views.flushPaneGrids() ?? null
   // Before the daemon detaches: the next run reads quiet agents' retained frames from it.
-  const paintLedgerSave = runtime?.saveReattachedPaintLedger() ?? null
+  const paintLedgerSave = runtime?.parts.output.saveReattachedPaintLedger() ?? null
   // A renderer can veto before-quit; push must survive until quit is committed.
   markHostShuttingDown()
+  runtime?.parts.mail.stopRestoredMailRedrive()
   const profileCheckpoint = core.checkpointProfile(profile.store, () => paneGridFlush)
   const removalShutdown = worktreeRemovalLifetime.close()
   const removalQuiescence = removalShutdown.then(
@@ -149,6 +149,7 @@ export function beginDesktopCoreShutdown(
     }
   )
   core.desktopPushService?.stop()
+  core.rateLimits?.stop()
   native.afterPushStopped()
   const { pluginHostShutdown, codexBackfillRecoveryShutdown, structuredAgentSessionShutdown } =
     stopPluginsAndSessions(core, trigger)
@@ -165,15 +166,25 @@ export function beginDesktopCoreShutdown(
   botToolRelay.close()
   const grokHookCleanup = cleanUpGrokHooksOnWindows()
   // Dispose relay timers and wsl.exe children explicitly rather than rely on pipe teardown.
-  wslHookRelayManager.disposeAll()
+  disposeLoadedWslHookRelays()
   // A closed WSL-host channel still in its EOF grace must not outlive the app.
-  killWslChannelsInCloseGrace()
+  const wslChannelCleanup =
+    process.platform === 'win32'
+      ? import('../wsl/execution/wsl-command-channel').then(({ killWslChannelsInCloseGrace }) =>
+          killWslChannelsInCloseGrace()
+        )
+      : Promise.resolve()
   const statsFlush = core.stats?.flushAsync() ?? Promise.resolve()
-  // The connector was fenced at before-quit; its last turn ends and memory history rows land now.
+  // The connector is fenced; previously queued turn ends and memory history rows land now.
   const connectorTurnEndsFlush = ConnectorTurnEvents.settled()
-  const botMemoryHistoryFlush = runtime?.bots.memory.historySettled() ?? Promise.resolve()
+  const botMemoryHistoryFlush =
+    runtime?.parts.bots.records.memory.historySettled() ?? Promise.resolve()
+  // Which Slack drawing each bot shows, unsaved after a failed write: one bounded last try.
+  const botSlackIconRecordsFlush =
+    runtime?.parts.bots.records.slackIcons.shownRecords.finalSave() ?? Promise.resolve()
   const browserJoins = native.retireBrowsers()
-  const emulatorShutdown = runtime?.getEmulatorBridge()?.destroyAllSessions() ?? Promise.resolve()
+  const emulatorShutdown =
+    runtime?.parts.browser.getEmulatorBridge()?.destroyAllSessions() ?? Promise.resolve()
   const finalStore = profile.store
   const beginSshShutdownAndFinalSave = (removalStopped: boolean) => {
     // Mark SSH leases detached synchronously immediately before final flush; no await may separate mutation from save.
@@ -197,28 +208,36 @@ export function beginDesktopCoreShutdown(
     return { sshShutdown, watcherShutdown, storeFlush }
   }
   // Removal writers and pending pane grids must settle before the profile freezes.
+  const pendingDisabledAutomationPersistence = core.pendingDisabledPluginAutomationPersistence
+  core.pendingDisabledPluginAutomationPersistence = null
   const finalSaves = Promise.all([
     paneGridFlush,
     paintLedgerSave,
     removalQuiescence,
-    profileCheckpoint.catch(() => {})
+    pendingDisabledAutomationPersistence?.catch(() => {}),
+    profileCheckpoint.catch(() => {}),
+    finalStore && closeSettingsFile(finalStore)
   ]).then(([, , stopped]) => beginSshShutdownAndFinalSave(stopped))
   const sshShutdown = finalSaves.then((saves) => saves.sshShutdown)
   const storeFlush = finalSaves.then((saves) => saves.storeFlush)
   const watcherShutdown = finalSaves.then((saves) => saves.watcherShutdown)
   const usageCacheFlush = Promise.all([
     native.stopUsageBackend(),
-    core.usageWorktreeHistory?.flush()
+    (() => {
+      core.usageWorktreeHistory?.dispose()
+      return core.usageWorktreeHistory?.flush()
+    })()
   ]).then(() => {})
   const browserClientHostJoins = native.retireBrowserClientHosts()
   const skillUploadShutdown = runtime?.disposeSkillUploadSessions() ?? Promise.resolve()
   // Capture ownership before awaits let other teardown paths clear runtime state.
   const ownedPid = process.pid
-  const ownedRuntimeId = runtime?.getRuntimeId()
+  const ownedRuntimeId = runtime?.parts.host.getRuntimeId()
   const rpcStopAndClear = core.runtimeRpc
     ? core.runtimeRpc
         .stop()
         .then(() => awaitRuntimeFileWatcherUnsubscribes())
+        .then(() => native.installOnQuitRecorded)
         .then(() => {
           if (ownedRuntimeId) {
             // Match the runtime writer's canonical metadata path, not late app.getPath.
@@ -227,13 +246,18 @@ export function beginDesktopCoreShutdown(
         })
         .catch((error) => console.error('[runtime] Failed to stop local RPC transport:', error))
     : Promise.resolve()
-  // After session and RPC teardown, which can still retire notifications; will-quit is past every veto.
-  const notificationDismissalClose = Promise.allSettled([
-    structuredAgentSessionShutdown,
-    rpcStopAndClear
-  ]).then(() => runtime?.closeNotificationDismissals())
+  // Sessions and RPCs can still queue setup deliveries and retire notifications.
+  const sessionsStopped = Promise.allSettled([structuredAgentSessionShutdown, rpcStopAndClear])
+  const googleSetupRunsFlush = sessionsStopped.then(settleGoogleSetupRuns)
+  const notificationDismissalClose = sessionsStopped.then(() =>
+    runtime?.parts.events.mobileNotifications.closeDismissals()
+  )
   // Normal quits preserve the detached daemon for warm reattach.
-  const daemonTeardown = removalQuiescence.then(() =>
+  // Chat agents handed to the daemon need their detach to arrive before the client goes.
+  const daemonTeardown = Promise.all([
+    removalQuiescence,
+    providerRelayDetachesSettled(structuredAgentSessionShutdown)
+  ]).then(() =>
     native.isDevParentShutdown() ? daemon.shutdownDaemon() : daemon.disconnectDaemon()
   )
   return [
@@ -249,6 +273,7 @@ export function beginDesktopCoreShutdown(
     { name: 'plugin-hosts', promise: pluginHostShutdown },
     { name: 'skill-uploads', promise: skillUploadShutdown },
     { name: 'grok-hooks', promise: grokHookCleanup },
+    { name: 'wsl-channels', promise: wslChannelCleanup },
     { name: 'ref-maintenance', promise: refMaintenanceShutdown },
     { name: 'codex-backfill-recovery', promise: codexBackfillRecoveryShutdown },
     { name: 'structured-agent-session', promise: structuredAgentSessionShutdown },
@@ -256,7 +281,9 @@ export function beginDesktopCoreShutdown(
     { name: 'notification-dismissals', promise: notificationDismissalClose },
     { name: 'stats', promise: statsFlush },
     { name: 'connector-turn-ends', promise: connectorTurnEndsFlush },
+    { name: 'google-setup-runs', promise: googleSetupRunsFlush },
     { name: 'bot-memory-history', promise: botMemoryHistoryFlush },
+    { name: 'bot-slack-icon-records', promise: botSlackIconRecordsFlush },
     { name: 'state', promise: storeFlush }
   ]
 }

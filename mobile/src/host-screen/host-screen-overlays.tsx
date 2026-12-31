@@ -8,9 +8,11 @@ import { BottomDrawerModalHost } from '../components/bottom-drawer/bottom-drawer
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { OrcaHookTrustDrawer } from '../components/hook-trust/OrcaHookTrustDrawer'
 import { NewWorktreeModalController } from '../new-workspace/creation/modal/NewWorktreeModalController'
-import { hostNewWorktreeSessionRoute } from '../host-new-worktree-session-route'
+import {
+  hostNewWorktreeSessionRoute,
+  startedThreadSessionRoute
+} from '../host-new-worktree-session-route'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { WorkspaceOptionsSheet } from './workspace-options/workspace-options-sheet'
 import { HostNewBotSheet } from './host-new-bot-sheet'
 import { WorkspaceDetailsSheet } from './workspace-actions/workspace-details-sheet'
@@ -22,25 +24,64 @@ import { useWorkspaceHandToBot } from './workspace-actions/use-workspace-hand-to
 import { useBottomDrawerFollowUp } from '../components/bottom-drawer/use-bottom-drawer-follow-up'
 import type { HostScreenController } from './use-host-screen-controller'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import type { ActionSheetAction } from '../components/sheets/ActionSheetModal'
+import { MobileRepoIcon } from '../components/icons/MobileRepoIcon'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { useRepoLookById } from './catalog/host-repo-looks'
+import { HostUpdateToast } from '../host-update-notice/HostUpdateNotice'
+import { isRemoteExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 
-export function HostScreenOverlays({ controller }: { controller: HostScreenController }) {
+// The sheet's one muted line: the project, then the branch when the name doesn't already say it.
+function workspaceSubjectLine(row: Worktree, computer: string | undefined): string {
+  const branch = row.branch.replace(/^refs\/heads\//, '')
+  const name = row.displayName || row.repo
+  return [computer, row.repo, branch && branch !== name ? branch : null].filter(Boolean).join(' · ')
+}
+
+export function HostScreenOverlays({
+  controller,
+  bottomBarHeight,
+  computer,
+  confirmOnly = false
+}: {
+  controller: HostScreenController
+  bottomBarHeight: number
+  /** Named by a list that mixes computers. */
+  computer?: string
+  /** The confirm opened by itself, so Cancel has no menu to go back to. */
+  confirmOnly?: boolean
+}) {
+  const colors = useMobileColors()
   const t = useMobileTranslation()
-  useMobileColorScheme()
-  const {
-    actions,
-    catalog,
-    client,
-    connState,
-    existingWorktreePaths,
-    hostCapabilities,
-    hostDisplay,
-    hostId,
-    state
-  } = controller
+  // A workspace on a server the computer reaches: its refusal names that server.
+  const deleteHostId = controller.actions.deleteFailure?.item.hostId
+  const failedDeleteName =
+    controller.actions.deleteFailure?.item.displayName ||
+    controller.actions.deleteFailure?.item.repo
+  const deleteServerName =
+    deleteHostId && isRemoteExecutionHostId(deleteHostId)
+      ? controller.state.hostLabelById.get(deleteHostId)
+      : undefined
+  const { actions, catalog, client, connState, hostCapabilities, hostDisplay, hostId, state } =
+    controller
   const actionTarget = state.actionTarget
+  const repoLookById = useRepoLookById(controller.sectionsResult.repoById)
   // Tied to the menu's row, so a menu closed elsewhere never reopens on the rename sheet.
   const [renameTarget, setRenameTarget] = useState<Worktree | null>(null)
   const [statusTarget, setStatusTarget] = useState<Worktree | null>(null)
+  // Hand off's two choices, swapped into the drawer when both are offered.
+  const [handOffChoices, setHandOffChoices] = useState<ActionSheetAction[] | null>(null)
+  if (actionTarget === null) {
+    if (renameTarget !== null) {
+      setRenameTarget(null)
+    }
+    if (statusTarget !== null) {
+      setStatusTarget(null)
+    }
+    if (handOffChoices !== null) {
+      setHandOffChoices(null)
+    }
+  }
   const handToBot = useWorkspaceHandToBot({
     controller,
     closeMenuThen: (then) => menuFollowUp.closeThen(then)
@@ -48,6 +89,7 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
   const closeActionSheet = () => {
     setRenameTarget(null)
     setStatusTarget(null)
+    setHandOffChoices(null)
     handToBot.reset()
     state.setConfirmDelete(null)
     state.setActionTarget(null)
@@ -66,8 +108,10 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
     server: actionServer,
     onRename: setRenameTarget,
     onMoveToStatus: setStatusTarget,
-    onHandToBot: handToBot.open
+    onHandToBot: handToBot.open,
+    onChooseHandOff: setHandOffChoices
   })
+  const repoLook = actionTarget ? repoLookById.get(actionTarget.repoId) : undefined
 
   return (
     <>
@@ -79,7 +123,9 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
       <BottomDrawerModalHost>
         <BottomDrawer
           visible={actionTarget != null}
-          dismissible={!handToBot.busy}
+          dismissible={
+            !(handToBot.busy && actionTarget != null && handToBot.target === actionTarget)
+          }
           {...menuFollowUp.drawerProps}
         >
           {state.confirmDelete ? (
@@ -92,7 +138,8 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
                   : (actionServer.server?.client ?? null)
               }
               routeHost={actionServer.routeHost ?? undefined}
-              onCancel={() => state.setConfirmDelete(null)}
+              computer={computer}
+              onCancel={confirmOnly ? closeActionSheet : () => state.setConfirmDelete(null)}
               onDelete={() => {
                 if (state.confirmDelete) {
                   void actions.handleDeleteWorktree(state.confirmDelete)
@@ -119,8 +166,33 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
             />
           ) : actionTarget && handToBot.target === actionTarget ? (
             handToBot.sheet(actionTarget, closeActionSheet)
+          ) : handOffChoices ? (
+            <ActionSheetContent
+              key="handOff"
+              title={t('hostScreen.hostScreenOverlays.handOff', 'Hand off')}
+              actions={handOffChoices.map((choice) => ({
+                ...choice,
+                onPress: () => {
+                  setHandOffChoices(null)
+                  choice.onPress()
+                }
+              }))}
+            />
           ) : (
-            <ActionSheetContent actions={rowMenuActions}>
+            <ActionSheetContent
+              actions={rowMenuActions}
+              title={actionTarget ? actionTarget.displayName || actionTarget.repo : undefined}
+              message={actionTarget ? workspaceSubjectLine(actionTarget, computer) : undefined}
+              headerIcon={
+                actionTarget ? (
+                  <MobileRepoIcon
+                    repoIcon={repoLook?.icon ?? null}
+                    size={17}
+                    color={repoLook?.color ?? colors.textSecondary}
+                  />
+                ) : undefined
+              }
+            >
               {actionTarget ? (
                 <WorkspaceDetailsSheet
                   row={actionTarget}
@@ -135,16 +207,19 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
         </BottomDrawer>
 
         <OrcaHookTrustDrawer
-          visible={actions.archiveTrustRequest != null}
+          visible={!controller.hidden && actions.archiveTrustRequest != null}
           prompt={actions.archiveTrustRequest?.prompt ?? null}
+          busy={actions.archiveTrustRequest?.checking}
           onRunOnce={() => void actions.approveArchiveTrust(false)}
           onAlwaysTrust={() => void actions.approveArchiveTrust(true)}
           onDontRun={actions.skipArchiveHook}
           onClose={actions.cancelArchiveTrust}
+          // The close ends after its animation, too late to stop an approval still being checked.
+          onDismissChange={(closing) => closing && actions.cancelArchiveTrustCheck()}
         />
 
         <ConfirmModal
-          visible={actions.archiveHookFailure != null}
+          visible={!controller.hidden && actions.archiveHookFailure != null}
           title={t('hostScreen.hostScreenOverlays.deleteFailed', 'Failed to delete "{{name}}"', {
             name:
               actions.archiveHookFailure?.item.displayName || actions.archiveHookFailure?.item.repo
@@ -157,10 +232,18 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
         />
 
         <ConfirmModal
-          visible={actions.deleteFailure != null}
-          title={t('hostScreen.hostScreenOverlays.deleteFailed', 'Failed to delete "{{name}}"', {
-            name: actions.deleteFailure?.item.displayName || actions.deleteFailure?.item.repo
-          })}
+          visible={
+            !controller.hidden && actions.deleteFailure != null && !actions.deleteFailure.hostUpdate
+          }
+          title={
+            actions.deleteFailure?.kept
+              ? t('hostScreen.hostScreenOverlays.workspaceKept', 'Kept "{{name}}"', {
+                  name: failedDeleteName
+                })
+              : t('hostScreen.hostScreenOverlays.deleteFailed', 'Failed to delete "{{name}}"', {
+                  name: failedDeleteName
+                })
+          }
           message={actions.deleteFailure?.message}
           confirmLabel={t('common.ok', 'OK')}
           cancelLabel={null}
@@ -168,6 +251,14 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
           onCancel={actions.dismissDeleteFailure}
         />
       </BottomDrawerModalHost>
+
+      <HostUpdateToast
+        visible={!controller.hidden && actions.deleteFailure?.hostUpdate === true}
+        {...(deleteServerName ? { serverName: deleteServerName } : {})}
+        onDismiss={actions.dismissDeleteFailure}
+        bottomInset={bottomBarHeight}
+        {...(hostId ? { hostId } : {})}
+      />
 
       <ConfirmModal
         visible={state.confirmRemoveHost}
@@ -185,12 +276,12 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
 
       <NewWorktreeModalController
         visible={state.showNewWorktree}
+        closesOnSend
         client={client}
         hostCapabilities={hostCapabilities}
         hostId={hostId}
         hostLabelById={state.hostLabelById}
-        existingWorktreePaths={existingWorktreePaths}
-        existingWorktrees={state.worktrees}
+        existingWorktrees={catalog.launcherWorktrees}
         // Use the platform opener: React Native Linking.openURL resolves without opening anything inside the shell’s WebView.
         openExternalUrl={openExternalLink}
         onCreated={(worktreeId, worktreeName, warning, executionHost) => {
@@ -202,6 +293,12 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
             )
           )
         }}
+        onThreadStarted={(thread, executionHost) =>
+          actions.navigateFromHostList(
+            workspaceRouteHref(startedThreadSessionRoute(hostId, thread), executionHost),
+            thread.paneKey !== undefined
+          )
+        }
         onClose={actions.closeNewWorktreeModal}
       />
     </>

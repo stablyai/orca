@@ -2,7 +2,7 @@
 // terminals its agent created with `orca terminal create`.
 import type { OrchestrationDb } from '../orchestration-db'
 import { isEquivalentPaneKey, paneKeyMatchSuffix } from '../pane-key-match'
-import type { WorkerAutoCloseState } from '../../../../../shared/orchestration/workers/worker-auto-close'
+import type { WorkerAutoCloseState } from '#shared/orchestration/workers/worker-auto-close'
 
 export const WORKER_BOUND_TERMINAL_SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS worker_bound_terminals (
@@ -18,7 +18,10 @@ CREATE INDEX IF NOT EXISTS idx_worker_bound_terminals_dispatch
   ON worker_bound_terminals(dispatch_id);
 `
 
-export type WorkerBoundTerminalRole = 'setup' | 'configured_tab' | 'created'
+/** The runtime's live view of a setup terminal; the stored setup_state alone goes stale across a restart. */
+type SetupTerminalLiveness = { isSetupTerminalRunning(handle: string): boolean }
+
+type WorkerBoundTerminalRole = 'setup' | 'configured_tab' | 'created'
 
 export type WorkerBoundTerminalRow = {
   terminal_handle: string
@@ -60,7 +63,7 @@ export function listWorkerBoundTerminals(
 }
 
 /** The binding of the pane shown, matching a reminted tab id by its leaf as worker resources do. */
-export function findWorkerBoundTerminalByPane(
+function findWorkerBoundTerminalByPane(
   db: OrchestrationDb,
   paneKey: string
 ): WorkerBoundTerminalRow | undefined {
@@ -86,20 +89,20 @@ export function unbindWorkerTerminal(db: OrchestrationDb, terminalHandle: string
   )
 }
 
-/** A shown pane's auto-close state: its own worker's, else the worker it is bound to (it closes with
- *  that worker), else null. */
+/** Bound panes inherit their worker's countdown; only the worker's own pane can undo Keep open. */
 export function paneAutoCloseState(
   db: OrchestrationDb,
+  setupTerminals: SetupTerminalLiveness,
   paneKey: string
-): WorkerAutoCloseState | null {
-  const own = db.getWorkerAutoCloseState(paneKey)
+): WorkerAutoCloseState | null | undefined {
+  const own = db.terminalListing.getWorkerAutoCloseState(paneKey)
   const bound = own ? undefined : findWorkerBoundTerminalByPane(db, paneKey)
   if (!bound) {
     return own
   }
-  // A failed setup stays open after its worker closes, so it shows no countdown.
-  if (isFailedSetupBinding(db, bound)) {
-    return null
+  // A failed or running setup stays open after its worker closes, so it shows no countdown.
+  if (setupBindingOutlivesWorker(db, setupTerminals, bound)) {
+    return own
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the projection selects exactly these columns.
   const worker = db.db
@@ -117,7 +120,7 @@ export function paneAutoCloseState(
     .get(bound.dispatch_id) as
     | { pane_key: string; worktree_id: string | null; name: string | null; agent: unknown }
     | undefined
-  const state = worker ? db.getWorkerAutoCloseState(worker.pane_key) : null
+  const state = worker ? db.terminalListing.getWorkerAutoCloseState(worker.pane_key) : null
   return state && !state.kept && worker
     ? {
         ...state,
@@ -128,12 +131,15 @@ export function paneAutoCloseState(
           agent: typeof worker.agent === 'string' ? worker.agent : null
         }
       }
-    : state
+    : own
 }
 
 /** Keep open on a pane: its own worker keeps everything; a bound pane leaves its worker and stays. */
 export function keepPaneOpen(db: OrchestrationDb, paneKey: string): void {
-  if (db.keepWorkerTerminalOpen(paneKey) > 0 || db.getWorkerAutoCloseState(paneKey)) {
+  if (
+    db.terminalListing.keepWorkerTerminalOpen(paneKey) > 0 ||
+    db.terminalListing.getWorkerAutoCloseState(paneKey)
+  ) {
     return
   }
   const bound = findWorkerBoundTerminalByPane(db, paneKey)
@@ -144,10 +150,22 @@ export function keepPaneOpen(db: OrchestrationDb, paneKey: string): void {
 
 const FAILED_SETUP_STATES = new Set(['failed', 'spawn_failed'])
 
-/** A setup terminal whose setup failed: it outlives its worker, to show the error. */
-export function isFailedSetupBinding(db: OrchestrationDb, bound: WorkerBoundTerminalRow): boolean {
-  return (
-    bound.role === 'setup' &&
-    FAILED_SETUP_STATES.has(db.getWorkerDispatch(bound.dispatch_id)?.setup_state ?? '')
-  )
+/** Why a setup terminal outlives its worker, or null when it closes with it: a failed setup stays
+ *  bound to show its error; one the runtime sees still running leaves the worker and keeps running,
+ *  as closing it would cut the install off partway. */
+export function setupBindingOutlivesWorker(
+  db: OrchestrationDb,
+  setupTerminals: SetupTerminalLiveness,
+  bound: WorkerBoundTerminalRow
+): 'failed' | 'running' | null {
+  if (bound.role !== 'setup') {
+    return null
+  }
+  const state = db.workerDispatches.getWorkerDispatch(bound.dispatch_id)?.setup_state ?? ''
+  if (FAILED_SETUP_STATES.has(state)) {
+    return 'failed'
+  }
+  return state === 'running' && setupTerminals.isSetupTerminalRunning(bound.terminal_handle)
+    ? 'running'
+    : null
 }

@@ -3,9 +3,14 @@ import { useEffect } from 'react'
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
 import type { Editor } from '@tiptap/react'
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
-import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-html'
+import { encodeLoadedMarkdownForRichEditor } from '../raw-source/raw-markdown-html'
 import { syncDocLinkMenu, type DocLinkMenuState } from '../doc-links/rich-markdown-commands'
-import { normalizeEmptyListItems } from '../schema/rich-markdown-normalize'
+import { replaceChangedRichMarkdown } from '../document/rich-markdown-changed-ranges'
+import { keepLoadedCodeEmphasis } from '../document/rich-markdown-code-emphasis'
+import {
+  readRichMarkdownSelection,
+  setClampedRichMarkdownSelection
+} from '../viewport/rich-markdown-selection-restore'
 import { syncSlashMenu } from '../commands/rich-markdown-slash-commands'
 import type { SlashMenuState } from '../commands/rich-markdown-slash-command-primitives'
 import {
@@ -13,6 +18,7 @@ import {
   setRichMarkdownImageResolverContext
 } from '../images/rich-markdown-image-context'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { setRichMarkdownCommittedSource } from '../document/rich-markdown-source-blocks'
 import type { RichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import { notifyStaleViewEditRejected } from '../../save/flush/editor-stale-view-edit'
 
@@ -46,6 +52,15 @@ type RichMarkdownEditorStorage = {
   }
 }
 
+function withProgrammaticUpdateFlag(flagRef: MutableRefObject<boolean>, run: () => void): void {
+  flagRef.current = true
+  try {
+    run()
+  } finally {
+    flagRef.current = false
+  }
+}
+
 export function useRichMarkdownProgrammaticSync({
   codec,
   content,
@@ -72,8 +87,7 @@ export function useRichMarkdownProgrammaticSync({
     if (!editor) {
       return
     }
-    isApplyingProgrammaticUpdateRef.current = true
-    try {
+    withProgrammaticUpdateFlag(isApplyingProgrammaticUpdateRef, () => {
       setRichMarkdownImageResolverContext(
         editor,
         createRichMarkdownImageResolverContext({
@@ -84,9 +98,7 @@ export function useRichMarkdownProgrammaticSync({
           worktreeRoot
         })
       )
-    } finally {
-      isApplyingProgrammaticUpdateRef.current = false
-    }
+    })
   }, [
     editor,
     externalSshTargetId,
@@ -101,14 +113,11 @@ export function useRichMarkdownProgrammaticSync({
     if (!editor || !markdownDocuments) {
       return
     }
-    isApplyingProgrammaticUpdateRef.current = true
-    try {
+    withProgrammaticUpdateFlag(isApplyingProgrammaticUpdateRef, () => {
       const storage = editor.storage as unknown as RichMarkdownEditorStorage
       storage.markdownDocLink.documents = markdownDocuments
       editor.view.dispatch(editor.state.tr.setMeta('docLinksUpdated', true))
-    } finally {
-      isApplyingProgrammaticUpdateRef.current = false
-    }
+    })
   }, [editor, isApplyingProgrammaticUpdateRef, markdownDocuments])
 
   useEffect(() => {
@@ -134,13 +143,13 @@ export function useRichMarkdownProgrammaticSync({
       lastCommittedMarkdownRef.current = content
       originalSourceRef.current = content
       baseCanonicalRef.current = content
+      setRichMarkdownCommittedSource(editor, content)
       if (pendingTimer !== null) {
         onContentChangeRef.current(content)
       }
       return
     }
-    isApplyingProgrammaticUpdateRef.current = true
-    try {
+    withProgrammaticUpdateFlag(isApplyingProgrammaticUpdateRef, () => {
       applyExternalRichMarkdownContent(
         editor,
         content,
@@ -149,9 +158,7 @@ export function useRichMarkdownProgrammaticSync({
         baseCanonicalRef,
         codec
       )
-    } finally {
-      isApplyingProgrammaticUpdateRef.current = false
-    }
+    })
     if (pendingTimer !== null) {
       // Why: republishing the shared text recomputes the dirty flag this view's typing raised.
       onContentChangeRef.current(content)
@@ -186,32 +193,24 @@ function applyExternalRichMarkdownContent(
 ): void {
   try {
     const hadFocus = editor.isFocused
-    const { from: prevFrom, to: prevTo } = editor.state.selection
-    // Exclude other views’ edits/reloads from this view’s undo so it cannot revert or resurrect their text.
-    editor
-      .chain()
-      .setMeta('addToHistory', false)
-      .setContent(
-        encodeRawMarkdownHtmlForRichEditor(content, codec, { htmlSuperscriptLinks: true }),
-        {
-          contentType: 'markdown',
-          emitUpdate: false
-        }
-      )
-      .run()
-    // Normalize empty lists without splitting soft-wrapped prose, matching initial editor loading.
-    normalizeEmptyListItems(editor)
+    const selection = readRichMarkdownSelection(editor)
+    const followText = replaceChangedRichMarkdown(
+      editor,
+      encodeLoadedMarkdownForRichEditor(content, codec, { htmlSuperscriptLinks: true })
+    )
     lastCommittedMarkdownRef.current = content
     // Adopt external source style so later edits cannot revive the pre-reload formatting.
     originalSourceRef.current = content
+    keepLoadedCodeEmphasis(editor.state.doc)
     baseCanonicalRef.current = editor.getMarkdown()
+    setRichMarkdownCommittedSource(editor, content)
+    setClampedRichMarkdownSelection(editor, {
+      ...selection,
+      anchor: followText(selection.anchor),
+      head: followText(selection.head)
+    })
     if (hadFocus) {
-      const docSize = editor.state.doc.content.size
-      editor
-        .chain()
-        .setTextSelection({ from: Math.min(prevFrom, docSize), to: Math.min(prevTo, docSize) })
-        .focus()
-        .run()
+      editor.commands.focus()
     }
   } catch (err) {
     console.error('[RichMarkdownEditor] failed to apply external content update', err)

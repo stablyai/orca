@@ -1,105 +1,234 @@
-import { createContext, useContext, type ComponentType, type Ref } from 'react'
-import { Pressable, Text, View, type HostInstance } from 'react-native'
-import { colors, feedback, radii } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import {
+  Children,
+  Fragment,
+  createContext,
+  isValidElement,
+  useCallback,
+  useContext,
+  useState,
+  type ComponentType,
+  type ReactNode,
+  type Ref
+} from 'react'
+import { Pressable, StyleSheet, View, type HostInstance } from 'react-native'
+import { ChevronLeft } from 'lucide-react-native'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import { SwapFace } from '../motion/ControlSwap'
+import { feedback, radii, spacing } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { pressFeedbackStyle } from '../controls/press-feedback'
+import { glassSurface } from '../glass/glass-surface'
+import { MotionView } from '../motion/css-transition'
+import { registerCoverable } from './menu-button-cover'
 
-export const NAV_BAR_BUTTON_SIZE = 36
+export const NAV_BAR_BUTTON_SIZE = 44
+/** The icon grid: a 22 pt box with a 2 pt line, as the tab count's square. */
+export const NAV_BAR_ICON_SIZE = 22
+const ICON_STROKE = 2
+/** Lucide's chevron fills half its box, so this size draws it 9 x 16 pt. */
+const BACK_ICON_SIZE = 28
+const LUCIDE_BOX = 24
+/** The pad around the button that makes a 44 pt target; pages ignore hitSlop. Negative margins keep the layout. */
+const TARGET_PAD = (44 - NAV_BAR_BUTTON_SIZE) / 2
 
-/** Set by a sheet's header: bgRaised is the light sheet's own colour, so its buttons take a fill that reads on it. */
+/** Set by a bar on light grey (a sheet's header, a grouped page), whose buttons need a white face. */
 export const NavBarButtonOnSheetContext = createContext(false)
+/** Where the button sits: `bar` gives it glass of its own, `group` a share of the capsule; elsewhere it is a bare icon. */
+const ButtonPlaceContext = createContext<'bar' | 'group' | null>(null)
+/** Hides the capsule a `group` button shares, for a menu that stands over it. */
+const CoverCapsuleContext = createContext<((covered: boolean) => void) | null>(null)
 
 type IconProps = { size?: number; color?: string; strokeWidth?: number }
 
 type NavBarButtonProps = {
   ref?: Ref<HostInstance>
   icon: ComponentType<IconProps>
+  /** A two-state button's other icon, cross-faded with `icon`. */
+  swap?: { icon: ComponentType<IconProps>; shown: boolean }
   accessibilityLabel: string
   onPress: () => void
+  size?: number
   /** The screen or panel this button opens is showing. */
   active?: boolean
   disabled?: boolean
-  /** The icon's colour while not active, e.g. a PR state's. */
+  /** Work it started is still running, e.g. a refresh; screen readers say so. */
+  busy?: boolean
+  /** The icon's colour, e.g. a PR state's. */
   iconColor?: string
-  /** A count on the button's corner, e.g. items that need you; nothing at 0. */
-  badge?: { count: number; color: string }
+  /** The screen's one commit, e.g. Save: filled in the accent, on its own. */
+  prominent?: boolean
 }
 
-// A round top-bar button; the bar floats over content like the composer, so its buttons are round too.
+/**
+ * A top-bar button: an icon on a round piece of glass that swells under the finger.
+ * `ref` is the button itself, so menus anchor to what the eye sees, not the larger target.
+ */
 export function NavBarButton({
   ref,
   icon: Icon,
+  swap,
   accessibilityLabel,
   onPress,
+  size = NAV_BAR_BUTTON_SIZE,
   active = false,
   disabled = false,
+  busy = false,
   iconColor,
-  badge
+  prominent = false
 }: NavBarButtonProps) {
-  useMobileColorScheme()
-  const onSheet = useContext(NavBarButtonOnSheetContext)
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
+  const reduceMotion = useReduceMotion()
+  const place = useContext(ButtonPlaceContext)
+  const coverCapsule = useContext(CoverCapsuleContext)
+  const [covered, setCovered] = useState(false)
+  const attach = useCallback(
+    (node: HostInstance | null) => {
+      if (node) {
+        registerCoverable(node, coverCapsule ?? setCovered)
+      }
+      if (typeof ref === 'function') {
+        return ref(node)
+      }
+      if (ref) {
+        ref.current = node
+      }
+      return undefined
+    },
+    [ref, coverCapsule]
+  )
+  const iconSize = Icon === ChevronLeft ? BACK_ICON_SIZE : NAV_BAR_ICON_SIZE
+  const draw = (Drawn: ComponentType<IconProps>) => (
+    <Drawn
+      size={iconSize}
+      color={iconColor ?? (prominent && !disabled ? colors.onAccent : colors.textPrimary)}
+      strokeWidth={(ICON_STROKE * LUCIDE_BOX) / iconSize}
+    />
+  )
   return (
     <Pressable
-      ref={ref}
-      style={({ pressed }) => [
-        styles.button,
-        onSheet && styles.onSheet,
-        active && styles.active,
-        pressed && styles.pressed,
-        disabled && styles.disabled
-      ]}
+      // Keep opacity on Pressable (collapsable={false}) so pressing never reparents children during Android Fabric screen pops.
+      style={[styles.target, disabled && styles.disabled, covered && styles.covered]}
       onPress={onPress}
       disabled={disabled}
-      hitSlop={4}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ disabled, selected: active }}
+      accessibilityState={{ disabled, selected: active, busy }}
     >
-      <Icon
-        size={18}
-        color={active ? colors.bgBase : (iconColor ?? colors.textPrimary)}
-        strokeWidth={2.1}
-      />
-      {badge && badge.count > 0 ? (
-        <View style={[styles.badge, { backgroundColor: badge.color }]}>
-          <Text style={styles.badgeText}>{badge.count > 99 ? '99+' : badge.count}</Text>
-        </View>
-      ) : null}
+      {({ pressed }) => (
+        <MotionView
+          ref={attach}
+          collapsable={false}
+          style={[
+            styles.button,
+            size !== NAV_BAR_BUTTON_SIZE && { width: size, height: size },
+            place === 'bar' && styles.glass,
+            active && styles.active,
+            prominent && (disabled ? styles.prominentOff : styles.prominent),
+            pressFeedbackStyle('glass', pressed, { fill: colors.translucentFill, reduceMotion })
+          ]}
+        >
+          {swap ? (
+            <>
+              <SwapFace shown={!swap.shown} style={styles.swapFace}>
+                {draw(Icon)}
+              </SwapFace>
+              <SwapFace shown={swap.shown} style={styles.swapFace}>
+                {draw(swap.icon)}
+              </SwapFace>
+            </>
+          ) : (
+            draw(Icon)
+          )}
+        </MotionView>
+      )}
     </Pressable>
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const barButtonTypes = new Set<unknown>([NavBarButton])
+
+/** Lets a component that draws one NavBarButton share a bar's capsule with its neighbours. */
+export function asNavBarButton<T>(component: T): T {
+  barButtonTypes.add(component)
+  return component
+}
+
+function flatten(node: ReactNode): ReactNode[] {
+  return Children.toArray(node).flatMap((child) =>
+    isValidElement<{ children?: ReactNode }>(child) && child.type === Fragment
+      ? flatten(child.props.children)
+      : [child]
+  )
+}
+
+/** A bar's side: two or more buttons share one capsule of glass, as iOS groups them; anything else stands alone. */
+export function NavBarButtonGroup({ children }: { children: ReactNode }) {
+  const styles = useThemedStyles(stylesSheet)
+  const [covered, setCovered] = useState(false)
+  const parts = flatten(children)
+  const shared =
+    parts.length > 1 &&
+    parts.every(
+      (part) =>
+        isValidElement<{ prominent?: boolean }>(part) &&
+        barButtonTypes.has(part.type) &&
+        !part.props.prominent
+    )
+  // One tree either way, so a button that gains a neighbour keeps its state, such as an open menu.
+  return (
+    <View
+      collapsable={false}
+      style={shared ? [styles.group, styles.glass, covered && styles.covered] : styles.apart}
+    >
+      <CoverCapsuleContext value={shared ? setCovered : null}>
+        <ButtonPlaceContext value={shared ? 'group' : 'bar'}>{parts}</ButtonPlaceContext>
+      </CoverCapsuleContext>
+    </View>
+  )
+}
+
+const stylesSheet = themedStyleSheet((colors, scheme) => ({
+  target: { padding: TARGET_PAD, margin: -TARGET_PAD },
   button: {
     width: NAV_BAR_BUTTON_SIZE,
     height: NAV_BAR_BUTTON_SIZE,
-    borderRadius: radii.pill,
+    borderRadius: radii.button,
     alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.bgRaised
+    justifyContent: 'center'
   },
-  onSheet: { backgroundColor: colors.cardPillFill },
+  glass: glassSurface('bar', scheme, {
+    backgroundColor: colors.sheetGroup,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.composerBorder
+  }),
+  group: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    // No side padding, so one button left alone in it is a circle again.
+    gap: spacing.xs,
+    borderRadius: radii.button
+  },
+  apart: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    flexShrink: 1,
+    minWidth: 0
+  },
+  // Clear, not gone: it gets the focus back when the menu closes.
+  covered: { opacity: 0 },
+  prominent: { backgroundColor: colors.accentBlue, borderColor: 'transparent' },
+  prominentOff: { backgroundColor: colors.translucentFill, borderColor: 'transparent' },
+  swapFace: { position: 'absolute' },
   active: {
-    backgroundColor: colors.surfaceBright
+    backgroundColor: colors.cardPillFill
   },
   pressed: {
     opacity: feedback.pressedOpacity
   },
   disabled: {
     opacity: feedback.disabledOpacity
-  },
-  badge: {
-    position: 'absolute',
-    top: -3,
-    right: -3,
-    minWidth: 16,
-    height: 16,
-    paddingHorizontal: 4,
-    borderRadius: radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: colors.bgBase
-  },
-  badgeText: { fontSize: 10, fontWeight: '700', color: '#ffffff', lineHeight: 12 }
+  }
 }))

@@ -1,12 +1,17 @@
 import { app, type BrowserWindow, type Event } from 'electron'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
-import { uiZoomFactorFromLevel } from '../../../shared/app-lifecycle/windows/ui-zoom-level'
+import {
+  clampUIZoomLevel,
+  setUIZoomLevelIfChanged,
+  uiZoomFactorFromLevel
+} from '#shared/app-lifecycle/windows/ui-zoom-level'
 import {
   isBackgroundLaunch,
   isWindowlessLaunch,
   showWindowWithoutStealingFocus
 } from '../activation/foreground-activation-policy'
-import { MIN_HEIGHT, MIN_WIDTH, syncTrafficLightPosition } from './main-window-visual-lifecycle'
+import { restoreMacFullScreen, type MacFullScreenRestore } from './mac-full-screen-restore'
+import { MIN_HEIGHT, MIN_WIDTH, syncWindowChrome } from './main-window-visual-lifecycle'
 
 export type MainWindowStateLifecycle = {
   clearInitialRevealFallbackTimer: () => void
@@ -33,16 +38,15 @@ export function installMainWindowStateLifecycle(args: {
     nativeSettings
   } = args
   mainWindow.webContents.on('dom-ready', () => {
-    const level = nativeSettings?.getUI().uiZoomLevel ?? 0
-    mainWindow.webContents.setZoomLevel(level)
-    // Native traffic lights do not scale with CSS zoom; align them with the titlebar on startup.
-    if (process.platform === 'darwin') {
-      syncTrafficLightPosition(mainWindow, uiZoomFactorFromLevel(level))
-    }
+    const level = clampUIZoomLevel(nativeSettings?.getUI().uiZoomLevel ?? 0)
+    setUIZoomLevelIfChanged(mainWindow.webContents, level)
+    // Native window controls do not scale with CSS zoom; align them with the titlebar on startup.
+    syncWindowChrome(mainWindow, uiZoomFactorFromLevel(level))
   })
 
   // Electron 41/macOS reemits ready-to-show for webview creation; run initial maximize only once (#591).
   let handledInitialReadyToShow = false
+  let fullScreenRestore: MacFullScreenRestore | null = null
   let initialRevealFallbackTimer: ReturnType<typeof setTimeout> | null =
     process.platform === 'win32' || process.platform === 'linux'
       ? setTimeout(() => {
@@ -89,7 +93,12 @@ export function installMainWindowStateLifecycle(args: {
     }
     // Fullscreen needs a shown window; after maximize so leaving it returns there. Background launches must not take a Space.
     if (savedFullScreen && !isBackgroundLaunch() && !revealInBackground) {
-      mainWindow.setFullScreen(true)
+      if (process.platform !== 'darwin') {
+        mainWindow.setFullScreen(true)
+      } else {
+        fullScreenRestore = restoreMacFullScreen(mainWindow, () => windowClosing)
+        fullScreenRestore.resume()
+      }
     }
   }
   mainWindow.on('ready-to-show', revealInitialWindow)
@@ -138,6 +147,7 @@ export function installMainWindowStateLifecycle(args: {
       return
     }
     windowClosing = true
+    fullScreenRestore?.pause()
     if (boundsTimer) {
       clearTimeout(boundsTimer)
       boundsTimer = null
@@ -190,10 +200,15 @@ export function installMainWindowStateLifecycle(args: {
 
   const resumeBoundsPersistence = (): void => {
     windowClosing = false
+    // A focus or unlock skipped during the cancelled quit won't repeat while the window stays key.
+    fullScreenRestore?.resume()
   }
   return {
     clearInitialRevealFallbackTimer,
-    dispose: () => app.removeListener('before-quit', freezeBoundsOnQuit),
+    dispose: () => {
+      app.removeListener('before-quit', freezeBoundsOnQuit)
+      fullScreenRestore?.dispose()
+    },
     freezeBoundsOnQuit,
     isWindowClosing: () => windowClosing,
     resumeBoundsPersistence

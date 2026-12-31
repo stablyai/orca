@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { salvagedOptional } from '../../../../src/shared/validation/zod-salvage'
+import { salvagedOptional } from '#shared/validation/zod-salvage'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import { hostScreenUnreadReplySchema } from '../host-screen-reply-schema'
@@ -34,6 +34,16 @@ export const workspaceNotificationMutesWrite = bindDeferredRpcOperation(
     acceptance: 'success-result-or-skip',
     barrier: 'after-caller-barrier',
     read: rpcResultVariant('workspace-notification-mutes-written', hostScreenUnreadReplySchema)
+  })
+)
+
+export const workspaceNotificationMuteSet = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'ui.set-workspace-notification-muted-or-skip',
+    method: 'ui.setWorkspaceNotificationMuted',
+    acceptance: 'success-result-or-skip',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('workspace-notification-mute-set', notificationMutesSchema)
   })
 )
 

@@ -1,20 +1,20 @@
 import * as z from 'zod'
-import { AutomationDraftValidationError } from './automation-error'
-import { getRepoMainWorktreeId } from '../../../src/shared/worktree/id'
 import {
-  getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../src/shared/execution-host/execution-host'
+  AUTOMATION_AGENT_VERIFICATION_UNAVAILABLE,
+  AutomationDraftValidationError
+} from './automation-error'
+import { getRepoMainWorktreeId } from '#shared/worktree/id'
+import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   createRepoRowExecutionHostLookup,
   resolveWorktreeExecutionHost
-} from '../../../src/shared/execution-host/worktree-execution-host-resolution'
-import type { AutomationDestination } from '../../../src/shared/automations/ownership/automation-owner-precondition'
-import { buildWorkspaceRunContext } from '../../../src/shared/work-items/task-source-context'
+} from '#shared/execution-host/worktree-execution-host-resolution'
+import type { AutomationDestination } from '#shared/automations/ownership/automation-owner-precondition'
+import { buildWorkspaceRunContext } from '#shared/work-items/task-source-context'
 import {
   PREFLIGHT_HOST_QUALIFIED_RUNTIME_CAPABILITY,
   PREFLIGHT_WORKSPACE_SCOPED_RUNTIME_CAPABILITY
-} from '../../../src/shared/remote-runtime/protocol/preflight-runtime-capabilities'
+} from '#shared/remote-runtime/protocol/preflight-runtime-capabilities'
 import { hostStatusProbe } from '../transport/connection/host-status-probe-operations'
 import { readHostStatusReply } from '../query/host-status-query'
 import { newTabRepoListRead } from '../session/agent-launch/mobile-runtime-repo-operations'
@@ -42,16 +42,17 @@ export const automationRepoSchema = z.object({
   displayName: z.string(),
   path: z.string(),
   kind: z.string().optional(),
+  folderUpgradeGitRootPath: z.string().optional(),
   connectionId: z.string().nullish(),
   executionHostId: workspaceSchema.shape.hostId.nullable()
 })
 
 export async function loadAutomationTargets(client: RpcClient, limit = 200) {
   const [projects, setups, catalog, repos, ssh] = await Promise.all([
-    automationProjectsRead.request(client),
+    automationProjectsRead.request(client, { deferInlineIcons: true }),
     automationSetupsRead.request(client),
     automationWorkspacesRead.request(client, { limit }),
-    newTabRepoListRead.request(client),
+    newTabRepoListRead.request(client, { deferInlineIcons: true }),
     automationSshTargetsRead.request(client)
   ])
   const workspaceReply = automationWorkspacesRead.interpret(catalog)
@@ -85,7 +86,8 @@ export async function loadAutomationTargets(client: RpcClient, limit = 200) {
               label:
                 projectRows.find((project) => project.id === setup.projectId)?.displayName ??
                 setup.displayName,
-              kind: setup.kind ?? repo.kind
+              kind: setup.kind ?? repo.kind,
+              folderUpgradeGitRootPath: repo.folderUpgradeGitRootPath
             }
           ]
         : []
@@ -144,7 +146,7 @@ const agentAcquisitions = new WeakMap<RpcClient, Map<string, symbol>>()
 
 export async function loadAutomationAgents(
   client: RpcClient,
-  setup: AutomationSetup,
+  setup: AutomationSetup & { folderUpgradeGitRootPath?: string },
   workspaceId?: string,
   refresh = false
 ) {
@@ -169,7 +171,15 @@ export async function loadAutomationAgents(
     const status = hostStatusProbe.interpret(await readHostStatusReply(client))
     requireCurrent()
     const capabilities = status.accepted ? (status.value.capabilities ?? []) : []
-    const worktreeId = workspaceId ?? getRepoMainWorktreeId({ id: setup.repoId, path: setup.path })
+    const worktreeId =
+      workspaceId ??
+      // The same spelling desktop mints: a folder project keeps its saved path, Git takes `C:/…`.
+      getRepoMainWorktreeId({
+        id: setup.repoId,
+        path: setup.path,
+        kind: setup.kind === 'folder' ? 'folder' : undefined,
+        folderUpgradeGitRootPath: setup.folderUpgradeGitRootPath
+      })
     const params = capabilities.includes(PREFLIGHT_HOST_QUALIFIED_RUNTIME_CAPABILITY)
       ? { worktreeId, worktreeHostId: host.id }
       : capabilities.includes(PREFLIGHT_WORKSPACE_SCOPED_RUNTIME_CAPABILITY)
@@ -179,9 +189,7 @@ export async function loadAutomationAgents(
       !params &&
       (!status.accepted || !status.value.hostPlatform || status.value.hostPlatform === 'win32')
     ) {
-      throw new Error(
-        'This host cannot verify agents for this project. Update the host and try again.'
-      )
+      throw new Error(AUTOMATION_AGENT_VERIFICATION_UNAVAILABLE)
     }
     const [settingsReply, detectedReply] = await Promise.all([
       agentLaunchPolicyRead.request(client),

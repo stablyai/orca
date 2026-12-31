@@ -1,8 +1,9 @@
-import { serializeOrcadMigrationValue } from '../../../../../shared/orcad-migration/orcad-migration-manifest'
-import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import { serializeOrcadMigrationValue } from '#shared/orcad-migration/orcad-migration-manifest'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { mergeWorkspaceSessions } from '../../../../orca-profiles/project-transfer/profile-project-session-state'
 import { SESSION_FIELDS_PRUNED_BY_OWNER_KEY } from '../../../../orca-profiles/project-transfer/profile-project-session-field-disposition'
-import { withRequiredWorkspaceSessionMaps } from '../../../loading-store/workspace-sessions/session-host-partitions'
+import { withRequiredWorkspaceSessionMaps } from '../../../loading-store/workspace-sessions/workspace-session-required-maps'
+import { isTeammateHomesSessionPartition } from '#shared/workspace-session/teammate-homes-session-partition'
 
 export function sessionPartitions(
   state: {
@@ -15,13 +16,15 @@ export function sessionPartitions(
     [localHostId, withRequiredWorkspaceSessionMaps(state.workspaceSession)],
     ...Object.entries(state.workspaceSessionsByHostId ?? {}).flatMap(
       ([hostId, session]): [string, WorkspaceSessionState][] =>
-        // Older sparse partitions may omit required maps.
-        session ? [[hostId, withRequiredWorkspaceSessionMaps(session)]] : []
+        // Older sparse partitions may omit required maps; teammates' workspaces stay with the Homes.
+        session && !isTeammateHomesSessionPartition(hostId)
+          ? [[hostId, withRequiredWorkspaceSessionMaps(session)]]
+          : []
     )
   ]
 }
 
-export type MergedSessionFragments = {
+type MergedSessionFragments = {
   session: WorkspaceSessionState | null
   conflicts: string[]
 }
@@ -167,7 +170,7 @@ export function collectSessionOwnerKeys(session: WorkspaceSessionState): Set<str
   return keys
 }
 
-export function collectSessionEntityKeys(session: WorkspaceSessionState): string[] {
+function collectSessionEntityKeys(session: WorkspaceSessionState): string[] {
   const keys: string[] = []
   Object.values(session.tabsByWorktree ?? {})
     .flat()

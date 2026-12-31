@@ -1,11 +1,11 @@
 import { BridgeReplyRefusedError } from '../mobile-web-shell/bridge/client-state/bridge-client-errors'
-import { isLogicalClientSuspendedError } from '../transport/connection/logical-client-suspended-error'
+import { isHostNotConnectedError } from '../transport/connection/logical-client-suspended-error'
 import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
-import '../transport/connection/stable-logical-rpc-client'
 import { isLogicalClientCutoverError } from '../transport/connection/logical-client-cutover-error'
 import { GITHUB_CONNECTION_CHANGED } from '../source-control/review/github-operations/github-target-invocation'
 
-export const CUTOVER_RETRY_DELAY_MS = 250
+// Replacement is already authenticated on cutover; retry promptly so foreground reads recover in one RTT.
+export const CUTOVER_RETRY_DELAY_MS = 25
 
 /** A read whose answers came over two connections: it reads again at once, on the newest connection. */
 export class ReadCrossedReconnectError extends Error {
@@ -14,13 +14,7 @@ export class ReadCrossedReconnectError extends Error {
   }
 }
 
-// failWhenDisconnected rejects with a plain Error that the page bridge rebuilds, so match the message.
-export function isHostNotConnectedError(error: unknown): boolean {
-  return (
-    error instanceof Error &&
-    (error.message.startsWith('Not connected:') || isLogicalClientSuspendedError(error))
-  )
-}
+export { isHostNotConnectedError }
 
 // A path switch or a lost reply may succeed on a second try; a disconnect waits for the connected edge instead.
 // A lost read retries at once: if the host went away, failWhenDisconnected ends it without waiting.

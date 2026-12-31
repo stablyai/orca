@@ -1,8 +1,11 @@
 import { translate } from '@/i18n/i18n'
-import type {
-  NativeChatSessionOptionCopyId,
-  NativeChatSessionOptionSay
-} from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
+import type { SessionOptionSelectChoice } from '#shared/native-chat/input/native-chat-session-options'
+import {
+  nativeChatSessionChoiceLabel,
+  sayNativeChatSessionOptionEnglish,
+  type NativeChatSessionOptionCopyId,
+  type NativeChatSessionOptionSay
+} from '#shared/native-chat/input/session-options/native-chat-session-option-labels'
 
 // Literal English defaults: the localization gate only reads string literals at the call site.
 
@@ -23,10 +26,15 @@ const PIECES: Record<NativeChatSessionOptionCopyId, (values?: { value0: string }
   max: () => translate('components.native-chat.composer.optionValue.max', 'Max'),
   ultra: () => translate('components.native-chat.composer.optionValue.ultra', 'Ultra'),
   ultracode: () => translate('components.native-chat.composer.optionValue.ultracode', 'Ultracode'),
+  persistent: () =>
+    translate('components.native-chat.composer.optionValue.persistent', 'Persistent'),
   minimalShort: () => translate('components.native-chat.composer.optionValueShort.minimal', 'Min'),
   mediumShort: () => translate('components.native-chat.composer.optionValueShort.medium', 'Med'),
   xhighShort: () => translate('components.native-chat.composer.optionValueShort.xhigh', 'XHigh'),
   fast: () => translate('components.native-chat.composer.optionValue.fast', 'Fast'),
+  noEffortLevels: () =>
+    translate('components.native-chat.composer.noEffortLevels', 'No effort levels'),
+  notSet: () => translate('components.native-chat.composer.notSet', 'Not set'),
   toggleOption: (values) =>
     translate('components.native-chat.composer.toggleOption', 'Toggle {{value0}}', values),
   chooseInAgentPicker: () =>
@@ -41,9 +49,40 @@ const PIECES: Record<NativeChatSessionOptionCopyId, (values?: { value0: string }
       'components.native-chat.composer.availableAfterSessionStarts',
       'Available after the session starts.'
     ),
+  modelsLoading: () =>
+    translate('components.native-chat.composer.modelsLoading', 'Loading models…'),
+  signInForModels: () =>
+    translate(
+      'components.native-chat.composer.signInForModels',
+      'Sign in to see the models you can use.'
+    ),
   sessionOptions: () =>
     translate('components.native-chat.composer.sessionOptions', 'Session options')
 }
 
 export const sayNativeChatSessionOptionTranslated: NativeChatSessionOptionSay = (id, values) =>
   PIECES[id](values)
+
+/** The start page's wording: Claude runs Ultracode at xhigh, so its pill names both. */
+export const sayStartPageSessionOption: NativeChatSessionOptionSay = (id, values) =>
+  id === 'ultracode'
+    ? `${PIECES.xhighShort()} ${PIECES.ultracode()}`
+    : sayNativeChatSessionOptionTranslated(id, values)
+
+export function translatedSessionChoiceLabel(
+  choice: SessionOptionSelectChoice,
+  optionId: string
+): string {
+  const sharedEnglish = nativeChatSessionChoiceLabel(
+    choice,
+    sayNativeChatSessionOptionEnglish,
+    optionId
+  )
+  const translated = nativeChatSessionChoiceLabel(
+    choice,
+    sayNativeChatSessionOptionTranslated,
+    optionId
+  )
+  // Same string back (English locale or already-literal value): keep the catalog's own label.
+  return translated === sharedEnglish ? choice.label : translated
+}

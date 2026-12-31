@@ -1,16 +1,14 @@
 import {
   collectRuntimePaneLeafIds,
   isRuntimePaneTitleOrphan,
+  liveSlotIdsAreDense,
   resolveRuntimePaneTitleLeafId,
   resolveRuntimePaneTitleLeafIdFromSparseSlots
-} from '../../../../../shared/workspace-layout/terminal-topology/runtime-pane-title-leaf-id'
-import { FIRST_PANE_ID } from '../../../../../shared/workspace-layout/pane-key'
-import {
-  isTerminalLeafId,
-  makePaneKey
-} from '../../../../../shared/workspace-layout/stable-pane-id'
-import { normalizeCompatibleAgentTitleForOwner } from '../../../../../shared/agent-status/title/agent-title-owner'
-import { resolvePaneAgentOwnerRecord } from '../../../../../shared/agent-status/identity/pane-agent-owner'
+} from '#shared/workspace-layout/terminal-topology/runtime-pane-title-leaf-id'
+import { FIRST_PANE_ID } from '#shared/workspace-layout/pane-key'
+import { isTerminalLeafId, makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { normalizeCompatibleAgentTitleForOwner } from '#shared/agent-status/title/agent-title-owner'
+import { resolvePaneAgentOwnerRecord } from '#shared/agent-status/identity/pane-agent-owner'
 import { findRegisteredTerminalTab } from '../../hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
 import { clientAgentStatusFencesHost } from '../agent-status/agent-status-primitives'
 import {
@@ -22,7 +20,7 @@ import type {
   WebSessionTabsBatchContext,
   WebSessionTabsSyncState
 } from '../state'
-import type { RuntimeMobileSessionTerminalClientTab } from '../../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { RuntimeMobileSessionTerminalClientTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 
 /** Reconcile saved pane titles with the accepted host inventory, including inactive tabs. */
 export function buildMirroredRuntimePaneTitlePatch(
@@ -58,9 +56,7 @@ export function buildMirroredRuntimePaneTitlePatch(
       .map(Number)
       .filter((id) => Number.isInteger(id) && id >= FIRST_PANE_ID)
       .sort((a, b) => a - b)
-    const liveSlotsAreDense =
-      liveSlotIds.length === leaves.size &&
-      liveSlotIds.every((id, index) => id === FIRST_PANE_ID + index)
+    const liveSlotsAreDense = liveSlotIdsAreDense(liveSlotIds, leaves.size)
     const manager = findRegisteredTerminalTab(tab.id, tab.worktreeId)?.tab.getManager()
     const hostSurfacesByLeaf = new Map(surfacesByTab.get(hostTabId))
     for (const [hostLeafId, retainedSurface] of retainedSurfaceByPrunedLeafId ?? []) {

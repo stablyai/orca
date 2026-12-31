@@ -4,11 +4,11 @@ import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport
 import { rpcResultVariant } from '../../../transport/rpc/rpc-operation-result-reader'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { useRouteCapability } from '../../../worktree/execution-hosts/use-route-capability'
-import { SESSION_TABS_TERMINAL_SHELL_CHOICES_RUNTIME_CAPABILITY } from '../../../../../src/shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
+import { SESSION_TABS_TERMINAL_SHELL_CHOICES_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import {
   BUILT_IN_WINDOWS_TERMINAL_SHELLS,
   type BuiltInWindowsTerminalShell
-} from '../../../../../src/shared/shell/launch/windows-terminal-shell'
+} from '#shared/shell/launch/windows-terminal-shell'
 
 // A shell this build can't name is dropped rather than failing the whole answer.
 const terminalShellChoicesSchema = z.object({
@@ -23,7 +23,7 @@ const terminalShellChoicesSchema = z.object({
 
 const NO_SHELL_CHOICES: readonly BuiltInWindowsTerminalShell[] = []
 
-export const terminalShellChoicesRead = bindDeferredRpcOperation(
+const terminalShellChoicesRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'session.tabs.terminal-shell-choices',
     method: 'session.tabs.terminalShellChoices',
@@ -63,12 +63,15 @@ export function useMobileWindowsShellChoices({
       .request(client, { worktree: `id:${worktreeId}` })
       .then((response) => {
         const answer = terminalShellChoicesRead.interpret(response)
-        if (!stale && answer.accepted) {
-          setRead({ key: worktreeId, client, shells: answer.value.shells })
+        if (!stale) {
+          setRead(answer.accepted ? { key: worktreeId, client, shells: answer.value.shells } : null)
         }
       })
       .catch(() => {
-        // Keep the single Terminal action when the host can't answer.
+        // Fall back to the single Terminal action when the host can't answer.
+        if (!stale) {
+          setRead(null)
+        }
       })
     return () => {
       stale = true

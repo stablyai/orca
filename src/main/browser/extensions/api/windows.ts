@@ -1,5 +1,6 @@
 /// <reference types="chrome" />
 import { z } from 'zod'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   BrowserExtensionApiError,
   defineBrowserExtensionMethod,
@@ -12,6 +13,10 @@ import {
   requireCallerWindow
 } from '../tabs-and-windows/browser-extension-tab-model'
 import {
+  describeBrowserExtensionDiscardedTab,
+  listBrowserExtensionDiscardedTabs
+} from '../tabs-and-windows/browser-extension-discarded-tab-model'
+import {
   WINDOW_ID_CURRENT,
   createBrowserExtensionPopout,
   describeBrowserExtensionWindow,
@@ -23,40 +28,48 @@ import {
 import { requireOpenableUrl } from '../tabs-and-windows/browser-extension-requested-navigation'
 import { findBrowserExtensionCallerAgentPage } from '../tabs-and-windows/browser-extension-agent-caller'
 
-const windowIdSchema = z.number().int()
-const queryOptionsSchema = z
-  .object({ populate: z.boolean(), windowTypes: z.array(z.string()) })
-  .partial()
-  .loose()
-const windowStateSchema = z.enum(['normal', 'minimized', 'maximized', 'fullscreen'])
-const createDataSchema = z
-  .object({
-    url: z.union([z.string(), z.array(z.string())]),
-    tabId: z.number().int(),
-    left: z.number().int(),
-    top: z.number().int(),
-    width: z.number().int().positive(),
-    height: z.number().int().positive(),
-    focused: z.boolean(),
-    incognito: z.boolean(),
-    type: z.enum(['normal', 'popup', 'panel']),
-    state: windowStateSchema,
-    setSelfAsOpener: z.boolean()
-  })
-  .partial()
-  .loose()
-const updateInfoSchema = z
-  .object({
-    left: z.number().int(),
-    top: z.number().int(),
-    width: z.number().int().positive(),
-    height: z.number().int().positive(),
-    focused: z.boolean(),
-    drawAttention: z.boolean(),
-    state: windowStateSchema
-  })
-  .partial()
-  .loose()
+const windowIdSchema = lazyZodSchema(() => z.number().int())
+const queryOptionsSchema = lazyZodSchema(() =>
+  z
+    .object({ populate: z.boolean(), windowTypes: z.array(z.string()) })
+    .partial()
+    .loose()
+)
+const windowStateSchema = lazyZodSchema(() =>
+  z.enum(['normal', 'minimized', 'maximized', 'fullscreen'])
+)
+const createDataSchema = lazyZodSchema(() =>
+  z
+    .object({
+      url: z.union([z.string(), z.array(z.string())]),
+      tabId: z.number().int(),
+      left: z.number().int(),
+      top: z.number().int(),
+      width: z.number().int().positive(),
+      height: z.number().int().positive(),
+      focused: z.boolean(),
+      incognito: z.boolean(),
+      type: z.enum(['normal', 'popup', 'panel']),
+      state: windowStateSchema,
+      setSelfAsOpener: z.boolean()
+    })
+    .partial()
+    .loose()
+)
+const updateInfoSchema = lazyZodSchema(() =>
+  z
+    .object({
+      left: z.number().int(),
+      top: z.number().int(),
+      width: z.number().int().positive(),
+      height: z.number().int().positive(),
+      focused: z.boolean(),
+      drawAttention: z.boolean(),
+      state: windowStateSchema
+    })
+    .partial()
+    .loose()
+)
 
 type QueryOptions = z.infer<typeof queryOptionsSchema>
 
@@ -65,12 +78,21 @@ function describe(
   entry: BrowserExtensionWindowEntry,
   options: QueryOptions | undefined
 ): chrome.windows.Window {
-  const tabs = options?.populate
-    ? listBrowserExtensionTabs(caller.session)
+  if (!options?.populate) {
+    return describeBrowserExtensionWindow(entry)
+  }
+  const loaded = listBrowserExtensionTabs(caller.session)
+    .filter((tab) => tab.windowId === entry.window.id)
+    .map((tab) => describeBrowserExtensionTab(caller.extension, tab))
+  const discarded = entry.isMain
+    ? listBrowserExtensionDiscardedTabs(caller.session)
         .filter((tab) => tab.windowId === entry.window.id)
-        .map((tab) => describeBrowserExtensionTab(caller.extension, tab))
-    : undefined
-  return describeBrowserExtensionWindow(entry, tabs)
+        .map((tab) => describeBrowserExtensionDiscardedTab(caller.extension, tab))
+    : []
+  return describeBrowserExtensionWindow(
+    entry,
+    [...loaded, ...discarded].sort((a, b) => a.index - b.index)
+  )
 }
 
 function applyWindowState(
@@ -102,13 +124,20 @@ function applyWindowUpdate(
     if (!byAgent || info.state === 'minimized') {
       applyWindowState(window, info.state)
     }
-    const bounds = window.getBounds()
-    window.setBounds({
-      x: info.left ?? bounds.x,
-      y: info.top ?? bounds.y,
-      width: info.width ?? bounds.width,
-      height: info.height ?? bounds.height
-    })
+    if (
+      info.left !== undefined ||
+      info.top !== undefined ||
+      info.width !== undefined ||
+      info.height !== undefined
+    ) {
+      const bounds = window.getBounds()
+      window.setBounds({
+        x: info.left ?? bounds.x,
+        y: info.top ?? bounds.y,
+        width: info.width ?? bounds.width,
+        height: info.height ?? bounds.height
+      })
+    }
   }
   if (info.drawAttention !== undefined) {
     window.flashFrame(info.drawAttention)
@@ -124,9 +153,9 @@ export function registerWindowsNamespace(): void {
       getAll: defineBrowserExtensionMethod(
         z.tuple([queryOptionsSchema.optional()]),
         (caller, options) =>
-          listBrowserExtensionWindows(caller.session)
-            .filter((entry) => !options?.windowTypes || options.windowTypes.includes(entry.type))
-            .map((entry) => describe(caller, entry, options))
+          listBrowserExtensionWindows(caller.session, options?.windowTypes).map((entry) =>
+            describe(caller, entry, options)
+          )
       ),
       get: defineBrowserExtensionMethod(
         z.tuple([windowIdSchema, queryOptionsSchema.optional()]),
@@ -141,12 +170,14 @@ export function registerWindowsNamespace(): void {
       getLastFocused: defineBrowserExtensionMethod(
         z.tuple([queryOptionsSchema.optional()]),
         (caller, options) => {
-          const windowId = getLastFocusedBrowserExtensionWindowId(caller.session)
-          return describe(
-            caller,
-            requireCallerWindow(caller, windowId ?? WINDOW_ID_CURRENT),
-            options
+          const windowId = getLastFocusedBrowserExtensionWindowId(
+            caller.session,
+            options?.windowTypes
           )
+          if (windowId === null) {
+            throw new BrowserExtensionApiError('No last-focused window')
+          }
+          return describe(caller, requireCallerWindow(caller, windowId), options)
         }
       ),
       create: defineBrowserExtensionMethod(

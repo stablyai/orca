@@ -3,6 +3,10 @@ import type { ProviderProcessCloseResult } from '../../provider-process/provider
 import type { AtRestCommandScan } from '../../native-chat/agent-session-wire/options/at-rest-command-catalog'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
+import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
+import { acpSessionAuthOptions } from '../protocol/acp-session-setup'
+import type { AntigravityChatAuthConfig } from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import { sharedPromiseSettlementWaiters } from '#shared/concurrency/promise-settlement-waiters'
 import { AcpStructuredOptions } from '../options/acp-structured-options'
 
 export type AcpDiscoveryConnection = Pick<
@@ -19,18 +23,11 @@ export type AcpDiscoveryConnection = Pick<
 
 /** Cancellation stops ownership waits; continuations must still check before effects. */
 export async function awaitAcpDiscovery<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
-  signal.throwIfAborted()
-  let rejectAbort: (reason: unknown) => void = () => {}
-  const aborted = () => rejectAbort(signal.reason)
-  const cancelled = new Promise<never>((_, reject) => {
-    rejectAbort = reject
+  return sharedPromiseSettlementWaiters(work).wait({
+    signal,
+    abortInMicrotask: true,
+    createAbortError: () => signal.reason
   })
-  signal.addEventListener('abort', aborted, { once: true })
-  try {
-    return await Promise.race([work, cancelled])
-  } finally {
-    signal.removeEventListener('abort', aborted)
-  }
 }
 
 /** Availability can answer before managed teardown; its owner must retain completion. */
@@ -73,8 +70,8 @@ export function runAcpSessionDiscovery<T>(
   return { answer, completion }
 }
 
-/** Reads the commands a throwaway session reports, deleting it when the agent can; without
- *  `disposableStorage` an agent that cannot delete is not asked. */
+/** Reads the commands a throwaway session reports, deleting it when the agent can; an agent that
+ *  cannot is asked only when its caller disposes of the session (`disposableStorage`). */
 export async function readAcpSessionCommands(input: {
   connection: AcpDiscoveryConnection
   dialect: AcpDialect
@@ -83,6 +80,13 @@ export async function readAcpSessionCommands(input: {
   signal: AbortSignal
   check: () => void
   disposableStorage: boolean
+  /** The session this scan started, for a caller that disposes of it. */
+  onSession?: (sessionId: string) => void
+  auth?: {
+    spec: AcpLaunchSpec
+    env: Readonly<Record<string, string>>
+    antigravityChatAuth?: AntigravityChatAuthConfig
+  }
   logger?: StructuredAgentSessionLogger
 }): Promise<AtRestCommandScan> {
   const { connection, signal, check } = input
@@ -122,10 +126,24 @@ export async function readAcpSessionCommands(input: {
     if (!deletes && !input.disposableStorage) {
       return { commands: undefined, fromAgent: false }
     }
-    const started = await awaitAcpDiscovery(
-      connection.start({ cwd: input.cwd, mcpServers: [] }),
-      signal
+    const starting = connection.start({
+      cwd: input.cwd,
+      mcpServers: [],
+      ...(input.auth
+        ? acpSessionAuthOptions(
+            input.auth.spec,
+            initialized,
+            input.auth.env,
+            input.auth.antigravityChatAuth
+          )
+        : {})
+    })
+    // A session that answers after a cancel is still the caller's to dispose of.
+    void starting.then(
+      (session) => input.onSession?.(session.sessionId),
+      () => {}
     )
+    const started = await awaitAcpDiscovery(starting, signal)
     nativeId = started.sessionId
     try {
       check()

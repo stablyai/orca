@@ -5,21 +5,30 @@ import {
 } from '../transport/connection/host-status-probe-operations'
 import type { PairingCandidateClient } from './mobile-relay-physical-client'
 import type { HostStatusReply } from '../transport/hosts/host-status-reply-schema'
-import { MobileE2EEAuthenticationError } from '../transport/encryption/mobile-e2ee-v2-physical-channel'
+import { PairedE2EEAuthenticationError } from '#shared/remote-runtime/relay/client/paired-e2ee-v2-physical-channel'
+import { isExplicitCredentialRejection } from '../transport/relay/relay-credential-eligibility'
 import { AUTH_REJECTED } from '../transport/rpc/rpc-client-authentication-retry'
 import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
 
-/** The desktop refused the scanned code: it expired or a newer code replaced it. */
+/** The scanned code was refused: it expired, was used, or a newer code replaced it. */
 export class PairingCodeRejectedError extends Error {
+  /** False when only the relay refused its invite, which says nothing of a direct route. */
+  constructor(readonly byDesktop: boolean) {
+    super(`${byDesktop ? 'desktop' : 'relay'} rejected the pairing code`)
+  }
+}
+
+/** No way to the desktop worked, and none said why. */
+export class PairingUnreachableError extends Error {
   constructor() {
-    super('desktop rejected the pairing code')
+    super('direct and relay pairing paths both failed')
   }
 }
 
 // Relay and direct report a refused credential differently; old desktops use the same signals.
 function isRefusedError(error: unknown): boolean {
   return (
-    error instanceof MobileE2EEAuthenticationError ||
+    error instanceof PairedE2EEAuthenticationError ||
     (error instanceof Error && error.message === AUTH_REJECTED)
   )
 }
@@ -39,21 +48,26 @@ export type PairingCandidateWinner = PairingCandidate & {
   status: HostStatusReply | null
 }
 
+// The relay refuses a used code at once. A direct route gets this long to show the code still works.
+const DIRECT_AFTER_REFUSAL_MS = 8_000
+
 export function racePairingCandidates(
   candidates: readonly PairingCandidate[]
 ): Promise<PairingCandidateWinner> {
   return new Promise((resolve, reject) => {
     const successes: PairingCandidateWinner[] = []
     let failures = 0
-    let codeRejected = false
+    let desktopRefused = false
+    let relayRefused = false
     let settled = false
+    let lastWait: ReturnType<typeof setTimeout> | null = null
     let selectionQueued = false
     for (const candidate of candidates) {
       void hostStatusProbe.request(candidate.client).then(
         (reply) => {
           if (!hostAnsweredStatusProbe(reply)) {
             failures++
-            codeRejected ||= isRefusedReply(reply)
+            desktopRefused ||= isRefusedReply(reply)
             rejectIfFinished()
             return
           }
@@ -69,6 +83,7 @@ export function racePairingCandidates(
               return
             }
             settled = true
+            clearLastWait()
             const winner = successes.find(({ path }) => path === 'direct') ?? successes[0]!
             for (const loser of candidates) {
               if (loser.client !== winner.client) {
@@ -80,19 +95,36 @@ export function racePairingCandidates(
         },
         (error: unknown) => {
           failures++
-          codeRejected ||= isRefusedError(error)
+          desktopRefused ||= isRefusedError(error)
+          relayRefused ||= isExplicitCredentialRejection(error)
           rejectIfFinished()
+          if (relayRefused && !settled) {
+            lastWait ??= setTimeout(giveUp, DIRECT_AFTER_REFUSAL_MS)
+          }
         }
       )
     }
 
+    function clearLastWait(): void {
+      if (lastWait !== null) {
+        clearTimeout(lastWait)
+      }
+    }
+
     function rejectIfFinished(): void {
-      if (!settled && failures === candidates.length && successes.length === 0) {
+      if (failures === candidates.length) {
+        giveUp()
+      }
+    }
+
+    function giveUp(): void {
+      if (!settled && successes.length === 0) {
         settled = true
+        clearLastWait()
         reject(
-          codeRejected
-            ? new PairingCodeRejectedError()
-            : new Error('direct and relay pairing paths both failed')
+          desktopRefused || relayRefused
+            ? new PairingCodeRejectedError(desktopRefused)
+            : new PairingUnreachableError()
         )
       }
     }

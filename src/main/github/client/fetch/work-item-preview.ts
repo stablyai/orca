@@ -1,8 +1,11 @@
 import { z } from 'zod'
-import type { GitHubRepositoryIdentity } from '../../../../shared/github/repositories/repository-identity'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { CheckStatus } from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubRepositoryIdentity } from '#shared/github/repositories/repository-identity'
+import { isDefaultGitHubHost } from '#shared/github/repositories/repository-identity-key'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
-import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../../api/rate-limit'
+import { repositoryRateLimitGuard } from '../../api/rate-limit'
 import { extractGraphqlErrors } from '../../project-view/project-error-classification'
 import { githubHostExecOptions } from '../../repositories/github-repository-host'
 import {
@@ -10,6 +13,12 @@ import {
   githubRepoContext,
   type LocalGitExecOptions
 } from '../../repositories/github-repository-identity'
+import {
+  readGitHubGraphQLResponse,
+  readWithWorkflowRunFallback
+} from '../check/pr-check-graphql-read'
+import { prCheckContextSchema } from '../check/pr-check-rollup'
+import { withoutSupersededCheckRuns } from '../check/pr-check-superseded-runs'
 import type { GhExecOptions } from '../github-exec-scope'
 import { restIssueActor } from '../map/issue-actor'
 import type { MainWorkItem } from '../map/work-item-field-coercion'
@@ -17,17 +26,34 @@ import { mapIssueWorkItem, mapPullRequestWorkItem } from '../map/work-item'
 
 const COMMON_FIELDS = `number title url updatedAt
   author { __typename login avatarUrl }
-  labels(first: 100) { nodes { name } pageInfo { hasNextPage } }
+  labels(first: 100) { nodes { name color } pageInfo { hasNextPage } }
   assignees(first: 100) { nodes { login avatarUrl } pageInfo { hasNextPage } }`
-const NUMBER_PREVIEW_QUERY = `query($owner: String!, $repo: String!, $number: Int!) {
+const numberPreviewQuery = (
+  withWorkflowRun: boolean
+): string => `query($owner: String!, $repo: String!, $number: Int!) {
   repository(owner: $owner, name: $repo) {
     issueOrPullRequest(number: $number) {
       __typename
-      ... on Issue { ${COMMON_FIELDS} issueState: state comments { totalCount } }
+      ... on Issue { ${COMMON_FIELDS} issueState: state stateReason comments { totalCount } }
       ... on PullRequest {
         ${COMMON_FIELDS}
         pullState: state isDraft headRefName baseRefName headRefOid headRepositoryOwner { login }
         additions deletions changedFiles mergeable mergeStateStatus autoMergeRequest { enabledAt }
+        statusCheckRollup {
+          state
+          contexts(first: 100) {
+            totalCount
+            pageInfo { hasNextPage }
+            nodes {
+              __typename
+              ... on CheckRun {
+                name databaseId status conclusion
+                checkSuite { databaseId ${withWorkflowRun ? 'workflowRun { databaseId event workflow { databaseId } }' : ''} }
+              }
+              ... on StatusContext { state }
+            }
+          }
+        }
         reviewRequests(first: 100) {
           nodes { requestedReviewer {
             __typename
@@ -42,52 +68,82 @@ const NUMBER_PREVIEW_QUERY = `query($owner: String!, $repo: String!, $number: In
   }
 }`
 
-const actorSchema = z.object({ login: z.string(), avatarUrl: z.string() })
-const labeledActorSchema = actorSchema.extend({ __typename: z.string() })
+const actorSchema = lazyZodSchema(() => z.object({ login: z.string(), avatarUrl: z.string() }))
+const labeledActorSchema = lazyZodSchema(() => actorSchema.extend({ __typename: z.string() }))
 const connection = <T extends z.ZodType>(node: T) =>
   z.object({ nodes: z.array(node), pageInfo: z.object({ hasNextPage: z.literal(false) }) })
-const commonSchema = z.object({
-  number: z.number().int().positive(),
-  title: z.string(),
-  url: z.string(),
-  updatedAt: z.string(),
-  author: labeledActorSchema.nullable(),
-  labels: connection(z.object({ name: z.string() })),
-  assignees: connection(actorSchema)
-})
-const previewSchema = z.discriminatedUnion('__typename', [
-  commonSchema.extend({
-    __typename: z.literal('Issue'),
-    issueState: z.enum(['OPEN', 'CLOSED']),
-    comments: z.object({ totalCount: z.number().int().nonnegative() })
-  }),
-  commonSchema.extend({
-    __typename: z.literal('PullRequest'),
-    pullState: z.enum(['OPEN', 'CLOSED', 'MERGED']),
-    isDraft: z.boolean(),
-    headRefName: z.string(),
-    baseRefName: z.string(),
-    headRefOid: z.string(),
-    headRepositoryOwner: z.object({ login: z.string() }),
-    additions: z.number(),
-    deletions: z.number(),
-    changedFiles: z.number(),
-    mergeable: z.enum(['MERGEABLE', 'CONFLICTING', 'UNKNOWN']),
-    mergeStateStatus: z.string().nullable(),
-    autoMergeRequest: z.object({ enabledAt: z.string() }).nullable(),
-    reviewRequests: connection(
-      z.object({
-        requestedReviewer: z
-          .union([labeledActorSchema, z.object({ __typename: z.literal('Team') })])
-          .nullable()
-      })
-    )
+const commonSchema = lazyZodSchema(() =>
+  z.object({
+    number: z.number().int().positive(),
+    title: z.string(),
+    url: z.string(),
+    updatedAt: z.string(),
+    author: labeledActorSchema.nullable(),
+    labels: connection(z.object({ name: z.string(), color: z.string().nullish() })),
+    assignees: connection(actorSchema)
   })
-])
-const previewResponseSchema = z.object({
-  data: z.object({ repository: z.object({ issueOrPullRequest: previewSchema }) }),
-  errors: z.array(z.unknown()).optional()
-})
+)
+const previewSchema = lazyZodSchema(() =>
+  z.discriminatedUnion('__typename', [
+    commonSchema.extend({
+      __typename: z.literal('Issue'),
+      issueState: z.enum(['OPEN', 'CLOSED']),
+      stateReason: z.string().nullable().optional(),
+      comments: z.object({ totalCount: z.number().int().nonnegative() })
+    }),
+    commonSchema.extend({
+      __typename: z.literal('PullRequest'),
+      pullState: z.enum(['OPEN', 'CLOSED', 'MERGED']),
+      isDraft: z.boolean(),
+      headRefName: z.string(),
+      baseRefName: z.string(),
+      headRefOid: z.string(),
+      headRepositoryOwner: z.object({ login: z.string() }),
+      additions: z.number(),
+      deletions: z.number(),
+      changedFiles: z.number(),
+      mergeable: z.enum(['MERGEABLE', 'CONFLICTING', 'UNKNOWN']),
+      mergeStateStatus: z.string().nullable(),
+      autoMergeRequest: z.object({ enabledAt: z.string() }).nullable(),
+      statusCheckRollup: z
+        .object({
+          state: z.string(),
+          contexts: z.object({
+            totalCount: z.number().int().nonnegative(),
+            pageInfo: z.object({ hasNextPage: z.boolean() }),
+            nodes: z.array(prCheckContextSchema.nullable())
+          })
+        })
+        .nullable(),
+      reviewRequests: connection(
+        z.object({
+          requestedReviewer: z
+            .union([labeledActorSchema, z.object({ __typename: z.literal('Team') })])
+            .nullable()
+        })
+      )
+    })
+  ])
+)
+const previewResponseSchema = lazyZodSchema(() =>
+  z.object({
+    data: z.object({ repository: z.object({ issueOrPullRequest: previewSchema }) }),
+    errors: z.array(z.unknown()).optional()
+  })
+)
+
+function mapRollupState(state: string | undefined): CheckStatus | undefined {
+  if (state === 'SUCCESS') {
+    return 'success'
+  }
+  if (state === 'FAILURE' || state === 'ERROR') {
+    return 'failure'
+  }
+  if (state === 'PENDING' || state === 'EXPECTED') {
+    return 'pending'
+  }
+  return undefined
+}
 
 async function readNumberPreview(
   repository: GitHubRepositoryIdentity,
@@ -95,29 +151,25 @@ async function readNumberPreview(
   options: GhExecOptions
 ): Promise<MainWorkItem | null | undefined> {
   if (
-    repository.host !== 'github.com' ||
+    !isDefaultGitHubHost(repository.host) ||
     repositoryRateLimitGuard(repository, 'graphql', options).blocked
   ) {
     return undefined
   }
   try {
-    noteRepositoryRateLimitSpend(repository, 'graphql', 1, options)
-    const { stdout } = await ghExecFileAsync(
-      [
-        'api',
-        'graphql',
-        '-f',
-        `query=${NUMBER_PREVIEW_QUERY}`,
-        '-f',
-        `owner=${repository.owner}`,
-        '-f',
-        `repo=${repository.repo}`,
-        '-F',
-        `number=${number}`
-      ],
-      options
+    const { payload, failure } = await readWithWorkflowRunFallback(
+      repository,
+      options,
+      (withWorkflowRun) =>
+        readGitHubGraphQLResponse(repository, options, numberPreviewQuery(withWorkflowRun), [
+          '-F',
+          `number=${number}`
+        ])
     )
-    const parsed = previewResponseSchema.parse(JSON.parse(stdout))
+    if (failure) {
+      throw failure.error
+    }
+    const parsed = previewResponseSchema.parse(payload)
     const item = parsed.data.repository.issueOrPullRequest
     if (parsed.errors?.length || item.number !== number) {
       return undefined
@@ -135,20 +187,43 @@ async function readNumberPreview(
         comments: item.comments.totalCount
       })
     }
-    return mapPullRequestWorkItem(
-      {
-        ...item,
-        ...associations,
-        state: item.pullState,
-        mergeable: item.mergeable === 'UNKNOWN' ? null : item.mergeable,
-        reviewRequests: item.reviewRequests.nodes.map(({ requestedReviewer }) =>
-          requestedReviewer && 'login' in requestedReviewer
-            ? restIssueActor(requestedReviewer)
-            : null
-        )
-      },
-      repository
+    const { statusCheckRollup, ...rest } = item
+    const page = statusCheckRollup?.contexts
+    const nodes = page?.nodes.filter((node) => node !== null) ?? []
+    const checks =
+      page && !page.pageInfo.hasNextPage && nodes.length === page.totalCount
+        ? withoutSupersededCheckRuns(nodes, []).contexts
+        : undefined
+    // GitHub's own state still counts replaced runs, so without them the summary decides,
+    // except that GitHub reports only neutral checks as SUCCESS.
+    const onlyNeutral = checks?.every(
+      (check) => check.__typename === 'CheckRun' && check.conclusion === 'NEUTRAL'
     )
+    const rollupState =
+      checks && checks.length < nodes.length
+        ? onlyNeutral
+          ? 'SUCCESS'
+          : undefined
+        : statusCheckRollup?.state
+    const checksStatus = mapRollupState(rollupState)
+    return {
+      ...mapPullRequestWorkItem(
+        {
+          ...rest,
+          ...associations,
+          ...(checks ? { statusCheckRollup: checks } : {}),
+          state: item.pullState,
+          mergeable: item.mergeable === 'UNKNOWN' ? null : item.mergeable,
+          reviewRequests: item.reviewRequests.nodes.map(({ requestedReviewer }) =>
+            requestedReviewer && 'login' in requestedReviewer
+              ? restIssueActor(requestedReviewer)
+              : requestedReviewer
+          )
+        },
+        repository
+      ),
+      ...(checksStatus ? { checksStatus } : {})
+    }
   } catch (error) {
     const { stdout, stderr } = extractExecError(error)
     const errors = extractGraphqlErrors(stderr, stdout)
@@ -178,16 +253,16 @@ export async function fetchWorkItemPreview(
     ...githubHostExecOptions(ownerRepo)
   }
   const base = `repos/${ownerRepo.owner}/${ownerRepo.repo}`
+  // Single GraphQL preview resolves bare #N links and fetches PR CI rollup state without extra REST calls.
+  const preview = await readNumberPreview(ownerRepo, number, ghOptions)
+  if (preview !== undefined) {
+    return type === 'pr' && preview?.type === 'issue' ? null : preview
+  }
   if (type === 'issue') {
-    // Bare #N links use the issue URL for both kinds of item.
-    const preview = await readNumberPreview(ownerRepo, number, ghOptions)
-    if (preview !== undefined) {
-      return preview
-    }
     const { stdout } = await ghExecFileAsync(['api', `${base}/issues/${number}`], ghOptions)
     const item: Record<string, unknown> = JSON.parse(stdout)
     if (!('pull_request' in item)) {
-      return mapIssueWorkItem(item)
+      return mapIssueWorkItem(item, ownerRepo)
     }
   }
   const { stdout } = await ghExecFileAsync(['api', `${base}/pulls/${number}`], ghOptions)

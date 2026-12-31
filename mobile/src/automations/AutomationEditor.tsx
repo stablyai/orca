@@ -1,73 +1,142 @@
-import { AutomationDraftReview } from './AutomationDraftReview'
-import {
-  AutomationEditorHeader,
-  AutomationEditorNavigation,
-  useAutomationLeaveGuard,
-  type AutomationLeaveSlot
-} from './AutomationEditorNavigation'
-import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+// The automation editor: one sheet like the agents' editor (Name, What should it do?, Where, When),
+// with Advanced one page down. A detail row opens it on just its own section.
 import { useEffect, useRef, useState } from 'react'
-import { useAutomationTargetDrafts } from './use-automation-target-drafts'
-import { Text, View } from 'react-native'
+import { View } from 'react-native'
+import { AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY } from '../../../src/shared/automations/automation-runtime-capabilities'
+import { BottomDrawer, OptionPager, useOptionPager } from '../components/bottom-drawer/BottomDrawer'
+import { useBottomDrawerModalHostBackClaim } from '../components/bottom-drawer/bottom-drawer-modal-host-scope'
+import { MessageBox } from '../components/composer-input/MessageBox'
+import { TextField } from '../components/composer-input/TextField'
+import { groupFieldStylesSheet } from '../components/composer-input/composer-input-styles'
+import { triggerError } from '../platform/haptics/haptics'
+import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
+import { SheetHeader } from '../components/nav-bar/SheetHeader'
+import { translate, type Translate } from '../i18n/mobile-i18n'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { useBackClaim } from '../navigation/use-back-claim'
+import { SettingsNote } from '../settings/settings-screen-frame'
+import { spacing } from '../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import type { MobileAutomation } from './automation-reply-schema'
-import { mobileTuiAgentLabel } from '../agents/mobile-tui-agents'
-import type { MobileNewTabAgentOption } from '../session/agent-launch/mobile-new-tab-agent-options'
-import { AutomationAdvancedFields } from './AutomationAdvancedFields'
-import { AutomationButton, AutomationChoice, AutomationField } from './AutomationControls'
-import { AutomationScheduleFields } from './AutomationScheduleFields'
+import type { MobileAutomationRow } from './automation-reply-schema'
+import { automationShowRead } from './automation-operations'
+import { automationOwnedBy } from './use-automation-runs'
+import { useAutomationAgents } from './use-automation-agents'
+import type { HeldAutomationTargets } from './use-automation-targets'
 import {
   automationSetupKey,
   workspaceMatchesSetup,
-  loadAutomationAgents,
   loadAutomationTargets,
   type AutomationTargets
 } from './automation-target-inventory'
 import {
-  newAutomationDraft,
+  automationDraftEdits,
+  automationDraftChanged,
   validateAutomationDraft,
   type AutomationDraft
 } from './automation-draft'
-import { useAutomationEditorDraft } from './use-automation-editor-draft'
-import { automationErrorMessage } from './automation-error'
-import { automationStyles as styles } from './automation-styles'
+import {
+  SECTION_FIELDS,
+  untouchedAutomationForm,
+  useAutomationEditorDraft,
+  type AutomationEditorSection
+} from './use-automation-editor-draft'
+import { useAutomationTargetDrafts } from './use-automation-target-drafts'
+import { useAutomationLeaveGuard, type AutomationLeaveSlot } from './AutomationEditorNavigation'
+import type { PresentAutomationSheet } from './AutomationSheets'
+import { BotAutomationWhenRows } from './BotAutomationWhenRows'
+import { AutomationWhereRows } from './AutomationWhereRows'
+import { AutomationAdvancedRows, AutomationTimeZoneRow } from './AutomationAdvancedRows'
+import { automationErrorMessage, isAgentVerificationRefusal } from './automation-error'
+import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
+
+export type { AutomationEditorSection } from './use-automation-editor-draft'
 
 export function AutomationEditor(props: {
+  visible: boolean
   client: RpcClient
-  current?: MobileAutomation
+  /** The automation as it was listed; read again before Save. Absent for a new one. */
+  row?: MobileAutomationRow
+  /** What the page already read; this reads it again. */
+  held: Pick<HeldAutomationTargets, 'targets' | 'keep'>
+  section?: AutomationEditorSection
   initialDraft?: AutomationDraft
   /** Where unsaved edits are kept; they come back when this editor opens again, even after a kill. */
   draftKey: string
   onDraftChange: (draft: AutomationDraft) => void
   busy: boolean
+  /** Why the last save failed, from the page's catalog. */
+  saveError: string | null
   connected: boolean
   capabilities: readonly string[]
-  onCancel: () => void
+  present: PresentAutomationSheet
+  onClose: () => void
+  onAfterClose: () => void
   leaveGuard?: AutomationLeaveSlot
   onSave: (draft: AutomationDraft, original: AutomationDraft, targets: AutomationTargets) => void
 }) {
   const t = useMobileTranslation()
-  useMobileColorScheme()
-  const form = useAutomationEditorDraft(props.draftKey, props.current, props.initialDraft)
+  const styles = useThemedStyles(stylesSheet)
+  const groupFieldStyles = useThemedStyles(groupFieldStylesSheet)
+  const { present, row } = props
+  const [targets, setTargets] = useState(props.held.targets)
+  const [fresh, setFresh] = useState<MobileAutomationRow['automation'] | null>(null)
+  const current = fresh ?? row?.automation
+  const form = useAutomationEditorDraft(
+    props.draftKey,
+    () => untouchedAutomationForm(row?.automation, targets),
+    props.initialDraft
+  )
   const { draft, setDraft, original } = form
-  const leave = useAutomationLeaveGuard(draft, original, props.leaveGuard, form.discard)
-  const selectTargetDraft = useAutomationTargetDrafts()
-  const initialized = useRef(false)
-  const [targets, setTargets] = useState<AutomationTargets | null>(null)
-  const [agents, setAgents] = useState<MobileNewTabAgentOption[]>([])
-  const [agentsLoading, setAgentsLoading] = useState(true)
-  const [agentError, setAgentError] = useState<string | null>(null)
-  const [step, setStep] = useState(props.initialDraft ? 3 : 1)
-  const [advanced, setAdvanced] = useState(false)
+  // Unsaved edits restored from outside the row's section open the whole editor, so none hide.
+  const requested = props.section
+  const section =
+    requested &&
+    Object.keys(automationDraftEdits(original.current, draft) ?? {}).every(
+      (field) => field.endsWith('Edited') || SECTION_FIELDS[requested].includes(field)
+    )
+      ? requested
+      : undefined
+  const changed = automationDraftChanged(original.current, draft)
+  const leave = useAutomationLeaveGuard(changed, props.leaveGuard, present, form.discard)
+  const selectTargetDraft = useAutomationTargetDrafts(original, row === undefined)
+  const pager = useOptionPager<'advanced'>()
+  const backToForm = pager.page
+    ? () => {
+        pager.close()
+        return true
+      }
+    : null
+  useBottomDrawerModalHostBackClaim(backToForm)
+  useBackClaim(backToForm)
+  // The form stands on what the computer holds now; an edit waits for that before it can be saved.
+  const [settled, setSettled] = useState(row === undefined && targets !== null)
+  // Kept across projects, whose agents are only known once detected.
+  const chosenAgent = useRef(draft.agentId)
   const [error, setError] = useState<string | null>(null)
   const [inventoryLimit, setInventoryLimit] = useState(200)
   const [reload, setReload] = useState(0)
-  const disabled = props.busy || !props.connected || !targets
+  const locked = props.busy || !props.connected
+  const disabled = locked || !targets
   const setup = targets?.setups.find((entry) => automationSetupKey(entry) === draft.setupId)
   const workspaces =
     targets?.workspaces.filter((workspace) => setup && workspaceMatchesSetup(workspace, setup)) ??
     []
+  const agentRead = useAutomationAgents({
+    client: props.client,
+    connected: props.connected,
+    setup,
+    workspaceId: (draft.workspaceMode === 'existing' && draft.workspaceId) || undefined,
+    onRead: (options) => {
+      const agentId = options[0]?.agent ?? null
+      // The default agent is part of the untouched form, not an edit to ask about.
+      original.current.agentId ??= agentId
+      const chosen = options.find((option) => option.agent === chosenAgent.current)?.agent
+      setDraft((form) => (form.agentId ? form : { ...form, agentId: chosen ?? agentId }))
+    }
+  })
+  const { agents } = agentRead
+  const agentsLoading = targets === null || agentRead.loading
 
   useEffect(() => {
     if (!props.connected) {
@@ -75,331 +144,293 @@ export function AutomationEditor(props: {
     }
     let active = true
     const generation = props.client.getGeneration?.()
-    void loadAutomationTargets(props.client, inventoryLimit)
-      .then((next) => {
-        if (!active || generation !== props.client.getGeneration?.()) {
+    // The connection changed path mid-read, so its answer can't be trusted; read again.
+    const moved = () => generation !== props.client.getGeneration?.()
+    const saved =
+      row && !settled
+        ? automationShowRead
+            .request(props.client, automationOwnedBy(row), { failWhenDisconnected: true })
+            .then((reply) => automationShowRead.interpret(reply).automation)
+        : undefined
+    void Promise.all([loadAutomationTargets(props.client, inventoryLimit), saved])
+      .then(([next, automation]) => {
+        if (!active) {
+          return
+        }
+        if (moved()) {
+          setReload((value) => value + 1)
           return
         }
         setTargets(next)
+        props.held.keep(next)
         setError(null)
-        if (!initialized.current) {
-          initialized.current = true
-          const initial = newAutomationDraft(props.current)
-          const target =
-            next.setups.find((entry) => automationSetupKey(entry) === initial.setupId) ??
-            (props.current
-              ? !props.current.runContext &&
-                next.setups.filter((entry) => entry.repoId === props.current?.projectId).length ===
-                  1
-                ? next.setups.find((entry) => entry.repoId === props.current?.projectId)
-                : undefined
-              : next.setups.find((entry) => !entry.hostId.startsWith('runtime:')))
-          initial.setupId = target ? automationSetupKey(target) : initial.setupId
-          if (!props.current && target?.kind === 'folder') {
-            initial.workspaceMode = 'existing'
-          }
-          original.current = { ...initial }
-          setDraft(props.initialDraft ?? form.withSavedEdits(initial))
+        if (!settled) {
+          setSettled(true)
+          setFresh(automation ?? null)
+          form.rebase(untouchedAutomationForm(automation, next))
         }
       })
       .catch((failure: unknown) => {
-        if (active && generation === props.client.getGeneration?.()) {
-          setError(automationErrorMessage(failure))
-        }
-      })
-    return () => {
-      active = false
-    }
-  }, [props.client, props.connected, props.current, reload, inventoryLimit])
-
-  useEffect(() => {
-    if (!setup || !props.connected) {
-      setAgentsLoading(false)
-      setAgents([])
-      setAgentError(null)
-      return
-    }
-    let active = true
-    const generation = props.client.getGeneration?.()
-    setAgentsLoading(true)
-    setAgents([])
-    setAgentError(null)
-    void loadAutomationAgents(
-      props.client,
-      setup,
-      draft.workspaceMode === 'existing' ? draft.workspaceId || undefined : undefined
-    )
-      .then((options) => {
-        if (!active || generation !== props.client.getGeneration?.()) {
+        if (!active) {
           return
         }
-        setAgents(options)
-        const agentId = options[0]?.agent ?? null
-        // The default agent is part of the untouched form, not an edit to ask about.
-        original.current.agentId ??= agentId
-        setDraft((current) => (current.agentId ? current : { ...current, agentId }))
-      })
-      .catch((failure: unknown) => {
-        if (active && generation === props.client.getGeneration?.()) {
-          setAgents([])
-          setAgentError(automationErrorMessage(failure))
-        }
-      })
-      .finally(() => {
-        if (active && generation === props.client.getGeneration?.()) {
-          setAgentsLoading(false)
+        if (moved()) {
+          setReload((value) => value + 1)
+        } else {
+          setError(automationErrorMessage(failure, translate))
         }
       })
     return () => {
       active = false
     }
-  }, [props.client, props.connected, setup, draft.workspaceMode, draft.workspaceId])
+  }, [props.client, props.connected, reload, inventoryLimit])
 
   useEffect(() => {
     props.onDraftChange(draft)
   }, [draft, props.onDraftChange])
 
-  const agentOptions: { value: string; label: string }[] = agents.map((option) => ({
-    value: option.agent,
-    label: option.label
-  }))
-  if (draft.agentId && !agentOptions.some((option) => option.value === draft.agentId)) {
-    agentOptions.unshift({
-      value: draft.agentId,
-      label: t('automations.mobile.savedAgent', '{{agent}} (saved)', {
-        agent: mobileTuiAgentLabel(draft.agentId)
-      })
-    })
-  }
+  // A failed read keeps its Refresh row while the form is typed in.
+  const clearError = () => (settled ? setError(null) : undefined)
   function change(patch: Partial<AutomationDraft>) {
-    setDraft((current) => ({
-      ...current,
-      ...patch,
-      ...('setupId' in patch || 'workspaceMode' in patch || 'workspaceId' in patch
-        ? { targetEdited: true }
-        : {})
-    }))
-    setError(null)
+    form.choose(Object.keys(patch))
+    chosenAgent.current = patch.agentId ?? chosenAgent.current
+    setDraft((current) => ({ ...current, ...patch }))
+    clearError()
   }
   function changeTarget(patch: Partial<AutomationDraft>) {
-    setDraft((current) => {
-      return selectTargetDraft(current, patch)
-    })
-    setError(null)
+    // The project and workspace are one choice.
+    form.choose(['setupId', 'workspaceMode', 'workspaceId'])
+    setDraft((current) => selectTargetDraft(current, patch))
+    clearError()
   }
-  function next() {
-    const validation = validateAutomationDraft(draft, step, props.current)
+  const ready =
+    settled &&
+    targets !== null &&
+    !agentsLoading &&
+    filledIn(draft) &&
+    (row !== undefined || setup !== undefined)
+  function submit() {
+    const validation = validateAutomationDraft(draft, current)
     if (validation) {
+      triggerError()
       setError(validation)
       return
     }
-    if (!targets || (!props.current && !setup)) {
-      setError(
-        t(
-          'automations.mobile.chooseAProjectSetUpOnThisHost',
-          'Choose a project set up on this host.'
-        )
-      )
-      return
-    }
-    if (step < 3) {
-      setStep(step + 1)
-    } else {
+    if (targets) {
       props.onSave(draft, original.current, targets)
     }
   }
-  return (
-    <View style={styles.stack}>
-      <AutomationEditorHeader
-        step={step}
-        editing={!!props.current}
-        busy={props.busy}
-        onCancel={() => leave.guard(props.onCancel)}
+
+  const whereRows = (
+    <AutomationWhereRows
+      draft={draft}
+      current={current}
+      targets={targets}
+      setup={setup}
+      workspaces={workspaces}
+      agents={agents}
+      agentsLoading={agentsLoading}
+      disabled={disabled}
+      present={present}
+      change={change}
+      changeTarget={changeTarget}
+      onLoadMore={() =>
+        setInventoryLimit(Math.max(inventoryLimit + 200, targets?.coverage.totalCount ?? 0))
+      }
+    />
+  )
+  const agentError = agentRead.failure ? automationErrorMessage(agentRead.failure.error, t) : null
+  const noAgents = !agentsLoading && !agentError && setup && agents.length === 0 && !row
+  // A failed save lands in the page's notes, which the sheet covers.
+  const note = error ?? agentError ?? props.saveError
+  // Refreshing can't help a host too old to check agents; the notice offers the update instead.
+  const hostOutdated = !error && isAgentVerificationRefusal(agentRead.failure?.error)
+  const main = (
+    <View>
+      <SheetHeader
+        title={
+          section
+            ? sectionTitle(section, t)
+            : row
+              ? t('automations.mobile.editAutomation', 'Edit automation')
+              : t('automations.mobile.newAutomation', 'New automation')
+        }
+        subtitle={section ? current?.name : undefined}
+        leading={{
+          label: t('automations.mobile.cancel', 'Cancel'),
+          symbol: 'close',
+          onPress: () => leave(props.onClose),
+          disabled: props.busy
+        }}
+        trailing={{
+          label: row ? t('common.save', 'Save') : t('automations.mobile.add', 'Add'),
+          symbol: 'check',
+          onPress: submit,
+          disabled: !ready || !props.connected || (row !== undefined && !changed),
+          busy: props.busy
+        }}
       />
-      {error || agentError ? (
-        <View style={styles.stack}>
-          <Text accessibilityRole="alert" style={styles.error}>
-            {error ?? agentError}
-          </Text>
-          {!targets ? (
-            <AutomationButton
-              label={t('automations.mobile.retryProjectLoading', 'Retry project loading')}
-              onPress={() => setReload((value) => value + 1)}
+      <View style={[styles.content, section && styles.sectionOnly]}>
+        {hostOutdated ? (
+          <ListGroup>
+            <HostUpdateNotice
+              variant="row"
+              feature={t(
+                'automations.mobile.agentVerificationNeedsNewerOrca',
+                'Checking this project’s agents needs a newer version.'
+              )}
+            />
+          </ListGroup>
+        ) : note ? (
+          <SettingsNote error>{note}</SettingsNote>
+        ) : null}
+        {!hostOutdated && ((error && !settled) || agentError) ? (
+          <ListGroup>
+            <ListRow
+              title={t('automations.mobile.refresh', 'Refresh')}
+              accent
               disabled={props.busy || !props.connected}
-            />
-          ) : null}
-        </View>
-      ) : null}
-      {!targets && !error ? (
-        <Text style={styles.meta}>
-          {t('automations.mobile.loadingProjects', 'Loading projects…')}
-        </Text>
-      ) : null}
-      {step === 1 ? (
-        <>
-          <AutomationField
-            label={t('automations.mobile.name', 'Name')}
-            value={draft.name}
-            onChange={(name) => change({ name })}
-            disabled={disabled}
-          />
-          <AutomationField
-            label={t('automations.mobile.instructions', 'Instructions')}
-            value={draft.prompt}
-            onChange={(prompt) => change({ prompt })}
-            multiline
-            disabled={disabled}
-          />
-          <AutomationChoice
-            label={t('automations.mobile.projectAndHostSetup', 'Project and host setup')}
-            value={draft.setupId}
-            options={[
-              ...(targets?.setups
-                .filter((entry) => !entry.hostId.startsWith('runtime:'))
-                .map((entry) => ({
-                  value: automationSetupKey(entry),
-                  label: entry.label,
-                  subtitle: `${entry.displayName} · ${entry.path}`
-                })) ?? []),
-              ...(!setup && props.current
-                ? [
-                    {
-                      value: draft.setupId,
-                      label: t('automations.mobile.savedTarget', 'Saved target'),
-                      subtitle: props.current.runContext?.path ?? props.current.projectId
-                    }
-                  ]
-                : [])
-            ]}
-            disabled={disabled || !targets}
-            onSelect={(setupId) => {
-              const target = targets?.setups.find((entry) => automationSetupKey(entry) === setupId)
-              changeTarget({
-                setupId,
-                workspaceId: '',
-                workspaceMode: target?.kind === 'folder' ? 'existing' : draft.workspaceMode,
-                reuseSession: false,
-                agentId: null
-              })
-            }}
-          />
-          <AutomationChoice
-            label={t('automations.mobile.workspace', 'Workspace')}
-            value={draft.workspaceMode}
-            options={[
-              {
-                value: 'new_per_run',
-                label: t('automations.mobile.newWorkspacePerRun', 'New workspace per run'),
-                disabled: setup?.kind === 'folder'
-              },
-              {
-                value: 'existing',
-                label: t('automations.mobile.useAnExistingWorkspace', 'Use an existing workspace')
-              }
-            ]}
-            onSelect={(workspaceMode) => changeTarget({ workspaceMode, reuseSession: false })}
-            disabled={disabled}
-          />
-          {draft.workspaceMode === 'existing' ? (
-            <AutomationChoice
-              label={t('automations.mobile.existingWorkspace', 'Existing workspace')}
-              value={draft.workspaceId}
-              options={[
-                ...workspaces.map((workspace) => ({
-                  value: workspace.worktreeId,
-                  label: workspace.displayName || workspace.path,
-                  subtitle: workspace.path
-                })),
-                ...(props.current &&
-                draft.workspaceId &&
-                !workspaces.some((workspace) => workspace.worktreeId === draft.workspaceId)
-                  ? [
-                      {
-                        value: draft.workspaceId,
-                        label: t('automations.mobile.savedWorkspace', 'Saved workspace'),
-                        subtitle: draft.workspaceId
-                      }
-                    ]
-                  : [])
-              ]}
-              onSelect={(workspaceId) =>
-                changeTarget({ workspaceId, agentId: props.current?.agentId ?? null })
-              }
-              disabled={disabled || !targets}
-            />
-          ) : null}
-          {targets?.coverage.truncated ? (
-            <AutomationButton
-              label={t('automations.mobile.loadMoreWorkspaces', 'Load more workspaces')}
               onPress={() =>
-                setInventoryLimit(Math.max(inventoryLimit + 200, targets.coverage.totalCount))
+                error && !settled ? setReload((value) => value + 1) : agentRead.retry()
               }
-              disabled={props.busy || !props.connected}
             />
-          ) : null}
-          {setup && targets?.coverage.hostScope.omittedHostIds.includes(setup.hostId) ? (
-            <Text style={styles.meta}>
-              {t(
-                'automations.mobile.thisHostSWorkspaceInventoryIsIncompleteRefreshOrLoadMoreWorkspaces',
-                'This host’s workspace inventory is incomplete. Refresh or load more workspaces.'
-              )}
-            </Text>
-          ) : null}
-          <AutomationChoice
-            label={
-              agentsLoading
-                ? t('automations.mobile.agentDetecting', 'Agent · detecting…')
-                : t('automations.mobile.agent', 'Agent')
-            }
-            value={draft.agentId ?? ''}
-            options={agentOptions}
-            onSelect={(value) => {
-              const agent = agentOptions.find((option) => option.value === value)
-              if (agent) {
-                change({ agentId: agent.value })
+          </ListGroup>
+        ) : null}
+        {section === undefined || section === 'prompt' ? (
+          // One group like the New bot sheet's: the placeholders name the fields.
+          <ListGroup>
+            {section === undefined ? (
+              <TextField
+                key="name"
+                value={draft.name}
+                onChangeText={(name) => change({ name })}
+                placeholder={t('automations.mobile.name', 'Name')}
+                editable={!props.busy}
+                autoFocus={row === undefined}
+                accessibilityLabel={t('automations.mobile.name', 'Name')}
+                returnKeyType="next"
+                style={groupFieldStyles.line}
+              />
+            ) : null}
+            <MessageBox
+              key="prompt"
+              value={draft.prompt}
+              onChangeText={(prompt) => change({ prompt })}
+              placeholder={t('automations.botTarget.prompt', 'What should it do?')}
+              editable={!props.busy}
+              accessibilityLabel={t('automations.botTarget.prompt', 'What should it do?')}
+              style={groupFieldStyles.lines}
+            />
+          </ListGroup>
+        ) : null}
+        {section === undefined || section === 'where' ? (
+          <>
+            {section === undefined ? (
+              <SectionHeader title={t('automations.mobile.where', 'Where')} />
+            ) : null}
+            {whereRows}
+            {noAgents ? (
+              <SettingsNote>
+                {t(
+                  'automations.mobile.installAndEnableAnAgentOnThisHostThenRetry',
+                  'Install and enable an agent on this host, then retry.'
+                )}
+              </SettingsNote>
+            ) : null}
+          </>
+        ) : null}
+        {section === undefined || section === 'when' ? (
+          <>
+            {section === undefined ? (
+              <SectionHeader title={t('automations.botTarget.when', 'When')} />
+            ) : null}
+            <BotAutomationWhenRows
+              draft={{ eventsOnly: false, rrule: draft.rrule }}
+              hasEvents={false}
+              change={(patch) =>
+                patch.rrule === undefined ? undefined : change({ rrule: patch.rrule })
               }
-            }}
-            disabled={disabled || agentsLoading}
-          />
-          {!agentsLoading && !agentError && setup && agents.length === 0 && !props.current ? (
-            <Text style={styles.meta}>
-              {t(
-                'automations.mobile.installAndEnableAnAgentOnThisHostThenRetry',
-                'Install and enable an agent on this host, then retry.'
-              )}
-            </Text>
-          ) : null}
-          <AutomationButton
-            label={
-              advanced
-                ? t('automations.mobile.hideAdvancedOptions', 'Hide advanced options')
-                : t('automations.mobile.advancedOptions', 'Advanced options')
-            }
-            onPress={() => setAdvanced(!advanced)}
-          />
-          {advanced ? (
-            <AutomationAdvancedFields
-              draft={draft}
-              change={change}
+              onSetUpEvents={null}
+              present={present}
+              disabled={locked}
+            />
+            {section === 'when' ? (
+              <ListGroup style={styles.advanced}>
+                <AutomationTimeZoneRow
+                  draft={draft}
+                  change={change}
+                  present={present}
+                  disabled={locked}
+                />
+              </ListGroup>
+            ) : null}
+          </>
+        ) : null}
+        {section === undefined ? (
+          <ListGroup style={styles.advanced}>
+            <ListRow
+              title={t('automations.mobile.advanced', 'Advanced')}
+              navigates
               disabled={disabled}
-              capabilities={props.capabilities}
+              onPress={() => pager.open('advanced')}
             />
-          ) : null}
-        </>
-      ) : step === 2 ? (
-        <AutomationScheduleFields draft={draft} change={change} disabled={disabled} />
-      ) : (
-        <AutomationDraftReview draft={draft} setup={setup} workspaces={workspaces} />
-      )}
-      <AutomationEditorNavigation
-        step={step}
-        editing={!!props.current}
-        busy={props.busy}
-        disabled={disabled || !targets || agentsLoading}
-        onBack={() => setStep(step - 1)}
-        onNext={next}
-      />
-      {leave.confirm}
+          </ListGroup>
+        ) : null}
+      </View>
     </View>
   )
+  const page =
+    pager.page === 'advanced' ? (
+      <View>
+        <SheetHeader
+          title={t('automations.mobile.advanced', 'Advanced')}
+          onBack={{ label: t('automations.mobile.back', 'Back'), onPress: pager.close }}
+        />
+        <AutomationAdvancedRows
+          draft={draft}
+          change={change}
+          present={present}
+          disabled={disabled}
+          extraArgs={props.capabilities.includes(AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY)}
+        />
+      </View>
+    ) : null
+  return (
+    <BottomDrawer
+      visible={props.visible}
+      dismissible={!props.busy && !changed}
+      onDismissBlocked={props.busy ? undefined : () => leave(props.onClose)}
+      onClose={props.onClose}
+      onAfterClose={() => {
+        pager.forget()
+        props.onAfterClose()
+      }}
+    >
+      <OptionPager pager={pager} main={main} page={page} />
+    </BottomDrawer>
+  )
 }
+
+function filledIn(draft: AutomationDraft): boolean {
+  return (
+    draft.name.trim() !== '' &&
+    draft.prompt.trim() !== '' &&
+    draft.agentId !== null &&
+    (draft.workspaceMode !== 'existing' || draft.workspaceId !== '')
+  )
+}
+
+function sectionTitle(section: AutomationEditorSection, t: Translate): string {
+  if (section === 'prompt') {
+    return t('automations.mobile.instructions', 'Instructions')
+  }
+  return section === 'where'
+    ? t('automations.mobile.where', 'Where')
+    : t('automations.mobile.schedule', 'Schedule')
+}
+
+const stylesSheet = themedStyleSheet(() => ({
+  content: { gap: spacing.sm, paddingBottom: spacing.xl },
+  sectionOnly: { paddingTop: spacing.xs },
+  advanced: { marginTop: spacing.sm }
+}))

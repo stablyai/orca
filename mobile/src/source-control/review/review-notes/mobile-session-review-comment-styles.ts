@@ -1,7 +1,7 @@
-import { colors, spacing, radii, typography } from '../../../theme/mobile-theme'
+import { spacing, radii, typography } from '../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../theme/themed-styles'
 
-export const mobileSessionReviewCommentStyles = themedStyleSheet(() => ({
+export const mobileSessionReviewCommentStylesSheet = themedStyleSheet((colors) => ({
   diffCommentAddButton: {
     width: 26,
     height: 22,
@@ -46,7 +46,7 @@ export const mobileSessionReviewCommentStyles = themedStyleSheet(() => ({
     height: 22,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: radii.control
+    borderRadius: radii.button
   },
   diffCommentBody: {
     color: colors.textPrimary,
@@ -57,9 +57,6 @@ export const mobileSessionReviewCommentStyles = themedStyleSheet(() => ({
     marginLeft: 44,
     marginRight: spacing.sm,
     marginTop: spacing.xs
-  },
-  markdownButtonDisabled: {
-    opacity: 0.45
   },
   markdownFloatingBar: {
     position: 'absolute',
@@ -96,18 +93,9 @@ export const mobileSessionReviewCommentStyles = themedStyleSheet(() => ({
     backgroundColor: colors.bgPanel,
     borderWidth: 1,
     borderColor: colors.borderSubtle,
-    borderRadius: radii.control,
+    borderRadius: radii.button,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.xs
-  },
-  markdownCopyButton: {
-    backgroundColor: colors.bgRaised,
-    borderWidth: 0
-  },
-  markdownKeyboardDismissButton: {
-    width: 34,
-    justifyContent: 'center',
-    paddingHorizontal: 0
   },
   markdownSaveButton: {
     backgroundColor: colors.bgRaised

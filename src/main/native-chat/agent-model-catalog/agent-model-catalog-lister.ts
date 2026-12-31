@@ -2,8 +2,8 @@ import type { StructuredAgentResolutionOperation } from '../agent-launch/structu
 import type { AgentModelCatalogListingAdmission } from './agent-model-catalog-admission'
 import { startSpan } from '../../observability/tracer'
 import {
-  AgentModelCatalogListingStoppedError,
-  type AgentModelCatalogFailures
+  agentModelCatalogProbeUnavailability,
+  AgentModelCatalogListingStoppedError
 } from './agent-model-catalog-failures'
 import type { AgentModelCatalogListingWaiters } from './agent-model-catalog-listing-waiters'
 import type {
@@ -45,6 +45,7 @@ export type AgentModelCatalogListingBudget = {
 export type InFlightListing = {
   agent: string
   targets: Set<string>
+  invalidated: AbortController
   current: () => boolean
   /** Adds a queued holder until its signal aborts; admitted probes need none. */
   hold: (signal: AbortSignal | undefined) => void
@@ -94,9 +95,9 @@ export function refreshAgentModelCatalogListing(input: {
   targetAttempted: (model: string) => void
   budget?: AgentModelCatalogListingBudget
   refreshes: Map<string, InFlightListing>
-  failures: AgentModelCatalogFailures
   listingWaiters: AgentModelCatalogListingWaiters
-  failed: () => void
+  hydrateStamp?: (stamp: string) => void
+  failed: (error: unknown) => void
   writeSuccess: (
     fingerprint: string,
     agent: string,
@@ -134,6 +135,7 @@ export function refreshAgentModelCatalogListing(input: {
   let flush: (model?: string) => void = () => {}
   const flight: InFlightListing = {
     agent,
+    invalidated: new AbortController(),
     targets: new Set(input.selectedModel ? [input.selectedModel] : []),
     current: () =>
       !lifetime?.aborted && (admitted || deadline === undefined || Date.now() < deadline),
@@ -219,7 +221,12 @@ export function refreshAgentModelCatalogListing(input: {
           deferred = { read, known }
         }
       },
-      demanded: () => flight.targets
+      demanded: () => flight.targets,
+      observePreparedStamp: (stamp: string) => {
+        if (current() && !stopped.signal.aborted) {
+          input.hydrateStamp?.(stamp)
+        }
+      }
     })
     flush = (model) => {
       if (!current() || stopped.signal.aborted || !deferred || (model && !deferred.known(model))) {
@@ -251,11 +258,12 @@ export function refreshAgentModelCatalogListing(input: {
         }
         const success = await listModels(targets, owner, progress)
         if (!current()) {
+          span.end()
           return
         }
         deferred = undefined
         span.setAttribute('models', success.models.length)
-        publish(success, lastSuccess ? lastAccountKnown : true, true)
+        publish(success, success.accountKnown ?? (lastSuccess ? lastAccountKnown : true), true)
         const attempted = new Set(success.attemptedModels ?? targets ?? [])
         for (const target of attempted) {
           tried.add(target)
@@ -275,21 +283,32 @@ export function refreshAgentModelCatalogListing(input: {
       }
       span.end()
     } catch (error) {
-      span.fail(error instanceof Error ? error : String(error))
       if (
-        current() &&
-        !stopped.signal.aborted &&
-        !(error instanceof AgentModelCatalogListingStoppedError)
+        !current() ||
+        stopped.signal.aborted ||
+        error instanceof AgentModelCatalogListingStoppedError
       ) {
-        flush()
-        if (entry && lastSuccess) {
-          publish({ ...lastSuccess, complete: false }, lastAccountKnown, true)
-          flight.finish(entry)
-          return
-        }
-        input.failed()
-        input.failures.probeFailed(fingerprint, agent, error)
+        span.end()
+        return
       }
+      const unavailable = agentModelCatalogProbeUnavailability(error)
+      if (unavailable) {
+        span.setAttribute('unavailable', unavailable.reason)
+        span.end()
+      } else {
+        span.fail(error instanceof Error ? error : String(error))
+      }
+      flush()
+      if (entry && lastSuccess) {
+        publish(
+          { ...lastSuccess, complete: false, ...(unavailable ? { unavailable } : {}) },
+          lastAccountKnown,
+          true
+        )
+        flight.finish(entry)
+        return
+      }
+      input.failed(error)
     } finally {
       retire()
       release?.()

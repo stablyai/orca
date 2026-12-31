@@ -2,24 +2,23 @@
 
 import { copyFile, link } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { getMainHttpClient } from '../../network/http-client'
 import type { ManagedAgentCli, ManagedRuntimePin } from '../../node-runtime/managed-runtime-release'
 import { runtimeDownloadBytes } from '../../node-runtime/runtime-download-size'
 import { followLatestRelease } from '../../node-runtime/managed-runtime-latest-release'
 import { requireRuntimeAnswersVersion } from '../../node-runtime/managed-runtime-version-check'
-import { agentCliMinimumVersion } from '../../agent-launch/preflight/agent-cli-minimum-version'
 import {
-  compareAppVersions,
-  parseCliVersion
-} from '../../../shared/app-lifecycle/identity/app-version'
+  agentCliMinimumVersion,
+  type AgentCliMinimumVersionPolicy
+} from '../../agent-launch/preflight/agent-cli-minimum-version'
+import { compareAppVersions, parseCliVersion } from '#shared/app-lifecycle/identity/app-version'
 import {
-  acpRegistryAgent,
-  acpRegistryTarget,
-  knownAcpRegistryAgent,
-  type AcpRegistryBinaryTarget
-} from './acp-registry-catalog'
+  acpRegistryArchiveFormat,
+  acpRegistryArchiveSha256,
+  acpRegistryReleaseMember
+} from './acp-registry-archive'
+import { acpRegistryAgent, acpRegistryTarget, knownAcpRegistryAgent } from './acp-registry-catalog'
 
-export type AcpRegistryManagedAgent = {
+type AcpRegistryManagedAgent = {
   label: string
   /** The folder under Orca's agent runtimes. */
   agent: string
@@ -27,44 +26,9 @@ export type AcpRegistryManagedAgent = {
   /** Where the registry's `cmd` sits in the release, so launches find it without reading the disk. */
   command: (platform: NodeJS.Platform) => string
   /** The launch gate's floors; a listed release below them is never installed. */
-  minimumVersions: readonly string[]
+  minimumVersions: AgentCliMinimumVersionPolicy
   /** Another name the agent's own installer gives the command, which its sign-in hint uses. */
   alias?: (platform: NodeJS.Platform) => string
-}
-
-/** `cmd` as a release member path; null for anything that could leave the release folder. */
-function releaseMember(cmd: string): string | null {
-  const segments = cmd.replace(/^\.[\\/]/, '').split(/[\\/]/)
-  return segments.every(
-    (segment) => segment && !['.', '..'].includes(segment) && !/:/.test(segment)
-  )
-    ? segments.join('/')
-    : null
-}
-
-function archiveFormat(url: string): 'tar.gz' | 'zip' | null {
-  const { pathname } = new URL(url)
-  return pathname.endsWith('.tar.gz') ? 'tar.gz' : pathname.endsWith('.zip') ? 'zip' : null
-}
-
-// Some publishers list no hash in the registry but publish one beside the archive.
-async function archiveSha256(
-  target: AcpRegistryBinaryTarget,
-  signal?: AbortSignal
-): Promise<string | null> {
-  if (target.sha256) {
-    return target.sha256
-  }
-  const response = await getMainHttpClient().fetch(`${target.archive}.sha256`, {
-    redirect: 'follow',
-    signal
-  })
-  if (!response.ok) {
-    await response.body?.cancel().catch(() => undefined)
-    return null
-  }
-  const listed = (await response.text()).trim().split(/\s+/)[0]?.toLowerCase()
-  return listed && /^[a-f0-9]{64}$/.test(listed) ? listed : null
 }
 
 async function fetchRegistryPin(
@@ -80,20 +44,21 @@ async function fetchRegistryPin(
   const { label } = managed
   const { version } = listing
   const minimum = agentCliMinimumVersion(version, managed.minimumVersions)
-  const member = releaseMember(target.cmd)
-  const format = archiveFormat(target.archive)
+  const member = acpRegistryReleaseMember(target.cmd)
+  const format = acpRegistryArchiveFormat(target.archive)
   // Launches find Orca's copy at a fixed path, so a moved command waits for an Orca update.
   if (
     (minimum !== null && compareAppVersions(version, minimum) < 0) ||
     !member ||
     member !== managed.command(process.platform) ||
-    !format
+    !format ||
+    format === 'file'
   ) {
     console.warn(`[acp-registry] ${label} ${version} for ${key} is not one Orca can run`)
     return null
   }
   const [sha256, bytes] = await Promise.all([
-    archiveSha256(target, signal),
+    acpRegistryArchiveSha256(target, signal),
     runtimeDownloadBytes(target.archive, label, signal)
   ])
   if (!sha256) {

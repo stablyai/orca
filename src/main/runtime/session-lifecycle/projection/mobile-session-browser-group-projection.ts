@@ -1,8 +1,8 @@
 import type {
   RuntimeMobileSessionTabGroup,
   RuntimeMobileSessionTabsSnapshot
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeMobileSessionSnapshotTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionSnapshotTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import { retireMobileSessionTabSelection } from '../../session-tabs/layout/mobile-session-tab-selection'
 
 // Terminal-only rebuilds drop browser ids; restore their prior group, assigning only new browsers to target/first group.

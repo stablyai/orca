@@ -1,8 +1,8 @@
 import { StyleSheet } from 'react-native'
-import { colors, radii, spacing, typography } from '../../theme/mobile-theme'
+import { radii, spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet } from '../../theme/themed-styles'
 
-export const diffStyles = themedStyleSheet(() => ({
+export const diffStylesSheet = themedStyleSheet((colors) => ({
   state: {
     flex: 1,
     alignItems: 'center',
@@ -25,7 +25,7 @@ export const diffStyles = themedStyleSheet(() => ({
     marginTop: spacing.md,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
-    borderRadius: radii.control,
+    borderRadius: radii.button,
     backgroundColor: colors.bgRaised
   },
   retryText: {
@@ -58,7 +58,7 @@ export const diffStyles = themedStyleSheet(() => ({
   diffCloseButton: {
     width: 34,
     height: 34,
-    borderRadius: radii.control,
+    borderRadius: radii.button,
     alignItems: 'center',
     justifyContent: 'center'
   },

@@ -5,7 +5,7 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 import { OrchestrationError } from '../orchestration-error'
 import { waitForFederatedLifecycleSettlement } from './federation-lifecycle-settlement'
 import { bindCoordinatorMutationPayload } from '../workers/reports/dispatch-message-binding'
-import { ORCHESTRATION_FEDERATION_LIFECYCLE_SETTLEMENT_PROTOCOL_VERSION } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { ORCHESTRATION_FEDERATION_LIFECYCLE_SETTLEMENT_PROTOCOL_VERSION } from '#shared/orchestration/orchestration-runtime-capabilities'
 import type { z } from 'zod'
 import { parseRemoteWorkerPayload } from '../../rpc/methods/orchestration/messaging/message-payload'
 import type { SendParams } from '../../rpc/methods/orchestration/messaging/send-params'
@@ -31,6 +31,8 @@ export async function sendRemoteMessage(args: {
   remoteAttachment: RemoteAttachment
   processIncarnation?: string | null
   signal?: AbortSignal
+  /** A reply's answered message, which its Run home records. */
+  replyTo?: string
 }) {
   const { params, runtime, db, from, senderPaneKey, remoteAttachment } = args
   rejectFederatedExplicitTarget(params, remoteAttachment.home_run_id)
@@ -38,7 +40,7 @@ export async function sendRemoteMessage(args: {
     dispatchId: remoteAttachment.dispatch_id,
     from,
     workerState: remoteAttachment.state,
-    processCurrent: db.isRemoteAttachmentProcessCurrent({
+    processCurrent: db.remoteAuthority.isRemoteAttachmentProcessCurrent({
       dispatchId: remoteAttachment.dispatch_id,
       paneKey: senderPaneKey,
       processIncarnation: args.processIncarnation ?? null
@@ -70,7 +72,7 @@ export async function sendRemoteMessage(args: {
   const supportsLifecycleSettlement =
     remoteAttachment.protocol_version >=
     ORCHESTRATION_FEDERATION_LIFECYCLE_SETTLEMENT_PROTOCOL_VERSION
-  const relay = db.enqueueFederationRelay({
+  const relay = db.relayQueue.enqueueFederationRelay({
     dispatchId: remoteAttachment.dispatch_id,
     direction: 'to_home',
     kind: type,
@@ -81,6 +83,7 @@ export async function sendRemoteMessage(args: {
       type,
       priority: params.priority ?? 'normal',
       threadId: params.threadId ?? null,
+      ...(args.replyTo ? { replyTo: args.replyTo } : {}),
       payload: bindCoordinatorMutationPayload(type, params.payload, remoteAttachment.dispatch_id)
     }),
     ...(!supportsLifecycleSettlement && outcome ? { settleRemoteOutcome: outcome } : {})
@@ -108,8 +111,8 @@ export async function sendRemoteMessage(args: {
       messageId: relay.message_id,
       sequence: relay.sequence,
       dispatchId: relay.dispatch_id,
-      destination: 'run_home',
-      accepted: true
+      destination: 'run_home' as const,
+      accepted: true as const
     },
     ...(lifecycle ? { lifecycle } : {}),
     ...(lifecycle && lifecycle.action !== 'rejected' ? { next: WORKER_DONE_RECORDED_NEXT } : {})

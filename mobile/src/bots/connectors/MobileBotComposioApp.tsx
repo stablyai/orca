@@ -1,7 +1,8 @@
 // One app the bot signed in to through Composio, as a page in Connectors: the desktop's BotComposioAppRow.
 import { useState } from 'react'
 import { ExternalLink } from 'lucide-react-native'
-import { errorMessage } from '../../../../src/shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
+import { AppLogo } from '../../components/icons/AppLogo'
 import { ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
@@ -14,8 +15,9 @@ import {
 } from '../../session/native-chat/transcript/bot-cards/mobile-composio-operations'
 import { rereadMobileComposio } from '../../session/native-chat/transcript/bot-cards/mobile-composio-store'
 import { SettingsSection } from '../../settings/settings-screen-frame'
-import { colors } from '../../theme/mobile-theme'
-import { AppLogo, type ComposioScope } from './MobileBotComposio'
+import type { ComposioScope } from './MobileBotComposio'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { failToast } from '../../components/feedback/fail-toast'
 
 /** One app the bot signed in to through Composio: who as, Sign in again, and Disconnect. */
 export function MobileBotComposioApp(
@@ -26,6 +28,7 @@ export function MobileBotComposioApp(
     onBack: () => void
   }
 ) {
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const { connection } = props
   const [confirm, setConfirm] = useState(false)
@@ -63,7 +66,7 @@ export function MobileBotComposioApp(
                 rereadMobileComposio(props.hostKey, props.botId)
                 props.onBack()
               },
-              (caught: unknown) => props.showToast(errorMessage(caught), 2400)
+              (caught: unknown) => failToast(props.showToast, errorMessage(caught), 2400)
             )
         }}
       />
@@ -79,7 +82,7 @@ export function MobileBotComposioApp(
       {props.banner}
       <SettingsSection first>
         <ListRow
-          leading={<AppLogo slug={connection.app} size={20} />}
+          leading={<AppLogo slug={connection.app} />}
           title={
             connection.status !== 'active'
               ? connection.label
@@ -125,7 +128,7 @@ export function MobileBotComposioApp(
                   rereadMobileComposio(props.hostKey, props.botId)
                   openConnectorLink(url)
                 },
-                (caught: unknown) => props.showToast(errorMessage(caught), 2400)
+                (caught: unknown) => failToast(props.showToast, errorMessage(caught), 2400)
               )
           }}
         />

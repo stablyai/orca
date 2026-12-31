@@ -1,7 +1,7 @@
 import { resolveAgentModelCatalogAccount } from './agent-model-catalog-account-resolution'
 import type { AgentModelCatalogAdmission } from './agent-model-catalog-admission'
 import { agentModelCatalogFingerprint } from './agent-model-catalog-fingerprint'
-import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { independentAgentModelCatalog } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import type {
   AgentModelCatalogReadParams,
   AgentModelCatalogServiceDeps
@@ -36,9 +36,12 @@ export type AgentModelCatalogLaunch = {
 }
 
 export type AgentModelCatalogRefresh = {
+  invalidated?: AbortSignal
   current: () => boolean
   /** Its scope is bound and the listing it found started (or none was due), or it ended. */
   listing: Promise<void>
+  /** Its inputs are checked (a due listing reruns the lookup next, or it is bound), or it ended. */
+  inputsChecked: Promise<void>
   /** The folder's default settings reached its binding, or it ended. */
   defaults: Promise<void>
   /** Its listing ingested and the account's list seeded, or it ended. */
@@ -50,7 +53,10 @@ export type AgentModelCatalogRefresh = {
   relist: () => void
 }
 
-type Held = AgentModelCatalogRefresh & { workspaceId?: string; end: () => void }
+type Held = AgentModelCatalogRefresh & {
+  workspaceId?: string
+  end: (bindingRetired?: boolean) => void
+}
 
 /** Equivalent requests share one refresh that belongs to no reader. It ends when it finishes, at
  *  on its agent's or workspace's retirement, or with the service; readers only
@@ -72,7 +78,9 @@ export function createAgentModelCatalogRefreshes(context: {
     // Scope work belongs to the host, independent of reader deadlines.
     const signal = AbortSignal.any([lifetime, ended.signal, deps.store.retirements.signal(agent)])
     const current = (): boolean =>
-      !signal.aborted && deps.store.retirementRevision(agent) === retirement
+      !signal.aborted &&
+      !held.invalidated?.aborted &&
+      deps.store.retirementRevision(agent) === retirement
     const gone = new Promise<null>((resolve) => {
       signal.addEventListener('abort', () => resolve(null), { once: true })
     })
@@ -87,6 +95,8 @@ export function createAgentModelCatalogRefreshes(context: {
       ])
     const listing = Promise.withResolvers<void>()
     const defaults = Promise.withResolvers<void>()
+    const inputsChecked = Promise.withResolvers<void>()
+    void Promise.all([listing.promise, defaults.promise]).then(() => inputsChecked.resolve())
     const targets = new Set<string>()
     const holders = new Set<AbortSignal>()
     let register: ((holder?: AbortSignal) => void) | undefined
@@ -94,6 +104,14 @@ export function createAgentModelCatalogRefreshes(context: {
     let projecting: Promise<void> | undefined
     let relisting = false
     let resolvedFingerprint: string | undefined
+    const end = (bindingRetired = false): void => {
+      // A context refresh starts before the host knows whether any listing inputs changed.
+      // While its binding survives, the listing itself tells waiting readers if it was invalidated.
+      if (bindingRetired || resolvedFingerprint === undefined) {
+        held.invalidated = ended.signal
+      }
+      ended.abort()
+    }
     const run = async (): Promise<void> => {
       const facts = await bounded(resolveAgentModelCatalogAccount(deps, launch, current))
       if (!facts) {
@@ -136,10 +154,25 @@ export function createAgentModelCatalogRefreshes(context: {
       })
       projecting = bound.projecting
       void projecting.finally(defaults.resolve)
+      const scopeParams = {
+        agent,
+        // A newer lookup can supersede the probe without changing the reader's catalog.
+        onSuperseded: (fingerprint: string) => {
+          if (!launch.passive && deps.store.probeDue(fingerprint)) {
+            end()
+            return
+          }
+          bound.fingerprint = fingerprint
+          bindAgentModelCatalogScope(bindings, launch.bindingKey, bound, requestKey, true)
+        },
+        workspacePath: folder ?? workspacePath,
+        savedOnly: launch.passive,
+        legacy: launch.legacy
+      }
       const scope = await bounded(
         resolveAgentModelCatalogScope(
           deps,
-          { agent, workspacePath, savedOnly: launch.passive, legacy: launch.legacy },
+          { ...scopeParams, relistRequested: () => relisting, onRecover: inputsChecked.resolve },
           scoped,
           base,
           probeHome,
@@ -150,13 +183,16 @@ export function createAgentModelCatalogRefreshes(context: {
       if (!scope) {
         return
       }
-      const { fingerprint, exact, resolved, cwd } = scope
+      const { fingerprint, exact, resolved, cwd, unavailable } = scope
+      resolvedFingerprint = fingerprint
+      Object.assign(bound, { fingerprint, exact, cwd, withPublished: resolved?.withPublished })
+      bindAgentModelCatalogScope(bindings, launch.bindingKey, bound, requestKey)
+      if (unavailable) {
+        return
+      }
       if (relisting) {
         deps.store.relistScope(fingerprint)
       }
-      resolvedFingerprint = fingerprint
-      Object.assign(bound, { fingerprint, exact, cwd })
-      bindAgentModelCatalogScope(bindings, launch.bindingKey, bound, requestKey)
       const probe = deps.probes?.[agent]
       let completion: Promise<AgentModelCatalogEntry | null> | undefined
       if (
@@ -184,6 +220,24 @@ export function createAgentModelCatalogRefreshes(context: {
             fingerprint,
             agent,
             (selected, owner, publish) => {
+              if (agent === 'dsh' && publish && resolved?.inputStamp) {
+                publish.priorOnFallback = () => {
+                  const prior = deps.store.observation(fingerprint)
+                  if (!prior || prior.inputStamp !== resolved.inputStamp) {
+                    return undefined
+                  }
+                  if (!prior.startupFallback) {
+                    return prior.verifiedAt === undefined ? undefined : prior.models
+                  }
+                  if (relisting) {
+                    return undefined
+                  }
+                  const demanded = publish.demanded?.()
+                  return demanded?.size
+                    ? prior.models.filter((row) => !demanded.has(row.id))
+                    : prior.models
+                }
+              }
               const task = lister(selected, owner, publish)
               tasks.add(task)
               void task.finally(() => tasks.delete(task)).catch(() => {})
@@ -191,6 +245,7 @@ export function createAgentModelCatalogRefreshes(context: {
             },
             { signal: holder, lifetime, admission: accountAdmission }
           )
+          held.invalidated = deps.store.listingInvalidation(fingerprint)
         }
         register = (holder) => {
           if (!current()) {
@@ -231,14 +286,13 @@ export function createAgentModelCatalogRefreshes(context: {
       } else {
         // Readers can leave while current discovery continues.
         const seeded = Promise.resolve(completion).then((entry) => {
-          if (entry !== null && bound.current()) {
+          if (entry !== null && bound.current() && !held.invalidated?.aborted) {
             seedAccountList(deps, scope, agent)
           }
         })
         await bounded(seeded)
       }
     }
-    const end = (): void => ended.abort()
     const held: Held = {
       current: () => current() && refreshes.get(key) === held,
       hold: (reader) => {
@@ -260,6 +314,7 @@ export function createAgentModelCatalogRefreshes(context: {
         register?.(holder)
       },
       listing: listing.promise,
+      inputsChecked: inputsChecked.promise,
       defaults: defaults.promise,
       done: Promise.resolve(),
       want: (model) => {
@@ -307,7 +362,7 @@ export function createAgentModelCatalogRefreshes(context: {
     retire(workspaceId?: string): void {
       for (const held of refreshes.values()) {
         if (workspaceId === undefined || held.workspaceId === workspaceId) {
-          held.end()
+          held.end(workspaceId !== undefined)
         }
       }
     }

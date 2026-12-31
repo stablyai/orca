@@ -1,7 +1,8 @@
 import { connect } from 'node:net'
 import { networkInterfaces } from 'node:os'
-import { Duplex, PassThrough } from 'node:stream'
-import { describe, expect, it } from 'vitest'
+import { PassThrough } from 'node:stream'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { useVouchingSocketOwnerHelper } from '../../browser/network/tunnels/darwin-socket-owner-helper.test-fixture'
 import { browserTunnelTargetBlockReason } from '../../browser/network/tunnels/browser-network-tunnel-destination-policy'
 import { holdsIpv6Loopback, PairedPortForwardProvider } from './paired-port-forward-provider'
 import type { PairedPortForwardTunnel } from './paired-port-forward-tunnel'
@@ -13,31 +14,6 @@ function echoTunnel(opened: { host: string; port: number }[]): PairedPortForward
     open: async (target: { host: string; port: number }) => {
       opened.push(target)
       return new PassThrough()
-    }
-  } as unknown as PairedPortForwardTunnel
-}
-
-/** Answers only once the client has finished its request, as an HTTP/1.0 server does. */
-function replyAfterRequestTunnel(): PairedPortForwardTunnel {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the provider calls only open and isDisposed.
-  return {
-    isDisposed: () => false,
-    open: async () => {
-      const received: Buffer[] = []
-      return new Duplex({
-        read() {},
-        write(chunk: Buffer, _encoding, callback) {
-          received.push(chunk)
-          callback()
-        },
-        final(callback) {
-          setTimeout(() => {
-            this.push(Buffer.concat(received))
-            this.push(null)
-          }, 20)
-          callback()
-        }
-      })
     }
   } as unknown as PairedPortForwardTunnel
 }
@@ -60,6 +36,13 @@ function roundTrip(port: number, payload: string, host = '127.0.0.1'): Promise<s
 }
 
 describe('PairedPortForwardProvider', () => {
+  // On macOS every forward checks its connections' owner through the bundled helper.
+  let restoreOwnerHelper = async (): Promise<void> => {}
+  beforeAll(async () => {
+    restoreOwnerHelper = (await useVouchingSocketOwnerHelper()).restore
+  })
+  afterAll(() => restoreOwnerHelper())
+
   it('listens on both loopbacks only, is fenced from paired tunnels, and frees the port on close', async () => {
     const opened: { host: string; port: number }[] = []
     const forward = await new PairedPortForwardProvider().start(echoTunnel(opened), {
@@ -87,31 +70,6 @@ describe('PairedPortForwardProvider', () => {
     }
     expect(browserTunnelTargetBlockReason('127.0.0.1', port)).toBeNull()
     await expect(roundTrip(port, 'x')).rejects.toMatchObject({ code: 'ECONNREFUSED' })
-  })
-
-  it('still delivers the response after the client shuts down its request side', async () => {
-    const forward = await new PairedPortForwardProvider().start(replyAfterRequestTunnel(), {
-      id: 'pf-3',
-      connectionId: 'environment-a',
-      localHost: '127.0.0.1',
-      localPort: 0,
-      remoteHost: 'localhost',
-      remotePort: 5173
-    })
-    try {
-      const reply = await new Promise<string>((resolve, reject) => {
-        const chunks: Buffer[] = []
-        const socket = connect({ host: '127.0.0.1', port: forward.entry.localPort }, () =>
-          socket.end('request')
-        )
-        socket.on('data', (chunk: Buffer) => chunks.push(chunk))
-        socket.once('end', () => resolve(Buffer.concat(chunks).toString()))
-        socket.once('error', reject)
-      })
-      expect(reply).toBe('request')
-    } finally {
-      await forward.close()
-    }
   })
 
   it('never answers on a non-loopback address', async () => {

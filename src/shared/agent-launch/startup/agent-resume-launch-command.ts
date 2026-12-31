@@ -1,12 +1,20 @@
 import type { ResumableTuiAgent } from '../../agent-session/lifecycle/agent-session-resume'
+import { agentRequiredValueOptions } from '../../agent-session/options/launch/agent-session-option-agent-args'
 import {
-  isPosixStartupShell,
+  analyzeAgentChoiceWords,
+  permissionOptionInventory
+} from '../permissions/agent-permission-args'
+import { findAgentExecutableIndex, isAgentExecutableToken } from './agent-executable-args'
+import {
   quoteStartupArg,
   tokenizeStartupCommand,
   type AgentStartupShell
 } from './tui-agent-startup-shell'
 
 function isClaudeResumeSelector(token: string): boolean {
+  if (token === '--fork-session' || token === '--session-id' || token.startsWith('--session-id=')) {
+    return true
+  }
   if (token === '--resume' || token.startsWith('--resume=')) {
     return true
   }
@@ -17,58 +25,102 @@ function isClaudeResumeSelector(token: string): boolean {
   return token === '-r' || token.startsWith('-r=') || token === '-c' || token.startsWith('-c=')
 }
 
-function isClaudeExecutableToken(token: string): boolean {
-  const base = token.split(/[\\/]/).pop() ?? ''
-  return /^claude(\.(exe|cmd|bat|ps1))?$/i.test(base)
-}
-
 /** Accept claude only in command position (start, wrapper --, PowerShell &, or POSIX assignments); path-shaped arguments cannot claim execution. */
 export function findClaudeExecutableIndex(
   tokens: readonly string[],
   shell: AgentStartupShell
 ): number {
-  let commandPosition = true
-  for (let i = 0; i < tokens.length; i += 1) {
-    const token = tokens[i]
-    if (commandPosition) {
-      if (isClaudeExecutableToken(token)) {
-        return i
-      }
-      if (
-        // NAME=value prefixes are POSIX/fish3.1+ syntax; Windows shells treat them as executable names.
-        (isPosixStartupShell(shell) && /^[A-Za-z_][A-Za-z0-9_]*=/.test(token)) ||
-        (shell === 'powershell' && token === '&' && i === 0)
-      ) {
-        continue
-      }
-      commandPosition = false
-    }
-    if (token === '--') {
-      commandPosition = true
-    }
-  }
-  return -1
+  return findAgentExecutableIndex(tokens, shell, (token) =>
+    isAgentExecutableToken(token, ['claude'])
+  )
 }
 
 export function buildAgentResumeLaunchCommand(
   agent: ResumableTuiAgent,
   baseCommand: string,
   resumeArgv: readonly string[],
-  shell: AgentStartupShell
+  shell: AgentStartupShell,
+  keepForkArg = false
 ): string {
   const argv = resumeArgv.slice(1)
   if (agent === 'claude') {
-    return buildClaudeResumeLaunchCommand(baseCommand, argv, shell)
+    return buildClaudeResumeLaunchCommand(baseCommand, argv, shell, keepForkArg)
   }
   const resumeArgs = argv.map((arg) => quoteStartupArg(arg, shell)).join(' ')
-  return resumeArgs ? `${baseCommand} ${resumeArgs}` : baseCommand
+  if (!resumeArgs) {
+    return baseCommand
+  }
+  const command = agent === 'codex' ? withoutCodexResumeLast(baseCommand, shell) : baseCommand
+  return `${command} ${resumeArgs}`
+}
+
+function withoutCodexResumeLast(command: string, shell: AgentStartupShell): string {
+  const parsed = tokenizeStartupCommand(command, shell)
+  if (!parsed.ok || !parsed.tokens.includes('--last')) {
+    return command
+  }
+  const { tokens, spans } = parsed
+  const executable = findAgentExecutableIndex(tokens, shell, (token) =>
+    isAgentExecutableToken(token, ['codex'])
+  )
+  if (executable === -1 || !/^[ \t]*$/.test(command.slice(spans.at(-1)!.end))) {
+    return command
+  }
+  for (const [index, span] of spans.entries()) {
+    if (!/^[ \t]*$/.test(command.slice(spans[index - 1]?.end ?? 0, span.start))) {
+      return command
+    }
+    const raw = command.slice(span.start, span.end)
+    if (shell === 'powershell' && index === 0 && index < executable && raw === '&') {
+      continue
+    }
+    if (
+      span.divergesFromShell ||
+      span.shellExpands ||
+      span.unquotedShellSyntax ||
+      (index < executable && !(shell === 'posix' && /^[A-Za-z_][A-Za-z0-9_]*=/.test(raw)))
+    ) {
+      return command
+    }
+  }
+  // The first word outside known root options can name the subcommand. A prompt or wrapper can't.
+  const inventory = permissionOptionInventory('codex')
+  const root = analyzeAgentChoiceWords('codex', tokens.slice(executable + 1), inventory)
+  const resume = executable + 1 + root.roles.indexOf('uncertain')
+  if (resume <= executable || tokens[resume] !== 'resume') {
+    return command
+  }
+  inventory.switches.add('--last')
+  const resumeOptions = tokens.slice(resume + 1)
+  const tail = analyzeAgentChoiceWords('codex', resumeOptions, inventory).roles
+  const lastOption = tail.indexOf('option:--last')
+  if (
+    lastOption === -1 ||
+    lastOption !== tail.lastIndexOf('option:--last') ||
+    tail.some((role, index) => {
+      const option = resumeOptions[index]
+      return (
+        !/^(option|value):/.test(role) ||
+        (inventory.values.has(option) && tail[index + 1] !== `value:${option}`)
+      )
+    })
+  ) {
+    return command
+  }
+  const last = resume + 1 + lastOption
+  return (
+    command.slice(0, spans[resume - 1].end) +
+    command.slice(spans[resume].end, spans[last - 1].end) +
+    command.slice(spans[last].end)
+  )
 }
 
 /** Replace stale Claude resume/continue selectors with one authoritative session (#12982). Unknown tokenization/executable positions keep append-only behavior; splice source spans so other bytes retain their original quoting. */
-export function buildClaudeResumeLaunchCommand(
+function buildClaudeResumeLaunchCommand(
   baseCommand: string,
   resumeArgs: readonly string[],
-  shell: AgentStartupShell
+  shell: AgentStartupShell,
+  keepForkArg = false
 ): string {
   const quotedResume = resumeArgs.map((arg) => quoteStartupArg(arg, shell)).join(' ')
   if (!quotedResume) {
@@ -106,6 +158,7 @@ export function buildClaudeResumeLaunchCommand(
     }
   }
   const cuts: { start: number; end: number }[] = []
+  const required = agentRequiredValueOptions('claude')
   let terminatorStart: number | null = null
   for (let i = claudeIndex + 1; i < tokens.length; i += 1) {
     const token = tokens[i]
@@ -114,7 +167,10 @@ export function buildClaudeResumeLaunchCommand(
       terminatorStart = spans[i].start
       break
     }
-    if (!isClaudeResumeSelector(token)) {
+    if (!isClaudeResumeSelector(token) || (keepForkArg && token === '--fork-session')) {
+      if (required.includes(token)) {
+        i += 1
+      }
       continue
     }
     // Absorb preceding whitespace without touching the prior token's possibly escaped final space.
@@ -124,7 +180,11 @@ export function buildClaudeResumeLaunchCommand(
     }
     let end = spans[i].end
     const next = tokens[i + 1]
-    if ((token === '--resume' || token === '-r') && next !== undefined && !next.startsWith('-')) {
+    if (
+      (token === '--resume' || token === '-r' || token === '--session-id') &&
+      next !== undefined &&
+      !next.startsWith('-')
+    ) {
       // A stale session locator rides along with its selector.
       end = spans[i + 1].end
       i += 1

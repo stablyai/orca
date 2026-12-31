@@ -1,15 +1,28 @@
+import { glassSurface } from '../../../../components/glass/glass-surface'
 import { MobileNativeChatComposerMenuReservation } from '../field/MobileNativeChatComposerAllocation'
-import type { RefObject } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
 import { MobileNativeChatComposerMenuLayer } from './MobileNativeChatComposerMenuLayer'
-import { Pressable, ScrollView, StyleSheet, Text, View, type HostInstance } from 'react-native'
+import {
+  FlatList,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type HostInstance
+} from 'react-native'
 import { AtSign, FileText, Folder, Package, Terminal } from 'lucide-react-native'
-import type { NativeChatPickerItem } from '../../../../../../src/shared/native-chat/input/composer/native-chat-picker-items'
-import { isFolderPath } from '../../../../../../src/shared/quick-open/quick-open-folder-paths'
-import { colors, radii, spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet } from '../../../../theme/themed-styles'
-import { useMobileColorScheme } from '../../../../theme/use-mobile-color-scheme'
+import type { NativeChatPickerItem } from '#shared/native-chat/input/composer/native-chat-picker-items'
+import { localizeSkillUnavailableReason } from '#shared/native-chat/input/composer/native-chat-reported-skill'
+import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { isFolderPath } from '#shared/quick-open/quick-open-folder-paths'
+import { radii, spacing, type, typography } from '../../../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { COMPOSER_MENU_MAX_HEIGHT } from './mobile-native-chat-composer-menu-size'
-import type { BotChatRow } from '../../../../../../src/shared/bots/bot-chat-row'
+import { MENU_ROWS_PER_GROUP } from './mobile-native-chat-composer-menu'
+import type { BotChatRow } from '#shared/bots/chats/bot-chat-row'
 import type { MentionBot } from './use-mobile-native-chat-mention-bots'
 import { MobileNativeChatComposerBotRow } from './MobileNativeChatComposerBotRows'
 
@@ -24,7 +37,7 @@ export type ComposerMenuRow =
 
 /** The chat's host's bots under `@`, and one level down a bot's chats. */
 export type MentionBotRow =
-  | { kind: 'bot'; id: string; bot: MentionBot; chats: boolean }
+  | { kind: 'bot'; id: string; bot: MentionBot; chats: boolean; section: 'recent' | 'bots' }
   | { kind: 'bot-back'; id: string; bot: MentionBot }
   | { kind: 'bot-chat'; id: string; bot: MentionBot; chat: BotChatRow }
   | {
@@ -43,12 +56,40 @@ export function isMentionBotRow(row: ComposerMenuRow): row is MentionBotRow {
   )
 }
 
-const HEADINGS: Partial<Record<ComposerMenuRow['kind'], string>> = {
-  command: 'Commands',
-  skill: 'Skills',
-  file: 'Files',
-  member: 'Bots',
-  bot: 'Bots'
+type HeadingGroup = 'command' | 'skill' | 'file' | 'member' | 'recent' | 'bots'
+
+function headingGroupOf(row: ComposerMenuRow | undefined): HeadingGroup | null {
+  if (!row) {
+    return null
+  }
+  switch (row.kind) {
+    case 'command':
+    case 'skill':
+    case 'file':
+    case 'member':
+      return row.kind
+    case 'bot':
+      return row.section
+    default:
+      return null
+  }
+}
+
+function headingLabel(group: HeadingGroup, t: ReturnType<typeof useMobileTranslation>): string {
+  switch (group) {
+    case 'command':
+      return t('components.native-chat.composer.commands', 'Commands')
+    case 'skill':
+      return t('components.native-chat.composer.skills', 'Skills')
+    case 'file':
+      return t('components.native-chat.composer.files', 'Files')
+    case 'member':
+      return t('components.native-chat.composer.agents', 'Agents')
+    case 'recent':
+      return t('components.native-chat.composer.recent', 'Recent')
+    case 'bots':
+      return t('components.native-chat.composer.bots', 'Bots')
+  }
 }
 
 export function MobileNativeChatComposerSuggestions({
@@ -61,16 +102,47 @@ export function MobileNativeChatComposerSuggestions({
   onOpenBotChats?: (row: Extract<ComposerMenuRow, { kind: 'bot' }>) => void
   nestedScrollEnabled?: boolean
 }) {
+  const open = props.rows.length > 0
+  const listed = useRef(props.rows)
+  useLayoutEffect(() => {
+    if (open) {
+      listed.current = props.rows
+    }
+  })
   return (
     <>
       <MobileNativeChatComposerMenuReservation />
-      {props.rows.length > 0 ? (
-        <MobileNativeChatComposerMenuLayer anchorRef={anchorRef}>
-          <MobileNativeChatComposerMenu {...props} />
-        </MobileNativeChatComposerMenuLayer>
-      ) : null}
+      <MobileNativeChatComposerMenuLayer anchorRef={anchorRef} open={open}>
+        {/* react-doctor-disable-next-line react-doctor/no-ref-current-in-render */}
+        <MobileNativeChatComposerMenu {...props} rows={open ? props.rows : listed.current} />
+      </MobileNativeChatComposerMenuLayer>
     </>
   )
+}
+
+const keyOfMenuRow = (row: ComposerMenuRow): string => row.id
+
+function headingForRow(
+  list: readonly ComposerMenuRow[],
+  row: ComposerMenuRow,
+  index: number,
+  t: ReturnType<typeof useMobileTranslation>
+): string | undefined {
+  const group = headingGroupOf(row)
+  return group !== null && headingGroupOf(list[index - 1]) !== group
+    ? headingLabel(group, t)
+    : undefined
+}
+
+function boundNestedMenuRows(rows: readonly ComposerMenuRow[]): ComposerMenuRow[] {
+  let bots = 0
+  return rows.filter((row) => {
+    if (row.kind !== 'bot' || row.section !== 'bots') {
+      return true
+    }
+    bots += 1
+    return bots <= MENU_ROWS_PER_GROUP
+  })
 }
 
 export function MobileNativeChatComposerMenu({
@@ -84,32 +156,52 @@ export function MobileNativeChatComposerMenu({
   onOpenBotChats?: (row: Extract<ComposerMenuRow, { kind: 'bot' }>) => void
   nestedScrollEnabled?: boolean
 }): React.JSX.Element {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  const nestedRows = useMemo(
+    () => (nestedScrollEnabled ? boundNestedMenuRows(rows) : null),
+    [nestedScrollEnabled, rows]
+  )
+  const renderMenuRow = useCallback(
+    (row: ComposerMenuRow, heading: string | undefined) => (
+      <View key={row.id}>
+        {heading ? <Text style={styles.heading}>{heading}</Text> : null}
+        {isMentionBotRow(row) ? (
+          <MobileNativeChatComposerBotRow row={row} onPick={onPick} onOpenChats={onOpenBotChats} />
+        ) : (
+          <MenuRow row={row} onPick={onPick} />
+        )}
+      </View>
+    ),
+    [onOpenBotChats, onPick, styles.heading]
+  )
+  const renderItem = useCallback(
+    ({ item, index }: { item: ComposerMenuRow; index: number }) =>
+      renderMenuRow(item, headingForRow(rows, item, index, t)),
+    [renderMenuRow, rows, t]
+  )
   return (
     <View testID="native-chat-composer-menu-card" style={styles.card}>
-      <ScrollView
-        keyboardShouldPersistTaps="always"
-        nestedScrollEnabled={nestedScrollEnabled}
-        style={styles.scroll}
-      >
-        {rows.map((row, index) => {
-          const heading = rows[index - 1]?.kind !== row.kind ? HEADINGS[row.kind] : undefined
-          return (
-            <View key={row.id}>
-              {heading ? <Text style={styles.heading}>{heading}</Text> : null}
-              {isMentionBotRow(row) ? (
-                <MobileNativeChatComposerBotRow
-                  row={row}
-                  onPick={onPick}
-                  onOpenChats={onOpenBotChats}
-                />
-              ) : (
-                <MenuRow row={row} onPick={onPick} />
-              )}
-            </View>
-          )
-        })}
-      </ScrollView>
+      {nestedRows ? (
+        // Inside a vertical ScrollView (queued-message editor), keep a bounded plain ScrollView so RN never nests a VirtualizedList.
+        <ScrollView keyboardShouldPersistTaps="always" nestedScrollEnabled style={styles.scroll}>
+          {nestedRows.map((row, index) =>
+            renderMenuRow(row, headingForRow(nestedRows, row, index, t))
+          )}
+        </ScrollView>
+      ) : (
+        <FlatList
+          data={rows}
+          keyExtractor={keyOfMenuRow}
+          renderItem={renderItem}
+          keyboardShouldPersistTaps="always"
+          style={styles.scroll}
+          initialNumToRender={12}
+          maxToRenderPerBatch={12}
+          windowSize={5}
+          removeClippedSubviews={Platform.OS !== 'web'}
+        />
+      )}
     </View>
   )
 }
@@ -121,7 +213,9 @@ function MenuRow({
   row: Exclude<ComposerMenuRow, MentionBotRow>
   onPick: (row: ComposerMenuRow) => void
 }): React.JSX.Element {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
   const Icon =
     row.kind === 'skill'
       ? Package
@@ -132,26 +226,44 @@ function MenuRow({
           : isFolderPath(row.path)
             ? Folder
             : FileText
-  const description = row.kind === 'file' || row.kind === 'member' ? null : row.description
+  const unavailableReason =
+    row.kind === 'skill' && row.unavailableReason
+      ? localizeSkillUnavailableReason(row.unavailableReason, t)
+      : null
+  const description =
+    row.kind === 'file' || row.kind === 'member' ? null : (unavailableReason ?? row.description)
   const label = row.kind === 'file' ? row.path : row.kind === 'member' ? row.name : row.token
   const member = row.kind === 'member'
+  const unavailable = unavailableReason !== null
   return (
     <Pressable
+      disabled={unavailable}
       accessibilityRole="button"
+      accessibilityState={{ disabled: unavailable }}
       accessibilityLabel={
-        row.kind === 'skill' && row.location ? `${row.token}, ${row.location}` : label
+        unavailableReason
+          ? `${label}, ${unavailableReason}`
+          : row.kind === 'skill' && row.location
+            ? `${row.token}, ${row.location}`
+            : label
       }
       style={({ pressed }) => [
         styles.row,
-        member && styles.memberRow,
-        pressed && styles.rowPressed
+        (member || row.kind === 'file') && styles.memberRow,
+        unavailable && styles.rowUnavailable,
+        pressed && !unavailable && styles.rowPressed
       ]}
       onPress={() => onPick(row)}
     >
       {row.kind === 'member' && row.icon ? (
         row.icon
       ) : (
-        <Icon size={16} color={colors.textSecondary} strokeWidth={2} style={styles.icon} />
+        <Icon
+          size={16}
+          color={colors.textSecondary}
+          strokeWidth={2}
+          style={row.kind === 'file' ? undefined : styles.icon}
+        />
       )}
       <View style={styles.body}>
         <View style={styles.nameLine}>
@@ -177,27 +289,27 @@ function MenuRow({
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors, scheme) => ({
   card: {
     flexShrink: 1,
     marginHorizontal: 10,
     marginBottom: spacing.sm,
     paddingVertical: 6,
-    borderRadius: radii.floating,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.composerBorder,
-    backgroundColor: colors.bgPanel,
+    borderRadius: radii.menu,
+    ...glassSurface('docked', scheme, {
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.composerBorder,
+      backgroundColor: colors.chatPanel
+    }),
     overflow: 'hidden'
   },
   scroll: {
     maxHeight: COMPOSER_MENU_MAX_HEIGHT
   },
+  // A list's section header: sentence case, at the rows' edge.
   heading: {
-    color: colors.textMuted,
-    fontSize: 11,
-    fontWeight: '600',
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
+    ...type.sectionHeader,
+    color: colors.textSecondary,
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.sm,
     paddingBottom: spacing.xs
@@ -214,7 +326,10 @@ const styles = themedStyleSheet(() => ({
     alignItems: 'center'
   },
   rowPressed: {
-    backgroundColor: colors.bgRaised
+    backgroundColor: colors.translucentFill
+  },
+  rowUnavailable: {
+    opacity: 0.5
   },
   icon: {
     marginTop: 2
@@ -235,10 +350,10 @@ const styles = themedStyleSheet(() => ({
   },
   code: {
     fontFamily: typography.monoFamily,
-    fontSize: 13.5
+    fontSize: type.codeDense.fontSize
   },
   memberName: {
-    fontSize: 14
+    ...type.rowTitle
   },
   hint: {
     flexShrink: 1,
@@ -248,7 +363,7 @@ const styles = themedStyleSheet(() => ({
   },
   description: {
     color: colors.textMuted,
-    fontSize: 12.5,
-    lineHeight: 17
+    fontSize: type.meta.fontSize,
+    lineHeight: type.meta.lineHeight
   }
 }))

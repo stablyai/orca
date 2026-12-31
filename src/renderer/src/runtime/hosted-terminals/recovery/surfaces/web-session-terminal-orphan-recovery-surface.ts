@@ -1,19 +1,20 @@
 import type {
   RuntimeMobileSessionClientTab,
   RuntimeMobileSessionTerminalClientTab
-} from '../../../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type { RuntimeMobileSessionTabsResult } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
-  RuntimeTerminalListResult,
-  RuntimeTerminalOrphanAdoptionClaim
-} from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
-import { parseRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+  RuntimeTerminalOrphanAdoptionClaim,
+  RuntimeTerminalSummaryWithoutPreview
+} from '#shared/terminal/runtime/runtime-terminal-contracts'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import { parseRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import {
   isWebTerminalSurfaceTabId,
   toHostSessionTabId
-} from '../../../../../../shared/workspace-layout/terminal-surface-id'
+} from '#shared/workspace-layout/terminal-surface-id'
 import {
+  closedHostTabIds,
   hasTerminalHandleRetirementProof,
   isRemovedSnapshot,
   isValidReadySurface,
@@ -27,8 +28,6 @@ import type { WebTerminalOrphanTopologyState } from './web-session-terminal-orph
 export type TerminalOrphanRecoveryState = WebTerminalOrphanTopologyState & {
   tabsByWorktree: Record<string, TerminalTab[]>
 }
-
-export type RecoveryDisposition = 'claim' | 'retain' | 'remove'
 
 type RecoverySurfaceCoordinates = {
   tabId: string
@@ -49,7 +48,7 @@ export type RecoverySurface = RecoverySurfaceCoordinates & { handle: string }
 export type UnresolvedRecoverySurface = RecoverySurfaceCoordinates & { handle: null }
 export type AnyRecoverySurface = RecoverySurface | UnresolvedRecoverySurface
 
-export type PreparedRecovery = {
+type PreparedRecovery = {
   candidates: RecoverySurface[]
   unresolved: UnresolvedRecoverySurface[]
   observed: RecoverySurface[]
@@ -107,6 +106,7 @@ export function prepareTerminalOrphanRecovery(
     return { candidates: [], unresolved: [], observed: [], retained: [] }
   }
   const rowsBySurface = terminalRowsBySurface(snapshot)
+  const closedTabIds = closedHostTabIds(snapshot)
   const candidates: RecoverySurface[] = []
   const unresolved: UnresolvedRecoverySurface[] = []
   const observed: RecoverySurface[] = []
@@ -117,6 +117,10 @@ export function prepareTerminalOrphanRecovery(
     }
     const layout = state.terminalLayoutsByTabId[localTab.id]
     const tabId = toHostSessionTabId(localTab.id)
+    // Recovering any pane of a tab the host closed would put the tab back in the frame.
+    if (closedTabIds.has(tabId)) {
+      continue
+    }
     for (const { leafId, offTree } of terminalLayoutLeafIds(layout)) {
       const remotePtyId = layout?.ptyIdsByLeafId?.[leafId]
       const remote = remotePtyId ? parseRemoteRuntimePtyId(remotePtyId) : null
@@ -165,7 +169,7 @@ export function prepareTerminalOrphanRecovery(
   return { candidates, unresolved, observed, retained }
 }
 
-export function buildRetainedTerminalSurface(
+function buildRetainedTerminalSurface(
   surface: AnyRecoverySurface
 ): RuntimeMobileSessionTerminalClientTab {
   const incoming = surface.incoming
@@ -278,7 +282,7 @@ export function mergeRetainedTerminalSurfaces(
 }
 
 export function hasStrongOrphanIdentity(
-  terminal: RuntimeTerminalListResult['terminals'][number],
+  terminal: RuntimeTerminalSummaryWithoutPreview,
   surface: RecoverySurface,
   worktreeId: string
 ): boolean {

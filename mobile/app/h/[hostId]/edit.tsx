@@ -1,57 +1,61 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import {
-  Alert,
-  View,
-  Text,
-  Pressable,
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  ScrollView,
-  TextInput,
-  type TextInputProps
-} from 'react-native'
+import { Alert, View, KeyboardAvoidingView, ScrollView } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { Check, ChevronLeft } from 'lucide-react-native'
-import { colors, radii, spacing, typography, pressedStyle } from '../../../src/theme/mobile-theme'
-import { NavBar } from '../../../src/components/nav-bar/NavBar'
+import { Check, CircleAlert } from 'lucide-react-native'
+import {
+  useCanRemove,
+  useRemoveQuestion
+} from '../../../src/account/computers/use-account-computers'
+import { spacing } from '../../../src/theme/mobile-theme'
+import { MobileStateView } from '../../../src/components/feedback/MobileStateView'
 import { NavBarButton } from '../../../src/components/nav-bar/NavBarButton'
-import { themedStyleSheet } from '../../../src/theme/themed-styles'
-import { useMobileColorScheme } from '../../../src/theme/use-mobile-color-scheme'
+import { themedStyleSheet, useThemedStyles } from '../../../src/theme/themed-styles'
 import { loadHosts, updateHostNameAndEndpoint } from '../../../src/host-catalog/host-store'
 import { displayHostEndpoint } from '../../../src/transport/hosts/host-endpoint'
 import { resolveHostEndpointEdit } from '../../../src/transport/hosts/host-endpoint-edit'
 import {
   useForgetHostClient,
+  useHostClient,
   usePrimeHosts,
   useRefreshHostClient
 } from '../../../src/transport/connection/host-client-hooks'
 import { removeHostAndCloseClient } from '../../../src/host-catalog/host-removal-lifecycle'
 import { useHostDisplay } from '../../../src/host-descriptors/use-host-display'
 import { leaveHostRoute } from '../../../src/host-route-exit'
+import { useHoldScreen } from '../../../src/navigation/use-hold-screen'
 import { ConfirmModal } from '../../../src/components/sheets/ConfirmModal'
-import { LIST_ROW_PADDING, ListRow } from '../../../src/components/list/ListGroup'
+import { ListRow } from '../../../src/components/list/ListGroup'
+import { TextField } from '../../../src/components/composer-input/TextField'
+import { groupFieldStylesSheet } from '../../../src/components/composer-input/composer-input-styles'
 import type { HostProfile } from '../../../src/host-catalog/host-profile'
 import { hostOs } from '../../../src/platform/host-os'
 import { translate } from '../../../src/i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../src/i18n/use-mobile-translation'
 import {
+  SettingsNavBar,
   SettingsNote,
   SettingsSection,
-  settingsScreenStyles
+  settingsScreenStylesSheet
 } from '../../../src/settings/settings-screen-frame'
-import { HostOrcaVersionSection } from '../../../src/host-screen/identity/HostOrcaVersionSection'
+import { HostUpdatesSection } from '../../../src/host-screen/identity/updates/HostUpdatesSection'
+import { TransientToast, useTransientToast } from '../../../src/components/feedback/TransientToast'
+import { WaitSpinner } from '../../../src/components/feedback/WaitSpinner'
 
 export default function EditHostScreen() {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
+  const groupFieldStyles = useThemedStyles(groupFieldStylesSheet)
+  const settingsScreenStyles = useThemedStyles(settingsScreenStylesSheet)
   const t = useMobileTranslation()
   const router = useRouter()
   const insets = useSafeAreaInsets()
-  const { hostId } = useLocalSearchParams<{ hostId: string }>()
+  const { hostId, update } = useLocalSearchParams<{ hostId: string; update?: string }>()
   const primeHosts = usePrimeHosts()
   const refreshHostClient = useRefreshHostClient()
   const forgetHostClient = useForgetHostClient()
+  const hostConnection = useHostClient(hostId)
+  const { message: toastMessage, showToast } = useTransientToast()
   const queryClient = useQueryClient()
 
   const [host, setHost] = useState<HostProfile | null>(null)
@@ -60,20 +64,19 @@ export default function EditHostScreen() {
   const [address, setAddress] = useState('')
   const [saveError, setSaveError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
-  const [confirmRemove, setConfirmRemove] = useState(false)
+  const [confirmRemove, setConfirmRemove] = useRemoveQuestion()
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const [leaving, setLeaving] = useState(false)
   const hostTitle = useHostDisplay(host).title
+  const removable = useCanRemove(host)
   // Ref blocks re-entry before async setSaving rerenders.
   const savingRef = useRef(false)
   const routeRevision = useRef(0)
-  const leave = () => {
-    routeRevision.current += 1
-    router.back()
-  }
 
   const load = useCallback(
     async (revision: number) => {
       if (!hostId) {
-        setLoadError(translate('host.edit.missingHost', 'Missing host.'))
+        setLoadError(translate('host.edit.computerNotFound', 'This computer isn’t on this phone.'))
         return
       }
       try {
@@ -83,7 +86,7 @@ export default function EditHostScreen() {
         }
         const found = hosts.find((h) => h.id === hostId) ?? null
         if (!found) {
-          setLoadError(translate('host.edit.hostRemoved', 'This host was removed from this phone.'))
+          setLoadError(translate('host.edit.computerRemoved', 'This computer was removed.'))
           setHost(null)
           return
         }
@@ -99,7 +102,7 @@ export default function EditHostScreen() {
         setLoadError(
           err instanceof Error
             ? err.message
-            : translate('host.edit.loadFailed', 'Failed to load host.')
+            : translate('host.edit.couldNotLoad', 'Couldn’t load this computer.')
         )
         setHost(null)
       }
@@ -120,13 +123,24 @@ export default function EditHostScreen() {
   }, [load])
 
   const endpointEdit = useMemo(
-    () => (host ? resolveHostEndpointEdit(host.endpoint, address) : null),
+    () => (host ? resolveHostEndpointEdit(host.endpoint, address, t) : null),
     [address, host, t]
   )
 
   const nameTrimmed = name.trim()
   const nameChanged = host != null && nameTrimmed !== (host.personalName ?? '')
   const endpointChanged = endpointEdit?.kind === 'changed'
+  const unsaved = nameChanged || endpointChanged || endpointEdit?.kind === 'invalid'
+  const letGo = useHoldScreen(unsaved && !leaving, () => setConfirmDiscard(!savingRef.current))
+  const release = () => {
+    routeRevision.current += 1
+    setLeaving(true)
+    letGo()
+  }
+  const leave = () => {
+    release()
+    router.back()
+  }
   const canSave =
     host != null &&
     endpointEdit != null &&
@@ -178,7 +192,9 @@ export default function EditHostScreen() {
     } catch (err) {
       if (revision === routeRevision.current) {
         setSaveError(
-          err instanceof Error ? err.message : t('host.edit.saveFailed', 'Failed to save host.')
+          err instanceof Error
+            ? err.message
+            : t('host.edit.couldNotSave', 'Couldn’t save this computer.')
         )
         savingRef.current = false
         setSaving(false)
@@ -207,58 +223,47 @@ export default function EditHostScreen() {
   }
 
   async function handleRemove() {
-    if (!host) {
+    if (!host || !removable) {
       return
     }
     try {
       await removeHostAndCloseClient(host.id, forgetHostClient, queryClient)
     } catch {
-      setConfirmRemove(true)
+      setConfirmRemove(host)
       Alert.alert(
-        t('home.screen.removeHostFailed', 'Could not remove host'),
+        t('home.screen.removeComputerFailed', 'Couldn’t remove computer'),
         t('home.screen.tryAgain', 'Please try again.')
       )
       return
     }
-    routeRevision.current += 1
+    release()
     leaveHostRoute(router)
   }
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
-      <NavBar
-        leading={
-          <NavBarButton
-            icon={ChevronLeft}
-            onPress={leave}
-            accessibilityLabel={t('common.back', 'Back')}
-          />
-        }
-        title={t('host.edit.title', 'Edit host')}
+    <View style={[settingsScreenStyles.container, { paddingTop: insets.top }]}>
+      <SettingsNavBar
+        onBack={() => router.back()}
+        title={t('host.edit.editComputer', 'Edit computer')}
         trailing={
           <NavBarButton
             icon={Check}
+            prominent
             onPress={() => void handleSave()}
             disabled={!canSave}
-            accessibilityLabel={t('host.edit.saveHost', 'Save host')}
+            accessibilityLabel={t('host.edit.save', 'Save')}
           />
         }
       />
 
       {loadError ? (
-        <View style={styles.errorState}>
-          <Text style={styles.errorText}>{loadError}</Text>
-          <Pressable
-            style={({ pressed }) => [styles.secondaryButton, pressed && pressedStyle]}
-            onPress={leave}
-          >
-            <Text style={styles.secondaryButtonText}>{t('host.edit.goBack', 'Go back')}</Text>
-          </Pressable>
-        </View>
+        <MobileStateView
+          icon={CircleAlert}
+          title={loadError}
+          action={{ label: t('host.edit.goBack', 'Go back'), onPress: leave }}
+        />
       ) : !host ? (
-        <View style={styles.loadingState}>
-          <ActivityIndicator color={colors.textSecondary} />
-        </View>
+        <WaitSpinner style={styles.loadingState} />
       ) : (
         <KeyboardAvoidingView
           style={styles.flex}
@@ -272,7 +277,7 @@ export default function EditHostScreen() {
             keyboardShouldPersistTaps="handled"
           >
             <SettingsSection first footer={fieldsNote}>
-              <HostFieldRow
+              <TextField
                 key="name"
                 label={t('host.edit.name', 'Name')}
                 value={name}
@@ -281,14 +286,13 @@ export default function EditHostScreen() {
                   setSaveError(null)
                 }}
                 // An empty name falls back to the one the host reports, which the placeholder shows.
-                placeholder={
-                  host.lastKnownMachineName ?? t('host.edit.hostNamePlaceholder', 'Host name')
-                }
+                placeholder={host.lastKnownMachineName ?? t('host.edit.name', 'Name')}
                 autoCapitalize="words"
                 autoCorrect={false}
                 returnKeyType="next"
+                style={groupFieldStyles.line}
               />
-              <HostFieldRow
+              <TextField
                 key="address"
                 label={t('host.edit.address', 'Address')}
                 value={address}
@@ -307,116 +311,73 @@ export default function EditHostScreen() {
                     void handleSave()
                   }
                 }}
+                style={groupFieldStyles.line}
               />
             </SettingsSection>
 
-            <HostOrcaVersionSection />
+            <HostUpdatesSection
+              hostId={host.id}
+              hostName={hostTitle}
+              client={hostConnection.client}
+              online={hostConnection.state === 'connected'}
+              showToast={showToast}
+              openUpdate={update === 'orca'}
+            />
 
-            <SettingsSection>
-              <ListRow
-                key="remove"
-                title={t('host.edit.removeHost', 'Remove host')}
-                destructive
-                disabled={saving}
-                onPress={() => setConfirmRemove(true)}
-              />
-            </SettingsSection>
+            {removable ? (
+              <SettingsSection>
+                <ListRow
+                  key="remove"
+                  title={t('host.edit.removeComputer', 'Remove computer')}
+                  destructive
+                  disabled={saving}
+                  onPress={() => setConfirmRemove(host)}
+                />
+              </SettingsSection>
+            ) : null}
           </ScrollView>
         </KeyboardAvoidingView>
       )}
+      <TransientToast message={toastMessage} bottomInset={insets.bottom} />
       <ConfirmModal
-        visible={confirmRemove}
-        title={t('home.screen.removeHostTitle', 'Remove Host')}
-        message={t('home.screen.removeHostMessage', 'Remove "{{name}}"? You can re-pair later.', {
-          name: hostTitle
-        })}
+        visible={confirmRemove !== null}
+        title={t('home.screen.removeComputerTitle', 'Remove computer')}
+        message={t(
+          'home.screen.removeComputerMessage',
+          'Remove “{{name}}”? You can pair it again later.',
+          {
+            name: hostTitle
+          }
+        )}
         confirmLabel={t('common.remove', 'Remove')}
         destructive
         onConfirm={() => void handleRemove()}
-        onCancel={() => setConfirmRemove(false)}
+        onCancel={() => setConfirmRemove(null)}
+      />
+      <ConfirmModal
+        visible={confirmDiscard}
+        title={t('automations.mobile.discardChangesTitle', 'Discard changes?')}
+        message={t(
+          'host.edit.discardMessage',
+          'Your changes to this computer’s name or address aren’t saved.'
+        )}
+        confirmLabel={t('automations.mobile.discard', 'Discard')}
+        cancelLabel={t('automations.mobile.keepEditing', 'Keep editing')}
+        destructive
+        onConfirm={leave}
+        onCancel={() => setConfirmDiscard(false)}
       />
     </View>
   )
 }
 
-type HostFieldRowProps = Omit<
-  TextInputProps,
-  'style' | 'placeholderTextColor' | 'selectionColor' | 'accessibilityLabel'
-> & { label: string }
-
-// An editable grouped-list row: the label where a ListRow's title sits, the text after it.
-function HostFieldRow({ label, ...inputProps }: HostFieldRowProps) {
-  useMobileColorScheme()
-  return (
-    <View style={styles.fieldRow}>
-      <Text style={styles.fieldLabel} numberOfLines={1}>
-        {label}
-      </Text>
-      <TextInput
-        accessibilityLabel={label}
-        placeholderTextColor={colors.textMuted}
-        selectionColor={colors.accentBlue}
-        style={styles.fieldInput}
-        {...inputProps}
-      />
-    </View>
-  )
-}
-
-const styles = themedStyleSheet(() => ({
-  container: {
-    flex: 1,
-    backgroundColor: colors.bgBase
-  },
+const stylesSheet = themedStyleSheet(() => ({
   flex: {
     flex: 1
-  },
-  fieldRow: {
-    minHeight: 48,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingHorizontal: LIST_ROW_PADDING
-  },
-  fieldLabel: {
-    minWidth: 72,
-    fontSize: 15,
-    color: colors.textPrimary
-  },
-  fieldInput: {
-    flex: 1,
-    minHeight: 48,
-    paddingVertical: 0,
-    fontSize: 15,
-    color: colors.textPrimary,
-    outlineWidth: 0
-  },
-  errorText: {
-    color: colors.statusRed,
-    fontSize: typography.bodySize,
-    marginTop: spacing.md
-  },
-  errorState: {
-    flex: 1,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.xl,
-    gap: spacing.md
   },
   loadingState: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center'
-  },
-  secondaryButton: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: radii.control,
-    backgroundColor: colors.bgRaised
-  },
-  secondaryButtonText: {
-    color: colors.textPrimary,
-    fontSize: typography.bodySize,
-    fontWeight: '500'
   }
 }))

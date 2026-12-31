@@ -1,17 +1,20 @@
 // Add apps' body: the header, the search, the chips and the list they filter, or the step an Add opened.
-import React, { useCallback, useDeferredValue, useRef, useState } from 'react'
-import { Plus, Search, X } from 'lucide-react'
+import React, { useCallback, useRef, useState } from 'react'
+import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { DialogTitle } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
-import type { Bot } from '../../../../../shared/bot-types'
+import { useBotLark } from '@/lib/bot-lark-state'
+import { isAccountOfPluginApp, useBotPlugins } from '@/lib/bot-plugin-state'
+import { useBotTelegram } from '@/lib/bot-telegram-state'
+import { botPluginAccounts, type Bot } from '../../../../../shared/bot-types'
 import { COMPOSIO_PAGES } from '../../../../../shared/composio/composio-apps'
 import { composioAppName } from '../../../../../shared/composio/composio-curated-apps'
-import { type BotConnector, useBotConnectorState } from '../bot-connectors'
-import { botToolErrorMessage } from '../bot-tools-client'
-import { useBotTools } from '../bot-tool-checks'
+import { localConnectorStartupError } from '../connectors/bot-connector-status'
+import { type BotConnector, useBotConnectorState } from '../connectors/bot-connectors'
+import { pluginSetup } from '../plugin-chat/plugin-setup-request'
+import { botToolErrorMessage } from '../tools/bot-tools-client'
+import { useBotTools } from '../tools/bot-tool-checks'
 import {
   addComposioTool,
   connectComposioApp,
@@ -20,10 +23,12 @@ import {
   useComposioBot
 } from '../composio/composio-client'
 import { ComposioSignInWait } from '../composio/ComposioSignInWait'
+import { composioKeyScopeOf, type ComposioKeyScope } from '../composio/composio-key-client'
 import { askBotInChat } from '../webhooks/ask-bot-in-chat'
 import { webhookSetUpDraft } from '../webhooks/use-webhooks-connector'
 import {
   BOT_APP_CATEGORIES,
+  botAppCategoryName,
   DIRECT_APPS,
   type BotAppCategory,
   type BotDirectApp
@@ -36,18 +41,32 @@ import { composioSignedIn, type ComposioActions, type ComposioPick } from './Bot
 import { BotAppsAddedButton, type BotAddedSources } from './BotAppsAdded'
 import { BotAppsChips, type BotAppsView } from './BotAppsChips'
 import { BotAppsList } from './BotAppsList'
-import { BotAppsNoMatch, DirectAppRow, useCustomApps, type DirectRow } from './BotAppsRows'
-import { botMcpAppUrlTag } from '../../../../../shared/bots/bot-mcp-apps'
+import { AppsCatalogFrame } from './AppsCatalogFrame'
+import type { ConnectorSetupOptions } from '../connectors/ConnectorSetupDialogs'
+import {
+  BotAppsNoMatch,
+  DirectAppRow,
+  directRowKey,
+  useCustomApps,
+  type DirectRow
+} from './BotAppsRows'
+import { botMcpAppUrlTag } from '../../../../../shared/bots/connectors/bot-mcp-apps'
 import { botToolApps } from './bot-tool-apps'
-import { botMcpAppLine } from '../../../../../shared/bots/bot-app-lines'
+import { botMcpAppLine } from '../../../../../shared/bots/connectors/bot-app-lines'
 
 /** Where Add leads when it isn't Orca's own connector setup, which opens in its own dialog. */
 export type BotAppsStep =
   | { kind: 'webhooks' }
   | { kind: 'mcp'; app: Extract<BotDirectApp, { route: 'mcp' }> }
   | { kind: 'custom' }
-  | { kind: 'composio-account'; app?: ComposioPick }
-  | { kind: 'composio-wait'; app: ComposioPick; attempt: number; error: string | null }
+  | { kind: 'composio-account'; app?: ComposioPick; replacing?: ComposioKeyScope }
+  | {
+      kind: 'composio-wait'
+      app: ComposioPick
+      attempt: number
+      error: string | null
+      keyScope?: ComposioKeyScope | null
+    }
 
 /** Mounted only while the dialog shows, so each opening starts on All apps with an empty search. */
 export function BotAppsCatalog({
@@ -64,17 +83,20 @@ export function BotAppsCatalog({
   onOpenChange: (open: boolean) => void
   /** Closes the dialog for the bot's Connectors tab, where every app it has is a row. */
   onManage: () => void
-  onAdd: (connector: BotConnector['id']) => void
+  onAdd: (connector: BotConnector['id'], options?: ConnectorSetupOptions) => void
   step: BotAppsStep | null
   setStep: (step: BotAppsStep | null) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const state = useBotConnectorState(bot)
+  const lark = useBotLark(bot.hostId)
+  const telegram = useBotTelegram(bot.hostId)
+  const startupErrorOf = (id: BotConnector['id']) =>
+    localConnectorStartupError(id === 'lark' ? lark : id === 'telegram' ? telegram : null)
+  const plugins = useBotPlugins(bot.hostId)
   const composio = useComposioBot(bot)
   const [view, setView] = useState<BotAppsView>('all')
   const [query, setQuery] = useState('')
-  // Let the dialog and its search field paint before mounting the catalog rows.
-  const showApps = useDeferredValue(true, false)
   const searchRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const switchView = (next: BotAppsView): void => {
@@ -89,7 +111,15 @@ export function BotAppsCatalog({
   // Which apps the bot has, from its tools alone: no check starts its servers.
   const toolApps = botToolApps(useBotTools(bot, 'none').view)
   // A connector shows once it can be added or when the bot already has it.
-  const direct: DirectRow[] = DIRECT_APPS.flatMap((app): DirectRow[] => {
+  const pluginRows = (plugins.status === 'ready' ? plugins.apps : []).map((plugin): DirectRow => ({
+    app: { route: 'plugin', plugin, category: 'chat' },
+    name: plugin.name,
+    added: botPluginAccounts(bot).some((account) => isAccountOfPluginApp(account, plugin))
+  }))
+  const builtIn = DIRECT_APPS.flatMap((app): DirectRow[] => {
+    if (app.route === 'plugin') {
+      return []
+    }
     if (app.route === 'mcp') {
       const tool = toolApps.find((entry) => entry.app?.id === app.id)?.tool
       const tag = tool && botMcpAppUrlTag(app, tool.detail)
@@ -100,10 +130,21 @@ export function BotAppsCatalog({
       return []
     }
     const added = state.added(connector)
+    const startupError = startupErrorOf(connector.id)
     return added || state.available(connector)
-      ? [{ app, connector, name: connector.label, added }]
+      ? [
+          {
+            app,
+            connector,
+            name: connector.label,
+            added,
+            ...(startupError ? { startupError } : {}),
+            ...(connector.id === 'teams' && !state.available(connector) ? { full: true } : {})
+          }
+        ]
       : []
   })
+  const direct = [...builtIn, ...pluginRows]
   const signedIn = composioSignedIn(composio)
   const mineDirect = direct.filter((row) => row.added)
   const byUrl = toolApps.filter((entry) => entry.app === null)
@@ -118,7 +159,13 @@ export function BotAppsCatalog({
   const connectComposio = (app: ComposioPick, attempt: number): void => {
     setStep({ kind: 'composio-wait', app, attempt, error: null })
     void connectComposioApp(bot, app.slug).catch((error: unknown) =>
-      setStep({ kind: 'composio-wait', app, attempt, error: botToolErrorMessage(error) })
+      setStep({
+        kind: 'composio-wait',
+        app,
+        attempt,
+        error: botToolErrorMessage(error),
+        keyScope: composioKeyScopeOf(error)
+      })
     )
   }
   // How an app signs in is the host's record of it, whichever list the row came from.
@@ -196,21 +243,22 @@ export function BotAppsCatalog({
       <ComposioAccountStep
         bot={bot}
         appName={app?.name}
+        replacing={step.replacing}
         onBack={back}
         onClose={close}
-        onSaved={() => {
+        onSaved={async () => {
           if (app) {
-            startComposio(app, true)
-          } else {
-            setStep(null)
-            setView('catalog')
+            await addComposio(app, true)
+            return
           }
+          setStep(null)
+          setView('catalog')
         }}
       />
     )
   }
   if (step?.kind === 'composio-wait') {
-    const { app, attempt } = step
+    const { app, attempt, keyScope } = step
     return (
       <>
         <BotAppStepHeader onBack={back} onClose={close} />
@@ -221,6 +269,11 @@ export function BotAppsCatalog({
           connectError={step.error}
           onDone={manage}
           onRetry={() => connectComposio(app, attempt + 1)}
+          onChangeKey={
+            keyScope
+              ? () => setStep({ kind: 'composio-account', app, replacing: keyScope })
+              : undefined
+          }
           onClose={close}
         />
       </>
@@ -229,14 +282,19 @@ export function BotAppsCatalog({
 
   const directRow = (row: DirectRow): React.JSX.Element => (
     <DirectAppRow
-      key={row.name}
+      key={directRowKey(row)}
       bot={bot}
       row={row}
-      onAdd={(picked) =>
-        'connector' in picked
-          ? onAdd(picked.connector.id)
-          : setStep({ kind: 'mcp', app: picked.app })
-      }
+      onAdd={(picked) => {
+        if ('connector' in picked) {
+          onAdd(picked.connector.id)
+        } else if (picked.app.route === 'plugin') {
+          close()
+          pluginSetup.open(bot, { app: picked.app.plugin })
+        } else {
+          setStep({ kind: 'mcp', app: picked.app })
+        }
+      }}
       onAnother={onAdd}
       onManage={manage}
     />
@@ -282,73 +340,51 @@ export function BotAppsCatalog({
         ? t('bots.apps.searchAdded', 'Search added apps')
         : t('bots.apps.search', 'Search apps')
   return (
-    <>
-      <div className="flex h-16 shrink-0 items-center gap-2 pr-4.5 pl-6">
-        <DialogTitle className="min-w-0 flex-1">
-          <span className="block truncate" title={title}>
-            {title}
-          </span>
-        </DialogTitle>
+    <AppsCatalogFrame
+      title={title}
+      added={
         <BotAppsAddedButton
           sources={added}
           pressed={view === 'mine'}
           onToggle={() => pickView(view === 'mine' ? 'all' : 'mine')}
         />
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t('bots.apps.close', 'Close')}
-          onClick={close}
-        >
-          <X className="size-4" />
+      }
+      onClose={close}
+      query={query}
+      onQuery={setQuery}
+      searchLabel={searchLabel}
+      searchRef={searchRef}
+      custom={
+        <Button variant="outline" className="h-9.5 max-w-1/2" onClick={addByUrl}>
+          <Plus />
+          <span className="truncate">{t('bots.apps.addByUrl', 'Add by URL')}</span>
         </Button>
-      </div>
-      <div className="flex shrink-0 flex-col gap-3 px-6">
-        <div className="flex gap-2">
-          <div className="relative min-w-0 flex-1">
-            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              ref={searchRef}
-              autoFocus
-              type="text"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder={searchLabel}
-              aria-label={searchLabel}
-              inset="leadingIcon"
-              className="h-9.5"
-            />
-          </div>
-          <Button variant="outline" className="h-9.5 max-w-1/2" onClick={addByUrl}>
-            <Plus />
-            <span className="truncate">{t('bots.apps.addByUrl', 'Add by URL')}</span>
-          </Button>
-        </div>
-        <BotAppsChips view={view} onView={pickView} categories={categories} />
-      </div>
-      <div
-        ref={listRef}
-        aria-busy={!showApps}
-        className="scrollbar-sleek @container mt-1 min-h-0 flex-1 overflow-y-auto px-4 pb-4"
-      >
-        {showApps ? (
-          <BotAppsList
-            bot={bot}
-            view={view}
-            query={query}
-            direct={direct}
-            renderDirect={directRow}
-            custom={custom}
-            onCustom={(id) => setStep({ kind: id === 'url' ? 'custom' : 'webhooks' })}
-            added={added}
-            onManage={manage}
-            composio={composio}
-            composioActions={composioActions}
-            onBrowseAll={browseAll}
-            noMatch={noMatch}
-          />
-        ) : null}
-      </div>
-    </>
+      }
+      chips={
+        <BotAppsChips
+          view={view}
+          onView={pickView}
+          categories={categories}
+          categoryName={botAppCategoryName}
+        />
+      }
+      listRef={listRef}
+    >
+      <BotAppsList
+        bot={bot}
+        view={view}
+        query={query}
+        direct={direct}
+        renderDirect={directRow}
+        custom={custom}
+        onCustom={(id) => setStep({ kind: id === 'url' ? 'custom' : 'webhooks' })}
+        added={added}
+        onManage={manage}
+        composio={composio}
+        composioActions={composioActions}
+        onBrowseAll={browseAll}
+        noMatch={noMatch}
+      />
+    </AppsCatalogFrame>
   )
 }

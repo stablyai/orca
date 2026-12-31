@@ -1,47 +1,66 @@
 // Grok's subagent IDs also name their child sessions (1.0.46 recordings).
 
 import { z } from 'zod'
-import type { AgentJournalToolCallItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { NativeChatSubagentState } from '../../../shared/native-chat/native-chat-types'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH } from '#shared/agent-status/child-work/agent-status-child-work'
+import { normalizeChildWorkText } from '#shared/agent-status/child-work/agent-status-child-work-value-guards'
+import type { AgentJournalToolCallItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { NativeChatSubagentState } from '#shared/native-chat/native-chat-types'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import type { AcpSubagentUpdate } from './acp-dialect'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { grokTaskResults, isGrokSubagentTask } from './grok-background-tasks'
 
-const tokenCount = z.number().int().nonnegative()
-const idSchema = z.string().trim().min(1)
-const spawnedSchema = z.looseObject({
-  sessionUpdate: z.literal('subagent_spawned'),
-  subagent_id: idSchema,
-  parent_prompt_id: z.string().optional(),
-  description: z.string().nullish(),
-  subagent_type: z.string().nullish()
-})
-const progressSchema = z.looseObject({
-  sessionUpdate: z.literal('subagent_progress'),
-  subagent_id: idSchema,
-  tokens_used: tokenCount.optional()
-})
-const finishedSchema = z.looseObject({
-  sessionUpdate: z.literal('subagent_finished'),
-  subagent_id: idSchema,
-  status: z.string(),
-  output: z.string().nullish(),
-  tokens_used: tokenCount.optional()
-})
-const spawnInputSchema = z.looseObject({
-  description: z.string().optional(),
-  prompt: z.string().optional()
-})
-const completedSpawnSchema = z.looseObject({
-  type: z.literal('SubagentCompleted'),
-  subagent_id: idSchema,
-  output: z.string().nullish()
-})
-const spawnAckSchema = z.looseObject({ type: z.literal('Text'), text: z.string() })
-const killInputSchema = z.object({
-  task_id: idSchema.optional(),
-  task_ids: z.array(idSchema).optional()
-})
+const tokenCount = lazyZodSchema(() => z.number().int().nonnegative())
+const idSchema = lazyZodSchema(() => z.string().trim().min(1))
+const spawnedSchema = lazyZodSchema(() =>
+  z.looseObject({
+    sessionUpdate: z.literal('subagent_spawned'),
+    subagent_id: idSchema,
+    parent_prompt_id: z.string().optional(),
+    description: z.string().nullish(),
+    subagent_type: z.string().nullish()
+  })
+)
+const progressSchema = lazyZodSchema(() =>
+  z.looseObject({
+    sessionUpdate: z.literal('subagent_progress'),
+    subagent_id: idSchema,
+    tokens_used: tokenCount.optional()
+  })
+)
+const finishedSchema = lazyZodSchema(() =>
+  z.looseObject({
+    sessionUpdate: z.literal('subagent_finished'),
+    subagent_id: idSchema,
+    status: z.string(),
+    output: z.string().nullish(),
+    error: z.string().nullish().catch(undefined),
+    tokens_used: tokenCount.optional()
+  })
+)
+const spawnInputSchema = lazyZodSchema(() =>
+  z.looseObject({
+    description: z.string().optional(),
+    prompt: z.string().optional()
+  })
+)
+const completedSpawnSchema = lazyZodSchema(() =>
+  z.looseObject({
+    type: z.literal('SubagentCompleted'),
+    subagent_id: idSchema,
+    output: z.string().nullish()
+  })
+)
+const spawnAckSchema = lazyZodSchema(() =>
+  z.looseObject({ type: z.literal('Text'), text: z.string() })
+)
+const killInputSchema = lazyZodSchema(() =>
+  z.object({
+    task_id: idSchema.optional(),
+    task_ids: z.array(idSchema).optional()
+  })
+)
 const SPAWN_ACK_ID = /^subagent_id:\s*(\S+)\s*$/m
 const MACHINE_BLOCKS = /<subagent_(meta|result)>[\s\S]*?<\/subagent_\1>/g
 const MAX_PROMPT_LABEL_CHARS = 80
@@ -70,7 +89,7 @@ function replyText(output: string | null | undefined): string | undefined {
 function promptLabel(prompt: string | undefined): string | undefined {
   const line = prompt?.trim().split('\n')[0]?.trim()
   return line && line.length > MAX_PROMPT_LABEL_CHARS
-    ? `${line.slice(0, MAX_PROMPT_LABEL_CHARS - 1)}…`
+    ? `${sliceAtCodeUnitLimit(line, MAX_PROMPT_LABEL_CHARS - 1)}…`
     : line || undefined
 }
 
@@ -97,13 +116,18 @@ export function grokSubagentNotification(update: unknown): AcpSubagentUpdate | u
   }
   const state = subagentState(finished.data.status)
   const result = state === 'completed' ? replyText(finished.data.output) : undefined
+  const error =
+    state === 'failed'
+      ? normalizeChildWorkText(finished.data.error, AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH)
+      : undefined
   // Preserve running token totals when cancelled subagents report zero.
   const tokens = finished.data.tokens_used
   return {
     id: finished.data.subagent_id,
     ...(state ? { state } : {}),
     ...(tokens ? { tokens } : {}),
-    ...(result ? { result } : {})
+    ...(result ? { result } : {}),
+    ...(error ? { error } : {})
   }
 }
 

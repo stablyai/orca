@@ -1,4 +1,4 @@
-import type { JournalStatusState } from '../../agent-session-journal/journal-status-state'
+import type { JournalStatusState } from '../../agent-session-journal/status/journal-status-state'
 import type {
   StructuredAgentSessionWorkEvidence,
   StructuredAgentSessionSeenEnd,
@@ -9,16 +9,16 @@ import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalRenderItem,
   type AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
-import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionLatestTurn } from '../../../../shared/agent-session/agent-session-wire'
-import type { StructuredAgentSessionWorkScope } from '../../../../shared/agent-session/view/structured-agent-session-main-agent-working'
-import { isUnansweredStructuredAgentSessionDispatch } from '../../../../shared/agent-session/requests/structured-agent-session-unanswered-dispatch'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
+import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionLatestTurn } from '#shared/agent-session/agent-session-wire'
+import type { StructuredAgentSessionWorkScope } from '#shared/agent-session/view/structured-agent-session-main-agent-working'
+import { isUnansweredStructuredAgentSessionDispatch } from '#shared/agent-session/requests/structured-agent-session-unanswered-dispatch'
 import { admittedStructuredSubmission } from './structured-agent-session-submission-presentation'
 
-export type StructuredAgentSessionWorkFacts = {
+type StructuredAgentSessionWorkFacts = {
   item: (id: string) => AgentJournalRenderItem | null
   itemFence: (id: string) => number | undefined
   wroteBeforeOpen: (sequence: number | undefined) => boolean
@@ -70,12 +70,13 @@ export function structuredAgentSessionOwnerUnverifiable(
 }
 
 /** Replaced runtimes lost their pipes; conflicted terminal claims are outside that proof. */
-export function structuredAgentSessionReplacedRuntimeEnded(
+function structuredAgentSessionReplacedRuntimeEnded(
   lease: Pick<AgentSessionRecord['lease'], 'runtimeFence' | 'claimStatus'>,
   replaced: StructuredAgentSessionReplacedEnd | undefined
 ): boolean {
   return (
     replaced !== undefined &&
+    !replaced.kept &&
     lease.runtimeFence <= replaced.fence &&
     lease.claimStatus !== 'conflicted'
   )
@@ -94,6 +95,20 @@ function structuredAgentSessionHandsOver(
   )
 }
 
+/** A reattached kept writer has run since before the replaced run's fence: its turn is current. */
+function keptWriterLiveFence(
+  facts: Pick<StructuredAgentSessionWorkFacts, 'runningTurn' | 'itemFence'>,
+  liveFence: number | null,
+  replaced: StructuredAgentSessionReplacedEnd | undefined
+): number | null {
+  if (liveFence === null || !replaced?.kept) {
+    return liveFence
+  }
+  const running = facts.runningTurn()
+  const turnFence = running ? facts.itemFence(running.item.itemId) : undefined
+  return Math.min(liveFence, replaced.fence, turnFence ?? replaced.fence)
+}
+
 /** Live-work policy reads only named facts from its caller's snapshot. */
 export class StructuredAgentSessionWorkPolicy {
   readonly scope: StructuredAgentSessionWorkScope = {
@@ -101,17 +116,25 @@ export class StructuredAgentSessionWorkPolicy {
     owesSend: (submission) => this.owesSend(submission)
   }
 
+  readonly liveFence: number | null
+  private readonly replaced?: StructuredAgentSessionReplacedEnd
+
   constructor(
     private readonly facts: StructuredAgentSessionWorkFacts,
-    readonly liveFence: number | null,
+    liveFence: number | null,
     /** Invalidate cached work with journal cursor and observed generation-end revision, even if lease writes fail. */
     readonly revision = 0,
     private readonly ended?: StructuredAgentSessionSeenEnd,
-    private readonly replaced?: StructuredAgentSessionReplacedEnd,
+    replaced?: StructuredAgentSessionReplacedEnd,
     private readonly ownerUnverifiable = false,
     /** Missing child evidence conservatively holds every unanswered send. */
     private readonly heldSends?: () => ReadonlySet<string> | undefined
-  ) {}
+  ) {
+    this.liveFence = keptWriterLiveFence(facts, liveFence, replaced)
+    if (!replaced?.kept) {
+      this.replaced = replaced
+    }
+  }
 
   allowsObservation(): boolean {
     return !this.ownerUnverifiable

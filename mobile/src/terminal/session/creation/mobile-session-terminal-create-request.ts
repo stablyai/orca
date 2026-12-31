@@ -1,14 +1,14 @@
 import type { MobileQuickCommandLaunch } from '../../quick-commands/quick-commands'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import type { MobileNewTabAgentOption } from '../../../session/agent-launch/mobile-new-tab-agent-options'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { NewTabAgentLaunchOptions } from '../../../session/agent-launch/new-tab-agent-host-launch'
 import { sessionTabCreateTerminal } from '../../../session/tabs/mobile-session-tab-write-operations'
 
-export type MobileSessionTerminalCreateOptions = MobileQuickCommandLaunch['options'] & {
-  onPromptSent?: () => void
+export type MobileSessionTerminalCreateOptions = NewTabAgentLaunchOptions & {
   errorToast?: string
   sourceChatFork?: { sessionId: string; agent: string }
-  /** Show the tab as a terminal even when the agent it runs would open as a chat. */
-  terminalView?: boolean
+  /** Display name for a custom ACP agent launched via `agentSession.create`. */
+  agentLabel?: string
   /** One of desktop's Windows shell entries; only sent to hosts that take a shell pick. */
   shell?: string
 }
@@ -18,7 +18,7 @@ export function requestMobileSessionTerminalCreate(args: {
   worktreeId: string
   afterTabId?: string
   clientMutationId: string
-  agent?: MobileNewTabAgentOption['agent']
+  agent?: TuiAgent
   options?: MobileQuickCommandLaunch['options']
   shell?: string
   sourceChatFork?: { sessionId: string }

@@ -1,6 +1,7 @@
 /** Opaque migration blobs travel beside the signed catalog. Gate each kind by its destination capability:
  * older destinations drop unknown kinds, so clients must refuse before staging. */
 import { z } from 'zod'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import {
   ORCAD_MIGRATION_SCROLLBACK_CHUNK_BYTES,
   OrcadMigrationChunkBase64Schema,
@@ -70,7 +71,7 @@ export const ORCAD_MIGRATION_BLOB_KIND_CONTRACTS: Record<
 // The same bound the shared chunk decoder enforces for both channels.
 export const ORCAD_MIGRATION_BLOB_CHUNK_BYTES = ORCAD_MIGRATION_SCROLLBACK_CHUNK_BYTES
 export const MAX_ORCAD_MIGRATION_BLOBS = 1024
-export const MAX_ORCAD_MIGRATION_BLOB_TOTAL_BYTES = 256 * MIB
+const MAX_ORCAD_MIGRATION_BLOB_TOTAL_BYTES = 256 * MIB
 
 /** Byte-for-byte what the destination must hold; empty content is sent as no blob at all. */
 export type OrcadMigrationBlobDescriptor = {
@@ -84,40 +85,44 @@ export type OrcadMigrationBlobUploadState = OrcadMigrationBlobDescriptor & {
   receivedBytes: number
 }
 
-export const ORCAD_MIGRATION_DESTINATION_BLOB_KIND_UNSUPPORTED =
+const ORCAD_MIGRATION_DESTINATION_BLOB_KIND_UNSUPPORTED =
   'orcad_migration_destination_blob_kind_unsupported'
 
 // Windows refuses these as file names whatever the extension, so a key must never be one.
 const WINDOWS_RESERVED_FILE_NAME = /^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\..*)?$/i
 
-export const OrcadMigrationBlobDescriptorSchema = z
-  .object({
-    blobKind: z.enum(ORCAD_MIGRATION_BLOB_KINDS),
-    key: z.string().max(256),
-    sha256: OrcadMigrationDigestSchema,
-    byteLength: z.number().int().min(1)
-  })
-  .superRefine((value, context) => {
-    const contract = ORCAD_MIGRATION_BLOB_KIND_CONTRACTS[value.blobKind]
-    if (!contract.key.test(value.key) || WINDOWS_RESERVED_FILE_NAME.test(value.key)) {
-      context.addIssue({
-        code: 'custom',
-        message: 'orcad_migration_blob_key_invalid'
-      })
-    }
-    if (value.byteLength > contract.maxBytes) {
-      context.addIssue({ code: 'custom', message: 'orcad_migration_blob_too_large' })
-    }
-  })
+export const OrcadMigrationBlobDescriptorSchema = lazyZodSchema(() =>
+  z
+    .object({
+      blobKind: z.enum(ORCAD_MIGRATION_BLOB_KINDS),
+      key: z.string().max(256),
+      sha256: OrcadMigrationDigestSchema,
+      byteLength: z.number().int().min(1)
+    })
+    .superRefine((value, context) => {
+      const contract = ORCAD_MIGRATION_BLOB_KIND_CONTRACTS[value.blobKind]
+      if (!contract.key.test(value.key) || WINDOWS_RESERVED_FILE_NAME.test(value.key)) {
+        context.addIssue({
+          code: 'custom',
+          message: 'orcad_migration_blob_key_invalid'
+        })
+      }
+      if (value.byteLength > contract.maxBytes) {
+        context.addIssue({ code: 'custom', message: 'orcad_migration_blob_too_large' })
+      }
+    })
+)
 
 // Not strict: an older host must ignore optional fields a newer client adds.
-export const OrcadMigrationBlobChunkRequestSchema = z.object({
-  migrationId: OrcadMigrationIdentitySchema,
-  manifestSha256: OrcadMigrationDigestSchema,
-  blob: OrcadMigrationBlobDescriptorSchema,
-  offset: z.number().int().nonnegative().max(MAX_ORCAD_MIGRATION_BLOB_TOTAL_BYTES),
-  bytesBase64: OrcadMigrationChunkBase64Schema
-})
+export const OrcadMigrationBlobChunkRequestSchema = lazyZodSchema(() =>
+  z.object({
+    migrationId: OrcadMigrationIdentitySchema,
+    manifestSha256: OrcadMigrationDigestSchema,
+    blob: OrcadMigrationBlobDescriptorSchema,
+    offset: z.number().int().nonnegative().max(MAX_ORCAD_MIGRATION_BLOB_TOTAL_BYTES),
+    bytesBase64: OrcadMigrationChunkBase64Schema
+  })
+)
 
 export type OrcadMigrationBlobChunkRequest = z.infer<typeof OrcadMigrationBlobChunkRequestSchema>
 
@@ -171,22 +176,6 @@ export function sameOrcadMigrationBlob(
     left.sha256 === right.sha256 &&
     left.byteLength === right.byteLength
   )
-}
-
-/** The channel plus each kind's capability; empty when nothing is sent. */
-export function requiredMigrationBlobCapabilities(
-  descriptors: readonly Pick<OrcadMigrationBlobDescriptor, 'blobKind'>[]
-): string[] {
-  if (descriptors.length === 0) {
-    return []
-  }
-  const kinds = new Set(descriptors.map((entry) => entry.blobKind))
-  return [
-    ORCAD_MIGRATION_BLOB_CHANNEL_RUNTIME_CAPABILITY,
-    ...ORCAD_MIGRATION_BLOB_KINDS.filter((kind) => kinds.has(kind)).map(
-      (kind) => ORCAD_MIGRATION_BLOB_KIND_CONTRACTS[kind].capability
-    )
-  ]
 }
 
 /** The first kind the destination cannot install, so the refusal names what would be lost. */
@@ -266,7 +255,7 @@ export function parseOrcadMigrationBlobChunkResult(
 }
 
 /** Kinds this build's destination accepts: installed after commit, or imported by the commit itself. */
-export const ORCAD_MIGRATION_INSTALLABLE_BLOB_KINDS: readonly OrcadMigrationBlobKind[] = [
+const ORCAD_MIGRATION_INSTALLABLE_BLOB_KINDS: readonly OrcadMigrationBlobKind[] = [
   'terminal-restore-hints',
   'shell-history',
   'terminal-history',

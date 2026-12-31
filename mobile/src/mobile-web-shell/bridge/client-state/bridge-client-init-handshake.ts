@@ -2,10 +2,10 @@ import { BRIDGE_PROTOCOL_VERSION } from '../protocol/bridge-frame-fields'
 import type { BridgeClientMessage } from '../protocol/bridge-envelope'
 import { NEGOTIATED_PAGE_STORAGE_KEYS } from '../../page-storage/page-storage-keys'
 
-export const BRIDGE_READY_RETRY_MIN_MS = 50
+const BRIDGE_READY_RETRY_MIN_MS = 50
 export const BRIDGE_READY_RETRY_MAX_MS = 2000
 
-export type BridgeInitHandshake = {
+type BridgeInitHandshake = {
   start: () => void
   stop: () => void
   restart: () => void
@@ -50,6 +50,9 @@ export function createPageReadyFrame(): Extract<BridgeClientMessage, { type: 're
     connectionPathFrames: true,
     appInactiveFrames: true,
     appResumedFrames: true,
-    botItemLinks: true
+    botItemLinks: true,
+    relayedGroupRooms: true,
+    workspacePeerRoutes: true,
+    connectorReturnFrames: true
   }
 }

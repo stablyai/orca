@@ -13,8 +13,14 @@ import type { BridgeConnectionSnapshot } from '../protocol/bridge-connection-sna
 import { reconstructBridgeError } from '../protocol/bridge-error-capture'
 import { BRIDGE_APP_INACTIVE_FRAME } from '../page-lifecycle/bridge-app-inactive'
 import { BRIDGE_APP_RESUMED_FRAME } from '../page-lifecycle/bridge-app-resumed'
+import { BRIDGE_CONNECTOR_RETURN_FRAME } from '../page-lifecycle/bridge-connector-return'
+import {
+  BRIDGE_BACK_SWIPE_FRAME,
+  type BridgeBackSwipe
+} from '../native-capabilities/bridge-back-swipe'
+import type { ConnectorLinkDeepLink } from '#shared/connectors/connector-return-link-url'
 
-export type BridgeInboundFramePort = {
+type BridgeInboundFramePort = {
   requests: BridgeClientRequests
   subscriptions: BridgeClientSubscriptions
   report: (diagnostic: BridgeRpcClientDiagnostic) => void
@@ -22,10 +28,12 @@ export type BridgeInboundFramePort = {
   acceptState: (connection: BridgeConnectionSnapshot) => void
   acceptConnectionPath: (connection: BridgeConnectionSnapshot) => void
   acceptBack: () => void
-  acceptParked: () => void
+  acceptParked: (pathname: string | null) => void
   acceptAppInactive: () => void
   acceptAppResumed: (round: number, reloading: boolean) => void
+  acceptConnectorReturn: (link: ConnectorLinkDeepLink) => void
   acceptTerminalKey: (key: BridgeTerminalKeyId, inputOwner?: string) => void
+  acceptBackSwipe: (swipe: BridgeBackSwipe) => void
 }
 
 function describeStreamFailure(error: unknown): string {
@@ -72,7 +80,7 @@ export function createBridgeInboundFrameReader(
         port.acceptBack()
         return
       case 'parked':
-        port.acceptParked()
+        port.acceptParked(message.pathname ?? null)
         return
       case BRIDGE_APP_INACTIVE_FRAME:
         port.acceptAppInactive()
@@ -80,8 +88,18 @@ export function createBridgeInboundFrameReader(
       case BRIDGE_APP_RESUMED_FRAME:
         port.acceptAppResumed(message.round, message.reloading === true)
         return
+      case BRIDGE_CONNECTOR_RETURN_FRAME:
+        port.acceptConnectorReturn({ source: message.source, token: message.token })
+        return
       case 'terminalKey':
         port.acceptTerminalKey(message.key, message.inputOwner)
+        return
+      case BRIDGE_BACK_SWIPE_FRAME:
+        port.acceptBackSwipe(
+          message.phase === 'move'
+            ? { phase: 'move', dx: message.dx }
+            : { phase: 'end', dx: message.dx, vx: message.vx ?? 0, commit: message.commit === true }
+        )
         return
       case 'reply':
         if (!requests.has(message.id)) {
@@ -93,7 +111,8 @@ export function createBridgeInboundFrameReader(
         failExchange(message.id, reconstructBridgeError(message.error), true)
         return
       case 'event':
-        subscriptions.deliver(message, utf8ByteLength(json))
+        // Binary screencast events carry ASCII base64 + numeric metadata, so json.length is exact UTF-8 byte length.
+        subscriptions.deliver(message, 'binary' in message ? json.length : utf8ByteLength(json))
         return
       case 'end':
         report({ kind: 'stream-ended', reason: message.reason })

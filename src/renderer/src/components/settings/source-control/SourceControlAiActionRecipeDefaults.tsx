@@ -1,17 +1,16 @@
 import { useMemo } from 'react'
 import type React from 'react'
 import { toast } from 'sonner'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import type {
   SourceControlAiSettings,
   SourceControlAiSettingsPatch
-} from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
+} from '#shared/source-control/ai/settings/source-control-ai-settings-types'
 import {
   CUSTOM_AGENT_ID,
   type CustomAgentId
-} from '../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
+} from '#shared/source-control/ai/generation/commit-message-agent-spec'
 
 import {
   SOURCE_CONTROL_ACTION_IDS,
@@ -19,18 +18,18 @@ import {
   type SourceControlActionRecipe,
   type SourceControlActionId,
   type SourceControlAiActionDefaults
-} from '../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
+} from '#shared/source-control/ai/recipes/source-control-ai-actions'
 import { Label } from '../../ui/label'
-import { useAppStore } from '@/store/index'
 import { useRepos } from '@/store/repos/use-repository-catalog'
 import {
   summarizeReposOverridingActionRecipe,
   type SourceControlActionRecipeOverrideSummary
-} from '../../../../../shared/source-control/ai/source-control-launch-agent-selection'
+} from '#shared/source-control/ai/source-control-launch-agent-selection'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { getRepositorySourceControlAiActionRecipeSectionId } from '../repository/repository-settings-targets'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { SourceControlActionRecipeRow } from './SourceControlActionRecipeRow'
+import { getSourceControlActionLabel } from './source-control-action-recipe-options'
 import { getSourceControlAiActionRecipeSectionId } from './source-control-ai-settings-targets'
 import { SourceControlActionRepoOverrideNote } from './SourceControlActionRepoOverrideNote'
 import { retireActionLaunchPreferences } from './source-control-ai-action-recipe-draft'
@@ -38,14 +37,18 @@ import { useSourceControlActionRecipeDraftState } from './source-control-action-
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useSourceControlActionAgentInventory } from './use-source-control-action-agent'
+import { appStoreActions } from '@/store/actions'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 type SourceControlAiActionRecipeDefaultsProps = {
   config: SourceControlAiSettings
-  defaultTuiAgent: GlobalSettings['defaultTuiAgent']
   customPromptDiscardSignal?: number
   onCustomPromptDirtyChange?: (dirty: boolean) => void
   searchQuery: string
   writeConfig: (patch: SourceControlAiSettingsPatch) => Promise<void>
+  /** The host selected in Settings, whose models this device's action recipes choose from. */
+  remoteEnvironmentId?: string
+  hostDisabledTuiAgents?: TuiAgent[]
 }
 
 const ACTION_RECIPES_SEARCH_ENTRY = {
@@ -91,18 +94,20 @@ const ACTION_RECIPES_SEARCH_ENTRY = {
       translate(
         'auto.components.settings.SourceControlAiActionRecipeDefaults.7ab1437a12',
         'pull request'
-      )
+      ),
+      ...SOURCE_CONTROL_ACTION_IDS.map((actionId) => getSourceControlActionLabel(actionId))
     ]
   }
 }
 
 export function SourceControlAiActionRecipeDefaults({
   config,
-  defaultTuiAgent,
   customPromptDiscardSignal,
   onCustomPromptDirtyChange,
   searchQuery,
-  writeConfig
+  writeConfig,
+  remoteEnvironmentId,
+  hostDisabledTuiAgents
 }: SourceControlAiActionRecipeDefaultsProps): React.JSX.Element | null {
   const t = useTranslate()
   useSourceControlActionAgentInventory(
@@ -121,8 +126,8 @@ export function SourceControlAiActionRecipeDefaults({
       ) as Record<SourceControlActionId, SourceControlActionRecipeOverrideSummary>,
     [repos]
   )
-  const openSettingsPage = useAppStore((state) => state.openSettingsPage)
-  const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
   const {
     actionRecipeDraftState,
     savingActionTemplateIds,
@@ -155,7 +160,7 @@ export function SourceControlAiActionRecipeDefaults({
         t(
           'auto.components.settings.SourceControlAiActionRecipeDefaults.b5f46664d3',
           'Failed to save Source Control AI action default: {{value0}}',
-          { value0: error instanceof Error ? error.message : 'Unknown error' }
+          { value0: readIpcErrorDetail(error) ?? 'Unknown error' }
         )
       )
       return false
@@ -221,7 +226,7 @@ export function SourceControlAiActionRecipeDefaults({
         <p className="text-xs text-muted-foreground">
           {t(
             'auto.components.settings.SourceControlAiActionRecipeDefaults.bf84dea6af',
-            'Use variables only when you want Orca to inject context. Leave the agent as default to follow your normal agent preference.'
+            'Use variables to include context. Default follows your preferred agent.'
           )}
         </p>
       </div>
@@ -239,10 +244,11 @@ export function SourceControlAiActionRecipeDefaults({
               key={actionId}
               actionId={actionId}
               sectionId={getSourceControlAiActionRecipeSectionId(actionId)}
+              remoteEnvironmentId={remoteEnvironmentId}
+              hostDisabledTuiAgents={hostDisabledTuiAgents}
               selectedAgent={selectedAgent as TuiAgent | CustomAgentId | null}
               draftValue={actionRecipeDraftState.values[actionId]}
               baseValue={actionRecipeDraftState.baseValues[actionId]}
-              defaultTuiAgent={defaultTuiAgent}
               isSavingTemplate={savingActionTemplateIds[actionId] === true}
               repoOverrideNote={
                 <SourceControlActionRepoOverrideNote

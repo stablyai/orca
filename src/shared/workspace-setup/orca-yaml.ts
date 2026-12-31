@@ -1,11 +1,17 @@
+import type { ORCA_YAML_TOP_LEVEL_KEYS } from './orca-yaml-top-level-keys'
 import { parseDocument } from 'yaml'
 import { isOrcaYamlConversionWithinLimit } from './orca-yaml-merge-expansion'
-import type {
-  OrcaDefaultTabTemplate,
-  OrcaHooks,
-  OrcaVmRecipe,
-  OrcaVmRecipeDiagnostic
+import {
+  SETUP_AGENT_STARTUP_POLICIES,
+  type OrcaHooks,
+  type OrcaVmRecipe,
+  type OrcaVmRecipeDiagnostic
 } from './orca-yaml-hook-types'
+import {
+  normalizeDefaultTabs,
+  normalizeProjectCommands,
+  normalizeSecretDeclarations
+} from './orca-yaml-project-fields'
 import {
   isOrcaYamlFieldWithinLimit,
   isOrcaYamlTextWithinLimit,
@@ -14,12 +20,7 @@ import {
 } from './orca-yaml-file-limit'
 import { parseEphemeralVmRecipeTimeoutSeconds } from '../remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-timeouts'
 import { parseRecipePassEnv } from '../remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-env'
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null
-}
+import { asPlainRecord } from '../validation/plain-record'
 
 function asTrimmedString(value: unknown): string | undefined {
   if (typeof value !== 'string' || !isOrcaYamlFieldWithinLimit(value)) {
@@ -29,7 +30,8 @@ function asTrimmedString(value: unknown): string | undefined {
   return trimmed || undefined
 }
 
-const DEFAULT_TAB_COLOR_RE = /^#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?$/
+type OrcaYamlTopLevel = Partial<Record<(typeof ORCA_YAML_TOP_LEVEL_KEYS)[number], unknown>>
+
 export const ORCA_VM_RECIPE_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/
 export const ORCA_VM_RECIPE_ID_RULE =
   'Use 1-64 lowercase letters, numbers, dots, underscores, or hyphens, starting with a letter or number.'
@@ -68,33 +70,6 @@ function normalizeSharedDirectories(value: unknown): string[] {
   return Array.from(seen)
 }
 
-function normalizeDefaultTabs(value: unknown): OrcaDefaultTabTemplate[] {
-  if (!Array.isArray(value) || value.length > MAX_ORCA_YAML_COLLECTION_ENTRIES) {
-    return []
-  }
-
-  return value
-    .map((entry) => {
-      const record = asRecord(entry)
-      if (!record) {
-        return null
-      }
-      const title = asTrimmedString(record.title)
-      const command = asTrimmedString(record.command)
-      const color = asTrimmedString(record.color)
-      const normalizedColor = color && DEFAULT_TAB_COLOR_RE.test(color) ? color : undefined
-      if (!title && !command && !normalizedColor) {
-        return null
-      }
-      return {
-        ...(title ? { title } : {}),
-        ...(normalizedColor ? { color: normalizedColor } : {}),
-        ...(command ? { command } : {})
-      }
-    })
-    .filter((entry): entry is OrcaDefaultTabTemplate => entry !== null)
-}
-
 type VmRecipeParseResult = {
   recipes: OrcaVmRecipe[]
   diagnostics: OrcaVmRecipeDiagnostic[]
@@ -120,7 +95,7 @@ function normalizeVmRecipes(value: unknown): VmRecipeParseResult {
   const seenIds = new Set<string>()
   const recipes = value
     .map((entry, index) => {
-      const record = asRecord(entry)
+      const record = asPlainRecord(entry)
       if (!record) {
         diagnostics.push({
           index,
@@ -138,6 +113,7 @@ function normalizeVmRecipes(value: unknown): VmRecipeParseResult {
       if (!ORCA_VM_RECIPE_ID_PATTERN.test(id)) {
         diagnostics.push({
           index,
+          recipeId: id,
           field: 'id',
           message: `Invalid recipe id "${id}". ${ORCA_VM_RECIPE_ID_RULE}`
         })
@@ -146,17 +122,28 @@ function normalizeVmRecipes(value: unknown): VmRecipeParseResult {
       if (seenIds.has(id)) {
         diagnostics.push({
           index,
+          recipeId: id,
           field: 'id',
           message: `Duplicate recipe id "${id}". Recipe ids must be unique.`
         })
         return null
       }
       if (!name) {
-        diagnostics.push({ index, field: 'name', message: `Recipe "${id}" is missing name.` })
+        diagnostics.push({
+          index,
+          recipeId: id,
+          field: 'name',
+          message: `Recipe "${id}" is missing name.`
+        })
         return null
       }
       if (!create) {
-        diagnostics.push({ index, field: 'create', message: `Recipe "${id}" is missing create.` })
+        diagnostics.push({
+          index,
+          recipeId: id,
+          field: 'create',
+          message: `Recipe "${id}" is missing create.`
+        })
         return null
       }
       seenIds.add(id)
@@ -165,6 +152,7 @@ function normalizeVmRecipes(value: unknown): VmRecipeParseResult {
       if (checkoutMode && checkoutMode !== 'orca-worktree' && checkoutMode !== 'provisioned-root') {
         diagnostics.push({
           index,
+          recipeId: id,
           field: 'checkoutMode',
           message: `Recipe "${id}" checkoutMode must be "orca-worktree" or "provisioned-root".`
         })
@@ -179,6 +167,7 @@ function normalizeVmRecipes(value: unknown): VmRecipeParseResult {
         // A bad limit should not hide the recipe; its steps stay unlimited.
         diagnostics.push({
           index,
+          recipeId: id,
           field: 'timeoutSeconds',
           message: `Recipe "${id}" ${timeouts.message} Steps keep no time limit.`
         })
@@ -190,6 +179,7 @@ function normalizeVmRecipes(value: unknown): VmRecipeParseResult {
         // would let a same-id plugin recipe or a stored snapshot run with the full environment.
         diagnostics.push({
           index,
+          recipeId: id,
           field: 'passEnv',
           message: `Recipe "${id}" passEnv must be a list of environment variable names (a trailing * matches a prefix). Scripts only receive basic variables until it is fixed.`
         })
@@ -216,8 +206,13 @@ function normalizeVmRecipes(value: unknown): VmRecipeParseResult {
 }
 
 export function parseOrcaYaml(content: string): OrcaHooks | null {
+  return parseOrcaYamlFile(content) ?? null
+}
+
+// A parse failure can be a partially written file. A valid file without hooks can stay cached.
+export function parseOrcaYamlFile(content: string): OrcaHooks | null | undefined {
   if (!isOrcaYamlTextWithinLimit(content)) {
-    return null
+    return undefined
   }
 
   let root: unknown
@@ -230,45 +225,53 @@ export function parseOrcaYaml(content: string): OrcaHooks | null {
       uniqueKeys: true
     })
     if (document.errors.length > 0 || !isOrcaYamlConversionWithinLimit(document)) {
-      return null
+      return undefined
     }
     root = document.toJS({ maxAliasCount: MAX_ORCA_YAML_ALIAS_COUNT })
   } catch {
-    return null
+    return undefined
   }
 
-  const record = asRecord(root)
+  const record: OrcaYamlTopLevel | null = asPlainRecord(root)
   if (!record) {
     return null
   }
 
-  const scriptsRecord = asRecord(record.scripts)
+  const scriptsRecord = asPlainRecord(record.scripts)
   const setup = scriptsRecord ? asTrimmedString(scriptsRecord.setup) : undefined
+  const initialize = scriptsRecord ? asTrimmedString(scriptsRecord.initialize) : undefined
+  const refresh = scriptsRecord ? asTrimmedString(scriptsRecord.refresh) : undefined
   const archive = scriptsRecord ? asTrimmedString(scriptsRecord.archive) : undefined
-  const setupAgentStartupPolicy =
-    record.setupAgentStartupPolicy === 'start-immediately' ||
-    record.setupAgentStartupPolicy === 'wait-for-setup'
-      ? record.setupAgentStartupPolicy
-      : undefined
+  const setupAgentStartupPolicy = SETUP_AGENT_STARTUP_POLICIES.find(
+    (policy) => policy === record.setupAgentStartupPolicy
+  )
   const issueCommand = asTrimmedString(record.issueCommand)
   const defaultTabs = normalizeDefaultTabs(record.defaultTabs)
+  const commands = normalizeProjectCommands(record.commands)
+  const secrets = normalizeSecretDeclarations(record.secrets)
   const environmentRecipeParse = normalizeVmRecipes(record.environmentRecipes)
   const environmentRecipes = environmentRecipeParse.recipes
   const environmentRecipeDiagnostics = environmentRecipeParse.diagnostics
-  const worktreeRecord = asRecord(record.worktree)
+  const worktreeRecord = asPlainRecord(record.worktree)
   const sharedDirectories = worktreeRecord
     ? normalizeSharedDirectories(worktreeRecord.sharedDirectories)
     : []
+  const worktreeInclude = worktreeRecord ? normalizeSharedDirectories(worktreeRecord.include) : []
 
   if (
     !setup &&
+    !initialize &&
+    !refresh &&
     !archive &&
     !issueCommand &&
     !setupAgentStartupPolicy &&
     defaultTabs.length === 0 &&
+    commands.length === 0 &&
+    secrets.length === 0 &&
     environmentRecipes.length === 0 &&
     environmentRecipeDiagnostics.length === 0 &&
-    sharedDirectories.length === 0
+    sharedDirectories.length === 0 &&
+    worktreeInclude.length === 0
   ) {
     return null
   }
@@ -276,13 +279,24 @@ export function parseOrcaYaml(content: string): OrcaHooks | null {
   return {
     scripts: {
       ...(setup ? { setup } : {}),
+      ...(initialize ? { initialize } : {}),
+      ...(refresh ? { refresh } : {}),
       ...(archive ? { archive } : {})
     },
     ...(setupAgentStartupPolicy ? { setupAgentStartupPolicy } : {}),
     ...(issueCommand ? { issueCommand } : {}),
     ...(defaultTabs.length > 0 ? { defaultTabs } : {}),
+    ...(commands.length > 0 ? { commands } : {}),
+    ...(secrets.length > 0 ? { secrets } : {}),
     ...(environmentRecipes.length > 0 ? { environmentRecipes } : {}),
     ...(environmentRecipeDiagnostics.length > 0 ? { environmentRecipeDiagnostics } : {}),
-    ...(sharedDirectories.length > 0 ? { worktree: { sharedDirectories } } : {})
+    ...(sharedDirectories.length > 0 || worktreeInclude.length > 0
+      ? {
+          worktree: {
+            ...(sharedDirectories.length > 0 ? { sharedDirectories } : {}),
+            ...(worktreeInclude.length > 0 ? { include: worktreeInclude } : {})
+          }
+        }
+      : {})
   }
 }

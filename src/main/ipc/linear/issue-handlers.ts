@@ -1,32 +1,39 @@
-import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { getIssue, searchIssues } from '../../linear/issues/linear-issue-lookups'
 import { listIssues, type LinearListFilter } from '../../linear/issues/linear-issue-listing'
 import { createIssue, updateIssue } from '../../linear/issues/linear-issue-mutations'
 import { addIssueComment, getIssueComments } from '../../linear/issues/linear-issue-comments'
-import { normalizeWorkspaceId, normalizeWorkspaceSelection } from './ipc-args'
-import { clampLinearIssueListLimit } from '../../../shared/linear/issue-read-limits'
-import { optionalParsedLinearIssueAttributeFilter } from '../../../shared/linear/issue-attribute-filter'
-import type { LinearIssueUpdate } from '../../../shared/work-items/issue-mutation-types'
-import type { LinearWorkspaceSelection } from '../../../shared/linear/workspace-types'
+import { normalizeIdList, normalizeWorkspaceId, normalizeWorkspaceSelection } from './ipc-args'
+import { clampLinearIssueListLimit } from '#shared/linear/issue-read-limits'
+import { optionalParsedLinearIssueAttributeFilter } from '#shared/linear/issue-attribute-filter'
+import type { LinearIssueUpdate } from '#shared/work-items/issue-mutation-types'
+import type { LinearWorkspaceSelection } from '#shared/linear/workspace-types'
 
 const VALID_FILTERS = new Set<LinearListFilter>(['assigned', 'created', 'all', 'completed'])
 
-export function registerLinearIssueHandlers(): void {
-  ipcMain.handle(
+export function registerLinearIssueHandlers(ipc: IpcHandleRegistrar): void {
+  ipc.handle(
     'linear:searchIssues',
     async (
       _event,
-      args: { query: string; limit?: number; workspaceId?: LinearWorkspaceSelection }
+      args: {
+        query: string
+        limit?: number
+        workspaceId?: LinearWorkspaceSelection
+        teamIds?: unknown
+      }
     ) => {
       if (typeof args?.query !== 'string') {
         return []
       }
       const limit = Math.min(Math.max(1, args.limit ?? 20), 50)
-      return searchIssues(args.query, limit, normalizeWorkspaceSelection(args.workspaceId))
+      return searchIssues(args.query, limit, normalizeWorkspaceSelection(args.workspaceId), {
+        teamIds: normalizeIdList(args.teamIds, 'team IDs')
+      })
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'linear:listIssues',
     async (
       _event,
@@ -35,6 +42,7 @@ export function registerLinearIssueHandlers(): void {
         limit?: number
         workspaceId?: LinearWorkspaceSelection
         attributeFilter?: unknown
+        teamIds?: unknown
       }
     ) => {
       const filter = VALID_FILTERS.has(args?.filter as LinearListFilter)
@@ -47,12 +55,13 @@ export function registerLinearIssueHandlers(): void {
           ? optionalParsedLinearIssueAttributeFilter(args.attributeFilter)
           : undefined
       return listIssues(filter, limit, normalizeWorkspaceSelection(args?.workspaceId), {
-        attributeFilter
+        attributeFilter,
+        teamIds: normalizeIdList(args?.teamIds, 'team IDs')
       })
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'linear:createIssue',
     async (
       _event,
@@ -105,14 +114,14 @@ export function registerLinearIssueHandlers(): void {
     }
   )
 
-  ipcMain.handle('linear:getIssue', async (_event, args: { id: string; workspaceId?: string }) => {
+  ipc.handle('linear:getIssue', async (_event, args: { id: string; workspaceId?: string }) => {
     if (typeof args?.id !== 'string' || !args.id.trim()) {
       return null
     }
     return getIssue(args.id.trim(), normalizeWorkspaceId(args.workspaceId))
   })
 
-  ipcMain.handle(
+  ipc.handle(
     'linear:updateIssue',
     async (_event, args: { id: string; updates: LinearIssueUpdate; workspaceId?: string }) => {
       if (typeof args?.id !== 'string' || !args.id.trim()) {
@@ -129,7 +138,14 @@ export function registerLinearIssueHandlers(): void {
       if (u.title !== undefined && (typeof u.title !== 'string' || !u.title.trim())) {
         return { ok: false, error: 'Title is required' }
       }
-      if (u.description !== undefined && typeof u.description !== 'string') {
+      if (
+        [u.description, u.baseDescription].some(
+          (text) => text !== undefined && typeof text !== 'string'
+        ) ||
+        (u.unconfirmedDescriptions !== undefined &&
+          (!Array.isArray(u.unconfirmedDescriptions) ||
+            !u.unconfirmedDescriptions.every((text: unknown) => typeof text === 'string')))
+      ) {
         return { ok: false, error: 'Description must be a string' }
       }
       if (
@@ -146,8 +162,11 @@ export function registerLinearIssueHandlers(): void {
         return { ok: false, error: 'Estimate must be a non-negative integer' }
       }
       if (
-        u.labelIds !== undefined &&
-        (!Array.isArray(u.labelIds) || !u.labelIds.every((id: unknown) => typeof id === 'string'))
+        [u.labelIds, u.addedLabelIds, u.removedLabelIds].some(
+          (ids) =>
+            ids !== undefined &&
+            (!Array.isArray(ids) || !ids.every((id: unknown) => typeof id === 'string'))
+        )
       ) {
         return { ok: false, error: 'Label IDs must be an array of strings' }
       }
@@ -162,7 +181,7 @@ export function registerLinearIssueHandlers(): void {
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'linear:addIssueComment',
     async (_event, args: { issueId: string; body: string; workspaceId?: string }) => {
       if (typeof args?.issueId !== 'string' || !args.issueId.trim()) {
@@ -179,7 +198,7 @@ export function registerLinearIssueHandlers(): void {
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'linear:issueComments',
     async (_event, args: { issueId: string; workspaceId?: string }) => {
       if (typeof args?.issueId !== 'string' || !args.issueId.trim()) {

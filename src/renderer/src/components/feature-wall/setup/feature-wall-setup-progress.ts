@@ -1,11 +1,11 @@
-import type { FeatureInteractionState } from '../../../../../shared/feature-education/interactions/feature-interactions'
-import { hasFeatureInteraction } from '../../../../../shared/feature-education/interactions/feature-interactions'
+import type { FeatureInteractionState } from '#shared/feature-education/interactions/feature-interactions'
+import { hasFeatureInteraction } from '#shared/feature-education/interactions/feature-interactions'
 import {
   FEATURE_WALL_SETUP_STEPS,
   type FeatureWallSetupStepId
-} from '../../../../../shared/feature-education/explore/feature-wall-setup-steps'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
+} from '#shared/feature-education/explore/feature-wall-setup-steps'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { Worktree } from '#shared/worktree/types'
 import { selectWorktreesByRepo } from '../../../store/workspaces/catalog/workspace-record-fields'
 
 export type FeatureWallSetupProgressInput = {
@@ -13,6 +13,7 @@ export type FeatureWallSetupProgressInput = {
   settings: GlobalSettings | null
   featureInteractions: FeatureInteractionState
   hasConnectedTaskSource: boolean
+  browserUseBlocked?: boolean
   browserUseSkillInstalled: boolean
   computerUseBlocked?: boolean
   computerUseSkillInstalled: boolean
@@ -44,6 +45,7 @@ function countAvailableNonMainWorktrees(worktreesByRepo: Record<string, Worktree
 }
 
 export type AgentCapabilitiesState = {
+  browserUseBlocked?: boolean | undefined
   browserUseSkillInstalled: boolean
   computerUseBlocked?: boolean | undefined
   computerUseSkillInstalled: boolean
@@ -54,7 +56,7 @@ export type AgentCapabilitiesState = {
 
 export function isAgentCapabilitiesDone(state: AgentCapabilitiesState): boolean {
   return (
-    state.browserUseSkillInstalled &&
+    (state.browserUseBlocked || state.browserUseSkillInstalled) &&
     (state.computerUseBlocked ||
       (state.computerUseSkillInstalled &&
         (state.computerUseReady || state.computerUseUnavailable))) &&

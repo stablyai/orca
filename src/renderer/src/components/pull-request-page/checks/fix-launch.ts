@@ -7,16 +7,19 @@ import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { startFixChecksAgent } from '@/lib/source-control/checks/fix-checks-agent-launch'
 import { launchWorkItemDirect } from '@/lib/workspace/creation/work-item/launch-work-item-direct'
-import { buildFixBrokenChecksPrompt } from '../../../../../shared/source-control/checks/pr-checks-fix-prompt'
-import type { SourceControlAiWriteTarget } from '../../../../../shared/source-control/ai/settings/source-control-ai-recipe-save'
+import { buildPullRequestFixChecksPrompt } from '@/lib/source-control/checks/pull-request-fix-checks-prompt'
+import type { SourceControlAiWriteTarget } from '#shared/source-control/ai/settings/source-control-ai-recipe-save'
 import { saveSourceControlAiActionRecipeForTarget } from '../../right-sidebar/source-control/ai/recipe-persistence'
 import type {
   SourceControlActionRecipe,
   SourceControlLaunchActionId
-} from '../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
+} from '#shared/source-control/ai/recipes/source-control-ai-actions'
 import { translate } from '@/i18n/i18n'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import type { PRCheckDetail } from '../../../../../shared/github/checks/check-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import type { GitHubRepositoryIdentity } from '#shared/github/repositories/repository-identity'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
+import { errorMessage } from '#shared/errors/error-message'
 
 type StoreState = ReturnType<typeof useAppStore.getState>
 
@@ -113,7 +116,11 @@ export async function fixBrokenPullRequestChecks(args: {
   fixingChecks: boolean
   failedChecks: PRCheckDetail[]
   item: GitHubWorkItem
+  repoPath: string | null
+  prRepo: GitHubRepositoryIdentity | null
+  sourceContext?: TaskSourceContext | null
   list: PRCheckDetail[]
+  mountedRef: { current: boolean }
   setFixingChecks: (value: boolean) => void
   setFixChecksComposerPrompt: (value: string | null) => void
 }): Promise<void> {
@@ -127,19 +134,22 @@ export async function fixBrokenPullRequestChecks(args: {
     return
   }
 
-  const basePrompt = buildFixBrokenChecksPrompt({
-    reviewKind: 'PR',
-    reviewNumber: args.item.number,
-    reviewTitle: args.item.title,
-    reviewUrl: args.item.url,
-    checks: args.list
-  })
   args.setFixingChecks(true)
   try {
+    const basePrompt = await buildPullRequestFixChecksPrompt({
+      item: args.item,
+      checks: args.list,
+      repoId: args.targetRepoId,
+      repoPath: args.repoPath,
+      prRepo: args.prRepo,
+      sourceContext: args.sourceContext
+    })
     const started = await startFixChecksAgent({
       item: args.item,
       repoId: args.targetRepoId,
       basePrompt,
+      // Loading the logs takes a moment: an agent never takes the view from someone who left the page.
+      isStillOnPage: () => args.mountedRef.current,
       launchSource: 'task_page',
       telemetrySource: 'sidebar',
       onSetupRequired: () => args.setFixChecksComposerPrompt(basePrompt),
@@ -156,7 +166,7 @@ export async function fixBrokenPullRequestChecks(args: {
       )
     }
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err)
+    const message = errorMessage(err)
     console.error('Failed to start fix checks agent', err)
     toast.error(
       translate(

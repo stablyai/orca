@@ -3,6 +3,7 @@
 import { useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { Text, View } from 'react-native'
 import { FileText, History, Pencil, Plus, Trash2 } from 'lucide-react-native'
+import { botMemoryFactLine } from '#shared/bot-memory-fact-line'
 import {
   BOT_MEMORY_INDEX_LINE_CAP,
   type BotMemoryFact,
@@ -10,7 +11,8 @@ import {
   countBotMemoryLines,
   findBotMemoryFact,
   parseBotMemoryFacts
-} from '../../../../src/shared/bot-memory-lines'
+} from '#shared/bot-memory-lines'
+import { botMemoryFactHasWords } from '#shared/bot-memory-quick-add'
 import { TextField } from '../../components/composer-input/TextField'
 import { MobileSegmentedControl } from '../../components/controls/MobileSegmentedControl'
 import {
@@ -21,15 +23,15 @@ import {
 } from '../../components/list/ListGroup'
 import { SwipeRowActions } from '../../components/list/SwipeRowActions'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
-import { getUiIntlLocale } from '../../i18n/ui-intl-locale'
-import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { intlLocaleFor } from '../../i18n/ui-intl-locale'
+import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { SettingsEmptyRow, SettingsSection } from '../../settings/settings-screen-frame'
-import { colors, radii, spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { radii, spacing } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { MobileBotTextButton } from '../MobileBotTextButton'
-import { botMemoryEdit, botMemoryForget } from './bot-memory-operations'
+import { MobileBotTextButton } from '../core/MobileBotTextButton'
+import { botMemoryEdit, botMemoryForget, interpretBotMemoryEdit } from './bot-memory-operations'
 import { MobileBotMemoryHistory } from './MobileBotMemoryHistory'
 import type { BotMemoryTopic, BotMemoryTopics } from './use-bot-home-files'
 
@@ -43,16 +45,36 @@ export type MemoryActions = {
   showToast: (message: string) => void
 }
 
-function shortDate(date: string): string {
+function saveBotMemory(
+  actions: MemoryActions,
+  t: ReturnType<typeof useMobileTranslation>,
+  params: { botId: string; text: string; fact?: string }
+): Promise<boolean> {
+  return actions.run(async (client) => {
+    const { alreadyInMemory } = interpretBotMemoryEdit(
+      await botMemoryEdit.request(client, params, { failWhenDisconnected: true }),
+      t('settings.bots.memoryNoFact', 'Add some words first.')
+    )
+    if (alreadyInMemory) {
+      actions.showToast(t('settings.bots.memoryAlreadySaved', 'That fact is already in memory.'))
+    }
+  })
+}
+
+function shortDate(date: string, intlLocale: string): string {
   const [year, month, day] = date.split('-').map(Number)
-  return new Intl.DateTimeFormat(getUiIntlLocale(), { month: 'short', day: 'numeric' }).format(
+  return new Intl.DateTimeFormat(intlLocale, { month: 'short', day: 'numeric' }).format(
     new Date(year, month - 1, day)
   )
 }
 
-function factMeta(t: ReturnType<typeof useMobileTranslation>, fact: BotMemoryFact) {
+function factMeta(
+  t: ReturnType<typeof useMobileTranslation>,
+  intlLocale: string,
+  fact: BotMemoryFact
+) {
   const parts = [
-    fact.date ? shortDate(fact.date) : null,
+    fact.date ? shortDate(fact.date, intlLocale) : null,
     fact.source
       ? t('bots.memory.source', 'From {{source}}', {
           source: botMemorySourceLink(fact.source).text
@@ -66,26 +88,24 @@ function factMeta(t: ReturnType<typeof useMobileTranslation>, fact: BotMemoryFac
 export function MobileBotMemoryEditPage(props: {
   botId: string
   fact: BotMemoryFact
+  draft: string
+  onChange: (text: string) => void
   /** MEMORY.md as last read, to find the fact if the bot moved it meanwhile. */
   text: string
   disabled: boolean
   actions: MemoryActions
   onClose: () => void
 }) {
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const { actions, botId, fact } = props
-  const [draft, setDraft] = useState(fact.text)
+  const { actions, botId, fact, draft } = props
   const save = async () => {
-    const saved = await actions.run(async (client) => {
-      // A fact the bot removed meanwhile is saved as a new one, as on the desktop.
-      const now = findBotMemoryFact(props.text, fact)
-      botMemoryEdit.interpret(
-        await botMemoryEdit.request(
-          client,
-          now ? { botId, fact: now.text, text: draft } : { botId, text: draft },
-          { failWhenDisconnected: true }
-        )
-      )
+    // A fact the bot removed meanwhile is saved as a new one, as on the desktop.
+    const now = findBotMemoryFact(props.text, fact)
+    const saved = await saveBotMemory(actions, t, {
+      botId,
+      text: draft,
+      ...(now ? { fact: now.text } : {})
     })
     if (saved) {
       props.onClose()
@@ -95,9 +115,14 @@ export function MobileBotMemoryEditPage(props: {
     <>
       <SheetHeader
         title={t('bots.memory.title', 'Memory')}
-        leading={{ label: t('bots.memory.cancel', 'Cancel'), onPress: props.onClose }}
+        leading={{
+          label: t('bots.memory.cancel', 'Cancel'),
+          symbol: 'close',
+          onPress: props.onClose
+        }}
         trailing={{
           label: t('bots.memory.save', 'Save'),
+          symbol: 'check',
           onPress: () => void save(),
           disabled: props.disabled || draft.trim() === '',
           busy: actions.busy
@@ -106,7 +131,7 @@ export function MobileBotMemoryEditPage(props: {
       <TextField
         accessibilityLabel={t('bots.memory.fact', 'Memory')}
         value={draft}
-        onChangeText={setDraft}
+        onChangeText={props.onChange}
         multiline
         autoFocus
         editable={!actions.busy}
@@ -148,6 +173,7 @@ function TopicFiles(props: {
   topics: BotMemoryTopics
   onOpenFile: ((path: string) => void) | null
 }) {
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const { topics, archive } = props.topics
   const fileIcon = <FileText size={18} color={colors.textSecondary} strokeWidth={2} />
@@ -179,7 +205,10 @@ function Facts(
     onOpenFile: ((path: string) => void) | null
   } & QuickAdd
 ) {
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const intlLocale = intlLocaleFor(useMobileUiLocale())
   const { botId, actions, quickAdd, setQuickAdd } = props
   const facts = parseBotMemoryFacts(props.text)
   const lines = countBotMemoryLines(props.text)
@@ -187,14 +216,10 @@ function Facts(
   const add = async () => {
     const submitted = quickAdd
     const text = submitted.trim()
-    if (locked || text === '') {
+    if (locked || !botMemoryFactHasWords(text)) {
       return
     }
-    const saved = await actions.run(async (client) => {
-      botMemoryEdit.interpret(
-        await botMemoryEdit.request(client, { botId, text }, { failWhenDisconnected: true })
-      )
-    })
+    const saved = await saveBotMemory(actions, t, { botId, text })
     if (saved) {
       setQuickAdd((current) => (current === submitted ? '' : current))
     }
@@ -204,7 +229,7 @@ function Facts(
       botMemoryForget.interpret(
         await botMemoryForget.request(
           client,
-          { botId, fact: fact.text },
+          { botId, fact: botMemoryFactLine(props.text, fact) },
           { failWhenDisconnected: true }
         )
       )
@@ -214,7 +239,7 @@ function Facts(
       <TextField
         leading={<Plus size={18} color={colors.textMuted} strokeWidth={2} />}
         trailing={
-          quickAdd.trim() ? (
+          botMemoryFactHasWords(quickAdd) ? (
             <MobileBotTextButton
               label={t('bots.memory.save', 'Save')}
               disabled={locked}
@@ -284,7 +309,7 @@ function Facts(
               <ListRow
                 title={fact.text}
                 wrapTitle
-                subtitle={factMeta(t, fact)}
+                subtitle={factMeta(t, intlLocale, fact)}
                 disabled={props.disabled}
                 busy={actions.busy}
                 onPress={guardPress(() => props.onEdit(fact))}
@@ -315,7 +340,7 @@ export function MobileBotMemoryBody(
     onEdit: (fact: BotMemoryFact) => void
   }
 ) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [tab, setTab] = useState<'facts' | 'history'>('facts')
   const facts = parseBotMemoryFacts(props.text)
@@ -353,11 +378,11 @@ export function MobileBotMemoryBody(
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   tabs: { marginTop: spacing.sm },
   count: { color: colors.textSecondary, fontWeight: '500' },
   quickAdd: { marginTop: spacing.md },
-  field: { marginTop: spacing.sm, minHeight: 96 },
+  field: { marginTop: spacing.sm, minHeight: 96, paddingVertical: spacing.md },
   gauge: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   gaugeText: { fontSize: 13, color: colors.textSecondary, fontVariant: ['tabular-nums'] },
   gaugeTrack: {

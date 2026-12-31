@@ -4,12 +4,20 @@ import type { ActivityEvent } from '../threads/activity-thread-types'
 export const EVENTS_PER_PANE_CAP = 5
 
 const ACTIVITY_EVENTS_CAP = 80
+const NO_EVENTS: ActivityEvent[] = []
 
 const newestFirst = (a: ActivityEvent, b: ActivityEvent): number => b.observedAt - a.observedAt
 
-/** Index of each pane's first non-working event in newest-first order (earliest index on ties). */
-function paneHeadIndexes(events: ActivityEvent[]): number[] {
+/**
+ * Index of each pane's first non-working event in newest-first order (earliest index on ties), and each pane's newest
+ * reply when it is unread behind that head: the inbox lists it while a later turn runs.
+ */
+function reservedPaneEvents(events: ActivityEvent[]): {
+  heads: number[]
+  unreadReplies: ActivityEvent[]
+} {
   const heads: number[] = []
+  const newestReplies: (number | undefined)[] = []
   const headSlotByPaneKey = new Map<string, number>()
   let runPaneKey: string | undefined
   let runSlot = -1
@@ -26,15 +34,28 @@ function paneHeadIndexes(events: ActivityEvent[]): number[] {
         runSlot = heads.length
         headSlotByPaneKey.set(runPaneKey, runSlot)
         heads.push(index)
+        newestReplies.push(event.state === 'done' ? index : undefined)
         continue
       }
       runSlot = slot
+    }
+    if (event.state === 'done') {
+      const reply = newestReplies[runSlot]
+      if (reply === undefined || event.observedAt > events[reply].observedAt) {
+        newestReplies[runSlot] = index
+      }
     }
     if (event.observedAt > events[heads[runSlot]].observedAt) {
       heads[runSlot] = index
     }
   }
-  return heads
+  const unreadReplies: ActivityEvent[] = []
+  newestReplies.forEach((reply, slot) => {
+    if (reply !== undefined && reply !== heads[slot] && events[reply].unread) {
+      unreadReplies.push(events[reply])
+    }
+  })
+  return { heads, unreadReplies: unreadReplies.sort(newestFirst) }
 }
 
 /** Stable merge of two newest-first lists; `first` wins ties, as in a stable sort of first ++ second. */
@@ -54,15 +75,45 @@ function mergeNewestFirst(first: ActivityEvent[], second: ActivityEvent[]): Acti
   return merged
 }
 
-export function capActivityEvents(events: ActivityEvent[]): ActivityEvent[] {
+type CappedActivityEvents = {
+  events: ActivityEvent[]
+  /** Read pane heads past the budget, newest first: only the inbox lists them, since it keeps read rows. */
+  readOverflow: ActivityEvent[]
+  /** Capped non-working events in newest-first order, reusable when only working events change. */
+  history: ActivityEvent[]
+  /** Working events in source order before sorting. */
+  working: ActivityEvent[]
+}
+
+export function mergeActivityEventsWithHistory(
+  history: ActivityEvent[],
+  workingInSourceOrder: ActivityEvent[]
+): ActivityEvent[] {
+  return mergeNewestFirst(history, [...workingInSourceOrder].sort(newestFirst))
+}
+
+export function capActivityEventsWithHistory(events: ActivityEvent[]): CappedActivityEvents {
   // Live turns already have uncapped snapshots; they must not evict retained history.
   const working = events.filter((event) => event.state === 'working')
-  const heads = paneHeadIndexes(events)
+  const { heads, unreadReplies } = reservedPaneEvents(events)
   if (heads.length >= ACTIVITY_EVENTS_CAP) {
-    // The reserve pass below fills the whole budget with the newest pane heads, so sorting only heads gives the same result.
+    // The reserve pass fills the history budget with pane heads, so older history needs no sorting.
     heads.sort((a, b) => events[b].observedAt - events[a].observedAt || a - b)
-    const capped = heads.slice(0, ACTIVITY_EVENTS_CAP).map((index) => events[index])
-    return mergeNewestFirst(capped, working.sort(newestFirst))
+    // Unread pane heads must remain reachable even after read panes fill the history budget.
+    const headHistory: ActivityEvent[] = []
+    const readOverflow: ActivityEvent[] = []
+    heads.forEach((index, rank) => {
+      ;(rank < ACTIVITY_EVENTS_CAP || events[index].unread ? headHistory : readOverflow).push(
+        events[index]
+      )
+    })
+    const history = mergeNewestFirst(headHistory, unreadReplies)
+    return {
+      events: mergeActivityEventsWithHistory(history, working),
+      readOverflow,
+      history,
+      working
+    }
   }
   const sorted = events
     .filter((event) => event.state !== 'working')
@@ -70,7 +121,8 @@ export function capActivityEvents(events: ActivityEvent[]): ActivityEvent[] {
   const perPaneCount = new Map<string, number>()
   const includedEventIds = new Set<string>()
   const capped: ActivityEvent[] = []
-  // Reserve one newest event per pane before filling the 80-event budget; otherwise long histories can hide whole panes.
+  // Reserve one newest event per pane, plus its unread reply, before filling the 80-event budget; otherwise long
+  // histories can hide whole panes.
   for (const event of sorted) {
     const paneKey = event.entry.paneKey
     if (perPaneCount.has(paneKey)) {
@@ -82,6 +134,11 @@ export function capActivityEvents(events: ActivityEvent[]): ActivityEvent[] {
     perPaneCount.set(paneKey, 1)
     includedEventIds.add(event.id)
     capped.push(event)
+  }
+  for (const reply of unreadReplies) {
+    perPaneCount.set(reply.entry.paneKey, 2)
+    includedEventIds.add(reply.id)
+    capped.push(reply)
   }
   for (const event of sorted) {
     if (includedEventIds.has(event.id)) {
@@ -99,5 +156,11 @@ export function capActivityEvents(events: ActivityEvent[]): ActivityEvent[] {
     includedEventIds.add(event.id)
     capped.push(event)
   }
-  return [...capped, ...working].sort(newestFirst)
+  const history = capped.sort(newestFirst)
+  return {
+    events: mergeActivityEventsWithHistory(history, working),
+    readOverflow: NO_EVENTS,
+    history,
+    working
+  }
 }

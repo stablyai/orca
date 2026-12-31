@@ -6,7 +6,7 @@ import {
   finalizingStructuredAgentSessionInput,
   structuredAgentSessionHandingOver
 } from '../delivery/structured-agent-session-handing-over'
-import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
+import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
 import {
   snapshotBeforeStructuredAgentSessionStop,
   StructuredAgentSessionEvictionError
@@ -20,12 +20,17 @@ import type {
 } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionChildExit } from './structured-agent-session-child-exit-record'
 import type { StructuredAgentSessionStopCause } from './structured-agent-session-stop-cause'
-import type { AgentSessionResumeTrigger } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
+import type { AgentSessionResumeTrigger } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import {
   recordStructuredAgentSessionShutdownCut,
   runningRootTurnItemId
 } from './structured-agent-session-orca-stop-row'
 import { structuredAgentSessionFailureWordsContext } from '../operations/structured-agent-session-send-preparation'
+import {
+  detachProviderRelayForQuit,
+  providerRelayHandedOffAtQuit
+} from '../../../provider-relay/app-provider-relays'
+import { quitKeepsStructuredAgent } from './structured-agent-session-quit-keeps-agent'
 
 import {
   recordStopEvent,
@@ -37,7 +42,7 @@ export {
   holdClosedStructuredAgentSessionSends,
   holdRestartedStructuredAgentSessionSends
 } from '../delivery/structured-agent-session-queued-pause'
-import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 
 export type StructuredAgentSessionLifetimeContext = {
   deps: StructuredAgentSessionHostDeps
@@ -71,14 +76,36 @@ export async function stopStructuredAgentSessionAgentUnderSerialize(
     return
   }
   const cause = 'recorded' in ending ? ending.recorded : ending.cause
+  const onlyIf = 'onlyIf' in ending ? ending.onlyIf : undefined
+  if (onlyIf && child.close) {
+    return
+  }
+  const quitCuts =
+    'quit' in ending && ending.quit ? await runningRootTurnItemId(session.journal) : null
   if (!child.close) {
+    const endedWork = await stopEndsWork(context, sessionId, session, ending)
+    if (
+      onlyIf &&
+      (session.child !== child || context.runtimeState.hasPendingIngress(sessionId) || !onlyIf())
+    ) {
+      return
+    }
     // Issue ordered Stop bookkeeping before kill without waiting for its persistence.
-    const recorded = (await stopEndsWork(context, sessionId, session, ending))
-      ? recordStopEvent(context, sessionId, session, ending)
+    const recorded = endedWork
+      ? recordStopEvent(context, sessionId, session, ending, endedWork.turnId)
       : Promise.resolve(null)
+    const resting =
+      ('resting' in ending && ending.resting) ||
+      ('quit' in ending &&
+        ending.quit !== undefined &&
+        quitCuts === null &&
+        context.deps.adapter.holdsDispatch?.(sessionId) !== true)
     child.close = {
       cause,
+      ...('onEvicted' in ending && ending.onEvicted ? { onEvicted: ending.onEvicted } : {}),
+      ...('evictedBy' in ending && ending.evictedBy ? { evictedBy: ending.evictedBy } : {}),
       ...('quit' in ending && ending.quit ? { quit: true as const } : {}),
+      ...(resting ? { resting: true as const } : {}),
       reason: ('reason' in ending ? ending.reason : undefined) ?? null,
       ...('failure' in ending && ending.failure ? { failure: ending.failure } : {}),
       recorded,
@@ -93,8 +120,6 @@ export async function stopStructuredAgentSessionAgentUnderSerialize(
   }
   const { close } = child
   session.workChanged?.()
-  const quitCuts =
-    'quit' in ending && ending.quit ? await runningRootTurnItemId(session.journal) : null
   try {
     if (context.restartWitness) {
       await snapshotBeforeStructuredAgentSessionStop(
@@ -148,7 +173,7 @@ export type StructuredAgentSessionCloseCause = Extract<
 >
 
 /** Idle cache eviction also retains waiting cards so unseen closes cannot introduce reopen pauses. */
-export async function structuredAgentSessionConversationClosable(
+async function structuredAgentSessionConversationClosable(
   session: StructuredAgentSessionHostSession,
   atRest = false
 ): Promise<boolean> {
@@ -245,12 +270,15 @@ export async function evictOwnedStructuredAgentSessions(
   await Promise.all(
     ownedSessionIds.map(async (sessionId) => {
       try {
-        await context.serialize(sessionId, () =>
-          stopStructuredAgentSessionAgentUnderSerialize(context, sessionId, {
-            cause: 'evict',
-            quit: trigger
-          })
-        )
+        await context.serialize(sessionId, async () => {
+          if (!(await detachKeptAgentUnderSerialize(context, sessionId))) {
+            await stopStructuredAgentSessionAgentUnderSerialize(context, sessionId, {
+              cause: 'evict',
+              evictedBy: `host-${trigger}`,
+              quit: trigger
+            })
+          }
+        })
         retainOnFailure.delete(sessionId)
       } catch (error) {
         failures.push(error)
@@ -260,6 +288,33 @@ export async function evictOwnedStructuredAgentSessions(
   if (failures.length > 0) {
     throw new AggregateError(failures, 'structured agent-session child eviction failed')
   }
+}
+
+/** A relayed agent keeps working under the terminal daemon; no stop row, cut or offer is recorded. */
+async function detachKeptAgentUnderSerialize(
+  context: StructuredAgentSessionLifetimeContext,
+  sessionId: string
+): Promise<boolean> {
+  const session = context.sessions.get(sessionId)
+  if (!session || !quitKeepsStructuredAgent(sessionId, session.child)) {
+    return false
+  }
+  // A kept agent still reopening has unknown work, so the daemon never idle-stops it.
+  const reopening = session.child?.phase === 'starting'
+  // Already handed back this quit (a close during the quit did it): still nothing ends here.
+  const handedOff = providerRelayHandedOffAtQuit(sessionId)
+  const working = !reopening && (await runningRootTurnItemId(session.journal)) !== null
+  const open = reopening ? null : (context.deps.adapter.relayOpenWork?.(sessionId, working) ?? null)
+  if (!handedOff && !(await detachProviderRelayForQuit(sessionId, open))) {
+    return false
+  }
+  // The agent goes on: what the adapter would still write here (its own teardown settling the turn,
+  // lines read past the last ack) is dropped, and the unacked lines replay at the next launch.
+  const sink = context.runtimeState.currentEventSink(sessionId)
+  const landed = sink?.drained()
+  sink?.close()
+  await landed
+  return true
 }
 
 async function awaitsReopen(journal: SqlAgentSessionJournal): Promise<boolean> {

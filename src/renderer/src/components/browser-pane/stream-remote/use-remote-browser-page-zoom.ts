@@ -2,19 +2,18 @@ import { useCallback, useEffect, useRef, type RefObject } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/use-runtime-environment-capability'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { BROWSER_PAGE_ZOOM_RUNTIME_CAPABILITY } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
-import type { BrowserPageZoomDirection } from '../../../../../shared/browser/site-settings/browser-page-zoom'
-import type { BrowserPageSiteDisplay } from '../../../../../shared/browser/site-settings/browser-site-display'
+import { BROWSER_PAGE_ZOOM_RUNTIME_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
+import type { BrowserPageZoomDirection } from '#shared/browser/site-settings/browser-page-zoom'
 import type { BrowserPageFeedbackBadgeHandle } from '../assemble-chrome/feedback/browser-page-feedback-badge'
 import {
   addBrowserPageZoomEventListener,
   publishBrowserPageSiteDisplay
 } from '../host-guest/viewport/browser-page-zoom'
 import { useBrowserPageZoomFeedback } from '../host-guest/viewport/use-browser-page-zoom-feedback'
-import type { RemoteBrowserStreamLifecycle } from './remote-browser-stream-lifecycle'
+import type { RemoteBrowserStreamLifecycle } from './stream/remote-browser-stream-lifecycle'
 import type { BrowserPageSiteDisplaySource } from '../assemble-chrome/toolbar/browser-page-site-display-source'
 import { useRemoteBrowserPageSiteDisplaySource } from './use-remote-browser-page-site-display'
-import type { RemoteBrowserOperationToken } from './remote-browser-stream-tokens'
+import type { RemoteBrowserOperationToken } from './stream/remote-browser-stream-tokens'
 import type {
   RemoteBrowserPaneNotice,
   RemoteBrowserRuntimeTarget
@@ -69,28 +68,25 @@ export function useRemoteBrowserPageZoom({
     BROWSER_PAGE_ZOOM_RUNTIME_CAPABILITY
   )
   const { feedbackBadgeRef, showBrowserZoomFeedback } = useBrowserPageZoomFeedback()
-  // A pinch sends wheel events faster than a round trip, so one waiting wheel step stands for the rest;
-  // each key press is its own step, as in a local pane.
+  // Coalesce waiting pinch and held-key zoom steps to one latest pending direction so slow links do not build a backlog.
   const inFlightRef = useRef(false)
-  const queuedRef = useRef<BrowserPageZoomDirection[]>([])
+  const pendingRef = useRef<BrowserPageZoomDirection | null>(null)
 
   const requestZoom = useCallback(
-    function zoom(direction: BrowserPageZoomDirection, gesture: 'key' | 'wheel' = 'key'): void {
+    function zoom(direction: BrowserPageZoomDirection, _gesture: 'key' | 'wheel' = 'key'): void {
       if (inFlightRef.current) {
-        if (gesture === 'key' || queuedRef.current.length === 0) {
-          queuedRef.current.push(direction)
-        }
+        pendingRef.current = direction
         return
       }
       const target = runtimeTarget()
       const pageId = lifecycle.tokens.remotePage
       const token = pageId ? createRemoteOperationToken(pageId) : null
       if (!target || !pageId || !token) {
-        queuedRef.current = []
+        pendingRef.current = null
         return
       }
       inFlightRef.current = true
-      callRuntimeRpc<BrowserPageSiteDisplay | null>(
+      callRuntimeRpc(
         target,
         'browser.zoom',
         { worktree: runtimeWorktree, page: pageId, direction },
@@ -115,14 +111,12 @@ export function useRemoteBrowserPageZoom({
         .finally(() => {
           inFlightRef.current = false
           // A pane that lost its page or stream drops the rest, or it would zoom whatever it shows next.
-          const queued = isCurrentRemoteOperationToken(token)
-            ? queuedRef.current.shift()
-            : undefined
-          if (!queued) {
-            queuedRef.current = []
+          const pending = isCurrentRemoteOperationToken(token) ? pendingRef.current : null
+          pendingRef.current = null
+          if (!pending) {
             return
           }
-          zoom(queued)
+          zoom(pending)
         })
     },
     [

@@ -1,40 +1,70 @@
-import { readFile, stat } from 'node:fs/promises'
-import { homedir } from 'node:os'
-import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { readFile } from 'node:fs/promises'
+import { dirname } from 'node:path'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
+import { routeLocalGitOptions } from '../../git/command-runner/host-routing/local-git-runtime-route'
 import { runCoalescedProbe, type CoalescedProbes } from '../../git/remotes/coalesced-probe'
+import { isProvenOutsideGitRepository } from '../../git/source-control/resolve-git-dir'
 import type { GitHubRepoContext } from './github-repository-identity'
+import { parseIncludedConfigPaths } from './local-git-config-include-parser'
+import {
+  normalizeConfigPathKey,
+  readConfigFileSignatureEntry,
+  resolveRepoLocalGitConfigRoots,
+  type ConfigFileStats
+} from './local-git-config-signature-files'
 
-type LocalGitConfigPaths = {
-  commonConfigPath: string
-  worktreeConfigPath: string
-  headPath: string
-}
+type CachedConfigIncludes = ConfigFileStats & { paths: readonly string[]; onBranch: boolean }
 
 // A dead mount can stall stat before the bounded Git probe; missing signatures use shorter cache lifetimes.
 const CONFIG_SIGNATURE_DEADLINE_MS = 2_000
-
+const NON_GIT_DEADLINE_MS = 250
+const nonGitInFlight: CoalescedProbes<boolean> = new Map()
 const localGitConfigSignatureInFlight: CoalescedProbes<string | undefined> = new Map()
+const cachedConfigIncludes = new BoundedMap<string, CachedConfigIncludes>({ maxEntries: 64 })
 
+/** Sign repo-local config (`config` + `config.worktree` + their includes); global config stays on consumer TTLs. */
 export async function readLocalGitConfigSignature(
   context: GitHubRepoContext
 ): Promise<string | undefined> {
-  if (context.connectionId || context.wslDistro) {
-    // Remote runtimes have separate cache keys; this signature covers host filesystem config only.
+  if (!runsHostGit(context)) {
     return undefined
   }
   // Deadline only the caller: keep the in-flight read shared so a hung mount cannot accumulate more reads.
-  return withConfigSignatureDeadline(
+  return withDeadline(
     runCoalescedProbe(localGitConfigSignatureInFlight, context.repoPath, () =>
-      readUncachedLocalGitConfigSignature(context.repoPath)
-    )
+      readUncachedRepoLocalGitConfigSignature(context.repoPath)
+    ),
+    CONFIG_SIGNATURE_DEADLINE_MS
   )
 }
 
-function withConfigSignatureDeadline(
-  read: Promise<string | undefined>
-): Promise<string | undefined> {
+/** Ask only after a missing signature: true means that Git cannot find a repository here either. */
+export async function isNonGitHostDirectory(context: GitHubRepoContext): Promise<boolean> {
+  if (!runsHostGit(context) || /^[\\/]{2}/.test(context.repoPath)) {
+    return false
+  }
+  const outside = await withDeadline(
+    runCoalescedProbe(nonGitInFlight, context.repoPath, () =>
+      isProvenOutsideGitRepository(context.repoPath)
+    ),
+    NON_GIT_DEADLINE_MS
+  )
+  return outside === true
+}
+
+/** Remote runtimes have separate cache keys; these reads cover the host filesystem only. */
+function runsHostGit(context: GitHubRepoContext): boolean {
+  if (context.connectionId || context.wslDistro) {
+    return false
+  }
+  const routeInput: { cwd: string; wslDistro?: string } = { cwd: context.repoPath }
+  return !routeLocalGitOptions(routeInput).wslDistro && !wslDistroForCommand(context.repoPath)
+}
+
+function withDeadline<T>(read: Promise<T>, deadlineMs: number): Promise<T | undefined> {
   return new Promise((settle) => {
-    const timer = setTimeout(() => settle(undefined), CONFIG_SIGNATURE_DEADLINE_MS)
+    const timer = setTimeout(() => settle(undefined), deadlineMs)
     if (typeof timer === 'object' && 'unref' in timer) {
       timer.unref()
     }
@@ -51,20 +81,22 @@ function withConfigSignatureDeadline(
   })
 }
 
-async function readUncachedLocalGitConfigSignature(repoPath: string): Promise<string | undefined> {
-  const configPaths = await resolveLocalGitConfigPaths(repoPath)
-  if (!configPaths) {
+async function readUncachedRepoLocalGitConfigSignature(
+  repoPath: string
+): Promise<string | undefined> {
+  const roots = await resolveRepoLocalGitConfigRoots(repoPath)
+  if (!roots) {
     return undefined
   }
   let branchRead: Promise<string> | undefined
   const readBranch = (): Promise<string> => {
-    branchRead ??= readBranchSignature(configPaths.headPath)
+    branchRead ??= readBranchSignature(roots.headPath)
     return branchRead
   }
-  const signatures = await Promise.all([
-    readConfigPathSignatures(configPaths.commonConfigPath, readBranch),
-    readConfigPathSignatures(configPaths.worktreeConfigPath, readBranch)
-  ])
+  const visited = new Set<string>()
+  const signatures = await Promise.all(
+    roots.configPaths.map((configPath) => readConfigPathSignatures(configPath, readBranch, visited))
+  )
   // Includes are walked concurrently, so a shared include lands under whichever parent reaches it first.
   return signatures.flat().sort().join('\0')
 }
@@ -74,29 +106,74 @@ async function readConfigPathSignatures(
   readBranch: () => Promise<string>,
   visited = new Set<string>()
 ): Promise<string[]> {
-  if (visited.has(configPath)) {
+  const visitKey = normalizeConfigPathKey(configPath)
+  if (visited.has(visitKey)) {
     return []
   }
-  visited.add(configPath)
+  visited.add(visitKey)
 
-  const ownSignature = await readConfigPathSignature(configPath)
-  let configText: string
-  try {
-    configText = await readFile(configPath, 'utf8')
-  } catch {
+  const {
+    signature: ownSignature,
+    stats,
+    contentText
+  } = await readConfigFileSignatureEntry(configPath)
+  if (!stats) {
+    cachedConfigIncludes.delete(visitKey)
     return [ownSignature]
   }
 
-  const { paths: includedPaths, onBranch } = parseIncludedConfigPaths(
-    configText,
-    dirname(configPath)
-  )
+  const parsed = await readParsedConfigIncludes(configPath, visitKey, stats, contentText)
+  if (!parsed) {
+    return [ownSignature]
+  }
+
   const includedSignatures = await Promise.all(
-    includedPaths.map((includedPath) => readConfigPathSignatures(includedPath, readBranch, visited))
+    parsed.paths.map((includedPath) => readConfigPathSignatures(includedPath, readBranch, visited))
   )
   // HEAD contents distinguish branch switches even on filesystems with coarse timestamps.
-  const branchSignature = onBranch ? [await readBranch()] : []
+  const branchSignature = parsed.onBranch ? [await readBranch()] : []
   return [ownSignature, ...branchSignature, ...includedSignatures.flat()]
+}
+
+async function readParsedConfigIncludes(
+  configPath: string,
+  cacheKey: string,
+  stats: ConfigFileStats,
+  prefetchedText: string | undefined
+): Promise<{ paths: readonly string[]; onBranch: boolean } | null> {
+  const cached = cachedConfigIncludes.get(cacheKey)
+  if (
+    cached &&
+    cached.mtimeMs === stats.mtimeMs &&
+    cached.ctimeMs === stats.ctimeMs &&
+    cached.size === stats.size &&
+    cached.ino === stats.ino &&
+    cached.contentHash === stats.contentHash
+  ) {
+    return cached
+  }
+  let configText: string
+  if (prefetchedText !== undefined) {
+    configText = prefetchedText
+  } else {
+    try {
+      configText = await readFile(configPath, 'utf8')
+    } catch (error) {
+      const code =
+        typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
+      if (code === 'ENOENT' || code === 'ENOTDIR') {
+        return null
+      }
+      throw error
+    }
+  }
+  const parsed = parseIncludedConfigPaths(configText, dirname(configPath))
+  cachedConfigIncludes.set(cacheKey, {
+    ...stats,
+    paths: parsed.paths,
+    onBranch: parsed.onBranch
+  })
+  return parsed
 }
 
 async function readBranchSignature(headPath: string): Promise<string> {
@@ -106,177 +183,4 @@ async function readBranchSignature(headPath: string): Promise<string> {
   }
   // onbranch never matches detached HEAD, so commits there do not change effective config.
   return head.startsWith('ref:') ? head : 'detached'
-}
-
-async function readConfigPathSignature(configPath: string): Promise<string> {
-  try {
-    const stats = await stat(configPath)
-    return `${configPath}\0${stats.mtimeMs}\0${stats.size}`
-  } catch {
-    return `${configPath}\0missing`
-  }
-}
-
-function parseIncludedConfigPaths(
-  configText: string,
-  baseDir: string
-): { paths: string[]; onBranch: boolean } {
-  const includedPaths: string[] = []
-  let inIncludeSection = false
-  let onBranch = false
-  for (const rawLine of configText.split(/\r?\n/)) {
-    let line = rawLine.trim()
-    if (!line || line.startsWith('#') || line.startsWith(';')) {
-      continue
-    }
-    const section = parseConfigSection(line)
-    if (section) {
-      inIncludeSection = section.name === 'include' || /^includeif\s/.test(section.name)
-      onBranch ||= /^includeif\s+"onbranch:/.test(section.name)
-      line = section.rest
-    }
-    if (!inIncludeSection) {
-      continue
-    }
-    const includePath = parseIncludedConfigPath(line)
-    if (includePath) {
-      includedPaths.push(resolveIncludedConfigPath(includePath, baseDir))
-    }
-  }
-  return { paths: includedPaths, onBranch }
-}
-
-function parseConfigSection(line: string): { name: string; rest: string } | null {
-  if (!line.startsWith('[')) {
-    return null
-  }
-  let quote: string | null = null
-  for (let index = 1; index < line.length; index += 1) {
-    const char = line[index]
-    if (quote) {
-      if (char === '\\') {
-        index += 1
-        continue
-      }
-      if (char === quote) {
-        quote = null
-      }
-      continue
-    }
-    if (char === '"' || char === "'") {
-      quote = char
-      continue
-    }
-    if (char !== ']') {
-      continue
-    }
-    return {
-      name: line.slice(1, index).replace(/\\(.)/g, '$1').trim().toLowerCase(),
-      rest: line.slice(index + 1).trim()
-    }
-  }
-  return null
-}
-
-function parseIncludedConfigPath(line: string): string | null {
-  const match = line.match(/^path\s*=\s*(.+)$/i)
-  if (!match) {
-    return null
-  }
-  const rawValue = match[1].trim()
-  if (!rawValue) {
-    return null
-  }
-  const quotedValue = parseQuotedConfigValue(rawValue)
-  if (quotedValue !== null) {
-    return quotedValue
-  }
-  const value = stripInlineConfigComment(rawValue).trim()
-  if (!value) {
-    return null
-  }
-  return value
-}
-
-function parseQuotedConfigValue(rawValue: string): string | null {
-  const quote = rawValue[0]
-  if (quote !== '"' && quote !== "'") {
-    return null
-  }
-  const endQuoteIndex = rawValue.indexOf(quote, 1)
-  if (endQuoteIndex === -1) {
-    return null
-  }
-  const trailing = rawValue.slice(endQuoteIndex + 1).trim()
-  if (trailing && !trailing.startsWith('#') && !trailing.startsWith(';')) {
-    return null
-  }
-  return rawValue.slice(1, endQuoteIndex)
-}
-
-function stripInlineConfigComment(value: string): string {
-  if (
-    (value.startsWith('"') && value.endsWith('"')) ||
-    (value.startsWith("'") && value.endsWith("'"))
-  ) {
-    return value.slice(1, -1)
-  }
-  return value.replace(/\s[#;].*$/, '').trim()
-}
-
-function resolveIncludedConfigPath(includePath: string, baseDir: string): string {
-  if (includePath === '~') {
-    return homedir()
-  }
-  if (includePath.startsWith('~/')) {
-    return join(homedir(), includePath.slice(2))
-  }
-  if (isAbsolute(includePath)) {
-    return includePath
-  }
-  return resolve(baseDir, includePath)
-}
-
-async function resolveLocalGitConfigPaths(repoPath: string): Promise<LocalGitConfigPaths | null> {
-  const dotGitPath = join(repoPath, '.git')
-  try {
-    const dotGitStats = await stat(dotGitPath)
-    if (dotGitStats.isDirectory()) {
-      return {
-        commonConfigPath: join(dotGitPath, 'config'),
-        worktreeConfigPath: join(dotGitPath, 'config.worktree'),
-        headPath: join(dotGitPath, 'HEAD')
-      }
-    }
-    if (!dotGitStats.isFile()) {
-      return null
-    }
-  } catch {
-    return null
-  }
-
-  try {
-    const gitFile = await readFile(dotGitPath, 'utf8')
-    const match = gitFile.match(/^gitdir:\s*(.+?)\s*$/im)
-    if (!match) {
-      return null
-    }
-    const gitDir = resolve(dirname(dotGitPath), match[1])
-    let commonGitDir = gitDir
-    try {
-      const commonDir = (await readFile(join(gitDir, 'commondir'), 'utf8')).trim()
-      if (commonDir) {
-        commonGitDir = resolve(gitDir, commonDir)
-      }
-    } catch {
-      // Try the linked-worktree gitdir instead.
-    }
-    return {
-      commonConfigPath: join(commonGitDir, 'config'),
-      worktreeConfigPath: join(gitDir, 'config.worktree'),
-      headPath: join(gitDir, 'HEAD')
-    }
-  } catch {
-    return null
-  }
 }

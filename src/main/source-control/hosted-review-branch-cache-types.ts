@@ -1,5 +1,5 @@
-import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
-import type { HostedReviewInfo } from '../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { HostedReviewInfo } from '#shared/source-control/hosted-review/hosted-review-contracts'
 
 export type CacheEntry = {
   review: HostedReviewInfo | null
@@ -13,6 +13,7 @@ export type HostedReviewBranchCacheIdentity = {
   repoPath: string
   executionHostId: ExecutionHostId
   branch: string
+  creationBaseBranch?: string
   linkedGitHubPR?: number | null
   fallbackGitHubPR?: number | null
   linkedGitLabMR?: number | null

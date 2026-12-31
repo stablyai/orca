@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { XIcon } from 'lucide-react'
 import { Dialog } from '@/components/ui/dialog'
 import { defineFixture } from '../../component-fixtures/component-fixture'
-import { SUPPORTED_UI_LOCALES } from '../../../../shared/i18n/ui-locale'
+import { SUPPORTED_UI_LOCALES } from '#shared/i18n/ui-locale'
 import { getUiLanguageNativeLabel } from '@/i18n/supported-languages'
 import type { LanguageRowModel } from './LanguagePackRow'
 import { LanguagePickerView, type LanguagePickerViewProps } from './LanguagePickerView'
@@ -15,7 +15,7 @@ const noop = (): void => {}
 function DialogSurface({ children }: { children: ReactNode }): React.JSX.Element {
   return (
     <Dialog open>
-      <div className="relative flex flex-col overflow-hidden rounded-lg border border-black/14 bg-dialog-surface text-foreground shadow-[0_20px_60px_rgba(0,0,0,0.28)] dark:border-white/14">
+      <div className="relative flex flex-col overflow-hidden rounded-lg border border-floating-border bg-dialog-surface text-foreground shadow-[0_20px_60px_rgba(0,0,0,0.28)]">
         {children}
         <XIcon aria-hidden="true" className="absolute top-4 right-4 size-4 opacity-70" />
       </div>

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { FlatList, StyleSheet, View } from 'react-native'
+import { FlatList, StyleSheet, Text, View } from 'react-native'
 
-import { colors, radii, spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
+import { radii, spacing, type } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
 import { BottomDrawer } from '../bottom-drawer/BottomDrawer'
 import { BOTTOM_DRAWER_HIDE_DURATION_MS } from '../bottom-drawer/bottom-drawer-constants'
@@ -19,6 +19,12 @@ type Props<T extends PickerListItem> = {
   onSelect: (item: T) => void
   onClose: () => void
   renderIcon?: (item: T) => ReactNode
+  /** Richer content under a row's label, such as an account's usage. */
+  renderDetail?: (item: T) => ReactNode
+  /** A muted line under the list that says what a pick changes. */
+  footnote?: string
+  /** What a screen reader says for a row when its label alone can't tell it from another. */
+  accessibilityLabelFor?: (item: T) => string
 }
 
 export function PickerListDrawer<T extends PickerListItem>({
@@ -28,8 +34,12 @@ export function PickerListDrawer<T extends PickerListItem>({
   selectedId,
   onSelect,
   onClose,
-  renderIcon
+  renderIcon,
+  renderDetail,
+  footnote,
+  accessibilityLabelFor
 }: Props<T>) {
+  const styles = useThemedStyles(stylesSheet)
   const colorScheme = useMobileColorScheme()
   const [closing, setClosing] = useState(false)
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -90,44 +100,55 @@ export function PickerListDrawer<T extends PickerListItem>({
           <ListRow
             title={item.label}
             subtitle={item.detail || undefined}
+            detail={renderDetail?.(item)}
+            accessibilityLabel={accessibilityLabelFor?.(item)}
             leading={renderIcon ? (renderIcon(item) ?? null) : undefined}
             selected={item.id === selectedId}
             onPress={() => closeThenSelect(item)}
           />
         )}
       />
+      {footnote ? <Text style={styles.footnote}>{footnote}</Text> : null}
     </BottomDrawer>
   )
 }
 
 function PickerSeparator() {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   return <View style={styles.separator} />
 }
 
 function PickerIconSeparator() {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   return <View style={[styles.separator, styles.separatorIcon]} />
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   header: {
     marginTop: -spacing.xs
   },
   group: {
     backgroundColor: colors.sheetGroup,
-    borderRadius: radii.surface,
+    borderRadius: radii.group,
     overflow: 'hidden',
     maxHeight: 460,
     flexGrow: 0
+  },
+  footnote: {
+    ...type.footnote,
+    color: colors.textMuted,
+    textAlign: 'center',
+    marginTop: spacing.md,
+    paddingHorizontal: spacing.lg
   },
   emptyContent: {
     minHeight: spacing.xl
   },
   separator: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.borderSubtle,
-    marginLeft: LIST_ROW_PADDING
+    backgroundColor: colors.separator,
+    marginLeft: LIST_ROW_PADDING,
+    marginRight: spacing.lg
   },
   separatorIcon: {
     marginLeft: LIST_LEADING_INSET

@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import {
   resolveConflict,
   stageFile,
@@ -11,25 +11,33 @@ import {
   discardChanges,
   bulkDiscardChanges
 } from '../../../git/source-control/mutations/discard-changes'
-import { resolveRegisteredWorktreePath } from '../../worktrees/removal/registered-worktree-roots-cache'
+import { discardStagedChanges } from '../../../git/source-control/mutations/discard-staged-changes'
+import {
+  keepDiscardDirectoryMarker,
+  type BulkDiscardReply
+} from '#shared/source-control/listing/source-control-discard-all-sequence'
+import { resolveRegisteredWorktreePath } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import {
   getLocalGitOptionsForRegisteredWorktree,
   getLocalRepoForRegisteredWorktree
-} from '../../worktrees/local-worktree-runtime-options'
-import { getWorktreeSharedLinkPaths } from '../../../git/worktrees/content-paths/worktree-shared-directories'
+} from '../../../workspaces/execution-host/local-worktree-runtime-options'
+import { getInteractiveSharedLinkPaths } from '../../../git/worktrees/content-paths/worktree-shared-directories'
 import { validateGitRelativeFilePath } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
-import { parseGitStageWorktreeScope } from '../../../../shared/git/paths/git-stage-worktree-scope'
+import { parseGitStageWorktreeScope } from '#shared/git/paths/git-stage-worktree-scope'
 import { requireReachableGitRoute } from '../../../providers/execution-host-provider-dispatch'
-import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { getConnectionExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   CONFLICT_RESOLUTIONS,
   type ConflictResolution
-} from '../../../../shared/source-control/listing/source-control-entry-actions'
+} from '#shared/source-control/listing/source-control-entry-actions'
 
-export function registerFilesystemGitIndexHandlers(context: FilesystemHandlerContext): void {
+export function registerFilesystemGitIndexHandlers(
+  context: FilesystemHandlerContext,
+  ipc: IpcHandleRegistrar
+): void {
   const { store } = context
-  ipcMain.handle(
+  ipc.handle(
     'git:stage',
     async (
       _event,
@@ -47,7 +55,7 @@ export function registerFilesystemGitIndexHandlers(context: FilesystemHandlerCon
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'git:resolveConflict',
     async (
       _event,
@@ -76,7 +84,7 @@ export function registerFilesystemGitIndexHandlers(context: FilesystemHandlerCon
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'git:unstage',
     async (
       _event,
@@ -94,7 +102,7 @@ export function registerFilesystemGitIndexHandlers(context: FilesystemHandlerCon
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'git:discard',
     async (
       _event,
@@ -102,7 +110,10 @@ export function registerFilesystemGitIndexHandlers(context: FilesystemHandlerCon
     ): Promise<void> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
-      const filePath = validateGitRelativeFilePath(worktreePath, args.filePath)
+      const filePath = keepDiscardDirectoryMarker(
+        args.filePath,
+        validateGitRelativeFilePath(worktreePath, args.filePath)
+      )
       const gitOptions = getLocalGitOptionsForRegisteredWorktree(
         store,
         args.worktreePath,
@@ -112,28 +123,55 @@ export function registerFilesystemGitIndexHandlers(context: FilesystemHandlerCon
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'git:bulkDiscard',
     async (
       _event,
-      args: { worktreePath: string; filePaths: string[]; connectionId?: string }
-    ): Promise<void> => {
+      args: {
+        worktreePath: string
+        filePaths: string[]
+        connectionId?: string
+        stagedPaths?: string[]
+      }
+    ): Promise<BulkDiscardReply> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
-      const filePaths = args.filePaths.map((p) => validateGitRelativeFilePath(worktreePath, p))
       const gitOptions = getLocalGitOptionsForRegisteredWorktree(
         store,
         args.worktreePath,
         worktreePath
       )
-      await bulkDiscardChanges(worktreePath, filePaths, {
+      const { stagedPaths } = args
+      const requestedPaths = stagedPaths ?? args.filePaths
+      const validatedPaths = requestedPaths.map((p) =>
+        keepDiscardDirectoryMarker(p, validateGitRelativeFilePath(worktreePath, p))
+      )
+      if (stagedPaths) {
+        const { keptWorktreePaths } = await discardStagedChanges(worktreePath, validatedPaths, {
+          ...gitOptions,
+          admissionTier: 'interactive'
+        })
+        // Validated paths use native separators; report the renderer's own paths back.
+        const kept = new Set(keptWorktreePaths)
+        return {
+          keptWorktreePaths: stagedPaths.filter((_, index) => kept.has(validatedPaths[index])),
+          discardedStaged: true
+        }
+      }
+      const { refused } = await bulkDiscardChanges(worktreePath, validatedPaths, {
         ...gitOptions,
         admissionTier: 'interactive'
       })
+      return {
+        refused: refused.map(({ path, reason }) => ({
+          path: requestedPaths[validatedPaths.indexOf(path)],
+          reason
+        }))
+      }
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'git:bulkStage',
     async (
       _event,
@@ -153,7 +191,7 @@ export function registerFilesystemGitIndexHandlers(context: FilesystemHandlerCon
         await stageWorktreeChanges(worktreePath, scope, {
           ...gitOptions,
           admissionTier: 'interactive',
-          sharedLinkPaths: repo ? getWorktreeSharedLinkPaths(repo) : []
+          sharedLinkPaths: scope === 'all' && repo ? await getInteractiveSharedLinkPaths(repo) : []
         })
         return
       }
@@ -164,7 +202,7 @@ export function registerFilesystemGitIndexHandlers(context: FilesystemHandlerCon
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'git:bulkUnstage',
     async (
       _event,

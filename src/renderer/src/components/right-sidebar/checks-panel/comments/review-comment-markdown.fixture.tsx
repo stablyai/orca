@@ -67,7 +67,7 @@ export const mermaidDiagram = defineFixture({
     </div>
   ),
   interact: async (frame) => {
-    for (let i = 0; i < 100 && !frame.querySelector('.mermaid-block svg'); i++) {
+    for (let i = 0; i < 100 && !frame.querySelector('.mermaid-block:not([aria-hidden]) svg'); i++) {
       await new Promise((resolve) => setTimeout(resolve, 50))
     }
   }

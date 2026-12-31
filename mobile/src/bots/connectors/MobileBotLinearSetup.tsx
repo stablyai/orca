@@ -3,27 +3,28 @@
 // phone waits; the steps after it (pick, admin install, turn on) are all here.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowUpRight } from 'lucide-react-native'
-import { botLinearWorkspaces, type BotLinearLink } from '../../../../src/shared/bot-types'
-import type { ConnectorLinearWorkspace } from '../../../../src/shared/connector-bot-linear-contract'
-import { BOT_LINEAR_OFF } from '../../../../src/shared/connector-bot-linear-contract'
-import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/bot-templates'
+import { botLinearWorkspaces, type BotLinearLink } from '#shared/bot-types'
+import type { ConnectorLinearWorkspace } from '#shared/connector-bot-linear-contract'
+import { BOT_LINEAR_OFF } from '#shared/connector-bot-linear-contract'
+import { BOT_CONNECTOR_NAMES } from '#shared/bots/create/bot-templates'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
-import { useClipboardWriter } from '../../platform/clipboard/clipboard'
+import { useMobileCopyFeedback } from '../../platform/clipboard/use-mobile-copy-feedback'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
-import { colors } from '../../theme/mobile-theme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { PhoneBot } from '../host-bots-operations'
-import { MobileConnectorSourceIcon } from '../MobileConnectorSourceIcon'
+import type { PhoneBot } from '../core/host-bots-operations'
+import { MobileConnectorLogo } from './MobileConnectorSourceIcon'
 import { ConnectorHandoff, useFollowHost } from './MobileConnectorAccountParts'
 import { connectorAccountErrorMessage, linearWorkspaceLabel } from './mobile-connector-account-copy'
 import { MobileConnectorTryIt } from './MobileConnectorTryIt'
 import type { ConnectorPage } from './connector-pages'
 import type { PhoneLinearView } from './use-phone-connector-account'
 import { usePhoneConnectTrip, useSignInOnOpen } from './use-phone-connect-trip'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { failToast } from '../../components/feedback/fail-toast'
 
 // Linear never returns from its own error page, so after this long the wait says what it likely is.
 const STUCK_MS = 30_000
@@ -72,15 +73,16 @@ export function MobileBotLinearSetup(props: {
   /** Turned on, after Try it: the workspace's page takes over. */
   onDone: (workspaceId: string) => void
 }) {
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const { bot, linear, hostName } = props
-  const clipboard = useClipboardWriter()
+  const { copyText, copiedText, copiedLabel, copyAnnouncement } = useMobileCopyFeedback()
   const [picked, setPicked] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   /** The workspace it turned on in: Try it shows. */
   const [done, setDone] = useState<string | null>(null)
   const [now, setNow] = useState(() => Date.now())
-  const { trip, start, cancel, showSignIn } = usePhoneConnectTrip('linear', linear.refresh)
+  const { trip, start, cancel, showSignIn, here } = usePhoneConnectTrip('linear', linear.refresh)
   useSignInOnOpen(props.signIn, trip, start)
   useBackClaim(() => {
     if (done) {
@@ -194,7 +196,7 @@ export function MobileBotLinearSetup(props: {
   )
   const workspaceRow = (workspace: ConnectorLinearWorkspace) => (
     <ListRow
-      leading={<MobileConnectorSourceIcon source="linear" size={20} />}
+      leading={<MobileConnectorLogo source="linear" size={20} />}
       title={workspace.name}
       subtitle={t('bots.connect.signedInAs', 'Signed in as {{who}}', {
         who: workspace.userName || workspace.userId
@@ -210,7 +212,7 @@ export function MobileBotLinearSetup(props: {
       case 'failed':
         return (
           <MobileStateView
-            iconElement={<MobileConnectorSourceIcon source="linear" size={28} />}
+            iconElement={<MobileConnectorLogo source="linear" size={28} />}
             title={error(step.code)}
             action={
               step.code === BOT_LINEAR_OFF || !props.online
@@ -236,7 +238,7 @@ export function MobileBotLinearSetup(props: {
               }
             >
               <ListRow
-                leading={<MobileConnectorSourceIcon source="linear" size={20} />}
+                leading={<MobileConnectorLogo source="linear" size={20} />}
                 title={BOT_CONNECTOR_NAMES.linear}
                 subtitle={t(
                   'bots.linear.connect.pickSubtitle',
@@ -277,6 +279,7 @@ export function MobileBotLinearSetup(props: {
                 : null
             }
             onOpenPage={showSignIn ? () => showSignIn(props.page) : null}
+            here={here}
           />
         )
       case 'pick':
@@ -292,7 +295,7 @@ export function MobileBotLinearSetup(props: {
               {step.workspaces.map((entry) => (
                 <ListRow
                   key={entry.workspaceId}
-                  leading={<MobileConnectorSourceIcon source="linear" size={20} />}
+                  leading={<MobileConnectorLogo source="linear" size={20} />}
                   title={linearWorkspaceLabel(entry.name, entry.urlKey)}
                   navigates
                   onPress={() => setPicked(entry.workspaceId)}
@@ -314,13 +317,17 @@ export function MobileBotLinearSetup(props: {
           >
             {workspaceRow(step.workspace)}
             <ListRow
-              title={t('bots.linear.setup.copyForAdmin', 'Copy admin link')}
+              title={
+                copiedText === step.installUrl
+                  ? copiedLabel
+                  : t('bots.linear.setup.copyForAdmin', 'Copy admin link')
+              }
               accent
               value={t('bots.linear.setup.installing', 'Waiting for the install…')}
               onPress={() =>
-                void clipboard
-                  .writeText(step.installUrl)
-                  .then(() => props.showToast(t('bots.linear.setup.copied', 'Link copied.')))
+                void copyText(step.installUrl, () =>
+                  failToast(props.showToast, t('bots.share.copyFailed', 'Couldn’t copy the link'))
+                )
               }
             />
             {another}
@@ -337,13 +344,18 @@ export function MobileBotLinearSetup(props: {
   })()
   return (
     <>
+      {copyAnnouncement}
       <SheetHeader
         title={t('bots.linear.setup.connectTitle', 'Connect Linear')}
         subtitle={t('bots.setup.for', 'for {{name}}', { name: bot.name })}
         leading={
           waiting
-            ? { label: t('bots.connect.cancel', 'Cancel'), onPress: cancel }
-            : { label: t('bots.linear.setup.close', 'Close'), onPress: props.onClose }
+            ? { label: t('bots.connect.cancel', 'Cancel'), symbol: 'close', onPress: cancel }
+            : {
+                label: t('bots.linear.setup.close', 'Close'),
+                symbol: 'close',
+                onPress: props.onClose
+              }
         }
         trailing={
           step.kind === 'turn-on'

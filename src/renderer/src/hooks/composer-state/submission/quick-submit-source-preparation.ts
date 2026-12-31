@@ -1,47 +1,29 @@
-import type { ComposerModel } from '../composer-model'
-
-type QuickSubmitSourcePreparationInput = Pick<
-  ComposerModel,
-  | 'baseBranch'
-  | 'branchNameOverride'
-  | 'compareBaseRef'
-  | 'disabledTuiAgents'
-  | 'effectiveLinkedPR'
-  | 'decisions'
-  | 'fallbackCreatureName'
-  | 'lastAutoNameRef'
-  | 'linkedGitLabMR'
-  | 'linkedWorkItem'
-  | 'name'
-  | 'parsedLinkedIssueNumber'
-  | 'pushTarget'
->
-
+import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
-import { isTuiAgentEnabled } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
-import '@/lib/workspace/creation/new-workspace'
-import { getLinkedWorkItemWorkspaceName } from '../../../../../shared/workspace/naming/workspace-name'
+import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
+import { getLinkedWorkItemWorkspaceName } from '#shared/workspace/naming/workspace-name'
 import { getJiraIssueKeyCasingSeedOptions } from '@/lib/work-items/jira/jira-issue-key-casing'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { PendingSmartGitHubSubmitResolution } from '../linked-work-items/source-selection-decisions'
+import { isExplicitWorkspaceNameInput, resolveSmartGitHubCreateNames } from '../composer-decisions'
 
-export function useQuickSubmitSourcePreparation(input: QuickSubmitSourcePreparationInput) {
-  const {
-    baseBranch,
-    branchNameOverride,
-    compareBaseRef,
-    disabledTuiAgents,
-    effectiveLinkedPR,
-    decisions,
-    fallbackCreatureName,
-    lastAutoNameRef,
-    linkedGitLabMR,
-    linkedWorkItem,
-    name,
-    parsedLinkedIssueNumber,
-    pushTarget
-  } = input
-  const { isExplicitWorkspaceNameInput, resolveSmartGitHubCreateNames } = decisions
+export function useQuickSubmitSourcePreparation(
+  groups: Pick<
+    ComposerGroups,
+    | 'sourceContextState'
+    | 'workspaceIdentityState'
+    | 'disabledTuiAgents'
+    | 'asyncComposerState'
+    | 'derivedComposerState'
+  >
+) {
+  const { linkedWorkItem, name } = groups.sourceContextState
+  const { baseBranch, branchNameOverride, compareBaseRef, linkedGitLabMR, pushTarget } =
+    groups.workspaceIdentityState
+  const { disabledTuiAgents } = groups
+  const { lastAutoNameRef } = groups.asyncComposerState
+  const { effectiveLinkedPR, fallbackCreatureName, parsedLinkedIssueNumber } =
+    groups.derivedComposerState
 
   const prepareQuickSubmitSource = useCallback(
     (
@@ -155,11 +137,9 @@ export function useQuickSubmitSourcePreparation(input: QuickSubmitSourcePreparat
       effectiveLinkedPR,
       fallbackCreatureName,
       linkedGitLabMR,
-      isExplicitWorkspaceNameInput,
       linkedWorkItem,
       name,
       parsedLinkedIssueNumber,
-      resolveSmartGitHubCreateNames,
       pushTarget,
       compareBaseRef,
       lastAutoNameRef

@@ -1,36 +1,44 @@
-import { SESSION_TABS_AUTHORITATIVE_INVENTORY_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
+import type { SessionTabsInventory } from '#shared/rpc-contract/session-tabs/session-tab-rpc-results'
+import { SESSION_TABS_AUTHORITATIVE_INVENTORY_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import { projectSessionTabsForClient } from './session-tabs-client-projection'
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { budgetMobileSessionTabsInventoryReply } from './session-tabs-mobile-sender-budget'
 import type { RpcContext } from '../../core'
 
-export type SessionTabsInventory = {
-  snapshots: RuntimeMobileSessionTabsResult[]
-  authoritative?: true
+function isLocalDesktopRenderer(context: RpcContext): boolean {
+  return (
+    context.caller?.kind === 'desktop' &&
+    context.clientId === 'desktop-renderer' &&
+    context.pairedDeviceId === undefined &&
+    context.callerScope === undefined
+  )
 }
 
 export async function collectSessionTabsInventory(
   context: RpcContext,
-  includeChangeSequence = false
+  includeChangeSequence = false,
+  options?: { includeAgentSenders?: boolean }
 ): Promise<{
   inventory: SessionTabsInventory
   changeSequence: number
 }> {
   const { runtime, pairedDeviceId, signal } = context
-  const delivery = { includeAgentSenders: context.clientKind !== 'mobile' }
+  const { sessionTabsInventory } = runtime.parts.tabs
   // Census failure reuses its scan without authority, never collecting twice.
   if (!includeChangeSequence) {
-    const inventory = runtime.supportsAuthoritativeSessionTabsInventory()
-      ? await runtime.listAllMobileSessionTabsInventory(pairedDeviceId, signal, delivery)
-      : { snapshots: await runtime.listAllMobileSessionTabs(pairedDeviceId, delivery) }
+    const inventory = sessionTabsInventory.supportsAuthority()
+      ? options
+        ? await sessionTabsInventory.listInventory(pairedDeviceId, signal, options)
+        : await sessionTabsInventory.listInventory(pairedDeviceId, signal)
+      : {
+          snapshots: options
+            ? await sessionTabsInventory.listAll(pairedDeviceId, options)
+            : await sessionTabsInventory.listAll(pairedDeviceId)
+        }
     return { inventory, changeSequence: 0 }
   }
-  const collected = runtime.supportsAuthoritativeSessionTabsInventory()
-    ? await runtime.listAllMobileSessionTabsInventoryWithChangeSequence(
-        pairedDeviceId,
-        signal,
-        delivery
-      )
-    : await runtime.listAllMobileSessionTabsWithChangeSequence(pairedDeviceId, delivery)
+  const collected = sessionTabsInventory.supportsAuthority()
+    ? await sessionTabsInventory.listInventoryWithChangeSequence(pairedDeviceId, signal)
+    : await sessionTabsInventory.listAllWithChangeSequence(pairedDeviceId)
   return {
     inventory: collected,
     changeSequence: collected.changeSequence
@@ -55,7 +63,7 @@ function projectInventory(
         snapshot,
         context.clientKind,
         context.clientCapabilities,
-        context.runtime
+        context.runtime.parts.browser
       )
     ),
     ...(inventory.authoritative && clientUnderstandsAuthoritativeInventory(context)
@@ -65,10 +73,24 @@ function projectInventory(
 }
 
 export async function listSessionTabsInventory(context: RpcContext): Promise<SessionTabsInventory> {
-  const result = projectInventory((await collectSessionTabsInventory(context)).inventory, context)
+  // The local desktop renderer gets agent senders from syncWindowGraph, not listAll.
+  const options = isLocalDesktopRenderer(context) ? { includeAgentSenders: false } : undefined
+  const result = projectInventory(
+    (await collectSessionTabsInventory(context, false, options)).inventory,
+    context
+  )
   if (context.signal?.aborted) {
     throw new Error('client_disconnected')
   }
-  context.runtime.observeClientHostedPageSnapshots?.(result.snapshots, context.pairedDeviceId)
-  return result
+  context.runtime.parts.tabs.observeClientHostedPageSnapshots(
+    result.snapshots,
+    context.pairedDeviceId
+  )
+  return budgetMobileSessionTabsInventoryReply(
+    result,
+    context.clientKind,
+    context.requestId,
+    context.clientCapabilities,
+    context.pairedDeviceParentId
+  )
 }

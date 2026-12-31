@@ -1,8 +1,8 @@
 import { lstat, readdir, realpath } from 'node:fs/promises'
-import { isAbsolute, join as pathJoin, relative, sep } from 'node:path'
-import { promisify } from 'node:util'
+import { join as pathJoin } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
 import { createSshOperationAbortError } from '../../connection/ssh-exec-options'
+import { assertInsideLocalUploadRoot } from '../local-upload-root'
 import { SFTP_UPLOAD_IN_FLIGHT_BYTES, uploadFileWithWindow } from './sftp-file-upload'
 import { latchLateSftpStreamErrors } from './sftp-stream-late-error'
 import {
@@ -25,6 +25,20 @@ function mkdirSftp(
       }
     })
   })
+}
+
+/** ssh2 destroys the stream before it reports a failed WRITE, so only the write callback sees that error. */
+function endAfterWrite(
+  stream: ReturnType<SFTPWrapper['createWriteStream']>,
+  contents: Buffer | string,
+  onError: (err: Error) => void
+): void {
+  stream.write(contents, (err) => {
+    if (err) {
+      onError(err)
+    }
+  })
+  stream.end()
 }
 
 export function uploadBuffer(
@@ -59,7 +73,7 @@ export function uploadBuffer(
 
     writeStream.on('close', onClose)
     writeStream.on('error', onError)
-    writeStream.end(buffer)
+    endAfterWrite(writeStream, buffer, onError)
   })
 }
 
@@ -98,7 +112,7 @@ export function writeStringViaSftp(
     sftp.prependOnceListener('error', onError)
     ws.once('close', onClose)
     ws.once('error', onError)
-    ws.end(contents)
+    endAfterWrite(ws, contents, onError)
   })
 }
 
@@ -148,7 +162,7 @@ export async function uploadDirectory(
         capacityWaiter = resolve
       })
     }
-    await assertLocalUploadPathInsideRoot(rootRealPath, localPath)
+    await assertInsideLocalUploadRoot(rootRealPath, localPath)
     linked.signal.throwIfAborted()
     reservedBytes += window
     const transfer = uploadFileWithWindow(sftp, localPath, remotePath, window, {
@@ -217,13 +231,13 @@ async function uploadDirectoryWithinRoot(
   }
 ): Promise<void> {
   options.signal.throwIfAborted()
-  await assertLocalUploadPathInsideRoot(rootRealPath, localDir)
+  await assertInsideLocalUploadRoot(rootRealPath, localDir)
   const entries = await readdir(localDir, { withFileTypes: true })
   for (const entry of entries) {
     options.signal.throwIfAborted()
     const localPath = pathJoin(localDir, entry.name)
     const remotePath = `${remoteDir}/${entry.name}`
-    await assertLocalUploadPathInsideRoot(rootRealPath, localPath)
+    await assertInsideLocalUploadRoot(rootRealPath, localPath)
     const statResult = await lstat(localPath)
     options.signal.throwIfAborted()
 
@@ -238,34 +252,5 @@ async function uploadDirectoryWithinRoot(
     } else {
       await options.upload(localPath, remotePath, statResult.size)
     }
-  }
-}
-
-export async function removeDirectorySftp(sftp: SFTPWrapper, remoteDir: string): Promise<void> {
-  const entries = (await promisify(sftp.readdir.bind(sftp))(remoteDir)) ?? []
-  const normalizedRemoteDir = remoteDir.replace(/\/+$/, '')
-  for (const entry of entries) {
-    if (entry.filename === '.' || entry.filename === '..') {
-      continue
-    }
-    const childPath = `${normalizedRemoteDir}/${entry.filename}`
-    await (entry.attrs?.isDirectory?.()
-      ? removeDirectorySftp(sftp, childPath)
-      : promisify(sftp.unlink.bind(sftp))(childPath))
-  }
-  await promisify(sftp.rmdir.bind(sftp))(remoteDir)
-}
-
-async function assertLocalUploadPathInsideRoot(
-  rootRealPath: string,
-  candidatePath: string
-): Promise<void> {
-  const candidateRealPath = await realpath(candidatePath)
-  const relativeToRoot = relative(rootRealPath, candidateRealPath)
-  if (
-    relativeToRoot !== '' &&
-    (relativeToRoot === '..' || relativeToRoot.startsWith(`..${sep}`) || isAbsolute(relativeToRoot))
-  ) {
-    throw new Error(`Path escaped upload root: ${candidatePath}`)
   }
 }

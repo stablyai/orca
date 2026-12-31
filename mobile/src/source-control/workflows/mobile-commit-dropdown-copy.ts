@@ -1,4 +1,4 @@
-import type { CommitDropdownCopy } from '../../../../src/shared/source-control/dropdown/source-control-dropdown-commit-items'
+import type { CommitDropdownCopy } from '#shared/source-control/dropdown/source-control-dropdown-commit-items'
 import type { Translate } from '../../i18n/mobile-i18n'
 
 export function mobileCommitDropdownCopy(t: Translate): CommitDropdownCopy {
@@ -8,9 +8,9 @@ export function mobileCommitDropdownCopy(t: Translate): CommitDropdownCopy {
       'sourceControl.commitDropdown.commitStagedChanges',
       'Commit staged changes'
     ),
-    commitPush: t('sourceControl.commitDropdown.commitPush', 'Commit & Push'),
-    commitForcePush: t('sourceControl.commitDropdown.commitForcePush', 'Commit & Force Push'),
-    commitSync: t('sourceControl.commitDropdown.commitSync', 'Commit & Sync'),
+    commitPush: t('sourceControl.commitDropdown.commitPush', 'Commit & push'),
+    commitForcePush: t('sourceControl.commitDropdown.commitForcePush', 'Commit & force push'),
+    commitSync: t('sourceControl.commitDropdown.commitSync', 'Commit & sync'),
     checkingBranchStatus: t(
       'sourceControl.commitDropdown.checkingBranchStatus',
       'Checking branch status…'

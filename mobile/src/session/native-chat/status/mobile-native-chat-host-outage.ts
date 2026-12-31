@@ -1,15 +1,21 @@
+import type { MobileSessionGroups } from '../../mobile-session-groups'
 import {
   isConnectionOutage,
+  verdictDisplayLabel,
   type ConnectionVerdict
 } from '../../../transport/connection/connection-health'
+import { sessionRetryAvailable } from '../../session-connection-verdict'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import type { ServerHostDesktopReach } from '../../../worktree/execution-hosts/server-host-health'
 import { translate, type Translate } from '../../../i18n/mobile-i18n'
-import { formatOfflineAsOfTime } from '../../../components/host-connection/offline-as-of-time'
-import type { MobileSessionController } from '../../use-mobile-session-controller'
 
 /** The composer's status line while the chat's host is out, with Reconnect only when redialing can help. */
-export type MobileNativeChatHostOutage = { text: string; onReconnect?: () => void }
+export type MobileNativeChatHostOutage = {
+  text: string
+  onReconnect?: () => void
+  /** Sends still go (held for the host), so the line shows over an open composer too. */
+  holdsSends?: true
+}
 
 /** Name the link that is down: the paired desktop, or the server behind it that the phone cannot start or redial. */
 export function mobileNativeChatHostOutage(
@@ -20,10 +26,6 @@ export function mobileNativeChatHostOutage(
     hostName: string
     /** The session header's Reconnect when it offers one, so the composer offers the same. */
     reconnect: (() => void) | null
-    /** Before this page's first connect (a relaunch), the header covers connecting until an offline verdict. */
-    neverConnected?: boolean
-    /** When the chat on screen was saved, while it is a stored copy no read has confirmed. */
-    savedAt?: number | null
     server?: {
       state: ConnectionState
       name?: string | null
@@ -36,22 +38,18 @@ export function mobileNativeChatHostOutage(
     offline
       ? t('connection.connectionHealth.hostOffline', '{{host}} is offline', { host })
       : t('chat.hostOutage.reconnecting', '{{hostName}} is reconnecting…', { hostName: host })
-  const { pairedVerdict: verdict, savedAt } = args
+  const { pairedVerdict: verdict } = args
   if (args.pairedHostState !== 'connected') {
     if (verdict.kind === 'auth-failed') {
       return { text: verdict.label }
     }
     const offline = isConnectionOutage(verdict)
-    if (!offline && args.neverConnected) {
-      return null
+    // Relay named a cause other than the desktop being off (signed out, refused, unreachable): say that.
+    if (offline && verdict.relay !== undefined && verdict.relay !== 'host-offline') {
+      const text = verdictDisplayLabel(verdict, t)
+      return args.reconnect ? { text, onReconnect: args.reconnect } : { text }
     }
-    const text =
-      offline && savedAt != null
-        ? t('chat.hostOutage.offlineAsOf', '{{host}} is offline · as of {{time}}', {
-            host: args.hostName,
-            time: formatOfflineAsOfTime(savedAt)
-          })
-        : linkText(args.hostName, offline)
+    const text = linkText(args.hostName, offline)
     return offline && args.reconnect ? { text, onReconnect: args.reconnect } : { text }
   }
   const { server } = args
@@ -80,39 +78,46 @@ export function mobileNativeChatHostOutage(
   }
 }
 
-/** A session chat's outage line, shown only while its composer is locked for a lost link. */
-export function mobileSessionNativeChatHostOutage(
-  session: Pick<
-    MobileSessionController,
-    | 'hostId'
-    | 'nativeChatOverlayInputLockReason'
-    | 'pairedHostState'
-    | 'connectionVerdict'
-    | 'showConnectionRetry'
-    | 'forceReconnectHost'
-    | 'workspaceServer'
-    | 'lastConnectedAt'
-    | 'nativeChatController'
-  >,
+export type MobileNativeChatHostOutageSession = Pick<
+  MobileSessionGroups,
+  'route' | 'connection' | 'nativeChat' | 'presentation'
+>
+
+/** What a lost link means for the message; the header over the chat names the outage. */
+export function useMobileSessionNativeChatHostOutage(
+  { route, connection, nativeChat, presentation }: MobileNativeChatHostOutageSession,
   hostName: string,
   t: Translate
 ): MobileNativeChatHostOutage | null {
-  const { hostId, forceReconnectHost: forceReconnect } = session
-  if (session.nativeChatOverlayInputLockReason !== 'disconnected') {
+  if (nativeChat.nativeChatOverlayInputLockReason !== 'disconnected') {
     return null
+  }
+  const { connectionVerdict: verdict, presentedConnState } = presentation
+  // A first connect or a drop in its calm window may just succeed, and a refused pairing brings nothing back.
+  if (
+    verdict.kind === 'auth-failed' ||
+    (!isConnectionOutage(verdict) &&
+      (presentedConnState === 'connected' || connection.lastConnectedAt === null))
+  ) {
+    return null
+  }
+  if (connection.pairedHostState !== 'connected') {
+    return {
+      text: hostName
+        ? t('chat.offlineQueue.waitingFor', 'Sends when {{host}} is back', { host: hostName })
+        : t('chat.offlineQueue.waiting', 'Sends when the desktop is back'),
+      ...(sessionRetryAvailable(verdict, presentedConnState)
+        ? { onReconnect: () => void connection.forceReconnectHost(route.hostId) }
+        : {})
+    }
   }
   return mobileNativeChatHostOutage(
     {
-      pairedHostState: session.pairedHostState,
-      pairedVerdict: session.connectionVerdict,
+      pairedHostState: connection.pairedHostState,
+      pairedVerdict: verdict,
       hostName,
-      reconnect:
-        session.showConnectionRetry && hostId && forceReconnect
-          ? () => void forceReconnect(hostId)
-          : null,
-      neverConnected: session.lastConnectedAt === null,
-      savedAt: session.nativeChatController.nativeChatSession.savedAt,
-      server: session.workspaceServer
+      reconnect: null,
+      server: connection.workspaceServer
     },
     t
   )

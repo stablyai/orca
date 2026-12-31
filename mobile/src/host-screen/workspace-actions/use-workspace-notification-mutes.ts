@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { translate } from '../../i18n/mobile-i18n'
 import type { ConnectionState } from '../../transport/connection/connection-state'
+import { isMobileMethodUnavailableError } from '../../transport/rpc/mobile-method-unavailable'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
+  workspaceNotificationMuteSet,
   workspaceNotificationMutesRead,
   workspaceNotificationMutesWrite
 } from './workspace-row-menu-operations'
@@ -22,8 +25,9 @@ export function useWorkspaceNotificationMutes(args: {
   connState: ConnectionState
   /** Read each time a row menu opens, for the label. */
   menuOpen: boolean
+  setMuteError: (message: string) => void
 }) {
-  const { client, connState, menuOpen } = args
+  const { client, connState, menuOpen, setMuteError } = args
   // Kept with the client it was read from, so another host's map is never shown.
   const [read, setRead] = useState<{ client: RpcClient; mutes: Mutes | null } | null>(null)
   const mutes = read && read.client === client ? read.mutes : null
@@ -52,11 +56,40 @@ export function useWorkspaceNotificationMutes(args: {
       if (!client) {
         return
       }
-      // The write replaces the desktop's whole map, so it starts from a fresh read, not the menu's copy.
+      // A retry must not show the previous mute's error again.
+      setMuteError('')
+      const refused = () =>
+        setMuteError(
+          translate(
+            'hostScreen.viewSettings.desktopRejected',
+            'The desktop did not take that change.'
+          )
+        )
+      // Prefer the host's atomic per-worktree mute RPC so concurrent toggles on desktop are never overwritten.
       queueRef.current = queueRef.current
-        .then(() => readMutes(client))
-        .then(async (fresh) => {
+        .then(async () => {
+          const atomicReply = await workspaceNotificationMuteSet.request(client, {
+            worktreeId,
+            muted
+          })
+          const atomic = workspaceNotificationMuteSet.interpret(atomicReply)
+          if (atomic.accepted) {
+            if (atomic.value) {
+              setRead({ client, mutes: atomic.value })
+            }
+            return
+          }
+          // Fall back to read-modify-write only on older hosts that lack or refuse ui.setWorkspaceNotificationMuted.
+          if (
+            atomicReply.ok ||
+            !isMobileMethodUnavailableError(atomicReply.error.code, atomicReply.error.message)
+          ) {
+            refused()
+            return
+          }
+          const fresh = await readMutes(client)
           if (!fresh) {
+            refused()
             return
           }
           // As desktop: only a mute is kept; unmuting drops the key.
@@ -71,11 +104,17 @@ export function useWorkspaceNotificationMutes(args: {
           })
           if (workspaceNotificationMutesWrite.interpret(reply).accepted) {
             setRead({ client, mutes: next })
+          } else {
+            refused()
           }
         })
-        .catch(() => {})
+        .catch(() =>
+          setMuteError(
+            translate('common.loadError.unreachable', "Couldn't reach your computer. Try again.")
+          )
+        )
     },
-    [client]
+    [client, setMuteError]
   )
 
   return { mutes, setMuted }

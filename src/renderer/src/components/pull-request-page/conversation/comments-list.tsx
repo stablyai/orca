@@ -8,19 +8,22 @@ import {
 import {
   getPRCommentGroupId,
   type PRCommentGroup
-} from '../../../../../shared/source-control/review-comments/pr-comment-groups'
-import type { PRCommentAudienceFilter } from '../../../../../shared/source-control/review-comments/pr-comment-audience'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
-import type { GitHubPRFile } from '../../../../../shared/github/pull-requests/pull-request-types'
-import type { PRComment } from '../../../../../shared/github/comments/comment-types'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+} from '#shared/source-control/review-comments/pr-comment-groups'
+import type { PRCommentAudienceFilter } from '#shared/source-control/review-comments/pr-comment-audience'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
+import type { GitHubPRFile } from '#shared/github/pull-requests/pull-request-types'
+import type { PRComment } from '#shared/github/comments/comment-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import type { MentionOption } from '../page-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { ConversationCommentGroup } from './comment-group'
+import { CommentAudienceFilterLoading, CommentCardsLoading } from './conversation-loading'
 
 export function ConversationCommentsList({
   itemType,
   comments,
+  loadingSkeleton = false,
+  commentsUnavailable,
   visibleComments,
   visibleCommentGroups,
   commentFilter,
@@ -38,10 +41,14 @@ export function ConversationCommentsList({
   resolvedReplyingTo,
   onFilterChange,
   onToggleReply,
+  onCancelReply,
   onSubmitReply
 }: {
   itemType: 'issue' | 'pr'
   comments: PRComment[]
+  /** Cold read: no details yet. Never shows "No comments yet." before a read confirms it. */
+  loadingSkeleton?: boolean
+  commentsUnavailable: boolean
   visibleComments: PRComment[]
   visibleCommentGroups: PRCommentGroup[]
   commentFilter: PRCommentAudienceFilter
@@ -59,6 +66,7 @@ export function ConversationCommentsList({
   resolvedReplyingTo: number | null
   onFilterChange: (value: PRCommentAudienceFilter) => void
   onToggleReply: (commentId: number) => void
+  onCancelReply: (commentId: number) => void
   onSubmitReply: (comment: PRComment, replyBody: string) => Promise<boolean>
 }): React.JSX.Element {
   const t = useTranslate()
@@ -76,7 +84,9 @@ export function ConversationCommentsList({
         )}
       </div>
 
-      {itemType === 'pr' && comments.length > 0 && (
+      {loadingSkeleton && itemType === 'pr' && <CommentAudienceFilterLoading />}
+
+      {!loadingSkeleton && itemType === 'pr' && comments.length > 0 && (
         <div className="grid grid-cols-3 rounded-lg border border-border/50 bg-background p-0.5">
           {getPrCommentAudienceFilters().map((filter) => {
             const isActive = commentFilter === filter.value
@@ -99,9 +109,13 @@ export function ConversationCommentsList({
         </div>
       )}
 
-      {comments.length === 0 ? (
+      {loadingSkeleton ? (
+        <CommentCardsLoading />
+      ) : comments.length === 0 ? (
         <div className="rounded-lg border border-dashed border-border/50 px-3 py-6 text-left text-[13px] text-muted-foreground">
-          {t('auto.components.PullRequestPage.d2d589556c', 'No comments yet.')}
+          {commentsUnavailable
+            ? t('checksPanel.commentsUnavailable', 'Could not load comments.')
+            : t('auto.components.PullRequestPage.d2d589556c', 'No comments yet.')}
         </div>
       ) : visibleComments.length === 0 ? (
         <div className="rounded-lg border border-dashed border-border/50 px-3 py-6 text-center text-[13px] text-muted-foreground">
@@ -126,6 +140,7 @@ export function ConversationCommentsList({
               mentionOptions={mentionOptions}
               resolvedReplyingTo={resolvedReplyingTo}
               onToggleReply={onToggleReply}
+              onCancelReply={onCancelReply}
               onSubmitReply={onSubmitReply}
             />
           ))}

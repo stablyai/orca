@@ -1,15 +1,17 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { ActivityIndicator, StyleSheet, View } from 'react-native'
 import { useGlobalSearchParams, usePathname } from 'expo-router'
-import { isRemoteExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import { isRemoteExecutionHostId } from '#shared/execution-host/execution-host'
+import { SETTINGS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/host-runtime-capabilities'
 import { firstParam } from '../../navigation/route-param-reader'
+import { ScreenSideArea } from '../../layout/screen-side-area'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { useHostClient } from '../../transport/connection/host-client-hooks'
 import { useHostStatusGates } from '../../transport/connection/host-status-gates'
-import { colors } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { HostSettingsChangeEventsContext } from '../../query/settings-query-signal'
 import { HostStatusGatesContext } from './host-protocol-gates-context'
 import { ProtocolBlockScreen } from './ProtocolBlockScreen'
 
@@ -18,6 +20,8 @@ type Props = {
   children: ReactNode
   /** For a route drawn over another screen: nothing shows while status is pending, not a spinner. */
   transparentWhilePending?: boolean
+  /** Shown while status is pending, in place of the spinner. */
+  pendingView?: ReactNode
   /** In place of the block screen, for a route that hands a blocked host to the host list. */
   blocked?: ReactNode
 }
@@ -29,9 +33,11 @@ export function HostProtocolGate({
   hostId,
   children,
   transparentWhilePending = false,
+  pendingView,
   blocked: blockedView
 }: Props) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { client, state } = useHostClient(hostId)
   const gates = useHostStatusGates({ hostId, client, connState: state })
@@ -48,11 +54,12 @@ export function HostProtocolGate({
   const { isWideLayout } = useResponsiveLayout()
   const pageRoute =
     !isWideLayout &&
+    pathname !== '/new-workspace' &&
     !NATIVE_HOST_ROUTE.test(pathname) &&
     !isRemoteExecutionHostId(firstParam(executionHost))
   const pending = statusPending && resolvedHostIdRef.current !== hostKey && !pageRoute
   const holdBack = pending && mountedHostIdRef.current !== hostKey
-  const covered = pending && !transparentWhilePending
+  const covered = pending && !transparentWhilePending && pendingView === undefined
 
   // Latch committed outcomes only; discarded/replayed React renders cannot count as mounted.
   useEffect(() => {
@@ -67,8 +74,8 @@ export function HostProtocolGate({
     }
   })
 
-  if (holdBack && transparentWhilePending) {
-    return null
+  if (holdBack && (transparentWhilePending || pendingView !== undefined)) {
+    return pendingView ?? null
   }
   if (holdBack) {
     // Hold new host routes until verdict so mount effects cannot send RPCs prematurely.
@@ -85,8 +92,17 @@ export function HostProtocolGate({
     )
   }
   if (blocked) {
-    return blockedView ?? <ProtocolBlockScreen verdict={compatVerdict} />
+    return (
+      blockedView ?? (
+        <ScreenSideArea>
+          <ProtocolBlockScreen verdict={compatVerdict} />
+        </ScreenSideArea>
+      )
+    )
   }
+  const settingsEventsSupported = gates.hostCapabilities.includes(
+    SETTINGS_CHANGED_EVENT_RUNTIME_CAPABILITY
+  )
   // Why: the host sidebar needs the same status fields; sharing the result avoids a second status.get per route.
   return (
     <HostStatusGatesContext.Provider value={gates}>
@@ -96,7 +112,9 @@ export function HostProtocolGate({
           // Hide pending stack from TalkBack too; touch overlay alone does not block Android screen-reader navigation.
           importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}
         >
-          {children}
+          <HostSettingsChangeEventsContext.Provider value={settingsEventsSupported}>
+            {children}
+          </HostSettingsChangeEventsContext.Provider>
         </View>
         {covered ? (
           // Cover mounted routes during pending status instead of destroying nested navigation.
@@ -121,7 +139,7 @@ export function HostProtocolGate({
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   pending: {
     flex: 1,
     alignItems: 'center',

@@ -1,6 +1,6 @@
-import { basename } from '@/lib/path'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
-import type { DiscardAllArea } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
+import { getGitPathDisplay } from '@/lib/path'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
+import type { DiscardAllArea } from '#shared/source-control/listing/source-control-discard-all-sequence'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
@@ -11,16 +11,20 @@ export type DiscardConfirmationCopy = {
   deleteAction: boolean
 }
 
-/** Discard deletes untracked files; staged additions retain their index version. */
+/** Discard deletes untracked and intent-to-add files; staged additions retain their index version. */
 export function discardDeletesEntryFile(entry: Pick<GitStatusEntry, 'area' | 'status'>): boolean {
-  return entry.area === 'untracked' || entry.status === 'untracked'
+  if (entry.area === 'untracked' || entry.status === 'untracked') {
+    return true
+  }
+  // Worktree-side A and R rows come only from intent-to-add entries, which discard deletes.
+  return entry.area === 'unstaged' && (entry.status === 'added' || entry.status === 'renamed')
 }
 
 export function getDiscardEntryConfirmationCopy(
   entry: Pick<GitStatusEntry, 'area' | 'path' | 'status'>,
   t: Translate = translate
 ): DiscardConfirmationCopy {
-  const name = basename(entry.path)
+  const name = getGitPathDisplay(entry.path).fileName
 
   if (discardDeletesEntryFile(entry)) {
     return {
@@ -99,8 +103,8 @@ export function getDiscardAreaConfirmationCopy(
           'Discard all staged changes?'
         ),
         description: t(
-          'auto.components.right.sidebar.source.control.discard.confirmation.ddf36f291c',
-          'This will unstage and revert all staged changes. Staged new files will be deleted. This cannot be undone.'
+          'sourceControl.discard.stagedDescription',
+          'This will revert staged changes and delete staged new files. Files that also have unstaged changes are only unstaged and keep those changes. This cannot be undone.'
         ),
         deleteAction: false,
         confirmLabel: t('sourceControl.discard.discardAll', 'Discard all')

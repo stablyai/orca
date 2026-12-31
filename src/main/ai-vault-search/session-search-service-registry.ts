@@ -17,6 +17,11 @@ import {
   type SessionSearchTransport
 } from '../../shared/ai-vault/search/ai-vault-search-transport'
 import type { SessionSearchService } from './session-search-service'
+import {
+  AI_VAULT_SEARCH_NAMED_SESSIONS_MAX,
+  type AiVaultSearchNamedSession
+} from '../../shared/ai-vault/search/ai-vault-search-title-match'
+import { isValidCustomAcpAgentId } from '#shared/acp/custom-acp-agents'
 import { AI_VAULT_AGENTS } from '../../shared/ai-vault/contracts/ai-vault-types'
 import { compatibleSearchAgents } from '../../shared/ai-vault/search/ai-vault-search-agent-compatibility'
 
@@ -29,7 +34,12 @@ export function setSessionSearchService(next: SessionSearchService | null): void
 export async function searchSessionService(
   raw: unknown,
   transport: SessionSearchTransport,
-  freshnessTimeoutMs = 5_000
+  freshnessTimeoutMs = 5_000,
+  options?: {
+    redact?: boolean
+    /** This host's chats whose name matches the query, added to the caller's own. */
+    chatNamed?: readonly AiVaultSearchNamedSession[]
+  }
 ): Promise<AiVaultSearchResponse> {
   const parsed = AiVaultSearchRequestSchema.parse(raw)
   const current = service
@@ -37,37 +47,63 @@ export async function searchSessionService(
     return { kind: 'unavailable', reason: 'no-service' }
   }
   // Let the service answer disabled/not-ready before scope errors.
-  const { within, supportedAgents, supportsQoderHistory, supportsJcodeHistory, ...request } = parsed
+  const {
+    within,
+    supportedAgents,
+    supportsQoderHistory,
+    supportsJcodeHistory,
+    supportsCustomAcpHistory,
+    ...request
+  } = parsed
   // Older clients reject the whole page when a hit has an unknown agent tag.
   const requestedAgents = request.filters?.agents
   const agents = requestedAgents?.length ? requestedAgents : AI_VAULT_AGENTS
+  const allowsCustomAcp = transport === 'ipc' || supportsCustomAcpHistory === true
   const compatibleAgents = compatibleSearchAgents(
     agents,
     transport === 'ipc'
-      ? { supportedAgents: [...AI_VAULT_AGENTS] }
+      ? { supportedAgents: [...AI_VAULT_AGENTS], supportsCustomAcpHistory: true }
       : {
           // An explicit tag also proves the requesting parser understands that agent.
           supportedAgents:
             supportedAgents ?? (requestedAgents?.length ? requestedAgents : undefined),
           supportsQoderHistory,
-          supportsJcodeHistory
+          supportsJcodeHistory,
+          supportsCustomAcpHistory
         }
   )
-  const compatibleRequest =
-    compatibleAgents.length === 0 || compatibleAgents.length === agents.length
-      ? request
-      : {
-          ...request,
-          filters: {
-            ...request.filters,
-            agents: compatibleAgents
-          }
-        }
+  const searchedAgents = new Set<string>(compatibleAgents)
+  const acceptsAgent = (agent: string): boolean =>
+    searchedAgents.has(agent) ||
+    (!requestedAgents?.length && allowsCustomAcp && isValidCustomAcpAgentId(agent))
+  const chatNamed = (options?.chatNamed ?? []).filter(
+    // The child parser refuses the whole search over one out-of-range entry.
+    ({ agent, sessionId }) => agent.length <= 64 && sessionId.length <= 512 && acceptsAgent(agent)
+  )
+  // Chat names take at most half the list, so neither source can crowd the other out.
+  const named = [
+    ...chatNamed.slice(0, AI_VAULT_SEARCH_NAMED_SESSIONS_MAX / 2),
+    ...(request.namedSessions ?? [])
+  ]
+  const namedSessions = named.slice(0, AI_VAULT_SEARCH_NAMED_SESSIONS_MAX)
+  // Names past a cap were never looked up, so the answer says it may be missing sessions.
+  const namesCut =
+    chatNamed.length > AI_VAULT_SEARCH_NAMED_SESSIONS_MAX / 2 || named.length > namedSessions.length
+  const includesUnfilteredCustomAcp = !requestedAgents?.length && allowsCustomAcp
+  const compatibleRequest = {
+    ...request,
+    ...(namedSessions.length > 0 ? { namedSessions } : {}),
+    ...(includesUnfilteredCustomAcp ||
+    compatibleAgents.length === 0 ||
+    compatibleAgents.length === agents.length
+      ? {}
+      : { filters: { ...request.filters, agents: compatibleAgents } })
+  }
   const hostScope = within
     ? resolveSessionSearchScope(within, sessionSearchScopeCatalog())
     : undefined
   const retrievalScope =
-    compatibleAgents.length === 0 && hostScope?.kind !== 'unknown'
+    !includesUnfilteredCustomAcp && compatibleAgents.length === 0 && hostScope?.kind !== 'unknown'
       ? { kind: 'resolved' as const, paths: [''] }
       : hostScope
   const freshness =
@@ -80,14 +116,21 @@ export async function searchSessionService(
   if (result.kind !== 'results') {
     return result
   }
+  const shouldRedact = options?.redact !== false
   const { debug, ...fields } = result
   return {
     ...fields,
-    ...(compatibleAgents.length === 0 ? { page: { cursor: null, hasMore: false } } : {}),
+    ...(!includesUnfilteredCustomAcp && compatibleAgents.length === 0
+      ? { page: { cursor: null, hasMore: false } }
+      : {}),
     hits: result.hits
-      .filter((hit) => compatibleAgents.includes(hit.agent))
-      .map((hit) => redactForTransport(hit, transport)),
-    truncated: { ...result.truncated, freshness: result.truncated.freshness || freshness },
+      .filter((hit) => acceptsAgent(hit.agent))
+      .map((hit) => (shouldRedact ? redactForTransport(hit, transport) : hit)),
+    truncated: {
+      ...result.truncated,
+      candidates: result.truncated.candidates || namesCut,
+      freshness: result.truncated.freshness || freshness
+    },
     ...(request.debug && debug ? { debug } : {})
   }
 }
@@ -102,7 +145,8 @@ export async function sessionSearchServiceStatus(
       ...(service ? await service.status() : unavailableSessionSearchStatus()),
       supportedAgents: [...AI_VAULT_AGENTS],
       supportsQoderHistory: true,
-      supportsJcodeHistory: true
+      supportsJcodeHistory: true,
+      supportsCustomAcpHistory: true
     }),
     transport
   )

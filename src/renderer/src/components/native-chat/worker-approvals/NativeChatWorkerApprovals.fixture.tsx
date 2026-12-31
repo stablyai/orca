@@ -1,18 +1,19 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { NativeChatMessageList } from '../NativeChatMessageList'
 import type { NativeChatLiveSession } from '../session/terminal/read/native-chat-live-session-contract'
-import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { NativeChatApprovalCard } from '../prompts/NativeChatApprovalCard'
+import { NativeChatWorkerDockFrame } from '../tools/tasks/dock/NativeChatWorkerDockFrame'
 import {
   NativeChatWorkerApprovalReceipt,
   NativeChatWorkerApprovalStack
 } from './NativeChatWorkerApprovals'
 import type { NativeChatWorkerApproval } from './native-chat-worker-approval-feed'
-import type { OrchestrationCrewRow } from '../../../../../shared/orchestration/orchestration-crew'
+import type { OrchestrationCrewRow } from '#shared/orchestration/orchestration-crew'
 import type {
   WorkerApprovalOutcome,
   WorkerApprovalPayload
-} from '../../../../../shared/orchestration/approvals/worker-approval-payload'
+} from '#shared/orchestration/approvals/worker-approval-payload'
 
 const command = `cd ~/orca/workspaces/orca/github-install && python3 - <<'EOF'
 import json, pathlib
@@ -209,7 +210,11 @@ function pane(
           }
         ]}
       />
-      <NativeChatWorkerApprovalStack approvals={stack} target={target} />
+      {stack.length ? (
+        <NativeChatWorkerDockFrame>
+          <NativeChatWorkerApprovalStack approvals={stack} target={target} />
+        </NativeChatWorkerDockFrame>
+      ) : null}
       {ownPrompt ? (
         <NativeChatApprovalCard
           approval={{
@@ -231,6 +236,26 @@ function pane(
 
 export const oneOpen = defineFixture({ width: 760, render: () => pane([openBash]) })
 
+export const oneOpenWithSessionAllow = defineFixture({
+  width: 760,
+  render: () =>
+    pane([
+      {
+        approval: approval(
+          'apr_cua',
+          {
+            title: 'Allow Computer Use to use "ExampleApp"?',
+            detail: '{"app":"com.example.desktop"}',
+            reason: null
+          },
+          { allowForSession: true }
+        ),
+        at,
+        worker: docs
+      }
+    ])
+})
+
 export const twoOpen = defineFixture({ width: 760, render: () => pane([openBash, openDocs]) })
 
 export const openWithOwnPrompt = defineFixture({
@@ -245,3 +270,8 @@ export const twoOpenWithOwnPromptShort = defineFixture({
 })
 
 export const receiptInPlace = defineFixture({ width: 760, render: () => pane([]) })
+
+export const openWithOwnPromptNarrow = defineFixture({
+  width: 360,
+  render: () => pane([openBash], true, 'h-[1000px]')
+})

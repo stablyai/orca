@@ -1,18 +1,18 @@
-// Read frame view/facts directly from scoped store records instead of serializing the session (E2a); reuse save trimming for editor, group, browser and scrollback state.
+// Read frame view/facts directly from scoped store records instead of serializing the session; reuse save trimming for editor, group, browser and scrollback state.
 
-import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
 import {
   BROWSER_TAB_LAYOUT_FIELDS,
   BROWSER_TAB_WORKSPACE_FIELDS,
   type DesktopLayoutView,
   type LayoutContentFacts
-} from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
+} from '#shared/workspace-layout/persistence/workspace-layout-beside'
 import {
   childRecord,
   omitStoredFields,
   pickStoredFields
-} from '../../../../../shared/workspace-layout/persistence/stored-record-fields'
-import { pruneLocalTerminalScrollbackBuffers } from '../../../../../shared/workspace-session/workspace-session-terminal-buffers'
+} from '#shared/workspace-layout/persistence/stored-record-fields'
+import { pruneLocalTerminalScrollbackBuffers } from '#shared/workspace-session/workspace-session-terminal-buffers'
 import {
   buildPersistedBrowserPagesByWorkspace,
   buildPersistedBrowserTabsByWorktree
@@ -21,7 +21,7 @@ import { buildEditorSessionData } from '@/lib/workspace/persistence/workspace-se
 import { buildUnifiedTabSessionData } from '@/lib/workspace/persistence/workspace-session-unified-tabs'
 import type { AppState } from '../../types'
 
-export type LayoutFrameStoreViewState = Pick<
+type LayoutFrameStoreViewState = Pick<
   AppState,
   | 'activeRepoId'
   | 'activeWorktreeId'
@@ -99,7 +99,8 @@ export function layoutViewAndFactsOfStore(
     activeWorktreeId: state.activeWorktreeId,
     activeTabId: state.activeTabId,
     activeTabIdByWorktree: state.activeTabIdByWorktree,
-    activeGroupIdByWorktree: tabBar.activeGroupIdByWorktree,
+    // The window's own focus as-is: the slices check it against main's groups, empty ones included.
+    activeGroupIdByWorktree,
     activeFileIdByWorktree: editor.activeFileIdByWorktree,
     activeBrowserTabIdByWorktree: state.activeBrowserTabIdByWorktree,
     activeTabTypeByWorktree: editor.activeTabTypeByWorktree,

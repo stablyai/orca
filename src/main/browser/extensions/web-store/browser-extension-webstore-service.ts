@@ -1,10 +1,10 @@
 import { webContents } from 'electron'
 import { browserExtensionSourceProfileId } from '../profile-sessions/browser-extension-route-profiles'
-import type { InstalledBrowserExtension } from '../../../../shared/browser/extensions/browser-extension-types'
+import type { InstalledBrowserExtension } from '#shared/browser/extensions/browser-extension-types'
 import {
   parseChromeWebStoreExtensionInput,
   type BrowserExtensionWebStoreInstallResult
-} from '../../../../shared/browser/extensions/browser-extension-webstore'
+} from '#shared/browser/extensions/browser-extension-webstore'
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
 import { getBrowserExtensionInstallStore } from '../installation/browser-extension-install-store'
@@ -12,8 +12,11 @@ import { requestBrowserExtensionInstallPrompt } from '../permissions/browser-ext
 import { removeBrowserExtension } from '../browser-extension-management'
 import { readBrowserExtensionIconDataUrl } from '../installation/browser-extension-manifest'
 import { samePermissionSummary } from '../permissions/browser-extension-permission-summary'
-import type { BrowserExtensionAccessLists as BrowserExtensionPermissionSummary } from '../../../../shared/browser/extensions/browser-extension-permission-warnings'
-import { isBrowserExtensionSupportEnabled } from '../browser-extension-support'
+import type { BrowserExtensionAccessLists as BrowserExtensionPermissionSummary } from '#shared/browser/extensions/browser-extension-permission-warnings'
+import {
+  BROWSER_EXTENSION_SUPPORT_DISABLED_ERROR,
+  isBrowserExtensionSupportEnabled
+} from '../browser-extension-support'
 import {
   downloadWebStoreCrx,
   fetchWebStoreIconDataUrl,
@@ -67,6 +70,7 @@ async function installApprovedFromStore(
   approved: BrowserExtensionPermissionSummary
 ): Promise<InstalledBrowserExtension> {
   return withBrowserExtensionLock(extensionId, async () => {
+    getBrowserExtensionInstallStore().getForWrite(extensionId)
     const staged = await stageWebStoreExtension(await downloadWebStoreCrx(extensionId))
     if (!samePermissionSummary(staged.access, approved)) {
       await discardStagedWebStoreExtension(staged)
@@ -135,24 +139,34 @@ export async function installBrowserExtensionFromWebStore(
   if (!isBrowserExtensionSupportEnabled()) {
     return {
       status: 'failed',
-      error: 'Turn on browser extensions in Settings › Browser › Extensions'
+      error: BROWSER_EXTENSION_SUPPORT_DISABLED_ERROR,
+      failure: { reason: 'support-disabled' }
     }
   }
   const extensionId = parseChromeWebStoreExtensionInput(input)
   if (!extensionId) {
     return {
       status: 'failed',
-      error: 'Paste a Chrome Web Store link or a 32-letter extension ID'
+      error: 'Paste a Chrome Web Store link or a 32-letter extension ID',
+      failure: { reason: 'invalid-web-store-input' }
     }
   }
   if (!browserSessionRegistry.getProfile(profileId)) {
-    return { status: 'failed', error: 'Browser profile is not available for extensions' }
-  }
-  const existing = getBrowserExtensionInstallStore().get(extensionId)
-  if (existing && isBrowserExtensionEnabledInProfile(profileId, extensionId)) {
-    return { status: 'failed', error: `${existing.name} is already added` }
+    return {
+      status: 'failed',
+      error: 'Browser profile is not available for extensions',
+      failure: { reason: 'profile-unavailable' }
+    }
   }
   try {
+    const existing = getBrowserExtensionInstallStore().getForWrite(extensionId)
+    if (existing && isBrowserExtensionEnabledInProfile(profileId, extensionId)) {
+      return {
+        status: 'failed',
+        error: `${existing.name} is already added`,
+        failure: { reason: 'already-added', name: existing.name }
+      }
+    }
     return await withBrowserExtensionLock(extensionId, async () => {
       const staged = await stageWebStoreExtension(await downloadWebStoreCrx(extensionId))
       let accepted = false

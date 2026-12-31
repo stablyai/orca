@@ -1,21 +1,21 @@
 import {
   agentSessionRefusalError,
   isAgentSessionRefusalError
-} from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
 import { prepareCodexAdoption } from '../../../native-chat/conversation-adoption/codex-adoption-preparation'
-import { isAiVaultTitleAgent } from '../../../../shared/ai-vault/contracts/ai-vault-session-title'
-import { generatedSessionTitle } from '../../../ai-vault/parsing/session-scanner-accumulator'
+import { isAiVaultTitleAgent } from '#shared/ai-vault/contracts/ai-vault-session-title'
 import { resolveLocalAiVaultSessionTitles } from '../../../ai-vault/session-titles/session-title-resolver'
-import type { StructuredAgentSessionResumeSource } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
+import type { StructuredAgentSessionResumeSource } from '#shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import type { StructuredAgentCliSourceEvidence } from '../../../native-chat/conversation-adoption/structured-agent-cli-source'
 import type {
   AgentSessionProviderHandle,
   StructuredAgentId
-} from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+} from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import {
   type AgentSessionExecutionLocation,
   agentSessionExecutionLocationsEqual
-} from '../../../../shared/agent-session/lifecycle/agent-session-record'
+} from '#shared/agent-session/lifecycle/agent-session-record'
+import { errorMessage } from '#shared/errors/error-message'
 import type { AgentSessionAttachParams } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-attach'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { listStructuredProviderSessionOwnership } from '../../../native-chat/agent-session-wire/host/structured-provider-session-ownership'
@@ -32,6 +32,7 @@ import {
 } from './structured-agent-session-adoption-transcript'
 
 export type StructuredAgentSessionCreateIntentInput = {
+  seedSource?: 'chat' | 'configured'
   envelope: { sessionId: string; clientOperationId: string }
   worktree: string
   agent: StructuredAgentId
@@ -150,7 +151,7 @@ export async function resolveStructuredAgentSessionAdoptionForCreate(
     throw agentSessionRefusalError(
       'agent_session_identity_required',
       { reason: 'transcriptUnreadable' },
-      error instanceof Error ? error.message : String(error)
+      errorMessage(error)
     )
   }
 }
@@ -177,11 +178,7 @@ async function resolveAdoptedConversationName(input: {
     ],
     AbortSignal.timeout(ADOPTED_CONVERSATION_NAME_TIMEOUT_MS)
   ).catch(() => ({ titles: [] }))
-  const title = titles[0]?.title
-  // History's "<Agent> <id prefix>" fallback names nothing.
-  return title && title !== generatedSessionTitle(input.agent, input.providerSessionId)
-    ? title
-    : undefined
+  return titles[0]?.title || undefined
 }
 
 /** Only adopt seeds the handle chain; ensure already passes providerHandle without adopting. */

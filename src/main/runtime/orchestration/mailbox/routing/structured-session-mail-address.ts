@@ -11,13 +11,12 @@
  */
 
 import type { SessionPartyReader } from '../../addressing/session-party-reader'
-import type { AgentSessionConversationView } from '../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import {
   isOrcaSessionId,
   type OrcaSessionId
-} from '../../../../../shared/agent-session/identity/orca-session-address'
-import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '../../../../../shared/orchestration/orchestration-session-caller-codes'
-import type { OrchestrationDb } from '../../db/orchestration-db'
+} from '#shared/agent-session/identity/orca-session-address'
+import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '#shared/orchestration/orchestration-session-caller-codes'
 import { OrchestrationError } from '../../orchestration-error'
 import {
   resolveOrcaSessionParty,
@@ -61,14 +60,18 @@ export type StructuredSessionMailReach =
   | { kind: 'other-host' }
   /** The lineage names a session with no record, or loops: not being able to look, not an end. */
   | { kind: 'unverifiable'; reason: string }
-  | { kind: 'ended'; reason: 'closed' | 'worker-identity-lost' }
+  | {
+      kind: 'ended'
+      reason: 'closed' | 'worker-identity-lost'
+      session: AgentSessionConversationView
+    }
 
 /** Whether mail to `record`'s conversation can reach the session that runs it now. */
 export function structuredSessionMailReach(
   store: AgentSessionRecordReader,
   record: AgentSessionConversationView,
   db: SessionPartyReader | null | undefined,
-  canonicalStore?: Pick<AgentSessionRecordReader, 'listRecords'> | null
+  canonicalStore?: Parameters<typeof resolveOrcaSessionParty>[2]
 ): StructuredSessionMailReach {
   return deriveStructuredSessionMailReach(
     resolveLineageRunningSession(store, record.sessionId),
@@ -77,30 +80,37 @@ export function structuredSessionMailReach(
   )
 }
 
-/** Which sessions a person closed the tab of, as a reach check reads it: all a tab commit can change. */
+/** Which sessions a person closed the tab of, as a reach check reads it. */
 export function sessionTabClosedCheck(store: AgentSessionRecordReader): (id: string) => boolean {
-  const visible = sessionTabVisibility(store)()
-  return (id) => Boolean(visible?.present && !visible.isListed(id))
+  const place = sessionTabPlaceCheck(store)
+  return (id) => place(id) === 'closed'
 }
 
-/** Which chats have an open tab, asked per session: one keyed question per check, never every visible tab. */
+/** A chat in a tab, sent to the background (no tab, still open), or closed by a person. */
+export type SessionTabPlace = 'tab' | 'background' | 'closed'
+
+/** Where each chat is, asked per session: one keyed question per check, never every visible tab.
+ *  On a store that predates tab visibility every chat is in a tab. */
+export function sessionTabPlaceCheck(
+  store: AgentSessionRecordReader
+): (id: string) => SessionTabPlace {
+  const retired = store.isSessionTabRetired
+  const visible = retired ? undefined : store.getVisibleSessionTabIndex?.()
+  const tabbed = retired
+    ? (id: string) => !retired(id)
+    : visible?.present
+      ? (id: string) => visible.sessionIds.includes(id)
+      : () => true
+  return (id) =>
+    tabbed(id) ? 'tab' : store.isSessionInBackground?.(id) === true ? 'background' : 'closed'
+}
+
 function sessionTabVisibility(
   store: AgentSessionRecordReader
-): () => { present: boolean; isListed: (id: string) => boolean } | undefined {
+): () => { present: boolean; isListed: (id: string) => boolean } {
   return () => {
-    // A chat sent to the background has no tab but is still open.
-    const background = (id: string) => store.isSessionInBackground?.(id) === true
-    const retired = store.isSessionTabRetired
-    if (retired) {
-      return { present: true, isListed: (id: string) => !retired(id) || background(id) }
-    }
-    const visible = store.getVisibleSessionTabIndex?.()
-    return visible
-      ? {
-          present: visible.present,
-          isListed: (id: string) => visible.sessionIds.includes(id) || background(id)
-        }
-      : undefined
+    const closed = sessionTabClosedCheck(store)
+    return { present: true, isListed: (id) => !closed(id) }
   }
 }
 
@@ -113,7 +123,7 @@ export type StructuredSessionReachContext = {
 
 export function createStructuredSessionReachContext(
   store: AgentSessionRecordReader | null,
-  db: OrchestrationDb | null | undefined
+  db: SessionPartyReader | null | undefined
 ): StructuredSessionReachContext {
   const parties = new Map<string, boolean>()
   return {
@@ -159,12 +169,12 @@ export function deriveStructuredSessionMailReach(
   const live = running.record
   if (isOrcaSessionId(live.sessionId) && !addressable(live.sessionId)) {
     // Lost worker identity cannot act through the caller resolver and therefore cannot read mail.
-    return { kind: 'ended', reason: 'worker-identity-lost' }
+    return { kind: 'ended', reason: 'worker-identity-lost', session: live }
   }
   const visible = visibility()
   if (visible?.present && !visible.isListed(live.sessionId)) {
     // Do not revive chats a person closed into invisible turns; their mail waits.
-    return { kind: 'ended', reason: 'closed' }
+    return { kind: 'ended', reason: 'closed', session: live }
   }
   return { kind: 'reachable', session: live }
 }
@@ -173,7 +183,7 @@ export function deriveStructuredSessionMailReach(
 export function addressableSessionParty(
   sessionId: OrcaSessionId,
   db: SessionPartyReader | null | undefined,
-  store?: Pick<AgentSessionRecordReader, 'listRecords'> | null
+  store?: Parameters<typeof resolveOrcaSessionParty>[2]
 ): OrchestrationSessionParty | null {
   try {
     return resolveOrcaSessionParty(sessionId, db, store)
@@ -183,4 +193,15 @@ export function addressableSessionParty(
     }
     throw error
   }
+}
+
+// A lost worker has no addressable party. Don't consult this host for a foreign or unverifiable chat.
+export function localSessionParty(
+  running: LineageRunningSession,
+  parties: SessionPartyReader,
+  store: AgentSessionRecordReader
+) {
+  return running.kind === 'here' && isOrcaSessionId(running.sessionId)
+    ? addressableSessionParty(running.sessionId, parties, store)
+    : undefined
 }

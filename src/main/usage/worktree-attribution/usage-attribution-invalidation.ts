@@ -1,16 +1,25 @@
 import { realpath } from 'node:fs/promises'
-import { z } from 'zod'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 import type { UsageScanWorktreeRef } from '../provider-lifecycle/usage-provider-contract'
 import { normalizeComparablePath, normalizeFsPath } from './usage-path-comparison'
+import { createUsageWorktreeResolver } from './usage-worktree-resolver'
 import { canonicalWorktreePath } from '../../git/worktrees/catalog/worktree-path-comparison'
 
-const worktreeRowSchema = z.object({
-  repoId: z.string(),
-  worktreeId: z.string(),
-  path: z.string(),
-  displayName: z.string()
-})
-const fingerprintSchema = z.array(z.string())
+function parseWorktreeRow(raw: unknown): UsageScanWorktreeRef | null {
+  if (!isPlainRecord(raw)) {
+    return null
+  }
+  const { repoId, worktreeId, path, displayName } = raw
+  if (
+    typeof repoId !== 'string' ||
+    typeof worktreeId !== 'string' ||
+    typeof path !== 'string' ||
+    typeof displayName !== 'string'
+  ) {
+    return null
+  }
+  return { repoId, worktreeId, path, displayName }
+}
 
 function parseFingerprintRows(
   fingerprint: string | null
@@ -19,17 +28,20 @@ function parseFingerprintRows(
     return null
   }
   try {
-    const rows = fingerprintSchema.safeParse(JSON.parse(fingerprint))
-    if (!rows.success) {
+    const rows: unknown = JSON.parse(fingerprint)
+    if (!Array.isArray(rows)) {
       return null
     }
     const parsed = new Map<string, UsageScanWorktreeRef>()
-    for (const row of rows.data) {
-      const worktree = worktreeRowSchema.safeParse(JSON.parse(row))
-      if (!worktree.success) {
+    for (const row of rows) {
+      if (typeof row !== 'string') {
         return null
       }
-      parsed.set(row, worktree.data)
+      const worktree = parseWorktreeRow(JSON.parse(row))
+      if (!worktree) {
+        return null
+      }
+      parsed.set(row, worktree)
     }
     return parsed
   } catch {
@@ -60,7 +72,7 @@ const PROBE_TIMEOUT_MS = 2_000
 // All probes share this budget so a slow mount cannot hold the scan worker past its no-progress deadline.
 const PROBE_BUDGET_MS = 10_000
 
-type ProbedPath = { forms: string[]; resolvesElsewhere: boolean }
+type ProbedPath = { attributed: string; forms: string[]; resolvesElsewhere: boolean }
 
 /** Literal and resolved forms; a missing path keeps its literal forms, a path that never answers gives null. */
 async function probePath(pathValue: string, deadline: number): Promise<ProbedPath | null> {
@@ -75,10 +87,15 @@ async function probePath(pathValue: string, deadline: number): Promise<ProbedPat
   const canonical = (spelling: string) => comparable(canonicalWorktreePath(spelling))
   const resolved = realpath(pathValue).then(
     (real) => ({
+      attributed: comparable(real),
       forms: spelledForms([pathValue, real]),
       resolvesElsewhere: canonical(real) !== canonical(pathValue)
     }),
-    () => ({ forms: spelledForms([pathValue]), resolvesElsewhere: false })
+    () => ({
+      attributed: comparable(pathValue),
+      forms: spelledForms([pathValue]),
+      resolvesElsewhere: false
+    })
   )
   try {
     return await Promise.race([resolved, timedOut])
@@ -132,10 +149,84 @@ function collectAttributionKeys(source: unknown): { keys: Set<string>; worktreeI
 const REREAD_MTIME_MS = -1
 
 /** Keeps the record, so ownership and deleted-owner checks still see it, but forces a full re-read. */
-function markForReread<T>(source: T): T {
+export function markForReread<T>(source: T): T {
   return typeof source === 'object' && source !== null
     ? { ...source, mtimeMs: REREAD_MTIME_MS, parseResumeState: null }
     : source
+}
+
+// A re-read owner can release turns a fork deferred to it; not every scanner reclaims those itself.
+function markDeferredForReread<T>(retained: T[], sources: readonly T[]): T[] {
+  const anyMarked = retained.some((source, index) => source !== sources[index])
+  return anyMarked
+    ? retained.map((source) =>
+        fieldOf(source, 'hasDeferredClaims') === false ? source : markForReread(source)
+      )
+    : retained
+}
+
+type AttributionOptions = { attributionResolvesCwd?: boolean }
+
+// Must match each provider's own attribution: a wider match would re-read the same source on every scan.
+async function createCwdOwnershipCheck(
+  worktrees: readonly UsageScanWorktreeRef[],
+  options: AttributionOptions
+): Promise<(cwd: string) => Promise<boolean>> {
+  if (!options.attributionResolvesCwd) {
+    const resolveWorktree = await createUsageWorktreeResolver(worktrees)
+    return async (cwd) => resolveWorktree(cwd) !== null
+  }
+  const deadline = Date.now() + PROBE_BUDGET_MS
+  const roots = await Promise.all(worktrees.map((worktree) => probePath(worktree.path, deadline)))
+  return async (cwd) => {
+    const probed = await probePath(cwd, deadline)
+    return (
+      probed !== null &&
+      roots.some((root) => root !== null && contains(root.attributed, probed.attributed))
+    )
+  }
+}
+
+const NON_ASCII_POSIX_CWD_KEY = /^cwd:\/(?!\/).*[\u0080-\uffff]/s
+
+/** Older macOS caches hold accented cwds under a decomposed key, or outside the worktree that owns them. */
+async function markStaleUnicodeCwds<T>(
+  sources: readonly T[],
+  currentFingerprint: string | null,
+  options: AttributionOptions
+): Promise<T[]> {
+  let ownership: ReturnType<typeof createCwdOwnershipCheck> | undefined
+  const verdicts = new Map<string, Promise<boolean>>()
+  const isStale = async (key: string): Promise<boolean> => {
+    if (key !== key.normalize('NFC')) {
+      return true
+    }
+    ownership ??= createCwdOwnershipCheck(
+      [...(parseFingerprintRows(currentFingerprint)?.values() ?? [])],
+      options
+    )
+    return (await ownership)(key.slice('cwd:'.length))
+  }
+  const marked: T[] = []
+  for (const source of sources) {
+    let stale = false
+    for (const key of collectAttributionKeys(source).keys) {
+      if (!NON_ASCII_POSIX_CWD_KEY.test(key)) {
+        continue
+      }
+      let verdict = verdicts.get(key)
+      if (!verdict) {
+        verdict = isStale(key)
+        verdicts.set(key, verdict)
+      }
+      if (await verdict) {
+        stale = true
+        break
+      }
+    }
+    marked.push(stale ? markForReread(source) : source)
+  }
+  return markDeferredForReread(marked, sources)
 }
 
 /**
@@ -143,11 +234,15 @@ function markForReread<T>(source: T): T {
  * those cached sources instead of every transcript. An unreadable cached fingerprint drops everything.
  */
 export async function reattributeUsageSourcesForWorktrees<T>(
-  sources: readonly T[],
+  cachedSources: readonly T[],
   cachedFingerprint: string | null,
   currentFingerprint: string | null,
-  options: { attributionResolvesCwd?: boolean } = {}
+  options: AttributionOptions = {}
 ): Promise<T[]> {
+  const sources =
+    process.platform === 'darwin'
+      ? await markStaleUnicodeCwds(cachedSources, currentFingerprint, options)
+      : cachedSources
   if (cachedFingerprint === currentFingerprint) {
     return [...sources]
   }
@@ -258,11 +353,5 @@ export async function reattributeUsageSourcesForWorktrees<T>(
     }
     retained.push(affected ? markForReread(source) : source)
   }
-  // A re-read owner can release turns a fork deferred to it; not every scanner reclaims those itself.
-  const anyMarked = retained.some((source, index) => source !== sources[index])
-  return anyMarked
-    ? retained.map((source) =>
-        fieldOf(source, 'hasDeferredClaims') === false ? source : markForReread(source)
-      )
-    : retained
+  return markDeferredForReread(retained, sources)
 }

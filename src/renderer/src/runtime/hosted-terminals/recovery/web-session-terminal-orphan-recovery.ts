@@ -1,6 +1,6 @@
 import type { TerminalOrphanRecoveryOptions } from './web-session-terminal-orphan-recovery-options'
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { callRuntimeEnvironmentWithRevision } from '../../rpc/calls/runtime-rpc-environment-call'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import { getSessionTabsRuntimeIdFromResponse } from '../../web-session-tabs-sync/tracking/publisher-identity-fences'
@@ -42,7 +42,7 @@ import { runInTerminalRecoveryRpcLane } from './scheduling/web-session-terminal-
 import {
   isWebTerminalSurfaceTabId,
   toHostSessionTabId
-} from '../../../../../shared/workspace-layout/terminal-surface-id'
+} from '#shared/workspace-layout/terminal-surface-id'
 import { buildWebTerminalOrphanTopologyProposal } from './surfaces/web-session-terminal-orphan-topology'
 import { mergeRetainedTerminalRetirementProofs } from './evidence/web-session-terminal-retirement-proof-ledger'
 
@@ -236,7 +236,8 @@ export function recoverWebSessionTerminalOrphansBeforeApply(
   // Every delta enters here; recover previously sent proofs per the negotiated ledger contract.
   const snapshot = suppressCancelledStructuredSessionTabs(
     mergeRetainedTerminalRetirementProofs(environmentId, frame),
-    { kind: 'environment', environmentId }
+    { kind: 'environment', environmentId },
+    options.cancelledChatSessionIds
   )
   const key = recoveryKey(
     environmentId,

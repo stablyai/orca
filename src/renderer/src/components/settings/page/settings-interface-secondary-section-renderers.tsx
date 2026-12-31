@@ -8,8 +8,9 @@ import { ShortcutsPane } from '../shortcuts/ShortcutsPane'
 import { SettingsSection } from '../section-layout/SettingsSection'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { SettingsRenderContext } from './settings-render-context'
+import { getSettingsHostServerName, type SettingsRenderContext } from './settings-render-context'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { savedHostName } from '@/runtime/hosts/display/saved-host-name'
 import { SettingsHostScopeUnavailableNotice } from '../host-scope/SettingsHostScopePicker'
 
 export function renderAppearanceSettingsSection(
@@ -36,8 +37,10 @@ export function renderAppearanceSettingsSection(
           terminalFontSuggestions={model.terminalFontSuggestions}
           onRequestFontSuggestions={interactions.requestFontSuggestions}
           systemPrefersDark={model.systemPrefersDark}
+          sidebarAppearanceInSettings={navigation.sidebarAppearanceInSettings}
           terminalConfigImport={model.terminalConfigImport}
           warpThemes={model.warpThemes}
+          hostScope={model.settingsHostScope}
         />
       ) : null}
     </SettingsSection>
@@ -109,12 +112,7 @@ export function renderNotificationsSettingsSection(
   t: Translate = translate
 ): React.JSX.Element | null {
   const { model, navigation, view } = context
-  const { target } = model.settingsHostScope
-  const serverName =
-    target.kind === 'environment'
-      ? (model.runtimeEnvironments.find((entry) => entry.id === target.environmentId)?.name ??
-        t('components.settings.notifications.server.fallbackHost', 'this server'))
-      : null
+  const serverName = getSettingsHostServerName(model, t)
   return model.showDesktopOnlySettings ? (
     <SettingsSection
       id="notifications"
@@ -176,9 +174,7 @@ export function renderStatsSettingsSection(
   const hostTarget = model.settingsHostScope.target
   const hostName =
     hostTarget.kind === 'environment'
-      ? (model.runtimeEnvironments.find(
-          (environment) => environment.id === hostTarget.environmentId
-        )?.name ?? hostTarget.environmentId)
+      ? (savedHostName(model, hostTarget.environmentId) ?? hostTarget.environmentId)
       : null
   return (
     <SettingsSection

@@ -1,21 +1,34 @@
-import type { WorkerTerminalReleaseRuntime } from './worker-terminal-release-runtime'
+import type { RuntimeOrchestrationPart } from '../../runtime-orchestration-part'
 import {
   isMintedPtyIncarnation,
-  type WorkerTerminalProcessIndex
+  type WorkerTerminalHostInventory
 } from './worker-terminal-process-liveness'
 import type { WorkerTerminalResourceRow } from './worker-terminal-ownership'
+import type { AgentWorkersPart } from '../../workers/agent-workers-part'
+import type { PtyHostPart } from '../../../terminal/lifecycle/pty-host-part'
+import { archiveFinishedCodexWorker } from '../../../rpc/methods/orchestration/worker/codex-worker-thread'
 import { archiveWorkerOutputBeforeStop } from '../../../rpc/methods/orchestration/worker/stop/worker-stop-archive'
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import { readWorkerTerminalReleaseAttempt } from '../../db/worker-terminal/worker-terminal-release-attempt'
+import type { SweptDeadWorkerTerminalRelease } from '../../db/worker-terminal/worker-terminal-still-owned-listing'
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 
 // Rows handled between yields, so a long backlog never holds main for long.
 const ROWS_PER_SLICE = 500
 
-const activeSweeps = new WeakMap<WorkerTerminalReleaseRuntime, Promise<void>>()
+type StoppedWorkerSweepRuntime = {
+  parts: {
+    orchestration: Pick<RuntimeOrchestrationPart, 'getExistingOrchestrationDb'>
+    ptyHost: Pick<PtyHostPart, 'inspectTerminalProcessIncarnationLiveness'>
+    workers: Pick<AgentWorkersPart, 'getExactWorkerProviderSession'>
+  }
+}
+
+const activeSweeps = new WeakMap<StoppedWorkerSweepRuntime, Promise<void>>()
 
 /** Run after a terminal inventory, when an absent process reads as exited rather than not yet found. */
 export function sweepStoppedWorkerTerminals(
-  runtime: WorkerTerminalReleaseRuntime,
+  runtime: StoppedWorkerSweepRuntime,
   stopped: () => boolean
 ): Promise<void> {
   const active = activeSweeps.get(runtime)
@@ -45,10 +58,10 @@ export function sweepStoppedWorkerTerminals(
  * mail between the check and the release, so only their proven stop releases them.
  */
 async function releaseExitedWorkerTerminals(
-  runtime: WorkerTerminalReleaseRuntime,
+  runtime: StoppedWorkerSweepRuntime,
   stopped: () => boolean
 ): Promise<number> {
-  const db = runtime.getExistingOrchestrationDb()
+  const db = runtime.parts.orchestration.getExistingOrchestrationDb()
   if (!db) {
     return 0
   }
@@ -56,14 +69,26 @@ async function releaseExitedWorkerTerminals(
   const fence = readSqliteNow(db)
   // Every row is listed before any host is: a process alive when its row was read is in the listing.
   // Yields while listing are fine: the fence keeps out rows written since, and hosts are listed after.
-  const candidates: { resource: WorkerTerminalResourceRow; processIncarnation: string }[] = []
+  const candidates: {
+    resource: WorkerTerminalResourceRow
+    processIncarnation: string
+    expectedAttempt: number
+  }[] = []
   for (let after = ''; ;) {
-    const page = db.listSettledWorkerTerminalsStillOwned(after, ROWS_PER_SLICE, fence)
+    const page = db.terminalReleases.listSettledWorkerTerminalsStillOwned(
+      after,
+      ROWS_PER_SLICE,
+      fence
+    )
     for (const resource of page) {
       after = resource.owner_dispatch_id
       const processIncarnation = resource.process_incarnation
       if (resource.eligible && processIncarnation && isMintedPtyIncarnation(processIncarnation)) {
-        candidates.push({ resource, processIncarnation })
+        candidates.push({
+          resource,
+          processIncarnation,
+          expectedAttempt: readWorkerTerminalReleaseAttempt(db, resource.id)
+        })
       }
     }
     if (page.length < ROWS_PER_SLICE) {
@@ -74,7 +99,7 @@ async function releaseExitedWorkerTerminals(
       return 0
     }
   }
-  const inventories = new Map<string, Promise<WorkerTerminalProcessIndex | null>>()
+  const inventories = new Map<string, Promise<WorkerTerminalHostInventory | null>>()
   let released = 0
   for (let start = 0; start < candidates.length; start += ROWS_PER_SLICE) {
     if (start > 0) {
@@ -95,24 +120,28 @@ async function releaseExitedWorkerTerminals(
 }
 
 async function releaseExitedSlice(
-  runtime: WorkerTerminalReleaseRuntime,
+  runtime: StoppedWorkerSweepRuntime,
   db: OrchestrationDb,
-  candidates: { resource: WorkerTerminalResourceRow; processIncarnation: string }[],
-  inventories: Map<string, Promise<WorkerTerminalProcessIndex | null>>,
+  candidates: {
+    resource: WorkerTerminalResourceRow
+    processIncarnation: string
+    expectedAttempt: number
+  }[],
+  inventories: Map<string, Promise<WorkerTerminalHostInventory | null>>,
   stopped: () => boolean
 ): Promise<number> {
-  const exited: {
-    requestingDispatchId: string
-    resourceId: string
-    processIncarnation: string
+  const exited: (SweptDeadWorkerTerminalRelease & {
     terminalHandle: string
     attachedAt: string
-  }[] = []
-  for (const { resource, processIncarnation } of candidates) {
+  })[] = []
+  for (const { resource, processIncarnation, expectedAttempt } of candidates) {
     if (stopped()) {
       return 0
     }
-    const liveness = await runtime
+    if (resource.release_state !== 'not_requested' && resource.release_state !== 'retained') {
+      continue
+    }
+    const liveness = await runtime.parts.ptyHost
       .inspectTerminalProcessIncarnationLiveness(
         processIncarnation,
         resource.host_scope,
@@ -126,9 +155,14 @@ async function releaseExitedSlice(
       requestingDispatchId: resource.owner_dispatch_id,
       resourceId: resource.id,
       processIncarnation,
+      hostScope: resource.host_scope,
+      expectedReleaseState: resource.release_state,
+      expectedRetainedReason: resource.retained_reason,
+      expectedAttempt,
       terminalHandle: resource.terminal_handle,
       attachedAt:
-        db.getWorkerDispatch(resource.owner_dispatch_id)?.created_at ?? resource.created_at
+        db.workerDispatches.getWorkerDispatch(resource.owner_dispatch_id)?.created_at ??
+        resource.created_at
     })
   }
   if (exited.length === 0 || stopped()) {
@@ -137,15 +171,20 @@ async function releaseExitedSlice(
   for (const release of exited) {
     // Record where its output still lives, as a stop does; synchronous, so nothing runs in between.
     archiveWorkerOutputBeforeStop({
-      runtime,
+      workers: runtime.parts.workers,
       db,
       dispatchId: release.requestingDispatchId,
       terminalHandle: release.terminalHandle,
-      attachedAt: release.attachedAt
+      attachedAt: release.attachedAt,
+      exitProven: true
     })
   }
   // One write per slice, so Crew readers wake once per slice; it re-checks owner, incarnation and archive.
-  return db.settleDeadWorkerTerminalReleases(exited)
+  const settled = db.terminalReleases.settleDeadWorkerTerminalReleases(exited)
+  for (const { resource } of candidates) {
+    archiveFinishedCodexWorker(db, resource)
+  }
+  return settled
 }
 
 function readSqliteNow(db: OrchestrationDb): string {

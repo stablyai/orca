@@ -1,32 +1,32 @@
 import { readStructuredAgentLaunchRecord } from '@/lib/agent-session/launch/structured-agent-session-launch-persistence'
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   RuntimeMobileSessionAgentTab,
   RuntimeMobileSessionTerminalClientTab
-} from '../../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type {
   TerminalLayoutSnapshot,
   TerminalTab
-} from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { defaultAgentChatLabel } from '../../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
-import { sanitizeTerminalLayoutPaneTitlesForLabels } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-title-sanitization'
+} from '#shared/workspace-layout/terminal-tab-types'
+import { defaultAgentChatLabel } from '#shared/agent-session/conversation-naming/agent-session-chat-label'
+import { sanitizeTerminalLayoutPaneTitlesForLabels } from '#shared/workspace-layout/terminal-topology/terminal-pane-title-sanitization'
 import { resolveTerminalLayoutRoot } from '../../hosted-terminals/actions/remote-terminal-layout-resolution'
-import { retainLocalScrollbackInRemoteLayout } from '@/components/terminal-pane/snapshots/remote-layout-scrollback-retention'
+import { retainLocalScrollbackInRemoteLayout } from '@/lib/terminal/layout/remote-layout-scrollback-retention'
 import { getRemoteRuntimePtyEnvironmentId } from '../../hosted-terminals/identity/remote-runtime-pty-owner'
 import {
   HOST_TERMINAL_SURFACE_SEPARATOR,
   WEB_TERMINAL_SURFACE_TAB_PREFIX,
   toWebTerminalSurfaceTabId
-} from '../../../../../shared/workspace-layout/terminal-surface-id'
+} from '#shared/workspace-layout/terminal-surface-id'
 import type {
   ReadyBrowserSurface,
   ReadyEditorSurface,
   ReadyTerminalSurface,
   MirroredAgentTab
 } from '../state'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { structuredAgentSessionTabId } from '#shared/agent-session/view/structured-agent-session-projection'
 import { hasStructuredAgentSessionLaunchCancellationTombstone } from '@/lib/agent-session/launch/structured-agent-session-launch-registry'
 import { withPendingPaneTitleRenames } from '../naming/pending-pane-title-renames'
 import {
@@ -72,15 +72,22 @@ export function buildMirroredAgentTabs(
   fallbackGroupId: string,
   sortOffset: number,
   currentUnifiedTabs: readonly Tab[],
-  now: number
+  now: number,
+  options: {
+    mayAdopt?: (tab: Tab) => boolean
+    mayProject?: (tab: RuntimeMobileSessionAgentTab) => boolean
+    currentTabsById?: ReadonlyMap<string, Tab>
+  } = {}
 ): MirroredAgentTab[] {
+  const { mayAdopt = () => true, mayProject } = options
   const agentTabs = snapshot.tabs
     .filter(isAgentSessionTab)
     .filter(
       (tab) =>
+        (!mayProject || mayProject(tab)) &&
         !hasStructuredAgentSessionLaunchCancellationTombstone(snapshot.worktree, tab.sessionId)
     )
-  const occupiedIds = new Set(currentUnifiedTabs.map((tab) => tab.id))
+  const occupiedIds = options.currentTabsById ?? new Set(currentUnifiedTabs.map((tab) => tab.id))
   const assignedIds = new Set<string>()
   const replacementTabs = new Map<string, Tab>()
   const replacementIds = new Set<string>()
@@ -91,13 +98,16 @@ export function buildMirroredAgentTabs(
     const existing =
       currentUnifiedTabs.find(
         (candidate) =>
-          candidate.contentType === 'agent-session' && candidate.entityId === tab.sessionId
+          candidate.contentType === 'agent-session' &&
+          candidate.entityId === tab.sessionId &&
+          mayAdopt(candidate)
       ) ??
       currentUnifiedTabs.find(
         (candidate) =>
           !replacementIds.has(candidate.id) &&
           candidate.contentType === 'agent-session' &&
-          candidate.entityId === tab.replacesSessionId
+          candidate.entityId === tab.replacesSessionId &&
+          mayAdopt(candidate)
       )
     if (existing) {
       replacementTabs.set(tab.sessionId, existing)
@@ -111,7 +121,8 @@ export function buildMirroredAgentTabs(
         (candidate) =>
           !replacementIds.has(candidate.id) &&
           candidate.contentType === 'agent-session' &&
-          candidate.entityId === tab.sessionId
+          candidate.entityId === tab.sessionId &&
+          mayAdopt(candidate)
       )
     const launch = readStructuredAgentLaunchRecord(tab.sessionId)
     const address =
@@ -124,11 +135,10 @@ export function buildMirroredAgentTabs(
     let localId = existing?.id ?? baseId
     if (!existing || assignedIds.has(localId)) {
       let suffix = 0
-      while (occupiedIds.has(localId)) {
+      while (occupiedIds.has(localId) || assignedIds.has(localId)) {
         localId = `${baseId}:history-${++suffix}`
       }
     }
-    occupiedIds.add(localId)
     assignedIds.add(localId)
     return {
       hostTabId: tab.id,
@@ -160,10 +170,7 @@ export function buildMirroredAgentTabs(
   })
 }
 
-export function isRuntimeTerminalTabForEnvironment(
-  tab: TerminalTab,
-  environmentId: string
-): boolean {
+function isRuntimeTerminalTabForEnvironment(tab: TerminalTab, environmentId: string): boolean {
   if (!tab.ptyId) {
     return false
   }

@@ -1,36 +1,35 @@
 import { useEffect, useState, useCallback } from 'react'
-import { View, Text, ScrollView, ActivityIndicator } from 'react-native'
+import { View, ScrollView } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useFocusEffect, useLocalSearchParams } from 'expo-router'
-import { ChevronLeft, RefreshCw, User } from 'lucide-react-native'
+import { ChevronLeft, RefreshCw } from 'lucide-react-native'
 import { loadHosts, peekHosts } from '../host-catalog/host-store'
-import { useForceReconnect, useHostClient } from '../transport/connection/host-client-hooks'
+import { useHostClient } from '../transport/connection/host-client-hooks'
 import { useHostConnectionInputs } from '../transport/connection/client-context-connection-metrics'
 import { classifyConnection, isConnectionOutage } from '../transport/connection/connection-health'
 import {
   HostOfflineBanner,
   useHostOfflineBanner
 } from '../components/host-connection/HostOfflineBanner'
+import { RefreshControl } from '../components/list/RefreshControl'
+import { useAskedRefresh } from '../components/list/use-asked-refresh'
 import { useRefreshHint } from '../query/refresh-hint'
 import { MobileAccountsLoadState } from './MobileAccountsLoadState'
-import { colors, spacing } from '../theme/mobile-theme'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { spacing } from '../theme/mobile-theme'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { styles } from './mobile-accounts-screen-styles'
+import { stylesSheet } from './mobile-accounts-screen-styles'
 import { useNow } from '../hooks/use-now'
 import { ClaudeIcon, OpenAIIcon } from '../components/icons/AgentIcons'
-import './usage/UsageBar'
 import {
   type ProviderKey,
+  getAccountUsageReadings,
   getActiveProviderRateLimits,
   getInactiveProviderUsage,
   getSystemDefaultProviderUsage,
-  getOtherUsageProviders,
   hasActiveProviderUsage
 } from './usage/usage-selectors'
-import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { getProviderDisplayName } from '../../../src/shared/agent-usage/display/usage-provider-windows'
-import { ProviderUsageWindows } from './ProviderUsageWindows'
+import { EarlierUsageContext, ProviderUsageWindows } from './ProviderUsageWindows'
 import {
   getActiveCodexAccountIdForRateLimitTarget,
   getCodexResetCreditSummary
@@ -39,11 +38,17 @@ import { CodexResetCreditAction } from './usage/CodexResetCreditAction'
 import { UsageStatusNote } from './usage/UsageStatusNote'
 import { useCodexResetCreditAction } from './usage/use-codex-reset-credit-action'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
+import { TransientToast, useTransientToast } from '../components/feedback/TransientToast'
 import { NavBar } from '../components/nav-bar/NavBar'
-import { NavBarButton } from '../components/nav-bar/NavBarButton'
+import { NavBarButton, NavBarButtonOnSheetContext } from '../components/nav-bar/NavBarButton'
 import { ListGroup, SectionHeader, ListRow } from '../components/list/ListGroup'
 import { useRouteHandoff } from '../navigation/route-handoff'
+import { accountPlace, accountPlaceNames, systemDefaultPlace } from './account-place'
 import { useMobileAccountsSnapshot } from './use-mobile-accounts-snapshot'
+import { antigravityBusyId } from './antigravity-account-section'
+import { ProviderAccountSections } from './provider-account-sections'
+import { requestProviderAccountSelect } from './provider-account-select'
+import { cliLoginLabel } from '../../../src/shared/agent-accounts/cli-login-label'
 import {
   getManagedAccountInlineLabel,
   getManagedAccountPrimaryLabel
@@ -52,20 +57,24 @@ import {
   getCodexAccountDisplayDetail,
   getCodexAccountDisplayLabel
 } from '../../../src/shared/agent-accounts/codex-account-display-label'
+import { errorMessage } from '../../../src/shared/errors/error-message'
+import { useThemedStyles } from '../theme/themed-styles'
+import { ManageOnDesktopHint, useAccountsScreenSignIn } from './sign-in/use-accounts-screen-sign-in'
+import { triggerError } from '../platform/haptics/haptics'
+import { LoadedContent } from '../components/motion/LoadedContent'
 
 type AccountsNotice = { title: string; message: string }
 
 // Use page ConfirmModal because RN Web Alert.alert is a no-op; Back must hand off to shell’s native stack.
 export function MobileAccountsScreen() {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const router = useRouteHandoff()
   const insets = useSafeAreaInsets()
   const { hostId } = useLocalSearchParams<{ hostId: string }>()
 
-  // Why: shared client per host. See docs/mobile-shared-client-per-host.md.
+  // Why: shared client per host.
   const { client, state: connState } = useHostClient(hostId)
-  const forceReconnect = useForceReconnect()
   const connectionInputs = useHostConnectionInputs(hostId)
   // Seed from the last host read so the subtitle is there on the first frame.
   const [hostName, setHostName] = useState(
@@ -73,8 +82,11 @@ export function MobileAccountsScreen() {
   )
   const [hostError, setHostError] = useState<string | null>(null)
   const [busyAccountId, setBusyAccountId] = useState<string | null>(null)
+  // The computer took the switch, and the accounts are being read again.
+  const [switched, setSwitched] = useState(false)
   const [clockEnabled, setClockEnabled] = useState(false)
   const [notice, setNotice] = useState<AccountsNotice | null>(null)
+  const { message: toastMessage, showToast } = useTransientToast()
 
   const accounts = useMobileAccountsSnapshot({
     hostId,
@@ -82,7 +94,19 @@ export function MobileAccountsScreen() {
     connState,
     lastConnectedAt: connectionInputs.lastConnectedAt
   })
-  const { snapshot, live, refresh, refreshing, acceptSnapshot } = accounts
+  const { snapshot, live, acceptSnapshot } = accounts
+  const [providerAccountsReload, setProviderAccountsReload] = useState(0)
+  const refresh = useCallback(async () => {
+    setProviderAccountsReload((value) => value + 1)
+    await accounts.refresh()
+  }, [accounts.refresh])
+  const showSwitched = useCallback(async () => {
+    setSwitched(true)
+    await refresh()
+    setSwitched(false)
+  }, [refresh])
+  const [pulling, pull] = useAskedRefresh(refresh)
+  const [asked, ask] = useAskedRefresh(refresh)
   const error = accounts.error ?? hostError
   // Stored accounts stay up while connecting or offline; re-pair and a failed read on a live connection say so instead.
   const showsAccounts =
@@ -92,13 +116,29 @@ export function MobileAccountsScreen() {
     client,
     connState,
     lastConnectedAt: connectionInputs.lastConnectedAt,
-    outage: isConnectionOutage(classifyConnection({ state: connState, ...connectionInputs })),
-    forceReconnect: hostId && forceReconnect ? () => void forceReconnect(hostId) : null,
+    outage: isConnectionOutage(classifyConnection({ state: connState, ...connectionInputs }, t)),
     hasData: showsAccounts,
-    asOf: accounts.readAt
+    asOf: accounts.readAt,
+    live: true
   })
+  const earlier = !live && offlineBanner !== null
+  // Accounts are added and signed in again on the computer, whose login the phone relays.
+  const signIn = useAccountsScreenSignIn({
+    client,
+    connected: connState === 'connected',
+    hostName,
+    bottomInset: insets.bottom,
+    live,
+    earlier,
+    onSignedIn: () => void refresh()
+  })
+  // A slow switch, except where the row itself spins.
+  const switching =
+    busyAccountId !== null && !switched && !busyAccountId.startsWith(antigravityBusyId(''))
   // Stored accounts wait on the stream's first answer for their usage.
-  const showRefreshLine = useRefreshHint(showsAccounts && !live && offlineBanner === null)
+  const showRefreshLine = useRefreshHint(
+    showsAccounts && offlineBanner === null && (!live || switching)
+  )
   const {
     supported: codexResetSupported,
     resetting: resettingCodex,
@@ -157,31 +197,19 @@ export function MobileAccountsScreen() {
         return
       }
       setBusyAccountId(accountId ?? `${provider}:default`)
-      const method =
-        provider === 'claude'
-          ? 'accounts.selectClaude'
-          : codexTarget?.runtime === 'wsl'
-            ? 'accounts.selectCodexForTarget'
-            : 'accounts.selectCodex'
       const title = t('accounts.screen.switchFailed', 'Could not switch account')
       try {
-        // Use distinct WSL-targeted RPC: older hosts silently strip unknown fields, so version skew must fail before mutation.
-        const params =
-          codexTarget?.runtime === 'wsl' ? { accountId, target: codexTarget } : { accountId }
-        const res = await client.sendRequest(method, params)
-        if (!res.ok) {
-          setNotice({ title, message: res.error.message })
-        } else {
-          // Refresh optimistically so disconnected subscription cannot delay feedback.
-          await refresh()
-        }
+        await requestProviderAccountSelect(client, snapshot, provider, accountId)
+        // Refresh optimistically so disconnected subscription cannot delay feedback.
+        await showSwitched()
       } catch (e) {
-        setNotice({ title, message: e instanceof Error ? e.message : String(e) })
+        triggerError()
+        setNotice({ title, message: errorMessage(e) })
       } finally {
         setBusyAccountId(null)
       }
     },
-    [client, refresh, snapshot, t]
+    [client, showSwitched, snapshot, t]
   )
 
   const renderProviderSection = (provider: ProviderKey) => {
@@ -193,13 +221,25 @@ export function MobileAccountsScreen() {
       provider === 'codex' && snapshot.codex.activeAccountIdsByRuntime
         ? getActiveCodexAccountIdForRateLimitTarget(snapshot)
         : state.activeAccountId
+    // The tapped account takes the tick at once, and gives it back if the switch fails.
+    const tickedId =
+      busyAccountId === `${provider}:default`
+        ? null
+        : (state.accounts.find((account) => account.id === busyAccountId)?.id ?? activeAccountId)
     const activeUsage = getActiveProviderRateLimits(snapshot, provider)
-    const systemDefaultUsage = getSystemDefaultProviderUsage(snapshot, provider, activeAccountId)
-    const resetCredit = provider === 'codex' ? getCodexResetCreditSummary(activeUsage, now) : null
+    const readingFor = getAccountUsageReadings(snapshot, provider)
+    const sysUsage = getSystemDefaultProviderUsage(snapshot, provider, activeAccountId, readingFor)
+    const activeAcct = state.accounts.find((a) => a.id === activeAccountId) ?? null
+    const sel = activeAcct ? readingFor(activeAcct) : sysUsage.limits
+    const resetCredit = provider === 'codex' ? getCodexResetCreditSummary(sel, now, t) : null
     const Icon = provider === 'claude' ? ClaudeIcon : OpenAIIcon
+    const placeName = accountPlaceNames(state.accounts)
+    const defaultPlace = systemDefaultPlace(snapshot, provider)
+    // Without a named place, a null account doesn't prove the host uses System default.
+    const defaultInUse =
+      activeAccountId === null && (defaultPlace?.runtime === 'host' || !!defaultPlace?.wslDistro)
     // Stored rows may name a selection or Codex target the desktop has since changed.
     const switchBlocked = busyAccountId !== null || resettingCodex || !live
-    const spinner = <ActivityIndicator size="small" color={colors.textSecondary} />
     return (
       <View>
         <SectionHeader
@@ -207,82 +247,114 @@ export function MobileAccountsScreen() {
           icon={<Icon size={14} />}
           first={provider === 'claude'}
         />
-        <ListGroup style={styles.group}>
+        <ListGroup>
           {/* A blocked row drops its press instead of dimming, so the picked one keeps full contrast. */}
           <ListRow
             key="default"
-            title={t('accounts.screen.default', 'System default')}
-            subtitle={t('accounts.screen.agentLogin', "Use the agent's own login")}
+            title={cliLoginLabel(provider, t)}
+            subtitle={[
+              t('accounts.screen.agentLogin', "Use the agent's own login"),
+              defaultPlace && placeName(defaultPlace)
+            ]
+              .filter(Boolean)
+              .join(' · ')}
             detail={
-              hasActiveProviderUsage(systemDefaultUsage.limits) ? (
+              hasActiveProviderUsage(sysUsage.limits) ? (
                 <ProviderUsageWindows
-                  limits={systemDefaultUsage.limits}
+                  limits={sysUsage.limits}
                   now={now}
-                  isFetching={systemDefaultUsage.isFetching}
+                  isFetching={sysUsage.isFetching}
                   showEmptyWindows
                 />
               ) : undefined
             }
-            accessory={busyAccountId === `${provider}:default` ? spinner : undefined}
-            selected={activeAccountId === null}
-            onPress={switchBlocked ? undefined : () => void selectAccount(provider, null)}
+            selected={tickedId === null}
+            onPress={
+              switchBlocked
+                ? undefined
+                : () => {
+                    // The picked row keeps its press so screen readers still hear it as selected.
+                    if (!defaultInUse) {
+                      void selectAccount(provider, null)
+                    }
+                  }
+            }
           />
-          {state.accounts.map((account) => {
+          {accounts.orderedAccounts[provider].map((account) => {
             const isActive = activeAccountId === account.id
             const inactiveEntry = !isActive
               ? getInactiveProviderUsage(snapshot, provider, account.id)
               : null
-            const usage = isActive ? activeUsage : (inactiveEntry?.rateLimits ?? null)
+            const usage = readingFor(account)
             const isFetching =
-              (isActive && usage?.status === 'fetching') ||
+              (isActive && activeUsage?.status === 'fetching') ||
               (!isActive && inactiveEntry?.isFetching === true)
             const title = getManagedAccountPrimaryLabel(account)
             // Codex logins can share an email across workspaces; desktop tells them apart the same way.
-            const detail =
-              provider === 'codex' ? getCodexAccountDisplayDetail(account, state.accounts) : null
+            const place = placeName(accountPlace(account))
+            const detail = [
+              provider === 'codex' ? getCodexAccountDisplayDetail(account, state.accounts) : null,
+              place
+            ]
+              .filter(Boolean)
+              .join(' · ')
+            const row = signIn.rowFor(provider, account, activeAccountId, snapshot)
+            const signedOutRow = {
+              ...row,
+              label: (...[name, ...rest]: Parameters<typeof row.label>) =>
+                row.label(place ? `${name}, ${place}` : name, ...rest)
+            }
+            const { signedOut, offerSignIn } = signedOutRow
             return (
               <ListRow
                 key={account.id}
                 title={title}
+                titleEllipsis="email"
                 subtitle={
-                  [title === account.email ? null : account.email, detail]
+                  [title === account.email ? null : account.email, detail, signedOutRow.note]
                     .filter(Boolean)
                     .join(' · ') || undefined
                 }
-                accessibilityLabel={
+                {...signedOutRow.props}
+                accessibilityLabel={signedOutRow.label(
                   provider === 'codex'
                     ? getCodexAccountDisplayLabel(account, state.accounts)
                     : getManagedAccountInlineLabel(account)
-                }
+                )}
+                // A signed-out account has no usage to show until it signs in again.
                 detail={
-                  <>
-                    <ProviderUsageWindows
-                      limits={usage}
-                      now={now}
-                      isFetching={isFetching}
-                      showEmptyWindows
-                    />
-                    {usage ? <UsageStatusNote limits={usage} /> : null}
-                  </>
+                  signedOut ? undefined : (
+                    <>
+                      <ProviderUsageWindows
+                        limits={usage}
+                        now={now}
+                        isFetching={isFetching}
+                        showEmptyWindows
+                      />
+                      {usage ? <UsageStatusNote limits={usage} /> : null}
+                    </>
+                  )
                 }
-                accessory={busyAccountId === account.id ? spinner : undefined}
-                selected={isActive}
+                selected={tickedId === account.id}
                 onPress={
-                  switchBlocked || isActive
-                    ? undefined
-                    : () => void selectAccount(provider, account.id)
+                  offerSignIn && live
+                    ? () => signIn.start({ provider, accountId: account.id })
+                    : switchBlocked || isActive || signedOut
+                      ? undefined
+                      : () => void selectAccount(provider, account.id)
                 }
               />
             )
           })}
-          {resetCredit && codexResetSupported && resetScope && connState === 'connected' ? (
+          {signIn.addRow(provider, state.accounts)}
+          {resetCredit && codexResetSupported && resetScope ? (
             <CodexResetCreditAction
               key="codex-reset"
               summary={resetCredit}
               scopeLabel={resetScopeLabel}
               busy={resettingCodex}
-              disabled={resettingCodex || busyAccountId !== null || connState !== 'connected'}
-              onPress={confirmCodexReset}
+              disabled={resettingCodex || busyAccountId !== null || earlier}
+              onPress={() => live && confirmCodexReset()}
             />
           ) : null}
         </ListGroup>
@@ -290,56 +362,32 @@ export function MobileAccountsScreen() {
     )
   }
 
-  // Every other provider desktop shows usage for; usage only, since accounts are managed on desktop.
-  const renderOtherProviders = () => {
-    const providers = snapshot ? getOtherUsageProviders(snapshot) : []
-    if (providers.length === 0) {
-      return null
-    }
-    return (
-      <View>
-        <SectionHeader title={t('accounts.screen.otherAgents', 'Other agents')} />
-        <ListGroup style={styles.group}>
-          {providers.map((limits) => (
-            <ListRow
-              key={limits.provider}
-              title={getProviderDisplayName(limits.provider)}
-              leading={<MobileAgentIcon agentId={limits.provider} size={16} />}
-              detail={
-                <>
-                  <ProviderUsageWindows limits={limits} now={now} />
-                  <UsageStatusNote limits={limits} />
-                </>
-              }
-            />
-          ))}
-        </ListGroup>
-      </View>
-    )
-  }
-
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <NavBar
-        leading={
-          <NavBarButton
-            icon={ChevronLeft}
-            onPress={() => router.back()}
-            accessibilityLabel={t('common.back', 'Back')}
-          />
-        }
-        title={t('accounts.screen.title', 'Accounts')}
-        subtitle={hostName || undefined}
-        refreshing={showRefreshLine}
-        trailing={
-          <NavBarButton
-            icon={refreshing ? RefreshingIcon : RefreshCw}
-            onPress={() => void refresh()}
-            disabled={!client || refreshing || connState !== 'connected'}
-            accessibilityLabel={t('accounts.screen.refreshAccounts', 'Refresh accounts')}
-          />
-        }
-      />
+      {/* The bar takes the grouped page's grey, so its buttons need the fill that reads on it. */}
+      <NavBarButtonOnSheetContext.Provider value>
+        <NavBar
+          style={styles.bar}
+          leading={
+            <NavBarButton
+              icon={ChevronLeft}
+              onPress={() => router.back()}
+              accessibilityLabel={t('common.back', 'Back')}
+            />
+          }
+          title={t('accounts.screen.title', 'Accounts')}
+          subtitle={hostName || undefined}
+          refreshing={(showRefreshLine && !pulling) || asked}
+          trailing={
+            <NavBarButton
+              icon={RefreshCw}
+              onPress={ask}
+              disabled={!client || asked || pulling || connState !== 'connected'}
+              accessibilityLabel={t('accounts.screen.refreshAccounts', 'Refresh accounts')}
+            />
+          }
+        />
+      </NavBarButtonOnSheetContext.Provider>
 
       <ScrollView
         contentContainerStyle={[
@@ -347,43 +395,47 @@ export function MobileAccountsScreen() {
           !showsAccounts && { flexGrow: 1 },
           { paddingBottom: insets.bottom + spacing.xl }
         ]}
+        refreshControl={
+          <RefreshControl
+            refreshing={pulling}
+            onRefresh={pull}
+            enabled={showsAccounts && connState === 'connected' && !asked}
+          />
+        }
       >
         {!showsAccounts ? (
           <MobileAccountsLoadState
             connState={connState}
             hostName={hostName}
             error={error}
+            isReading={accounts.isReading}
             onRetry={() => void refresh()}
-            onReconnect={hostId && forceReconnect ? () => void forceReconnect(hostId) : null}
-            onRepair={() => router.push('/pair-scan')}
           />
         ) : (
-          <>
-            {offlineBanner ? (
-              <View style={styles.offlineBanner}>
-                <HostOfflineBanner
-                  hostName={hostName}
-                  offline={offlineBanner.offline}
-                  asOf={offlineBanner.asOf}
-                  onRetry={offlineBanner.retry}
-                />
-              </View>
-            ) : null}
-            {renderProviderSection('claude')}
-            {renderProviderSection('codex')}
-            {renderOtherProviders()}
-            <View style={styles.footerHint}>
-              <User size={14} color={colors.textMuted} />
-              <Text style={styles.footerHintText}>
-                {t(
-                  'accounts.screen.manageAccountsHint',
-                  'Add or re-authenticate accounts from desktop Settings → Accounts.'
-                )}
-              </Text>
-            </View>
-          </>
+          <LoadedContent>
+            <EarlierUsageContext value={earlier}>
+              <HostOfflineBanner hostName={hostName} state={offlineBanner} />
+              {renderProviderSection('claude')}
+              {renderProviderSection('codex')}
+              <ProviderAccountSections
+                client={client}
+                live={live}
+                snapshot={snapshot}
+                now={now}
+                reloadKey={providerAccountsReload}
+                busyAccountId={busyAccountId}
+                switchBlocked={busyAccountId !== null || resettingCodex || !live}
+                onBusyAccountId={setBusyAccountId}
+                onSwitched={showSwitched}
+                onNotice={setNotice}
+                onToast={showToast}
+              />
+              {signIn.supported ? null : <ManageOnDesktopHint />}
+            </EarlierUsageContext>
+          </LoadedContent>
         )}
       </ScrollView>
+      {signIn.overlay}
       <ConfirmModal
         visible={codexResetConfirmation !== null}
         title={codexResetConfirmation?.title ?? ''}
@@ -392,6 +444,7 @@ export function MobileAccountsScreen() {
         onConfirm={acceptCodexReset}
         onCancel={cancelCodexReset}
       />
+      <TransientToast message={toastMessage} bottomInset={insets.bottom} />
       <ConfirmModal
         visible={notice !== null}
         title={notice?.title ?? ''}
@@ -402,8 +455,4 @@ export function MobileAccountsScreen() {
       />
     </SafeAreaView>
   )
-}
-
-function RefreshingIcon({ color }: { color?: string }) {
-  return <ActivityIndicator size="small" color={color} />
 }

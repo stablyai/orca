@@ -1,9 +1,7 @@
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { cn } from '@/lib/class-names'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import type { TerminalAgent } from '../../../../../shared/agent-status/identity/terminal-agent'
-import '../../sidebar/workspace-card/activity/worktree-card-empty-inputs'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { FilledBellIcon } from '../../sidebar/workspace-card/identity/worktree-card-glyphs'
 import { ShellIcon } from '../../terminal/shells/ShellIcon'
 import {
@@ -13,7 +11,7 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 
 type TerminalTabLeadingIconProps = {
-  agent: TerminalAgent | null
+  agent: string | null
   activityStatus: TerminalTabActivityStatus
   shell: TerminalTab['shellOverride']
   showUnreadActivity: boolean
@@ -22,12 +20,10 @@ type TerminalTabLeadingIconProps = {
   progress?: number
   /** Shown in place of the agent's icon: a bot's tabs show the bot's picture. */
   identity?: React.ReactNode
-  /** Icon-only slot: identity icon with the bell or state as a corner badge, so 32px fits. */
-  compact?: boolean
 }
 
 type TerminalTabAgentIdentityIconProps = {
-  agent: TerminalAgent
+  agent: string
   isActive: boolean
   className?: string
 }
@@ -55,8 +51,7 @@ export function TerminalTabLeadingIcon({
   showUnreadActivity,
   isActive,
   progress,
-  identity,
-  compact = false
+  identity
 }: TerminalTabLeadingIconProps): React.JSX.Element {
   const t = useTranslate()
   const identityIcon = identity ? (
@@ -66,47 +61,11 @@ export function TerminalTabLeadingIcon({
   ) : agent ? (
     <TerminalTabAgentIdentityIcon agent={agent} isActive={isActive} />
   ) : null
-  if (compact) {
-    const dotState = showUnreadActivity ? null : terminalTabActivityToAgentDotState(activityStatus)
-    return (
-      <span
-        className="relative inline-flex shrink-0"
-        data-testid={showUnreadActivity ? 'tab-activity-bell' : undefined}
-        aria-label={
-          showUnreadActivity
-            ? t(
-                'auto.components.tab.bar.TerminalTabLeadingIcon.7ab2964bea',
-                'Unread agent completion'
-              )
-            : undefined
-        }
-      >
-        {identityIcon ?? (
-          <span className={`inline-flex ${isActive ? '' : 'opacity-70'}`} aria-hidden>
-            <ShellIcon shell={shell} size={12} />
-          </span>
-        )}
-        {showUnreadActivity ? (
-          <span
-            aria-hidden
-            className="absolute -right-1 -top-1 size-1.5 rounded-full bg-status-warning ring-1 ring-tab-inactive"
-          />
-        ) : dotState ? (
-          <span
-            className="absolute -right-1.5 -top-1.5 inline-flex"
-            data-testid="tab-agent-activity-indicator"
-            data-agent-activity-status={activityStatus}
-          >
-            <AgentStateDot state={dotState} size="sm" title={null} progress={progress} />
-          </span>
-        ) : null}
-      </span>
-    )
-  }
   if (showUnreadActivity) {
     return (
       <span
         data-testid="tab-activity-bell"
+        data-tab-activity-mark=""
         aria-label={t(
           'auto.components.tab.bar.TerminalTabLeadingIcon.7ab2964bea',
           'Unread agent completion'
@@ -119,12 +78,13 @@ export function TerminalTabLeadingIcon({
     )
   }
 
-  // Share activity mapping with recent-tab badges; idle states retain agent/shell identity.
+  // Live and error states show a dot beside identity; seen done and idle show only the identity icon.
   const dotState = terminalTabActivityToAgentDotState(activityStatus)
   if (dotState) {
     return (
       <span
         data-testid="tab-agent-activity-indicator"
+        data-tab-activity-mark=""
         data-agent-activity-status={activityStatus}
         className="mr-1 inline-flex shrink-0 items-center gap-1"
       >

@@ -1,6 +1,6 @@
 // Reject capabilities without adapter implementations so declarations remain trustworthy.
 
-import type { AgentSessionCapabilities } from '../../../../shared/agent-session/capabilities/agent-session-capabilities'
+import type { AgentSessionCapabilities } from '#shared/agent-session/capabilities/agent-session-capabilities'
 import type { StructuredAgentDefinition } from './structured-agent-definition'
 import type { StructuredAgentSessionAdapter } from './structured-agent-session-adapter'
 
@@ -11,40 +11,68 @@ export type StructuredAgentRegistration = {
 
 type AdapterMethod = keyof StructuredAgentSessionAdapter
 
-/** Rewind may use provider recovery or a fork on next launch. */
+/** Rewind may use provider recovery, a fork on next launch, or a fresh session (portable). */
 function requiredAdapterMethods(
   capabilities: AgentSessionCapabilities,
   adapter: StructuredAgentSessionAdapter
 ): AdapterMethod[] {
   return [
-    ...(capabilities.fork ? (['copyConversation'] as const) : []),
+    ...(capabilities.fork && capabilities.fork !== 'portable'
+      ? (['copyConversation'] as const)
+      : []),
     ...(capabilities.compact ? (['compact'] as const) : []),
     ...(capabilities.threadGoal ? (['changeThreadGoal'] as const) : []),
-    ...(capabilities.rewind && !adapter.forkForRewind ? (['rewind', 'recoverRewind'] as const) : [])
+    ...(capabilities.rewind && !capabilities.portableRewind && !adapter.forkForRewind
+      ? (['rewind', 'recoverRewind'] as const)
+      : [])
   ]
 }
 
 export class StructuredAgentRegistry {
-  private readonly byAgent: ReadonlyMap<string, StructuredAgentRegistration>
+  private readonly byAgent: Map<string, StructuredAgentRegistration>
+  private readonly builtInAgents: ReadonlySet<string>
 
   constructor(registrations: readonly StructuredAgentRegistration[]) {
     const byAgent = new Map<string, StructuredAgentRegistration>()
     for (const registration of registrations) {
-      const { agent, capabilities } = registration.definition
+      this.assertValidRegistration(registration)
+      const { agent } = registration.definition
       if (byAgent.has(agent)) {
         throw new Error(`structured agent ${agent} is registered twice`)
-      }
-      const missing = requiredAdapterMethods(capabilities, registration.adapter).find(
-        (method) => !registration.adapter[method]
-      )
-      if (missing) {
-        throw new Error(
-          `structured agent ${agent} declares a capability its adapter has no ${missing} for`
-        )
       }
       byAgent.set(agent, registration)
     }
     this.byAgent = byAgent
+    this.builtInAgents = new Set(byAgent.keys())
+  }
+
+  private assertValidRegistration(registration: StructuredAgentRegistration): void {
+    const { agent, capabilities } = registration.definition
+    const missing = requiredAdapterMethods(capabilities, registration.adapter).find(
+      (method) => !registration.adapter[method]
+    )
+    if (missing) {
+      throw new Error(
+        `structured agent ${agent} declares a capability its adapter has no ${missing} for`
+      )
+    }
+  }
+
+  /** Adds or replaces a dynamic registration; never shadows a built-in agent. */
+  setDynamic(registration: StructuredAgentRegistration): void {
+    const { agent } = registration.definition
+    if (this.builtInAgents.has(agent)) {
+      throw new Error(`structured agent ${agent} is built in and cannot be replaced dynamically`)
+    }
+    this.assertValidRegistration(registration)
+    this.byAgent.set(agent, registration)
+  }
+
+  deleteDynamic(agent: string): boolean {
+    if (this.builtInAgents.has(agent)) {
+      return false
+    }
+    return this.byAgent.delete(agent)
   }
 
   registration(agent: string): StructuredAgentRegistration | null {

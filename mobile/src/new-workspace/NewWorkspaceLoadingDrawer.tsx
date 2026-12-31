@@ -1,3 +1,4 @@
+import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useEffect, useMemo, useState } from 'react'
 import {
   ActivityIndicator,
@@ -10,9 +11,13 @@ import {
   View,
   useWindowDimensions
 } from 'react-native'
-import { BOTTOM_DRAWER_SHOW_DURATION_MS } from '../components/bottom-drawer/bottom-drawer-constants'
-import { bottomDrawerStyles } from '../components/bottom-drawer/bottom-drawer-styles'
-import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import {
+  BOTTOM_DRAWER_SHOW_DURATION_MS,
+  SHEET_FLOAT_GAP,
+  spaceUnderSheet
+} from '../components/bottom-drawer/bottom-drawer-constants'
+import { bottomDrawerStylesSheet } from '../components/bottom-drawer/bottom-drawer-styles'
+import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../layout/responsive-layout'
 import { useWindowSafeAreaInsets } from '../layout/side-safe-area'
 import {
@@ -20,9 +25,9 @@ import {
   downloadedMegabytesCaption
 } from '../mobile-web-shell/presentation/DownloadProgressBar'
 import type { ShellOverlayDownload } from '../mobile-web-shell/presentation/shell-overlay-load'
-import { colors, spacing, typography } from '../theme/mobile-theme'
-import { themedStyleSheet } from '../theme/themed-styles'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 
 const CANCEL_DRAG_DISTANCE = 40
 // Longer than the page cover's fade: the overlay WebView itself is still taking its first frames.
@@ -39,7 +44,9 @@ export function NewWorkspaceLoadingDrawer({
   onCancel: () => void
 }) {
   const t = useMobileTranslation()
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const bottomDrawerStyles = useThemedStyles(bottomDrawerStylesSheet)
+  const styles = useThemedStyles(stylesSheet)
   const insets = useWindowSafeAreaInsets()
   const { isWideLayout, modalMaxWidth } = useResponsiveLayout()
   const { height: screenHeight } = useWindowDimensions()
@@ -88,24 +95,30 @@ export function NewWorkspaceLoadingDrawer({
         <Pressable
           style={bottomDrawerStyles.backdropPressable}
           onPress={onCancel}
+          accessibilityRole="button"
           accessibilityLabel={t('common.cancel', 'Cancel')}
         />
       </Animated.View>
       <View
         style={[
           bottomDrawerStyles.anchor,
+          bottomDrawerStyles.floatGap,
           isWideLayout && bottomDrawerStyles.anchorWide,
-          { paddingLeft: insets.left, paddingRight: insets.right }
+          {
+            paddingLeft: insets.left + SHEET_FLOAT_GAP,
+            paddingRight: insets.right + SHEET_FLOAT_GAP
+          }
         ]}
         pointerEvents="box-none"
       >
         <Animated.View
           style={[
             bottomDrawerStyles.drawer,
+            bottomDrawerStyles.drawerFloating,
             {
               width: '100%',
               maxWidth: isWideLayout ? modalMaxWidth : undefined,
-              paddingBottom: insets.bottom + spacing.lg,
+              paddingBottom: spaceUnderSheet(insets.bottom, true),
               transform: [{ translateY: slide }]
             }
           ]}
@@ -132,7 +145,8 @@ export function NewWorkspaceLoadingDrawer({
 
 function DownloadProgress({ download }: { download: ShellOverlayDownload }) {
   const t = useMobileTranslation()
-  useMobileColorScheme()
+  const intlLocale = intlLocaleFor(useMobileUiLocale())
+  const styles = useThemedStyles(stylesSheet)
   return (
     <>
       <DownloadProgressBar
@@ -143,14 +157,19 @@ function DownloadProgress({ download }: { download: ShellOverlayDownload }) {
       />
       <Text style={styles.caption}>
         {t('newWorkspace.loadingDrawer.downloadProgress', 'Downloading… {{progress}}', {
-          progress: downloadedMegabytesCaption(download.receivedBytes, download.totalBytes)
+          progress: downloadedMegabytesCaption(
+            download.receivedBytes,
+            download.totalBytes,
+            t,
+            intlLocale
+          )
         })}
       </Text>
     </>
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   body: {
     height: 96,
     alignItems: 'center',

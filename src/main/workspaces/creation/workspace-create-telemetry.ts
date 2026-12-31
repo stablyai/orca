@@ -1,11 +1,13 @@
 import type { WorktreeCreateTiming } from '../../../shared/worktree/create-types'
+import type { Worktree } from '../../../shared/worktree/types'
 import type { WorkspaceCreateEntryPoint } from '../../../shared/worktree/creation/create-timing-vocabulary'
+import { bucketNestedRepoTelemetryCount } from '../../../shared/telemetry/nested-repo-telemetry'
 import { workspaceSourceSchema } from '../../../shared/telemetry/schemas/telemetry-property-schemas'
 import type { EventProps } from '../../../shared/telemetry/telemetry-event-classification'
 import type { WorkspaceSource } from '../../../shared/workspace/creation/workspace-source'
 import { isTelemetryEnabled, track } from '../../telemetry/client'
 import { getCohortAtEmit } from '../../telemetry/cohort-classifier'
-import { classifyWorkspaceCreateError } from '../../ipc/worktrees/creation/workspace-create-error-classifier'
+import { classifyWorkspaceCreateError } from './workspace-create-error-classifier'
 import { probeCreateEventRepoFacts } from '../../git/worktrees/creation/create-event-repo-probe'
 import {
   createWorktreeCreateTimingRecorder,
@@ -20,8 +22,22 @@ import {
 
 export type WorkspaceCreateTelemetry = {
   readonly timing: WorktreeCreateTimingRecorder
-  succeeded(timing?: WorktreeCreateTiming): void
+  succeeded(timing?: WorktreeCreateTiming, worktree?: Pick<Worktree, 'taskFolderMembers'>): void
   failed(error: unknown): void
+}
+
+function taskFolderProperties(
+  worktree: Pick<Worktree, 'taskFolderMembers'> | undefined,
+  isFolder: boolean
+): Pick<EventProps<'workspace_created'>, 'task_folder_root' | 'task_folder_member_count_bucket'> {
+  const memberCount = worktree?.taskFolderMembers?.length ?? 0
+  if (memberCount < 2) {
+    return {}
+  }
+  return {
+    task_folder_root: isFolder ? 'folder' : 'git',
+    task_folder_member_count_bucket: bucketNestedRepoTelemetryCount(memberCount)
+  }
 }
 
 export type WorkspaceCreateTelemetryArgs = {
@@ -58,12 +74,13 @@ export function beginWorkspaceCreateTelemetry(
 
   return {
     timing,
-    succeeded(createTiming) {
+    succeeded(createTiming, worktree) {
       settleOnce(() => {
         const props: EventProps<'workspace_created'> = {
           source,
           from_existing_branch: !args.isFolder && args.fromExistingBranch,
-          ...getCohortAtEmit()
+          ...getCohortAtEmit(),
+          ...taskFolderProperties(worktree, args.isFolder)
         }
         if (!inFlight) {
           track('workspace_created', props)
@@ -97,30 +114,32 @@ export function beginWorkspaceCreateTelemetry(
 }
 
 export type RuntimeWorkspaceCreateEvents = {
-  begin(repoPath: string): WorktreeCreateTimingRecorder
+  begin(repoPath: string, options?: { isFolder?: boolean }): WorktreeCreateTimingRecorder
 }
 
 /** Settle concurrency counts before returning, so subsequent preparation work is excluded. */
-export async function trackRuntimeWorkspaceCreate<T>(
+export async function trackRuntimeWorkspaceCreate<
+  T extends { worktree?: Pick<Worktree, 'taskFolderMembers'> }
+>(
   request: { telemetrySource?: unknown; baseBranch?: string },
   perform: (events: RuntimeWorkspaceCreateEvents) => Promise<T>
 ): Promise<T> {
   const session: { current?: WorkspaceCreateTelemetry } = {}
   try {
     const result = await perform({
-      begin(repoPath) {
+      begin(repoPath, options) {
         session.current = beginWorkspaceCreateTelemetry({
           source: request.telemetrySource,
           entryPoint: 'runtime',
           repoPath,
           fromExistingBranch:
             typeof request.baseBranch === 'string' && request.baseBranch.length > 0,
-          isFolder: false
+          isFolder: options?.isFolder === true
         })
         return session.current.timing
       }
     })
-    session.current?.succeeded()
+    session.current?.succeeded(undefined, result.worktree)
     return result
   } catch (error) {
     session.current?.failed(error)

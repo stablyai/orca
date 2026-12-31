@@ -3,7 +3,7 @@ import type { PRCheckDetail } from '../../../github/checks/check-types'
 import type { CheckStatus } from '../../../github/pull-requests/pull-request-types'
 import { checkRunTimes } from '../pr-check-time'
 
-export function mapGitLabPipelineJobStatusToCheckStatus(status: string): PRCheckDetail['status'] {
+function mapGitLabPipelineJobStatusToCheckStatus(status: string): PRCheckDetail['status'] {
   const s = status.toLowerCase()
   if (
     s === 'created' ||
@@ -21,9 +21,7 @@ export function mapGitLabPipelineJobStatusToCheckStatus(status: string): PRCheck
   return 'completed'
 }
 
-export function mapGitLabPipelineJobStatusToConclusion(
-  status: string
-): PRCheckDetail['conclusion'] {
+function mapGitLabPipelineJobStatusToConclusion(status: string): PRCheckDetail['conclusion'] {
   const s = status.toLowerCase()
   if (s === 'success') {
     return 'success'
@@ -92,7 +90,7 @@ export function gitLabPipelineToPRCheck(
 const MERGE_COMMIT_PIPELINE_REF = /^refs\/merge-requests\/\d+\/(?:merge|train)$/
 
 /** The pipeline's commit when the MR head has moved past it; unknown or merge-commit pipelines claim nothing. */
-export function getGitLabPipelineNotLatestCommitSha(
+function getGitLabPipelineNotLatestCommitSha(
   pipeline: GitLabPipeline,
   mrHeadSha: string | undefined
 ): string | undefined {
@@ -112,7 +110,8 @@ export function gitLabPipelineJobOutcome(job: {
   allowFailure?: boolean
 }): Pick<PRCheckDetail, 'status' | 'conclusion' | 'gitlabAllowedFailure'> {
   const status = job.status ?? ''
-  const allowedFailure = status.toLowerCase() === 'failed' && job.allowFailure === true
+  // GitLab passes a pipeline "with warnings" when an allowed job failed or was canceled.
+  const allowedFailure = job.allowFailure === true && /^(?:failed|canceled)$/i.test(status)
   return {
     status: mapGitLabPipelineJobStatusToCheckStatus(status),
     conclusion: allowedFailure ? 'neutral' : mapGitLabPipelineJobStatusToConclusion(status),
@@ -127,6 +126,11 @@ export function gitLabPipelineJobsToPRChecks(jobs: GitLabPipelineJob[]): PRCheck
     url: job.webUrl || null,
     ...checkRunTimes(job.startedAt, job.finishedAt),
     // Truthiness, not != null: the runtime RPC schema requires a positive int.
-    ...(job.id ? { gitlabJobId: job.id } : {})
+    ...(job.id
+      ? {
+          gitlabJobId: job.id,
+          ...(job.projectRef ? { gitlabJobProjectRef: job.projectRef } : {})
+        }
+      : {})
   }))
 }

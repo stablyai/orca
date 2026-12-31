@@ -4,26 +4,18 @@ import {
   linearTeamMembers,
   linearTeamStates
 } from '@/runtime/linear/runtime-linear-project-client'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { getLinearRuntimeTarget } from '@/runtime/linear/runtime-linear-client'
 import type { RowLessSource as RuntimeLinearSettings } from '@/runtime/hosts/selection/default-creation-host'
-import type {
-  LinearLabel,
-  LinearMember,
-  LinearWorkflowState
-} from '../../../../../shared/linear/workspace-types'
-import { unionLinearMetadataById } from '../../../components/task-page/linear/filters/linear-issue-attribute-filter-team-ids'
+import type { LinearLabel, LinearMember, LinearWorkflowState } from '#shared/linear/workspace-types'
+import { unionLinearMetadataById } from './linear-issue-attribute-filter-team-ids'
 import {
-  clearMetadataRequestStore,
-  createMetadataRequestStore,
   getFreshMetadata,
   loadMetadata,
   type MetadataRequestStore
 } from '../metadata/metadata-request-cache'
 import { useMetadataListRequest, type MetadataListState } from '../metadata/useMetadataListRequest'
-
-const linearStateStore = createMetadataRequestStore<LinearWorkflowState[]>()
-const linearLabelStore = createMetadataRequestStore<LinearLabel[]>()
-const linearMemberStore = createMetadataRequestStore<LinearMember[]>()
+import { linearLabelStore, linearMemberStore, linearStateStore } from './linear-metadata-stores'
 
 // Why: an omitted source has always meant this computer.
 const THIS_COMPUTER: RuntimeLinearSettings = { kind: 'local' }
@@ -38,12 +30,6 @@ function linearMetadataCacheKey(
   return target.kind === 'environment'
     ? `runtime:${target.environmentId}:${workspaceKey}:${teamId}`
     : `${workspaceKey}:${teamId}`
-}
-
-export function clearLinearMetadataCache(): void {
-  clearMetadataRequestStore(linearStateStore)
-  clearMetadataRequestStore(linearLabelStore)
-  clearMetadataRequestStore(linearMemberStore)
 }
 
 export function useTeamStates(
@@ -100,10 +86,11 @@ function useTeamsMetadataList<T extends { id: string }>(
   ) => Promise<T[]>,
   errorFallback: string
 ): MetadataListState<T> {
-  const [state, setState] = useState<MetadataListState<T>>({
+  const [state, setState] = useState<MetadataListState<T> & { stateKey: string | null }>({
     data: [],
     loading: false,
-    error: null
+    error: null,
+    stateKey: null
   })
   const activeKeyRef = useRef<string | null>(null)
   const settingsRef = useRef(settings)
@@ -126,7 +113,7 @@ function useTeamsMetadataList<T extends { id: string }>(
   useEffect(() => {
     if (!requestKey || stableTeamIds.length === 0) {
       activeKeyRef.current = null
-      setState({ data: [], loading: false, error: null })
+      setState({ data: [], loading: false, error: null, stateKey: null })
       return
     }
 
@@ -137,7 +124,12 @@ function useTeamsMetadataList<T extends { id: string }>(
           ?.data
     )
     if (cachedGroups.every((group): group is T[] => group !== undefined)) {
-      setState({ data: unionLinearMetadataById(cachedGroups), loading: false, error: null })
+      setState({
+        data: unionLinearMetadataById(cachedGroups),
+        loading: false,
+        error: null,
+        stateKey: requestKey
+      })
       return
     }
 
@@ -145,40 +137,38 @@ function useTeamsMetadataList<T extends { id: string }>(
       ...s,
       data: s.data.length ? ([] as typeof s.data) : s.data,
       loading: true,
-      error: null
+      error: null,
+      stateKey: requestKey
     }))
 
-    void Promise.all(
+    // One team's failure must not hide the options the other teams returned.
+    void Promise.allSettled(
       stableTeamIds.map((teamId) => {
         const cacheKey = linearMetadataCacheKey(teamId, settingsRef.current, workspaceId)
         return loadMetadata(store, cacheKey, () =>
           loadTeam(settingsRef.current, teamId, workspaceId)
         )
       })
-    )
-      .then((groups) => {
-        if (activeKeyRef.current !== requestKey) {
-          return
-        }
-        setState({
-          data: unionLinearMetadataById(groups),
-          loading: false,
-          error: null
-        })
+    ).then((results) => {
+      if (activeKeyRef.current !== requestKey) {
+        return
+      }
+      const failure = results.find((result) => result.status === 'rejected')
+      setState({
+        data: unionLinearMetadataById(
+          results.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []))
+        ),
+        loading: false,
+        error: failure ? (readIpcErrorDetail(failure.reason) ?? errorFallback) : null,
+        stateKey: requestKey
       })
-      .catch((err) => {
-        if (activeKeyRef.current !== requestKey) {
-          return
-        }
-        activeKeyRef.current = null
-        setState((s) => ({
-          ...s,
-          loading: false,
-          error: err instanceof Error ? err.message : errorFallback
-        }))
-      })
+    })
   }, [requestKey, stableTeamIds, workspaceId, store, loadTeam, errorFallback])
 
+  // Until the effect runs, state belongs to the previous team set; report it as loading so the prune cannot use it.
+  if (state.stateKey !== requestKey) {
+    return { data: [], loading: requestKey !== null, error: null }
+  }
   return state
 }
 

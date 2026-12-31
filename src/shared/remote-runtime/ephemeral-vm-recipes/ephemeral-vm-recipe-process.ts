@@ -1,13 +1,16 @@
 import { quoteCmdDoubleQuoted, quotePosixShell } from '../../shell/launch/shell-argument-quoting'
+import { overlayEnvironmentKeepingNames } from '../../shell/launch/environment-overlay'
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { StringDecoder } from 'node:string_decoder'
+import { endSubprocessStdin } from '../../process-streams/subprocess-stdin-write'
 import type { EphemeralVmRecipeContext } from './ephemeral-vm-recipe-runner'
 import { buildRecipeInheritedEnv } from './ephemeral-vm-recipe-env'
 import { admitProcessTreeKill } from '@orca/process-host/process-tree-kill-gate'
+import { childProcessHasExited } from '@orca/process-host/process-tree-termination'
 import { GrowingByteBuffer } from '@orca/process-host/growing-byte-buffer'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 
-export const DEFAULT_MAX_CAPTURE_BYTES = 1024 * 1024
+const DEFAULT_MAX_CAPTURE_BYTES = 1024 * 1024
 const CANCEL_FORCE_KILL_DELAY_MS = 5_000
 
 export type ProcessRunResult = {
@@ -172,16 +175,12 @@ export async function runRecipeCommand(args: {
       }
     }
 
-    if (args.stdin) {
-      child.stdin.end(args.stdin)
-    } else {
-      child.stdin.end()
-    }
+    endSubprocessStdin(child.stdin, args.stdin ?? '')
   })
 }
 
 /** No production caller overrides the cap, so odd values are clamped rather than coerced per chunk. */
-export function clampRecipeCaptureBytes(value: number | undefined): number {
+function clampRecipeCaptureBytes(value: number | undefined): number {
   if (value === undefined || Number.isNaN(value)) {
     return DEFAULT_MAX_CAPTURE_BYTES
   }
@@ -219,13 +218,13 @@ export function killRecipeProcess(child: ChildProcessWithoutNullStreams, force =
     // cmd.exe /c wraps recipes; child.kill alone orphans cloud/provisioning children, so taskkill /T walks the tree.
     if (child.pid) {
       if (
+        childProcessHasExited(child) ||
         !admitProcessTreeKill({
           pid: child.pid,
           site: 'ephemeral-vm-recipe',
           scope: 'win-taskkill-tree'
         })
       ) {
-        // Refusal blocks unsafe PID tree walking; handle-addressed root termination cannot hit the recycled PID.
         child.kill(signal)
         return
       }
@@ -263,8 +262,7 @@ function buildRecipeEnv(
 ): NodeJS.ProcessEnv {
   return {
     // Why: without passEnv recipes keep inheriting everything; provider CLIs and git auth rely on it.
-    ...buildRecipeInheritedEnv(process.env, passEnv),
-    ...env,
+    ...overlayEnvironmentKeepingNames(buildRecipeInheritedEnv(process.env, passEnv), env),
     ORCA_VM_MODE: mode,
     ORCA_VM_INSTANCE_ID: context.instanceId ?? '',
     ORCA_RECIPE_ID: context.recipeId,

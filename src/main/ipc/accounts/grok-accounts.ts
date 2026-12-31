@@ -1,6 +1,6 @@
-import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-group'
 import { getGrokAccountStatus } from '../../grok-accounts/status'
 
-export function registerGrokAccountHandlers(): void {
-  ipcMain.handle('grokAccounts:getStatus', () => getGrokAccountStatus())
+export function registerGrokAccountHandlers(ipc: IpcHandleRegistrar): void {
+  ipc.handle('grokAccounts:getStatus', () => getGrokAccountStatus())
 }

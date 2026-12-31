@@ -1,10 +1,12 @@
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import {
+  CODEX_SESSION_WINDOW_MINUTES,
+  CODEX_WEEKLY_WINDOW_MINUTES
+} from '#shared/agent-usage/rate-limits/codex-window-minutes'
 import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import {
   classifyCodexRateLimitWindows,
-  CODEX_SESSION_WINDOW_MINUTES,
-  CODEX_WEEKLY_WINDOW_MINUTES,
   type CodexRateWindowSnapshot
 } from './codex-rate-limit-window-classification'
 import {
@@ -13,11 +15,13 @@ import {
   type CodexBackendRequest
 } from './codex-backend-auth'
 import type { CodexRateLimitFetchOptions } from './codex-rate-limit-fetch-options'
+import { mapCodexCredits } from './codex-credit-balance'
 import {
   mapCodexIndividualLimitWindow,
   mapCodexRateLimitWindow
 } from './codex-rate-limit-window-mapper'
 import { mapBackendRateLimitResetCredits } from './codex-reset-credit-client'
+import { parseUsageRetryAfterMs } from '../usage-retry-after'
 
 const CODEX_USAGE_URL = 'https://chatgpt.com/backend-api/wham/usage'
 
@@ -36,6 +40,7 @@ type BackendUsageResponse = {
   spend_control?: {
     individual_limit?: { remaining_percent?: number; reset_at?: number } | null
   } | null
+  credits?: { has_credits?: boolean; unlimited?: boolean; balance?: string | number } | null
   rate_limit_reset_credits?: Parameters<typeof mapBackendRateLimitResetCredits>[0]
 }
 
@@ -55,16 +60,6 @@ function backendWindowToSnapshot(
   return { usedPercent: raw.used_percent, windowDurationMins, resetsAt: raw.reset_at }
 }
 
-function snapshotWindowMinutes(
-  snapshot: CodexRateWindowSnapshot | null,
-  fallbackWindowMinutes: number
-): number {
-  const duration = snapshot?.windowDurationMins
-  return typeof duration === 'number' && Number.isFinite(duration) && duration > 0
-    ? duration
-    : fallbackWindowMinutes
-}
-
 export async function fetchCodexRateLimitsViaBackend(
   request: CodexBackendRequest,
   options?: CodexRateLimitFetchOptions
@@ -74,9 +69,35 @@ export async function fetchCodexRateLimitsViaBackend(
   if (!headers || signal.aborted) {
     return null
   }
+  return requestCodexBackendUsage(request, headers, signal)
+}
+
+/** One usage GET with resolved auth headers; null when the response has no usable reading. */
+export async function requestCodexBackendUsage(
+  request: CodexBackendRequest,
+  headers: Record<string, string>,
+  signal: AbortSignal
+): Promise<ProviderRateLimits | null> {
   const response = await request(CODEX_USAGE_URL, { headers, signal })
   if (!response.ok) {
     await cancelUnreadResponseBody(response)
+    if (response.status === 429) {
+      const now = Date.now()
+      const retryAfter = parseUsageRetryAfterMs(response.headers.get('retry-after'), now)
+      return {
+        provider: 'codex',
+        session: null,
+        weekly: null,
+        updatedAt: now,
+        error: 'Codex usage is temporarily rate limited.',
+        status: 'error',
+        usageMetadata: {
+          source: 'web',
+          failureKind: 'rate-limited',
+          ...(retryAfter !== null ? { retryAtMs: now + retryAfter } : {})
+        }
+      }
+    }
     if (response.status === 401) {
       return {
         provider: 'codex',
@@ -98,15 +119,14 @@ export async function fetchCodexRateLimitsViaBackend(
     primary: backendWindowToSnapshot(payload.rate_limit?.primary_window),
     secondary: backendWindowToSnapshot(payload.rate_limit?.secondary_window)
   })
-  const session = mapCodexRateLimitWindow(
-    classified.session,
-    snapshotWindowMinutes(classified.session, CODEX_SESSION_WINDOW_MINUTES)
-  )
-  const weekly = mapCodexRateLimitWindow(
-    classified.weekly,
-    snapshotWindowMinutes(classified.weekly, CODEX_WEEKLY_WINDOW_MINUTES)
-  )
+  const session = mapCodexRateLimitWindow(classified.session, CODEX_SESSION_WINDOW_MINUTES)
+  const weekly = mapCodexRateLimitWindow(classified.weekly, CODEX_WEEKLY_WINDOW_MINUTES)
   const individualLimit = payload.spend_control?.individual_limit
+  const extraUsage = mapCodexCredits({
+    hasCredits: payload.credits?.has_credits,
+    unlimited: payload.credits?.unlimited,
+    balance: payload.credits?.balance
+  })
   // Why: match the app-server mapping so an RPC fallback does not drop the monthly meter.
   const monthly =
     session || weekly
@@ -121,6 +141,7 @@ export async function fetchCodexRateLimitsViaBackend(
     weekly,
     monthly,
     planType: payload.plan_type,
+    ...(extraUsage ? { extraUsage } : {}),
     ...(payload.rate_limit_reset_credits !== undefined
       ? {
           rateLimitResetCredits:

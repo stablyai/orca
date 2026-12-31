@@ -1,4 +1,4 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   useCallback,
   useEffect,
@@ -17,7 +17,7 @@ import {
   acceptBrowserPageWorkspaceFileDragOver,
   resolveBrowserPageWorkspaceFileDrop
 } from './browser-page-workspace-file-drop'
-import type { BrowserLoadError } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserLoadError } from '#shared/browser/workspaces/browser-workspace-types'
 import { resolveBrowserAddressBarSubmission } from './browser-address-bar-navigation'
 import { navigateBrowserPageToUrl } from './navigate-browser-page-url'
 import type { BrowserDownloadState } from './browser-download-progress'
@@ -42,7 +42,6 @@ export function useBrowserPageNavigationDownloads({
   focusWebviewNow,
   setResourceNotice,
   addressBarValueRef,
-  addressBarInputRef,
   browserTabUrl
 }: {
   browserTabId: string
@@ -55,14 +54,13 @@ export function useBrowserPageNavigationDownloads({
   onUpdatePageStateRef: MutableRefObject<(tabId: string, updates: BrowserTabPageState) => void>
   keepAddressBarFocusRef: MutableRefObject<boolean>
   focusWebviewNow: () => boolean
-  setResourceNotice: Dispatch<SetStateAction<string | null>>
+  setResourceNotice: (notice: string | null) => void
   addressBarValueRef: MutableRefObject<string>
-  addressBarInputRef: MutableRefObject<HTMLInputElement | null>
   browserTabUrl: string
 }): {
   addressBarValue: string
   setAddressBarValue: Dispatch<SetStateAction<string>>
-  submitAddressBar: () => void
+  submitAddressBar: () => boolean
   navigateToUrl: (url: string) => void
   visibleDownloads: BrowserDownloadState[]
   dismissBrowserDownload: (downloadId: string) => void
@@ -78,14 +76,6 @@ export function useBrowserPageNavigationDownloads({
   })
   const handleInternalFileDragOverRef = useRef<(event: DragEvent<HTMLDivElement>) => void>(() => {})
   const handleInternalFileDropRef = useRef<(event: DragEvent<HTMLDivElement>) => void>(() => {})
-
-  useEffect(() => {
-    // Why: don't clobber an in-progress address-bar query when an async URL update lands; syncing resumes once the input blurs.
-    if (document.activeElement === addressBarInputRef.current) {
-      return
-    }
-    setAddressBarValue(toDisplayUrl(browserTabUrl))
-  }, [addressBarInputRef, browserTabUrl])
 
   useEffect(() => {
     addressBarValueRef.current = addressBarValue
@@ -122,7 +112,7 @@ export function useBrowserPageNavigationDownloads({
     ]
   )
 
-  const submitAddressBar = (): void => {
+  const submitAddressBar = (): boolean => {
     keepAddressBarFocusRef.current = false
     const consumedAsWorkspaceDoc = routeWorkspaceDocAddressSubmission({
       worktreeId,
@@ -131,16 +121,17 @@ export function useBrowserPageNavigationDownloads({
       onLoadError: (loadError) => onUpdatePageStateRef.current(browserTabId, { loadError })
     })
     if (consumedAsWorkspaceDoc) {
-      return
+      return false
     }
     const submission = resolveBrowserAddressBarSubmission(addressBarValue, {
       allowExtensionPages: true
     })
     if (submission.status === 'invalid') {
       onUpdatePageStateRef.current(browserTabId, { loadError: submission.loadError })
-      return
+      return false
     }
     navigateToUrl(submission.url)
+    return true
   }
 
   const handleInternalFileDragOver = useCallback((event: DragEvent<HTMLDivElement>) => {

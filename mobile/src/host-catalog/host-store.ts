@@ -1,15 +1,18 @@
-import type { MobileRelayEndpoint } from '../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
+import type { MobileRelayEndpoint } from '#shared/remote-runtime/relay/mobile-relay-credential-contract'
 import { HostProfileSchema } from './host-profile'
 import type { HostCatalogEntry, HostProfile, StoredHostProfile } from './host-profile'
 
 import { getNextHostNameFromHosts } from './host-names'
 import { mergeHostNameIdentity, withPersonalName } from './host-name-identity'
+import { noteHostEndpointReplaced } from '../host-descriptors/direct-pairing-installations'
 import * as hostListLoads from './host-list-load-sharing'
-import { joinHostCatalogCredentials } from './host-catalog-credential-join'
+import { loadHostListSnapshotData } from './host-list-snapshot-loader'
+import { writeHostDeviceToken } from '../host-credentials/host-device-token-store'
 import {
-  readHostDeviceToken,
-  writeHostDeviceToken
-} from '../host-credentials/host-device-token-store'
+  deleteHostDeviceKey,
+  evictHostDeviceKeyCache
+} from '../host-credentials/host-device-key-store'
+import { evictMobileRelayCredentialBundleCache } from '../host-credentials/mobile-relay-credential-bundle'
 import {
   cancelPendingHostCredentialCleanup,
   recordHostCredentialCleanupIntent,
@@ -17,22 +20,16 @@ import {
   scheduleHostCredentialCleanup
 } from '../host-credentials/host-credential-cleanup'
 import {
-  loadMobileRelayHostRoutingState,
   removeMobileRelayHostRouting,
   removeMobileRelayHostRoutings,
   saveMobileRelayHostRouting
 } from './mobile-relay-host-overlay-store'
-import { scheduleOrphanedMobileRelayCleanup } from '../transport/relay/mobile-relay-orphan-cleanup'
 import {
   getHostCredentialWriteRevision,
   markHostCredentialWrite
 } from '../host-credentials/host-credential-write-revision'
 import { createUnpairedHostCredentialDeletion } from '../pairing/unpaired-host-credential-deletion'
-import {
-  loadStoredHostProfiles,
-  readStoredHostProfilesForMutation,
-  toStoredHostProfile
-} from './host-metadata-store'
+import { readStoredHostProfilesForMutation, toStoredHostProfile } from './host-metadata-store'
 import {
   enqueueHostListMutation,
   hostListMutationsSettled,
@@ -55,46 +52,33 @@ export const peekHosts = (): HostProfile[] | null =>
   hostListLoads.peekSettledHostList()?.profiles ?? null
 export const loadHostCatalog = async (): Promise<HostCatalogEntry[]> =>
   (await loadHostListSnapshot()).catalog
+/** A page's own copy must ask the app first; here every load reads them. */
+export const rereadHostCatalog = loadHostCatalog
 
 async function loadHostListSnapshot(): Promise<hostListLoads.HostListSnapshot> {
   // Wait for full serialized mutations so loads cannot read half-written state.
   await hostListMutationsSettled()
-  return hostListLoads.shareHostListLoad(doLoadHostListSnapshot)
-}
-
-async function doLoadHostListSnapshot(): Promise<hostListLoads.HostListSnapshot> {
-  const storedHosts = await loadStoredHostProfiles()
-  if (!storedHosts) {
-    return { catalog: [], profiles: [] }
-  }
-  const overlayState = await loadMobileRelayHostRoutingState(
-    new Set(storedHosts.map(({ id }) => id))
+  return hostListLoads.shareHostListLoad(() =>
+    loadHostListSnapshotData({
+      tokenCache,
+      getRevision: hostListLoads.getHostListLoadRevision,
+      deleteUnpairedHostCredentials,
+      removeOrphanOverlayIfUnpaired
+    })
   )
-  const orphanWriteRevisions = new Map(
-    overlayState.orphanHostIds.map((hostId) => [hostId, getHostCredentialWriteRevision(hostId)])
-  )
-  await scheduleOrphanedMobileRelayCleanup({
-    hostIds: overlayState.orphanHostIds,
-    deleteCredential: (hostId) =>
-      deleteUnpairedHostCredentials(hostId, orphanWriteRevisions.get(hostId) ?? 0),
-    removeOverlay: removeOrphanOverlayIfUnpaired
-  })
-  return joinHostCatalogCredentials({
-    storedHosts,
-    relays: overlayState.relays,
-    tokenCache,
-    readToken: readHostDeviceToken,
-    getRevision: hostListLoads.getHostListLoadRevision
-  })
 }
 
 export async function resolvePairingHostIdentity(
   publicKeyB64: string,
-  newHostId: string
+  newHostId: string,
+  openedBy?: string
 ): Promise<{ id: string; name: string }> {
   await hostListMutationsSettled()
   const hosts = await readStoredHostProfilesForMutation()
-  const match = hosts.find((host) => host.publicKeyB64 === publicKeyB64)
+  // An entry keeps its origin: the same computer from another one gets its own.
+  const match = hosts.find(
+    (host) => host.publicKeyB64 === publicKeyB64 && host.openedBy === openedBy
+  )
   return match
     ? { id: match.id, name: match.name }
     : { id: newHostId, name: getNextHostNameFromHosts(hosts) }
@@ -106,6 +90,8 @@ const deleteUnpairedHostCredentials = createUnpairedHostCredentialDeletion({
     (await readStoredHostProfilesForMutation()).some(({ id }) => id === hostId),
   onDeleted: (hostId) => {
     tokenCache.delete(hostId)
+    evictHostDeviceKeyCache(hostId)
+    evictMobileRelayCredentialBundleCache(hostId)
     hostListLoads.dropSharedHostListLoad()
   }
 })
@@ -148,8 +134,6 @@ function removeOrphanOverlayIfUnpaired(hostId: string): Promise<void> {
   })
 }
 
-import '../host-descriptors/host-descriptor-persistence'
-
 export class RelayRoutingHostRemovedError extends Error {}
 
 // Persist learned relay routing only; pairing/Edit Host retain authority over host rows and tokens.
@@ -168,19 +152,33 @@ export async function setRelayRouting(hostId: string, relay: MobileRelayEndpoint
 }
 
 /** Pairing only (a census fences the importers): it creates or re-pairs the whole host. */
-export async function savePairedHost(host: HostProfile): Promise<void> {
+export async function savePairedHost(
+  host: HostProfile,
+  options?: { preserveDeviceKey?: boolean }
+): Promise<void> {
   const validated = HostProfileSchema.parse(host)
   const stored = toStoredHostProfile(validated)
   const duplicateHostIds = new Set<string>()
   let updatedExistingHost = false
+  let isPairedByCode = false
   let cleanupIntentRecordedBeforeMetadata = false
   let tokenCommittedBeforeMetadata = false
   try {
     await mutateStoredHosts(async (hosts) => {
       const index = hosts.findIndex((h) => h.id === stored.id)
-      for (const candidate of hosts) {
-        if (candidate.id !== stored.id && candidate.publicKeyB64 === stored.publicKeyB64) {
-          duplicateHostIds.add(candidate.id)
+      isPairedByCode =
+        Boolean(stored.openedBy) &&
+        hosts.some((h) => h.publicKeyB64 === stored.publicKeyB64 && !h.openedBy)
+      if (isPairedByCode) {
+        return hosts
+      }
+      const sameComputer = hosts.filter(
+        ({ id, publicKeyB64 }) => id !== stored.id && publicKeyB64 === stored.publicKeyB64
+      )
+      for (const { id, openedBy } of sameComputer) {
+        // One of another origin is a leftover now, whose removal also closes its connection.
+        if (openedBy === stored.openedBy) {
+          duplicateHostIds.add(id)
         }
       }
       let next: StoredHostProfile[]
@@ -195,7 +193,7 @@ export async function savePairedHost(host: HostProfile): Promise<void> {
       } else {
         next = [...hosts.filter(({ id }) => !duplicateHostIds.has(id)), stored]
       }
-      if (duplicateHostIds.size > 0) {
+      if (sameComputer.length > 0) {
         if (index === -1) {
           // Persist cleanup intent before publishing credentials so process death cannot orphan early token writes.
           await recordHostCredentialCleanupIntent(stored.id)
@@ -221,9 +219,17 @@ export async function savePairedHost(host: HostProfile): Promise<void> {
     }
     throw error
   }
+  if (isPairedByCode) {
+    // It stays the person's own, whichever pairing is saved last.
+    return scheduleUnpairedHostCredentialCleanup(stored.id).catch(() => undefined)
+  }
   if (!tokenCommittedBeforeMetadata) {
     // Surface token-write failure in the catalog so recovery can retain the host.
     await commitDeviceToken(stored.id, validated.deviceToken)
+  }
+  if (!options?.preserveDeviceKey) {
+    // A fresh bearer re-pair supersedes any earlier Ed25519 key stored for this host id.
+    await deleteHostDeviceKey(stored.id).catch(() => undefined)
   }
   // Cancel cleanup only while this publication remains authoritative; later removal owns its own intent.
   cancelCleanupForStoredHost(stored.id)
@@ -268,6 +274,8 @@ export async function removeHost(hostId: string): Promise<void> {
     throw error
   }
   tokenCache.delete(hostId)
+  evictHostDeviceKeyCache(hostId)
+  evictMobileRelayCredentialBundleCache(hostId)
   try {
     await removeMobileRelayHostRouting(hostId)
     hostListLoads.dropSharedHostListLoad()
@@ -280,6 +288,11 @@ export async function removeHost(hostId: string): Promise<void> {
   } catch {
     // Metadata is already committed; orphan-token recovery is best-effort.
   }
+}
+
+/** The paired list as last read, without waiting; null before the first read. */
+export function peekHostCatalog(): HostCatalogEntry[] | null {
+  return hostListLoads.peekSettledHostList()?.catalog ?? null
 }
 
 export async function retryPendingHostCredentialCleanup(): Promise<{
@@ -297,14 +310,24 @@ export async function updateHostNameAndEndpoint(
   hostId: string,
   updates: { personalName?: string | null; endpoint?: string }
 ): Promise<void> {
+  let endpointChanged = false
   await mutateStoredHosts((hosts) => {
     const index = hosts.findIndex((host) => host.id === hostId)
     if (index === -1) {
       throw new Error('Host not found')
     }
-    let updated: StoredHostProfile = {
-      ...hosts[index]!,
-      ...(updates.endpoint !== undefined ? { endpoint: updates.endpoint } : {})
+    const current = hosts[index]!
+    let updated: StoredHostProfile
+    if (updates.endpoint === undefined) {
+      updated = current
+    } else if (updates.endpoint !== current.endpoint) {
+      endpointChanged = true
+      // Pointing this host at a new address may reach another clone; wait for its own status.get.
+      const { lastKnownInstallationId: _staleInstallationId, ...rest } = current
+      updated = { ...rest, endpoint: updates.endpoint, directEndpointOrigin: 'manual' }
+    } else {
+      // A typed endpoint is the user's, even if it matches the saved one; the desktop never rewrites it.
+      updated = { ...current, endpoint: updates.endpoint, directEndpointOrigin: 'manual' }
     }
     if (updates.personalName !== undefined) {
       updated = withPersonalName(updated, updates.personalName, hosts)
@@ -313,4 +336,13 @@ export async function updateHostNameAndEndpoint(
     next[index] = updated
     return next
   })
+  if (endpointChanged) {
+    noteHostEndpointReplaced(hostId)
+  }
+}
+
+/** Updates the in-memory token cache after post-auth token scrubbing. */
+export function replaceCachedHostDeviceToken(hostId: string, token: string): void {
+  tokenCache.set(hostId, token)
+  hostListLoads.dropSharedHostListLoad()
 }

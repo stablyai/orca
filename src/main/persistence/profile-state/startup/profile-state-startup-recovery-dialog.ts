@@ -15,11 +15,11 @@ export type ProfileStateDialogTranslate = (
   options?: Record<string, string>
 ) => string
 
-export type ProfileStateStartupRecoveryDialogDeps = {
+type ProfileStateStartupRecoveryDialogDeps = {
   message: string
   recoveryCommand?: string
   showMessageBox: (options: MessageBoxOptions) => Promise<MessageBoxReturnValue>
-  copyToClipboard: (text: string) => void
+  copyToClipboard: (text: string) => void | Promise<void>
   translate: ProfileStateDialogTranslate
 }
 
@@ -60,13 +60,13 @@ export async function presentProfileStateStartupRecoveryDialog(
     detail
   })
   if (response === 0 && deps.recoveryCommand) {
-    deps.copyToClipboard(deps.recoveryCommand)
+    await deps.copyToClipboard(deps.recoveryCommand)
   }
 }
 
-export type ProfileStateCopyChoice = 'current-sqlite' | 'current-json'
+type ProfileStateCopyChoice = 'current-sqlite' | 'current-json'
 
-export type ProfileStateCopyChoiceDialogDeps = {
+type ProfileStateCopyChoiceDialogDeps = {
   sqliteSavedAt?: Date
   jsonSavedAt?: Date
   formatTime?: (time: Date) => string
@@ -153,7 +153,7 @@ export async function chooseProfileStateCopy(
   return response === 0 ? 'current-sqlite' : response === 1 ? 'current-json' : undefined
 }
 
-export type ProfileStateRepairChoiceDialogDeps = {
+type ProfileStateRepairChoiceDialogDeps = {
   sections: readonly ProfileStateRepairSection[]
   formatTime?: (time: Date) => string
   showMessageBox: (options: MessageBoxOptions) => Promise<MessageBoxReturnValue>

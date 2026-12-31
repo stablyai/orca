@@ -2,20 +2,22 @@
 
 import {
   MAX_CONTEXT_CATEGORIES,
+  MAX_CONTEXT_CATEGORY_ID_CHARS,
   MAX_CONTEXT_CATEGORY_NAME_CHARS,
   MAX_CONTEXT_MODEL_ID_CHARS,
+  sameAgentSessionContextUsageFacts,
   type AgentSessionContextUsage,
   type AgentSessionContextWindow
-} from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
+} from '#shared/agent-session/conversation-context/agent-session-context-usage'
 import {
   agentJournalItemKey,
   parseAgentJournalItemKey
-} from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalTurnItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import { estimateStructuredAgentSessionItemBytes } from '../agent-session-wire/journal-ingress/structured-agent-session-event-sink-estimate'
 import type {
   StructuredAgentSessionEventSink,
@@ -56,6 +58,7 @@ const MAX_CONTEXT_PART_BYTES: Record<keyof AgentSessionContextUsage, number> = (
       percentage: number,
       autoCompactAtTokens: number,
       categories: Array.from({ length: MAX_CONTEXT_CATEGORIES }, () => ({
+        id: text(MAX_CONTEXT_CATEGORY_ID_CHARS),
         name: text(MAX_CONTEXT_CATEGORY_NAME_CHARS),
         tokens: number,
         deferred: true as const
@@ -97,6 +100,8 @@ function withoutLifecycle(turn: AgentJournalTurnItem) {
     turnId: _turnId,
     state: _state,
     outcome: _outcome,
+    steered: _steered,
+    endInferred: _endInferred,
     userItemId: _userItemId,
     startedAt: _startedAt,
     requestedAt: _requestedAt,
@@ -132,7 +137,7 @@ function findTurnRow(
   return newest?.body.kind === 'turn' ? { itemId: newest.itemId, body: newest.body } : null
 }
 
-export type AgentJournalTurnRowDelivery = {
+type AgentJournalTurnRowDelivery = {
   /** False when the caller publishes immediately after queueing. */
   publish: boolean
   options?: Omit<StructuredAgentSessionRevisionOptions, 'turnScope'>
@@ -167,8 +172,22 @@ export function resolveAgentJournalTurnRowWrite(
   if (!identity || !body) {
     return null
   }
+  if (
+    !write.lifecycle &&
+    row &&
+    sameAgentSessionContextUsageFacts(row.body.contextUsage, body.contextUsage)
+  ) {
+    return null
+  }
   if (estimateStructuredAgentSessionItemBytes(identity, body) <= reservedBytes) {
     return { identity, body }
+  }
+  if (body.codexSpawnedHelpers?.length) {
+    // A compact marker asks the next rebuild to reread this turn from Codex.
+    const retry = { ...body, codexSpawnedHelpers: [] }
+    if (estimateStructuredAgentSessionItemBytes(identity, retry) <= reservedBytes) {
+      return { identity, body: retry }
+    }
   }
   // Unknown fields can exceed the bound; preserve lifecycle delivery anyway.
   return write.lifecycle ? { identity, body: write.lifecycle } : null

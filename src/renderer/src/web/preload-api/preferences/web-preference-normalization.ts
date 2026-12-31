@@ -29,7 +29,8 @@ import { normalizeOsc52ClipboardDefaultOn } from '../../../../../shared/terminal
 import { normalizeTerminalCursorStyleDefault } from '../../../../../shared/terminal/appearance/terminal-cursor-style-settings'
 import { normalizeDisabledTuiAgents } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { normalizeUiLanguage } from '../../../../../shared/i18n/ui-language'
-import { migratePortugueseUiLanguageOnLoad } from '../../../../../shared/i18n/portuguese-ui-language-migration'
+import { migratePortugueseUiLanguageOnLoad } from '#shared/settings/portuguese-ui-language-migration'
+import { normalizeNewTabMenuLayout } from '../../../../../shared/new-tab-menu/new-tab-menu-layout'
 
 /** A browser-saved settings blob with each load-time migration applied. */
 export function migrateStoredWebSettings(
@@ -165,7 +166,22 @@ export function mergeSettings(
         ? updates.nativeChatAppearance
         : base.nativeChatAppearance
     ),
-    uiLanguage: normalizeUiLanguage(updates.uiLanguage ?? base.uiLanguage)
+    newTabMenuLayout: normalizeNewTabMenuLayout(
+      Object.hasOwn(updates, 'newTabMenuLayout') ? updates.newTabMenuLayout : base.newTabMenuLayout
+    ),
+    floatingTerminalNewTabMenuLayout: normalizeNewTabMenuLayout(
+      Object.hasOwn(updates, 'floatingTerminalNewTabMenuLayout')
+        ? updates.floatingTerminalNewTabMenuLayout
+        : base.floatingTerminalNewTabMenuLayout
+    ),
+    uiLanguage: normalizeUiLanguage(updates.uiLanguage ?? base.uiLanguage),
+    experimentalActivityCenter:
+      (Object.hasOwn(updates, 'experimentalAppRail')
+        ? updates.experimentalAppRail === true
+        : base.experimentalAppRail === true) &&
+      (Object.hasOwn(updates, 'experimentalActivityCenter')
+        ? updates.experimentalActivityCenter === true
+        : base.experimentalActivityCenter === true)
   }
   return {
     ...merged,
@@ -177,10 +193,56 @@ export function mergeSettings(
 
 /** The host's new-chat permission default (the host seeds from it), kept only when a known mode. */
 export function runtimeChatPermissionSetting(
-  settings: Partial<GlobalSettings>,
+  settings: Partial<Pick<GlobalSettings, 'nativeChatPermissionMode'>>,
   _includeAgentOverrides = true
 ): Pick<GlobalSettings, 'nativeChatPermissionMode'> {
   return isAgentChatPermissionMode(settings.nativeChatPermissionMode)
     ? { nativeChatPermissionMode: settings.nativeChatPermissionMode }
     : {}
+}
+
+export function isStoredSettingsObject(raw: string | null): boolean {
+  if (!raw) {
+    return false
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
+  } catch {
+    return false
+  }
+}
+
+/** Workspace root and nesting settings owned by the paired serving host. */
+export function runtimeWorkspaceDirectorySettings(
+  settings: Partial<Pick<GlobalSettings, 'workspaceDir' | 'nestWorkspaces'>>
+): Partial<Pick<GlobalSettings, 'workspaceDir' | 'nestWorkspaces'>> {
+  return {
+    ...(typeof settings.workspaceDir === 'string' ? { workspaceDir: settings.workspaceDir } : {}),
+    ...(typeof settings.nestWorkspaces === 'boolean'
+      ? { nestWorkspaces: settings.nestWorkspaces }
+      : {})
+  }
+}
+
+export function runtimeWorkspaceDirectorySettingUpdates(
+  updates: Partial<GlobalSettings>
+): Partial<Pick<GlobalSettings, 'workspaceDir' | 'nestWorkspaces'>> {
+  return {
+    ...(typeof updates.workspaceDir === 'string' ? { workspaceDir: updates.workspaceDir } : {}),
+    ...(typeof updates.nestWorkspaces === 'boolean'
+      ? { nestWorkspaces: updates.nestWorkspaces }
+      : {})
+  }
+}
+
+export function isSameRuntimeEnvironment(
+  current: { id: string; pairingRevision?: number; createdAt: number } | null,
+  requested: { id: string; pairingRevision?: number; createdAt: number }
+): boolean {
+  return (
+    current?.id === requested.id &&
+    (current.pairingRevision ?? current.createdAt) ===
+      (requested.pairingRevision ?? requested.createdAt)
+  )
 }

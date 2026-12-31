@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   ACTIVITY_PORTAL_READINESS_BURST_WINDOW_MS,
   createActivityPortalReadinessLatch,
@@ -152,7 +152,10 @@ export function useActivityTerminalPortalStatus(
       return disposeFrame
     }
 
-    const readinessLatch = (readinessLatchRef.current ??= createActivityPortalReadinessLatch())
+    if (readinessLatchRef.current == null) {
+      readinessLatchRef.current = createActivityPortalReadinessLatch()
+    }
+    const readinessLatch = readinessLatchRef.current
 
     const updateReadiness = (status: ActivityTerminalPortalReadiness['status']): void => {
       const nextStatus = readinessLatch.next(status)

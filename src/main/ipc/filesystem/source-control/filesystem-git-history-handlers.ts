@@ -1,19 +1,19 @@
-import { ipcMain } from 'electron'
-import type {
-  GitHistoryOptions,
-  GitHistoryResult
-} from '../../../../shared/git/history/git-history-types'
+import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
+import type { GitHistoryOptions, GitHistoryResult } from '#shared/git/history/git-history-types'
 import { getHistory, getHistoryRefs } from '../../../git/source-control/history'
-import type { GitBlameResult } from '../../../../shared/git/blame/git-blame-types'
+import type { GitBlameResult } from '#shared/git/blame/git-blame-types'
 import { getBlame } from '../../../git/source-control/blame/git-blame-read'
 import { validateGitRelativeFilePath } from '../../../filesystem/local-file-io/filesystem-path-containment'
-import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { getConnectionExecutionHostId } from '#shared/execution-host/execution-host'
 import { requireReachableGitRoute } from '../../../providers/execution-host-provider-dispatch'
 import { readWorktreeGitUnlessWslStopped } from './wsl-gated-worktree-git-read'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 
-export function registerFilesystemGitHistoryHandlers({ store }: FilesystemHandlerContext): void {
-  ipcMain.handle(
+export function registerFilesystemGitHistoryHandlers(
+  { store }: FilesystemHandlerContext,
+  ipc: IpcHandleRegistrar
+): void {
+  ipc.handle(
     'git:refs',
     async (_event, args: { worktreePath: string; connectionId?: string; query?: string }) => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
@@ -26,7 +26,7 @@ export function registerFilesystemGitHistoryHandlers({ store }: FilesystemHandle
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'git:history',
     async (
       _event,
@@ -41,6 +41,7 @@ export function registerFilesystemGitHistoryHandlers({ store }: FilesystemHandle
         limit: args.limit,
         baseRef: args.baseRef,
         branchOnly: args.branchOnly,
+        branchListOnly: args.branchListOnly,
         refs: args.refs,
         historyToken: args.historyToken,
         skip: args.skip
@@ -55,7 +56,7 @@ export function registerFilesystemGitHistoryHandlers({ store }: FilesystemHandle
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'git:blame',
     async (
       _event,

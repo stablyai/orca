@@ -1,11 +1,11 @@
 import { AcceptedAgentStatuses } from '../status-ownership/accepted-agent-statuses'
-import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import {
   recordDraft,
   replaceRecordEntries
 } from '@/store/record-transitions/keyed-record-transitions'
-export const RECENTLY_CLOSED_AGENT_STATUS_TAB_IDS_MAX = 1024
-export const RECENTLY_RETIRED_AGENT_STATUS_PANE_KEYS_MAX = 1024
+const RECENTLY_CLOSED_AGENT_STATUS_TAB_IDS_MAX = 1024
+const RECENTLY_RETIRED_AGENT_STATUS_PANE_KEYS_MAX = 1024
 
 // delete-then-set for LRU recency, then evict oldest keys past the cap (Record iterates
 // insertion order); safe because a status for a tab closed >MAX tabs ago cannot still arrive.
@@ -178,4 +178,25 @@ export function closedAgentStatusRetirementKeys(
     }
   }
   return [...keys]
+}
+
+/** One pane-keyed edit across every remote host's contexts; unchanged hosts and maps keep identity. */
+export function editRemoteHostRecords<T>(
+  byHost: Record<string, Record<string, T>>,
+  edit: (record: Record<string, T>) => Record<string, T>
+): Record<string, Record<string, T>> {
+  let next: Record<string, Record<string, T>> | null = null
+  for (const [host, record] of Object.entries(byHost)) {
+    const edited = edit(record)
+    if (edited === record) {
+      continue
+    }
+    next ??= { ...byHost }
+    if (Object.keys(edited).length > 0) {
+      next[host] = edited
+    } else {
+      delete next[host]
+    }
+  }
+  return next ?? byHost
 }

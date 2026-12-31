@@ -13,6 +13,7 @@ export type RuntimeProjectGroupDependencies = {
   // `connectionId` narrows twins by their SSH target; undefined keeps the plain selector.
   resolveRepo: (selector: string, connectionId?: string | null) => Promise<Repo>
   notifyReposChanged: () => void
+  assertNoLiveChildWorker: (targetIds: string | readonly string[]) => void
   resolveFolderConnectionId: (workspace: FolderWorkspace) => string | null
   teardownFolderWorkspacePtys: (worktreeId: string, connectionId: string | null) => Promise<void>
   acquireFileWatcherRemoval: (
@@ -21,6 +22,7 @@ export type RuntimeProjectGroupDependencies = {
   ) => Promise<{ finish(removed: boolean): Promise<void> }>
   cleanupRemovedFolderWorkspaceState: (worktreeId: string) => void | Promise<void>
   emitWorktreeLifecycle: (event: RuntimeWorktreeLifecycleEvent) => void
+  isBotGroupHome?: (folderWorkspaceId: string) => boolean | Promise<boolean>
   finishFolderCreation?: (
     input: RuntimeGroupFolderCreateInput,
     group: ProjectGroup,

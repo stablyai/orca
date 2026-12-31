@@ -1,8 +1,8 @@
 import { getEnvironmentSshStateGeneration } from '../../ssh/runtime-environment-ssh'
 import { getRuntimeEnvironmentConnectionGeneration } from '../../runtime-status/runtime-status-connection-generation'
 import type { AppState } from '../../../types'
-import type { HostQualifiedDetectedWorktreeResult } from '../../../../../../shared/worktree/catalog/detected-worktree-provider-contract'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { HostQualifiedDetectedWorktreeResult } from '#shared/worktree/catalog/detected-worktree-provider-contract'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   AdmittedDetectedWorktreeRefresh,
   WorktreeCatalogAuthority
@@ -50,7 +50,16 @@ export function worktreeListingRefusal(
   ) {
     return 'not-current'
   }
-  if (isStaleWorktreeCatalogPublication(state, repoId, hostId, refresh.result.catalogVersion)) {
+  if (
+    isStaleWorktreeCatalogPublication(
+      state,
+      repoId,
+      hostId,
+      refresh.result.catalogVersion,
+      refresh.repoKind,
+      ownerMayBeMissing
+    )
+  ) {
     return 'superseded'
   }
   return null

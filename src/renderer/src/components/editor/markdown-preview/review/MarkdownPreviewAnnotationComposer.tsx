@@ -1,16 +1,23 @@
 import type { DiffCommentOwner } from '@/store/slices/diff-comments/diff-comment-owner'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { CornerDownLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   formatMarkdownReviewNotes,
   type MarkdownReviewNote
 } from '@/lib/editor/markdown/review-notes/markdown-review-notes'
 import { installOpenDraftAddReviewNoteGuard } from '../../commands/editor-shortcuts'
+import { useActiveEditorTransientDraft } from '../../../diff-comments/active-diff-comment-drafts'
+import { DiffCommentQuote } from '../../../diff-comments/DiffCommentQuote'
 import { NotesSendMenu } from '../../review-note-delivery/NotesSendMenu'
+import { useUnsentReviewText } from '@/lib/source-control/review/comments/use-unsent-review-text'
+import type { MarkdownPreviewAnnotationQuote } from './markdown-preview-block-model'
+import {
+  takeInterruptedNoteEditCaret,
+  trackNoteEditFocus
+} from '../../../diff-comments/note-edit-focus'
 
 export function MarkdownPreviewSingleNoteSendMenu({
   owner,
@@ -55,20 +62,39 @@ export function MarkdownPreviewSingleNoteSendMenu({
   )
 }
 
+function resizeToText(textarea: HTMLTextAreaElement): void {
+  textarea.style.height = 'auto'
+  textarea.style.height = `${Math.min(textarea.scrollHeight, 240)}px`
+}
+
 export function MarkdownPreviewAnnotationComposer({
+  textKey,
+  takesFocusRef,
+  quote,
+  blockQuote,
+  onBlockQuoteShown,
   onCancel,
   onSubmit
 }: {
+  /** Names the preview; the text outlives this box, which moves with its block. */
+  textKey: string
+  /** True until the box the user just opened has taken the focus. */
+  takesFocusRef: RefObject<boolean>
   lineNumber: number
   startLine?: number
+  quote?: string
+  /** The rendered quote of the block holding the box. */
+  blockQuote?: MarkdownPreviewAnnotationQuote
+  /** Left out while the box sits at a block it is not about. */
+  onBlockQuoteShown?: (quote: MarkdownPreviewAnnotationQuote | undefined) => void
   onCancel: () => void
   onSubmit: (body: string) => Promise<boolean>
 }): React.JSX.Element {
   const t = useTranslate()
-  const [body, setBody] = useState('')
-  const [submitting, setSubmitting] = useState(false)
-  const mountedRef = useMountedRef()
+  const { body, setBody, sending: submitting, send, discard } = useUnsentReviewText(textKey)
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const composerRef = useRef<HTMLDivElement | null>(null)
+  useActiveEditorTransientDraft(true, composerRef)
 
   useEffect(() => {
     const composer = composerRef.current
@@ -78,9 +104,35 @@ export function MarkdownPreviewAnnotationComposer({
     return installOpenDraftAddReviewNoteGuard(composer)
   }, [])
 
-  const focusTextareaRef = useCallback((textarea: HTMLTextAreaElement | null): void => {
-    textarea?.focus()
-  }, [])
+  useLayoutEffect(() => {
+    const textarea = textareaRef.current
+    if (!textarea) {
+      return
+    }
+    resizeToText(textarea)
+    const caret = takeInterruptedNoteEditCaret(textKey)
+    if (takesFocusRef.current) {
+      takesFocusRef.current = false
+      textarea.focus()
+    } else if (caret && document.activeElement === document.body) {
+      textarea.focus({ preventScroll: true })
+      textarea.setSelectionRange(...caret)
+    }
+    return trackNoteEditFocus(textarea, textKey)
+  }, [takesFocusRef, textKey])
+
+  useLayoutEffect(() => {
+    onBlockQuoteShown?.(blockQuote)
+  }, [blockQuote, onBlockQuoteShown])
+
+  // A box reopened while its note was being saved closes once that note is in.
+  const wasSubmittingRef = useRef(submitting)
+  useEffect(() => {
+    if (wasSubmittingRef.current && !submitting && !body) {
+      onCancel()
+    }
+    wasSubmittingRef.current = submitting
+  }, [body, onCancel, submitting])
 
   const trimmed = body.trim()
 
@@ -88,20 +140,12 @@ export function MarkdownPreviewAnnotationComposer({
     if (submitting || !trimmed) {
       return
     }
-    setSubmitting(true)
-    try {
-      const ok = await onSubmit(trimmed)
-      if (!mountedRef.current) {
-        return
-      }
-      if (ok) {
-        setBody('')
-      }
-    } finally {
-      if (mountedRef.current) {
-        setSubmitting(false)
-      }
-    }
+    await send(() => onSubmit(trimmed))
+  }
+
+  const cancel = (): void => {
+    discard()
+    onCancel()
   }
 
   return (
@@ -113,24 +157,32 @@ export function MarkdownPreviewAnnotationComposer({
       <div className="orca-diff-comment-popover-label">
         {t('auto.components.editor.MarkdownPreview.b1bfc04034', 'Selected text')}
       </div>
+      <DiffCommentQuote quote={quote} />
       <ImeTextarea
-        ref={focusTextareaRef}
+        ref={textareaRef}
         className="orca-diff-comment-popover-textarea"
         placeholder={t('auto.components.editor.MarkdownPreview.d737791433', 'Add note for the AI')}
         value={body}
+        readOnly={submitting}
         onChange={(event) => {
           setBody(event.target.value)
-          const el = event.currentTarget
-          el.style.height = 'auto'
-          el.style.height = `${Math.min(el.scrollHeight, 240)}px`
+          resizeToText(event.currentTarget)
         }}
         onKeyDown={(event) => {
           if (event.key === 'Escape') {
             event.preventDefault()
-            onCancel()
+            if (submitting) {
+              return
+            }
+            cancel()
             return
           }
-          if (event.key === 'Enter' && !event.nativeEvent.isComposing && !event.shiftKey) {
+          if (
+            event.key === 'Enter' &&
+            !event.nativeEvent.isComposing &&
+            !event.shiftKey &&
+            !event.altKey
+          ) {
             event.preventDefault()
             void submit()
           }
@@ -138,7 +190,7 @@ export function MarkdownPreviewAnnotationComposer({
         rows={3}
       />
       <div className="orca-diff-comment-popover-footer">
-        <Button variant="ghost" size="sm" onClick={onCancel} disabled={submitting}>
+        <Button variant="ghost" size="sm" onClick={cancel} disabled={submitting}>
           {t('auto.components.editor.MarkdownPreview.e4683f70c4', 'Cancel')}
         </Button>
         <Button size="sm" onClick={() => void submit()} disabled={submitting || !trimmed}>

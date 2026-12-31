@@ -25,7 +25,8 @@ export function GoogleUseAnotherAccountMenu({
   variant = 'outline',
   disabled
 }: {
-  onSignIn: () => void
+  /** Absent when no sign-in can finish from here: only a new app is offered. */
+  onSignIn?: () => void
   onNewApp: () => void
   variant?: 'outline' | 'ghost'
   disabled?: boolean
@@ -34,18 +35,26 @@ export function GoogleUseAnotherAccountMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button type="button" size="sm" variant={variant} disabled={disabled}>
+        <Button
+          type="button"
+          size="sm"
+          variant={variant}
+          className="h-auto min-h-8 max-w-full whitespace-normal"
+          disabled={disabled}
+        >
           {t('bots.google.useAnother', 'Use another account')}
           <ChevronDown />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
-        <DropdownMenuItem onSelect={onSignIn}>
-          <Choice
-            title={t('bots.google.useAnotherSignIn', 'Sign in with Google')}
-            detail={t('bots.google.useAnotherSignInDetail', 'Uses your current Google app')}
-          />
-        </DropdownMenuItem>
+        {onSignIn ? (
+          <DropdownMenuItem onSelect={onSignIn}>
+            <Choice
+              title={t('bots.google.useAnotherSignIn', 'Sign in with Google')}
+              detail={t('bots.google.useAnotherSignInDetail', 'Uses your current Google app')}
+            />
+          </DropdownMenuItem>
+        ) : null}
         <DropdownMenuItem onSelect={onNewApp}>
           <Choice
             title={t('bots.google.setUpNewApp', 'Set up a new Google app')}

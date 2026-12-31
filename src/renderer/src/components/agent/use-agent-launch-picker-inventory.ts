@@ -1,4 +1,13 @@
-import { getAgentSessionOptionLaunchCatalog } from '../../../../shared/agent-session/options/agent-session-option-catalog'
+import { getAgentSessionOptionLaunchCatalog } from '#shared/agent-session/options/agent-session-option-catalog'
+import {
+  INTERACTIVE_PICK_AGENTS,
+  remembersInteractiveChatPicks
+} from '#shared/native-chat/input/native-chat-session-options'
+import {
+  interactiveChatPicks,
+  selectedClaudeAccount
+} from '#shared/native-chat/input/session-options/native-chat-session-option-defaults'
+import { fingerprintString } from '#shared/text/string-fingerprint'
 import { recomputeOn } from '@/lib/recompute-on'
 import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/chat-provider-agents'
 import {
@@ -15,19 +24,21 @@ import {
   readLocalRuntimeCapabilityObservation,
   subscribeLocalRuntimeCapabilityObservation
 } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
-import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
-import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { selectWorkspaceByHostTarget } from '@/store/workspaces/selection/workspace-host-target'
+import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
 import {
   selectWorktreesByRepo,
   selectFolderWorkspaces
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { readHostAgentLaunchDefaults } from '../../runtime/agent-launch-settings/agent-launch-settings-transport'
-import type { NewTabAgentMenuModel } from './launch-menu/new-tab-agent-menu-model'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { buildRouteInputForStatuses } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import { readRuntimeStatusesForView } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { workspaceKindForWorktreeId } from '../../../../shared/agent-launch/contracts/workspace-launch-kind'
+import { workspaceKindForWorktreeId } from '#shared/agent-launch/contracts/workspace-launch-kind'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { readHostStructuredAgentsForRuntime } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
@@ -37,38 +48,80 @@ import {
   agentPickerModelCatalogReads,
   readAgentPickerLaunchSupport
 } from './agent-launch-picker-host-reads'
-import { AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY } from '../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import { AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import { hostReadsSavedModelCatalogsOnly } from '#shared/agent-session/options/model-catalog/host-model-catalog-snapshot-rules'
+import { withSavedAgentPickerAnswers } from './agent-picker-saved-answers'
+import { useCustomChatModels } from './custom-chat-picker'
+import {
+  useClosedAgentPickerInventory,
+  type ClosedAgentPickerReads
+} from './use-closed-agent-picker-inventory'
 import {
   currentAgentPickerAcquisition,
-  observeAgentPickerAcquisition
+  observeAgentPickerAcquisition,
+  prioritizeAgentPickerCatalog
 } from './agent-launch-picker-acquisition'
 import {
   agentPickerChoiceSeeds,
   type AgentPickerDefaultSettings
-} from '../../../../shared/agent-launch/picker/agent-launch-picker-defaults'
+} from '#shared/agent-launch/picker/agent-launch-picker-defaults'
 import {
   agentPickerEntriesFromRows,
   type AgentPickerEntry
-} from '../../../../shared/agent-launch/picker/agent-launch-picker'
+} from '#shared/agent-launch/picker/agent-launch-picker'
 
 export { useAgentPickerInventoryEntries, type AgentPickerInventorySource }
 export function useAgentLaunchPickerInventory(
   worktreeId: string | undefined,
   model: NewTabAgentMenuModel,
   open: boolean,
-  selected?: AgentPickerEntry['agent']
+  selected?: AgentPickerEntry['agent'],
+  seedSource?: 'configured' | 'chat',
+  closedReads?: ClosedAgentPickerReads
 ): AgentPickerEntry[] {
   return useAgentPickerInventoryEntries(
-    useAgentLaunchPickerInventorySource(worktreeId, model, open, selected)
+    useAgentLaunchPickerInventorySource(worktreeId, model, open, selected, seedSource, closedReads)
   )
 }
+export function useChatAgentPickerInventory(
+  worktreeId: string | undefined,
+  model: NewTabAgentMenuModel,
+  open: boolean,
+  selected: string,
+  customAgents: readonly string[],
+  pane?: AgentPickerEntry['agent']
+) {
+  const scope = usePickerScope(
+    worktreeId,
+    model,
+    open,
+    pane ?? (isTuiAgent(selected) ? selected : undefined)
+  )
+  const entries = useAgentPickerInventoryEntries(scope.source)
+  const customModels = useCustomChatModels(scope, customAgents, selected)
+  return { entries, customModels }
+}
+
 export function useAgentLaunchPickerInventorySource(
   worktreeId: string | undefined,
   model: NewTabAgentMenuModel,
   open: boolean,
-  selected?: AgentPickerEntry['agent']
+  selected?: AgentPickerEntry['agent'],
+  seedSource?: 'configured' | 'chat',
+  closedReads?: ClosedAgentPickerReads
 ): AgentPickerInventorySource {
+  return usePickerScope(worktreeId, model, open, selected, seedSource, closedReads).source
+}
+
+function usePickerScope(
+  worktreeId: string | undefined,
+  model: NewTabAgentMenuModel,
+  open: boolean,
+  selected?: AgentPickerEntry['agent'],
+  seedSource: 'configured' | 'chat' = 'configured',
+  closedReads: ClosedAgentPickerReads = false
+) {
   const store = useAppStateView()
   const viewActive = useAppStateViewActive()
   const localCapabilities = useAppViewExternalStore(
@@ -77,11 +130,9 @@ export function useAgentLaunchPickerInventorySource(
     readLocalRuntimeCapabilityObservation
   )
   const selectedRef = useRef(selected)
-  useLayoutEffect(() => {
-    selectedRef.current = selected
-  }, [selected])
   const context = model.state === 'settled' ? model.pickerContext : undefined
-  const settings = context ? context.settings : store.getState().settings
+  const state = store.getState()
+  const settings = context ? context.settings : state.settings
   const pickerRoute = () =>
     buildRouteInputForStatuses(store.getState(), readRuntimeStatusesForView(store), {
       agent: 'claude',
@@ -92,35 +143,35 @@ export function useAgentLaunchPickerInventorySource(
     })
   const executionHostId = context?.executionHostId ?? pickerRoute().executionHostId
   const target = structuredAgentSessionTargetForHost(executionHostId)
-  const agentsVersion = useHostStructuredAgentsVersion()
   const registeredAgents = recomputeOn(
-    [agentsVersion, executionHostId, target?.kind, context?.runtimeId],
+    [useHostStructuredAgentsVersion(), executionHostId, target?.kind, context?.runtimeId],
     () =>
       readHostStructuredAgentsForRuntime(
         executionHostId,
         target?.kind === 'local' ? null : context?.runtimeId
       )
   )
-  const repo = context?.workspace.repoId
-    ? store.getState().repos.find((candidate) => candidate.id === context.workspace.repoId)
-    : undefined
+  const repoId = context?.workspace.repoId
+  const repo = repoId
+    ? (state.repos.find((r) => repoMatchesHostIdentity(r, repoId, executionHostId)) ?? null)
+    : null
   const workspaceId = worktreeId ?? context?.workspace.worktreeId
   const selector = workspaceId ? `id:${workspaceId}` : repo ? `path:${repo.path}` : undefined
-  const state = store.getState()
   const hostId = parseExecutionHostId(executionHostId)?.id
   const worktrees = selectWorktreesByRepo(state)
   const folders = selectFolderWorkspaces(state)
-  const selectedWorkspace = useMemo(
+  const concreteWorkspace = useMemo(
     () =>
-      workspaceId &&
-      hostId &&
-      selectWorkspaceByHostTarget(
-        { worktreesByRepo: worktrees ?? {}, folderWorkspaces: folders ?? [] },
-        hostWorktreeTarget({ id: workspaceId, hostId })
+      Boolean(
+        workspaceId &&
+        hostId &&
+        selectWorkspaceByHostTarget(
+          { worktreesByRepo: worktrees ?? {}, folderWorkspaces: folders ?? [] },
+          hostWorktreeTarget({ id: workspaceId, hostId })
+        )
       ),
     [workspaceId, hostId, worktrees, folders]
   )
-  const concreteWorkspace = !!selectedWorkspace
   const hostCapabilities =
     target?.kind === 'local'
       ? localCapabilities.state === 'known'
@@ -144,17 +195,7 @@ export function useAgentLaunchPickerInventorySource(
       repoId: repo?.id,
       executionHostId
     }),
-    [
-      context?.workspace.kind,
-      workspaceId,
-      context?.workspace.repoId,
-      repo?.path,
-      repo?.id,
-      context?.launchCwd,
-      context?.workspace.executionContext,
-      executionHostId,
-      concreteWorkspace
-    ]
+    [context, workspaceId, repo?.path, repo?.id, executionHostId, concreteWorkspace]
   )
   // Without a concrete workspace, CLI discovery can only ask this machine, so other hosts keep the seed.
   // SSH discovery has no route yet, so SSH workspaces keep it too.
@@ -169,33 +210,47 @@ export function useAgentLaunchPickerInventorySource(
       : discoveryWorktreeId
         ? ownerRuntime
         : { ...ownerRuntime, worktreePath: repo?.path ?? '' }
-  const reads = agentPickerModelCatalogReads({ target, worktree: selector, cliDiscoveryRuntime })
+  const reads = agentPickerModelCatalogReads({
+    target,
+    worktree: selector,
+    cliDiscoveryRuntime,
+    hostCapabilities
+  })
   const observesHostCatalog =
-    model.state === 'settled' && model.rows.some(reads.refreshOnInvalidation)
+    model.state === 'settled' &&
+    model.rows.some((r) => isTuiAgent(r.agent) && reads.refreshOnInvalidation({ agent: r.agent }))
+  const canDiscoverEfforts = reads.canDiscoverEfforts
   const key = useMemo(
     () =>
-      JSON.stringify([
-        context?.key,
-        context?.workspace,
-        context?.pairingRevision,
-        context?.runtimeId,
-        ...(observesHostCatalog ? [registeredAgents, coherentCatalog] : []),
-        worktreeId,
-        selector,
-        executionHostId,
-        model.state === 'settled' ? model.rows : [],
-        model.state === 'settled' ? model.detection.detectedIds : [],
-        model.state === 'settled' ? model.defaultTuiAgent : undefined,
-        settings && {
-          agentDefaultArgs: settings.agentDefaultArgs,
-          agentLaunchChoices: settings.agentLaunchChoices,
-          agentPermissionDefault: settings.agentPermissionDefault,
-          agentPermissionOverrides: settings.agentPermissionOverrides,
-          nativeChatSessionOptions: settings.nativeChatSessionOptions,
-          nativeChatPermissionMode: settings.nativeChatPermissionMode
-        }
-      ]),
+      fingerprintString(
+        JSON.stringify([
+          seedSource,
+          context?.key,
+          context?.workspace,
+          context?.pairingRevision,
+          context?.runtimeId,
+          ...(observesHostCatalog ? [registeredAgents, coherentCatalog, canDiscoverEfforts] : []),
+          worktreeId,
+          selector,
+          executionHostId,
+          model.state === 'settled' ? model.rows : [],
+          model.state === 'settled' ? model.detection.detectedIds : [],
+          model.state === 'settled' ? model.defaultTuiAgent : undefined,
+          settings && {
+            agentDefaultArgs: settings.agentDefaultArgs,
+            agentLaunchChoices: settings.agentLaunchChoices,
+            agentPermissionDefault: settings.agentPermissionDefault,
+            agentPermissionOverrides: settings.agentPermissionOverrides,
+            claudeAccount: selectedClaudeAccount(settings),
+            chat:
+              seedSource === 'chat' &&
+              INTERACTIVE_PICK_AGENTS.map((agent) => interactiveChatPicks(settings, agent)),
+            nativeChatPermissionMode: settings.nativeChatPermissionMode
+          }
+        ])
+      ),
     [
+      seedSource,
       context,
       worktreeId,
       selector,
@@ -204,15 +259,22 @@ export function useAgentLaunchPickerInventorySource(
       settings,
       registeredAgents,
       coherentCatalog,
+      canDiscoverEfforts,
       observesHostCatalog
     ]
   )
+  useLayoutEffect(() => {
+    selectedRef.current = selected
+    if (open && viewActive && selected) {
+      prioritizeAgentPickerCatalog(key)
+    }
+  }, [key, open, selected, viewActive])
   const build = (defaults: AgentPickerDefaultSettings | null | undefined) =>
     model.state === 'settled'
       ? agentPickerEntriesFromRows(
           model.rows,
           model.detection.detectedIds ?? [],
-          (agent) => agentPickerChoiceSeeds(agent, defaults),
+          (agent) => agentPickerChoiceSeeds(agent, defaults, seedSource),
           getAgentLabel,
           model.defaultTuiAgent
         ).map((entry) => ({
@@ -227,32 +289,59 @@ export function useAgentLaunchPickerInventorySource(
             : {})
         }))
       : []
-  const fallback = useMemo(
-    () =>
-      target?.kind === 'environment'
-        ? build({}).map((entry) => ({
-            ...entry,
-            terminal: {},
-            structured: {},
-            arguments: undefined,
-            defaultsPending: true,
-            structuredDefaultsPending: entry.surfaces.includes('chat'),
-            ownerKey: key,
-            draftTarget,
-            worktreeId
-          }))
-        : build(settings).map((entry) => ({ ...entry, ownerKey: key, draftTarget, worktreeId })),
+  // Remote createSupport returns the interactive chat seed, even in a settings picker.
+  const needsChatSupport = (entry: AgentPickerEntry) =>
+    entry.surfaces.includes('chat') &&
+    (!remembersInteractiveChatPicks(entry.agent) || seedSource === 'chat')
+  // The open menu reads a paired host's own defaults; closed, the settings it already sent stand in.
+  const hostSettingsKnown = context !== undefined && !context.settingsInherited
+  const { fallback, closed } = useMemo(
+    () => {
+      const owned = { ownerKey: key, draftTarget, worktreeId }
+      const known = build(settings).map((entry) => ({ ...entry, ...owned }))
+      if (target?.kind !== 'environment') {
+        return { fallback: known, closed: known }
+      }
+      const pending = build({}).map((entry) => ({
+        ...entry,
+        ...owned,
+        terminal: {},
+        structured: {},
+        arguments: undefined,
+        defaultsPending: true,
+        structuredDefaultsPending: needsChatSupport(entry)
+      }))
+      return {
+        fallback: pending,
+        closed: hostSettingsKnown
+          ? known.map((entry) => ({ ...entry, structuredDefaultsPending: needsChatSupport(entry) }))
+          : pending
+      }
+    },
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- The semantic key covers rows, detection, target and defaults without restarting for object identity.
-    [key]
+    [key, hostSettingsKnown]
   )
-  // A new generation starts from the shared acquisition (or the fallback) until it publishes.
+  const showsSaved = open || closedReads !== false
+  const shown = open || !showsSaved ? fallback : closed
+  // A new generation starts from the shared acquisition, or from what the host last answered.
   const source = useMemo(
     () =>
       createAgentPickerInventorySource(
-        (open ? currentAgentPickerAcquisition(key) : undefined) ?? fallback
+        (open ? currentAgentPickerAcquisition(key) : undefined) ??
+          (showsSaved ? withSavedAgentPickerAnswers(shown, executionHostId, selector) : shown)
       ),
-    [key, open, fallback]
+    [key, open, showsSaved, shown, executionHostId, selector]
   )
+  useClosedAgentPickerInventory({
+    reads: viewActive && !open && closedReads,
+    source,
+    entries: closed,
+    selected,
+    executionHostId,
+    worktree: selector,
+    savedOnly: hostReadsSavedModelCatalogsOnly(hostCapabilities),
+    listsOnHost: reads.refreshOnInvalidation
+  })
   useEffect(() => {
     if (!viewActive || !open || (!target && !cliDiscoveryRuntime) || model.state !== 'settled') {
       return
@@ -260,7 +349,7 @@ export function useAgentLaunchPickerInventorySource(
     const controller = new AbortController()
     return observeAgentPickerAcquisition(
       key,
-      fallback,
+      withSavedAgentPickerAnswers(fallback, executionHostId, selector),
       {
         settings:
           target?.kind !== 'environment'
@@ -280,7 +369,7 @@ export function useAgentLaunchPickerInventorySource(
                       defaultsPending: false,
                       // Without a workspace there are no workspace chat seeds to wait for.
                       structuredDefaultsPending:
-                        entry.surfaces.includes('chat') &&
+                        needsChatSupport(entry) &&
                         !defaults.structuredKnown &&
                         selector !== undefined,
                       ownerKey: key,
@@ -293,12 +382,15 @@ export function useAgentLaunchPickerInventorySource(
         subscribeInvalidation: observesHostCatalog ? reads.subscribeInvalidation : undefined,
         support: (entry) => readAgentPickerLaunchSupport(target, selector, entry.agent)
       },
-      {
-        selected: () => selectedRef.current,
-        publish: source.publish
-      }
+      { selected: () => selectedRef.current, publish: source.publish }
     )
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- Only semantic inputs and visibility own observation; selected priority publishes independently after commit.
   }, [key, open, source, viewActive])
-  return source
+  return {
+    source,
+    executionHostId,
+    worktree: selector,
+    active: viewActive && open,
+    savedOnly: hostReadsSavedModelCatalogsOnly(hostCapabilities)
+  }
 }

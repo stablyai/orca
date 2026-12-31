@@ -1,16 +1,16 @@
 import type { AppState } from '@/store/types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { NotificationWorkspaceOwner } from '../../../../../shared/notifications/notification-source'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { NotificationWorkspaceOwner } from '#shared/notifications/notification-source'
 import {
   resolveNotificationTabOwner,
   resolveTerminalNotificationOwner
 } from '@/attention/notification-subject-owner'
-import type { WorkspaceAttachmentOrigin } from '../../../../../shared/worktree/types'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import { terminalLayoutContainsLeaf } from '../../../../../shared/workspace-session/workspace-session-pane-ownership'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { WorkspaceAttachmentOrigin } from '#shared/worktree/types'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { terminalLayoutContainsLeaf } from '#shared/workspace-session/workspace-session-pane-ownership'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 
-export type WorkspaceReferenceTerminalContext = {
+type WorkspaceReferenceTerminalContext = {
   kind?: 'terminal'
   tabId: string
   paneKey: string
@@ -18,7 +18,7 @@ export type WorkspaceReferenceTerminalContext = {
   executionHostId?: ExecutionHostId
 }
 
-export type WorkspaceReferenceAgentSessionContext = { kind: 'agent-session'; tabId: string }
+type WorkspaceReferenceAgentSessionContext = { kind: 'agent-session'; tabId: string }
 
 export type WorkspaceReferenceObservationContext =
   | WorkspaceReferenceTerminalContext
@@ -46,7 +46,10 @@ export function resolveWorkspaceReferenceObservationOwner(
     const tab = findAgentSessionTab(state, worktreeId, context.tabId)
     return tab ? resolveNotificationTabOwner(state, tab) : null
   }
-  return resolveTerminalNotificationOwner(state, worktreeId, context)
+  // PR attachment admission requires proven PTY/tab ownership; never use the notification-mute remote fallback.
+  return resolveTerminalNotificationOwner(state, worktreeId, context, {
+    allowRemoteWorkspaceFallback: false
+  })
 }
 
 export function getWorkspaceAttachmentObservedOrigin(
@@ -72,7 +75,7 @@ export function getWorkspaceAttachmentObservedOrigin(
   }
 }
 
-export function getWorkspaceAttachmentTerminalOrigin(
+function getWorkspaceAttachmentTerminalOrigin(
   state: Pick<AppState, 'tabsByWorktree' | 'agentStatusByPaneKey' | 'terminalLayoutsByTabId'>,
   worktreeId: string,
   context: WorkspaceReferenceTerminalContext,

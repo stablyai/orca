@@ -2,6 +2,7 @@ import { ConfirmModal } from '../../components/sheets/ConfirmModal'
 import { PickerModal } from '../../components/sheets/PickerModal'
 import { openExternalLink as openMobilePrUrl } from '../../platform/external-links/external-link'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { switchableBranches } from '../branches/switchable-branches'
 import type { MobileSourceControlState } from '../use-mobile-source-control-state'
 
 type Props = {
@@ -16,19 +17,23 @@ export function MobileSourceControlModals({ state }: Props) {
     showBranchPicker,
     setShowBranchPicker,
     localBranches,
-    createdPrUrl,
-    setCreatedPrUrl,
-    createdPrWarning,
-    setCreatedPrWarning,
+    localBranchesError,
+    status,
+    loadLocalBranches,
+    createdPr,
+    setCreatedPr,
     checkoutBranch,
     runGitAction
   } = state
+  const branchOptions = localBranches
+    ? switchableBranches(localBranches, status?.branch).map((b) => ({ value: b, label: b }))
+    : []
 
   return (
     <>
       <ConfirmModal
         visible={discardTarget !== null}
-        title={t('sourceControl.modals.discardTitle', 'Discard Change')}
+        title={t('sourceControl.modals.discardTitle', 'Discard change')}
         message={
           discardTarget
             ? t(
@@ -53,16 +58,17 @@ export function MobileSourceControlModals({ state }: Props) {
 
       <PickerModal
         visible={showBranchPicker}
-        title={t('sourceControl.modals.switchBranchTitle', 'Switch Branch')}
-        options={(localBranches?.branches ?? []).map((b) => ({
-          value: b,
-          label: b,
-          subtitle:
-            b === localBranches?.current
-              ? t('sourceControl.modals.currentBranch', 'current')
-              : undefined
-        }))}
+        title={t('sourceControl.modals.switchBranchTitle', 'Switch branch')}
+        // Real repos list dozens to hundreds of branches; the check marks the current one.
+        searchable
+        searchPlaceholder={t('pullRequest.createSheet.searchBranches', 'Search branches')}
+        // No branch name can hold a space, so typed words stand for the dashed name.
+        toSearchQuery={(typed) => typed.trim().replace(/ +/g, '-')}
+        options={branchOptions}
         selected={localBranches?.current ?? ''}
+        loading={localBranches === null && localBranchesError === null}
+        error={localBranchesError}
+        onRetry={loadLocalBranches}
         onSelect={(branch) => {
           if (branch !== localBranches?.current) {
             void checkoutBranch(branch)
@@ -74,31 +80,30 @@ export function MobileSourceControlModals({ state }: Props) {
       />
 
       <ConfirmModal
-        visible={createdPrUrl !== null}
-        title={t('sourceControl.modals.prCreatedTitle', 'Pull Request Created')}
+        visible={createdPr !== null}
+        title={
+          (createdPr?.existing && createdPr.warning) ||
+          t('sourceControl.modals.prCreatedTitle', 'Pull request created')
+        }
         message={
-          createdPrWarning
+          createdPr?.warning && !createdPr.existing
             ? t(
                 'sourceControl.modals.openPrWithWarning',
                 'Open it in your browser?\n\n{{warning}}',
                 {
-                  warning: createdPrWarning
+                  warning: createdPr.warning
                 }
               )
             : t('sourceControl.modals.openPrMessage', 'Open it in your browser?')
         }
         confirmLabel={t('common.open', 'Open')}
         onConfirm={() => {
-          if (createdPrUrl) {
-            openMobilePrUrl(createdPrUrl)
+          if (createdPr) {
+            openMobilePrUrl(createdPr.url)
           }
-          setCreatedPrUrl(null)
-          setCreatedPrWarning(null)
+          setCreatedPr(null)
         }}
-        onCancel={() => {
-          setCreatedPrUrl(null)
-          setCreatedPrWarning(null)
-        }}
+        onCancel={() => setCreatedPr(null)}
       />
     </>
   )

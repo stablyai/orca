@@ -2,7 +2,7 @@ import type {
   StructuredAgentSessionAdapter,
   StructuredAgentSessionLifecycleEvent
 } from '../../providers/structured-agent-session-adapter'
-import type { SubmissionRejectionFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
+import type { SubmissionRejectionFact } from '#shared/agent-session/failures/agent-session-failure'
 import { AgentSessionStartFailure } from '../structured-agent-session-start-failure'
 import {
   providerStartupFailureFact,

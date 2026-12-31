@@ -1,3 +1,4 @@
+import { installElectronNavigationWarningRedaction } from '../../browser/electron-navigation-warning-redaction'
 import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import { removeBootstrapFatalExitGuard } from './bootstrap-fatal-exit-guard'
 import { isNativePtyException } from '../../daemon/pty-subprocess/daemon-native-pty-exception'
@@ -85,7 +86,9 @@ export function recordFatalMainProcessError(kind: FatalMainProcessErrorKind, err
     recordDurableCrashBreadcrumb(
       kind,
       suppressedSinceLast > 0 ? { ...details, suppressedSinceLast } : details,
-      kind
+      kind,
+      undefined,
+      kind === 'main_uncaught_exception' ? 'sync' : 'async'
     )
   } catch {
     // Diagnostic failure must not create a second fault.
@@ -96,39 +99,6 @@ export function recordFatalMainProcessError(kind: FatalMainProcessErrorKind, err
     )
   } catch {
     // Custom console sinks must not defeat the safety guard.
-  }
-}
-
-type StdioStream = Pick<NodeJS.WritableStream, 'on'>
-
-/** Console output is diagnostic only; a dead terminal or full log volume must not fault main. */
-export function installStdioWriteErrorSink(
-  streams: readonly (readonly [name: string, stream: StdioStream | undefined])[] = [
-    ['stdout', process.stdout],
-    ['stderr', process.stderr]
-  ]
-): void {
-  for (const [streamName, stream] of streams) {
-    let failed = false
-    // Node re-emits a failed sync write as an async 'error' event; console swallows only the first.
-    // Stdio retries at most once per event-loop turn, so output resumes once space frees up.
-    stream?.on('error', (error: unknown) => {
-      if (failed) {
-        return
-      }
-      failed = true
-      try {
-        // Not console: it writes to the stream that just failed.
-        recordDurableCrashBreadcrumb('main_stdio_write_failed', {
-          stream: streamName,
-          errorCode: boundedString(readErrorProperty(error, 'code') ?? '', 100),
-          // libuv has no name for some errnos (e.g. EDQUOT) and reports code UNKNOWN.
-          errno: boundedString(readErrorProperty(error, 'errno') ?? '', 20)
-        })
-      } catch {
-        // The log volume that failed may also hold the trace.
-      }
-    })
   }
 }
 
@@ -166,6 +136,7 @@ export function installUncaughtExceptionQuitGuard(
 
 /** Node kills unhandled rejections by default; log and preserve other startup chains when one background restore task fails (#9441). */
 export function installUnhandledRejectionLogging(): void {
+  installElectronNavigationWarningRedaction()
   process.on('unhandledRejection', (reason) => {
     recordFatalMainProcessError('main_unhandled_rejection', reason)
   })

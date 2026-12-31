@@ -1,20 +1,21 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import { Image, StyleSheet, Text, View } from 'react-native'
 import type { ImageSourcePropType } from 'react-native'
 import { Terminal } from 'lucide-react-native'
 import Svg, { Defs, G, LinearGradient, Path, Stop } from 'react-native-svg'
-import { colors, radii } from '../../theme/mobile-theme'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { radii } from '../../theme/mobile-theme'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MOBILE_AGENT_CATALOG } from '../../agents/mobile-agent-catalog'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import { MOBILE_AGENT_ICON_ASSETS } from './mobile-agent-icon-assets'
-import { ClaudeIcon, OpenAIIcon } from './AgentIcons'
+import { ClaudeIcon, MiniMaxIcon, OpenAIIcon, OpenCodeGoIcon } from './AgentIcons'
 
 const iconAssets: Partial<Record<string, ImageSourcePropType>> = MOBILE_AGENT_ICON_ASSETS
 
 // Match desktop/new-worktree agent branding across mobile pickers.
 
 function PiIcon({ size = 16 }: { size?: number }) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
   return (
     <Svg width={size} height={size} viewBox="0 0 800 800">
       <Path
@@ -45,7 +46,7 @@ function OmpIcon({ size = 16 }: { size?: number }) {
 }
 
 function AiderIcon({ size = 16 }: { size?: number }) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
   return (
     <Svg width={size} height={size} viewBox="0 0 436 436">
       <G transform="translate(0,436) scale(0.1,-0.1)" fill={colors.textPrimary} stroke="none">
@@ -76,7 +77,7 @@ function FaviconIcon({ domain, size = 16 }: { domain: string; size?: number }) {
 }
 
 function AgentLetterIcon({ letter, size = 16 }: { letter: string; size?: number }) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
   return (
     <View
       style={[
@@ -96,8 +97,66 @@ function AgentLetterIcon({ letter, size = 16 }: { letter: string; size?: number 
   )
 }
 
-export function MobileAgentIcon({ agentId, size = 16 }: { agentId: string; size?: number }) {
-  useMobileColorScheme()
+function CustomAgentUrlIcon({
+  iconUrl,
+  iconMonochrome,
+  fallbackLetter,
+  size
+}: {
+  iconUrl: string
+  iconMonochrome?: boolean
+  fallbackLetter: string
+  size: number
+}) {
+  const colors = useMobileColors()
+  const [failedUrl, setFailedUrl] = useState<string | null>(null)
+  if (failedUrl === iconUrl) {
+    return <AgentLetterIcon letter={fallbackLetter} size={size} />
+  }
+  return (
+    <Image
+      source={{ uri: iconUrl }}
+      style={{
+        width: size,
+        height: size,
+        borderRadius: radii.mark,
+        ...(iconMonochrome ? { tintColor: colors.textPrimary } : {})
+      }}
+      onError={() => setFailedUrl(iconUrl)}
+    />
+  )
+}
+
+export function MobileAgentIcon({
+  agentId,
+  size = 16,
+  custom,
+  iconUrl,
+  iconMonochrome,
+  label: explicitLabel
+}: {
+  agentId: string
+  size?: number
+  custom?: boolean
+  iconUrl?: string
+  iconMonochrome?: boolean
+  label?: string
+}) {
+  const colors = useMobileColors()
+  if (custom) {
+    const customLabel = explicitLabel?.trim() || formatAgentTypeLabel(agentId)
+    const fallbackLetter = customLabel.charAt(0).toUpperCase()
+    return iconUrl ? (
+      <CustomAgentUrlIcon
+        iconUrl={iconUrl}
+        iconMonochrome={iconMonochrome}
+        fallbackLetter={fallbackLetter}
+        size={size}
+      />
+    ) : (
+      <AgentLetterIcon letter={fallbackLetter} size={size} />
+    )
+  }
   if (agentId === 'claude' || agentId === 'claude-agent-teams') {
     return <ClaudeIcon size={size} />
   }
@@ -113,12 +172,19 @@ export function MobileAgentIcon({ agentId, size = 16 }: { agentId: string; size?
   if (agentId === 'aider') {
     return <AiderIcon size={size} />
   }
+  // Usage providers without an agent of their own (Other agents rows key icons by provider id).
+  if (agentId === 'opencode-go') {
+    return <OpenCodeGoIcon size={size} />
+  }
+  if (agentId === 'minimax') {
+    return <MiniMaxIcon size={size} />
+  }
   if (agentId === '__blank__' || agentId === 'blank') {
     return <Terminal size={size} color={colors.textMuted} />
   }
 
   // Use bundled favicon instead of Google service for offline/regional availability (#8451).
-  const iconAgentId = agentId === 'dsb' ? 'dsh' : agentId
+  const iconAgentId = agentId === 'dsb' || agentId === 'deepseek' ? 'dsh' : agentId
   const bundledIcon = iconAssets[iconAgentId]
   if (bundledIcon) {
     return <BundledIcon source={bundledIcon} size={size} />
@@ -127,8 +193,19 @@ export function MobileAgentIcon({ agentId, size = 16 }: { agentId: string; size?
   if (agent?.faviconDomain) {
     return <FaviconIcon domain={agent.faviconDomain} size={size} />
   }
-  const label = agent?.label ?? agentId
-  return <AgentLetterIcon letter={label.charAt(0).toUpperCase()} size={size} />
+  const label = explicitLabel ?? agent?.label ?? formatAgentTypeLabel(agentId)
+  const fallbackLetter = label.charAt(0).toUpperCase()
+  if (iconUrl) {
+    return (
+      <CustomAgentUrlIcon
+        iconUrl={iconUrl}
+        iconMonochrome={iconMonochrome}
+        fallbackLetter={fallbackLetter}
+        size={size}
+      />
+    )
+  }
+  return <AgentLetterIcon letter={fallbackLetter} size={size} />
 }
 
 const styles = StyleSheet.create({

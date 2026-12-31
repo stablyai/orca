@@ -1,10 +1,10 @@
 import { toast } from 'sonner'
-import type { BrowserScreencastDownloadResult } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { BrowserScreencastDownloadResult } from '#shared/browser/runtime/runtime-browser-contracts'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { translate } from '@/i18n/i18n'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { useAppStore } from '@/store'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { formatBrowserRemoteDownloadMessage } from '../navigate/browser-download-destination-toast'
 import { offerRemoteBrowserDownloadCopy } from './remote-browser-download-copy'
 import {
@@ -26,18 +26,19 @@ export function showRemoteBrowserDownloadNotice(
     useAppStore.getState(),
     toRuntimeExecutionHostId(target.environmentId)
   )
+  // A claimed download's file is the feature's own, deleted once read: name the feature instead.
+  const savePath = download.claimLabel ?? download.savePath
   if (event.type === 'downloadRequested') {
     toast(
       translate('browser.serverPage.download.started', 'Downloading to {{path}} on {{host}}', {
-        path: event.download.savePath,
+        path: savePath,
         host
       }),
       { id }
     )
     return
   }
-  const { savePath } = event.download
-  if (event.copyId && savePath && event.download.status === 'completed') {
+  if (event.copyId && !download.claimLabel && savePath && download.status === 'completed') {
     offerRemoteBrowserDownloadCopy({
       toastId: id,
       target,

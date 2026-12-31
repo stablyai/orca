@@ -1,11 +1,14 @@
-import type { Dispatch, MutableRefObject, RefObject, SetStateAction } from 'react'
+import type { MutableRefObject, RefObject } from 'react'
+import { CollapsePresence } from '@/components/ui/collapse'
 import type { BrowserPage as BrowserPageState } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { ShareableBrowserArtifactFile } from '../describe-page/browser-artifact-upload'
 import type { GrabModeHook } from '../annotate/grab/useGrabMode'
+import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
 import { BrowserPageToolbar } from './browser-page-toolbar'
 import { BrowserPageDownloadList } from '../navigate/browser-page-download-list'
 import { BrowserPageChromeBanners } from './feedback/browser-page-chrome-banners'
 import type { useBrowserPageReloadActions } from '../navigate/use-browser-page-reload-actions'
+import type { BrowserResourceNotice } from '../navigate/use-browser-page-resource-notices'
 import type { useBrowserPageNavigationDownloads } from '../navigate/use-browser-page-navigation-downloads'
 import type { useBrowserPageGrabAnnotations } from '../annotate/grab/use-browser-page-grab-annotations'
 import type { useBrowserPageAnnotationSend } from '../annotate/delivery/use-browser-page-annotation-send'
@@ -37,7 +40,8 @@ export function BrowserPageChromeHeader({
   markupCancel,
   shareableArtifactFile,
   currentBrowserUrl,
-  externalUrl,
+  liveBrowserUrl,
+  resolveOpenExternal,
   isBlankTab,
   resourceNotice,
   setResourceNotice
@@ -64,11 +68,14 @@ export function BrowserPageChromeHeader({
   markupCancel: () => void
   shareableArtifactFile: ShareableBrowserArtifactFile | null
   currentBrowserUrl: string
-  externalUrl: string | null
+  liveBrowserUrl: string
+  resolveOpenExternal: (url: string) => (() => void) | null
   isBlankTab: boolean
-  resourceNotice: string | null
-  setResourceNotice: Dispatch<SetStateAction<string | null>>
+  resourceNotice: BrowserResourceNotice | null
+  setResourceNotice: (notice: string | BrowserResourceNotice | null) => void
 }): React.JSX.Element {
+  const { visibleDownloads } = nav
+
   return (
     <div ref={chromeHeaderRef} className="pointer-events-auto shrink-0">
       <BrowserPageToolbar
@@ -108,20 +115,52 @@ export function BrowserPageChromeHeader({
         onOpenFind={onOpenFind}
         shareableArtifactFile={shareableArtifactFile}
         currentBrowserUrl={currentBrowserUrl}
-        externalUrl={externalUrl}
+        onOpenExternal={resolveOpenExternal(liveBrowserUrl)}
       />
-      <BrowserPageDownloadList
-        visibleDownloads={nav.visibleDownloads}
-        onOpenDownloadedFile={nav.handleOpenDownloadedFile}
-        onShowDownloadedFile={nav.handleShowDownloadedFile}
-        onDismissDownload={nav.dismissBrowserDownload}
-      />
-      <BrowserPageChromeBanners
-        resourceNotice={resourceNotice}
-        setResourceNotice={setResourceNotice}
-        tools={{ grab, grabAnnotations, annotationSend }}
-        worktreeId={worktreeId}
-      />
+      <RecoverableRenderErrorBoundary
+        boundaryId="browser.downloads"
+        surface="overlay"
+        compact
+        resetKey={browserTab.id}
+      >
+        <CollapsePresence value={visibleDownloads.length > 0 ? visibleDownloads : null}>
+          {(downloads) => (
+            <BrowserPageDownloadList
+              visibleDownloads={downloads}
+              onOpenDownloadedFile={nav.handleOpenDownloadedFile}
+              onShowDownloadedFile={nav.handleShowDownloadedFile}
+              onDismissDownload={nav.dismissBrowserDownload}
+            />
+          )}
+        </CollapsePresence>
+      </RecoverableRenderErrorBoundary>
+      <RecoverableRenderErrorBoundary
+        boundaryId="browser.banners"
+        surface="overlay"
+        compact
+        resetKey={browserTab.id}
+      >
+        <BrowserPageChromeBanners
+          browserPageId={browserTab.id}
+          pageUrl={liveBrowserUrl}
+          resolveOpenExternal={resolveOpenExternal}
+          showGrabBanner={false}
+          resourceNotice={resourceNotice}
+          setResourceNotice={setResourceNotice}
+          onReloadPage={() => reload.reloadWebviewOrRecoverGuest(false)}
+          signInImport={{
+            profileId: sessionProfileId,
+            onImported: ({ site, browserLabel, summary }) =>
+              setResourceNotice({
+                kind: 'cookies-imported',
+                count: summary.importedCookies,
+                fromSignIn: { site, browserLabel }
+              })
+          }}
+          tools={{ grab, grabAnnotations, annotationSend }}
+          worktreeId={worktreeId}
+        />
+      </RecoverableRenderErrorBoundary>
     </div>
   )
 }

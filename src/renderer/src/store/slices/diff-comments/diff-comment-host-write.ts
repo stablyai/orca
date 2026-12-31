@@ -1,28 +1,31 @@
-import type { DiffComment } from '../../../../../shared/file-review/diff-comment-types'
-import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
+import type { DiffCommentBaseMutation } from '#shared/file-review/diff-comment-mutation'
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
 import type { DiffCommentOwner } from './diff-comment-owner'
 import { toRuntimeWorktreeSelector } from '../../../runtime/rpc/targets/runtime-worktree-selector'
 import { callHostRoute } from '@/runtime/rpc/calls/host-route-call'
 import { hostRouteForAuthority } from '@/runtime/rpc/targets/runtime-client-target'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { readFolderFromHost } from '../../folder-workspaces/folder-workspace-host-read'
 
-/** Writes a workspace's whole review-note list to the host that owns it; the base is the list it was edited from. */
+// Why: a list sent without a base replaces the host's whole list, erasing other clients' notes.
+type HostDiffCommentWrite =
+  | { diffComments: DiffComment[]; diffCommentsBase: DiffComment[] }
+  | Required<Pick<DiffCommentBaseMutation, 'deliveredDiffCommentSnapshots'>>
+
+/** Persist a review-note change on its owning host and return the authoritative notes. */
 export async function writeDiffCommentsToHost(
   owner: DiffCommentOwner,
-  diffComments: DiffComment[],
-  diffCommentsBase: DiffComment[] | undefined
-): Promise<void> {
+  updates: HostDiffCommentWrite
+): Promise<DiffComment[] | undefined> {
   const worktreeId = owner.worktreeId
   const scope = parseWorkspaceKey(worktreeId)
-  // Why base: the host applies only this edit, so notes another device added meanwhile survive.
-  const baseUpdate = diffCommentsBase ? { diffCommentsBase } : {}
   if (scope?.type === 'folder' && owner.kind === 'folder') {
     const runtimeEnvironmentId = owner.runtimeEnvironmentId
-    const updates = { diffComments, ...baseUpdate }
     const updated = runtimeEnvironmentId
       ? (
-          await callHostRoute<{ folderWorkspace: FolderWorkspace | null }>(
+          await callHostRoute<RpcResultByMethod['folderWorkspace.update']>(
             // Why local: the folder's catalog row lives on the server even when it names an SSH target.
             hostRouteForAuthority({
               endpoint: { kind: 'environment', environmentId: runtimeEnvironmentId },
@@ -37,10 +40,10 @@ export async function writeDiffCommentsToHost(
           folderWorkspaceId: scope.folderWorkspaceId,
           updates
         })
-    if (!updated?.diffComments) {
+    if (!updated || ('diffComments' in updates && !updated.diffComments)) {
       throw new Error('Failed to persist folder workspace review notes')
     }
-    return
+    return updated.diffComments ?? []
   }
   if (owner.kind !== 'worktree') {
     throw new Error('The workspace host is unresolved; review notes were not saved.')
@@ -51,30 +54,39 @@ export async function writeDiffCommentsToHost(
     const meta = await window.api.worktrees.updateMeta({
       worktreeId,
       executionHostId: at,
-      updates: { diffComments, ...baseUpdate }
+      updates
     })
     // Why: main answers null when it refuses or drops the write; reporting success would lose the notes.
     if (!meta) {
       throw new Error('This computer did not save the review notes.')
     }
-    return
+    return meta.diffComments ?? []
   }
-  await callRuntimeRpc(
+  const { worktree } = await callRuntimeRpc<RpcResultByMethod['worktree.set']>(
     { kind: 'environment', environmentId: endpoint.environmentId },
     'worktree.set',
     {
       worktree: toRuntimeWorktreeSelector(worktreeId),
-      diffComments,
-      ...baseUpdate
+      ...updates
     },
     { timeoutMs: 15_000 }
   )
+  return worktree && (worktree.diffComments ?? [])
 }
 
-/** The notes a worktree's host holds now; this computer's are read through an update that changes nothing. */
-export async function readDiffCommentsFromHost(
-  owner: Extract<DiffCommentOwner, { kind: 'worktree' }>
-): Promise<DiffComment[]> {
+/** The notes a copy's host holds now; this computer's worktrees are read through an update that changes nothing. */
+export async function readDiffCommentsFromHost(owner: DiffCommentOwner): Promise<DiffComment[]> {
+  if (owner.kind === 'folder') {
+    const scope = parseWorkspaceKey(owner.worktreeId)
+    if (scope?.type !== 'folder') {
+      throw new Error('The workspace host is unresolved; review notes were not read.')
+    }
+    const folder = await readFolderFromHost(scope.folderWorkspaceId, owner.runtimeEnvironmentId)
+    if (!folder) {
+      throw new Error('The folder workspace is gone; review notes were not read.')
+    }
+    return folder.diffComments ?? []
+  }
   const { endpoint, at } = owner.authority
   if (endpoint.kind === 'self') {
     const meta = await window.api.worktrees.updateMeta({
@@ -87,7 +99,7 @@ export async function readDiffCommentsFromHost(
     }
     return meta.diffComments ?? []
   }
-  const { worktree } = await callRuntimeRpc<{ worktree?: { diffComments?: DiffComment[] } }>(
+  const { worktree } = await callRuntimeRpc(
     { kind: 'environment', environmentId: endpoint.environmentId },
     'worktree.show',
     { worktree: toRuntimeWorktreeSelector(owner.worktreeId) },

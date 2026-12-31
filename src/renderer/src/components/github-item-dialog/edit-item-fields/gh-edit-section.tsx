@@ -1,36 +1,34 @@
 import React, { useCallback, useMemo, useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
 import { useRepoLabels, useRepoAssignees } from '@/lib/work-items/github/useGitHubRepoMetadata'
 import { useImmediateMutation } from '@/hooks/useImmediateMutation'
+import { useQueuedPicks } from '@/hooks/useQueuedPicks'
 import {
   useRepoLabelsBySlug,
   useRepoAssigneesBySlug
 } from '@/lib/work-items/github/useGitHubSlugMetadata'
-import { githubRepoIdentityKey } from '../../../../../shared/github/repositories/repository-identity-key'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
+import { resolveGitHubLabelColor } from '#shared/github/work-items/label-colors'
 import { getGitHubRepoRoutingTarget } from '@/lib/work-items/github/github-source-runtime-context'
+import type { TaskPageGitHubCloseAction } from '@/components/task-page/github/issue-status/task-page-github-status-actions'
 import {
-  getTaskPageGitHubDuplicateCandidates,
-  getTaskPageGitHubDuplicateTargetErrorMessage,
-  validateTaskPageGitHubDuplicateTarget,
-  type TaskPageGitHubCloseAction
-} from '@/components/task-page/github/issue-status/task-page-github-status-actions'
-import { parseGitHubItemRepository as parseOwnerRepoFromItemUrl } from '../../../../../shared/github/work-items/work-item-target'
-import { translate } from '@/i18n/i18n'
+  parseGitHubItemRepository as parseOwnerRepoFromItemUrl,
+  resolveGitHubItemUrlRepository
+} from '#shared/github/work-items/work-item-target'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { GitHubItemDialogEditSectionProps } from '../load-item-details/github-item-dialog-types'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { getGitHubRepositoryLabelsUrl } from './repository-labels-url'
 import {
-  closeGHEditAsDuplicate,
   runGHEditAssigneeToggle,
   runGHEditLabelToggle,
   runGHEditStateChange
 } from './gh-edit-section-mutations'
 import { GHEditSectionTopColumns } from './gh-edit-section-top-columns'
 import { GHEditSectionHorizontal } from './gh-edit-section-horizontal'
-import { useGitHubDuplicateIssueCandidates } from '@/components/github/github-duplicate-issue-candidates'
+import { appStoreActions } from '@/store/actions'
 
 function sameLogins(a: string[] | undefined, b: string[]): boolean {
   const key = (list: string[]) =>
@@ -61,7 +59,7 @@ function GHEditSectionItem({
   sourceContext,
   projectOrigin,
   localState,
-  localLabels,
+  localLabels: syncedLabels,
   onStateChange,
   onLabelsChange,
   onMutated,
@@ -76,22 +74,21 @@ function GHEditSectionItem({
   const languageRevision = useUiLanguageRevision()
   const [labelPopoverOpen, setLabelPopoverOpen] = useState(false)
   const [assigneePopoverOpen, setAssigneePopoverOpen] = useState(false)
-  const [statusPopoverOpen, setStatusPopoverOpen] = useState(false)
-  const [duplicatePickerOpen, setDuplicatePickerOpen] = useState(false)
-  const [duplicateSearch, setDuplicateSearch] = useState('')
-  const [duplicateError, setDuplicateError] = useState<string | null>(null)
   const [assigneeEdit, setAssigneeEdit] = useState<{
     value: string[]
     input: string[] | undefined
     acceptedRefresh: number
   } | null>(null)
   const mountedRef = useMountedRef()
-  const patchProjectRowContent = useAppStore((s) => s.patchProjectRowContent)
-  const duplicateIssueCandidates = useGitHubDuplicateIssueCandidates(item, duplicatePickerOpen)
+  const patchProjectRowContent = appStoreActions.patchProjectRowContent
   const ownerTarget = useAppStore(
     useShallow((s) => getGitHubRepoRoutingTarget(s, item.repoId ?? null, sourceContext))
   )
   const { isPending, run } = useImmediateMutation()
+  const { pick: pickLabel, shown: pickedLabels } = useQueuedPicks<string[]>()
+  const { pick: pickAssignee, shown: pickedAssignees } = useQueuedPicks<string[]>()
+  // A reread between two picks must not hide the ones still waiting.
+  const localLabels = pickedLabels ?? syncedLabels
   // The origin Project row shows this edit even where no task record projects it (untracked, another host's view).
   const patchProjectRowIfNeeded = useCallback(
     (patch: Parameters<typeof patchProjectRowContent>[2]) => {
@@ -103,7 +100,7 @@ function GHEditSectionItem({
     [projectOrigin, patchProjectRowContent]
   )
 
-  const issueRepo = useMemo(() => parseOwnerRepoFromItemUrl(item.url), [item.url])
+  const issueRepo = useMemo(() => resolveGitHubItemUrlRepository(item), [item])
   const metadataOptions = useMemo(
     () => ({ target: ownerTarget, ownerRepo: issueRepo }),
     [ownerTarget, issueRepo]
@@ -138,24 +135,6 @@ function GHEditSectionItem({
   const repoAssignees = projectOrigin ? repoAssigneesBySlug : repoAssigneesByPath
   const hasAttachedWorkspace =
     attachedWorkspaceLabel !== null && attachedWorkspaceLabel !== undefined
-  const filteredDuplicateCandidates = useMemo(
-    () =>
-      getTaskPageGitHubDuplicateCandidates(duplicateIssueCandidates, item.number, duplicateSearch),
-    [duplicateIssueCandidates, duplicateSearch, item.number]
-  )
-  const directDuplicateTarget = useMemo(() => {
-    const trimmed = duplicateSearch.trim()
-    const validation = validateTaskPageGitHubDuplicateTarget(trimmed, item.number)
-    if (!trimmed || !validation.ok) {
-      return null
-    }
-    if (
-      filteredDuplicateCandidates.some((candidate) => candidate.number === validation.duplicateOf)
-    ) {
-      return null
-    }
-    return validation.duplicateOf
-  }, [duplicateSearch, filteredDuplicateCandidates, item.number])
   const duplicatePickerTitle = useMemo(() => {
     if (projectOrigin) {
       return `${projectOrigin.owner}/${projectOrigin.repo}`
@@ -177,7 +156,7 @@ function GHEditSectionItem({
   // The selection holds until a new reading changes the logins (or Refresh lands); unknown input keeps it.
   const staleEdit =
     assigneeEdit &&
-    !isPending('assignees') &&
+    !pickedAssignees &&
     (assigneeEdit.acceptedRefresh !== acceptedRefresh ||
       (assignees !== undefined && !sameLogins(assigneeEdit.input, assignees)))
   if (staleEdit) {
@@ -234,43 +213,12 @@ function GHEditSectionItem({
     ]
   )
 
-  const closeAsDuplicate = useCallback(
-    (targetIssueNumber: number | string) => {
-      closeGHEditAsDuplicate({
-        targetIssueNumber,
-        itemNumber: item.number,
-        setDuplicateError,
-        handleStateChange,
-        setStatusPopoverOpen,
-        setDuplicatePickerOpen
-      })
-    },
-    [handleStateChange, item.number]
-  )
-
-  const handleDuplicateSearchSubmit = useCallback(() => {
-    const validation = validateTaskPageGitHubDuplicateTarget(duplicateSearch, item.number)
-    if (!validation.ok) {
-      setDuplicateError(getTaskPageGitHubDuplicateTargetErrorMessage(validation, translate))
-      return
-    }
-    closeAsDuplicate(validation.duplicateOf)
-  }, [closeAsDuplicate, duplicateSearch, item.number])
-
-  const handleStatusPopoverOpenChange = useCallback((nextOpen: boolean) => {
-    setStatusPopoverOpen(nextOpen)
-    if (!nextOpen) {
-      setDuplicatePickerOpen(false)
-      setDuplicateSearch('')
-      setDuplicateError(null)
-    }
-  }, [])
-
   const handleLabelToggle = useCallback(
     (label: string) => {
       runGHEditLabelToggle({
         item,
         label,
+        labelColor: resolveGitHubLabelColor(label, repoLabels.labelColors, item.labelColors),
         localLabels,
         itemNumber: item.number,
         itemRepoId: item.repoId,
@@ -278,7 +226,7 @@ function GHEditSectionItem({
         sourceContext,
         projectOrigin,
         issueRepo,
-        run,
+        pick: pickLabel,
         onLabelsChange: (labels) => {
           if (mountedRef.current) {
             onLabelsChange(labels)
@@ -290,13 +238,14 @@ function GHEditSectionItem({
     },
     [
       item,
+      repoLabels.labelColors,
       localLabels,
       repoPath,
       sourceContext,
       projectOrigin,
       issueRepo,
       patchProjectRowIfNeeded,
-      run,
+      pickLabel,
       mountedRef,
       onLabelsChange,
       onMutated
@@ -315,7 +264,7 @@ function GHEditSectionItem({
         sourceContext,
         projectOrigin,
         issueRepo,
-        run,
+        pick: pickAssignee,
         setLocalAssignees,
         patchProjectRowIfNeeded,
         onMutated
@@ -330,7 +279,7 @@ function GHEditSectionItem({
       localAssignees,
       setLocalAssignees,
       patchProjectRowIfNeeded,
-      run,
+      pickAssignee,
       onMutated
     ]
   )
@@ -349,37 +298,14 @@ function GHEditSectionItem({
     repositoryLabelsUrl,
     attachedWorkspaceLabel,
     isStatePending: isPending('state'),
-    isAssigneesPending: isPending('assignees'),
-    isLabelsPending: isPending('labels'),
-    statusPopoverOpen,
+    isAssigneesPending: pickedAssignees !== null,
+    isLabelsPending: pickedLabels !== null,
     assigneePopoverOpen,
     labelPopoverOpen,
-    duplicatePickerOpen,
-    duplicateSearch,
-    duplicateError,
     duplicatePickerTitle,
-    filteredDuplicateCandidates,
-    directDuplicateTarget,
-    onStatusOpenChange: handleStatusPopoverOpenChange,
     onAssigneeOpenChange: setAssigneePopoverOpen,
     onLabelOpenChange: setLabelPopoverOpen,
     onStateChange: handleStateChange,
-    onDuplicateSearchChange: (value: string) => {
-      setDuplicateSearch(value)
-      setDuplicateError(null)
-    },
-    onDuplicateSearchSubmit: handleDuplicateSearchSubmit,
-    onCloseAsDuplicate: closeAsDuplicate,
-    onBackFromDuplicate: () => {
-      setDuplicatePickerOpen(false)
-      setDuplicateSearch('')
-      setDuplicateError(null)
-    },
-    onOpenDuplicatePicker: () => {
-      setDuplicatePickerOpen(true)
-      setDuplicateSearch('')
-      setDuplicateError(null)
-    },
     onAssigneeToggle: handleAssigneeToggle,
     onLabelToggle: handleLabelToggle
   }

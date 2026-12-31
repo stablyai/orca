@@ -1,13 +1,10 @@
-import { collectLeafIds } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
-import { structuredAgentSessionAddressTabId } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
-import { getStructuredAgentSessionTabsByPaneKey } from '@/components/native-chat/session/status/structured-agent-session-tabs'
-import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type {
-  AgentStatusEntry,
-  AgentType
-} from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import { chatPaneAddressTabId } from '#shared/agent-session/view/structured-agent-session-projection'
+import { getStructuredAgentSessionTabsByPaneKey } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { AgentStatusEntry, AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
 import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
@@ -23,7 +20,7 @@ import {
   workspaceMarkerTabs,
   workspaceLiveMarkerTabIds
 } from '@/store/slices/workspace-attention/workspace-live-markers'
-import { activateWorktreeAgentPane } from '../activity/use-worktree-agent-activation'
+import { activateWorktreeAgentPane } from '@/lib/agent-session/open/use-worktree-agent-activation'
 import { expandWorktreeAgentList } from '../activity/worktree-card-agents-expansion-state'
 import type { SlotAgentSignals } from './worktree-card-slot-agent-signals'
 import type { SlotLineKind, SlotLineSignal } from './worktree-card-slot-signal'
@@ -110,14 +107,10 @@ export function expandWorkspaceUnreadTargets(
       state.unifiedTabsByWorktree[target.worktreeId]
     )
     const structuredKeysByTabId = new Map([...representedTabs].map(([key, tab]) => [tab.id, key]))
-    // Completion keys group by the tab id a pane key names: a minted chat's session address.
+    // Completion keys group by the tab part of a pane key: a chat's conversation address.
     const completionsOf = (tabId: string): readonly string[] => {
       const tab = representedTabs.get(structuredKeysByTabId.get(tabId) ?? '')
-      return (
-        completionKeysByTab.get(
-          tab ? structuredAgentSessionAddressTabId(tab.id, tab.entityId) : tabId
-        ) ?? []
-      )
+      return completionKeysByTab.get(tab ? chatPaneAddressTabId(tab.entityId) : tabId) ?? []
     }
     const ownedPanes = workspaceMarkerPaneKeysForHost(
       state,
@@ -247,7 +240,7 @@ function activateUnreadTab(
   if (activateAndRevealWorkspace(worktreeId, { executionHostId }) === false) {
     return
   }
-  if (activateStructuredAgentSessionTab({ worktreeId, tabId })) {
+  if (activateStructuredAgentSessionTab({ worktreeId, tabId, flashPane: true })) {
     return
   }
   const state = useAppStore.getState()

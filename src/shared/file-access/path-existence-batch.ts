@@ -1,5 +1,9 @@
+import { errorMessage } from '../errors/error-message'
+
 export const PATH_EXISTENCE_BATCH_MAX = 128
+export const HOST_PATH_EXISTENCE_MAX_LENGTH = 4096
 export const PATH_EXISTENCE_BATCH_CAPABILITY = 'files.pathsExist'
+export const HOST_PATH_EXISTENCE_BATCH_CAPABILITY = 'files.hostPathsExist'
 export type PathExistenceResult = { exists: boolean } | { error: string }
 /** The desktop shell batch: a boolean per answered path, an error for one it refused. */
 export type ShellPathExistence = boolean | { error: string }
@@ -20,7 +24,7 @@ export async function capturePathExistence(
   try {
     return { exists: await check() }
   } catch (error) {
-    return { error: error instanceof Error ? error.message : String(error) }
+    return { error: errorMessage(error) }
   }
 }
 

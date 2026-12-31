@@ -1,3 +1,4 @@
+import { splitByteOrderMark } from '#shared/text/byte-order-mark'
 import {
   createTomlLineScanState,
   getTomlTableHeader,
@@ -6,14 +7,15 @@ import {
   updateTomlLineScanState
 } from './config-toml-line-scan'
 import { parseTomlKeyPath, parseTomlTableHeaderPath } from './config-toml-key-path'
+import { isTomlContentLine } from './config-toml-syntax'
 
 // Decode registration names so equivalent quoted headers reconcile as one entry.
 
-export const CODEX_REGISTRATION_ROOTS = ['marketplaces', 'plugins'] as const
+const CODEX_REGISTRATION_ROOTS = ['marketplaces', 'plugins'] as const
 
 export type CodexRegistrationRoot = (typeof CODEX_REGISTRATION_ROOTS)[number]
 
-export type CodexRegistrationField = {
+type CodexRegistrationField = {
   raw: string
   /** Multiline values cannot be rewritten by line edits. */
   multiline: boolean
@@ -32,12 +34,12 @@ export type CodexRegistrationEntry = {
   fields: ReadonlyMap<string, CodexRegistrationField>
 }
 
-export function getCodexRegistrationKey(root: CodexRegistrationRoot, name: string): string {
+function getCodexRegistrationKey(root: CodexRegistrationRoot, name: string): string {
   return `${root}:${name}`
 }
 
 export function readCodexRegistrationEntries(config: string): Map<string, CodexRegistrationEntry> {
-  const lines = config.split('\n')
+  const lines = splitByteOrderMark(config).text.split('\n')
   const headers = scanTomlTableHeaders(lines)
   const entries = new Map<string, CodexRegistrationEntry>()
   for (let index = 0; index < headers.length; index += 1) {
@@ -80,18 +82,56 @@ export function readCodexRegistrationEntries(config: string): Map<string, CodexR
   return entries
 }
 
+/**
+ * Roots and registration keys a config defines other than through `[root.name]` headers, where an
+ * appended `[root.name]` table would redefine a key. A root assigned whole (`root = { ... }`) or
+ * declared as `[[root]]` takes no appended table; a name assigned or dotted under it (`root.name = ...`,
+ * `root.name.enabled = ...`, or keys under a bare `[root]`) blocks only that name. Other names may
+ * still get their own tables, as TOML allows beside dotted keys.
+ */
+export function readCodexRegistrationRootsDefinedOutsideTables(config: string): Set<string> {
+  const roots = new Set<string>()
+  let table: string[] = []
+  let state = createTomlLineScanState()
+  for (const line of splitByteOrderMark(config).text.split('\n')) {
+    const structural = isTomlStructuralLine(state)
+    state = updateTomlLineScanState(state, line)
+    if (!structural) {
+      continue
+    }
+    const header = getTomlTableHeader(line)
+    if (header) {
+      const parsed = parseTomlTableHeaderPath(header)
+      table = parsed?.segments ?? []
+      const root = table[0]
+      if (parsed?.isArray && isCodexRegistrationRoot(root)) {
+        roots.add(root)
+      }
+      continue
+    }
+    const key = parseTomlKeyPath(line)
+    if (!key || line[key.end] !== '=') {
+      continue
+    }
+    const path = [...table, ...key.segments]
+    const root = path[0]
+    if (table.length < 2 && isCodexRegistrationRoot(root)) {
+      roots.add(path.length === 1 ? root : getCodexRegistrationKey(root, path[1]!))
+    }
+  }
+  return roots
+}
+
 export function hasCodexRegistrationEntries(config: string): boolean {
   return readCodexRegistrationEntries(config).size > 0
 }
 
-// Leave trailing structural comments with the next table; preserve comments inside values.
 function readRegistrationBlock(lines: string[], start: number, end: number): string {
   let state = createTomlLineScanState()
   let lastBodyLine = start
   for (let index = start; index < end; index += 1) {
     const line = lines[index] ?? ''
-    const trimmed = line.trim()
-    if (!isTomlStructuralLine(state) || (trimmed !== '' && !trimmed.startsWith('#'))) {
+    if (isTomlContentLine(state, line)) {
       lastBodyLine = index
     }
     state = updateTomlLineScanState(state, line)

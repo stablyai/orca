@@ -1,26 +1,29 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
-export const SkillInstallFailureCategorySchema = z.enum([
-  'admission',
-  'transport',
-  'archive',
-  'filesystem',
-  'conflict',
-  'recovery',
-  'provider-placement',
-  'compatibility',
-  'cancelled'
-])
+const SkillInstallFailureCategorySchema = lazyZodSchema(() =>
+  z.enum([
+    'admission',
+    'transport',
+    'archive',
+    'filesystem',
+    'conflict',
+    'recovery',
+    'provider-placement',
+    'compatibility',
+    'cancelled'
+  ])
+)
 
-export type SkillInstallFailureCategory = z.infer<typeof SkillInstallFailureCategorySchema>
-
-export const SkillInstallFailureSchema = z
-  .object({
-    category: SkillInstallFailureCategorySchema,
-    code: z.string().regex(/^skill-[a-z0-9-]+$/),
-    retryable: z.boolean()
-  })
-  .strict()
+export const SkillInstallFailureSchema = lazyZodSchema(() =>
+  z
+    .object({
+      category: SkillInstallFailureCategorySchema,
+      code: z.string().regex(/^skill-[a-z0-9-]+$/),
+      retryable: z.boolean()
+    })
+    .strict()
+)
 
 export type SkillInstallFailure = z.infer<typeof SkillInstallFailureSchema>
 
@@ -75,11 +78,7 @@ export function classifySkillInstallFailureCode(code: string): SkillInstallFailu
   ) {
     return { category: 'transport', code, retryable: retryableCode(code) }
   }
-  if (
-    code.includes('update-required') ||
-    code.includes('unsupported') ||
-    code.includes('remote-download-unavailable')
-  ) {
+  if (code.includes('unsupported')) {
     return { category: 'compatibility', code, retryable: false }
   }
   if (

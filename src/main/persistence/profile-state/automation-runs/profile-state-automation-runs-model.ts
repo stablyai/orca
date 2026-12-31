@@ -39,6 +39,25 @@ export type AutomationRunIdentity = {
   contentHash: string
 }
 
+export type ProfileStateAutomationRunPatchEntry = {
+  id: string
+  payload: string
+}
+
+/** Keyed per-run mutations applied directly against normalized SQLite rows. */
+export type ProfileStateAutomationRunsPatch = {
+  deletes: readonly string[]
+  updates: readonly ProfileStateAutomationRunPatchEntry[]
+  appends: readonly ProfileStateAutomationRunPatchEntry[]
+}
+
+/** Unserialized per-run mutations captured on main; only changed/appended runs are stringified. */
+export type AutomationRunsPatchInput = {
+  deletes: readonly string[]
+  updates: readonly unknown[]
+  appends: readonly unknown[]
+}
+
 export type ParsedAutomationRunsReplacement =
   | { presence: typeof AUTOMATION_RUNS_ABSENT; contentHash: ''; runs?: undefined }
   | { presence: typeof AUTOMATION_RUNS_NULL; contentHash: string; runs?: undefined }

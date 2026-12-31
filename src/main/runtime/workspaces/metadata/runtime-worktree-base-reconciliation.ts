@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { WorktreeBaseStatusEvent } from '../../../../shared/worktree/base-refs/base-ref-drift-types'
+import type { WorktreeBaseStatusEvent } from '#shared/worktree/base-refs/base-ref-drift-types'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
 import type {
@@ -8,7 +8,7 @@ import type {
   RuntimeRemoteFetchController
 } from '../../repositories/runtime-remote-fetch-controller'
 
-export type WorktreeBaseReconciliationArgs = {
+type WorktreeBaseReconciliationArgs = {
   repoId: string
   repoPath: string
   worktreeId: string
@@ -38,7 +38,7 @@ export class RuntimeWorktreeBaseReconciliation {
   }
 
   emitStatus(event: WorktreeBaseStatusEvent): void {
-    this.getNotifier()?.worktreeBaseStatus?.(event)
+    this.getNotifier()?.worktreeBaseStatus(event)
   }
 
   async reconcile(args: WorktreeBaseReconciliationArgs): Promise<void> {
@@ -48,7 +48,7 @@ export class RuntimeWorktreeBaseReconciliation {
       if (!stillCurrent()) {
         return
       }
-      this.getNotifier()?.worktreeBaseStatus?.({
+      this.getNotifier()?.worktreeBaseStatus({
         repoId: args.repoId,
         worktreeId: args.worktreeId,
         base: args.base.base,
@@ -91,7 +91,7 @@ export class RuntimeWorktreeBaseReconciliation {
           { cwd: args.repoPath }
         )
         if (stillCurrent()) {
-          this.getNotifier()?.worktreeRemoteBranchConflict?.({
+          this.getNotifier()?.worktreeRemoteBranchConflict({
             repoId: args.repoId,
             worktreeId: args.worktreeId,
             remote: publishRemote,
@@ -142,7 +142,15 @@ export class RuntimeWorktreeBaseReconciliation {
         return
       }
       const { stdout: logStdout } = await gitExecFileAsync(
-        ['log', '--format=%s', '-n', '5', `${args.createdBaseSha}..${postFetchSha}`],
+        [
+          'log',
+          '--no-show-signature',
+          '--encoding=UTF-8',
+          '--format=%s',
+          '-n',
+          '5',
+          `${args.createdBaseSha}..${postFetchSha}`
+        ],
         { cwd: args.repoPath }
       )
       emit({

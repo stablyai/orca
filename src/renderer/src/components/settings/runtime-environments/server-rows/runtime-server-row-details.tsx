@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { Copy } from 'lucide-react'
 import { toast } from 'sonner'
-import { classifyRemotePairingHostname } from '../../../../../../shared/remote-runtime/pairing/remote-pairing-address'
-import type { RemoteServerUpdateEntry } from '@/runtime/hosts/updates/remote-server-update-coordinator'
+import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
+import { classifyRemotePairingHostname } from '#shared/remote-runtime/pairing/remote-pairing-address'
+import { joinSentences } from '#shared/text/sentence-joining'
+import type { RemoteServerUpdateEntry } from '#shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
 import {
-  getHostModelCapabilitySummary,
   getRuntimeCapabilitiesSummary,
   type RuntimeHostDetails
 } from '../catalog/runtime-environment-host-details'
@@ -18,6 +18,7 @@ type RuntimeServerRowDetailsProps = {
   remoteUpdate: RemoteServerUpdateEntry | undefined
   /** The raw error, shown as-is for copying; the lead sentence explains it. */
   problem: string | null
+  help?: string
   sshRoute: string | null
   unreachable: boolean
   children?: React.ReactNode
@@ -41,6 +42,7 @@ export function RuntimeServerRowDetails({
   details,
   remoteUpdate,
   problem,
+  help,
   sshRoute,
   unreachable,
   children
@@ -49,9 +51,9 @@ export function RuntimeServerRowDetails({
   // Lead with explanatory copy; keep raw diagnostic errors collapsed for copying.
   const [errorOpen, setErrorOpen] = useState(false)
   const runtimeStatus = details?.runtimeStatus ?? null
-  const hostModelSummary = getHostModelCapabilitySummary(runtimeStatus, t)
   const updateError = remoteUpdate?.phase === 'failed' ? remoteUpdate.error : null
-  const rawError = [problem, updateError].filter(Boolean).join('\n')
+  const blocked = details?.compatibility?.kind === 'blocked'
+  const rawError = [blocked ? null : problem, updateError].filter(Boolean).join('\n')
   const kind = unreachable ? endpointKind(endpoint) : null
   const lead = unreachable
     ? t('auto.components.settings.serverList.unreachableLead', 'Orca couldn’t reach this server.')
@@ -63,24 +65,32 @@ export function RuntimeServerRowDetails({
       {lead ? <p className="text-foreground">{lead}</p> : null}
       {unreachable ? (
         <p className="text-muted-foreground">
-          {t(
-            'auto.components.settings.serverList.unreachableHint',
-            'Check that Orca is running on the server and that this computer can reach its address.'
-          )}
-          {kind === 'tailscale'
-            ? ` ${t(
-                'auto.components.settings.serverList.tailscaleTip',
-                'This is a Tailscale address, so both computers need to be signed in to the same tailnet.'
-              )}`
-            : kind === 'loopback'
-              ? ` ${t(
-                  'auto.components.settings.serverList.loopbackTip',
-                  'A 127.0.0.1 address works only through an SSH tunnel.'
-                )}`
-              : ''}
+          {joinSentences([
+            t(
+              'auto.components.settings.serverList.unreachableHint',
+              'Check that Orca is running on the server and that this computer can reach its address.'
+            ),
+            kind === 'tailscale'
+              ? t(
+                  'auto.components.settings.serverList.tailscaleTip',
+                  'This is a Tailscale address, so both computers need to be signed in to the same tailnet.'
+                )
+              : kind === 'vpn'
+                ? t(
+                    'auto.components.settings.serverList.vpnTip',
+                    'This is a VPN address, such as Tailscale, so both computers need to be on the same VPN.'
+                  )
+                : kind === 'loopback'
+                  ? t(
+                      'auto.components.settings.serverList.loopbackTip',
+                      'A 127.0.0.1 address works only through an SSH tunnel.'
+                    )
+                  : ''
+          ])}
         </p>
       ) : null}
-      {remoteUpdate?.phase === 'manual' ? (
+      {blocked || help ? <p className="text-muted-foreground">{blocked ? problem : help}</p> : null}
+      {remoteUpdate?.phase === 'manual' && !blocked ? (
         <p className="text-muted-foreground">{getRemoteServerManualUpdateHelp(remoteUpdate, t)}</p>
       ) : null}
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-muted-foreground">
@@ -109,12 +119,11 @@ export function RuntimeServerRowDetails({
           </>
         ) : null}
       </dl>
-      {hostModelSummary ? <p className="text-muted-foreground">{hostModelSummary}</p> : null}
       {children}
       {rawError ? (
         <div className="space-y-1.5">
           {errorOpen ? (
-            <pre className="max-h-32 overflow-y-auto whitespace-pre-wrap break-words rounded bg-muted px-2 py-1.5 font-mono text-2xs text-muted-foreground scrollbar-sleek">
+            <pre className="max-h-32 overflow-y-auto overscroll-contain whitespace-pre-wrap break-words rounded bg-muted px-2 py-1.5 font-mono text-2xs text-muted-foreground scrollbar-sleek">
               {rawError}
             </pre>
           ) : null}
@@ -130,27 +139,17 @@ export function RuntimeServerRowDetails({
                 ? t('auto.components.settings.serverList.hideError', 'Hide error')
                 : t('auto.components.settings.serverList.showError', 'Show error')}
             </Button>
-            <Button
-              type="button"
+            <CopyTextButton
+              text={rawError}
+              showLabel
               variant="outline"
-              size="xs"
-              onClick={() => {
-                void window.api.ui.writeClipboardText(rawError).then(
-                  () =>
-                    toast.success(t('auto.components.settings.serverList.copied', 'Error copied')),
-                  () =>
-                    toast.error(
-                      t(
-                        'auto.components.settings.serverList.copyFailed',
-                        'Couldn’t copy the error.'
-                      )
-                    )
+              label={t('auto.components.settings.serverList.copyError', 'Copy error')}
+              onCopyError={() =>
+                toast.error(
+                  t('auto.components.settings.serverList.copyFailed', 'Couldn’t copy the error.')
                 )
-              }}
-            >
-              <Copy />
-              {t('auto.components.settings.serverList.copyError', 'Copy error')}
-            </Button>
+              }
+            />
           </div>
         </div>
       ) : null}

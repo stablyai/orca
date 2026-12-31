@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
-import type { PluginManifest } from '../../../../../shared/plugins/manifest/plugin-manifest'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
+import type { PluginManifest } from '#shared/plugins/manifest/plugin-manifest'
 import { usePluginIconThemes } from '@/store/plugins/appearance/plugin-icon-themes'
 import {
   ensurePluginLanguagePacksLoaded,
@@ -52,7 +52,9 @@ function useInstalledPluginContributionSource(
       customEditors: plugin.customEditors ?? [],
       vmRecipes: plugin.vmRecipes?.map((recipe) => recipe.name) ?? [],
       newFiles: plugin.newFiles ?? [],
-      statusBarItems: statusBarItemTitles(plugin.statusBarItems)
+      statusBarItems: statusBarItemTitles(plugin.statusBarItems),
+      mcpServers: plugin.mcpServers ?? [],
+      chatApps: plugin.chatApps?.map((chatApp) => chatApp.name) ?? []
     }
   }, [plugin, appThemes, terminalThemes, iconThemes, syntaxes, languagePacks, failures])
 }

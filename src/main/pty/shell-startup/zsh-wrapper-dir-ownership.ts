@@ -1,16 +1,14 @@
-/** Accept real startup-file directories; reject Orca wrappers by their marker or legacy path shape. */
-import { existsSync } from 'node:fs'
+/** Accept real user ZDOTDIR directories (including intentionally empty ones); reject Orca wrappers. */
+import { existsSync, statSync } from 'node:fs'
 import { ZSH_WRAPPER_DIR_MARKER_FILE } from './shell-templates'
 
 type EnvLike = Record<string, string | undefined>
 
-const ZSH_STARTUP_FILES = ['.zshenv', '.zshrc', '.zprofile', '.zlogin'] as const
-
 export function isOrcaOwnedZshWrapperDir(dir: string): boolean {
-  const normalized = dir.replace(/\/+$/, '')
-  if (!normalized) {
+  if (!dir) {
     return false
   }
+  const normalized = dir.replace(/\/+$/, '')
   return (
     existsSync(`${normalized}/${ZSH_WRAPPER_DIR_MARKER_FILE}`) ||
     normalized.endsWith('/shell-ready/zsh')
@@ -18,17 +16,14 @@ export function isOrcaOwnedZshWrapperDir(dir: string): boolean {
 }
 
 function usableInheritedZdotdir(value: string | undefined): string | null {
-  if (!value) {
+  if (!value || isOrcaOwnedZshWrapperDir(value)) {
     return null
   }
-  const normalized = value.replace(/\/+$/, '')
-  if (!normalized || isOrcaOwnedZshWrapperDir(normalized)) {
+  try {
+    return statSync(value).isDirectory() ? value : null
+  } catch {
     return null
   }
-  if (!ZSH_STARTUP_FILES.some((file) => existsSync(`${normalized}/${file}`))) {
-    return null
-  }
-  return value
 }
 
 /** Keep absent ZDOTDIR absent: assigning HOME would change the environment inherited by child processes. */

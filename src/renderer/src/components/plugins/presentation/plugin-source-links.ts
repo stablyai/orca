@@ -3,12 +3,10 @@ import {
   pluginListingRepositoryUrl,
   pluginRepositoryPageUrl,
   pluginReadmePageUrl
-} from '../../../../../shared/plugins/catalog/plugin-repository-link'
-import {
-  isSamePluginSource,
-  pluginSourceLabel
-} from '../../../../../shared/plugins/catalog/plugin-marketplace'
-import { gitUrlPluginPublisher } from '../../../../../shared/plugins/installation/plugin-publisher-derivation'
+} from '#shared/plugins/catalog/plugin-repository-link'
+import { isSamePluginSource, pluginSourceLabel } from '#shared/plugins/catalog/plugin-marketplace'
+import { isQualifiedPluginKey } from '#shared/plugins/frames/plugin-tab-key'
+import { gitUrlPluginPublisher } from '#shared/plugins/installation/plugin-publisher-derivation'
 
 function installedGitLocation(entry: PluginListEntry): { url: string; path?: string } | null {
   const source = entry.installed?.source
@@ -86,13 +84,20 @@ export function pluginAuthorGithubUrl(entry: PluginListEntry): string | null {
   return url.hostname === 'github.com' ? `https://github.com/${url.pathname.split('/')[1]}` : null
 }
 
-/** README links use the fetched repository and commit, including a mirror's own directory. */
+/** The plugin's public page on orca.dev. Why the key: the site redirects it to the current
+ *  owner/repo address, so repository moves and shared repositories need no rules here. */
+export function pluginWebPageUrl(entry: PluginListEntry): string | null {
+  return entry.installCountEligible && isQualifiedPluginKey(entry.pluginKey)
+    ? `https://orca.dev/plugins/${entry.pluginKey}`
+    : null
+}
+
+/** README links use the repository the Repository link shows; mirrors keep the author's commit and path. */
 export function pluginSourceReadmeUrl(entry: PluginListEntry): string | null {
   const location = entry.installed ? installedGitLocation(entry) : entry.listing?.source
   const commit =
     entry.installed?.source?.resolvedCommit ??
     (!entry.installed ? entry.listing?.release?.commit : null)
-  return location && commit
-    ? pluginReadmePageUrl({ gitUrl: location.url, path: location.path, commit })
-    : null
+  const gitUrl = pluginSourceGitUrl(entry)
+  return gitUrl && commit ? pluginReadmePageUrl({ gitUrl, path: location?.path, commit }) : null
 }

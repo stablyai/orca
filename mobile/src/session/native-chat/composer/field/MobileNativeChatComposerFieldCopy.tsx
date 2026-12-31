@@ -1,16 +1,18 @@
 import { useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
-import { composerInputStyles } from '../../../../components/composer-input/composer-input-styles'
+import { composerInputStylesSheet } from '../../../../components/composer-input/composer-input-styles'
 import {
-  mobileNativeChatComposerSkillStyles as skillStyles,
+  mobileNativeChatComposerSkillStylesSheet,
   type MobileNativeChatComposerFieldProps
 } from './mobile-native-chat-composer-field-skill'
+import { useThemedStyles } from '../../../../theme/themed-styles'
 
 function withoutHeightCap<T extends { maxHeight?: unknown }>({ maxHeight: _cap, ...style }: T) {
   return style
 }
 
 function TokenText({ text, skillToken }: { text: string; skillToken: string | null }) {
+  const skillStyles = useThemedStyles(mobileNativeChatComposerSkillStylesSheet)
   if (!skillToken || !text.startsWith(skillToken)) {
     return text
   }
@@ -29,14 +31,22 @@ export function MobileNativeChatComposerFieldCopy({
   skillToken,
   dictationPreview,
   fieldHeight,
-  scrollTop
+  scrollTop,
+  large = false
 }: Pick<MobileNativeChatComposerFieldProps, 'value' | 'skillToken' | 'dictationPreview'> & {
   fieldHeight: number
   scrollTop: number
+  /** Over a MessageBox drawn large. */
+  large?: boolean
 }) {
+  const skillStyles = useThemedStyles(mobileNativeChatComposerSkillStylesSheet)
+  const composerInputStyles = useThemedStyles(composerInputStylesSheet)
   const [heardEnd, setHeardEnd] = useState(0)
   // The copy grows past the field's height cap so it can be shifted; the frame clips it.
-  const copyStyle = withoutHeightCap(StyleSheet.flatten(composerInputStyles.messageText) ?? {})
+  const copyStyle = withoutHeightCap(
+    StyleSheet.flatten([composerInputStyles.messageText, large && composerInputStyles.largeText]) ??
+      {}
+  )
   // While dictating, the line holding the newest word sits at the field's bottom, whatever the draft holds after it.
   const shift = dictationPreview ? Math.min(0, fieldHeight - heardEnd) : -scrollTop
   return (

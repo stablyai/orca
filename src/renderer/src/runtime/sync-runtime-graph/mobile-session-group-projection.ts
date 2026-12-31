@@ -1,13 +1,13 @@
-import type { RuntimeMobileSessionTabGroup } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabGroup } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   Tab,
   TabGroup,
   TabGroupLayoutNode
-} from '../../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/workspace-layout/tab-groups/tab-types'
 import {
   structuredAgentSessionHostTabId,
   isReopenedChatTabId
-} from '../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
+} from '#shared/agent-session/view/structured-agent-session-host-tab-id'
 import {
   getActiveTabNavOrder,
   getGroupVisibleTabOrder,
@@ -15,6 +15,7 @@ import {
 } from '../../lib/workspace/tabs/order/group-tab-order'
 import type { MobileSessionWorktreeInputs } from './types'
 import { isEditorSurfaceTab } from './mobile-session-surfaces'
+import { pruneTabGroupLayout } from '#shared/workspace-layout/tab-groups/tab-group-moves'
 
 export function getEditorUnifiedTabsForWorktree(
   inputs: Pick<MobileSessionWorktreeInputs, 'unifiedTabs'>
@@ -241,22 +242,4 @@ export function collectTabGroupLayoutIds(layout: TabGroupLayoutNode | undefined)
   }
   visit(layout)
   return result
-}
-
-export function pruneTabGroupLayout(
-  layout: TabGroupLayoutNode | undefined,
-  validGroupIds: ReadonlySet<string>
-): TabGroupLayoutNode | null {
-  if (!layout) {
-    return null
-  }
-  if (layout.type === 'leaf') {
-    return validGroupIds.has(layout.groupId) ? layout : null
-  }
-  const first = pruneTabGroupLayout(layout.first, validGroupIds)
-  const second = pruneTabGroupLayout(layout.second, validGroupIds)
-  if (first && second) {
-    return { ...layout, first, second }
-  }
-  return first ?? second
 }

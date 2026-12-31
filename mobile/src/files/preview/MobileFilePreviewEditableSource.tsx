@@ -1,15 +1,29 @@
-import { useEffect, useState } from 'react'
-import { Text, TextInput, View } from 'react-native'
-import type { MobileFilePreviewLineColumn } from './mobile-file-preview-line-column'
+import { useContext, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef } from 'react'
+import { Text, TextInput, View, type TextInputInstance } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import type {
+  MobileFilePreviewLineColumn,
+  MobileFilePreviewPlace
+} from './mobile-file-preview-line-column'
 import { textOffsetForLineColumn } from './mobile-file-preview-line-column'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
-import { filePreviewStyles as styles } from './mobile-file-preview-styles'
+import { MobileFilePreviewPlaceContext } from './mobile-file-preview-place'
+import { filePreviewStylesSheet } from './mobile-file-preview-styles'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { useWindowBottomKeyboardHeight } from '../../platform/keyboard/use-window-bottom-keyboard-height'
+import {
+  placeTextInputCaret,
+  readTextInputCaret,
+  useTextInputCaretInSight
+} from '../../platform/text-input/text-input-caret'
+import { spacing } from '../../theme/mobile-theme'
+import { useThemedStyles } from '../../theme/themed-styles'
 
 type Props = {
   title: string
   draftContent: string
   lineColumn: MobileFilePreviewLineColumn | null
+  /** Opened by a tap on Edit, so typing can start at once. */
+  autoFocus: boolean
   saveError?: string
   onDraftChange: (content: string) => void
 }
@@ -18,32 +32,52 @@ export function MobileFilePreviewEditableSource({
   title,
   draftContent,
   lineColumn,
+  autoFocus,
   saveError,
   onDraftChange
 }: Props) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(filePreviewStylesSheet)
+  const insets = useSafeAreaInsets()
+  const keyboardHeight = useWindowBottomKeyboardHeight(insets.bottom)
   const t = useMobileTranslation()
-  const selectionTargetKey = lineColumn
-    ? `${title}:${lineColumn.line}:${lineColumn.column ?? ''}`
-    : ''
-  const [selection, setSelection] = useState<{ start: number; end: number } | null>(null)
-  const [revealedTargetKey, setRevealedTargetKey] = useState('')
+  const inputRef = useRef<TextInputInstance>(null)
+  const place = useContext(MobileFilePreviewPlaceContext)
+  const start = place?.start ?? null
+  useTextInputCaretInSight(inputRef)
 
-  // Reveal the requested position once; subsequent cursor movement owns selection.
-  useEffect(() => {
-    if (!lineColumn || !selectionTargetKey || revealedTargetKey === selectionTargetKey) {
-      return
-    }
-    const offset = textOffsetForLineColumn(draftContent, lineColumn)
-    const initialSelection = { start: offset, end: offset }
-    setSelection(initialSelection)
-    setRevealedTargetKey(selectionTargetKey)
-  }, [draftContent, lineColumn, revealedTargetKey, selectionTargetKey])
+  const placeCaret = useEffectEvent(() => {
+    const target =
+      start && start.line !== lineColumn?.line ? { ...start, column: null } : lineColumn
+    placeTextInputCaret(
+      inputRef.current,
+      target ? textOffsetForLineColumn(draftContent, target) : 0,
+      {
+        top: start ? start.top : lineColumn ? null : 0,
+        focus: autoFocus
+      }
+    )
+  })
+  // Once per link; from then on the caret is the person's.
+  useLayoutEffect(() => placeCaret(), [lineColumn?.line, lineColumn?.column])
+
+  useImperativeHandle(place?.readRef, () => (): MobileFilePreviewPlace | null => {
+    const caret = readTextInputCaret(inputRef.current)
+    return caret && { line: draftContent.slice(0, caret.offset).split('\n').length, top: caret.top }
+  })
 
   return (
-    <View style={styles.editContainer}>
+    <View
+      style={[
+        styles.editContainer,
+        {
+          paddingBottom:
+            keyboardHeight > 0 ? keyboardHeight + spacing.sm : insets.bottom + spacing.lg
+        }
+      ]}
+    >
       {saveError ? <Text style={styles.saveErrorText}>{saveError}</Text> : null}
       <TextInput
+        ref={inputRef}
         style={styles.editInput}
         value={draftContent}
         onChangeText={onDraftChange}
@@ -51,8 +85,6 @@ export function MobileFilePreviewEditableSource({
         textAlignVertical="top"
         autoCapitalize="none"
         autoCorrect={false}
-        selection={selection ?? undefined}
-        onSelectionChange={() => setSelection(null)}
         accessibilityLabel={t('files.filePreviewEditableSource.editorLabel', '{{title}} editor', {
           title
         })}

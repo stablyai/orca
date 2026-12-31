@@ -1,8 +1,17 @@
+import { useChatMemberLimits } from '@/lib/bots/use-bot-member-limit'
+import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '#shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 import { useNativeChatPaneLifetimeEffect } from '../../../pane/ownership/native-chat-pane-lifetime'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
+import {
+  structuredAgentSteerInterrupts,
+  useHostStructuredAgent
+} from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import type { StructuredAgentSessionOptionsArgs } from './structured-agent-session-options-contract'
 import { toast } from 'sonner'
-import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useAppStore } from '@/store/index'
+import { reportOrcaOpenedChatUsed } from '@/store/native-chat/orca-opened-chats'
+import { isAgentCliUpdateAgent } from '../../../../../../../shared/agent-launch/installation/agent-cli-update'
 import { structuredAgentSessionSeedCatalog } from '../../../../../../../shared/agent-session/options/model-catalog/structured-agent-session-seed-catalog'
 import type { SessionOptionsSurface } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
 import {
@@ -14,10 +23,15 @@ import {
   structuredAgentSessionOptionAvailability
 } from '../../../../../../../shared/agent-session/options/reconciliation/structured-agent-session-options-write-owner'
 import { structuredAgentSessionShownSnapshot } from '../../../../../../../shared/agent-session/options/view/structured-agent-session-option-view'
+import { PICKED_IDS } from '../controls/native-chat-harness-switcher-options'
 import { useHostModelCatalogUpgrade } from '../catalog/use-host-model-catalog-upgrade'
-import { useNativeChatCliUpdate } from '../../../host-access/native-chat-cli-update'
+import {
+  sessionOptionsCliUpdateFromView,
+  useNativeChatCliUpdate
+} from '../../../host-access/native-chat-cli-update'
+import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { useStructuredAgentSessionOptionState } from './use-structured-agent-session-option-state'
-import { agentSessionWriteFailureText } from '../../../messages/notices/agent-session-write-notice-text'
+import { agentSessionWriteFailureText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import {
   flushStructuredSessionSelectionOptions,
   holdStructuredAgentSessionLaunchOption
@@ -27,10 +41,13 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
   const { agent, fence, launch, providerVisible, sessionId, transportEnabled, turnId } = args
   const environmentId = args.target.kind === 'environment' ? args.target.environmentId : null
   const target = useMemo(() => runtimeTargetForOwnerEnvironment(environmentId), [environmentId])
+  const hostAgent = useHostStructuredAgent(target, agent)
   const capturePresentation = args.capturePresentation
   const providerStarting = args.providerStarting ?? false
-  const newLaunch = launch?.kind === 'new'
-  const launchSeedOptions = launch?.seedOptions
+  const matchingLaunch =
+    args.launch && (!args.launch.agent || args.launch.agent === agent) ? args.launch : undefined
+  const newLaunch = matchingLaunch?.kind === 'new'
+  const launchSeedOptions = matchingLaunch?.seedOptions
   const optionCatalog = useMemo(() => structuredAgentSessionSeedCatalog(agent), [agent])
   const {
     optionView,
@@ -65,19 +82,34 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     unloadedTurnRevisions: args.unloadedTurnRevisions
   })
 
-  const acceptsPicks = (!transportEnabled || fence !== null) && launch?.seedPending !== true
+  const acceptsPicks = launch?.seedPending !== true
+  // Published but not attached: picks queue and go out when the fence lands.
+  const appliesOnAttach = acceptsPicks && transportEnabled && fence === null
 
   const interactionReadyRef = useRef(acceptsPicks)
   const lockSnapshotRef = useRef(
     (snapshot: ReturnType<typeof structuredAgentSessionOptionSnapshot>) => snapshot
   )
+  const limits = useChatMemberLimits(target, sessionId)
   const lockSnapshot = (snapshot: ReturnType<typeof structuredAgentSessionOptionSnapshot>) =>
-    !acceptsPicks ? lockedStructuredAgentSessionOptionSnapshot(snapshot) : snapshot
+    (acceptsPicks && !appliesOnAttach
+      ? snapshot
+      : snapshot.flatMap((row) =>
+          appliesOnAttach && PICKED_IDS.has(row.id)
+            ? row
+            : lockedStructuredAgentSessionOptionSnapshot([row])
+        )
+    ).map((row) => {
+      const said = row.id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID ? limits.bot : limits.chat
+      return said ? { ...row, settable: false, disabledReason: { said } } : row
+    })
   useLayoutEffect(() => {
     interactionReadyRef.current = acceptsPicks
     lockSnapshotRef.current = lockSnapshot
   })
-  const renderedView = optionView(optionState, launchSeedOptions, launch?.explicitOptions)
+  const publishedPick = newLaunch && !args.hasTurn ? matchingLaunch.publishedPick : undefined
+  const pickerOptions = launch?.explicitOptions ?? publishedPick
+  const renderedView = optionView(optionState, launchSeedOptions, pickerOptions)
   const optionSnapshot = structuredAgentSessionOptionAvailability({
     controller,
     view: renderedView,
@@ -94,6 +126,7 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     target,
     optionCatalog,
     enabled: args.isVisible,
+    transportEnabled,
     // A resumed conversation may keep its own model, so only a new one runs the listed default.
     newLaunch,
     ...(launch?.worktree ? { worktree: launch.worktree } : {}),
@@ -109,17 +142,20 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
   })
 
   const readWriteContext = () => {
-    const view = optionView(optionStateRef.current, launchSeedOptions, launch?.explicitOptions)
+    const view = optionView(optionStateRef.current, launchSeedOptions, pickerOptions)
     return {
       controller,
       record: optionStateRef.current.record,
       view,
       snapshot: lockSnapshotRef.current(structuredAgentSessionOptionSnapshot(view)),
+      savedEffort: () =>
+        getStructuredAgentSessionStatusFeed(target).getSnapshot().get(sessionId)?.effort,
       ready: acceptsPicks && interactionReadyRef.current,
       providerStarting,
       existingChat: !newLaunch || args.hasTurn === true,
       isCurrentContext,
-      ...(!transportEnabled || fence === null
+      queues: appliesOnAttach,
+      ...(!transportEnabled
         ? {
             hold: (id: string, encoded: string, view: typeof optionState) =>
               holdStructuredAgentSessionLaunchOption(sessionId, id, encoded, view)
@@ -146,66 +182,64 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     []
   )
   useNativeChatPaneLifetimeEffect(useCallback(() => () => writer.detach(), [writer]))
+  useEffect(() => {
+    if (acceptsPicks && transportEnabled && fence !== null) {
+      writer.flushQueued()
+    }
+  }, [acceptsPicks, controller, fence, transportEnabled, writer])
+  // A pick still queued when the chat leaves view must not overwrite a newer one on return.
+  useEffect(() => () => writer.dropQueued(), [controller, writer])
   const setStructuredOption = writer.setOption
   const setOption = useCallback(
     async (id: string, value: string | boolean) => {
+      reportOrcaOpenedChatUsed(sessionId)
       await setStructuredOption(id, value)
       return {
         snapshot: lockSnapshotRef.current(
           structuredAgentSessionShownSnapshot(
-            optionView(optionStateRef.current, launchSeedOptions, launch?.explicitOptions)
+            optionView(optionStateRef.current, launchSeedOptions, pickerOptions)
           )
         )
       }
     },
-    [launch?.explicitOptions, launchSeedOptions, optionStateRef, optionView, setStructuredOption]
+    [pickerOptions, launchSeedOptions, optionStateRef, optionView, sessionId, setStructuredOption]
   )
   const { demandModelCatalog } = hostCatalog
   // The updated CLI lists the models it was too old for.
   const cliUpdate = useNativeChatCliUpdate(target, agent, demandModelCatalog)
-  const cliUpdateModels = cliUpdate?.update?.models
-  const cliUpdateAgent = cliUpdateModels?.length ? cliUpdate?.update?.agent : undefined
-  const cliUpdateRunnable = cliUpdate?.update?.runnable === true
-  const cliUpdatePhase = cliUpdate?.run?.phase ?? 'idle'
-  const startCliUpdate = cliUpdate?.start
-  const openCliUpdateFailure = cliUpdate?.openFailure
+  // Opening the model picker refreshes this agent's CLI update & 5-min model list on demand.
+  const checkCliUpdate = useCallback(() => {
+    if (isAgentCliUpdateAgent(agent)) {
+      void useAppStore
+        .getState()
+        .checkAgentCliUpdatesOnOpen(target, { agents: [agent], refreshModelList: true })
+    }
+  }, [agent, target])
+  const surfaceCliUpdate = useMemo(() => sessionOptionsCliUpdateFromView(cliUpdate), [cliUpdate])
   const optionSurface = useMemo<SessionOptionsSurface>(
     () => ({
       getSnapshot: () => optionSnapshot,
       demandModelCatalog,
-      ...(cliUpdateAgent && cliUpdateModels && startCliUpdate && openCliUpdateFailure
-        ? {
-            cliUpdate: {
-              agent: cliUpdateAgent,
-              models: cliUpdateModels,
-              runnable: cliUpdateRunnable,
-              phase: cliUpdatePhase,
-              start: () => void startCliUpdate(),
-              openFailure: () => openCliUpdateFailure()
-            }
-          }
-        : {}),
+      checkCliUpdate,
+      ...(surfaceCliUpdate ? { cliUpdate: surfaceCliUpdate } : {}),
       admits: writer.admits,
       setOption,
       invokeAction: async () => ({ snapshot: optionSnapshot }),
       subscribe: () => () => {}
     }),
-    [
-      setOption,
-      optionSnapshot,
-      demandModelCatalog,
-      writer,
-      cliUpdateAgent,
-      cliUpdateModels,
-      cliUpdateRunnable,
-      cliUpdatePhase,
-      startCliUpdate,
-      openCliUpdateFailure
-    ]
+    [setOption, optionSnapshot, demandModelCatalog, checkCliUpdate, writer, surfaceCliUpdate]
   )
 
+  const agentSteerInterrupts = structuredAgentSteerInterrupts(
+    hostAgent,
+    support?.fence === fence ? support.steering : undefined
+  )
+  const fullSessionSupport = {
+    ...sessionSupport,
+    steerInterrupts: transportEnabled && agentSteerInterrupts
+  }
   return {
-    conversationCommands: support?.commands ?? [],
+    conversationCommands: support?.commands,
     compactInstructions: support?.compactInstructions === true,
     /** Absent unless this host and session can change the goal. */
     accountUsage: support?.accountUsage,
@@ -215,8 +249,10 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     /** Absent from a host that predates it or a session that writes no context facts. */
     contextUsage: support?.contextUsage,
     /** Absent from a host that predates it, and until the options read answers. */
-    ...sessionSupport,
-    sessionSupport,
+    ...fullSessionSupport,
+    sessionSupport: fullSessionSupport,
+    /** Known before the chat is live, for a send held until it is. */
+    agentSteerInterrupts,
     /** Undefined until this fence's options read answers. */
     rewind: support?.fence === fence ? support.rewind : undefined,
     /** Undefined until this fence's options read answers, or from a host that predates forks. */
@@ -224,7 +260,7 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     optionSnapshot,
     optionSurface,
     setStructuredOption,
-    sendSource: { optionStateRef, optionView, takesSendOptions, takesSelection },
+    sendSource: { optionStateRef, optionView, takesSendOptions, takesSelection, publishedPick },
     unavailable: hostCatalog.unavailable
   }
 }

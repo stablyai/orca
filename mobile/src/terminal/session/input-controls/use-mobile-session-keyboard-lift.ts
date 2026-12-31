@@ -1,12 +1,21 @@
-import { useKeyboardOcclusion } from '../../../platform/keyboard/keyboard-occlusion'
+import type { MobileSessionGroups } from '../../../session/mobile-session-groups'
+import { useContext, type RefObject } from 'react'
+import type { HostInstance } from 'react-native'
+import { useOwnKeyboardOcclusion } from '../../../platform/keyboard/own-keyboard'
+import { MobileSessionColumnContext } from '../../../session/mobile-session-column'
+import { MobileSessionDockOverlapContext } from '../../../session/mobile-session-dock-overlap'
 import { hostOs } from '../../../platform/host-os'
 import { computeActiveTerminalKeyboardLift } from '../../keyboard/terminal-keyboard-avoidance-lift'
-import type { MobileSessionController } from '../../../session/use-mobile-session-controller'
 
 // Read where the layout moves, so a keyboard change re-renders those views and not the whole session.
 // Expo edge-to-edge keeps window size on IME open; lift input from keyboard height without resizing the desktop PTY.
-export function useMobileSessionKeyboardLift(dockBottomInset: number): number {
-  const keyboardHeight = useKeyboardOcclusion()
+// `column` holds the fields it lifts for: a keyboard typing in a sheet or a panel beside it leaves it be.
+export function useMobileSessionKeyboardLift(
+  dockBottomInset: number,
+  column?: RefObject<HostInstance | null>,
+  ridesInside = false
+): number {
+  const keyboardHeight = useOwnKeyboardOcclusion(column, ridesInside)
   if (keyboardHeight <= 0) {
     return 0
   }
@@ -14,23 +23,29 @@ export function useMobileSessionKeyboardLift(dockBottomInset: number): number {
   return hostOs() === 'ios' ? Math.max(0, keyboardHeight - dockBottomInset) : keyboardHeight
 }
 
-// The content row also lifts the active terminal by what the keyboard hides and the toast above the dock.
-export function useMobileSessionContentKeyboardLift(controller: MobileSessionController) {
-  const { activeHandle, terminalKeyboardMetrics, toastOpacityRef, toastRise } = controller
-  const keyboardLift = useMobileSessionKeyboardLift(controller.dockBottomInset)
+export type MobileSessionContentKeyboardLiftController = Pick<
+  MobileSessionGroups,
+  'tabState' | 'terminalState' | 'presentation'
+>
+
+// The content row also lifts the active terminal by what the keyboard hides, and the toast above the dock.
+// The phone dock's open keys hide the terminal's bottom the same way, so they count with the keyboard.
+export function useMobileSessionContentKeyboardLift(
+  { tabState, terminalState, presentation }: MobileSessionContentKeyboardLiftController,
+  /** Changes with the keyboard where the header makes room for it. */
+  terminalFrameHeight: number
+) {
+  const { activeHandle } = tabState
+  const { terminalKeyboardMetrics } = terminalState
+  const keyboard = useMobileSessionKeyboardLift(
+    presentation.dockBottomInset,
+    useContext(MobileSessionColumnContext)
+  )
+  const keyboardLift = keyboard + useContext(MobileSessionDockOverlapContext)
   const activeTerminalKeyboardLift = computeActiveTerminalKeyboardLift({
     keyboardLift,
     metrics: activeHandle ? terminalKeyboardMetrics.get(activeHandle) : undefined,
-    terminalFrameHeight:
-      (activeHandle
-        ? controller.getTerminalPaneViewport?.(activeHandle).terminalFrameRef.current?.height
-        : null) ??
-      controller.terminalFrameRef.current?.height ??
-      0
+    terminalFrameHeight
   })
-  const toastAnimatedStyle = {
-    opacity: toastOpacityRef.current,
-    transform: [{ translateY: -keyboardLift }, { translateY: toastRise }]
-  }
-  return { keyboardLift, activeTerminalKeyboardLift, toastAnimatedStyle }
+  return { keyboard, keyboardLift, activeTerminalKeyboardLift }
 }

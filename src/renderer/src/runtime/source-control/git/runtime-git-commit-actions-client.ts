@@ -1,7 +1,5 @@
-import type {
-  GitCommitAction,
-  GitCommitActionResult
-} from '../../../../../shared/git/commands/git-commit-action'
+import type { GitAbortOperationRequest } from '#shared/git/status/git-status-types'
+import type { GitCommitAction, GitCommitActionResult } from '#shared/git/commands/git-commit-action'
 import { resolveLocalWorktreePath, type RuntimeGitContext } from './runtime-git-client-context'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
@@ -77,19 +75,25 @@ export async function revertRuntimeGit(
 
 export async function sequencerAbortRuntimeGit(
   context: RuntimeGitContext,
-  operation: GitCommitAction
+  operation: GitCommitAction,
+  request: GitAbortOperationRequest = {}
 ): Promise<void> {
+  const expected = request.expectedRunIdentity
+    ? { expectedRunIdentity: request.expectedRunIdentity }
+    : {}
   if (context.target.kind === 'local' || !context.worktreeId) {
     return window.api.git.sequencerAbort({
       worktreePath: resolveLocalWorktreePath(context),
       connectionId: context.connectionId,
-      operation
+      operation,
+      ...expected
     })
   }
+  // Older servers drop the unknown field and abort as before.
   await callRuntimeRpc(
     context.target,
     'git.sequencerAbort',
-    { worktree: toRuntimeWorktreeSelector(context.worktreeId), operation },
+    { worktree: toRuntimeWorktreeSelector(context.worktreeId), operation, ...expected },
     { timeoutMs: 30_000 }
   )
 }
@@ -105,7 +109,7 @@ export async function sequencerContinueRuntimeGit(
       operation
     })
   }
-  const result = await callRuntimeRpc<GitCommitActionResult | { ok: boolean }>(
+  const result = await callRuntimeRpc(
     context.target,
     'git.sequencerContinue',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId), operation },

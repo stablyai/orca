@@ -1,14 +1,15 @@
 import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { findOptionOccurrence } from '../../shared/cli/command-option-occurrence'
-import { getCommandTokenPathBasename } from '../../shared/shell/command-resolution/command-token-scanner'
-import { MANAGED_DATA_ACCOUNT_RESUME_ENV } from '../../shared/agent-launch/environment/managed-data-account-resume'
-import { findOpenCodeRunCommand } from '../../shared/agent-status/process/opencode-headless-command'
+import { findOptionOccurrence } from '#shared/cli/command-option-occurrence'
+import { getCommandTokenPathBasename } from '#shared/shell/command-resolution/command-token-scanner'
+import { startupProgramTokenIndex } from '#shared/agent-launch/startup/powershell-call-operator'
+import { MANAGED_DATA_ACCOUNT_RESUME_ENV } from '#shared/agent-launch/environment/managed-data-account-resume'
+import { findOpenCodeRunCommand } from '#shared/agent-status/process/opencode-headless-command'
 import {
   tokenizeStartupCommand,
   type AgentStartupShell
-} from '../../shared/agent-launch/startup/tui-agent-startup-shell'
+} from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import { managedAccountLaunchEnvironment } from '../managed-data-accounts/launch-environment'
 import { getManagedDataAccountService } from '../managed-data-accounts/service'
 
@@ -80,7 +81,7 @@ export function withOpenCodeStandaloneServer(command: string, shell: AgentStartu
     return command
   }
   const { tokens, spans } = parsed
-  const executable = shell === 'powershell' && tokens[0] === '&' ? 1 : 0
+  const executable = startupProgramTokenIndex(tokens, shell)
   if (!OPENCODE_EXECUTABLE.test(getCommandTokenPathBasename(tokens[executable] ?? ''))) {
     return command
   }

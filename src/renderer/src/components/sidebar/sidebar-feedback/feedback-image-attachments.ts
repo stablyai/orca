@@ -1,18 +1,18 @@
 import { translate } from '@/i18n/i18n'
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import {
   INVALID_RASTER_IMAGE_PREVIEW_ERROR,
   RASTER_IMAGE_PREVIEW_TOO_LARGE_ERROR,
   assertRasterImagePreviewWithinLimits
-} from '../../../../../shared/file-preview/raster-image-preview-limits'
+} from '#shared/file-preview/raster-image-preview-limits'
 import {
   MAX_FEEDBACK_IMAGE_BYTES,
   MAX_FEEDBACK_IMAGE_COUNT,
   MAX_FEEDBACK_IMAGE_TOTAL_BYTES
-} from '../../../../../shared/feedback/feedback-image-limits'
+} from '#shared/feedback/feedback-image-limits'
 import { shrinkFeedbackImage } from './feedback-image-shrink'
 
-export const SUPPORTED_FEEDBACK_IMAGE_TYPES = [
+const SUPPORTED_FEEDBACK_IMAGE_TYPES = [
   'image/png',
   'image/jpeg',
   'image/webp',
@@ -22,11 +22,11 @@ export const SUPPORTED_FEEDBACK_IMAGE_TYPES = [
 export const FEEDBACK_IMAGE_FILE_ACCEPT = SUPPORTED_FEEDBACK_IMAGE_TYPES.join(',')
 const MAX_FEEDBACK_IMAGE_DETAIL_ERRORS = 4
 // Why: an oversized image is read whole before it can be shrunk, so cap the read.
-export const MAX_FEEDBACK_IMAGE_SOURCE_BYTES = 32 * 1024 * 1024
+const MAX_FEEDBACK_IMAGE_SOURCE_BYTES = 32 * 1024 * 1024
 // Why: a nearly spent budget is unlikely to fit a full-resolution PNG re-encode.
-export const MIN_FEEDBACK_IMAGE_SHRINK_TARGET_BYTES = 64 * 1024
+const MIN_FEEDBACK_IMAGE_SHRINK_TARGET_BYTES = 64 * 1024
 // Why: reserve room for another image instead of filling the budget with one optimization.
-export const MAX_FEEDBACK_IMAGE_SHRINK_TARGET_BYTES = MAX_FEEDBACK_IMAGE_TOTAL_BYTES / 2
+const MAX_FEEDBACK_IMAGE_SHRINK_TARGET_BYTES = MAX_FEEDBACK_IMAGE_TOTAL_BYTES / 2
 
 export type FeedbackImageDraft = {
   id: string
@@ -78,22 +78,17 @@ function canAttachWithin(file: File, fitBytes: number): boolean {
   )
 }
 
-/** Consume only attachable image pastes and mirror synchronous type/size gates. Byte-dependent checks cannot run here, so mixed-text pastes require an as-is fit to avoid losing text. */
+/** Consume only attachable image pastes and mirror synchronous type/size gates. */
 export function hasAttachableFeedbackImage(
   files: readonly File[],
   existingCount = 0,
-  existingBytes = 0,
-  options: { allowShrinking?: boolean } = {}
+  existingBytes = 0
 ): boolean {
   const fitBytes = feedbackImageFitBytes(MAX_FEEDBACK_IMAGE_TOTAL_BYTES - existingBytes)
   return (
     existingCount < MAX_FEEDBACK_IMAGE_COUNT &&
     files.some(
-      (file) =>
-        isSupportedType(file.type) &&
-        file.size > 0 &&
-        (file.size <= fitBytes ||
-          (options.allowShrinking !== false && canAttachWithin(file, fitBytes)))
+      (file) => isSupportedType(file.type) && file.size > 0 && canAttachWithin(file, fitBytes)
     )
   )
 }
@@ -128,9 +123,8 @@ export function releaseFeedbackImageDraft(draft: FeedbackImageDraft): void {
 }
 
 export function formatFeedbackImageSize(bytes: number): string {
-  return bytes >= 1024 * 1024
-    ? `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-    : `${Math.max(1, Math.round(bytes / 1024))} KB`
+  const kilobytes = Math.max(1, Math.round(bytes / 1024))
+  return kilobytes >= 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${kilobytes} KB`
 }
 
 function feedbackImageDisplayName(file: File): string {
@@ -298,7 +292,10 @@ export async function readFeedbackImageFiles(
       translate(
         'auto.lib.feedback.image.attachments.additionalErrors',
         '{{count}} additional images could not be attached.',
-        { count: omittedErrorCount }
+        {
+          count: omittedErrorCount,
+          defaultValue_one: '{{count}} additional image could not be attached.'
+        }
       )
     )
   }

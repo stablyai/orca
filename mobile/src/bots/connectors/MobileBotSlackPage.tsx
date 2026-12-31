@@ -1,10 +1,13 @@
 // One Slack workspace's page in Connectors: the desktop's BotSlackCard and BotSlackSection. How to ask, its
-// waiting requests and people, who replies post as (changed on the computer: bots.slack.setPostAs isn't on
-// the phone's allowlist), and the card's menu and Remove.
-import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/bot-templates'
+// waiting requests and people, who replies post as, and the card's menu and Remove.
+import { BOT_CONNECTOR_NAMES } from '#shared/bots/create/bot-templates'
+import {
+  BOTS_SLACK_POST_AS_RUNTIME_CAPABILITY,
+  BOTS_SLACK_SCOPED_REMOVE_RUNTIME_CAPABILITY
+} from '#shared/bot-runtime-capabilities'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Ellipsis, ExternalLink, Plus, RefreshCw } from 'lucide-react-native'
-import { botMembersFrom, slackMembersOf, type BotMember } from '../../../../src/shared/bot-types'
+import { botMembersFrom, slackMembersOf, type BotMember } from '#shared/bot-types'
 import { ListRow } from '../../components/list/ListGroup'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
@@ -12,17 +15,20 @@ import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
+import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { PhoneBot } from '../host-bots-operations'
-import type { MobileBotAccessDecisionContent } from '../MobileBotAccessDecision'
-import type { BotAccessRequests } from '../use-bot-access-requests'
+import type { PhoneBot } from '../core/host-bots-operations'
+import type { MobileBotAccessDecisionContent } from '../access/MobileBotAccessDecision'
+import type { BotAccessRequests } from '../access/use-bot-access-requests'
 import { slackCall, slackRemove } from './bot-slack-operations'
 import { slackErrorMessage, slackRowFace } from './mobile-slack-copy'
-import { slackTeamState } from '../../../../src/shared/connector-bot-slack-contract'
+import { BOT_SLACK_REMOVE_TIMEOUT_MS, slackTeamState } from '#shared/connector-bot-slack-contract'
 import type { PhoneSlackView } from './use-phone-bot-slack'
 import { useConnectorPeople } from './MobileConnectorAccountParts'
+import { MobileSlackPostAsPage, slackPosterNames } from './MobileSlackPostAsPage'
+import { failToast } from '../../components/feedback/fail-toast'
 
 export function MobileBotSlackPage(props: {
   client: RpcClient | null
@@ -47,6 +53,10 @@ export function MobileBotSlackPage(props: {
   const [menuOpen, setMenuOpen] = useState(false)
   const menuAnchor = useRef(null)
   const [confirmRemove, setConfirmRemove] = useState(false)
+  const [postAsOpen, setPostAsOpen] = useState(false)
+  // An older host keeps Post as read-only: it refuses bots.slack.setPostAs from a phone.
+  const canPostAs = useRouteCapability(BOTS_SLACK_POST_AS_RUNTIME_CAPABILITY)
+  const scopedRemove = useRouteCapability(BOTS_SLACK_SCOPED_REMOVE_RUNTIME_CAPABILITY)
   const [busy, setBusy] = useState(false)
   const alive = useRef(true)
   useEffect(() => {
@@ -58,14 +68,15 @@ export function MobileBotSlackPage(props: {
   const face = slackRowFace(slack.view, teamId, props.hostName, t)
   const team = slack.view.status === 'ready' ? slackTeamState(slack.view.slack, teamId) : null
   const installed = team?.state === 'installed' ? team : null
-  // A workspace's page can also remove an app that was never installed.
-  const removable = installed ?? (teamId !== undefined && team && 'teamId' in team ? team : null)
-  const place = face.workspace ?? BOT_CONNECTOR_NAMES.slack
+  const postAs = installed?.postAs
+  const removable = teamId !== undefined && (scopedRemove || (team !== null && 'teamId' in team))
+  const place = face.workspace ?? teamId ?? BOT_CONNECTOR_NAMES.slack
   const people = useConnectorPeople({
     bot,
     accessBot: props.accessBot,
     people:
       teamId === undefined ? botMembersFrom(bot.members, 'slack') : slackMembersOf(bot, teamId),
+    owner: installed?.needsOwner ? undefined : installed?.owner,
     // As the desktop: requests wait on an installed workspace, where granting lets them ask.
     requests: installed
       ? (props.access?.requests ?? []).filter(
@@ -87,6 +98,21 @@ export function MobileBotSlackPage(props: {
   if (people.overlay) {
     return people.overlay
   }
+  if (postAsOpen && canPostAs && installed && postAs) {
+    return (
+      <MobileSlackPostAsPage
+        client={props.client}
+        botId={bot.id}
+        installed={{ ...installed, postAs }}
+        hostName={props.hostName}
+        online={props.online}
+        banner={props.banner}
+        showToast={props.showToast}
+        refresh={slack.refresh}
+        onBack={() => setPostAsOpen(false)}
+      />
+    )
+  }
   if (confirmRemove) {
     return (
       <ConfirmContent
@@ -105,7 +131,7 @@ export function MobileBotSlackPage(props: {
           setConfirmRemove(false)
           const client = props.client
           const removeTeam = teamId
-          if (!client || removeTeam === undefined) {
+          if (!client || !removable || removeTeam === undefined) {
             return
           }
           setBusy(true)
@@ -115,13 +141,13 @@ export function MobileBotSlackPage(props: {
                 client,
                 // The page's own workspace: without one the host removes every workspace.
                 { botId: bot.id, teamId: removeTeam },
-                { failWhenDisconnected: true }
+                { failWhenDisconnected: true, timeoutMs: BOT_SLACK_REMOVE_TIMEOUT_MS }
               ),
             slackRemove.interpret
           ).then(async (result) => {
             setBusy(false)
             if (!result.ok) {
-              props.showToast(slackErrorMessage(result.error, props.hostName, t), 2400)
+              failToast(props.showToast, slackErrorMessage(result, props.hostName, t), 2400)
             }
             await slack.refresh()
             // Left meanwhile: the page the owner moved to stays.
@@ -172,12 +198,8 @@ export function MobileBotSlackPage(props: {
         ]
       : [])
   ]
-  const poster =
-    installed?.postAs === 'computer'
-      ? (installed.computerName ?? props.hostName)
-      : installed?.postAs === 'person'
-        ? installed.poster?.name
-        : undefined
+  const posters = installed ? slackPosterNames(installed, props.hostName, t) : null
+  const pendingPostAs = installed?.postAsPending !== undefined && installed.postAsPending !== postAs
   return (
     <>
       <SheetHeader
@@ -207,6 +229,14 @@ export function MobileBotSlackPage(props: {
       ) : teamId !== undefined ? (
         <SettingsNote>{face.description}</SettingsNote>
       ) : null}
+      {installed?.needsOwner ? (
+        <SettingsNote>
+          {t(
+            'bots.slack.owner.yours',
+            'Your Slack account is not linked. Link it on your computer.'
+          )}
+        </SettingsNote>
+      ) : null}
       {fixLabel && teamId !== undefined ? (
         <SettingsSection>
           <ListRow
@@ -219,21 +249,29 @@ export function MobileBotSlackPage(props: {
         </SettingsSection>
       ) : null}
       {people.section}
-      {poster ? (
-        <SettingsSection title={t('bots.slack.replies', 'Replies')}>
+      {posters && postAs ? (
+        <SettingsSection>
           <ListRow
-            title={t('bots.slack.postAs.title', 'Post as')}
-            subtitle={t('bots.slack.postAs.changeOn', 'Change it on {{host}}', {
-              host: props.hostName
-            })}
-            value={poster}
+            title={t('bots.slack.postAs.replyAs', 'Your replies post as')}
+            subtitle={
+              !canPostAs
+                ? t('bots.slack.postAs.changeOn', 'Change it on {{host}}', { host: props.hostName })
+                : pendingPostAs
+                  ? t('bots.slack.setup.waiting', 'Waiting for Slack…')
+                  : undefined
+            }
+            value={posters[postAs]}
+            navigates={canPostAs}
+            onPress={canPostAs ? () => setPostAsOpen(true) : undefined}
           />
         </SettingsSection>
       ) : null}
-      {removable && teamId !== undefined ? (
+      {removable ? (
         <SettingsSection>
           <ListRow
-            title={t('bots.connector.removeFrom', 'Remove from {{place}}…', { place })}
+            title={t('bots.connector.removeFrom', 'Remove from {{place}}…', {
+              place: face.workspace ?? BOT_CONNECTOR_NAMES.slack
+            })}
             destructive
             disabled={!props.online || busy}
             accessibilityRole="button"

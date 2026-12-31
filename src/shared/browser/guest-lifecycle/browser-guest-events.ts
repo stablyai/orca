@@ -1,5 +1,9 @@
 import type { BrowserExtensionContextMenuPayload } from '../extensions/browser-extension-context-menu-types'
 
+export const BROWSER_GUEST_COPY_CHANNEL = 'orca:guest-copy'
+/** The embedder asks a frame here; the frame sends whether it is composing, and whether that is an answer. */
+export const BROWSER_GUEST_COMPOSITION_CHANNEL = 'orca:guest-composition'
+
 export type BrowserPermissionDeniedEvent = {
   browserPageId: string
   /** Electron permission string (e.g. "media", "notifications"). */
@@ -50,6 +54,9 @@ export type BrowserDownloadRequestedEvent = {
   totalBytes: number | null
   mimeType: string | null
   savePath: string
+  /** Set when a feature in Orca took the download (e.g. "Google setup in Orca"): shown as where it
+   *  went instead of savePath, a private file the feature deletes, so there is nothing to open or copy. */
+  claimLabel?: string
   status: 'downloading'
 }
 
@@ -68,12 +75,15 @@ export type BrowserDownloadFinishedEvent = {
   savePath: string | null
   /** Present only when a client-hosted page's download was written to the remote workspace instead. */
   remoteDestination?: { workspaceRelativePath: string; hostLabel: string }
+  /** As on the requested event. */
+  claimLabel?: string
   /** Human-readable UI copy only; must never contain secrets. */
   error: string | null
 }
 
 /** What a right-click landed on, read from the guest's own context-menu params. */
 export type BrowserContextMenuTarget = {
+  /** Window DIP of the hosting window (Chromium maps guest clicks to the root view), not page coordinates. */
   x: number
   y: number
   pageUrl: string
@@ -97,13 +107,22 @@ export type BrowserContextMenuTarget = {
 
 export type BrowserContextMenuRequestedEvent = BrowserContextMenuTarget & {
   browserPageId: string
-  screenX: number
-  screenY: number
+  /** OS cursor in screen DIP; absent on Wayland, which has no global cursor position. */
+  screenX?: number
+  screenY?: number
   /** Browser-extension items for this right-click (local extension profiles only). */
   extensionMenu?: BrowserExtensionContextMenuPayload
 }
 
+export type BrowserFrameSpellingSelection = {
+  browserPageId: string
+  menuId: number
+  word: string
+}
+
 export type ContextMenuSpelling = {
+  /** Only a local suggestion from a nested frame needs its original target restored. */
+  frameMenuId?: number
   suggestions: string[]
   /** Empty when the word under the cursor is spelled correctly. */
   misspelledWord: string
@@ -122,4 +141,13 @@ export type BrowserTargetUrlChangedEvent = {
   url: string
   screenX: number
   screenY: number
+}
+
+export type BrowserOpenLinkInOrcaTabEvent = {
+  browserPageId: string
+  /** Id for the new tab's page, which main ties to its opener. */
+  openedPageId: string
+  url: string
+  activate?: boolean
+  referrerToken?: string
 }

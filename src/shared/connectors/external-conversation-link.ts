@@ -1,24 +1,67 @@
-import type { NativeChatAgent } from '../agent-launch/permissions/agent-chat-permission-support'
+import type { BotAgent } from '../bot-types'
 
 /** Where a connector conversation comes from. */
-export const CONNECTOR_SOURCES = ['slack', 'github', 'linear', 'discord'] as const
+export const CONNECTOR_SOURCES = [
+  'slack',
+  'github',
+  'linear',
+  'discord',
+  'teams',
+  'telegram',
+  'lark',
+  'imessage',
+  // Every chat app that a plugin connects; which one, says `appName` or the id.
+  'plugin'
+] as const
 export type ConnectorSource = (typeof CONNECTOR_SOURCES)[number]
+
+/** Chat apps that this computer talks to itself, without the cloud. */
+const LOCAL_CHAT_APP_SOURCES = ['lark', 'telegram', 'imessage', 'plugin'] as const
+export type LocalChatAppSource = (typeof LOCAL_CHAT_APP_SOURCES)[number]
+
+export const isLocalChatAppSource = <Source extends string>(
+  source: Source
+): source is Source & LocalChatAppSource => LOCAL_CHAT_APP_SOURCES.some((each) => each === source)
+
+/** Those of them with groups: threads to leave and mute, and questions answered in words. */
+export const LOCAL_GROUP_CHAT_SOURCES = ['lark', 'telegram', 'plugin'] as const
+export type LocalGroupChatSource = (typeof LOCAL_GROUP_CHAT_SOURCES)[number]
+
+export const isLocalGroupChatSource = (source: string): source is LocalGroupChatSource =>
+  LOCAL_GROUP_CHAT_SOURCES.some((each) => each === source)
 
 /** How agent-facing text names where a conversation comes from. */
 export const CONNECTOR_SOURCE_NAMES: Record<ConnectorSource, string> = {
   slack: 'Slack',
   github: 'GitHub',
   linear: 'Linear',
-  discord: 'Discord'
+  discord: 'Discord',
+  teams: 'Microsoft Teams',
+  telegram: 'Telegram',
+  lark: 'Feishu / Lark',
+  imessage: 'iMessage',
+  plugin: 'Chat app'
+}
+
+/** What people call the app; a plugin's own name comes with what it brought. */
+export function connectorSourceName(of: { source: ConnectorSource; appName?: string }): string {
+  return of.appName ?? CONNECTOR_SOURCE_NAMES[of.source]
 }
 
 /** Where a conversation's replies land, as a bot reads it: "the Slack thread in #orca", "ENG-42 on Linear". */
-export function conversationPlaceText(link: { source: ConnectorSource; place?: string }): string {
-  const source = CONNECTOR_SOURCE_NAMES[link.source]
+export function conversationPlaceText(link: {
+  source: ConnectorSource
+  appName?: string
+  place?: string
+}): string {
+  const source = connectorSourceName(link)
   if (!link.place) {
     return `the ${source} conversation that woke you`
   }
-  return link.source === 'slack' || link.source === 'discord'
+  return link.source === 'slack' ||
+    link.source === 'discord' ||
+    link.source === 'teams' ||
+    isLocalGroupChatSource(link.source)
     ? `the ${source} thread in ${link.place}`
     : `${link.place} on ${source}`
 }
@@ -54,16 +97,43 @@ export type SlackMirrorPost = {
 
 export type SlackMirrorHeld = { event: unknown; waiting: string[] }
 
+/** Validated Slack coordinates (team, channel, and thread ts for non-DM threads). */
+export type SlackPlace = { teamId: string; channelId: string; threadTs: string | null }
+
 /** An outside thread's native chat, persisted on the workspace it runs in (system-owned). */
 export type ExternalConversationLink = {
   source: ConnectorSource
+  /** A plugin's chat app only: its own name. */
+  appName?: string
   externalId: string
+  /** Slack only, for opaque external ids (e.g. automation-adopted threads): validated coordinates. */
+  slackPlace?: SlackPlace
+  /** Set once by startup backfill when no retained run existed; cleared when `slackPlace` self-heals. */
+  slackPlaceChecked?: true
+  /** Teams only, whose external id doesn't say: a channel's thread, which a bot can leave. */
+  teamsChannel?: true
   sessionId: string
-  agent: NativeChatAgent
+  /** `!compact`s whose end the conversation is still to be told: the message each is in the chat, and
+   *  the delivery Orca's line answers. Main-process data. */
+  compacting?: {
+    messageId: string
+    sessionId: string
+    deliveryId: string
+    account: string
+    bindingId?: string
+  }[]
+  agent: BotAgent
+  /** The chat's `providerSwitchedAtFence` from the last bot-driven switch; distinguishes manual round-trips. */
+  agentSwitchFence?: number
+  /** In-flight bot-driven switch waiting for handover commit; distinguishes it from a user-staged pick. Main-process data. */
+  pendingAgentSwitch?: { agent: BotAgent; baseFence?: number }
   /** The chat's status row pane key, derived from `sessionId`. */
   paneKey: string
   /** Set for a bot's conversation, so every delivery checks the bot and a DM reaches its current Chat. */
   bot?: ExternalConversationBot
+  /** The Orca account whose cloud brought its last message: no other account's cloud hears of it.
+   *  Absent for a local app's, and until a cloud first watches on links an older Orca wrote. */
+  account?: string
   /** The row title, from the message that started it; absent on links an older Orca wrote. */
   title?: string
   /** Where it is, as people name it ("#orca", "orca#3412", "ENG-42"); absent until named and from older hosts. */
@@ -93,5 +163,11 @@ export type ExternalConversationLink = {
   /** When the owner first opened a bot thread's chat; null until then. Absent on links an older Orca
    *  wrote and on non-bot links, which count as seen. */
   seenAt?: number | null
+  /** Slack bot threads: the bot left the thread when someone asked, so replies that don't mention
+   *  it never reach it. Main-process data: clients ignore it. */
+  muted?: true
+  /** The turn (as its conversation numbers it) whose "Left this thread" line Orca still owes
+   *  the thread, saved with the mute so a restart still posts it. Main-process data. */
+  leaveLine?: number
   createdAt: number
 }

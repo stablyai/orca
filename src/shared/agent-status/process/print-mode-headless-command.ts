@@ -18,11 +18,11 @@ function optionValue(tokens: readonly string[], index: number): string | null {
 // Print/output-format flags identify one-shot headless runs rather than the hosted TUI.
 export function isPrintModeHeadlessOneShotCommand(tokens: readonly string[]): boolean {
   for (let index = 1; index < tokens.length; index += 1) {
-    // Why: `--` ends option parsing, so a prompt that reads like `--print` is still a prompt.
-    if (tokens[index] === '--') {
+    const name = optionName(tokens[index])
+    // Why: `--` ends option parsing and `--prefill` carries flattened draft text, so a later `--print` is prompt text.
+    if (tokens[index] === '--' || name === '--prefill') {
       return false
     }
-    const name = optionName(tokens[index])
     if (PRINT_MODE_FLAGS.has(name)) {
       return true
     }

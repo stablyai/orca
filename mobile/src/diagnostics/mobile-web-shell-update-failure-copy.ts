@@ -1,4 +1,4 @@
-import type { MobileWebBundleErrorCode } from '../../../src/shared/mobile-web-bundle/bundle-rpc-contract'
+import type { MobileWebBundleErrorCode } from '#shared/mobile-web-bundle/bundle-rpc-contract'
 import { BUILD_ID_PREFIX_LENGTH } from '../mobile-web-shell/diagnostics/mobile-web-shell-dev-facts'
 import type {
   MobileWebShellUpdateFailure,
@@ -206,6 +206,6 @@ export function formatUpdateFailure(
     : translate(
         'diagnostics.webShellUpdateFailureCopy.failedAgo',
         'Last update from {{hostName}} failed {{time}} ago: {{reason}}{{offered}}. {{outcome}}',
-        { ...options, time: formatTimeAgo(failure.at, now) }
+        { ...options, time: formatTimeAgo(failure.at, now, translate) }
       )
 }

@@ -1,13 +1,12 @@
-import type {
-  Automation,
-  AutomationUpdateInput
-} from '../../../shared/automations/automation-definition'
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+import type { Automation, AutomationUpdateInput } from '#shared/automations/automation-definition'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import {
   latestAutomationOccurrenceAtOrBefore,
   nextAutomationOccurrenceAfter
-} from '../../../shared/automations/scheduling/automation-schedule-occurrences'
+} from '#shared/automations/scheduling/automation-schedule-occurrences'
+import { canonicalAutomationSchedule } from '#shared/automations/scheduling/automation-schedule-canonical-form'
 import type { AutomationStorageAuthority } from './automation-owner-projection'
+import { automationScheduleSpreadMs } from '#shared/automations/scheduling/automation-schedule-spread'
 
 /**
  * The zone an automation's hours are read in; undefined reads the host's own clock. A desktop
@@ -56,6 +55,39 @@ export function advanceAutomationNextRun(
   return updated
 }
 
+/** Moves each recurring schedule's next run past `now` in one list write and one flush. */
+export function advanceAutomationNextRuns(
+  state: PersistedState,
+  flush: () => void,
+  ids: ReadonlySet<string>,
+  authority: AutomationStorageAuthority,
+  now = Date.now()
+): number {
+  if (ids.size === 0) {
+    return 0
+  }
+  let advanced = 0
+  const automations = (state.automations ?? []).map((entry) => {
+    if (!ids.has(entry.id) || entry.once) {
+      return entry
+    }
+    advanced += 1
+    const nextRunAt = nextAutomationOccurrenceAfter(
+      entry.rrule,
+      entry.dtstart,
+      now,
+      automationScheduleZone(entry, authority)
+    )
+    return { ...entry, nextRunAt, updatedAt: now }
+  })
+  if (advanced > 0) {
+    // Replace the array to invalidate identity-keyed list projections.
+    state.automations = automations
+    flush()
+  }
+  return advanced
+}
+
 /** Bypasses owner fencing: callers disable rows another authority now schedules. */
 export function disableAutomations(
   state: PersistedState,
@@ -91,6 +123,19 @@ export function getLatestAutomationOccurrence(
   )
 }
 
+/** How long after `occurrence` its scheduled run starts, read in the same zone as its occurrences. */
+export function getAutomationScheduleSpreadMs(
+  automation: Automation,
+  authority: AutomationStorageAuthority,
+  occurrence: number
+): number {
+  return automationScheduleSpreadMs(
+    automation,
+    occurrence,
+    automationScheduleZone(automation, authority)
+  )
+}
+
 /** An edit's schedule; it reschedules only when when-it-runs changed, not on every save. */
 export function updatedAutomationSchedule(
   current: Automation,
@@ -98,7 +143,8 @@ export function updatedAutomationSchedule(
   authority: AutomationStorageAuthority,
   now = Date.now()
 ): Pick<Automation, 'rrule' | 'dtstart' | 'timezone' | 'nextRunAt'> {
-  const rrule = updates.rrule ?? current.rrule
+  const rrule =
+    updates.rrule === undefined ? current.rrule : canonicalAutomationSchedule(updates.rrule)
   const dtstart = updates.dtstart ?? current.dtstart
   // A save without a named zone (the editor resends its own) never replaces one the owner named.
   const keepsNamedZone = current.timezoneExplicit === true && updates.timezoneExplicit !== true
@@ -107,11 +153,18 @@ export function updatedAutomationSchedule(
     { timezone, timezoneExplicit: updates.timezoneExplicit ?? current.timezoneExplicit },
     authority
   )
+  // Why resumed: nextRunAt stops advancing while paused, so resuming must not replay a slot it slept through.
+  const resumed =
+    updates.enabled === true &&
+    current.enabled === false &&
+    !current.once &&
+    !(updates.keepDueRun && current.nextRunAt <= now)
   // Saves always resend the zone, so only one that reads differently counts.
   const changed =
     updates.rrule !== undefined ||
     updates.dtstart !== undefined ||
-    zone !== automationScheduleZone(current, authority)
+    zone !== automationScheduleZone(current, authority) ||
+    resumed
   return {
     rrule,
     dtstart,

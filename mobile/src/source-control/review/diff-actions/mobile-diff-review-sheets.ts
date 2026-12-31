@@ -8,18 +8,18 @@ export type ReviewSheet =
   | { kind: 'composer'; composer: ComposerState }
   | { kind: 'completion' }
   | { kind: 'files' }
-  /** Lines picked in the diff, inclusive, waiting for a note to send or post. */
-  | { kind: 'range'; startLine: number; line: number }
+  /** Lines picked in the diff, inclusive, in the file `itemKey` names, waiting for a note to send or post. */
+  | { kind: 'range'; startLine: number; line: number; itemKey: string }
 
-export type ReviewSheetKind = ReviewSheet['kind']
+type ReviewSheetKind = ReviewSheet['kind']
 
-export type ReviewSheetsState = {
+type ReviewSheetsState = {
   requested: ReviewSheet | null
   /** A background sheet waiting for `requested` to close; never of the same kind. */
   deferred: ReviewSheet | null
 }
 
-export type ReviewSheetsAction =
+type ReviewSheetsAction =
   | { type: 'open'; sheet: ReviewSheet }
   | { type: 'openWhenIdle'; sheet: ReviewSheet }
   /** With `sheet`, closes only that very presentation, so a slow completion can't close a newer one. */
@@ -67,10 +67,6 @@ export function reduceReviewSheets(
       }
       return { requested: { ...requested, load: action.load }, deferred }
   }
-}
-
-export function reviewComposer(state: ReviewSheetsState): ComposerState | null {
-  return state.requested?.kind === 'composer' ? state.requested.composer : null
 }
 
 export function reviewSheetIntents(dispatch: (action: ReviewSheetsAction) => void) {

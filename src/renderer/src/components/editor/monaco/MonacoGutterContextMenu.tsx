@@ -1,6 +1,5 @@
 import React from 'react'
 import type { IRange } from 'monaco-editor'
-import { getRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
 import { Copy, ExternalLink } from 'lucide-react'
 import {
   DropdownMenu,
@@ -9,19 +8,22 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useAppStore } from '@/store/index'
-import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
-import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { getRuntimeGitRemoteFileUrl } from '@/runtime/source-control/git/runtime-git-working-tree-client'
+import { mapBufferRangeToHead } from '../blame/blame-line-mapping'
 import { formatPathLineReference } from '../contextual-copy/line-copy-path'
+import { beginAsyncClipboardCopy } from '@/lib/clipboard/copy-clipboard-text'
 import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
 import { getOpenFileRevealOwner } from '@/lib/files/os-open/reveal-in-file-manager'
 import { useTranslate } from '@/i18n/use-translate'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { getRemoteUrlLineRange } from '../contextual-copy/selection-copy'
+import { readCommittedText } from './committed-file-text'
+import { resolveRemoteFileUrlTarget } from './remote-file-url-target'
 
 type MonacoGutterContextMenuProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
+  onRestoreFocus: () => void
+  getLines: () => string[] | undefined
   point: { x: number; y: number }
   line: number
   selection: IRange | null
@@ -34,6 +36,8 @@ type MonacoGutterContextMenuProps = {
 export function MonacoGutterContextMenu({
   open,
   onOpenChange,
+  onRestoreFocus,
+  getLines,
   point,
   line,
   selection,
@@ -51,6 +55,8 @@ export function MonacoGutterContextMenu({
           tabIndex={-1}
           className="pointer-events-none fixed size-px opacity-0"
           style={{ left: point.x, top: point.y }}
+          // Radix refocuses the trigger after Escape or an item, not after outside clicks; hand that focus to the editor.
+          onFocus={onRestoreFocus}
         />
       </DropdownMenuTrigger>
       <DropdownMenuContent sideOffset={0} align="start">
@@ -89,32 +95,20 @@ export function MonacoGutterContextMenu({
             if (!activeFile) {
               return
             }
-            const worktree = findFirstIndexedWorktree(
-              selectWorktreesByRepo(state),
-              activeFile.worktreeId
-            )
-            if (!worktree) {
+            const resolved = resolveRemoteFileUrlTarget(state, activeFile, relativePath)
+            if (!resolved) {
               return
             }
-            const connectionId = getConnectionId(activeFile?.worktreeId ?? null) ?? undefined
-            const target = getRuntimeTargetForFileOwner(
-              state,
-              activeFile.worktreeId,
-              activeFile.runtimeEnvironmentId
-            )
-            if (!target) {
-              return
-            }
-            const url = await getRuntimeGitRemoteFileUrl(
-              {
-                target,
-                worktreeId: activeFile.worktreeId,
-                worktreePath: worktree.path,
-                connectionId
-              },
-              { relativePath, ...getRemoteUrlLineRange(line, selection) }
-            )
-            if (url) {
+            const isCurrent = beginAsyncClipboardCopy()
+            const range = getRemoteUrlLineRange(line, selection)
+            const lines = getLines()
+            // The link shows committed code, where local edits have not moved the lines yet.
+            const headText = await readCommittedText(resolved.git, resolved.relativePath)
+            const url = await getRuntimeGitRemoteFileUrl(resolved.git, {
+              relativePath: resolved.relativePath,
+              ...(lines && headText !== null ? mapBufferRangeToHead(headText, lines, range) : range)
+            })
+            if (url && isCurrent()) {
               window.api.ui.writeClipboardText(url)
             }
           }}

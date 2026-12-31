@@ -1,16 +1,26 @@
-import { Pressable, Text, View, type GestureResponderEvent } from 'react-native'
+import type { ComponentType } from 'react'
+import {
+  Pressable,
+  Text,
+  View,
+  type GestureResponderEvent,
+  type PressableProps,
+  type StyleProp,
+  type ViewStyle
+} from 'react-native'
 import type {
   AgentSmartKey,
   AgentSmartKeyName,
   AgentSmartKeySet
-} from '../../../../../src/shared/terminal/input/agent-smart-keys'
+} from '#shared/terminal/input/agent-smart-keys'
 import { MobileAgentIcon } from '../../../components/icons/MobileAgentIcon'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { useMobileColorScheme } from '../../../theme/use-mobile-color-scheme'
-import { TERMINAL_KEY_HIT_SLOP, terminalDockStyles as styles } from './terminal-dock-styles'
+import { KeyReach, type KeyReachInsets } from './KeyReach'
+import { TERMINAL_KEY_REACH, terminalDockStylesSheet } from './terminal-dock-styles'
+import { useThemedStyles } from '../../../theme/themed-styles'
 
-function smartKeyWord(t: Translate, name: AgentSmartKeyName): string {
+export function smartKeyWord(t: Translate, name: AgentSmartKeyName): string {
   switch (name) {
     case 'stop':
       return t('session.smartKeys.stop', 'Stop')
@@ -47,37 +57,48 @@ function smartKeyWord(t: Translate, name: AgentSmartKeyName): string {
   }
 }
 
-/** The agent's keys for its current state, in a capsule at the front of the key row. */
+/**
+ * The agent's keys for its current state, in a capsule at the front of the key row, or at the top
+ * of the phone dock's open keys, where they're full size and wrap (`keyStyle`, `groupStyle`).
+ */
 export function MobileSessionSmartKeys({
   keySet,
   disabled,
   onPressIn,
-  onPress
+  onPress,
+  keyStyle,
+  groupStyle,
+  reach = keyStyle ? undefined : TERMINAL_KEY_REACH,
+  KeyComponent = Pressable
 }: {
   keySet: AgentSmartKeySet
   disabled: boolean
   onPressIn: (key: AgentSmartKey) => void
   onPress: (key: AgentSmartKey, event: GestureResponderEvent) => void
+  keyStyle?: StyleProp<ViewStyle>
+  groupStyle?: StyleProp<ViewStyle>
+  reach?: KeyReachInsets
+  KeyComponent?: ComponentType<PressableProps>
 }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(terminalDockStylesSheet)
   const t = useMobileTranslation()
   return (
     <>
-      <View style={styles.smartGroup}>
+      <View style={[styles.smartGroup, groupStyle]}>
         <MobileAgentIcon agentId={keySet.agentId} size={13} />
         {keySet.keys.map((key) => {
           const word = key.name ? smartKeyWord(t, key.name) : null
           return (
-            <Pressable
+            <KeyComponent
               key={key.id}
               style={({ pressed }) => [
                 styles.key,
+                keyStyle,
                 key.primary && styles.smartKeyPrimary,
                 pressed && styles.keyPressed,
                 disabled && styles.disabled
               ]}
               disabled={disabled}
-              hitSlop={TERMINAL_KEY_HIT_SLOP}
               onPressIn={() => onPressIn(key)}
               onPress={(event) => onPress(key, event)}
               accessibilityRole="button"
@@ -90,6 +111,7 @@ export function MobileSessionSmartKeys({
                   : t('session.accessoryKeys.sendKey', 'Send {{label}}', { label: key.combo })
               }
             >
+              {reach ? <KeyReach {...reach} /> : null}
               {word ? (
                 <View style={styles.smartKeyStack}>
                   <Text style={[styles.smartKeyWord, key.primary && styles.smartKeyPrimaryText]}>
@@ -102,11 +124,11 @@ export function MobileSessionSmartKeys({
               ) : (
                 <Text style={styles.keyText}>{key.combo}</Text>
               )}
-            </Pressable>
+            </KeyComponent>
           )
         })}
       </View>
-      <View style={styles.smartDivider} />
+      {groupStyle ? null : <View style={styles.smartDivider} />}
     </>
   )
 }

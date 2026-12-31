@@ -8,7 +8,7 @@ import {
   isHostCodexHomeForWsl,
   isWslCodexHomeForHost
 } from '../../pty/shell-startup/codex-home-wsl-env'
-import { addWslEnvKeys } from '../../../shared/shell/wsl/wsl-env'
+import { addTerminalHandleToWslEnv, addWslEnvKeys } from '../../../shared/shell/wsl/wsl-env'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import { isWindowsGitBashShellPath } from '../../pty/shell-startup/git-bash'
 import type { LocalPtyLaunchPlan } from './local-pty-launch-plan'
@@ -16,6 +16,7 @@ import {
   ORCA_CODEX_LAUNCH_PREFLIGHT_CMD_QUOTE_ENV,
   resolveWindowsShellLaunchArgs
 } from '../shell-launch/windows/shell-args'
+import { windowsAttemptStartupCommand } from '../shell-launch/windows/shell-fallback-chain'
 import type { PtySpawnOptions } from '../pty/provider-contract'
 
 export function finalizeWindowsLocalPtySpawnEnvironment(args: {
@@ -27,7 +28,10 @@ export function finalizeWindowsLocalPtySpawnEnvironment(args: {
   const codexHomeWslInfo = env.CODEX_HOME ? parseWslPath(env.CODEX_HOME) : null
   if (pathWin32.basename(plan.shellPath).toLowerCase() === 'wsl.exe') {
     if (codexHomeWslInfo) {
-      if (plan.launchWslDistro && plan.launchWslDistro !== codexHomeWslInfo.distro) {
+      if (
+        plan.launchWslDistro &&
+        plan.launchWslDistro.toLowerCase() !== codexHomeWslInfo.distro.toLowerCase()
+      ) {
         delete env.CODEX_HOME
         delete env.ORCA_CODEX_HOME
       } else {
@@ -77,6 +81,7 @@ export function finalizeWindowsLocalPtySpawnEnvironment(args: {
     delete env.CODEX_HOME
     delete env.ORCA_CODEX_HOME
   }
+  addTerminalHandleToWslEnv(env)
 
   const shellBasename = pathWin32.basename(plan.shellPath).toLowerCase()
   const codexLaunchPreflightCommand = env.ORCA_CODEX_LAUNCH_PREFLIGHT
@@ -93,7 +98,7 @@ export function finalizeWindowsLocalPtySpawnEnvironment(args: {
       plan.cwd,
       plan.defaultCwd,
       plan.launchWslContext,
-      spawn.command,
+      windowsAttemptStartupCommand(plan.windowsFallbackAttempts, plan.shellPath) ?? spawn.command,
       codexLaunchPreflightCommand
     )
     plan.shellArgs = resolved.shellArgs

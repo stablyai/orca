@@ -1,11 +1,11 @@
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Worktree } from '#shared/worktree/types'
+import type { WorkspaceMetadataCursor } from '#shared/worktree/metadata/workspace-metadata-set'
 import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { WorkspaceMetadataCursor } from '../../../../../../shared/worktree/metadata/workspace-metadata-set'
-import { getWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
-import { getWorkspaceReferenceIdentity } from '../../../../../../shared/workspace-attachments/workspace-reference-identity'
+  getReadonlyWorkspaceAttachments,
+  hasWorkspaceAttachments
+} from '#shared/workspace-attachments/workspace-attachments'
+import { getWorkspaceReferenceIdentity } from '#shared/workspace-attachments/workspace-reference-identity'
 import {
   getRuntimeEnvironmentRevision,
   onRuntimeEnvironmentsRetired
@@ -131,7 +131,7 @@ export function requireWorkspaceMetadataCoverage(
  * Where a listing stands against the newest record that touched its projection. `stale` read before
  * that record; `unstamped` comes from a path, host or producer run that can't say; `unknown` has nothing to check.
  */
-export function workspaceMetadataListingCoverage(
+function workspaceMetadataListingCoverage(
   key: string,
   repoId: string,
   hostId: ExecutionHostId,
@@ -151,30 +151,61 @@ export function workspaceMetadataListingCoverage(
 
 /**
  * A listing that read metadata before a published write must not erase what that write already showed:
- * keep the current rows' issue titles on the same, still-untitled links. Never adds or restores a link.
+ * keep settled names on the same instance and fill titles only on links that still exist.
  */
-function keepPublishedLinkTitles<T extends Worktree>(
-  incoming: T[],
-  current: readonly Worktree[]
-): T[] {
-  const currentById = new Map(current.map((row) => [row.id, row]))
-  return incoming.map((row) => {
+function keepPublishedTitles<T extends Worktree>(incoming: T[], current: readonly Worktree[]): T[] {
+  if (incoming.length === 0 || current.length === 0) {
+    return incoming
+  }
+  const currentById = new Map<string, Worktree>()
+  for (let i = 0; i < current.length; i += 1) {
+    const row = current[i]
+    currentById.set(row.id, row)
+  }
+  let result: T[] | null = null
+  for (let i = 0; i < incoming.length; i += 1) {
+    let row = incoming[i]
     const previous = currentById.get(row.id)
-    if (!previous) {
-      return row
-    }
-    const titles = new Map<string, string>()
-    for (const item of getWorkspaceAttachments(previous)) {
-      const title = item.title?.trim()
-      if (item.provider === 'github' && item.type === 'issue' && title) {
-        titles.set(getWorkspaceReferenceIdentity(item), title)
+    if (
+      row.pendingFirstAgentMessageRename &&
+      row.instanceId &&
+      previous?.instanceId === row.instanceId &&
+      previous.pendingFirstAgentMessageRename === false &&
+      previous.displayNameMode === 'fixed'
+    ) {
+      result ??= incoming.slice(0, i)
+      row = {
+        ...row,
+        displayName: previous.displayName,
+        displayNameMode: 'fixed',
+        pendingFirstAgentMessageRename: false,
+        firstAgentMessageRenameError: null
       }
     }
-    if (titles.size === 0) {
-      return row
+    if (!previous || !hasWorkspaceAttachments(previous)) {
+      if (result) {
+        result.push(row)
+      }
+      continue
+    }
+    let titles: Map<string, string> | undefined
+    const previousAttachments = getReadonlyWorkspaceAttachments(previous)
+    for (let j = 0; j < previousAttachments.length; j += 1) {
+      const item = previousAttachments[j]
+      const title = item.title?.trim()
+      if (item.provider === 'github' && item.type === 'issue' && title) {
+        ;(titles ??= new Map<string, string>()).set(getWorkspaceReferenceIdentity(item), title)
+      }
+    }
+    if (!titles) {
+      if (result) {
+        result.push(row)
+      }
+      continue
     }
     let kept = false
-    const linkedItems = getWorkspaceAttachments(row).map((item) => {
+    const rowAttachments = getReadonlyWorkspaceAttachments(row)
+    const linkedItems = rowAttachments.map((item) => {
       const title = item.title?.trim() ? undefined : titles.get(getWorkspaceReferenceIdentity(item))
       if (!title) {
         return item
@@ -182,8 +213,16 @@ function keepPublishedLinkTitles<T extends Worktree>(
       kept = true
       return { ...item, title }
     })
-    return kept ? { ...row, linkedItems } : row
-  })
+    if (kept) {
+      if (!result) {
+        result = incoming.slice(0, i)
+      }
+      result.push({ ...row, linkedItems })
+    } else if (result) {
+      result.push(row)
+    }
+  }
+  return result ?? incoming
 }
 
 function currentRows(state: AppState, repoId: string, hostId: ExecutionHostId): Worktree[] {
@@ -221,7 +260,7 @@ export function listingMetadataCoverage(
           ...refresh,
           result: {
             ...refresh.result,
-            worktrees: keepPublishedLinkTitles(
+            worktrees: keepPublishedTitles(
               refresh.result.worktrees,
               currentRows(state, repoId, hostId)
             )

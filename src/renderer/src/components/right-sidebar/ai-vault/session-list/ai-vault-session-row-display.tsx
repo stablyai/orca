@@ -3,78 +3,124 @@ import {
   isAntigravityReferenceSession
 } from '../../../../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import type React from 'react'
+import { Check, CornerDownRight, Layers, ListTree, MessageSquare } from 'lucide-react'
+import { cn } from '@/lib/class-names'
 import { Badge } from '@/components/ui/badge'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { WorktreeHostContextBadge } from '@/components/sidebar/workspace-card/host/WorktreeHostContextBadge'
-import RepoBadgeLabel from '@/components/repo/RepoBadgeLabel'
 import { AgentStateDot, type AgentDotState } from '@/components/agent/status/AgentStateDot'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 
-import { useRepoById } from '@/store/repos/use-repository-catalog'
-import { resolveRepoBadgeColor } from '../../../../../../shared/repository/appearance/repo-badge-color'
-import { splitWorktreeIdForFilesystem } from '../../../../../../shared/worktree/id'
-import {
-  isAiVaultSessionRecoverableEmpty,
-  type AiVaultScope,
-  type AiVaultSession
-} from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultScope, AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { SessionTime } from './ai-vault-session-time'
 import { aiVaultSessionMessageCountKnown } from '../../../../../../shared/ai-vault/session-display/cursor-acp-session-path'
 import { sessionModelLabel } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-display'
-import './ai-vault-session-filters'
 import { agentLabel } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
-import './ai-vault-session-worktree'
 import {
   aiVaultWorktreeStatusLabel,
   shouldShowAiVaultWorktreeStatusBadge,
   shouldShowAiVaultSessionWorktreeLine
-} from './ai-vault-session-worktree-affordances'
+} from '@/lib/agent-session/resume/history/ai-vault-session-worktree-affordances'
 import type { AiVaultSessionWorktreeInfo } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
 
-export function getSessionDetailsId(sessionId: string): string {
-  return `ai-vault-session-details-${sessionId.replace(/[^A-Za-z0-9_-]/g, '-')}`
-}
-
 export function SessionMetadata({
+  id,
   session,
   liveState,
-  updatedAt,
+  detailsExpanded,
   worktreeInfo,
   vaultScope,
   sourceHostLabel
 }: {
+  id: string
   session: AiVaultSession
   liveState: AgentDotState | null
-  updatedAt: string
+  detailsExpanded: boolean
   worktreeInfo: AiVaultSessionWorktreeInfo | null
   vaultScope: AiVaultScope
   sourceHostLabel?: string
 }) {
   const t = useTranslate()
-  const modelLabel = sessionModelLabel(session)
+  const modelLabel = detailsExpanded ? sessionModelLabel(session) : null
   const origin = antigravitySessionOrigin(session.filePath)
+  const agent = agentLabel(session.agent)
+  const role =
+    session.subagentSource === 'orca'
+      ? t('aiVault.orcaWorker', 'Orca worker')
+      : session.subagentSource || session.subagent
+        ? t('aiVault.codexSubagent', 'Sub-agent')
+        : null
+  const workspace =
+    !detailsExpanded && shouldShowAiVaultSessionWorktreeLine(worktreeInfo, { vaultScope })
+      ? worktreeInfo
+      : null
+  const children =
+    session.subagentTranscriptCount > 0
+      ? t('aiVault.childSessions', '{{count}} child sessions', {
+          count: session.subagentTranscriptCount,
+          defaultValue_one: '{{count}} child session'
+        })
+      : null
+  const showCount = aiVaultSessionMessageCountKnown(session) && session.messageCount > 0
+  const status =
+    workspace &&
+    workspace.status !== 'current' &&
+    shouldShowAiVaultWorktreeStatusBadge(workspace.status, { vaultScope })
+      ? aiVaultWorktreeStatusLabel(workspace.status, workspace.worktreeId, t)
+      : null
+  const trailing = role ?? children
+  const secondary = [status, role && children].filter(Boolean).join(' · ')
   return (
     <div
+      id={id}
       data-testid="ai-vault-session-metadata"
-      className="mt-1 grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-1.5 gap-y-0.5 text-[11px] leading-4 text-muted-foreground"
+      className="mt-1.5 flex min-w-0 flex-col gap-1 text-2xs leading-4 text-muted-foreground"
     >
-      <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground">
-        <AgentIcon agent={session.agent} size={14} />
-      </span>
       <div className="flex min-w-0 items-center gap-1.5">
-        {/* Most finished panes are done; reserve dots for live attention states. */}
-        {liveState && liveState !== 'done' ? <AgentStateDot state={liveState} /> : null}
-        <span className="min-w-0 shrink-[2] truncate">{agentLabel(session.agent)}</span>
+        <div className="flex min-w-0 items-center gap-1.5">
+          <MetadataIcon label={agent}>
+            <AgentIcon agent={session.agent} size={14} />
+          </MetadataIcon>
+          {liveState && liveState !== 'done' ? <AgentStateDot state={liveState} /> : null}
+          {workspace ? <SessionWorkspace workspace={workspace} /> : null}
+          {modelLabel ? (
+            <span className="truncate" title={modelLabel}>
+              {modelLabel}
+            </span>
+          ) : null}
+          {showCount ? (
+            <SessionMessageCount
+              count={session.messageCount}
+              className={cn('ml-1', workspace && trailing && '@max-[280px]/ai-vault:hidden')}
+            />
+          ) : null}
+        </div>
+        {trailing ? (
+          <span
+            className="ml-auto flex max-w-[46%] shrink-0 items-center gap-1 pl-1"
+            title={trailing}
+          >
+            {role ? (
+              <CornerDownRight className="size-3 shrink-0" aria-hidden="true" />
+            ) : (
+              <ListTree className="size-3 shrink-0" aria-hidden="true" />
+            )}
+            <span className="truncate">{trailing}</span>
+          </span>
+        ) : null}
+      </div>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 empty:hidden">
         {sourceHostLabel ? (
           <WorktreeHostContextBadge
             label={sourceHostLabel}
-            className="min-w-0 shrink"
+            className="max-w-full shrink"
             title={t('aiVault.searchHitSourceHost', 'Found on {{value0}}', {
               value0: sourceHostLabel
             })}
           />
         ) : null}
+        {secondary ? <span className="min-w-0 wrap-anywhere tabular-nums">{secondary}</span> : null}
         {isAntigravityReferenceSession(session) ? (
           <Badge
             variant="outline"
@@ -90,98 +136,88 @@ export function SessionMetadata({
                 : t('aiVault.antigravity2ToCli', '2.0 → CLI')}
           </Badge>
         ) : null}
-        {aiVaultSessionMessageCountKnown(session) ? (
-          <span className="shrink-0 tabular-nums">
-            {t('auto.components.right.sidebar.AiVaultSessionRow.messageCount', '{{value0}} msgs', {
-              value0: session.messageCount
-            })}
-          </span>
-        ) : null}
-        {session.subagentTranscriptCount > 0 ? (
-          <>
-            <span className="shrink-0 text-muted-foreground/55">·</span>
-            <span className="shrink-0 tabular-nums">
-              {session.subagentTranscriptCount === 1
-                ? t(
-                    'auto.components.right.sidebar.AiVaultSessionRow.subagentCountSingular',
-                    '1 subagent'
-                  )
-                : t(
-                    'auto.components.right.sidebar.AiVaultSessionRow.subagentCountPlural',
-                    '{{value0}} subagents',
-                    { value0: session.subagentTranscriptCount }
-                  )}
-            </span>
-          </>
-        ) : null}
-        {isAiVaultSessionRecoverableEmpty(session) ? (
-          <>
-            <span className="shrink-0 text-muted-foreground/55">·</span>
-            <span className="shrink-0 rounded-sm border border-dashed border-border/70 px-1 py-0 text-[10px] font-medium leading-4 text-muted-foreground">
-              {t('auto.components.right.sidebar.AiVaultSessionRow.recoverableBadge', 'Not saved')}
-            </span>
-          </>
-        ) : null}
-        <span className="shrink-0 text-muted-foreground/55">·</span>
-        <SessionTime value={updatedAt} />
-        {modelLabel ? (
-          <>
-            <span className="shrink-0 text-muted-foreground/55">·</span>
-            <span className="min-w-0 truncate" title={modelLabel}>
-              {modelLabel}
-            </span>
-          </>
-        ) : null}
       </div>
-      {shouldShowAiVaultSessionWorktreeLine(worktreeInfo, { vaultScope }) ? (
-        <div className="col-span-2 min-w-0">
-          <SessionWorktreeLine worktreeInfo={worktreeInfo} vaultScope={vaultScope} />
-        </div>
-      ) : null}
     </div>
   )
 }
 
-function SessionWorktreeLine({
-  worktreeInfo,
-  vaultScope
+function MetadataIcon({
+  label,
+  className,
+  children
 }: {
-  worktreeInfo: AiVaultSessionWorktreeInfo
-  vaultScope: AiVaultScope
+  label: string
+  className?: string
+  children: React.ReactNode
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span
+          role="img"
+          aria-label={label}
+          className={cn('inline-flex shrink-0 items-center gap-1', className)}
+        >
+          {children}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="top" align="start" sideOffset={4}>
+        {label}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
+export function SessionMessageCount({ count, className }: { count: number; className?: string }) {
+  const t = useTranslate()
+  const label = t('aiVault.messageCount', '{{count}} messages', {
+    count,
+    defaultValue_one: '{{count}} message'
+  })
+  return (
+    <MetadataIcon label={label} className={cn('text-2xs tabular-nums', className)}>
+      <MessageSquare className="size-3" aria-hidden="true" />
+      {count}
+    </MetadataIcon>
+  )
+}
+
+function SessionWorkspace({
+  workspace
+}: {
+  workspace: AiVaultSessionWorktreeInfo
 }): React.JSX.Element {
   const t = useTranslate()
-  const repoId = worktreeInfo.worktreeId
-    ? (splitWorktreeIdForFilesystem(worktreeInfo.worktreeId)?.repoId ?? null)
-    : null
-  const repo = useRepoById(repoId)
-
+  const status = aiVaultWorktreeStatusLabel(workspace.status, workspace.worktreeId, t)
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-      {shouldShowAiVaultWorktreeStatusBadge(worktreeInfo.status, { vaultScope }) ? (
-        <span className="shrink-0 rounded-sm border border-sidebar-border bg-sidebar-accent/45 px-1.5 py-0.5 text-[10px] leading-none text-muted-foreground">
-          {aiVaultWorktreeStatusLabel(worktreeInfo.status, worktreeInfo.worktreeId, t)}
-        </span>
+    <span className="ml-1 flex min-w-0 items-center gap-1" title={`${status} · ${workspace.label}`}>
+      <Layers className="size-3 shrink-0" aria-hidden="true" />
+      <span dir={/[\\/]/.test(workspace.label) ? 'rtl' : 'auto'} className="truncate text-left">
+        <bdi>{workspace.label}</bdi>
+      </span>
+      {workspace.status === 'current' ? (
+        <>
+          <Check
+            className="hidden size-3 shrink-0 @max-[320px]/ai-vault:block"
+            aria-hidden="true"
+          />
+          <span className="shrink-0 @max-[320px]/ai-vault:sr-only">
+            {t('aiVault.currentWorkspaceHint', '(current)')}
+          </span>
+        </>
       ) : null}
-      <Badge
-        variant="outline"
-        className="h-5 max-w-full gap-1 border-border/70 bg-background px-1.5 py-0 text-[11px] font-medium"
-        title={worktreeInfo.label}
-      >
-        <RepoBadgeLabel
-          name={worktreeInfo.label}
-          color={resolveRepoBadgeColor(repo?.badgeColor)}
-          className="min-w-0 max-w-full"
-          badgeClassName="size-1.5"
-        />
-      </Badge>
-    </div>
+    </span>
   )
 }
 
 export function conversationRoleLabel(
   role: AiVaultSession['previewMessages'][number]['role'],
-  t: Translate = translate
+  t: Translate = translate,
+  session?: AiVaultSession
 ): string {
+  if (role === 'user' && (session?.subagentSource || session?.subagent)) {
+    return t('aiVault.prompt', 'Prompt')
+  }
   if (role === 'user') {
     return t('auto.components.right.sidebar.AiVaultSessionRow.userRole', 'You')
   }

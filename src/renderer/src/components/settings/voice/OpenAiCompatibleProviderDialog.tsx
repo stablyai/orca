@@ -1,3 +1,4 @@
+import { useSubmitAttempt, useFieldError } from '@/components/ui/field-error'
 import { useEffect, useState } from 'react'
 import { Loader2, Lock } from 'lucide-react'
 import { toast } from 'sonner'
@@ -15,6 +16,8 @@ import { Label } from '../../ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import type { OpenAiCompatibleSpeechProviderSummary } from '../../../../../shared/speech/speech-types'
+import { isSameOpenAiCompatibleEndpoint } from '../../../../../shared/speech/openai-compatible-endpoint'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 
 type OpenAiCompatibleProviderDialogProps = {
   open: boolean
@@ -56,11 +59,19 @@ export function OpenAiCompatibleProviderDialog({
     }
   }, [open])
 
+  const [attempted, setAttempted] = useSubmitAttempt(open)
+  const urlError = useFieldError(attempted && !baseUrl.trim())
+  const modelError = useFieldError(attempted && !model.trim())
   const canSave = !pending && baseUrl.trim() !== '' && model.trim() !== ''
-  const keepsSavedKey = saved?.hasApiKey === true && saved.baseUrl === baseUrl.trim()
+  const keepsSavedKey =
+    saved?.hasApiKey === true && isSameOpenAiCompatibleEndpoint(saved.baseUrl, baseUrl)
+  const guardOutsideDismiss = preventOutsideDismissWhenDirty(
+    () => baseUrl !== (saved?.baseUrl ?? '') || model !== (saved?.model ?? '') || apiKey !== ''
+  )
 
   const save = async (event: React.FormEvent): Promise<void> => {
     event.preventDefault()
+    setAttempted(true)
     if (!canSave) {
       return
     }
@@ -83,7 +94,10 @@ export function OpenAiCompatibleProviderDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent
+        onPointerDownOutside={guardOutsideDismiss}
+        onInteractOutside={guardOutsideDismiss}
+      >
         <DialogHeader>
           <DialogTitle>
             {t('components.settings.voice.openAiCompatible.title', 'OpenAI-compatible provider')}
@@ -91,7 +105,7 @@ export function OpenAiCompatibleProviderDialog({
           <DialogDescription>
             {t(
               'components.settings.voice.openAiCompatible.description',
-              'Audio goes to this service only while the OpenAI-compatible model is selected. It works with Groq, Mistral, OpenAI and local servers.'
+              'Audio goes here only when you select the OpenAI-compatible model. Supports Groq, Mistral, OpenAI and local servers.'
             )}
           </DialogDescription>
         </DialogHeader>
@@ -102,6 +116,7 @@ export function OpenAiCompatibleProviderDialog({
             </Label>
             <Input
               id="openai-compatible-base-url"
+              {...urlError.props}
               value={baseUrl}
               placeholder={t(
                 'components.settings.voice.openAiCompatible.baseUrlPlaceholder',
@@ -111,6 +126,7 @@ export function OpenAiCompatibleProviderDialog({
               disabled={pending}
               onChange={(event) => setBaseUrl(event.target.value)}
             />
+            {urlError.hint}
           </div>
           <div className="space-y-2">
             <Label htmlFor="openai-compatible-model">
@@ -118,6 +134,7 @@ export function OpenAiCompatibleProviderDialog({
             </Label>
             <Input
               id="openai-compatible-model"
+              {...modelError.props}
               value={model}
               placeholder={t(
                 'components.settings.voice.openAiCompatible.modelPlaceholder',
@@ -127,6 +144,7 @@ export function OpenAiCompatibleProviderDialog({
               disabled={pending}
               onChange={(event) => setModel(event.target.value)}
             />
+            {modelError.hint}
           </div>
           <div className="space-y-2">
             <Label htmlFor="openai-compatible-api-key">
@@ -149,14 +167,14 @@ export function OpenAiCompatibleProviderDialog({
             />
           </div>
           <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground/70">
-            <Lock className="size-3 shrink-0" />
+            <Lock className="size-3 shrink-0 text-muted-foreground opacity-70 forced-colors:opacity-100" />
             {t(
               'auto.components.settings.OpenAiTranscriptionKeyDialog.d246b2bdb3',
               'Local runtime keys are stored in ~/.orca using Electron encrypted storage when available.'
             )}
           </p>
           <DialogFooter>
-            <Button type="submit" disabled={!canSave}>
+            <Button type="submit" disabled={pending}>
               {pending ? <Loader2 className="size-4 animate-spin" /> : null}
               {t('components.settings.voice.openAiCompatible.save', 'Save')}
             </Button>

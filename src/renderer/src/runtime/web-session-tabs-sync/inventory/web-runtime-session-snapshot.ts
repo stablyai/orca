@@ -1,8 +1,10 @@
 import type { WebSessionTabsSnapshotApplyOptions } from '../state'
 import { recordBrowserInitializationReceipt } from '../tab-projection/browser-initialization-presentation'
-import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { errorMessage } from '#shared/errors/error-message'
 import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
+import { canMoveWebChatReadMarks } from '@/store/slices/agent-status/structured-sessions/chat-read-mark-aliases'
 import { useAppStore } from '../../../store/index'
 import {
   listRemoteRuntimeSessionTabsAfterCurrentInFlight,
@@ -12,7 +14,6 @@ import { getRuntimeEnvironmentRevision } from '../../rpc/environment-revisions/r
 import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import { captureRuntimeEnvironmentCall } from '../identity/web-runtime-session-environment'
-import { throwIfE2eWebRuntimeBrowserReconciliationFails } from '../../browser/creation/testing/web-runtime-browser-creation-e2e-fault'
 import { getSessionTabsRuntimeIdFromResponse } from '../tracking/publisher-identity-fences'
 import { WEB_SESSION_TABS_FRAME_OUTRANKED } from '../tracking/tracking-decisions'
 // Static import is required: receipt ordering gates this path and cannot be omitted by a caller’s module mock.
@@ -58,6 +59,8 @@ type SnapshotRefreshOptions = {
   reconcileBrowserPage?: WebSessionTabsSnapshotApplyOptions['reconcileBrowserPage']
   errorMode?: 'warn' | 'throw'
   isCurrent?(): boolean
+  /** Part of an automatic resend: it must not start a WSL host again. */
+  background?: boolean
 }
 
 export async function refreshWebRuntimeSessionTabsSnapshot(
@@ -103,7 +106,8 @@ async function reconcileWebRuntimeSessionTabs(
     trackingLifecycle.getWebSessionTabsTrackingGeneration(environmentId)
   const callEnvironment = captureRuntimeEnvironmentCall(
     environmentId,
-    expectedEnvironmentPairingRevision
+    expectedEnvironmentPairingRevision,
+    { background: options.background }
   )
   try {
     if (options.acceptCurrentSnapshot) {
@@ -114,9 +118,6 @@ async function reconcileWebRuntimeSessionTabs(
       options.confirmAgentSessionHandoff || options.afterCurrentInFlight
         ? listRemoteRuntimeSessionTabsAfterCurrentInFlight
         : listRemoteRuntimeSessionTabsDeduped
-    if (options.afterCurrentInFlight) {
-      throwIfE2eWebRuntimeBrowserReconciliationFails()
-    }
     const { snapshot, receivedFrame, runtimeId } =
       options.answer ??
       (await listSessionTabs({
@@ -149,12 +150,22 @@ async function reconcileWebRuntimeSessionTabs(
       })
     }
     // Reserve receipt order before ranking; a list answered before close can arrive after retraction.
+    const allowMarkMoves =
+      canMoveWebChatReadMarks() &&
+      snapshot.worktree === worktreeId &&
+      getRuntimeEnvironmentRevision(environmentId) === expectedEnvironmentPairingRevision &&
+      getRuntimeEnvironmentConnectionGeneration(environmentId) ===
+        expectedEnvironmentConnectionGeneration &&
+      trackingLifecycle.getWebSessionTabsTrackingGeneration(environmentId) ===
+        expectedTrackingGeneration &&
+      options.isCurrent?.() !== false
     recordReceivedWebSessionTabsSnapshot(
       environmentId,
       snapshot,
       receivedFrame,
       runtimeId,
-      'bootstrap'
+      'bootstrap',
+      allowMarkMoves
     )
     if (getRuntimeEnvironmentRevision(environmentId) !== expectedEnvironmentPairingRevision) {
       return false
@@ -205,9 +216,10 @@ async function reconcileWebRuntimeSessionTabs(
               recovered,
               environmentId,
               undefined,
-              options.reconcileBrowserPage
-                ? { reconcileBrowserPage: options.reconcileBrowserPage }
-                : undefined,
+              {
+                requestReceivedFrame: receivedFrame,
+                reconcileBrowserPage: options.reconcileBrowserPage
+              },
               changedAgentPaneKeys
             )
           : state
@@ -237,7 +249,7 @@ async function reconcileWebRuntimeSessionTabs(
     // Creation succeeded; the long-lived subscription catches up after eager-refresh failure.
     console.warn(
       '[web-runtime-session] failed to refresh session-tabs snapshot:',
-      error instanceof Error ? error.message : String(error)
+      errorMessage(error)
     )
     return false
   }

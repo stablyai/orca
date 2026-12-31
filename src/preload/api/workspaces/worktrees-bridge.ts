@@ -1,16 +1,16 @@
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import type {
   WorktreeBaseStatusEvent,
   WorktreeRemoteBranchConflictEvent
-} from '../../../shared/worktree/base-refs/base-ref-drift-types'
-import type { CreateWorktreeProgressEvent } from '../../../shared/worktree/create-types'
-import type {
-  GitStatusMetadataChangedEvent,
-  WorktreeHeadIdentity
-} from '../../../shared/worktree/types'
+} from '#shared/worktree/base-refs/base-ref-drift-types'
+import type { CreateWorktreeProgressEvent } from '#shared/worktree/create-types'
+import type { GitStatusMetadataChangedEvent, WorktreeHeadIdentity } from '#shared/worktree/types'
 import type { PreloadApi } from '../../api-types'
-import type { WorkspaceMetadataSet } from '../../../shared/worktree/metadata/workspace-metadata-set'
-import type { BranchAutoRenameAttemptEvent } from '../../../shared/worktree/branch-auto-rename-attempt'
+import type { WorktreeUnreadChange } from '#shared/worktree/metadata/worktree-unread-change'
+import type { WorktreeDiffCommentsChange } from '#shared/worktree/metadata/worktree-diff-comments-change'
+import type { WorkspaceMetadataSet } from '#shared/worktree/metadata/workspace-metadata-set'
+import type { BranchAutoRenameAttemptEvent } from '#shared/worktree/branch-auto-rename-attempt'
 
 export const worktreesApi = {
   listRetiredNames: (args) => ipcRenderer.invoke('worktrees:listRetiredNames', args),
@@ -19,6 +19,8 @@ export const worktreesApi = {
 
   listKnownForExecutionHost: (args) =>
     ipcRenderer.invoke('worktrees:listKnownForExecutionHost', args),
+
+  listKnownLocal: (args) => ipcRenderer.invoke('worktrees:listKnownLocal', args),
 
   forgetRemovedForExecutionHost: (args) =>
     ipcRenderer.invoke('worktrees:forgetRemovedForExecutionHost', args),
@@ -36,8 +38,7 @@ export const worktreesApi = {
   onCreateProgress: (callback: (data: CreateWorktreeProgressEvent) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: CreateWorktreeProgressEvent) =>
       callback(data)
-    ipcRenderer.on('createWorktree:progress', listener)
-    return () => ipcRenderer.removeListener('createWorktree:progress', listener)
+    return subscribeToIpc('createWorktree:progress', listener)
   },
 
   prefetchCreateBase: (args) => ipcRenderer.invoke('worktrees:prefetchCreateBase', args),
@@ -52,8 +53,8 @@ export const worktreesApi = {
   sleepReopened: (worktreeId) => ipcRenderer.invoke('worktrees:sleepReopened', worktreeId),
   resumeSleptPane: (pane, automatic) =>
     ipcRenderer.invoke('worktrees:resumeSleptPane', pane, automatic),
-  retireStrandedSleepRecord: (args) =>
-    ipcRenderer.invoke('worktrees:retireStrandedSleepRecord', args),
+  retireStrandedSleepRecords: (args) =>
+    ipcRenderer.invoke('worktrees:retireStrandedSleepRecords', args),
 
   remove: (args) => ipcRenderer.invoke('worktrees:remove', args),
 
@@ -64,7 +65,7 @@ export const worktreesApi = {
 
   updateMeta: (args) => ipcRenderer.invoke('worktrees:updateMeta', args),
 
-  listLineage: () => ipcRenderer.invoke('worktrees:listLineage'),
+  listLineage: (args) => ipcRenderer.invoke('worktrees:listLineage', args),
 
   updateLineage: (args) => ipcRenderer.invoke('worktrees:updateLineage', args),
 
@@ -78,11 +79,15 @@ export const worktreesApi = {
 
   retryBranchAutoRename: (args) => ipcRenderer.invoke('worktrees:retryBranchAutoRename', args),
 
+  dismissBranchAutoRename: (args) => ipcRenderer.invoke('worktrees:dismissBranchAutoRename', args),
+
+  waitBranchAutoRenameAttempt: (args) =>
+    ipcRenderer.invoke('worktrees:waitBranchAutoRenameAttempt', args),
+
   onBranchAutoRenameAttempt: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, data: BranchAutoRenameAttemptEvent) =>
       callback(data)
-    ipcRenderer.on('worktrees:branchAutoRenameAttempt', listener)
-    return () => ipcRenderer.removeListener('worktrees:branchAutoRenameAttempt', listener)
+    return subscribeToIpc('worktrees:branchAutoRenameAttempt', listener)
   },
 
   onChanged: (
@@ -95,8 +100,7 @@ export const worktreesApi = {
       _event: Electron.IpcRendererEvent,
       data: { repoId: string; renamed?: { oldWorktreeId: string; newWorktreeId: string } }
     ) => callback(data)
-    ipcRenderer.on('worktrees:changed', listener)
-    return () => ipcRenderer.removeListener('worktrees:changed', listener)
+    return subscribeToIpc('worktrees:changed', listener)
   },
 
   onGitStatusMetadataChanged: (
@@ -104,8 +108,7 @@ export const worktreesApi = {
   ): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: GitStatusMetadataChangedEvent) =>
       callback(data)
-    ipcRenderer.on('worktrees:gitStatusMetadataChanged', listener)
-    return () => ipcRenderer.removeListener('worktrees:gitStatusMetadataChanged', listener)
+    return subscribeToIpc('worktrees:gitStatusMetadataChanged', listener)
   },
 
   onHeadIdentitiesChanged: (
@@ -115,21 +118,30 @@ export const worktreesApi = {
       _event: Electron.IpcRendererEvent,
       data: { repoId: string; identities: WorktreeHeadIdentity[] }
     ) => callback(data)
-    ipcRenderer.on('worktrees:headIdentitiesChanged', listener)
-    return () => ipcRenderer.removeListener('worktrees:headIdentitiesChanged', listener)
+    return subscribeToIpc('worktrees:headIdentitiesChanged', listener)
   },
 
   onMetadataSet: (callback: (set: WorkspaceMetadataSet) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, set: WorkspaceMetadataSet) => callback(set)
-    ipcRenderer.on('worktrees:metadataSet', listener)
-    return () => ipcRenderer.removeListener('worktrees:metadataSet', listener)
+    return subscribeToIpc('worktrees:metadataSet', listener)
+  },
+
+  onUnreadChanged: (callback: (change: WorktreeUnreadChange) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, change: WorktreeUnreadChange) =>
+      callback(change)
+    return subscribeToIpc('worktrees:unreadChanged', listener)
+  },
+
+  onDiffCommentsChanged: (callback: (change: WorktreeDiffCommentsChange) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, change: WorktreeDiffCommentsChange) =>
+      callback(change)
+    return subscribeToIpc('worktrees:diffCommentsChanged', listener)
   },
 
   onBaseStatus: (callback: (data: WorktreeBaseStatusEvent) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: WorktreeBaseStatusEvent) =>
       callback(data)
-    ipcRenderer.on('worktree:baseStatus', listener)
-    return () => ipcRenderer.removeListener('worktree:baseStatus', listener)
+    return subscribeToIpc('worktree:baseStatus', listener)
   },
 
   onRemoteBranchConflict: (
@@ -137,7 +149,6 @@ export const worktreesApi = {
   ): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: WorktreeRemoteBranchConflictEvent) =>
       callback(data)
-    ipcRenderer.on('worktree:remoteBranchConflict', listener)
-    return () => ipcRenderer.removeListener('worktree:remoteBranchConflict', listener)
+    return subscribeToIpc('worktree:remoteBranchConflict', listener)
   }
 } satisfies PreloadApi['worktrees']

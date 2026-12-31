@@ -8,8 +8,10 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import type {
   WslMoveProgressEvent,
   WslMoveProgressStep
-} from '../../../../shared/wsl-move/wsl-move-driver-types'
-import { formatWslMoveBytes, wslMoveStepLabel } from './wsl-move-copy'
+} from '#shared/wsl-move/wsl-move-driver-types'
+import { joinSentences } from '#shared/text/sentence-joining'
+import { formatBytes } from '#shared/text/format-bytes'
+import { wslMoveStepLabel } from './wsl-move-copy'
 
 // 'finishing' is the tail of the switch on this desktop; the stepper shows it under Switching.
 const STEPS: WslMoveProgressStep[] = [
@@ -25,7 +27,7 @@ function stepIndex(step: WslMoveProgressStep): number {
 }
 
 /** Main honours a cancel only until it asks the host to commit, which follows copying. */
-export function wslMoveCancellable(progress: WslMoveProgressEvent | null): boolean {
+function wslMoveCancellable(progress: WslMoveProgressEvent | null): boolean {
   return progress === null || stepIndex(progress.step) < STEPS.indexOf('switching')
 }
 
@@ -76,36 +78,38 @@ export function WslMoveProgressBody({
           <Progress value={Math.min(100, ((progress.bytesSent ?? 0) / bytesTotal) * 100)} />
           <div className="text-xs text-muted-foreground">
             {t('wslMove.progress.bytes', '{{sent}} of {{total}}', {
-              sent: formatWslMoveBytes(progress.bytesSent ?? 0),
-              total: formatWslMoveBytes(bytesTotal)
+              sent: formatBytes(progress.bytesSent ?? 0),
+              total: formatBytes(bytesTotal)
             })}
           </div>
         </div>
       ) : null}
       <p className="text-xs text-muted-foreground">
-        {cancel === 'too-late'
-          ? t(
-              'wslMove.progress.tooLate',
-              'Too late to cancel: the host is already switching over. Keep Orca open until it finishes.'
-            )
-          : !cancellable
+        {joinSentences([
+          cancel === 'too-late'
             ? t(
-                'wslMove.progress.switching',
-                'The switch cannot be cancelled. Keep Orca open until it finishes.'
+                'wslMove.progress.tooLate',
+                'Too late to cancel: the host is already switching over. Keep Orca open until it finishes.'
               )
-            : current > 0
+            : !cancellable
               ? t(
-                  'wslMove.progress.readOnly',
-                  'These projects are read-only while they move. You can cancel until the switch starts.'
+                  'wslMove.progress.switching',
+                  'The switch cannot be cancelled. Keep Orca open until it finishes.'
                 )
-              : t(
-                  'wslMove.progress.cancelUntilSwitch',
-                  'You can cancel until the switch starts.'
-                )}{' '}
-        {t(
-          'wslMove.progress.closeKeepsGoing',
-          'Closing this dialog does not stop the move; it opens again when the move ends.'
-        )}
+              : current > 0
+                ? t(
+                    'wslMove.progress.readOnly',
+                    'These projects are read-only while they move. You can cancel until the switch starts.'
+                  )
+                : t(
+                    'wslMove.progress.cancelUntilSwitch',
+                    'You can cancel until the switch starts.'
+                  ),
+          t(
+            'wslMove.progress.closeKeepsGoing',
+            'Closing this dialog does not stop the move; it opens again when the move ends.'
+          )
+        ])}
       </p>
       <DialogFooter>
         <Button

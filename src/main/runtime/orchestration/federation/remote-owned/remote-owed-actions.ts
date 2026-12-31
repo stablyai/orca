@@ -1,7 +1,6 @@
-import { z } from 'zod'
-import { mapWithConcurrency } from '../../../../../shared/concurrency/map-with-concurrency'
-import { HelperStopOutcome } from '../../../../../shared/orchestration/workers/orchestration-worker-stop-receipt'
-import { PeerRunCancelResult } from '../../../../../shared/orchestration/remote-owned-wire'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { PeerRunCancelResult } from '#shared/orchestration/remote-owned-wire'
+import { errorMessage } from '#shared/errors/error-message'
 import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
@@ -9,7 +8,6 @@ import {
   listOwedRemoteStops,
   remoteResendRetryAt,
   remoteStopKey,
-  settleRemoteDispatchStop,
   type RemoteDispatchRow
 } from '../../db/remote-owned/remote-dispatch-records'
 import {
@@ -22,6 +20,9 @@ import {
 } from '../../db/remote-owned/remote-run-links'
 import { callRemoteOwnedServer, type RemoteOwnedRuntime } from './remote-owned-calls'
 import { REMOTE_SERVER_UNREACHABLE_CODES } from './remote-server-unreachable'
+import { isRemoteStopProof, recordStopProofSettlement } from './remote-stop-proof-settlement'
+
+export { isRemoteStopProof }
 
 const STOP_TIMEOUT_MS = 60_000
 const CANCEL_TIMEOUT_MS = 120_000
@@ -33,6 +34,7 @@ const NO_ANSWER_CODES = new Set([
   ...REMOTE_SERVER_UNREACHABLE_CODES,
   'invalid_runtime_response',
   'peer_changed',
+  'runtime_compat_block',
   'runtime_environment_changed',
   'server_required',
   'server_pairing_changed',
@@ -54,38 +56,20 @@ async function closeOnPairingChange(
     error instanceof OrchestrationError &&
     (error.code === 'server_pairing_changed' || error.code === 'runtime_environment_changed')
   ) {
-    const now = await runtime.resolveOrchestrationWorkerServer(link.environment_id)
+    const now = await runtime.parts.orchestration.resolveOrchestrationWorkerServer(
+      link.environment_id
+    )
     if (!remoteRunLinkPinMatches(link, remoteServerPin(now))) {
       closeRemoteRunLink(
-        runtime.getOrchestrationDb(),
+        runtime.parts.orchestration.getOrchestrationDb(),
         link.conversation_id,
         `The pairing with ${now.name} was re-made.`,
-        (handle, type) => runtime.notifyMessageArrived(handle, type)
+        (handle, type) => runtime.parts.mail.notifyMessageArrived(handle, type)
       )
       return true
     }
   }
   return false
-}
-
-const StopReceipt = z.object({
-  state: z.string(),
-  alreadySettled: z.boolean(),
-  helperStopError: z.string().optional(),
-  helpers: z.array(HelperStopOutcome).optional()
-})
-
-/** Proof a stop is done: the worker stopped or had already settled, and so did every helper, unless the user kept it open. */
-export function isRemoteStopProof(receipt: unknown): boolean {
-  const parsed = StopReceipt.safeParse(receipt)
-  return (
-    parsed.success &&
-    (parsed.data.state === 'stopped' || parsed.data.alreadySettled) &&
-    parsed.data.helperStopError === undefined &&
-    (parsed.data.helpers ?? []).every((helper) =>
-      ['stopped', 'already_finished', 'kept_open'].includes(helper.outcome)
-    )
-  )
 }
 
 /**
@@ -97,7 +81,7 @@ export async function sendOwedRemoteStop(
   record: RemoteDispatchRow,
   now: () => number = Date.now
 ): Promise<unknown> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const link = getRemoteRunLink(db, record.conversation_id)
   if (!link) {
     return undefined
@@ -110,21 +94,16 @@ export async function sendOwedRemoteStop(
       requestId: remoteStopKey(record),
       whileLink: ['open']
     })
-    if (isRemoteStopProof(receipt)) {
-      settleRemoteDispatchStop(runtime.getOrchestrationDb(), record.dispatch_id, record.stop_count)
-    } else {
-      deferRemoteDispatchStop(runtime.getOrchestrationDb(), record, {
-        answered: true,
-        error: 'The server has not proven the stop yet.',
-        retryAt: remoteResendRetryAt(record.stop_retries, now())
-      })
+    const latestDb = runtime.parts.orchestration.getOrchestrationDb()
+    if (recordStopProofSettlement(latestDb, record, receipt, now())) {
+      latestDb.crewChanges.notify()
     }
     return receipt
   } catch (error) {
     if (!(await closeOnPairingChange(runtime, link, error))) {
-      deferRemoteDispatchStop(runtime.getOrchestrationDb(), record, {
+      deferRemoteDispatchStop(runtime.parts.orchestration.getOrchestrationDb(), record, {
         answered: serverAnswered(error),
-        error: error instanceof Error ? error.message : String(error),
+        error: errorMessage(error),
         retryAt: remoteResendRetryAt(record.stop_retries, now())
       })
     }
@@ -136,7 +115,7 @@ export async function sendOwedRemoteStop(
  * Sends the cancel an A reset owes the server for one link. B closes the peer Run and runs its
  * ordinary stop on each live worker; the debt ends when it answers that none remain.
  */
-export async function sendOwedRemoteRunCancel(
+async function sendOwedRemoteRunCancel(
   runtime: RemoteOwnedRuntime,
   link: RemoteRunLinkRow,
   now: () => number = Date.now
@@ -145,7 +124,7 @@ export async function sendOwedRemoteRunCancel(
     return
   }
   const settle = (update: { closed: boolean; answered: boolean; error: string | null }): void => {
-    runtime
+    runtime.parts.orchestration
       .getOrchestrationDb()
       .db.prepare(
         `UPDATE remote_run_links SET
@@ -190,7 +169,7 @@ export async function sendOwedRemoteRunCancel(
     settle({
       closed: false,
       answered: serverAnswered(error),
-      error: error instanceof Error ? error.message : String(error)
+      error: errorMessage(error)
     })
   }
 }

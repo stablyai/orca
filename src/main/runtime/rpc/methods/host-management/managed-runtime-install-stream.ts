@@ -2,20 +2,18 @@
 
 import type { RpcContext } from '../../core'
 import { ACP_HOST_BACKEND_SETTING_KEYS } from '../../../../acp/launch/acp-launch-contract'
-import type { ManagedRuntimeInstallState } from '../../../../../shared/agent-launch/installation/managed-runtime-install'
+import type { ManagedRuntimeInstallState } from '#shared/agent-launch/installation/managed-runtime-install'
 import type { ManagedRuntimeInstallation } from '../../../../node-runtime/managed-runtime-installation'
 import type { RevisionClock } from '../../../events/revisioned-state'
 import { bindStructuredAgentSessionStream } from '../structured-sessions/subscriptions/structured-agent-session-status-stream'
 
-export type ManagedRuntimeInstallChoice = {
+type ManagedRuntimeInstallChoice = {
   /** The installation Install acts on now. */
   selected: () => Promise<ManagedRuntimeInstallation>
   /** Every installation `selected` may answer. */
   all: readonly ManagedRuntimeInstallation[]
   /** Their shared clock: a switch takes a fresh revision, which clients order after the last. */
   revisions: RevisionClock
-  /** Tells when a fact the choice weighs changes apart from settings and these installations. */
-  onChoiceChanged?: (listener: () => void) => () => void
 }
 
 const RUNNING_PHASES = new Set(['downloading', 'extracting', 'verifying', 'removing'])
@@ -71,18 +69,15 @@ export async function streamManagedRuntimeInstall(
   // The choice may follow a setting the host backend weighs, such as a chat's account type.
   const stopSettings =
     choice.all.length > 1
-      ? ctx.runtime.requireStore().onSettingsChanged?.((updates) => {
+      ? ctx.runtime.parts.host.requireStore().onSettingsChanged?.((updates) => {
           if (ACP_HOST_BACKEND_SETTING_KEYS.some((key) => key in updates)) {
             void follow()
           }
         })
       : undefined
-  const stopChoice =
-    choice.all.length > 1 ? choice.onChoiceChanged?.(() => void follow()) : undefined
   dispose = () => {
     stops.forEach((stop) => stop())
     stopSettings?.()
-    stopChoice?.()
   }
   emit(first)
   // Catches a revision between the first read and the subscribe.

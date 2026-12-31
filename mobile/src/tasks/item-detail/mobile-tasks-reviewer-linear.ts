@@ -1,91 +1,29 @@
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../src/shared/github/repositories/repository-identity'
-import { colors } from '../../theme/mobile-theme'
+import { orderLinearStatusSections } from '#shared/linear/status-section-order'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
 import {
   getLinearPriorityLabel,
   getLinearPriorityRank
 } from '../hosted-review/mobile-tasks-hosted-review'
 import { formatUpdatedAt, taskTime } from './mobile-tasks-item-mapping'
-import { translate } from '../../i18n/mobile-i18n'
+import type { Translate } from '../../i18n/mobile-i18n'
+import type { MobilePalette } from '../../theme/mobile-theme'
 import type { LinearIssueSection } from '../task-list/mobile-tasks-options'
 import type {
   LinearDisplayProperty,
   LinearGroupBy,
   LinearOrderBy
 } from '../mobile-tasks-view-state-types'
-import type {
-  GitHubAssignableUser,
-  GitHubPRReviewSummary,
-  GitHubRepoSources,
-  LinearTeam
-} from '../mobile-tasks-provider-detail-types'
+import type { LinearTeam } from '../mobile-tasks-provider-detail-types'
 import type { LinearMobileIssue as LinearIssue } from '../providers/linear/linear-mobile-issue-read'
 
-export function mergeGitHubAssignableUsers(
-  users: GitHubAssignableUser[],
-  seeds: GitHubAssignableUser[]
-): GitHubAssignableUser[] {
-  const byLogin = new Map<string, GitHubAssignableUser>()
-  for (const user of [...users, ...seeds]) {
-    const login = user.login.trim()
-    if (!login || byLogin.has(login.toLowerCase())) {
-      continue
-    }
-    byLogin.set(login.toLowerCase(), { ...user, login })
-  }
-  return [...byLogin.values()]
-}
+export {
+  gitHubOriginSource,
+  hasGitHubIssueSourceChoice,
+  sameGitHubOwnerRepo
+} from '../repositories/hosted-repo-selection'
 
-export function getGitHubReviewerSeedUsers(item: {
-  reviewRequests?: GitHubAssignableUser[]
-  latestReviews?: GitHubPRReviewSummary[]
-  author?: string | null
-}): GitHubAssignableUser[] {
-  const byLogin = new Map<string, GitHubAssignableUser>()
-  const add = (user: GitHubAssignableUser): void => {
-    const login = user.login.trim()
-    if (!login || byLogin.has(login.toLowerCase())) {
-      return
-    }
-    byLogin.set(login.toLowerCase(), { ...user, login })
-  }
-  for (const user of item.reviewRequests ?? []) {
-    add(user)
-  }
-  for (const review of item.latestReviews ?? []) {
-    add({
-      login: review.login,
-      name: null,
-      avatarUrl: review.avatarUrl ?? null
-    })
-  }
-  if (item.author) {
-    add({ login: item.author, name: null, avatarUrl: null })
-  }
-  return [...byLogin.values()]
-}
-
-export function sameGitHubOwnerRepo(
-  a: GitHubOwnerRepo | null | undefined,
-  b: GitHubOwnerRepo | null | undefined
-): boolean {
-  return (
-    !!a &&
-    !!b &&
-    a.owner.toLowerCase() === b.owner.toLowerCase() &&
-    a.repo.toLowerCase() === b.repo.toLowerCase()
-  )
-}
-
-export function hasGitHubIssueSourceChoice(sources: GitHubRepoSources | undefined): boolean {
-  return Boolean(
-    sources?.prs &&
-    sources.upstreamCandidate &&
-    !sameGitHubOwnerRepo(sources.prs, sources.upstreamCandidate)
-  )
-}
-
-export function issueSourceSlug(source: GitHubOwnerRepo | null | undefined): string {
-  return source ? `${source.owner}/${source.repo}` : translate('common.unknown', 'Unknown')
+export function issueSourceSlug(t: Translate, source: GitHubOwnerRepo | null | undefined): string {
+  return source ? `${source.owner}/${source.repo}` : t('common.unknown', 'Unknown')
 }
 
 export function sortLinearIssues(
@@ -108,9 +46,11 @@ export function sortLinearIssues(
   return keyed.map(({ issue }) => issue)
 }
 
-export function getLinearIssueGroup(
+function getLinearIssueGroup(
   issue: LinearIssue,
-  groupBy: LinearGroupBy
+  groupBy: LinearGroupBy,
+  t: Translate,
+  colors: MobilePalette
 ): {
   key: string
   label: string
@@ -122,95 +62,69 @@ export function getLinearIssueGroup(
   if (groupBy === 'assignee') {
     return {
       key: `assignee:${issue.assignee?.id ?? issue.assignee?.displayName ?? 'unassigned'}`,
-      get label() {
-        return (
-          issue.assignee?.displayName ?? translate('tasks.reviewerLinear.unassigned', 'Unassigned')
-        )
-      },
+      label: issue.assignee?.displayName ?? t('tasks.reviewerLinear.unassigned', 'Unassigned'),
       color: colors.accentBlue
     }
   }
   if (groupBy === 'priority') {
     return {
       key: `priority:${issue.priority}`,
-      get label() {
-        return getLinearPriorityLabel(issue.priority)
-      },
+      label: getLinearPriorityLabel(t, issue.priority),
       color: issue.priority === 1 ? colors.statusRed : colors.accentBlue
     }
   }
-  if (groupBy === 'team') {
-    return { key: `team:${issue.team.id}`, label: issue.team.name, color: issue.state.color }
-  }
-  return {
-    key: 'all',
-    get label() {
-      return translate('tasks.reviewerLinear.issues', 'Issues')
-    },
-    color: colors.accentBlue
-  }
-}
-
-export function groupLinearIssues(
-  issues: LinearIssue[],
-  groupBy: LinearGroupBy,
-  orderBy: LinearOrderBy
-): LinearIssueSection[] {
-  return groupOrderedLinearIssues(sortLinearIssues(issues, orderBy), groupBy)
+  return { key: `team:${issue.team.id}`, label: issue.team.name, color: issue.state.color }
 }
 
 export function groupSortedLinearIssues(
   issues: readonly LinearIssue[],
-  groupBy: LinearGroupBy
+  groupBy: LinearGroupBy,
+  t: Translate,
+  colors: MobilePalette
 ): LinearIssueSection[] {
-  return groupOrderedLinearIssues([...issues], groupBy)
+  return groupOrderedLinearIssues([...issues], groupBy, t, colors)
 }
 
 function groupOrderedLinearIssues(
   sorted: LinearIssue[],
-  groupBy: LinearGroupBy
+  groupBy: LinearGroupBy,
+  t: Translate,
+  colors: MobilePalette
 ): LinearIssueSection[] {
-  if (groupBy === 'none') {
-    return [
-      {
-        key: 'all',
-        get label() {
-          return translate('tasks.reviewerLinear.issues', 'Issues')
-        },
-        color: colors.accentBlue,
-        issues: sorted
-      }
-    ]
-  }
   const sections = new Map<
     string,
     { key: string; label: string; color: string; issues: LinearIssue[] }
   >()
   for (const issue of sorted) {
-    const group = getLinearIssueGroup(issue, groupBy)
+    const group = getLinearIssueGroup(issue, groupBy, t, colors)
     const section = sections.get(group.key)
     if (section) {
       section.issues.push(issue)
     } else {
       sections.set(group.key, {
         ...group,
-        get label() {
-          return group.label
-        },
         issues: [issue]
       })
     }
   }
-  return [...sections.values()]
+  const groups = [...sections.values()]
+  if (groupBy === 'priority') {
+    return groups.sort(
+      (a, b) =>
+        getLinearPriorityRank(a.issues[0].priority) - getLinearPriorityRank(b.issues[0].priority)
+    )
+  }
+  return groupBy === 'status' ? orderLinearStatusSections(groups) : groups
 }
 
 export function linearIssueSecondaryParts(
+  t: Translate,
   issue: LinearIssue,
   displayProperties: ReadonlySet<LinearDisplayProperty>
 ): string[] {
   const parts = [issue.identifier]
   if (displayProperties.has('priority')) {
-    parts.push(getLinearPriorityLabel(issue.priority))
+    parts.push(getLinearPriorityLabel(t, issue.priority))
   }
   if (displayProperties.has('assignee') && issue.assignee?.displayName) {
     parts.push(issue.assignee.displayName)
@@ -222,7 +136,7 @@ export function linearIssueSecondaryParts(
     parts.push(issue.labels.slice(0, 2).join(', '))
   }
   if (displayProperties.has('updated')) {
-    parts.push(formatUpdatedAt(issue.updatedAt))
+    parts.push(formatUpdatedAt(issue.updatedAt, t))
   }
   return parts
 }
@@ -235,18 +149,4 @@ export function reconcileTeamSelection(teams: LinearTeam[], saved: unknown): Set
   const available = new Set(teams.map((team) => team.id))
   const next = new Set(saved.filter((id) => available.has(id)))
   return next.size === 0 ? new Set(teams.map((team) => team.id)) : next
-}
-
-export function splitCommaList(value: string): string[] {
-  return value
-    .split(',')
-    .map((entry) => entry.trim())
-    .filter(Boolean)
-}
-
-export function splitReviewerList(value: string): string[] {
-  return value
-    .split(/[\s,]+/)
-    .map((entry) => entry.trim())
-    .filter(Boolean)
 }

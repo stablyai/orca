@@ -5,40 +5,57 @@ import {
   useAgentCliUpdate,
   type AgentCliUpdateView
 } from '@/components/agent-cli-update/use-agent-cli-update'
-import { isAgentCliUpdateAgent } from '../../../../../shared/agent-launch/installation/agent-cli-update'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { isAgentCliUpdateAgent } from '#shared/agent-launch/installation/agent-cli-update'
+import { modelCliUpdateFacts } from '#shared/native-chat/input/session-options/native-chat-model-cli-update'
+import type { SessionOptionsCliUpdate } from '#shared/native-chat/input/native-chat-session-options'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { NativeChatHostSetup } from './native-chat-host-setup'
 import { AgentCliUpdateFailedChip } from '@/components/agent-cli-update/AgentCliUpdateFailedChip'
 import type { NativeChatComposerNotice } from '../composer/controls/native-chat-composer-notice'
 
 /** The chat's agent CLI update on its host; once current, `onUpdated` relists models and retries a refused start. */
 export function useNativeChatCliUpdate(
-  target: RuntimeClientTarget,
-  agent: string,
+  target: RuntimeClientTarget | null | undefined,
+  agent: string | undefined,
   onUpdated: () => void
 ): AgentCliUpdateView | null {
   const {
     update,
+    channelLag,
     run,
+    updated,
     start: startUpdate,
     openFailure: openUpdateFailure
   } = useAgentCliUpdate(target, agent)
   const start = useCallback(
     () =>
-      startUpdate().then((updated) => {
-        if (updated) {
+      startUpdate().then((landed) => {
+        if (landed) {
           onUpdated()
         }
-        return updated
+        return landed
       }),
     [startUpdate, onUpdated]
   )
   const openFailure = useCallback(() => openUpdateFailure(start), [openUpdateFailure, start])
-  const supported = isAgentCliUpdateAgent(agent)
+  const supported = agent !== undefined && isAgentCliUpdateAgent(agent)
   return useMemo(
-    () => (supported ? { update, run, start, openFailure } : null),
-    [supported, update, run, start, openFailure]
+    () => (supported ? { update, channelLag, run, updated, start, openFailure } : null),
+    [supported, update, channelLag, run, updated, start, openFailure]
   )
+}
+
+export function sessionOptionsCliUpdateFromView(
+  cliUpdate: AgentCliUpdateView | null
+): SessionOptionsCliUpdate | undefined {
+  const facts = cliUpdate ? modelCliUpdateFacts(cliUpdate) : undefined
+  return cliUpdate && facts
+    ? {
+        ...facts,
+        start: () => void cliUpdate.start(),
+        openFailure: () => cliUpdate.openFailure()
+      }
+    : undefined
 }
 
 /** Update for a CLI too old to chat, an inline action like Retry; once current, the chat retries. */
@@ -48,7 +65,8 @@ export function nativeChatCliUpdateAction(
   t: Translate = translate
 ): NonNullable<NativeChatComposerNotice['action']> | undefined {
   const update = setup?.update
-  if (!tooOld || !update) {
+  // A row Orca can only explain has no update to start; the CLI updates list shows why.
+  if (!tooOld || !update || update.update?.message) {
     return undefined
   }
   const running = update.run?.phase === 'running'

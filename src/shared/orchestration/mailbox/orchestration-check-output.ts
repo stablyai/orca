@@ -2,7 +2,11 @@ import {
   formatReportFollowUpLine,
   type ReportFollowUpAction
 } from './orchestration-report-follow-up'
-import { formatBotItemReportHint, type BotItemReportFact } from '../../bots/bot-item-report-hint'
+import { offersReplyHint } from './background-wake-sender'
+import {
+  formatBotItemReportHint,
+  type BotItemReportFact
+} from '../../bots/items/bot-item-report-hint'
 import { ORCHESTRATION_LEGACY_RUN_ID } from '../orchestration-rpc-contract'
 import { escapeTerminalControlCharacters } from '../../terminal/output/terminal-control-character-escape'
 
@@ -18,6 +22,9 @@ export type OrchestrationMessageSummary = {
   payload?: string | null
   priority?: string
   read?: number
+  /** `inbox` only, on a worker's question; `question_told` is why its worker was told to go on. */
+  question_status?: 'pending' | 'answered' | 'closed'
+  question_told?: 'unanswered' | 'dropped' | null
   follow_up?: ReportFollowUpAction
   /** The open item a finished worker was started for, as the host read it for this check. */
   for_item?: BotItemReportFact
@@ -26,6 +33,7 @@ export type OrchestrationMessageSummary = {
 export type LegacyCompatibilityResult = {
   recovery?: boolean
   readOnly?: boolean
+  acknowledged?: boolean
   ackMessageIds?: string[]
   answerAcknowledgement?: {
     questionId: string
@@ -47,11 +55,31 @@ export type OrchestrationCheckOutput = {
   deliveryId?: string | null
   // Older runtimes omit it and replay the batch until an explicit --ack.
   deliveryAcknowledged?: boolean
-  acknowledged?: string | null
+  /** Message IDs when a legacy page was acknowledged, else the delivery. */
+  acknowledged?: string | string[] | null
   timedOut?: boolean
   cancelled?: boolean
   connectionLost?: boolean
+  /** Why a wait ended after its `--ack` was already applied. Only older hosts send 'waiter_exists'. */
+  waitInterrupted?: 'consumer_fenced' | 'outcome_unknown' | 'waiter_exists'
   legacyCompatibility?: LegacyCompatibilityResult
+}
+
+const WAIT_INTERRUPTED_TEXT = {
+  consumer_fenced:
+    'Wait ended because this caller no longer controls the mailbox; it returned no new messages.',
+  outcome_unknown: 'The result of the wait after this acknowledgement is not available.',
+  waiter_exists:
+    'Wait ended because another check was already waiting on this mailbox; no messages were consumed.'
+}
+
+export type OrchestrationCheckResult = OrchestrationCheckOutput & {
+  runId?: string
+  /** Null for a legacy Run's coordinator. */
+  dispatchId?: string | null
+  /** A legacy page that was acknowledged before. */
+  duplicate?: boolean
+  next?: string
 }
 
 export function formatMessageReadOnlyTag(
@@ -109,8 +137,12 @@ export function formatOrchestrationCheckText(
         : 'Wait cancelled; no messages were consumed.'
       return `${legacyHeader}${cancelled}${deliveryNotice}`
     }
+    // oxlint-disable-next-line typescript/restrict-template-expressions -- a list of message IDs reads fine joined by commas.
     const empty = prepared.acknowledged ? `Acknowledged ${prepared.acknowledged}.` : 'No messages.'
-    return `${legacyHeader}${empty}${deliveryNotice}`
+    const interrupted = prepared.waitInterrupted
+      ? `\n${WAIT_INTERRUPTED_TEXT[prepared.waitInterrupted]}`
+      : ''
+    return `${legacyHeader}${empty}${interrupted}${deliveryNotice}`
   }
   // Current hosts acknowledge the batch on read, so plain text must carry every body and payload.
   const rendered = formatLegacyAwareCheckMessages(
@@ -182,13 +214,13 @@ function formatLegacyAwareCheckMessages(
       }
       if (!legacyReadOnly && message.follow_up) {
         lines.push(`[${formatReportFollowUpLine(message.follow_up)}]`)
-      } else if (!legacyReadOnly) {
+      } else if (!legacyReadOnly && offersReplyHint(message.from_handle, message.type)) {
         const replyTarget = message.to_handle ?? checkedTerminal
         const replyFrom =
           replyTarget.startsWith('run:') || replyTarget.startsWith('dispatch:')
             ? ''
             : ` --from ${replyTarget}`
-        lines.push(`[Reply: orca orchestration reply --id ${message.id}${replyFrom} --body "..."]`)
+        lines.push(`[Reply: orca orchestration reply --id ${message.id}${replyFrom} --body '...']`)
       }
       if (!legacyReadOnly && message.for_item) {
         lines.push(

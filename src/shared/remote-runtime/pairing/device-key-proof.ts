@@ -1,6 +1,8 @@
 import nacl from 'tweetnacl'
+import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 
-export type DeviceProofPurpose = 'auth' | 'redeem' | 'register'
+// share-send: a teammate's held message (bot-team-share-seal.ts), never a connection's proof.
+export type DeviceProofPurpose = 'auth' | 'redeem' | 'register' | 'share-send'
 
 const DOMAIN = 'orca-device-proof/v1'
 const TRANSCRIPT_HASH_BYTES = 32
@@ -22,7 +24,7 @@ export function encodeDeviceProofMessage(
   return message
 }
 
-export function decodeCanonicalBase64(value: unknown, byteLength: number): Uint8Array | null {
+function decodeCanonicalBase64(value: unknown, byteLength: number): Uint8Array | null {
   if (typeof value !== 'string' || value.length === 0 || value.length > 256) {
     return null
   }
@@ -73,10 +75,12 @@ export function sanitizeDeviceLabel(value: unknown, fallback: string): string {
   if (typeof value !== 'string') {
     return fallback
   }
-  const cleaned = value
-    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 64)
+  const cleaned = sliceAtCodeUnitLimit(
+    value
+      .replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu, '')
+      .replace(/\s+/g, ' ')
+      .trim(),
+    64
+  )
   return cleaned.length > 0 ? cleaned : fallback
 }

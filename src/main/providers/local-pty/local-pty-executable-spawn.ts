@@ -1,16 +1,16 @@
 import { basename, isAbsolute, join } from 'node:path'
 import { existsSync, accessSync, statSync, chmodSync, constants as fsConstants } from 'node:fs'
 import type * as pty from 'node-pty'
-import {
-  nodePtyNativeBuildEntryDir,
-  usesNodePtySpawnHelper
-} from '../../orcad/native-runtime/node-pty-spawn-helper'
-import { TERMINAL_SPAWN_ISSUE_REQUEST } from '../../../shared/terminal/pty/lifecycle/terminal-spawn-error-copy'
+import { nodePtyNativeBuildEntryDir, usesNodePtySpawnHelper } from '../../pty/node-pty-spawn-helper'
+import { TERMINAL_SPAWN_ISSUE_REQUEST } from '#shared/terminal/pty/lifecycle/terminal-spawn-error-copy'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   hostReportsChildExitStatus,
   wrapShellSpawnForMacosTccAttribution
 } from '../shell-launch/macos/tcc-login-shell'
+import { windowsAttemptEnv } from '../shell-launch/windows/shell-fallback-chain'
 import { formatLocalPtyEnvironmentDiag } from '../working-directory/validation'
+import { spawnWithSystemConptyFallback } from '../../windows/bundled-conpty-fallback'
 
 let didEnsureSpawnHelperExecutable = false
 
@@ -89,7 +89,7 @@ export function ensureNodePtySpawnHelperExecutable(): void {
     }
   } catch (error) {
     console.warn(
-      `[pty] Failed to ensure node-pty spawn-helper is executable: ${error instanceof Error ? error.message : String(error)}`
+      `[pty] Failed to ensure node-pty spawn-helper is executable: ${errorMessage(error)}`
     )
   }
 }
@@ -101,6 +101,8 @@ export type WindowsShellSpawnAttempt = {
   effectiveCwd: string
   validationCwd: string
   startupCommandDeliveredInShellArgs: boolean
+  /** Extra variables shellArgs reads; add them to this shell's spawn only. */
+  spawnEnv?: Record<string, string>
 }
 
 export type ShellSpawnParams = {
@@ -132,9 +134,21 @@ export type ShellSpawnResult = {
   startupCommandDeliveredInShellArgs?: boolean
 }
 
-// Bundled ConPTY matches daemon wrap markers; system ConPTY can corrupt wide TUI scrollback in local fallback mode.
-function windowsConptyDllOptions(): { useConptyDll: true } | Record<string, never> {
-  return process.platform === 'win32' ? { useConptyDll: true } : {}
+// Bundled ConPTY matches daemon wrap markers; the system ConPTY is only a fallback when the bundled one cannot start (#47506).
+function spawnWithConpty(
+  ptySpawn: ShellSpawnParams['ptySpawn'],
+  file: string,
+  args: string[],
+  options: pty.IPtyForkOptions
+): pty.IPty {
+  return spawnWithSystemConptyFallback(
+    (useConptyDll) =>
+      ptySpawn(file, args, {
+        ...options,
+        ...(process.platform === 'win32' ? { useConptyDll } : {})
+      }),
+    file
+  )
 }
 
 // ConPTY can reject Store aliases with access-denied (5); try pre-resolved real executables instead.
@@ -147,13 +161,12 @@ function spawnWindowsFallbackChain(
   // Skip the first entry: it is the primary that already failed above.
   for (const attempt of attempts.slice(1)) {
     try {
-      const proc = ptySpawn(attempt.shellPath, attempt.shellArgs, {
+      const proc = spawnWithConpty(ptySpawn, attempt.shellPath, attempt.shellArgs, {
         name: termName,
         cols,
         rows,
         cwd: attempt.effectiveCwd,
-        env,
-        ...windowsConptyDllOptions()
+        env: windowsAttemptEnv(env, attempt)
       })
       console.warn(
         `[pty] Primary shell "${params.shellPath}" failed (${primaryError}), fell back to "${attempt.shellPath}"`
@@ -178,13 +191,12 @@ export type PtyExecutableSpawnParams = Pick<
 /** One executable with an argv array, no shell and no fallback; throws when it can't start. */
 export function spawnPtyExecutable(params: PtyExecutableSpawnParams): pty.IPty {
   const { file, args, termName = 'xterm-256color', cols, rows, cwd, env, ptySpawn } = params
-  return ptySpawn(file, args, {
+  return spawnWithConpty(ptySpawn, file, args, {
     name: termName,
     cols,
     rows,
     cwd,
-    env,
-    ...windowsConptyDllOptions()
+    env
   })
 }
 
@@ -218,14 +230,14 @@ export function spawnShellWithFallback(params: ShellSpawnParams): ShellSpawnResu
           cols,
           rows,
           cwd,
-          env,
+          env: windowsAttemptEnv(env, params.windowsFallbackAttempts?.[0]),
           ptySpawn
         }),
         shellPath,
         reportsChildExitStatus: hostReportsChildExitStatus(wrapped.file)
       }
     } catch (err) {
-      primaryError = err instanceof Error ? err.message : String(err)
+      primaryError = errorMessage(err)
     }
   }
 

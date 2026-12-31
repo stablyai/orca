@@ -1,11 +1,10 @@
 import { LOCAL_BUILD_COMPATIBILITY_CONTRACT } from './local-build-compatibility-contract'
 
 export const LOCAL_BUILD_COMPATIBILITY_FILENAME = 'orca-local-build.json'
-export const LOCAL_BUILD_COMPATIBILITY_FORMAT_VERSION =
-  LOCAL_BUILD_COMPATIBILITY_CONTRACT.formatVersion
+const LOCAL_BUILD_COMPATIBILITY_FORMAT_VERSION = LOCAL_BUILD_COMPATIBILITY_CONTRACT.formatVersion
 export const ORCA_APP_ID = LOCAL_BUILD_COMPATIBILITY_CONTRACT.appId
 
-export type LocalBuildArchitecture = 'arm64' | 'x64'
+type LocalBuildArchitecture = 'arm64' | 'x64'
 
 export type LocalBuildCompatibility = {
   formatVersion: number
@@ -21,11 +20,16 @@ export type LocalBuildCompatibility = {
   architecture: LocalBuildArchitecture
 }
 
+// Bounds the metadata of a build the user picked. The attachable daemon protocols grow by one with
+// every protocol bump, and a running build parses a newer build's longer list, so the ceiling sits far
+// above what any contract emits; the contract test fails long before a contract nears it.
+const MAX_LOCAL_BUILD_COMPATIBILITY_VERSIONS = 1024
+
 function isIntegerArray(value: unknown): value is number[] {
   return (
     Array.isArray(value) &&
     value.length > 0 &&
-    value.length <= 64 &&
+    value.length <= MAX_LOCAL_BUILD_COMPATIBILITY_VERSIONS &&
     value.every((entry) => Number.isSafeInteger(entry) && entry > 0)
   )
 }

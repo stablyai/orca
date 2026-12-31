@@ -1,65 +1,45 @@
 import {
   projectContentField,
   projectContentFieldLabel
-} from '../../../../src/shared/github/projects/project-content-field'
-import { translate } from '../../i18n/mobile-i18n'
-import type { GitHubProjectTable as SharedGitHubProjectTable } from '../../../../src/shared/github/projects/project-types'
-import {
-  isIterationCurrent,
-  type ProjectGroup
-} from '../../../../src/shared/github/projects/project-group-sort'
+} from '#shared/github/projects/project-content-field'
+import type { Translate } from '../../i18n/mobile-i18n'
+import type { GitHubProjectTable as SharedGitHubProjectTable } from '#shared/github/projects/project-types'
+import { isIterationCurrent, type ProjectGroup } from '#shared/github/projects/project-group-sort'
 
 import type { ProjectSortOverride } from '../task-list/mobile-tasks-options'
 import type {
   GitHubProjectField,
-  GitHubProjectFieldMutationValue,
-  GitHubProjectFieldValue,
   GitHubProjectRow,
   GitHubProjectTable
 } from '../mobile-tasks-view-state-types'
 
-export function editableProjectFields(table: GitHubProjectTable | null): GitHubProjectField[] {
-  return (
-    table?.selectedView.fields?.filter((field) =>
-      ['TEXT', 'NUMBER', 'DATE', 'SINGLE_SELECT', 'ITERATION'].includes(field.dataType)
-    ) ?? []
-  )
-}
-
-export function projectFieldValueLabel(row: GitHubProjectRow, field: GitHubProjectField): string {
+function projectFieldValueLabel(row: GitHubProjectRow, field: GitHubProjectField): string {
   const value = row.fieldValuesByFieldId?.[field.id]
-  if (!value) {
-    return 'Empty'
+  switch (value?.kind) {
+    case 'single-select':
+      return value.name
+    case 'iteration':
+      return value.title
+    case 'text':
+      return value.text
+    case 'number':
+      return String(value.number)
+    case 'date':
+      return value.date
+    case 'labels':
+      return value.labels.map((label) => label.name).join(', ')
+    case 'users':
+      return value.users.map((user) => user.login).join(', ')
+    case undefined:
+      return ''
   }
-  if (value.kind === 'single-select') {
-    return value.name
-  }
-  if (value.kind === 'iteration') {
-    return value.title
-  }
-  if (value.kind === 'text') {
-    return value.text || 'Empty'
-  }
-  if (value.kind === 'number') {
-    return String(value.number)
-  }
-  if (value.kind === 'date') {
-    return value.date
-  }
-  if (value.kind === 'labels') {
-    return value.labels.map((label) => label.name).join(', ') || 'Empty'
-  }
-  if (value.kind === 'users') {
-    return value.users.map((user) => user.login).join(', ') || 'Empty'
-  }
-  return 'Empty'
 }
 
-export function projectFieldDisplayLabel(row: GitHubProjectRow, field: GitHubProjectField): string {
+function projectFieldLabel(t: Translate, row: GitHubProjectRow, field: GitHubProjectField): string {
   const contentValue = projectContentField(row.content, field.dataType)
   if (contentValue !== undefined) {
     if (!contentValue) {
-      return 'Empty'
+      return ''
     }
     const label = projectContentFieldLabel(contentValue)
     if (contentValue.kind !== 'linked') {
@@ -69,7 +49,7 @@ export function projectFieldDisplayLabel(row: GitHubProjectRow, field: GitHubPro
     return [
       label,
       overflow > 0
-        ? translate('tasks.githubProjectList.linkedPullRequestsOverflow', '+{{count}} more', {
+        ? t('tasks.githubProjectList.linkedPullRequestsOverflow', '+{{count}} more', {
             count: overflow
           })
         : ''
@@ -77,19 +57,28 @@ export function projectFieldDisplayLabel(row: GitHubProjectRow, field: GitHubPro
       .filter(Boolean)
       .join(' ')
   }
-  if (field.dataType === 'ASSIGNEES') {
-    return row.content.assignees.map((user) => user.login).join(', ') || 'Empty'
+  switch (field.dataType) {
+    case 'ASSIGNEES':
+      return row.content.assignees.map((user) => user.login).join(', ')
+    case 'LABELS':
+      return row.content.labels.map((label) => label.name).join(', ')
+    case 'ISSUE_TYPE':
+      return row.content.issueType?.name ?? ''
+    default:
+      return projectFieldValueLabel(row, field)
   }
-  if (field.dataType === 'LABELS') {
-    return row.content.labels.map((label) => label.name).join(', ') || 'Empty'
-  }
-  if (field.dataType === 'ISSUE_TYPE') {
-    return row.content.issueType?.name ?? 'Empty'
-  }
-  if (field.dataType === 'TITLE') {
-    return row.content.title
-  }
-  return projectFieldValueLabel(row, field)
+}
+
+/** What a row says of `fields` in its one grey line, without the empty ones. */
+export function projectRowFieldLine(
+  t: Translate,
+  row: GitHubProjectRow,
+  fields: readonly GitHubProjectField[]
+): string {
+  return fields
+    .map((field) => projectFieldLabel(t, row, field))
+    .filter(Boolean)
+    .join(' · ')
 }
 
 export function projectSummaryFields(table: GitHubProjectTable | null): GitHubProjectField[] {
@@ -106,23 +95,6 @@ export function projectFieldVisibilityKey(table: GitHubProjectTable | null): str
   }
   // Scope visibility by project and view so colliding field ids cannot hide unrelated views.
   return `${table.project.id}:${table.selectedView.id}`
-}
-
-export function projectFieldDraftValue(row: GitHubProjectRow, field: GitHubProjectField): string {
-  const value = row.fieldValuesByFieldId?.[field.id]
-  if (!value) {
-    return ''
-  }
-  if (value.kind === 'text') {
-    return value.text
-  }
-  if (value.kind === 'number') {
-    return String(value.number)
-  }
-  if (value.kind === 'date') {
-    return value.date
-  }
-  return ''
 }
 
 export function normalizeProjectTableForMobileSort(
@@ -162,51 +134,27 @@ export function normalizeProjectTableForMobileSort(
   } as unknown as SharedGitHubProjectTable
 }
 
-export function projectGroupMeta(group: ProjectGroup): string {
-  const parts = [`${group.rows.length}`]
-  if (group.iteration) {
-    const endDate = new Date(`${group.iteration.startDate}T00:00:00Z`)
-    if (!Number.isNaN(endDate.getTime())) {
-      endDate.setUTCDate(endDate.getUTCDate() + group.iteration.duration - 1)
-      parts.push(`${group.iteration.startDate} - ${endDate.toISOString().slice(0, 10)}`)
-    }
-    if (isIterationCurrent(group.iteration)) {
-      parts.push('Current')
-    }
+/** When an iteration runs, beside its heading. */
+export function projectGroupDates(
+  t: Translate,
+  { iteration }: ProjectGroup,
+  intlLocale: string
+): string | undefined {
+  const start = new Date(`${iteration?.startDate}T00:00:00Z`)
+  if (!iteration || Number.isNaN(start.getTime())) {
+    return undefined
   }
-  return parts.join(' · ')
-}
-
-export function optimisticProjectFieldValue(
-  field: GitHubProjectField,
-  value: GitHubProjectFieldMutationValue
-): GitHubProjectFieldValue {
-  if (value.kind === 'single-select' && field.kind === 'single-select') {
-    const option = field.options.find((entry) => entry.id === value.optionId)
-    return {
-      kind: 'single-select',
-      fieldId: field.id,
-      optionId: value.optionId,
-      name: option?.name ?? 'Selected',
-      color: option?.color ?? 'GRAY'
-    }
-  }
-  if (value.kind === 'iteration' && field.kind === 'iteration') {
-    const iteration = field.iterations.find((entry) => entry.id === value.iterationId)
-    return {
-      kind: 'iteration',
-      fieldId: field.id,
-      iterationId: value.iterationId,
-      title: iteration?.title ?? 'Iteration',
-      startDate: iteration?.startDate ?? '',
-      duration: iteration?.duration ?? 0
-    }
-  }
-  if (value.kind === 'number') {
-    return { kind: 'number', fieldId: field.id, number: value.number }
-  }
-  if (value.kind === 'date') {
-    return { kind: 'date', fieldId: field.id, date: value.date }
-  }
-  return { kind: 'text', fieldId: field.id, text: value.kind === 'text' ? value.text : '' }
+  const end = new Date(start)
+  end.setUTCDate(end.getUTCDate() + iteration.duration - 1)
+  const day = new Intl.DateTimeFormat(intlLocale, {
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC'
+  })
+  return [
+    isIterationCurrent(iteration) ? t('tasks.githubProjectList.currentIteration', 'Current') : '',
+    `${day.format(start)} – ${day.format(end)}`
+  ]
+    .filter(Boolean)
+    .join(' · ')
 }

@@ -1,7 +1,7 @@
 import { useCallback } from 'react'
 import { AppState } from 'react-native'
 import { useFocusEffect } from 'expo-router'
-import { sessionTabPaneKey } from '../../../../src/shared/remote-runtime/session-graph/session-tab-pane-key'
+import { sessionTabPaneKey } from '#shared/remote-runtime/session-graph/session-tab-pane-key'
 import { sendAgentActivity } from '../../agents/use-agent-activity-writes'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
@@ -17,6 +17,10 @@ export function useMarkViewedAgentRead(
   const unread =
     (activeTab?.type === 'terminal' || activeTab?.type === 'agent-session') &&
     activeTab.unread === true
+  const unreadAt =
+    activeTab?.type === 'terminal' || activeTab?.type === 'agent-session'
+      ? activeTab.unreadAt
+      : undefined
   useFocusEffect(
     useCallback(() => {
       if (!unread || !client || !paneKey || connState !== 'connected') {
@@ -36,7 +40,7 @@ export function useMarkViewedAgentRead(
           client,
           [paneKey],
           { unread: false },
-          { signal: attempt.signal, failWhenDisconnected: true }
+          { signal: attempt.signal, failWhenDisconnected: true, upToTimestamp: unreadAt }
         )
           .then(
             () => {
@@ -62,6 +66,6 @@ export function useMarkViewedAgentRead(
         appStateSubscription.remove()
         stopViewing()
       }
-    }, [client, connState, paneKey, unread])
+    }, [client, connState, paneKey, unread, unreadAt])
   )
 }

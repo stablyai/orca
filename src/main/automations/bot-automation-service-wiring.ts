@@ -1,42 +1,103 @@
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { AutomationService } from './automation-service'
-import { createBotAutomationDispatcher } from './bot-automation-launch'
-import { runtimeBotAutomationSessions } from '../bots/bot-automation-sessions'
-import { bindLookAroundToAutomations } from '../bots/bot-look-around-runtime'
+import type { AutomationBotLauncher } from './launch/automation-launch'
+import type { BotPrecheckHomeOf, BotPrecheckRefusal } from './dispatch/bot-automation-precheck-env'
+import {
+  automationPersonRefusal,
+  runtimeBotAutomationSessions
+} from '../bots/runs/bot-automation-sessions'
+import { recordedAutomationHome } from '../bots/access/bot-conversation-acts-for'
+import { bindLookAroundToAutomations } from '../bots/look-around/bot-look-around-runtime'
 import { bindGoogleTriggersToAutomations } from '../google/google-trigger-runtime'
-import { runtimeBotRunRefusals, runtimeBotRunResults } from '../bots/bot-run-results'
-import { runtimeBotWaits } from '../bots/bot-waits'
+import { runtimeBotRunResults } from '../bots/runs/bot-run-results'
+import {
+  runtimeBotRunRefusals,
+  runtimeBotRunsNotLaunched
+} from '../bots/automations/bot-could-not-finish'
+import { runtimeBotWaits } from '../bots/automations/bot-waits'
 import { runtimeChatHost } from '../external-conversations/external-conversation-chat'
+import { OWNER_RPC_CALLER_SCOPE } from '../runtime/rpc/callers/rpc-caller-scope'
 
 /** The scheduler's bot side: runs that open in a bot's chat, and the alert when one cannot. */
 export function botAutomationServiceOptions(runtime: OrcaRuntimeService) {
-  return {
-    botDispatcher: createBotAutomationDispatcher(
-      runtimeBotAutomationSessions(runtime),
-      runtimeBotRunResults(runtime),
-      {
-        adopt: (conversation, chat, text) => {
-          const adopted =
-            runtime.getExternalConversationSeam()?.adoptRun(conversation, chat, text) ?? false
-          if (adopted) {
-            // A run's thread is the run's, never a new thread waiting to be opened.
-            runtime.markBotThreadSeen(chat.sessionId)
+  let loadedDispatcher: AutomationBotLauncher | null = null
+  let pendingDispatcher: Promise<AutomationBotLauncher> | null = null
+  const loadBotDispatcher = (): Promise<AutomationBotLauncher> => {
+    if (loadedDispatcher) {
+      return Promise.resolve(loadedDispatcher)
+    }
+    if (!pendingDispatcher) {
+      const pending = import('./bot-automation-launch')
+        .then(({ createBotAutomationDispatcher }) => {
+          loadedDispatcher = createBotAutomationDispatcher(
+            runtimeBotAutomationSessions(runtime),
+            runtimeBotRunResults(runtime),
+            {
+              adopt: (conversation, chat, text) => {
+                const adopted =
+                  runtime.parts.bots
+                    .getExternalConversationSeam()
+                    ?.adoptRun(conversation, chat, text) ?? false
+                if (adopted) {
+                  // A run's thread is the run's, never a new thread waiting to be opened.
+                  runtime.parts.bots.markBotThreadSeen(chat.sessionId, OWNER_RPC_CALLER_SCOPE)
+                }
+                return adopted
+              },
+              ownerChat: async (conversation) => {
+                const seam = runtime.parts.bots.getExternalConversationSeam()
+                const chat =
+                  seam &&
+                  (await seam.goneChats.linkedChatOf(
+                    { chat: runtimeChatHost(runtime) },
+                    conversation
+                  ))
+                return chat ?? null
+              },
+              release: (conversation) =>
+                runtime.parts.bots.getExternalConversationSeam()?.goneChats.release(conversation)
+            },
+            (bot) => runtime.parts.bots.records.workChoices(bot)
+          )
+          return loadedDispatcher
+        })
+        .catch((error: unknown) => {
+          if (pendingDispatcher === pending) {
+            pendingDispatcher = null
           }
-          return adopted
-        },
-        ownerChat: async (conversation) => {
-          const seam = runtime.getExternalConversationSeam()
-          const chat =
-            seam &&
-            (await seam.goneChats.linkedChatOf({ chat: runtimeChatHost(runtime) }, conversation))
-          return chat ?? null
-        },
-        release: (conversation) =>
-          runtime.getExternalConversationSeam()?.goneChats.release(conversation)
+          throw error
+        })
+      pendingDispatcher = pending
+    }
+    return pendingDispatcher
+  }
+  const botDispatcher: AutomationBotLauncher = Object.assign(
+    (request: Parameters<AutomationBotLauncher>[0]) =>
+      loadedDispatcher
+        ? loadedDispatcher(request)
+        : loadBotDispatcher().then((dispatcher) => dispatcher(request)),
+    {
+      prepare: async () => {
+        await loadBotDispatcher()
       }
-    ),
-    onRunRefused: runtimeBotRunRefusals(runtime)
+    }
+  )
+  const botPrecheckHomeOf: BotPrecheckHomeOf = (bot, target) =>
+    recordedAutomationHome(runtime, bot, target)
+  const botPrecheckRefusal: BotPrecheckRefusal = (bot, target) => {
+    const person = target.home && { botId: bot.id, accountId: target.home }
+    // The command runs as its chat, where Orca can't tell it is the Member's and not the owner's.
+    return person && runtime.parts.bots.records.shareRoles.teamRoleNow(person) === 'member'
+      ? 'A Member’s automation may not run a check command.'
+      : automationPersonRefusal(runtime, bot, target)
+  }
+  return {
+    botDispatcher,
+    botPrecheckHomeOf,
+    botPrecheckRefusal,
+    onRunRefused: runtimeBotRunRefusals(runtime),
+    onRunNotLaunched: runtimeBotRunsNotLaunched(runtime)
   }
 }
 
@@ -47,8 +108,8 @@ export function bindBotAutomations(
   runtime: OrcaRuntimeService
 ): void {
   service.once = runtimeBotWaits(runtime)
-  runtime.inAutomationLane = (automationId, operation) =>
-    service.runInAutomationLane(automationId, operation)
+  runtime.parts.bots.inAutomationLane = (automationId, operation) =>
+    service.runAutomationRemoval(automationId, operation)
   bindLookAroundToAutomations(service, runtime)
   bindGoogleTriggersToAutomations(service, store, runtime)
 }

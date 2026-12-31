@@ -1,10 +1,15 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   isValidAgentSessionQuestionAnswers,
   legacyAgentSessionQuestionAnswers
-} from '../../../shared/agent-session/requests/prompts/agent-session-question-answer'
+} from '#shared/agent-session/requests/prompts/agent-session-question-answer'
 import { AcpRpcError } from '../transport/acp-errors'
-import { acpFormElicitationPresentation } from '../requests/acp-form-elicitation'
+import {
+  acpFormElicitationPresentation,
+  acpFormShowsEveryField
+} from '../requests/acp-form-elicitation'
+import { unsupportedForm } from '../requests/acp-form-field-choices'
 import { acpUrlElicitationPresentation } from '../requests/acp-url-elicitation'
 import {
   pendingAcpResolution,
@@ -12,24 +17,28 @@ import {
   type AcpRequestSettlement
 } from './acp-dialect'
 
-const questionRequestSchema = z.object({
-  sessionId: z.string(),
-  toolCallId: z.string(),
-  questions: z
-    .array(
-      z.object({
-        question: z.string(),
-        multiSelect: z.boolean().nullish(),
-        options: z.array(z.object({ label: z.string(), description: z.string().optional() }))
-      })
-    )
-    .min(1)
-})
-const planRequestSchema = z.object({
-  sessionId: z.string(),
-  toolCallId: z.string(),
-  planContent: z.string().nullish()
-})
+const questionRequestSchema = lazyZodSchema(() =>
+  z.object({
+    sessionId: z.string(),
+    toolCallId: z.string(),
+    questions: z
+      .array(
+        z.object({
+          question: z.string(),
+          multiSelect: z.boolean().nullish(),
+          options: z.array(z.object({ label: z.string(), description: z.string().optional() }))
+        })
+      )
+      .min(1)
+  })
+)
+const planRequestSchema = lazyZodSchema(() =>
+  z.object({
+    sessionId: z.string(),
+    toolCallId: z.string(),
+    planContent: z.string().nullish()
+  })
+)
 
 function questionRequest(params: unknown): AcpRequestPresentation {
   const parsed = questionRequestSchema.safeParse(params)
@@ -108,8 +117,12 @@ function questionRequest(params: unknown): AcpRequestPresentation {
   }
 }
 
-const mcpElicitSchema = z.looseObject({ serverName: z.string(), message: z.string() })
-const formReplySchema = z.object({ action: z.string(), content: z.unknown().optional() })
+const mcpElicitSchema = lazyZodSchema(() =>
+  z.looseObject({ serverName: z.string(), message: z.string() })
+)
+const formReplySchema = lazyZodSchema(() =>
+  z.object({ action: z.string(), content: z.unknown().optional() })
+)
 
 /** An MCP server's `elicitation/create` that Grok forwards: a URL to open, or a form to fill. */
 function mcpElicitRequest(params: unknown): AcpRequestPresentation {
@@ -124,6 +137,9 @@ function mcpElicitRequest(params: unknown): AcpRequestPresentation {
     return acpUrlElicitationPresentation(named, (action) => ({ outcome: action }))
   }
   const form = acpFormElicitationPresentation(named)
+  if (!acpFormShowsEveryField(named, form)) {
+    throw unsupportedForm()
+  }
   return {
     ...form,
     // Grok reads the same answer under `outcome` rather than ACP's `action`.

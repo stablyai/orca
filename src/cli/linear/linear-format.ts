@@ -3,7 +3,6 @@ import type {
   LinearCommentAddResult,
   LinearCreateResult,
   LinearIssueListResult,
-  LinearIssueContextResult,
   LinearIssueTaskUpdateResult,
   LinearSaveIssueResult,
   LinearProjectListResult,
@@ -14,23 +13,26 @@ import type {
   LinearTeamMembersResult,
   LinearTeamStatesResult,
   LinearStatusSetResult
-} from '../../shared/linear/agent-result-types'
+} from '#shared/linear/agent-result-types'
 import type {
   LinearCommentDeleteResult,
   LinearCommentEditResult
-} from '../../shared/linear/agent-access'
-import type { LinearMcpIssueListResult } from '../../shared/linear/mcp-issue-list'
-import type { LinearIssueRelationWriteResult } from '../../shared/linear/issue-relation-write'
-import { appendLinearListTruncation } from '../../shared/linear/list-truncation-format'
-import { linearPriorityLabel } from '../../shared/linear/priority-label'
+} from '#shared/linear/agent-access'
+import type { LinearMcpIssueListResult } from '#shared/linear/mcp-issue-list'
+import type { LinearIssueRelationWriteResult } from '#shared/linear/issue-relation-write'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { appendLinearListTruncation } from '#shared/linear/list-truncation-format'
+import { linearPriorityLabel } from '#shared/linear/priority-label'
 import {
   formatLinearProjectListRows,
   linearProjectListWarningLines
-} from '../../shared/linear/project-list-format'
-import { padEndToTerminalWidth } from '../../shared/terminal/display-width/terminal-display-width'
-import { terminalSafeLine as safe } from '../../shared/terminal/output/terminal-safe-text'
+} from '#shared/linear/project-list-format'
+import { padEndToTerminalWidth } from '#shared/terminal/display-width/terminal-display-width'
+import { terminalSafeLine as safe } from '#shared/terminal/output/terminal-safe-text'
 
-export function formatLinearIssue(result: LinearIssueContextResult): string {
+type LinearIssueContextView = RpcResultByMethod['linear.issueContext']
+
+export function formatLinearIssue(result: LinearIssueContextView): string {
   const issue = result.issue
   const lines = [
     `${safe(issue.identifier)} ${safe(issue.title)}`,
@@ -103,9 +105,14 @@ export function formatLinearTeamMembers(result: LinearTeamMembersResult): string
     return `No Linear members found for ${safe(result.team.key)}.`
   }
   return result.members
-    .map(
-      (member) =>
-        `${padEndToTerminalWidth(safe(member.displayName ?? 'unknown'), 24)} ${safe(member.id ?? '')}`
+    .map((member) =>
+      [
+        `${padEndToTerminalWidth(safe(member.displayName), 24)} ${safe(member.id)}`,
+        member.name && member.name !== member.displayName ? safe(member.name) : '',
+        member.email ? `<${safe(member.email)}>` : ''
+      ]
+        .filter(Boolean)
+        .join('  ')
     )
     .join('\n')
 }
@@ -226,7 +233,7 @@ export function formatLinearRelationWrite(result: LinearIssueRelationWriteResult
   return `${verb} ${safe(result.issue.identifier)} ${result.relation.relationship} ${safe(result.relatedIssue.identifier)}${suffix}.`
 }
 
-export function printLinearIssueWarnings(result: LinearIssueContextResult): void {
+export function printLinearIssueWarnings(result: LinearIssueContextView): void {
   for (const error of result.meta.includeErrors) {
     console.error(`warning: ${error.include} unavailable: ${safe(error.message)}`)
   }
@@ -239,8 +246,7 @@ export function printLinearIssueWarnings(result: LinearIssueContextResult): void
 
 export function printLinearSearchWarnings(result: LinearSearchResult): void {
   if (result.meta.limitReached) {
-    const total = result.meta.total === undefined ? '' : ` of ${result.meta.total}`
-    console.error(`warning: showing first ${result.meta.returned}${total} Linear issues`)
+    console.error(`warning: showing first ${shownIssues(result.meta.returned, result.meta.total)}`)
   }
   for (const error of result.meta.workspaceErrors ?? []) {
     console.error(
@@ -254,10 +260,10 @@ export function printLinearListWarnings(
 ): void {
   const meta = result.meta
   if ('hasMore' in meta && meta.hasMore) {
-    console.error(`warning: showing first ${meta.returned} Linear issues`)
+    console.error(`warning: showing first ${shownIssues(meta.returned)}`)
   }
   if ('limitReached' in meta && meta.limitReached) {
-    console.error(`warning: showing first ${meta.returned} Linear issues`)
+    console.error(`warning: showing first ${shownIssues(meta.returned)}`)
   }
   for (const error of meta.workspaceErrors ?? []) {
     console.error(
@@ -270,6 +276,12 @@ export function printLinearProjectListWarnings(result: LinearProjectListResult):
   for (const warning of linearProjectListWarningLines(result)) {
     console.error(warning)
   }
+}
+
+function shownIssues(returned: number, total?: number): string {
+  return total === undefined
+    ? `${returned} Linear issue${returned === 1 ? '' : 's'}`
+    : `${returned} of ${total} Linear issues`
 }
 
 function formatSearchRow(issue: LinearSearchIssueSummary): string {

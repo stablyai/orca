@@ -2,7 +2,8 @@
 // label and status. The desktop and the phone draw the same row from these.
 import type { AutomationEventSource } from '../automation-event-triggers'
 import type { AutomationOnce, WaitEnding } from '../automation-once'
-import type { BotAutomationFacts } from '../bots/bot-automation-rows'
+import type { AutomationResultNote } from '../bots/automations/bot-automation-result-note'
+import type { BotAutomationFacts } from '../bots/automations/bot-automation-rows'
 import type { AutomationRunMessage } from './automation-run-message'
 import type { AutomationRunWording, SayAutomationRun } from './automation-run-row-words'
 
@@ -11,6 +12,10 @@ export type AutomationRowMark =
   | 'github'
   | 'slack'
   | 'linear'
+  | 'lark'
+  | 'telegram'
+  | 'teams'
+  | 'imessage'
   | 'google'
   | 'webhook'
   | 'schedule'
@@ -23,6 +28,9 @@ const SOURCE_MARKS = {
   github: 'github',
   slack: 'slack',
   linear: 'linear',
+  lark: 'lark',
+  telegram: 'telegram',
+  teams: 'teams',
   gmail: 'google',
   calendar: 'google',
   webhook: 'webhook'
@@ -37,6 +45,18 @@ export function automationRowMark(
     return SOURCE_MARKS[source]
   }
   return automation.once ? 'deadline' : 'schedule'
+}
+
+const APP_MARKS = ['slack', 'telegram', 'lark', 'imessage'] as const
+export type SentPostMark = (typeof APP_MARKS)[number]
+
+/** The app a post sent here went through; undefined for an automation's result. */
+export const sentPostMark = (note: AutomationResultNote): SentPostMark | undefined =>
+  APP_MARKS.find((mark) => note.outcome === 'sentHere' && mark === note.automationId)
+
+/** A result note's mark where its automation isn't known; a post sent here has its app's. */
+export function automationResultMark(note: AutomationResultNote): AutomationRowMark {
+  return sentPostMark(note) ?? (note.trigger === 'schedule' ? 'schedule' : 'event')
 }
 
 /** A run's mark: its automation's, read from the event when an older host saved no rules. */
@@ -56,7 +76,8 @@ export function automationRunMark(run: AutomationRunMessage): AutomationRowMark 
 export type WaitRowState =
   | { kind: 'waiting'; once: AutomationOnce }
   | { kind: 'cancelled'; at: number }
-  | { kind: 'ended'; ending: WaitEnding }
+  /** `on`: the rules it had when it ended, when known; an edit may have changed the card's. */
+  | { kind: 'ended'; ending: WaitEnding; on?: BotAutomationFacts['on'] }
   | { kind: 'past'; at: number }
   | { kind: 'over' }
 
@@ -98,16 +119,21 @@ export function waitRowState(
   message: {
     automationSaved?: { automation: Pick<BotAutomationFacts, 'id' | 'once' | 'bot'> }
     savedWaitEnded?: WaitEnding
-    waitEnded?: { ending: WaitEnding }
+    savedWaitEndedOn?: BotAutomationFacts['on']
+    waitEnded?: { ending: WaitEnding; automation?: Pick<BotAutomationFacts, 'on'> }
     timestamp?: number | null
   },
   cancelledWaits: readonly { automationId: string; at: number }[] | undefined,
   now: number,
   host?: WaitHostRead | null
 ): WaitRowState | null {
-  const ending = message.waitEnded?.ending ?? message.savedWaitEnded
-  if (ending) {
-    return { kind: 'ended', ending }
+  if (message.waitEnded) {
+    const { ending, automation } = message.waitEnded
+    return { kind: 'ended', ending, ...(automation ? { on: automation.on ?? [] } : {}) }
+  }
+  if (message.savedWaitEnded) {
+    const on = message.savedWaitEndedOn
+    return { kind: 'ended', ending: message.savedWaitEnded, ...(on ? { on } : {}) }
   }
   const automation = message.automationSaved?.automation
   if (!automation?.once) {
@@ -146,14 +172,20 @@ const REPLY_EVENTS = new Set([
   'github.comment',
   'github.review_comment',
   'github.review',
-  'linear.mentioned'
+  'linear.mentioned',
+  'lark.message',
+  'telegram.message'
 ])
+
+// A reminder: a deadline and no event, so nothing can come before it.
+const isReminder = (automation: Pick<BotAutomationFacts, 'on'>) =>
+  (automation.on ?? []).length === 0
 
 function waitsForReply(automation: Pick<BotAutomationFacts, 'on'>): boolean {
   return (automation.on ?? []).some((rule) => REPLY_EVENTS.has(`${rule.source}.${rule.event}`))
 }
 
-/** "Until 5 PM", "No deadline", "Nora replied", "No reply by 5 PM", "After 30 days"; empty when cancelled. */
+/** "Until 5 PM", "No deadline", "Nora replied", "No reply by 5 PM", "After 30 days"; empty when cancelled, or when a reminder came due. */
 export function waitRowStatus(
   automation: Pick<BotAutomationFacts, 'on'>,
   state: WaitRowState,
@@ -168,11 +200,16 @@ export function waitRowStatus(
     return ''
   }
   const { ending } = state
-  const reply = waitsForReply(automation)
+  // How it ended reads from the rules it had then, so its cards agree after an edit.
+  const rules = state.on ? { on: state.on } : automation
+  const reply = waitsForReply(rules)
   switch (ending.kind) {
     case 'event':
       return reply && ending.actor ? say('replied', { actor: ending.actor }) : say('happened')
     case 'deadline': {
+      if (isReminder(rules)) {
+        return ''
+      }
       const time = formatTime(ending.at)
       return reply ? say('noReplyBy', { time }) : say('nothingBy', { time })
     }
@@ -197,17 +234,14 @@ export function waitRowTime(state: WaitRowState, madeAt: number | null): number 
 }
 
 /** The opened wait's "Then" line. */
-export function waitRowThen(once: AutomationOnce, wording: AutomationRunWording): string {
-  return once.by === undefined
-    ? wording.say('thenOnce')
-    : wording.say('thenOnceBy', { time: wording.formatTime(once.by) })
-}
-
-/** Any row's accessible name but a run's: label, name, then whatever status and time it shows. */
-export function automationRowAccessibleName(
-  input: { label: string; name: string; status: string; time: string | null },
-  say: SayAutomationRun
+export function waitRowThen(
+  automation: Pick<BotAutomationFacts, 'on'>,
+  once: AutomationOnce,
+  wording: AutomationRunWording
 ): string {
-  const details = [input.status, input.time].filter(Boolean).join('. ')
-  return say('rowAccessibleName', { label: input.label, name: input.name, details }).trim()
+  if (once.by === undefined) {
+    return wording.say('thenOnce')
+  }
+  const time = wording.formatTime(once.by)
+  return wording.say(isReminder(automation) ? 'thenAt' : 'thenOnceBy', { time })
 }

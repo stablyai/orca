@@ -1,16 +1,18 @@
 import React, { useCallback, useMemo, useState } from 'react'
 import { ChevronRight, Plus, Unplug } from 'lucide-react'
 import { toast } from 'sonner'
-import { useAppStore } from '@/store/index'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useActiveWorktree } from '@/store/workspaces/selection/use-selected-worktree'
 import { cn } from '@/lib/class-names'
+import { Collapse } from '@/components/ui/collapse'
 import { resolvePortOpenInOrcaBrowser } from '@/lib/workspace-ports/workspace-port-browser-open'
 import { browserUrlForPortForwardEntry } from '@/lib/workspace-ports/workspace-port-urls'
 import type {
   EnrichedDetectedPort,
   PortForwardEntry,
   UnrestoredPortForward
-} from '../../../../../shared/remote-runtime/ssh/ssh-types'
+} from '#shared/remote-runtime/ssh/ssh-types'
+import { errorMessage } from '#shared/errors/error-message'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { openWorkspaceBrowserTab } from '@/lib/browser/workspace/workspace-browser-tab-open'
@@ -19,7 +21,11 @@ import { SshUnrestoredPortRow } from './ssh-unrestored-port-row'
 import { SshDetectedPortRow } from './ssh-detected-port-row'
 import { SshPortForwardDialog, type PortForwardDialogState } from './ssh-port-forward-dialog'
 import type { PortForwardOwner } from './port-forward-owner'
-import { portForwardKey, portForwardRemoteHost } from './port-forward-remote-host'
+import { openForwardedUrlInSystemBrowser } from '@/lib/workspace-ports/forwarded-url-system-browser-open'
+import {
+  portForwardKey,
+  portForwardRemoteHost
+} from '@/lib/workspace-ports/port-forward-remote-host'
 
 const NO_UNRESTORED: readonly UnrestoredPortForward[] = []
 
@@ -30,20 +36,21 @@ export function SshPortsPanel({
   activeConnectionId: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const settings = useAppStore((s) => s.settings)
-  const portForwardsByConnection = useAppStore((s) => s.portForwardsByConnection)
-  const unrestoredForwards = useAppStore(
-    (s) => s.unrestoredPortForwardsByConnection[activeConnectionId] ?? NO_UNRESTORED
+  const settings = useAppStoreKey('settings')
+  const connectionForwards = useAppStoreEntry('portForwardsByConnection', activeConnectionId)
+  const unrestoredForwards = useAppStoreEntry(
+    'unrestoredPortForwardsByConnection',
+    activeConnectionId,
+    (entry) => entry ?? NO_UNRESTORED
   )
-  const detectedPortsByConnection = useAppStore((s) => s.detectedPortsByConnection)
-  const sshConnectionStates = useAppStore((s) => s.sshConnectionStates)
+  const detectedPortsByConnection = useAppStoreKey('detectedPortsByConnection')
+  const isDisconnected = useAppStoreKey(
+    'sshConnectionStates',
+    (sshConnectionStates) => sshConnectionStates.get(activeConnectionId)?.status !== 'connected'
+  )
   const activeWorktree = useActiveWorktree()
-  const isDisconnected = sshConnectionStates.get(activeConnectionId)?.status !== 'connected'
 
-  const allForwards = useMemo(
-    () => portForwardsByConnection[activeConnectionId] ?? [],
-    [portForwardsByConnection, activeConnectionId]
-  )
+  const allForwards = useMemo(() => connectionForwards ?? [], [connectionForwards])
 
   const forwardedKeys = useMemo(() => {
     const set = new Set<string>()
@@ -88,6 +95,7 @@ export function SshPortsPanel({
     [owner]
   )
 
+  const activeWorktreeId = activeWorktree?.id
   const handleOpenForwardInBrowser = useCallback(
     (entry: PortForwardEntry, event?: React.MouseEvent<HTMLButtonElement>) => {
       const url = browserUrlForPortForwardEntry(entry)
@@ -98,10 +106,10 @@ export function SshPortsPanel({
           isMac: navigator.userAgent.includes('Mac')
         })
       ) {
-        void window.api.shell.openUrl(url)
+        void openForwardedUrlInSystemBrowser(url, entry, 'ssh')
         return
       }
-      if (!activeWorktree?.id) {
+      if (!activeWorktreeId) {
         toast.error(
           translate(
             'auto.components.right.sidebar.PortsPanel.409afcc145',
@@ -111,14 +119,14 @@ export function SshPortsPanel({
         return
       }
       void openWorkspaceBrowserTab({
-        workspaceId: activeWorktree.id,
+        workspaceId: activeWorktreeId,
         url,
         intent: { kind: 'url' }
       }).catch((error) => {
-        toast.error(error instanceof Error ? error.message : String(error))
+        toast.error(errorMessage(error))
       })
     },
-    [activeWorktree?.id, settings]
+    [activeWorktreeId, settings]
   )
 
   const handleDialogClose = useCallback(() => {
@@ -173,39 +181,43 @@ export function SshPortsPanel({
             type="button"
             className="flex items-center gap-1 w-full text-left mb-1"
             onClick={() => setForwardedCollapsed((v) => !v)}
+            aria-expanded={!forwardedCollapsed}
+            aria-controls="ssh-forwarded-ports-section"
           >
+            <span className="min-w-0 truncate text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              {t('auto.components.right.sidebar.PortsPanel.ddbe58d74e', 'Forwarded')}
+            </span>
+            <span className="ml-1 shrink-0 text-[10px] text-muted-foreground/60">
+              {allForwards.length + unrestoredForwards.length}
+            </span>
             <ChevronRight
               size={12}
               className={cn(
-                'text-muted-foreground transition-transform',
+                'shrink-0 text-muted-foreground transition-transform',
                 !forwardedCollapsed && 'rotate-90'
               )}
             />
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-              {t('auto.components.right.sidebar.PortsPanel.ddbe58d74e', 'Forwarded')}
-            </span>
-            <span className="text-[10px] text-muted-foreground/60 ml-1">
-              {allForwards.length + unrestoredForwards.length}
-            </span>
           </button>
-          {!forwardedCollapsed &&
-            allForwards.map((entry) => (
-              <SshForwardedPortRow
-                key={entry.id}
-                owner={owner}
-                entry={entry}
-                onEdit={() => handleEdit(entry)}
-                onOpenInBrowser={(event) => handleOpenForwardInBrowser(entry, event)}
-              />
-            ))}
-          {!forwardedCollapsed &&
-            unrestoredForwards.map((forward) => (
-              <SshUnrestoredPortRow
-                key={`${forward.localPort}:${forward.remoteHost}:${forward.remotePort}`}
-                targetId={activeConnectionId}
-                forward={forward}
-              />
-            ))}
+          <Collapse open={!forwardedCollapsed} id="ssh-forwarded-ports-section">
+            <div>
+              {allForwards.map((entry) => (
+                <SshForwardedPortRow
+                  key={entry.id}
+                  owner={owner}
+                  entry={entry}
+                  onEdit={() => handleEdit(entry)}
+                  onOpenInBrowser={(event) => handleOpenForwardInBrowser(entry, event)}
+                />
+              ))}
+              {unrestoredForwards.map((forward) => (
+                <SshUnrestoredPortRow
+                  key={`${forward.localPort}:${forward.remoteHost}:${forward.remotePort}`}
+                  targetId={activeConnectionId}
+                  forward={forward}
+                />
+              ))}
+            </div>
+          </Collapse>
         </div>
       )}
 
@@ -215,27 +227,34 @@ export function SshPortsPanel({
             type="button"
             className="flex items-center gap-1 w-full text-left mb-1"
             onClick={() => setDetectedCollapsed((v) => !v)}
+            aria-expanded={!detectedCollapsed}
+            aria-controls="ssh-detected-ports-section"
           >
+            <span className="min-w-0 truncate text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              {t('auto.components.right.sidebar.PortsPanel.36b1b2984a', 'Detected')}
+            </span>
+            <span className="ml-1 shrink-0 text-[10px] text-muted-foreground/60">
+              {allDetected.length}
+            </span>
             <ChevronRight
               size={12}
               className={cn(
-                'text-muted-foreground transition-transform',
+                'shrink-0 text-muted-foreground transition-transform',
                 !detectedCollapsed && 'rotate-90'
               )}
             />
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-              {t('auto.components.right.sidebar.PortsPanel.36b1b2984a', 'Detected')}
-            </span>
-            <span className="text-[10px] text-muted-foreground/60 ml-1">{allDetected.length}</span>
           </button>
-          {!detectedCollapsed &&
-            allDetected.map((port) => (
-              <SshDetectedPortRow
-                key={`${port.targetId}-${port.host}-${port.port}`}
-                port={port}
-                onForward={() => handleForwardDetected(port)}
-              />
-            ))}
+          <Collapse open={!detectedCollapsed} id="ssh-detected-ports-section">
+            <div>
+              {allDetected.map((port) => (
+                <SshDetectedPortRow
+                  key={`${port.targetId}-${port.host}-${port.port}`}
+                  port={port}
+                  onForward={() => handleForwardDetected(port)}
+                />
+              ))}
+            </div>
+          </Collapse>
         </div>
       )}
 

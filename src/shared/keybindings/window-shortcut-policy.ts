@@ -1,6 +1,17 @@
 import { getKeybindingDefinition } from './definitions'
-import { isKeybindingAllowedInTerminal, isKeybindingPotentialTerminalConflict } from './effective'
-import { keybindingMatchesAction, matchKeybindingDigitIndex } from './matching'
+import {
+  getEffectiveKeybindingsForAction,
+  isKeybindingAllowedInTerminal,
+  isKeybindingPotentialTerminalConflict
+} from './effective'
+import {
+  digitFromInput,
+  keybindingMatchesAction,
+  keybindingMatchesInput,
+  matchKeybindingDigitIndex
+} from './matching'
+import { getKeybindingConflictIdentity, keybindingConflictIdentityForParsed } from './matching-key'
+import { parseKeybinding } from './parser'
 import type {
   KeybindingActionId,
   KeybindingMatchOptions,
@@ -32,9 +43,9 @@ export type WindowShortcutAction =
   | { type: 'toggleFloatingTerminal' }
   | { type: 'toggleLeftSidebar' }
   | { type: 'toggleRightSidebar' }
-  | { type: 'openQuickOpen' }
+  | { type: 'toggleQuickOpen' }
   | { type: 'toggleQuickCommandsMenu' }
-  | { type: 'openNewWorkspace' }
+  | { type: 'openNewWorkspace'; startInChat: boolean }
   | { type: 'openWorkspaceBoard' }
   | { type: 'openTasks' }
   | { type: 'toggleAgentDashboard' }
@@ -43,20 +54,6 @@ export type WindowShortcutAction =
   | { type: 'jumpToTabIndex'; index: number }
   | { type: 'worktreeHistoryNavigate'; direction: 'back' | 'forward' }
   | { type: 'dictationKeyDown' }
-
-function platformPrimaryModifier(
-  input: Pick<WindowShortcutInput, 'meta' | 'control'>,
-  platform: NodeJS.Platform
-): boolean {
-  return platform === 'darwin' ? Boolean(input.meta) : Boolean(input.control)
-}
-
-export function isWindowShortcutModifierChord(
-  input: Pick<WindowShortcutInput, 'meta' | 'control' | 'alt'>,
-  platform: NodeJS.Platform
-): boolean {
-  return platformPrimaryModifier(input, platform) && !input.alt
-}
 
 export function matchesRecentTabSwitcherChord(
   input: WindowShortcutInput,
@@ -148,12 +145,39 @@ export function nativeZoomCommandMatchesKeybindings(
   )
 }
 
+type WindowShortcutResolveOptions = KeybindingMatchOptions & {
+  /** Absent = inactive: the chord then resolves to whatever else owns it, or passes through. */
+  floatingWorkspaceShortcutsActive?: boolean
+}
+
+/** A shifted remap is still New unless the user also bound its unshifted counterpart. */
+export function isStartPageChatBinding(
+  binding: string,
+  bindings: readonly string[],
+  platform: NodeJS.Platform
+): boolean {
+  const parsed = parseKeybinding(binding)
+  if (!parsed?.shift || parsed.doubleTapModifier) {
+    return false
+  }
+  const shifted = keybindingConflictIdentityForParsed(parsed, platform)
+  if (shifted === getKeybindingConflictIdentity('Mod+Shift+N', platform)) {
+    return true
+  }
+  const base = keybindingConflictIdentityForParsed({ ...parsed, shift: false }, platform)
+  return (
+    shifted !== base &&
+    bindings.some((key) => getKeybindingConflictIdentity(key, platform) === base)
+  )
+}
+
 export function resolveWindowShortcutAction(
   input: WindowShortcutInput,
   platform: NodeJS.Platform,
   keybindings?: KeybindingOverrides,
-  options: KeybindingMatchOptions = {}
+  resolveOptions: WindowShortcutResolveOptions = {}
 ): WindowShortcutAction | null {
+  const { floatingWorkspaceShortcutsActive, ...options } = resolveOptions
   if (keybindingMatchesAction('worktree.history.back', input, platform, keybindings, options)) {
     return {
       type: 'worktreeHistoryNavigate',
@@ -168,7 +192,10 @@ export function resolveWindowShortcutAction(
     }
   }
 
-  if (keybindingMatchesAction('floatingTerminal.toggle', input, platform, keybindings, options)) {
+  if (
+    floatingWorkspaceShortcutsActive === true &&
+    keybindingMatchesAction('floatingTerminal.toggle', input, platform, keybindings, options)
+  ) {
     return { type: 'toggleFloatingTerminal' }
   }
 
@@ -205,12 +232,18 @@ export function resolveWindowShortcutAction(
   }
 
   if (keybindingMatchesAction('worktree.quickOpen', input, platform, keybindings, options)) {
-    return { type: 'openQuickOpen' }
+    return { type: 'toggleQuickOpen' }
   }
 
-  // Route workspace-create through main so contentEditable/browser guests cannot bypass it. Keep Shift for the former Create-from chord.
+  // Route both New shortcuts through main so editable fields and browser guests behave alike.
   if (keybindingMatchesAction('workspace.create', input, platform, keybindings, options)) {
-    return { type: 'openNewWorkspace' }
+    const bindings = getEffectiveKeybindingsForAction('workspace.create', platform, keybindings)
+    const startInChat = bindings.some(
+      (binding) =>
+        keybindingMatchesInput(binding, input, platform) &&
+        isStartPageChatBinding(binding, bindings, platform)
+    )
+    return { type: 'openNewWorkspace', startInChat }
   }
 
   if (keybindingMatchesAction('workspace.openBoard', input, platform, keybindings, options)) {
@@ -264,6 +297,18 @@ export function resolveWindowShortcutAction(
   return null
 }
 
+/** An index jump from a number-row key that types punctuation, so a plugin chord on that punctuation outranks it. */
+export function isPunctuationIndexJump(
+  action: WindowShortcutAction,
+  input: WindowShortcutInput,
+  platform: NodeJS.Platform
+): boolean {
+  return (
+    (action.type === 'jumpToWorktreeIndex' || action.type === 'jumpToTabIndex') &&
+    digitFromInput(input, platform) === null
+  )
+}
+
 export function getWindowShortcutActionId(action: WindowShortcutAction): KeybindingActionId | null {
   switch (action.type) {
     case 'zoom':
@@ -284,7 +329,7 @@ export function getWindowShortcutActionId(action: WindowShortcutAction): Keybind
       return 'sidebar.left.toggle'
     case 'toggleRightSidebar':
       return 'sidebar.right.toggle'
-    case 'openQuickOpen':
+    case 'toggleQuickOpen':
       return 'worktree.quickOpen'
     case 'toggleQuickCommandsMenu':
       return 'tab.openQuickCommandsMenu'

@@ -1,19 +1,19 @@
-import { ClaudeHelperKillPoller } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-helper-kill-poller'
+import { ClaudeHelperKillPoller } from '#shared/agent-hook-listener/providers/claude/transcripts/claude-helper-kill-poller'
 import {
   pollCodexTranscriptStatus,
   readCodexTranscriptPoll,
   type CodexTranscriptPollReads
-} from '../../../shared/agent-hook-listener/providers/codex/codex-transcript-poll'
+} from '#shared/agent-hook-listener/providers/codex/codex-transcript-poll'
 // Retry late transcript results against the same cached event; one owner cancels both timer families before cache teardown.
 import {
   hasPendingAgentResultText,
   preparePendingGrokResultDiscovery
-} from '../../../shared/agent-hook-listener/grok-result-discovery'
-import { normalizeHookPayload } from '../../../shared/agent-hook-listener/normalization/normalize-hook-payload'
-import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
-import type { HookListenerState } from '../../../shared/agent-hook-listener/listener-state'
-import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
-import { pickHostTurnEnd } from '../../../shared/agent-status/contracts/agent-status-types'
+} from '#shared/agent-hook-listener/grok-result-discovery'
+import { normalizeHookPayload } from '#shared/agent-hook-listener/normalization/normalize-hook-payload'
+import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
+import type { HookListenerState } from '#shared/agent-hook-listener/listener-state'
+import type { AgentHookSource } from '#shared/agent-hook-listener/transport/agent-hook-relay'
+import { pickHostTurnEnd } from '#shared/agent-status/contracts/agent-status-types'
 import {
   museHookPollPane,
   museLogOffset,
@@ -21,9 +21,10 @@ import {
   shouldPollHookTranscript,
   hookTranscriptWatchPath,
   transcriptPollUpdate
-} from '../../../shared/agent-hook-listener/transcript-poll-policy'
-import { AgentTranscriptPollScheduler } from '../../../shared/agent-hook-listener/transcripts/agent-transcript-poll-scheduler'
-import { ClaudeOwedNotificationExpiryTimers } from '../../../shared/agent-hook-listener/providers/claude/background-tasks/claude-owed-notification-expiry-timers'
+} from '#shared/agent-hook-listener/transcript-poll-policy'
+import { AgentTranscriptPollScheduler } from '#shared/agent-hook-listener/transcripts/agent-transcript-poll-scheduler'
+import { errorMessage } from '#shared/errors/error-message'
+import { RelayStatusExpiryTimers } from './agent-hook-expiry-timers'
 import { AgentHookStopTranscriptReads } from './agent-hook-stop-transcript-reads'
 
 const ASSISTANT_MESSAGE_RETRY_ATTEMPTS = 5
@@ -57,7 +58,7 @@ export class AgentHookResultRetryScheduler {
   private transcriptPollScheduler: AgentTranscriptPollScheduler<TranscriptPoll>
   private host: AgentHookResultRetryHost
   private readonly claudeHelperKills: ClaudeHelperKillPoller
-  private claudeOwedNotificationExpiry: ClaudeOwedNotificationExpiryTimers
+  readonly expiryTimers: RelayStatusExpiryTimers
   readonly stopTranscriptReads: AgentHookStopTranscriptReads
 
   constructor(host: AgentHookResultRetryHost) {
@@ -69,11 +70,15 @@ export class AgentHookResultRetryScheduler {
     this.claudeHelperKills = new ClaudeHelperKillPoller(host.state, {
       current: (paneKey) => host.state.lastStatusByPaneKey.get(paneKey),
       publish: (event) => {
-        host.applyEvent(event, 'claude')
+        const stored = host.applyEvent(event, 'claude')
+        if (stored) {
+          // An ended task can owe a notification whose hook never arrives.
+          this.expiryTimers.arm('claude', stored.paneKey)
+        }
       },
       listening: host.isListening
     })
-    this.claudeOwedNotificationExpiry = new ClaudeOwedNotificationExpiryTimers(host.state)
+    this.expiryTimers = new RelayStatusExpiryTimers(host)
     this.transcriptPollScheduler = new AgentTranscriptPollScheduler(
       CODEX_SUBAGENT_POLL_MS,
       (paneKey, poll) => this.runTranscriptPoll(paneKey, poll)
@@ -88,21 +93,13 @@ export class AgentHookResultRetryScheduler {
     this.stopTranscriptReads.clearAll()
     this.transcriptPollScheduler.clearAll()
     this.claudeHelperKills.clearAll()
-    this.claudeOwedNotificationExpiry.clearAll()
+    this.expiryTimers.clearAll()
   }
 
-  /** No hook fires when Claude never sends an owed task notification; restate the row ourselves. */
-  armClaudeOwedNotificationExpiry(
-    source: AgentHookSource,
-    paneKey: string,
-    env?: string,
-    version?: string
-  ): void {
-    this.claudeOwedNotificationExpiry.arm(paneKey, (row) => {
-      if (this.host.isListening()) {
-        this.host.applyEvent(row, source, env, version)
-      }
-    })
+  clearPane(paneKey: string): void {
+    this.clearAssistantMessageRetry(paneKey)
+    this.clearTranscriptPoll(paneKey)
+    this.expiryTimers.clear(paneKey)
   }
 
   clearAssistantMessageRetry(paneKey: string): void {
@@ -217,9 +214,17 @@ export class AgentHookResultRetryScheduler {
   ): void {
     const { source, body, original, env, version } = poll
     const logOffset = source === 'muse' ? museLogOffset(this.host.state, paneKey) : undefined
+    const agentTypeOverride =
+      original.payload.agentType !== source ? original.payload.agentType : undefined
     const event = codexReads
       ? pollCodexTranscriptStatus(this.host.state, original, body, this.host.env, codexReads)
-      : normalizeHookPayload(this.host.state, source, body, this.host.env)
+      : normalizeHookPayload(
+          this.host.state,
+          source,
+          body,
+          this.host.env,
+          agentTypeOverride ? { agentTypeOverride } : undefined
+        )
     if (!event) {
       return
     }
@@ -244,7 +249,7 @@ export class AgentHookResultRetryScheduler {
   ): void {
     if (
       original.payload.lastAssistantMessage ||
-      !hasPendingAgentResultText(source, body) ||
+      !hasPendingAgentResultText(source, body, original.payload.state) ||
       attempt > ASSISTANT_MESSAGE_RETRY_ATTEMPTS
     ) {
       return
@@ -262,7 +267,7 @@ export class AgentHookResultRetryScheduler {
           })
           .catch((err) => {
             process.stderr.write(
-              `[relay-hook-server] Grok result discovery failed: ${err instanceof Error ? err.message : String(err)}\n`
+              `[relay-hook-server] Grok result discovery failed: ${errorMessage(err)}\n`
             )
           })
         return
@@ -282,7 +287,7 @@ export class AgentHookResultRetryScheduler {
         )
       } catch (err) {
         process.stderr.write(
-          `[relay-hook-server] assistant message retry failed: ${err instanceof Error ? err.message : String(err)}\n`
+          `[relay-hook-server] assistant message retry failed: ${errorMessage(err)}\n`
         )
       }
     }, ASSISTANT_MESSAGE_RETRY_MS)
@@ -311,7 +316,15 @@ export class AgentHookResultRetryScheduler {
     ) {
       return
     }
-    const event = normalizeHookPayload(this.host.state, source, body, this.host.env)
+    const agentTypeOverride =
+      original.payload.agentType !== source ? original.payload.agentType : undefined
+    const event = normalizeHookPayload(
+      this.host.state,
+      source,
+      body,
+      this.host.env,
+      agentTypeOverride ? { agentTypeOverride } : undefined
+    )
     if (!event?.payload.lastAssistantMessage) {
       this.scheduleAssistantMessageRetry(
         source,

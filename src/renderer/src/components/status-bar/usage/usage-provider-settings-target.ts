@@ -17,15 +17,23 @@ export function getUsageProviderAccountsSectionId(
       return 'accounts-minimax'
     case 'grok':
       return 'accounts-grok'
+    case 'antigravity':
+      return 'accounts-antigravity'
     case 'cursor':
       return 'accounts-cursor'
-    case 'antigravity':
+    case 'copilot':
+      return 'accounts-copilot'
     case 'kimi':
-    case 'muse':
-      // These CLIs keep their own credentials; Orca has no account settings for them.
+      // Kimi keeps its own credentials; Orca has no account settings for it.
       return null
+    case 'muse':
+      return 'accounts-muse'
     case 'zcode':
       return 'accounts-zcode'
+    case 'deepseek':
+      return 'accounts-deepseek'
+    case 'mistral-vibe':
+      return 'accounts-mistral-vibe'
   }
 }
 

@@ -6,10 +6,10 @@ import { NativeChatQuestionCard } from '../prompts/NativeChatQuestionCard'
 import { NativeChatQueuedMessageList } from './NativeChatQueuedMessageList'
 import { NativeChatComposer } from '../composer/NativeChatComposer'
 import type { StructuredAgentSessionQueuedMessagesController } from './use-structured-agent-session-queued-messages'
-import type { QueuedMessageCard } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
-import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
-import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
-import type { AskPrompt } from '../../../../../shared/native-chat/input/questions/native-chat-ask-types'
+import type { QueuedMessageCard } from '#shared/agent-session/view/structured-agent-session-queued-cards'
+import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
+import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '#shared/agent-session/requests/agent-session-queued-message-wire'
+import type { AskPrompt } from '#shared/native-chat/input/questions/native-chat-ask-types'
 
 const sender = (name: string): AgentMessageSource => ({
   kind: 'agent',
@@ -55,7 +55,8 @@ const noop = async (): Promise<void> => {}
 
 function controller(
   list: QueuedMessageCard[],
-  paused = false
+  paused = false,
+  steerInterrupts = false
 ): StructuredAgentSessionQueuedMessagesController {
   return {
     cards: list,
@@ -77,7 +78,8 @@ function controller(
     editor: undefined,
     edit: noop,
     steerHead: undefined,
-    isWorking: true
+    isWorking: true,
+    steerInterrupts
   }
 }
 
@@ -192,6 +194,11 @@ export const sixQueuedWithQuestion = defineFixture({
 export const queuedOnComposer = defineFixture({
   width: 560,
   render: () => <Pane queue={controller(cards(3))} height={700} />
+})
+
+export const interruptsTurn = defineFixture({
+  width: 560,
+  render: () => <Pane queue={controller(cards(3), false, true)} height={700} />
 })
 
 export const paused = defineFixture({

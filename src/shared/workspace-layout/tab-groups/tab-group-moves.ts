@@ -44,7 +44,26 @@ export function removeTabGroupLayoutLeaf(
   return { ...root, first, second }
 }
 
-export type HeadlessTabGroupMoveResult = {
+/** The layout less the groups not in `validGroupIds`; a split left with one side becomes that side. */
+export function pruneTabGroupLayout(
+  layout: TabGroupLayoutNode | null | undefined,
+  validGroupIds: ReadonlySet<string>
+): TabGroupLayoutNode | null {
+  if (!layout) {
+    return null
+  }
+  if (layout.type === 'leaf') {
+    return validGroupIds.has(layout.groupId) ? layout : null
+  }
+  const first = pruneTabGroupLayout(layout.first, validGroupIds)
+  const second = pruneTabGroupLayout(layout.second, validGroupIds)
+  if (first && second) {
+    return { ...layout, first, second }
+  }
+  return first ?? second
+}
+
+type HeadlessTabGroupMoveResult = {
   groups: LayoutGroup[]
   layout: TabGroupLayoutNode | null
 }
@@ -79,7 +98,8 @@ export function buildHeadlessTabGroupMove(args: {
     return { id: group.id, tabOrder: group.tabOrder }
   })
 
-  groups = groups.filter((group) => group.tabOrder.length > 0)
+  // Only the move's own emptied source closes; main's empty split groups stay.
+  groups = groups.filter((group) => group.tabOrder.length > 0 || group.id !== sourceGroup.id)
   const liveGroupIds = new Set(groups.map((group) => group.id))
   let layout: TabGroupLayoutNode | null = args.layout ?? null
   for (const groupId of collectTabGroupLayoutGroupIds(args.layout)) {
@@ -90,7 +110,7 @@ export function buildHeadlessTabGroupMove(args: {
   return { groups, layout }
 }
 
-export type HeadlessTabGroupSplitResult = {
+type HeadlessTabGroupSplitResult = {
   groups: LayoutGroup[]
   layout: TabGroupLayoutNode
   newGroupId: string
@@ -135,7 +155,8 @@ export function buildHeadlessTabGroupSplit(args: {
     tabOrder: group.id === sourceGroup.id ? sourceOrder : group.tabOrder
   }))
   groups.push({ id: args.newGroupId, tabOrder: [args.tabId] })
-  groups = groups.filter((group) => group.tabOrder.length > 0)
+  // Only the move's own emptied source closes; main's empty split groups stay.
+  groups = groups.filter((group) => group.tabOrder.length > 0 || group.id !== sourceGroup.id)
   const liveGroupIds = new Set(groups.map((group) => group.id))
   let prunedLayout: TabGroupLayoutNode | null = layout
   for (const groupId of collectTabGroupLayoutGroupIds(layout)) {

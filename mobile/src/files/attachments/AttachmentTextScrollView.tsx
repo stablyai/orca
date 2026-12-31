@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Platform, ScrollView, Text, View, type ScrollViewInstance } from 'react-native'
+import { Platform, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native'
 import type {
   AttachmentTextSource,
   AttachmentTextWindow
-} from '../../../../src/shared/attachment-text/attachment-text-source'
-import { AttachmentTextViewport } from '../../../../src/shared/attachment-text/attachment-text-viewport'
-import { chatAttachmentPreviewStyles as styles } from '../preview/mobile-file-preview-styles'
+} from '#shared/attachment-text/attachment-text-source'
+import { AttachmentTextViewport } from '#shared/attachment-text/attachment-text-viewport'
+import { chatAttachmentPreviewStylesSheet } from '../preview/mobile-file-preview-styles'
+import { useThemedStyles } from '../../theme/themed-styles'
 
 function scrollElement(view: ScrollViewInstance | null): HTMLElement | null {
   if (Platform.OS !== 'web') {
@@ -21,12 +22,17 @@ function scrollElement(view: ScrollViewInstance | null): HTMLElement | null {
 export function AttachmentTextScrollView({
   source,
   revision,
-  demand
+  demand,
+  visible = true,
+  offline
 }: {
   source: AttachmentTextSource
   revision: number
   demand: (window: AttachmentTextWindow) => void
+  visible?: boolean
+  offline?: React.ReactNode
 }) {
+  const styles = useThemedStyles(chatAttachmentPreviewStylesSheet)
   const scroll = useRef<ScrollViewInstance>(null)
   const viewport = useRef<ScrollViewInstance>(null)
   const nativeOffset = useRef(0)
@@ -37,14 +43,22 @@ export function AttachmentTextScrollView({
   )
   const [projection, setProjection] = useState(() => ({ layout: measured, top: 0 }))
   const { layout } = projection
+  // Document previews keep cached rows visible while reconnecting across a gap.
+  const rows = layout.rows(projection.top, offline !== undefined)
+  const waiting = rows.length === 0 && offline != null
   // Snapshot the live old track before publishing an extent that could clamp an undelivered gesture.
   useLayoutEffect(() => {
     if (layout !== measured) {
-      const live = scrollElement(scroll.current)?.scrollTop ?? nativeOffset.current
+      const live = !visible
+        ? projection.top
+        : (scrollElement(scroll.current)?.scrollTop ?? nativeOffset.current)
       setProjection({ layout: measured, top: measured.restore(layout, live) })
     }
-  }, [measured, layout, projection.top])
+  }, [measured, layout, projection.top, visible])
   useLayoutEffect(() => {
+    if (!visible || scrollElement(scroll.current)?.clientHeight === 0) {
+      return
+    }
     const live = scrollElement(scroll.current)?.scrollTop ?? nativeOffset.current
     if (Math.abs(live - projection.top) / layout.scale > 0.01) {
       scroll.current?.scrollTo({ y: projection.top, animated: false })
@@ -52,7 +66,7 @@ export function AttachmentTextScrollView({
     }
     const actual = scrollElement(scroll.current)?.scrollTop ?? nativeOffset.current
     setProjection((old) => (old.top === actual ? old : { ...old, top: actual }))
-  }, [layout])
+  }, [layout, visible])
   const window = layout.window(projection.top)
   useEffect(() => {
     if (source.size !== null) {
@@ -92,18 +106,20 @@ export function AttachmentTextScrollView({
   }, [])
   const [width, setWidth] = useState(0)
   const [cellWidth, setCellWidth] = useState(8)
-  const rows = layout.rows(projection.top)
   const contentWidth = Math.max(width, source.displayUnits * cellWidth + 32)
-  return (
+  const content = (
     <ScrollView
       ref={viewport}
       horizontal
       style={styles.scroll}
       contentContainerStyle={{ flexGrow: 1 }}
       onLayout={(event) => {
-        setWidth(event.nativeEvent.layout.width)
         const height =
           scrollElement(viewport.current)?.clientHeight ?? event.nativeEvent.layout.height
+        if (height === 0) {
+          return
+        }
+        setWidth(event.nativeEvent.layout.width)
         setPosition((old) => ({ ...old, height }))
       }}
     >
@@ -113,8 +129,13 @@ export function AttachmentTextScrollView({
         scrollEventThrottle={16}
         onScroll={(event) => {
           const top = event.nativeEvent.contentOffset.y
+          if (event.nativeEvent.layoutMeasurement.height === 0) {
+            return
+          }
           nativeOffset.current = top
-          setProjection((old) => ({ ...old, top }))
+          if (visible) {
+            setProjection((old) => ({ ...old, top }))
+          }
         }}
       >
         <View style={{ height: layout.total, position: 'relative', overflow: 'hidden' }}>
@@ -158,5 +179,21 @@ export function AttachmentTextScrollView({
         </View>
       </ScrollView>
     </ScrollView>
+  )
+  if (offline === undefined) {
+    return content
+  }
+  return (
+    <View style={styles.scroll}>
+      {content}
+      {waiting && (
+        <View
+          pointerEvents="box-none"
+          style={[StyleSheet.absoluteFill, { justifyContent: 'center' }]}
+        >
+          <View>{offline}</View>
+        </View>
+      )}
+    </View>
   )
 }
