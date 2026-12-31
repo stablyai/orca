@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { withoutPastedWindowsPathWrapping } from '../file-access/typed-wsl-host-path'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { isTuiAgent } from './catalog/tui-agent-config'
 import {
@@ -42,6 +43,8 @@ function isValidCustomCliIconUrl(value: string): boolean {
   }
 }
 
+/** Names the custom CLI agent a pane was opened for. */
+export const CUSTOM_CLI_AGENT_ID_ENV = 'ORCA_CUSTOM_CLI_AGENT_ID'
 export const MAX_CUSTOM_CLI_AGENTS = 32
 const MAX_CUSTOM_CLI_ARGS = 64
 const MAX_CUSTOM_CLI_ENV = 64
@@ -109,7 +112,9 @@ export const customCliAgentConfigSchema = lazyZodSchema(() =>
       .trim()
       .min(1)
       .max(1024)
-      .refine((value) => !/[\0\r\n]/.test(value), 'Command cannot contain newlines'),
+      .refine((value) => !/[\0\r\n]/.test(value), 'Command cannot contain newlines')
+      // The launch line quotes the command, so pasted "Copy as path" quotes would be doubled.
+      .transform((value) => withoutPastedWindowsPathWrapping(value).trim()),
     args: z.array(z.string().max(4096)).max(MAX_CUSTOM_CLI_ARGS).default([]),
     detectCmd: z
       .string()
@@ -207,7 +212,7 @@ type CustomCliStartupPlan = {
   agent: string
   launchCommand: string
   expectedProcess: string
-  env?: Record<string, string>
+  env: Record<string, string>
   launchConfig: SleepingAgentLaunchConfig
   pasteDraftAfterLaunch: string | null
   submitPastedPrompt: boolean
@@ -269,12 +274,12 @@ export function buildCustomCliStartupPlan(
   const effectiveEnv: Record<string, string> = {
     ...config.env,
     // The host that starts the terminal reads this agent's settings by it.
-    ORCA_CUSTOM_CLI_AGENT_ID: config.id
+    [CUSTOM_CLI_AGENT_ID_ENV]: config.id
   }
   const launchConfig = buildSleepingAgentLaunchConfig({
     agentCommand: config.command,
     agentArgs: quotedArgs.join(' '),
-    agentEnv: config.env ?? {}
+    agentEnv: effectiveEnv
   })
 
   return {

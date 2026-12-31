@@ -86,7 +86,7 @@ function boundPromptOptionText(value: string): string {
 }
 
 /** Older providers omit availableDecisions; fall back to all supported decisions. */
-export function codexApprovalOptions(
+function codexApprovalOptions(
   params: unknown,
   allowSessionRelay = true
 ): AgentJournalPromptOption[] {
@@ -177,7 +177,7 @@ function otherDetail(params: Record<string, unknown>): string | null {
   return detail === undefined ? null : JSON.stringify(detail)
 }
 
-export type CodexQuestionItem = {
+type CodexQuestionItem = {
   questionId: string
   identity: AgentJournalItemIdentity
   body: AgentJournalQuestionItem

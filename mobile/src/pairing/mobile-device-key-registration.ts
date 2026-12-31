@@ -3,8 +3,8 @@ import {
   DEVICE_KEY_RUNTIME_CAPABILITY,
   DEVICE_LABEL_REFRESH_RUNTIME_CAPABILITY,
   REGISTER_DEVICE_KEY_METHOD
-} from '../../../src/shared/remote-runtime/pairing/device-key-capability'
-import { errorMessage } from '../../../src/shared/errors/error-message'
+} from '#shared/remote-runtime/pairing/device-key-capability'
+import { errorMessage } from '#shared/errors/error-message'
 import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
 import {
   activateHostDeviceKey,

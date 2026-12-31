@@ -1,9 +1,9 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { workspaceRouteParams } from '../../navigation/workspace-execution-host'
-import { isChatAttachmentStorePath } from '../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
+import { isChatAttachmentStorePath } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
 import {
   navigateToMobileFilePreview,
   type MobileFilePreviewRouter
@@ -18,8 +18,8 @@ import { displayNameFromPreviewPath } from '../../files/preview/mobile-file-prev
 import {
   isRuntimePathAbsolute,
   isWindowsAbsolutePathLike
-} from '../../../../src/shared/file-access/cross-platform-path'
-import type { Bot } from '../../../../src/shared/bot-types'
+} from '#shared/file-access/cross-platform-path'
+import type { Bot } from '#shared/bot-types'
 import { resolveMobileMarkdownHostFileLink } from '../../files/markdown/mobile-markdown-host-file-link'
 import { readListedHostBots } from '../core/host-bot-store'
 import { botHomeWorktreeId, hostBotsKey } from '../core/host-bots-read'

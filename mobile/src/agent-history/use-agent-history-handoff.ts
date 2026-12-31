@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
-import type { AiVaultSession } from '../../../src/shared/ai-vault/contracts/ai-vault-types'
-import type { AgentSessionContinuationContextMode } from '../../../src/shared/agent-session/conversation-context/agent-session-continuation'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import type { AgentSessionContinuationContextMode } from '#shared/agent-session/conversation-context/agent-session-continuation'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
@@ -24,7 +24,7 @@ import {
   supportsMobileHistoryHandoff,
   type MobileHistoryHandoff
 } from './mobile-history-session-handoff'
-import { requestsCwdOutsideWorkspaceRootForWorkspace } from '../../../src/shared/shell/launch/terminal-startup-cwd'
+import { requestsCwdOutsideWorkspaceRootForWorkspace } from '#shared/shell/launch/terminal-startup-cwd'
 
 type HandoffTarget = {
   session: AiVaultSession

@@ -21,18 +21,18 @@ import type {
   Worktree,
   WorktreeRowView
 } from '../workspace-list/workspace-list-types'
-import type { WorktreeCardDetails } from '../../../../src/shared/worktree/row-display/card-properties'
-import { isRemoteExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
-import type { AgentActivityDisplayMode } from '../../../../src/shared/ui-chrome/ui-chrome-types'
-import type { WorktreeStatus } from '../../../../src/shared/worktree/row-display/worktree-status-rollup'
+import type { WorktreeCardDetails } from '#shared/worktree/row-display/card-properties'
+import { isRemoteExecutionHostId } from '#shared/execution-host/execution-host'
+import type { AgentActivityDisplayMode } from '#shared/ui-chrome/ui-chrome-types'
+import type { WorktreeStatus } from '#shared/worktree/row-display/worktree-status-rollup'
 import { areStructurallyEqual } from '../catalog/structural-equality'
 import { projectGroupRowIndent } from '../project-sections/project-group-indent'
 import { isWorktreeActive } from '../workspace-list/workspace-row-filtering'
 import { getWorktreeMetaGlyphPresence } from './worktree-meta-glyph-presence'
 import { MobileBotHomeRow } from '../../bots/MobileBotHomeRow'
 import { MobileBotWorkerLine } from '../../bots/chat-tree/MobileBotChatRows'
-import { groupBotLineAgents } from '../../../../src/shared/bots/sidebar/bot-sidebar-workspaces'
-import { chatPaneKey } from '../../../../src/shared/agent-session/view/chat-pane-address'
+import { groupBotLineAgents } from '#shared/bots/sidebar/bot-sidebar-workspaces'
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
 import { BotLineAgentLogos } from './BotLineAgentLogos'
 import { BotLineAgentMore } from './BotLineAgentMore'
 import { AgentSpinner } from '../../agents/presentation/AgentSpinner'
@@ -59,6 +59,8 @@ type Props = {
   agentActivityDisplayMode: AgentActivityDisplayMode
   /** Null until a live read says (rows from the phone's store carry no agent state). */
   status: WorktreeStatus | null
+  /** The finger has stayed on the row, a moment before its tap ends. */
+  onPressIn?: (item: Worktree) => void
   onPress: (item: Worktree) => void
   onAgentPress?: (item: Worktree, paneKey: string) => void
   statusLive?: boolean
@@ -86,6 +88,7 @@ function WorktreeListRowComponent({
   cardDetails,
   agentActivityDisplayMode,
   status: rowStatus,
+  onPressIn,
   onPress,
   onAgentPress,
   statusLive,
@@ -232,6 +235,7 @@ function WorktreeListRowComponent({
             pressed && (item.isActive ? styles.worktreeRowActivePressed : styles.worktreeRowPressed)
           ]}
           disabled={isReadOnly}
+          onPressIn={() => onPressIn?.(item)}
           onPress={guardPress(() => onPress(item))}
           onLongPress={openActions}
           delayLongPress={400}

@@ -17,13 +17,13 @@ import {
   trimKeptDiffs
 } from './use-mobile-diff-review-diff-loading'
 
-/** Reads the diff of a row as the finger lands on it, so the opened screen finds it on its way or here. */
+/** Reads a row's diff before it is opened, so the screen finds it on its way or here; null for one it leaves alone. */
 export function useReviewDiffReadAhead(
   hostId: string,
   client: RpcClient | null,
   connState: ConnectionState,
   worktreeId: string
-): (target: MobileDiffFileTarget) => void {
+): (target: MobileDiffFileTarget) => Promise<void> | null {
   const queryClient = useQueryClient()
   const exec = useWorkspaceExecutionHost() ?? 'local'
   const { diffShowWhitespace } = useMobileSourceControlSettings(hostId, client, connState).settings
@@ -36,7 +36,7 @@ export function useReviewDiffReadAhead(
           ? readOpeningReview(queryClient, hostId, target, commitOid)
           : null
       if (!client || !review) {
-        return
+        return null
       }
       const isFile = ({ path }: { path: string }) => path === file.filePath
       const { summary, entries } = review.branchCompare ?? {}
@@ -53,17 +53,18 @@ export function useReviewDiffReadAhead(
       const area = file.kind === 'commit' ? 'commit' : file.area
       const item =
         rows[findMobileDiffReviewInitialIndex(rows, { filePath: file.filePath, area })] ?? null
-      if (item && !isLikelyHeavyDiffItem(item)) {
-        const input = mobileReviewDiffInput(item, {
-          branchCompare: review.branchCompare,
-          commit: review.commit ?? null,
-          ignoreTrimWhitespace: shouldIgnoreTrimWhitespace(diffShowWhitespace)
-        })
-        const host = { hostId, client }
-        void prefetchHostQuery(queryClient, neighbourDiffQuery, host, target, input).then(() =>
-          trimKeptDiffs(queryClient)
-        )
+      if (!item || isLikelyHeavyDiffItem(item)) {
+        return null
       }
+      const input = mobileReviewDiffInput(item, {
+        branchCompare: review.branchCompare,
+        commit: review.commit ?? null,
+        ignoreTrimWhitespace: shouldIgnoreTrimWhitespace(diffShowWhitespace)
+      })
+      const host = { hostId, client }
+      return prefetchHostQuery(queryClient, neighbourDiffQuery, host, target, input).then(() =>
+        trimKeptDiffs(queryClient)
+      )
     },
     [client, connState, diffShowWhitespace, exec, hostId, queryClient, worktreeId]
   )

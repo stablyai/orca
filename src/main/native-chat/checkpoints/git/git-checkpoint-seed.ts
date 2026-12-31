@@ -17,7 +17,7 @@ import { listUnopenedFolders } from './git-checkpoint-unread-files'
 
 const FLAGGED_INDEX_ENTRIES_MAX_BYTES = 1024 * 1024
 
-export type CleanHeadCapture = {
+type CleanHeadCapture = {
   head: string
   lfsFilters: string[]
   unopenedFolders: string[]

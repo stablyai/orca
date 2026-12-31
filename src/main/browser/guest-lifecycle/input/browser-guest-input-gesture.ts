@@ -31,7 +31,7 @@ export function isRecentBrowserGuestInput(observedAt: number, now: number): bool
   return elapsed >= 0 && elapsed <= BROWSER_GUEST_INPUT_GESTURE_WINDOW_MS
 }
 
-export type ActivatingBrowserGuestInputKind = 'mouse' | 'other'
+type ActivatingBrowserGuestInputKind = 'mouse' | 'other'
 
 // Why no releases or char: a press observed after the press that caused something (a toolbar
 // click or Enter opening a popup) must not also undo it.
@@ -147,7 +147,7 @@ export function isSystemBrowserLinkChord(
     : parsed.ctrlKey && !parsed.metaKey
 }
 
-export type LastBrowserGuestInput = {
+type LastBrowserGuestInput = {
   at: number
   startedAt: number
   byAgent: boolean

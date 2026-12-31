@@ -41,7 +41,7 @@ export const LINEAR_COMMAND_SPECS: CommandSpec[] = [
     positionalArgs: ['id'],
     examples: [
       'orca linear issue ENG-123',
-      'orca linear issue --current --comments',
+      'orca linear issue --current --comments --json',
       'orca linear issue https://linear.app/acme/issue/ENG-123 --full --json'
     ]
   },

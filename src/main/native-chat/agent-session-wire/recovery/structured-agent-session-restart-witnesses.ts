@@ -17,7 +17,7 @@ import { crashCutResumeMarker } from './structured-agent-session-crash-cut-marke
 
 type WorkingAtStopInput = Parameters<typeof structuredAgentSessionWorkingAtStop>[0]
 
-export type StructuredAgentSessionRestartWitnesses = {
+type StructuredAgentSessionRestartWitnesses = {
   begin: (trigger: AgentSessionResumeTrigger) => void
   beforeStop: (sessionId: string) => void
   stopped: (sessionId: string) => void
