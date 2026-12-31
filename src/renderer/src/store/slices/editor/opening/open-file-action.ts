@@ -133,8 +133,10 @@ export function createOpenFileAction(
       )
     }
     const settled: { ran: boolean; result: EditorOpenResult | null } = { ran: false, result: null }
+    // A file the user just created is where they mean to type next.
     if (
-      options?.focusEditor &&
+      options?.selection !== 'none' &&
+      !options?.newlyCreated &&
       typeof document !== 'undefined' &&
       isPendingTab(editorItemViewStateId)
     ) {
@@ -145,6 +147,7 @@ export function createOpenFileAction(
       settled.ran = true
       typing?.stop()
       const staysBehind = typesInPane()
+      const typedField = typing?.field()
       if (shownId === null) {
         onShown?.(null)
         return
@@ -153,7 +156,7 @@ export function createOpenFileAction(
         set(scratch.recordPreviewMainReplaced)
       }
       // Once the owner has drawn a tab, navigation leaves it open in the background.
-      if (options?.focusEditor && isCurrentRequest?.() !== false && !staysBehind) {
+      if ((options?.focusEditor || typedField) && isCurrentRequest?.() !== false && !staysBehind) {
         set({
           pendingEditorFocusRequest: {
             ...createEditorFocusRequest({
@@ -162,7 +165,7 @@ export function createOpenFileAction(
               viewStateId: shownId
             }),
             // A field outside the panes, like the file search, keeps the keyboard.
-            ...(typing?.field() ? { focusedAtOpen: null } : {})
+            ...(typedField ? { focusedAtOpen: null } : {})
           }
         })
       }

@@ -24,12 +24,29 @@ export function createEditorFocusRequest(
   }
 }
 
+/** Terminals handle these keys on keydown, so no input event reports them. */
+function isPlainEditingKey(event: KeyboardEvent): boolean {
+  return (
+    ['Backspace', 'Delete', 'Enter'].includes(event.key) &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.altKey &&
+    !event.shiftKey &&
+    event.target instanceof HTMLElement &&
+    takesTyping(event.target)
+  )
+}
+
 /** Finds the field the user went on typing in while a slow server still has to draw the opened tab. */
 export function watchTyping(): { field: () => HTMLElement | null; stop: () => void } {
   let typedIn: EventTarget | null = null
   const isMac = navigator.userAgent.includes('Mac')
   const note = (event: Event): void => {
-    if (!(event instanceof KeyboardEvent) || isNativeChatTextKey(event, isMac)) {
+    if (
+      !(event instanceof KeyboardEvent) ||
+      isNativeChatTextKey(event, isMac) ||
+      isPlainEditingKey(event)
+    ) {
       typedIn = event.target
     }
   }
