@@ -160,6 +160,8 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
   launchToken: string | null
   launchIncarnationId: PtyIncarnationId | null
   launchAgent: TuiAgent | null
+  /** Live command's display identity, independent of hook authority. */
+  customCliAgentId?: string
   /** Whether the process still runs an Orca launch; missing when main can't tell. */
   launchEvidence?: LaunchEvidence
   /** Identify flagged unmanaged --command panes before foreground reads; null for adopted/restored panes. */

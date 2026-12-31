@@ -5,6 +5,7 @@ import type { TerminalCreateOptions } from './terminal-create-options'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { isLaunchGone, recordFreshLaunch } from './launch-evidence'
+import { customCliAgentIdFromEnv } from '#shared/agent-launch/custom-cli-agents'
 import { awaitTerminalLaunchPaint } from '../input/terminal-command-paint-record'
 import {
   resolveLaunchCommandPaneAgent,
@@ -18,7 +19,13 @@ export function resolveTerminalLaunchResult(
   result: TerminalSpawnResult,
   requested: Pick<
     TerminalCreateOptions,
-    'launchConfig' | 'launchAgent' | 'launchToken' | 'title' | 'viewMode' | 'requireFreshPane'
+    | 'launchConfig'
+    | 'launchAgent'
+    | 'launchToken'
+    | 'title'
+    | 'viewMode'
+    | 'requireFreshPane'
+    | 'env'
   >
 ) {
   const stablePaneAdopted = admitStablePaneAdoption(result, requested)
@@ -43,6 +50,8 @@ export function resolveTerminalLaunchResult(
     launchToken: refused
       ? undefined
       : (result.launchToken ?? (adoptedStablePane ? undefined : requested.launchToken)),
+    customCliAgentId:
+      refused || adoptedStablePane ? undefined : customCliAgentIdFromEnv(requested.env),
     effectiveTitle: refused || adoptedStablePane ? null : requested.title,
     effectiveViewMode: refused || adoptedStablePane ? undefined : requested.viewMode
   }
@@ -94,6 +103,7 @@ export function recordTerminalLaunchMetadata(
   const nextToken = launch.launchToken ?? null
   writeLaunchIdentity(pty, nextToken, nextToken ? pty.incarnationId : null)
   pty.launchAgent = launch.launchAgent ?? null
+  pty.customCliAgentId = launch.customCliAgentId
   pty.foregroundAgent = null
   recordFreshLaunch(pty, {
     agent: pty.launchAgent ?? undefined,

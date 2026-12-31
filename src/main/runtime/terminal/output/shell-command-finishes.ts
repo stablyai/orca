@@ -70,6 +70,11 @@ export class ShellCommandFinishes {
     // A backgrounded pane's mark proves its agent's exit as a foreground pane's does.
     void workers.recheckHookAgentPresenceForPty(ptyId)
     orchestration.retirePtyAgentLaunchAuthority(ptyId, true)
+    const pty = records.ptysById.get(ptyId)
+    if (pty?.customCliAgentId) {
+      delete pty.customCliAgentId
+      this.deps.tabs.touchMobileSessionSnapshotsForPty(ptyId)
+    }
     input.releaseScreenIdle(ptyId, null)
     output.terminalSideEffects.record(ptyId, { kind: 'command-finished', exitCode })
     agents.openCodeRunLifetime.onCommandFinished(ptyId, exitCode)

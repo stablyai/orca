@@ -204,5 +204,5 @@ export function useTabAgentIdentity(tab: TerminalTab) {
     sleepingSessionAgent,
     launchAgent: tab.launchAgent
   })
-  return { agent, focusedPaneKey, processShellForeground }
+  return { agent, focusedPaneKey, processShellForeground, ptyId }
 }

@@ -9,6 +9,7 @@ import { teammateTerminalStart } from '../../session-tabs/person/teammate-worksp
 import { runtimeSplitPlacement } from '../layout/runtime-terminal-spawn-placement'
 import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
 import { recordFreshLaunch } from './launch-evidence'
+import { customCliAgentIdFromEnv } from '#shared/agent-launch/custom-cli-agents'
 import { awaitTerminalLaunchPaint } from '../input/terminal-command-paint-record'
 import { recordPtySurface } from '../surface/pty-recorded-surface-topology'
 import { paneStartFailure } from '../surface/pane-start-statuses'
@@ -164,6 +165,7 @@ export class MainPaneSplits {
     }
     if (!result.isReattach) {
       recordFreshLaunch(createdPty)
+      createdPty.customCliAgentId = customCliAgentIdFromEnv(opts.env)
       awaitTerminalLaunchPaint(createdPty, opts.command)
     }
     recordPtySurface(this.starts.identity, createdPty)

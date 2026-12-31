@@ -1,6 +1,10 @@
 import { expect, it } from 'vitest'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import {
+  setupTerminals,
+  WORKTREE_ID
+} from '../../terminal/layout/orca-runtime-layout-owner-start-fixture'
 import { projectRuntimeMobileSessionTabs } from './runtime-mobile-session-projection'
 
 function projectAgentStatus(
@@ -99,4 +103,23 @@ it('replaces the shared-host marker together with the session a newer hook row n
     orcaSessionId: undefined
   })
   expect(local).toEqual({ ...status, providerSession: { key: 'session_id', id: 'local' } })
+})
+
+it('publishes the custom CLI on the live terminal only until its command finishes', async () => {
+  const { runtime } = await setupTerminals(0)
+  const selector = `id:${WORKTREE_ID}`
+  const terminal = await runtime.parts.launches.createTerminal(selector, {
+    command: 'orbit-cli',
+    env: { ORCA_CUSTOM_CLI_AGENT_ID: 'orbit' }
+  })
+  const published = async () => (await runtime.parts.tabs.listMobileSessionTabs(selector)).tabs[0]
+  expect(await published()).toMatchObject({
+    status: 'ready',
+    terminal: terminal.handle,
+    customCliAgentId: 'orbit'
+  })
+  runtime.parts.ingestion.onPtyData(terminal.ptyId!, '\x1b]133;C\x07orbit\x1b]133;D;0\x07', 1)
+  const shell = await published()
+  expect(shell).toMatchObject({ status: 'ready', terminal: terminal.handle })
+  expect(shell).not.toHaveProperty('customCliAgentId')
 })
