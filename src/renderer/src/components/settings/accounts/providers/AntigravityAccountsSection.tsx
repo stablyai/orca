@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
-import { Loader2, RefreshCw } from 'lucide-react'
-import { useTranslate } from '@/i18n/use-translate'
+import { hostRpcErrorText } from '@/lib/host-copy/host-copy-text'
+import { runWithFinally } from '@/lib/run-with-finally'
+import { useContext, useEffect, useRef, useState } from 'react'
+import { RefreshCw } from 'lucide-react'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import {
   callAntigravityAccounts,
@@ -8,29 +10,28 @@ import {
   selectAntigravityAccount
 } from '@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client'
 import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
-import { useAppStore } from '@/store/index'
 import { useRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/use-runtime-environment-capability'
-import { ANTIGRAVITY_ACCOUNT_ORDER_RUNTIME_CAPABILITY } from '../../../../../../shared/remote-runtime/protocol/account-runtime-capabilities'
+import { ANTIGRAVITY_ACCOUNT_ORDER_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/account-runtime-capabilities'
 import {
   handleRunningAntigravityTerminalsAfterSelect,
   readAntigravityRunningSessionsPolicy
 } from '@/lib/provider-accounts/antigravity-account-switch-sessions'
-import { antigravityAccountSwitchCopy } from '@/lib/provider-accounts/account-switch-copy'
-import { RunningSessionSwitchSetting } from '../running-session-switch-setting'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { AccountProvider, ProviderDirectory, useAccountFilter } from '../account-provider'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   AntigravityAccountSummary,
   AntigravityAccountTarget
-} from '../../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
-import { Button } from '../../../ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
+} from '#shared/agent-accounts/antigravity/antigravity-account-types'
+import { antigravityAddDisabledReason } from './antigravity-add-disabled-reason'
+import { AntigravityAccountSignIn, useSignInRefresh } from './AntigravityAccountSignIn'
+import { AntigravityAddAccountMenu } from './AntigravityAddAccountMenu'
 import { clearAntigravityChatSignInError } from '@/runtime/provider-accounts/sign-in/antigravity-chat-sign-in-status'
-import { AntigravityChatAuthRows } from '../../../provider-accounts/AntigravityChatAuthRows'
+import { AntigravityChatAuthMethodRow } from '../../../provider-accounts/AntigravityChatAuthMethodRow'
+import { useAntigravityChatAuth } from '../../../provider-accounts/use-antigravity-chat-auth'
 import { useAntigravityChatSignInControls } from '../../../provider-accounts/use-antigravity-chat-sign-in'
 import { ChatUnavailableOnWindowsNote } from '../../../agent/launch-settings/AgentChatChoiceControls'
-import { structuredChatUnavailableOnPlatform } from '../../../../../../shared/agent-session/capabilities/structured-chat-platform-support'
-import { SettingsGroup } from '../../section-layout/SettingsGroup'
-import { useOnLaterChange } from './use-on-later-change'
+import { structuredChatUnavailableOnPlatform } from '#shared/agent-session/capabilities/structured-chat-platform-support'
+import { useOnLaterChange } from '@/runtime/provider-accounts/sign-in/use-on-later-change'
 import { useAntigravityAccountRun } from './use-antigravity-account-run'
 import {
   announceAntigravityAccountSwitch,
@@ -39,7 +40,16 @@ import {
 import { useAgyAccountList } from '@/runtime/provider-accounts/sign-in/agy-account-list-store'
 import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
 import type { AccountsPanePaused } from '../accounts-pane-types'
+import { SignInAgainButton } from '../account-problem'
+import { AccountRowActionButton } from '../provider-account-list'
+import { joinAccountDetails } from '../scope/accounts-pane-runtime'
 import { runAntigravityAccountRename } from './antigravity-account-rename-runner'
+import {
+  agyExpiredOn,
+  agyAccountSearchText,
+  agyAccountView,
+  agyCurrentLabel
+} from './antigravity-account-view'
 import {
   AntigravityAgyAccountRows,
   type AntigravityAccountAction,
@@ -54,6 +64,10 @@ export function AntigravityAccountsSection({
   pausedAccounts,
   target,
   label,
+  limits,
+  accountUsage,
+  inactiveReads,
+  renameHostLabel,
   ownerPlatform
 }: {
   owner: RuntimeClientTarget
@@ -62,14 +76,18 @@ export function AntigravityAccountsSection({
   pausedAccounts?: AccountsPanePaused
   target: AntigravityAccountTarget
   label: string
+  limits?: Parameters<typeof agyAccountView>[1]
+  accountUsage?: Parameters<typeof agyAccountView>[2]
+  inactiveReads?: Parameters<typeof agyAccountView>[3]
+  renameHostLabel: string | null
   ownerPlatform?: string | null
 }): React.JSX.Element {
   const t = useTranslate()
-  const runningSessionsPolicy = useAppStore(
-    (s) => s.settings?.antigravityAccountSwitchRunningSessions
-  )
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const locale = useIntlLocale()
+  const name = t('accounts.antigravity.title', 'Antigravity')
+  const { query, match } = useAccountFilter(name)
   const [actionError, setActionError] = useState<AntigravityAccountError | null>(null)
+  const [selectingId, setSelectingId] = useState<string | null>(null)
   const [renameTarget, setRenameTarget] = useState<AntigravityAccountSummary | null>(null)
   const [renamingAccountIds, setRenamingAccountIds] = useState<ReadonlySet<string>>(() => new Set())
   const mounted = useRef(true)
@@ -124,9 +142,15 @@ export function AntigravityAccountsSection({
   const signIn = useAntigravityChatSignInControls({
     owner,
     label,
-    disabled: !chatsHere || agyInstalled !== true
+    disabled: !chatsHere || agyInstalled !== true,
+    onStart: () => setActionError(null)
   })
+  const directory = useContext(ProviderDirectory)
+  // A pick moves new chats between agy's own home and Orca's, which the description follows.
+  const reread = () => run('List', undefined, true)
+  const chatAuth = useAntigravityChatAuth(owner, chatsHere, () => void reread())
   const signInControls = chatsHere && agyInstalled === true ? signIn : undefined
+  const google = signInControls && !state?.agyAdcAuth
 
   useEffect(() => {
     mounted.current = true
@@ -135,17 +159,16 @@ export function AntigravityAccountsSection({
     }
   }, [])
 
-  const handleRename = (account: AntigravityAccountSummary, displayName: string): void => {
-    void runAntigravityAccountRename({
+  const handleRename = (account: AntigravityAccountSummary, displayName: string): Promise<void> =>
+    runAntigravityAccountRename({
       owner,
       target,
-      hostLabel: label,
+      hostLabel: renameHostLabel,
       accountId: account.id,
       displayName,
       mounted,
       setRenamingAccountIds
     })
-  }
 
   /** `keepShown`: a background re-read, which leaves an error on screen. */
   async function perform(
@@ -157,181 +180,217 @@ export function AntigravityAccountsSection({
     if (!keepShown) {
       setActionError(null)
     }
-    try {
-      if (action === 'List') {
-        await refresh({ fresh: true, quiet: keepShown })
-        return
-      }
-      const startedAt = captureSequence()
-      if (action === 'Select' && accountId) {
-        const previous = state
-        const next = await selectAntigravityAccount(
-          owner,
-          target,
-          accountId,
-          readAntigravityRunningSessionsPolicy()
-        )
-        apply(next, startedAt)
-        if (
-          handleRunningAntigravityTerminalsAfterSelect({
-            owner,
-            target,
-            previous,
-            next,
-            accountId
-          }) !== 'handled'
-        ) {
-          announceAntigravityAccountSwitch(next, accountId, target.runtime === 'host')
-        }
-        return
-      }
-      const next =
-        action === 'Reorder'
-          ? await reorderAntigravityAccounts(
+    return runWithFinally(
+      async () => {
+        try {
+          if (action === 'List') {
+            await refresh({ fresh: true, quiet: keepShown })
+            return
+          }
+          const startedAt = captureSequence()
+          if (action === 'Select' && accountId) {
+            setSelectingId(accountId)
+            const previous = state
+            const next = await selectAntigravityAccount(
               owner,
               target,
-              typeof argument === 'object' ? argument : []
+              accountId,
+              readAntigravityRunningSessionsPolicy()
             )
-          : await callAntigravityAccounts(owner, target, action, accountId)
-      apply(next, startedAt)
-    } catch (cause) {
-      if (action === 'Select') {
-        announceAntigravityAccountSwitchFailure(cause)
+            apply(next, startedAt)
+            if (
+              handleRunningAntigravityTerminalsAfterSelect({
+                owner,
+                target,
+                previous,
+                next,
+                accountId
+              }) !== 'handled'
+            ) {
+              announceAntigravityAccountSwitch(next, accountId, target.runtime === 'host')
+            }
+            return
+          }
+          const next =
+            action === 'Reorder'
+              ? await reorderAntigravityAccounts(
+                  owner,
+                  target,
+                  typeof argument === 'object' ? argument : []
+                )
+              : await callAntigravityAccounts(owner, target, action, accountId)
+          apply(next, startedAt)
+        } catch (cause) {
+          if (action === 'Select') {
+            announceAntigravityAccountSwitchFailure(cause)
+          }
+          if (
+            action === 'Select' ||
+            action === 'Remove' ||
+            action === 'AddCurrent' ||
+            action === 'Reorder'
+          ) {
+            await refresh({ fresh: true, quiet: true })
+          }
+          // A background re-read fails quietly, and a failed switch says why in its toast.
+          if (mounted.current && !keepShown && action !== 'Select') {
+            setActionError({
+              message:
+                cause instanceof Error
+                  ? hostRpcErrorText(cause, t)
+                  : 'Antigravity account action failed.',
+              accountId: accountId ?? null
+            })
+          }
+        }
+      },
+      () => {
+        if (action === 'Select' && mounted.current) {
+          setSelectingId(null)
+        }
       }
-      if (
-        action === 'Select' ||
-        action === 'Remove' ||
-        action === 'AddCurrent' ||
-        action === 'Reorder'
-      ) {
-        await refresh({ fresh: true, quiet: true })
-      }
-      // A background re-read fails quietly, and a failed switch says why in its toast.
-      if (mounted.current && !keepShown && action !== 'Select') {
-        setActionError({
-          message: cause instanceof Error ? cause.message : 'Antigravity account action failed.',
-          accountId: accountId ?? null
-        })
-      }
-    }
+    )
   }
 
-  const logoTitle = (title: string) => (
-    <span className="flex items-center gap-2">
-      <AgentIcon agent="antigravity" size={16} />
-      {title}
-    </span>
-  )
-  // A pick moves new chats between agy's own home and Orca's, which the description follows.
-  const reread = () => void run('List', undefined, true)
-  // Every sign-in that ends changes what the rows show: agy's new login, or, when cancelled or
-  // failed, its current one saved before the sign-in began. 'idle' once the status is read is a
-  // first value, so the first sign-in after mount re-reads too.
-  const flow = signIn.flow
-  const flowEnded = flow !== null && !signIn.signingIn
-  const endedFlow = !signIn.known
-    ? null
-    : flowEnded
-      ? `${flow.flowId ?? 'another client'}:${flow.phase}`
-      : 'idle'
-  // A sign-in signs in the host's agy, not a WSL distro's; a hidden window reads once shown again.
-  useOnLaterChange(chats && shown ? endedFlow : null, reread)
-  useOnLaterChange(accountSwitchingEnabled ? 'on' : 'off', reread)
-  const description = windowsHost
-    ? t(
-        'accounts.antigravity.descriptionWindows',
-        "Chats and agy in the terminal share agy's Google accounts. Switching applies to the host default agy credential. Chats can sign in with a Gemini API key or gcloud instead."
-      )
-    : chats
-      ? t(
-          'accounts.antigravity.description',
-          "Chats and agy in the terminal share agy's Google accounts. Chats can sign in with a Gemini API key or gcloud instead."
-        )
-      : t(
-          'accounts.antigravity.terminalDescription',
-          "Uses agy's own saved accounts. Switching applies to new agy sessions."
-        )
+  const finishingSignIn = useSignInRefresh(signIn, chats && shown, reread)
+  useOnLaterChange(accountSwitchingEnabled ? 'on' : 'off', () => void reread())
+  const view = agyAccountView(state, limits, accountUsage, inactiveReads)
+  const login = state?.currentAccount
+  const unsaved = login && !login.unread && !state?.activeAccountId
+  const fallback = t('accounts.antigravity.saved', 'Saved Google account')
+  const showSetup = !query || match('agy')
+  const showCurrent = showSetup || Boolean(unsaved && match(login.email, login.subject))
+  const expired = !view.launchesUse && view.currentExpiredAt !== undefined
+  const expiredText = agyExpiredOn(view.currentExpiredAt, locale, t)
+  const launch = view.launchAccount
+  const current = agyCurrentLabel(state, view, Boolean(listError), t)
+  const count = state?.accounts.length
+  const reorder =
+    reorderEnabled && (ownerKind === 'local' || remoteCanReorder)
+      ? (ids: string[]) => void run('Reorder', ids)
+      : undefined
 
   return (
-    <div id={ACCOUNTS_SECTION_IDS.antigravity} className="scroll-mt-6 space-y-6">
-      <SettingsGroup
-        title={logoTitle(t('accounts.antigravity.title', 'Antigravity'))}
-        description={description}
-        action={
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label={t('accounts.antigravity.refresh', 'Refresh accounts')}
-                disabled={busy}
-                onClick={() => void run('List')}
-              >
-                {busy ? (
-                  <Loader2 className="animate-spin text-muted-foreground" />
-                ) : (
-                  <RefreshCw className="text-muted-foreground" />
-                )}
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="top" sideOffset={4}>
-              {t('accounts.antigravity.refresh', 'Refresh accounts')}
-            </TooltipContent>
-          </Tooltip>
-        }
-      >
-        {chatsHere ? <AntigravityChatAuthRows owner={owner} onSaved={reread} /> : null}
-        <AntigravityAgyAccountRows
-          state={state}
-          error={error}
-          busy={busy}
-          windowsHost={windowsHost}
-          run={(action, accountId) => void run(action, accountId)}
-          reorder={
-            reorderEnabled && (ownerKind === 'local' || remoteCanReorder)
-              ? (ids) => void run('Reorder', ids)
-              : undefined
-          }
-          rename={{
-            editingId: renameTarget?.id ?? null,
-            pendingIds: renamingAccountIds,
-            start: setRenameTarget,
-            save: (account, displayName) => {
-              setRenameTarget((current) => (current?.id === account.id ? null : current))
-              handleRename(account, displayName)
-            },
-            cancel: (account) =>
-              setRenameTarget((current) => (current?.id === account.id ? null : current))
+    <AccountProvider
+      id={ACCOUNTS_SECTION_IDS.antigravity}
+      title={
+        <span className="flex items-center gap-2">
+          <AgentIcon agent="antigravity" size={16} />
+          {name}
+        </span>
+      }
+      name={name}
+      count={count}
+      headerAction={
+        <AntigravityAddAccountMenu
+          provider={name}
+          googleBlocked={antigravityAddDisabledReason(t, {
+            chats,
+            chatsHere,
+            state,
+            listFailed: Boolean(listError),
+            agyInstalled,
+            expired: view.currentExpiredAt !== undefined,
+            busy,
+            signIn
+          })}
+          gateway={chatAuth.gateway}
+          otherMethods={chatsHere ? chatAuth.otherMethods : []}
+          onSignIn={() => {
+            directory?.revealAddition(ACCOUNTS_SECTION_IDS.antigravity)
+            signIn.startForAccount({ changeAccount: Boolean(state?.currentAccount) })
           }}
-          pause={chats ? pausedAccounts : undefined}
-          {...(signInControls ? { signIn: signInControls } : {})}
+          onPick={(method) => {
+            directory?.revealAddition(ACCOUNTS_SECTION_IDS.antigravity)
+            chatAuth.edit(method)
+          }}
         />
-        {chats ? (
-          <AntigravityAgyCliRow
-            owner={owner}
-            installed={agyInstalled}
-            checking={busy || agents.isRefreshing}
-            onCheckAgain={() => {
-              // An older host answers from its agent list, which a re-list alone doesn't refresh.
-              if (!hostSays) {
-                void agents.refresh()
-              }
-              void run('List')
+      }
+      refreshAction={
+        <AccountRowActionButton
+          className="size-8"
+          icon={<RefreshCw className="size-3.5" />}
+          label={t('accounts.antigravity.refresh', 'Refresh accounts')}
+          pending={busy}
+          onClick={() => {
+            void run('List')
+            chatAuth.retry()
+          }}
+        />
+      }
+      signInAgain={
+        !expired || state?.agyAdcAuth ? null : signInControls ? (
+          <SignInAgainButton
+            identity={joinAccountDetails([name, current])}
+            problem={{ lines: [expiredText] }}
+            disabled={busy || signIn.signInDisabled}
+            onSignIn={() => {
+              // The link, the pasted code and Cancel show inside the open provider.
+              directory?.revealAddition(ACCOUNTS_SECTION_IDS.antigravity)
+              signIn.addAccount()
             }}
           />
-        ) : null}
-        {/* A server's own setting applies there; this window passes its choice along. */}
-        {owner.kind === 'local' && runtime === 'host' ? (
-          <RunningSessionSwitchSetting
-            copy={antigravityAccountSwitchCopy(t)}
-            value={runningSessionsPolicy}
-            onChange={(value) => updateSettings({ antigravityAccountSwitchRunningSessions: value })}
-          />
-        ) : null}
-      </SettingsGroup>
-      {chats && !chatsHere ? (
-        <ChatUnavailableOnWindowsNote label={t('accounts.antigravity.title', 'Antigravity')} />
+        ) : (
+          <span className="text-xs text-muted-foreground">{expiredText}</span>
+        )
+      }
+      signIn={google && <AntigravityAccountSignIn signIn={signIn} busy={busy} />}
+      finishingSignIn={finishingSignIn}
+      current={current}
+      configured={Boolean(count || login || listError || state?.agyAdcAuth || signIn.signingIn)}
+      limits={launch && !expired && !state?.agyAdcAuth ? view.readings.get(launch.id) : undefined}
+      matches={showCurrent}
+      matchedCount={
+        query
+          ? state?.accounts.filter((account) => match(agyAccountSearchText(account, fallback)))
+              .length
+          : undefined
+      }
+    >
+      {chatsHere && showSetup ? (
+        <AntigravityChatAuthMethodRow owner={owner} auth={chatAuth} />
       ) : null}
-    </div>
+      <AntigravityAgyAccountRows
+        state={state}
+        view={view}
+        showCurrent={showCurrent}
+        selectingId={selectingId}
+        showSetup={showSetup}
+        error={error}
+        busy={busy}
+        windowsHost={windowsHost}
+        run={(action, accountId) => void run(action, accountId)}
+        reorder={reorder}
+        rename={{
+          editingId: renameTarget?.id ?? null,
+          pendingIds: renamingAccountIds,
+          start: setRenameTarget,
+          save: (account, displayName) => {
+            setRenameTarget((current) => (current?.id === account.id ? null : current))
+            return handleRename(account, displayName)
+          },
+          cancel: (account) =>
+            setRenameTarget((current) => (current?.id === account.id ? null : current))
+        }}
+        pause={chats ? pausedAccounts : undefined}
+        terminalOnly={chatAuth.skipsGoogleLogin}
+        {...(signInControls ? { signIn: signInControls } : {})}
+      />
+      {chats && showSetup ? (
+        <AntigravityAgyCliRow
+          owner={owner}
+          installed={agyInstalled}
+          checking={busy || agents.isRefreshing}
+          onCheckAgain={() => {
+            // An older host answers from its agent list, which a re-list alone doesn't refresh.
+            if (!hostSays) {
+              void agents.refresh()
+            }
+            void run('List')
+          }}
+        />
+      ) : null}
+      {chats && !chatsHere && showSetup ? <ChatUnavailableOnWindowsNote label={name} /> : null}
+    </AccountProvider>
   )
 }

@@ -5,7 +5,7 @@ import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { openGitGraph } from '@/lib/source-control/graph/git-graph-tab'
-import { formatSourceControlRefLabel } from './branch-context-stats'
+import { compareUnavailableMessage } from '../sync/compare-summary'
 import { SourceControlChangeScopeMenuContent, commitMetaLine } from './change-scope-menu'
 import {
   ALL_CHANGES_SCOPE,
@@ -82,7 +82,8 @@ export function SourceControlChangeScopeBar({
   overflowMenu?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  const placementWorkspaceId = useSourceControlScope()?.placementWorkspaceId
+  const scope = useSourceControlScope()
+  const placementWorkspaceId = scope?.placementWorkspaceId
   const intlLocale = useIntlLocale()
   const scopeTriggerRef = useRef<HTMLButtonElement>(null)
   const { toggleRef, onCollapsed } = useSourceControlFilterToggleFocus()
@@ -93,7 +94,6 @@ export function SourceControlChangeScopeBar({
     changeScope,
     changeScopeMenuOpen,
     commitScopeFiles,
-    compareBaseRef,
     entries,
     gitHistoryContextKey,
     gitHistoryState,
@@ -146,7 +146,12 @@ export function SourceControlChangeScopeBar({
   const scopeLabel = scopeTriggerLabel(t, changeScope)
   const commitMeta =
     changeScope.kind === 'commit' ? commitMetaLine(changeScope.commit, intlLocale) : null
-  const countTitle = scoped ? scopeCountTitle(t, scoped.files, scoped.lines, intlLocale) : null
+  // A failed compare leaves committed files unknown, so 0 would be a false claim.
+  const compareFailed =
+    branchSummary != null && branchSummary.status !== 'ready' && branchSummary.status !== 'loading'
+  const countUnknown = changeScope.kind === 'all' && scoped?.files === 0 && compareFailed
+  const countTitle =
+    scoped && !countUnknown ? scopeCountTitle(t, scoped.files, scoped.lines, intlLocale) : null
   return (
     <DropdownMenu open={changeScopeMenuOpen} onOpenChange={setChangeScopeMenuOpen}>
       <div
@@ -239,12 +244,8 @@ export function SourceControlChangeScopeBar({
           baseRef={branchSummary?.baseRef ?? null}
           onChangeBaseRef={() => setBaseRefDialogOpen(true)}
           allDetail={
-            branchSummary?.status === 'no-merge-base' && branchSummary.baseRef === compareBaseRef
-              ? t(
-                  'auto.components.right.sidebar.SourceControl.scopeNoSharedHistory',
-                  'No shared history with {{ref}}',
-                  { ref: formatSourceControlRefLabel(branchSummary.baseRef) }
-                )
+            compareFailed
+              ? compareUnavailableMessage(branchSummary, t)
               : allScopeDetail(t, all.files, commitsAhead)
           }
           uncommittedDetail={uncommittedScopeDetail(t, uncommitted.files)}
@@ -255,7 +256,8 @@ export function SourceControlChangeScopeBar({
             void openGitGraph(
               currentWorktreeId,
               () => resolveSplitTargetGroupId(),
-              placementWorkspaceId
+              placementWorkspaceId,
+              scope?.executionHostId
             )
           }}
           onRetry={() => void refreshGitHistory({ wakeWslDistro: true })}

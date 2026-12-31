@@ -1,6 +1,8 @@
-import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
-import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
+import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'
 import { readEffectiveLocalGitConfigSignature } from './effective-git-config-signature'
+import { isNonGitHostDirectory } from '../../github/repositories/local-git-config-signature'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { routeLocalGitOptions } from '../command-runner/host-routing/local-git-runtime-route'
 import { withRepositoryGitCause } from '../repository-git-cause'
@@ -40,7 +42,7 @@ function remoteVerboseCacheKey(
   effectiveWslDistro: string | undefined,
   hostGit: boolean
 ): string {
-  return `local:${effectiveWslDistro ?? 'host'}\0${hostGit ? 'hostGit' : 'auto'}\0${repoPath}`
+  return `local:${effectiveWslDistro ?? 'host'}\0${hostGit ? 'hostGit' : 'auto'}\0${normalizeRuntimePathForComparison(repoPath)}`
 }
 
 function pruneRemoteVerboseCache(now: number): void {
@@ -89,6 +91,13 @@ export async function readCachedRemoteVerbose(
       ? undefined
       : await readEffectiveLocalGitConfigSignature(configContext)
   options.signal?.throwIfAborted()
+  if (
+    !hostGit &&
+    configSignatureBefore === undefined &&
+    (await isNonGitHostDirectory(configContext))
+  ) {
+    throw new Error('fatal: not a git repository')
+  }
   const cached = remoteVerboseCache.get(cacheKey)
   if (cached && cached.expiresAt > now) {
     if (configSignatureBefore !== undefined && configSignatureBefore === cached.configSignature) {

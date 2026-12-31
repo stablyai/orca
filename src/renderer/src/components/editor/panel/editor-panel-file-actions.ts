@@ -1,6 +1,6 @@
 import { useAppStore } from '@/store/index'
 import { editorViewPlacement } from '@/store/slices/editor/tabs/editor-view-placement'
-import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { getEditorPanelRenderModel } from './editor-panel-render-model'
 
@@ -25,9 +25,21 @@ export function editorPanelFileActions(
       },
       editorViewPlacement(useAppStore.getState(), file, viewStateId)
     )
-    if (preferredMarkdownViewMode) {
-      setEditorViewMode(openedFileId, 'edit')
-      setMarkdownViewMode(openedFileId, preferredMarkdownViewMode)
+    if (!preferredMarkdownViewMode) {
+      return
+    }
+    const setView = (fileId: string) => {
+      setEditorViewMode(fileId, 'edit')
+      setMarkdownViewMode(fileId, preferredMarkdownViewMode)
+    }
+    if (typeof openedFileId === 'string') {
+      setView(openedFileId)
+    } else {
+      void openedFileId.then((id) => {
+        if (id) {
+          setView(id)
+        }
+      })
     }
   }
   const handleOpenMarkdownPreview = (): void => {
@@ -41,6 +53,7 @@ export function editorPanelFileActions(
       },
       {
         sourceFileId: file.id,
+        focusEditor: true,
         ...editorViewPlacement(useAppStore.getState(), file, viewStateId)
       }
     )

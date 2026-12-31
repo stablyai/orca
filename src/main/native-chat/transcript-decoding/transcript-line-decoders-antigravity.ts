@@ -1,18 +1,11 @@
-import type { NativeChatMessage } from '../../../shared/native-chat/native-chat-types'
-import { extractAntigravityUserRequest } from '../../../shared/agent-hook-listener/transcript-lines'
-import { stripAntigravityOrcaContextPrefix } from '../../../shared/agent-session/view/messages/antigravity-orca-context-prefix'
-import { extractString } from '../../../shared/text/trimmed-string'
-import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { extractAntigravityUserRequest } from '#shared/agent-hook-listener/transcript-lines'
+import { stripAntigravityOrcaContextPrefix } from '#shared/agent-session/view/messages/antigravity-orca-context-prefix'
+import { extractString } from '#shared/text/trimmed-string'
 import { timestampMs } from '../../ai-vault/parsing/session-record-time'
 
-/** One agy transcript step as chat history: the person's request or the model's reply text.
- *  Tool steps, system notices and checkpoints stay in agy's own conversation, which the chat
- *  resumes, so only the conversation's words are shown. */
-export function decodeAntigravityTranscriptLine(
-  line: string
-): { recordId: string; message: NativeChatMessage } | null {
-  const record = parseJsonObject(line)
-  return record ? decodeAntigravityTranscriptRecord(record) : null
+export function isAntigravitySystemMessageRecord(record: Record<string, unknown>): boolean {
+  return extractString(record.type) === 'SYSTEM_MESSAGE'
 }
 
 export function decodeAntigravityTranscriptRecord(
@@ -81,18 +74,18 @@ export function rawAntigravityTranscriptText(
   return message.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
 }
 
-/** Unstripped user message copy when stripping changed a prompt exceeding `maxBytes`, for matching pre-fix truncated imports. */
-export function oversizedRawAntigravityUserMessage(
-  rawText: string,
+/** User message copy holding `savedText` when it differs from the decoded prompt and either exceeds `maxBytes`, for matching older truncated imports. */
+export function oversizedSavedAntigravityUserMessage(
+  savedText: string,
   message: NativeChatMessage,
   maxBytes: number
 ): NativeChatMessage | null {
   const first = message.blocks[0]
   return message.role === 'user' &&
     first?.type === 'text' &&
-    first.text !== rawText &&
-    Buffer.byteLength(rawText, 'utf8') > maxBytes
-    ? { ...message, blocks: [{ type: 'text', text: rawText }] }
+    first.text !== savedText &&
+    [first.text, savedText].some((text) => Buffer.byteLength(text, 'utf8') > maxBytes)
+    ? { ...message, blocks: [{ type: 'text', text: savedText }] }
     : null
 }
 

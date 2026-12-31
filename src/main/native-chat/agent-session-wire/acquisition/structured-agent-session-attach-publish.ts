@@ -3,8 +3,8 @@ import type { AgentModelCatalogSource } from '../../agent-model-catalog/agent-mo
 // the session's events go through, and its open begins.
 
 import type { AttachedJournal } from './structured-agent-session-attach'
-import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import type { AttachedOwner } from './structured-agent-session-attach-flow'
 import type { StructuredAgentSessionAttachContext } from './structured-agent-session-attach-context'
 import type { StructuredAgentSessionProviderChild } from '../host/structured-agent-session-host-types'
@@ -20,17 +20,19 @@ import {
   type StructuredRewindRecoveryEvidence
 } from '../rewind/structured-rewind-recovery'
 
-export type AttachCandidate = {
+type AttachCandidate = {
   child: StructuredAgentSessionProviderChild
   sink: DeferredStructuredAgentSessionEventSink
 }
 
-export type BoundAttach = {
+type BoundAttach = {
   acquisitionGeneration: string | null
   /** The account home the spawned child launched under, when its adapter reports one. */
   accountHome?: AgentSessionAccountHome
   /** The saved account it launched on, when its adapter reports one. */
   accountKey?: string
+  /** The selection it was prepared for, when a failed restore leaves `accountKey` elsewhere. */
+  accountTarget?: string
   owner: AttachedOwner
   fence: number
   journal: AgentSessionJournal
@@ -87,6 +89,7 @@ export async function publishAttachedChild(
     owner === 'acquired' ? attempt.startup?.permissionMode : current?.permissionMode
   const accountHome = owner === 'acquired' ? bound.accountHome : current?.accountHome
   const accountKey = owner === 'acquired' ? bound.accountKey : current?.accountKey
+  const accountTarget = owner === 'acquired' ? bound.accountTarget : current?.accountTarget
   const startedFor = owner === 'acquired' ? input.startedFor : current?.startedFor
   const child =
     owner === 'acquired'
@@ -100,7 +103,8 @@ export async function publishAttachedChild(
           ...(startedFor === undefined ? {} : { startedFor }),
           ...(permissionMode === undefined ? {} : { permissionMode }),
           ...(accountHome === undefined ? {} : { accountHome }),
-          ...(accountKey === undefined ? {} : { accountKey })
+          ...(accountKey === undefined ? {} : { accountKey }),
+          ...(accountTarget === undefined ? {} : { accountTarget })
         }
       : owner === 'kept' && current
         ? current

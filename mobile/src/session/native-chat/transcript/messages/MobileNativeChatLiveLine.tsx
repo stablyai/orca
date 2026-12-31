@@ -1,19 +1,45 @@
 import { useContext } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { ChevronRight } from 'lucide-react-native'
+import {
+  Activity,
+  Brain,
+  ChevronRight,
+  CircleStop,
+  Clock,
+  Hourglass,
+  RotateCw,
+  type LucideIcon
+} from 'lucide-react-native'
+import { DisclosureChevron } from '../../../../components/list/DisclosureChevron'
+import { MOBILE_NATIVE_CHAT_LIVE_LINE_ID } from '../viewport/mobile-native-chat-line-glide'
+import { MobileNativeChatLeaveTailContext } from '../viewport/mobile-native-chat-leave-tail-context'
 import { nativeChatReasoningDisclosureKey } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-reasoning-row'
-import { formatMobileNativeChatActiveTurnLabel } from './native-chat-turn-status-copy'
-import { MobileNativeChatDivider } from '../MobileNativeChatDivider'
-import { describeNativeChatActiveTurnLabel } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
+import {
+  formatMobileNativeChatActiveTurnLabel,
+  formatMobileNativeChatDuration,
+  formatMobileNativeChatTurnStatusLabel
+} from './native-chat-turn-status-copy'
+import { MobileNativeChatCompactionMarker } from '../MobileNativeChatDivider'
+import {
+  describeNativeChatActiveTurnLabel,
+  nativeChatElapsedSeconds,
+  type NativeChatActiveTurnLabel
+} from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
+import { useSharedNowSnapshot } from '../../../../hooks/use-now'
+import { ControlSwap } from '../../../../components/motion/ControlSwap'
+import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
-import { LoadingSpinner } from '../../../../components/feedback/LoadingSpinner'
-import { feedback, layout, spacing, type } from '../../../../theme/mobile-theme'
+import { MobileNativeChatBreathing } from './MobileNativeChatBreathing'
+import { useWorkingShimmer } from '../../../../components/motion/use-working-motion'
+import { feedback, layout } from '../../../../theme/mobile-theme'
 import {
-  HALF_RULE_GAP,
+  chatRowType,
+  scaledTranscriptGlyphSize,
   TRANSCRIPT_GLYPH_SLOT,
-  TURN_LINE_HEIGHT,
-  turnLineHit
+  TRANSCRIPT_TEXT_INDENT,
+  turnLineHit,
+  TRANSCRIPT_CHEVRON_SIZE
 } from './mobile-native-chat-message-styles'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
@@ -21,80 +47,201 @@ import { MobileNativeChatReasoningBody } from '../message-content/MobileNativeCh
 import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-native-chat-row-overlays'
 import type { MobileNativeChatLiveLine as LiveLine } from '../turn-state/use-mobile-native-chat-turn-disclosure'
 import { useMobileRetryCountdownSeconds } from './use-mobile-retry-countdown-seconds'
-import { MobileNativeChatBotIdentityContext } from '../../mobile-native-chat-bot-identity'
 
-// Keep the clock in the turn bar; the live line may disclose reasoning whose standalone row is hidden.
+type LiveWords = {
+  /** Names what the line says; a clock, count or countdown in it ticks in place. */
+  key: string
+  Glyph: LucideIcon
+  /** Null: only the clock, "Working for 12s". */
+  label: string | null
+  /** When the turn began, on a line that counts. */
+  startedAt: number | null
+  /** The agent works; waiting on someone else, the line holds still. */
+  moves: boolean
+}
+
+function liveWordsOf(
+  line: LiveLine,
+  resolved: NativeChatActiveTurnLabel,
+  remainingRetrySeconds: number,
+  t: Translate
+): LiveWords {
+  if (line.waitingOnYou) {
+    const label = t('chat.turnStatus.waitingForYou', 'Waiting for you')
+    return { key: 'waitingOnYou', Glyph: Hourglass, label, startedAt: null, moves: false }
+  }
+  if (line.waitingOnTasks) {
+    const { count, commands } = line.waitingOnTasks
+    const label = commands
+      ? t('chat.liveLine.waitingOnCommands', 'Waiting on {{count}} commands', {
+          count,
+          defaultValue_one: 'Waiting on {{count}} command'
+        })
+      : t('chat.liveLine.waitingOnTasks', 'Waiting on {{count}} background tasks', {
+          count,
+          defaultValue_one: 'Waiting on {{count}} background task'
+        })
+    return { key: 'waitingOnTasks', Glyph: Clock, label, startedAt: null, moves: false }
+  }
+  const startedAt = line.startedAt ?? null
+  const working =
+    (resolved.source === 'status' && resolved.key === 'working') ||
+    (resolved.source === 'activity' && line.repeatsRun)
+  if (working && startedAt !== null) {
+    return { key: 'clock', Glyph: Activity, label: null, startedAt, moves: true }
+  }
+  const thinks = resolved.source === 'status' && resolved.key === 'thinking'
+  return {
+    key:
+      resolved.source === 'status'
+        ? resolved.key
+        : resolved.source === 'activity'
+          ? resolved.text
+          : resolved.source,
+    Glyph:
+      resolved.source === 'retry'
+        ? RotateCw
+        : resolved.source === 'waiting'
+          ? Hourglass
+          : resolved.source === 'status' && resolved.key === 'stopping'
+            ? CircleStop
+            : line.reasoning || thinks
+              ? Brain
+              : Activity,
+    label: formatMobileNativeChatActiveTurnLabel(
+      { ...line, waitingFor: resolved.source === 'waiting' ? resolved.agentName : null },
+      t,
+      remainingRetrySeconds
+    ),
+    startedAt: resolved.source === 'activity' || thinks ? startedAt : null,
+    moves: true
+  }
+}
+
+function LiveClock({ startedAt, alone }: { startedAt: number; alone: boolean }): string {
+  const t = useMobileTranslation()
+  const elapsedSeconds = useSharedNowSnapshot(1_000, (now) =>
+    nativeChatElapsedSeconds(startedAt, startedAt, now)
+  )
+  return alone
+    ? formatMobileNativeChatTurnStatusLabel({ elapsedSeconds }, t)
+    : formatMobileNativeChatDuration(elapsedSeconds, t)
+}
+
+/** The glyph breathes and a band of light crosses the words, as ChatGPT's "Thinking…". */
+function LiveLineWords({
+  words: { Glyph, label, startedAt, moves },
+  fontScale
+}: {
+  words: LiveWords
+  fontScale: number
+}): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
+  const labelType = chatRowType(fontScale)
+  const shimmer = useWorkingShimmer(moves, colors.textMuted, colors.textPrimary)
+  return (
+    <View style={styles.lead}>
+      <MobileNativeChatBreathing active={moves} style={styles.glyph}>
+        <Glyph
+          size={scaledTranscriptGlyphSize(fontScale)}
+          color={colors.textMuted}
+          strokeWidth={2}
+        />
+      </MobileNativeChatBreathing>
+      <Text
+        ref={shimmer.ref}
+        style={[styles.label, labelType, shimmer.style]}
+        numberOfLines={1}
+        // A screen reader hears a new step, not every second.
+        accessibilityLiveRegion={label === null ? 'none' : undefined}
+      >
+        {label ?? (startedAt === null ? null : <LiveClock startedAt={startedAt} alone />)}
+      </Text>
+      {label !== null && startedAt !== null ? (
+        <Text style={[styles.clock, labelType]} accessibilityLiveRegion="none">
+          <LiveClock startedAt={startedAt} alone={false} />
+        </Text>
+      ) : null}
+    </View>
+  )
+}
+
+/** A running turn's one line, always under its rows: what it does, for how long, and any open thought. */
 export function MobileNativeChatLiveLine({
   line,
   waitingOn,
   onToggleReasoning,
-  fontScale
+  fontScale,
+  gapAbove
 }: {
   line: LiveLine
-  /** The chat's agent, named on the line until the turn's first output. */
+  /** The chat's agent, named on the line until it takes the message. */
   waitingOn: string | null
   onToggleReasoning: (key: string) => void
   fontScale: number
+  /** The list's gap under the last row it draws. */
+  gapAbove: number
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const { reasoning, reasoningExpanded } = line
   const open = reasoning !== null && reasoningExpanded
-  const waitingFor = line.awaitsAgent ? waitingOn : null
+  const waitingFor = line.awaitsAgent && line.startedAt == null ? waitingOn : null
   const resolved = describeNativeChatActiveTurnLabel({ ...line, waitingFor })
   const retryAt = resolved.source === 'retry' ? resolved.retry.retryAt : undefined
   const remainingRetrySeconds = useMobileRetryCountdownSeconds(retryAt)
-  const label = formatMobileNativeChatActiveTurnLabel(
-    { ...line, waitingFor },
-    t,
-    remainingRetrySeconds
-  )
   // Android has no inline selection; the finished row's long-press sheet copies the live text too.
   const { openActions } = useContext(MobileNativeChatRowOverlaysContext)
-  const bot = useContext(MobileNativeChatBotIdentityContext)
-  const { hidden, underTurnBar } = line
-  if (resolved.source === 'compacting') {
+  const leaveTail = useContext(MobileNativeChatLeaveTailContext)
+  const words = liveWordsOf(line, resolved, remainingRetrySeconds, t)
+  // A margin, so a changed gap slides with the line instead of jumping inside it.
+  const apart = { marginTop: gapAbove }
+  if (resolved.source === 'compacting' && !line.waitingOnYou) {
     return (
-      <View style={[styles.body, underTurnBar && styles.underTurnBar]}>
-        <MobileNativeChatDivider label={label} state="running" />
+      <View style={[styles.body, apart]}>
+        <MobileNativeChatCompactionMarker
+          label={words.label ?? ''}
+          fontScale={fontScale}
+          state="running"
+        />
       </View>
     )
   }
   return (
-    <View style={underTurnBar && !hidden ? styles.underTurnBar : undefined}>
+    <View testID={MOBILE_NATIVE_CHAT_LIVE_LINE_ID} style={apart}>
       {/* One element for every state of the line, so TalkBack hears each new label; the body
-          sits outside it. Hidden, it stays mounted and empty, so the first step it fills is heard. */}
+          sits outside it. */}
       <Pressable
-        style={({ pressed }) =>
-          hidden ? styles.hidden : [styles.row, reasoning && pressed && styles.pressed]
-        }
+        style={({ pressed }) => [styles.row, reasoning && pressed && styles.pressed]}
         onPress={
           reasoning
-            ? () => onToggleReasoning(nativeChatReasoningDisclosureKey(reasoning.message.id))
+            ? () => {
+                leaveTail?.(!open, true)
+                onToggleReasoning(nativeChatReasoningDisclosureKey(reasoning.message.id))
+              }
             : undefined
         }
         accessibilityRole={reasoning ? 'button' : undefined}
         accessibilityState={reasoning ? { expanded: open } : undefined}
-        accessibilityLabel={hidden ? undefined : label}
+        accessibilityLabel={words.label ?? undefined}
         accessibilityLiveRegion="polite"
       >
-        {hidden ? null : (
-          <>
-            {/* Under the turn line of a chat with no face, the spinner starts on the text edge. */}
-            <View style={[styles.glyph, underTurnBar && !bot && styles.glyphOnEdge]}>
-              <LoadingSpinner size={14} color={colors.textMuted} />
-            </View>
-            <Text style={styles.label} numberOfLines={1}>
-              {label}
-            </Text>
-            {reasoning ? (
-              <View style={open ? styles.caretOpen : undefined}>
-                <ChevronRight size={14} color={colors.textMuted} strokeWidth={2} />
-              </View>
-            ) : null}
-          </>
-        )}
+        <ControlSwap line swapKey={words.key}>
+          <LiveLineWords words={words} fontScale={fontScale} />
+        </ControlSwap>
+        {reasoning ? (
+          <View style={styles.rowEnd}>
+            <DisclosureChevron expanded={open} collapsedDeg={0} expandedDeg={90}>
+              <ChevronRight
+                size={TRANSCRIPT_CHEVRON_SIZE * fontScale}
+                color={colors.textMuted}
+                strokeWidth={2}
+              />
+            </DisclosureChevron>
+          </View>
+        ) : null}
       </Pressable>
       {reasoning && open ? (
         <View style={styles.body}>
@@ -113,24 +260,19 @@ export function MobileNativeChatLiveLine({
 
 // Match the finished reasoning row's geometry so its takeover cannot shift the text.
 const stylesSheet = themedStyleSheet((colors) => ({
-  // The other half of the 20 pt gap the turn line's hairline centres in, measured to the text, as
-  // under a finished turn line: the 32 pt line's own space above the text counts toward it.
-  underTurnBar: {
-    marginTop: HALF_RULE_GAP - (TURN_LINE_HEIGHT - type.footnote.lineHeight) / 2
-  },
-  hidden: {
-    height: 0,
-    overflow: 'hidden'
-  },
-  glyphOnEdge: {
-    alignItems: 'flex-start'
-  },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: TRANSCRIPT_TEXT_INDENT - TRANSCRIPT_GLYPH_SLOT,
     paddingHorizontal: layout.screenInset,
     ...turnLineHit
+  },
+  // The glyph's slot and the words, on the transcript's two columns.
+  lead: {
+    flexShrink: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: TRANSCRIPT_TEXT_INDENT - TRANSCRIPT_GLYPH_SLOT
   },
   glyph: {
     width: TRANSCRIPT_GLYPH_SLOT,
@@ -141,13 +283,16 @@ const stylesSheet = themedStyleSheet((colors) => ({
     opacity: feedback.pressedOpacity
   },
   label: {
-    ...type.footnote,
     color: colors.textMuted,
+    fontVariant: ['tabular-nums'],
     flexShrink: 1
   },
-  caretOpen: {
-    transform: [{ rotate: '90deg' }]
+  clock: {
+    color: colors.textMuted,
+    fontVariant: ['tabular-nums'],
+    flexShrink: 0
   },
+  rowEnd: { marginLeft: 'auto' },
   body: {
     paddingHorizontal: layout.screenInset
   }

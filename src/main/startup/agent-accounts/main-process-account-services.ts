@@ -3,7 +3,9 @@ import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-d
 import { installProviderAccountCatalogWarmup } from '../../providers/accounts/provider-account-catalog-warmup'
 import { createDesktopCodexSessionMigration } from '../../codex/history/backfill/desktop-codex-session-migration'
 import { KeybindingService } from '../../keybindings/keybinding-service'
-import { getUnavailableKeybindingActionIds } from '../../../shared/keybindings/keybinding-feature-gates'
+import { getUnavailableKeybindingActionIds } from '#shared/keybindings/keybinding-feature-gates'
+import { hiddenKeybindingActionIds } from '#shared/keybindings/hidden-actions'
+import { resolveHostAgentBaseEnvironment } from '../../runtime/agent-session/environment/structured-agent-shell-environment'
 import { createProviderAccountServices } from '../../providers/accounts/provider-account-services'
 import {
   hasOpenCodeGoApiKey,
@@ -13,14 +15,15 @@ import {
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { setAgentBrowserUseEnabledResolver } from '../../browser/browser-team-policy'
 import { setGiteaApiBaseUrlResolver } from '../../gitea/auth-config'
-import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
+import { whenBrowserHubLoaded } from '../../browser/hub/browser-hub-loader'
 import type { DesktopCore } from '../../core-desktop/desktop-core'
 import type { Store } from '../../persistence/loading-store/store'
-import { areFloatingWorkspaceShortcutsActive } from '../../../shared/settings/floating-workspace-cohort'
+import { areFloatingWorkspaceShortcutsActive } from '#shared/settings/floating-workspace-cohort'
 import { createDesktopOrcaAccountService } from '../desktop-orca-account-service'
 import { installOrcaServerSignIn } from '../../orca-profiles/orca-server-sign-in-slot'
 import { installGoogleConnect } from '../../google/google-connect-slot'
 import { setBotToolSignInBrowser } from '../../bots/tool-oauth/bot-tool-sign-in-browser-slot'
+import { createDesktopStatusBarVisibilitySource } from '../../window/window-list/window-status-bar-visibility'
 
 export type DesktopAccountServiceDeps = {
   store: Store
@@ -42,9 +45,11 @@ export async function initializeMainProcessAccountServices(
     isQuitting
   )
   const services = createProviderAccountServices(store, {
+    resolveBaseEnvironment: () => resolveHostAgentBaseEnvironment(store.getSettings()),
     codexAccountLifecycle: { onHostSystemDefaultSelected: core.codexSessionMigration.requestRun },
     setClaudeStatusLineListener: (listener) =>
       agentHookServer.setClaudeStatusLineListener(listener),
+    statusBarVisibility: createDesktopStatusBarVisibilitySource(),
     readingsFilePath: join(getCanonicalUserDataPath(), 'orca-usage-readings.json')
   })
   core.rateLimits = services.rateLimits
@@ -65,7 +70,7 @@ export async function initializeMainProcessAccountServices(
   core.claudeAccounts = services.claudeAccounts
   core.orcaAccount = createDesktopOrcaAccountService(openExternal)
   const orcaAccount = core.orcaAccount
-  // A paired client may sign this host in too (D3); the desktop keeps its own window sign-in.
+  // A paired client may sign this host in too; the desktop keeps its own window sign-in.
   installOrcaServerSignIn(async () => {
     const { OrcaServerSignIn } = await import('../../orca-profiles/orca-server-sign-in')
     return new OrcaServerSignIn({ account: orcaAccount })
@@ -78,7 +83,7 @@ export async function initializeMainProcessAccountServices(
   // Defer shared-home migration; compatibility launches re-arm non-destructive scans for new rollouts (#4444, #8612, #12480).
   core.codexSessionMigration.scheduleInitialRun()
   installProviderAccountCatalogWarmup(store)
-  await store.migrateLegacyOpenCodeGoApiKey({
+  await store.parts.preferences.migrateLegacyOpenCodeGoApiKey({
     has: hasOpenCodeGoApiKey,
     read: readOpenCodeGoApiKey,
     save: saveOpenCodeGoApiKey
@@ -93,13 +98,17 @@ export async function initializeMainProcessAccountServices(
         : store.getSettings().nonMacSearchKeybindingSeed) === 'legacy',
     getFloatingWorkspaceShortcutsActive: () =>
       areFloatingWorkspaceShortcutsActive(store.getSettings()),
-    getUnavailableActionIds: () => getUnavailableKeybindingActionIds(store.getSettings())
+    getUnavailableActionIds: () => getUnavailableKeybindingActionIds(store.getSettings()),
+    getHiddenActionIds: () => hiddenKeybindingActionIds(store.getSettings())
   })
   // Map first, then the predicate committed with it, so guests never pair a stale map with it.
-  browserManager.setSettingsResolver(() => ({
-    keybindings: core.keybindings?.getOverrides(),
-    floatingWorkspaceShortcutsActive: core.keybindings?.committedFloatingWorkspaceShortcutsActive()
-  }))
+  whenBrowserHubLoaded(({ browserManager }) =>
+    browserManager.setSettingsResolver(() => ({
+      keybindings: core.keybindings?.getOverrides(),
+      floatingWorkspaceShortcutsActive:
+        core.keybindings?.committedFloatingWorkspaceShortcutsActive()
+    }))
+  )
   setAgentBrowserUseEnabledResolver(() => store.getSettings().agentBrowserUseEnabled !== false)
   setGiteaApiBaseUrlResolver(() => store.getSettings().giteaApiBaseUrl)
 }

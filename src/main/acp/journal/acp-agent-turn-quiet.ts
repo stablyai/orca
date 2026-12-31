@@ -13,9 +13,12 @@ type AcpAgentTurnLane = {
   apply(events: readonly ProviderTimelineEvent[]): void
   /** An agent turn ended: nothing more of it streams. */
   agentTurnEnded?(): void
+  /** The agent's own turn reported session loss; retire the child. */
+  sessionLost?(error: Error): void
 }
 
-/** Unprompted agent work has no end of its own; quiet, Stop or the next send ends it. */
+/** Unprompted agent work rarely reports its end (`usageEndsAgentTurn`); else quiet, Stop or the
+ *  next send ends it. */
 export class AcpAgentTurnQuiet {
   private timer: ReturnType<typeof setTimeout> | null = null
   private asking = false
@@ -36,10 +39,17 @@ export class AcpAgentTurnQuiet {
     this.timer = setTimeout(
       () => {
         this.timer = null
-        const events = this.lane.translator.endAgentTurn(at)
+        const events = this.lane.translator
+          .endAgentTurn(at)
+          .map((event) =>
+            event.type === 'turn.end' && event.outcome === 'success'
+              ? { ...event, endInferred: true as const }
+              : event
+          )
         this.lane.apply(events)
         if (events.length > 0) {
           this.lane.agentTurnEnded?.()
+          this.retireLostSession()
         }
       },
       calls.running ? CALL_QUIET_MS : QUIET_MS
@@ -70,6 +80,23 @@ export class AcpAgentTurnQuiet {
       this.lane.agentTurnEnded?.()
     }
     return events.length > 0
+  }
+
+  /** The agent reported its own turn over. */
+  finish(): void {
+    if (this.end()) {
+      this.retireLostSession()
+    }
+  }
+
+  /** When the agent's own turn reported session loss, end that turn and retire the child so no
+   *  send reaches it. Without a recorded loss nothing changes. */
+  retireLostSession(): void {
+    const lost = this.lane.translator.failures.takeSessionLoss()
+    if (lost) {
+      this.end()
+      this.lane.sessionLost?.(lost)
+    }
   }
 
   /** Unprompted work asking nothing ends without a cancel; its running calls continue as

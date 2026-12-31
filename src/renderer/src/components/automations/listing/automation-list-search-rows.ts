@@ -1,6 +1,7 @@
-import { getAutomationRunRepoId } from '../../../../../shared/automations/history/automation-run-identity'
-import type { Automation } from '../../../../../shared/automations/automation-definition'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import { getAutomationRunRepoId } from '#shared/automations/history/automation-run-identity'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { Repo } from '#shared/repository/repo-types'
+import { toComposedSearchQuery } from '#shared/quick-open/quick-open-path-search'
 import type { AutomationListRow } from './automation-list-row-identity'
 import { automationAgentLabel } from '../authoring/automation-bot-runs-in-chat'
 import {
@@ -28,7 +29,7 @@ export type AutomationListSearchRow = {
 /** Only display names are read; the map accepts the page's worktree map as-is. */
 export type AutomationWorkspaceNameLookup = ReadonlyMap<string, { displayName?: string | null }>
 
-export type AutomationSearchRowContext = {
+type AutomationSearchRowContext = {
   repoMap: ReadonlyMap<string, Repo>
   worktreeMap?: AutomationWorkspaceNameLookup
 }
@@ -67,7 +68,7 @@ export function buildAutomationSearchFields(
   }
 }
 
-export function buildExternalAutomationSearchFields(
+function buildExternalAutomationSearchFields(
   entry: ExternalAutomationListEntry
 ): AutomationListSearchFields {
   return {
@@ -115,9 +116,11 @@ export function matchAutomationListSearchRowKeys(
   rows: readonly AutomationListSearchRow[],
   activeQuery: string
 ): string[] {
+  // Why: project paths and workspace names macOS stores decomposed (NFD) must match a composed query.
+  const query = toComposedSearchQuery(activeQuery)
   const keys: string[] = []
   for (const row of rows) {
-    if (automationListSearchIndexMatches(row.index, activeQuery)) {
+    if (automationListSearchIndexMatches(row.index, query)) {
       keys.push(row.key)
     }
   }

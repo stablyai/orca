@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
-import { agentHostName } from '../../../../../../shared/agent-launch/catalog/agent-host-name'
+import { agentHostName } from '#shared/agent-launch/catalog/agent-host-name'
 import type { NativeChatLiveSession } from '../../session/terminal/read/native-chat-live-session-contract'
 import type { NativeChatTranscriptRowContext } from '../../messages/rows/NativeChatTranscriptRow'
 import type { StructuredAgentSessionHostWork } from '../../session/structured/use-structured-agent-session-transport-state'
@@ -35,6 +35,7 @@ export function useNativeChatTranscriptRowContext({
   onScrollMessageToTop,
   onRevealDiff
 }: NativeChatTranscriptRowContextInput): NativeChatTranscriptRowContext {
+  const actionablePromptIds = hostWork?.actionablePromptIds
   return useMemo<NativeChatTranscriptRowContext>(
     () => ({
       turnBot,
@@ -42,7 +43,7 @@ export function useNativeChatTranscriptRowContext({
       hostAgentName: agentHostName(agent),
       heldTextSession: sessionId ?? undefined,
       savesAsRepliesGrow: agent === 'claude' || agent === 'codex',
-      actionablePromptIds: hostWork?.actionablePromptIds,
+      actionablePromptIds,
       expandSignal,
       revealedDiff,
       taskListPredecessors,
@@ -60,7 +61,7 @@ export function useNativeChatTranscriptRowContext({
       agent,
       sessionId,
       turnBot,
-      hostWork,
+      actionablePromptIds,
       expandSignal,
       expandedTurnIds,
       latestTurnKey,

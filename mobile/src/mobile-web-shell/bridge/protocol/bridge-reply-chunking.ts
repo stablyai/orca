@@ -19,7 +19,7 @@ export type BridgeReplySplit =
   | { ok: true; frames: string[] }
   | { ok: false; refusal: BridgeRefusal }
 
-export type BridgeReplyAssembly =
+type BridgeReplyAssembly =
   | { status: 'pending' }
   | { status: 'complete'; payload: BridgeReplyPayload }
   | { status: 'failed'; refusal: BridgeRefusal }
@@ -32,18 +32,19 @@ function partHead(head: string, i: number, of: number): string {
 function nextChunk(
   serialized: string,
   start: number,
-  envelopeBytes: number
+  envelopeBytes: number,
+  maxBytes: number
 ): { end: number; escaped: string } {
-  let end = Math.min(serialized.length, start + BRIDGE_MAX_MESSAGE_BYTES)
+  let end = Math.min(serialized.length, start + maxBytes)
   for (;;) {
     const escaped = JSON.stringify(serialized.slice(start, end))
     const bytes = envelopeBytes + utf8ByteLength(escaped)
-    if (end - start <= 1 || bytes <= BRIDGE_MAX_MESSAGE_BYTES) {
+    if (end - start <= 1 || bytes <= maxBytes) {
       return end - start > 1 && splitsASurrogatePair(serialized, end)
         ? { end: end - 1, escaped: JSON.stringify(serialized.slice(start, end - 1)) }
         : { end, escaped }
     }
-    const scaled = Math.floor((end - start) * (BRIDGE_MAX_MESSAGE_BYTES / bytes))
+    const scaled = Math.floor((end - start) * (maxBytes / bytes))
     end = start + Math.max(1, Math.min(scaled, end - start - 1))
   }
 }
@@ -59,7 +60,13 @@ function splitsASurrogatePair(serialized: string, end: number): boolean {
 }
 
 // JSON-in-JSON escaping at worst doubles printable reply text; tests pin the maximum accepted reply below replyPartSchema’s part count.
-export function splitBridgeReply(id: string, payload: BridgeReplyPayload): BridgeReplySplit {
+export function splitBridgeReply(
+  id: string,
+  payload: BridgeReplyPayload,
+  /** Bytes the sender still adds to every frame. */
+  frameOverheadBytes = 0
+): BridgeReplySplit {
+  const maxBytes = BRIDGE_MAX_MESSAGE_BYTES - frameOverheadBytes
   let serialized: string
   try {
     serialized = JSON.stringify(payload)
@@ -73,7 +80,7 @@ export function splitBridgeReply(id: string, payload: BridgeReplyPayload): Bridg
   // Envelope text is ASCII-delimited, so its bytes add to the payload's without recounting the payload.
   const head = `{"v":${BRIDGE_PROTOCOL_VERSION},"type":"reply","id":${JSON.stringify(id)},`
   const wholeHead = `${head}"payload":`
-  if (utf8ByteLength(wholeHead) + payloadBytes + 1 <= BRIDGE_MAX_MESSAGE_BYTES) {
+  if (utf8ByteLength(wholeHead) + payloadBytes + 1 <= maxBytes) {
     return { ok: true, frames: [`${wholeHead}${serialized}}`] }
   }
   // Measure with the widest allowed part counters because `of` is unknown until splitting finishes.
@@ -81,7 +88,7 @@ export function splitBridgeReply(id: string, payload: BridgeReplyPayload): Bridg
     utf8ByteLength(partHead(head, BRIDGE_MAX_REPLY_PARTS, BRIDGE_MAX_REPLY_PARTS)) + 1
   const frames: string[] = []
   for (let start = 0; start < serialized.length;) {
-    const chunk = nextChunk(serialized, start, envelopeBytes)
+    const chunk = nextChunk(serialized, start, envelopeBytes, maxBytes)
     frames.push(chunk.escaped)
     start = chunk.end
   }

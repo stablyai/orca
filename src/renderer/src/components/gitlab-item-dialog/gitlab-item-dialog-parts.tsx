@@ -11,19 +11,23 @@ import type {
   GitLabPipelineJob,
   GitLabWorkItem,
   MRComment
-} from '../../../../shared/gitlab/gitlab-types'
+} from '#shared/gitlab/gitlab-types'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { HOST_COPY } from '#shared/host-copy/host-copy'
+import { hostCopyCodedText } from '@/lib/host-copy/host-copy-text'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { gitLabEmojiMarkdown } from './gitlab-emoji-shortcodes'
 
 export type JobTraceState = {
   loading: boolean
   trace?: string
+  traceHeadCode?: string
   /** The job's `finishedAt` when the trace was requested. */
   finishedAt?: string
   error?: string
 }
 
-export const STATE_TONE: Record<GitLabWorkItem['state'], string> = {
+const STATE_TONE: Record<GitLabWorkItem['state'], string> = {
   opened: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
   closed: 'bg-rose-500/15 text-rose-700 dark:text-rose-300',
   merged: 'bg-violet-500/15 text-violet-700 dark:text-violet-300',
@@ -32,7 +36,7 @@ export const STATE_TONE: Record<GitLabWorkItem['state'], string> = {
 }
 
 // Keep status tones in the renderer to avoid importing the main-process mapper.
-export function jobStatusTone(status: string): string {
+function jobStatusTone(status: string): string {
   switch (status) {
     case 'success':
       return 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
@@ -56,7 +60,7 @@ export function jobStatusTone(status: string): string {
 }
 
 export function showGitLabMutationError(error: unknown): void {
-  const message = error instanceof Error && error.message ? error.message : String(error)
+  const message = readIpcErrorDetail(error) ?? String(error)
   toast.error(
     message === 'undefined' || message === 'null'
       ? translate('auto.components.GitLabItemDialog.gitlabActionFailed', 'GitLab action failed.')
@@ -210,6 +214,18 @@ export function PipelineJobRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const allowedFailure = job.status === 'failed' && job.allowFailure === true
+  const trace = traceState?.trace
+  const omittedHead = HOST_COPY.gitLabJobTraceHeadOmitted
+  const localizedTrace =
+    traceState?.traceHeadCode === 'gitLabJobTraceHeadOmitted' &&
+    trace?.startsWith(`${omittedHead}\n`) ? (
+      <>
+        {hostCopyCodedText(traceState.traceHeadCode, omittedHead, t)}
+        {trace.slice(omittedHead.length)}
+      </>
+    ) : (
+      trace
+    )
   const canRetry = job.id > 0 && ['failed', 'canceled', 'cancelled'].includes(job.status)
   return (
     <div className="rounded-md">
@@ -280,11 +296,13 @@ export function PipelineJobRow({
               {t('auto.components.GitLabItemDialog.d600c2619a', 'Loading log')}
             </div>
           ) : traceState?.error ? (
-            <div className="px-2.5 py-3 text-xs text-destructive">{traceState.error}</div>
+            <div className="px-2.5 py-3 text-xs text-destructive wrap-anywhere">
+              {traceState.error}
+            </div>
           ) : (
             <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words px-2.5 py-2 font-mono text-[11px] leading-4 text-foreground scrollbar-sleek">
-              {traceState?.trace?.trim()
-                ? traceState.trace
+              {trace?.trim()
+                ? localizedTrace
                 : t('auto.components.GitLabItemDialog.32f8bef818', 'No log output.')}
             </pre>
           )}

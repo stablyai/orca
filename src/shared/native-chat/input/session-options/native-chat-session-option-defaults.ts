@@ -2,7 +2,6 @@ import { resolveAgentChoiceLayers } from '../../../agent-launch/choices/agent-ch
 import { isTuiAgent } from '../../../agent-launch/catalog/tui-agent-config'
 import type { AgentType } from '../../../agent-status/contracts/agent-status-types'
 import {
-  isAgentChatPermissionChoice,
   newChatPermissionModeForSettings,
   type NewChatPermissionSettings
 } from '../../../agent-launch/permissions/agent-chat-permission-mode'
@@ -13,19 +12,29 @@ import {
   getAgentSessionOptionCatalog,
   sessionOptionValueIsValid
 } from '../../../agent-session/options/agent-session-option-catalog'
-import type {
-  NativeChatSessionOptionSettingsMutation,
-  PersistedNativeChatSessionOptions,
-  SessionOptionValue
-} from '../native-chat-session-options'
 import {
-  decodeStructuredAgentSessionOptionValue,
-  encodeStructuredAgentSessionOptionValue
-} from '../../../agent-session/options/selection/structured-agent-session-option-codec'
+  remembersInteractiveChatPicks,
+  type NativeChatSessionOptionSettingsMutation,
+  type PersistedNativeChatSessionOptions,
+  type SessionOptionValue
+} from '../native-chat-session-options'
 import { isAntigravityLeveledModel } from '../../../agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { confirmsListedEffortAtSend } from '../../../agent-session/options/model-catalog/agent-model-catalog-ownership'
+import {
+  STRUCTURED_LAUNCH_OPTION_IDS,
+  STRUCTURED_LAUNCH_SEED_OPTION_IDS,
+  narrowStructuredLaunchSeedOptions,
+  parseStructuredLaunchSeedOptions
+} from './structured-launch-seed-options'
 
-export function resolveNativeChatSessionOptionDefaults(
+export {
+  STRUCTURED_LAUNCH_OPTION_IDS,
+  STRUCTURED_LAUNCH_SEED_OPTION_IDS,
+  narrowStructuredLaunchSeedOptions,
+  parseStructuredLaunchSeedOptions
+}
+
+function resolveNativeChatSessionOptionDefaults(
   persisted: PersistedNativeChatSessionOptions | null | undefined,
   agent: AgentType,
   modelOverride?: string
@@ -53,94 +62,73 @@ export function resolveNativeChatSessionOptionDefaults(
   return values
 }
 
-/** Canonical values seed through the existing durable string record; the codec
- *  is the only boundary that represents the boolean Fast preference as text. */
-export const STRUCTURED_LAUNCH_SEED_OPTION_IDS = [
-  'model',
-  'effort',
-  'fastMode',
-  'serviceTier'
-] as const
-
-/** What a launch may hold and a create may seed; the permission mode never rewrites the selection. */
-export const STRUCTURED_LAUNCH_OPTION_IDS = [
-  ...STRUCTURED_LAUNCH_SEED_OPTION_IDS,
-  'interactionMode',
-  AGENT_CHAT_PERMISSION_MODE_OPTION_ID
-] as const
-
-/** Share bounded-string seed narrowing with orchestration --model/--effort. Empty results must be undefined:
- * an empty durable map throws agent_session_options_invalid outside wire refusals and strands launch fallback. */
-export function narrowStructuredLaunchSeedOptions(
-  values: Readonly<Record<string, unknown>> | null | undefined
-): Record<string, string> | undefined {
-  const seeded: Record<string, string> = {}
-  for (const id of STRUCTURED_LAUNCH_SEED_OPTION_IDS) {
-    const value = values?.[id]
-    if (id !== 'fastMode' && !(typeof value === 'string' && value.trim())) {
-      continue
-    }
-    if (typeof value === 'string' || typeof value === 'boolean') {
-      const encoded = encodeStructuredAgentSessionOptionValue(id, value)
-      if (encoded !== null) {
-        seeded[id] = encoded
-      }
-    }
-  }
-  return Object.keys(seeded).length > 0 ? seeded : undefined
-}
-
-/** An already-encoded seed read from another host or from storage: the seedable ids whose value
- *  decodes, or `undefined` when nothing usable remains. */
-export function parseStructuredLaunchSeedOptions(
-  value: unknown
-): Record<string, string> | undefined {
-  if (!value || typeof value !== 'object') {
-    return undefined
-  }
-  const entries = new Map<string, unknown>(Object.entries(value))
-  const parsed: Record<string, string> = {}
-  for (const id of STRUCTURED_LAUNCH_SEED_OPTION_IDS) {
-    const encoded = entries.get(id)
-    if (
-      typeof encoded === 'string' &&
-      encoded.trim() &&
-      decodeStructuredAgentSessionOptionValue(id, encoded) !== null
-    ) {
-      parsed[id] = encoded
-    }
-  }
-  const permissionMode = entries.get(AGENT_CHAT_PERMISSION_MODE_OPTION_ID)
-  if (isAgentChatPermissionChoice(permissionMode)) {
-    parsed[AGENT_CHAT_PERMISSION_MODE_OPTION_ID] = permissionMode
-  }
-  return Object.keys(parsed).length > 0 ? parsed : undefined
-}
-
 /** The saved selection a structured create seeds into its string-valued reservation. */
-export function resolveStructuredLaunchSeedOptions(
+function resolveStructuredLaunchSeedOptions(
   persisted: PersistedNativeChatSessionOptions | null | undefined,
   agent: AgentType
 ): Record<string, string> | undefined {
   return narrowStructuredLaunchSeedOptions(resolveNativeChatSessionOptionDefaults(persisted, agent))
 }
 
-/** A new chat's seed: the Settings > Agents default plus the permission default narrowed to the agent. */
+type ClaudeSelection = Partial<
+  Pick<GlobalSettings, 'activeClaudeManagedAccountId' | 'activeClaudeManagedAccountIdsByRuntime'>
+>
+
+export function selectedClaudeAccount(settings: ClaudeSelection | null | undefined): string | null {
+  return (
+    settings?.activeClaudeManagedAccountIdsByRuntime?.host ??
+    settings?.activeClaudeManagedAccountId ??
+    null
+  )
+}
+
+function accountKey(id: string | null): string {
+  return id === null ? 'system' : `managed:${id}`
+}
+
+export function interactiveChatPicks(
+  settings: (ClaudeSelection & Pick<GlobalSettings, 'nativeChatSessionOptions'>) | null | undefined,
+  agent: AgentType
+) {
+  const saved = settings?.nativeChatSessionOptions?.[agent]
+  return agent === 'claude'
+    ? saved?.interactiveByAccount?.[accountKey(selectedClaudeAccount(settings))]
+    : saved?.interactive
+}
+
+/** Only interactive chats fall back to a remembered pair, and only when Settings leaves the model open. */
 export function structuredLaunchSeedOptions(
   settings:
     | (Pick<
         GlobalSettings,
         'nativeChatSessionOptions' | 'nativeChatPermissionMode' | 'agentLaunchChoices'
       > &
-        NewChatPermissionSettings)
+        NewChatPermissionSettings &
+        ClaudeSelection)
     | null
     | undefined,
-  agent: AgentType
+  agent: AgentType,
+  source: 'chat' | 'configured' = 'configured'
 ): Record<string, string> | undefined {
+  const remembered =
+    source === 'chat' &&
+    remembersInteractiveChatPicks(agent) &&
+    !settings?.agentLaunchChoices?.[agent]?.model
+      ? resolveStructuredLaunchSeedOptions(
+          { [agent]: interactiveChatPicks(settings, agent) },
+          agent
+        )
+      : undefined
   const choices = isTuiAgent(agent)
     ? resolveAgentChoiceLayers({
         agent,
         argumentOwner: 'defaults',
+        remembered: remembered?.model
+          ? {
+              model: remembered.model,
+              options: remembered.effort ? { effort: remembered.effort } : {}
+            }
+          : undefined,
         defaults: settings?.agentLaunchChoices?.[agent]
       })
     : undefined
@@ -208,23 +196,65 @@ export function applyNativeChatSessionOptionPicks(args: {
   return persisted
 }
 
+/** Picks for a model chosen with its agent (a switch or a launch), which no in-chat option write reports. */
+export function chosenModelOptionPicks(
+  options: Readonly<Record<string, string>> | undefined
+): Extract<NativeChatSessionOptionSettingsMutation, { type: 'apply-picks' }>['picks'] {
+  const { model, effort } = options ?? {}
+  return model
+    ? [
+        { modelId: model, optionId: 'model', value: model },
+        ...(effort ? [{ modelId: model, optionId: 'effort', value: effort }] : [])
+      ]
+    : []
+}
+
+// Claude Code keeps these to one session, so one costly chat never sets the level of every later one.
+const CLAUDE_SESSION_ONLY_EFFORTS: readonly SessionOptionValue[] = ['max', 'ultracode']
+
 /** Applies user picks; null means the saved selection stays unchanged. */
 export function applyNativeChatSessionOptionSettingsMutation(
   persisted: PersistedNativeChatSessionOptions | null | undefined,
-  mutation: NativeChatSessionOptionSettingsMutation
+  mutation: NativeChatSessionOptionSettingsMutation,
+  claudeAccountId: string | null = null
 ): PersistedNativeChatSessionOptions | null {
   if (mutation.type === 'apply-picks') {
-    return applyNativeChatSessionOptionPicks({
-      persisted,
-      agent: mutation.agent,
-      picks: mutation.picks
+    const { agent } = mutation
+    if (!remembersInteractiveChatPicks(agent)) {
+      return applyNativeChatSessionOptionPicks({
+        persisted,
+        agent,
+        picks: mutation.picks
+      })
+    }
+    const picks = mutation.picks.filter(
+      ({ optionId, value }) =>
+        optionId === 'model' ||
+        (optionId === 'effort' &&
+          !(agent === 'claude' && CLAUDE_SESSION_ONLY_EFFORTS.includes(value)))
+    )
+    if (!picks.length) {
+      return null
+    }
+    const saved = persisted?.[agent]
+    const key = accountKey(claudeAccountId)
+    const current = agent === 'claude' ? saved?.interactiveByAccount?.[key] : saved?.interactive
+    const next = applyNativeChatSessionOptionPicks({
+      persisted: { [agent]: current },
+      agent,
+      picks
     })
+    if (agent === 'claude') {
+      const interactiveByAccount = { ...saved?.interactiveByAccount, [key]: next[agent]! }
+      return { ...persisted, claude: { ...saved, interactiveByAccount } }
+    }
+    return { ...persisted, [agent]: { ...saved, interactive: next[agent] } }
   }
   // Older clients still send catalog-based clearing; observations cannot change a saved pick.
   return null
 }
 
-export function updateNativeChatSessionOptionDefaults(args: {
+function updateNativeChatSessionOptionDefaults(args: {
   persisted: PersistedNativeChatSessionOptions | null | undefined
   agent: AgentType
   modelId: string

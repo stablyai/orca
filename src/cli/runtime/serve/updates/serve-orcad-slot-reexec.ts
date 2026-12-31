@@ -1,9 +1,10 @@
 import { realpathSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { ORCAD_CLI_ENTRY_FILENAME } from '../../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
-import { isBunCompiledExecutable } from '../../../../shared/runtime/bun-compiled-executable'
-import { buildOrcaInternalChildArgs } from '../../../../shared/runtime/orcad-internal-child'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { ORCAD_CLI_ENTRY_FILENAME } from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { isBunCompiledExecutable } from '#shared/runtime/bun-compiled-executable'
+import { buildOrcaInternalChildArgs } from '#shared/runtime/orcad-internal-child'
+import { errorMessage } from '#shared/errors/error-message'
+import { hasStrippedCaPolicy, ORCA_OS_CA_POLICY_SET_ENV } from '#shared/network/os-ca-policy'
 import {
   execveThisProcess,
   SERVE_SUPERVISOR_APP_ROOT_ENV
@@ -11,7 +12,7 @@ import {
 import type {
   ResolvedActiveOrcadSlot,
   SupervisedOrcadBootBlocked
-} from './serve-orcad-slot-selection'
+} from './serve-orcad-slot-resolution'
 
 function canonicalPath(filePath: string): string {
   try {
@@ -26,6 +27,7 @@ export function reexecSupervisorIntoSlot(options: {
   slot: ResolvedActiveOrcadSlot
   baseAppRoot: string
   argv?: readonly string[]
+  execArgv?: readonly string[]
   env?: NodeJS.ProcessEnv
   execve?: (file: string, args: string[], env: NodeJS.ProcessEnv) => void
 }): { kind: 'in-slot' } | { kind: 'reexeced' } | SupervisedOrcadBootBlocked {
@@ -45,6 +47,9 @@ export function reexecSupervisorIntoSlot(options: {
       ...(options.env ?? process.env),
       ELECTRON_RUN_AS_NODE: '1',
       [SERVE_SUPERVISOR_APP_ROOT_ENV]: options.baseAppRoot
+    }
+    if (hasStrippedCaPolicy(nextEnv, ['BUN_OPTIONS'], options.execArgv ?? process.execArgv)) {
+      nextEnv[ORCA_OS_CA_POLICY_SET_ENV] = '1'
     }
     delete nextEnv.BUN_OPTIONS
     delete nextEnv.BUN_BE_BUN

@@ -2,17 +2,18 @@
 import {
   readInjectedAgentSessionId,
   readInjectedBotToken
-} from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+} from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
   currentGoogleSetupStep,
+  googleSetupAwaitsPath,
   GOOGLE_SETUP_STEPS,
   type GoogleSetupRun
-} from '../../shared/google/google-setup-run'
+} from '#shared/google/google-setup-run'
 import {
   googleSetupActionsLine,
   googleSetupBlockerLine,
   type GoogleSetupBlocker
-} from '../../shared/google/google-setup-blocker'
+} from '#shared/google/google-setup-blocker'
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
   getOptionalStringFlag,
@@ -21,7 +22,8 @@ import {
 } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { callBots } from './bot'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { callBots } from './bot-client'
 
 type Change = Record<string, unknown> & { action: string }
 
@@ -35,11 +37,7 @@ function botCaller(): { botToken?: string; callerSessionId: string } {
   return { ...(botToken ? { botToken } : {}), callerSessionId: id }
 }
 
-type SetupRead = {
-  run: GoogleSetupRun | null
-  blocker?: GoogleSetupBlocker | null
-  keyMissing?: boolean
-}
+type SetupRead = RpcResultByMethod['bots.googleSetup.read']
 
 /** What the owner must do now: a blocker's buttons, or the sign-in the connect card waits for. */
 function ownerLines(run: GoogleSetupRun, blocker: GoogleSetupBlocker | null): string[] {
@@ -53,6 +51,12 @@ function ownerLines(run: GoogleSetupRun, blocker: GoogleSetupBlocker | null): st
     return [
       'Waiting on your owner: sign in on the Connect Google card.',
       "Your owner's card shows: Sign in to Google"
+    ]
+  }
+  // The bot may be in another of its chats, where the card isn't.
+  if (googleSetupAwaitsPath(run)) {
+    return [
+      "Waiting on your owner: pick a path on the Google setup card in the Home Chat where the setup's cards are. Only they can pick Do it for me."
     ]
   }
   return []
@@ -103,19 +107,22 @@ function list(raw: string | undefined): string[] | undefined {
   return values?.length ? values : undefined
 }
 
-/** A start Orca answered with a Connect card or a line instead of a setup, since Google's app is here. */
-type StartRouted = { routed: 'offer' | 'on' | 'server'; message: string }
-
-export function formatGoogleSetupWrite(result: SetupRead | StartRouted): string {
+export function formatGoogleSetupWrite(
+  result: RpcResultByMethod['bots.googleSetup.write']
+): string {
   return 'routed' in result ? result.message : formatGoogleSetupRun(result)
 }
 
 function write(change: Change): CommandHandler {
   return async ({ client, json }) => {
-    const result = await callBots<SetupRead | StartRouted>(client, 'bots.googleSetup.write', {
-      ...botCaller(),
-      change
-    })
+    const result = await callBots<'bots.googleSetup.write', Record<string, unknown>>(
+      client,
+      'bots.googleSetup.write',
+      {
+        ...botCaller(),
+        change
+      }
+    )
     printResult(result, json, formatGoogleSetupWrite)
   }
 }
@@ -125,7 +132,7 @@ const defined = (fields: Record<string, unknown>) =>
 
 export const BOT_GOOGLE_SETUP_HANDLERS: Record<string, CommandHandler> = {
   'bot google-setup show': async ({ client, json }) => {
-    const result = await callBots<SetupRead>(client, 'bots.googleSetup.read', botCaller())
+    const result = await callBots(client, 'bots.googleSetup.read', botCaller())
     printResult(result, json, formatGoogleSetupRun)
   },
   'bot google-setup start': (context) =>

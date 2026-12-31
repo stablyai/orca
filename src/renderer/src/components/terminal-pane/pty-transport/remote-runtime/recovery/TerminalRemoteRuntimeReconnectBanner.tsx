@@ -2,23 +2,23 @@ import { useLayoutEffect, useState } from 'react'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useCalmStatusReveal } from '@/runtime/hosts/connections/use-calm-status-reveal'
+import { describeServerTooOld } from '@/runtime/hosts/display/runtime-host-copy'
+import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import {
+  updateOldServerAction,
+  useOutdatedServers
+} from '@/runtime/hosts/updates/use-outdated-servers'
+import { isRuntimeServerTooOld } from '#shared/execution-host/runtime-execution-host-health'
+import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import type { VisiblePtyRecoveryState } from './terminal-remote-runtime-recovery-ui-state'
 import type { WslHostUnavailableReason } from '../../../../../runtime/hosts/wsl/wsl-host-availability'
 import { WslHostUnavailableBanner } from '../../recovery/wsl/WslHostUnavailableBanner'
 import { RemoteRuntimeRecoveryCard } from './RemoteRuntimeRecoveryCard'
-import {
-  fallbackRemoteServerName,
-  paneRecoveryCause,
-  remoteRuntimeRecoveryCopy
-} from './remote-runtime-recovery-copy'
-import {
-  selectRuntimeServerName,
-  selectRuntimeServerTailscaleHost
-} from '../../recovery/server-outage/remote-server-outage'
-import { useAppStore } from '@/store/index'
+import { paneRecoveryCause, remoteRuntimeRecoveryCopy } from './remote-runtime-recovery-copy'
+import { useRecoveryServerDetails } from '../../recovery/server-outage/remote-server-outage'
 
 type BannerProps = {
-  recovery: Pick<VisiblePtyRecoveryState, 'phase' | 'cause' | 'waiting'>
+  recovery: Pick<VisiblePtyRecoveryState, 'phase' | 'cause' | 'waiting' | 'waitReason' | 'failure'>
   serverName: string
   onReconnect: () => void
   downSince?: number | null
@@ -124,7 +124,8 @@ export function TerminalRemoteRuntimeReconnectBanner({
       />
     )
   }
-  if (recovery.phase === 'disconnected') {
+  // Why not a no-pty park: the cutoff changes nothing for a pane that was already only waiting.
+  if (recovery.phase === 'disconnected' && recovery.waitReason !== 'no-pty') {
     return (
       <RemoteRuntimeRecoveryCard
         icon="stopped"
@@ -133,10 +134,13 @@ export function TerminalRemoteRuntimeReconnectBanner({
           'auto.components.terminal.pane.TerminalRemoteRuntimeReconnectBanner.disconnectedTitle',
           'Remote runtime disconnected'
         )}
-        body={t(
-          'auto.components.terminal.pane.TerminalRemoteRuntimeReconnectBanner.disconnectedBody',
-          'Automatic retries stopped. Reconnect to resume this terminal session.'
-        )}
+        body={
+          recovery.failure ??
+          t(
+            'auto.components.terminal.pane.TerminalRemoteRuntimeReconnectBanner.disconnectedBody',
+            'Automatic retries stopped. Reconnect to resume this terminal session.'
+          )
+        }
         tailscaleHost={tailscaleHost}
         action={reconnectAction(onReconnect, t)}
       />
@@ -153,7 +157,8 @@ export function TerminalRemoteRuntimeReconnectBanner({
       }}
       title={copy.title}
       body={copy.body}
-      downSince={downSince}
+      // Why: a pane that only waits is not counting an outage.
+      downSince={copy.retrying ? downSince : null}
       tailscaleHost={
         cause === 'connection-lost' || cause === 'waiting-for-server' ? tailscaleHost : null
       }
@@ -173,12 +178,6 @@ export function CalmRemoteRuntimeReconnectBanner({
   heldByServer: boolean
   environmentId: string | null
 }): React.JSX.Element | null {
-  const serverName = useAppStore((state) =>
-    environmentId ? selectRuntimeServerName(state, environmentId) : fallbackRemoteServerName()
-  )
-  const tailscaleHost = useAppStore((state) =>
-    environmentId ? selectRuntimeServerTailscaleHost(state, environmentId) : null
-  )
   const [lastRecovery, setLastRecovery] = useState(recovery)
   if (recovery && recovery !== lastRecovery) {
     setLastRecovery(recovery)
@@ -200,18 +199,62 @@ export function CalmRemoteRuntimeReconnectBanner({
   }
   // Why the pane's own start: a pane still down when the server notice ends speaks at once.
   const reveal = useCalmStatusReveal(active && !heldByServer, needsAction, recoveringSince)
+  const serverTooOld = useRuntimeHostStatusSelector(environmentId, answersAsTooOld)
+  // Why without a recovery too: a pane the old server answered shows none, yet can't work.
+  if (serverTooOld && !heldByServer) {
+    return <ServerTooOldCard environmentId={environmentId} />
+  }
   const shown = recovery ?? lastRecovery
   // Why a resolved action card goes at once: its copy would describe a state that no longer holds.
   if (heldByServer || !reveal.visible || !shown || (!active && lastNeededAction)) {
     return null
   }
   return (
-    <TerminalRemoteRuntimeReconnectBanner
+    <VisibleRecoveryBanner
       {...props}
       recovery={shown}
+      environmentId={environmentId}
+      downSince={reveal.downSince}
+    />
+  )
+}
+
+function VisibleRecoveryBanner({
+  environmentId,
+  ...props
+}: Omit<BannerProps, 'serverName' | 'tailscaleHost'> & {
+  environmentId: string | null
+}): React.JSX.Element {
+  const { serverName, tailscaleHost } = useRecoveryServerDetails(environmentId)
+  return (
+    <TerminalRemoteRuntimeReconnectBanner
+      {...props}
       serverName={serverName}
       tailscaleHost={tailscaleHost}
-      downSince={reveal.downSince}
+    />
+  )
+}
+
+// Why only a current answer: an unreachable server may have been updated, and a recovery card can offer Reconnect.
+const answersAsTooOld = (entry: RuntimeEnvironmentStatus | undefined): boolean =>
+  isRuntimeServerTooOld(entry) && (entry?.snapshot?.verification ?? 'verified') === 'verified'
+
+function ServerTooOldCard({ environmentId }: { environmentId: string | null }): React.JSX.Element {
+  const t = useTranslate()
+  const { serverName } = useRecoveryServerDetails(environmentId)
+  // Only servers the update window lists, so not a temporary VM's.
+  const updatable = useOutdatedServers().some(
+    ([id, , updatableFromHere]) => id === environmentId && updatableFromHere
+  )
+  return (
+    <RemoteRuntimeRecoveryCard
+      icon="stopped"
+      data={{ 'data-terminal-remote-runtime-reconnect-banner': 'server-too-old' }}
+      title={t('resourceManager.serverNeedsUpdateTitle', '{{host}} needs an update', {
+        host: serverName
+      })}
+      body={describeServerTooOld(serverName, t, updatable)}
+      action={updatable ? updateOldServerAction(t) : null}
     />
   )
 }

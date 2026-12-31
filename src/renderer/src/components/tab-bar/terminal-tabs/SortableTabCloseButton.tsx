@@ -1,16 +1,18 @@
-import { X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { keepFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { INACTIVE_TAB_CLOSE_BUTTON_CLASSES } from '../strip/drop-indicator'
+import { TabCloseGlyph } from '../strip/TabCloseGlyph'
 
 export function SortableTabCloseButton({
   tabTitle,
   isActive,
+  isPinned,
   onClose
 }: {
   tabTitle: string
   isActive: boolean
+  isPinned: boolean
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -18,7 +20,8 @@ export function SortableTabCloseButton({
     <button
       className={cn(
         'relative z-10 flex items-center justify-center w-4 h-4 rounded-sm shrink-0',
-        isActive
+        // A pinned tab's pin stays visible at rest, active or not.
+        isActive || isPinned
           ? 'text-muted-foreground hover:text-foreground hover:bg-muted focus-visible:text-foreground focus-visible:bg-muted'
           : INACTIVE_TAB_CLOSE_BUTTON_CLASSES
       )}
@@ -46,7 +49,7 @@ export function SortableTabCloseButton({
         onClose()
       }}
     >
-      <X className="w-3 h-3" />
+      <TabCloseGlyph isPinned={isPinned} />
     </button>
   )
 }

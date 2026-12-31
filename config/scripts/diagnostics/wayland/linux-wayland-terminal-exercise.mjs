@@ -143,7 +143,7 @@ export async function setupTerminal(page, repoPath, logPhase) {
         if (!store) {
           throw new Error('window.__store is not available.')
         }
-        await store.getState().fetchRepos()
+        await store.getState().fetchRepos({ runtimeEnvironmentId: null, throwOnError: true })
         await store.getState().fetchWorktrees(result.repo.id, { requireAuthoritative: true })
         return result.repo.id
       }, repoPath),
@@ -216,6 +216,12 @@ export async function assertScrollbackBufferWorks(page, ptyId, runId, logPhase) 
   logPhase('scroll.marker-seen')
   await focusActiveTerminal(page)
   logPhase('scroll.focused')
+  // xterm applies pending resize geometry to its scrollbar on the next frame, after parsing output.
+  await runWithTimeout(
+    'terminal viewport sync',
+    () => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve))),
+    rendererActionTimeoutMs
+  )
   const before = await waitFor('scrollable terminal buffer', () =>
     page.evaluate(() => {
       const store = window.__store
@@ -337,7 +343,7 @@ export async function assertKeyboardInputWorks(page, ptyId, repoPath, runId, log
   )
   logPhase('typing.ready')
   await focusActiveTerminal(page)
-  for (const [index, char] of [...typingSamples].entries()) {
+  for (const [index, char] of typingSamples.split('').entries()) {
     logPhase('typing.char', `index=${index + 1}`)
     await runWithTimeout(
       `keyboard type ${index + 1}`,

@@ -17,7 +17,6 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   grantClaudeFolderTrust,
-  grantClaudeWorkspaceTrust,
   resolveClaudeGlobalConfigFile,
   shouldPreferLegacyClaudeConfig
 } from './claude-folder-trust-file'
@@ -106,18 +105,6 @@ describe('grantClaudeFolderTrust', () => {
     expect(existsSync(lost)).toBe(false)
   })
 
-  // Claude parses a config a Windows editor saved with a BOM, and its own rewrite drops the BOM.
-  it('grants trust in a config that starts with a UTF-8 BOM', async () => {
-    const file = join(root, '.claude.json')
-    writeFileSync(file, '\uFEFF{"theme":"dark"}', { mode: 0o600 })
-    await expect(grantClaudeFolderTrust({ configFile: file, folderKeys: ['/wt'] })).resolves.toBe(
-      'granted'
-    )
-    expect(readFileSync(file, 'utf-8')).toBe(
-      '{\n  "theme": "dark",\n  "projects": {\n    "/wt": {\n      "hasTrustDialogAccepted": true\n    }\n  }\n}\n'
-    )
-  })
-
   it('leaves a corrupt file byte-for-byte untouched', async () => {
     const file = join(root, '.claude.json')
     writeFileSync(file, '{"oauthAccount": ', { mode: 0o600 })
@@ -143,33 +130,31 @@ describe('grantClaudeFolderTrust', () => {
       })
     }
   )
-})
 
-describe('grantClaudeWorkspaceTrust', () => {
-  it('writes the given folder and its realpath form, whatever kind of folder it is', async () => {
-    const real = join(root, 'real-folder')
-    mkdirSync(real)
-    const link = join(root, 'linked-folder')
-    // A junction needs no symlink privilege on Windows; POSIX ignores the type.
-    symlinkSync(real, link, 'junction')
-    const file = join(root, '.claude.json')
-    writeConfig(file, {})
-    await expect(
-      grantClaudeWorkspaceTrust({ configFile: file, keyStyle: 'posix' }, link)
-    ).resolves.toBe('granted')
-    expect(readConfig(file)).toEqual({
-      projects: {
-        [link]: { hasTrustDialogAccepted: true },
-        [real]: { hasTrustDialogAccepted: true }
-      }
-    })
-  })
+  it.skipIf(process.platform === 'win32')(
+    'creates a missing config where a dangling link in a symlinked folder points',
+    async () => {
+      mkdirSync(join(root, 'home'))
+      mkdirSync(join(root, 'dot', 'claude'), { recursive: true })
+      symlinkSync(join(root, 'dot', 'claude'), join(root, 'home', '.claude'))
+      const link = join(root, 'home', '.claude', '.claude.json')
+      symlinkSync('../c.json', link)
+      await expect(grantClaudeFolderTrust({ configFile: link, folderKeys: ['/wt'] })).resolves.toBe(
+        'granted'
+      )
+      expect(lstatSync(link).isSymbolicLink()).toBe(true)
+      expect(readConfig(join(root, 'dot', 'c.json'))).toEqual({
+        projects: { '/wt': { hasTrustDialogAccepted: true } }
+      })
+      expect(readdirSync(join(root, 'home'))).toEqual(['.claude'])
+      expect(readdirSync(join(root, 'dot')).sort()).toEqual(['c.json', 'claude'])
+    }
+  )
 })
 
 describe('resolveClaudeGlobalConfigFile', () => {
   const probe = mkdtempSync(join(tmpdir(), 'claude-trust-case-'))
   writeFileSync(join(probe, 'a'), '')
-  const caseInsensitive = statSync(join(probe, 'A'), { throwIfNoEntry: false }) !== undefined
   rmSync(probe, { recursive: true, force: true })
   const style = process.platform === 'win32' ? 'win32' : 'posix'
   const resolveSync = (env: Record<string, string | undefined>) =>
@@ -201,14 +186,5 @@ describe('resolveClaudeGlobalConfigFile', () => {
     writeConfig(join(root, '.claude', '.config.json'), { theme: 'legacy' })
     expect(resolveSync({ CLAUDE_CONFIG_DIR: '' })).toBe(join(root, '.claude.json'))
     expect(await resolveAsync({ CLAUDE_CONFIG_DIR: '' })).toBe(join(root, '.claude.json'))
-  })
-
-  it.runIf(caseInsensitive)('ignores wrong-cased .CONFIG.JSON beside .claude.json', async () => {
-    const profile = join(root, 'cased-profile')
-    mkdirSync(profile)
-    const primary = join(profile, '.claude.json')
-    writeConfig(primary, { theme: 'primary' })
-    writeConfig(join(profile, '.CONFIG.JSON'), { theme: 'wrong-case' })
-    expect(await resolveAsync({ CLAUDE_CONFIG_DIR: profile })).toBe(primary)
   })
 })

@@ -3,7 +3,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotOnHost } from '@/lib/bot-hosts'
-import { BotAvatar } from '../BotAvatar'
+import { BotAvatar } from '../avatars/BotAvatar'
 import './bot-home-banner.css'
 
 /** The chat is on its bot’s page, so this opens that bot’s Activity panel. */

@@ -1,16 +1,16 @@
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import React from 'react'
 import {
   projectContentField,
   projectContentFieldLabel
-} from '../../../../../shared/github/projects/project-content-field'
+} from '#shared/github/projects/project-content-field'
 import { TYPE_FIELD_DATA_TYPE } from '../table/columns'
 import type {
   GitHubIssueType,
   GitHubProjectField,
   GitHubProjectFieldMutationValue,
   GitHubProjectRow
-} from '../../../../../shared/github/projects/project-types'
+} from '#shared/github/projects/project-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { ProjectTitleCell, ProjectTypeCell } from './ProjectCellIdentity'
 import { ProjectAssigneesCell, ProjectLabelsCell } from './ProjectCellRepositoryEditors'
@@ -165,6 +165,7 @@ export default function ProjectCell({
         value={text}
         editable={editableValue}
         placeholder={t('auto.components.github.project.ProjectCell.9cb1a0c984', 'Add text')}
+        label={field.name}
         onCommit={(next) =>
           onEditField?.(field.id, next === '' ? null : { kind: 'text', text: next })
         }
@@ -179,6 +180,7 @@ export default function ProjectCell({
         editable={editableValue}
         numeric
         placeholder={t('auto.components.github.project.ProjectCell.bb7ebc11e3', 'Add number')}
+        label={field.name}
         onCommit={(next) => commitNumber(field.id, next, onEditField)}
       />
     )

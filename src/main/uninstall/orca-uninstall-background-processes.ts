@@ -5,12 +5,12 @@ import {
   listInstalledServeServiceUnits,
   removeServeServiceUnit,
   runServeServiceManager
-} from '../../shared/remote-runtime/serve-supervisor/serve-service-unit-removal'
-import { collapseHomePath } from '../../shared/skills/bundled/bundled-skill-locations'
+} from '#shared/remote-runtime/serve-supervisor/serve-service-unit-removal'
+import { collapseHomePath } from '#shared/skills/bundled/bundled-skill-locations'
 import type {
   OrcaUninstallPlan,
   OrcaUninstallSimpleEntry
-} from '../../shared/uninstall/orca-uninstall-types'
+} from '#shared/uninstall/orca-uninstall-types'
 import { daemonRuntimeDirFor } from '../daemon/endpoint/publication/daemon-runtime-dir'
 import type { OrcaUninstallHost } from './orca-uninstall-cleanup'
 import { translateMain } from '../i18n/main-i18n'
@@ -98,7 +98,15 @@ export async function runBackgroundService(
     }
     return left.length === 0
       ? { ...entry, state: 'removed', detail: null }
-      : { ...entry, state: 'error', detail: `Still installed: ${left.join(', ')}` }
+      : {
+          ...entry,
+          state: 'error',
+          detail: translateMain(
+            'settings.uninstall.detail.stillInstalledUnits',
+            'Still installed: {{units}}',
+            { units: left.join(', ') }
+          )
+        }
   } catch (error) {
     return { ...entry, state: 'error', detail: errorText(error) }
   }

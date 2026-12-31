@@ -1,4 +1,4 @@
-import type { NativeChatSessionOptionSay } from '../../../../../../src/shared/native-chat/input/session-options/native-chat-session-option-labels'
+import type { NativeChatSessionOptionSay } from '#shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { translate, type Translate } from '../../../../i18n/mobile-i18n'
 
 export function mobileNativeChatSessionOptionSay(t: Translate): NativeChatSessionOptionSay {
@@ -36,6 +36,8 @@ export function mobileNativeChatSessionOptionSay(t: Translate): NativeChatSessio
         return t('chat.sessionOptionCopy.ultracode', 'Ultracode')
       case 'ultra':
         return t('chat.sessionOptionCopy.ultra', 'Ultra')
+      case 'persistent':
+        return t('chat.sessionOptionCopy.persistent', 'Persistent')
       case 'minimalShort':
         return t('chat.sessionOptionCopy.minimalShort', 'Min')
       case 'mediumShort':

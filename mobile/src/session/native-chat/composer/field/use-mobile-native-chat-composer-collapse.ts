@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { LayoutChangeEvent } from 'react-native'
+import { cubicBezier } from 'react-native-reanimated'
 import {
   REDUCED_MOTION_FADE_MS,
   SHEET_CURVE
@@ -9,13 +10,17 @@ import { COMPOSER_CONTROL_SIZE } from '../../../../components/composer-input/com
 import {
   COMPOSER_BOX_EDGE,
   COMPOSER_PILL_GAP,
-  mobileNativeChatComposerStylesSheet as stylesSheet
+  mobileNativeChatComposerStylesSheet as stylesSheet,
+  pillFieldTop
 } from './mobile-native-chat-composer-styles'
 import { useThemedStyles } from '../../../../theme/themed-styles'
+import { useSystemTextScale } from '../../../../theme/use-system-text-scale'
 
 const EASE_MS = 200
+// However often the content changes under it, a toggle gives the box back its own height by then.
+const HOLD_LIMIT_MS = 1000
 const FADE_MS = 150
-const EASE = `cubic-bezier(${SHEET_CURVE.join(', ')})`
+const EASE = cubicBezier(...SHEET_CURVE)
 
 // rest: the box sizes itself. start: held at its height while the new layout measures. run: easing to it.
 type Phase = 'rest' | 'start' | 'run'
@@ -27,7 +32,8 @@ type Phase = 'rest' | 'start' | 'run'
  */
 export function useMobileNativeChatComposerCollapse(collapsed: boolean) {
   const styles = useThemedStyles(stylesSheet)
-  const reducedMotion = useReduceMotion() === true
+  const reducedMotion = useReduceMotion()
+  const textScale = useSystemTextScale()
   const edges = 2 * COMPOSER_BOX_EDGE
   // The pill's field stops short of the send slot, which holds the mic, or the mic and Stop.
   const [slotWidth, setSlotWidth] = useState(COMPOSER_CONTROL_SIZE)
@@ -44,17 +50,24 @@ export function useMobileNativeChatComposerCollapse(collapsed: boolean) {
       setPhase('start')
     }
   }
+  const held = phase !== 'rest'
+  const release = () => {
+    setPhase('rest')
+    setHeight(null)
+  }
   useEffect(() => {
-    if (phase === 'rest') {
-      return
+    if (held) {
+      // Also ends a toggle whose layout never changed height, which reports no new layout.
+      const timer = setTimeout(release, EASE_MS + 60)
+      return () => clearTimeout(timer)
     }
-    // Also ends a toggle whose layout never changed height, which reports no new layout.
-    const timer = setTimeout(() => {
-      setPhase('rest')
-      setHeight(null)
-    }, EASE_MS + 60)
-    return () => clearTimeout(timer)
-  }, [phase, height])
+  }, [held, phase, height])
+  useEffect(() => {
+    if (held) {
+      const timer = setTimeout(release, HOLD_LIMIT_MS)
+      return () => clearTimeout(timer)
+    }
+  }, [held, collapsed])
   const onContentLayout = (event: LayoutChangeEvent) => {
     const next = event.nativeEvent.layout.height
     contentHeight.current = next
@@ -88,6 +101,11 @@ export function useMobileNativeChatComposerCollapse(collapsed: boolean) {
             transitionTimingFunction: 'ease-out'
           }
         : null
-  const field = collapsed ? [styles.pillField, { right: slotWidth + 2 * COMPOSER_PILL_GAP }] : null
+  const field = collapsed
+    ? [
+        styles.pillField,
+        { right: slotWidth + 2 * COMPOSER_PILL_GAP, paddingTop: pillFieldTop(textScale) }
+      ]
+    : null
   return { frame, fade, field, onContentLayout, onSlotWidth: setSlotWidth }
 }

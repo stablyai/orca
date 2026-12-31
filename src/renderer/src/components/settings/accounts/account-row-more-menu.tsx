@@ -1,8 +1,10 @@
 import { useRef, useState } from 'react'
-import { Link, Loader2, LogIn, MoreHorizontal, Pause, Pencil, Play, Trash2 } from 'lucide-react'
+import { Link, LogIn, MoreHorizontal, Pencil, RedoDot, Trash2 } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import { useTrackAccountAction } from './account-action-telemetry'
 import { Button } from '../../ui/button'
+import { LoadingSpinner } from '../../ui/LoadingSpinner'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -50,6 +52,7 @@ export function AccountRowMoreMenu({
   t?: Translate
 }): React.JSX.Element | null {
   const [open, setOpen] = useState(false)
+  const trackAction = useTrackAccountAction()
   // Prevent Radix from restoring focus to the trigger after Rename focuses the inline field.
   const openingRenameRef = useRef(false)
 
@@ -75,27 +78,28 @@ export function AccountRowMoreMenu({
         setOpen(nextOpen)
       }}
     >
-      <Tooltip open={open ? false : undefined}>
+      <Tooltip>
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
             <Button
               type="button"
-              variant="ghost-muted"
-              size="icon-xs"
+              variant="ghost-muted-inset"
+              size="icon-toolbar"
               disabled={allDisabled}
               aria-label={t('accounts.rowMenu.moreActionsFor', 'More actions for {{label}}', {
                 label: accountLabel
               })}
               onClick={(event) => event.stopPropagation()}
-              className="size-[26px]"
             >
-              <MoreHorizontal className="size-3.5" />
+              <MoreHorizontal className="size-4" />
             </Button>
           </DropdownMenuTrigger>
         </TooltipTrigger>
-        <TooltipContent side="top" sideOffset={4}>
-          {t('accounts.rowMenu.moreActions', 'More actions')}
-        </TooltipContent>
+        {!open && (
+          <TooltipContent side="top" sideOffset={4}>
+            {t('accounts.rowMenu.moreActions', 'More actions')}
+          </TooltipContent>
+        )}
       </Tooltip>
       <DropdownMenuContent
         align="end"
@@ -123,10 +127,13 @@ export function AccountRowMoreMenu({
         {signInAgain ? (
           <DropdownMenuItem
             disabled={signInAgain.disabled || signInAgain.pending}
-            onSelect={signInAgain.onSignInAgain}
+            onSelect={() => {
+              trackAction('sign_in_again', 'menu')
+              signInAgain.onSignInAgain()
+            }}
           >
             {signInAgain.pending ? (
-              <Loader2 className="size-3.5 animate-spin" />
+              <LoadingSpinner className="size-3.5" />
             ) : (
               <LogIn className="size-3.5" />
             )}
@@ -134,17 +141,29 @@ export function AccountRowMoreMenu({
           </DropdownMenuItem>
         ) : null}
         {copySignInLink ? (
-          <DropdownMenuItem disabled={copySignInLink.disabled} onSelect={copySignInLink.onCopyLink}>
+          <DropdownMenuItem
+            disabled={copySignInLink.disabled}
+            onSelect={() => {
+              trackAction('sign_in_again', 'menu')
+              copySignInLink.onCopyLink()
+            }}
+          >
             <Link className="size-3.5" />
             {t('accounts.claude.copySignInLink', 'Copy sign-in link instead')}
           </DropdownMenuItem>
         ) : null}
         {pause ? (
-          <DropdownMenuItem disabled={pause.disabled} onSelect={pause.onToggle}>
-            {pause.paused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
+          <DropdownMenuItem
+            disabled={pause.disabled}
+            onSelect={() => {
+              trackAction(pause.paused ? 'resume' : 'pause', 'menu')
+              pause.onToggle()
+            }}
+          >
+            <RedoDot className="size-3.5" />
             {pause.paused
-              ? t('accounts.pause.resume', 'Resume account for auto switching')
-              : t('accounts.pause.pause', 'Pause account from auto switching')}
+              ? t('accounts.pause.resumeSwitching', 'Resume automatic switching')
+              : t('accounts.pause.pauseSwitching', 'Pause from automatic switching')}
           </DropdownMenuItem>
         ) : null}
         {(rename || signInAgain || copySignInLink || pause) && remove ? (

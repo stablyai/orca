@@ -1,3 +1,4 @@
+import type { ThreadRowDisplay } from './thread-row-display'
 import type { AgentLaunchChoices } from '../agent-launch/choices/agent-launch-choices'
 import type { TelemetrySettings } from '../telemetry/telemetry-settings-types'
 import type { BrowserProfileScope } from '../browser/profiles/browser-profile-scope'
@@ -16,7 +17,6 @@ import type { TerminalCustomTheme } from '../terminal-themes/terminal-custom-the
 import type { GlobalWindowsRuntimeDefault } from '../execution-host/project-runtime-preference'
 import type { PersistedNativeChatSessionOptions } from '../native-chat/input/native-chat-session-options'
 import type { AgentChatPermissionMode } from '../agent-launch/permissions/agent-chat-permission-mode'
-import type { ComputerAwakeMode } from '../app-lifecycle/computer-awake-mode'
 import type { CommitMessageAiSettings } from '../source-control/ai/generation/commit-message-ai-types'
 import type { HostSettingOverrides } from '../execution-host/host-setting-overrides'
 import type {
@@ -82,6 +82,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   editorInlineBlame: boolean
   /** Defaults on for profiles saved before file-editor wrapping became configurable. */
   editorWordWrap?: boolean
+  /** Fetch remote JSON schemas and SchemaStore filename mappings for JSON/JSONC validation. */
+  editorRemoteJsonSchemas?: boolean
   /** Persisted opt-out for browser spellcheck noise in rich Markdown editing surfaces. */
   richMarkdownSpellcheckEnabled?: boolean
   /** View newly opened Markdown files start in (see markdown-default-view-mode.ts); absent = Rich. */
@@ -101,8 +103,6 @@ export type GlobalSettings = GlobalSettingsBase & {
   terminalFontWeight: number
   /** One-shot Windows move from the old 500 default to Regular; pending until its notice is closed. */
   terminalFontWeightWindowsRegular?: 'notice-pending' | 'done'
-  /** One-time notice for profiles that had the retired Terminal attention experiment on; pending until shown. */
-  terminalAttentionDeprecationNotice?: 'notice-pending' | 'done'
   terminalFontWeightBold: number
   terminalLineHeight: number
   terminalScrollSensitivity: number
@@ -130,6 +130,9 @@ export type GlobalSettings = GlobalSettingsBase & {
   claudeCodeThemeSync: boolean
   /** `pending` until the offer toast shows at the next Claude launch, then `settled`. */
   claudeCodeThemeSyncOffer?: 'pending' | 'settled'
+  terminalAnimateSplits?: boolean
+  terminalEqualizeSplits?: boolean
+  terminalEqualizeSplitsNoticePending?: boolean
   terminalInactivePaneOpacity: number
   terminalActivePaneOpacity: number
   terminalPaneOpacityTransitionMs: number
@@ -144,6 +147,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   terminalWordSeparator?: string
   terminalCursorOpacity?: number
   terminalQuickCommands?: TerminalQuickCommand[]
+  /** Saved commands whose agent this version can't run; each load tries them again. */
+  terminalQuickCommandsUnavailable?: unknown[]
   /** Windows convention: right-click pastes; macOS/Linux keep the context menu. */
   terminalRightClickToPaste: boolean
   /** One-shot guard distinguishing the old global true default from a per-platform choice. */
@@ -202,13 +207,13 @@ export type GlobalSettings = GlobalSettingsBase & {
   terminalLinkClickBehavior?: 'actions' | 'open' | 'none'
   /** Middle mouse URL behavior; defaults to opening the primary routed destination. */
   terminalUrlMiddleClickBehavior?: 'open' | 'actions' | 'none'
-  /** Resume working structured chats after restart; on for new profiles, off for profiles that predate the default. Off still lists them for review before token spending. */
+  /** Resume interrupted chats on restart and recover active terminal agents after a host reboot. */
   nativeChatResumeWorkOnRestart?: boolean
   /** Queue follow-ups while the agent works on capable hosts; off for new profiles, on for older ones. */
   nativeChatQueueFollowUps?: boolean
   /** Teach newly started native chats to create inline visuals; absent means on. */
   nativeChatInlineVisuals?: boolean
-  /** Hovering a web link in chat fetches the page to preview it; absent means on. GitHub cards ignore this. */
+  /** Hovering a web link in chat or a terminal fetches the page to preview it; absent means on. GitHub cards ignore this. */
   nativeChatLinkPreviews?: boolean
   /** Spellcheck and autocorrect (system text replacement) in the chat composer; absent means on. */
   nativeChatComposerSpellcheck?: boolean
@@ -249,11 +254,13 @@ export type GlobalSettings = GlobalSettingsBase & {
   /** Escalate native-chat worker turn errors to the dispatching Run; absent means on. Renderer-only so workers cannot silence failures via CLI. */
   /** Close a finished worker's terminal or chat after a grace period; absent means on. The coordinator's runtime decides. */
   orchestrationWorkerAutoReleaseEnabled?: boolean
+  /** On a server with no window: install Orca updates by itself while nothing runs there. */
+  serverAutomaticUpdates?: boolean
   /** Coordinator agents may allow workers' permission prompts on this machine; absent means off. Not in any agent-writable settings RPC. */
   orchestrationCoordinatorApprovalsEnabled?: boolean
   /** Only toggles the sidebar shortcut; Artifacts stay reachable from Settings. */
   showArtifactsButton?: boolean
-  /** Only toggles the sidebar shortcut; Skills stay reachable from Settings. */
+  /** Controls the shortcut when the Skills page is available. */
   showSkillsButton?: boolean
   /** Only toggles the sidebar shortcut; Orca Mobile stays reachable from Settings. */
   showMobileButton?: boolean
@@ -318,15 +325,15 @@ export type GlobalSettings = GlobalSettingsBase & {
   terminalScopeHistoryByWorktree: boolean
   /** Kill switch for hidden terminal view parking: unmount long-hidden panes while a pane-less watcher keeps PTY side effects alive. */
   terminalHiddenViewParking?: boolean
-  /** Kill switch for SSH terminal parking (C1): SSH panes park like local ones; reveal restores from main's headless model, falling back to relay replay. */
+  /** Kill switch for SSH terminal parking: SSH panes park like local ones; reveal restores from main's headless model, falling back to relay replay. */
   terminalSshViewParking?: boolean
-  /** Kill switch for the hidden-worktree retention budget (C1): force-parks the least-recently-hidden un-parkable worktrees beyond a count budget or TTL. */
+  /** Kill switch for the hidden-worktree retention budget: force-parks the least-recently-hidden un-parkable worktrees beyond a count budget or TTL. */
   terminalHiddenWorktreeRetentionBudget?: boolean
   /** Kill switch for main-process PTY side-effect authority; on (default) = title/bell/agent facts via pty:sideEffect channel, not renderer byte parsing. */
   terminalMainSideEffectAuthority?: boolean
-  /** Kill switch for main's hidden-delivery gate (Phase 4): drops PTY bytes to hidden views after model ingestion; requires terminalMainSideEffectAuthority. */
+  /** Kill switch for main's hidden-delivery gate: drops PTY bytes to hidden views after model ingestion; requires terminalMainSideEffectAuthority. */
   terminalHiddenDeliveryGate?: boolean
-  /** Kill switch for main's model query responder (Phase 5); active only when both Phase-4 gates are also on. */
+  /** Kill switch for main's model query responder; active only when terminalMainSideEffectAuthority and terminalHiddenDeliveryGate are also on. */
   terminalModelQueryAuthority?: boolean
   /** Kill switch for hidden-output tail replay on reveal; active only when terminalHiddenDeliveryGate is also on. */
   terminalHiddenOutputTailReplay?: boolean
@@ -340,6 +347,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   claudeAgentTeamsDefaultDisabledMigrated?: boolean
   /** Why: closing a terminal with child processes kills foreground work; keep this skip separate from other confirmations. */
   skipCloseTerminalWithRunningProcessConfirm: boolean
+  /** Why: deleting a thread closes its tabs and stops running tasks; keep this skip separate from other confirmations. */
+  skipDeleteThreadConfirm: boolean
   /** Why: deleting an automation also deletes its run history; keep this skip separate from worktree deletion. */
   skipDeleteAutomationConfirm: boolean
   /** Why: deleting an artifact breaks a public link others may already hold; keep this skip separate from local deletions. */
@@ -410,12 +419,7 @@ export type GlobalSettings = GlobalSettingsBase & {
   confirmClosePinnedTab: boolean
   /** Why: preview tabs reuse one slot per group, so browsing replaces the open file; off makes every open its own tab. Defaults on. */
   editorPreviewTabsEnabled: boolean
-  /** When true, Orca requests local awake assertions while hook-reported agents are working. */
-  keepComputerAwakeWhileAgentsRun: boolean
-  /** Optional for mixed-version compatibility; the legacy boolean maps true to Auto. */
-  computerAwakeMode?: ComputerAwakeMode
-  /** macOS Option: auto uses keyboard layout (US → Meta, others compose); false composes; true sends Meta on both keys; left/right select one.
-   * See docs/terminal-option-key-layout-aware-default.md. */
+  /** macOS Option: auto uses keyboard layout (US → Meta, others compose); false composes; true sends Meta on both keys; left/right select one. */
   terminalMacOptionAsAlt: 'auto' | 'true' | 'false' | 'left' | 'right'
   /** First upgrade resets ambiguous old true defaults to auto, restoring non-US input; guarded so later choices persist. */
   terminalMacOptionAsAltMigrated: boolean
@@ -428,7 +432,7 @@ export type GlobalSettings = GlobalSettingsBase & {
   mobileEmulatorDefaultDeviceUdid?: string | null
   /** Explicit Android SDK root for when auto-discovery (ANDROID_HOME / default path) fails; null (default) auto-discovers. */
   androidSdkPath?: string | null
-  /** Phone-fit PTY restore delay after the last mobile subscriber: null holds indefinitely; finite values clamp to 5s–60min. See docs/mobile-fit-hold.md. */
+  /** Phone-fit PTY restore delay after the last mobile subscriber: null holds indefinitely; finite values clamp to 5s–60min. */
   mobileAutoRestoreFitMs: number | null
   /** New QR pairing: absent/automatic allows Relay + local; local-only restricts to same network. */
   mobilePairingConnectionMode?: 'automatic' | 'local-only'
@@ -442,8 +446,7 @@ export type GlobalSettings = GlobalSettingsBase & {
   experimentalPet: boolean
   /** Legacy persisted key from before the sidekick -> pet rename; read only during migration, new writes use experimentalPet. */
   experimentalSidekick?: boolean
-  /** Experimental: left-sidebar Agents view — threaded feed of agent completions, blocking/unread state, worktree creation. */
-  experimentalActivity: boolean
+  threadRowDisplay?: Partial<ThreadRowDisplay>
   /** Experimental: pop-out Kanban dashboard for monitoring and opening agent terminals across worktrees. */
   experimentalAgentDashboardPopout?: boolean
   /** Set the first time the Agent Dashboard is enabled, so its opt-in row stays findable after it is turned off. */
@@ -456,16 +459,10 @@ export type GlobalSettings = GlobalSettingsBase & {
   appRailAutoHide?: boolean
   /** Experimental: Activity Center inbox on the app rail for agents and bots needing attention; requires experimentalAppRail. */
   experimentalActivityCenter?: boolean
-  /** Set after the one-time legacy Agents tab introduction has been acknowledged. */
-  agentsSidebarIntroShown?: boolean
-  /** True when the profile previously opted into the legacy Agents view. */
-  agentsSidebarMigratedFromExperimental?: boolean
   /** How the Agent Dashboard opens: an in-window companion board or a separate pop-out window. Defaults to in-window. */
   experimentalAgentDashboardMode?: AgentDashboardMode
   /** Includes stale quiet agents as a fourth Agent Dashboard column. */
   experimentalAgentDashboardShowIdle?: boolean
-  /** One-shot migration guard for defaulting the Agents view off; later explicit opt-ins persist normally. */
-  experimentalActivityDefaultedOffForAllUsers?: boolean
   /** Experimental: automatically sleep completed, resumable background agent terminals. */
   experimentalAgentHibernation?: boolean
   /** Milliseconds a completed agent must stay idle before hibernation can be considered. */

@@ -6,7 +6,7 @@ import { openWslHostsSetting } from '../../../../runtime/hosts/wsl/use-wsl-hosts
 import {
   getWslHostsTurnedOffLabel,
   getWslHostsTurnOnLabel
-} from '../../../sidebar/host-admission/wsl/wsl-host-row-status'
+} from '@/runtime/hosts/wsl/wsl-host-row-status'
 import type { WslHostReadOutage } from '../../../wsl-host-stopped/use-stopped-wsl-host'
 import { WslHostStoppedNotice } from '../../../wsl-host-stopped/WslHostStoppedNotice'
 
@@ -26,7 +26,7 @@ type FileExplorerTreeStatusProps = {
 }
 
 /** How long a WSL root read waits before it says it is starting the distro. */
-export const STARTING_WSL_DISTRO_DELAY_MS = 700
+const STARTING_WSL_DISTRO_DELAY_MS = 700
 
 /**
  * "Starting <distro>…", mounted only once the read has waited STARTING_WSL_DISTRO_DELAY_MS: a
@@ -111,7 +111,7 @@ export function FileExplorerTreeStatus({
 
   if (error !== null) {
     return (
-      <div className="flex h-full items-center justify-center px-4 text-center text-[11px] text-muted-foreground">
+      <div className="flex h-full items-center justify-center px-4 text-center text-[11px] text-muted-foreground wrap-anywhere">
         {scopedToFolder
           ? t('fileExplorer.root.folderLoadError', 'Could not load this folder:')
           : t(

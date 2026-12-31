@@ -29,7 +29,7 @@ import { SettingsNote, SettingsSection } from '../../settings/settings-screen-fr
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { MobileBotTextButton } from '../MobileBotTextButton'
+import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 export type ComposioScope = {
@@ -260,7 +260,7 @@ export function MobileBotComposioFixKey(props: ComposioScope & { onClose: () => 
 }
 
 /** The host's Composio key: asked before an app's sign-in, or alone (Fix key) to replace a refused one. */
-export function MobileBotComposioKey(props: ComposioScope & { onClose: () => void }) {
+function MobileBotComposioKey(props: ComposioScope & { onClose: () => void }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()

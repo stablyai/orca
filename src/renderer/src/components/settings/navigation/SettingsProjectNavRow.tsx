@@ -1,10 +1,9 @@
 import { useState } from 'react'
 import { ChevronRight, Laptop, Server, Terminal } from 'lucide-react'
-import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { GitHubRepositoryIdentity } from '../../../../../shared/github/repositories/repository-identity'
-import type { RepoIcon } from '../../../../../shared/repository/appearance/repo-icon'
-import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
+import type { ProjectHostSetup } from '#shared/project/project-types'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import type { GitHubRepositoryIdentity } from '#shared/github/repositories/repository-identity'
+import type { RepoIcon } from '#shared/repository/appearance/repo-icon'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
@@ -118,7 +117,7 @@ export function SettingsProjectNavRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const project = section.project
-  const expandable = project && !isFolderRepo(project.project) && project.setups.length > 1
+  const expandable = project && project.setups.length > 1
   const [open, setOpen] = useState(false)
   const parentActive = active && !(expandable && open)
   const rowPaddingStart = getSettingsProjectNavPaddingStart(depth)

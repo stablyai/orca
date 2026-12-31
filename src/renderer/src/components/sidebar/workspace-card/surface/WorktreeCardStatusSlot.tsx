@@ -6,26 +6,19 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
 import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
-import type { WorktreeStatus } from '../../../../../../shared/worktree/row-display/worktree-status-rollup'
-import '../activity/worktree-card-empty-inputs'
+import type { WorktreeStatus } from '#shared/worktree/row-display/worktree-status-rollup'
 import { FilledBellIcon } from '../identity/worktree-card-glyphs'
 import StatusIndicator from './StatusIndicator'
-import { useWorktreeActivityStatus } from '../activity/use-worktree-activity-status'
+import { useWorktreeCardTitleStatus } from './worktree-card-title-status'
+import { useWorktreeCardSlotState } from './use-worktree-card-slot-state'
 import { laneStatusWithLineage } from './worktree-card-lineage-lane-status'
-import { useShallow } from 'zustand/react/shallow'
-import { useAppStore } from '@/store/index'
-import {
-  selectEphemeralVmWorkspaceRuntime,
-  selectEphemeralVmWorkspaceWaking
-} from '@/store/slices/ephemeral-vm/ephemeral-vm-lifecycle'
-import { selectIsSleepingWorktree } from '../../workspace-actions/sleep/use-worktree-sleep-state'
-import { getEphemeralVmHostState } from '../../../../../../shared/execution-host/execution-host-health'
+import { getEphemeralVmHostState } from '#shared/execution-host/execution-host-health'
 import { getVmStateLabel, VmStateIcon, WorktreeCardVmStateBadge } from './WorktreeCardVmStateBadge'
-import type { WorktreeCardPrDisplay } from '../review/worktree-card-pr-display'
+import type { WorktreeCardPrDisplay } from '@/lib/workspace/references/worktree-card-pr-display'
 import { ReviewIcon } from '@/components/github/review-status-icon'
 import { getReviewStatusLabel, STALE_REVIEW_SHIMMER } from '../review/worktree-review-presentation'
 import { handleShimmerAnimationStart } from '@/components/ui/shared-animation-clock'
-import type { WorkspaceReviewChecksSummary } from '../../../../../../shared/workspace-attachments/workspace-review-checks'
+import type { WorkspaceReviewChecksSummary } from '#shared/workspace-attachments/workspace-review-checks'
 import {
   WorkspaceReviewChecksIndicator,
   workspaceReviewChecksLabel
@@ -65,12 +58,12 @@ function getSleepingStatusLabel(t: Translate = translate): string {
 }
 // Offset optically left-heavy branch glyphs to align with centered activity dots.
 const compactReviewAndBranchStatusIconClassName = 'size-[13px] translate-x-px'
-export const branchStatusIconClassName = `${compactReviewAndBranchStatusIconClassName} text-muted-foreground opacity-70 forced-colors:opacity-100`
+const branchStatusIconClassName = `${compactReviewAndBranchStatusIconClassName} text-muted-foreground opacity-70 forced-colors:opacity-100`
 // The whole sleeping row is dimmed; extra glyph tint would double-dim it.
 const sleepingStatusIconClassName = 'size-[13px] text-muted-foreground'
 // Overlay unread on the glyph's corner without widening the lane; the ring separates it from busy glyphs.
 // Blue, not amber: the lane already spends yellow and orange on working, pending checks and needs-you.
-export const unreadAlertDotClassName =
+const unreadAlertDotClassName =
   'pointer-events-none absolute right-0 bottom-0 size-[6px] rounded-full bg-unread ring-2 ring-worktree-sidebar'
 
 export function getUnreadToggleTooltip(isUnread: boolean): string {
@@ -121,27 +114,28 @@ export function WorktreeCardStatusSlot({
   const t = useTranslate()
   const collectionChecks = reviewChecks && reviewChecks.total > 1 ? reviewChecks : undefined
   const isReviewStale = reviewStale || Boolean(collectionChecks?.stale)
-  const liveStatus = laneStatusWithLineage(useWorktreeActivityStatus(worktreeId), lineageStatus)
-  const status = statusOverride ?? liveStatus
-  // One subscription per card: rows mount by the hundreds, and every listener runs on each store write.
-  const { isSleeping, vmRuntime, vmWaking } = useAppStore(
-    useShallow((state) => ({
-      isSleeping: selectIsSleepingWorktree(state, worktreeId),
-      vmRuntime: selectEphemeralVmWorkspaceRuntime(state, worktreeId),
-      vmWaking: selectEphemeralVmWorkspaceWaking(state, worktreeId)
-    }))
-  )
+  const {
+    activity,
+    isSleeping: workspaceSleeping,
+    vmRuntime,
+    vmWaking
+  } = useWorktreeCardSlotState(worktreeId)
+  const isSleeping = useWorktreeCardTitleStatus()?.sleeping ?? workspaceSleeping
+  const status = statusOverride ?? laneStatusWithLineage(activity, lineageStatus)
   const vmState = vmRuntime ? getEphemeralVmHostState(vmRuntime.status, vmWaking) : null
   const vmFailure = vmRuntime?.failure ?? null
   const statusLabel = getWorktreeStatusLabel(status) || status
-  // Sleeping remains distinct from quiet done/branch/review states; attention keeps its own glyph.
-  const canShowSleepingStatus =
-    newCardStyle && showStatus && isSleeping && QUIET_REVIEW_REPLACEABLE_STATUSES.has(status)
   const canShowReviewStatus =
     newCardStyle &&
     showStatus &&
     (prDisplay !== null || Boolean(collectionChecks)) &&
-    !canShowSleepingStatus &&
+    QUIET_REVIEW_REPLACEABLE_STATUSES.has(status)
+  // Review outranks sleep: the dimmed row already shows sleep, only the glyph can show the PR.
+  const canShowSleepingStatus =
+    newCardStyle &&
+    showStatus &&
+    isSleeping &&
+    !canShowReviewStatus &&
     QUIET_REVIEW_REPLACEABLE_STATUSES.has(status)
   const canShowBranchStatus =
     newCardStyle &&
@@ -164,12 +158,16 @@ export function WorktreeCardStatusSlot({
     isReviewStale && canShowReviewStatus && (collectionChecks || prDisplay)
       ? `${passiveStatusLabel} · ${t('workspace.links.lastKnownStatus', 'Last known status')}`
       : passiveStatusLabel
+  const laneLabel =
+    canShowReviewStatus && isSleeping
+      ? `${reviewLabel} · ${getSleepingStatusLabel(t)}`
+      : reviewLabel
   const hasAlertDot = isUnread || hasHeldBrowserPrompt
   const pendingPromptLabel = t('browserTab.pendingPrompt', 'Page is waiting for a response')
   const statusWithUnread =
     newCardStyle && isUnread
-      ? t('workspace.activity.unreadLabel', '{{status}} · Unread', { status: reviewLabel })
-      : reviewLabel
+      ? t('workspace.activity.unreadLabel', '{{status}} · Unread', { status: laneLabel })
+      : laneLabel
   const passiveStatusAnnouncement = hasHeldBrowserPrompt
     ? `${statusWithUnread} · ${pendingPromptLabel}`
     : statusWithUnread
@@ -182,6 +180,7 @@ export function WorktreeCardStatusSlot({
     : undefined
   const reviewStatusIconClassName = cn(
     compactReviewAndBranchStatusIconClassName,
+    isSleeping && 'contrast-75 saturate-60 forced-colors:filter-none',
     // Same last-known treatment as the hover card's reference rows.
     isReviewStale && STALE_REVIEW_SHIMMER
   )
@@ -334,10 +333,7 @@ export function WorktreeCardStatusSlot({
               )
             ) : showsUnreadBell ? (
               <>
-                <FilledBellIcon
-                  className="size-[13px] text-unread-bell drop-shadow-sm"
-                  data-status-glyph-ink="bell"
-                />
+                <FilledBellIcon className="size-[13px] text-unread-bell drop-shadow-sm" />
                 {hasHeldBrowserPrompt ? classicAlertDot : null}
               </>
             ) : showStatus ? (

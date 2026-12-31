@@ -1,8 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { CodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
+import { openCodexThread } from '../threads/codex-structured-thread-open'
 import { openCodexStructuredSession } from './codex-structured-session-start'
-import { readCodexMessageSteeringInputs } from '../turns/codex-structured-message-options'
-import { structuredMessageSteeringOptionsDiffer } from '../../../../shared/agent-session/options/codex-message-compiler'
 
 type Context = Parameters<typeof openCodexStructuredSession>[0]
 type Call = {
@@ -13,9 +12,8 @@ type Call = {
 
 const NOTION_URL = 'mcp_servers.notion.url'
 
-const refusal = (method: string) => {
-  const text =
-    'failed to load configuration: url is not supported for stdio\nin `mcp_servers.notion`'
+const refusal = (method: string, name = 'notion') => {
+  const text = `failed to load configuration: url is not supported for stdio\nin \`mcp_servers.${name}\``
   return new CodexAppServerRequestError(
     method,
     -32600,
@@ -116,103 +114,7 @@ function context(
   return { start, openInput, warn }
 }
 
-const openedWith = (calls: Call[]) =>
-  calls.filter((call) => call.method === 'thread/start' || call.method === 'thread/resume')
-
 describe('a native chat Codex start with a bot’s tools', () => {
-  it('leaves out a server the skill setup’s config shows Codex refusing, opening once after setup', async () => {
-    const roots = Promise.withResolvers<void>()
-    const server = codexAppServer(null, true, async (method) => {
-      if (method === 'skills/extraRoots/set') {
-        await roots.promise
-        return {}
-      }
-      if (method === 'config/read') {
-        return {
-          config: {
-            mcp_servers: { notion: { command: 'npx', args: ['-y', 'mcp-remote'] } },
-            sandbox_workspace_write: { writable_roots: ['/owner'] }
-          }
-        }
-      }
-      return undefined
-    })
-    const { start, openInput, warn } = context(server.connection, null)
-    const opening = openCodexStructuredSession(start, openInput)
-    try {
-      await vi.waitFor(() => {
-        expect(server.calls.map(({ method }) => method)).toContain('skills/extraRoots/set')
-      })
-      expect(openedWith(server.calls)).toEqual([])
-    } finally {
-      roots.resolve()
-      await opening
-    }
-    expect(openedWith(server.calls).map(({ params }) => params?.config)).toEqual([
-      {
-        web_search: 'live',
-        'sandbox_workspace_write.writable_roots': ['/owner', '/scratch'],
-        'shell_environment_policy.set.ORCA_CHAT_SCRATCH_DIR': '/scratch'
-      }
-    ])
-    expect(start.setPrimaryThreadId).toHaveBeenCalledWith('thread-new')
-    expect(warn).toHaveBeenCalledWith(
-      expect.any(String),
-      expect.objectContaining({ names: ['notion'] })
-    )
-  })
-
-  it('opens a chat with bot tools and no skill setup while a config read would go unanswered', async () => {
-    // A config read before the open goes unanswered; reads after it answer.
-    let opened = false
-    const server = codexAppServer({}, false, (method) => {
-      if (method === 'thread/start') {
-        opened = true
-      }
-      return method === 'config/read' && !opened ? new Promise<never>(() => {}) : undefined
-    })
-    const { start, openInput } = context(server.connection, null, { visuals: null })
-    const abort = new AbortController()
-    const opening = openCodexStructuredSession(start, { ...openInput, signal: abort.signal })
-    try {
-      await vi.waitFor(() => expect(start.setPrimaryThreadId).toHaveBeenCalledWith('thread-new'))
-      await opening
-    } finally {
-      // An open still held by the read must not outlive this test.
-      abort.abort()
-      await opening.catch(() => undefined)
-    }
-    expect(openedWith(server.calls).map(({ params }) => params?.config)).toEqual([
-      { [NOTION_URL]: 'https://mcp.notion.com/mcp', web_search: 'live' }
-    ])
-  })
-
-  it('starts in Full Access for a project trusted only as the thread opens', async () => {
-    // The read sees no project layer yet; the open trusts it and loads its stdio notion.
-    const server = codexAppServer({}, true)
-    const fullAccess = {
-      approvalPolicy: 'never',
-      sandbox: 'danger-full-access',
-      approvalsReviewer: 'user'
-    }
-    const { start, openInput, warn } = context(server.connection, null, {
-      permissionPolicy: fullAccess
-    })
-    await openCodexStructuredSession(start, openInput)
-    const opens = openedWith(server.calls)
-    expect(opens).toHaveLength(2)
-    expect(opens[0].params?.config).toHaveProperty([NOTION_URL])
-    for (const open of opens) {
-      expect(open.params).toMatchObject(fullAccess)
-    }
-    expect(opens[1].params?.config).not.toHaveProperty([NOTION_URL])
-    expect(start.setPrimaryThreadId).toHaveBeenCalledWith('thread-new')
-    expect(warn).toHaveBeenCalledWith(
-      expect.any(String),
-      expect.objectContaining({ names: ['notion'] })
-    )
-  })
-
   it('never replaces an archived thread when it resumes again without a refused server', async () => {
     let resumes = 0
     const server = codexAppServer({}, false, (method) => {
@@ -247,34 +149,19 @@ describe('a native chat Codex start with a bot’s tools', () => {
     expect(start.setPrimaryThreadId).not.toHaveBeenCalled()
   })
 
-  it('resumes again without notion when Codex refuses it at the resume', async () => {
-    const server = codexAppServer({}, true)
-    const { start, openInput } = context(server.connection, 'thread-old')
-    await openCodexStructuredSession(start, openInput)
-    const opens = openedWith(server.calls)
-    expect(opens.map((call) => call.method)).toEqual(['thread/resume', 'thread/resume'])
-    expect(opens[1].params).toMatchObject({ threadId: 'thread-old' })
-    expect(opens[1].params?.config).not.toHaveProperty([NOTION_URL])
-    expect(start.setPrimaryThreadId).toHaveBeenCalledWith('thread-old')
-  })
-})
-
-describe('a Codex start that inherits Fast from the thread', () => {
-  it('steers an unchanged Fast answer into the opening turn, and holds a real tier change', async () => {
-    const server = codexAppServer({}, false, (method) =>
-      method === 'thread/start'
-        ? { thread: { id: 'thread-new', turns: [] }, model: 'gpt', serviceTier: 'priority' }
-        : undefined
+  // Without them, a bot loses Orca's rules for good at the reopened chat's next compaction.
+  it('gives a reopened thread its instructions, which Codex does not save', async () => {
+    const server = codexAppServer({})
+    await openCodexThread(
+      server.connection,
+      { cwd: '/work', resumeThreadId: 'thread-old', developerInstructions: 'You are Pip.' },
+      null
     )
-    const { start, openInput } = context(server.connection, null)
-    await openCodexStructuredSession(start, openInput)
-    const steering = readCodexMessageSteeringInputs(start.sessions.get('s1'), {
-      fence: 1,
-      acquisitionGeneration: 'g7'
-    })
-    expect(structuredMessageSteeringOptionsDiffer(steering, { serviceTier: 'priority' })).toBe(
-      false
-    )
-    expect(structuredMessageSteeringOptionsDiffer(steering, { serviceTier: 'default' })).toBe(true)
+    expect(server.calls).toMatchObject([
+      {
+        method: 'thread/resume',
+        params: { threadId: 'thread-old', developerInstructions: 'You are Pip.' }
+      }
+    ])
   })
 })

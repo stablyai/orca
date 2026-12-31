@@ -1,7 +1,14 @@
 import { StringDecoder } from 'node:string_decoder'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { detachInheritedReadable, type ProviderChild } from './provider-child'
 
 export const STDERR_TAIL_MAX_CHARS = 8192
+const STDERR_DETAIL_MAX_CHARS = 400
+
+/** A provider's stderr tail as error detail, capped without splitting a surrogate pair. */
+export function providerStderrDetail(stderrTail: string): string {
+  return sliceAtCodeUnitLimit(stderrTail.trim(), STDERR_DETAIL_MAX_CHARS)
+}
 
 export type ProviderStderrTailOptions = {
   onOutput?: () => void
@@ -27,12 +34,12 @@ export class ProviderStderrTail {
     private readonly options: ProviderStderrTailOptions
   ) {
     this.lineMaxChars = options.stderrLineMaxChars ?? STDERR_TAIL_MAX_CHARS
-    // Use a local decoder (never setEncoding) so detaching stops UTF-8 decoding too.
-    child.stderr.on('data', this.onData)
-    child.stderr.once('end', this.onEnd)
     this.detachStdoutOutput = options.onOutput
       ? observeReaderOutput(child.stdout, options.onOutput)
       : null
+    // Use a local decoder (never setEncoding) so detaching stops UTF-8 decoding too.
+    child.stderr.on('data', this.onData)
+    child.stderr.once('end', this.onEnd)
   }
 
   read(): string {
@@ -70,10 +77,11 @@ export class ProviderStderrTail {
       const lines = (this.line + text).split('\n')
       const pending = lines.pop() ?? ''
       // Keep the prompt prefix until the complete line can be classified.
-      lines.forEach((line, index) => {
+      for (let index = 0; index < lines.length; index += 1) {
+        const line = lines[index]
         const cut = (index === 0 && this.lineCut) || line.length > this.lineMaxChars
         this.retainLine(cut ? line.slice(0, this.lineMaxChars) : line, cut)
-      })
+      }
       this.lineCut = (lines.length === 0 && this.lineCut) || pending.length > this.lineMaxChars
       this.line = pending.slice(0, this.lineMaxChars)
     } else {

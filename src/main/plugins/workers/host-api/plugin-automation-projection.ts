@@ -1,15 +1,15 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import type { PluginHostResult } from '../../../../shared/plugins/workers/plugin-host-api'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { PluginHostResult } from '#shared/plugins/workers/plugin-host-api'
 import {
   PLUGIN_HOST_ID_MAX_LENGTH,
   PLUGIN_HOST_TEXT_MAX_LENGTH
-} from '../../../../shared/plugins/workers/plugin-host-api-workspace-methods'
+} from '#shared/plugins/workers/plugin-host-api-workspace-methods'
 import {
   PLUGIN_AUTOMATION_LIST_LIMIT,
   PLUGIN_AUTOMATION_SCHEDULE_MAX
-} from '../../../../shared/plugins/workers/plugin-host-api-automation-methods'
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+} from '#shared/plugins/workers/plugin-host-api-automation-methods'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 /** The parts of a stored automation plugins may read; the rest (precheck, agent arguments,
  *  launch setup, setup trust, owner) never reaches them. */
@@ -44,7 +44,14 @@ export const automationAnswer = lazyZodSchema(() =>
     precheck: z.object({ command: z.string() }).nullable().optional(),
     agentArgs: z.string().nullable().optional(),
     extraAgentArgs: z.string().optional(),
-    launchPreferences: z.record(z.string(), z.unknown()).optional()
+    launchPreferences: z.record(z.string(), z.unknown()).optional(),
+    // Read only to tell whether it runs in a bot group room seat; never projected.
+    bot: z
+      .object({
+        runsIn: z.string(),
+        chat: z.object({ sessionId: z.string() }).optional()
+      })
+      .optional()
   })
 )
 export type PluginAutomationRecord = z.output<typeof automationAnswer>

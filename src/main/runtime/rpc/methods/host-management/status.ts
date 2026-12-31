@@ -1,58 +1,105 @@
-import { SHARE_SCOPED } from '../../../../../shared/bots/bot-share-rpc-methods'
-import { defineMethod } from '../../core'
+import { isConsentDesktop } from './agent-cli-consent-desktop'
+import { SHARE_SCOPED } from '#shared/bots/sharing/bot-share-rpc-methods'
+import { defineMethod, type RpcContext } from '../../core'
+import { agentCliAutoUpdate } from '../../../construction/runtime-agent-cli-auto-update'
 import { getRemoteServerUpdaterSnapshot } from '../../../hosts/management/remote-server-updater'
 import { getPublishedHostDescriptor } from '../../../hosts/platform-probe/host-descriptor'
-import { StatusGetParams } from '../../../../../shared/rpc-contract/host-management/status-params'
+import { StatusGetParams } from '#shared/rpc-contract/host-management/status-params'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import type { HostStatusReply } from '#shared/rpc-contract/host-management/status-rpc-results'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { readHostMachineWithin } from '../../../hosts/platform-probe/runtime-host-machine'
 import { MACHINE_NAME_PUBLISH_WAIT_MS } from '../../../hosts/platform-probe/runtime-machine-name'
 import { botShareScopedView } from '../../../../bots/team-share/bot-share-scoped-view'
 import { workspaceTeammateOf } from '../../../../bots/team-share/agent-workspace-tracker'
-import { ensureBundledMobileWebBundleCheckedAsync } from '../mobile-delivery/bundled-mobile-web-bundle'
+import {
+  ensureBundledMobileWebBundleCheckedAsync,
+  warmBundledMobileWebBundle
+} from '../mobile-delivery/bundled-mobile-web-bundle'
 import { warmGitBashAvailabilityWithin } from '../../../../pty/shell-startup/git-bash'
 import { sessionTabsHideAllAgentSessions } from '../session-tabs/session-tab-agent-status-projection'
+import { MEMBER_FILTERED } from '../../callers/rpc-method-callers'
+
+export function receiptStatus(context: RpcContext) {
+  const token = isConsentDesktop(context) && agentCliAutoUpdate(context.runtime).loaded?.token()
+  return token
+    ? ({ agentCliReceiptToken: token } satisfies AddedReplyField<
+        HostStatusReply,
+        'agentCliReceiptToken'
+      >)
+    : {}
+}
 
 export const STATUS_METHODS = [
   defineMethod({
     name: 'status.get',
     permission: 'workspace',
     share: SHARE_SCOPED,
+    // A targeted status is the server's own, so a server workspace gates on what that server supports.
+    callers: { phone: 'execution-host', teammate: MEMBER_FILTERED },
     params: StatusGetParams,
-    handler: async (params, context) => {
+    handler: async (params, context): Promise<RpcResultByMethod['status.get']> => {
       const { runtime, pairedDeviceId, clientKind, clientCapabilities } = context
       // Why: a liveness probe needs only an answer; the full status is ~12 KB on every idle probe.
       if (params.probe === true) {
-        return { runtimeId: runtime.getRuntimeId(), graphStatus: runtime.getGraphStatus() }
+        return {
+          runtimeId: runtime.parts.host.getRuntimeId(),
+          graphStatus: runtime.parts.window.getGraphStatus()
+        } satisfies AddedReplyField<HostStatusReply, 'runtimeId' | 'graphStatus'>
       }
       // A workspace teammate reads the host as a paired client does, all but the update offer
       // (updates are the owner's); any other teammate, only what their Orca checks.
       const teammate = workspaceTeammateOf(context)
       const share = teammate ? undefined : botShareScopedView(context)?.['status.get']
+      warmBundledMobileWebBundle()
       if (share) {
-        const { appVersion } = await getRemoteServerUpdaterSnapshot(runtime.getRuntimeId())
-        return share({ ...runtime.getStatus(), appVersion })
+        const { appVersion } = await getRemoteServerUpdaterSnapshot(
+          runtime.parts.host.getRuntimeId()
+        )
+        await ensureBundledMobileWebBundleCheckedAsync()
+        return share({ ...runtime.parts.host.getStatus(), appVersion } satisfies AddedReplyField<
+          HostStatusReply,
+          'appVersion'
+        >)
       }
       // Bound friendly-name waiting below the CLI status timeout; slow lookup falls back to hostname, never host-down.
       // Hardware shares that bound; a slow first probe omits hostMachine until a later read.
       const [, hostMachine] = await Promise.all([
-        runtime.machineNameReady(),
+        runtime.parts.host.machineNameReady(),
         readHostMachineWithin(MACHINE_NAME_PUBLISH_WAIT_MS),
-        ensureBundledMobileWebBundleCheckedAsync(),
         warmGitBashAvailabilityWithin(MACHINE_NAME_PUBLISH_WAIT_MS)
       ])
-      const snapshot = await getRemoteServerUpdaterSnapshot(runtime.getRuntimeId())
-      const hostDescriptor = getPublishedHostDescriptor(runtime.getRuntimeId())
+      const snapshot = await getRemoteServerUpdaterSnapshot(runtime.parts.host.getRuntimeId())
+      // A cached miss can expire while other providers answer.
+      await ensureBundledMobileWebBundleCheckedAsync()
+      const hostDescriptor = getPublishedHostDescriptor(runtime.parts.host.getRuntimeId())
       return {
-        ...runtime.getStatus(),
-        ...(hostDescriptor ? { hostDescriptor } : {}),
-        ...(hostMachine ? { hostMachine } : {}),
-        ...(pairedDeviceId ? { pairedDeviceId } : {}),
+        ...runtime.parts.host.getStatus(),
+        ...receiptStatus(context),
+        ...(hostDescriptor
+          ? ({ hostDescriptor } satisfies AddedReplyField<HostStatusReply, 'hostDescriptor'>)
+          : {}),
+        ...(hostMachine
+          ? ({ hostMachine } satisfies AddedReplyField<HostStatusReply, 'hostMachine'>)
+          : {}),
+        ...(pairedDeviceId
+          ? ({ pairedDeviceId } satisfies AddedReplyField<HostStatusReply, 'pairedDeviceId'>)
+          : {}),
         // A phone holding a desktop pairing link sees no chats; this tells it why.
         ...(sessionTabsHideAllAgentSessions(clientKind, clientCapabilities)
-          ? { agentSessionsHidden: true }
+          ? ({ agentSessionsHidden: true } satisfies AddedReplyField<
+              HostStatusReply,
+              'agentSessionsHidden'
+            >)
           : {}),
         appVersion: snapshot.appVersion,
-        ...(teammate ? {} : { remoteUpdateSupport: snapshot.support })
-      }
+        ...(teammate
+          ? {}
+          : ({ remoteUpdateSupport: snapshot.support } satisfies AddedReplyField<
+              HostStatusReply,
+              'remoteUpdateSupport'
+            >))
+      } satisfies AddedReplyField<HostStatusReply, 'appVersion'>
     }
   })
 ]

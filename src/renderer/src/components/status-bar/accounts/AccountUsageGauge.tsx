@@ -1,50 +1,101 @@
 import React from 'react'
-import { useAppStore } from '../../../store'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
-  getTightestUsageResetAt,
-  getTightestUsageSection,
+  getUsageHealthTone,
+  normalizeUsagePercentageDisplay
+} from '#shared/agent-usage/display/usage-percentage-display'
+import { normalizeStatusBarUsageMode } from '#shared/status-bar/status-bar-usage-mode'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { isGroupedUsagePool } from '#shared/agent-usage/display/grouped-usage-pool'
+import {
+  getProviderDisplayName,
+  isSpendWithoutLimit
+} from '#shared/agent-usage/display/usage-provider-windows'
+import {
+  formatHeadlineWindowLabel,
+  getAccountUsageWindow,
   getTopScopedSection,
   getUrgentScopedSection,
   usedSections
 } from '../usage/usage-headline-sections'
-import { formatResetsInCaption } from '../usage/usage-reset-caption'
-import { useResetCountdownClock } from '../usage/useResetCountdownClock'
+import { formatResetsInCaption, validResetAt } from '../usage/usage-reset-caption'
+import { useResetCountdownClock, useUsageAfterReset } from '../usage/useResetCountdownClock'
 import { getUsageRosterRowState } from '../usage/usage-roster-row-state'
-import { isClaudeUsageWaitingForClaude } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
+import { isClaudeUsageWaitingForClaude } from '#shared/agent-usage/status-copy/usage-error-copy'
 import {
   formatBareUsagePercentage,
-  formatScopedUsageTitle,
-  formatUsagePercentageLabel
+  formatUsagePercentageLabel,
+  formatUsageRowReading,
+  fullUsageSection
 } from '../usage/usage-percentage-label'
-import { getUsageHealthTone } from '../usage/usage-health-tone'
+import { UsageReadingTooltip, useUsageReadingSurface } from '../usage/UsageReadingTooltip'
+import { STRONG_USAGE_TRACK_CLASS } from '../usage/usage-health-tone'
 import { UsageBar, UsageValue } from '../usage/usage-meter'
 import { formatSummaryPoolGroupLabel } from '../usage/usage-pool-label'
-import { InlineUsageBars, InlineUsageSkeleton } from '../usage/InlineProviderUsage'
-import { claudeInactiveUsageId } from '../../../../../shared/agent-accounts/claude/claude-system-default-usage'
-import { claudeAccountDistroKey } from '../../../../../shared/claude-account-identity'
+import { InlineUsageBars } from '../usage/InlineProviderUsage'
+import { claudeInactiveUsageId } from '#shared/agent-accounts/claude/claude-system-default-usage'
+import { accountDistroKey as claudeAccountDistroKey } from '#shared/agent-accounts/runtime-selection'
 import type { ClaudeStatusSwitchTarget } from './status-bar-runtime-targets'
 
-export function useNotCheckedDescription(): string {
+/** Muted state for an account whose usage read is in flight. */
+export function AccountUsageReading(): React.JSX.Element {
   const t = useTranslate()
-  return t('auto.components.status.bar.tooltip.claude.waiting.label', 'Updates when Claude runs')
-}
-
-/** Muted placeholder for an account Orca has not read yet; the reason is a tooltip, not visible text. */
-export function AccountUsageNotChecked(): React.JSX.Element {
-  const t = useTranslate()
-  const description = useNotCheckedDescription()
   return (
     <span
-      data-usage-not-checked
-      title={description}
-      className="flex justify-end text-[11px] text-muted-foreground"
+      data-usage-reading
+      className="flex min-h-7 items-center justify-end text-[11px] text-muted-foreground"
     >
-      {t('auto.components.status.bar.UsageRosterPanel.notChecked', 'Not checked')}
+      {t('accounts.usageRead.reading', 'Reading usage…')}
     </span>
+  )
+}
+
+/** Muted state for an account whose read ended without a reading; the reason is a tooltip. */
+export function AccountUsageUnavailable({ reason }: { reason?: string }): React.JSX.Element {
+  const t = useTranslate()
+  const why = reason ?? t('accounts.usageRead.failed', "Orca couldn't read this account's usage")
+  const line = (
+    <span
+      data-usage-unavailable
+      className="flex min-h-7 items-center justify-end text-[11px] text-muted-foreground"
+    >
+      {t('auto.components.status.bar.tooltip.f8b8dbed85', 'Usage unavailable')}
+    </span>
+  )
+  return (
+    <UsageReadingTooltip account read={() => why} title={why}>
+      {line}
+    </UsageReadingTooltip>
+  )
+}
+
+/** Muted placeholder for a reading that says nothing about ordinary requests (Fable only). */
+export function AccountUsageNotChecked({
+  provider = 'claude'
+}: {
+  provider?: ProviderRateLimits['provider']
+}): React.JSX.Element {
+  const t = useTranslate()
+  const description = t(
+    'accounts.usageRead.updatesOnRun',
+    'Updates the next time {{agent}} runs.',
+    {
+      agent: getProviderDisplayName(provider)
+    }
+  )
+  const line = (
+    <span
+      data-usage-not-checked
+      className="flex min-h-7 items-center justify-end text-[11px] text-muted-foreground"
+    >
+      {t('auto.components.status.bar.UsageRosterPanel.notChecked', 'No reading yet')}
+    </span>
+  )
+  return (
+    <UsageReadingTooltip account read={() => description} title={description}>
+      {line}
+    </UsageReadingTooltip>
   )
 }
 
@@ -58,7 +109,7 @@ export function isClaudeAccountNotChecked(limits: ProviderRateLimits | null | un
 
 /** One mini bar and value per account, or all windows in Detailed switcher rows. */
 export function AccountUsageGauge({
-  limits,
+  limits: reading,
   isFetching,
   detailed = false
 }: {
@@ -69,95 +120,107 @@ export function AccountUsageGauge({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const display = normalizeUsagePercentageDisplay(
-    useAppStore((state) => state.usagePercentageDisplay)
-  )
-  const usageMode = normalizeStatusBarUsageMode(useAppStore((state) => state.statusBarUsageMode))
+  const inSurface = useUsageReadingSurface()
+  const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
+  const usageMode = normalizeStatusBarUsageMode(useAppStoreKey('statusBarUsageMode'))
+  const { limits } = useUsageAfterReset(reading)
   // Keep Fable-only accounts on the unchecked fallback; Detailed rows expand only when primary windows exist.
   const hasPrimaryInlineWindows = Boolean(
     !limits.buckets?.length && (limits.session || limits.weekly || limits.monthly)
   )
-  const showInlineBars = detailed && usageMode === 'verbose' && hasPrimaryInlineWindows
-  const headline = showInlineBars ? null : getTightestUsageSection(limits, t)
-  const resetAt = headline ? getTightestUsageResetAt(limits, headline, t) : null
+  const showInlineBars =
+    isSpendWithoutLimit(limits.extraUsage) ||
+    (detailed && usageMode === 'verbose' && hasPrimaryInlineWindows)
+  const headline = showInlineBars ? null : getAccountUsageWindow(limits, t)
+  const resetAt = validResetAt(headline?.resetsAt)
   const now = useResetCountdownClock([resetAt])
   if (showInlineBars) {
     return <InlineUsageBars limits={limits} isFetching={isFetching} />
   }
   if (!headline) {
-    if (usedSections(limits, t).length > 0 || isClaudeAccountNotChecked(limits)) {
+    if (usedSections(limits, t).length > 0) {
       // Why: Fable alone says nothing about ordinary requests, so the account reads as unchecked.
-      return <AccountUsageNotChecked />
+      return <AccountUsageNotChecked provider={limits.provider} />
+    }
+    if (isClaudeAccountNotChecked(limits)) {
+      return (
+        <AccountUsageUnavailable
+          reason={t(
+            'auto.components.status.bar.tooltip.claude.waiting.label',
+            'Updates when Claude runs'
+          )}
+        />
+      )
     }
     if (limits.status !== 'error') {
       return null
     }
     const state = getUsageRosterRowState(limits, false, t)
     return (
-      <span className="flex justify-end text-3xs text-muted-foreground">
+      <span className="flex min-h-7 items-center justify-end text-3xs text-muted-foreground">
         {state.kind === 'sign-in'
           ? t('auto.components.status.bar.StatusBar.f19a63e7cd', 'Sign in to see usage')
           : state.statusLabel}
       </span>
     )
   }
-  const poolLabel = formatSummaryPoolGroupLabel(limits, headline.window)
-  const usageLabel = formatUsagePercentageLabel(headline.window.usedPercent, display, t)
+  const poolLabel = formatSummaryPoolGroupLabel(limits, headline)
+  const usageLabel = formatUsagePercentageLabel(headline.usedPercent, display, t)
   const resetCaption = formatResetsInCaption(resetAt, now, intlLocale, t)
   // Show Antigravity's other pool whenever either pool is near/at exhaustion so multi-account rows stay scannable.
   const secondary =
     limits.provider === 'antigravity'
-      ? getUsageHealthTone(headline.window.usedPercent) === 'urgent'
+      ? getUsageHealthTone(headline.usedPercent) === 'urgent'
         ? getTopScopedSection(limits, t)
         : getUrgentScopedSection(limits, t)
       : null
-  const secondaryPoolLabel = secondary
-    ? formatSummaryPoolGroupLabel(limits, secondary.window)
-    : null
-  const primaryAria = poolLabel ? `${poolLabel} ${usageLabel}` : usageLabel
+  const secondaryPoolLabel =
+    secondary && isGroupedUsagePool(secondary.window) ? secondary.label : null
+  const windowLabel = formatHeadlineWindowLabel(limits, headline, t)
+  const primaryAria = [poolLabel, windowLabel, usageLabel].filter(Boolean).join(' ')
   const ariaLabel = [
     primaryAria,
+    resetCaption,
     secondary && secondaryPoolLabel
       ? `${secondaryPoolLabel} ${formatUsagePercentageLabel(secondary.window.usedPercent, display, t)}`
-      : null,
-    resetCaption
+      : null
   ]
     .filter((part): part is string => Boolean(part))
     .join(' · ')
-  return (
+  const line = (
     <div
       role="img"
       aria-label={ariaLabel}
       className={`flex min-w-0 flex-col items-end ${isFetching ? 'animate-pulse motion-reduce:animate-none' : ''}`}
     >
       <div className="flex w-full min-w-0 items-center justify-end gap-2">
-        {poolLabel ? (
-          <span className="min-w-0 truncate text-2xs text-muted-foreground" title={poolLabel}>
-            {poolLabel}
+        {/* Why wrap and clip: without room, the window name drops to a hidden second line. */}
+        {poolLabel || windowLabel ? (
+          <span className="flex h-[1lh] min-w-0 flex-wrap content-start justify-end gap-x-2 overflow-hidden text-2xs text-muted-foreground">
+            {poolLabel ? (
+              <span className="min-w-0 truncate" title={inSurface ? undefined : poolLabel}>
+                {poolLabel}
+              </span>
+            ) : null}
+            {windowLabel ? (
+              <span className="shrink-0 @max-[10rem]/usage:hidden">{windowLabel}</span>
+            ) : null}
           </span>
         ) : null}
         {/* Why health: account rows only render inside a provider's details card. */}
         <UsageBar
-          usedPercent={headline.window.usedPercent}
+          usedPercent={headline.usedPercent}
           display={display}
           tone="health"
           className="h-[5px] w-[30px] shrink-0"
+          trackClassName={STRONG_USAGE_TRACK_CLASS}
         />
         <UsageValue
-          usedPercent={headline.window.usedPercent}
+          usedPercent={headline.usedPercent}
           display={display}
           className="w-9 shrink-0 text-right text-xs font-medium"
         />
       </div>
-      {secondary && secondaryPoolLabel ? (
-        <span
-          data-usage-secondary-pool
-          title={formatScopedUsageTitle(limits, secondary, display, t)}
-          className="max-w-full truncate text-3xs tabular-nums text-muted-foreground"
-        >
-          {`${secondaryPoolLabel} ${formatBareUsagePercentage(secondary.window.usedPercent, display, t)}`}
-        </span>
-      ) : null}
       {resetCaption ? (
         <span
           data-usage-reset-caption
@@ -166,7 +229,30 @@ export function AccountUsageGauge({
           {resetCaption}
         </span>
       ) : null}
+      {secondary && secondaryPoolLabel ? (
+        <span
+          data-usage-secondary-pool
+          title={
+            inSurface
+              ? undefined
+              : `${fullUsageSection(limits, secondary.window, t).label}: ${formatUsagePercentageLabel(secondary.window.usedPercent, display, t)}`
+          }
+          className="max-w-full truncate text-3xs tabular-nums text-muted-foreground"
+        >
+          {`${secondaryPoolLabel} ${formatBareUsagePercentage(secondary.window.usedPercent, display, t)}`}
+        </span>
+      ) : null}
     </div>
+  )
+  return (
+    <UsageReadingTooltip
+      account
+      read={() =>
+        formatUsageRowReading(limits, display, now, t, fullUsageSection(limits, headline, t))
+      }
+    >
+      {line}
+    </UsageReadingTooltip>
   )
 }
 
@@ -207,13 +293,14 @@ export function renderClaudeRowUsage(
     liveActive &&
     matchesClaudeReadingAccount(target, liveActive)
   const limits = active ? liveActive : inactive?.rateLimits
+  // A lapsed-token reading says nothing new while a fresh read is in flight.
+  if (!active && inactive?.isFetching && (!limits || isClaudeAccountNotChecked(limits))) {
+    return <AccountUsageReading />
+  }
   if (limits) {
     const fetching = active ? liveActive.status === 'fetching' : Boolean(inactive?.isFetching)
     return <AccountUsageGauge limits={limits} isFetching={fetching} detailed />
   }
-  if (inactive?.isFetching) {
-    return <InlineUsageSkeleton />
-  }
-  // Why local only: an older host publishes no per-account readings, so "not checked" could be false.
-  return claudeInactiveUsageId(target) && !hasRemote ? <AccountUsageNotChecked /> : null
+  // Why local only: an older host publishes no per-account readings, so "unavailable" could be false.
+  return claudeInactiveUsageId(target) && !hasRemote ? <AccountUsageUnavailable /> : null
 }

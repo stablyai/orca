@@ -5,7 +5,7 @@ import {
   readSavedPairingInterface,
   selectRefreshedNetworkAddress
 } from './pairing/mobile-network-interface-selection'
-import type { PairingNetworkInterface } from '../../../../shared/remote-runtime/pairing/pairing-address-auto-selection'
+import type { PairingNetworkInterface } from '#shared/remote-runtime/pairing/pairing-address-auto-selection'
 import {
   useMobilePairingCustomAddress,
   useMobilePairingCustomAddresses
@@ -13,7 +13,8 @@ import {
 import {
   addMobilePairingCustomAddress,
   removeMobilePairingCustomAddress
-} from '../../../../shared/remote-runtime/pairing/mobile-pairing-custom-address'
+} from '#shared/remote-runtime/pairing/mobile-pairing-custom-address'
+import { appStoreActions } from '@/store/actions'
 
 function haveSameAddresses(left: readonly string[], right: readonly string[]): boolean {
   return left.length === right.length && left.every((address, index) => address === right[index])
@@ -37,7 +38,7 @@ export function useMobilePairingAddressPreference(args: {
   selectAddressAfterRefresh: (interfaces: readonly PairingNetworkInterface[]) => void
 } {
   const { networkInterfaces, onSelectionInvalidated } = args
-  const updateSettings = useAppStore((state) => state.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   const savedCustomAddress = useMobilePairingCustomAddress()
   const savedCustomAddresses = useMobilePairingCustomAddresses()
   const [selectedAddress, setSelectedAddress] = useState<string | undefined>(savedCustomAddress)
@@ -48,12 +49,15 @@ export function useMobilePairingAddressPreference(args: {
   const selectedAddressRef = useRef(selectedAddress)
   const selectedAddressIsManualRef = useRef(savedCustomAddress !== undefined)
   const selectedAddressWasExplicitlySelectedRef = useRef(savedCustomAddress !== undefined)
+  const hasResolvedAddressRef = useRef(false)
   const customAddressesRef = useRef(savedCustomAddresses)
   const observedCustomAddressRef = useRef(savedCustomAddress)
   const pendingCustomAddressWritesRef = useRef<(string | undefined)[]>([])
 
   const selectAddressAfterRefresh = useCallback(
     (interfaces: readonly PairingNetworkInterface[]): void => {
+      const hadResolvedAddress = hasResolvedAddressRef.current
+      hasResolvedAddressRef.current = true
       // Read at refresh time: another window may have changed the pick since mount.
       const saved = selectedAddressIsManualRef.current
         ? null
@@ -79,9 +83,9 @@ export function useMobilePairingAddressPreference(args: {
         }
         return
       }
-      // The first default resolution matches main’s minted address; invalidating would discard a valid QR.
-      // A restored pick that differs from that default must re-mint.
+      // Only the initial default resolution matches main’s minted address; later refreshes must re-mint.
       const invalidatesQr =
+        hadResolvedAddress ||
         selectedAddressRef.current !== undefined ||
         (nextIsExplicit && nextAddress !== selectRefreshedNetworkAddress(undefined, interfaces))
       selectedAddressRef.current = nextAddress
@@ -189,6 +193,7 @@ export function useMobilePairingAddressPreference(args: {
         mobilePairingCustomAddresses: nextCustomAddresses
       })
       if (addressChanged) {
+        hasResolvedAddressRef.current = true
         onSelectionInvalidated({ address: nextAddress, source: 'user' })
       }
     },
@@ -216,6 +221,7 @@ export function useMobilePairingAddressPreference(args: {
     setSelectedAddress(nextAddress)
     setSelectedAddressIsCustom(savedCustomAddress !== undefined)
     if (addressChanged) {
+      hasResolvedAddressRef.current = true
       onSelectionInvalidated({ address: nextAddress, source: 'external' })
     }
   }, [networkInterfaces, onSelectionInvalidated, savedCustomAddress])

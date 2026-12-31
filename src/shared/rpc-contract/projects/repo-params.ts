@@ -1,10 +1,14 @@
-import { WorkspaceHookSettingsSchema } from '../../workspace-setup/hooks/workspace-hook-settings-schema'
+import {
+  hookSettingsChangeFields,
+  WorkspaceHookSettingsSchema
+} from '../../workspace-setup/hooks/workspace-hook-settings-schema'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 // Opt-in: a caller holding afterSnapshotId's repos gets `unchanged`; older hosts take no params and ignore it.
 export const RepoList = lazyZodSchema(() =>
   z.object({
+    deferInlineIcons: z.literal(true).optional(),
     afterSnapshotId: z.string().min(1).max(128).nullable().optional()
   })
 )
@@ -35,7 +39,11 @@ export const RepoCreate = lazyZodSchema(() =>
   })
 )
 
-export const RepoClone = lazyZodSchema(() =>
+export const RepoEnclosingGitRepo = lazyZodSchema(() =>
+  z.object({ parentPath: requiredString('Missing parent path') })
+)
+
+export const RepoCloneTarget = lazyZodSchema(() =>
   z.object({
     url: requiredString('Missing clone URL'),
     destination: requiredString('Missing clone destination'),
@@ -43,9 +51,15 @@ export const RepoClone = lazyZodSchema(() =>
   })
 )
 
+export const RepoClone = lazyZodSchema(() =>
+  RepoCloneTarget.extend({ displayName: z.string().optional() })
+)
+
 export const RepoCloneCancel = lazyZodSchema(() => z.object({ operationId: z.uuid() }))
 
-export const RepoCloneCancellable = lazyZodSchema(() => RepoClone.extend(RepoCloneCancel.shape))
+export const RepoCloneCancellable = lazyZodSchema(() =>
+  RepoCloneTarget.extend(RepoCloneCancel.shape)
+)
 
 export const RepoSetBaseRef = lazyZodSchema(() =>
   z.object({
@@ -78,7 +92,7 @@ const SetupHooksCreateSourceParam = lazyZodSchema(() =>
     .optional()
 )
 
-/** See `repoHooksCheckIsBackground`: only `wakeWslDistro` may open a stopped WSL distro (E9). */
+/** See `repoHooksCheckIsBackground`: only `wakeWslDistro` may open a stopped WSL distro. */
 export const RepoHooksCheck = lazyZodSchema(() =>
   RepoSelector.extend({
     background: z.boolean().optional(),
@@ -89,8 +103,15 @@ export const RepoHooksCheck = lazyZodSchema(() =>
 
 /** `repo.hooks`: `createSource` reports the setup a create from that ref would run. */
 export const RepoHooksRead = lazyZodSchema(() =>
-  RepoSelector.extend({
+  RepoWithHost.extend({
     createSource: SetupHooksCreateSourceParam
+  })
+)
+
+/** `wakeWslDistro`: the user's Retry, which may start a stopped WSL distro; older hosts drop it. */
+export const RepoBaseRefDefault = lazyZodSchema(() =>
+  RepoSelector.extend({
+    wakeWslDistro: OptionalBoolean
   })
 )
 
@@ -127,6 +148,7 @@ export const ProjectGroupUpdate = lazyZodSchema(() =>
     groupId: requiredString('Missing group id'),
     updates: z.object({
       hookSettings: WorkspaceHookSettingsSchema.optional(),
+      ...hookSettingsChangeFields(),
       name: OptionalString,
       isCollapsed: z.boolean().optional(),
       tabOrder: OptionalFiniteNumber,

@@ -4,8 +4,11 @@ import { createHash } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 import {
   WINDOWS_ARM64_BLOCKMAP_ASSET,
+  WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET,
   WINDOWS_ARM64_INSTALLER_ASSET,
   WINDOWS_ARM64_MANIFEST_ASSET,
+  WINDOWS_X64_BRIDGE_MANIFEST_ASSET,
+  WINDOWS_X64_MANIFEST_ASSET,
   validateBlockmapBuffer,
   validateWindowsArm64ManifestForRelease
 } from './windows-arm64-carry-forward.mjs'
@@ -18,8 +21,10 @@ export function getRequiredReleaseAssetNames(tag) {
     'latest-linux.yml',
     'latest-linux-arm64.yml',
     'latest-mac.yml',
-    'latest.yml',
-    'latest-arm64.yml',
+    WINDOWS_X64_MANIFEST_ASSET,
+    WINDOWS_X64_BRIDGE_MANIFEST_ASSET,
+    WINDOWS_ARM64_MANIFEST_ASSET,
+    WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET,
     'orca-linux.AppImage',
     'orca-linux-arm64.AppImage',
     `orca-ide_${version}_amd64.deb`,
@@ -91,16 +96,6 @@ async function fetchRelease(repo, tag, token, fetchImpl) {
   return release
 }
 
-async function fetchAssetText(repo, asset, token, fetchImpl) {
-  const res = await githubFetch(
-    fetchImpl,
-    `https://api.github.com/repos/${repo}/releases/assets/${asset.id}`,
-    token,
-    'application/octet-stream'
-  )
-  return res.text()
-}
-
 async function fetchAssetBuffer(repo, asset, token, fetchImpl) {
   const res = await githubFetch(
     fetchImpl,
@@ -153,9 +148,12 @@ export async function verifyRequiredReleaseAssets({
     'latest-linux.yml',
     'latest-linux-arm64.yml',
     'latest-mac.yml',
-    'latest.yml',
-    WINDOWS_ARM64_MANIFEST_ASSET
+    WINDOWS_X64_MANIFEST_ASSET,
+    WINDOWS_X64_BRIDGE_MANIFEST_ASSET,
+    WINDOWS_ARM64_MANIFEST_ASSET,
+    WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET
   ]
+  const manifestBuffers = new Map()
   const manifestTexts = new Map()
 
   for (const manifestName of manifestNames) {
@@ -163,7 +161,9 @@ export async function verifyRequiredReleaseAssets({
     if (!manifestAsset) {
       continue
     }
-    const manifestText = await fetchAssetText(repo, manifestAsset, token, fetchImpl)
+    const manifestBuffer = await fetchAssetBuffer(repo, manifestAsset, token, fetchImpl)
+    const manifestText = manifestBuffer.toString('utf8')
+    manifestBuffers.set(manifestName, manifestBuffer)
     manifestTexts.set(manifestName, manifestText)
     // Without it, updaters on a dropped macOS install a build that cannot launch.
     if (manifestName === 'latest-mac.yml' && !/^minimumSystemVersion:/m.test(manifestText)) {
@@ -196,6 +196,26 @@ export async function verifyRequiredReleaseAssets({
       ]
         .filter(Boolean)
         .join('\n')
+    )
+  }
+
+  // During the SignPath bridge era, stable*.yml must stay byte-identical to latest*.yml.
+  if (
+    !manifestBuffers
+      .get(WINDOWS_X64_BRIDGE_MANIFEST_ASSET)
+      .equals(manifestBuffers.get(WINDOWS_X64_MANIFEST_ASSET))
+  ) {
+    throw new Error(
+      `Release ${tag} ${WINDOWS_X64_BRIDGE_MANIFEST_ASSET} is not byte-identical to ${WINDOWS_X64_MANIFEST_ASSET}.`
+    )
+  }
+  if (
+    !manifestBuffers
+      .get(WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET)
+      .equals(manifestBuffers.get(WINDOWS_ARM64_MANIFEST_ASSET))
+  ) {
+    throw new Error(
+      `Release ${tag} ${WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET} is not byte-identical to ${WINDOWS_ARM64_MANIFEST_ASSET}.`
     )
   }
 

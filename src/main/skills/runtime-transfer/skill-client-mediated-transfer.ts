@@ -1,32 +1,22 @@
 import { open } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { SkillPackageIdentity } from '../../../shared/skills/installation/skill-install-contract'
-import type { SkillBundlePackageIdentity } from '../../../shared/skills/installation/skill-bundle-install-contract'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParamsExcept } from '#shared/rpc-contract/rpc-send-params'
+import type { SkillPackageIdentity } from '#shared/skills/installation/skill-install-contract'
+import type { SkillBundlePackageIdentity } from '#shared/skills/installation/skill-bundle-install-contract'
 import {
   SKILL_UPLOAD_CHUNK_MAX_BYTES,
   SkillUploadBeginResultSchema
-} from '../../../shared/skills/sharing/skill-upload-session-contract'
-import { callRuntimeEnvironment } from '../../ipc/runtime-environments/requests/runtime-environment-transport-routing'
+} from '#shared/skills/sharing/skill-upload-session-contract'
+import { callRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
 import { downloadSkillPackageGrant } from '../package-download/skill-package-download'
 import { startSkillPhaseOperation } from '../observability/skill-operation-observability'
 import { retrySkillTransferRpc, throwIfSkillTransferCancelled } from './skill-transfer-rpc-retry'
+import { skillPackageDownloadOrigins } from './skill-package-download-origins'
 
 const REMOTE_TRANSFER_TIMEOUT_MS = 5 * 60_000
 const REMOTE_TRANSFER_CLEANUP_TIMEOUT_MS = 15_000
-
-/** Where a skill or bot package may be downloaded from; a dev build adds the configured test origins. */
-export function skillPackageDownloadOrigins(allowConfiguredOrigins: boolean): string[] {
-  const origins = ['https://storage.googleapis.com']
-  if (allowConfiguredOrigins && process.env.ORCA_SKILL_PACKAGE_DOWNLOAD_ORIGINS) {
-    origins.push(
-      ...process.env.ORCA_SKILL_PACKAGE_DOWNLOAD_ORIGINS.split(',')
-        .map((origin) => origin.trim())
-        .filter(Boolean)
-    )
-  }
-  return [...new Set(origins)]
-}
 
 function retryableRemoteTransferError(error: unknown): boolean {
   return !(error instanceof Error && error.message.startsWith('skill-transfer-remote-'))
@@ -115,11 +105,15 @@ async function transferSkillPackageToRuntimeUnobserved(
           signal: input.signal,
           retryable: retryableRemoteTransferError,
           call: () =>
-            remoteCall<{ acknowledgedOffset: number }>(
+            remoteCall<RpcResultByMethod['skills.uploadChunk']>(
               input.userDataPath,
               input.environmentId,
               'skills.uploadChunk',
-              { uploadId, offset, bytesBase64: bytes.toString('base64') },
+              {
+                uploadId,
+                offset,
+                bytesBase64: bytes.toString('base64')
+              } satisfies RpcSendParamsExcept<'skills.uploadChunk', 'uploadId'>,
               input.signal
             )
         })

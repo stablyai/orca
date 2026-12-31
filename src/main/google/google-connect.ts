@@ -16,6 +16,7 @@ import {
   type GoogleServiceChoice
 } from '../../shared/google/google-scopes'
 import { CallerOwnedSignInFlows } from '../runtime/caller-owned-sign-in-flows'
+import { HostCopyError } from '../../shared/host-copy/host-copy-error'
 import {
   googleAccessToken,
   GoogleAccountUnavailableError,
@@ -86,7 +87,7 @@ export class GoogleConnect {
     this.flows = new CallerOwnedSignInFlows(
       async (_route, channel, options) => {
         if (!options) {
-          throw new Error('The Google sign-in did not start.')
+          throw new HostCopyError('googleSignInNotStarted')
         }
         // Kept before a reconnect saves a newer connectedAt, and after a first account is saved.
         await resolveGoogleDefaultAccount()
@@ -141,7 +142,7 @@ export class GoogleConnect {
   async importClient(fileText: string): Promise<GoogleClientView> {
     const parsed = parseGoogleClientFile(fileText)
     if (!parsed.ok) {
-      throw new Error(parsed.message)
+      throw new HostCopyError(parsed.messageCode, parsed.messageParams)
     }
     const { clientId, clientSecret, projectId } = parsed
     const config = {
@@ -264,6 +265,10 @@ export class GoogleConnect {
     return toWire(this.flows.submitCode(owner, flowId, callbackUrl))
   }
 
+  isSigningIn(flowId: string): boolean {
+    return this.flows.activeFlow()?.flowId === flowId
+  }
+
   async cancelSignIn(owner: string, flowId: string): Promise<GoogleSignInStatus> {
     return toWire(await this.flows.cancel(owner, flowId))
   }
@@ -299,6 +304,8 @@ function toWire(status: {
   phase: GoogleSignInStatus['phase']
   prompt?: GoogleSignInPrompt
   error?: string
+  errorCode?: string
+  errorParams?: Record<string, string>
   account?: GoogleAccountView
 }): GoogleSignInStatus {
   return {
@@ -307,6 +314,8 @@ function toWire(status: {
     phase: status.phase,
     ...(status.prompt ? { prompt: status.prompt } : {}),
     ...(status.error ? { error: status.error } : {}),
+    ...(status.errorCode ? { errorCode: status.errorCode } : {}),
+    ...(status.errorParams ? { errorParams: status.errorParams } : {}),
     ...(status.account ? { account: status.account } : {})
   }
 }
@@ -315,9 +324,4 @@ function toWire(status: {
 const keyOf = (client: { clientId: string; savedAt: number }): string =>
   `${client.clientId}:${client.savedAt}`
 
-export {
-  getGoogleConnect,
-  googleRuntimeCapabilities,
-  installGoogleConnect,
-  resolveGoogleConnect
-} from './google-connect-slot'
+export { installGoogleConnect } from './google-connect-slot'

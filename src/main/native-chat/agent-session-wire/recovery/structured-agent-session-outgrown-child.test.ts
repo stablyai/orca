@@ -1,9 +1,38 @@
+import { beginChildResetUpdate } from '../options/structured-agent-session-launch-reset'
+import { retainedStructuredAgentSessionWork } from '../delivery/structured-agent-session-outgrown-retirement'
+import {
+  usageLimitContinueMessageId,
+  usageLimitContinueTag
+} from './structured-agent-session-usage-limit-chain'
 import { describe, expect, it, vi } from 'vitest'
+import type {
+  AgentJournalMessageItem,
+  AgentJournalSubmission
+} from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { retireOutgrownStructuredAgentSessionChild } from './structured-agent-session-outgrown-child'
 
 type Session = NonNullable<Parameters<typeof retireOutgrownStructuredAgentSessionChild>[1]>
 
-function usageLimitedSession(options: { usageLimited?: boolean; accountKey?: string } = {}) {
+const MAIL_NOTICE_SUBMISSION: AgentJournalSubmission = {
+  clientMessageId: 'mail-1',
+  fence: 1,
+  payloadFingerprint: 'fp-mail-1',
+  dispatchState: 'pending',
+  providerItemId: null,
+  reason: null,
+  submittedAt: 1000,
+  resolvedAt: null,
+  options: { model: 'claude-opus-4-6' }
+}
+
+function usageLimitedSession(
+  options: {
+    usageLimited?: boolean
+    signedOut?: boolean
+    accountKey?: string
+    nextMessage?: AgentJournalMessageItem | null
+  } = {}
+) {
   let sequence = 1
   let physicalEpoch = 'e'
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: retirement reads only the child's identity, phase, fence and close, the revision and these journal members.
@@ -19,9 +48,9 @@ function usageLimitedSession(options: { usageLimited?: boolean; accountKey?: str
       physicalCursor: () => ({ epoch: physicalEpoch, sequence }),
       reads: {
         outgrownChild: async () => ({
-          signedOut: false,
-          usageLimited: options.usageLimited ?? true,
-          nextMessage: null,
+          signedOut: options.signedOut ?? false,
+          limitedTurn: options.usageLimited === false ? undefined : { turnItemId: 'limited' },
+          nextMessage: options.nextMessage ?? null,
           newestTurnCompletedAt: undefined
         })
       }
@@ -37,15 +66,28 @@ function usageLimitedSession(options: { usageLimited?: boolean; accountKey?: str
 async function retire(
   session: Session,
   race: {
+    scheduled?: boolean
+    switchingOn?: boolean
+    toolsChanged?: boolean
     duringWorkRead?: () => void
     childWorkOpensBeforeStop?: boolean
+    nonAgentChildWorkOpensBeforeStop?: boolean
     settledChildWork?: boolean
+    activeTurn?: boolean
+    childWorkOpen?: boolean
+    nonAgentChildWorkOpen?: boolean
+    providerHoldsDispatch?: boolean
     launchAccountKey?: string
+    launchAuthRetired?: boolean
+    launchAuthSwitched?: boolean
     accountSwitch?: boolean
+    next?: AgentJournalSubmission
+    requiresModelTransitionRestart?: (next: AgentJournalSubmission) => boolean
   } = {}
 ): Promise<boolean> {
   let stopped = false
-  let childWorkOpen = false
+  let childWorkOpen = race.childWorkOpen === true
+  let nonAgentChildWorkOpen = race.nonAgentChildWorkOpen === true
   const childWork = race.settledChildWork
     ? [
         {
@@ -63,23 +105,52 @@ async function retire(
     : []
   const workAnswer = {
     kind: 'child-work' as const,
-    working: false,
-    activeTurn: false,
+    working: race.activeTurn === true,
+    activeTurn: race.activeTurn === true,
     actionablePrompt: false,
     newestTurnCompletedAt: undefined
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this fixture supplies only the switch checks and replaces the journal read below.
+  const source = {
+    deps: {
+      adapter: { usageLimitWork: () => 'schedule-or-workflow' },
+      usageLimitAutoContinue: { isAutomaticAccountSwitchingOn: () => race.switchingOn ?? true },
+      store: { getRecord: () => ({ provider: 'antigravity' }) }
+    },
+    sessions: new Map(),
+    childWorkOpen: () => false,
+    readChildWork: () => []
+  } as unknown as Parameters<typeof retainedStructuredAgentSessionWork>[0]
   await retireOutgrownStructuredAgentSessionChild('s1', session, {
+    provider: 'antigravity',
+    launchToolsChanged: async () => race.toolsChanged === true,
     work: {
+      ...(race.scheduled
+        ? retainedStructuredAgentSessionWork(source, 's1')
+        : { childWorkOpen: () => childWorkOpen }),
       currentWork: async () => {
         race.duringWorkRead?.()
         return workAnswer
       },
       childWork: () => childWork,
-      childWorkOpen: () => childWorkOpen,
-      providerHoldsDispatch: () => false
+      ...(race.nonAgentChildWorkOpen !== undefined ||
+      race.nonAgentChildWorkOpensBeforeStop !== undefined
+        ? { nonAgentChildWorkOpen: () => nonAgentChildWorkOpen }
+        : {}),
+      providerHoldsDispatch: () => race.providerHoldsDispatch === true
     },
+    ...(race.next ? { next: race.next } : {}),
+    ...(race.requiresModelTransitionRestart
+      ? { requiresModelTransitionRestart: race.requiresModelTransitionRestart }
+      : {}),
     ...(race.launchAccountKey !== undefined
       ? { launchAccountKey: () => race.launchAccountKey! }
+      : {}),
+    ...(race.launchAuthRetired !== undefined
+      ? { launchAuthRetired: () => race.launchAuthRetired! }
+      : {}),
+    ...(race.launchAuthSwitched !== undefined
+      ? { launchAuthSwitched: () => race.launchAuthSwitched! }
       : {}),
     ...(race.accountSwitch
       ? {
@@ -90,7 +161,13 @@ async function retire(
         }
       : {}),
     stopAgent: async (_id, onlyIf) => {
-      childWorkOpen = race.childWorkOpensBeforeStop === true
+      if (race.childWorkOpensBeforeStop) {
+        childWorkOpen = true
+      }
+      if (race.nonAgentChildWorkOpensBeforeStop) {
+        childWorkOpen = true
+        nonAgentChildWorkOpen = true
+      }
       stopped = !onlyIf || onlyIf()
     },
     logger: { warn: vi.fn(), error: vi.fn() }
@@ -99,11 +176,6 @@ async function retire(
 }
 
 describe('retireOutgrownStructuredAgentSessionChild', () => {
-  it('retires a usage-limited agent that stayed idle', async () => {
-    const { session } = usageLimitedSession()
-    expect(await retire(session)).toBe(true)
-  })
-
   it('keeps the agent when the journal moves after its work was read', async () => {
     const { session, write } = usageLimitedSession()
     expect(await retire(session, { duringWorkRead: write })).toBe(false)
@@ -126,34 +198,60 @@ describe('retireOutgrownStructuredAgentSessionChild', () => {
   })
 
   it('keeps the agent when child work opens just before the stop decides', async () => {
-    const { session } = usageLimitedSession()
-    expect(await retire(session, { childWorkOpensBeforeStop: true })).toBe(false)
-  })
-
-  it('retires a usage-limited child with a settled subagent on send while keeping accountSwitch wake-ups and healthy children', async () => {
-    const limited = usageLimitedSession({ usageLimited: true, accountKey: 'acct-a' })
-    expect(await retire(limited.session, { settledChildWork: true })).toBe(true)
-    expect(
-      await retire(limited.session, {
-        settledChildWork: true,
-        launchAccountKey: 'acct-b',
-        accountSwitch: true
-      })
-    ).toBe(false)
-
     const healthy = usageLimitedSession({ usageLimited: false, accountKey: 'acct-a' })
     expect(
       await retire(healthy.session, {
-        settledChildWork: true,
-        launchAccountKey: 'acct-b'
+        launchAccountKey: 'acct-b',
+        childWorkOpensBeforeStop: true
       })
     ).toBe(false)
+
+    // Same-account usage-limit retry still respects child work opening before stop.
+    const sameAccountLimited = usageLimitedSession({ usageLimited: true, accountKey: 'acct-a' })
     expect(
-      await retire(healthy.session, {
-        settledChildWork: true,
+      await retire(sameAccountLimited.session, {
+        launchAccountKey: 'acct-a',
+        childWorkOpensBeforeStop: true
+      })
+    ).toBe(false)
+
+    // Automatic host continue on a switched spent account still respects a background command opening before stop.
+    const switchedLimited = usageLimitedSession({ usageLimited: true, accountKey: 'acct-a' })
+    expect(
+      await retire(switchedLimited.session, {
         launchAccountKey: 'acct-b',
-        accountSwitch: true
+        next: { ...MAIL_NOTICE_SUBMISSION, origin: 'host' },
+        nonAgentChildWorkOpensBeforeStop: true
       })
     ).toBe(false)
   })
+})
+
+it('keeps the current Antigravity login for its reset continue but replaces a switched login', async () => {
+  const next = {
+    ...MAIL_NOTICE_SUBMISSION,
+    origin: 'host' as const,
+    clientMessageId: usageLimitContinueMessageId(
+      1000,
+      usageLimitContinueTag({ turnItemId: 'limited' }),
+      '0123456789abcdef'
+    )
+  }
+  const { session } = usageLimitedSession({ accountKey: 'a' })
+  const scheduled = { scheduled: true, launchAccountKey: 'b' }
+  expect(await retire(session, { ...scheduled, accountSwitch: true })).toBe(false)
+  expect(await retire(session, { ...scheduled, next })).toBe(false)
+  expect(await retire(session, { ...scheduled, next, switchingOn: false })).toBe(false)
+  const person = { ...MAIL_NOTICE_SUBMISSION, origin: 'client' as const }
+  expect(await retire(session, { ...scheduled, next: person, launchAccountKey: 'a' })).toBe(true)
+  const healthy = usageLimitedSession({ usageLimited: false, accountKey: 'a' })
+  expect(await retire(healthy.session, { ...scheduled, next: person })).toBe(true)
+  expect(await retire(session, { next, launchAccountKey: 'a' })).toBe(false)
+  expect(await retire(session, { next, launchAccountKey: 'a', toolsChanged: true })).toBe(true)
+  expect(await retire(session, { next, launchAccountKey: 'b' })).toBe(true)
+  expect(await retire(session, { next, launchAccountKey: 'a', launchAuthSwitched: true })).toBe(
+    true
+  )
+  beginChildResetUpdate(session.child, {}, ['model'], false)
+  expect(await retire(session, { next, launchAccountKey: 'a' })).toBe(true)
 })

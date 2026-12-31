@@ -1,14 +1,14 @@
 import { createHash } from 'node:crypto'
-import { session, type Session } from 'electron'
-import type { MainHttpClient } from '../network/http-client'
+import { net, session, type Session } from 'electron'
+import type { MainHttpClient, MainHttpFetchInit } from '../network/http-client'
 import { hasElectronProxyCredentialsForSession } from '../network/electron-proxy-credentials'
 import {
   applyProxySettingsToSession,
   getProxySessionApplicationReadiness
 } from '../network/proxy-settings'
-import type { NetworkProxySettings } from '../../shared/network/network-proxy'
-import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
-import { fetchWithProxyLogin } from './electron-proxy-login-fetch'
+import type { NetworkProxySettings } from '#shared/network/network-proxy'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { fetchWithElectronClientRequest } from './electron-client-request-fetch'
 
 function isHttpUrl(url: string): boolean {
   try {
@@ -33,27 +33,35 @@ async function hasConfiguredProxyCredentials(
 async function fetchFromSession(
   proxySession: Session,
   url: string,
-  init: RequestInit | undefined
+  init: MainHttpFetchInit | undefined
 ): Promise<Response> {
-  if (
+  const { beforeSend, ...requestInit } = init ?? {}
+  // Electron's session.fetch rejects redirect:'manual'; ClientRequest exposes manual hops and answers proxy login.
+  const useClientRequest =
     isHttpUrl(url) &&
-    (await hasConfiguredProxyCredentials(proxySession, init?.signal ?? undefined))
-  ) {
-    return fetchWithProxyLogin(new Request(url, init), proxySession)
+    (requestInit.redirect === 'manual' ||
+      (await hasConfiguredProxyCredentials(proxySession, requestInit.signal ?? undefined)))
+  beforeSend?.()
+  if (useClientRequest) {
+    return fetchWithElectronClientRequest(new Request(url, requestInit), {
+      request: (options) => net.request(options),
+      proxySession,
+      credentialsMode: requestInit.credentials
+    })
   }
-  return proxySession.fetch(url, init)
+  return proxySession.fetch(url, requestInit)
 }
 
-async function fetchFromDefaultSession(url: string, init?: RequestInit): Promise<Response> {
-  // Not ready falls through too: the default-session request guard cancels it.
-  return fetchFromSession(session.defaultSession, url, init)
+async function fetchFromDefaultSession(url: string, init?: MainHttpFetchInit): Promise<Response> {
+  // Not ready falls through (default-session guard cancels it); omit cookies so main fetch stays stateless like headless Node.
+  return fetchFromSession(session.defaultSession, url, { ...init, credentials: 'omit' })
 }
 
 /** One in-memory partition per proxy so concurrent requests through different proxies never share a session. */
 async function fetchThroughProxy(
   proxy: NetworkProxySettings,
   url: string,
-  init?: RequestInit
+  init?: MainHttpFetchInit
 ): Promise<Response> {
   // Hash so proxy credentials never appear in the partition name.
   const key = createHash('sha256')
@@ -65,7 +73,7 @@ async function fetchThroughProxy(
   if (applied.source !== 'settings') {
     throw new Error('Proxy settings are invalid')
   }
-  return fetchFromSession(proxySession, url, init)
+  return fetchFromSession(proxySession, url, { ...init, credentials: 'omit' })
 }
 
 type PartitionProxyApplyResult = Awaited<ReturnType<typeof applyProxySettingsToSession>>
@@ -121,8 +129,9 @@ async function fetchFromPartition(
   return fetchFromSession(targetSession, url, init)
 }
 
-/** Chromium honors session/proxy state; read defaultSession per call because it throws before app readiness. */
+/** Chromium honors proxy/TLS state without ambient cookies; read defaultSession per call because it throws before app readiness. */
 export const electronHttpClient: MainHttpClient = {
+  request: (options) => net.request(options),
   fetch: fetchFromDefaultSession,
   appliesConfiguredProxy: true,
   fetchThroughProxy,

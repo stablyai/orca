@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path'
 import type {
   FileWriteDiskPrecondition,
   FileWriteResult
-} from '../../../shared/file-write/file-write-disk-precondition'
+} from '#shared/file-write/file-write-disk-precondition'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { resolveRuntimeAuthorizedPath } from './chat-scratch-file-root'
 import type { RuntimeFileCommandHost } from './file-command-host'
@@ -48,7 +48,7 @@ export class RuntimeStagedFileSaves {
   constructor(
     private readonly host: Pick<
       RuntimeFileCommandHost,
-      'requireStore' | 'resolveRuntimeFileTarget'
+      'requireStore' | 'resolveRuntimeFileTarget' | 'beforeEditorSave'
     >,
     private readonly saves = new StagedFileSaves({ stagingDir: profileStagingDir })
   ) {}
@@ -86,9 +86,17 @@ export class RuntimeStagedFileSaves {
   commit(
     owner: string,
     saveId: string,
-    precondition: FileWriteDiskPrecondition | undefined
+    precondition: FileWriteDiskPrecondition | undefined,
+    teammate = false
   ): Promise<FileWriteResult> {
-    return this.saves.commit(owner, saveId, precondition, (path) => this.authorize(path, 'save'))
+    const beforeEditorSave = teammate ? undefined : this.host.beforeEditorSave
+    return this.saves.commit(
+      owner,
+      saveId,
+      precondition,
+      (path) => this.authorize(path, 'save'),
+      beforeEditorSave ? (path) => beforeEditorSave(path) : undefined
+    )
   }
 
   commitUpload(owner: string, saveId: string): Promise<void> {

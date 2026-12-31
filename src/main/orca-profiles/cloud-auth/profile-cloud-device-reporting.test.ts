@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import type { OrcaCloudCapabilities } from '../../../shared/orca-profiles/orca-cloud-capabilities'
+import type { OrcaCloudCapabilities } from '#shared/orca-profiles/orca-cloud-capabilities'
 import type { OrcaCloudSession } from '../cloud-session/profile-cloud-session-store'
 import { getOrcaCloudAuthConfig } from './profile-cloud-auth-config'
 import {
@@ -8,7 +8,7 @@ import {
   uploadDesktopReportAfterCapabilityRefresh
 } from './profile-cloud-client'
 
-vi.mock('../../../shared/app-lifecycle/app-environment', () => ({
+vi.mock('#shared/app-lifecycle/app-environment', () => ({
   hasAppEnvironment: () => true,
   getAppEnvironment: () => ({ getVersion: () => '4.2.0' })
 }))
@@ -16,7 +16,10 @@ vi.mock('../../plugins/catalog/required-plugin-failures', () => ({
   getRequiredPluginFailureHeader: () => 'acme.theme'
 }))
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
 
 it('keeps device data off authorization requests and only uploads after fresh opt-in', async () => {
   const configState = getOrcaCloudAuthConfig(
@@ -46,7 +49,10 @@ it('keeps device data off authorization requests and only uploads after fresh op
     return Response.json({ ...session, cloud, capabilities })
   })
 
-  await refreshOrcaCloudSession(config, session)
+  vi.useFakeTimers({ toFake: ['Date'], now: 10000 })
+  const rotated = await refreshOrcaCloudSession(config, session)
+  expect(rotated.capabilities.refreshedAtSource).toBe('server')
+  expect(rotated.capabilities.receivedAt).toBe(10000)
   for (const teamPolicy of [
     undefined,
     { orgIds: ['org_team'] },
@@ -75,4 +81,9 @@ it('keeps device data off authorization requests and only uploads after fresh op
   expect(report?.get('x-orca-client')).toMatch(/^v=4\.2\.0; os=/)
   expect(report?.get('x-orca-required-plugin-failures')).toBe('acme.theme')
   expect(report?.get('authorization')).toBe('Bearer fixture-access')
+  const repeated = await refreshOrcaCloudSession(config, {
+    ...session,
+    capabilities: { ...rotated.capabilities, receivedAt: 123 }
+  })
+  expect(repeated.capabilities.receivedAt).toBe(123)
 })

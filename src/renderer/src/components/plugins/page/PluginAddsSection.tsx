@@ -14,6 +14,7 @@ import {
   FilePlus,
   Highlighter,
   Languages,
+  MessageSquare,
   Palette,
   PanelBottom,
   PanelRight,
@@ -30,6 +31,7 @@ import type { PluginCatalogType } from '../../../../../shared/plugins/catalog/pl
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { usePluginLanguagePackStore } from '@/store/plugins/localization/plugin-language-packs'
 import type { ActivePluginCommand } from '@/store/plugins/catalog/plugin-contribution-catalog'
@@ -104,6 +106,7 @@ const CONTRIBUTION_ICON: Record<PluginContributionKind, React.ReactNode> = {
   customEditors: <PenTool />,
   vmRecipes: <Server />,
   mcpServers: <Plug />,
+  chatApps: <MessageSquare />,
   newFiles: <FilePlus />,
   statusBarItems: <PanelBottom />
 }
@@ -126,8 +129,8 @@ function CommandRow({
   onOpenShortcuts: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const overrides = useAppStore((state) => state.keybindings)
-  const activeWorktreeId = useAppStore((state) => state.activeWorktreeId)
+  const overrides = useAppStoreKey('keybindings')
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   const floatingWorkspaceShortcutsActive = useAppStore(selectFloatingWorkspaceShortcutsActive)
   const workspaceBoardAvailable = useWorkspaceBoardAvailable()
   const platform = getShortcutPlatform()
@@ -274,6 +277,7 @@ function useContributionRowActions(
       case 'customEditors':
       case 'vmRecipes':
       case 'mcpServers':
+      case 'chatApps':
       case 'statusBarItems':
         // Themes have "Use now" above; fonts are picked in Settings; the rest has nothing to try here.
         return null

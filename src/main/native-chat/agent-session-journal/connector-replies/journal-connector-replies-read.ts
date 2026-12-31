@@ -8,7 +8,13 @@ import {
   type JournalConnectorReplyRow
 } from '../../../../shared/agent-session/journal/journal-connector-reply'
 
-// The reply outbox's reads (design item 125 §3), on the journal's reader workers.
+// The reply outbox's reads, on the journal's reader workers.
+
+// Every column a row reads but prose, which a page reads bounded.
+const OWED_COLUMNS = `account,delivery_id,source,external_id,session_id,epoch,message_id,queued,
+  outcome,answer_delivery_id,turn_item_id,failure_json,links_json,took_ms,turn_started_at,filled_at,cut_turn_id,
+  cut_kind,claim_message_id,tools_ran,empty_retried,binding_id`
+const ALL_REPLY_COLUMNS = `${OWED_COLUMNS},prose,quiet_rule,directed_slack_ref,acknowledgements`
 
 /** Rows not yet accepted: unfilled, or filled and unsent; one session's, specific keys, unfilled only, or every one. */
 export function readJournalConnectorReplies(
@@ -24,10 +30,10 @@ export function readJournalConnectorReplies(
     const read =
       sessionId === undefined
         ? db.prepare(
-            'SELECT * FROM journal_connector_replies WHERE account=? AND delivery_id=? AND sent_at IS NULL'
+            `SELECT ${ALL_REPLY_COLUMNS} FROM journal_connector_replies WHERE account=? AND delivery_id=? AND sent_at IS NULL`
           )
         : db.prepare(
-            'SELECT * FROM journal_connector_replies WHERE account=? AND delivery_id=? AND session_id=? AND sent_at IS NULL'
+            `SELECT ${ALL_REPLY_COLUMNS} FROM journal_connector_replies WHERE account=? AND delivery_id=? AND session_id=? AND sent_at IS NULL`
           )
     const rows: Record<string, unknown>[] = []
     for (const { account, deliveryId } of keys) {
@@ -46,33 +52,73 @@ export function readJournalConnectorReplies(
       sessionId === undefined
         ? db
             .prepare(
-              'SELECT * FROM journal_connector_replies WHERE outcome IS NULL AND sent_at IS NULL'
+              `SELECT ${ALL_REPLY_COLUMNS} FROM journal_connector_replies WHERE outcome IS NULL AND sent_at IS NULL`
             )
             .all()
         : db
             .prepare(
-              'SELECT * FROM journal_connector_replies WHERE session_id=? AND outcome IS NULL AND sent_at IS NULL'
+              `SELECT ${ALL_REPLY_COLUMNS} FROM journal_connector_replies WHERE session_id=? AND outcome IS NULL AND sent_at IS NULL`
             )
             .all(sessionId)
     return rows.map(replyRowOf)
   }
   const rows =
     sessionId === undefined
-      ? db.prepare('SELECT * FROM journal_connector_replies WHERE sent_at IS NULL').all()
+      ? db
+          .prepare(
+            `SELECT ${ALL_REPLY_COLUMNS} FROM journal_connector_replies WHERE sent_at IS NULL`
+          )
+          .all()
       : db
-          .prepare('SELECT * FROM journal_connector_replies WHERE session_id=? AND sent_at IS NULL')
+          .prepare(
+            `SELECT ${ALL_REPLY_COLUMNS} FROM journal_connector_replies WHERE session_id=? AND sent_at IS NULL`
+          )
           .all(sessionId)
   return rows.map(replyRowOf)
 }
 
-/** Whether a turn's answer to one conversation may still be unsent: one indexed probe. A row with
- *  no turn yet (not filled, or filled by recovery, which can't name it) may be that answer. */
+export type JournalConnectorDeliveryCheck = JournalConnectorReplyKey & {
+  /** The chat of the conversation; null while it has none. */
+  sessionId: string | null
+}
+
+export type UnsentJournalConnectorReplyOptions = {
+  account?: string
+  excludeDeliveryIds?: readonly string[]
+}
+
+/** Whether an answer to one conversation may still be unsent: one indexed probe. With `turnStartedAt`,
+ *  checks that turn (or an unfilled/recovered row without one); without it, checks any open row except
+ *  an unclaimed usage-limit pause, optionally scoped by account and excluding refused delivery ids. */
 export function hasUnsentJournalConnectorReply(
   db: Database.Database,
   sessionId: string,
   conversation: { source: string; externalId: string },
-  turnStartedAt: number
+  turnStartedAt?: number,
+  options?: UnsentJournalConnectorReplyOptions
 ): boolean {
+  if (turnStartedAt === undefined) {
+    const params: string[] = [sessionId, conversation.source, conversation.externalId]
+    let extra = ''
+    if (options?.account !== undefined) {
+      extra += ' AND account=?'
+      params.push(options.account)
+    }
+    if (options?.excludeDeliveryIds?.length) {
+      extra += ' AND delivery_id NOT IN (SELECT value FROM json_each(?))'
+      params.push(JSON.stringify(options.excludeDeliveryIds))
+    }
+    return (
+      db
+        .prepare(
+          `SELECT 1 FROM journal_connector_replies
+            WHERE session_id=? AND sent_at IS NULL AND source=? AND external_id=?
+              AND (outcome IS NOT NULL OR cut_kind IS NULL OR cut_kind!='usage_limit' OR claim_message_id IS NOT NULL)${extra}
+            LIMIT 1`
+        )
+        .get(...params) !== undefined
+    )
+  }
   return (
     db
       .prepare(
@@ -83,10 +129,25 @@ export function hasUnsentJournalConnectorReply(
   )
 }
 
-// Every column a row reads but prose, which a page reads bounded.
-const OWED_COLUMNS = `account,delivery_id,source,external_id,session_id,epoch,message_id,queued,
-  outcome,answer_delivery_id,turn_item_id,failure_json,links_json,took_ms,turn_started_at,filled_at,cut_turn_id,
-  cut_kind,claim_message_id,tools_ran,empty_retried`
+/** Whether a chat took a delivery, also once its answer is sent and its outbox row gone. */
+export function hasJournalConnectorDelivery(
+  db: Database.Database,
+  { account, deliveryId, sessionId }: JournalConnectorDeliveryCheck
+): boolean {
+  const stamp = (field: string) => `CASE WHEN json_valid(payload_json)
+    THEN json_extract(payload_json,'$.body.connectorDelivery.${field}') END`
+  const stamped = `session_id=?3 AND ${stamp('account')}=?1 AND ${stamp('deliveryId')}=?2`
+  return (
+    db
+      .prepare(
+        `SELECT 1 WHERE EXISTS (SELECT 1 FROM journal_connector_replies WHERE account=?1 AND delivery_id=?2)
+          OR EXISTS (SELECT 1 FROM journal_items INDEXED BY journal_items_user_message
+            WHERE hidden=0 AND kind='message' AND message_role='user' AND ${stamped})
+          OR EXISTS (SELECT 1 FROM journal_queue_cards WHERE ${stamped})`
+      )
+      .get(account, deliveryId, sessionId) !== undefined
+  )
+}
 
 /** One page of an account's filled, unsent rows after a delivery id, in key order: what the outbox
  *  sends. Paged so a backlog never outgrows one reader reply. A prose over the cap (kept whole by
@@ -125,6 +186,7 @@ function replyRowOf(row: Record<string, unknown>): JournalConnectorReplyRow {
     epoch: String(row.epoch),
     messageId: String(row.message_id),
     queued: Number(row.queued) === 1,
+    ...(typeof row.binding_id === 'string' && row.binding_id ? { bindingId: row.binding_id } : {}),
     ...(row.cut_turn_id === null || row.cut_turn_id === undefined
       ? {}
       : {
@@ -227,4 +289,11 @@ export function updateJournalConnectorAcknowledgement(
       turnItemId
     )
     .map((row) => ({ account: String(row.account), deliveryId: String(row.delivery_id) }))
+}
+
+/** Drops every open and filled row for a disconnected account so reconnecting never replays old answers. */
+export function discardJournalConnectorReplies(db: Database.Database, account: string): number {
+  return Number(
+    db.prepare('DELETE FROM journal_connector_replies WHERE account=?').run(account).changes
+  )
 }

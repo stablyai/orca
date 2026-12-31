@@ -1,0 +1,102 @@
+name: Plan Daemon JIT Runtime
+
+# Called by publish-mac-daemon-jit-runtime.yml and publish-bun-linux-server.yml.
+on:
+  workflow_call:
+    inputs:
+      platform:
+        required: true
+        type: string
+      tag:
+        required: false
+        type: string
+    outputs:
+      builds:
+        value: ${{ jobs.plan.outputs.builds }}
+
+permissions: {}
+
+jobs:
+  plan:
+    if: github.repository == 'stablyai/orca'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      builds: ${{ steps.plan.outputs.builds }}
+    steps:
+      - name: Find published desktop releases without the runtime
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          PLATFORM: ${{ inputs.platform }}
+        run: |
+          set -euo pipefail
+          # The text shows that the tag can build this platform's file.
+          case "$PLATFORM" in
+            darwin)
+              builder=config/scripts/desktop-build/build-mac-daemon-jit-asset.mjs marker=packDaemonJitAsset
+              prefix=orca-daemon-runtime-darwin suffix=.zst arches='x64 arm64' ;;
+            linux-server)
+              builder=config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs marker=browserSha256
+              prefix=orca-server-bun-linux suffix=.tar.zst arches='x64 arm64'
+              # Tags whose app cannot fetch the arm64 file.
+              arm64_reader=src/main/orcad/bun-linux-server/bun-linux-server-delivery.ts arm64_marker=orca-server-bun-linux-arm64 ;;
+            *) echo "::error::Unknown platform $PLATFORM."; exit 1 ;;
+          esac
+          # A signed Mac test build: only of a commit already on main, and the caller never publishes it.
+          if [[ "$PLATFORM" == darwin && "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-adhoc\.[0-9]{14}$ ]]; then
+            notes="$(gh api "repos/stablyai/orca-adhoc/releases/tags/$TAG" --jq .body)"
+            if ! [[ "$notes" =~ https://github\.com/stablyai/orca/commit/([0-9a-f]{40})\) ]]; then
+              echo "::error::$TAG does not name its source commit."
+              exit 1
+            fi
+            sha="${BASH_REMATCH[1]}"
+            status="$(gh api "repos/$GITHUB_REPOSITORY/compare/$sha...main" --jq .status)"
+            if [[ "$status" != ahead && "$status" != identical ]]; then
+              echo "::error::$TAG was built from $sha, which is not on main."
+              exit 1
+            fi
+            echo "builds=$(jq -nc --arg tag "$TAG" --arg sha "$sha" '["x64", "arm64"] | map({ tag: $tag, arch: ., sha: $sha })')" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Leaves out drafts, mobile releases and suffixed test builds.
+          releases="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=50" | jq -c --arg tag "$TAG" '
+            map(select(.draft == false and (.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+(-rc\\.[0-9]+)?$"))))
+            | if $tag == "" then .[0:3] else map(select(.tag_name == $tag)) end
+            | .[] | { tag: .tag_name, assets: [.assets[].name] }')"
+          if [[ -n "$TAG" && -z "$releases" ]]; then
+            echo "::error::$TAG is not a published desktop release among the newest 50."
+            exit 1
+          fi
+          builds='[]'
+          while IFS= read -r release; do
+            [[ -n "$release" ]] || continue
+            tag="$(jq -r .tag <<<"$release")"
+            script="$(gh api -H 'Accept: application/vnd.github.raw' \
+              "repos/$GITHUB_REPOSITORY/contents/$builder?ref=refs/tags/$tag" 2>/dev/null || true)"
+            if [[ "$script" != *"$marker"* ]]; then
+              echo "$tag predates the runtime."
+              continue
+            fi
+            for arch in $arches; do
+              if [[ "$arch" == arm64 && -n "${arm64_reader:-}" ]]; then
+                reader="$(gh api -H 'Accept: application/vnd.github.raw' \
+                  "repos/$GITHUB_REPOSITORY/contents/$arm64_reader?ref=refs/tags/$tag" 2>/dev/null || true)"
+                if [[ "$reader" != *"$arm64_marker"* ]]; then
+                  echo "$tag cannot use an arm64 server."
+                  continue
+                fi
+              fi
+              asset="$prefix-$arch$suffix"
+              found="$(jq --arg asset "$asset" '[.assets[] | select(. == $asset or . == $asset + ".sha256")] | length' <<<"$release")"
+              case "$found" in
+                0) builds="$(jq -c --arg tag "$tag" --arg arch "$arch" '. + [{ tag: $tag, arch: $arch }]' <<<"$builds")" ;;
+                1) echo "::warning::$tag has only one of $asset and its checksum. Delete it by hand to rebuild." ;;
+                *) echo "$tag already has $asset." ;;
+              esac
+            done
+          done <<<"$releases"
+          echo "builds=$builds" >>"$GITHUB_OUTPUT"

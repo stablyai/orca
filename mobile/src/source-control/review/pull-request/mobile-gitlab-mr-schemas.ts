@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { translate } from '../../../i18n/mobile-i18n'
 import type {
   GitLabAssignableUser,
   GitLabJobTraceResult,
@@ -10,9 +11,9 @@ import type {
   GitLabWorkItem,
   GitLabWorkItemDetails,
   MRComment
-} from '../../../../../src/shared/gitlab/gitlab-types'
-import { salvagedOptional, salvagingArray } from '../../../../../src/shared/validation/zod-salvage'
-import type { HostedReviewInfo } from '../../../../../src/shared/source-control/hosted-review/hosted-review-contracts'
+} from '#shared/gitlab/gitlab-types'
+import { salvagedOptional, salvagingArray } from '#shared/validation/zod-salvage'
+import type { HostedReviewInfo } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import {
   CHECK_STATUS,
   MERGEABLE_STATE,
@@ -39,16 +40,17 @@ export const HOSTED_REVIEW_PROVIDERS = [
 ] as const
 
 const HOSTED_REVIEW_STATE = ['open', 'closed', 'merged', 'draft'] as const
-const MR_STATES = ['opened', 'closed', 'merged', 'locked', 'draft'] as const
+export const MR_STATES = ['opened', 'closed', 'merged', 'locked', 'draft'] as const
 const REVIEW_DECISIONS = ['approved', 'changes_requested', 'review_required'] as const
 
-export const gitlabProjectRefSchema = z
+const gitlabProjectRefSchema = z
   .looseObject({ host: z.string().min(1), path: z.string().min(1) })
   .transform((ref): GitLabProjectRef => ({ host: ref.host, path: ref.path }))
 
-export const prConflictSummarySchema = z
+const prConflictSummarySchema = z
   .looseObject({
     baseRef: prText('baseRef'),
+    baseRemote: prText('baseRemote'),
     baseCommit: prText('baseCommit'),
     commitsBehind: prCount('commitsBehind'),
     files: salvagedOptional('files', salvagingArray(z.string())),
@@ -56,6 +58,7 @@ export const prConflictSummarySchema = z
   })
   .transform((summary) => ({
     baseRef: summary.baseRef ?? '',
+    ...(summary.baseRemote ? { baseRemote: summary.baseRemote } : {}),
     baseCommit: summary.baseCommit ?? '',
     commitsBehind: summary.commitsBehind ?? 0,
     files: summary.files ?? [],
@@ -149,7 +152,7 @@ const gitlabPipelineSchema = z
     ...(pipeline.finishedAt ? { finishedAt: pipeline.finishedAt } : {})
   }))
 
-export const gitlabPipelineJobSchema = z
+const gitlabPipelineJobSchema = z
   .looseObject({
     id: z.number().int().positive(),
     pipelineId: prCount('pipelineId'),
@@ -288,7 +291,10 @@ export const gitlabJobTraceSchema: z.ZodType<GitLabJobTraceResult, unknown> = z.
   z
     .looseObject({ ok: z.literal(true), trace: z.string() })
     .transform((r) => ({ ok: true as const, trace: r.trace })),
-  z
-    .looseObject({ ok: z.literal(false), error: prText('error') })
-    .transform((r) => ({ ok: false as const, error: r.error ?? 'Failed to load job log' }))
+  z.looseObject({ ok: z.literal(false), error: prText('error') }).transform((r) => ({
+    ok: false as const,
+    error:
+      r.error ??
+      translate('sourceControl.reviewErrors.failedToLoadJobLog', 'Failed to load job log')
+  }))
 ])

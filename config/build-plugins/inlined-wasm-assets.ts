@@ -119,7 +119,8 @@ const INLINED_WASM_TARGETS: readonly InlinedWasmTarget[] = [
   {
     id: 'pierre-highlights',
     moduleSuffix: '/@pierre/highlights/dist/highlights.wasm.mjs',
-    assetName: 'pierre-highlights.wasm',
+    // Match Vite's ?url asset name for @pierre/highlights/highlights.wasm so renderer and worker builds share one emitted binary.
+    assetName: 'highlights.wasm',
     devUrlPath: '/@orca-pierre-highlights.wasm',
     resolvePath: () => resolvePierreHighlightsDistFile('highlights.wasm.mjs'),
     extract: (source) => extractBase64WasmExportBytes(source, 'pierre-highlights-wasm-asset'),
@@ -186,33 +187,41 @@ export function createInlinedWasmAssetsPlugin(
         response.end(wasmBytes)
       })
     },
-    load(id) {
-      const normalizedId = normalizeModuleId(id)
-      const target = INLINED_WASM_TARGETS.find((entry) => normalizedId.endsWith(entry.moduleSuffix))
-      if (!target || keepInlined.has(target.id)) {
-        return null
-      }
-      const filePath = stripQueryAndHash(id)
-      const wasmBytes = loadWasmBytes(target, filePath)
-      if (command === 'serve') {
-        return target.buildLoader(
-          `new URL(${JSON.stringify(target.devUrlPath)}, self.location.href).href`
+    load: {
+      filter: { id: /wasm/ },
+      handler(id) {
+        const normalizedId = normalizeModuleId(id)
+        const target = INLINED_WASM_TARGETS.find((entry) =>
+          normalizedId.endsWith(entry.moduleSuffix)
         )
+        if (!target || keepInlined.has(target.id)) {
+          return null
+        }
+        const filePath = stripQueryAndHash(id)
+        const wasmBytes = loadWasmBytes(target, filePath)
+        if (command === 'serve') {
+          return target.buildLoader(
+            `new URL(${JSON.stringify(target.devUrlPath)}, self.location.href).href`
+          )
+        }
+        const refId = this.emitFile({
+          type: 'asset',
+          name: target.assetName,
+          source: wasmBytes
+        })
+        return target.buildLoader(`import.meta.ROLLUP_FILE_URL_${refId}`)
       }
-      const refId = this.emitFile({
-        type: 'asset',
-        name: target.assetName,
-        source: wasmBytes
-      })
-      return target.buildLoader(`import.meta.ROLLUP_FILE_URL_${refId}`)
     },
-    transform(code, id) {
-      if (!normalizeModuleId(id).endsWith(PIERRE_HIGHLIGHTER_SUFFIX)) {
-        return null
-      }
-      return {
-        code: transformPierreHighlighterWasmBytes(code),
-        map: null
+    transform: {
+      filter: { id: /highlighter\.js/ },
+      handler(code, id) {
+        if (!normalizeModuleId(id).endsWith(PIERRE_HIGHLIGHTER_SUFFIX)) {
+          return null
+        }
+        return {
+          code: transformPierreHighlighterWasmBytes(code),
+          map: null
+        }
       }
     }
   }

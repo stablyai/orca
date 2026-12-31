@@ -4,7 +4,7 @@ import { Folder, GitBranch } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import type {
   AccountSwitchPromptSessions,
   AccountSwitchSessionCandidate
@@ -14,8 +14,9 @@ import {
   resolveWorktreeBranchLabel,
   resolveWorktreeDisplayName
 } from '@/lib/workspace/display/worktree-default-display-name'
-import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ResumeTreeRow } from '../../native-chat-recovery/tree/NativeChatResumeTreeRow'
 import {
   resumeSelectionState,
@@ -259,15 +260,15 @@ function SessionRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const paneKey = makePaneKey(session.tabId, session.leafId)
-  const tabTitle = useAppStore((store) => {
-    const tab = store.tabsByWorktree[session.worktreeId]?.find(
+  const tabTitle = useAppStoreKey('tabsByWorktree', (tabsByWorktree) => {
+    const tab = tabsByWorktree[session.worktreeId]?.find(
       (candidate) => candidate.id === session.tabId
     )
     return tab?.customTitle || tab?.title || ''
   })
   const lastPrompt = useAgentStatus(paneKey)?.prompt?.trim()
-  const busy = useAppStore((store) => {
-    const entry = store.agentStatusByPaneKey.get(paneKey)
+  const busy = useAppStoreKey('agentStatusByPaneKey', (agentStatusByPaneKey) => {
+    const entry = agentStatusByPaneKey.get(paneKey)
     return entry?.agentType === copy.agent && entry.state !== 'done'
   })
   const title = lastPrompt || tabTitle || copy.session

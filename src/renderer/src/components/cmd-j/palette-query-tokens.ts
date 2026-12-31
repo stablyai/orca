@@ -1,5 +1,5 @@
-import { normalizePaletteText } from '../../../../shared/palette-match/normalized-text'
-import { PALETTE_QUERY_MAX_TOKENS } from '../../../../shared/palette-match/palette-query'
+import { normalizePaletteText } from '#shared/palette-match/normalized-text'
+import { PALETTE_QUERY_MAX_TOKENS } from '#shared/palette-match/palette-query'
 
 // Unicode spaces are already folded; only ASCII control whitespace remains to collapse.
 function isCmdJPaletteWhitespace(code: number): boolean {
@@ -46,15 +46,30 @@ export function uniqueCmdJPaletteQueryTokens(query: string): string[] {
   return [...new Set(tokenizeCmdJPaletteQuery(query))]
 }
 
-export function uniqueNormalizedCmdJPaletteKeywords(values: readonly string[]): string[] {
-  return [...new Set(values.map(normalizeCmdJPaletteQuery).filter(Boolean))]
+/** Pass one `normalizedByValue` to lists that repeat the same keywords, so each is folded once. */
+export function uniqueNormalizedCmdJPaletteKeywords(
+  values: readonly string[],
+  normalizedByValue = new Map<string, string>()
+): string[] {
+  const unique = new Set<string>()
+  for (const value of values) {
+    let normalized = normalizedByValue.get(value)
+    if (normalized === undefined) {
+      normalized = normalizeCmdJPaletteQuery(value)
+      normalizedByValue.set(value, normalized)
+    }
+    if (normalized) {
+      unique.add(normalized)
+    }
+  }
+  return [...unique]
 }
 
-// Keep Unicode words so localized queries cannot silently bypass coverage requirements.
+// Keep whole Unicode words, vowel signs included (किताब), so localized queries cannot bypass coverage.
+const CMD_J_PALETTE_WORD_RE = /[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu
+
 export function tokenizeCmdJPaletteQuery(value: string): string[] {
-  return normalizeCmdJPaletteQuery(value)
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter(Boolean)
+  return normalizePaletteText(value).normalized.match(CMD_J_PALETTE_WORD_RE) ?? []
 }
 
 // Reverse containment serves unsegmented Han/Kana/Hangul; Latin substring coincidences such as database/base must not score.
@@ -123,7 +138,12 @@ export function cmdJPaletteTokenScore(
   queryTokens: readonly string[],
   values: readonly string[]
 ): number {
-  const candidateTokens = values.flatMap(tokenizeCmdJPaletteQuery)
+  // Fold each value separately, then let one word scan handle all whitespace and separators.
+  const candidateTokens =
+    values
+      .map((value) => normalizePaletteText(value).normalized)
+      .join(' ')
+      .match(CMD_J_PALETTE_WORD_RE) ?? []
   if (candidateTokens.length === 0) {
     return 0
   }
@@ -135,7 +155,8 @@ export function cmdJPaletteTokenScore(
     let best = 0
     for (const candidateToken of candidateTokens) {
       if (candidateToken === queryToken) {
-        best = Math.max(best, 3)
+        best = 3
+        break
       } else if (candidateToken.startsWith(queryToken)) {
         best = Math.max(best, 2)
       } else if (candidateToken.includes(queryToken)) {

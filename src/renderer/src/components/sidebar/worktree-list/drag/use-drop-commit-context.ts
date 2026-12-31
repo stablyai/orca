@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import type { WorkspaceStatusDefinition } from '../../../../../../shared/worktree/types'
+import type { WorkspaceStatusDefinition } from '#shared/worktree/types'
 import type { WorktreeDropCommitContext } from './drop-commit-context'
 import type { useWorktreeDragRuntime } from './use-runtime'
 import type { useWorktreeDragSession } from './use-session'
@@ -29,6 +29,9 @@ export function useWorktreeDropCommitContext(args: {
     // Read confirmed copies at drop time because IDs alone also name other-host twins.
     const draggedCopies = () =>
       worktreePointerDragRef.current?.draggedCopies ?? worktreeDragSessionRef.current?.draggedCopies
+    const sourceGroupKey = () =>
+      worktreePointerDragRef.current?.sourceGroupKey ??
+      worktreeDragSessionRef.current?.sourceGroupKey
     return {
       scrollRef,
       workspaceStatuses,
@@ -45,7 +48,11 @@ export function useWorktreeDropCommitContext(args: {
       onMoveWorktreesToStatus: (worktreeIds, status) =>
         onMoveWorktreesToStatus(worktreeIds, status, draggedCopies()),
       onMoveWorktreesToStatusAtIndex: (drop) =>
-        onMoveWorktreesToStatusAtIndex({ ...drop, draggedCopies: draggedCopies() }),
+        onMoveWorktreesToStatusAtIndex({
+          ...drop,
+          sourceGroupKey: drop.sourceGroupKey ?? sourceGroupKey(),
+          draggedCopies: draggedCopies()
+        }),
       onReorderWorktrees: (reorder) =>
         onReorderWorktrees({ ...reorder, draggedCopies: draggedCopies() }),
       onPinWorktrees: (worktreeIds) => onPinWorktrees(worktreeIds, draggedCopies())

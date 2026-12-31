@@ -1,7 +1,7 @@
 import { SlidersHorizontal, Terminal } from 'lucide-react'
-import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import { projectGroupHookOwner } from '../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { projectGroupHookOwner } from '#shared/workspace-setup/hooks/workspace-hook-owner'
 import { useAppStore } from '@/store'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { SettingsSidebar } from './SettingsSidebar'
@@ -158,13 +158,22 @@ function SeededSettingsSidebar({
       <SettingsSidebar
         settings={null}
         activeSectionId={activeSectionId}
-        generalGroups={[
+        pageGroups={[
           {
-            id: 'interface',
-            title: 'Interface',
-            sections: [{ id: 'terminal', title: 'Terminal', icon: Terminal }]
+            id: 'workspace',
+            title: 'Workspace',
+            pages: [
+              {
+                id: 'terminal',
+                title: 'Terminal',
+                icon: Terminal,
+                members: [{ id: 'terminal', title: 'Terminal', icon: Terminal }],
+                children: []
+              }
+            ]
           }
         ]}
+        pageRows={[]}
         repoSections={repoSections}
         projectTree={projectTree}
         searchCandidates={buildSettingsSearchResults(navSections, () => undefined)}

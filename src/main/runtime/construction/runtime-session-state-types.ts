@@ -1,4 +1,4 @@
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { SessionTitlePublisher } from '../session-tabs/publication/session-title-publisher'
 
 export type ScopedTitleAuthorityObserver = {
@@ -10,6 +10,7 @@ export type ScopedTitleAuthorityObserver = {
 }
 
 export type AcceptedRendererMobileSnapshot = {
+  windowId?: number
   publicationEpoch: string
   rendererVersion: number
   rendererTabCount: number

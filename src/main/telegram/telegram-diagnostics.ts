@@ -1,5 +1,6 @@
 // Strict allowlisted diagnostics export for Telegram: zero tokens, chat IDs, usernames, or message bodies.
-import type { TelegramPollState } from '../../shared/connector-bot-telegram-contract'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import type { TelegramPollState } from '#shared/connector-bot-telegram-contract'
 import { redactTelegramTokenFromText } from './telegram-api-types'
 import type { TelegramBotCredential } from './telegram-credential-store'
 import type {
@@ -37,11 +38,13 @@ function sanitizeShortText(raw: string | undefined): string | undefined {
   if (!raw) {
     return undefined
   }
-  return redactTelegramTokenFromText(raw)
-    .replace(/\b\d{5,15}:[A-Za-z0-9_-]{20,}\b/g, '[REDACTED]')
-    .replace(/@[a-zA-Z0-9_]{3,}/g, '@<redacted>')
-    .replace(/-?\d{6,}/g, '<id>')
-    .slice(0, 120)
+  return sliceAtCodeUnitLimit(
+    redactTelegramTokenFromText(raw)
+      .replace(/\b\d{5,15}:[A-Za-z0-9_-]{20,}\b/g, '[REDACTED]')
+      .replace(/@[a-zA-Z0-9_]{3,}/g, '@<redacted>')
+      .replace(/-?\d{6,}/g, '<id>'),
+    120
+  )
 }
 
 export function buildTelegramDiagnosticsBundle(params: {
@@ -49,9 +52,11 @@ export function buildTelegramDiagnosticsBundle(params: {
   credential: TelegramBotCredential | null
   poller: TelegramPollerDiagnosticsSnapshot | null
   orcaVersion?: string
+  /** False for a teammate: the words of an error may name the owner's files or network. */
+  withErrorText?: boolean
   now?: Date
 }): TelegramDiagnosticsBundle {
-  const { credential, poller } = params
+  const { credential, poller, withErrorText = true } = params
   return {
     schemaVersion: 1,
     generatedAt: (params.now ?? new Date()).toISOString(),
@@ -64,12 +69,12 @@ export function buildTelegramDiagnosticsBundle(params: {
     canJoinGroups: credential?.canJoinGroups ?? null,
     hasTopicsEnabled: credential?.hasTopicsEnabled ?? null,
     pollingConflict: poller?.pollState === 'conflict',
-    lastErrorKind: sanitizeShortText(poller?.lastError) ?? null,
+    lastErrorKind: (withErrorText && sanitizeShortText(poller?.lastError)) || null,
     recentTransitions: (poller?.transitions ?? []).slice(-20).map((t) => ({
       at: t.at,
       from: t.from,
       to: t.to,
-      ...(t.reason ? { reason: sanitizeShortText(t.reason) } : {})
+      ...(withErrorText && t.reason ? { reason: sanitizeShortText(t.reason) } : {})
     })),
     recentApiErrors: (poller?.apiErrors ?? []).slice(-20).map((e) => ({
       at: e.at,

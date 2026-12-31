@@ -1,27 +1,24 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { translate } from '@/i18n/i18n'
 import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState
-} from '../../../../../shared/agent-accounts/managed-account-types'
-import { indexAccountUsageObservations } from '../../../../../shared/agent-usage/rate-limits/account-usage-observations'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { getClaudeResetOffers } from '../../../../../shared/agent-usage/rate-limits/claude-reset-grants'
+} from '#shared/agent-accounts/managed-account-types'
+import { indexAccountUsageObservations } from '#shared/agent-usage/rate-limits/account-usage-observations'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { SettingsGroup } from '../../settings/section-layout/SettingsGroup'
 import type { AccountsPaneSectionModel } from '../../settings/accounts/accounts-pane-types'
 import { renderClaudeAccountRow } from '../../settings/accounts/claude/accounts-pane-claude-account-row'
 import { renderCodexAccountRow } from '../../settings/accounts/codex/accounts-pane-codex-account-row'
-import { formatResetCreditExpiry, ProviderPanel } from '../usage/provider-usage-panel'
+import { formatResetCreditExpiry } from '../usage/provider-usage-labels'
+import { ProviderPanel } from '../usage/provider-usage-panel'
 import { UsageRow } from '../usage/UsageRosterPanel'
 import { canOfferReset } from '../usage/usage-row-actions'
 import { ProviderIdentityCard } from './ProviderIdentityCard'
 import {
   CodexResetActionButton,
-  CodexResetConfirmation,
   CodexResetCredits,
   type ResetCreditUnsupportedRuntime
 } from './CodexResetCredits'
-import * as claudeCopy from './claude-reset-copy'
 
 const NOW = Date.now()
 const HOUR = 60 * 60 * 1000
@@ -56,16 +53,7 @@ function makeCodex(usedPercent: number, credits: number, wsl = false): ProviderR
   }
 }
 
-function makeClaude(
-  sessionPct: number,
-  weeklyPct: number,
-  grants: NonNullable<ProviderRateLimits['claudeResetGrants']>['grants']
-): ProviderRateLimits {
-  const total = grants.reduce((sum, g) => sum + g.resetsLeft, 0)
-  const earliest = grants.reduce<number | null>(
-    (min, g) => (g.endsAt !== null && (min === null || g.endsAt < min) ? g.endsAt : min),
-    null
-  )
+function makeClaude(sessionPct: number, weeklyPct: number): ProviderRateLimits {
   return {
     provider: 'claude',
     planType: 'max',
@@ -84,10 +72,6 @@ function makeClaude(
     updatedAt: NOW - 30_000,
     error: null,
     status: 'ok',
-    ...(total > 0
-      ? { rateLimitResetCredits: { availableCount: total, nextExpiresAt: earliest } }
-      : {}),
-    ...(grants.length > 0 ? { claudeResetGrants: { exhausted: [], grants } } : {}),
     usageMetadata: {
       readingAccount: { accountId: 'claude-active', runtime: 'host', wslDistro: null }
     }
@@ -131,14 +115,8 @@ const codexAccounts: CodexRateLimitAccountsState['accounts'] = [
 
 function buildSettingsModel(
   claudeReading: ProviderRateLimits,
-  codexReading: ProviderRateLimits,
-  opts: {
-    claudeRedeeming?: boolean
-    claudeFailed?: boolean
-  } = {}
+  codexReading: ProviderRateLimits
 ): AccountsPaneSectionModel {
-  const claudeOffers = getClaudeResetOffers(claudeReading, NOW)
-  const claudeCount = claudeReading.rateLimitResetCredits?.availableCount ?? 0
   const codexCount = codexReading.rateLimitResetCredits?.availableCount ?? 0
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture model with only row-read fields.
   return {
@@ -167,20 +145,6 @@ function buildSettingsModel(
       refreshingCodex: false,
       refreshClaude: noop,
       refreshCodex: noop,
-      claudeReset: {
-        canRedeem: claudeOffers.length > 0,
-        creditCount: claudeCount,
-        isRedeeming: Boolean(opts.claudeRedeeming),
-        redeemingAccountId: opts.claudeRedeeming || opts.claudeFailed ? 'claude-active' : null,
-        failed: Boolean(opts.claudeFailed),
-        tooltip: claudeCopy.formatClaudeResetTooltip(
-          claudeOffers,
-          claudeCount,
-          Boolean(opts.claudeFailed),
-          translate
-        ),
-        onReset: noop
-      },
       codexReset: {
         canRedeem: canOfferReset(codexReading, { canRedeemReset: codexCount > 0 }),
         creditCount: codexCount,
@@ -272,9 +236,7 @@ export const heldUsageRemains = defineFixture({
   width: 860,
   render: () => {
     const codex = makeCodex(12, 2)
-    const claude = makeClaude(38, 62, [
-      { id: 'w1', kind: 'weekly', clears: ['seven_day'], resetsLeft: 1, endsAt: NOW + 11 * DAY }
-    ])
+    const claude = makeClaude(38, 62)
     return (
       <div className="space-y-4 bg-background p-4">
         <div className="w-[440px] rounded-lg border border-border bg-popover py-1">
@@ -294,9 +256,7 @@ export const atLimitAllSurfaces = defineFixture({
   width: 860,
   render: () => {
     const codex = makeCodex(100, 2)
-    const claude = makeClaude(100, 62, [
-      { id: 's1', kind: 'session', clears: ['five_hour'], resetsLeft: 2, endsAt: NOW + 13 * DAY }
-    ])
+    const claude = makeClaude(100, 62)
     const model = buildSettingsModel(claude, codex)
     return (
       <div className="space-y-4 bg-background p-4">
@@ -328,18 +288,16 @@ export const atLimitAllSurfaces = defineFixture({
 export const redeemingAndFailed = defineFixture({
   width: 860,
   render: () => {
-    const claude = makeClaude(100, 62, [
-      { id: 's1', kind: 'session', clears: ['five_hour'], resetsLeft: 2, endsAt: NOW + 13 * DAY }
-    ])
+    const codex = makeCodex(100, 2)
     return (
       <div className="space-y-4 bg-background p-4">
         <div className="w-[440px] rounded-lg border border-border bg-popover py-1">
-          {renderRowPreview(claude, { isRedeeming: true })}
-          {renderRowPreview(claude, { failed: true })}
+          {renderRowPreview(codex, { isRedeeming: true })}
+          {renderRowPreview(codex, { failed: true })}
         </div>
         <div className="flex flex-wrap gap-4">
-          {renderCardPreview(claude, { isRedeeming: true })}
-          {renderCardPreview(claude, { failed: true })}
+          {renderCardPreview(codex, { isRedeeming: true })}
+          {renderCardPreview(codex, { failed: true })}
         </div>
       </div>
     )
@@ -351,7 +309,7 @@ export const cantClaimAndNoResets = defineFixture({
   render: () => {
     const agy = makeAntigravity(100, 2)
     const wslCodex = makeCodex(100, 2, true)
-    const emptyClaude = makeClaude(100, 62, [])
+    const emptyClaude = makeClaude(100, 62)
     return (
       <div className="space-y-4 bg-background p-4">
         <div className="w-[440px] rounded-lg border border-border bg-popover py-1">
@@ -374,30 +332,4 @@ export const cantClaimAndNoResets = defineFixture({
       </div>
     )
   }
-})
-
-export const confirmSeveralKinds = defineFixture({
-  width: 520,
-  render: () => (
-    <div className="h-[360px] bg-background">
-      <CodexResetConfirmation
-        open
-        onOpenChange={noop}
-        skipFutureResetConfirm={false}
-        onSkipChange={noop}
-        isRedeemingReset={false}
-        onConfirm={asyncNoop}
-        title="Reset Claude limit?"
-        description="This uses one weekly reset for alice@example.test and refills its weekly limit now."
-        options={[
-          { value: 'weekly', label: 'Weekly reset', detail: '1 left · use by Dec 18' },
-          { value: 'full', label: 'Full reset', detail: '1 left · use by Jan 4' },
-          { value: 'fable', label: 'Fable reset', detail: '1 left · use by Dec 22' }
-        ]}
-        selectedOption="weekly"
-        onOptionChange={noop}
-        showSkipConfirm={false}
-      />
-    </div>
-  )
 })

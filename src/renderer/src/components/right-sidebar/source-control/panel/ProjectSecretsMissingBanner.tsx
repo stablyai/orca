@@ -1,10 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, KeyRound } from 'lucide-react'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { useAppStore } from '@/store/index'
-import { checkProjectSecretsReadiness } from '@/lib/project-secrets/project-secret-host-client'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  checkProjectSecretsReadiness,
+  isProjectSecretsMethodUnsupportedError
+} from '@/lib/project-secrets/project-secret-host-client'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
+import { Collapse } from '@/components/ui/collapse'
+import { appStoreActions } from '@/store/actions'
 
 type ProjectSecretsMissingBannerProps = {
   repoId: string
@@ -18,9 +24,9 @@ export function ProjectSecretsMissingBanner({
   hostId
 }: ProjectSecretsMissingBannerProps): React.JSX.Element | null {
   const t = useTranslate()
-  const projects = useAppStore((s) => s.projects)
-  const projectHostSetups = useAppStore((s) => s.projectHostSetups)
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
+  const projects = useAppStoreKey('projects')
+  const projectHostSetups = useAppStoreKey('projectHostSetups')
+  const openSettingsTarget = appStoreActions.openSettingsTarget
 
   const project = useMemo(() => {
     if (projectId) {
@@ -73,11 +79,11 @@ export function ProjectSecretsMissingBanner({
             .map((entry) => entry.name)
         )
       })
-      .catch(() => {
+      .catch((error) => {
         if (!cancelled) {
           setUnboundNames([])
           setFailedNames([])
-          setCheckFailed(true)
+          setCheckFailed(!isProjectSecretsMethodUnsupportedError(error))
         }
       })
     return () => {
@@ -86,9 +92,7 @@ export function ProjectSecretsMissingBanner({
   }, [project, requiredDeclarations, hostId])
 
   const affectedNames = [...unboundNames, ...failedNames]
-  if (!project || (!checkFailed && affectedNames.length === 0)) {
-    return null
-  }
+  const visible = Boolean(project && (checkFailed || affectedNames.length > 0))
 
   const titleText = checkFailed
     ? t(
@@ -112,33 +116,37 @@ export function ProjectSecretsMissingBanner({
           )
 
   return (
-    <div
-      role="status"
-      className="mx-2 mt-2 flex items-start justify-between gap-2 rounded-md border border-annotation-highlight/35 bg-annotation-highlight/10 px-2.5 py-2"
-    >
-      <div className="flex min-w-0 items-start gap-2">
-        <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-annotation-highlight" />
-        <div className="min-w-0">
-          <p className="text-xs font-medium text-foreground">{titleText}</p>
-          {affectedNames.length > 0 ? (
-            <p className="truncate font-mono text-2xs text-muted-foreground">
-              {affectedNames.join(', ')}
-            </p>
-          ) : null}
+    <Collapse open={visible} className="shrink-0">
+      <div className="px-2 pt-2">
+        <div
+          role="status"
+          className="flex items-start justify-between gap-2 rounded-md border border-annotation-highlight/35 bg-annotation-highlight/10 px-2.5 py-2"
+        >
+          <div className="flex min-w-0 items-start gap-2">
+            <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-annotation-highlight" />
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-foreground">{titleText}</p>
+              {affectedNames.length > 0 ? (
+                <p className="truncate font-mono text-2xs text-muted-foreground">
+                  {affectedNames.join(', ')}
+                </p>
+              ) : null}
+            </div>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            onClick={() => {
+              openSettingsTarget({ pane: 'repo', repoId, sectionId: 'project-secrets' })
+              useAppStore.getState().openSettingsPage()
+            }}
+          >
+            <KeyRound className="size-3" />
+            {t('sourceControl.projectSecrets.configure', 'Configure')}
+          </Button>
         </div>
       </div>
-      <Button
-        type="button"
-        variant="outline"
-        size="xs"
-        onClick={() => {
-          openSettingsTarget({ pane: 'repo', repoId, sectionId: 'project-secrets' })
-          useAppStore.getState().openSettingsPage()
-        }}
-      >
-        <KeyRound className="size-3" />
-        {t('sourceControl.projectSecrets.configure', 'Configure')}
-      </Button>
-    </div>
+    </Collapse>
   )
 }

@@ -2,9 +2,11 @@ import { useMemo, useState } from 'react'
 import { Trans } from 'react-i18next'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -15,20 +17,22 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { errorMessage } from '../../../../../shared/errors/error-message'
-import { formatBytes } from '../../../../../shared/text/format-bytes'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { errorMessage } from '#shared/errors/error-message'
+import { formatBytes } from '#shared/text/format-bytes'
 import {
   GENERAL_WORKSPACE_CLEANUP_RULE_KEYS,
+  hasEnabledGeneralWorkspaceCleanupRule,
   normalizeWorkspaceCleanupRules,
   type WorkspaceCleanupRules
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
+} from '#shared/workspace-cleanup/workspace-cleanup-policy'
 import type {
   WorkspaceCleanupPreview,
   WorkspaceCleanupPreviewRow
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup-run'
+} from '#shared/workspace-cleanup/workspace-cleanup-run'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { getSettingsTitleTargetId } from '../section-layout/settings-target-highlight'
+import { applyWorkspaceCleanupRules } from './workspace-cleanup-apply-result'
 import { useWorkspaceCleanupRulesPreview } from './use-workspace-cleanup-host-activity'
 import {
   EMPTY_SETUP_PREVIEW_ROWS,
@@ -83,13 +87,14 @@ function mayDeleteMore(current: WorkspaceCleanupRules, next: WorkspaceCleanupRul
 export default function WorkspaceCleanupSetupDialog(): React.JSX.Element {
   const t = useTranslate()
   const mountedRef = useMountedRef()
-  const savedRules = useAppStore((state) => state.settings?.workspaceCleanupPolicy)
+  const savedRules = useAppStoreKey('settings', (settings) => settings?.workspaceCleanupPolicy)
   const current = useMemo(() => normalizeWorkspaceCleanupRules(savedRules), [savedRules])
   const [draft, setDraft] = useState<Draft>({ enabled: {} })
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set())
   const [applying, setApplying] = useState(false)
   const next = useMemo(() => applyDraft(current, draft), [current, draft])
   const dirty = JSON.stringify(current) !== JSON.stringify(next)
+  const guardOutsideDismiss = preventOutsideDismissWhenDirty(() => dirty)
   const checkingRequired = mayDeleteMore(current, next)
   const previewRules = useWorkspaceCleanupRulesPreview(localOwner)
   const preview = useWorkspaceCleanupSetupPreviews({
@@ -135,6 +140,7 @@ export default function WorkspaceCleanupSetupDialog(): React.JSX.Element {
       useAppStore.getState().settings?.workspaceCleanupPolicy
     )
     const proposed = applyDraft(latest, draft)
+    let confirmed: WorkspaceCleanupPreviewRow[] = []
     if (mayDeleteMore(latest, proposed)) {
       let pair: [WorkspaceCleanupPreview, WorkspaceCleanupPreview]
       try {
@@ -197,21 +203,28 @@ export default function WorkspaceCleanupSetupDialog(): React.JSX.Element {
           return
         }
       }
+      confirmed = freshRows.filter(
+        (row) =>
+          !kept.has(workspaceCleanupRowKey(row)) &&
+          !(row.folderKey && keptFolders.has(row.folderKey))
+      )
     }
     if (!mountedRef.current) {
       return
     }
-    try {
-      await useAppStore.getState().updateSettingsOrThrow({ workspaceCleanupPolicy: proposed })
-      if (mountedRef.current) {
-        useAppStore.getState().closeModal()
-      }
-    } catch (error) {
-      toast.error(
-        t('components.settings.workspaceCleanup.updateFailed', "Couldn't save the cleanup rules."),
-        { description: errorMessage(error) }
-      )
-    }
+    const rule = GENERAL_WORKSPACE_CLEANUP_RULE_KEYS.find(
+      (key) =>
+        proposed[key].enabled && JSON.stringify(proposed[key]) !== JSON.stringify(latest[key])
+    )
+    void applyWorkspaceCleanupRules({
+      rules: proposed,
+      expectedRules: latest,
+      worktreeIds: confirmed.map((row) => row.worktreeId),
+      expectedBranches: Object.fromEntries(confirmed.map((row) => [row.worktreeId, row.branch])),
+      target: rule ?? 'keepIgnoredFiles',
+      showEmpty: hasEnabledGeneralWorkspaceCleanupRule(proposed) && mayDeleteMore(latest, proposed)
+    })
+    useAppStore.getState().closeModal()
   }
 
   const openSettings = (): void => {
@@ -237,6 +250,8 @@ export default function WorkspaceCleanupSetupDialog(): React.JSX.Element {
         className="flex max-h-[calc(100dvh-3rem)] flex-col overflow-hidden"
         busy={applying}
         showCloseButton={!applying}
+        onPointerDownOutside={guardOutsideDismiss}
+        onInteractOutside={guardOutsideDismiss}
       >
         <DialogHeader className="mx-5 mt-5 mb-2 shrink-0 text-left">
           <DialogTitle>

@@ -26,7 +26,7 @@ export function MobileNativeChatFloatingControls({
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const reducedMotion = useReduceMotion() === true
+  const reducedMotion = useReduceMotion()
   const shown = useRef(new Animated.Value(showJumpToTail ? 1 : 0)).current
   // Stays mounted so a scroll that flips it mid-fade turns the fade around instead of popping.
   useEffect(() => {
@@ -48,17 +48,16 @@ export function MobileNativeChatFloatingControls({
       <View pointerEvents="box-none" style={styles.floatingControls}>
         <Animated.View
           pointerEvents={showJumpToTail ? 'box-none' : 'none'}
-          accessibilityElementsHidden={!showJumpToTail}
-          importantForAccessibility={showJumpToTail ? 'auto' : 'no-hide-descendants'}
+          aria-hidden={!showJumpToTail}
           style={{ opacity: shown, transform: [{ scale }] }}
         >
           <Pressable
+            accessibilityRole="button"
             accessibilityLabel={
               showJumpToTail
                 ? t('session.nativeChatFloatingControls.scrollToLatest', 'Scroll to latest')
                 : undefined
             }
-            disabled={!showJumpToTail}
             focusable={showJumpToTail}
             style={({ pressed }) => [styles.fab, pressed && { opacity: feedback.pressedOpacity }]}
             // A 44 pt target around the 38 pt button.

@@ -1,10 +1,11 @@
+import type { ChildProcess } from 'node:child_process'
 import { pbkdf2 } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 import { runProcess } from '@orca/process-host'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   cookieEncryptionVersion,
   decryptChromiumEncryptedValue
@@ -13,15 +14,19 @@ import type { EncryptionKeyResult } from '../../../browser/cookies/sources/chrom
 import { secretServiceProcessEnvironment } from '../../../linux-secret-service/session-bus-environment'
 import {
   execSecurityCommand,
-  isKeychainNotFoundError
+  isKeychainNotFoundError,
+  waitForSharedKeychainRead
 } from '../../../macos-keychain/generic-password'
 import { readChromiumLocalStateDpapiKey } from '../../../windows-dpapi/chromium-local-state-key'
 import { createLatestBlobDpapiUnprotect } from '../../../windows-dpapi/current-user-unprotect'
+import { CursorKeychainPrompt } from './cursor-keychain-prompt'
 
 // Cursor 3.x encrypts IDE tokens at rest as this prefix + base64 safeStorage (os_crypt) output.
 const SAFE_STORAGE_PREFIX = 'cursor-safe-storage:v1:'
 const IDE_KEY_ERROR = 'Unable to read the Cursor IDE encryption key'
 const CURSOR_KEYCHAIN_SERVICE = 'Cursor Safe Storage'
+// macOS saves "Always Allow" only if `security` still runs when the person answers.
+const MAC_KEY_ANSWER_TIMEOUT_MS = 10 * 60_000
 const PBKDF2_SALT = 'saltysalt'
 const PBKDF2_KEY_LENGTH = 16
 const pbkdf2Async = promisify(pbkdf2)
@@ -36,6 +41,7 @@ type CachedKeyLookup = {
   promise: Promise<EncryptionKeyResult | null>
   settled: boolean
   failed: boolean
+  sequence: number
 }
 
 // Separate from the cursor-agent cache so the two blobs don't evict each other every poll.
@@ -87,15 +93,20 @@ function getLinuxV10PeanutsKey(): Promise<EncryptionKeyResult> {
   return linuxPeanutsKeyPromise
 }
 
-async function readMacCursorSafeStorageKey(): Promise<EncryptionKeyResult | null> {
+async function readMacCursorKey(): Promise<EncryptionKeyResult | null> {
+  let child: ChildProcess | undefined
+  const kill = () => child?.kill()
+  process.once('exit', kill)
   try {
     // Omit `-a` so both "Cursor" and "Cursor Key" Keychain account spellings match.
-    const { stdout } = await execSecurityCommand([
-      'find-generic-password',
-      '-s',
-      CURSOR_KEYCHAIN_SERVICE,
-      '-w'
-    ])
+    const args = ['find-generic-password', '-s', CURSOR_KEYCHAIN_SERVICE, '-w']
+    const { stdout } = await execSecurityCommand(
+      args,
+      (started) => {
+        child = started
+      },
+      MAC_KEY_ANSWER_TIMEOUT_MS
+    )
     const password = stdout.trim()
     if (!password) {
       return null
@@ -107,6 +118,8 @@ async function readMacCursorSafeStorageKey(): Promise<EncryptionKeyResult | null
       return null
     }
     throw error
+  } finally {
+    process.off('exit', kill)
   }
 }
 
@@ -152,19 +165,27 @@ function readCachedSafeStorageKey(
   if (cachedNonWindowsKey?.platform === platform && !shouldRetry) {
     return cachedNonWindowsKey.promise
   }
-  const fetchKey =
-    platform === 'darwin' ? readMacCursorSafeStorageKey() : readLinuxCursorSafeStorageV11Key()
+  return startSafeStorageKeyRead(platform)
+}
+
+function startSafeStorageKeyRead(
+  platform: 'darwin' | 'linux'
+): Promise<EncryptionKeyResult | null> {
+  const fetchKey = platform === 'darwin' ? readMacCursorKey() : readLinuxCursorSafeStorageV11Key()
   const entry: CachedKeyLookup = {
     platform,
+    sequence: Infinity,
     settled: false,
     failed: false,
     promise: fetchKey.then(
       (result) => {
+        entry.sequence = ++CursorKeychainPrompt.sequence
         entry.settled = true
         entry.failed = result === null
         return result
       },
       () => {
+        entry.sequence = ++CursorKeychainPrompt.sequence
         entry.settled = true
         entry.failed = true
         return null
@@ -183,7 +204,8 @@ export function resetCursorSafeStorageCacheForTests(): void {
 export async function decodeCursorIdeToken(
   stored: string,
   desktopStateDbPath: string,
-  retryKeyError = false
+  retryKeyError = false,
+  prompt?: CursorKeychainPrompt
 ): Promise<CursorIdeTokenRead> {
   if (!stored.startsWith(SAFE_STORAGE_PREFIX)) {
     return { status: 'ok', token: stored }
@@ -230,7 +252,7 @@ export async function decodeCursorIdeToken(
     if (version !== 'v10') {
       return { status: 'undecryptable' }
     }
-    return decryptWithCachedPlatformKey(encrypted, 'darwin', retryKeyError)
+    return decryptWithCachedPlatformKey(encrypted, 'darwin', false, prompt)
   }
 
   return { status: 'undecryptable' }
@@ -239,13 +261,32 @@ export async function decodeCursorIdeToken(
 async function decryptWithCachedPlatformKey(
   encrypted: Buffer,
   platform: 'darwin' | 'linux',
-  retryKeyError: boolean
+  retryKeyError: boolean,
+  click?: CursorKeychainPrompt
 ): Promise<CursorIdeTokenRead> {
-  let keyResult = await readCachedSafeStorageKey(platform, retryKeyError)
+  const waitForKey = (key: Promise<EncryptionKeyResult | null>) =>
+    platform === 'darwin'
+      ? waitForSharedKeychainRead(
+          key,
+          click && Math.max(0, click.deadline - performance.now())
+        ).catch(() => null)
+      : key
+  const entry = cachedNonWindowsKey
+  let keyResult = await (click
+    ? entry && waitForKey(entry.promise)
+    : waitForKey(readCachedSafeStorageKey(platform, retryKeyError)))
+  let plaintext = keyResult && decryptChromiumEncryptedValue(encrypted, keyResult)
+  if (click && !plaintext && (entry?.sequence ?? 0) <= click.sequence) {
+    if (entry !== cachedNonWindowsKey) {
+      keyResult = cachedNonWindowsKey && (await waitForKey(cachedNonWindowsKey.promise))
+    } else if (click.deadline > performance.now() && !click.signal.aborted) {
+      keyResult = await waitForKey(startSafeStorageKeyRead(platform))
+    }
+    plaintext = keyResult && decryptChromiumEncryptedValue(encrypted, keyResult)
+  }
   if (!keyResult) {
     return { status: 'error', error: IDE_KEY_ERROR }
   }
-  let plaintext = decryptChromiumEncryptedValue(encrypted, keyResult)
   // On explicit refresh, retry key lookup once if Cursor rotated its Safe Storage key.
   if (!plaintext && retryKeyError) {
     cachedNonWindowsKey = null

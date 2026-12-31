@@ -12,10 +12,12 @@ import {
   Image as ImageIcon,
   Link
 } from 'lucide-react-native'
-import { STATUS_LABELS } from '../../../../src/shared/git/status/git-status-labels'
-import type { GitFileStatus } from '../../../../src/shared/git/status/git-status-types'
+import { STATUS_LABELS } from '#shared/git/status/git-status-labels'
+import type { GitFileStatus } from '#shared/git/status/git-status-types'
 import { statusColor } from '../../source-control/changes/mobile-git-status'
 import { DisclosureChevron } from '../../components/list/DisclosureChevron'
+import { MOTION_ROLES } from '../../components/motion/motion-roles'
+import { useShownAfter } from '../../components/motion/use-shown-after'
 import type { DecorateFileRow } from './use-mobile-file-explorer-decorations'
 import { triggerMediumImpact, triggerSelection } from '../../platform/haptics/haptics'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
@@ -26,12 +28,12 @@ import {
   type FileExplorerRow,
   type FolderPagingNode,
   isMarkdownPath,
+  type ToggleDirectory,
   type TreeNode
 } from './file-tree'
 import type { FolderPagingStatus } from './use-mobile-file-explorer-paging'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { fileExplorerStylesSheet } from './mobile-file-explorer-styles'
-import { canPreviewMobileFileRow } from '../preview/mobile-file-preview-navigation'
 import { TailClippedText } from '../../components/list/TailClippedText'
 import { MiddleCutFileName } from '../../components/text/MiddleCutFileName'
 import { MobileFileExplorerUploadRow } from './mobile-file-explorer-upload-row'
@@ -52,8 +54,11 @@ type Props = {
     displayName: string,
     at?: { line: number; column: number }
   ) => void
+  onOpenSymlink?: (node: TreeNode) => void
   onRetryDirectory: (relativePath: string) => void
-  onToggleDirectory: (relativePath: string) => void
+  onToggleDirectory: ToggleDirectory
+  /** A finger is down on a closed folder: read it now, so its files are there when it opens. */
+  onPressDirectory: (relativePath: string) => void
   onOpenActions: (node: TreeNode) => void
   pagingStatus: FolderPagingStatus | undefined
   onShowMore: (relativePath: string) => void
@@ -85,8 +90,10 @@ export function useFileExplorerRowRenderer({
     maximumIndentation,
     decorate,
     onPreviewFile,
+    onOpenSymlink,
     onRetryDirectory,
     onToggleDirectory,
+    onPressDirectory,
     onShowMore
   } = shared
   return useCallback(
@@ -94,11 +101,15 @@ export function useFileExplorerRowRenderer({
       <MobileFileExplorerRow
         item={item}
         maximumIndentation={maximumIndentation}
-        isExpanded={item.kind === 'directory' && expanded.has(item.relativePath)}
+        isExpanded={
+          item.kind === 'directory' && expanded.has(item.folderChain?.[0] ?? item.relativePath)
+        }
         decorate={decorate}
         onPreviewFile={onPreviewFile}
+        onOpenSymlink={onOpenSymlink}
         onRetryDirectory={onRetryDirectory}
         onToggleDirectory={onToggleDirectory}
+        onPressDirectory={onPressDirectory}
         onOpenActions={openActions}
         pagingStatus={item.kind === 'more' ? folderPaging.get(item.relativePath) : undefined}
         onShowMore={onShowMore}
@@ -109,6 +120,8 @@ export function useFileExplorerRowRenderer({
       expanded,
       folderPaging,
       maximumIndentation,
+      onOpenSymlink,
+      onPressDirectory,
       onPreviewFile,
       onRetryDirectory,
       onShowMore,
@@ -121,34 +134,22 @@ export function useFileExplorerRowRenderer({
 const MobileFileExplorerRow = memo(function MobileFileExplorerRow(props: Props) {
   const styles = useThemedStyles(fileExplorerStylesSheet)
   const t = useMobileTranslation()
-  const colors = useMobileColors()
   const {
     item,
     maximumIndentation,
     isExpanded,
     decorate,
     onPreviewFile,
+    onOpenSymlink,
     onRetryDirectory,
     onToggleDirectory,
+    onPressDirectory,
     onOpenActions,
     pagingStatus,
     onShowMore
   } = props
   const paddingLeft =
     layout.screenInset + Math.min(item.depth * INDENT_PER_LEVEL, maximumIndentation)
-
-  if (item.kind === 'loading') {
-    return (
-      <View style={[styles.inlineStatusRow, { paddingLeft }]}>
-        <View style={styles.iconSlot}>
-          <ActivityIndicator size="small" color={colors.textSecondary} />
-        </View>
-        <Text style={styles.inlineStatusText}>
-          {t('files.fileExplorerRow.loading', 'Loading…')}
-        </Text>
-      </View>
-    )
-  }
 
   if (item.kind === 'error') {
     return (
@@ -160,6 +161,7 @@ const MobileFileExplorerRow = memo(function MobileFileExplorerRow(props: Props) 
         <Pressable
           style={({ pressed }) => [styles.inlineRetryButton, pressed && styles.rowPressed]}
           onPress={() => onRetryDirectory(item.relativePath)}
+          accessibilityRole="button"
           accessibilityLabel={t('files.fileExplorerRow.retryLoading', 'Retry loading {{path}}', {
             path: item.relativePath
           })}
@@ -201,7 +203,9 @@ const MobileFileExplorerRow = memo(function MobileFileExplorerRow(props: Props) 
         isExpanded={isExpanded}
         decorate={decorate}
         onPreviewFile={onPreviewFile}
+        onOpenSymlink={onOpenSymlink}
         onToggleDirectory={onToggleDirectory}
+        onPressDirectory={onPressDirectory}
         onOpenActions={onOpenActions}
       />
     )
@@ -237,6 +241,7 @@ function FolderPagingRow(props: {
         <Pressable
           style={({ pressed }) => [styles.inlineRetryButton, pressed && styles.rowPressed]}
           onPress={() => onShowMore(item.relativePath)}
+          accessibilityRole="button"
           accessibilityLabel={t('files.fileExplorerRow.retryLoading', 'Retry loading {{path}}', {
             path: item.relativePath
           })}
@@ -251,6 +256,7 @@ function FolderPagingRow(props: {
     <Pressable
       style={({ pressed }) => [styles.row, { paddingLeft }, pressed && styles.rowPressed]}
       disabled={busy}
+      accessibilityRole="button"
       onPress={() => onShowMore(item.relativePath)}
     >
       <View style={styles.iconSlot}>
@@ -285,7 +291,9 @@ function TreeRow(props: {
   isExpanded: boolean
   decorate: DecorateFileRow
   onPreviewFile: (relativePath: string, displayName: string) => void
-  onToggleDirectory: (relativePath: string) => void
+  onOpenSymlink?: (node: TreeNode) => void
+  onToggleDirectory: ToggleDirectory
+  onPressDirectory: (relativePath: string) => void
   onOpenActions: (node: TreeNode) => void
 }) {
   const styles = useThemedStyles(fileExplorerStylesSheet)
@@ -298,20 +306,23 @@ function TreeRow(props: {
     isExpanded,
     decorate,
     onPreviewFile,
+    onOpenSymlink,
     onToggleDirectory,
+    onPressDirectory,
     onOpenActions
   } = props
+  const displayName = item.folderChain
+    ? item.relativePath.slice(item.folderChain[0].lastIndexOf('/') + 1)
+    : item.name
   const isDirectory = item.kind === 'directory'
   const { status, ignored } = decorate(item.relativePath, isDirectory)
-  const previewable =
-    item.kind !== 'directory' &&
-    canPreviewMobileFileRow({ kind: item.kind, relativePath: item.relativePath })
   const isImage = item.kind === 'binary' && classifyMobileArtifact(item.relativePath) === 'image'
   const isVideo =
     item.kind === 'binary' &&
     playableMobileFileMediaMime(item.relativePath)?.startsWith('video/') === true
-  const disabled = item.kind === 'binary' && !previewable
   const markdown = item.kind === 'text' && isMarkdownPath(item.relativePath)
+  // The files usually come before then; only a real wait turns the arrow into a spinner.
+  const showsLoading = useShownAfter(item.loading === true, MOTION_ROLES.contentSwap.spinnerDelayMs)
   // A search result sits flush left with its folder under the name; tree rows indent instead.
   const result = item.folder !== undefined
 
@@ -320,11 +331,12 @@ function TreeRow(props: {
       style={({ pressed }) => [
         styles.row,
         result ? styles.resultRow : { paddingLeft },
-        pressed && !disabled && styles.rowPressed,
-        disabled && styles.rowDisabled
+        pressed && styles.rowPressed
       ]}
-      // Unpreviewable files still long-press for their actions, so the row stays enabled.
-      accessibilityState={{ disabled, expanded: isDirectory ? isExpanded : undefined }}
+      accessibilityRole="button"
+      accessibilityState={{ expanded: isDirectory && !result ? isExpanded : undefined }}
+      aria-expanded={isDirectory && !result ? isExpanded : undefined}
+      onPressIn={isDirectory && !isExpanded ? () => onPressDirectory(item.relativePath) : undefined}
       onLongPress={() => {
         triggerMediumImpact()
         onOpenActions(item)
@@ -334,19 +346,17 @@ function TreeRow(props: {
         if (isDirectory) {
           // Expanding a folder toggles in place; opening a file navigates and stays quiet.
           triggerSelection()
-          onToggleDirectory(item.relativePath)
-        } else if (!disabled) {
+          onToggleDirectory(item.relativePath, item.folderChain)
+        } else if (item.isSymlink && onOpenSymlink) {
+          onOpenSymlink(item)
+        } else {
           onPreviewFile(item.relativePath, item.name)
         }
       }}
       accessibilityLabel={
         isDirectory
-          ? t('files.fileExplorerRow.openFolder', 'Open folder {{name}}', { name: item.name })
-          : disabled
-            ? t('files.fileExplorerRow.fileUnavailable', '{{name}} unavailable on mobile', {
-                name: item.name
-              })
-            : t('files.fileExplorerRow.previewFile', 'Preview file {{name}}', { name: item.name })
+          ? t('files.fileExplorerRow.openFolder', 'Open folder {{name}}', { name: displayName })
+          : t('files.fileExplorerRow.previewFile', 'Preview file {{name}}', { name: item.name })
       }
     >
       <View style={styles.iconSlot}>
@@ -366,7 +376,7 @@ function TreeRow(props: {
       </View>
       <View style={styles.rowTextBlock}>
         <MiddleCutFileName
-          name={item.name}
+          name={displayName}
           style={[styles.rowTitle, ignored && styles.rowTitleIgnored]}
         />
         {result && item.folder ? (
@@ -391,9 +401,13 @@ function TreeRow(props: {
       {result ? null : (
         <View style={styles.disclosureSlot}>
           {isDirectory ? (
-            <DisclosureChevron expanded={isExpanded} collapsedDeg={0} expandedDeg={90}>
-              <ChevronRight size={16} color={colors.textMuted} strokeWidth={2.2} />
-            </DisclosureChevron>
+            showsLoading ? (
+              <ActivityIndicator size={16} color={colors.textMuted} />
+            ) : (
+              <DisclosureChevron expanded={isExpanded} collapsedDeg={0} expandedDeg={90}>
+                <ChevronRight size={16} color={colors.textMuted} strokeWidth={2.2} />
+              </DisclosureChevron>
+            )
           ) : null}
         </View>
       )}

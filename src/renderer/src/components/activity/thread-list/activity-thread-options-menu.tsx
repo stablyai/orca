@@ -1,5 +1,5 @@
 import React from 'react'
-import { CheckCheck, SlidersHorizontal, Trash2 } from 'lucide-react'
+import { CheckCheck, ListFilter, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -22,7 +22,7 @@ import {
   ActivityScopeFilterMenuItems,
   useActivityScopeFilterCount
 } from './activity-scope-filter-controls'
-import type { ActivityGroupBy } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
+import type { ActivityGroupBy } from '#shared/agent-status/presentation/agents-view-thread-filters'
 
 const GROUP_BY_OPTIONS = [
   'none',
@@ -100,7 +100,7 @@ export function ActivityThreadOptionsMenu({
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
             <Button type="button" variant="ghost-muted" size="icon-xs" aria-label={optionsLabel}>
-              <SlidersHorizontal className="size-3.5" strokeWidth={2.25} />
+              <ListFilter className="size-3.5" strokeWidth={2.25} />
             </Button>
           </DropdownMenuTrigger>
         </TooltipTrigger>

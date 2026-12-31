@@ -1,12 +1,10 @@
-import type {
-  DiscoveredSkill,
-  SkillSourceKind
-} from '../../../../../shared/skills/discovery/skills'
-import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
+import type { DiscoveredSkill, SkillSourceKind } from '#shared/skills/discovery/skills'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   composeQuickOpenText,
   toComposedSearchQuery
-} from '../../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 import { skillMatchesAgent } from './skill-agent-filter'
 
 export type SkillsFilterState = {
@@ -16,9 +14,9 @@ export type SkillsFilterState = {
   agent: string
 }
 
-export const SKILLS_FILTER_QUERY_MAX_BYTES = 2 * 1024
+const SKILLS_FILTER_QUERY_MAX_BYTES = 2 * 1024
 
-export function isSkillsFilterQueryTooLarge(
+function isSkillsFilterQueryTooLarge(
   query: string,
   maxBytes = SKILLS_FILTER_QUERY_MAX_BYTES
 ): boolean {
@@ -26,7 +24,7 @@ export function isSkillsFilterQueryTooLarge(
 }
 
 function normalize(value: string): string {
-  return value.trim().toLowerCase()
+  return foldSearchText(value.trim())
 }
 
 // Keyed by the catalog's skill objects, so each name is composed once per load, not per keystroke.
@@ -35,7 +33,7 @@ const composedSkillNames = new WeakMap<DiscoveredSkill, string>()
 function composedSkillName(skill: DiscoveredSkill): string {
   let composed = composedSkillNames.get(skill)
   if (composed === undefined) {
-    composed = composeQuickOpenText(skill.name.toLowerCase())
+    composed = composeQuickOpenText(foldSearchText(skill.name))
     composedSkillNames.set(skill, composed)
   }
   return composed
@@ -44,7 +42,8 @@ function composedSkillName(skill: DiscoveredSkill): string {
 export function filterSkills(
   skills: readonly DiscoveredSkill[],
   filters: SkillsFilterState,
-  agentByRootPath: ReadonlyMap<string, string> = new Map()
+  agentByRootPath: ReadonlyMap<string, string> = new Map(),
+  sourceLabels: ReadonlyMap<string, string> = new Map()
 ): DiscoveredSkill[] {
   if (isSkillsFilterQueryTooLarge(filters.query)) {
     return []
@@ -62,15 +61,16 @@ export function filterSkills(
     if (!query) {
       return true
     }
-    const haystack = [
-      skill.name,
-      skill.description ?? '',
-      skill.sourceLabel,
-      skill.directoryPath,
-      skill.providers.join(' ')
-    ]
-      .join(' ')
-      .toLowerCase()
+    const haystack = foldSearchText(
+      [
+        skill.name,
+        skill.description ?? '',
+        // Search what the row shows: the translated source label.
+        sourceLabels.get(skill.sourceLabel) ?? skill.sourceLabel,
+        skill.directoryPath,
+        skill.providers.join(' ')
+      ].join(' ')
+    )
     return (
       haystack.includes(query) ||
       (composedQuery !== null && composedSkillName(skill).includes(composedQuery))

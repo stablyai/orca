@@ -1,15 +1,17 @@
+import { journalReaderSharesMemory } from './sql-reader/journal-sql-reader-spawn'
 import type { JournalSqlPointRead, JournalSqlPointReadResult } from './journal-sql-point-read'
 import type { JournalSqlReaderPool } from './journal-sql-reader-pool'
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type {
   JournalInputAnswer,
   JournalInputRead,
   JournalInputReader
-} from './journal-input-reads'
+} from './input-order/journal-input-reads'
 import type { JournalSqlReads } from './journal-sql-reads-types'
 import type { JournalItemKindsSelection } from './journal-reads'
-import { withJournalSqlFindReads } from './journal-find-reads'
-import { collectJournalHistoryItems } from './journal-history-items'
+import { withJournalSqlFindReads } from './find/journal-find-reads'
+import { journalKeyBatches } from './history/journal-key-batches'
+import { collectJournalHistoryItems } from './history/journal-history-items'
 
 export type { JournalSqlReads } from './journal-sql-reads-types'
 
@@ -52,6 +54,8 @@ export function journalSqlReads(
     return result as JournalInputAnswer<K>
   }
   const item = async (itemId: string) => (await read({ kind: 'item', itemId })).item
+  const turnAttributions: JournalSqlReads['turnAttributions'] = async (turnIds, through) =>
+    (await read({ kind: 'turn-attribution', turnIds, through })).attributions
   const provenance = async (id: string) =>
     (await read({ kind: 'item-provenance', itemId: id })).provenance
   return withJournalSqlFindReads(readers, sessionId, {
@@ -77,8 +81,8 @@ export function journalSqlReads(
     automationResultNotes: async () => (await read({ kind: 'automation-result-notes' })).snapshot,
     operationWindow: async (anchors, options) =>
       (await read({ kind: 'operation-window', anchors }, options)).window,
-    turnAttribution: async (turnId, through) =>
-      (await read({ kind: 'turn-attribution', turnId, through })).attribution,
+    turnAttribution: async (turnId, through) => (await turnAttributions([turnId], through))[0]!,
+    turnAttributions,
     turnAnswersConversation: async (turnId, conversation) =>
       (await read({ kind: 'turn-answers-conversation', turnId, conversation })).answered,
     promptItem: async (end) => (await read({ kind: 'prompt-item', end })).item,
@@ -88,6 +92,7 @@ export function journalSqlReads(
       return { items, sent }
     },
     turnRanSince: async (openedAt) => (await read({ kind: 'turn-ran-since', openedAt })).ran,
+    usageLimitedWorkflows: async () => (await read({ kind: 'usage-limited-workflows' })).runs,
     latestPersonAcceptedAt: async () => (await read({ kind: 'latest-person-accepted-at' })).at,
     endedTurnCount: async () => (await read({ kind: 'ended-turn-count' })).count,
     sendFingerprints: async () => (await read({ kind: 'send-fingerprints' })).sends,
@@ -103,12 +108,35 @@ export function journalSqlReads(
       }
       return items
     },
+    codexReplies: async (input, signal) => {
+      // Dispatched reads keep a worker and its admission ticket until the reply arrives.
+      if (!signal || !journalReaderSharesMemory()) {
+        return (await read({ kind: 'codex-replies', input }, { signal })).order
+      }
+      const cancelled = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT))
+      const stop = () => Atomics.store(cancelled, 0, 1)
+      signal.addEventListener('abort', stop, { once: true })
+      try {
+        return (await read({ kind: 'codex-replies', input: { ...input, cancelled } }, { signal }))
+          .order
+      } finally {
+        signal.removeEventListener('abort', stop)
+      }
+    },
+    codexHistory: async (input, signal) =>
+      (await read({ kind: 'codex-history', ...input }, { signal })).history,
+    piHistory: async (lineage, signal) =>
+      (await read({ kind: 'pi-history', lineage: [...lineage] }, { signal })).history,
+    claudeHistoryHead: async (sessionId, signal) =>
+      (await read({ kind: 'claude-history-head', sessionId }, { signal })).head,
     acpHistory: async (input) => (await read({ kind: 'acp-history', ...input })).history,
     acpHistoryRows: async (itemIds) => (await read({ kind: 'acp-history-rows', itemIds })).rows,
     acpHistoryItems: async (itemIds) => {
       const { items, canonical, consumed } = await read({ kind: 'acp-history-items', itemIds })
       return { items, canonical, consumed }
     },
+    acpBackgroundTasks: async (input) =>
+      (await read({ kind: 'acp-background-tasks', ...input })).items,
     hasProviderTurn: async (namespace, sinceFence) =>
       (
         await read({
@@ -136,7 +164,10 @@ export function journalSqlReads(
     statusState: async (currentFence) =>
       (await read({ kind: 'status-state', currentFence })).status,
     input,
-    usageLimitCut: async (options) => (await read({ kind: 'usage-limit-cut' }, options)).cut,
+    terminalUsageLimitStatus: async (turnItemId) =>
+      (await read({ kind: 'terminal-usage-limit-status', turnItemId })).status,
+    usageLimitCut: async ({ switchingFrom, ...options } = {}) =>
+      (await read({ kind: 'usage-limit-cut', switchingFrom }, options)).cut,
     usageLimitSweepCut: async (options) =>
       (await read({ kind: 'usage-limit-sweep-cut' }, options)).cut,
     usageLimitCutBounded: (maxRows, options) =>
@@ -147,6 +178,8 @@ export function journalSqlReads(
     namedTurn: async (turnId) => (await read({ kind: 'named-turn', turnId })).turn,
     messageOptions: async (clientMessageId) =>
       (await read({ kind: 'message-options', clientMessageId })).options,
+    continuationTranscript: async (input) =>
+      (await read({ kind: 'continuation-transcript', input })).transcript,
     continuationContext: async (boundary, signal) =>
       (await read({ kind: 'continuation-context', boundary }, { signal })).context,
     continuationExcerpts: async (epoch, parts, signal) =>
@@ -156,6 +189,8 @@ export function journalSqlReads(
     latestPrompt: async () => (await read({ kind: 'latest-prompt' })).prompt,
     restartProgress: async (cursor) => (await read({ kind: 'restart-progress', cursor })).progress,
     outgrownChild: async (input) => (await read({ kind: 'outgrown-child', input })).child,
+    executionOutputMatches: async (probe, signal) =>
+      (await read({ kind: 'execution-output-matches', probe }, { signal })).matchedIndices,
     contextFloor: async () => (await read({ kind: 'context-floor' })).floor,
     cursor: async () => (await metadata()).cursor,
     physicalCursor: async (signal) => (await metadata(signal)).physicalCursor,
@@ -163,6 +198,8 @@ export function journalSqlReads(
     historyOrigin: async (signal) => (await metadata(signal)).historyOrigin,
     item,
     itemDetail: async (itemId) => (await read({ kind: 'item-detail', itemId })).item,
+    itemLaunchAccount: async (itemId) =>
+      (await read({ kind: 'item-launch-account', itemId })).account,
     itemBody: async (itemId) => (await item(itemId))?.body ?? null,
     itemFence: async (itemId) => {
       const { executionOwner, ownerFence } = await provenance(itemId)
@@ -181,8 +218,24 @@ export function journalSqlReads(
         const { items, bytes } = await read({ kind: 'history-items', ...request }, { signal })
         return { items, bytes }
       }),
+    hasClaudeHistoryItems: async (itemIds, blockPrefixes, signal) => {
+      for (const [prefixes, values] of [
+        [false, itemIds],
+        [true, blockPrefixes]
+      ] as const) {
+        for (const keys of journalKeyBatches(values)) {
+          if (
+            (await read({ kind: 'has-claude-history-items', keys, prefixes }, { signal })).found
+          ) {
+            return true
+          }
+        }
+      }
+      return false
+    },
     claudeHistoryPrompts: async (sessionId, uuids, signal) =>
       (await read({ kind: 'claude-history-prompts', sessionId, uuids }, { signal })).prompts,
+    handoffCarrier: (clientMessageId) => read({ kind: 'handoff-carrier', clientMessageId }),
     submission: async (clientMessageId) =>
       (await read({ kind: 'submission', clientMessageId })).submission,
     submissionBody: async (clientMessageId, options) =>
@@ -200,7 +253,8 @@ export function journalSqlReads(
       (await read({ kind: 'running-turn', root: options?.root }, options)).running,
     threadGoalSource: async () => (await read({ kind: 'thread-goal-source' })).source,
     claudeSnapshot: async () => (await read({ kind: 'claude-snapshot' })).snapshot,
-    contextUsage: async () => (await read({ kind: 'context-usage' })).usage,
+    optionsContext: async (includeUsage) =>
+      (await read({ kind: 'options-context', includeUsage })).context,
     visitItems: async (filter, visit) => {
       const { signal, running, agentId } = filter
       const selection: JournalItemKindsSelection =
@@ -230,4 +284,10 @@ export function journalSqlReads(
       }
     }
   })
+}
+
+/** Whether the agent accepted a person's send after `at`. */
+export async function personSentAfter(reads: JournalSqlReads, at: number): Promise<boolean> {
+  const sentAt = await reads.latestPersonAcceptedAt()
+  return sentAt !== null && sentAt > at
 }

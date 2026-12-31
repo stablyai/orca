@@ -2,25 +2,25 @@ import type {
   AiVaultListResult,
   AiVaultSession,
   AiVaultSubagentListResult
-} from '../../../shared/ai-vault/contracts/ai-vault-types'
+} from '#shared/ai-vault/contracts/ai-vault-types'
 import type { CachedAiVaultSessionTitle } from '../session-titles/session-title-file-reader'
 import type {
   AiVaultSessionTitleRequest,
   AiVaultSessionTitlesResult
-} from '../../../shared/ai-vault/contracts/ai-vault-session-title'
+} from '#shared/ai-vault/contracts/ai-vault-session-title'
 import type {
   AiVaultSearchRequest,
   AiVaultSearchResponse,
   AiVaultSearchStatus
-} from '../../../shared/ai-vault/search/ai-vault-search-types'
-import type { AiVaultSearchSettings } from '../../../shared/ai-vault/search/ai-vault-search-settings'
+} from '#shared/ai-vault/search/ai-vault-search-types'
+import type { AiVaultSearchSettings } from '#shared/ai-vault/search/ai-vault-search-settings'
 import type { SessionSearchHostScope } from '../../ai-vault-search/session-search-service'
 import type { SessionSearchScanRoots } from '../../ai-vault-search/discovery/session-search-scan-roots'
 import type { ReadAiVaultFirstUserPromptArgs } from '../prompts/session-first-user-prompt-read'
 import type { OpenCodeWslRuntime } from '../scanners/opencode/reader-transport/session-scanner-opencode-wsl-runtime'
 import type { SessionParseCachePersistenceOptions } from '../parse-cache/session-parse-cache-persistence'
 import type { AiVaultScanOptions } from '../session-scanner-types'
-import type { AiVaultScanWork } from '../../../shared/ai-vault/scanning/ai-vault-scan-progress'
+import type { AiVaultScanWork } from '#shared/ai-vault/scanning/ai-vault-scan-progress'
 
 export const AI_VAULT_SERVICE_PROTOCOL_VERSION = 2
 
@@ -129,6 +129,8 @@ export type AiVaultServiceResultValue =
         durationMs: number
         work: AiVaultScanWork | null
       }
+      // Child-only: an Unlimited list read back from its index instead of `result.sessions`.
+      pages?: (pageSize: number) => AsyncGenerator<AiVaultSession[]>
     }
   | { operation: 'titles'; value: AiVaultSessionTitlesResult }
   | { operation: 'subagents'; value: AiVaultSubagentListResult }

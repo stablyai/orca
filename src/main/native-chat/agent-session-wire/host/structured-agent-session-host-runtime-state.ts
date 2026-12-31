@@ -6,8 +6,8 @@ import { sameJournalCursor } from '../../agent-session-journal/replay/journal-cu
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import { createRestartReconciler } from '../recovery/structured-agent-session-restart-reconcile'
 import { StructuredAgentSessionDeliveryOrder } from '../delivery/structured-agent-session-delivery-order'
-import type { AgentSessionOwnerProbe } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionOwnerProbe } from '#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import {
   createDeferredStructuredAgentSessionEventSink,
   type DeferredStructuredAgentSessionEventSink,
@@ -33,6 +33,7 @@ import {
 
 export class StructuredAgentSessionHostRuntimeState {
   private readonly eventSinks = new Map<string, DeferredStructuredAgentSessionEventSink>()
+  private readonly directActive = new Set<string>()
   readonly deliveryOrder = new StructuredAgentSessionDeliveryOrder()
   readonly acquireAborts: StructuredAgentSessionAcquireAborts
   readonly startFlights: StructuredAgentSessionStartFlights
@@ -51,10 +52,17 @@ export class StructuredAgentSessionHostRuntimeState {
     private readonly childWork?: Pick<
       StructuredAgentSessionClientDelivery,
       'childWorkOpen' | 'drainChildWork'
-    >
+    >,
+    onStartSettled?: (sessionId: string) => void
   ) {
-    this.acquireAborts = new StructuredAgentSessionAcquireAborts((id) => this.refreshActivity(id))
-    this.startFlights = new StructuredAgentSessionStartFlights((id) => this.refreshActivity(id))
+    const onFlightChanged = (id: string): void => {
+      this.refreshActivity(id)
+      if (!this.acquireAborts.has(id) && !this.startFlights.has(id)) {
+        onStartSettled?.(id)
+      }
+    }
+    this.acquireAborts = new StructuredAgentSessionAcquireAborts(onFlightChanged)
+    this.startFlights = new StructuredAgentSessionStartFlights(onFlightChanged)
     this.startupAttempts = new StructuredAgentSessionStartupAttempts({
       ...(deps.startupLimits ? { limits: deps.startupLimits } : {}),
       settled: recordAgentSessionStartup,
@@ -75,32 +83,37 @@ export class StructuredAgentSessionHostRuntimeState {
         this.acquireAborts.abort(sessionId, new StructuredAgentSessionStartupContractError(agent))
       }
     })
-    this.leaseRenewer = new StructuredAgentSessionLeaseRenewer({
+    const leaseBase = {
       store: deps.store,
-      probe: (record) => this.probeRecord(record),
+      probe: (record: AgentSessionRecord) => this.probeRecord(record),
       ...(deps.probeOwners ? { probeMany: deps.probeOwners } : {}),
+      now: () => this.deps.now?.() ?? Date.now()
+    }
+    this.leaseRenewer = new StructuredAgentSessionLeaseRenewer({
+      ...leaseBase,
       holdsLiveChild: heldProviderChildReader(sessions, deps.adapter),
-      now: () => deps.now?.() ?? Date.now(),
+      hasExitedChild: (id, fence) => {
+        const child = sessions.get(id)?.child
+        return child?.fence === fence && child.exitObservation?.().rootExited === true
+      },
       // Ownership errors remain transient/visible; only sink I/O failure may force provider shutdown.
       logger: deps.logger
     })
-    this.reconcileLeases = createRestartReconciler({
-      store: deps.store,
-      probe: (record) => this.probeRecord(record),
-      ...(deps.probeOwners ? { probeMany: deps.probeOwners } : {}),
-      now: () => this.deps.now?.() ?? Date.now()
-    })
-  }
-
-  hasDeliveryWork(sessionId: string): boolean {
-    return this.startFlights.has(sessionId) || this.deliveryActive?.(sessionId) === true
+    this.reconcileLeases = createRestartReconciler(leaseBase)
   }
 
   private executing(sessionId: string): boolean {
+    return this.hasDeliveryWork(sessionId, 'execution')
+  }
+
+  hasDeliveryWork(sessionId: string, scope?: 'execution'): boolean {
+    const delivery = this.startFlights.has(sessionId) || this.deliveryActive?.(sessionId) === true
+    if (!scope || delivery) {
+      return delivery
+    }
     const session = this.sessions.get(sessionId)
     const child = session?.child
     return (
-      this.hasDeliveryWork(sessionId) ||
       this.acquireAborts.has(sessionId) ||
       this.hasPendingIngress(sessionId) ||
       (!!child &&
@@ -110,17 +123,22 @@ export class StructuredAgentSessionHostRuntimeState {
     )
   }
 
+  /** Open main-agent turn or prompt as last read, excluding background child work. */
+  hasDirectActivity(sessionId: string): boolean {
+    return this.directActive.has(sessionId)
+  }
+
   /** Current owners cover ingress synchronously; the named reader covers gaps between turn writes. */
   refreshActivity(sessionId: string): void {
     const database = this.deps.journalDatabase
     if (this.executing(sessionId)) {
-      database.setSessionActive(sessionId, true)
+      this.setActive(sessionId, true)
       return
     }
     const session = this.sessions.get(sessionId)
     const child = session?.child
     if (!session || !child || database.isClosed) {
-      database.setSessionActive(sessionId, false)
+      this.setActive(sessionId, false)
       return
     }
     if (session.activityRead) {
@@ -133,6 +151,19 @@ export class StructuredAgentSessionHostRuntimeState {
       .finally(release)
   }
 
+  private setActive(sessionId: string, active: boolean, direct = active): void {
+    if (direct) {
+      this.directActive.add(sessionId)
+    } else {
+      this.directActive.delete(sessionId)
+    }
+    this.deps.journalDatabase.setSessionActive(sessionId, active)
+    // Quit ends every agent, but its unfinished chats may continue after the restart.
+    if (!active && !this.acquireAborts.quitting) {
+      this.deps.onSessionAtRest?.(sessionId)
+    }
+  }
+
   private async readActivity(
     sessionId: string,
     session: StructuredAgentSessionHostSession
@@ -142,7 +173,7 @@ export class StructuredAgentSessionHostRuntimeState {
       while (this.sessions.get(sessionId) === session) {
         const child = session.child
         if (this.executing(sessionId) || !child || database.isClosed) {
-          database.setSessionActive(sessionId, this.executing(sessionId))
+          this.setActive(sessionId, this.executing(sessionId))
           return
         }
         const cursor = session.journal.cursor()
@@ -163,18 +194,23 @@ export class StructuredAgentSessionHostRuntimeState {
           if (!current()) {
             continue
           }
-          database.setSessionActive(
+          const direct = this.executing(sessionId) || work.activeTurn || work.actionablePrompt
+          this.setActive(
             sessionId,
-            this.executing(sessionId) ||
-              work.activeTurn ||
-              work.actionablePrompt ||
-              this.childWork?.childWorkOpen(sessionId) === true
+            direct || this.childWork?.childWorkOpen(sessionId) === true,
+            direct
           )
         } catch (error) {
           if (!current()) {
             continue
           }
-          database.setSessionActive(sessionId, this.executing(sessionId))
+          const active = this.executing(sessionId)
+          // An unread prompt may be open, so open child work except commands still counts as direct.
+          this.setActive(
+            sessionId,
+            active,
+            active || this.childWork?.childWorkOpen(sessionId, 'non-command') === true
+          )
           if (!database.isClosed && !session.journal.isClosed) {
             this.deps.logger.warn('reading live chat activity failed', {
               scope: 'journal-database-activity',
@@ -191,26 +227,18 @@ export class StructuredAgentSessionHostRuntimeState {
     }
   }
 
-  startLeaseRenewal(): void {
-    this.leaseRenewer.start()
-  }
+  startLeaseRenewal = (): void => this.leaseRenewer.start()
 
   hasPendingIngress(sessionId: string): boolean {
     return (this.eventSinks.get(sessionId)?.state().queuedWorkOperations ?? 0) > 0
   }
 
-  stopLeaseRenewal(): Promise<void> {
-    return this.leaseRenewer.stop()
-  }
+  stopLeaseRenewal = (): Promise<void> => this.leaseRenewer.stop()
 
   eventSinkFor(sessionId: string): DeferredStructuredAgentSessionEventSink {
-    const existing = this.currentEventSink(sessionId)
-    if (existing) {
-      return existing
-    }
-    const created = this.mintEventSink(sessionId)
-    this.eventSinks.set(sessionId, created)
-    return created
+    const sink = this.currentEventSink(sessionId) ?? this.mintEventSink(sessionId)
+    this.eventSinks.set(sessionId, sink)
+    return sink
   }
 
   sealEventSink = (sessionId: string): void => this.eventSinks.get(sessionId)?.seal()
@@ -311,10 +339,8 @@ export class StructuredAgentSessionHostRuntimeState {
 
   probeOwner(sessionId: string): Promise<AgentSessionOwnerProbe> {
     const record = this.deps.store.getRecord(sessionId)
-    if (
-      !record ||
-      (record.lease.ownerProcess === null && record.lease.claimStatus !== 'reserved')
-    ) {
+    const lease = record?.lease
+    if (!lease || (lease.ownerProcess === null && lease.claimStatus !== 'reserved')) {
       return Promise.resolve({ outcome: 'reservation-unused' })
     }
     // Live reservations require strict processless proof before another writer can spawn.

@@ -1,8 +1,10 @@
+import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 import {
   CardExpressionError,
   tokenizeCardExpression,
   type CardExpressionToken
 } from './card-expression-tokens'
+import { isRecord } from '../validation/record'
 
 export { CardExpressionError } from './card-expression-tokens'
 
@@ -10,13 +12,13 @@ export { CardExpressionError } from './card-expression-tokens'
 export type CardExpressionScope = Readonly<Record<string, unknown>>
 export type CardExpressionValue = (scope: CardExpressionScope) => unknown
 
-export type CompiledCardExpression = {
+type CompiledCardExpression = {
   evaluate: CardExpressionValue
   /** First path segment of every fact the expression reads, e.g. `ws` for `ws.branch`. */
   roots: ReadonlySet<string>
 }
 
-export const CARD_EXPRESSION_LIMITS = { maxLength: 2048, maxDepth: 32 } as const
+const CARD_EXPRESSION_LIMITS = { maxLength: 2048, maxDepth: 32 } as const
 
 const FUNCTIONS: Readonly<Record<string, (...args: unknown[]) => unknown>> = {
   len: (value) => (typeof value === 'string' || Array.isArray(value) ? value.length : 0),
@@ -45,12 +47,8 @@ const BINARY_PRECEDENCE: Readonly<Record<string, number>> = {
 
 const LITERALS: Readonly<Record<string, unknown>> = { true: true, false: false, null: null }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
-
 /** Why own properties only: a template must never reach prototypes, constructors or methods. */
-export function readCardFactPath(scope: CardExpressionScope, segments: readonly string[]): unknown {
+function readCardFactPath(scope: CardExpressionScope, segments: readonly string[]): unknown {
   let value: unknown = scope
   for (const segment of segments) {
     if (!isRecord(value) || !Object.hasOwn(value, segment)) {
@@ -245,7 +243,7 @@ class Parser {
 /** Compiles once; evaluation is pure, allocation-light and never throws on missing facts. */
 export function compileCardExpression(source: string): CompiledCardExpression {
   if (source.length > CARD_EXPRESSION_LIMITS.maxLength) {
-    throw new CardExpressionError('Expression too long', source.slice(0, 40))
+    throw new CardExpressionError('Expression too long', sliceAtCodeUnitLimit(source, 40))
   }
   const parser = new Parser(tokenizeCardExpression(source), source)
   const evaluate = parser.parse()

@@ -1,37 +1,39 @@
 // Drive user/CLI/paired-client layout journeys; compare structural rules, window DOM, client/CLI views, expected layout and restart preservation after every step.
-// Fail findings absent from workspace-layout-oracle-known-on-main.ts. ORCA_LAYOUT_ORACLE_RECORD=1 records without failing; ORCA_LAYOUT_ORACLE_REPEAT=<n> repeats.
+// Fail on any findings. ORCA_LAYOUT_ORACLE_RECORD=1 records without failing; ORCA_LAYOUT_ORACLE_REPEAT=<n> repeats.
 
 import { mkdtempSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type { Page } from '@stablyai/playwright-test'
-import { test, expect } from './helpers/orca-app'
+import { test, expect } from './electron-app/orca-app'
 import {
   moveTerminalPaneByLeafId,
   readTerminalPaneDomLeafOrder,
   splitActiveTerminalPane,
   waitForActiveTerminalManager
-} from './helpers/terminal'
-import { bootstrapFirstLaunch, seededRepoPathOrSkip } from './helpers/terminal-restart-persistence'
-import { createTerminalTabFromMenu, SORTABLE_TAB } from './helpers/terminal-tab-menu'
-import { ensureTerminalVisible, waitForSessionReady } from './helpers/store'
+} from './terminals/terminal'
+import {
+  bootstrapFirstLaunch,
+  seededRepoPathOrSkip
+} from './terminals/terminal-restart-persistence'
+import { createTerminalTabFromMenu, SORTABLE_TAB } from './terminals/terminal-tab-menu'
+import { ensureTerminalVisible, waitForSessionReady } from '../e2e/desktop/renderer-probes/store'
 import {
   addFolderWorkspace,
   closeActivePaneFromKeyboard,
   dragPaneOutToTabStrip,
   waitForBoundPanes
-} from './helpers/terminal-layout-journeys'
+} from './terminals/terminal-layout-journeys'
 import {
   addHostCreatedSplitWorktree,
   openHostSplitWorktree,
   sleepAgentPane,
   wakeByClick
-} from './helpers/host-split-and-sleep-journeys'
-import { runOracleScenario, type OracleRun } from './helpers/workspace-layout-oracle-session'
+} from './terminals/host-split-and-sleep-journeys'
+import { runOracleScenario, type OracleRun } from './layout-checks/workspace-layout-oracle-session'
 import { RuntimeClient } from '../../src/cli/runtime/client'
-import { unexpectedFindings } from './workspace-layout-oracle-known-on-main'
-import type { RuntimeTerminalListResult } from '../../src/shared/terminal/runtime/runtime-terminal-contracts'
-import type { RuntimeMobileSessionTabsResult } from '../../src/shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeTerminalListResult } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 
 type Scenario = {
   id: string
@@ -154,6 +156,8 @@ const SCENARIOS: Scenario[] = [
       await newTabFromMenu(run.page)
       await run.oracle.step('new tab', { worktreeId, panesPerTab: [1, 1] })
       const firstTab = run.page.locator(SORTABLE_TAB).first()
+      // Only the active tab shows its close button, so select the tab first.
+      await firstTab.click()
       await firstTab.getByRole('button', { name: /^Close tab /i }).click()
       await expect(run.page.locator(SORTABLE_TAB)).toHaveCount(1)
       await run.oracle.step('close first tab', { worktreeId, panesPerTab: [1], removed: 1 })
@@ -499,7 +503,7 @@ for (const scenario of SCENARIOS) {
         )
       }
       if (!RECORD_ONLY) {
-        expect(unexpectedFindings(scenario.id, findings)).toEqual([])
+        expect(findings).toEqual([])
       }
     })
   }

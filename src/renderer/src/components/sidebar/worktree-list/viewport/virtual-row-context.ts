@@ -1,8 +1,13 @@
 import type React from 'react'
+import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import type { AppState } from '@/store/types'
-import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { LineageRowProjection } from '../listing/lineage-row-projection'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { WindowOwnershipLookup } from '#shared/window-ownership/window-ownership-lookup'
+import type { Worktree } from '#shared/worktree/types'
+import {
+  EMPTY_ACTIVE_FAMILY_ROOTS,
+  type LineageRowProjection
+} from '../listing/lineage-row-projection'
 import type { RenderRow } from '../listing/render-row'
 import type { LineageToggleHandler } from '../../workspace-card/identity/worktree-lineage-toggle-handler-cache'
 import type { SidebarRevealHighlight } from '../navigation/use-reveal-highlight'
@@ -11,7 +16,6 @@ import type { WorktreeDragSession } from '../drag/use-session'
 import type { useFolderWorkspacePathStatusRows } from '../listing/use-folder-path-statuses'
 import type { usePrimaryActiveWorktreeRow } from '../navigation/use-active-row'
 import type { useWorkspaceStatusRowDrag } from '../drag/use-status-row-drag'
-import type { useWorktreeNativeDrag } from '../drag/use-native-drag'
 import type { WorktreeSidebarHeaderDrag } from '../drag/use-header-drag'
 import type { WorktreeListVirtualizer } from './use-virtualizer'
 import type { VirtualizedWorktreeViewportProps } from './viewport-props'
@@ -27,11 +31,13 @@ type BuildArgs = {
   hiddenDragRanges: readonly { start: number; end: number }[]
   projection: LineageRowProjection
   activeFamilyRoots: ReadonlySet<number>
+  startPageFocused: boolean
   renderRows: RenderRow[]
   firstHeaderIndex: number
   virtualization: WorktreeListVirtualizer
   measureVirtualRowElement: (element: HTMLDivElement | null) => void
   settings: AppState['settings']
+  ownershipIndex: WindowOwnershipLookup
   projectActions: RepoHeaderProjectActions
   newCardStyle: boolean
   newCardStyleV2: boolean
@@ -40,7 +46,6 @@ type BuildArgs = {
   primaryActive: ReturnType<typeof usePrimaryActiveWorktreeRow>
   reveal: SidebarRevealHighlight
   statusDrag: ReturnType<typeof useWorkspaceStatusRowDrag>
-  nativeDrag: ReturnType<typeof useWorktreeNativeDrag>
   projectHeaderHostContexts: ReadonlyMap<string, ProjectHeaderHostContext>
   headerDrag: WorktreeSidebarHeaderDrag
   getCachedFolderWorkspacePathStatus: ReturnType<typeof useFolderWorkspacePathStatusRows>
@@ -61,7 +66,7 @@ export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtual
     hiddenDragRanges: args.hiddenDragRanges,
     projection: args.projection,
     newCardStyleV2: args.newCardStyleV2,
-    activeFamilyRoots: args.activeFamilyRoots,
+    activeFamilyRoots: args.startPageFocused ? EMPTY_ACTIVE_FAMILY_ROOTS : args.activeFamilyRoots,
     renderRows: args.renderRows,
     firstHeaderIndex: args.firstHeaderIndex,
     activeStickyRef: args.virtualization.activeStickyRef,
@@ -85,6 +90,8 @@ export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtual
     header: {
       groupBy: props.groupBy,
       collapsedGroups: props.collapsedGroups,
+      foldBesideTitle:
+        !isSecondaryAppWindow() && args.settings?.experimentalUnifiedSidebar === true,
       workspaceStatuses: props.workspaceStatuses,
       projectGroups: args.projectGroups,
       highlightedRevealRowKey: reveal.highlightedRevealRowKey,
@@ -108,15 +115,18 @@ export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtual
     },
     item: {
       settings: args.settings,
+      defaultHostId: props.defaultHostId,
+      ownershipIndex: args.ownershipIndex,
       groupBy: props.groupBy,
+      multipleProjects: props.multipleProjects,
       groupKeyByRowKey: session.groupKeyByRowKey,
-      groupIndexByRowKey: session.groupIndexByRowKey,
       agentSendTargetWorktreeId: props.agentSendTargetWorktreeId,
       worktreeDragState: runtime.worktreeDragState,
       nativeLineageDropTargetIdentity: runtime.nativeLineageDropTargetIdentity,
       activeWorktreeId: props.activeWorktreeId,
       activeWorkspaceExecutionHostId: props.activeWorkspaceExecutionHostId,
       currentWorktreeId: props.currentWorktreeId,
+      startPageFocused: args.startPageFocused,
       highlightedRevealRowKey: reveal.highlightedRevealRowKey,
       selectedWorktreeIds: props.selectedWorktreeIds,
       selectedWorktrees: props.selectedWorktrees,
@@ -127,17 +137,18 @@ export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtual
       onContextMenuSelect: props.onContextMenuSelect,
       onImmediateActivate: primaryActive.handleImmediateWorktreeRowActivate,
       onRowClickCapture: args.onRowClickCapture,
-      onRowPointerDown: args.onRowPointerDown,
-      onCardDragStart: args.nativeDrag.handleWorktreeCardDragStart,
-      onCardDragEnd: runtime.clearWorktreeDrag
+      onRowPointerDown: args.onRowPointerDown
     },
     folderWorkspace: {
+      getActiveSurfaceVariant: primaryActive.getActiveSurfaceVariant,
       groupBy: props.groupBy,
       newCardStyle: args.newCardStyle,
       settings: args.settings,
+      ownershipIndex: args.ownershipIndex,
       activeWorktreeId: props.activeWorktreeId,
       activeWorkspaceExecutionHostId: props.activeWorkspaceExecutionHostId,
       currentWorktreeId: props.currentWorktreeId,
+      startPageFocused: args.startPageFocused,
       selectedWorktreeIds: props.selectedWorktreeIds,
       repoMap: props.repoMap,
       worktreeMap: props.worktreeMap,

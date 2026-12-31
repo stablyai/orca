@@ -1,12 +1,12 @@
-import { TerminalKittyKeyboardModeTracker } from '../../../../src/shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
+import { TerminalKittyKeyboardModeTracker } from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
 import type { TerminalLaidOutCellBox } from '../viewport/terminal-cell-box'
 import {
   DEFAULT_TERMINAL_FONT_STYLE,
   type TerminalFontStyle
 } from '../preferences/terminal-font-style'
 import { DEFAULT_TERMINAL_THEME } from '../terminal-webview-html/theme'
-import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '../../../../src/shared/terminal/replay/terminal-scrollback-policy'
-import { TERMINAL_DEFAULT_WORD_SEPARATOR } from '../../../../src/shared/terminal/input/terminal-word-separator'
+import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '#shared/terminal/replay/terminal-scrollback-policy'
+import { TERMINAL_DEFAULT_WORD_SEPARATOR } from '#shared/terminal/input/terminal-word-separator'
 import {
   createEngineTerminal,
   createEngineUnicode11Addon,
@@ -27,8 +27,7 @@ import type {
   TerminalDocumentDisposable,
   TerminalDocumentTerminal,
   TerminalDocumentTheme,
-  TerminalDocumentWebglAddon,
-  TerminalInitialOscLink
+  TerminalDocumentWebglAddon
 } from './document-terminal-shape'
 import type { TerminalMouseGesture } from './surface-input/mouse-click-drag'
 import type { TerminalTouchState } from './surface-input/surface-touch-gestures'
@@ -37,7 +36,9 @@ import type { TerminalDocumentThemeMessage } from './engine/terminal-theme'
 
 // Keep cross-module mutable state per document; module-private state stays local to its factory-emitted module.
 
-export type TerminalDocumentState = {
+export type ReplayScrollbackChange = { offset: number; rows: number }
+
+type TerminalDocumentState = {
   term: TerminalDocumentTerminal | null
   // Pan is measured in viewport pixels.
   panX: number
@@ -56,8 +57,6 @@ export type TerminalDocumentState = {
   // The desktop's Scrollback Rows and Word Separator settings, as the host reported them.
   scrollbackRows: number
   wordSeparator: string
-  initialOscLinks: TerminalInitialOscLink[]
-  initialOscLinkRowOffset: number
   lastEmittedModes: TerminalDocumentModes
   everReady: boolean
   // Encoding is proven by 1006/1016, RIS or live tracking enable, never guessed from replay.
@@ -88,7 +87,14 @@ export type TerminalDocumentState = {
   writeQueue: TerminalWriteQueueEntry[]
   writeQueueHead: number
   writesDraining: boolean
+  linkReplay?: {
+    pending: Set<() => void>
+    submitted: number
+    limits: ReplayScrollbackChange[]
+  }
   afterDrainCallbacks: (() => void)[]
+  // The latest init's, called once its screen is the one drawn.
+  onInitShown?: () => void
   ready: boolean
   smoothScrollOffsetY: number
   pendingNormalScrollDeltaY: number
@@ -100,7 +106,6 @@ export type TerminalDocumentState = {
   edgeScrollDir: number
   edgeScrollClientX: number
   edgeScrollClientY: number
-  initialOscLinkEvictionReady: boolean
   selectionOverlay: HTMLElement | null
   handleStart: HTMLElement | null
   handleEnd: HTMLElement | null
@@ -123,7 +128,7 @@ export type TerminalDocumentState = {
   scrollIndicator: HTMLElement | null
   scrollThumb: HTMLElement | null
   terminalDataRepliesEnabled: boolean
-  linesEverWritten: number
+  rewrappingRows: boolean
   nonFatalErrorNotifies: number
   uninstallErrorReporter: (() => void) | null
   uninstallHostTransport: (() => void) | null
@@ -134,6 +139,8 @@ export type TerminalDocumentState = {
   fitRetryToken: number
   hostFrame: { width: number; height: number } | null
   fitPending: string | null
+  // Runs while resized text waits, at full size, for the host's new grid.
+  resizeHoldTimer: ReturnType<typeof setTimeout> | null
   mouseGesture: TerminalMouseGesture | null
   touchDispatch: TerminalTouchDispatch
   touchGesture: TerminalTouchState
@@ -147,11 +154,13 @@ export type TerminalDocumentSelection = {
   anchor: { row: number; col: number }
   focus: { row: number; col: number }
   activeHandle: string | null
+  // Absent for Select all, whose range xterm keeps growing as output arrives.
+  appliedColumns?: { start: number; end: number }
 }
 
-export type TerminalDocumentTouchOrigin = { x: number; y: number; identifier: number }
+type TerminalDocumentTouchOrigin = { x: number; y: number; identifier: number }
 
-export type TerminalDocumentTapCandidate = TerminalDocumentTouchOrigin & { t: number }
+type TerminalDocumentTapCandidate = TerminalDocumentTouchOrigin & { t: number }
 
 export type TerminalDocumentModes = {
   bracketedPasteMode: boolean
@@ -164,7 +173,7 @@ export type TerminalDocumentModes = {
   modifyOtherKeys: number
 }
 
-export type TerminalWriteQueueEntry = string | (() => void) | undefined
+type TerminalWriteQueueEntry = string | (() => void) | undefined
 
 // Each document needs fresh state so remounts cannot inherit prior terminal state.
 
@@ -184,8 +193,6 @@ function createTerminalDocumentState(): TerminalDocumentState {
     terminalMinimumContrastRatio: 3,
     scrollbackRows: DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT,
     wordSeparator: TERMINAL_DEFAULT_WORD_SEPARATOR,
-    initialOscLinks: [],
-    initialOscLinkRowOffset: 0,
     lastEmittedModes: {
       bracketedPasteMode: false,
       altScreen: false,
@@ -231,7 +238,6 @@ function createTerminalDocumentState(): TerminalDocumentState {
     edgeScrollDir: 0,
     edgeScrollClientX: 0,
     edgeScrollClientY: 0,
-    initialOscLinkEvictionReady: false,
     selectionOverlay: null,
     handleStart: null,
     handleEnd: null,
@@ -254,7 +260,7 @@ function createTerminalDocumentState(): TerminalDocumentState {
     scrollIndicator: null,
     scrollThumb: null,
     terminalDataRepliesEnabled: false,
-    linesEverWritten: 0,
+    rewrappingRows: false,
     nonFatalErrorNotifies: 0,
     uninstallErrorReporter: null,
     uninstallHostTransport: null,
@@ -265,6 +271,7 @@ function createTerminalDocumentState(): TerminalDocumentState {
     fitRetryToken: 0,
     hostFrame: null,
     fitPending: null,
+    resizeHoldTimer: null,
     mouseGesture: null,
     touchDispatch: {
       mode: 'idle',

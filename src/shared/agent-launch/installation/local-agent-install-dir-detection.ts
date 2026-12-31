@@ -8,7 +8,7 @@ export async function detectCommandsInInstallDirs(
   commands: readonly string[],
   /** The PATH detection searched; defaults to this process's own. */
   pathEnv?: string,
-  options?: { skipPathSearch?: boolean }
+  options?: { skipPathSearch?: boolean; useCachedCodexAppDirs?: boolean }
 ): Promise<Set<string>> {
   if (commands.length === 0) {
     return new Set()
@@ -18,7 +18,8 @@ export async function detectCommandsInInstallDirs(
       cliCommandsLookup(commands, {
         ...(pathEnv === undefined ? {} : { pathEnv }),
         ...(options?.skipPathSearch ? { skipPathSearch: true } : {})
-      })
+      }),
+      options?.useCachedCodexAppDirs ? { useCachedCodexAppDirs: true } : undefined
     )
     return new Set(
       commands.filter((command) => path.isAbsolute(resolvedCommands.get(command) ?? command))

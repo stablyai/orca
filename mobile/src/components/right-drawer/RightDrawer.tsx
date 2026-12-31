@@ -3,6 +3,7 @@ import { View, Pressable, StyleSheet, Platform, Keyboard } from 'react-native'
 import { useSafeAreaFrame, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler'
 import Animated, { useSharedValue, useAnimatedStyle } from 'react-native-reanimated'
+import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -66,6 +67,7 @@ function MountedRightDrawer({
   widthPx
 }: MountedRightDrawerProps) {
   const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
   const progress = useSharedValue(0)
   const fade = useSharedValue(0)
   const reducedMotion = useReduceMotion()
@@ -100,14 +102,18 @@ function MountedRightDrawer({
   )
 
   const drag = useDrawerDrag({ ...motion, extent, screenExtent: screenWidth, onDismiss: onClose })
-  const scrollGesture = Gesture.Native()
+  const scrollGesture = useMemo(() => Gesture.Native(), [])
   // Positive horizontal swipe dismisses; activeOffset leaves vertical ScrollView gestures intact.
-  const panGesture = Gesture.Pan()
-    .activeOffsetX([-8, 8])
-    .simultaneousWithExternalGesture(scrollGesture)
-    .onBegin(() => drag.begin())
-    .onUpdate((e) => drag.follow(e.translationX))
-    .onEnd((e) => drag.release(e.velocityX))
+  const panGesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .activeOffsetX([-8, 8])
+        .simultaneousWithExternalGesture(scrollGesture)
+        .onBegin(() => drag.begin())
+        .onUpdate((e) => drag.follow(e.translationX))
+        .onEnd((e) => drag.release(e.velocityX)),
+    [drag, scrollGesture]
+  )
 
   // Web has no worklet plugin; mapper hooks need this explicit dependency list.
   const drawerStyle = useAnimatedStyle(() => {
@@ -132,7 +138,12 @@ function MountedRightDrawer({
     >
       <GestureHandlerRootView style={styles.root}>
         <Animated.View style={[styles.backdrop, backdropStyle]}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel={t('common.close', 'Close')}
+          />
         </Animated.View>
 
         <View style={styles.anchor} pointerEvents="box-none">

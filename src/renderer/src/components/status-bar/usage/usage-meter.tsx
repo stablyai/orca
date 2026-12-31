@@ -1,21 +1,24 @@
-import React from 'react'
+import React, { createContext, useContext } from 'react'
 import { ArrowUpDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '../../../store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
-  getDisplayedUsagePercentage,
   normalizeUsagePercentageDisplay,
   type UsagePercentageDisplay
-} from '../../../../../shared/agent-usage/display/usage-percentage-display'
+} from '#shared/agent-usage/display/usage-percentage-display'
 import { formatBareUsagePercentage } from './usage-percentage-label'
-import { usageBarClass, type UsageBarTone } from './usage-health-tone'
+import { usageFill, type UsageBarTone } from './usage-health-tone'
+import { appStoreActions } from '@/store/actions'
+
+/** Whether a spent limit draws a full red bar in Left too: account popover and Settings, not chat. */
+export const FullSpentBarContext = createContext(false)
 
 /**
- * Track stays neutral; the fill is the displayed %. Only a provider's details card passes
- * tone="health" to color the fill by consumption; everywhere else it stays grey.
+ * Track stays neutral; the fill is the displayed %. Only account cards and rows pass tone="health"
+ * to color the fill by consumption; everywhere else it stays grey. No number leaves the space empty.
  */
 export function UsageBar({
   usedPercent,
@@ -30,15 +33,18 @@ export function UsageBar({
   className?: string
   trackClassName?: string
 }): React.JSX.Element {
+  const fill = usageFill(usedPercent, display, tone, useContext(FullSpentBarContext))
   return (
     <span
       data-usage-bar
-      className={cn('block overflow-hidden rounded-full', trackClassName, className)}
+      className={cn('block overflow-hidden rounded-full', fill && trackClassName, className)}
     >
-      <span
-        className={`block h-full rounded-full transition-all duration-300 ${usageBarClass(usedPercent, tone)}`}
-        style={{ width: `${getDisplayedUsagePercentage(usedPercent, display)}%` }}
-      />
+      {fill ? (
+        <span
+          className={`block h-full rounded-full transition-all duration-300 ${fill.className}`}
+          style={{ width: `${fill.width}%` }}
+        />
+      ) : null}
     </span>
   )
 }
@@ -61,7 +67,7 @@ export function UsageValue({
   )
 }
 
-export function useUsageDisplayLabel(display: UsagePercentageDisplay): string {
+function useUsageDisplayLabel(display: UsagePercentageDisplay): string {
   const t = useTranslate()
   return display === 'used'
     ? t('auto.components.status.bar.AccountSwitchList.used', 'Used')
@@ -78,8 +84,8 @@ export function UsageDisplayToggle({
   asMenuItem?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const display = normalizeUsagePercentageDisplay(useAppStore((s) => s.usagePercentageDisplay))
-  const setDisplay = useAppStore((s) => s.setUsagePercentageDisplay)
+  const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
+  const setDisplay = appStoreActions.setUsagePercentageDisplay
   const label = useUsageDisplayLabel(display)
   const next: UsagePercentageDisplay = display === 'used' ? 'remaining' : 'used'
   const actionLabel =

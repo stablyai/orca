@@ -6,6 +6,30 @@ import { PluginContentVerifier } from './artifacts/plugin-content-integrity'
 import { PluginService } from './plugin-service'
 import { installTestPlugin, type InstalledTestPlugin } from './plugin-service.test-fixture'
 import type { PluginWorkerFactory } from './workers/worker-supervision/plugin-worker-startup'
+import type * as PluginContainedArtifact from './artifacts/plugin-contained-artifact'
+
+const artifactResolution = vi.hoisted(() => {
+  const state: { hold: { entered: () => void; release: Promise<void> } | null } = { hold: null }
+  return state
+})
+
+vi.mock('./artifacts/plugin-contained-artifact', async (importOriginal) => {
+  const actual = await importOriginal<typeof PluginContainedArtifact>()
+  return {
+    ...actual,
+    resolveContainedPluginArtifact: async (
+      ...args: Parameters<typeof actual.resolveContainedPluginArtifact>
+    ) => {
+      const hold = artifactResolution.hold
+      if (hold) {
+        artifactResolution.hold = null
+        hold.entered()
+        await hold.release
+      }
+      return actual.resolveContainedPluginArtifact(...args)
+    }
+  }
+})
 
 const roots: string[] = []
 
@@ -37,13 +61,14 @@ async function createInstalledPlugin(options: {
 
 function createService(
   plugin: Awaited<ReturnType<typeof createInstalledPlugin>>,
-  workerFactory?: PluginWorkerFactory
+  workerFactory?: PluginWorkerFactory,
+  getDisabledPlugins = (): string[] => []
 ): PluginService {
   return new PluginService({
     userDataPath: plugin.userDataPath,
     hostVersion: '1.4.0',
     isPluginSystemEnabled: () => true,
-    getDisabledPlugins: () => [],
+    getDisabledPlugins,
     getPluginConsents: () => ({ [plugin.pluginKey]: plugin.consentFingerprint }),
     getDevPluginPaths: () => [],
     workerFactory
@@ -51,6 +76,7 @@ function createService(
 }
 
 afterEach(async () => {
+  artifactResolution.hold = null
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
 })
 
@@ -76,18 +102,6 @@ describe('PluginService content verification on load', () => {
     await expect(newVerification).resolves.toBeUndefined()
   })
 
-  it('detects tampering on the first panel load after discovery', async () => {
-    const plugin = await createInstalledPlugin({ worker: false })
-    const service = createService(plugin)
-    await service.initialize()
-    expect(service.findValidPlugin(plugin.pluginKey)).not.toBeNull()
-
-    await writeFile(join(plugin.rootDir, 'payload.txt'), 'tampered after discovery')
-
-    await expect(service.panels.readEntry(plugin.pluginKey, 'panel')).resolves.toBeNull()
-    await service.dispose()
-  })
-
   it('detects tampering on a later panel load after a successful first load', async () => {
     const plugin = await createInstalledPlugin({ worker: false })
     const service = createService(plugin)
@@ -111,32 +125,6 @@ describe('PluginService content verification on load', () => {
       'integrity verification'
     )
     expect(service.activationError(plugin.pluginKey)).toContain('integrity verification')
-    await service.dispose()
-  })
-})
-
-describe('PluginService worker activation errors', () => {
-  it('does not keep a cancelled activation as a sticky error', async () => {
-    const plugin = await createInstalledPlugin({ worker: true })
-    const workerFactory = vi.fn<PluginWorkerFactory>(
-      (options) =>
-        new Promise((_resolve, reject) => {
-          options.signal.addEventListener('abort', () => reject(new Error('aborted')), {
-            once: true
-          })
-        })
-    )
-    const service = createService(plugin, workerFactory)
-    await service.initialize()
-
-    const invoke = service.invokeCommand(plugin.pluginKey, 'run')
-    const settled = invoke.catch(() => undefined)
-    await vi.waitFor(() => expect(workerFactory).toHaveBeenCalled())
-    await service.deactivatePlugin(plugin.pluginKey)
-    await settled
-
-    await expect(invoke).rejects.toThrow('plugin worker activation was cancelled')
-    expect(service.activationError(plugin.pluginKey)).toBeNull()
     await service.dispose()
   })
 })

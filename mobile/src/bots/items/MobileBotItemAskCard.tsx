@@ -8,14 +8,14 @@ import { ChevronUp } from 'lucide-react-native'
 import {
   botItemQuestionLine,
   type BotItemQuestionShape
-} from '../../../../src/shared/bots/bot-item-ask'
-import { botItemAnswersText } from '../../../../src/shared/bots/bot-item-answer-lines'
-import { botItemWaitingAsk } from '../../../../src/shared/bots/bot-item-question-answers'
+} from '../../../../src/shared/bots/items/bot-item-ask'
+import { botItemAnswersText } from '../../../../src/shared/bots/items/bot-item-answer-lines'
+import { botItemWaitingAsk } from '../../../../src/shared/bots/items/bot-item-question-answers'
 import {
   BOT_ITEM_LIMITS,
   type BotItem,
   type BotItemEvent
-} from '../../../../src/shared/bots/bot-items'
+} from '../../../../src/shared/bots/items/bot-items'
 import type { AskAnswerSelection } from '../../../../src/shared/native-chat/input/questions/native-chat-ask-answer'
 import type { AskPrompt } from '../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -29,8 +29,11 @@ import {
   useMobileComposerFocused
 } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
 import { useMobilePromptTypingDeferral } from '../../session/native-chat/input/prompts/use-mobile-prompt-typing-deferral'
+import { MobileDictationHostContext } from '../../dictation/mobile-dictation-host-context'
 import { BotItemCommentMicContext } from './bot-item-comment-mic'
 import {
+  botItemAnswerEditors,
+  captureBotItemAnswer,
   readBotItemAskCardDraft,
   retireBotItemAskCardDraft,
   saveBotItemAskCardDraft
@@ -46,14 +49,11 @@ const ANSWER_LINES = { min: 2, max: 7 }
 export function MobileBotItemAskStrip({
   prompt
 }: {
-  prompt: MobileNativeChatCollapsedPrompt | null
-}): React.JSX.Element | null {
+  prompt: MobileNativeChatCollapsedPrompt
+}): React.JSX.Element {
   const colors = useMobileColors()
   const styles = useThemedStyles(stripStylesSheet)
   const t = useMobileTranslation()
-  if (!prompt) {
-    return null
-  }
   return (
     <Pressable
       testID="bot-item-prompt-strip"
@@ -192,16 +192,31 @@ export function useMobileBotItemAskSlot({
   fold: () => void
 } {
   const t = useMobileTranslation()
+  const [editor] = useState(() => Symbol())
   const [folded, setFolded] = useState<string | null>(null)
-  // As chat's card, it waits while dictation runs or lands in the box.
+  // As chat's card, it waits while dictation runs or lands in the comment box (never when dictating in this card).
   const mic = useContext(BotItemCommentMicContext)
+  const dictationHost = useContext(MobileDictationHostContext)
+  const askScopePrefix = ask ? `bot-item-ask:${itemKey}:${ask.askId}` : null
   const micBusy = mic?.micActive === true || mic?.micProcessing === true
+  const ownerTarget = dictationHost?.owner?.target
+  const activeQuestionKey =
+    micBusy &&
+    askScopePrefix !== null &&
+    ownerTarget?.field === 'chat' &&
+    ownerTarget.scope.startsWith(`${askScopePrefix}:`)
+      ? ownerTarget.scope.slice(askScopePrefix.length + 1)
+      : null
+  const commentMicBusy = micBusy && activeQuestionKey === null
   const commentFocused = useMobileComposerFocused(commentScope)
   const key = ask?.askId ?? null
-  const typingDeferral = useMobilePromptTypingDeferral(key, commentFocused || hasDraft || micBusy)
+  const typingDeferral = useMobilePromptTypingDeferral(
+    key,
+    commentFocused || hasDraft || commentMicBusy
+  )
   const askOpen = ask !== null && !replying
   const hidden = folded === key || typingDeferral.deferred
-  const askShown = askOpen && !hidden && online && !micBusy
+  const askShown = askOpen && !hidden && online && !commentMicBusy
   useEffect(() => {
     // The card takes the comment box's place: a keyboard up for the box would type into it unseen.
     if (askShown) {
@@ -215,9 +230,9 @@ export function useMobileBotItemAskSlot({
     // Each read: a card kept for a replaced, answered or closed ask goes; the open ask's stays
     // across Back, offline, Not now, a failed Send and history still loading.
     if (hostItem && hostEvents) {
-      retireBotItemAskCardDraft(itemKey, hostItem, hostEvents)
+      retireBotItemAskCardDraft(itemKey, hostItem, hostEvents, ask)
     }
-  }, [itemKey, hostItem, hostEvents])
+  }, [itemKey, hostItem, hostEvents, ask])
   const fold = (): void => setFolded(key)
   if (!ask) {
     return { card: null, askOpen, askShown, strip: null, fold }
@@ -245,8 +260,9 @@ export function useMobileBotItemAskSlot({
         prompt={askPrompt(ask)}
         questionKeys={ask.open.map(String)}
         drafts={{
+          editors: botItemAnswerEditors(itemKey, ask.askId),
           saved: readBotItemAskCardDraft(itemKey, ask.askId),
-          onChange: (questions) => saveBotItemAskCardDraft(itemKey, ask.askId, questions)
+          onChange: (questions) => saveBotItemAskCardDraft(itemKey, ask.askId, questions, editor)
         }}
         answerPending={!online}
         onAnswer={async (selections) => {
@@ -267,6 +283,21 @@ export function useMobileBotItemAskSlot({
         onCollapse={fold}
         autoFocus={askShown}
         answerLines={ANSWER_LINES}
+        progressLabel={(count, total) =>
+          t('bots.items.ask.answeredCount', '{{count}} of {{total}} answered', { count, total })
+        }
+        dictation={
+          mic?.onMicPress && askScopePrefix
+            ? {
+                mic,
+                scopePrefix: askScopePrefix,
+                activeQuestionKey,
+                disabled: !online,
+                captureAway: (question, anchor) =>
+                  captureBotItemAnswer(itemKey, ask.askId, question, anchor, editor)
+              }
+            : null
+        }
       />
     )
   }

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeFacetCandidate as makeCandidate } from '../../query/workspace-cleanup-facet.test.fixture'
-import { getWorkspaceCleanupCandidateIdentity } from '../../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
+import { getWorkspaceCleanupCandidateIdentity } from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
 import { createWorkspaceCleanupRunReporter } from './workspace-cleanup-run-reporter'
 import {
   getWorkspaceCleanupRunCounts,
@@ -106,6 +106,7 @@ describe('workspace cleanup run completion replay perf contract', () => {
     expect(getWorkspaceCleanupRunCounts(store().run!)).toEqual({
       total: 50,
       deleted: 10,
+      kept: 0,
       failed: 40,
       settled: 50
     })
@@ -123,6 +124,7 @@ describe('workspace cleanup run completion replay perf contract', () => {
     expect(getWorkspaceCleanupRunCounts(store().run!)).toEqual({
       total: 500,
       deleted: 50,
+      kept: 0,
       failed: 450,
       settled: 500
     })

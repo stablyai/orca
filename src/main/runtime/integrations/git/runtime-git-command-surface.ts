@@ -1,8 +1,14 @@
+import type { RuntimeGitStatusCommands } from './runtime-git-status-commands'
+import type { RuntimeGitDiffCommands } from './runtime-git-diff-commands'
+import type { RuntimeGitSyncCommands } from './runtime-git-sync-commands'
+import type { RuntimeGitGenerationCommands } from './runtime-git-generation-commands'
+import type { RuntimeGitStagingCommands } from './runtime-git-staging-commands'
 import type { RuntimeGitCommands } from './orca-runtime-git'
 
 type RuntimeGitCommandName =
   | 'getRuntimeGitStatus'
   | 'getRuntimeGitSubmoduleStatus'
+  | 'runRuntimeGitUserAct'
   | 'checkRuntimeGitIgnoredPaths'
   | 'getRuntimeGitRefs'
   | 'getRuntimeGitHistory'
@@ -25,6 +31,7 @@ type RuntimeGitCommandName =
   | 'syncRuntimeLocalBaseBranch'
   | 'undoRuntimeLocalBaseBranchSync'
   | 'readRuntimeLocalBaseBranchSyncStatus'
+  | 'retryRuntimeStaleBase'
   | 'pullRuntimeGit'
   | 'fastForwardRuntimeGit'
   | 'rebaseRuntimeGitFromBase'
@@ -54,7 +61,17 @@ type RuntimeGitCommandName =
   | 'getRuntimeGitRemoteCommitUrl'
   | 'getRuntimeGitBlame'
 
-export type RuntimeGitCommandSurface = Pick<RuntimeGitCommands, RuntimeGitCommandName>
+type PublicMethods<T> = Pick<T, keyof T>
+
+/** Picked from the classes, so go-to-definition on the service reaches the method. */
+export type RuntimeGitCommandSurface = Pick<
+  PublicMethods<RuntimeGitStatusCommands> &
+    PublicMethods<RuntimeGitDiffCommands> &
+    PublicMethods<RuntimeGitSyncCommands> &
+    PublicMethods<RuntimeGitGenerationCommands> &
+    PublicMethods<RuntimeGitStagingCommands>,
+  RuntimeGitCommandName
+>
 
 export function installRuntimeGitCommandSurface(
   target: RuntimeGitCommandSurface,
@@ -63,6 +80,7 @@ export function installRuntimeGitCommandSurface(
   Object.assign(target, {
     getRuntimeGitStatus: commands.getRuntimeGitStatus.bind(commands),
     getRuntimeGitSubmoduleStatus: commands.getRuntimeGitSubmoduleStatus.bind(commands),
+    runRuntimeGitUserAct: commands.runRuntimeGitUserAct.bind(commands),
     checkRuntimeGitIgnoredPaths: commands.checkRuntimeGitIgnoredPaths.bind(commands),
     getRuntimeGitRefs: commands.getRuntimeGitRefs.bind(commands),
     getRuntimeGitHistory: commands.getRuntimeGitHistory.bind(commands),
@@ -87,6 +105,7 @@ export function installRuntimeGitCommandSurface(
     undoRuntimeLocalBaseBranchSync: commands.undoRuntimeLocalBaseBranchSync.bind(commands),
     readRuntimeLocalBaseBranchSyncStatus:
       commands.readRuntimeLocalBaseBranchSyncStatus.bind(commands),
+    retryRuntimeStaleBase: commands.retryRuntimeStaleBase.bind(commands),
     pullRuntimeGit: commands.pullRuntimeGit.bind(commands),
     fastForwardRuntimeGit: commands.fastForwardRuntimeGit.bind(commands),
     rebaseRuntimeGitFromBase: commands.rebaseRuntimeGitFromBase.bind(commands),

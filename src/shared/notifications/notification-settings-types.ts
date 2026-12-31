@@ -11,7 +11,7 @@ import type { AgentStatusState, AgentType } from '../agent-status/contracts/agen
 import type { AgentSessionFailureFact } from '../agent-session/failures/agent-session-failure'
 import type { AgentTurnOutcome } from '../agent-status/lifecycle/agent-turn-outcome'
 import type { ExecutionHostId } from '../execution-host/execution-host'
-import type { NotificationSourceId } from './notification-source'
+import type { ThreadNotification } from './thread-snooze'
 
 export type NotificationSettings = {
   enabled: boolean
@@ -43,6 +43,9 @@ export type NotificationSettings = {
   dockUnreadBadge: boolean
 }
 
+/** A client-configured notification source, not authority for executing work. */
+export type NotificationSourceId = ExecutionHostId
+
 /** The switches a host applies to its own phone pushes; sounds and per-source mutes stay with each client. */
 export type HostNotificationSettings = Pick<
   NotificationSettings,
@@ -60,13 +63,15 @@ export function getEffectiveNotificationSoundId(
 }
 
 /** Main asks the trusted renderer to play a sound it muted a banner for. */
-export const NOTIFICATION_PLAY_SOUND_REQUESTED_CHANNEL = 'notifications:playSoundRequested'
+export { NOTIFICATION_PLAY_SOUND_REQUESTED_CHANNEL } from './notification-channels'
 
 export type NotificationEventSource = 'agent-task-complete' | 'terminal-bell' | 'test'
 
 export type StructuredNotificationRead = StructuredAttentionRead & {
   paneKey: string
   executionHost?: NotificationDispatchRequest['executionHost']
+  /** `explicit`: the user marked the chat read; absent for an on-screen view. */
+  intent?: 'explicit'
 }
 
 export type NotificationAttentionAcknowledgement = {
@@ -113,6 +118,20 @@ export type NotificationDispatchRequest = {
   isActiveWorktree?: boolean
   agentType?: AgentType
   agentState?: AgentStatusState
+  /** Turn evidence for snoozes when this window pushes the execution host's phones. */
+  thread?: Pick<
+    ThreadNotification,
+    | 'provider'
+    | 'sentAt'
+    | 'promptAt'
+    | 'promptId'
+    | 'promptInteractionId'
+    | 'requests'
+    | 'faultAt'
+    | 'dispatch'
+  >
+  /** Hook time shared by the host and mirrors for this turn end or request for input. */
+  agentAttentionAt?: number
   agentPrompt?: string
   agentToolName?: string
   agentToolInput?: string
@@ -121,6 +140,8 @@ export type NotificationDispatchRequest = {
   agentLastAssistantMessage?: string
   /** The chat answers a Slack thread, so its reply is written in Slack's markup. */
   agentRepliesInSlack?: true
+  /** The chat belongs to a bot, whose quiet NO_REPLY marker is never shown in notifications. */
+  agentBotSession?: true
   /** The verdict on the turn this notification reports, which picks its wording. */
   agentTurnOutcome?: AgentTurnOutcome
   /** Why a failed turn failed, typed: its body says so instead of the last message. */
@@ -132,6 +153,8 @@ export type NotificationDispatchRequest = {
   structuredOrigin?: StructuredAttentionOrigin
   /** The execution host already pushed this to its paired phones, so main must not fan it out again. */
   mobileDeliveredByHost?: boolean
+  /** A prompt the user has on screen: with suppressWhenFocused off it still alerts until answered. */
+  viewedPrompt?: true
 }
 
 export type NotificationDispatchResult = {
@@ -148,6 +171,7 @@ export type NotificationDispatchResult = {
     | 'blocked-by-system'
     | 'invalid-request'
     | 'already-read'
+    | 'quiet-bot-reply'
 }
 
 export type NotificationDismissResult = {
@@ -173,6 +197,7 @@ export type NotificationSoundDataResult =
       data: Uint8Array
       mimeType: string
       path: string
+      revision?: string
     }
   | {
       ok: false
@@ -180,7 +205,12 @@ export type NotificationSoundDataResult =
     }
 
 export type NotificationSoundPathResult =
-  | { ok: true; path: string }
+  | {
+      ok: true
+      path: string
+      /** Metadata fingerprint of the file; absent when it cannot be inspected. */
+      revision?: string
+    }
   | {
       ok: false
       reason: 'missing-path' | 'invalid-path' | 'unsupported-type' | 'focus-active'

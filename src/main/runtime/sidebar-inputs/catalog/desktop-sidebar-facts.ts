@@ -23,11 +23,14 @@ import {
   runtimeVisibleRepos
 } from '../../workspaces/catalog/runtime-visible-catalog'
 
-export type DesktopSidebarFactSources = {
+type DesktopSidebarFactSources = {
   store: Pick<
     RuntimeStore,
     | 'getRepos'
     | 'getProjectGroups'
+    | 'getProjectGroup'
+    | 'getProjectHostSetups'
+    | 'getFolderWorkspace'
     | 'getFolderWorkspaces'
     | 'getSshTargets'
     | 'getAllWorktreeMeta'

@@ -50,6 +50,8 @@ export const SHARED_TOOL_PROCESS_SESSION_FILES = [
 export const SHARED_TOOL_PROCESS_SESSION_ID_PATTERN = '[A-Za-z0-9_-][A-Za-z0-9_.-]{0,199}'
 /** Set in a bot session's published file; never an environment name, so it is never injected. */
 export const SHARED_TOOL_PROCESS_BOT_FIELD = 'orcaBot'
+/** Set in a shared tool process session's published file to inject per-chat visuals instructions. */
+export const SHARED_TOOL_PROCESS_VISUALS_PROMPT_FIELD = 'orcaVisualsPrompt'
 
 /** A bot run's key to Orca's bot tool relay; the host names the calling bot by it, never by the session id. */
 export const BOT_TOOLS_TOKEN_ENV = 'ORCA_BOT_TOOLS_TOKEN'

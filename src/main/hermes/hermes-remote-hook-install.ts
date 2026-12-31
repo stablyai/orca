@@ -1,6 +1,6 @@
 import type { SFTPWrapper } from 'ssh2'
 
-import type { AgentHookInstallStatus } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
+import type { AgentHookInstallStatus } from '#shared/agent-hook-listener/configuration/agent-hook-types'
 import {
   listRemoteDirectory,
   readTextFileRemote,
@@ -8,7 +8,8 @@ import {
 } from '../agent-hooks/installation/remote/hook-text-files-remote'
 import { installOrcaStatusContent, refreshProfileOrcaStatusContent } from './hermes-config-yaml'
 import { UNMANAGED_HERMES_PLUGIN_DETAIL } from './hermes-home-filesystem'
-import { hermesActiveProfileName } from '../../shared/hermes/hermes-active-profile-home'
+import { hermesActiveProfileName } from '#shared/hermes/hermes-active-profile-home'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   HERMES_PLUGIN_MARKER,
   HERMES_PLUGIN_NAME,
@@ -195,7 +196,7 @@ export async function installHermesHooksRemote(
       state: 'error',
       configPath: remoteConfigPath,
       managedHooksPresent: pluginFilesWritten,
-      detail: error instanceof Error ? error.message : String(error)
+      detail: errorMessage(error)
     }
   }
 }

@@ -8,17 +8,18 @@ import {
   parseSkillBundleManifest,
   type AgentPluginManifestV1,
   type SkillBundleManifestV1
-} from '../../../shared/skills/packages/skill-bundle-manifest'
+} from '#shared/skills/packages/skill-bundle-manifest'
 import {
   SKILL_PACKAGE_MAX_MANIFEST_BYTES,
   type SkillPackageFile
-} from '../../../shared/skills/packages/skill-package-manifest'
-import { SKILL_INSTALL_CANCELLED_FAILURE } from '../../../shared/skills/installation/skill-install-failure'
-import { summarizeSkillMarkdown } from '../../../shared/skills/discovery/skill-metadata'
+} from '#shared/skills/packages/skill-package-manifest'
+import { SKILL_INSTALL_CANCELLED_FAILURE } from '#shared/skills/installation/skill-install-failure'
+import { summarizeSkillMarkdown } from '#shared/skills/discovery/skill-metadata'
 import { observeSkillPackage } from '../package-archive/skill-package-identity'
 import {
   openSkillTarGzip,
   parseSkillTarHeader,
+  readSkillTarFileHeader,
   type TarByteReader
 } from '../package-archive/skill-package-tar'
 import { USTAR_BLOCK_BYTES as SKILL_TAR_BLOCK_BYTES } from '../../archive/ustar-entry-header'
@@ -206,7 +207,7 @@ export async function extractSkillBundleArchive(input: {
       for (const file of skill.files) {
         throwIfCancelled(input.signal)
         const archivePath = `skills/${skill.name}/${file.path}`
-        const header = parseSkillTarHeader(await archive.reader.readExact(SKILL_TAR_BLOCK_BYTES))
+        const header = await readSkillTarFileHeader(archive.reader, archivePath)
         if (
           !header ||
           header.path !== archivePath ||

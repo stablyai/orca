@@ -1,15 +1,20 @@
+import { decodePersistedAgentSessionRecord } from '#shared/agent-session/lifecycle/records/agent-session-record-stored-form'
+import { readSavedMove } from './agent-session-move'
 import {
   agentSessionConversationView,
   type AgentSessionConversationView
-} from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import type { AgentSessionOperationRow } from '../../../../shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
+} from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import { agentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import type { AgentSessionOperationRow } from '#shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
 import {
+  AGENT_SESSION_RECORD_SCHEMA_VERSION,
+  isPersistedAgentSessionRecord,
+  isPersistedAgentSessionObservationRecord,
   agentSessionExecutionLocationsEqual,
   type AgentSessionExecutionLocation,
   type AgentSessionRecord
-} from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionOrcaStopCause } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-orca-stop'
+} from '#shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionOrcaStopCause } from '#shared/agent-session/lifecycle/stopping/agent-session-orca-stop'
 import type { AgentSessionTabTable } from './agent-session-tab-table'
 
 export type RetiredAgentSessionClaimKey = { keyId: string; retiredAt: number }
@@ -31,6 +36,7 @@ export type AgentSessionStoreState = {
 
 export type LoadedAgentSessionStoreState = AgentSessionStoreState & {
   clearPredecessors: Map<string, Set<string>>
+  localFolderWorkspaceIds?: Set<string>
 }
 
 // Store commits replace rows, so their views can be shared for the lifetime of each row.
@@ -88,6 +94,20 @@ function projectAgentSessionConversations(
     )
 }
 
+// A pending move can restore this workspace's chat, but has no process to stop.
+export function workspaceChatStatus(
+  state: AgentSessionStoreState,
+  id: string,
+  operation: 'sleep' | 'retain'
+) {
+  const row = state.unreadableRecords.get(id)
+  if (!row) {
+    return 'present'
+  }
+  const move = readSavedMove(id, row.raw)?.move
+  return move && (move.state === 'moved' || operation === 'sleep') ? 'absent' : 'unreadable'
+}
+
 /** Readable chats of exactly this workspace, and whether one this build cannot validate is also there. */
 export function listAgentSessionWorkspaceSessions(
   state: AgentSessionStoreState,
@@ -101,7 +121,9 @@ export function listAgentSessionWorkspaceSessions(
     sessionIds: inWorkspace.flatMap(({ sessionId }) =>
       state.records.has(sessionId) ? [sessionId] : []
     ),
-    hasUnreadable: inWorkspace.some(({ sessionId }) => !state.records.has(sessionId))
+    hasUnreadable: inWorkspace.some(
+      ({ sessionId }) => workspaceChatStatus(state, sessionId, 'retain') === 'unreadable'
+    )
   }
 }
 
@@ -121,7 +143,58 @@ export function requireWritableAgentSessionRecord(
   if (selected.kind === 'writable') {
     return selected.record
   }
+  const saved = readSavedMove(id, state.unreadableRecords.get(id)?.raw)
+  if (saved) {
+    throw agentSessionRefusalError(
+      'execution_owner_reconciling',
+      { reason: 'recordUnreadable' },
+      `Continues on ${saved.move.label}`
+    )
+  }
   throw selected.kind === 'unreadable'
     ? agentSessionRefusalError('execution_owner_reconciling', { reason: 'recordUnreadable' })
     : agentSessionRefusalError('agent_session_identity_required', { reason: 'recordMissing' })
+}
+
+function unreadableRecordReason(value: unknown): string {
+  if (isPersistedAgentSessionRecord(value)) {
+    return 'record_key_session_id_mismatch'
+  }
+  const schemaVersion =
+    typeof value === 'object' && value !== null && 'schemaVersion' in value
+      ? value.schemaVersion
+      : undefined
+  return schemaVersion === AGENT_SESSION_RECORD_SCHEMA_VERSION
+    ? 'current_shape_invalid'
+    : 'unsupported_schema'
+}
+
+export function setUnreadableRecord(
+  state: AgentSessionStoreState,
+  sessionId: string,
+  value: unknown,
+  pastConversations?: AgentSessionRecord['pastConversations']
+) {
+  const decoded =
+    isPersistedAgentSessionObservationRecord(value) && value.sessionId === sessionId
+      ? decodePersistedAgentSessionRecord(structuredClone(value)).record
+      : undefined
+  const conversation = decoded
+    ? agentSessionConversationView({
+        ...decoded,
+        ...(pastConversations && { pastConversations }),
+        lease: { ...decoded.lease, unreconciled: true }
+      })
+    : undefined
+  const move = decoded && readSavedMove(sessionId, value)?.move
+  if (conversation && move) {
+    Object.assign(conversation, {
+      chatMove: Object.freeze({ state: move.state, label: move.label })
+    })
+  }
+  state.unreadableRecords.set(sessionId, {
+    reason: unreadableRecordReason(value),
+    raw: value,
+    ...(conversation ? { conversation: Object.freeze(conversation) } : {})
+  })
 }

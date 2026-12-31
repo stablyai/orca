@@ -7,37 +7,40 @@ import {
   type BrowserMultiTouchState
 } from '../screencast/mobile-browser-frame-state'
 import {
+  latchBrowserTouchAnchor,
   panBrowserZoomWithOverflow,
+  type BrowserTouchAnchor,
   type BrowserFrameGeometry,
   type BrowserPoint,
   type BrowserZoomState
 } from './browser-touch-geometry'
-import { createBrowserWheelBatcher } from './browser-wheel-batcher'
+import { createBrowserWheelBatcher, type BrowserWheelEmitter } from './browser-wheel-batcher'
 
 const TAP_SLOP = 16
+const TOUCH_SCROLL_START_SLOP = 6
 const SCROLL_START_SLOP = 14
 const LONG_PRESS_MS = 550
 
-export type BrowserPointerSample = BrowserPoint & { pointerId: number; now: number }
-export type BrowserPointerDownInput = BrowserPointerSample & {
+type BrowserPointerSample = BrowserPoint & { pointerId: number; now: number }
+type BrowserPointerDownInput = BrowserPointerSample & {
   pointerType: string
   button: number
   isPrimary: boolean
 }
-export type BrowserNativeWheelInput = BrowserPoint & {
+type BrowserNativeWheelInput = BrowserPoint & {
   deltaX: number
   deltaY: number
   ctrlKey: boolean
   now: number
 }
-export type BrowserPointerControllerDeps = {
+type BrowserPointerControllerDeps = {
   getGeometry: () => BrowserFrameGeometry | null
   getZoom: () => BrowserZoomState
   isPageCovered: () => boolean
   onZoom: (next: BrowserZoomState) => void
   onClick: (point: BrowserPoint, button: 'left' | 'right') => void
   onLongPress: (point: BrowserPoint) => void
-  onWheel: (point: BrowserPoint, screenDx: number, screenDy: number, gestureId: number) => void
+  onWheel: BrowserWheelEmitter
 }
 export type BrowserPointerController = {
   pointerDown: (input: BrowserPointerDownInput) => boolean
@@ -60,6 +63,7 @@ export function createBrowserPointerController(
   let prev: BrowserPoint | null = null
   let rightButton: { pointerId: number; start: BrowserPoint } | null = null
   let multiTouch: BrowserMultiTouchState | null = null
+  let touchAnchor: BrowserTouchAnchor | null = null
   let scrolling = false
   let rightClickSent = false
   let gestureCancelled = false
@@ -81,13 +85,21 @@ export function createBrowserPointerController(
       ? beginBrowserMultiTouch(pair[0], pair[1], deps.getGeometry(), deps.getZoom())
       : null
   }
+  const beginDrag = (point: BrowserPoint, pointerType: string): void => {
+    prev = point
+    touchAnchor =
+      pointerType === 'touch' && !isBrowserZoomed(deps.getZoom())
+        ? latchBrowserTouchAnchor(null, point, deps.getGeometry())
+        : null
+  }
   const resetGestureState = (): void => {
     clearLongPressTimer()
     wheelBatcher.reset()
-    start = prev = rightButton = multiTouch = null
+    start = prev = rightButton = multiTouch = touchAnchor = null
     scrolling = rightClickSent = false
   }
   const cancel = (options?: { suppressUntilRelease?: boolean }): void => {
+    wheelBatcher.stopFling()
     resetGestureState()
     if (options?.suppressUntilRelease && pointers.size > 0) {
       gestureCancelled = true
@@ -132,7 +144,7 @@ export function createBrowserPointerController(
 
     if (pointers.size >= 2) {
       clearLongPressTimer()
-      start = null
+      start = touchAnchor = null
       scrolling = false
       wheelBatcher.nextGesture()
       multiTouch = startMultiTouch()
@@ -142,8 +154,11 @@ export function createBrowserPointerController(
     resetGestureState()
     const longPressArmed = input.pointerType !== 'mouse'
     start = { x: input.x, y: input.y, at: input.now, longPressArmed }
-    prev = point
-    wheelBatcher.nextGesture()
+    beginDrag(point, input.pointerType)
+    // A touch that catches a glide only stops it, as native scrollers do: no tap or long press, but it can drag on.
+    if (wheelBatcher.nextGesture() && input.pointerType === 'touch') {
+      start = null
+    }
     if (longPressArmed) {
       longPressTimer = setTimeout(() => {
         longPressTimer = null
@@ -188,6 +203,10 @@ export function createBrowserPointerController(
       }
       return
     }
+    drag(point, input.now, tracked.pointerType === 'touch')
+  }
+
+  const drag = (point: BrowserPoint, now: number, touch: boolean): void => {
     const moved = start ? distance(point, start) : Infinity
     if (moved > TAP_SLOP) {
       clearLongPressTimer()
@@ -195,11 +214,14 @@ export function createBrowserPointerController(
     const geometry = deps.getGeometry()
     const zoom = deps.getZoom()
     const zoomed = isBrowserZoomed(zoom) && geometry !== null
-    if (!scrolling && moved <= (zoomed ? TAP_SLOP : SCROLL_START_SLOP)) {
+    touchAnchor = touch && !zoomed ? latchBrowserTouchAnchor(touchAnchor, point, geometry) : null
+    const slop = touch ? TOUCH_SCROLL_START_SLOP : SCROLL_START_SLOP
+    if (!scrolling && moved <= (zoomed ? TAP_SLOP : slop)) {
       return
     }
     const anchor = prev ?? point
-    const [stepDx, stepDy] = [point.x - anchor.x, point.y - anchor.y]
+    const stepDx = point.x - anchor.x
+    const stepDy = point.y - anchor.y
     prev = point
     scrolling = true
     start = null
@@ -209,10 +231,10 @@ export function createBrowserPointerController(
         deps.onZoom(pan.nextZoom)
       }
       if (pan.overflowX !== 0 || pan.overflowY !== 0) {
-        wheelBatcher.queueDrag(point, pan.overflowX, pan.overflowY, input.now)
+        wheelBatcher.queueDrag(point, pan.overflowX, pan.overflowY, now)
       }
     } else {
-      wheelBatcher.queueDrag(point, stepDx, stepDy, input.now)
+      wheelBatcher.queueDrag(touchAnchor?.point ?? point, stepDx, stepDy, now, touchAnchor !== null)
     }
   }
 
@@ -225,9 +247,11 @@ export function createBrowserPointerController(
       }
       return
     }
-    if (!pointers.delete(pointerId)) {
+    const tracked = pointers.get(pointerId)
+    if (!tracked) {
       return
     }
+    pointers.delete(pointerId)
     if (pointers.size > 0) {
       const endedPinchAt1x = multiTouch?.mode === 'pinch' && !isBrowserZoomed(deps.getZoom())
       if (up && scrolling && multiTouch?.mode === 'scroll') {
@@ -239,32 +263,34 @@ export function createBrowserPointerController(
         return
       }
       const [remaining] = pointers.values()
-      prev = remaining ? { ...remaining } : null
+      if (pointers.size === 1 && remaining) {
+        beginDrag({ x: remaining.x, y: remaining.y }, remaining.pointerType)
+      }
       return
     }
-    const [wasCancelled, wasRightClick, wasScrolling, tapStart] = [
-      gestureCancelled,
-      rightClickSent,
-      scrolling,
-      start
-    ]
-    if (up && !wasCancelled) {
-      if (wasScrolling) {
-        wheelBatcher.flushDrag({ x: up.x, y: up.y }, up.now)
+    const released = up && !gestureCancelled && !rightClickSent
+    if (released && tracked.pointerType === 'touch' && (scrolling || start)) {
+      drag({ x: up.x, y: up.y }, up.now, true)
+    }
+    if (released) {
+      if (scrolling) {
+        wheelBatcher.flushDrag(
+          touchAnchor?.point ?? { x: up.x, y: up.y },
+          up.now,
+          touchAnchor !== null
+        )
       }
       wheelBatcher.flushNative(up.now)
     }
+    const tap =
+      released &&
+      !scrolling &&
+      start &&
+      distance(up, start) <= TAP_SLOP &&
+      (!start.longPressArmed || up.now - start.at < LONG_PRESS_MS)
     resetGestureState()
     gestureCancelled = false
-    if (
-      up &&
-      !wasCancelled &&
-      !wasRightClick &&
-      !wasScrolling &&
-      tapStart &&
-      distance(up, tapStart) <= TAP_SLOP &&
-      (!tapStart.longPressArmed || up.now - tapStart.at < LONG_PRESS_MS)
-    ) {
+    if (tap) {
       deps.onClick({ x: up.x, y: up.y }, 'left')
     }
   }

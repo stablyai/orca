@@ -25,7 +25,7 @@ export function HostedReviewActionError({
 }: {
   message: string | null
 }): React.JSX.Element | null {
-  return message ? <div className="text-[10px] text-rose-500 break-words">{message}</div> : null
+  return message ? <div className="text-[10px] text-destructive break-words">{message}</div> : null
 }
 
 export function DraftReviewActions({

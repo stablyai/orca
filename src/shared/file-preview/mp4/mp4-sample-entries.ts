@@ -1,0 +1,301 @@
+// Codec sample-entry and edit-list parsers for ISO BMFF and QuickTime (.mov) tracks.
+
+import { findBox, hex2, readI64Safe, readU64Safe, type Mp4BoxSlice } from './mp4-boxes'
+
+function parseDescriptorLength(
+  bytes: Uint8Array,
+  offset: number,
+  end: number
+): { length: number; next: number } | null {
+  let length = 0
+  let pos = offset
+  for (let i = 0; i < 4 && pos < end; i += 1) {
+    const b = bytes[pos++]!
+    length = (length << 7) | (b & 0x7f)
+    if ((b & 0x80) === 0) {
+      return { length, next: pos }
+    }
+  }
+  return null
+}
+
+/** Extracts RFC 6381 mp4a codec string from an esds box payload (after 4-byte version/flags). */
+function parseEsdsCodec(bytes: Uint8Array, start: number, end: number): string | null {
+  let pos = start + 4
+  let limit = end
+  if (pos >= limit) {
+    return null
+  }
+  if (bytes[pos] === 0x03) {
+    const len = parseDescriptorLength(bytes, pos + 1, limit)
+    if (!len || len.next + len.length > limit) {
+      return null
+    }
+    limit = len.next + len.length
+    pos = len.next + 2
+    if (pos >= limit) {
+      return null
+    }
+    const flags = bytes[pos++]!
+    if (flags & 0x80) {
+      pos += 2
+    }
+    if (flags & 0x40) {
+      if (pos >= limit) {
+        return null
+      }
+      pos += 1 + bytes[pos]!
+    }
+    if (flags & 0x20) {
+      pos += 2
+    }
+  }
+  if (pos >= limit || bytes[pos] !== 0x04) {
+    return null
+  }
+  const decLen = parseDescriptorLength(bytes, pos + 1, limit)
+  if (!decLen || decLen.length < 13 || decLen.next + decLen.length > limit) {
+    return null
+  }
+  const decEnd = decLen.next + decLen.length
+  const objectTypeIndication = bytes[decLen.next]!
+  pos = decLen.next + 13
+  if (objectTypeIndication !== 0x40) {
+    return objectTypeIndication === 0x6b || objectTypeIndication === 0x69
+      ? `mp4a.${hex2(objectTypeIndication).toLowerCase()}`
+      : null
+  }
+  if (pos < decEnd && bytes[pos] === 0x05) {
+    const ascLen = parseDescriptorLength(bytes, pos + 1, decEnd)
+    if (!ascLen || ascLen.length < 1 || ascLen.next + ascLen.length > decEnd) {
+      return null
+    }
+    const first = bytes[ascLen.next]!
+    let audioObjectType = first >>> 3
+    if (audioObjectType === 31 && ascLen.length >= 2) {
+      audioObjectType = 32 + (((first & 0x07) << 3) | (bytes[ascLen.next + 1]! >>> 5))
+    }
+    if (audioObjectType > 0) {
+      return `mp4a.40.${audioObjectType}`
+    }
+  }
+  return 'mp4a.40.2'
+}
+
+/** Derives RFC 6381 HEVC codec string from an hvcC box payload. */
+function parseHevcCodec(
+  entryType: string,
+  bytes: Uint8Array,
+  start: number,
+  end: number
+): string | null {
+  if (end - start < 13) {
+    return null
+  }
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  const b1 = bytes[start + 1]!
+  const profileSpace = (b1 >>> 6) & 0x03
+  const tierFlag = (b1 >>> 5) & 0x01
+  const profileIdc = b1 & 0x1f
+  const compatRaw = view.getUint32(start + 2, false)
+  let compatReversed = 0
+  for (let bit = 0; bit < 32; bit += 1) {
+    if (compatRaw & (1 << bit)) {
+      compatReversed |= 1 << (31 - bit)
+    }
+  }
+  const levelIdc = bytes[start + 12]!
+  const spaceStr = ['', 'A', 'B', 'C'][profileSpace] ?? ''
+  const constraints: string[] = []
+  for (let i = 6; i < 12; i += 1) {
+    constraints.push(bytes[start + i]!.toString(16).toUpperCase())
+  }
+  while (constraints.length > 1 && constraints.at(-1) === '0') {
+    constraints.pop()
+  }
+  return `${entryType}.${spaceStr}${profileIdc}.${(compatReversed >>> 0).toString(16).toUpperCase()}.${tierFlag ? 'H' : 'L'}${levelIdc}.${constraints.join('.')}`
+}
+
+export function parseVideoSampleEntry(
+  bytes: Uint8Array,
+  entry: Mp4BoxSlice
+): { codec: string; sampleEntry: Uint8Array } | null {
+  if (entry.end - entry.dataStart < 78) {
+    return null
+  }
+  const childrenStart = entry.dataStart + 78
+  if (entry.type === 'avc1' || entry.type === 'avc3') {
+    const avcC = findBox(bytes, childrenStart, entry.end, 'avcC')
+    if (!avcC || avcC.end - avcC.dataStart < 4) {
+      return null
+    }
+    return {
+      codec: `${entry.type}.${hex2(bytes[avcC.dataStart + 1]!)}${hex2(bytes[avcC.dataStart + 2]!)}${hex2(bytes[avcC.dataStart + 3]!)}`,
+      sampleEntry: bytes.slice(entry.offset, entry.end)
+    }
+  }
+  if (entry.type === 'hvc1' || entry.type === 'hev1') {
+    const hvcC = findBox(bytes, childrenStart, entry.end, 'hvcC')
+    const codec = hvcC ? parseHevcCodec(entry.type, bytes, hvcC.dataStart, hvcC.end) : null
+    return codec ? { codec, sampleEntry: bytes.slice(entry.offset, entry.end) } : null
+  }
+  if (entry.type === 'vp09') {
+    const vpcC = findBox(bytes, childrenStart, entry.end, 'vpcC')
+    if (!vpcC || vpcC.end - vpcC.dataStart < 8) {
+      return null
+    }
+    const profile = String(bytes[vpcC.dataStart + 4]!).padStart(2, '0')
+    const level = String(bytes[vpcC.dataStart + 5]!).padStart(2, '0')
+    const bitDepth = String(bytes[vpcC.dataStart + 6]! >>> 4).padStart(2, '0')
+    return {
+      codec: `vp09.${profile}.${level}.${bitDepth}`,
+      sampleEntry: bytes.slice(entry.offset, entry.end)
+    }
+  }
+  if (entry.type === 'av01') {
+    const av1C = findBox(bytes, childrenStart, entry.end, 'av1C')
+    if (!av1C || av1C.end - av1C.dataStart < 4) {
+      return null
+    }
+    const seqProfile = (bytes[av1C.dataStart + 1]! >>> 5) & 0x07
+    const seqLevel = String(bytes[av1C.dataStart + 1]! & 0x1f).padStart(2, '0')
+    const tier = bytes[av1C.dataStart + 2]! & 0x80 ? 'H' : 'M'
+    const highBitDepth = (bytes[av1C.dataStart + 2]! >>> 6) & 1
+    const twelveBit = (bytes[av1C.dataStart + 2]! >>> 5) & 1
+    const depth = highBitDepth ? (twelveBit ? '12' : '10') : '08'
+    return {
+      codec: `av01.${seqProfile}.${seqLevel}${tier}.${depth}`,
+      sampleEntry: bytes.slice(entry.offset, entry.end)
+    }
+  }
+  return null
+}
+
+/** Parses ISO BMFF v0 or QuickTime v1/v2 audio sample entry and normalizes mp4a to ISO v0. */
+export function parseAudioSampleEntry(
+  bytes: Uint8Array,
+  entry: Mp4BoxSlice
+): { codec: string; sampleEntry: Uint8Array } | null {
+  if (entry.end - entry.dataStart < 28) {
+    return null
+  }
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  if (entry.type === 'Opus') {
+    return { codec: 'opus', sampleEntry: bytes.slice(entry.offset, entry.end) }
+  }
+  if (entry.type !== 'mp4a') {
+    return null
+  }
+  const d = entry.dataStart
+  const version = view.getUint16(d + 8, false)
+  let channels = view.getUint16(d + 16, false)
+  const sampleSizeBits = view.getUint16(d + 18, false) || 16
+  let sampleRate = view.getUint32(d + 24, false) >>> 16
+  let childrenStart = d + 28
+  if (version === 1) {
+    childrenStart = d + 44
+  } else if (version === 2) {
+    if (entry.end - d < 64) {
+      return null
+    }
+    sampleRate = Math.round(view.getFloat64(d + 32, false))
+    channels = view.getUint32(d + 40, false)
+    childrenStart = d + 64
+  } else if (version !== 0) {
+    return null
+  }
+  if (
+    childrenStart > entry.end ||
+    !Number.isFinite(sampleRate) ||
+    sampleRate < 0 ||
+    sampleRate > 0xffff ||
+    channels > 0xffff
+  ) {
+    return null
+  }
+  let esds = findBox(bytes, childrenStart, entry.end, 'esds')
+  if (!esds) {
+    const wave = findBox(bytes, childrenStart, entry.end, 'wave')
+    if (wave) {
+      esds = findBox(bytes, wave.dataStart, wave.end, 'esds')
+    }
+  }
+  const codec = esds ? parseEsdsCodec(bytes, esds.dataStart, esds.end) : null
+  if (!esds || !codec) {
+    return null
+  }
+  // Normalize QuickTime v1/v2 mp4a to clean ISO BMFF v0 (36-byte header + esds) for MSE/MMS.
+  const esdsBytes = bytes.subarray(esds.offset, esds.end)
+  const normalized = new Uint8Array(36 + esdsBytes.byteLength)
+  const outView = new DataView(normalized.buffer)
+  outView.setUint32(0, normalized.byteLength, false)
+  normalized.set([0x6d, 0x70, 0x34, 0x61], 4)
+  outView.setUint16(14, 1, false)
+  outView.setUint16(24, channels || 2, false)
+  outView.setUint16(26, sampleSizeBits, false)
+  outView.setUint32(32, ((sampleRate || 48000) & 0xffff) << 16, false)
+  normalized.set(esdsBytes, 36)
+  return { codec, sampleEntry: normalized }
+}
+
+export function parseEditList(
+  bytes: Uint8Array,
+  trak: Mp4BoxSlice,
+  movieTimescale: number,
+  trackTimescale: number,
+  trackDuration: number,
+  kind: 'video' | 'audio'
+): { editShift: number; editMediaTime: number } | null {
+  const edts = findBox(bytes, trak.dataStart, trak.end, 'edts')
+  const elst = edts ? findBox(bytes, edts.dataStart, edts.end, 'elst') : null
+  if (!elst || elst.end - elst.dataStart < 8) {
+    return { editShift: 0, editMediaTime: 0 }
+  }
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  const version = bytes[elst.dataStart]!
+  const entryCount = view.getUint32(elst.dataStart + 4, false)
+  if (entryCount === 0) {
+    return { editShift: 0, editMediaTime: 0 }
+  }
+  const entrySize = version === 1 ? 20 : 12
+  if (entryCount > 2 || elst.dataStart + 8 + entryCount * entrySize > elst.end) {
+    return null
+  }
+  let editShift = 0
+  let editMediaTime = 0
+  let mediaEditDur = 0
+  let sawEmptyEdit = false
+  let sawMediaEdit = false
+  for (let i = 0; i < entryCount; i += 1) {
+    const base = elst.dataStart + 8 + i * entrySize
+    const segDur = version === 1 ? readU64Safe(view, base) : view.getUint32(base, false)
+    const mediaTime = version === 1 ? readI64Safe(view, base + 8) : view.getInt32(base + 4, false)
+    const mediaRate = view.getUint32(base + (version === 1 ? 16 : 8), false)
+    if (segDur === null || mediaTime === null || mediaRate !== 0x00010000) {
+      return null
+    }
+    if (mediaTime === -1) {
+      if (i !== 0 || sawEmptyEdit) {
+        return null
+      }
+      sawEmptyEdit = true
+      editShift = Math.round((segDur * trackTimescale) / movieTimescale)
+    } else if (mediaTime >= 0) {
+      if (sawMediaEdit) {
+        return null
+      }
+      sawMediaEdit = true
+      editMediaTime = mediaTime
+      mediaEditDur = segDur
+    } else {
+      return null
+    }
+  }
+  const maxPreroll = Math.round(trackTimescale * (kind === 'video' ? 0.5 : 0.1))
+  // Reject non-destructive end trims (where edit duration is substantially shorter than track media).
+  const expectedMediaSec = Math.max(0, (trackDuration - editMediaTime) / trackTimescale)
+  if (mediaEditDur > 0 && expectedMediaSec - mediaEditDur / movieTimescale > 0.25) {
+    return null
+  }
+  return editMediaTime > maxPreroll ? null : { editShift, editMediaTime }
+}

@@ -1,32 +1,39 @@
 // Linked accounts for a host's Orca account: this computer's, or a paired server's (`hostName`).
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { SettingsSubsectionHeader } from '@/components/settings/form-controls/SettingsFormControls'
+import { SettingsGroup } from '@/components/settings/section-layout/SettingsGroup'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { connectorTripErrorMessage } from '@/components/bots/connector-trip-copy'
+import { connectorTripErrorMessage } from '@/components/bots/connectors/connector-trip-copy'
+import { useHostBots } from '@/lib/bot-catalog'
 import { connectorLinksCalls } from '@/lib/bot-connector-host-calls'
 import { refreshBotDiscord, useBotDiscord } from '@/lib/bot-discord-state'
 import { refreshBotGitHub } from '@/lib/bot-github-state'
 import { refreshBotLinear } from '@/lib/bot-linear-state'
+import { refreshHostBotTeams } from '@/lib/bot-teams-state'
 import {
   cancelConnectorConnect,
   startConnectorConnect,
   useConnectorConnect
 } from '@/lib/connector-connect-state'
 import { refreshConnectorLinks, useConnectorLinks } from '@/lib/connector-links-state'
-import { BOT_DISCORD_OFF } from '../../../../../../shared/connector-bot-discord-contract'
-import { BOT_SLACK_SIGN_IN_OFF } from '../../../../../../shared/connector-bot-slack-contract'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { ConnectorConnectSource } from '../../../../../../shared/connectors/connector-cloud-contract'
+import { BOT_DISCORD_OFF } from '#shared/connector-bot-discord-contract'
+import { BOT_SLACK_SIGN_IN_OFF } from '#shared/connector-bot-slack-contract'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
+import type { ConnectorConnectSource } from '#shared/connectors/connector-cloud-contract'
 import {
   CONNECTOR_LINK_SOURCES,
   type ConnectorLink,
   type ConnectorLinkSource
-} from '../../../../../../shared/connectors/connector-links-contract'
+} from '#shared/connectors/connector-links-contract'
 import { LinkedAccountsList, type LinkedAccountsTrip } from './LinkedAccountsList'
+import { withTeamsPlaces } from './teams-link-places'
 import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { useServerBotsEnabled } from '@/components/settings/bots/use-server-bots-enabled'
 
 function linksErrorMessage(code: string, hostName: string | null): string {
   switch (code) {
@@ -48,6 +55,10 @@ function linksErrorMessage(code: string, hostName: string | null): string {
 
 /** A link or unlink changes what the source's own settings show too. */
 function refreshSource(hostId: ExecutionHostId, source: ConnectorLinkSource): Promise<unknown> {
+  // A company's bots answer nobody until their owner is linked there.
+  if (source === 'teams') {
+    return refreshHostBotTeams(hostId)
+  }
   if (source === 'linear') {
     return refreshBotLinear(hostId)
   }
@@ -62,7 +73,7 @@ function refreshSource(hostId: ExecutionHostId, source: ConnectorLinkSource): Pr
 
 function useTrip(
   hostId: ExecutionHostId,
-  source: ConnectorConnectSource,
+  source: Exclude<ConnectorConnectSource, 'teams'>,
   hostName: string | null
 ): LinkedAccountsTrip {
   const view = useConnectorConnect(hostId, source)
@@ -85,7 +96,13 @@ type LinkedAccountsProps = { hostId: ExecutionHostId; hostName: string | null }
 
 /** Hidden, and never asks the host, until this account's Orca Cloud takes shares. */
 export function LinkedAccountsSettings(props: LinkedAccountsProps): React.JSX.Element | null {
-  return useTeamSharingOffered() ? <LinkedAccountsSection {...props} /> : null
+  return useTeamSharingOffered() ? <LinkedAccountsGate {...props} /> : null
+}
+
+/** Shown once this host's bots are on (bots.links.* refuses while off), or if it can't say. */
+function LinkedAccountsGate(props: LinkedAccountsProps): React.JSX.Element | null {
+  const { enabled, unreadable } = useServerBotsEnabled(props.hostId, props.hostName ?? '')
+  return enabled === true || unreadable ? <LinkedAccountsSection {...props} /> : null
 }
 
 function LinkedAccountsSection({
@@ -94,6 +111,11 @@ function LinkedAccountsSection({
 }: LinkedAccountsProps): React.JSX.Element | null {
   const t = useTranslate()
   const view = useConnectorLinks(hostId)
+  // They name the companies of Teams links, and are read for nothing else.
+  const bots = useHostBots(
+    hostId,
+    view.status === 'ready' && view.links.some(({ source }) => source === 'teams')
+  )
   const discordView = useBotDiscord(hostId)
   // Linking alone grants no install or turn-on; show whenever cloud Discord is active (one gate to flip if restricted to allowlist).
   const discordLinkAllowed = discordView.status === 'ready'
@@ -103,7 +125,11 @@ function LinkedAccountsSection({
     github: useTrip(hostId, 'github', hostName),
     linear: useTrip(hostId, 'linear', hostName),
     discord:
-      rawDiscordTrip && !discordLinkAllowed ? { ...rawDiscordTrip, canLink: false } : rawDiscordTrip
+      rawDiscordTrip && !discordLinkAllowed
+        ? { ...rawDiscordTrip, canLink: false }
+        : rawDiscordTrip,
+    // Linked by pressing "Link Orca account" in Teams, never from here.
+    teams: null
   } satisfies Record<ConnectorLinkSource, LinkedAccountsTrip>
 
   if (view.status === 'off' || view.status === 'loading') {
@@ -111,9 +137,8 @@ function LinkedAccountsSection({
   }
   if (view.status === 'failed') {
     return (
-      <section className="space-y-3">
-        <SettingsSubsectionHeader title={t('settings.linkedAccounts.title', 'Linked accounts')} />
-        <div className="flex items-center gap-3">
+      <SettingsGroup title={t('settings.linkedAccounts.title', 'Linked accounts')}>
+        <div className="flex items-center gap-3 py-3">
           <p className="min-w-0 flex-1 text-sm text-muted-foreground">
             {linksErrorMessage(view.error, hostName)}
           </p>
@@ -121,14 +146,20 @@ function LinkedAccountsSection({
             {t('settings.linkedAccounts.retry', 'Try again')}
           </Button>
         </div>
-      </section>
+      </SettingsGroup>
     )
   }
 
   // A second account of a service lets the person pick another one there.
   const link = (source: ConnectorLinkSource): void => {
+    if (source === 'teams') {
+      return
+    }
     const another = view.links.some((entry) => entry.source === source)
-    void startConnectorConnect(hostId, source, { switchAccount: another })
+    void startConnectorConnect(hostId, source, {
+      switchAccount: another,
+      ...(hostId !== LOCAL_EXECUTION_HOST_ID ? { destination: 'regular' } : {})
+    })
   }
   const cancel = (source: ConnectorLinkSource): void => cancelConnectorConnect(hostId, source)
   // The list confirms in place before it asks to unlink.
@@ -153,7 +184,7 @@ function LinkedAccountsSection({
   return (
     <LinkedAccountsList
       sources={sources}
-      links={view.links}
+      links={withTeamsPlaces(view.links, bots)}
       trips={trips}
       onLink={link}
       onCancel={cancel}

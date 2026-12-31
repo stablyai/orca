@@ -4,8 +4,8 @@ import {
   sourceControlConnectionId,
   useSourceControlScope
 } from '../panel/worktree-scope'
-import { resolveSourceControlAiEnabled } from '../../../../../../shared/source-control/ai/source-control-ai-operation-policy'
-import { resolveSourceControlAiForOperation } from '../../../../../../shared/source-control/ai/source-control-ai-operation-resolution'
+import { resolveSourceControlAiEnabled } from '#shared/source-control/ai/source-control-ai-operation-policy'
+import { resolveSourceControlAiForOperation } from '#shared/source-control/ai/source-control-ai-operation-resolution'
 import {
   getRuntimeGitRepoDiscoveryHostKey,
   type RuntimeGenerateCommitMessageOverrides
@@ -13,6 +13,7 @@ import {
 import { textGenerationCopyText } from '@/lib/text-generation/text-generation-error-copy'
 import { useCallback, useEffect } from 'react'
 import { useStore } from 'zustand'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
   cancelRuntimeGenerateCommitMessage,
   generateRuntimeCommitMessage
@@ -21,20 +22,20 @@ import {
 import { useAppStore } from '@/store/index'
 import {
   createRunningCommitMessageGenerationRecord,
-  getCommitMessageGenerationRecordKey,
   markCommitMessageGenerationHydrated,
   resolveCommitMessageGenerationCancel,
   resolveCommitMessageGenerationFailure,
   resolveCommitMessageGenerationSuccess,
   type CommitMessageGenerationRecord
 } from '@/store/slices/hosted-review/generation/commit-message-generation'
-import { isCustomAgentId } from '../../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
+import { isCustomAgentId } from '#shared/source-control/ai/generation/commit-message-agent-spec'
 import { hasConfiguredCommitMessageGenerationDefaults } from '../ai/text-generation-defaults'
 import type { SourceControlAi } from '../ai/use-ai'
 import type { SourceControlStoreActions } from '../listing/use-store-actions'
 import type { SourceControlWorktreeContext } from '../listing/use-worktree-context'
 import type { SourceControlWorktreeOperationState } from '../panel/use-worktree-operation-state'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { translate } from '@/i18n/i18n'
 
 /** Persist generation records so results completed after unmount hydrate the textarea once on return. */
 export function useSourceControlCommitMessageGeneration({
@@ -61,10 +62,9 @@ export function useSourceControlCommitMessageGeneration({
   worktreePath: string | null
 }) {
   const scope = useSourceControlScope()
-  const activeCommitMessageGenerationKey = getCommitMessageGenerationRecordKey(
-    activeWorktreeId,
-    worktreePath
-  )
+  const operationView = useSourceControlStoreView(operationStore)
+  // The draft's own key names the host too, so a same-id copy elsewhere never receives this message.
+  const activeCommitMessageGenerationKey = useStore(operationView, (s) => s.draftKey)
   // Select only this owner's record so another worktree's generation cannot re-render this panel.
   const activeCommitMessageGenerationRecord: CommitMessageGenerationRecord | null =
     useSourceControlState((s) =>
@@ -72,7 +72,6 @@ export function useSourceControlCommitMessageGeneration({
         ? (s.commitMessageGenerationRecords[activeCommitMessageGenerationKey] ?? null)
         : null
     )
-  const operationView = useSourceControlStoreView(operationStore)
   const generateInFlight = useStore(operationView, (s) => s.generateInFlight)
   const ownerGenerateError = useStore(operationView, (s) => s.generateError)
   const isGenerating = activeCommitMessageGenerationRecord?.status === 'running' || generateInFlight
@@ -198,14 +197,14 @@ export function useSourceControlCommitMessageGeneration({
             operationStore.setState({ generateError: null })
           } catch (error) {
             const message =
-              error instanceof Error ? error.message : 'Failed to generate commit message'
+              readIpcErrorDetail(error) ??
+              translate(
+                'auto.components.right.sidebar.SourceControl.generateCommitFailed',
+                'Failed to generate commit message'
+              )
             operationStore.setState({ generateError: message })
             updateCommitMessageGenerationRecord(activeCommitMessageGenerationKey, (record) =>
-              resolveCommitMessageGenerationFailure({
-                record,
-                requestId,
-                error: message
-              })
+              resolveCommitMessageGenerationFailure({ record, requestId, error: message })
             )
           }
         },
@@ -310,7 +309,3 @@ export function useSourceControlCommitMessageGeneration({
     isGenerating
   }
 }
-
-export type SourceControlCommitMessageGeneration = ReturnType<
-  typeof useSourceControlCommitMessageGeneration
->

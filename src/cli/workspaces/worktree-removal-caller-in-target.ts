@@ -1,15 +1,21 @@
 import {
+  HOSTS_BEFORE,
+  isMethodMissing,
+  type HostsBefore
+} from '#shared/older-versions/hosts-before'
+import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../shared/execution-host/execution-host'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../shared/agent-session/identity/orca-session-address-prefix'
-import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES } from '../../shared/orchestration/orchestration-session-caller-codes'
-import type { OrchestrationPartyLocationResult } from '../../shared/orchestration/orchestration-caller-status'
+} from '#shared/execution-host/execution-host'
+import { readCallerPaneKey } from '#shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
+import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES } from '#shared/orchestration/orchestration-session-caller-codes'
+import type { OrchestrationPartyLocationResult } from '#shared/orchestration/orchestration-caller-status'
 import type {
   RuntimeTerminalResolvePane,
   RuntimeTerminalShow
-} from '../../shared/terminal/runtime/runtime-terminal-contracts'
-import { worktreeIdsEqual } from '../../shared/worktree/id'
+} from '#shared/terminal/runtime/runtime-terminal-contracts'
+import { worktreeIdsEqual } from '#shared/worktree/id'
 import { createChatCallerEvidence } from '../orchestration/identity/orchestration-compatibility-envelope'
 import { isLaunchedByAnotherRuntime } from '../runtime/connection/runtime-source-fence'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -64,10 +70,7 @@ const NO_TERMINAL_CODES = new Set([
   'terminal_unsupported_for_agent_session'
 ])
 
-const NO_PANE_CODES = new Set([...NO_TERMINAL_CODES, 'method_not_found'])
-
 const NO_CHAT_CODES = new Set<string>([
-  'method_not_found',
   ORCHESTRATION_SESSION_CALLER_ERROR_CODES.unknown,
   ORCHESTRATION_SESSION_CALLER_ERROR_CODES.notLive
 ])
@@ -138,6 +141,14 @@ function hasErrorCode(error: unknown, codes: ReadonlySet<string>): boolean {
   return error instanceof RuntimeClientError && (codes.has(error.code) || codes.has(error.message))
 }
 
+// A code may arrive as the message, as in hasErrorCode.
+function saysMethodMissing(error: unknown, before: HostsBefore): boolean {
+  return (
+    error instanceof RuntimeClientError &&
+    (isMethodMissing(error, before) || isMethodMissing({ code: error.message }, before))
+  )
+}
+
 async function resolveCallerTerminal(
   client: CallerTerminalLookupClient,
   env: NodeJS.ProcessEnv
@@ -149,7 +160,7 @@ async function resolveCallerTerminal(
       return shown
     }
   }
-  const paneKey = env.ORCA_PANE_KEY?.trim()
+  const paneKey = readCallerPaneKey(env)?.trim()
   if (!paneKey) {
     return undefined
   }
@@ -191,7 +202,7 @@ async function resolveCallerPane(
       executionHostId: terminal.executionHostId
     }
   } catch (error) {
-    if (hasErrorCode(error, NO_PANE_CODES)) {
+    if (hasErrorCode(error, NO_TERMINAL_CODES)) {
       return undefined
     }
     throw error
@@ -218,7 +229,7 @@ async function resolveCallerChatSession(
       executionHostId: LOCAL_EXECUTION_HOST_ID
     }
   } catch (error) {
-    if (hasErrorCode(error, NO_CHAT_CODES)) {
+    if (hasErrorCode(error, NO_CHAT_CODES) || saysMethodMissing(error, HOSTS_BEFORE.v1_4_223)) {
       return undefined
     }
     throw error

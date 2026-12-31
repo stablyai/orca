@@ -1,13 +1,13 @@
 // Atomically accept Stop/withdrawals/receipt before acting on the captured target.
 // Queue session-ending wind-down in the mutation’s tick; saved failures answer from the receipt.
 
-import type { UsageLimitContinueIdentity } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
-import { usageLimitStopWithdrawal } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import type { UsageLimitContinueIdentity } from '#shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
+import { usageLimitStopWithdrawal } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type {
   AgentSessionCancelResult,
   AgentSessionMutationEnvelope,
   AgentSessionMutationResult
-} from '../../../../shared/agent-session/agent-session-wire'
+} from '#shared/agent-session/agent-session-wire'
 import {
   mutateStructuredAgentSession,
   type StructuredAgentSessionMutationContext
@@ -32,19 +32,30 @@ import {
   endStoppedStructuredAgentSession,
   type StructuredAgentSessionStopWindDown
 } from '../termination/structured-agent-session-stop-wind-down'
+import {
+  keptAgentStillRuns,
+  stopKeptAgentTurn
+} from '../termination/structured-agent-session-kept-agent-stop'
 import { performCancel, type AcceptedChatStop } from './structured-agent-session-turns-cancel'
 import { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import type { AgentSessionTurnContext, TurnOutcome } from './structured-agent-session-turns'
 import type { AgentSessionCloseObserver } from '../providers/structured-agent-session-adapter-stop'
-import { isStructuredAgentSessionCommandTurnId } from '../../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
+import { isStructuredAgentSessionCommandTurnId } from '#shared/agent-session/view/structured-agent-session-command-turn-identity'
 import {
   structuredAgentSessionStopNoteIdentity,
   structuredAgentSessionCommandWasStopped
 } from './structured-agent-session-command-turn'
+import { stopSparesBackgroundTasks } from './structured-agent-session-stop-spares-background-tasks'
 
 type ChatStopOutcome = TurnOutcome<AgentSessionCancelResult>
 
 export type StructuredAgentSessionChatStopRun = { outcome: ChatStopOutcome; endsSession: boolean }
+
+/** In-process only: what the place a Stop came from offers the person. */
+export type ChatStopSurface = {
+  /** Set only where a task strip can stop each background task; otherwise Stop ends them all. */
+  sparesListedTasks?: boolean
+}
 
 export function mutateWithChatStop<TValue>(
   context: StructuredAgentSessionMutationContext,
@@ -54,6 +65,7 @@ export function mutateWithChatStop<TValue>(
     turnId?: string
     stoppedPrePrompt?: boolean
     stoppedSend?: boolean
+    surface: ChatStopSurface
   },
   plan: MutationPlan<TValue>,
   run: (
@@ -85,8 +97,13 @@ export function mutateWithChatStop<TValue>(
     ctx: AgentSessionTurnContext,
     target: ChatStopTarget,
     settled: boolean,
-    acceptedStop: AcceptedChatStop
+    acceptedStop: AcceptedChatStop,
+    endsSession: boolean
   ): Promise<ChatStopOutcome> => {
+    if (target.reach === 'kept') {
+      await stopKeptAgentTurn(context, sessionId)
+      return { ok: true, value: { ...named, cancelled: true } }
+    }
     // Turns may advance during acceptance; only a replacement child escapes this Stop.
     const current = context.sessions.get(ctx.sessionId)?.child
     if (target.reach === 'withdraw' || !target.child || current !== target.child) {
@@ -165,11 +182,15 @@ export function mutateWithChatStop<TValue>(
         onStopChildError: logChildEnd,
         // Host drops the child only after proven exit; no other work runs meanwhile.
         childReleased: () => context.sessions.get(sessionId)?.child !== child,
-        endSession: (owed) => {
-          stopOutcome = owed.outcome
-          owed.feedbackId = feedbackId
-          windDown = { owed, ctx, stopChild }
-        },
+        ...(endsSession
+          ? {
+              endSession: (owed: StructuredAgentSessionStopWindDown) => {
+                stopOutcome = owed.outcome
+                owed.feedbackId = feedbackId
+                windDown = { owed, ctx, stopChild }
+              }
+            }
+          : {}),
         withdrewQueued: Promise.resolve(settled),
         noteFence: () => context.deps.store.getRecord(sessionId)?.lease.runtimeFence ?? ctx.fence,
         // Bind settlement to this event or the existing Stop it repeats.
@@ -180,16 +201,20 @@ export function mutateWithChatStop<TValue>(
   const stop = async (ctx: AgentSessionTurnContext): Promise<ChatStopOutcome> => {
     // Capture once on the lane; the acceptance receipt owns the exact-cut withdrawal.
     if (turnId === undefined) {
-      withdrawnCut = usageLimitStopWithdrawal(await ctx.journal.reads.usageLimitCut())
+      withdrawnCut = usageLimitStopWithdrawal(await ctx.journal.reads.usageLimitSweepCut())
     }
     const operations = context.acquireAborts.captureOperations(sessionId)
     const flight = context.startFlights.get(sessionId)
+    const endsSession = !(
+      params.surface.sparesListedTasks && (await stopSparesBackgroundTasks(context, ctx))
+    )
     const target = await captureChatStopTarget(ctx, {
       child: context.sessions.get(ctx.sessionId)?.child ?? null,
       ...named,
-      endsSession: true,
+      endsSession,
       stoppedPrePrompt: reached || operations.length > 0 || flight !== undefined,
       stoppedSend: params.stoppedSend,
+      keptAgentRuns: keptAgentStillRuns(sessionId),
       withdrawsContinue: withdrawnCut !== undefined
     })
     if (!target) {
@@ -238,7 +263,8 @@ export function mutateWithChatStop<TValue>(
         ctx,
         target,
         accepted.value.settled || reached || flight !== undefined,
-        acceptedStop
+        acceptedStop,
+        endsSession
       )
     } catch (error) {
       // Note post-commit failure on the most specific turn, then answer from the durable receipt.

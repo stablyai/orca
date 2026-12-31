@@ -1,4 +1,4 @@
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 export type ConnectorPageReturn = 'paste' | 'cloud' | 'loopback' | 'host-session'
 export type ConnectorBrowser = 'regular' | 'local' | 'paired'
@@ -22,7 +22,7 @@ export function connectorBrowserChoices(
     return ['regular', 'local']
   }
   if (returnKind === 'loopback') {
-    return pairedFallback ? ['paired', 'regular'] : ['paired']
+    return pairedFallback ? ['regular', 'paired'] : ['paired']
   }
   return ['regular', 'local', 'paired']
 }

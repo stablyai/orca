@@ -2,7 +2,7 @@ import {
   computerUseClickModifiersValidationMessage,
   computerUseHotkeyValidationMessage,
   computerUsePressKeyValidationMessage
-} from '../../shared/computer/computer-use-key-spec'
+} from '#shared/computer/computer-use-key-spec'
 import {
   getOptionalImageFormatFlag,
   getOptionalNonNegativeIntegerFlag,
@@ -26,8 +26,8 @@ export function getComputerWindowTargetFlags(flags: Map<string, string | boolean
   windowId?: number
   windowIndex?: number
 } {
-  const windowId = getOptionalNonNegativeIntegerFlag(flags, 'window-id')
-  const windowIndex = getOptionalNonNegativeIntegerFlag(flags, 'window-index')
+  const windowId = getPresentNonNegativeIntegerFlag(flags, 'window-id')
+  const windowIndex = getPresentNonNegativeIntegerFlag(flags, 'window-index')
   validateExclusiveWindowTarget(windowId, windowIndex)
   return {
     ...(windowId !== undefined ? { windowId } : {}),

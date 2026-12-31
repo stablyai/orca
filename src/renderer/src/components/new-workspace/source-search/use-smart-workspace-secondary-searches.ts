@@ -1,52 +1,44 @@
 import { getSelectedWorkspaceId } from '@/store/slices/linear/linear-cache'
-import '@/store/slices/linear/linear-issue-read'
 import {
   observeLinearIssueRead,
   mapLinearIssueRead,
   type LinearIssueRead
 } from '@/store/slices/linear/linear-issue-read-lifecycle'
-import type { LinearIssue } from '../../../../../shared/linear/issue-types'
-import type { LinearCollectionResult } from '../../../../../shared/linear/workspace-types'
+import type { LinearIssue } from '#shared/linear/issue-types'
+import type { LinearCollectionResult } from '#shared/linear/workspace-types'
 import { linearIssueViewError } from '@/lib/work-items/linear/linear-read-error'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { useEffect, useMemo, useRef } from 'react'
 import { searchRuntimeRepoBaseRefDetails } from '@/runtime/source-control/references/runtime-repo-client'
 import { lookupLinearIssueUrl } from '@/lib/work-items/linear/linear-issue-url-lookup'
-import { searchJiraIssuesByKeyOrText } from '../../../../../shared/jira/jira-issue-input-search'
-import { linearWorkspaceScopeSignature } from '../../../../../shared/linear/workspace-types'
-import { isIntegrationCredentialDecryptionError } from '../../../../../shared/secure-storage/integration-credential-errors'
-import { getSmartWorkspaceLinearSearchQuery } from '../../../../../shared/new-workspace/smart-workspace-linear-intent'
-import { RESULT_LIMIT } from '../name-field/smart-workspace-name-field-model'
-import { restrictJiraQueryToProject } from '../../../../../shared/jira/jira-project-reference'
-import { getBranchSearchRequest } from '../../../../../shared/new-workspace/smart-workspace-source-results'
+import { linearWorkspaceScopeSignature } from '#shared/linear/workspace-types'
+import { isIntegrationCredentialDecryptionError } from '#shared/secure-storage/integration-credential-errors'
+import { getSmartWorkspaceLinearSearchQuery } from '#shared/new-workspace/smart-workspace-linear-intent'
+import { parseLinearIssueUrlIntent } from '#shared/linear/links'
+import { findLinkInText } from '#shared/text/link-in-text'
+import { RESULT_LIMIT } from '@/lib/workspace/creation/smart-workspace-name-field-model'
+import { getBranchSearchRequest } from '#shared/new-workspace/smart-workspace-source-results'
+import { useSourceSearchRecovery } from './use-source-search-recovery'
 import type { useWorkItemSourceFoundation } from './use-work-item-source-foundation'
 
 export function useSmartWorkspaceSecondarySearches({
   foundation,
+  excludedBranchCount = 0,
   shouldQueryLinear,
   linearQuery,
   linearUrlIntent,
-  linearUrlIntentOwnsInput,
-  shouldQueryJira,
-  jiraSearchQuery
+  linearUrlIntentOwnsInput
 }: {
   foundation: ReturnType<typeof useWorkItemSourceFoundation>
+  excludedBranchCount?: number
   shouldQueryLinear: boolean
   linearQuery: string
   linearUrlIntent: Parameters<typeof lookupLinearIssueUrl>[0]['intent'] | null
   linearUrlIntentOwnsInput: boolean
-  shouldQueryJira: boolean
-  jiraSearchQuery: string | null
-}): void {
+}) {
   const {
     disabled,
-    jiraSource,
-    branchesEnabled,
-    repoBackedSourcesDisabled,
-    textOnly,
-    mode,
     selectedRepo,
-    debouncedQuery,
     setBranches,
     setBranchResultsSource,
     setBranchesLoading,
@@ -57,19 +49,19 @@ export function useSmartWorkspaceSecondarySearches({
     setLinearIssues,
     setLinearLoading,
     setSettledLinearUrlQuery,
-    setLinearReadError,
-    jiraSourceContext,
-    jiraConnectionStatus,
-    jiraProject,
-    searchJiraIssues,
-    setJiraIssues,
-    setJiraLoading
+    setLinearReadError
   } = foundation
   const linearReadMethodsRef = useRef(foundation)
   // react-doctor-disable-next-line react-doctor/no-ref-current-in-render
   linearReadMethodsRef.current = foundation
   const failedLinearReadRef = useRef<readonly unknown[] | null>(null)
-  const linearScopeSignature = linearUrlIntent
+  const linearLinkIntent = useMemo(
+    () =>
+      linearUrlIntent ??
+      (shouldQueryLinear ? findLinkInText(linearQuery, parseLinearIssueUrlIntent) : null),
+    [linearQuery, linearUrlIntent, shouldQueryLinear]
+  )
+  const linearScopeSignature = linearLinkIntent
     ? linearWorkspaceScopeSignature(linearStatus)
     : getSelectedWorkspaceId(linearStatus, { workspaceId: linearWorkspaceIdOverride })
   const readScope = JSON.stringify([linearSource, linearWorkspaceIdOverride, linearScopeSignature])
@@ -77,28 +69,41 @@ export function useSmartWorkspaceSecondarySearches({
   const branchSearchRequest = useMemo(
     () =>
       getBranchSearchRequest({
-        disabled: disabled || jiraSource.intent || linearUrlIntentOwnsInput,
-        branchesEnabled: branchesEnabled && !repoBackedSourcesDisabled,
-        textOnly,
-        mode,
+        disabled: disabled || foundation.jiraSource.intent || linearUrlIntentOwnsInput,
+        branchesEnabled: foundation.branchesEnabled && !foundation.repoBackedSourcesDisabled,
+        textOnly: foundation.textOnly,
+        mode: foundation.mode,
         selectedRepoId: selectedRepo?.id ?? null,
-        query: debouncedQuery,
-        limit: RESULT_LIMIT
+        query: foundation.debouncedQuery,
+        limit: RESULT_LIMIT,
+        excludedCount: excludedBranchCount,
+        listsBranches: foundation.listsBranches
       }),
     [
-      branchesEnabled,
-      debouncedQuery,
+      foundation.listsBranches,
+      foundation.branchesEnabled,
+      foundation.debouncedQuery,
       disabled,
-      jiraSource.intent,
+      excludedBranchCount,
+      foundation.jiraSource.intent,
       linearUrlIntentOwnsInput,
-      mode,
-      repoBackedSourcesDisabled,
+      foundation.mode,
+      foundation.repoBackedSourcesDisabled,
       selectedRepo?.id,
-      textOnly
+      foundation.textOnly
     ]
   )
 
   const selectedRepoHostId = selectedRepo ? getRepoExecutionHostId(selectedRepo) : null
+  const branchScope = useMemo(
+    () =>
+      branchSearchRequest && selectedRepoHostId
+        ? { branchSearchRequest, selectedRepoHostId }
+        : null,
+    [branchSearchRequest, selectedRepoHostId]
+  )
+  const branchesRecovery = useSourceSearchRecovery(branchScope)
+  const { setFailed: setBranchesFailed, takeRetry: takeBranchRetry } = branchesRecovery
   useEffect(() => {
     if (!branchSearchRequest || !selectedRepoHostId) {
       setBranches([])
@@ -108,8 +113,11 @@ export function useSmartWorkspaceSecondarySearches({
     }
     let stale = false
     const { repoId, query, limit } = branchSearchRequest
+    setBranchesFailed(false)
     setBranchesLoading(true)
-    void searchRuntimeRepoBaseRefDetails(selectedRepoHostId, repoId, query, limit)
+    void searchRuntimeRepoBaseRefDetails(selectedRepoHostId, repoId, query, limit, {
+      wakeWslDistro: takeBranchRetry()
+    })
       .then((results) => {
         if (!stale) {
           setBranches(results)
@@ -118,6 +126,7 @@ export function useSmartWorkspaceSecondarySearches({
       })
       .catch(() => {
         if (!stale) {
+          setBranchesFailed(true)
           setBranches([])
           setBranchResultsSource(null)
         }
@@ -132,7 +141,9 @@ export function useSmartWorkspaceSecondarySearches({
     }
   }, [
     branchSearchRequest,
+    takeBranchRetry,
     selectedRepoHostId,
+    setBranchesFailed,
     setBranches,
     setBranchResultsSource,
     setBranchesLoading
@@ -189,7 +200,8 @@ export function useSmartWorkspaceSecondarySearches({
           }
           void linearReadMethodsRef.current.refreshLinearSourceConnection(
             view,
-            linearWorkspaceIdOverride
+            // A link's own organization can fail while the selected workspace is fine.
+            linearLinkIntent ? null : linearWorkspaceIdOverride
           )
           consumeLinearRead(lease, view, {
             ...(view.data
@@ -204,11 +216,11 @@ export function useSmartWorkspaceSecondarySearches({
         }
       )
     const query = getSmartWorkspaceLinearSearchQuery(trimmed)
-    const release = linearUrlIntent
+    const release = linearLinkIntent
       ? observe(
           mapLinearIssueRead(
             lookupLinearIssueUrl({
-              intent: linearUrlIntent,
+              intent: linearLinkIntent,
               knownStatus: linearReadMethodsRef.current.linearStatus,
               sourceContext: linearSource,
               fetchLinearIssue: (identifier, workspaceId, options) =>
@@ -241,6 +253,7 @@ export function useSmartWorkspaceSecondarySearches({
     linearSource,
     linearWorkspaceIdOverride,
     linearUrlIntent,
+    linearLinkIntent,
     setLinearIssues,
     setLinearLoading,
     setLinearReadError,
@@ -248,59 +261,5 @@ export function useSmartWorkspaceSecondarySearches({
     shouldQueryLinear
   ])
 
-  useEffect(() => {
-    if (!shouldQueryJira || !jiraSourceContext || !jiraSearchQuery) {
-      setJiraIssues([])
-      setJiraLoading(false)
-      return
-    }
-    let stale = false
-    const controller = new AbortController()
-    setJiraLoading(true)
-    const siteId =
-      jiraProject?.siteId ??
-      jiraConnectionStatus?.selectedSiteId ??
-      jiraConnectionStatus?.activeSiteId ??
-      null
-    void searchJiraIssuesByKeyOrText(jiraSearchQuery, (jql) =>
-      searchJiraIssues(
-        jiraProject ? restrictJiraQueryToProject(jql, jiraProject) : jql,
-        RESULT_LIMIT,
-        {
-          sourceContext: jiraSourceContext,
-          siteId,
-          signal: controller.signal
-        }
-      )
-    )
-      .then((issues) => {
-        if (!stale) {
-          setJiraIssues(issues)
-        }
-      })
-      .catch(() => {
-        if (!stale) {
-          setJiraIssues([])
-        }
-      })
-      .finally(() => {
-        if (!stale) {
-          setJiraLoading(false)
-        }
-      })
-    return () => {
-      stale = true
-      controller.abort()
-    }
-  }, [
-    jiraConnectionStatus?.activeSiteId,
-    jiraConnectionStatus?.selectedSiteId,
-    jiraSearchQuery,
-    jiraProject,
-    jiraSourceContext,
-    searchJiraIssues,
-    setJiraIssues,
-    setJiraLoading,
-    shouldQueryJira
-  ])
+  return branchesRecovery
 }

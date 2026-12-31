@@ -1,24 +1,26 @@
-import type { JiraIssue } from '../../../../../../shared/jira/jira-types'
-import { parseJiraStatusError } from '../../../../../../shared/jira/jira-status-error'
+import type { JiraIssue } from '#shared/jira/jira-types'
+import { parseJiraStatusError } from '#shared/jira/jira-status-error'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 export type TaskPageJiraLoadError = {
   title: string
   details: string | null
 }
 
-export type TaskPageJiraLoadFailureState = {
+type TaskPageJiraLoadFailureState = {
   issues: JiraIssue[]
   error: TaskPageJiraLoadError
 }
 
 function getErrorMessage(error: unknown): string {
-  return error instanceof Error
-    ? error.message
-    : translate(
-        'auto.components.taskPageJiraLoadState.failedToLoadIssues',
-        'Failed to load Jira issues.'
-      )
+  return (
+    readIpcErrorDetail(error) ??
+    translate(
+      'auto.components.taskPageJiraLoadState.failedToLoadIssues',
+      'Failed to load Jira issues.'
+    )
+  )
 }
 
 function inferErrorCode(message: string): number | null {

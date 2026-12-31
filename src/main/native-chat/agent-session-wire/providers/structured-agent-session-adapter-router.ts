@@ -1,3 +1,4 @@
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import type { StructuredAgentSessionAtRestCommands } from '../options/structured-agent-session-at-rest-commands'
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
@@ -26,13 +27,12 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
 
   constructor(
     private readonly agents: StructuredAgentRegistry,
-    private readonly closeAdapters: () => Promise<void>
+    private readonly closeAdapters: () => Promise<void>,
+    private readonly extraAdapters?: () => readonly Adapter[]
   ) {}
 
-  supportsCreate = (location: AgentSessionExecutionLocation, agent: string): boolean => {
-    const adapter = this.agents.registration(agent)?.adapter
-    return adapter ? (adapter.supportsLocation?.(location) ?? false) : false
-  }
+  supportsCreate = (location: AgentSessionExecutionLocation, agent: string): boolean =>
+    this.agents.registration(agent)?.adapter.supportsLocation?.(location) ?? false
 
   supportsLocation = (location: AgentSessionExecutionLocation): boolean =>
     this.adapters().some((adapter) => adapter.supportsLocation?.(location) ?? false)
@@ -47,7 +47,7 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   }
 
   async releaseAcquisition(input: { sessionId: string }): Promise<boolean> {
-    return releaseSessionRoute(input, this.routes, () => this.adapters())
+    return releaseSessionRoute(input, this.routes, () => this.allAdapters())
   }
 
   open: Adapter['open'] = (input) => this.owner(input.sessionId).open(input)
@@ -60,30 +60,38 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   ): boolean | undefined =>
     this.liveOwnerOrNull(sessionId)?.permissionModeRequiresAcquisition?.(sessionId, mode)
 
-  launchAccountKey = (sessionId: string): string | null =>
-    this.liveOwnerOrNull(sessionId)?.launchAccountKey?.(sessionId) ?? null
+  launchAccountKey = (id: string) => this.liveOwnerOrNull(id)?.launchAccountKey?.(id) ?? null
+  launchAuthRetired = (id: string) => this.liveOwnerOrNull(id)?.launchAuthRetired?.(id) === true
+  launchAuthSwitched = (id: string) => this.liveOwnerOrNull(id)?.launchAuthSwitched?.(id) === true
 
-  applyPermissionMode: NonNullable<Adapter['applyPermissionMode']> = async (input) => {
-    await this.liveOwnerOrNull(input.sessionId)?.applyPermissionMode?.(input)
-  }
+  applyPermissionMode: NonNullable<Adapter['applyPermissionMode']> = (input) =>
+    this.liveOwnerOrNull(input.sessionId)?.applyPermissionMode?.(input) ?? Promise.resolve()
 
   permissionPickedWhileStarting: NonNullable<Adapter['permissionPickedWhileStarting']> = (input) =>
     this.liveOwnerOrNull(input.sessionId)?.permissionPickedWhileStarting?.(input)
 
-  runningPermissionMode: NonNullable<Adapter['runningPermissionMode']> = (sessionId) =>
-    this.liveOwnerOrNull(sessionId)?.runningPermissionMode?.(sessionId)
+  runningPermissionMode = (id: string) => this.liveOwnerOrNull(id)?.runningPermissionMode?.(id)
 
   permissionModeRefusedByPolicy: NonNullable<Adapter['permissionModeRefusedByPolicy']> = (id, m) =>
     this.liveOwnerOrNull(id)?.permissionModeRefusedByPolicy?.(id, m)
 
-  settlePermissionTransition: NonNullable<Adapter['settlePermissionTransition']> = (input) =>
-    this.liveOwnerOrNull(input.sessionId)?.settlePermissionTransition?.(input) ??
-    Promise.resolve(true)
+  permissionModePickRefused: NonNullable<Adapter['permissionModePickRefused']> = (id, m) =>
+    this.liveOwnerOrNull(id)?.permissionModePickRefused?.(id, m)
+
+  settlePermissionTransition: NonNullable<Adapter['settlePermissionTransition']> = (i) =>
+    this.liveOwnerOrNull(i.sessionId)?.settlePermissionTransition?.(i) ?? Promise.resolve(true)
+
+  settlesPermissionTransition: NonNullable<Adapter['settlesPermissionTransition']> = (id) =>
+    this.liveOwnerOrNull(id)?.settlePermissionTransition !== undefined
+
+  permissionReplacementUnverifiable: NonNullable<Adapter['permissionReplacementUnverifiable']> = (
+    id
+  ) => this.liveOwnerOrNull(id)?.permissionReplacementUnverifiable?.(id) ?? false
 
   /** Session support may narrow the owner’s declared rewind, never widen it. */
   rewindSupport: NonNullable<Adapter['rewindSupport']> = (sessionId, agent) => {
     const owner = this.capabilityOwner(sessionId, agent)
-    return !owner?.definition.capabilities.rewind
+    return isBotGroupMemberSession(sessionId) || !owner?.definition.capabilities.rewind
       ? { supported: false, reason: 'unsupported' }
       : owner.definition.capabilities.portableRewind
         ? { supported: true, portable: true }
@@ -111,11 +119,11 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     )?.adapter.nameProviderConversation?.(input)
 
   stopProviderNaming = (): void =>
-    this.adapters().forEach((adapter) => adapter.stopProviderNaming?.())
+    this.allAdapters().forEach((adapter) => adapter.stopProviderNaming?.())
 
   // Every adapter, so a session still starting hears it; only one that holds the session acts.
   promptSuggestionInterestChanged = (sessionId: string, wanted: boolean): void => {
-    for (const adapter of this.adapters()) {
+    for (const adapter of this.allAdapters()) {
       adapter.promptSuggestionInterestChanged?.(sessionId, wanted)
     }
   }
@@ -152,53 +160,49 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     this.owner(input.sessionId).stopBackgroundTasks?.(input) ??
     Promise.resolve({ cancelled: false })
 
-  backgroundTaskStops: NonNullable<Adapter['backgroundTaskStops']> = (sessionId) =>
-    this.liveOwnerOrNull(sessionId)?.backgroundTaskStops?.(sessionId)
+  backgroundTaskStops = (id: string) => this.live(id)?.backgroundTaskStops?.(id)
 
-  holdsDispatch = (id: string) => this.liveOwnerOrNull(id)?.holdsDispatch?.(id) ?? false
-
-  confirmIdle = (id: string) => this.liveOwnerOrNull(id)?.confirmIdle?.(id)
-
-  relayOpenWork = (id: string, rootTurnRunning: boolean) =>
-    this.liveOwnerOrNull(id)?.relayOpenWork?.(id, rootTurnRunning) ?? null
-
-  liveTurnId = (id: string) => this.liveOwnerOrNull(id)?.liveTurnId?.(id)
-
-  promptCacheClock = (id: string) => this.liveOwnerOrNull(id)?.promptCacheClock?.(id) ?? null
-
-  keptLaunchOutgrown = (id: string, toolsOutdated: boolean, owesWork: () => Promise<boolean>) =>
-    this.liveOwnerOrNull(id)?.keptLaunchOutgrown?.(id, toolsOutdated, owesWork)
-
-  steeringMode = (id: string) => this.liveOwnerOrNull(id)?.steeringMode?.(id)
-
-  takesSendNow = (id: string) => !!this.liveOwnerOrNull(id)?.takesSendNow?.(id)
-
-  requiresModelTransitionRestart: NonNullable<Adapter['requiresModelTransitionRestart']> = (
-    input
-  ) => this.liveOwnerOrNull(input.sessionId)?.requiresModelTransitionRestart?.(input) ?? false
-
-  capturePendingOutput: Adapter['capturePendingOutput'] = (input) =>
-    this.liveOwnerOrNull(input.sessionId)?.capturePendingOutput?.(input)
-
-  heldSends = (sessionId: string): ReadonlySet<string> | undefined =>
-    this.liveOwnerOrNull(sessionId)?.heldSends?.(sessionId)
-
-  holdsLiveProviderProcess = (sessionId: string, acquisitionGeneration: string): boolean =>
-    this.liveOwnerOrNull(sessionId)?.holdsLiveProviderProcess?.(sessionId, acquisitionGeneration) ??
-    false
+  private live = (id: string) => this.liveOwnerOrNull(id)
+  usageLimitWork = (id: string) => this.live(id)?.usageLimitWork?.(id)
+  usageLimitResetRead = (id: string, turnItemId: string) =>
+    this.live(id)?.usageLimitResetRead?.(id, turnItemId)
+  holdsDispatch = (id: string) => this.live(id)?.holdsDispatch?.(id) ?? false
+  confirmIdle = (id: string) => this.live(id)?.confirmIdle?.(id)
+  awaitsSchedule = (id: string, now: number, anyTime?: boolean) =>
+    !!this.live(id)?.awaitsSchedule?.(id, now, anyTime)
+  reconcileStaleChildWork = (id: string) => !!this.live(id)?.reconcileStaleChildWork?.(id)
+  relayOpenWork = (id: string, run: boolean) => this.live(id)?.relayOpenWork?.(id, run) ?? null
+  liveTurnId = (id: string) => this.live(id)?.liveTurnId?.(id)
+  promptCacheClock = (id: string) => this.live(id)?.promptCacheClock?.(id) ?? null
+  keptLaunchOutgrown = (id: string, outdated: boolean, owes: () => Promise<boolean>) =>
+    this.live(id)?.keptLaunchOutgrown?.(id, outdated, owes)
+  requiresCliUpgradeRestart = (id: string, fence: number, owes: () => Promise<boolean>) =>
+    this.live(id)?.requiresCliUpgradeRestart?.(id, fence, owes) ?? false
+  steeringMode = (id: string) => this.live(id)?.steeringMode?.(id)
+  takesSendNow = (id: string) => !!this.live(id)?.takesSendNow?.(id)
+  queueBoundaryState = (id: string) => this.live(id)?.queueBoundaryState?.(id)
+  requiresModelTransitionRestart: NonNullable<Adapter['requiresModelTransitionRestart']> = (i) =>
+    this.live(i.sessionId)?.requiresModelTransitionRestart?.(i) ?? false
+  capturePendingOutput: Adapter['capturePendingOutput'] = (i) =>
+    this.live(i.sessionId)?.capturePendingOutput?.(i)
+  heldSends = (id: string) => this.live(id)?.heldSends?.(id)
+  holdsLiveProviderProcess = (id: string, gen: string): boolean =>
+    this.live(id)?.holdsLiveProviderProcess?.(id, gen) ?? false
 
   // A start's owner outlives its route: exit acknowledgment may drop the route while the owner
   // still reads its ending, so both calls reach the adapters by exact generation, not by route.
   startupEnding = (sessionId: string, acquisitionGeneration: string) =>
-    this.adapters()
+    this.allAdapters()
       .map((adapter) => adapter.startupEnding?.(sessionId, acquisitionGeneration))
       .find((ending) => ending !== undefined)
 
   endedBeforeAcquire = (sessionId: string, generation: string): boolean =>
-    this.adapters().some((each) => each.endedBeforeAcquire?.(sessionId, generation))
+    this.allAdapters().some((each) => each.endedBeforeAcquire?.(sessionId, generation))
 
   retireStartup = (sessionId: string, acquisitionGeneration: string): void =>
-    this.adapters().forEach((adapter) => adapter.retireStartup?.(sessionId, acquisitionGeneration))
+    this.allAdapters().forEach((adapter) =>
+      adapter.retireStartup?.(sessionId, acquisitionGeneration)
+    )
 
   awaitStoppedRequestEnd = async (sessionId: string, stoppedAt: number) =>
     this.liveOwnerOrNull(sessionId)?.awaitStoppedRequestEnd?.(sessionId, stoppedAt)
@@ -209,8 +213,9 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   dismissPrompt: NonNullable<Adapter['dismissPrompt']> = async (input) =>
     this.owner(input.sessionId).dismissPrompt?.(input)
 
-  readCommands: NonNullable<Adapter['readCommands']> = (sessionId) =>
-    this.liveOwnerOrNull(sessionId)?.readCommands?.(sessionId)
+  readCommands = (id: string) => this.liveOwnerOrNull(id)?.readCommands?.(id)
+  commandsPending = (id: string, includeRecovery?: boolean) =>
+    this.liveOwnerOrNull(id)?.commandsPending?.(id, includeRecovery)
   refreshCommands = async (id: string) => this.liveOwnerOrNull(id)?.refreshCommands?.(id)
 
   atRestCommands: StructuredAgentSessionAtRestCommands = {
@@ -238,8 +243,7 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
 
   canSetOptionWhileIdle: Adapter['canSetOptionWhileIdle'] = (input) =>
     this.liveOwnerOrNull(input.sessionId)?.canSetOptionWhileIdle?.(input) === true
-  noteModelPick: Adapter['noteModelPick'] = (input) =>
-    this.liveOwnerOrNull(input.sessionId)?.noteModelPick?.(input)
+  noteModelPick: Adapter['noteModelPick'] = (i) => this.live(i.sessionId)?.noteModelPick?.(i)
   captureMessageSteeringInputs: Adapter['captureMessageSteeringInputs'] = (input) =>
     this.liveOwnerOrNull(input.sessionId)?.captureMessageSteeringInputs?.(input) ?? {
       kind: 'codex-unavailable'
@@ -248,7 +252,7 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   projectOptions: Adapter['projectOptions'] = (sessionId, options) =>
     this.liveOwnerOrNull(sessionId)?.projectOptions?.(sessionId, options)
 
-  readOptions = (input: { sessionId: string; fence: number }) => {
+  readOptions = async (input: { sessionId: string; fence: number }) => {
     const reader = this.owner(input.sessionId).readOptions
     if (!reader) {
       throw new Error(`structured session ${input.sessionId} does not report options`)
@@ -274,6 +278,8 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
 
   prepareChatDelete: NonNullable<Adapter['prepareChatDelete']> = async (id, roots) =>
     this.liveOwnerOrNull(id)?.prepareChatDelete?.(id, roots)
+
+  readOwnTitle = async (id: string) => (await this.liveOwnerOrNull(id)?.readOwnTitle?.(id)) ?? null
 
   closeSession: NonNullable<Adapter['closeSession']> = (...args) =>
     this.stopSession(args[0], (adapter) => adapter.closeSession?.(...args))
@@ -377,4 +383,9 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   }
 
   private adapters = (): Adapter[] => this.agents.registrations().map((r) => r.adapter)
+
+  private allAdapters = (): Adapter[] => {
+    const extra = this.extraAdapters?.()
+    return extra?.length ? [...this.adapters(), ...extra] : this.adapters()
+  }
 }

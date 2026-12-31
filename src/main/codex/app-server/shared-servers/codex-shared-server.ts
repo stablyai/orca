@@ -5,7 +5,6 @@ import {
 import type { CodexAppServerConnection } from '../codex-app-server-connection-types'
 import { CodexThreadClosings, trackCodexLeaseRelease } from '../codex-thread-closings'
 import {
-  stopCodexSharedChatWorkload,
   unsubscribeCodexThreads,
   type CodexSharedServerProcessSweep
 } from './codex-shared-server-chat-workload'
@@ -13,29 +12,32 @@ import type { CodexSharedServerFrame } from './codex-shared-server-frames'
 import type { DescendantTreeVerdict } from '../../../pty/process-retirement/pty-descendant-exit-verification'
 import type { CodexSharedServerSpec } from './codex-shared-server-key'
 import type { CodexSharedServerLease } from './codex-shared-server-lease'
+import { CodexSharedServerLeaseSet } from './codex-shared-server-lease-set'
 import type { CodexLeaseRelease, CodexSharedLeaseHost } from './codex-shared-lease-host'
 import { CodexSharedServerBacklog } from './codex-shared-server-backlog'
 import { CodexSharedServerKeep } from './codex-shared-server-keep'
 import { codexSharedRelayAs } from './codex-shared-server-relay'
 import { startCodexSharedServer, type CodexSharedServerRelayed } from './codex-shared-server-start'
 import { CodexSharedServerTurns } from './codex-shared-server-turns'
-import { stopSharedServerLeaseWriter } from './codex-shared-server-writer-stop'
+import { RELEASE_REQUEST_TIMEOUT_MS, stopLeaseWork } from './codex-shared-server-release'
 import { CodexSharedServerRouter } from './codex-shared-server-router'
 import {
   CodexSharedServerUnanswered,
   retireUnansweredCodexServer
 } from './codex-shared-server-unanswered'
 
-const RELEASE_REQUEST_TIMEOUT_MS = 5_000
 const settled = (): void => {}
 const NO_OWNER_ERROR_CODE = -32000
 
 /** One Codex app-server many chats lease; each chat's threads route to that chat alone. */
 export class CodexSharedServer implements CodexSharedLeaseHost {
   readonly startedAt = Date.now()
-  readonly leases = new Set<CodexSharedServerLease>()
+  readonly leases = new CodexSharedServerLeaseSet<CodexSharedServerLease>()
   /** Not offered to new chats; stops once its last chat leaves. */
   draining = false
+  /** In-memory auth is stale (notSignedIn or reauth); sibling leases recycle before their next turn. */
+  authRetired = false
+  initializeResult: unknown
   private hasExited = false
   private reaping: Promise<void> | null = null
   /** Threads a leaving chat is still cleaning up; a chat resuming one waits for that. */
@@ -66,12 +68,20 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     connect: typeof spawnCodexAppServerConnection = spawnCodexAppServerConnection,
     readonly sweep?: CodexSharedServerProcessSweep,
     /** Run under the terminal daemon (a kept one's relay and chats, when it is reattached). */
-    readonly relayed?: CodexSharedServerRelayed
+    readonly relayed?: CodexSharedServerRelayed,
+    wrapRelayed?: (
+      open: typeof spawnCodexAppServerConnection
+    ) => typeof spawnCodexAppServerConnection
   ) {
-    const opener = relayed
+    const relayedOpener = relayed
       ? spawnRelayedCodexAppServerConnection(
           codexSharedRelayAs(relayed.chatKey, this.keep, relayed.attach)
         )
+      : null
+    const opener = relayedOpener
+      ? wrapRelayed
+        ? wrapRelayed(relayedOpener)
+        : relayedOpener
       : connect
     this.ready = startCodexSharedServer(this, opener, relayed)
   }
@@ -148,12 +158,17 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
    *  unsubscribes the threads no later chat claimed. A turn that won't end keeps the chat on the
    *  server (its threads still routed to it) so a later close can try again; the server is
    *  stopped for proof only when no other chat is on it. */
-  release(lease: CodexSharedServerLease): Promise<CodexLeaseRelease> {
+  release(
+    lease: CodexSharedServerLease,
+    quietOnly?: () => void,
+    current?: () => boolean,
+    moving?: boolean
+  ): Promise<CodexLeaseRelease> {
     // Every caller (a close racing a failure's cleanup) waits on the one cleanup and its proof.
     let releasing = this.releases.get(lease)
     if (!releasing) {
       releasing = this.leases.has(lease)
-        ? this.releaseLease(lease)
+        ? this.releaseLease(lease, quietOnly, current, moving)
         : Promise.resolve({
             writerStopped: true,
             workloadGone: this.workloadVerdict() === 'exited'
@@ -163,7 +178,12 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     return releasing
   }
 
-  private async releaseLease(lease: CodexSharedServerLease): Promise<CodexLeaseRelease> {
+  private async releaseLease(
+    lease: CodexSharedServerLease,
+    quietOnly?: () => void,
+    current?: () => boolean,
+    moving?: boolean
+  ): Promise<CodexLeaseRelease> {
     let done = (): void => {}
     const released = new Promise<void>((resolve) => {
       done = resolve
@@ -176,7 +196,15 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     }
     let result: CodexLeaseRelease = { writerStopped: false, workloadGone: false }
     try {
-      result = await this.stopLeaseWork(lease)
+      result = await stopLeaseWork(
+        this,
+        () => this.stopIfAlone(lease),
+        () => this.reapedVerdict(),
+        lease,
+        quietOnly,
+        current,
+        moving
+      )
       return result
     } finally {
       if (!result.writerStopped && !this.hasExited) {
@@ -199,62 +227,6 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
       forgetRelease()
       done()
     }
-  }
-
-  private async stopLeaseWork(lease: CodexSharedServerLease): Promise<CodexLeaseRelease> {
-    const physical = this.physicalConnection
-    if (!physical) {
-      return { writerStopped: true, workloadGone: true }
-    }
-    if (this.closed && !this.hasExited) {
-      // A broken transport proves nothing about the process or its turns; only its exit does.
-      await this.stop()
-    }
-    if (this.hasExited) {
-      return this.reapedVerdict()
-    }
-    const writerStopped = await stopSharedServerLeaseWriter(this, lease, RELEASE_REQUEST_TIMEOUT_MS)
-    if (!writerStopped && !this.hasExited) {
-      await this.stopIfAlone(lease)
-    }
-    if (this.hasExited) {
-      // An exit mid-wait ends every turn waiter without a turn/completed; only the reaped tree
-      // can prove this chat's commands are gone.
-      return this.reapedVerdict()
-    }
-    if (!writerStopped) {
-      return { writerStopped: false, workloadGone: false }
-    }
-    // Only now do the chat's threads stop routing to it; their late frames are refused.
-    this.leases.delete(lease)
-    // A helper named only in history never loaded here: nothing to list, stop or unsubscribe.
-    const owned = this.router.release(lease).filter((threadId) => lease.liveThreads.has(threadId))
-    // Threads that opened after the chat left are let go here, and their commands stopped below.
-    const abandonedGone = (await Promise.all(lease.abandoning)).every(Boolean)
-    // Turns ending doesn't end the commands they started; the chat's own are stopped alone. Each
-    // step runs even if an earlier one failed; any failure leaves the workload unproven.
-    const commandsGone = await stopCodexSharedChatWorkload({
-      rpc: physical,
-      threads: [...owned, ...lease.abandonedThreads],
-      leaseId: lease.id,
-      ...(this.sweep ? { sweep: this.sweep } : {}),
-      serverPid: this.pid,
-      ...(physical.watcherPid !== undefined ? { watcherPid: physical.watcherPid } : {}),
-      timeoutMs: RELEASE_REQUEST_TIMEOUT_MS
-    }).catch(() => false)
-    // A chat that resumed one of these threads here owns its subscription now; abandoned threads
-    // were already let go by abandon().
-    const unsubscribed = await unsubscribeCodexThreads(
-      physical,
-      owned.filter((threadId) => !this.router.isClaimed(threadId)),
-      RELEASE_REQUEST_TIMEOUT_MS,
-      this.threadClosings
-    )
-    const workloadGone = abandonedGone && commandsGone && unsubscribed
-    if (!workloadGone && !this.hasExited) {
-      await this.stopIfAlone(lease)
-    }
-    return this.hasExited ? this.reapedVerdict() : { writerStopped: true, workloadGone }
   }
 
   private async reapedVerdict(): Promise<CodexLeaseRelease> {

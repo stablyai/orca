@@ -1,23 +1,27 @@
 import type { OpenedControl } from './relay-control-failover'
 
-// Client two-path connect race (docs: client-two-path, option C). Inert unless the director answered
+// Client two-path connect race. Inert unless the director answered
 // alternateCellUrls: without one, a fresh connect is today's single dial with no timer. Only fresh
 // connects race; resumes (rotation, same-cell recovery, failover) keep their single dial.
 
 // The primary has this long to deliver the edge's first frame before the alternate is dialled too.
 export const CONTROL_RACE_STAGGER_MS = 1_500
+// While recovery is backing off the edge is likely overloaded, not unreachable: a quick second dial
+// would double its load. A primary that fails outright still falls to the alternate at once.
+export const CONTROL_RACE_DEGRADED_STAGGER_MS = 6_000
 
 /** claim() runs when a leg's valid host-challenge arrives; abort closes a leg before it answers. */
 export type ControlRaceLeg = { claim: () => boolean; signal: AbortSignal }
 
-export type ControlRaceHost = {
+type ControlRaceHost = {
   primaryUrl: string
   alternateUrl: string | undefined
   isClosed: () => boolean
   open: (dialUrl: string, leg?: ControlRaceLeg) => Promise<OpenedControl>
+  staggerMs?: number
 }
 
-export type RacedControl = OpenedControl & { dialUrl: string }
+type RacedControl = OpenedControl & { dialUrl: string }
 
 export async function openRacedControl(host: ControlRaceHost): Promise<RacedControl> {
   if (!host.alternateUrl || host.alternateUrl === host.primaryUrl) {
@@ -52,7 +56,7 @@ class ControlRace {
       this.dial(this.host.primaryUrl)
       this.staggerTimer = setTimeout(
         () => this.dialAlternate('primary-slow'),
-        CONTROL_RACE_STAGGER_MS
+        this.host.staggerMs ?? CONTROL_RACE_STAGGER_MS
       )
       this.staggerTimer.unref?.()
     })
