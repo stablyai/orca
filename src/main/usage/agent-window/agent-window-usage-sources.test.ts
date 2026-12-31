@@ -82,14 +82,16 @@ describe('Antigravity transcript usage', () => {
     })
     // A chat's next turn starts just after the previous one ended, mid-second. With no cursor that
     // second's step may be either turn's, so the turn is flagged rather than silently short.
-    expect(sumAntigravityTranscriptUsage(transcript, from, to, false)).toMatchObject({
-      steps: 1,
-      inputTokens: 1_000,
-      firstSecondSkipped: true
-    })
+    expect(await sumAntigravityTranscriptUsage(linesOf(transcript), from, to, false)).toMatchObject(
+      {
+        steps: 1,
+        inputTokens: 1_000,
+        firstSecondSkipped: true
+      }
+    )
   })
 
-  it("counts a turn's step stamped in the second the previous turn ended, once", () => {
+  it("counts a turn's step stamped in the second the previous turn ended, once", async () => {
     const numbered = (index: number, createdAt: string, input: number) =>
       JSON.stringify({ step_index: index, created_at: createdAt, input_tokens: input })
     const transcript = [
@@ -99,7 +101,9 @@ describe('Antigravity transcript usage', () => {
     ].join('\n')
     const previousEnd = Date.parse('2026-06-01T10:00:00.300Z')
     const to = Date.parse('2026-06-01T10:00:30Z')
-    expect(sumAntigravityTranscriptUsage(transcript, previousEnd + 1, to, false, 1)).toMatchObject({
+    expect(
+      await sumAntigravityTranscriptUsage(linesOf(transcript), previousEnd + 1, to, false, 1)
+    ).toMatchObject({
       steps: 1,
       inputTokens: 6_000,
       lastStep: 3
