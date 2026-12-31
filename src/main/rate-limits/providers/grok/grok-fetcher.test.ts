@@ -185,7 +185,7 @@ function grokCli(stderr: string, stdout = '', code = 1): GrokCliUsageModule.Grok
 
 const refusal = "Error: `grok usage` can't show your plan's usage here yet."
 
-it('keeps only unreset usage of the confirmed login after a mixed Grok plan refusal (#83090)', async () => {
+it('refreshes mixed Grok logins for missing usage support but not a plan refusal (#83090)', async () => {
   rereadMocks.refreshGrokCliSession.mockClear()
   rereadMocks.readGrokAuthSessionAsync.mockResolvedValue({ status: 'missing' })
   const failure = await fetchGrokRateLimits({
@@ -213,6 +213,27 @@ it('keeps only unreset usage of the confirmed login after a mixed Grok plan refu
   ).toBeNull()
   expect(failure.usageMetadata?.failureKind).toBe('delegated-refresh-required')
   expect(rereadMocks.refreshGrokCliSession).not.toHaveBeenCalled()
+
+  rereadMocks.readGrokAuthSessionAsync.mockResolvedValueOnce({
+    status: 'ok',
+    session: grokSession(null, 'B', freshSessionAtMs)
+  })
+  fetchMock.mockResolvedValueOnce(Response.json({ creditUsagePercent: 22 }))
+  const legacy = await fetchGrokRateLimits({
+    authReadResult: mixed,
+    ...grokCli(''),
+    runCommand: async () => ({
+      code: 0,
+      signal: null,
+      timedOut: false,
+      stdout: 'Commands:\n  models\n',
+      stderr: ''
+    })
+  })
+  expect(legacy).toMatchObject({
+    weekly: { usedPercent: 22 },
+    usageMetadata: { loginIdentity: 'B' }
+  })
 })
 
 it('drops Cursor usage when xAI has the same email but neither login has a user ID', async () => {
