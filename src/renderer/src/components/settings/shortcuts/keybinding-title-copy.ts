@@ -1,14 +1,14 @@
-import { agentTabActionId } from '../../../../../shared/keybindings/definitions'
+import { agentTabActionId } from '#shared/keybindings/definitions'
 import type {
   AgentTabActionId,
   KeybindingActionId,
   KeybindingDefinition,
   PluginKeybindingActionId
-} from '../../../../../shared/keybindings/types'
+} from '#shared/keybindings/types'
 import {
   ALL_TUI_AGENTS,
   TUI_AGENT_DISPLAY_NAMES
-} from '../../../../../shared/agent-launch/catalog/tui-agent-display-names'
+} from '#shared/agent-launch/catalog/tui-agent-display-names'
 import { translate } from '@/i18n/i18n'
 import { getRevealInFileManagerLabel } from '@/lib/files/os-open/reveal-in-file-manager'
 import { searchKeywords, uniqueKeywords } from '../search/settings-search-keywords'

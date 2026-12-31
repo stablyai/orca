@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useHostUpdateToast } from '../../../host-update-notice/HostUpdateNotice'
 import { KeyboardAvoidingView, View } from 'react-native'
 import { Copy, Plus, Send } from 'lucide-react-native'
-import { getRuntimePathBasename } from '../../../../../src/shared/file-access/cross-platform-path'
+import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
 import { sendSheetMessage } from './mobile-diff-review-send-copy'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { ActionSheetAction } from '../../../components/sheets/ActionSheetModal'
@@ -73,7 +73,7 @@ function ReviewSheetContent({ controller, sheet }: Props & { sheet: ReviewSheet 
           destructive
           onConfirm={() => {
             controller.closeSheet('discard')
-            void controller.runGitMutation('git.discard', sheet.target)
+            void controller.discardFile(sheet.target)
           }}
           onCancel={() => controller.closeSheet('discard')}
         />
@@ -208,9 +208,14 @@ function NoteComposerContent({ controller, composer }: Props & { composer: Compo
         {...(controller.currentItem
           ? { subtitle: getRuntimePathBasename(controller.currentItem.filePath) }
           : {})}
-        leading={{ label: t('common.cancel', 'Cancel'), onPress: controller.closeComposer }}
+        leading={{
+          label: t('common.cancel', 'Cancel'),
+          symbol: 'close',
+          onPress: controller.closeComposer
+        }}
         trailing={{
           label: t('common.save', 'Save'),
+          symbol: 'check',
           onPress: () => run(controller.saveComposer),
           busy,
           disabled: !controller.composerBody.trim()

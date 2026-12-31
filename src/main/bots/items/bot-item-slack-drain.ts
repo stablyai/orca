@@ -206,7 +206,7 @@ export class BotItemSlackDrain {
   }
 
   onUnlinked = (b: SlackDrainUnlinkedBinding): Promise<void> =>
-    b.source !== 'slack'
+    b.source !== (this.deps.local?.source ?? 'slack')
       ? Promise.resolve()
       : this.guarded(async (epoch, signal) => {
           const [hostId, store] = await Promise.all([this.deps.hostId(), this.deps.existingStore()])
@@ -215,7 +215,7 @@ export class BotItemSlackDrain {
           }
           const t = {
             hostId,
-            source: 'slack' as const,
+            source: this.deps.local?.source ?? 'slack',
             externalId: b.externalId,
             ...(b.botId ? { botId: b.botId } : {})
           }

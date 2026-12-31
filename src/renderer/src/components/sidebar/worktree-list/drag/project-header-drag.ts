@@ -26,7 +26,7 @@ import { useHeaderDragBodyCursor } from './header-drag-body-cursor'
 import type { WindowDrop } from '@/lib/workspace/ownership/window-drop-answer'
 import { headerScrollPoint, useHeaderDropHighlight } from './header-drop-highlight'
 import { projectWindowDrop } from './sidebar-window-drop'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 
 // Virtualized rows can unmount during drag; pointer events and cached header geometry avoid stale drop targets.
 

@@ -1,9 +1,9 @@
 import { useEffect, useRef } from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
-import { isPluginPanelTabKey } from '../../../../../shared/plugins/frames/plugin-tab-key'
-import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
-import type { ActiveRightSidebarTab } from '../../../../../shared/ui-chrome/ui-chrome-types'
+import { isPluginPanelTabKey } from '#shared/plugins/frames/plugin-tab-key'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
+import type { ActiveRightSidebarTab } from '#shared/ui-chrome/ui-chrome-types'
 import { normalizeRightSidebarRoute } from '@/store/slices/right-sidebar/right-sidebar-route'
 import { resolveRightSidebarEffectiveTab } from './right-sidebar-effective-tab'
 import { useInstalledPluginRouteReconciliation } from '../plugin-panels/use-installed-plugin-route-reconciliation'
@@ -17,7 +17,7 @@ import { selectPendingCreationShown } from '@/lib/workspace/creation/worktree-cr
 // made while closed or in Settings (open a bot's Connectors) is still new when the panel mounts.
 let seenRouteRequestId = 0
 
-export type RightSidebarTabRouting = {
+type RightSidebarTabRouting = {
   effectiveTab: ActiveRightSidebarTab
   selectActivityTab: (tab: ActiveRightSidebarTab, fromKeyboard: boolean) => void
 }

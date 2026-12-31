@@ -7,7 +7,7 @@ import {
 export const CODEX_USER_MESSAGE_ORDINAL = 0
 
 export const MAX_CODEX_TURN_ORDINAL_ENTRIES = 256
-export const MAX_CODEX_TURN_ORDINAL_BYTES = 512 * 1024
+const MAX_CODEX_TURN_ORDINAL_BYTES = 512 * 1024
 
 export type RestoredCodexOrder = {
   next: number

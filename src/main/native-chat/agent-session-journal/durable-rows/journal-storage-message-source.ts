@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 // A sender's reader salvages any value of a known key, so only the keys are storage's to close.
 export const salvaged = lazyZodSchema(() => z.unknown().optional())
@@ -15,6 +15,7 @@ export const storedMessageSender = lazyZodSchema(() =>
     toConversation: salvaged,
     answerDeliveryId: salvaged,
     bot: salvaged,
+    botWorker: salvaged,
     host: salvaged,
     botAvatar: salvaged,
     botId: salvaged,

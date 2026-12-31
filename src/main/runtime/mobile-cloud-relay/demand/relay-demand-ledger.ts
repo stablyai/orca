@@ -1,4 +1,4 @@
-import { isTestRelayRuntimeDevice } from '../../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
+import { isTestRelayRuntimeDevice } from '#shared/remote-runtime/pairing/runtime-relay-endpoint'
 import type { DeviceRegistry } from '../../rpc/server/pairing/device-registry'
 import type { RelayDeviceBinding, RelayRevokeOutbox } from '../pairing/relay-revoke-outbox'
 

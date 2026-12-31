@@ -4,7 +4,7 @@ import { isDirectSshReconnectTarget } from '../../ssh/host-server/ssh-host-serve
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import type { RuntimePtyWorktreeRecord } from '../terminal/records/runtime-terminal-state-records'
 
-export type WindowlessTerminalHandoffHost = {
+type WindowlessTerminalHandoffHost = {
   getStore(): RuntimeStore | null
   readonly ptys: ReadonlyMap<string, RuntimePtyWorktreeRecord>
   tabIdOf(pty: RuntimePtyWorktreeRecord): string | null

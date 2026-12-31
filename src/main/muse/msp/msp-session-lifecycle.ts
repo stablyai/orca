@@ -6,7 +6,10 @@ import type {
   AgentSessionProviderHandle,
   AgentSessionProviderHandleLink
 } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { agentSessionProviderHandleKey } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import {
+  agentSessionProviderHandleKey,
+  isAgentSessionProviderResumeCursor
+} from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { providerTimelineSink } from '../../native-chat/agent-session-timeline/provider-timeline-plan'
@@ -396,6 +399,13 @@ export function buildMuseStartWarningRows(input: {
   return rows
 }
 
+/** Muse resumes without a cursor, but a handle with an empty or oversized one is refused whole. */
+export function museResumeCursor(
+  viewCursor: string
+): Pick<AgentSessionProviderHandle, 'resumeCursor'> {
+  return isAgentSessionProviderResumeCursor(viewCursor) ? { resumeCursor: viewCursor } : {}
+}
+
 export function buildMuseSessionOpenResult(input: {
   sessionId: string
   viewCursor: string
@@ -427,7 +437,7 @@ export function buildMuseSessionOpenResult(input: {
       transport: input.transport,
       agent: 'muse',
       nativeId: input.sessionId,
-      resumeCursor: input.viewCursor
+      ...museResumeCursor(input.viewCursor)
     },
     origin: input.newConversation ? 'created' : 'resumed',
     mintedAtFence: input.fence,
@@ -479,7 +489,7 @@ export function persistMuseResumeCursor(input: {
     transport: input.transport,
     agent: 'muse' as const,
     nativeId: input.mspSessionId,
-    resumeCursor: input.viewCursor
+    ...museResumeCursor(input.viewCursor)
   }
   void input.persistResumePoint({ sessionId: input.sessionId, fence: input.fence, handle }).then(
     () => {

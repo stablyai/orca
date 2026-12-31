@@ -182,6 +182,7 @@ const COMMIT_DEADLINE_MARGIN_MS = 5_000
 export type DesktopRestartCommitMetadata = {
   sourceVersion: string
   targetVersion: string
+  userDataDir?: string
 }
 
 /** Right before the native install: from here supervisors wait for the bundle to change. */
@@ -214,7 +215,8 @@ export async function commitServeSupervisorPark(
           committedAt: nowMs,
           desktopRestart: true as const,
           sourceVersion: desktopRestart.sourceVersion,
-          targetVersion: desktopRestart.targetVersion
+          targetVersion: desktopRestart.targetVersion,
+          userDataDir: desktopRestart.userDataDir
         }
       : {})
   }
@@ -315,6 +317,7 @@ export async function releaseServeSupervisorPark(): Promise<void> {
     desktopRestart: _desktopRestart,
     sourceVersion: _sourceVersion,
     targetVersion: _targetVersion,
+    userDataDir: _userDataDir,
     ...baseRecord
   } = park.record
   try {

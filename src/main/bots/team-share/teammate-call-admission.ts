@@ -108,7 +108,8 @@ const CONNECTOR_LINKS: Record<
   },
   lark: { param: 'appId', idsOf: (bot) => botLarkApps(bot).map((app) => app.appId) },
   github: null,
-  imessage: null
+  imessage: null,
+  plugin: null
 }
 
 /** These may name a link the agent doesn't have yet, and act on the `botId` they name alone. */

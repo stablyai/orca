@@ -1,13 +1,13 @@
 import { useRef, useState } from 'react'
 import { useMountedRef } from '../../../../hooks/useMountedRef'
-import { terminalConfigImportSettingsUpdate } from '../../../../../../shared/terminal/appearance/terminal-config-import-preview'
+import { terminalConfigImportSettingsUpdate } from '#shared/terminal/appearance/terminal-config-import-preview'
 import type {
   TerminalConfigImportFormat,
   TerminalConfigImportPreview,
   TerminalConfigImportSource
-} from '../../../../../../shared/terminal/appearance/terminal-config-import-preview'
+} from '#shared/terminal/appearance/terminal-config-import-preview'
 import { getSystemPrefersDark } from '@/lib/terminal/appearance/terminal-theme'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { appStoreActions } from '@/store/actions'

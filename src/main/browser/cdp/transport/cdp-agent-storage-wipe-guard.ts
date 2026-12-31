@@ -68,7 +68,7 @@ function screenWipe(
   }
 }
 
-export type AgentCdpCommandScreen =
+type AgentCdpCommandScreen =
   | { refusal: string }
   | { refusal: null; params: Record<string, unknown> | undefined }
 
