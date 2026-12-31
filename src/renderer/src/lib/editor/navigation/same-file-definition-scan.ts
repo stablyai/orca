@@ -26,7 +26,7 @@ import type {
 } from './symbol-definition-resolver'
 import { findModuleQualifier, type ModuleQualifier } from './module-qualifier'
 import { findPhpParameter } from './php-parameter-definition'
-import { findRustLocalDeclaration } from './rust-local-definition'
+import { rustNameAtCursor, rustAliasedUseSource } from './rust-local-definition'
 import {
   bindsPythonName,
   collectSymbolCaptures,
@@ -166,10 +166,10 @@ export async function scanSameFileDefinitions(
           return { sites: [], importStatementsText: null, localBinding: nodeToSite(parameter) }
         }
       }
-      const rustLocal =
-        grammarId === 'rust' ? findRustLocalDeclaration(tree, symbolName, lineNumber, column) : null
-      if (rustLocal) {
-        return { sites: [], importStatementsText: null, localBinding: nodeToSite(rustLocal) }
+      const rust =
+        grammarId === 'rust' ? rustNameAtCursor(tree, symbolName, lineNumber, column) : null
+      if (rust?.local) {
+        return { sites: [], importStatementsText: null, localBinding: nodeToSite(rust.local) }
       }
       const captures = collectSymbolCaptures(tree, grammar, symbolName, { grammarId, lineNumber })
       if (!captures) {
@@ -272,6 +272,15 @@ export async function scanSameFileDefinitions(
           : null
       if (!grammar.query.captureNames.includes('import') || tree.rootNode.hasError) {
         return { sites, importStatementsText: null, goPackageQualifier, moduleQualifier }
+      }
+      if (rust?.user && !moduleScopeOnly) {
+        const source = rustAliasedUseSource(rust.user, importNodes, sites.length > 0)
+        if (source) {
+          return {
+            sites: sites.map((site) => ({ ...site, outOfScope: true })),
+            importStatementsText: source
+          }
+        }
       }
       const importStatementsText = importNodes
         .filter((node) => !nonModuleScopeTypes || !isInsideScope(node, nonModuleScopeTypes))
