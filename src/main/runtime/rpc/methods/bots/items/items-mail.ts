@@ -51,7 +51,9 @@ import {
   whoAsked,
   type BotRequestAsker
 } from '#shared/bots/access/bot-acts-for'
-import { botChatTakingMail } from '../chats/chat-reach'
+import { botChatMailReach, botChatTakingMail } from '../chats/chat-reach'
+import { botItemWishMail } from '../../../../../bots/items/bot-item-wish-mail'
+import { hostOwnerName } from '../../../../../bots/team-share/bot-share-scoped-view'
 
 /** A message id from the first item event it carries. */
 export function botItemMailId(eventId: number): string {
@@ -142,7 +144,9 @@ function answerAskedIn(owed: BotItemMail): string | null {
 /** Whom the work this write wakes is for: whom an answered question was asked for, else the teammate who
  *  wrote unasked, else whom the item was made for. Undefined where Orca kept nobody. */
 function mailIsFor({ changes }: BotItemMail): BotRequestAsker[] | undefined {
-  const teammates = changes.flatMap(({ event: { actor } }): BotRequestAsker[] => {
+  // The answer to a wish starts the asker's work again, whoever gave it.
+  const written = changes.filter(({ item }) => !item.wish)
+  const teammates = written.flatMap(({ event: { actor } }): BotRequestAsker[] => {
     const { accountId: userId, name } = (actor.kind === 'owner' && actor.person) || {}
     return userId
       ? [
@@ -233,10 +237,19 @@ export async function sendBotItemMail(
   const texts = botWorkChoiceTexts(runtime.parts.bots.records.workChoices(bot ?? null))
   const isFor = mailIsFor(owed)
   const worksFor = bot && isFor && askerNamed(runtime, bot.id, isFor)
-  const mail = botItemChangeMail(owed.changes, texts, worksFor)
+  const mailOf = (changes: BotItemMail['changes']) =>
+    botItemWishMail(changes, hostOwnerName()) ?? botItemChangeMail(changes, texts, worksFor)
+  const mail = mailOf(owed.changes)
   // Changes with nothing to say, or a bot that's gone, owe nothing.
   if (!mail || !bot) {
     return true
+  }
+  if (owed.changes.some(({ item }) => item.wish)) {
+    // Nobody else hears a wish's answer: with the chat gone, it is told to no one.
+    const { kind } = await botChatMailReach(runtime, bot, owed.chatId)
+    if (kind !== 'reachable') {
+      return kind === 'closed' || !runtime.parts.bots.botItems.hasChat(owed.chatId)
+    }
   }
   const selfEcho = isSameBotSelfEcho(bot.id, owed.changes)
   // Before the recipient is chosen: a retried send settles again (skips only move forward), and no
@@ -300,14 +313,12 @@ export async function sendBotItemMail(
       ? botItemMailWithoutExpiredImages(owed.changes, expired)
       : owed.changes
     const images = botItemMailImages(deliveredChanges)
-    const delivered = expired.size
-      ? (botItemChangeMail(deliveredChanges, texts, worksFor) ?? mail)
-      : mail
+    const delivered = expired.size ? (mailOf(deliveredChanges) ?? mail) : mail
     const asker = answerAskedIn(owed)
     const itemOwner = normalizeBotItemOwner(bot.id, bot.name)
     // Only the owner's own writes clear bot memory's outside-source tag; a teammate's (`person`) does not.
     const ownerSourced = owed.changes.every(
-      ({ event }) => event.actor.kind === 'owner' && !event.actor.person
+      ({ event, item }) => event.actor.kind === 'owner' && !event.actor.person && !item.wish
     )
     const payload = JSON.stringify({
       botItems: owed.changes.map(({ event, item }) => ({

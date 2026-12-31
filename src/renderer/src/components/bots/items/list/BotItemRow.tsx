@@ -86,6 +86,7 @@ const ITEM_FIELD_RULES: Record<keyof BotItem, ItemFieldEqual> = {
   question: (a, b) =>
     a.question?.eventId === b.question?.eventId &&
     Object.keys(a.question ?? {}).join() === Object.keys(b.question ?? {}).join(),
+  wish: (a, b) => structuralValuesEqual(a.wish, b.wish),
   // Read by the item's own view; the row never shows it.
   waitingAsk: skipped,
   commentMail: skipped,

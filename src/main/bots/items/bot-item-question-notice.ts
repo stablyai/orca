@@ -4,6 +4,8 @@ import type { Bot } from '#shared/bot-types'
 import { botItemQuestionLine } from '#shared/bots/items/bot-item-ask'
 import { botItemPaneKey, botItemUidOfPaneKey } from '#shared/bots/chats/bot-notification-pane-keys'
 import { formatBotItemNumber, type BotItem } from '#shared/bots/items/bot-items'
+import { botItemListTitle, botItemWishQuestion } from '#shared/bots/items/bot-item-wish'
+import { englishTranslate } from '#shared/i18n/english-translate'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 import type { RuntimeMobileNotificationController } from '../../runtime/push/notifications/runtime-mobile-notification-controller'
@@ -13,7 +15,12 @@ import type { BotItemEventRecord } from './bot-items-schema'
 import { botOwnerNoticeText } from '../core/bot-owner-notice-copy'
 
 export function askingMove(write: readonly BotItemEventRecord[]): BotItemEventRecord | undefined {
-  return write.findLast((event) => event.kind === 'status' && event.data.to === 'needs_you')
+  return write.findLast(
+    ({ kind, data }) =>
+      (kind === 'status' && data.to === 'needs_you') ||
+      // A wish is made asking.
+      (kind === 'made' && data.status === 'needs_you')
+  )
 }
 
 /** `write`: the events of the agent's write; one that moved the item to Needs you asks. Its move is
@@ -35,13 +42,18 @@ export function notifyBotItemQuestion(
     return
   }
   const question = item.question
-  const line = question
-    ? botItemQuestionLine(question.decisions?.[0]?.question ?? question.gist ?? question.text)
-    : ''
+  const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
+  const line = item.wish
+    ? botItemWishQuestion(item.wish, translate)
+    : question
+      ? botItemQuestionLine(question.decisions?.[0]?.question ?? question.gist ?? question.text)
+      : ''
   deps.notify({
     id: `bot-item-ask:${item.uid}:${asked.id}`,
     title: botOwnerNoticeText('askedYou', { bot: bot.name }),
-    body: [`${formatBotItemNumber(item.number)} ${item.title}`, line].filter(Boolean).join(' · '),
+    body: [`${formatBotItemNumber(item.number)} ${botItemListTitle(item, translate)}`, line]
+      .filter(Boolean)
+      .join(' · '),
     worktreeId: folderWorkspaceKey(bot.folderWorkspaceId),
     paneKey: botItemPaneKey(item.uid),
     botId: bot.id

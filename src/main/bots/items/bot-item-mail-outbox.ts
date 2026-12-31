@@ -44,7 +44,7 @@ export class BotItemMailOutbox {
       const event = eventRecordOf(row)
       let item = items.get(event.itemUid)
       if (item === undefined) {
-        item = this.tables.get(event.itemUid)
+        item = this.tables.get(event.itemUid, true)
         items.set(event.itemUid, item)
       }
       through = Math.max(through ?? 0, Number(row.action))

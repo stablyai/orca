@@ -5,7 +5,7 @@ import type { Bot } from '#shared/bot-types'
 import type { BotNeedsYouCounts } from '#shared/bots/core/bot-change-scope'
 import { botItemStaleDays } from '#shared/bots/bot-item-groups'
 
-const BOT_ITEMS_READ_OPS = [
+export const BOT_ITEMS_READ_OPS = [
   'get',
   'getStatus',
   'byNumber',
@@ -40,6 +40,8 @@ const BOT_ITEMS_READ_OPS = [
   'usageLimitWaitUids',
   'ownerCommentByRequest',
   'latestEventId',
+  'getWithWishes',
+  'wishText',
   'owedMail',
   'owedCommentAttachmentUploads',
   'commentAttachmentUploads',
@@ -65,6 +67,9 @@ const BOT_ITEMS_WRITE_OPS = [
   'ownerComment',
   'ownerStatus',
   'ownerSnooze',
+  'makeWish',
+  'reviseWish',
+  'endWish',
   'markMailSent',
   'prWatchArm',
   'prWatchUpdate',
@@ -120,13 +125,15 @@ export type BotItemsRemote = {
 export type BotNeedsYouCountOptions = {
   legacy?: boolean
   teammate?: { accountId: string; botId: string } | null
+  /** The teammate may decide the bot's wishes, so those wait on them too. */
+  wishes?: boolean
 }
 
 export function readBotNeedsYouCounts(
   store: BotItemsRemote | null,
   bots: readonly Bot[],
   now: number,
-  { legacy, teammate }: BotNeedsYouCountOptions
+  { legacy, teammate, wishes }: BotNeedsYouCountOptions
 ): BotNeedsYouCounts | Promise<BotNeedsYouCounts> {
   if (!store) {
     return { counts: {}, othersLast: {}, at: now }
@@ -139,7 +146,9 @@ export function readBotNeedsYouCounts(
     scopedBots.map(({ id }) => id),
     now,
     legacyDays,
-    { actsForAccounts: teammate ? [teammate.accountId] : null }
+    teammate
+      ? { actsForAccounts: [teammate.accountId], wishes: wishes === true }
+      : { actsForAccounts: null, wishes: true }
   )
 }
 

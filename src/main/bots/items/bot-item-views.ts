@@ -7,6 +7,7 @@ import {
   type BotItemCommentMail,
   type BotItemEvent
 } from '../../../shared/bots/items/bot-items'
+import { botItemWishShape, type BotItemWishView } from '../../../shared/bots/items/bot-item-wish'
 import { botItemQuestionView } from '../../../shared/bots/items/bot-item-question-view'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { OrchestrationReaderClient } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-client'
@@ -15,7 +16,7 @@ import type { BotItemLinkJoin } from './bot-items-link-join'
 import type { BotItemsRemote } from './bot-items-ops'
 import type { BotItemOwnerShowQuery } from './bot-items-reads'
 import { eventViewOf } from './bot-items-rows'
-import type { BotItemRecord } from './bot-items-schema'
+import type { BotItemRecord, BotItemWish } from './bot-items-schema'
 
 export type BotItemViewDeps = {
   join: BotItemLinkJoin
@@ -29,6 +30,13 @@ export type OwnerShowBotItemOptions = {
   orchestrationReader?: Pick<OrchestrationReaderClient, 'readFile'>
   signal?: AbortSignal
 }
+
+const wishViewOf = ({ file, edits, why, decided }: BotItemWish): BotItemWishView => ({
+  file,
+  ...botItemWishShape(edits),
+  why,
+  ...(decided ? { decided } : {})
+})
 
 export async function botItemViewsFromRows(
   deps: BotItemViewDeps,
@@ -88,6 +96,7 @@ export async function botItemViewsFromRows(
             { actor: question.actor, at: question.createdAt }
           )
         : null,
+      ...(item.wish ? { wish: wishViewOf(item.wish) } : {}),
       ...(rows.waitingAsks[item.uid] ? { waitingAsk: rows.waitingAsks[item.uid] } : {}),
       closeNote: summary ? null : item.closeNote,
       wait: wait && waitText !== null ? { text: waitText, at: wait.createdAt } : null,

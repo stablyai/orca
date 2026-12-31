@@ -113,7 +113,7 @@ export const CHAT_OPEN_TARGET = defineMethod({
         ? { answerSessionId: await botItemAnswerSession(runtime, bot, chats) }
         : {}
     }
-    const item = await resolveItem(store, params.item)
+    const item = await resolveItem(store, params.item, undefined, () => true)
     const bot = runtime.parts.bots.records.list().find((entry) => entry.id === item.ownerBotId)
     return { sessionId: bot ? await botItemChatOpenTarget(runtime, bot, item) : item.chatId }
   }

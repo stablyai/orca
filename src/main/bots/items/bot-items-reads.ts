@@ -20,7 +20,7 @@ import {
 } from './bot-items-rows'
 import type { BotRequestAsker } from '../../../shared/bots/access/bot-acts-for'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
-import type { BotItemsTables } from './bot-items-tables'
+import { orWishes, type BotItemsTables } from './bot-items-tables'
 import { openQuestionsOf, waitingAskOf } from './bot-item-waiting-ask-keep'
 import type { BotItemTransactions } from './bot-item-transactions'
 import { BOT_ITEM_OWNER_VIEWER } from './bot-item-author'
@@ -121,7 +121,7 @@ export class BotItemsReads {
     const sql = `SELECT COALESCE((SELECT COALESCE(json_extract(data, '$.fields.title.from'), '')
       FROM item_events WHERE item_uid = i.uid AND id > ? AND kind = 'edited'
       AND json_type(data, '$.fields.title') IS NOT NULL ORDER BY id LIMIT 1), title) AS title
-      FROM items i WHERE uid = ?`
+      FROM items i WHERE uid = ?${orWishes(false, 'i')}`
     return optionalText(this.db.prepare(sql).get(eventId, uid) ?? {}, 'title')
   }
 
@@ -325,6 +325,7 @@ export class BotItemsReads {
     /** Whose unseen marks `othersLast` holds: the owner's (kept on each row), or a teammate's. */
     viewer = BOT_ITEM_OWNER_VIEWER,
     includeLinks = true,
+    wishes = false,
     waitingAsk: (item: BotItemRecord) => number | null = (item) =>
       this.transactions.waitingAsk(item)
   ): BotItemViewRows {
@@ -335,7 +336,8 @@ export class BotItemsReads {
       withWaitingAsks,
       viewer,
       this.canMutateSchema,
-      includeLinks
+      includeLinks,
+      wishes
     )
   }
 
@@ -367,7 +369,11 @@ export class BotItemsReads {
         id === null || id === item?.questionEvent
           ? null
           : { eventId: botItemEventId(id), questions: openQuestionsOf(this.db, uid, id) }
-      return { rows, events: this.tables.events(uid, afterId, limit), openAsk }
+      return {
+        rows,
+        events: rows.items.length > 0 ? this.tables.events(uid, afterId, limit) : [],
+        openAsk
+      }
     } finally {
       if (this.db.isTransaction) {
         this.db.exec('ROLLBACK')

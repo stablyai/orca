@@ -2,7 +2,7 @@ import { SHARE_SCOPED } from '#shared/bots/sharing/bot-share-rpc-methods'
 import { botShareScopeOf } from '../../../../../bots/team-share/bot-share-chats'
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { defineMethod } from '../../../core'
-import { itemsSeenForViewer, itemsViewerOf } from '../items/owner-person'
+import { decidesWishes, itemsSeenForViewer, itemsViewerOf } from '../items/owner-person'
 import { decideBotWorkIntro } from '../work-intro'
 import { listedBotsFacts, listedNeedsYouFacts, needsLegacyBotCounts } from './list-facts'
 import { normalizeBotFolderMirror } from '#shared/bots/folders/bot-folder-mirror'
@@ -42,7 +42,11 @@ export const BOT_LIST_METHOD = defineMethod({
       return {
         bots: share['bots.list'](listing.bots).map((bot) => ({ ...bot, workChoiceDefaults })),
         botsEnabled: listing.botsEnabled,
-        ...(await listedNeedsYouFacts(runtime, { legacy, teammate: scope }))
+        ...(await listedNeedsYouFacts(runtime, {
+          legacy,
+          teammate: scope,
+          wishes: decidesWishes(context)({ ownerBotId: scope.botId })
+        }))
       }
     }
     const ui = runtime.parts.commands.getUIState()

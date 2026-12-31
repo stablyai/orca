@@ -18,6 +18,7 @@ import type {
   BotItemMadeBy,
   BotItemReassignTarget,
   BotItemRecord,
+  BotItemWish,
   BotItemSource
 } from './bot-items-schema'
 
@@ -31,6 +32,7 @@ const ITEM_FIELDS = [
   'source',
   'made_by',
   'acts_for_accounts',
+  'wish',
   'title',
   'description',
   'done_means',
@@ -150,6 +152,11 @@ function accountsOf(value: unknown): readonly string[] | null {
   return accounts
 }
 
+function wishOf(value: unknown): BotItemWish | null {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only BotItemWishes writes the column.
+  return record(value) as BotItemWish | null
+}
+
 export function itemRecordOf(row: SqliteRow): BotItemRecord {
   return {
     uid: text(row, 'uid'),
@@ -161,6 +168,7 @@ export function itemRecordOf(row: SqliteRow): BotItemRecord {
     source: sourceOf(json(row, 'source')),
     madeBy: madeByOf(json(row, 'made_by')),
     actsForAccounts: accountsOf(json(row, 'acts_for_accounts')),
+    wish: wishOf(json(row, 'wish')),
     title: text(row, 'title'),
     description: optionalText(row, 'description'),
     doneMeans: optionalText(row, 'done_means'),

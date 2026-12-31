@@ -223,7 +223,9 @@ export const BotItemsOwnerComment = lazyZodSchema(() =>
       skills: z.array(SendSkillRef).min(1).max(MAX_SKILL_REFS).optional(),
       /** With `questionId`, the ask's lines (by index) this answer skips: they close unanswered. Only to a
        *  host advertising BOTS_ITEM_COMMENT_SKIPPED_RUNTIME_CAPABILITY. */
-      skipped: z.array(z.number().int().min(0).max(99)).min(1).max(100).optional()
+      skipped: z.array(z.number().int().min(0).max(99)).min(1).max(100).optional(),
+      /** The item is a wish (`BotItem.wish`), and the sender shows it as one: words to the bot, never a yes. */
+      wish: z.literal(true).optional()
     })
     .refine((value) => value.text.trim() || value.images?.length, 'Missing text')
 )
@@ -238,6 +240,16 @@ export const BotItemsOwnerStatus = lazyZodSchema(() =>
     reason: OptionalString,
     comment: OptionalString,
     note: OptionalString
+  })
+)
+
+/** Yes or no to the version of a wish the person saw. */
+export const BotItemsOwnerDecide = lazyZodSchema(() =>
+  z.object({
+    ...Owner,
+    item: Item,
+    version: z.number().int(),
+    yes: z.boolean()
   })
 )
 

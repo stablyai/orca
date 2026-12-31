@@ -1,5 +1,6 @@
 // Bot items on this host (bot-items.sqlite, next to bot-work.sqlite): one row of current state per
 // item and an append-only event log, each write one transaction with any mail it owes. The status machine and who may write which field are enforced inside those transactions.
+import { parseBotItemNumber } from '#shared/bots/items/bot-items'
 import type SyncDatabase from '../../sqlite/sync-database'
 import {
   BotPrWatchTables,
@@ -28,6 +29,7 @@ import type { BotItemRecord } from './bot-items-schema'
 import { BotItemsTables } from './bot-items-tables'
 import { readOwnerStatusTargets } from './bot-items-view-rows'
 import { BotItemsWrites } from './bot-items-writes'
+import { BotItemWishes } from './bot-item-wishes'
 
 type AnswerChats = { chatId: string; sibling: string | null }
 
@@ -39,6 +41,7 @@ export class BotItemsStore {
   private readonly edits: BotItemsEdits
   private readonly writes: BotItemsWrites
   private readonly orcaWrites: BotItemOrcaWrites
+  private readonly wishes: BotItemWishes
   private readonly ownerWrites: BotItemsOwner
   private readonly mail: BotItemMailOutbox
   private readonly needsYouCounts: BotItemNeedsYouCounts
@@ -68,6 +71,7 @@ export class BotItemsStore {
     this.edits = new BotItemsEdits(db, tables, transactions, steps)
     this.writes = new BotItemsWrites(db, tables, transactions, steps)
     this.orcaWrites = new BotItemOrcaWrites(db, readOnly, tables, this.reads, transactions, steps)
+    this.wishes = new BotItemWishes(db, tables, transactions, steps, this.edits)
     this.ownerWrites = new BotItemsOwner(db, tables, transactions, steps)
     this.mail = new BotItemMailOutbox(db, canMutateSchema, tables, transactions)
     this.needsYouCounts = new BotItemNeedsYouCounts(db)
@@ -138,8 +142,16 @@ export class BotItemsStore {
   byNumber: BotItemsTables['byNumber'] = (...args) => this.tables.byNumber(...args)
   newestNumber: BotItemsTables['newestNumber'] = (...args) => this.tables.newestNumber(...args)
   links: BotItemsTables['links'] = (...args) => this.tables.links(...args)
-  events: BotItemsTables['events'] = (...args) => this.tables.events(...args)
-  eventsBefore: BotItemsTables['eventsBefore'] = (...args) => this.tables.eventsBefore(...args)
+  events: BotItemsTables['events'] = (uid, ...page) =>
+    this.tables.get(uid) ? this.tables.events(uid, ...page) : []
+  eventsBefore: BotItemsTables['eventsBefore'] = (uid, ...page) =>
+    this.tables.get(uid) ? this.tables.eventsBefore(uid, ...page) : []
+
+  /** The one read of an item that also finds a wish: the caller says who may know of it. */
+  getWithWishes(ref: string): BotItemRecord | null {
+    const number = parseBotItemNumber(ref)
+    return number === null ? this.tables.get(ref.trim(), true) : this.tables.byNumber(number, true)
+  }
 
   // Across items
   linksTo: BotItemsReads['linksTo'] = (...args) => this.reads.linksTo(...args)
@@ -193,7 +205,10 @@ export class BotItemsStore {
     botIds: readonly string[],
     now: number,
     legacyDays?: Readonly<Record<string, number | null>>,
-    people: Pick<BotItemListQuery, 'actsForAccounts'> = { actsForAccounts: null }
+    people: Pick<BotItemListQuery, 'actsForAccounts' | 'wishes'> = {
+      actsForAccounts: null,
+      wishes: true
+    }
   ) {
     return this.needsYouCounts.read(botIds, now, legacyDays, people)
   }
@@ -224,6 +239,12 @@ export class BotItemsStore {
     this.ownerWrites.ownerCommentByRequest(...args)
   ownerStatus: BotItemsOwner['ownerStatus'] = (...args) => this.ownerWrites.ownerStatus(...args)
   ownerSnooze: BotItemsOwner['ownerSnooze'] = (...args) => this.ownerWrites.ownerSnooze(...args)
+
+  // Changes to the bot's soul or memory that wait for a yes
+  makeWish: BotItemWishes['make'] = (...args) => this.wishes.make(...args)
+  reviseWish: BotItemWishes['revise'] = (...args) => this.wishes.revise(...args)
+  endWish: BotItemWishes['end'] = (...args) => this.wishes.end(...args)
+  wishText: BotItemWishes['text'] = (...args) => this.wishes.text(...args)
 
   // Mail and the uploads it holds
   owedMail: BotItemMailOutbox['owedMail'] = (...args) => this.mail.owedMail(...args)

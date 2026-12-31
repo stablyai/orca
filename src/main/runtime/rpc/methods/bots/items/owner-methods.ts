@@ -7,6 +7,7 @@ import {
   parseBotItemEventId
 } from '../../../../../../shared/bots/items/bot-items'
 import {
+  BotItemsOwnerDecide,
   BotItemsOwnerList,
   BotItemsOwnerMark,
   BotItemsOwnerOpened,
@@ -15,6 +16,7 @@ import {
   BotItemsOwnerStatus
 } from '../../../../../../shared/rpc-contract/bots-items-params'
 import { BotItemError } from '../../../../../bots/items/bot-item-error'
+import { decideBotWish, readBotWishText } from '../../../../../bots/items/bot-wish-decision'
 import { readOwnerStatusCloseInputs } from '../../../../../bots/items/bot-item-passive-wake'
 import { closeFinishedBotChat } from '../../../../../bots/chats/bot-finished-chat-close'
 import {
@@ -29,9 +31,11 @@ import {
   withBotItemMarkWrites
 } from './owner-mark-prune'
 import { BOT_ITEM_OWNER_COMMENT_METHOD } from './owner-comment'
+import { botShareScopeOf } from '../../../../../bots/team-share/bot-share-chats'
 import { SHARE_BY_BOT } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
 import {
   assertItemsOfBot,
+  decidesWishes,
   itemsSeenOf,
   itemsViewerOf,
   itemMarksOf,
@@ -83,16 +87,18 @@ const SHOW = defineMethod({
     const limit = BOT_ITEM_LIMITS.eventsPage
     const newest = params.newest === true
     const eventsOnly = params.eventsOnly === true
+    const botId = params.botId ?? botShareScopeOf(context)?.botId
     const query = {
       ref: params.item,
-      botId: params.botId,
+      botId,
       newest,
       before,
       after,
       limit,
       recentLimit: RECENT_EVENTS,
       viewer: itemsViewerOf(context),
-      eventsOnly
+      eventsOnly,
+      wishes: decidesWishes(context)({ ownerBotId: botId ?? '' })
     }
     const {
       record,
@@ -125,6 +131,9 @@ const SHOW = defineMethod({
       return { events: clientEvents, ...cursor }
     }
     const [item] = botItemsForClient([view!], context)
+    if (record.wish && item?.wish) {
+      item.wish.text = await readBotWishText(context.runtime, { ...record, wish: record.wish })
+    }
     if (commentMail && item) {
       item.commentMail = commentMail
     }
@@ -189,6 +198,31 @@ const STATUS = defineMethod({
         woke: entry.woke
       }))
     }
+  }
+})
+
+const DECIDE = defineMethod({
+  name: 'bots.items.owner.decide',
+  permission: 'workspace',
+  share: SHARE_BY_BOT,
+  callers: {
+    phone: 'execution-host',
+    teammate: { class: 'scoped', hostWindow: 'none', member: false }
+  },
+  params: BotItemsOwnerDecide,
+  handler: async (params, context) => {
+    const actor = ownerActor(context)
+    const mayDecide = decidesWishes(context)
+    const store = context.runtime.parts.bots.botItems.store()
+    const item = await resolveItem(store, params.item, undefined, mayDecide)
+    assertItemsOfBot(params.botId, [item])
+    await decideBotWish(context.runtime, item, {
+      yes: params.yes,
+      version: params.version,
+      actor,
+      mayDecide: () => mayDecide(item)
+    })
+    return {}
   }
 })
 
@@ -344,6 +378,7 @@ export const BOT_ITEMS_OWNER_METHODS = [
   SHOW,
   BOT_ITEM_OWNER_COMMENT_METHOD,
   STATUS,
+  DECIDE,
   SNOOZE,
   OPENED,
   MARK

@@ -28,7 +28,7 @@ import {
   text
 } from './bot-items-rows'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
-import type { BotItemsTables } from './bot-items-tables'
+import { orWishes, type BotItemsTables } from './bot-items-tables'
 
 export type BotItemViewRows = {
   items: BotItemRecord[]
@@ -49,12 +49,15 @@ export function readBotItemViewRows(
   withWaitingAsks = false,
   viewer = BOT_ITEM_OWNER_VIEWER,
   currentSchema = false,
-  includeLinks = true
+  includeLinks = true,
+  wishes = false
 ): BotItemViewRows {
   const columns = itemColumns(currentSchema)
   const ids = JSON.stringify(uids)
   const rows = db
-    .prepare(`SELECT ${columns.item} FROM items WHERE uid IN (SELECT value FROM json_each(?))`)
+    .prepare(
+      `SELECT ${columns.item} FROM items WHERE uid IN (SELECT value FROM json_each(?))${orWishes(wishes)}`
+    )
     .all(ids)
   const items = rows.map(itemRecordOf)
   const othersLast: Record<string, number> = {}
@@ -179,8 +182,8 @@ export function readOwnerStatusTargets(
   const cols = currentSchema
     ? 'uid, number, owner_bot_id, chat_id, title, status, question_event'
     : '*'
-  const byUid = db.prepare(`SELECT ${cols} FROM items WHERE uid = ?`)
-  const byNumber = db.prepare(`SELECT ${cols} FROM items WHERE number = ?`)
+  const byUid = db.prepare(`SELECT ${cols} FROM items WHERE uid = ?${orWishes(false)}`)
+  const byNumber = db.prepare(`SELECT ${cols} FROM items WHERE number = ?${orWishes(false)}`)
   const items: BotItemOwnerStatusTarget[] = []
   for (const ref of refs) {
     const trimmed = ref.trim()
@@ -244,6 +247,8 @@ export type BotItemOwnerShowQuery = {
   recentLimit: number
   viewer: string
   eventsOnly: boolean
+  /** Whoever asks may decide the bot's wishes. */
+  wishes?: boolean
 }
 
 export type BotItemOwnerShowRows = {
@@ -263,6 +268,7 @@ export function readOwnerShowRows(
     withWaitingAsks: boolean,
     viewer: string,
     includeLinks: boolean,
+    wishes: boolean,
     waitingAsk: (item: BotItemRecord) => number | null
   ) => BotItemViewRows,
   query: BotItemOwnerShowQuery
@@ -274,7 +280,8 @@ export function readOwnerShowRows(
   try {
     const trimmed = query.ref.trim()
     const number = parseBotItemNumber(trimmed)
-    const record = number === null ? tables.get(trimmed) : tables.byNumber(number)
+    const record =
+      number === null ? tables.get(trimmed, query.wishes) : tables.byNumber(number, query.wishes)
     if (!record) {
       throw new BotItemError(
         'not_found',
@@ -291,7 +298,7 @@ export function readOwnerShowRows(
       : tables.events(record.uid, query.after, query.limit + 1)
     const rows = query.eventsOnly
       ? null
-      : viewRows([record.uid], true, query.viewer, true, (item) =>
+      : viewRows([record.uid], true, query.viewer, true, query.wishes === true, (item) =>
           waitingAskOf(db, item.uid, keeps, pending)
         )
     const recent = query.eventsOnly

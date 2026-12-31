@@ -2,7 +2,11 @@
 // Any other status clears that question. A closed item reopens here.
 import { randomUUID } from 'node:crypto'
 import type SyncDatabase from '../../sqlite/sync-database'
-import { BOT_ITEM_LIMITS, isOpenBotItemStatus } from '../../../shared/bots/items/bot-items'
+import {
+  BOT_ITEM_LIMITS,
+  isOpenBotItemStatus,
+  type BotItemStatus
+} from '../../../shared/bots/items/bot-items'
 import { BotItemError } from './bot-item-error'
 import { botItemStillAsks } from './bot-item-still-asks'
 import {
@@ -21,7 +25,7 @@ import {
   type BotItemSetInput,
   type BotItemWriteOutcome
 } from './bot-items-input'
-import type { BotItemRecord } from './bot-items-schema'
+import type { BotItemRecord, BotItemWish } from './bot-items-schema'
 import type { BotItemsTables } from './bot-items-tables'
 import type { BotItemSteps } from './bot-item-steps'
 import type { BotItemTransactions } from './bot-item-transactions'
@@ -55,8 +59,9 @@ export class BotItemsEdits {
     return this.transactions.run(() => this.insertItem({ ...input, links }, actor, now))
   }
 
-  private insertItem(
-    input: BotItemAddInput,
+  /** Inside the caller's transaction. */
+  insertItem(
+    input: Omit<BotItemAddInput, 'status'> & { status: BotItemStatus; wish?: BotItemWish },
     actor: BotItemBotActor,
     now: number
   ): BotItemWriteOutcome {
@@ -65,9 +70,9 @@ export class BotItemsEdits {
     this.db
       .prepare(
         `INSERT INTO items (uid, number, owner_bot_id, chat_id, source, made_by, acts_for_accounts,
-           title, description, done_means, status, version, last_event_id, last_activity_at,
+           wish, title, description, done_means, status, version, last_event_id, last_activity_at,
            created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?)`
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?)`
       )
       .run(
         uid,
@@ -79,6 +84,7 @@ export class BotItemsEdits {
         input.actsForAccounts
           ? JSON.stringify([...new Set(input.actsForAccounts)].toSorted())
           : null,
+        input.wish ? JSON.stringify(input.wish) : null,
         input.title,
         input.description ?? null,
         input.doneMeans ?? null,

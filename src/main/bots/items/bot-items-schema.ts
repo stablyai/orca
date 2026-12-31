@@ -12,10 +12,12 @@ import {
   BOT_ITEMS_NEEDS_YOU_ACCOUNTS_INDEX_STEP,
   BOT_ITEMS_PR_WATCH_STEP,
   BOT_ITEMS_REASSIGN_STEP,
+  BOT_ITEMS_WISH_STEP,
   ensureItemsAccountsColumn,
   NEEDS_YOU_COVERING_INDEXES_SQL,
   SHARING_PREVIEW_CATCHUP_STEP
 } from './bot-items-accounts-column'
+import type { BotItemWishEdit, BotItemWishFile } from '../../../shared/bots/items/bot-item-wish'
 import type {
   BotItemActor,
   BotItemChatKind,
@@ -159,13 +161,14 @@ const BOT_ITEMS_STEPS_THROUGH_4: readonly SqliteMigration[] = [
 ]
 
 /** Steps 5-6 match main (#56247, #56615); step 7 catches up older sharing-numbered v5/v6 files;
- *  step 8 rebuilds the Needs you covering indexes to include acts_for_accounts. */
+ *  step 8 rebuilds the Needs you covering indexes to include acts_for_accounts; step 9 adds wishes. */
 export const BOT_ITEMS_MIGRATIONS: readonly SqliteMigration[] = [
   ...BOT_ITEMS_STEPS_THROUGH_4,
   BOT_ITEMS_REASSIGN_STEP,
   BOT_ITEMS_PR_WATCH_STEP,
   SHARING_PREVIEW_CATCHUP_STEP,
-  BOT_ITEMS_NEEDS_YOU_ACCOUNTS_INDEX_STEP
+  BOT_ITEMS_NEEDS_YOU_ACCOUNTS_INDEX_STEP,
+  BOT_ITEMS_WISH_STEP
 ]
 
 // Indexes only, applied on every open rather than as a step: a step would make this file read-only
@@ -278,6 +281,19 @@ export type BotItemSource = { kind: BotItemChatKind; title: string | null }
 
 export type BotItemMadeBy = { botId: string; chatId: string }
 
+/** What a member wants changed in the bot's soul or memory, and what became of it. */
+export type BotItemWish = {
+  file: BotItemWishFile
+  edits: readonly BotItemWishEdit[]
+  /** The bot's one sentence on what the person wants. */
+  why: string
+  /** Who asked, one key per person, so the same wish twice is one item. */
+  askedBy: string
+  /** The bot worded it anew since: the person hears that. */
+  reworded?: true
+  decided?: { yes: boolean; by: BotItemActor }
+}
+
 /** An item row as stored. */
 export type BotItemRecord = {
   uid: string
@@ -290,6 +306,8 @@ export type BotItemRecord = {
   madeBy: BotItemMadeBy | null
   /** The teammates it is for, by Orca account, sorted; null: the owner's. */
   actsForAccounts: readonly string[] | null
+  /** Set: only `BotItemWishes` writes it, and only whoever may decide sees it. */
+  wish: BotItemWish | null
   title: string
   description: string | null
   doneMeans: string | null

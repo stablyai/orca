@@ -75,7 +75,9 @@ export class BotItemsOwner {
     /** The answered ask's lines, by index, this answer skips: they close unanswered. */
     skipped: readonly number[] = [],
     /** Strict Slack card answer guard enforced atomically inside this transaction. */
-    slackAnswer?: BotItemSlackAnswerGuard
+    slackAnswer?: BotItemSlackAnswerGuard,
+    /** Whoever may decide this wish wrote it, and knows it is one. */
+    wish = false
   ): BotItemWriteOutcome {
     assertBotItemText('text', commentText)
     if (!commentText.trim() && images.length === 0) {
@@ -152,7 +154,7 @@ export class BotItemsOwner {
         this.transactions.appendEvent(uid, 'status', actor, moved, true, now)
       }
       return { uid, eventId }
-    })
+    }, wish)
   }
 
   /** The bot's question event; the owner's own Needs you note is no question to answer. */

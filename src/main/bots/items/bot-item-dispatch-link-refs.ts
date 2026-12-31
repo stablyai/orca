@@ -46,6 +46,8 @@ const OP_LINK_BEHAVIOR: Record<BotItemsOp, BotItemsDispatchLinkBehavior> = {
   usageLimitWaitUids: 'neutral',
   ownerCommentByRequest: 'neutral',
   latestEventId: 'neutral',
+  getWithWishes: 'neutral',
+  wishText: 'neutral',
   owedMail: 'neutral',
   owedCommentAttachmentUploads: 'neutral',
   commentAttachmentUploads: 'neutral',
@@ -67,6 +69,9 @@ const OP_LINK_BEHAVIOR: Record<BotItemsOp, BotItemsDispatchLinkBehavior> = {
   ownerComment: 'write',
   ownerStatus: 'write',
   ownerSnooze: 'write',
+  makeWish: 'write',
+  reviseWish: 'write',
+  endWish: 'write',
   markMailSent: 'write',
   forgetBot: 'write',
   // Writes that insert rows into item_links

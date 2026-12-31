@@ -16,7 +16,7 @@ import type { BotItemListQuery } from '../../../../../bots/items/bot-items-reads
 import type { BotItemsRemote } from '../../../../../bots/items/bot-items-ops'
 import type { RpcContext } from '../../../core'
 import { itemsAccess } from './items-caller'
-import { itemsSeenOf, itemsViewerOf, ownerActor } from './owner-person'
+import { decidesWishes, itemsSeenOf, itemsViewerOf, ownerActor } from './owner-person'
 import { botItemCountsForClient, botItemsForClient } from './waiting-compat'
 import { parseCursor } from './write-support'
 
@@ -51,7 +51,7 @@ export async function ownerViews(
 export async function allOpenItems(
   store: BotItemsRemote,
   botId: string,
-  chat: Pick<BotItemListQuery, 'chatIds' | 'viaHandoff' | 'actsForAccounts'>,
+  chat: Pick<BotItemListQuery, 'chatIds' | 'viaHandoff' | 'actsForAccounts' | 'wishes'>,
   statuses: readonly BotItemStatus[] = BOT_ITEM_OPEN_STATUSES
 ): Promise<BotItemRecord[]> {
   const open: BotItemRecord[] = []
@@ -89,7 +89,12 @@ export async function listOwnerItems(
     params.person === undefined
       ? botItemListScope(itemsAccess(context), params.everyone === true)
       : botItemListScope(botItemsOfPeople(params.person === null ? null : [params.person]))
-  const chat = { ...(chatIds ? { chatIds, viaHandoff: true } : {}), ...scope }
+  const chat = {
+    ...(chatIds ? { chatIds, viaHandoff: true } : {}),
+    ...scope,
+    // Picking one teammate asks for the items made for them.
+    wishes: !params.person && decidesWishes(context)({ ownerBotId: params.botId })
+  }
   // Read after the rows, so a mark another device moved meanwhile is the one sent.
   const seenEventId = (): string =>
     botItemEventId(

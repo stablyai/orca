@@ -66,6 +66,14 @@ export function itemsViewerOf(context: RpcContext): string {
   )
 }
 
+/** Whether the caller decides a bot's wishes: its owner, or whoever its team has as owner or admin now. */
+export function decidesWishes(context: RpcContext): (item: { ownerBotId: string }) => boolean {
+  const { person } = ownerActor(context)
+  const { shareRoles } = context.runtime.parts.bots.records
+  return ({ ownerBotId: botId }) =>
+    !person || shareRoles.isTeamAdmin({ botId, accountId: person.accountId })
+}
+
 /** Items a call names must be its named bot's (the shared bot, on a teammate's call). */
 export function assertItemsOfBot(
   botId: string | undefined,

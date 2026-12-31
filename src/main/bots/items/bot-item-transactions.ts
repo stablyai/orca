@@ -17,6 +17,8 @@ import type { BotItemRecord } from './bot-items-schema'
 export class BotItemTransactions {
   /** The current write's first event, while one runs. */
   private action: number | null = null
+  /** This write may change a wish. */
+  private wishes = false
   /** Non-null while a write runs: defers waiting-ask keeps until after commit so a keep never fails or blocks it. */
   private pendingAsks: PendingWaitingAsk[] | null = null
   private keeps: boolean | null = null
@@ -28,7 +30,8 @@ export class BotItemTransactions {
     private readonly beforeCommit: (actionId: number | null) => void
   ) {}
 
-  run<T>(write: () => T): T {
+  /** `wishes`: for the few writes a wish takes; every other one fails on it. */
+  run<T>(write: () => T, wishes = false): T {
     if (this.readOnly) {
       const failure = botFailure('itemsReadOnly')
       throw new BotItemError('items_read_only', botFailureEnglish(failure), {
@@ -38,6 +41,7 @@ export class BotItemTransactions {
     const pending: PendingWaitingAsk[] = []
     this.db.exec('BEGIN IMMEDIATE')
     this.action = null
+    this.wishes = wishes
     this.pendingAsks = pending
     try {
       const result = write()
@@ -53,6 +57,7 @@ export class BotItemTransactions {
       throw error
     } finally {
       this.action = null
+      this.wishes = false
       this.pendingAsks = null
     }
   }
@@ -66,6 +71,15 @@ export class BotItemTransactions {
     mail: boolean,
     now: number
   ): number {
+    if (
+      !this.wishes &&
+      this.db.prepare('SELECT 1 FROM items WHERE uid = ? AND wish IS NOT NULL').get(uid)
+    ) {
+      throw new BotItemError(
+        'invalid_argument',
+        'This waits for a yes or no from the bot’s owner or a team admin. Update Orca to decide it.'
+      )
+    }
     const result = this.db
       .prepare(
         `INSERT INTO item_events (item_uid, kind, actor, data, mail, action, created_at)

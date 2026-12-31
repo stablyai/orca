@@ -23,7 +23,7 @@ import type { AgentSessionAttachmentStore } from '../../../../../native-chat/age
 import { getAgentSessionAttachmentStore } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { receiveAttachmentUploadStream } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-upload-stream-receiver'
 import { AGENT_SESSION_ATTACHMENT_STREAM_METHOD } from '#shared/agent-session/agent-session-attachment-upload-stream'
-import { ownerActor } from '../../bots/items/owner-person'
+import { decidesWishes, ownerActor } from '../../bots/items/owner-person'
 import { resolveItem } from '../../bots/items/write-support'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { MEMBER_OWN, MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
@@ -68,7 +68,12 @@ export const STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS = [
       if ('item' in params) {
         ownerActor(ctx)
         const { runtime } = ctx
-        const item = await resolveItem(runtime.parts.bots.botItems.store(), params.item)
+        const item = await resolveItem(
+          runtime.parts.bots.botItems.store(),
+          params.item,
+          undefined,
+          decidesWishes(ctx)
+        )
         if (!runtime.parts.bots.records.list().some((bot) => bot.id === item.ownerBotId)) {
           throw new Error('The bot that owns this item is gone')
         }

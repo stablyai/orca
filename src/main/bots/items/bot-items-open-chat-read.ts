@@ -1,6 +1,7 @@
 // Indexed item reads by chat so handover and finished-chat close never scan unrelated chats.
 import type SyncDatabase from '../../sqlite/sync-database'
 import { itemColumns, itemRecordOf, optionalInteger, text } from './bot-items-rows'
+import { orWishes } from './bot-items-tables'
 import type { BotItemRecord } from './bot-items-schema'
 
 const COLS = 'owner_bot_id, chat_id, last_activity_at, number, uid'
@@ -69,13 +70,17 @@ export function readOpenChatBotItems(
   const countSql = indexed
     ? `SELECT COUNT(*) AS total FROM open_chat_items WHERE owner_bot_id = ? AND chat_id IN (SELECT value FROM json_each(?))`
     : `SELECT COUNT(*) AS total FROM items WHERE owner_bot_id = ? AND chat_id IN (SELECT value FROM json_each(?)) AND status NOT IN ('done', 'canceled')`
-  const total = Number(db.prepare(countSql).get(botId, cj)?.total ?? 0)
+  // A wish's answer goes to the chat that asked, or to nobody: never handed over with its work.
+  const countOwn = indexed
+    ? `${countSql} AND uid IN (SELECT uid FROM items WHERE owner_bot_id = open_chat_items.owner_bot_id${orWishes(false)})`
+    : `${countSql}${orWishes(false)}`
+  const total = Number(db.prepare(countOwn).get(botId, cj)?.total ?? 0)
   if (total === 0 || limit <= 0) {
     return { items: [], total }
   }
   const pageSql = indexed
-    ? `SELECT ${columns.joined} FROM open_chat_items AS o JOIN items AS i ON i.uid = o.uid WHERE o.owner_bot_id = ? AND o.chat_id IN (SELECT value FROM json_each(?)) ORDER BY o.last_activity_at DESC, o.number DESC LIMIT ?`
-    : `SELECT ${columns.item} FROM items WHERE owner_bot_id = ? AND chat_id IN (SELECT value FROM json_each(?)) AND status NOT IN ('done', 'canceled') ORDER BY last_activity_at DESC, number DESC LIMIT ?`
+    ? `SELECT ${columns.joined} FROM open_chat_items AS o JOIN items AS i ON i.uid = o.uid WHERE o.owner_bot_id = ? AND o.chat_id IN (SELECT value FROM json_each(?))${orWishes(false, 'i')} ORDER BY o.last_activity_at DESC, o.number DESC LIMIT ?`
+    : `SELECT ${columns.item} FROM items WHERE owner_bot_id = ? AND chat_id IN (SELECT value FROM json_each(?)) AND status NOT IN ('done', 'canceled')${orWishes(false)} ORDER BY last_activity_at DESC, number DESC LIMIT ?`
   return { items: db.prepare(pageSql).all(botId, cj, limit).map(itemRecordOf), total }
 }
 

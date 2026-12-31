@@ -84,6 +84,8 @@ function changeOfBoth(file: BotMemoryChange, record: BotMemoryChange): BotMemory
   }
 }
 
+type MaybeText = BotMemoryChange & { text?: string }
+
 export type BotMemoryRecord = ReturnType<typeof createBotMemoryRecord>
 
 export function createBotMemoryRecord(
@@ -145,7 +147,8 @@ export function createBotMemoryRecord(
     botId: string,
     folder: string,
     by: BotMemoryAuthor,
-    make: (file: string, record: string | null) => BotMemoryChange | Promise<BotMemoryChange>,
+    /** `text`: the file exactly as asked, where a change by facts would take every line stating one. */
+    make: (file: string, record: string | null) => MaybeText | Promise<MaybeText>,
     beforeWrite?: (made: BotMemoryChange) => Promise<void>,
     signal?: AbortSignal
   ): Promise<BotMemoryChange> => {
@@ -164,7 +167,7 @@ export function createBotMemoryRecord(
           const base = current ?? ''
           const asked = await make(base, text)
           signal?.throwIfAborted()
-          const next = applyBotMemoryChange(base, asked)
+          const next = asked.text ?? applyBotMemoryChange(base, asked)
           const recorded = text === null ? next : applyBotMemoryChange(text, asked)
           unreadable = current === null
           const fromFile = botMemoryChange(base, next)

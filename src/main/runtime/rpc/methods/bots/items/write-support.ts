@@ -81,10 +81,12 @@ export async function resolveItem(
   store: BotItemsRemote,
   ref: string,
   /** What an asking bot does about one nothing made (`lostItemOf`). */
-  lostItem = () => botWorkChoiceTexts(BOT_WORK_CHOICE_DEFAULTS).questions.lostItem
+  lostItem = () => botWorkChoiceTexts(BOT_WORK_CHOICE_DEFAULTS).questions.lostItem,
+  /** Which wishes the caller may know of; to anyone else there is no such item. */
+  wishes?: (item: BotItemRecord) => boolean
 ): Promise<BotItemRecord> {
-  const item = await findItem(store, ref)
-  if (!item) {
+  const item = await (wishes ? store.getWithWishes(ref) : findItem(store, ref))
+  if (!item || (item.wish && !wishes?.(item))) {
     const trimmed = ref.trim()
     // Only a uid, which a request names before its item is there, can be one that was never made.
     throw new BotItemError(

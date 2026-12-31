@@ -11,6 +11,10 @@ import { itemColumns, eventRecordOf, itemRecordOf, linkRecordOf, statusOf } from
 import { readBotItemEventsBefore } from './bot-items-view-rows'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 
+/** A read's last condition: only `wishes` reads a change that waits for a yes (`BotItemRecord.wish`). */
+export const orWishes = (wishes: boolean, table = 'items'): string =>
+  wishes ? '' : ` AND ${table}.wish IS NULL`
+
 /** The current state and history of one item, as stored, and who may write it. */
 export class BotItemsTables {
   constructor(
@@ -22,8 +26,11 @@ export class BotItemsTables {
     return itemColumns(this.canMutateSchema)
   }
 
-  get(uid: string): BotItemRecord | null {
-    const row = this.db.prepare(`SELECT ${this.columns.item} FROM items WHERE uid = ?`).get(uid)
+  /** Null for a wish too, unless asked for: every read leaves those out by itself. */
+  get(uid: string, wishes = false): BotItemRecord | null {
+    const row = this.db
+      .prepare(`SELECT ${this.columns.item} FROM items WHERE uid = ?${orWishes(wishes)}`)
+      .get(uid)
     return row ? itemRecordOf(row) : null
   }
 
@@ -32,8 +39,10 @@ export class BotItemsTables {
     return row ? statusOf(row.status) : null
   }
 
-  byNumber(n: number): BotItemRecord | null {
-    const row = this.db.prepare(`SELECT ${this.columns.item} FROM items WHERE number = ?`).get(n)
+  byNumber(n: number, wishes = false): BotItemRecord | null {
+    const row = this.db
+      .prepare(`SELECT ${this.columns.item} FROM items WHERE number = ?${orWishes(wishes)}`)
+      .get(n)
     return row ? itemRecordOf(row) : null
   }
 
@@ -61,7 +70,8 @@ export class BotItemsTables {
   }
 
   requireItem(uid: string): BotItemRecord {
-    const item = this.get(uid)
+    // For writes, which `appendEvent` keeps off a wish.
+    const item = this.get(uid, true)
     if (!item) {
       throw new BotItemError('not_found', 'No such item.')
     }

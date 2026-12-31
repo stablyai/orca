@@ -220,6 +220,7 @@ export class BotItemsHost {
   }
 
   chatRootOf = (sessionId: string): string => this.deps.chatRoot(sessionId)
+  hasChat = (chatId: string): boolean => this.deps.chatExists(chatId)
   chatTitleOf = (chatId: string): string | null => this.deps.chatTitle(chatId)
 
   /** The chat that owns an item, as the item view shows it. */
@@ -324,7 +325,14 @@ export class BotItemsHost {
       return []
     }
     const uids = items.map((item) => item.uid)
-    const rows = await this.store().viewRows(uids, withWaitingAsks, viewer, includeLinks)
+    const rows = await this.store().viewRows(
+      uids,
+      withWaitingAsks,
+      viewer,
+      includeLinks,
+      // Whoever read these was let to.
+      items.some(({ wish }) => wish)
+    )
     return botItemViewsFromRows(this.viewDeps(), items, rows, summary, includeDescriptionSnippet)
   }
 

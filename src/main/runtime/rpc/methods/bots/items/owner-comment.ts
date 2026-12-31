@@ -14,7 +14,7 @@ import {
 } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { defineMethod, type RpcContext } from '../../../core'
 import { SHARE_BY_BOT } from '#shared/bots/sharing/bot-share-rpc-methods'
-import { assertItemsOfBot, ownerActor } from './owner-person'
+import { assertItemsOfBot, decidesWishes, ownerActor } from './owner-person'
 import { resolveItem } from './write-support'
 import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 
@@ -28,7 +28,7 @@ export const BOT_ITEM_OWNER_COMMENT_METHOD = defineMethod({
     const actor = ownerActor(context)
     const { botItems } = context.runtime.parts.bots
     const store = botItems.store()
-    const item = await resolveItem(store, params.item)
+    const item = await resolveItem(store, params.item, undefined, decidesWishes(context))
     assertItemsOfBot(params.botId, [item])
     const eventId = await postOwnerComment(store, item, params, context, actor)
     botItems.changed([item])
@@ -94,7 +94,9 @@ async function postOwnerComment(
     params.questionId === undefined ? undefined : (parseBotItemEventId(params.questionId) ?? -1),
     params.plain === true,
     params.skills,
-    params.skipped
+    params.skipped,
+    undefined,
+    params.wish
   )
   if (attached.claimed && outcome.eventId !== null) {
     rememberAdmittedCommentClaim(store, outcome.eventId, attached.claimed)

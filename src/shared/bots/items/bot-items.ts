@@ -3,6 +3,7 @@
 import type { AutomationLabelTrigger } from '../../automations/automation-wait-label'
 import type { BotItemDescriptionFields } from './bot-item-description-snippet'
 import type { BotItemQuestion } from './bot-item-question-view'
+import type { BotItemWishView } from './bot-item-wish'
 import type { BotChatPerson } from '../chat-tree/bot-chat-tree'
 
 /** Waiting: its work waits on something outside the bot and its owner; Needs you waits on the owner. */
@@ -310,6 +311,8 @@ export type BotItem = BotItemDescriptionFields & {
   /** Needs you: the agent's comment asking the owner. `gist`: its body's first line; `decisions`: its
    *  question lines (`--ask`) and their quick replies (`--option`); `images`: attached images (absent on older hosts). */
   question: BotItemQuestion | null
+  /** A change to the bot's soul or memory that waits for a yes. Only whoever may decide gets it. */
+  wish?: BotItemWishView
   /** The ask waiting on the owner, which can be older than `question` when a later question left it
    *  open, and can outlast the Needs you another ask's answer ended; the item's view reads back to it.
    *  Absent from older hosts and from lists. */
@@ -405,16 +408,17 @@ export function botItemActivityAt(
     : item.lastActivityAt
 }
 
-type StaleItem = Pick<BotItem, 'status' | 'lastActivityAt' | 'snoozedUntil' | 'links'>
+type StaleItem = Pick<BotItem, 'status' | 'lastActivityAt' | 'snoozedUntil' | 'links' | 'wish'>
 
 /**
  * Stale is derived, never a status: Planned, In progress, or Waiting with no open work (live
  * worker, active wait, or open/draft PR), untouched for the bot's stale days. `null` days: never.
- * Needs you and snoozed items are never stale.
+ * Needs you, snoozed items and wishes are never stale.
  */
 export function isBotItemStale(item: StaleItem, staleDays: number | null, now: number): boolean {
   return (
     staleDays !== null &&
+    !item.wish &&
     !isBotItemSnoozed(item, now) &&
     (item.status === 'planned' || item.status === 'working' || item.status === 'waiting') &&
     now - botItemActivityAt(item, now) >= staleDays * BOT_ITEM_DAY_MS &&

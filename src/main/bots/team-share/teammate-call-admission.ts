@@ -293,7 +293,15 @@ async function namesItemOf(context: RpcContext, botId: string, params: unknown):
   const { item } = NamedItem.safeParse(params).data ?? {}
   return (
     item !== undefined &&
-    (await resolveItem(context.runtime.parts.bots.botItems.store(), item)).ownerBotId === botId
+    (
+      await resolveItem(
+        context.runtime.parts.bots.botItems.store(),
+        item,
+        undefined,
+        // Whose they are only; the call's own handler checks who may know of one.
+        () => true
+      )
+    ).ownerBotId === botId
   )
 }
 

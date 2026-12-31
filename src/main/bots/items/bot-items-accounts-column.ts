@@ -70,6 +70,18 @@ export const BOT_ITEMS_NEEDS_YOU_ACCOUNTS_INDEX_STEP: SqliteMigration = {
   }
 }
 
+/** Step 9: a change to the bot's soul or memory that waits for a yes (`BotItemWish`, as JSON). An older
+ *  build shows such an item as a plain one, so it may keep writing the file. */
+export const BOT_ITEMS_WISH_STEP: SqliteMigration = {
+  raisesWriteFloor: false,
+  sql: 'ALTER TABLE items ADD COLUMN wish TEXT',
+  apply: (db) => {
+    if (!db.prepare("SELECT 1 FROM pragma_table_info('items') WHERE name = 'wish'").get()) {
+      db.exec('ALTER TABLE items ADD COLUMN wish TEXT')
+    }
+  }
+}
+
 function hasItemsAccountsColumn(db: SyncDatabase): boolean {
   return !!db
     .prepare("SELECT 1 FROM pragma_table_info('items') WHERE name = 'acts_for_accounts'")

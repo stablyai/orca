@@ -45,12 +45,12 @@ const CALLERS_11: RpcMethodCallers = {
 const CALLERS_12: RpcMethodCallers = { phone: 'execution-host', teammate: 'accountWide' }
 const CALLERS_13: RpcMethodCallers = { phone: 'refused', teammate: 'accountWide' }
 const CALLERS_14: RpcMethodCallers = {
-  phone: 'refused',
-  teammate: { class: 'filtered', hostWindow: 'none', member: true }
-}
-const CALLERS_15: RpcMethodCallers = {
   phone: 'execution-host',
   teammate: { class: 'scoped', hostWindow: 'none', member: false }
+}
+const CALLERS_15: RpcMethodCallers = {
+  phone: 'refused',
+  teammate: { class: 'filtered', hostWindow: 'none', member: true }
 }
 const CALLERS_16: RpcMethodCallers = {
   phone: 'refused',
@@ -418,6 +418,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'bots.items.link': CALLERS_0,
   'bots.items.list': CALLERS_0,
   'bots.items.owner.comment': CALLERS_9,
+  'bots.items.owner.decide': CALLERS_14,
   'bots.items.owner.list': CALLERS_9,
   'bots.items.owner.mark': CALLERS_9,
   'bots.items.owner.opened': CALLERS_9,
@@ -439,7 +440,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'bots.lark.people': CALLERS_12,
   'bots.lark.pollQr': CALLERS_10,
   'bots.lark.startQr': CALLERS_10,
-  'bots.lark.state': CALLERS_14,
+  'bots.lark.state': CALLERS_15,
   'bots.linear.members': CALLERS_8,
   'bots.linear.setDefaultBot': CALLERS_12,
   'bots.linear.state': CALLERS_5,
@@ -454,7 +455,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'bots.memory.history': CALLERS_1,
   'bots.memory.undo': CALLERS_1,
   'bots.offer.abandon': CALLERS_0,
-  'bots.offer.answer': CALLERS_15,
+  'bots.offer.answer': CALLERS_14,
   'bots.offer.create': CALLERS_0,
   'bots.offer.lookup': CALLERS_0,
   'bots.offer.reservation': CALLERS_0,
@@ -466,7 +467,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'bots.plugin.people': CALLERS_12,
   'bots.plugin.retry': CALLERS_16,
   'bots.plugin.signIn': CALLERS_16,
-  'bots.plugin.state': CALLERS_14,
+  'bots.plugin.state': CALLERS_15,
   'bots.plugin.stopSignIn': CALLERS_16,
   'bots.request.outcome': CALLERS_1,
   'bots.resultPlaces': CALLERS_1,
@@ -520,7 +521,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'bots.telegram.pollPairing': CALLERS_10,
   'bots.telegram.retry': CALLERS_10,
   'bots.telegram.startPairing': CALLERS_10,
-  'bots.telegram.state': CALLERS_14,
+  'bots.telegram.state': CALLERS_15,
   'bots.templates.suggest': CALLERS_0,
   'bots.tidyUp.get': CALLERS_1,
   'bots.tidyUp.now': CALLERS_1,
@@ -918,7 +919,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'github.repoSlug': CALLERS_8,
   'github.repoUpstream': CALLERS_10,
   'github.requestPRReviewers': CALLERS_8,
-  'github.rerunPRCheck': CALLERS_15,
+  'github.rerunPRCheck': CALLERS_14,
   'github.rerunPRChecks': CALLERS_8,
   'github.resolveReviewThread': CALLERS_8,
   'github.setPRAutoMerge': CALLERS_8,
@@ -1049,7 +1050,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'layout.reopenHeldPanes': CALLERS_0,
   'layout.reportView': CALLERS_0,
   'layout.startWslHeldPanes': CALLERS_0,
-  'layout.subscribe': CALLERS_14,
+  'layout.subscribe': CALLERS_15,
   'layout.unsubscribe': CALLERS_7,
   'linear.addIssueComment': CALLERS_27,
   'linear.agentIssueList': CALLERS_0,
@@ -1575,7 +1576,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
     phone: 'execution-host',
     teammate: { class: 'scoped', hostWindow: 'activatesOnlyForCaller' }
   },
-  'worktree.detectedList': CALLERS_14,
+  'worktree.detectedList': CALLERS_15,
   'worktree.forceDeleteBranch': CALLERS_8,
   'worktree.lineageList': CALLERS_5,
   'worktree.list': CALLERS_5,

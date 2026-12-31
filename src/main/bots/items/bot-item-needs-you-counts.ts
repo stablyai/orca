@@ -24,7 +24,7 @@ export class BotItemNeedsYouCounts {
     botIds: readonly string[],
     now: number,
     legacyDays: Readonly<Record<string, number | null>> | undefined,
-    people: Pick<BotItemListQuery, 'actsForAccounts'>
+    people: Pick<BotItemListQuery, 'actsForAccounts' | 'wishes'>
   ): BotNeedsYouCounts {
     const currentBots = new Set(botIds)
     const person = peopleScope(people)

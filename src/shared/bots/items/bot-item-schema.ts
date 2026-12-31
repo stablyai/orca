@@ -22,6 +22,7 @@ import {
   type BotItemWorkerState
 } from './bot-items'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { botItemWishSchema } from './bot-item-wish'
 
 const WORKER_STATES = hostUnionArms<BotItemWorkerState>({
   working: true,
@@ -188,6 +189,7 @@ export const BotItemSchema: z.ZodType<BotItem, unknown> = lazyZodSchema(() =>
         partiallyAnswered: salvagedOptional('partiallyAnswered', z.literal(true))
       })
       .nullable(),
+    wish: salvagedOptional('wish', botItemWishSchema(actorSchema)),
     commentMail: salvagedOptional(
       'commentMail',
       z.looseObject({

@@ -1,4 +1,5 @@
 // Bot item list filters and shared account scoping.
+import { orWishes } from './bot-items-tables'
 import type SyncDatabase from '../../sqlite/sync-database'
 import { botItemPrRefOfUrl, type BotItemStatus } from '../../../shared/bots/items/bot-items'
 import {
@@ -17,6 +18,8 @@ export type BotItemListQuery = {
   /** Only these people's items (`botItemListScope`): those acting for any of these teammates'
    *  accounts, or null for the owner's; absent: everyone's. */
   actsForAccounts?: readonly string[] | null
+  /** Wishes too, whoever they are from: only for whoever may decide them. */
+  wishes?: boolean
   /** Only items linking this: `item list --link`. */
   link?: BotItemLinkInput
   /** Only these items; the counts stay the whole scope's. */
@@ -35,20 +38,27 @@ export type BotItemListQuery = {
 }
 
 /** The list's people part: the owner's own (null), any of these teammates', or everyone's (absent). */
-export function peopleScope(query: Pick<BotItemListQuery, 'actsForAccounts'>): {
+export function peopleScope({
+  actsForAccounts: accounts,
+  wishes
+}: Pick<BotItemListQuery, 'actsForAccounts' | 'wishes'>): {
   sql: string
   args: string[]
 } {
-  const accounts = query.actsForAccounts
-  if (accounts === undefined) {
-    return { sql: '', args: [] }
+  // A wish is stored as the owner's own item.
+  const plain = orWishes(wishes === true)
+  if (!accounts) {
+    return {
+      sql: `${accounts === null ? ' AND items.acts_for_accounts IS NULL' : ''}${plain}`,
+      args: []
+    }
   }
-  return accounts === null
-    ? { sql: ' AND items.acts_for_accounts IS NULL', args: [] }
-    : {
-        sql: ' AND EXISTS (SELECT 1 FROM json_each(items.acts_for_accounts) WHERE value IN (SELECT value FROM json_each(?)))',
-        args: [JSON.stringify(accounts)]
-      }
+  const theirs =
+    'EXISTS (SELECT 1 FROM json_each(items.acts_for_accounts) WHERE value IN (SELECT value FROM json_each(?)))'
+  return {
+    sql: wishes ? ` AND (${theirs} OR items.wish IS NOT NULL)` : ` AND ${theirs}`,
+    args: [JSON.stringify(accounts)]
+  }
 }
 
 /** Each item's newest status event, by uid; none for an item still in the status it was added with. */
