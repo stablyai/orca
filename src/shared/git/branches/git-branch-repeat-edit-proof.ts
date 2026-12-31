@@ -3,7 +3,7 @@ import { getGitErrorText } from '../commands/git-error-text'
 import type { GitBranchCleanupExec } from './git-branch-cleanup'
 import { readTextMergeDriverArgs } from './git-text-merge-drivers'
 
-// One merge can take half a second in a large repository; past this many the branch is kept.
+// One merge can take half a second in a large repository; past this many no repeat edit is replayed.
 const MAX_REPEAT_MERGES = 12
 const MAX_PROOF_CHARS = 512 * 1024
 const MAX_BRANCH_COMMITS = 200
@@ -183,67 +183,32 @@ export async function repeatEditsLanded({
     // Compare each result with the same clean, unchanged tree, in one Git process.
     const proofs = new Set(edits.flat())
     const choices = proofs.size <= budget ? proofs : new Set(edits.map(([tip]) => tip))
-    const args = [
-      ...(await readTextMergeDriverArgs(runGit)),
-      'merge-tree',
-      '--write-tree',
-      '--stdin',
-      '--no-messages'
-    ]
-    const mergedTreeFrom = (stdout: string): string | null => {
-      const firstLine = stdout.split(/\r?\n/, 1)[0].trim()
-      return /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(firstLine) ? firstLine : null
-    }
-    const targetTree = mergedTreeFrom((await runGit(['rev-parse', `${targetOid}^{tree}`])).stdout)
-    if (!targetTree) {
+    const merges = [`${targetOid} -- ${targetOid} ${targetOid}`, ...choices]
+    const stdout = await capabilities.runWithFallback<string | null>(
+      'merge-tree-stdin-base',
+      async () => {
+        const args = [
+          ...(await readTextMergeDriverArgs(runGit)),
+          'merge-tree',
+          '--write-tree',
+          '--stdin',
+          '--no-messages'
+        ]
+        const stdin = `${merges.join('\n')}\n`
+        return (await runGit(args, { stdin, discardWrittenObjects: true })).stdout
+      },
+      () => Promise.resolve(null),
+      (error) => /malformed input line|unknown option .{0,3}stdin/i.test(getGitErrorText(error))
+    )
+    if (!stdout || stdout.length > MAX_PROOF_CHARS) {
       return false
     }
-    const readChoiceTree = async (merge: string): Promise<string | null> => {
-      try {
-        return mergedTreeFrom(
-          (await runGit(args, { stdin: `${merge}\n`, discardWrittenObjects: true })).stdout
-        )
-      } catch {
-        return null
-      }
+    const results = stdout.split(/(?<=\0\0)/)
+    if (results.length !== merges.length || !results[0]?.startsWith('1')) {
+      return false
     }
-    const merges = [`${targetOid} -- ${targetOid} ${targetOid}`, ...choices]
-    try {
-      const stdout = await capabilities.runWithFallback<string | null>(
-        'merge-tree-stdin-base',
-        async () =>
-          (await runGit(args, { stdin: `${merges.join('\n')}\n`, discardWrittenObjects: true }))
-            .stdout,
-        () => Promise.resolve(null),
-        (error) => /malformed input line|unknown option .{0,3}stdin/i.test(getGitErrorText(error))
-      )
-      if (stdout && stdout.length <= MAX_PROOF_CHARS) {
-        const results = stdout.split(/(?<=\0\0)/)
-        if (results.length === merges.length && results[0]?.startsWith('1')) {
-          const printed = new Map(merges.map((merge, at) => [merge, results[at]]))
-          return edits.every((choices) => choices.some((merge) => printed.get(merge) === results[0]))
-        }
-      }
-    } catch {
-      // A conflicted replay exits non-zero without stdout on some Git versions.
-    }
-    const cache = new Map<string, string | null>()
-    for (const choices of edits) {
-      let matched = false
-      for (const merge of choices) {
-        if (!cache.has(merge)) {
-          cache.set(merge, await readChoiceTree(merge))
-        }
-        if (cache.get(merge) === targetTree) {
-          matched = true
-          break
-        }
-      }
-      if (!matched) {
-        return false
-      }
-    }
-    return true
+    const printed = new Map(merges.map((merge, at) => [merge, results[at]]))
+    return edits.every((choices) => choices.some((merge) => printed.get(merge) === results[0]))
   } catch {
     return false
   }
