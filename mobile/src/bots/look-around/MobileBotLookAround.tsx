@@ -179,6 +179,7 @@ export function MobileLookAroundPage(props: {
           ? {
               trailing: {
                 label: t('bots.lookAround.save', 'Save'),
+                symbol: 'check',
                 onPress: saveFocus,
                 disabled: props.disabled
               }
