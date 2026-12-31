@@ -39,6 +39,10 @@ export type DirtyMarkdownDraft = {
   tabId: string
   title: string
   content: string
+  /** Its save is on the way already. */
+  saving?: boolean
+  /** Words kept from before a relaunch, in no open document yet: the version they were typed on. */
+  keptOnVersion?: string
 }
 
 /** Notes with unsaved words that something would throw away; `proceed` does it once they are saved or given up. */
