@@ -211,7 +211,7 @@ function BotSidebarSearchPanel({
   const readRowPurpose = useBotPurposeReader()
   const hasQuery = query.trim() !== ''
   const searching = hasQuery || statuses.size > 0
-  const accepts = useBotSearchStatusFilter(allEntries, statuses)
+  const accepts = useBotSearchStatusFilter(allEntries, statuses, bots)
   const rosterPurposes = useKnownBotPurposes()
   const search = useMemo(
     () =>

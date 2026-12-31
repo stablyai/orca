@@ -93,18 +93,39 @@ function createGroupReaders() {
   return { follow, subscribe: listeners.subscribe }
 }
 
+type GroupRoom = { group: BotGroup; members: readonly Bot[] }
+
 // Keep items out of folder totals: the member bot already counts them there.
 export function useGroupItemCount(group: BotGroup, members: readonly Bot[], now: number): number {
-  const chats = useShallow((g: BotGroup) => botGroupSessionIds([g, ...(g.threads ?? [])]))(group)
-  const readOwners = useShallow((bots: readonly Bot[]) =>
-    chats.length && readBotHostState(group.hostId) === 'live'
-      ? bots.filter(
-          (bot) =>
-            bot.hostId === group.hostId && !bot.paused && (readBotItemsNeedingOwner(bot) ?? 0) > 0
-        )
-      : []
+  return useGroupItemCounts(
+    useMemo(() => [{ group, members }], [group, members]),
+    now
+  )[0]!
+}
+
+const ownersOf = ({ group, members }: GroupRoom): readonly Bot[] =>
+  readBotHostState(group.hostId) === 'live'
+    ? members.filter(
+        (bot) =>
+          bot.hostId === group.hostId && !bot.paused && (readBotItemsNeedingOwner(bot) ?? 0) > 0
+      )
+    : []
+
+/** Each group's items waiting on the owner, in `rooms` order. */
+export function useGroupItemCounts(rooms: readonly GroupRoom[], now: number): readonly number[] {
+  const chatsByRoom = useMemo(
+    () => rooms.map(({ group }) => botGroupSessionIds([group, ...(group.threads ?? [])])),
+    [rooms]
   )
-  const owners = useAppViewExternalStore(subscribeToBotChanges, () => readOwners(members))
+  const chats = useShallow((ids: string[][]) => ids.flat())(chatsByRoom)
+  const readOwners = useShallow((from: readonly GroupRoom[]) => [
+    ...new Map(
+      from
+        .flatMap((room, index) => (chatsByRoom[index]!.length ? ownersOf(room) : []))
+        .map((bot) => [botRefKey(bot), bot])
+    ).values()
+  ])
+  const owners = useAppViewExternalStore(subscribeToBotChanges, () => readOwners(rooms))
   const readers = useMemo(() => createGroupReaders(), [])
   // Acquire before the previous viewport's passive cleanup so a scroll never drops a shared read.
   useLayoutEffect(() => readers.follow(owners, chats), [readers, owners, chats])
@@ -117,18 +138,12 @@ export function useGroupItemCount(group: BotGroup, members: readonly Bot[], now:
   )
   const lists = useSyncExternalStore(readers.subscribe, () => snapshot(owners))
   return useMemo(() => {
-    if (!lists.length) {
-      return 0
-    }
-    const sessions = new Set(chats)
-    let count = 0
-    for (const list of lists) {
-      for (const item of list?.items ?? []) {
-        if (!isBotItemSnoozed(item, now) && botGroupItemInGroup(item, sessions)) {
-          count++
-        }
-      }
-    }
-    return count
-  }, [chats, lists, now])
+    const waiting = lists.flatMap((list) =>
+      (list?.items ?? []).filter((item) => !isBotItemSnoozed(item, now))
+    )
+    return chatsByRoom.map((ids) => {
+      const sessions = new Set(ids)
+      return waiting.filter((item) => botGroupItemInGroup(item, sessions)).length
+    })
+  }, [chatsByRoom, lists, now])
 }
