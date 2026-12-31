@@ -46,7 +46,7 @@ export function filterGitHubPRReviewerCandidates({
       return (
         query.lower.length === 0 ||
         includesComposedSearchText(login, query) ||
-        includesComposedSearchText(foldSearchText(user.name ?? ''), query)
+        includesComposedSearchText(foldSearchText((user.name ?? '').toLowerCase()), query)
       )
     })
     .sort((a, b) => {
