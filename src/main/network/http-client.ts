@@ -34,6 +34,7 @@ export type MainHttpClient = {
     init?: RequestInit,
     proxy?: NetworkProxySettings
   ): Promise<Response>
+  request?: Electron.Net['request']
   proxySession(): Session | null
   partitionSession?(partition: string): Session
 }

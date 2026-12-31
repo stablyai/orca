@@ -13,6 +13,7 @@ export const SHARED_DEPENDENCIES = [
   'tweetnacl',
   '@noble/hashes',
   '@types/ws',
+  'entities',
   'pinyin-pro'
 ]
 

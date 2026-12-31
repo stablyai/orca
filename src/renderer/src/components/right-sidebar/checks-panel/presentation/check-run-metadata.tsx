@@ -3,7 +3,7 @@ import {
   formatCheckTimestamp
 } from '@/components/github/pr-check-presentation'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import type { PRCheckDetail } from '../../../../../../shared/github/checks/check-types'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
 
 export function CheckRunMetadata({
   check,

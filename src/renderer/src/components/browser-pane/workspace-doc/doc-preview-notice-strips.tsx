@@ -1,5 +1,5 @@
 import { AlertCircle } from 'lucide-react'
-import type { DocPreviewFileFailure } from '../../../../../shared/document-preview/doc-preview-scheme'
+import type { DocPreviewFileFailure } from '#shared/document-preview/doc-preview-scheme'
 import { CollapsePresence } from '@/components/ui/collapse'
 import { useTranslate } from '@/i18n/use-translate'
 import { docPreviewNotices } from './doc-preview-failure-messages'

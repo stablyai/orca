@@ -1,6 +1,6 @@
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import type { AutomationListResult } from '../../../../../shared/automations/ownership/automation-list-scope'
+import type { AutomationListResult } from '#shared/automations/ownership/automation-list-scope'
 
 /** Automations that would otherwise still run and that removing these hosts orphans; one-off waits stay unlisted, as on the Automations page. */
 export function countAutomationsOnSshHosts(

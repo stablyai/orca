@@ -34,6 +34,7 @@ import { settledDaemonRestart } from '../../../daemon/providers/lifecycle/daemon
 import { isHostStoppingOrShuttingDown } from '../../../host/host-shutdown-state'
 import { assertNoMoveMetPtyStart } from '../../../pty/host-env/spawn-cwd'
 import { noteLocalWslTerminalSpawn } from './spawn-wsl-distro-notes'
+import { spawnAdmittedStart } from './spawn-admitted-start'
 
 export async function executePtySpawn(
   ctx: PtySpawnOperationState,
@@ -147,7 +148,7 @@ export async function executePtySpawn(
               throw new SavedResumeFreshRefusal(refusal)
             }
             validateDispatch()
-            providerResult = await ctx.provider.spawn(ctx.spawnOptions)
+            providerResult = await spawnAdmittedStart(ctx)
             ctx.rejectedRegistrationCandidate = providerResult
             // Lower-owner success proves physical commit even when registration observes an early exit.
             facts.reportPtySpawnCommitted?.()
@@ -185,7 +186,7 @@ export async function executePtySpawn(
         delete args.agentSessionEnsure
         delete ctx.spawnOptions.agentSessionEnsure
         validateDispatch()
-        providerResult = await ctx.provider.spawn(ctx.spawnOptions)
+        providerResult = await spawnAdmittedStart(ctx)
         facts.reportPtySpawnCommitted?.()
         ctx.stablePaneOwner = null
       }
@@ -212,7 +213,7 @@ export async function executePtySpawn(
       ctx.providerSpawnRequested = true
       ctx.result = facts.attachOnlyView
         ? await attachViewWithoutOwner(ctx.provider, ctx.spawnOptions)
-        : await ctx.provider.spawn(ctx.spawnOptions)
+        : await spawnAdmittedStart(ctx)
       facts.reportPtySpawnCommitted?.()
       ctx.stablePaneOwner = null
       ctx.rejectedRegistrationCandidate = ctx.result

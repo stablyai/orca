@@ -1,3 +1,6 @@
+import { lineageStoreKeyOfRow } from '#shared/worktree/lineage/cross-store-lineage-resolution'
+import { workspaceKeyOfRow } from '#shared/worktree/lineage/lineage-row-identity'
+import { getProjectedWorktreeLineage } from '#shared/worktree/lineage/workspace-lineage-graph'
 import {
   EMPTY_WORKSPACE_MEMBERSHIP_ROOTS,
   resolveWindowClaimMembershipRoots
@@ -62,6 +65,28 @@ export function planWindowMembership(
       Array.from(catalog.rows, (row) => workspaceIdentityOf(row.hostId ?? 'local', row.id))
     )
     const known = (ws: WorkspaceIdentity) => seen.has(ws) || catalog.isListed?.(ws)
+    // Only an incomplete ancestor path can still lead to an offline claim.
+    const missingAncestor = (ws: WorkspaceIdentity): boolean => {
+      const root = roots.rootRowByIdentity?.get(ws)
+      if (!root) {
+        return false
+      }
+      const lineage = getProjectedWorktreeLineage(root, catalog.lineageById ?? {})
+      if (
+        lineage &&
+        !known(workspaceIdentityOf(root.hostId ?? 'local', lineage.parentWorktreeId))
+      ) {
+        return true
+      }
+      const store = lineageStoreKeyOfRow(root)
+      return Boolean(
+        catalog.folderRecordOf?.(root) ||
+        (store !== undefined &&
+          catalog.crossStoreLineage?.get(store)?.crossStoreLineageByChildKey?.[
+            workspaceKeyOfRow(root)
+          ])
+      )
+    }
     // Direct claims already own their workspace without a row. A reserve would outlive a release.
     const direct = new Set<WorkspaceIdentity>()
     const unresolvedByWindow = new Map<string, boolean>()
@@ -89,7 +114,7 @@ export function planWindowMembership(
         desired.has(ws) ||
         direct.has(ws) ||
         unresolved === undefined ||
-        (!unresolved && known(ws))
+        (known(ws) && !(unresolved && missingAncestor(ws)))
       ) {
         resolvedReservations.push(ws)
       } else {
@@ -97,5 +122,11 @@ export function planWindowMembership(
       }
     }
   }
-  return { roots, desired, claimByWorkspace, resolvedReservations }
+  return {
+    roots,
+    desired,
+    claimByWorkspace,
+    resolvedReservations,
+    initialRowsAvailable: catalog.initialRowsAvailable
+  }
 }

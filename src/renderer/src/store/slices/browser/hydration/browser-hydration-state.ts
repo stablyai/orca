@@ -1,17 +1,17 @@
 import type {
   BrowserPage,
   BrowserWorkspace
-} from '../../../../../../shared/browser/workspaces/browser-workspace-types'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
-import { ORCA_BROWSER_BLANK_URL } from '../../../../../../shared/browser/browser-blank-page'
+} from '#shared/browser/workspaces/browser-workspace-types'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
+import { ORCA_BROWSER_BLANK_URL } from '#shared/browser/browser-blank-page'
 import type {
   PersistedBrowserPage,
   WorkspaceSessionState
-} from '../../../../../../shared/workspace-session/workspace-session-state-types'
-import type { BrowserPageAnnotation } from '../../../../../../shared/browser/element-grab/browser-grab-types'
-import { normalizeBrowserHistoryEntries } from '../../../../../../shared/workspace-session/workspace-session-browser-history'
-import { normalizeWorkspaceDocHistoryEntries } from '../../../../../../shared/workspace-session/workspace-doc-history'
-import type { WorkspaceVisibleTabType } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/workspace-session/workspace-session-state-types'
+import type { BrowserPageAnnotation } from '#shared/browser/element-grab/browser-grab-types'
+import { normalizeBrowserHistoryEntries } from '#shared/workspace-session/workspace-session-browser-history'
+import { normalizeWorkspaceDocHistoryEntries } from '#shared/workspace-session/workspace-doc-history'
+import type { WorkspaceVisibleTabType } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '../../../types'
 import { mirrorWorkspaceFromActivePage, normalizeUrl } from '../pages/browser-page-records'
 import {

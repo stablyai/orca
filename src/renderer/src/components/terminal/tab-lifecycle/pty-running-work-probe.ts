@@ -2,7 +2,7 @@ import { inspectRuntimeTerminalProcess } from '@/runtime/hosted-terminals/inspec
 import {
   probePtyRunningWorkWithInspection,
   type PtyRunningWorkProbe
-} from '../../../../../shared/terminal/pty/lifecycle/pty-running-work-probe'
+} from '#shared/terminal/pty/lifecycle/pty-running-work-probe'
 
 export function probePtyRunningWork(
   ptyIds: readonly string[],

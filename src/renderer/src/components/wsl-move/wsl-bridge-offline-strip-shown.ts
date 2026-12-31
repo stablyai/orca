@@ -1,12 +1,12 @@
 import { useEffect } from 'react'
 import { create } from 'zustand'
-import { wslBridgeOfflineRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { wslBridgeOfflineRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { wslMoveOrchestratorDistroKey } from './wsl-move-orchestrator-status'
 
 /** By workspace, the distro its offline strip on screen names; errors give way only to a mounted strip. */
-export const useWslBridgeOfflineStrips = create<{ shown: Readonly<Record<string, string>> }>(
-  () => ({ shown: {} })
-)
+const useWslBridgeOfflineStrips = create<{ shown: Readonly<Record<string, string>> }>(() => ({
+  shown: {}
+}))
 
 export function useNoteWslBridgeOfflineStrip(worktreeId: string, distro: string): void {
   useEffect(() => {

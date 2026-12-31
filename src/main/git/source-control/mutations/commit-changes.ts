@@ -8,7 +8,7 @@ import { detectConflictOperation, readOperationInProgress } from './git-conflict
 import { keepCommentLines } from './prepared-commit-message'
 import { invalidateGitReadCaches } from '../git-read-cache-invalidation'
 import { resolveGitDir } from '../resolve-git-dir'
-import { HOST_COPY, type GitCommitOutcome } from '../../../../shared/host-copy/host-copy'
+import { HOST_COPY, type GitCommitOutcome } from '#shared/host-copy/host-copy'
 
 export async function commitChanges(
   worktreePath: string,

@@ -66,6 +66,7 @@ export class RuntimeMobileNotificationController {
   private readonly attentionReads = new NotificationAttentionReadFrontiers()
   private readonly listeners = new Set<(event: MobileNotificationEvent) => void>()
   private readonly legacyCooldown = new Map<string, number>()
+  private presence?: AbortController
   private readonly replay = new MobileNotificationReplayBuffer()
   private pushRegistrar: MobilePushRegistrar | null = null
   private dismissalStore: MobileNotificationDismissalStore | null = null
@@ -88,6 +89,8 @@ export class RuntimeMobileNotificationController {
   }
 
   closeDismissals(): Promise<void> {
+    this.presence?.abort()
+    this.presence = undefined
     this.pending.close()
     return this.dismissalStore?.close() ?? Promise.resolve()
   }
@@ -134,14 +137,22 @@ export class RuntimeMobileNotificationController {
       bindForget(() => this.desktopClients.forget(connectionId))
     }
     this.desktopClients.report(connectionId, away, Date.now())
+    if (!away && this.presence) {
+      this.presence.abort()
+      this.releasePresence(false)
+    }
   }
 
   // Unknown must not silence phones; require fresh desktop/local activity. Headless serves use attached desktops, whose silence means away (#31570).
-  private resolveDesktopAway(): boolean | undefined {
+  private resolveDesktopAway(
+    surface: ReturnType<typeof getRuntimeDesktopSurface>
+  ): boolean | undefined {
     if (this.desktopClients.anyPresent(Date.now())) {
       return false
     }
-    const surface = getRuntimeDesktopSurface()
+    if (surface.requestDesktopAway) {
+      return undefined
+    }
     return surface.isAwayForMobileNotifications ? surface.isAwayForMobileNotifications() : true
   }
 
@@ -151,6 +162,7 @@ export class RuntimeMobileNotificationController {
   }
 
   dispatch(event: MobileNotificationEvent, retry?: Parameters<Recovery['defer']>[1]): void {
+    const surface = getRuntimeDesktopSurface()
     if (event.type === 'notification') {
       if (this.attentionReads.covers({ ...event, origin: event.structuredOrigin })) {
         return
@@ -171,7 +183,7 @@ export class RuntimeMobileNotificationController {
       event = {
         ...event,
         legacySocketAllowed,
-        desktopAway: this.resolveDesktopAway()
+        desktopAway: this.resolveDesktopAway(surface)
       }
     }
     const recorded = recordMobileNotificationDelivery(
@@ -182,9 +194,58 @@ export class RuntimeMobileNotificationController {
       this.legacyCooldown,
       retry
     )
-    if (recorded) {
-      notify(this.listeners, (listener) => listener({ ...recorded }), 'mobile-notification')
+    if (!recorded) {
+      return
     }
+    if (this.presence) {
+      if (recorded.type === 'dismiss') {
+        if (!this.replay.dismissWhileHeld(recorded)) {
+          this.presence.abort()
+          this.releasePresence(undefined)
+          this.publish(recorded)
+        } else {
+          // Send the dismissal fence without advancing the socket cursor past held alerts.
+          const { notificationId, notificationEpoch, notificationSeq } = recorded
+          this.publish({
+            type: 'dismiss',
+            notificationId,
+            dismissedDelivery: recorded.dismissedDelivery ?? {
+              notificationId,
+              notificationEpoch,
+              notificationSeq
+            }
+          })
+        }
+      }
+      return
+    }
+    if (
+      recorded.type === 'notification' &&
+      recorded.desktopAway === undefined &&
+      surface.requestDesktopAway
+    ) {
+      const controller = new AbortController()
+      this.presence = controller
+      this.replay.holdFrom(recorded.notificationSeq)
+      void surface.requestDesktopAway(controller.signal).then((away) => {
+        if (!controller.signal.aborted) {
+          this.releasePresence(away)
+        }
+      })
+      return
+    }
+    this.publish(recorded)
+  }
+
+  private releasePresence(away: boolean | undefined): void {
+    this.presence = undefined
+    for (const event of this.replay.releaseHeld(away)) {
+      this.publish(event)
+    }
+  }
+
+  private publish(event: MobileNotificationEvent): void {
+    notify(this.listeners, (listener) => listener({ ...event }), 'mobile-notification')
   }
 
   getMissedSince(lastSeenSeq: number, epoch?: string) {

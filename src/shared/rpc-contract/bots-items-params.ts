@@ -32,8 +32,6 @@ const Files = lazyZodSchema(() =>
     .max(AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT + BOT_ITEM_COMMENT_FILE_MAX_COUNT)
     .optional()
 )
-/** A group's rooms and threads hold one session per member, and keep each one a member left. */
-const BOT_ITEM_LIST_CHATS_MAX = 5_000
 
 export const BotItemsAdd = lazyZodSchema(() =>
   z.object({
@@ -166,7 +164,7 @@ export const BotItemsOwnerList = lazyZodSchema(() =>
     /** Only this chat's items, counts included. */
     chatId: OptionalString,
     /** Only these chats' items, counts included; a host before it ignores it, so one chat goes as `chatId`. */
-    chatIds: z.array(z.string().min(1)).max(BOT_ITEM_LIST_CHATS_MAX).optional(),
+    chatIds: z.array(z.string().min(1)).max(BOT_ITEM_LIMITS.listChatsMax).optional(),
     /** Only one person's items, counts included: a teammate's account, or null for the owner's own. */
     person: z.string().min(1).nullable().optional(),
     /** Without `person`: everyone's, not the caller's default (a teammate's own), as `item list --everyone`. */

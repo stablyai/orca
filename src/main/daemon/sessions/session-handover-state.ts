@@ -12,7 +12,7 @@ import type {
   SuspendedEmulatorCheckpoint
 } from './suspended-emulator-checkpoint'
 
-export type SerializedEmulatorCheckpoint = {
+type SerializedEmulatorCheckpoint = {
   compressedPayloadBase64: string
   uncompressedByteLength: number
   visibleProjection: BaseVisibleProjectionSnapshot
@@ -31,11 +31,12 @@ export type OutputPlaneHandoverState = {
   pendingOutputRecords: PendingOutputRecord[]
   pendingOutputSeq: number
   pendingOutputOverflowed: boolean
+  pendingOutputClearSeq?: number
   historySeeded?: boolean
   historySeedShellPosition?: string
 }
 
-export type HandoverRustPtyRecord = {
+type HandoverRustPtyRecord = {
   ptyId: number
   pid: number
   ptsName?: string
@@ -74,11 +75,12 @@ export type OutputPlaneHandoverHydration = {
   pendingOutputRecords: PendingOutputRecord[]
   pendingOutputSeq: number
   pendingOutputOverflowed: boolean
+  pendingOutputClearSeq?: number
   historySeeded?: boolean
   historySeedShellPosition?: string
 }
 
-export function serializeSuspendedCheckpoint(
+function serializeSuspendedCheckpoint(
   checkpoint: SuspendedEmulatorCheckpoint
 ): SerializedEmulatorCheckpoint {
   return {
@@ -94,7 +96,7 @@ export function serializeSuspendedCheckpoint(
   }
 }
 
-export function deserializeSuspendedCheckpoint(
+function deserializeSuspendedCheckpoint(
   serialized: SerializedEmulatorCheckpoint
 ): SuspendedEmulatorCheckpoint {
   return {
@@ -122,6 +124,7 @@ export function hydrateOutputPlaneHandoverState(
     pendingOutputRecords: serialized.pendingOutputRecords,
     pendingOutputSeq: serialized.pendingOutputSeq,
     pendingOutputOverflowed: serialized.pendingOutputOverflowed,
+    pendingOutputClearSeq: serialized.pendingOutputClearSeq,
     historySeeded: serialized.historySeeded,
     historySeedShellPosition: serialized.historySeedShellPosition
   }
@@ -176,6 +179,7 @@ export function buildOutputPlaneHandoverState(params: {
   pendingOutputRecords: readonly PendingOutputRecord[]
   pendingOutputSeq: number
   pendingOutputOverflowed: boolean
+  pendingOutputClearSeq?: number
   historySeeded?: boolean
   historySeedShellPosition?: string
 }): OutputPlaneHandoverState | null {
@@ -189,6 +193,7 @@ export function buildOutputPlaneHandoverState(params: {
     pendingOutputRecords: params.pendingOutputRecords.slice(),
     pendingOutputSeq: params.pendingOutputSeq,
     pendingOutputOverflowed: params.pendingOutputOverflowed,
+    pendingOutputClearSeq: params.pendingOutputClearSeq,
     ...(params.historySeeded !== undefined ? { historySeeded: params.historySeeded } : {}),
     ...(params.historySeedShellPosition !== undefined
       ? { historySeedShellPosition: params.historySeedShellPosition }
