@@ -133,3 +133,18 @@ it('stays open until it is reported that a closed worker is gone', () => {
   clearUndecidedGoneWorker(db, id)
   expect(isOpen(runId)).toBe(false)
 })
+
+it('stays open while an older attempt on a paired computer still owes its stop', () => {
+  db = new OrchestrationDb(':memory:')
+  // Stopped there without proof for its helpers, then retried here and stopped.
+  const { runId, taskId } = runWithTask('blocked', [['stopped']])
+  db.db
+    .prepare(
+      `INSERT INTO remote_dispatches (dispatch_id, conversation_id, run_id, environment_id, task_id, status, worker_state, stop_owed)
+       VALUES ('ctx_there', 'conversation', ?, 'env', ?, 'failed', 'stopped', 1)`
+    )
+    .run(runId, taskId)
+  expect(isOpen(runId)).toBe(true)
+  db.db.exec('UPDATE remote_dispatches SET stop_owed = 0')
+  expect(isOpen(runId)).toBe(false)
+})

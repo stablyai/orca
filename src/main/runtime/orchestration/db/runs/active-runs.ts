@@ -1,11 +1,11 @@
 import type { OrchestrationDb } from '../orchestration-db'
 import { ABANDONED_HERE } from '../remote-owned/remote-dispatch-records'
 
-/** How the Task's latest worker provably ended: 'stopped' (given up too), 'closed' or null. A crash,
- *  a turn that may outlive its stop, and a stop a server still owes are no proof. */
+/** How the Task's latest worker provably ended: 'stopped' (given up too), 'closed' or null. A crash
+ *  and a turn that may outlive its stop are no proof. */
 const WORKER_ENDED_SQL = `CASE WHEN EXISTS (SELECT 1 FROM remote_placements WHERE task_id = t.id) THEN
     (SELECT 'stopped' FROM remote_placements p JOIN remote_dispatches r ON r.dispatch_id = p.dispatch_id
-      WHERE p.task_id = t.id AND r.stop_owed = 0 AND (r.worker_state = 'stopped' OR r.task_settled_here = ${ABANDONED_HERE}))
+      WHERE p.task_id = t.id AND (r.worker_state = 'stopped' OR r.task_settled_here = ${ABANDONED_HERE}))
   ELSE (SELECT CASE
       WHEN w.state = 'stopped' OR COALESCE(w.stage, d.last_failure) = 'abandoned' THEN 'stopped'
       -- Answering a decision after the close readies the Task on purpose; both times to the second.
@@ -27,12 +27,14 @@ const activeRunSql = (openTask: string): string => `SELECT 1 WHERE
 
 const ACTIVE_RUN_SQL = activeRunSql("t.status IN ('pending', 'ready', 'dispatched', 'blocked')")
 const UNFINISHED_RUN_SQL = activeRunSql(`t.status IN ('pending', 'dispatched')
-    OR (t.status IN ('ready', 'blocked') AND EXISTS (SELECT 1 FROM undecided_gone_workers WHERE run_id = t.run_id))
+    OR (t.status IN ('ready', 'blocked') AND (EXISTS (SELECT 1 FROM undecided_gone_workers WHERE run_id = t.run_id)
+      OR EXISTS (SELECT 1 FROM remote_dispatches WHERE run_id = t.run_id AND stop_owed = 1)))
     OR (t.status = 'blocked' AND ${WORKER_ENDED_SQL} IS NULL)
     OR (t.status = 'ready' AND ${WORKER_ENDED_SQL} IS NOT 'closed')`)
 
 /** The Runs with work still open: a worker, Task, gate, question, bot request or unread mail. With
- *  `unfinished`, not one that only has a Task whose worker provably ended, once that is reported. */
+ *  `unfinished`, not one that only has a Task whose worker provably ended, once that is
+ *  reported and its Run owes no server a stop. */
 export function activeRunIds(
   db: OrchestrationDb,
   runIds: readonly string[],
