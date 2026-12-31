@@ -1999,7 +1999,7 @@
       "resetting": "正在重置…",
       "resettingLabel": "正在重置 Codex 速率限制",
       "scopedHint": "为 {{scopeLabel}} 使用一次已获得的重置额度",
-      "useReset": "使用重置额度",
+      "useReset": "使用",
       "useResetLabel": "使用 Codex 速率限制重置额度"
     },
     "customKeyModal": {
