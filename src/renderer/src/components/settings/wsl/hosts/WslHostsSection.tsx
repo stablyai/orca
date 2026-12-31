@@ -84,7 +84,6 @@ export function WslHostsSection({
       return
     }
     setConnectingId(environmentId)
-    dismissWslHostRefusal(environmentId)
     try {
       // Update retries a deferred or skipped update behind the terminal check; Force passes it.
       await api.connect({
@@ -94,6 +93,7 @@ export function WslHostsSection({
         ...(intent ? { intent } : {}),
         ...(pastLiveTerminals ? { pastLiveTerminals } : {})
       })
+      dismissWslHostRefusal(environmentId)
       onChanged()
     } catch (error) {
       // The main process's message is for the user; Electron's wrapper and the class name aren't.

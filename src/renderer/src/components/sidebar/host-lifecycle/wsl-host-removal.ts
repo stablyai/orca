@@ -6,7 +6,7 @@ import { useAppStore } from '@/store'
 import { runEnclosingWorktreeRemoval } from '@/store/workspaces/selection/active-worktree-deselection-intent'
 import { workspaceOwnerHostId } from '@/lib/workspace/ownership/workspace-row-owner-host'
 import {
-  dismissWslHostRefusal,
+  dismissWslHostRefusalUnlessKept,
   wslHostRefusalToast
 } from '@/runtime/hosts/wsl/wsl-host-refusal-toast'
 import { wslHostStopReasonMessage } from '@/runtime/hosts/wsl/wsl-host-failure-text'
@@ -29,8 +29,8 @@ async function removeWslHostImpl(environmentId: string): Promise<WslHostRemovalO
       )
     )
   }
-  dismissWslHostRefusal(environmentId)
   const serverStop = await api.remove({ environmentId })
+  dismissWslHostRefusalUnlessKept(environmentId, serverStop)
   const state = useAppStore.getState()
   // Clear activation so the removed host stops receiving workspace calls, though its records remain listed.
   if (

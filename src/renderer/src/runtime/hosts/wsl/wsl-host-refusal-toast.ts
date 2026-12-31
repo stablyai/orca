@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import type { WslHostServerStop } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 
 const refusalToastId = (environmentId: string): string => `wsl-host-refusal:${environmentId}`
 
@@ -7,7 +8,17 @@ export function wslHostRefusalToast(environmentId: string): { id: string; durati
   return { id: refusalToastId(environmentId), duration: Infinity }
 }
 
-/** The user tries again, or keeps the host: the last refusal no longer says what is true. */
+/** Only once a try worked: a refusal within 200 ms of a dismissal would vanish with the old one. */
 export function dismissWslHostRefusal(environmentId: string): void {
   toast.dismiss(refusalToastId(environmentId))
+}
+
+/** A Remove that kept the host says so in a new refusal, which replaces the old one. */
+export function dismissWslHostRefusalUnlessKept(
+  environmentId: string,
+  serverStop: WslHostServerStop | undefined
+): void {
+  if (serverStop?.stopped !== false || !serverStop.kept) {
+    dismissWslHostRefusal(environmentId)
+  }
 }
