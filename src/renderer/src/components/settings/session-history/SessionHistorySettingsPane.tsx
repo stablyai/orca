@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   AiVaultSearchSettingsSchema,
   resolveAiVaultSearchSettings
-} from '../../../../../shared/ai-vault/search/ai-vault-search-settings'
+} from '#shared/ai-vault/search/ai-vault-search-settings'
 import {
   getLocalExecutionHostLabel,
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
+import { getHostDisplayLabelOverrides } from '#shared/execution-host/host-setting-overrides'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { translateLocalExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
@@ -36,6 +37,9 @@ import {
 import { useSessionSearchStatus } from '../../session-search/use-session-search-status'
 import { useRuntimeEnvironmentCatalog } from '../runtime-environments/catalog/use-runtime-environment-catalog'
 import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { isWslHostRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { wslHostSessionSearchConnection } from './session-search-wsl-hosts'
 
 export function SessionHistorySettingsPane({
   settings,
@@ -56,6 +60,13 @@ export function SessionHistorySettingsPane({
   const [refresh, setRefresh] = useState(0)
   const [serverStates, setServerStates] = useState<Record<string, SessionSearchComputerState>>({})
   const { environments, detailsByEnvironmentId } = useRuntimeEnvironmentCatalog()
+  // The catalog leaves WSL hosts out, but each keeps its own index that only it can turn on (#68299).
+  const savedEnvironments = useAppStoreKey('runtimeEnvironments')
+  const wslHostStatuses = useAppStoreKey('wslHostStatuses')
+  const wslHosts = useMemo(
+    () => savedEnvironments.filter(isWslHostRuntimeEnvironment),
+    [savedEnvironments]
+  )
   const localRead = useSessionSearchStatus({
     executionHostId: LOCAL_EXECUTION_HOST_ID,
     active: policy.enabled && !isWebClient,
@@ -69,15 +80,18 @@ export function SessionHistorySettingsPane({
     }
   }, [])
 
-  const servers = isWebClient ? [] : environments
+  const servers = isWebClient ? [] : [...environments, ...wslHosts]
+  const renames = getHostDisplayLabelOverrides(settings)
   const localEntry: SessionSearchComputerEntry = {
     id: LOCAL_EXECUTION_HOST_ID,
-    name: translateLocalExecutionHostLabel(getLocalExecutionHostLabel()),
+    name:
+      renames.get(LOCAL_EXECUTION_HOST_ID) ??
+      translateLocalExecutionHostLabel(getLocalExecutionHostLabel()),
     state: policy.enabled ? 'on' : 'off'
   }
   const serverEntries = servers.map((environment) => ({
     id: environment.id,
-    name: environment.name,
+    name: renames.get(toRuntimeExecutionHostId(environment.id)) ?? environment.name,
     state: serverStates[environment.id] ?? 'checking',
     environment
   }))
@@ -191,7 +205,7 @@ export function SessionHistorySettingsPane({
               )
             : t(
                 'sessionHistory.settings.computersConsent',
-                'Each computer keeps its own searchable index of agent conversations. Authenticated paired clients can receive search results.'
+                'Each computer indexes its own agent chats. Authenticated paired devices can receive results.'
               )}
         </p>
       </div>
@@ -226,7 +240,11 @@ export function SessionHistorySettingsPane({
           node: (
             <SessionHistoryServerRow
               environment={entry.environment}
+              name={entry.name}
               details={detailsByEnvironmentId[entry.id]}
+              {...(isWslHostRuntimeEnvironment(entry.environment)
+                ? { connection: wslHostSessionSearchConnection(wslHostStatuses[entry.id], t) }
+                : {})}
               refresh={refresh}
               onError={setError}
               onStateChange={handleServerState}

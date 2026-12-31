@@ -1,13 +1,10 @@
-import { projectGroupHookOwner } from '../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
+import { projectGroupHookOwner } from '#shared/workspace-setup/hooks/workspace-hook-owner'
 import { getRepositoryGitHooksSearchEntries } from '@/components/settings/repository/hooks/repository-git-hooks-search-entries'
 import { getAdvancedPaneSearchEntries } from '@/components/settings/advanced/advanced-search'
 import { getDeveloperPermissionsPaneSearchEntries } from '@/components/settings/developer-permissions/developer-permissions-search'
 import { getExperimentalPaneSearchEntries } from '@/components/settings/advanced/experimental-search'
 import { getWslHostsSearchEntries } from '@/components/settings/wsl/hosts/wsl-hosts-search'
-import {
-  getPluginsPaneSearchEntries,
-  getPluginsSectionPresentation
-} from '@/components/settings/plugins/plugins-search'
+import { getPluginsPaneSearchEntries } from '@/components/settings/plugins/plugins-search'
 import { getPrivacyPaneSearchEntries } from '@/components/settings/privacy/privacy-search'
 import { getRepositoryPaneSearchEntries } from '@/components/settings/repository/repository-search'
 import { buildSettingsProjectList } from '@/components/settings/navigation/settings-project-list'
@@ -20,8 +17,8 @@ import {
   PROJECT_SETTINGS_SECTION_ID,
   type SettingsNavSection
 } from '@/components/settings/navigation/settings-navigation-types'
-import { getRepoKindLabel } from '../../../../../shared/repository/repo-kind'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import { getRepoKindLabel } from '#shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   Blocks,
   Bug,
@@ -156,12 +153,11 @@ export function buildRemoteSettingsSections(
             title: t('auto.hooks.useSettingsNavigationMetadata.pluginsTitle', 'Plugins'),
             description: t(
               'auto.hooks.useSettingsNavigationMetadata.pluginsDescription',
-              'Install and manage Orca plugins (Alpha).'
+              'Install and manage Orca plugins.'
             ),
             icon: Blocks,
             searchEntries: getPluginsPaneSearchEntries(),
-            group: 'experimental',
-            badge: getPluginsSectionPresentation(t).badge
+            group: 'experimental'
           }
         ]
       : [])
@@ -183,7 +179,7 @@ export function buildProjectSettingsSections(
   const projectSettingsTitle = t('settings.breadcrumb.projectSettings', 'Project Settings')
   const projectSettingsDescription = t(
     'settings.projects.overviewDescription',
-    'Choose a project to configure its repositories, secrets, hooks, and workspace defaults.'
+    'Choose a project to edit repositories, secrets, hooks and workspace defaults.'
   )
   return [
     {

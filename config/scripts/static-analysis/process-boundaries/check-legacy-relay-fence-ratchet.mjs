@@ -1,7 +1,10 @@
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import { readTrackedSources, runEntryRatchet } from '../ratchet-baseline/ratchet-baseline.mjs'
+import {
+  readTrackedSourcesMatching,
+  runEntryRatchet
+} from '../ratchet-baseline/ratchet-baseline.mjs'
 import { collectModuleSpecifiers } from '../module-requests/static-module-specifiers.mjs'
 
 // COMPAT(legacy-relay-bridge): retirement (2027-01-15) deletes LEGACY_FOLDER and edits its external importers/tagged seams; both lists may only shrink.
@@ -26,35 +29,24 @@ export function importsLegacyFolder(file, specifier) {
   return target === LEGACY_FOLDER || target.startsWith(`${LEGACY_FOLDER}/`)
 }
 
-export function collectLegacyRelayImporters(
-  root = process.cwd(),
-  specifiersFor = collectModuleSpecifiers
-) {
-  const sources = readTrackedSources(
-    root,
-    SCAN_ROOTS,
-    (rel) => CODE.test(rel) && isOutsideFolder(rel)
-  )
-  return [...sources]
-    .filter(
-      ([rel, text]) =>
-        text.includes('legacy-relay') &&
-        specifiersFor(rel, text).some((s) => importsLegacyFolder(rel, s))
-    )
-    .map(([rel]) => rel)
-    .sort()
-}
-
-export function collectLegacyRelayCompatTags(root = process.cwd()) {
-  const sources = readTrackedSources(
-    root,
-    SCAN_ROOTS,
-    (rel) => isOutsideFolder(rel) && !rel.endsWith('-baseline.txt') && !rel.startsWith(SELF)
-  )
-  return [...sources]
-    .filter(([, text]) => text.includes(COMPAT_TAG))
-    .map(([rel]) => rel)
-    .sort()
+function collectEntries(root) {
+  const importers = []
+  const tags = []
+  // COMPAT_TAG also contains 'legacy-relay', so both lists can use the same search.
+  const sources = readTrackedSourcesMatching(root, SCAN_ROOTS, ['legacy-relay'], isOutsideFolder)
+  for (const [rel, text] of sources) {
+    if (
+      CODE.test(rel) &&
+      text.includes('legacy-relay') &&
+      collectModuleSpecifiers(rel, text).some((s) => importsLegacyFolder(rel, s))
+    ) {
+      importers.push(rel)
+    }
+    if (!rel.endsWith('-baseline.txt') && !rel.startsWith(SELF) && text.includes(COMPAT_TAG)) {
+      tags.push(rel)
+    }
+  }
+  return { importers: importers.sort(), tags: tags.sort() }
 }
 
 const IMPORTERS = {
@@ -65,7 +57,6 @@ const IMPORTERS = {
     '# The relay retirement (2027-01-15) deletes the folder and edits exactly these files.',
     '# Prune: pnpm check:legacy-relay-fence-ratchet --prune'
   ],
-  collect: (root) => collectLegacyRelayImporters(root),
   fix: [
     `New code must not reach into ${LEGACY_FOLDER}/. Released relay hosts are served only by the`,
     'existing seams; put relay-only code inside the folder and reach it from an existing importer.'
@@ -80,7 +71,6 @@ const TAGS = {
     '# Each tag marks code the relay retirement (2027-01-15) deletes or edits.',
     '# Prune: pnpm check:legacy-relay-fence-ratchet --prune'
   ],
-  collect: (root) => collectLegacyRelayCompatTags(root),
   fix: [
     `A new ${COMPAT_TAG} seam outside ${LEGACY_FOLDER}/ grows what retirement must edit.`,
     'Keep relay-only behaviour inside the folder instead.'
@@ -88,8 +78,10 @@ const TAGS = {
 }
 
 export function main(root = process.cwd(), arg = undefined) {
-  const importers = runEntryRatchet(IMPORTERS, root, arg)
-  const tags = runEntryRatchet(TAGS, root, arg)
+  let entries
+  const read = () => (entries ??= collectEntries(root))
+  const importers = runEntryRatchet({ ...IMPORTERS, collect: () => read().importers }, root, arg)
+  const tags = runEntryRatchet({ ...TAGS, collect: () => read().tags }, root, arg)
   return importers || tags
 }
 

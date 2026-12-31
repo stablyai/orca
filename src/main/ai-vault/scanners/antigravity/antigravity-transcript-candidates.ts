@@ -1,10 +1,10 @@
 import type { Dirent } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
-import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { wslGatedLstat } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { WslTranscriptFsError } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
-import type { AiVaultScanIssue } from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import { isOrcaJournalSessionPath } from '../../../../shared/ai-vault/session-display/orca-journal-session-path'
+import type { AiVaultScanIssue } from '#shared/ai-vault/contracts/ai-vault-types'
+import { isOrcaJournalSessionPath } from '#shared/ai-vault/session-display/orca-journal-session-path'
 import type { SessionDiscoveryStatCache } from '../../discovery/session-discovery-stat-cache'
 import { recordSessionScanIssue, scanIssueTextFromError } from '../../parsing/session-scan-issues'
 import type {
@@ -157,7 +157,8 @@ export async function appendChunkedAntigravityTranscripts(
   keepScopeFiles: boolean,
   issues: AiVaultScanIssue[],
   signal?: AbortSignal,
-  statCache?: SessionDiscoveryStatCache
+  statCache?: SessionDiscoveryStatCache,
+  onObserved?: (logsDir: string) => void
 ): Promise<SessionFileDiscovery> {
   if (chunkOnlyLogsDirs.length === 0) {
     return discovery
@@ -165,7 +166,13 @@ export async function appendChunkedAntigravityTranscripts(
   const observed = await mapWithConcurrency(
     chunkOnlyLogsDirs,
     CHUNK_DISCOVERY_CONCURRENCY,
-    (logsDir) => observeChunkedLogsDir(logsDir, issues, statCache, signal)
+    async (logsDir) => {
+      const file = await observeChunkedLogsDir(logsDir, issues, statCache, signal)
+      if (file) {
+        onObserved?.(logsDir)
+      }
+      return file
+    }
   )
   const chunkFiles = observed.filter((file): file is FileWithMtime => file !== null)
   if (chunkFiles.length === 0) {

@@ -1,11 +1,11 @@
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useCallback, useEffect, useState } from 'react'
-import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 import { isBrowserSignInImportRunning } from '../assemble-chrome/feedback/browser-sign-in-import-offer-state'
 import type {
   BrowserPermissionDeniedEvent,
   BrowserPopupEvent
-} from '../../../../../shared/browser/guest-lifecycle/browser-guest-events'
+} from '#shared/browser/guest-lifecycle/browser-guest-events'
 import { appStoreActions } from '@/store/actions'
 
 export type BrowserResourceNotice =
@@ -29,7 +29,7 @@ export function useBrowserPageResourceNotices(browserTabId: string): {
       setNotice(typeof notice === 'string' ? { kind: 'text', text: notice } : notice),
     []
   )
-  const browserSessionImportState = useAppStore((s) => s.browserSessionImportState)
+  const browserSessionImportState = useAppStoreKey('browserSessionImportState')
   const clearBrowserSessionImportState = appStoreActions.clearBrowserSessionImportState
 
   useEffect(() => {

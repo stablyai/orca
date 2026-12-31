@@ -1,17 +1,20 @@
 // Start facts are live-only and expire on a new binding; failures persist until another start unless a later bind supersedes them.
 
-import { NEWER_DAEMON_HOLD_ERROR } from '../../../../shared/terminal/daemon/newer-daemon-hold'
+import { parseTerminalSpawnDeferral } from '#shared/terminal/pty/admission/spawn-admission-contract'
+import { NEWER_DAEMON_HOLD_ERROR } from '#shared/terminal/daemon/newer-daemon-hold'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type {
   PaneLaunchStatus,
   PaneResumeOutcome,
   PaneStartStatus,
   PublishedWorkspaceLayout
-} from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+} from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import { errorMessage } from '#shared/errors/error-message'
 import { bindingOf, PaneLiveFacts } from './pane-live-facts'
 
-export type PaneStartFact = { status: PaneStartStatus; reason?: string }
+export type PaneStartFact = { status: PaneStartStatus; reason?: string; exitCode?: number }
 
-/** A pane's start status (layout-owner build), given the pane's current binding (`bindingOf`). */
+/** A pane's start status, given the pane's current binding (`bindingOf`). */
 export type PaneStartFactOf = (paneKey: string, binding: string) => PaneStartFact | null
 
 export class PaneStartStatuses extends PaneLiveFacts<PaneStartFact> {}
@@ -26,14 +29,80 @@ export function markPaneSleeping(
   }
 }
 
+/** Marks a main-retained exited pane scoped to its dead binding so Restart/rebind automatically clears it. */
+export function markPaneExited(
+  statuses: PaneStartStatuses | null | undefined,
+  paneKey: string,
+  exitCode: number,
+  ptyId: string
+): void {
+  statuses?.set(paneKey, { status: 'exited', exitCode }, { ptyId })
+}
+
+/** Clears a stale sleeping status without disturbing active starts, holds or failures. */
+export function clearPaneSleeping(
+  statuses: PaneStartStatuses | null | undefined,
+  paneKey: string
+): void {
+  if (statuses?.peek(paneKey)?.status === 'sleeping') {
+    statuses.clear(paneKey)
+  }
+}
+
+/** Clears stale sleeping statuses for panes currently bound to a terminal that just became live. */
+export function clearSleepingPanesForLivePty(
+  statuses: PaneStartStatuses | null | undefined,
+  ptyId: string,
+  store:
+    | {
+        getWorkspaceSessionHostIds?: () => readonly string[]
+        getWorkspaceSession?: (hostId?: string) => {
+          terminalLayoutsByTabId?: Record<string, { ptyIdsByLeafId?: Record<string, string> }>
+        }
+      }
+    | null
+    | undefined,
+  defaultHostId: string
+): void {
+  if (!statuses || statuses.size === 0 || !store?.getWorkspaceSession) {
+    return
+  }
+  const sleepingKeys: string[] = []
+  for (const [paneKey, fact] of statuses.entries()) {
+    if (fact.status === 'sleeping') {
+      sleepingKeys.push(paneKey)
+    }
+  }
+  if (sleepingKeys.length === 0) {
+    return
+  }
+  const hostIds = store.getWorkspaceSessionHostIds?.() ?? [defaultHostId]
+  for (const paneKey of sleepingKeys) {
+    const parsed = parsePaneKey(paneKey)
+    if (!parsed) {
+      continue
+    }
+    for (const hostId of hostIds) {
+      if (
+        store.getWorkspaceSession(hostId)?.terminalLayoutsByTabId?.[parsed.tabId]?.ptyIdsByLeafId?.[
+          parsed.leafId
+        ] === ptyId
+      ) {
+        statuses.clear(paneKey)
+        break
+      }
+    }
+  }
+}
+
 /** Whether main's resume of a pane's agent came back, set with the terminal that start made. */
 export class PaneResumeOutcomes extends PaneLiveFacts<PaneResumeOutcome> {}
 
 /** The working status a window tab's agent launch starts with, set with the terminal it started. */
 export class PaneLaunchStatuses extends PaneLiveFacts<PaneLaunchStatus> {}
 
-/** A pane's resume outcome (layout-owner build), given the pane's current binding (`bindingOf`). */
-export type PaneResumeOutcomeOf = (paneKey: string, binding: string) => PaneResumeOutcome | null
+/** A pane's resume outcome, given the pane's current binding (`bindingOf`). */
+type PaneResumeOutcomeOf = (paneKey: string, binding: string) => PaneResumeOutcome | null
 
 /** A pane's live start facts as laid over its published copy: its start status, resume outcome or both. */
 export type PaneLaidFact = Partial<PaneStartFact> & {
@@ -41,7 +110,7 @@ export type PaneLaidFact = Partial<PaneStartFact> & {
   launchStatus?: PaneLaunchStatus
 }
 
-/** Where a pane's live start facts come from (layout-owner build). */
+/** Where a pane's live start facts come from. */
 export type PaneFactSources = {
   paneStartFact?: PaneStartFactOf
   paneResumeOutcome?: PaneResumeOutcomeOf
@@ -102,6 +171,7 @@ export function withPaneStartFacts(
                       ...pane,
                       ...(fact.status ? { status: fact.status } : {}),
                       ...(fact.reason ? { statusReason: fact.reason } : {}),
+                      ...(fact.exitCode !== undefined ? { exitCode: fact.exitCode } : {}),
                       ...(fact.resumeOutcome ? { resumeOutcome: fact.resumeOutcome } : {}),
                       ...(fact.launchStatus ? { launchStatus: fact.launchStatus } : {})
                     }
@@ -124,8 +194,12 @@ export function isPaneStartHeld(
   return newerDaemonHolding && statuses.peekBoundTo(paneKey, boundPtyId)?.status === 'held'
 }
 
-/** A start that threw: held when a newer build's terminal service may still run it, else failed. */
-export function paneStartFailure(error: unknown): PaneStartFact {
-  const reason = error instanceof Error ? error.message : String(error)
+/** A start that threw: held when a newer build's terminal service may still run it, asleep when the
+ *  host put off an automatic one, else failed. */
+export function paneStartFailure(error: unknown, automatic = false): PaneStartFact {
+  const reason = errorMessage(error)
+  if (automatic && parseTerminalSpawnDeferral(reason)) {
+    return { status: 'sleeping', reason }
+  }
   return { status: reason === NEWER_DAEMON_HOLD_ERROR ? 'held' : 'failed', reason }
 }

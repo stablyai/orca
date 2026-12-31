@@ -1,15 +1,16 @@
+import { resolveContinuedRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import {
   isAiVaultDatabaseRowAgent,
   isAiVaultDeletableAgent,
   isAiVaultSyntheticSessionPath as isSyntheticAiVaultSessionPath
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-session-deletion'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import { pairingEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { parseRoutableExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import '../session-list/ai-vault-session-filters'
 import { agentLabel } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
-import { canUseLocalAiVaultSessionPathActions } from './ai-vault-session-path-actions'
+import { canUseLocalAiVaultSessionPathActions } from '@/lib/agent-session/history/ai-vault-session-path-actions'
 
 /** How the row's owning host answers delete; null support means not yet probed, so the click checks. */
 export type AiVaultSessionDeleteHost = {
@@ -23,6 +24,20 @@ export function aiVaultSessionRuntimeEnvironmentId(
 ): string | null {
   const host = parseRoutableExecutionHostId(session.executionHostId)
   return host?.kind === 'runtime' ? host.environmentId : null
+}
+
+export function aiVaultSessionDeleteTarget(
+  session: Pick<AiVaultSession, 'executionHostId' | 'hostPairingRevision'>
+) {
+  const environmentId = aiVaultSessionRuntimeEnvironmentId(session)
+  // Fence to the pairing that listed this row (or its same-host rotation), never a re-pair elsewhere.
+  const pairingRevision = environmentId
+    ? resolveContinuedRuntimeEnvironmentRevision(
+        pairingEnvironmentId(environmentId),
+        session.hostPairingRevision
+      )
+    : undefined
+  return { environmentId, pairingRevision }
 }
 
 export function aiVaultSessionHostUpdateRequiredReason(

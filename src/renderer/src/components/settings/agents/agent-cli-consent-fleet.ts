@@ -1,5 +1,7 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAppStateViewActive } from '@/store/retained-views/app-state-view'
 import {
   appRuntimeStatusSubscriptions,
@@ -12,24 +14,18 @@ import {
   agentCliUpdateHostKey,
   agentCliUpdateHostTarget
 } from '@/store/slices/runtime-host-updates/agent-cli-update-check-scope'
-import { PrioritySemaphore } from '../../../../../shared/concurrency/priority-semaphore'
 import {
-  agentCliPolicy,
-  type AgentCliPolicy,
-  type AgentCliUpdateMode as Mode
-} from '../../../../../shared/updater/agent-cli-update-mode'
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId
+} from '#shared/execution-host/execution-host'
+import { getHostDisplayLabelOverrides } from '#shared/execution-host/host-setting-overrides'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
+import { agentCliPolicy } from '#shared/updater/agent-cli-update-mode'
+import type { AgentCliUpdateMode as Mode } from '#shared/updater/automatic-update-mode'
 import type { AppState } from '@/store/types'
-import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 
-type Consent = {
-  revision: string
-  explicit: boolean
-  stored: Mode
-  effective: Mode
-  policy: AgentCliPolicy
-  canAuto: boolean
-  installationId?: string
-}
+type Consent = RpcResultByMethod['agentCliUpdate.consentGet']
 type Host = { id: string; name: string; key: string; pairing?: number; skip?: 'offline' | 'older' }
 type Machine = Host & { consent?: Consent | null }
 type Outcome = 'saved' | 'unchanged' | 'offline' | 'older' | 'managed' | 'failed' | 'unconfirmed'
@@ -37,7 +33,7 @@ type Result = { machine: Machine; outcome: Outcome }
 const slots = new PrioritySemaphore(4)
 
 type Reads = { controller: AbortController; selected: string; requested: Set<string> }
-export async function queuedConsent<T>(task: () => Promise<T>, reads?: Reads, key?: string) {
+async function queuedConsent<T>(task: () => Promise<T>, reads?: Reads, key?: string) {
   const priority = reads ? () => (reads.selected === key ? 1 : 2) : 0
   const release = await slots.acquire(priority, reads?.controller.signal)
   const cooldown = new Promise<void>((resolve) => setTimeout(resolve, 1000))
@@ -99,7 +95,9 @@ function rpc(host: Host, write?: { mode: Mode; expectedRevision: string }, reads
   }
   const send = async () => {
     beforeSend()
-    const result = await callRuntimeRpc<Consent>(
+    const result = await callRuntimeRpc<
+      RpcResultByMethod['agentCliUpdate.consentGet' | 'agentCliUpdate.consentSet']
+    >(
       agentCliUpdateHostTarget(host.id),
       write ? 'agentCliUpdate.consentSet' : 'agentCliUpdate.consentGet',
       write ?? {},
@@ -124,9 +122,11 @@ export function exclusion({ skip, consent }: Machine): Outcome | undefined {
 }
 
 export function useConsentFleet(scope: SettingsHostScope) {
-  const policy = useAppStore((s) => agentCliPolicy(s.orcaProfileAuthStatus))
+  const policy = useAppStoreKey('orcaProfileAuthStatus', (orcaProfileAuthStatus) =>
+    agentCliPolicy(orcaProfileAuthStatus)
+  )
   const visible = useAppStateViewActive()
-  const environments = useAppStore((s) => s.runtimeEnvironments)
+  const environments = useAppStoreKey('runtimeEnvironments')
   // Wakes on every host status write but re-renders only when a field the fleet reads changes.
   const lastRemotes = useRef<Remote[]>([])
   const readRemotes = useCallback(() => {
@@ -157,8 +157,16 @@ export function useConsentFleet(scope: SettingsHostScope) {
     [environments, remotes, local]
   )
   const picked = aliases.get(agentCliUpdateHostKey(scope.target))
+  const hostSettingOverrides = useAppStoreKey(
+    'settings',
+    (settings) => settings?.hostSettingOverrides
+  )
+  const renames = getHostDisplayLabelOverrides({ hostSettingOverrides })
   const machines = hosts.map((host) => ({
     ...host,
+    name:
+      renames.get(host.id ? toRuntimeExecutionHostId(host.id) : LOCAL_EXECUTION_HOST_ID) ??
+      host.name,
     consent: host.id && !local && cache.has('') ? null : cache.get(host.key)
   }))
   const current = scope.available ? machines.find((m) => m.key === picked?.key) : undefined
@@ -226,6 +234,8 @@ export function useConsentFleet(scope: SettingsHostScope) {
               () => rpc(machine).catch(() => null)
             )
             remember(machine, updated)
+            // Listed updates say whether Auto-update still has to be chosen.
+            useAppStore.getState().recheckAgentCliUpdates(agentCliUpdateHostTarget(machine.id))
             outcome = !updated
               ? 'unconfirmed'
               : updated.explicit && updated.stored === mode

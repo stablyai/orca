@@ -1,5 +1,9 @@
 // A linked chat's pending approval or question as the connector shows it, and an answer pressed there.
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import { isStructuredAgentSessionCommandEntry } from '#shared/agent-session/requests/structured-agent-session-command-entry'
+import {
+  isLocalGroupChatSource,
+  type ExternalConversationLink
+} from '#shared/connectors/external-conversation-link'
 import type { PendingPrompt } from '../../shared/agent-status/contracts/agent-pending-prompt'
 import type {
   AgentJournalQuestion,
@@ -10,17 +14,36 @@ import {
   type ConnectorAnswer
 } from '../../shared/connectors/connector-cloud-contract'
 import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { agentSessionPromptQuestions } from '../../shared/agent-session/requests/prompts/agent-session-question-answer'
-import { formatConnectorApprovalSummary } from './external-conversation-approval-summary'
+import {
+  AGENT_SESSION_QUESTION_ANSWER_MAX_BYTES,
+  agentSessionPromptQuestions
+} from '../../shared/agent-session/requests/prompts/agent-session-question-answer'
+import { approvalJournalOwnOption } from '../../shared/native-chat/input/approvals/native-chat-approval-journal-copy'
+import { redactPostStrings } from '#shared/connectors/connector-post-redaction'
+import { cutPromptText } from './cut-prompt-text'
+import {
+  formatConnectorApprovalSummary,
+  type ApprovalBody
+} from './external-conversation-approval-summary'
+import {
+  answerAsyncQuestion,
+  isAsyncQuestionPrompt,
+  pendingAsyncQuestionPrompt,
+  restoredAsyncQuestion
+} from './external-conversation-async-questions'
+export { isAsyncQuestionPrompt }
 import { refusalOf } from './external-conversation-chain'
 import {
   callerFor,
   envelope,
   type ConversationChat,
   type ConversationChatHost,
-  currentChat
+  currentChat,
+  liveLinkAgent
 } from './external-conversation-chat'
 import { refused, type Delivery } from './external-conversation-types'
+import { fitOptionMeanings, optionMeanings } from './external-conversation-option-meanings'
+import { connectorWireId } from './external-conversation-wire-id'
 
 /** The first pending prompt as of the chat's last status publish. */
 function pendingItem(
@@ -42,44 +65,53 @@ function buttonQuestion(item: AgentJournalRenderItem): AgentJournalQuestion | nu
     : null
 }
 
-function replyQuestion(item: AgentJournalRenderItem): AgentJournalQuestion | null {
+// Their typed answers are read on this host; other apps' in the cloud.
+const typesHere = ({ source }: ExternalConversationLink): boolean => isLocalGroupChatSource(source)
+
+/** One question answered with typed words, exactly as typed: "1, 3" is the agent's to understand. */
+function replyQuestion(
+  item: AgentJournalRenderItem,
+  link: ExternalConversationLink
+): AgentJournalQuestion | null {
   if (item.body.kind !== 'question') {
     return null
   }
   const questions = agentSessionPromptQuestions(item.body)
   const [question] = questions
-  return questions.length === 1 && question?.freeTextQuestionId && question.options.length === 0
+  return questions.length === 1 &&
+    question?.freeTextQuestionId &&
+    (question.options.length === 0 || (question.multiSelect && typesHere(link)))
     ? question
     : null
 }
 
-function questionText(item: AgentJournalRenderItem): string | undefined {
+function questionText(item: AgentJournalRenderItem, numbered: boolean): string {
   if (item.body.kind !== 'question') {
-    return undefined
+    return ''
   }
   const questions = agentSessionPromptQuestions(item.body)
-  const text = questions
-    .map((question, index) =>
-      [
-        question.header,
-        `${questions.length > 1 ? `${index + 1}. ` : ''}${question.question}`,
-        ...question.options.map((option) => option.label)
-      ]
-        .filter(Boolean)
-        .join('\n')
-    )
-    .join('\n\n')
-  let result = ''
-  let bytes = 0
-  for (const char of text) {
-    bytes += Buffer.byteLength(char)
-    if (bytes > CONNECTOR_PROMPT_LIMITS.maxTextBytes) {
-      break
-    }
-    result += char
-  }
-  return result || undefined
+  return fitOptionMeanings((room) =>
+    questions
+      .map((question, index) => {
+        const meanings = optionMeanings(question.options, room, numbered)
+        return [
+          question.header,
+          `${questions.length > 1 ? `${index + 1}. ` : ''}${question.question}`,
+          ...(meanings.length > 0 ? meanings : question.options.map((option) => option.label))
+        ]
+          .filter(Boolean)
+          .join('\n')
+      })
+      .join('\n\n')
+  )
 }
+
+/** Nothing, or not all, of what is to be allowed; agents cut a long tool input with an ellipsis. */
+const isPartial = ({ detail, withoutCommand }: ApprovalBody): boolean =>
+  !detail || withoutCommand === true || detail.endsWith('…')
+
+// Orca words these agents' approval options itself; any other agent words its own, even as "Allow".
+const ORCA_WORDED_AGENTS = new Set(['claude', 'codex', 'pi'])
 
 // Options travel by position: a journal option id can be longer than the wire's ids allow.
 const optionWireId = (index: number): string => String(index + 1)
@@ -89,9 +121,11 @@ export function pendingChatPrompt(
   chat: ConversationChat | null,
   link: ExternalConversationLink
 ): PendingPrompt | null {
-  const item = pendingItem(chat, link)
+  // Before any of its text is cut; an answer is read from the item itself.
+  const pending = pendingItem(chat, link)
+  const item = redactPostStrings(pending)
   if (!item) {
-    return null
+    return pendingAsyncQuestionPrompt(chat, link.sessionId)
   }
   const { body } = item
   const promptId = item.itemId
@@ -100,7 +134,15 @@ export function pendingChatPrompt(
     return {
       kind: 'question',
       promptId,
-      question: question.question,
+      // Buttons show only labels. GitHub's comment and a plugin's chat list the meanings themselves.
+      question:
+        link.source === 'github' || link.source === 'plugin'
+          ? question.question
+          : fitOptionMeanings((room) =>
+              [question.question, optionMeanings(question.options, room).join('\n')]
+                .filter(Boolean)
+                .join('\n\n')
+            ),
       ...(question.header ? { header: question.header } : {}),
       options: question.options.map(({ label, description }, index) => ({
         id: optionWireId(index),
@@ -111,36 +153,54 @@ export function pendingChatPrompt(
   }
   const tool = body.kind === 'approval' ? body.displayName || body.title : ''
   if (body.kind !== 'approval' || !tool) {
+    const typed = replyQuestion(item, link) !== null
+    const whole = questionText(item, typed)
+    const text = cutPromptText(whole, CONNECTOR_PROMPT_LIMITS.maxTextBytes)
+    // Shown without words or cut off, it can't tell the chat what a message would answer.
+    const byReply = typed && (!typesHere(link) || (text.trim() !== '' && text === whole))
     return {
       kind: 'unsupported',
       promptId,
       ...(link.bot
-        ? { text: questionText(item), ...(replyQuestion(item) ? { byReply: true as const } : {}) }
+        ? { text: text || undefined, ...(byReply ? { byReply: true as const } : {}) }
         : {})
     }
   }
+  const agent = liveLinkAgent(
+    (sessionId) => chat?.deps?.store?.getConversation(sessionId)?.provider,
+    link
+  )
   const summary = formatConnectorApprovalSummary(body, tool, {
-    markdown: link.source !== 'telegram'
+    // A plugin's chat puts all of it in a block.
+    markdown: !['telegram', 'imessage', 'plugin'].includes(link.source)
   })
   return {
     kind: 'approval',
     promptId,
     tool,
     ...(summary ? { summary } : {}),
-    options: body.options.map(({ id, label, description }) => ({
-      id,
-      label,
-      ...(description ? { description } : {})
-    }))
+    ...(link.source === 'plugin' &&
+    (isPartial(body) || JSON.stringify(item) !== JSON.stringify(pending))
+      ? { isPartial: true as const }
+      : {}),
+    options: body.options.map((option) => {
+      const { id, label, description } = option
+      const own = ORCA_WORDED_AGENTS.has(agent) ? approvalJournalOwnOption(option) : undefined
+      return { id, label, ...(description ? { description } : {}), ...(own ? { own } : {}) }
+    })
   }
 }
 
 /** The host fields of an answer, as a click in Orca would send them; null when not offered. */
-function answerFields(item: AgentJournalRenderItem, answer: ConnectorAnswer) {
+function answerFields(
+  item: AgentJournalRenderItem,
+  link: ExternalConversationLink,
+  answer: ConnectorAnswer
+) {
   const target = { itemId: item.itemId, expectedRevision: item.revision }
   if (answer.text !== undefined) {
-    const question = replyQuestion(item)
-    return question
+    const question = replyQuestion(item, link)
+    return question && Buffer.byteLength(answer.text) <= AGENT_SESSION_QUESTION_ANSWER_MAX_BYTES
       ? {
           kind: 'question' as const,
           fields: {
@@ -152,9 +212,10 @@ function answerFields(item: AgentJournalRenderItem, answer: ConnectorAnswer) {
   }
   const { optionId } = answer
   if (item.body.kind === 'approval') {
-    return item.body.options.some((option) => option.id === optionId)
-      ? { kind: 'approval' as const, fields: { ...target, optionId } }
-      : null
+    const option = item.body.options.find(
+      ({ id }) => id === optionId || connectorWireId(id) === optionId
+    )
+    return option ? { kind: 'approval' as const, fields: { ...target, optionId: option.id } } : null
   }
   const question = buttonQuestion(item)
   const option = question?.options.find((_, index) => optionWireId(index) === optionId)
@@ -166,20 +227,30 @@ function answerFields(item: AgentJournalRenderItem, answer: ConnectorAnswer) {
     : null
 }
 
+/** An answer to the prompt the connector names by its own id or its cloud wire id; `taking` gets
+ *  the prompt's own id before the agent hears the answer. */
 export async function answerChatPrompt(
   chat: ConversationChat | null,
   link: ExternalConversationLink,
-  answer: { promptId: string; signal: AbortSignal } & ConnectorAnswer
+  answer: { promptId: string; signal: AbortSignal } & ConnectorAnswer,
+  taking?: (promptId: string) => void,
+  deliverMessage?: (text: string, questionId: string) => Promise<Delivery>
 ): Promise<Delivery> {
   const work = await chat?.currentWork(link.sessionId)
-  const item = work?.actionablePrompts().find(({ itemId }) => itemId === answer.promptId)
-  if (!chat || !item) {
+  const item = work
+    ?.actionablePrompts()
+    .find(({ itemId }) => itemId === answer.promptId || connectorWireId(itemId) === answer.promptId)
+  if (!chat) {
     return refused('prompt_not_pending')
   }
+  if (!item) {
+    return answerAsyncQuestion(chat, link, answer, taking, deliverMessage)
+  }
+  taking?.(item.itemId)
   if (answer.text === undefined && item.body.kind !== 'approval' && !buttonQuestion(item)) {
     return refused('prompt_unsupported')
   }
-  const answering = answerFields(item, answer)
+  const answering = answerFields(item, link, answer)
   if (!answering) {
     return refused('option_not_offered')
   }
@@ -189,7 +260,7 @@ export async function answerChatPrompt(
     return refused(mutation ? refusalOf(answer.signal) : 'agent_not_reachable')
   }
   try {
-    const result = await chat.respondToPrompt(callerFor(link), {
+    const result = await chat.mutations.respondToPrompt(callerFor(link), {
       ...fields,
       kind,
       envelope: mutation
@@ -211,12 +282,28 @@ export async function answerChatPrompt(
 export function chatPromptFacts(chats: ConversationChatHost | undefined) {
   return {
     pendingPrompt: (link: ExternalConversationLink) => pendingChatPrompt(currentChat(chats), link),
+    pendingPrompts: (sessionId: string) =>
+      currentChat(chats)?.publishedWork(sessionId)?.actionablePrompts ?? [],
+    openAsyncQuestionId: (sessionId: string) =>
+      currentChat(chats)?.readStatusSummary?.(sessionId)?.awaitsQuestion?.itemId ??
+      restoredAsyncQuestion(currentChat(chats), sessionId)?.itemId ??
+      null,
     turnOpener: (sessionId: string) =>
       currentChat(chats)?.publishedWork(sessionId)?.activeTurnOpener ?? null,
+    // The summary knows it from its send on, but not while a message waits behind it.
+    runsCommand: (sessionId: string) =>
+      currentChat(chats)?.readStatusSummary?.(sessionId)?.commandOnly === true ||
+      isStructuredAgentSessionCommandEntry(
+        currentChat(chats)?.publishedWork(sessionId)?.activeTurnOpener?.body
+      ),
+    asyncQuestionOpener: (sessionId: string) =>
+      currentChat(chats)?.publishedWork(sessionId)?.asyncQuestionOpener ?? null,
     turnStartedAt: (sessionId: string) => {
       const item = currentChat(chats)?.publishedWork(sessionId)?.activeTurn?.item
       return item ? (readAgentJournalTurn(item.body)?.startedAt ?? item.observedAt) : null
     },
+    turnCommand: (sessionId: string) => currentChat(chats)?.publishedWork(sessionId)?.toolCommand,
+    planWrite: (sessionId: string) => currentChat(chats)?.publishedWork(sessionId)?.planWrite,
     turnPlan: async (sessionId: string) => {
       const reads = await currentChat(chats)?.journalReads(sessionId)
       return (await reads?.latestTaskList()) ?? null

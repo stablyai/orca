@@ -1,7 +1,6 @@
-import { usesUnifiedLogin } from './antigravity-account-view'
 import type { Translate } from '@/i18n/use-translate'
 import type { AntigravityChatSignInControls } from '../../../provider-accounts/use-antigravity-chat-sign-in'
-import type { AntigravityAccountState } from '../../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
+import type { AntigravityAccountState } from '#shared/agent-accounts/antigravity/antigravity-account-types'
 
 export function antigravityAddDisabledReason(
   t: Translate,
@@ -41,12 +40,6 @@ export function antigravityAddDisabledReason(
     return t(
       'accounts.antigravity.addAdc',
       'This host uses gcloud. Unset AGY_ADC_AUTH to add a Google account.'
-    )
-  }
-  if (usesUnifiedLogin(state)) {
-    return t(
-      'accounts.antigravity.unifiedLoginDetail',
-      'Run agy login in a terminal to change accounts.'
     )
   }
   if (agyInstalled === false) {

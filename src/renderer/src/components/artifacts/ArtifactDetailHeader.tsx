@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react'
 import { Globe, X } from 'lucide-react'
-import type { ArtifactListItem } from '../../../../shared/artifacts/artifacts'
-import { formatBytesOneDecimal } from '../../../../shared/text/format-bytes'
+import type { ArtifactListItem } from '#shared/artifacts/artifacts'
+import { formatBytesOneDecimal } from '#shared/text/format-bytes'
 import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { ImagePreviewTooltipContent } from '@/components/ui/ImagePreviewTooltipContent'
+import { Tooltip, TooltipTrigger } from '@/components/ui/tooltip'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { ArtifactActions } from './ArtifactActions'
 import { formatArtifactExpiry, formatArtifactUpdatedAt } from './artifact-display-labels'
@@ -26,8 +27,7 @@ export function ArtifactDetailHeader({
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   return (
-    // Inset actions below the fixed Windows/Linux controls overlay so they stay clickable.
-    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border/50 px-4 py-3 pr-[max(1rem,var(--window-controls-width,0px))]">
+    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border/50 px-4 py-3">
       {/* Why: a floor rather than min-w-0 — otherwise the title truncates to nothing before the actions wrap. */}
       <div className="min-w-40 flex-1 space-y-0.5">
         {title}
@@ -36,12 +36,12 @@ export function ArtifactDetailHeader({
             <TooltipTrigger asChild>
               <Globe className="size-3 shrink-0 text-muted-foreground" />
             </TooltipTrigger>
-            <TooltipContent side="bottom" sideOffset={6}>
+            <ImagePreviewTooltipContent side="bottom" sideOffset={6}>
               {t(
                 'auto.components.artifacts.ArtifactDetailHeader.publicLink',
                 'Anyone with this link can view it'
               )}
-            </TooltipContent>
+            </ImagePreviewTooltipContent>
           </Tooltip>
           <span className="sr-only">
             {t(

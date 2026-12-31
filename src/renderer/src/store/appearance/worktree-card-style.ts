@@ -1,4 +1,4 @@
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { AppState } from '../types'
 
 export type WorktreeCardStyle = 'classic' | 'v1' | 'v2'

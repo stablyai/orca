@@ -1,22 +1,12 @@
-import { useId, useState } from 'react'
-import { Text, View } from 'react-native'
 import { AlertTriangle, CircleCheck } from 'lucide-react-native'
-import type { AgentSessionHostStatusPresentation } from '../../../../../../src/shared/agent-session/view/agent-session-host-status-rows'
-import { SheetPrimaryButton } from '../../../../components/sheets/SheetPrimaryButton'
+import type { AgentCliUpdateRun } from '#shared/agent-launch/installation/agent-cli-update-runs'
+import type { AgentSessionHostStatusPresentation } from '#shared/agent-session/view/agent-session-host-status-rows'
 import { useHostAgentCliUpdates } from '../../../../host-screen/identity/updates/host-agent-cli-updates'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
-import { useThemedStyles } from '../../../../theme/themed-styles'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobileNativeChatQuietNotice } from './MobileNativeChatQuietNotice'
-import { MONO_SIZE, TEXT_SIZE, scaledType } from '../messages/mobile-native-chat-message-styles'
-import { toolStylesSheet } from '../tool-results/mobile-native-chat-tool-styles'
-import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
 import type { MobileNativeChatNoticeView } from './mobile-native-chat-notice-context'
 import { nativeChatHostStatusCopy } from './native-chat-notice-copy'
-import { mobileNativeChatNoticeStylesSheet } from './mobile-native-chat-notice-styles'
-import { MobileNativeChatToneIcon } from './MobileNativeChatToneIcon'
-import { MobileNativeChatNoticeDisclosure } from './MobileNativeChatNoticeDisclosure'
+import { MobileNativeChatNoticeCard } from './MobileNativeChatNoticeCard'
 
 export function MobileNativeChatHostStatusRow({
   presentation,
@@ -79,20 +69,21 @@ function MobileNativeChatWarningHostStatusCard({
   const runInTerminal = presentation === 'antigravity-outdated' ? names.onRunInTerminal : undefined
   const online = names.cliUpdate ? names.cliUpdate.online : true
   return (
-    <WarningCardFrame
-      fontScale={fontScale}
-      muted={false}
+    <MobileNativeChatNoticeCard
+      icon={AlertTriangle}
+      tone="amber"
       text={nativeChatHostStatusCopy(t)[presentation]}
       action={
         runInTerminal
           ? {
               label: t('host.updates.update', 'Update'),
-              busy: false,
               disabled: !online,
               onPress: () => runInTerminal('agy update')
             }
           : null
       }
+      fontScale={fontScale}
+      onLongPress={onLongPress}
     />
   )
 }
@@ -106,22 +97,59 @@ function MobileNativeChatAntigravityUpdateCard({
   fontScale: number
   onLongPress?: () => void
 }): React.JSX.Element {
-  const toolStyles = useThemedStyles(toolStylesSheet)
   const t = useMobileTranslation()
-  const [expanded, setExpanded] = useState(false)
-  const detailId = useId()
   const state = useHostAgentCliUpdates(cliUpdate.hostId)
   const updated = state.updated?.antigravity === true
-  const run = state.runs.antigravity
-  const busy = run?.phase === 'running' || run?.phase === 'queued'
-  const failed = run?.phase === 'failed'
-  const failureOutput = failed && run.output.trim() ? run.output : null
+  // Shown with the action: this card can't recheck, so a repaired install must stay updatable.
+  const explained = state.updates.find((update) => update.agent === 'antigravity')?.message
   const text = updated
     ? t(
         'chat.hostStatus.antigravityUpdated',
         'Antigravity CLI updated. Start a new chat to use the new version.'
       )
     : nativeChatHostStatusCopy(t)['antigravity-outdated']
+  return (
+    <MobileNativeChatCliUpdateCard
+      text={text}
+      updated={updated}
+      explained={explained}
+      run={state.runs.antigravity ?? null}
+      start={
+        updated
+          ? null
+          : {
+              disabled: !cliUpdate.online || !cliUpdate.ready,
+              onPress: () => void cliUpdate.run('antigravity')
+            }
+      }
+      fontScale={fontScale}
+      onLongPress={onLongPress}
+    />
+  )
+}
+
+export function MobileNativeChatCliUpdateCard({
+  text,
+  updated,
+  explained,
+  run,
+  start,
+  fontScale,
+  onLongPress
+}: {
+  text: string
+  updated: boolean
+  explained: string | undefined
+  run: AgentCliUpdateRun | null
+  /** Null when there is no update to start. */
+  start: { disabled: boolean; onPress: () => void } | null
+  fontScale: number
+  onLongPress?: () => void
+}): React.JSX.Element {
+  const t = useMobileTranslation()
+  const busy = run?.phase === 'running' || run?.phase === 'queued'
+  const failed = run?.phase === 'failed'
+  const failureOutput = failed && run.output.trim() ? run.output : null
   const label =
     run?.phase === 'running'
       ? t('host.updates.updating', 'Updating…')
@@ -130,112 +158,18 @@ function MobileNativeChatAntigravityUpdateCard({
         : failed
           ? t('host.updates.tryAgain', 'Try again')
           : t('host.updates.update', 'Update')
+  const note = explained ?? (failed ? t('host.updates.updateFailed', 'Update failed') : null)
   return (
-    <WarningCardFrame
-      fontScale={fontScale}
+    <MobileNativeChatNoticeCard
+      icon={updated ? CircleCheck : AlertTriangle}
+      tone="amber"
       muted={updated}
       text={text}
-      statusLine={failed ? t('host.updates.updateFailed', 'Update failed') : null}
-      action={
-        updated
-          ? null
-          : {
-              label,
-              busy,
-              disabled: !cliUpdate.online || !cliUpdate.ready,
-              onPress: () => void cliUpdate.run('antigravity')
-            }
-      }
-      details={
-        failureOutput ? (
-          <View>
-            <MobileNativeChatNoticeDisclosure
-              summary={t('pullRequest.markdownBlocks.details', 'Details')}
-              expanded={expanded}
-              fontScale={fontScale}
-              onPress={() => setExpanded((open) => !open)}
-              onLongPress={onLongPress}
-            />
-            {expanded ? (
-              <MobileNativeChatOwnedScrollView
-                positionKey={detailId}
-                style={[toolStyles.codeBox, toolStyles.codeScroll]}
-                nestedScrollEnabled
-                keyboardShouldPersistTaps="handled"
-              >
-                <Text
-                  selectable={INLINE_TEXT_SELECTION}
-                  style={[toolStyles.codeText, scaledType(MONO_SIZE, fontScale)]}
-                >
-                  {failureOutput}
-                </Text>
-              </MobileNativeChatOwnedScrollView>
-            ) : null}
-          </View>
-        ) : null
-      }
+      note={note ? { text: note } : null}
+      action={start && { label, pending: busy, ...start }}
+      details={failureOutput}
+      fontScale={fontScale}
+      onLongPress={onLongPress}
     />
-  )
-}
-
-function WarningCardFrame({
-  fontScale,
-  muted,
-  text,
-  statusLine = null,
-  action,
-  details = null
-}: {
-  fontScale: number
-  muted: boolean
-  text: string
-  statusLine?: string | null
-  action: { label: string; busy: boolean; disabled: boolean; onPress: () => void } | null
-  details?: React.JSX.Element | null
-}): React.JSX.Element {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(mobileNativeChatNoticeStylesSheet)
-  const Icon = muted ? CircleCheck : AlertTriangle
-  const toneColor = muted ? colors.textMuted : colors.statusAmber
-  return (
-    <View style={muted ? styles.toneCard : [styles.card, styles.toneCard, styles.toneFill]}>
-      <MobileNativeChatToneIcon
-        icon={Icon}
-        color={muted ? colors.statusGreen : toneColor}
-        fontScale={fontScale}
-      />
-      <View style={styles.toneText}>
-        <Text
-          selectable={INLINE_TEXT_SELECTION}
-          style={[styles.line, scaledType(TEXT_SIZE, fontScale), { color: toneColor }]}
-        >
-          {text}
-        </Text>
-        {statusLine ? (
-          <Text
-            selectable={INLINE_TEXT_SELECTION}
-            style={[
-              styles.statusLine,
-              scaledType(TEXT_SIZE, fontScale),
-              { color: colors.statusRed }
-            ]}
-          >
-            {statusLine}
-          </Text>
-        ) : null}
-        {action ? (
-          <View style={styles.action}>
-            <SheetPrimaryButton
-              label={action.label}
-              size="compact"
-              busy={action.busy}
-              disabled={action.disabled}
-              onPress={action.onPress}
-            />
-          </View>
-        ) : null}
-        {details}
-      </View>
-    </View>
   )
 }

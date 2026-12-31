@@ -2,6 +2,11 @@ import { randomBytes as nodeRandomBytes } from 'node:crypto'
 import nacl from 'tweetnacl'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DesktopMobileE2EEV2Session } from '../../../../src/main/runtime/rpc/mobile/e2ee/mobile-e2ee-v2-desktop-session'
+import {
+  deriveSharedKey,
+  encrypt,
+  encryptBytes
+} from '#shared/remote-runtime/e2ee/node/e2ee-crypto'
 
 const storage = new Map<string, string>()
 
@@ -13,7 +18,11 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 }))
 
 vi.mock('expo-crypto', () => ({
-  getRandomBytes: (length: number) => new Uint8Array(nodeRandomBytes(length))
+  getRandomBytes: (length: number) => new Uint8Array(nodeRandomBytes(length)),
+  getRandomValues: <T extends Uint8Array>(array: T): T => {
+    array.set(nodeRandomBytes(array.byteLength))
+    return array
+  }
 }))
 
 vi.mock('../connection/mobile-runtime-capability-negotiation', () => ({
@@ -27,6 +36,7 @@ import {
   resetE2EEV2HostLatchForTests
 } from '../encryption/e2ee-v2-host-latch'
 import { connect } from './direct-rpc-connect'
+import { createDirectSocketFraming } from './direct-socket-framing'
 
 const desktopKeys = nacl.box.keyPair()
 const desktopPublicKeyB64 = Buffer.from(desktopKeys.publicKey).toString('base64')
@@ -186,5 +196,67 @@ describe('direct E2EE v2 handshake error routing', () => {
 
     expect(client.getState()).toBe('auth-failed')
     client.close()
+  })
+
+  it('preserves binary-before-text FIFO order on legacy sockets when binary decoding is async', async () => {
+    const socket = new WebSocket('ws://desktop.invalid')
+    const mockSocket = sockets.at(-1)!
+    const delivered: string[] = []
+    const framing = createDirectSocketFraming({
+      framing: 'legacy',
+      mayUseLegacy: () => true,
+      socket,
+      serverPublicKeyB64: desktopPublicKeyB64,
+      deviceToken: 'device-token',
+      emitLog: () => {},
+      events: {
+        onReadyAccepted: () => {},
+        onAuthenticated: () => {},
+        onText: (plaintext) => delivered.push(`text:${plaintext}`),
+        onBinary: (plaintext) =>
+          delivered.push(`binary:${Buffer.from(plaintext).toString('utf8')}`),
+        onAuthRejected: () => {
+          throw new Error('unexpected auth rejection')
+        },
+        onProtocolError: (error) => {
+          throw error
+        }
+      }
+    })
+
+    framing.start()
+    const parsedHello: unknown = JSON.parse(String(mockSocket.sent[0]))
+    const publicKeyB64 =
+      typeof parsedHello === 'object' &&
+      parsedHello !== null &&
+      'publicKeyB64' in parsedHello &&
+      typeof parsedHello.publicKeyB64 === 'string'
+        ? parsedHello.publicKeyB64
+        : ''
+    expect(publicKeyB64.length).toBeGreaterThan(0)
+    const sharedKey = deriveSharedKey(desktopKeys.secretKey, Buffer.from(publicKeyB64, 'base64'))
+    framing.handleInbound(JSON.stringify({ type: 'e2ee_ready' }))
+    await flush()
+    framing.handleInbound(encrypt(JSON.stringify({ type: 'e2ee_authenticated' }), sharedKey))
+    await flush()
+
+    const sealedBinary = encryptBytes(new Uint8Array(Buffer.from('pack-frame')), sharedKey)
+    const asyncBinaryPayload = {
+      arrayBuffer: async () => {
+        await Promise.resolve()
+        return sealedBinary.buffer.slice(
+          sealedBinary.byteOffset,
+          sealedBinary.byteOffset + sealedBinary.byteLength
+        )
+      }
+    }
+    const sealedEndText = encrypt('{"type":"end"}', sharedKey)
+
+    framing.handleInbound(asyncBinaryPayload)
+    framing.handleInbound(sealedEndText)
+    await flush()
+
+    expect(delivered).toEqual(['binary:pack-frame', 'text:{"type":"end"}'])
+    framing.dispose()
   })
 })

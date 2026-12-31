@@ -51,7 +51,7 @@ function foldedContainmentAncestor(resolvedTarget: string, resolvedBase: string)
   return ancestor
 }
 
-function isSameIdentity(statA: Stats, statB: Stats): boolean {
+export function isSameIdentity(statA: Stats, statB: Stats): boolean {
   return statA.ino !== 0 && statA.dev === statB.dev && statA.ino === statB.ino
 }
 
@@ -66,6 +66,10 @@ function isSameFilesystemObject(pathA: string, pathB: string): boolean {
 
 async function isSameFilesystemObjectAsync(pathA: string, pathB: string): Promise<boolean> {
   try {
+    // Authorization can hold a single WSL worker permit. Don't leave a sibling stat running on failure.
+    if (process.platform === 'win32') {
+      return isSameIdentity(await stat(pathA), await stat(pathB))
+    }
     const [statA, statB] = await Promise.all([stat(pathA), stat(pathB)])
     return isSameIdentity(statA, statB)
   } catch {
@@ -81,11 +85,35 @@ export async function isDescendantOrEqualAsync(
   return isDescendantOrEqualToAnyAsync(resolvedTarget, [resolvedBase])
 }
 
+function hasExactAncestorInSet(
+  resolvedTarget: string,
+  resolvedBases: ReadonlySet<unknown>
+): boolean {
+  if (resolvedBases.size === 0) {
+    return false
+  }
+  let candidate = resolvedTarget
+  while (true) {
+    // Re-check exact containment on hit so unnormalized segments like `..` cannot produce a new match.
+    if (resolvedBases.has(candidate) && isDescendantOrEqualExact(resolvedTarget, candidate)) {
+      return true
+    }
+    const parent = dirname(candidate)
+    if (parent === candidate) {
+      return false
+    }
+    candidate = parent
+  }
+}
+
 /** Whether any base contains the target; the I/O-free exact pass runs first so only a Unicode-equivalent spelling waits. */
 export async function isDescendantOrEqualToAnyAsync(
   resolvedTarget: string,
   resolvedBases: Iterable<string>
 ): Promise<boolean> {
+  if (resolvedBases instanceof Set && hasExactAncestorInSet(resolvedTarget, resolvedBases)) {
+    return true
+  }
   // Snapshot before awaiting: callers pass live registries.
   const bases = [...resolvedBases]
   if (bases.some((base) => isDescendantOrEqualExact(resolvedTarget, base))) {

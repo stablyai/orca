@@ -1,14 +1,14 @@
 import { useMemo } from 'react'
-import type { StructuredAgentSessionState } from '../../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
-import type { NativeChatLiveTurnIndicator } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
-import { isStructuredAgentSessionThinking } from '../../../../../../src/shared/agent-session/view/structured-agent-session-live-turn'
-import { selectStructuredAgentTurnActivity } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-activity'
-import { agentStopDisplayStatus } from '../../../../../../src/shared/agent-status/lifecycle/agent-stop-display-status'
+import type { StructuredAgentSessionState } from '#shared/agent-session/view/live-read/structured-agent-session-reducer'
+import type { NativeChatLiveTurnIndicator } from '#shared/native-chat/transcript/turns/native-chat-turn-status'
+import { isStructuredAgentSessionThinking } from '#shared/agent-session/view/structured-agent-session-live-turn'
+import { selectStructuredAgentTurnActivity } from '#shared/native-chat/transcript/turns/native-chat-turn-activity'
+import { agentStopDisplayStatus } from '#shared/agent-status/lifecycle/agent-stop-display-status'
 import { mobileStructuredSendQueues } from '../../composer/delivery/mobile-structured-send-queue-rule'
 import {
   nativeChatSendFollowUp,
   type NativeChatSendFollowUp
-} from '../../../../../../src/shared/native-chat/input/composer/native-chat-follow-up-behavior'
+} from '#shared/native-chat/input/composer/native-chat-follow-up-behavior'
 
 export function useMobileStructuredTurnIndicator(input: {
   state: StructuredAgentSessionState
@@ -22,6 +22,8 @@ export function useMobileStructuredTurnIndicator(input: {
   queueFollowUps: boolean
   /** The send's own working test counts a queued card about to send. */
   queueSendsNext: boolean
+  /** True when a cross-agent switch is staged; forces queue and hides Steer/alternate choice. */
+  switchesAgent?: boolean
 }): NativeChatLiveTurnIndicator & {
   stopping: boolean
   sendFollowUp?: NativeChatSendFollowUp
@@ -39,7 +41,9 @@ export function useMobileStructuredTurnIndicator(input: {
   const stopping = agentStopDisplayStatus({ working, hostStopping, stopPressed }) === 'stopping'
   const stopRequestInFlight = working && stopPressed
   const afterStop = stopping
-    ? mobileStructuredSendQueues(queueCapable, queueFollowUps, state)
+    ? queueCapable &&
+      (input.switchesAgent === true ||
+        mobileStructuredSendQueues(queueCapable, queueFollowUps, state))
       ? ('queue' as const)
       : ('send' as const)
     : undefined
@@ -47,11 +51,13 @@ export function useMobileStructuredTurnIndicator(input: {
   const sendFollowUp =
     queueCapable && working && !stopping
       ? nativeChatSendFollowUp((alternate) =>
-          mobileStructuredSendQueues(queueCapable, queueFollowUps, state, {
-            alternate,
-            isWorking,
-            stopping
-          })
+          input.switchesAgent === true
+            ? true
+            : mobileStructuredSendQueues(queueCapable, queueFollowUps, state, {
+                alternate,
+                isWorking,
+                stopping
+              })
         )
       : null
   const followUpAction = sendFollowUp?.action

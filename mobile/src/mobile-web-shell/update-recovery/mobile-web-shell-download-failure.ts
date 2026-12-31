@@ -31,13 +31,13 @@ function decideDownloadFailed(
 ): MobileWebShellStep {
   const cached = session.cached
   const gates = session.gates
-  if (cached === null || gates === null) {
+  if (cached === null || gates === null || cached.buildId === session.unsupportedBuildId) {
     return step(session, {
       state: { kind: 'failed', reason: 'download-failed', retriedOnce: session.retriedOnce }
     })
   }
   // Read current gates because they can change while fetching without restarting the flow.
-  const verdict = gateVerdict(gates)
+  const verdict = gateVerdict(gates, cached.compat)
   const gated = gateState(verdict, session.retriedOnce)
   if (gated !== null) {
     return step(session, { state: gated })

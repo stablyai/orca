@@ -7,7 +7,7 @@ let codexRestartNoticePresenceSource: Record<
 > | null = null
 let codexRestartNoticePresence = false
 
-export function hasCodexRestartNotices(
+function hasCodexRestartNotices(
   noticesByPtyId: Record<string, { previousAccountLabel: string; nextAccountLabel: string }>
 ): boolean {
   if (codexRestartNoticePresenceSource !== noticesByPtyId) {

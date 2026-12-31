@@ -1,28 +1,29 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { structuredAgentSessionTabId } from '#shared/agent-session/view/chat-pane-address'
+import { structuredAgentSessionHostTabId } from '#shared/agent-session/view/structured-agent-session-host-tab-id'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../shared/execution-host/execution-host'
-import { MAIN_WINDOW_KEY, workspaceIdentityOf } from '../../shared/window-ownership/window-claims'
+} from '#shared/execution-host/execution-host'
+import { MAIN_WINDOW_KEY, workspaceIdentityOf } from '#shared/window-ownership/window-claims'
 import type {
   ClaimRefusalCode,
   ClaimResult,
   TabWindowItem,
-  WindowMoveTabsRequest,
-  WindowOwnershipListResult
-} from '../../shared/window-ownership/window-ownership-contracts'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+  WindowMoveTabsRequest
+} from '#shared/window-ownership/window-ownership-contracts'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity,
   isWorktreeHostIdentity
-} from '../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
 import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { copiedTabValue } from '../tab-reference/copied-tab-reference'
+import { chatSessionForTabId, copiedTabValue } from '../tab-reference/copied-tab-reference'
 import { resolveWindowFocusKey } from './window-commands'
 
 type TabWorkspace = { readonly hostId: ExecutionHostId; readonly workspaceKey: string }
@@ -59,17 +60,38 @@ function workspaceOfWorktree(worktree: string): TabWorkspace {
 }
 
 /** The workspace whose layout lists this tab; every group is listed whichever window draws it. */
-async function findTabWorkspace(client: RuntimeClient, tabId: string): Promise<TabWorkspace> {
+async function locateTab(
+  client: RuntimeClient,
+  tabId: string
+): Promise<{ workspace: TabWorkspace; tabId: string }> {
   const inventory = (
-    await client.call<{ snapshots: RuntimeMobileSessionTabsSnapshot[] }>(
-      'session.tabs.listAll',
-      null
-    )
+    await client.call<RpcResultByMethod['session.tabs.listAll']>('session.tabs.listAll', null)
   ).result
+  // Chat groups list live ids, while window ownership moves saved layout ids. Reopened slots keep their own id.
+  const sessionId = chatSessionForTabId(tabId)
+  const liveId = sessionId ? structuredAgentSessionHostTabId(sessionId) : tabId
+  const layoutId = sessionId ? structuredAgentSessionTabId(sessionId) : tabId
   for (const snapshot of inventory.snapshots ?? []) {
-    if (snapshot.tabGroups?.some((group) => group.tabOrder.includes(tabId))) {
-      return workspaceOfWorktree(snapshot.worktree)
+    const listed = snapshot.tabGroups?.some(
+      (group) =>
+        group.tabOrder.includes(liveId) ||
+        (liveId !== layoutId && group.tabOrder.includes(layoutId))
+    )
+    if (!listed) {
+      continue
     }
+    if (
+      sessionId &&
+      !snapshot.tabs.some(
+        (tab) =>
+          tab.type === 'agent-session' &&
+          tab.sessionId === sessionId &&
+          (tab.id === liveId || tab.id === layoutId)
+      )
+    ) {
+      continue
+    }
+    return { workspace: workspaceOfWorktree(snapshot.worktree), tabId: layoutId }
   }
   throw new RuntimeClientError(
     'tab_not_found',
@@ -84,7 +106,7 @@ function moveTabsInto(
   windowKey: string
 ): Promise<RuntimeRpcSuccess<ClaimResult>> {
   const request: WindowMoveTabsRequest = { ...workspace, tabIds: [tabId], target: { windowKey } }
-  return client.call<ClaimResult>('window.moveTabs', request)
+  return client.call('window.moveTabs', request)
 }
 
 async function runTabMove(
@@ -97,14 +119,14 @@ async function runTabMove(
   if (target.kind === 'new-window') {
     const item: TabWindowItem = { kind: 'tab', ...workspace, tabId }
     // An agent's move opens the window behind the user's work unless --focus asks for it.
-    return await client.call<ClaimResult>('window.claim', {
+    return await client.call('window.claim', {
       item,
       target: 'new-window',
       cause: focus ? 'user' : 'agent',
       select: focus
     })
   }
-  const listed = (await client.call<WindowOwnershipListResult>('window.list')).result
+  const listed = (await client.call('window.list')).result
   if (target.kind === 'back') {
     const ownerWindowKey =
       listed.ownerByWorkspace[workspaceIdentityOf(workspace.hostId, workspace.workspaceKey)] ??
@@ -123,6 +145,8 @@ function moveFailureMessage(code: ClaimRefusalCode): string {
       return "That window does not show this tab's workspace. Pick one from `orca window list`."
     case 'item_not_found':
       return 'That tab is no longer open.'
+    case 'host_outdated':
+      return "Update Orca on this workspace's server to move its tabs between windows."
     case 'group_unsupported':
     case 'workspace_archived':
     case 'folder_project_unsupported':
@@ -136,16 +160,16 @@ export const TAB_WINDOW_MOVE_HANDLERS: Record<string, CommandHandler> = {
   'tab move': async ({ flags, client, json }) => {
     const tabId = copiedTabValue(getRequiredStringFlag(flags, 'tab'))
     const target = readMoveTarget(flags)
-    const workspace = await findTabWorkspace(client, tabId)
+    const located = await locateTab(client, tabId)
     const focus = flags.get('focus') === true
-    const response = await runTabMove(client, workspace, tabId, target, focus)
+    const response = await runTabMove(client, located.workspace, located.tabId, target, focus)
     const result = response.result
     if (!result.ok) {
       throw new RuntimeClientError(result.code, result.message ?? moveFailureMessage(result.code))
     }
     // window.moveTabs never raises its target; --focus does it once the move has landed.
     if (focus && target.kind !== 'new-window') {
-      await client.call<{ focused: boolean }>('window.focus', { windowKey: result.windowKey })
+      await client.call('window.focus', { windowKey: result.windowKey })
     }
     printResult(
       { ...response, result: { tabId, windowKey: result.windowKey } },

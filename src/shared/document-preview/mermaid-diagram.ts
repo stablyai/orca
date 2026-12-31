@@ -27,7 +27,7 @@ type Engine = {
 }
 type Katex = { renderToString(tex: string, options: KatexOptions): string }
 /** Sanitized SVG; throws a PeleError, whose message is safe to show as text, for source it can't draw. */
-export type MermaidRenderer = (source: string, idPrefix: string) => DrawnSvg
+type MermaidRenderer = (source: string, idPrefix: string) => DrawnSvg
 
 const RENDER_OPTIONS = {
   // System faces only: an expanded or exported diagram can't load the app's web font.
@@ -36,14 +36,15 @@ const RENDER_OPTIONS = {
   // Mermaid 11's bounds: 500 flowchart edges, and 50,000 characters counted after comments were
   // stripped (pele counts the raw source, so allow room for comments).
   maxEdges: 500,
-  limit: 100_000
+  limit: 100_000,
+  images: false
 }
 
 // Pele escapes label text, so only our KaTeX MathML labels need HTML inside foreignObject.
 export const MERMAID_SVG_SANITIZE_CONFIG = {
   USE_PROFILES: { html: true, svg: true, mathMl: true },
   FORBID_TAGS:
-    'style form input button select textarea datalist option optgroup fieldset legend label output'.split(
+    'style image form input button select textarea datalist option optgroup fieldset legend label output'.split(
       ' '
     ),
   ADD_TAGS: ['foreignobject'],

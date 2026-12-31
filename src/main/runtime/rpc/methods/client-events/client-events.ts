@@ -1,3 +1,4 @@
+import { holdPRRefreshForRemoteClient } from '../../../../github/pull-requests/refresh/pr-refresh-ease'
 import {
   getRegisteredSshState,
   listRegisteredSshTargets
@@ -8,15 +9,15 @@ import {
   ClaimLegacyJournalRetirementParams,
   ClientEventsSubscribeParams,
   ClientEventsUnsubscribeParams
-} from '../../../../../shared/rpc-contract/client-ui/client-events-params'
-import { BROWSER_CLIENT_HOST_REQUEST_CAPABILITY } from '../../../../../shared/browser/client-hosting/browser-client-host-request-protocol'
+} from '#shared/rpc-contract/client-ui/client-events-params'
+import { BROWSER_CLIENT_HOST_REQUEST_CAPABILITY } from '#shared/browser/client-hosting/browser-client-host-request-protocol'
 import { getBrowserHostRequestRegistry } from '../../../browser-host/leases/browser-host-request-registry'
-import { GOOGLE_SETUP_CARDS_CLIENT_CAPABILITY } from '../../../../../shared/google/google-connect-types'
+import { GOOGLE_SETUP_CARDS_CLIENT_CAPABILITY } from '#shared/google/google-connect-types'
 import { registerGoogleCardRenderer } from '../../../../google/google-card-reach'
 import {
   STRUCTURED_CHAT_START_TELEMETRY_CLIENT_CAPABILITY,
   STRUCTURED_CHAT_PROMPT_TELEMETRY_CLIENT_CAPABILITY
-} from '../../../../../shared/agent-session/requests/structured-chat-dispatch-telemetry'
+} from '#shared/agent-session/requests/structured-chat-dispatch-telemetry'
 import { subscribeStructuredChatTelemetry } from '../../../../telemetry/structured-chat-dispatch'
 import { structuredCallerFor } from '../structured-sessions/creation/structured-agent-session-gate'
 import {
@@ -24,15 +25,17 @@ import {
   workspaceTeammateOf
 } from '../../../../bots/team-share/agent-workspace-tracker'
 import { callerTakesTabList } from '../../../session-tabs/person/person-workspace-target'
-import { getLegacyJournalRetirementRelay } from '../../../../native-chat/agent-session-journal/journal-legacy-retirement-relay'
+import { getLegacyJournalRetirementRelay } from '../../../../native-chat/agent-session-journal/legacy-retirement/journal-legacy-retirement-relay'
 import {
   LEGACY_JOURNAL_DELETE_DIAGNOSTICS_CAPABILITY,
+  LEGACY_JOURNAL_HOST_VERSION_CAPABILITY,
   LEGACY_JOURNAL_RETIREMENT_AVAILABLE,
   LEGACY_JOURNAL_RETIREMENT_CLIENT_CAPABILITY
-} from '../../../../../shared/remote-runtime/protocol/legacy-journal-retirement-relay'
+} from '#shared/remote-runtime/protocol/legacy-journal-retirement-relay'
 import type { RpcContext } from '../../core'
-import type { BotNeedsYouCounts } from '../../../../../shared/bots/bot-change-scope'
-import { needsLegacyBotCounts } from '../bots-list-facts'
+import type { BotNeedsYouCounts } from '#shared/bots/core/bot-change-scope'
+import { needsLegacyBotCounts } from '../bots/roster/list-facts'
+import { MEMBER_FILTERED, MEMBER_OWN } from '../../callers/rpc-method-callers'
 
 function legacyJournalRetirementDevice(ctx: RpcContext): string | undefined {
   return ctx.clientKind === 'runtime' &&
@@ -52,7 +55,9 @@ const legacyBotCounts = new WeakMap<BotNeedsYouCounts, Promise<BotNeedsYouCounts
 function legacyCountsForNotice(runtime: RpcContext['runtime'], counts: BotNeedsYouCounts) {
   let legacy = legacyBotCounts.get(counts)
   if (!legacy) {
-    legacy = runtime.botItems.needsYouCounts(counts.at, { legacy: true }).catch(() => null)
+    legacy = runtime.parts.bots.botItems
+      .needsYouCounts(counts.at, { legacy: true })
+      .catch(() => null)
     legacyBotCounts.set(counts, legacy)
   }
   return legacy
@@ -63,6 +68,8 @@ export const CLIENT_EVENT_METHODS = [
     name: 'runtime.clientEvents.subscribe',
     permission: 'workspace',
     share: 'not-shared',
+    // The Mac republishes host changes it already observes.
+    callers: { phone: 'paired-desktop', teammate: MEMBER_FILTERED },
     params: ClientEventsSubscribeParams,
     handler: async (params, ctx, emit) => {
       const { runtime, connectionId, clientKind, pairedDeviceId, clientCapabilities } = ctx
@@ -77,20 +84,20 @@ export const CLIENT_EVENT_METHODS = [
       const deliver = tracker ? tracker.orderedClientEvents(emit) : emit
       // The lists this caller's own tabs are: a teammate's in their agent's Home, else the host's.
       const tabLists = (list: string) =>
-        callerTakesTabList(runtime.bots.list(), list, ctx.callerScope)
+        callerTakesTabList(runtime.parts.bots.records.list(), list, ctx.callerScope)
       await new Promise<void>((resolve) => {
         const legacyNeedsYou = !tracker && needsLegacyBotCounts(ctx)
         let lastBotNotice = Promise.resolve()
         let subscribed = true
         // Mobile discards terminalSideEffects; filter per-OSC batch frames before they cross the relay.
-        const unsubscribe = runtime.onClientEvent(
+        const unsubscribe = runtime.parts.events.clientEvents.on(
           (event) => {
-            // Only a desktop keeps an agent CLI update list; a phone would search its query cache for nothing.
-            // Phones keep no desktop sidebar lineage either, so a Dispatch write is noise there.
+            // Phones keep no desktop sidebar lineage, so a Dispatch write is noise there.
+            // Phones get agent attention as pushes; only a desktop parks session mirrors.
             if (
-              (event.type === 'agentCliUpdateFinished' ||
-                event.type === 'agentOrchestrationChanged' ||
-                event.type === 'activityMarksChanged') &&
+              (event.type === 'agentOrchestrationChanged' ||
+                event.type === 'activityMarksChanged' ||
+                event.type === 'terminalAgentAttention') &&
               clientKind === 'mobile'
             ) {
               return
@@ -121,6 +128,8 @@ export const CLIENT_EVENT_METHODS = [
           },
           { consumesTerminalSideEffects: clientKind !== 'mobile', tabLists }
         )
+        // In-process callers have no connection.
+        const releasePRRefresh = connectionId ? holdPRRefreshForRemoteClient() : undefined
         // The server asks only the owner's computers to host a page no one placed.
         const unregisterHostVolunteer =
           params.browserHostRequests === true &&
@@ -157,11 +166,12 @@ export const CLIENT_EVENT_METHODS = [
         let unsubscribeRetirement: (() => void) | undefined
         const seq = ++clientEventSubscriptionSeq
         const subscriptionId = `runtime-client-events-${connectionId ?? 'inproc'}-${seq}`
-        runtime.registerSubscriptionCleanup(
+        runtime.parts.events.subscriptions.register(
           subscriptionId,
           () => {
             subscribed = false
             unsubscribe()
+            releasePRRefresh?.()
             unregisterHostVolunteer?.()
             unregisterCardRenderer?.()
             unsubscribeTelemetry?.()
@@ -174,20 +184,19 @@ export const CLIENT_EVENT_METHODS = [
         )
 
         // Listen before snapshotting to close the subscribe race and replay sleep state missed during disconnect.
-        for (const event of runtime.getTerminalSleepClientEventSnapshot?.() ?? []) {
-          if (runtime.clientEventHeard(event, tabLists)) {
+        for (const event of runtime.parts.workspaces.getTerminalSleepClientEventSnapshot()) {
+          if (runtime.parts.events.clientEventHeard(event, tabLists)) {
             deliver(event)
           }
         }
-        for (const event of runtime.getNativeChatLaunchDraftResolutionClientEventSnapshot?.() ??
-          []) {
+        for (const event of runtime.parts.startupPrompts.getNativeChatLaunchDraftResolutionClientEventSnapshot()) {
           deliver(event)
         }
         const sshStates = listRegisteredSshTargets().flatMap((target) => {
           const state = getPublicSshState(getRegisteredSshState(target.id) ?? null)
           return state ? [{ targetId: target.id, state }] : []
         })
-        const settings = runtime.getClientSettings()
+        const settings = runtime.parts.host.getClientSettings()
         // Listen before snapshotting to close reload gaps without exposing HUB-private target configuration.
         emit({
           type: 'ready',
@@ -195,6 +204,7 @@ export const CLIENT_EVENT_METHODS = [
           snapshot: {
             // The host's SSH targets are its own, as `sshStateChanged` is.
             sshStates: teammate ? [] : sshStates,
+            botQueueFollowUps: settings.botFollowUps === 'queue',
             nativeChatQueueFollowUps: settings.nativeChatQueueFollowUps,
             nativeChatCiResultLines: settings.nativeChatCiResultLines
           }
@@ -213,6 +223,7 @@ export const CLIENT_EVENT_METHODS = [
     name: 'runtime.clientEvents.claimLegacyJournalRetirement',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ClaimLegacyJournalRetirementParams,
     handler: async ({ consumer, notAccepting, result }, ctx) => {
       const device = legacyJournalRetirementDevice(ctx)
@@ -230,28 +241,36 @@ export const CLIENT_EVENT_METHODS = [
         return null
       }
       const claim = relay.claim(device, owner)
-      if (
-        !claim ||
-        ctx.clientCapabilities?.includes(LEGACY_JOURNAL_DELETE_DIAGNOSTICS_CAPABILITY)
-      ) {
-        return claim
+      if (!claim) {
+        return null
       }
-      // Older desktops strictly validate the original event shape.
-      const { delete_errno: _errno, delete_step: _step, ...event } = claim.event
-      return { receipt: claim.receipt, event }
+      const supportsDiagnostics = ctx.clientCapabilities?.includes(
+        LEGACY_JOURNAL_DELETE_DIAGNOSTICS_CAPABILITY
+      )
+      const supportsHostVersion = ctx.clientCapabilities?.includes(
+        LEGACY_JOURNAL_HOST_VERSION_CAPABILITY
+      )
+      // Older desktops strictly validate the original claim and event shapes.
+      const event = supportsDiagnostics
+        ? claim.event
+        : (({ delete_errno: _errno, delete_step: _step, ...rest }) => rest)(claim.event)
+      return supportsHostVersion
+        ? { receipt: claim.receipt, event, hostAppVersion: claim.hostAppVersion }
+        : { receipt: claim.receipt, event }
     }
   }),
   defineMethod({
     name: 'runtime.clientEvents.unsubscribe',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: MEMBER_OWN },
     params: ClientEventsUnsubscribeParams,
     handler: async (params, { runtime, connectionId }) => {
       const expectedPrefix = `runtime-client-events-${connectionId ?? 'inproc'}-`
       if (!params.subscriptionId.startsWith(expectedPrefix)) {
         return { unsubscribed: false }
       }
-      runtime.cleanupSubscription(params.subscriptionId)
+      runtime.parts.events.subscriptions.cleanup(params.subscriptionId)
       return { unsubscribed: true }
     }
   })

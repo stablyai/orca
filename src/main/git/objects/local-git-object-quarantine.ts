@@ -1,14 +1,14 @@
-import { isWindowsAbsolutePathLike } from '../../../shared/file-access/cross-platform-path'
-import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
+import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'
 import {
   createGitObjectQuarantine,
   inheritedObjectStore,
   pathApiForGitPath,
   type GitObjectsDirectory,
   type ObserveQuarantinedTermination
-} from '../../../shared/git/objects/git-object-quarantine'
+} from '#shared/git/objects/git-object-quarantine'
 import { offlineGitEnv } from '../command-runner/git-environment/git-process-env'
-import { toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
+import { toWindowsWslPath } from '#shared/file-access/wsl-paths'
 import { resolveWslGuestPath } from '../../wsl/filesystem/wsl-guest-drive-path'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import { usesHostGitForWslLinkedWorktree } from '../command-runner/host-routing/wsl-linked-worktree-git-routing'

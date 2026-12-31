@@ -3,15 +3,14 @@ import type {
   OrcaCloudOrgSummary,
   OrcaProfileCloudSummary,
   OrcaProfileListState
-} from '../../../shared/orca-profiles/orca-profiles'
+} from '#shared/orca-profiles/orca-profiles'
 import { linkOrcaProfileToCloud } from '../cloud-auth/profile-cloud-index'
-import { getOrcaProfileIndexPath } from '../profile-storage-paths'
-import { hasPendingAgentCliLock } from '../cloud-auth/profile-agent-cli-lock'
 import { loadOrCreateProfileIndex } from '../profile-index-store'
 import type { OrcaCloudSessionExchangeResponse } from './profile-cloud-session-exchange'
 import {
   clearOrcaCloudSession,
   flushUnsavedOrcaCloudSessions,
+  loadDesktopSession,
   orcaCloudSessionKey,
   readOrcaCloudSession,
   saveOrcaCloudSession,
@@ -78,6 +77,15 @@ function relink(
   return list
 }
 
+export function loadCloudSessionOnMiss(
+  profileId: string,
+  userDataPath: string
+): Promise<OrcaCloudSessionReadResult | undefined> | undefined {
+  return ownerOf(profileId, userDataPath).signedOut
+    ? undefined
+    : loadDesktopSession(profileId, userDataPath)
+}
+
 export function readCloudSession(
   profileId: string,
   userDataPath: string
@@ -105,7 +113,8 @@ export function sessionFromExchange(exchange: OrcaCloudSessionExchangeResponse):
     organizations: exchange.organizations,
     capabilities: exchange.capabilities,
     identity: { userId: exchange.cloud.userId, cloudProfileId: exchange.cloud.cloudProfileId },
-    wakeToken: exchange.wakeToken
+    wakeToken: exchange.wakeToken,
+    computerKey: exchange.computerKey
   }
 }
 
@@ -163,19 +172,16 @@ export function signOutRevokedCloudSession(
   failed: OrcaCloudSession
 ): boolean {
   const current = readCloudSession(profileId, userDataPath)
-  if (current.status === 'found' && current.session.refreshToken !== failed.refreshToken) {
+  if (current.status !== 'found' || current.session.refreshToken !== failed.refreshToken) {
     return false
   }
-  // An unreadable token may differ from the failed one, so deletion is unsafe.
-  if (current.status === 'unreadable') {
-    return false
-  }
-  if (hasPendingAgentCliLock(getOrcaProfileIndexPath(userDataPath), profileId)) {
-    try {
-      linkOrcaProfileToCloud(profileId, undefined, userDataPath)
-    } catch {
-      // Keep the in-memory lock even when the index is still unwritable.
-    }
+  try {
+    // Persist the unexpected sign-out event id and flush any pending agent-CLI lock in one index write.
+    linkOrcaProfileToCloud(profileId, undefined, userDataPath, undefined, {
+      recordUnexpectedSignout: true
+    })
+  } catch {
+    // Keep the in-memory lock and still clear the revoked token when the index is unwritable.
   }
   signOutCloudSession(profileId, userDataPath)
   return true
@@ -204,7 +210,9 @@ export function commitCloudSessionRotation(
     refreshToken: rotated.refreshToken,
     expiresAt: rotated.expiresAt,
     // Replaced on every rotation: an older token's object may no longer be this sign-in's.
-    wakeToken: rotated.wakeToken
+    wakeToken: rotated.wakeToken,
+    // Absent while the pairing key is still loading; the service then keeps the one it was told.
+    computerKey: rotated.computerKey ?? spent.computerKey
   }
   const linkUnmoved = owner.linkVersion === ticket.linkVersion && ticket.sequence > owner.committed
   const hasPolicyReply = rotated.capabilities !== spent.capabilities

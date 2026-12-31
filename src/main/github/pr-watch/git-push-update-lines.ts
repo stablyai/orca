@@ -4,9 +4,9 @@ import {
   shellCode,
   shellSegments,
   withoutShellRedirections
-} from '../../../shared/native-chat/tools/native-chat-opened-pull-requests'
-import { withoutHeredocBodyLines } from '../../../shared/native-chat/tools/native-chat-shell-heredocs'
-import { posixShellWords } from '../../../shared/native-chat/tools/native-chat-tool-preview-prefix'
+} from '#shared/native-chat/tools/native-chat-opened-pull-requests'
+import { withoutHeredocBodyLines } from '#shared/native-chat/tools/native-chat-shell-heredocs'
+import { posixShellWords } from '#shared/native-chat/tools/native-chat-tool-preview-prefix'
 
 /** One ref this push updated, as git reported it. */
 export type GitPushUpdate = {
@@ -14,9 +14,6 @@ export type GitPushUpdate = {
   branch: string
   /** The new commit as git abbreviated it; null for a new branch, whose line names none. */
   newSha: string | null
-  /** The forge host and repository of the `To <url>` line above it; null when git named none we
-   *  can read. */
-  remote: { host: string; owner: string; repo: string } | null
   /** The `To` URL as git printed it, for resolving an SSH host alias against the checkout's config. */
   remoteUrl: string | null
 }
@@ -28,14 +25,21 @@ const WHITESPACE = /\s+/u
 // `<flag>\t<from>:<to>\t<summary> (<reason>)`. Flags: ` ` fast-forward, `+` forced, `*` new ref.
 // `-` deleted, `!` rejected and `=` up to date updated nothing, so they never match.
 const HUMAN_LINE =
-  /^ ([ +*]) (\[new [a-z]+\]|[0-9a-f]+\.\.\.?[0-9a-f]+) +(\S+) -> (\S+)(?: \(.*\))?$/u
+  /^ ([ +*]) (\[new branch\]|[0-9a-f]+\.\.\.?[0-9a-f]+) +(\S+) -> (\S+)(?: \(.*\))?$/u
 const PORCELAIN_LINE =
-  /^([ +*])\t[^\t:]*:(\S+)\t(\[new [a-z]+\]|[0-9a-f]+\.\.\.?[0-9a-f]+)(?: \(.*\))?$/u
+  /^([ +*])\t[^\t:]*:(\S+)\t(\[new branch\]|[0-9a-f]+\.\.\.?[0-9a-f]+)(?: \(.*\))?$/u
+export function isGitPushOutputLine(raw: string): boolean {
+  if (raw.startsWith('To ')) {
+    return true
+  }
+  if (raw[0] !== ' ' && raw[1] !== '\t') {
+    return false
+  }
+  const line = raw.endsWith('\r') ? raw.slice(0, -1) : raw
+  return HUMAN_LINE.test(line) || PORCELAIN_LINE.test(line)
+}
+
 const SUMMARY_NEW_SHA = /^[0-9a-f]+\.\.\.?([0-9a-f]+)$/u
-// `To git@github.com:owner/repo.git`, `To https://github.com/owner/repo`,
-// `To ssh://git@host:22/owner/repo.git`: scheme, user and port dropped, host kept.
-const TO_LINE =
-  /^To (?:[a-z][a-z0-9+.-]*:\/\/)?(?:[^@/\s]+@)?([^:/\s]+)(?::\d+)?[:/]([^/:\s]+)\/([^/\s]+?)(?:\.git)?\/?$/u
 // `--dry-run`, or a short-option bundle with `n` before any value-taking `o` (`-n`, `-nv`, `-fn`).
 const DRY_RUN_WORD = /^(?:--dry-run|-[a-mp-zA-Z]*n[a-zA-Z]*)$/u
 
@@ -80,13 +84,10 @@ function branchOf(ref: string): string | null {
 /** The branches a push's own output says it updated. Quiet pushes print none: an intended miss. */
 export function gitPushUpdates(output: string): GitPushUpdate[] {
   const updates: GitPushUpdate[] = []
-  let remote: GitPushUpdate['remote'] = null
   let remoteUrl: string | null = null
   for (const raw of output.split('\n')) {
     const line = raw.replace(/\r$/u, '')
-    const to = line.startsWith('To ') ? TO_LINE.exec(line) : undefined
-    if (to !== undefined) {
-      remote = to ? { host: to[1]!.toLowerCase(), owner: to[2]!, repo: to[3]! } : null
+    if (line.startsWith('To ')) {
       remoteUrl = line.slice('To '.length).trim()
       continue
     }
@@ -98,7 +99,7 @@ export function gitPushUpdates(output: string): GitPushUpdate[] {
     if (!branch || !summary) {
       continue
     }
-    updates.push({ branch, newSha: SUMMARY_NEW_SHA.exec(summary)?.[1] ?? null, remote, remoteUrl })
+    updates.push({ branch, newSha: SUMMARY_NEW_SHA.exec(summary)?.[1] ?? null, remoteUrl })
   }
   return updates
 }

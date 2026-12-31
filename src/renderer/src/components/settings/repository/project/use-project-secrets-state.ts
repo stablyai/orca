@@ -3,18 +3,19 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type {
   Project,
   ProjectConfig,
   ProjectSecretDeclaration
-} from '../../../../../../shared/project/project-types'
+} from '#shared/project/project-types'
 import type {
   ProjectSecretBindingSummary,
   ProjectSecretCheckEntry
-} from '../../../../../../shared/project/secrets/project-secret-types'
-import type { OrcaHooks } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
+} from '#shared/project/secrets/project-secret-types'
+import type { OrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   checkProjectSecretsReadiness,
   deleteProjectSecretBinding,
@@ -27,7 +28,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { SecretBindingSaveInput } from './ProjectSecretBindingDialog'
 
-export type SecretBindingTarget = {
+type SecretBindingTarget = {
   id: ExecutionHostId
   label: string
   isRemote: boolean
@@ -37,8 +38,8 @@ const EMPTY_READINESS: Record<string, ProjectSecretCheckEntry> = {}
 
 export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaHooks | null) {
   const t = useTranslate()
-  const projectHostSetups = useAppStore((s) => s.projectHostSetups)
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+  const projectHostSetups = useAppStoreKey('projectHostSetups')
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const [selectedHostIdOverride, setSelectedHostIdOverride] = useState<ExecutionHostId | null>(null)
   const [bindings, setBindings] = useState<ProjectSecretBindingSummary[]>([])
   const connectorsKey = JSON.stringify(project?.config?.secretConnectors ?? null)

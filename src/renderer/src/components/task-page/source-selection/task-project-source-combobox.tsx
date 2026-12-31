@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, ChevronRight, ChevronsUpDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Command, CommandInput, CommandList } from '@/components/ui/command'
+import { Command, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import RepoBadgeLabel from '@/components/repo/RepoBadgeLabel'
 import { isRepoSearchQueryTooLarge, searchRepos } from '@/lib/workspace/catalog/repo-search'
@@ -9,8 +9,8 @@ import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { projectHostCountLabel } from '../../host-picker/project-host-count-label'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { TaskProjectPickerGroup } from '../../../../../shared/work-items/task-repo-selection'
+import type { Repo } from '#shared/repository/repo-types'
+import type { TaskProjectPickerGroup } from '#shared/work-items/task-repo-selection'
 import {
   getSelectedTaskProjectSource,
   hasMultipleTaskProjectHosts,
@@ -91,6 +91,13 @@ function getSourceDetail(repo: Repo, status?: TaskProjectSourceStatus | null): s
   return status?.label ? `${repo.path} · ${status.label}` : repo.path
 }
 
+// cmdk's root turns Enter into a select of the highlighted row.
+function keepEnterFromList(event: React.KeyboardEvent): void {
+  if (event.key === 'Enter') {
+    event.stopPropagation()
+  }
+}
+
 export default function TaskProjectSourceCombobox({
   groups,
   selected,
@@ -116,6 +123,7 @@ export default function TaskProjectSourceCombobox({
     row: boolean
     content: boolean
   }>({ projectKey: null, row: false, content: false })
+  const enteredProjectKeyRef = useRef<string | null>(null)
 
   const filteredGroups = useMemo(() => {
     if (isRepoSearchQueryTooLarge(query)) {
@@ -244,12 +252,11 @@ export default function TaskProjectSourceCombobox({
           <CommandInput
             autoFocus
             placeholder={searchLabel}
-            aria-label={searchLabel}
             value={query}
             onValueChange={setQuery}
             className="text-xs"
           />
-          <div className="border-b border-border">
+          <div className="border-b border-border" onKeyDown={keepEnterFromList}>
             <button
               type="button"
               onClick={handleSelectAll}
@@ -289,118 +296,136 @@ export default function TaskProjectSourceCombobox({
               return (
                 <div
                   key={group.projectKey}
+                  // Arrow-key scrolling under a resting pointer fires mouseenter, so wait for a move.
                   onMouseEnter={() => {
-                    setCommandValue(group.repo.id)
-                    if (hasSourceMenu) {
+                    enteredProjectKeyRef.current = group.projectKey
+                  }}
+                  onMouseMove={() => {
+                    setCommandValue(group.projectKey)
+                    if (hasSourceMenu && enteredProjectKeyRef.current === group.projectKey) {
                       setSourceMenuHover(group.projectKey, 'row', true)
                     }
+                    enteredProjectKeyRef.current = null
                   }}
                   onMouseLeave={() => {
-                    if (hasSourceMenu) {
+                    // Without a move this row never took over, so another row's close timer must keep running.
+                    if (hasSourceMenu && enteredProjectKeyRef.current !== group.projectKey) {
                       setSourceMenuHover(group.projectKey, 'row', false)
                     }
                   }}
                   className={cn(
-                    'group/source-row flex items-stretch transition-colors hover:bg-accent hover:text-accent-foreground',
-                    commandValue === group.repo.id && 'bg-accent text-accent-foreground'
+                    'group/source-row flex items-stretch transition-colors',
+                    commandValue === group.projectKey && 'bg-accent text-accent-foreground'
                   )}
                 >
-                  <button
-                    type="button"
-                    onClick={() => toggleProject(group)}
+                  <CommandItem
+                    value={group.projectKey}
+                    density="flush"
+                    className="min-w-0 flex-1"
+                    onSelect={() => toggleProject(group)}
                     onMouseDown={(event) => event.preventDefault()}
-                    className="flex min-w-0 flex-1 items-center gap-2 px-3 py-1.5 text-left text-xs"
                   >
-                    <Check
-                      className={cn(
-                        'size-3 text-muted-foreground',
-                        selectedProject ? 'opacity-70' : 'opacity-0'
-                      )}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <span className="inline-flex items-center gap-1.5 text-xs">
-                        <RepoBadgeLabel
-                          name={group.repo.displayName}
-                          color={group.repo.badgeColor}
-                          repo={group.repo}
-                          className="max-w-full"
-                        />
-                      </span>
-                      <p className="mt-0.5 truncate text-[10px] text-muted-foreground">{detail}</p>
+                    <div className="flex min-w-0 flex-1 items-center gap-2 px-3 py-1.5 text-xs">
+                      <Check
+                        className={cn(
+                          'size-3 text-muted-foreground',
+                          selectedProject ? 'opacity-70' : 'opacity-0'
+                        )}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <span className="inline-flex items-center gap-1.5 text-xs">
+                          <RepoBadgeLabel
+                            name={group.repo.displayName}
+                            color={group.repo.badgeColor}
+                            repo={group.repo}
+                            className="max-w-full"
+                          />
+                        </span>
+                        <p className="mt-0.5 truncate text-[10px] text-muted-foreground">
+                          {detail}
+                        </p>
+                      </div>
                     </div>
-                  </button>
+                  </CommandItem>
                   {hasSourceMenu ? (
-                    <Popover
-                      open={sourceMenuProjectKey === group.projectKey}
-                      onOpenChange={(nextOpen) =>
-                        setSourceMenuProjectKey(nextOpen ? group.projectKey : null)
-                      }
-                    >
-                      <PopoverTrigger asChild>
-                        <button
-                          type="button"
-                          title={t(
-                            'auto.components.task.project.source.combobox.chooseSource',
-                            'Choose task source'
-                          )}
-                          onClick={(event) => {
-                            event.preventDefault()
-                            event.stopPropagation()
-                          }}
-                          onMouseDown={(event) => event.preventDefault()}
-                          className="flex w-8 shrink-0 items-center justify-center text-muted-foreground"
-                        >
-                          <ChevronRight className="size-3.5" />
-                        </button>
-                      </PopoverTrigger>
-                      <PopoverContent
-                        side="right"
-                        align="start"
-                        sideOffset={6}
-                        className="w-[min(280px,calc(100vw-1rem))] p-1"
-                        onMouseEnter={() => setSourceMenuHover(group.projectKey, 'content', true)}
-                        onMouseLeave={() => setSourceMenuHover(group.projectKey, 'content', false)}
+                    <div className="flex shrink-0" onKeyDown={keepEnterFromList}>
+                      <Popover
+                        open={sourceMenuProjectKey === group.projectKey}
+                        onOpenChange={(nextOpen) =>
+                          setSourceMenuProjectKey(nextOpen ? group.projectKey : null)
+                        }
                       >
-                        <div className="py-1">
-                          {group.sources.map((source) => {
-                            const status = getRepoSourceStatus?.(source)
-                            const sourceSelected = source.id === selectedSource.id
-                            const sourceDetail = getSourceDetail(source, status)
-                            return (
-                              <button
-                                key={source.id}
-                                type="button"
-                                disabled={status?.disabled}
-                                title={status?.title}
-                                onMouseDown={(event) => event.preventDefault()}
-                                onClick={() => selectProjectSource(group, source)}
-                                className={cn(
-                                  'flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs transition-colors hover:bg-accent hover:text-accent-foreground',
-                                  status?.disabled && 'cursor-not-allowed opacity-50'
-                                )}
-                              >
-                                <Check
+                        <PopoverTrigger asChild>
+                          <button
+                            type="button"
+                            title={t(
+                              'auto.components.task.project.source.combobox.chooseSource',
+                              'Choose task source'
+                            )}
+                            onClick={(event) => {
+                              // Pointing opens the menu, so a click must not close it. Keys may toggle it.
+                              if (event.detail !== 0) {
+                                event.preventDefault()
+                              }
+                              event.stopPropagation()
+                            }}
+                            onMouseDown={(event) => event.preventDefault()}
+                            className="flex w-8 shrink-0 items-center justify-center text-muted-foreground"
+                          >
+                            <ChevronRight className="size-3.5" />
+                          </button>
+                        </PopoverTrigger>
+                        <PopoverContent
+                          side="right"
+                          align="start"
+                          sideOffset={6}
+                          className="w-[min(280px,calc(100vw-1rem))] p-1"
+                          onMouseEnter={() => setSourceMenuHover(group.projectKey, 'content', true)}
+                          onMouseLeave={() =>
+                            setSourceMenuHover(group.projectKey, 'content', false)
+                          }
+                        >
+                          <div className="py-1">
+                            {group.sources.map((source) => {
+                              const status = getRepoSourceStatus?.(source)
+                              const sourceSelected = source.id === selectedSource.id
+                              const sourceDetail = getSourceDetail(source, status)
+                              return (
+                                <button
+                                  key={source.id}
+                                  type="button"
+                                  disabled={status?.disabled}
+                                  title={status?.title}
+                                  onMouseDown={(event) => event.preventDefault()}
+                                  onClick={() => selectProjectSource(group, source)}
                                   className={cn(
-                                    'size-3 text-muted-foreground',
-                                    sourceSelected ? 'opacity-70' : 'opacity-0'
+                                    'flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs transition-colors hover:bg-accent hover:text-accent-foreground',
+                                    status?.disabled && 'cursor-not-allowed opacity-50'
                                   )}
-                                />
-                                <div className="min-w-0 flex-1">
-                                  <div className="truncate text-xs">
-                                    {showSourceHostLabels
-                                      ? (getRepoHostLabel?.(source) ?? source.displayName)
-                                      : source.displayName}
+                                >
+                                  <Check
+                                    className={cn(
+                                      'size-3 text-muted-foreground',
+                                      sourceSelected ? 'opacity-70' : 'opacity-0'
+                                    )}
+                                  />
+                                  <div className="min-w-0 flex-1">
+                                    <div className="truncate text-xs">
+                                      {showSourceHostLabels
+                                        ? (getRepoHostLabel?.(source) ?? source.displayName)
+                                        : source.displayName}
+                                    </div>
+                                    <p className="mt-0.5 truncate text-[10px] text-muted-foreground">
+                                      {sourceDetail}
+                                    </p>
                                   </div>
-                                  <p className="mt-0.5 truncate text-[10px] text-muted-foreground">
-                                    {sourceDetail}
-                                  </p>
-                                </div>
-                              </button>
-                            )
-                          })}
-                        </div>
-                      </PopoverContent>
-                    </Popover>
+                                </button>
+                              )
+                            })}
+                          </div>
+                        </PopoverContent>
+                      </Popover>
+                    </div>
                   ) : null}
                 </div>
               )

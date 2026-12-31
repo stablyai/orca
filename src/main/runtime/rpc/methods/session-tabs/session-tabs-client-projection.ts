@@ -1,19 +1,20 @@
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { projectAgentSessionTabsSnapshot } from '../../../../../shared/remote-runtime/session-graph/agent-session-tabs-projection'
-import type { MobileSessionTabSubscription } from '../../../construction/runtime-identity-state'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { projectAgentSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/agent-session-tabs-projection'
+import type { MobileSessionTabSubscription } from '../../../construction/mobile-session-tab-subscription'
 import { projectSessionTabAgentStatus } from './session-tab-agent-status-projection'
 import {
   projectSessionTabBrowserPlacements,
   type ClientHostedPageHosts
 } from './session-tab-browser-placement-projection'
-import { projectSessionTabFileHosts } from '../../../../../shared/remote-runtime/session-graph/session-tab-file-host-projection'
-import { BROWSER_CLIENT_PAGE_ROWS_CLIENT_CAPABILITY } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
+import { projectSessionTabFileHosts } from '#shared/remote-runtime/session-graph/session-tab-file-host-projection'
+import { BROWSER_CLIENT_PAGE_ROWS_CLIENT_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
 
 function narrowSnapshotToAgentSessions(
   snapshot: RuntimeMobileSessionTabsResult
 ): RuntimeMobileSessionTabsResult {
   const {
     retiredTerminalSurfaces: _retiredTerminals,
+    closedTerminalSurfaces: _closedTerminals,
     clientHostedPagesUnreconciled: _unreconciledPages,
     ...projected
   } = projectAgentSessionTabsSnapshot(snapshot)
@@ -32,19 +33,14 @@ export function projectSessionTabsForClient(
   if (watched && !clientCapabilities?.includes(BROWSER_CLIENT_PAGE_ROWS_CLIENT_CAPABILITY)) {
     clientCapabilities = [...(clientCapabilities ?? []), BROWSER_CLIENT_PAGE_ROWS_CLIENT_CAPABILITY]
   }
-  // A hidden active chat needs a replacement from rows that survive the other visibility filters.
-  const projectChatLast = clientKind === 'runtime' && snapshot.activeTabType === 'agent-session'
-  const agentProjected = projectChatLast
-    ? snapshot
-    : projectSessionTabAgentStatus(snapshot, clientKind, clientCapabilities)
-  const visible = projectSessionTabBrowserPlacements(
-    projectSessionTabFileHosts(agentProjected, clientKind),
+  return projectSessionTabBrowserPlacements(
+    projectSessionTabFileHosts(
+      projectSessionTabAgentStatus(snapshot, clientKind, clientCapabilities),
+      clientKind
+    ),
     clientCapabilities,
     hosts
   )
-  return projectChatLast
-    ? projectSessionTabAgentStatus(visible, clientKind, clientCapabilities)
-    : visible
 }
 
 /** Desktops show chat status from the status feed, never from tabs[].chatStatus; its freshness

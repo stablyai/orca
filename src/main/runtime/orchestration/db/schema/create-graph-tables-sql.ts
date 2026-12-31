@@ -1,5 +1,5 @@
-import { ORCHESTRATION_CONTRACT_VERSION as CURRENT_CONTRACT_VERSION } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
-import { ORCHESTRATION_LEGACY_RUN_ID as LEGACY_RUN_ID } from '../../../../../shared/orchestration/orchestration-rpc-contract'
+import { ORCHESTRATION_CONTRACT_VERSION as CURRENT_CONTRACT_VERSION } from '#shared/orchestration/orchestration-runtime-capabilities'
+import { ORCHESTRATION_LEGACY_RUN_ID as LEGACY_RUN_ID } from '#shared/orchestration/orchestration-rpc-contract'
 import {
   REMOTE_ATTACHMENT_PANE_KEY_MATCH_SUFFIX_SQL,
   RUN_PANE_KEY_MATCH_SUFFIX_SQL
@@ -200,6 +200,7 @@ CREATE TABLE IF NOT EXISTS dispatch_contexts (
   creator_orca_session_id TEXT,
   -- 'connector' when the creator chat's turn was its connector conversation's, so reports go back there.
   creator_turn_source TEXT,
+  creator_answer_delivery_id TEXT,
   -- What its creator started it for, opaque here (bot items: bot-item:<uid>); retries inherit it.
   origin_ref          TEXT,
   host_scope          TEXT,

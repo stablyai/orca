@@ -1,10 +1,13 @@
 // Activity marks for agents that run on a paired host (a web client's host, a remote runtime) live on that host,
 // so every device sees the same read / clear / unread. This window sends its per-key changes for those panes to
 // their host and folds the host's changes back in, translating between the host's and this client's pane keys.
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
+import { isRemovedRuntimeEnvironmentId } from '@/store/host-catalog/removed-runtime-host-rows'
 import { useAppStore } from '@/store'
 import { createHostRetryBackoff } from '@/lib/send-retry-scheduling'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { isIdleStopRefusal } from '@/runtime/rpc/compatibility/runtime-compatibility-probe'
 import { readCachedRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { AppState } from '@/store/types'
@@ -16,17 +19,17 @@ import {
   type ActivityMarkField,
   type ActivityMarkPatch,
   type ActivityMarks
-} from '../../../../shared/agent-status/activity-marks/activity-mark-patch'
+} from '#shared/agent-status/activity-marks/activity-mark-patch'
 import {
   AGENT_ACTIVITY_MARK_MAX_KEYS,
   AGENT_ACTIVITY_MARK_METHOD
-} from '../../../../shared/rpc-contract/agent-activity/agent-activity-marks-params'
-import { AGENT_ACTIVITY_MARKS_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/activity-marks-runtime-capabilities'
-import { toHostSessionPaneKey } from '../../../../shared/workspace-layout/terminal-surface-id'
-import { activityMarkSeedKey } from '../../../../shared/agent-status/activity-marks/activity-mark-seeds'
+} from '#shared/rpc-contract/agent-activity/agent-activity-marks-params'
+import { AGENT_ACTIVITY_MARKS_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/activity-marks-runtime-capabilities'
+import { toHostSessionPaneKey } from '#shared/workspace-layout/terminal-surface-id'
+import { activityMarkSeedKey } from '#shared/agent-status/activity-marks/activity-mark-seeds'
 import { provideQueuedWebReadCheck } from '@/store/slices/ui/activity-mark-write-rebase'
 import { getActiveWebEnvironmentOrNull } from '@/web/runtime/client/web-active-environment-ref'
-import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { getAgentPaneExecutionHost } from '@/store/slices/agent-status/pane-authority/agent-pane-execution-host'
 
 // Auto-acks land in bursts as focus moves; one send per host covers the burst.
@@ -45,7 +48,7 @@ let onMarksSent: ((environmentId: string) => void) | null = null
 /** Hosts whose seed (`seedHostActivityMarks`) is queued or on its way. */
 const seedingHosts = new Set<string>()
 
-export function readStoreActivityMarks(state: AppState): ActivityMarks {
+function readStoreActivityMarks(state: AppState): ActivityMarks {
   return {
     acknowledgedAgentsByPaneKey: state.acknowledgedAgentsByPaneKey,
     activityClearedAtByPaneKey: state.activityClearedAtByPaneKey,
@@ -54,7 +57,7 @@ export function readStoreActivityMarks(state: AppState): ActivityMarks {
 }
 
 /** The paired host that runs this live pane, if any; panes of this computer (and SSH panes it runs) have none. */
-export function activityMarkHostOfPane(state: AppState, paneKey: string): string | null {
+function activityMarkHostOfPane(state: AppState, paneKey: string): string | null {
   const entry = state.agentStatusByPaneKey.get(paneKey)
   if (!entry) {
     return null
@@ -176,9 +179,10 @@ function flushHost(environmentId: string): void {
     return
   }
   pendingByHost.delete(environmentId)
+  const removed = useAppStore.getState().removedRuntimeEnvironmentIds
   if (
     !hostSupportsActivityMarks(environmentId) ||
-    useAppStore.getState().removedRuntimeEnvironmentIds?.has(environmentId)
+    (removed && isRemovedRuntimeEnvironmentId(environmentId, removed))
   ) {
     return
   }
@@ -203,10 +207,13 @@ function flushHost(environmentId: string): void {
           allSent = false
           // A host that answered (an older one without the method, or one refusing the patch) is not asked again;
           // only a send that never reached it is resent, with backoff.
-          if (sentIn !== generation || error instanceof RuntimeRpcCallError) {
+          if (
+            sentIn !== generation ||
+            (error instanceof RuntimeRpcCallError && !isIdleStopRefusal(error))
+          ) {
             if (
               error instanceof RuntimeRpcCallError &&
-              error.code !== 'method_not_found' &&
+              !isMethodMissing(error, HOSTS_BEFORE.v1_4_288) &&
               sentIn === generation
             ) {
               console.warn('[activity-marks] the host refused marks; dropped', error)

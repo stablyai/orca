@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import type { RuntimeMobileSessionTerminalClientTab } from '../../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTerminalClientTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { projectSessionTabsForClient } from './session-tabs-client-projection'
 
 function terminal(parentTabId: string, leafId: string): RuntimeMobileSessionTerminalClientTab {

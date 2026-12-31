@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { normalizeGitErrorMessage } from '../../../shared/git/remotes/git-remote-error'
+import { isGitUsageExitError } from '../../../shared/git/commands/git-command-failure-text'
 import { isNoWriteFetchHeadUnsupportedError } from '../../../shared/git/fetch/git-fetch-head-capability'
 import { runWithGitWorktreeOperationLock } from '../../../shared/git/worktrees/git-worktree-operation-lock'
 import {
@@ -80,6 +81,7 @@ async function gitPullRebaseFromBaseUnlocked(
       // Why: concurrent fetches can replace FETCH_HEAD and remote-tracking refs between fetch and rebase.
       rebaseRef = `refs/orca/rebase/${randomUUID()}`
       const fetchArgs = [
+        '--end-of-options',
         source.remoteName,
         `+refs/heads/${source.branchName}:${rebaseRef}`,
         `+refs/heads/${source.branchName}:refs/remotes/${source.displayName}`
@@ -102,22 +104,27 @@ async function gitPullRebaseFromBaseUnlocked(
             isNoWriteFetchHeadUnsupportedError
           )
       )
+      const baseContainsForkPoint =
+        forkPoint !== null && (await isAncestor(forkPoint, rebaseRef, operationOptions))
       // Pull hiding is only safe when the upstream tip is already in the branch being rebased.
       integratedUpstreamOid = hasHead ? await readIntegratedUpstreamOid(operationOptions) : null
       ownRun = integratedUpstreamOid ? await readOwnRunIdentity(rebaseRef, operationOptions) : null
       rebaseDirAbsentBeforeSpawn = (await readRebaseRunIdentity(worktreePath, options)) === null
-      const { stdout, stderr } = await gitExecFileAsync(
-        hasHead
-          ? forkPoint
-            ? ['rebase', '--onto', rebaseRef, forkPoint]
-            : ['rebase', rebaseRef]
-          : ['merge', '--ff-only', rebaseRef],
-        { ...operationOptions, env: reflogActionEnv(reflogAction) }
-      )
+      const integrationOptions = { ...operationOptions, env: reflogActionEnv(reflogAction) }
+      const integrationArgs = hasHead
+        ? forkPoint
+          ? ['rebase', '--onto', rebaseRef, forkPoint]
+          : ['rebase', rebaseRef]
+        : ['merge', '--ff-only', rebaseRef]
+      const { stdout, stderr } = baseContainsForkPoint
+        ? await rebaseCommitsMissingFromBase(rebaseRef, integrationArgs, integrationOptions)
+        : await gitExecFileAsync(integrationArgs, integrationOptions)
+      const headOid = integratedUpstreamOid ? await readHeadOid(operationOptions) : null
       // rebase.autoStash can land the rebase yet leave the reapplied edits conflicted.
       return {
         autostashConflict: AUTOSTASH_REAPPLY_CONFLICT.test(`${stdout}\n${stderr}`),
-        ...(integratedUpstreamOid ? { integratedUpstreamOid } : {})
+        ...(integratedUpstreamOid ? { integratedUpstreamOid } : {}),
+        ...(headOid ? { headOid } : {})
       }
     } catch (error) {
       if (integratedUpstreamOid && ownRun && rebaseDirAbsentBeforeSpawn) {
@@ -146,6 +153,40 @@ async function gitPullRebaseFromBaseUnlocked(
   })
 }
 
+// Skips by reachability: Git's default patch-id skip silently drops commits differing only in whitespace.
+async function rebaseCommitsMissingFromBase(
+  rebaseRef: string,
+  olderGitArgs: string[],
+  rebaseOptions: Parameters<typeof gitExecFileAsync>[1]
+): ReturnType<typeof gitExecFileAsync> {
+  try {
+    return await gitExecFileAsync(['rebase', '--reapply-cherry-picks', rebaseRef], rebaseOptions)
+  } catch (error) {
+    // Not capability-cached: other worktrees would wait for this whole rebase as the probe.
+    if (isGitUsageExitError(error)) {
+      return gitExecFileAsync(olderGitArgs, rebaseOptions)
+    }
+    throw error
+  }
+}
+
+async function isAncestor(
+  ancestor: string,
+  descendant: string,
+  options: Parameters<typeof gitExecFileAsync>[1]
+): Promise<boolean> {
+  try {
+    await gitExecFileAsync(['merge-base', '--is-ancestor', ancestor, descendant], options)
+    return true
+  } catch (error) {
+    // Exit 1 is Git's answer; stderr may still hold warnings or WSL login-shell noise.
+    if (error && typeof error === 'object' && 'code' in error && error.code === 1) {
+      return false
+    }
+    throw error
+  }
+}
+
 async function readOwnRunIdentity(
   rebaseRef: string,
   options: Parameters<typeof gitExecFileAsync>[1]
@@ -157,6 +198,20 @@ async function readOwnRunIdentity(
     )
     const [onto, origHead, ...rest] = stdout.trim().split(/\r?\n/)
     return onto && origHead && rest.length === 0 ? { onto, origHead } : null
+  } catch {
+    return null
+  }
+}
+
+async function readHeadOid(
+  options: Parameters<typeof gitExecFileAsync>[1]
+): Promise<string | null> {
+  try {
+    const { stdout } = await gitExecFileAsync(
+      ['rev-parse', '-q', '--verify', 'HEAD^{commit}'],
+      options
+    )
+    return stdout.trim() || null
   } catch {
     return null
   }

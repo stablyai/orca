@@ -6,7 +6,7 @@ import type { BotShareDeviceStore } from '../server/pairing/bot-share-device-sto
 import { botSharePrincipalOf, toAuthenticatedDevice } from '../server/pairing/device-principal'
 import type { E2EEAuthenticatedDevice } from '../server/mobile-e2ee-authenticated-device'
 import type { DeviceKeyResolution } from './e2ee/mobile-e2ee-auth-validation'
-import type { MobileSocketTransportMetadata } from './mobile-socket-wiring'
+import type { LaneCarrier, MobileSocketTransportMetadata } from './mobile-socket-transport'
 
 export type SocketDeviceStores = {
   registry: DeviceRegistry
@@ -16,11 +16,41 @@ export type SocketDeviceStores = {
 
 export { toAuthenticatedDevice }
 
+/**
+ * On a lane, Relay vouched for the link's device, not this one, so its key proof is held to that
+ * link instead: only another desktop share of the same teammate, not yet on that link, while the
+ * link's own share stands.
+ * Anything else is refused, never unknown: the client asks again on a link of its own.
+ */
+function resolveLaneDeviceKey(
+  shares: BotShareDeviceStore | undefined,
+  deviceId: string,
+  carrier: LaneCarrier
+): DeviceKeyResolution<E2EEAuthenticatedDevice> {
+  const found = shares?.lookupDeviceKey(deviceId)
+  return shares &&
+    found?.kind === 'found' &&
+    found.device.scope === 'runtime' &&
+    found.device.accountId === carrier.share.accountId &&
+    deviceId !== carrier.deviceId &&
+    !carrier.hasSignedIn(deviceId) &&
+    shares.resolveAuthenticatedPrincipal(carrier.deviceId, carrier.share)
+    ? {
+        kind: 'found',
+        device: botSharePrincipalOf(found.device),
+        devicePublicKeyB64: found.device.devicePublicKeyB64
+      }
+    : { kind: 'refused' }
+}
+
 export function resolveSocketDeviceKey(
   stores: SocketDeviceStores,
   deviceId: string,
   metadata: MobileSocketTransportMetadata
 ): DeviceKeyResolution<E2EEAuthenticatedDevice> {
+  if (metadata.transport === 'relay' && metadata.carrier) {
+    return resolveLaneDeviceKey(stores.shares, deviceId, metadata.carrier)
+  }
   const share = stores.shares?.lookupDeviceKey(deviceId) ?? { kind: 'unknown' }
   if (share.kind === 'found') {
     // Outer Relay authorization cannot choose Orca identity, as for a phone.

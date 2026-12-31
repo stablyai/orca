@@ -5,7 +5,7 @@ import type {
   StructuredAgentSessionProviderOpenInput,
   StructuredAgentSessionProviderOpenResult
 } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { readClaudeStructuredSessionSettings } from '../launch/claude-structured-session-acquisition-options'
 import { openClaudeSession, readClaudeStartupFacts } from './claude-structured-session-startup'
 import { seedRetiredClaudeDispatchWaiters } from '../dispatch/claude-structured-dispatch-waiters'
@@ -89,7 +89,9 @@ async function openStartingClaudeSession(
         sessionId: request.sessionId,
         fence: session.fence,
         acquisitionGeneration: session.acquisitionGeneration
-      })
+      }),
+    ...(deps.backgroundCompaction ? { backgroundCompaction: deps.backgroundCompaction } : {}),
+    ...(deps.logger ? { logger: deps.logger } : {})
   })
   // A failure Claude reports while initialize or catch-up is pending fails this open at once.
   const result = await waitForPromiseWithSignal(
@@ -180,6 +182,7 @@ async function openStartingClaudeSession(
             claudeConfigDir: session.initialization.claudeConfigDir,
             cwd: session.initialization.cwd,
             sink: events,
+            skipEmptyCommit: true,
             externalAuth: () => session.usesExternalAuth === true,
             signal,
             assertCurrent: () => {

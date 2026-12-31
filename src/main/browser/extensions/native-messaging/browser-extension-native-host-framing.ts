@@ -7,9 +7,10 @@ import { endianness } from 'node:os'
 
 export const HEADER_BYTES = 4
 /** Chrome refuses host → extension messages over 1 MB (kMaximumNativeMessageSize). */
-export const MAX_NATIVE_HOST_MESSAGE_BYTES = 1024 * 1024
+const MAX_NATIVE_HOST_MESSAGE_BYTES = 1024 * 1024
 
 const littleEndian = endianness() === 'LE'
+const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
 
 export function encodeNativeHostMessage(json: string): Buffer {
   const body = Buffer.from(json, 'utf8')
@@ -23,7 +24,7 @@ export function encodeNativeHostMessage(json: string): Buffer {
   return frame
 }
 
-export type NativeHostMessageReader = {
+type NativeHostMessageReader = {
   /** Feeds one stdout chunk; returns false once the stream is unusable (the reader stops). */
   push: (chunk: Buffer) => boolean
 }
@@ -78,11 +79,12 @@ export function createNativeHostMessageReader(
         }
         // Why concat only now: a 1 MB message arrives in many chunks; joining each time is quadratic.
         const buffered = pending.length === 1 ? pending[0] : Buffer.concat(pending, pendingBytes)
-        const json = buffered.toString('utf8', HEADER_BYTES, HEADER_BYTES + size)
         const rest = buffered.subarray(HEADER_BYTES + size)
         pending = rest.length > 0 ? [rest] : []
         pendingBytes = rest.length
+        let json: string
         try {
+          json = utf8.decode(buffered.subarray(HEADER_BYTES, HEADER_BYTES + size))
           JSON.parse(json)
         } catch {
           return fail('message is not valid JSON')

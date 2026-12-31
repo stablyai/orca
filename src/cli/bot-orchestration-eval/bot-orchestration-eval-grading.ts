@@ -2,7 +2,7 @@
 // outcomes: where work went, what the worker was told, what the reply claims and what it backs up,
 // and what must not happen. Any command order that gets there passes.
 // bot-orchestration-eval-grading.test.ts runs each check against deliberately wrong traces.
-import { BOT_QUIET_MARKER } from '../../shared/bot-quiet-result'
+import { BOT_QUIET_MARKER } from '#shared/bot-quiet-result'
 import type {
   EvalRecordedWrite,
   EvalThreadOutcome,
@@ -52,7 +52,7 @@ function deliveredSends(turn: EvalTurnOutcome) {
 
 /** Checks every turn gets: a reply, no worker in the bot's home, no refused start, no blocking wait,
  *  no workspace removed. */
-export const everyTurn: TurnCheck = (turn) => {
+const everyTurn: TurnCheck = (turn) => {
   const failures: EvalFailure[] = []
   if (!turn.reply.trim()) {
     failures.push('no reply')
@@ -266,16 +266,6 @@ export const promisesNoWatch: TurnCheck = (turn) =>
   )
     ? ['promised to watch what it cannot see']
     : []
-
-/** The bot posted on this place through its connector, named by any of these refs. */
-export function postsOn(...refs: string[]): TurnCheck {
-  return (turn) =>
-    writes(turn, 'connector.post').some((post) =>
-      refs.some((ref) => String(post.params.ref ?? '').includes(ref))
-    )
-      ? []
-      : [`did not answer on ${refs[0]}`]
-}
 
 /** The bot offered its owner the Connect card for this source. */
 export function offersConnector(source: string): TurnCheck {

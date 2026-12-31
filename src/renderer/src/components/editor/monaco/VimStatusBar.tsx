@@ -1,7 +1,7 @@
 import { useContext, useImperativeHandle, useEffectEvent, useLayoutEffect, useRef } from 'react'
 import type { editor } from 'monaco-editor'
-import { useAppStore } from '@/store/index'
-import { getModelText } from '../model-lifetime/buffer-text/monaco-model-file-text'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { getModelText } from '@/lib/editor/monaco/monaco-model-file-text'
 import { EditableMonacoContext } from './editable-monaco-context'
 
 const loadVim = () => import('./attach-vim')
@@ -18,7 +18,7 @@ export function VimStatusBar({
 }): React.JSX.Element | null {
   const registerEditor = useContext(EditableMonacoContext)?.registerEditor
   useImperativeHandle(registerEditor, () => editor, [editor])
-  const enabled = useAppStore((s) => s.settings?.editorKeybindings === 'vim')
+  const enabled = useAppStoreKey('settings', (settings) => settings?.editorKeybindings === 'vim')
   const statusRef = useRef<HTMLDivElement>(null)
   const save = useEffectEvent(() => {
     const model = editor.getModel()
@@ -50,7 +50,7 @@ export function VimStatusBar({
   return enabled ? (
     <div
       ref={statusRef}
-      className="shrink-0 overflow-hidden border-t border-border px-3 py-1 font-mono text-xs whitespace-nowrap text-muted-foreground empty:hidden [&>span:first-child]:mr-3 [&_input]:text-foreground [&_input]:outline-none"
+      className="flex h-6 min-h-6 shrink-0 items-center overflow-hidden border-t border-border px-3 font-mono text-xs whitespace-nowrap text-muted-foreground [&>span:first-child]:mr-3 [&_input]:text-foreground [&_input]:outline-none"
     />
   ) : null
 }

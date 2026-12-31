@@ -1,9 +1,9 @@
-import { supportsHostedReviewCreation } from '../../../../../../shared/source-control/hosted-review/hosted-review-creation-providers'
+import { supportsHostedReviewCreation } from '#shared/source-control/hosted-review/hosted-review-creation-providers'
 import type {
   HostedReviewCreationEligibility,
   HostedReviewInfo,
   HostedReviewProvider
-} from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+} from '#shared/source-control/hosted-review/hosted-review-contracts'
 
 export function resolveProvisionalHostedReviewProvider(input: {
   hostedReview?: Pick<HostedReviewInfo, 'provider'> | null
@@ -39,6 +39,9 @@ export function resolveProvisionalHostedReviewProvider(input: {
   }
   if (input.linkedGiteaPR != null) {
     return 'gitea'
+  }
+  if (input.linkedBitbucketPR != null) {
+    return 'bitbucket'
   }
   if (input.linkedGitHubPR != null || input.fallbackGitHubPR != null) {
     return 'github'

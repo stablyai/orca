@@ -8,7 +8,6 @@ import {
 import { isBrowserEngineSidecarLaunch } from '../../../runtime/rpc/callers/browser-engine-sidecar-launch'
 import {
   ensureStreamedBrowserClipboardArmed,
-  isGuestArmedForClipboard,
   isServerPageForClipboard
 } from './browser-streamed-clipboard-arming'
 import {
@@ -63,16 +62,14 @@ export const clearStreamedBrowserClipboardCreditForCaller = (
 ): void => clearStreamedBrowserClipboardCredit(id, personRunning ? activePersonDeviceId() : null)
 
 /** Arms eligible frames for a streamed viewer or server page ahead of capture-eligible input. */
-export async function armViewerClipboardCapture(
+export function armViewerClipboardCapture(
   guest: WebContents,
   capture?: StreamedBrowserClipboardCaptureOption
-): Promise<void> {
+): Promise<void> | undefined {
   if (!capture || !isGuestClipboardEligible(guest.id)) {
-    return
+    return undefined
   }
-  await ensureStreamedBrowserClipboardArmed(guest, watchStreamedClipboardGuestLifecycle, () =>
-    isGuestClipboardEligible(guest.id)
-  )
+  return ensureStreamedBrowserClipboardArmed(guest, watchStreamedClipboardGuestLifecycle)
 }
 
 export const beginActiveViewerClipboardCapture = (
@@ -89,14 +86,14 @@ export const beginActiveViewerClipboardCapture = (
     : undefined
 
 /** Arms before press/release capture and clears/pre-arms on inert viewer hover or scroll. */
-export async function prepareViewerPointerClipboard(
+export function prepareViewerPointerClipboard(
   guest: WebContents,
   type: string,
   person: boolean,
   capture?: StreamedBrowserClipboardCaptureOption
-): Promise<void> {
+): void {
   if (capture) {
-    await armViewerClipboardCapture(guest, capture)
+    armViewerClipboardCapture(guest, capture)
   }
   if (type !== 'mouseMoved' && type !== 'mouseWheel') {
     return
@@ -106,10 +103,8 @@ export async function prepareViewerPointerClipboard(
     clearStreamedBrowserClipboardCreditForCaller(id, person)
   }
   // Pre-arm on a viewer's first hover or scroll so the bridge is already installed before copy clicks.
-  if (person && hasBrowserClipboardViewers(id) && !isGuestArmedForClipboard(id)) {
-    void ensureStreamedBrowserClipboardArmed(guest, watchStreamedClipboardGuestLifecycle, () =>
-      hasBrowserClipboardViewers(id)
-    )
+  if (person && hasBrowserClipboardViewers(id)) {
+    ensureStreamedBrowserClipboardArmed(guest, watchStreamedClipboardGuestLifecycle)
   }
 }
 
@@ -120,7 +115,7 @@ export async function runWithViewerClipboardCapture<T extends object>(
   options?: { arm?: boolean }
 ): Promise<T> {
   if (options?.arm !== false) {
-    await armViewerClipboardCapture(guest, capture)
+    armViewerClipboardCapture(guest, capture)
   }
   const clip = beginActiveViewerClipboardCapture(guest, capture)
   let ok = false

@@ -2,17 +2,18 @@ import type { IpcMainInvokeEvent, WebContents } from 'electron'
 import {
   isAllowedStreamedClipboardFrameUrl,
   readStreamedBrowserClipboardText
-} from '../../../../shared/browser/guest-lifecycle/browser-streamed-clipboard'
+} from '#shared/browser/guest-lifecycle/browser-streamed-clipboard'
 import { isAgentInjectingInput } from '../../cdp/input/agent-input-injection'
 import {
+  armStreamedBrowserClipboardFrame,
   cleanupStreamedClipboardArmOnDestroy,
   clearMainFrameClipboardArmOnNavigate,
   disarmStreamedBrowserClipboardGuest
 } from './browser-streamed-clipboard-arming'
 
 // Matches Chromium's 5 s transient activation window for async copy handlers and ClipboardItem blobs.
-export const STREAMED_BROWSER_CLIPBOARD_CREDIT_WINDOW_MS = 4_500
-export type BrowserClipboardViewer = { pairedDeviceId: string; write: (text: string) => void }
+const STREAMED_BROWSER_CLIPBOARD_CREDIT_WINDOW_MS = 4_500
+type BrowserClipboardViewer = { pairedDeviceId: string; write: (text: string) => void }
 export type StreamedBrowserClipboardCaptureHandle = {
   result: () => { clipboardText?: string }
   close: (options?: { grantAsyncCredit?: boolean }) => void
@@ -106,6 +107,14 @@ export function watchStreamedClipboardGuestLifecycle(guest: WebContents): void {
     credits.delete(id)
     clearMainFrameClipboardArmOnNavigate(guest)
   })
+  guest.on(
+    'did-frame-navigate',
+    (_e, _url, _code, _status, isMainFrame, processId: number, routingId: number) => {
+      if (!isMainFrame) {
+        armStreamedBrowserClipboardFrame(id, processId, routingId)
+      }
+    }
+  )
   // Native desktop input aborts active capture and clears credit, including in OOPIFs.
   guest.on('before-input-event', (_e, i) => i.type === 'keyDown' && onNative())
   guest.on(

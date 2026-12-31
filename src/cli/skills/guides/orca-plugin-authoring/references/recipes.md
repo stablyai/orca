@@ -14,7 +14,9 @@ plugin is `trusted-worker`. `ORCA plugin create <dir> --template worker-panel` s
   Declared names are typed on both sides; any other name carries JSON.
 - Worker: `orca.panels.handle(name, async (input, { panel, signal }) => output)` answers;
   `orca.panels.post(event, payload, { panel? })` pushes to every open panel of the plugin, or to
-  `panel.id` from a request. Answers are JSON (1 MiB); posts 256 KiB, 200 per 10 s.
+  `panel.id` from a request. JSON answers can be up to 1 MiB and posts up to 256 KiB (200 per
+  10 s). Both allow up to 10,000 objects including arrays and 100 levels of nesting. Check
+  `orca plugin logs <plugin-key>` for dropped posts.
 - Panel: `plugin.request(name, input, { signal, timeoutMs })` (frames: `orca.plugin.request`)
   starts the worker when needed; `plugin.on(event, handler)` hears posts. It rejects with
   `unknown_method` (no handler), `timeout` (default 30 s, max 120 s; the handler's `signal` aborts
@@ -122,7 +124,11 @@ There is no bundler or network: copy the library's ESM build into the plugin and
 (`vendor/lib.d.ts` for `lib.js`, `.d.mts` for `.mjs`) with only the exports you use, and import
 it by relative path; a package's split `.d.ts` files rarely resolve once copied. Style from the `--orca-*` variables in `references/host-api.md`
 and redo it on `orca.on('theme', ...)`. Orca keeps no undo for editors: the library's own undo
-gets Cmd/Ctrl+Z.
+gets Cmd/Ctrl+Z. Switching tabs unloads the editor's frame, so call
+`orca.document.setViewState(view)` with the library's scroll and zoom on every view change (not
+after a debounce, which dies with the frame), and open at `orca.document.getViewState()` (in once
+the first document is; null on a first open). Below an `engines.orca` that has them, guard both
+with `'setViewState' in orca.document`.
 
 ```ts
 // editor/sync.ts: the only code that talks to Orca; merge by id, never by array position.

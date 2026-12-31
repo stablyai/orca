@@ -3,10 +3,7 @@ import { cn } from '@/lib/class-names'
 import { windowDipToCssPx } from '@/app-shell/chrome/ui-zoom'
 import { toDisplayUrl } from '../../describe-page/browser-page-url-display'
 import { useBrowserLoadStallStatus } from '../../navigate/use-browser-load-stall-status'
-import {
-  ellipsizeCodeUnits,
-  sliceAtCodeUnitLimit
-} from '../../../../../../shared/text/surrogate-safe-text-slice'
+import { ellipsizeCodeUnits, sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 // Chrome's status bubble timings (status_bubble_views.cc, status_bubble.h).
 const SHOW_DELAY_MS = 80

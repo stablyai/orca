@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { TAB_DRAG_ACTIVATION_DISTANCE_PX } from '../../tab-group/drag/useTabDragSplit'
-import { beginTabStripPointerGesture } from './tab-strip-pointer-gesture'
-import { isAgentInputMovingFocus } from '../../browser-pane/host-guest/input/agent-input-focus-guard'
+import {
+  beginTabStripPointerGesture,
+  createEmbedderWindowFocusGuard
+} from './tab-strip-pointer-gesture'
 import { isRowActivationKey } from '@/lib/list-interaction/list-row-interaction'
 
 /** Activate from release displacement, not asynchronously cleared drag state, so drags stay inactive and post-drag clicks still work. */
-function isGuestHoldingKeyboard(): boolean {
-  return typeof document !== 'undefined' && document.activeElement?.tagName === 'WEBVIEW'
-}
 
 export function useTabStripActivation({
   onActivate,
@@ -46,8 +45,7 @@ export function useTabStripActivation({
       const startX = event.clientX
       const startY = event.clientY
       const releaseTabStripPointerGesture = beginTabStripPointerGesture()
-      // Forgive one focus restoration when a press starts in a guest-blurred embedder; that press is leaving the guest.
-      let pendingGuestFocusHandoff = isGuestHoldingKeyboard()
+      const focusGuard = createEmbedderWindowFocusGuard()
 
       const cleanup = (): void => {
         window.removeEventListener('pointerup', onPointerUp)
@@ -55,6 +53,7 @@ export function useTabStripActivation({
         window.removeEventListener('contextmenu', onPointerCancel)
         window.removeEventListener('blur', onWindowBlur)
         window.removeEventListener('focus', onWindowFocus)
+        window.removeEventListener('keydown', onEscape, { capture: true })
         releaseTabStripPointerGesture()
         cleanupRef.current = null
       }
@@ -71,22 +70,20 @@ export function useTabStripActivation({
       const onPointerCancel = (): void => {
         cleanup()
       }
-      // Pair an agent-caused blur with its focus, which can arrive after the guard settles.
-      let agentBlurPending = false
-      const onWindowBlur = (): void => {
-        if (isAgentInputMovingFocus()) {
-          agentBlurPending = true
+      // Escape cancels the drag sensor, so the release that follows must not activate the tab.
+      const onEscape = (keyEvent: KeyboardEvent): void => {
+        if (keyEvent.code === 'Escape') {
+          cleanup()
+        }
+      }
+      const onWindowBlur = (blurEvent: FocusEvent): void => {
+        if (focusGuard.onWindowBlur(blurEvent)) {
           return
         }
         cleanup()
       }
-      const onWindowFocus = (): void => {
-        if (agentBlurPending || isAgentInputMovingFocus()) {
-          agentBlurPending = false
-          return
-        }
-        if (pendingGuestFocusHandoff) {
-          pendingGuestFocusHandoff = false
+      const onWindowFocus = (focusEvent: FocusEvent): void => {
+        if (focusGuard.onWindowFocus(focusEvent)) {
           return
         }
         cleanup()
@@ -97,6 +94,7 @@ export function useTabStripActivation({
       window.addEventListener('contextmenu', onPointerCancel)
       window.addEventListener('blur', onWindowBlur)
       window.addEventListener('focus', onWindowFocus)
+      window.addEventListener('keydown', onEscape, { capture: true })
       cleanupRef.current = cleanup
     },
     [disabled]

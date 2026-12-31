@@ -1,14 +1,16 @@
 // This host's link to the Orca Cloud connector, as whichever Orca account it is signed in to.
+import { listsTeams } from '#shared/connector-cloud-features'
 import { connectorOutboundBody } from './connector-item-links'
+import { previewTriggerOmissions } from './connector-trigger-preview'
 import { connectorAccountName } from './connector-token-mint'
 import type { z } from 'zod'
-import type { ConnectorCloudStatus } from '../../shared/bots/connector-cloud-status'
+import type { ConnectorCloudStatus } from '#shared/bots/connectors/connector-cloud-status'
 import {
   connectorStopNeedsSignIn,
   SIGNED_OUT,
   type ConnectorResult
 } from './connector-cloud-request'
-import { ConnectorPollClient } from './connector-poll-client'
+import { ConnectorPollClient } from './polling/connector-poll-client'
 import { ConnectorAccountTransport, type ConnectorCallOptions } from './connector-transport'
 import { ConnectorTurnEvents } from './connector-turn-events'
 import { ConnectorReach } from './connector-reach'
@@ -17,7 +19,7 @@ import { postConnectorOutboxReply } from './connector-replies'
 import type {
   ConnectorCloudFeature,
   ConnectorConversation
-} from '../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
 import { InviteWake } from './connector-invite-wake'
 import { connectorBotListFacts, type ConnectorBotListFacts } from './connector-bot-list-facts'
 
@@ -59,10 +61,18 @@ export class ConnectorCloud {
     })
   }
 
-  /** The signed-in Orca account the connector acts as, or null. */
-  signedInAccount(): string | null {
-    return this.activeAccount()
+  private readonly accountListeners = new Set<(account: string | null) => void>()
+
+  /** Hears each sign-out as it starts (null) and each account signed in after another, at once. */
+  onAccountSwitched(listener: (account: string | null) => void): void {
+    this.accountListeners.add(listener)
   }
+
+  /** The signed-in Orca account the connector acts as, or null. */
+  readonly signedInAccount = (): string | null => this.activeAccount()
+
+  /** Whether a sign-out runs: its account is left already, though the profile names it to the end. */
+  readonly isSigningOut = (): boolean => this.signingOut
 
   // The account the last sign-in hook saw (null signing out or fenced for quit), from memory: no profile read.
   readonly knownAccount = (): string | null => (this.options.isFenced() ? null : this.lastAccount)
@@ -76,6 +86,7 @@ export class ConnectorCloud {
       if (account) {
         this.reach.accountSwitched()
       }
+      this.accountListeners.forEach((listener) => listener(account))
     }
   }
 
@@ -103,19 +114,28 @@ export class ConnectorCloud {
 
   /**
    * Holds the connection while `run` needs the cloud to know this machine's bots, e.g. to set up a
-   * bot's first Slack app: the cloud learns bots only from a hello.
+   * bot's first Slack app: the cloud learns bots only from a hello. `attended`: a person waits for it.
    */
-  async withConnection<T>(run: () => Promise<T>, { temporary = false } = {}): Promise<T> {
+  async withConnection<T>(
+    run: () => Promise<T>,
+    { temporary = false, attended = false } = {}
+  ): Promise<T> {
     const hold = temporary ? 'provisional' : 'required'
     this.holds[hold]++
     try {
       this.reconcile()
-      await this.client?.helloTaken()
+      await this.client?.helloTaken(attended)
       return await run()
     } finally {
       this.holds[hold]--
       this.reconcile()
     }
+  }
+
+  /** Which of these shares the cloud holds, waiting a short time for it to take them; signed out, none. */
+  async sharesHeld(shareIds: readonly string[]): Promise<string[]> {
+    this.reconcile()
+    return (await this.client?.sharesHeld(shareIds)) ?? []
   }
 
   /** The desktop signed in, switched accounts or refreshed its sign-in. */
@@ -133,6 +153,8 @@ export class ConnectorCloud {
   needsSignIn(): boolean {
     return connectorStopNeedsSignIn(this.clientStop)
   }
+
+  readonly omittedTriggers = () => previewTriggerOmissions(this.options, this.cloudFeatures())
 
   /** What `bots.list` says of this connection. */
   botListFacts(): ConnectorBotListFacts {
@@ -197,7 +219,14 @@ export class ConnectorCloud {
     options?: ConnectorCallOptions
   ): Promise<ConnectorResult<z.infer<TSchema>>> {
     const account = this.activeAccount()
-    return account ? await this.transportFor(account).call(path, body, schema, options) : SIGNED_OUT
+    // The client running now, never one that replaced it by the time the answer comes.
+    const { client } = this
+    return account
+      ? await this.transportFor(account).call(path, body, schema, {
+          ...options,
+          onBotMoved: client?.botMoved
+        })
+      : SIGNED_OUT
   }
 
   /** Reads a shares route as the signed-in account: see `InviteWake.readShares`. */
@@ -214,10 +243,9 @@ export class ConnectorCloud {
 
   // Agents' item links in what goes out, decided against this cloud's hello and the item numbers.
   private outbound(path: string, body: unknown): Promise<unknown> {
-    const known = this.options.botItemNumbers
     return connectorOutboundBody(path, body, {
       cloudFeatures: this.cloudFeatures(),
-      known: known ?? (async () => null)
+      known: this.options.botItemNumbers ?? (async () => null)
     })
   }
 
@@ -254,6 +282,7 @@ export class ConnectorCloud {
       this.events = new ConnectorTurnEvents(this.options.userDataPath, account, undefined, {
         journal: () => this.options.replyJournal?.() ?? null,
         onOwed: () => this.reconcile(),
+        onRepliesSettled: this.options.onRepliesSettled,
         // This account's own transport, fenced at the wire: never another account's.
         post: async (body) =>
           this.activeAccount() === account
@@ -281,6 +310,7 @@ export class ConnectorCloud {
         seam,
         machine: this.options.machine,
         onSharesChanged: () => this.invites.sharesChanged(),
+        onRefillItemAsks: this.options.onRefillItemAsks,
         wakeSocketFactory: this.options.wakeSocketFactory,
         onHalt: (reason) => {
           if (this.client === client) {
@@ -328,17 +358,21 @@ export class ConnectorCloud {
     this.connectionWanted === false && !this.client && (this.events?.owed ?? 0) === 0
 
   /** What the cloud's last hello answer listed; null until one arrives or while no client runs. */
-  cloudFeatures(): ReadonlySet<string> | null {
-    return this.client?.cloudFeatures ?? null
-  }
+  readonly cloudFeatures = (): ReadonlySet<string> | null => this.client?.cloudFeatures ?? null
+
+  /** Asks the cloud now what it offers, rather than at the next hello; false when it couldn't be asked. */
+  readonly refreshCloudFeatures = async (): Promise<boolean> =>
+    (await this.client?.sayAgain()) ?? false
+
+  /** Whether this host currently holds an active connector hello. */
+  readonly hasActiveHello = (): boolean => this.client?.hasActiveHello() === true
 
   /** The signed-in Orca account's name, as a mirrored Slack post names its author. */
   readonly orcaAccountName = (): string => connectorAccountName(this.options.userDataPath)
 
   /** Whether a rule's run can answer in its event's thread; an older cloud would bind none and drop the post. */
-  takesThreadReplies(): boolean {
-    return this.cloudFeatures()?.has('triggers.inThread' satisfies ConnectorCloudFeature) === true
-  }
+  readonly takesThreadReplies = (): boolean =>
+    this.cloudFeatures()?.has('triggers.inThread' satisfies ConnectorCloudFeature) === true
 
   /** Rules and results name places by ref only once the cloud takes refs; null keeps the older names. */
   refResolver(): ConnectorRefResolver | null {
@@ -348,20 +382,27 @@ export class ConnectorCloud {
       ? connectorRefResolver(
           this,
           new AbortController().signal,
-          features.has('places' satisfies ConnectorCloudFeature)
+          features.has('places' satisfies ConnectorCloudFeature),
+          () => listsTeams(this.cloudFeatures())
         )
       : null
   }
 
   /** Rows were filled: send them with whatever client runs, or connect for them. */
-  repliesFilled(): void {
-    void this.events?.drainReplies()
-  }
+  readonly repliesFilled = (): void => void this.events?.drainReplies()
 
   /** Whether a turn's end still waits for the cloud to take it, after a restart too. */
-  turnEndPending(conversation: ConnectorConversation, turnId: number): boolean {
-    return this.events?.turnEndPending(conversation, turnId) ?? false
-  }
+  readonly turnEndPending = (conversation: ConnectorConversation, turnId: number): boolean =>
+    this.events?.turnEndPending(conversation, turnId) ?? false
+
+  /** Whether any reply or turn-end for `conversation` still waits for the cloud to take it. */
+  readonly replyOrTurnEndPending = (conversation: {
+    source: string
+    externalId: string
+  }): boolean => this.events?.replyOrTurnEndPending(conversation) ?? false
+
+  /** Delivery ids of replies refused as invalid under the current hello. */
+  readonly setAsideReplyIds = (): readonly string[] => this.events?.setAsideReplyIds() ?? []
 
   /** Null while no client runs: signed out, no bot the cloud can reach, or Orca quitting. */
   reply(

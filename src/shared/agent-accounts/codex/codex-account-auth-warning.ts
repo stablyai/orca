@@ -3,7 +3,7 @@ import type {
   RateLimitRuntimeTarget
 } from '../../agent-usage/rate-limits/rate-limit-types'
 import type { CodexSystemDefaultIdentity } from '../managed-account-types'
-import { isCodexAuthError } from './codex-auth-errors'
+import { isCodexAuthError, isCodexUsageSignInRequired } from './codex-auth-errors'
 import { isSameUsageSlot } from '../../agent-usage/rate-limits/account-usage-observations'
 
 type AccountRuntime = {
@@ -13,7 +13,7 @@ type AccountRuntime = {
 
 type CodexAccountAuthWarning = 'missing-sign-in' | 'stale-sign-in'
 
-export function codexRateLimitTargetMatchesAccountRuntime(
+function codexRateLimitTargetMatchesAccountRuntime(
   target: RateLimitRuntimeTarget,
   runtime: AccountRuntime
 ): boolean {
@@ -28,10 +28,12 @@ export function codexRateLimitTargetMatchesAccountRuntime(
 
 /** The parts of a usage read this verdict looks at, so a client's own decoded copy fits too. */
 type CodexUsageRead = Pick<ProviderRateLimits, 'status' | 'error'> & {
-  usageMetadata?: Pick<
-    NonNullable<ProviderRateLimits['usageMetadata']>,
-    'failureKind' | 'attemptedAccount' | 'authFailureAccount'
-  > | null
+  usageMetadata?:
+    | (Pick<
+        NonNullable<ProviderRateLimits['usageMetadata']>,
+        'attemptedAccount' | 'authFailureAccount' | 'unverifiableOwner'
+      > & { failureKind?: string })
+    | null
 }
 
 export function getCodexAccountAuthWarning(args: {
@@ -41,6 +43,8 @@ export function getCodexAccountAuthWarning(args: {
   activeAccountId: string | null
   accountId: string | null
   authKind?: CodexSystemDefaultIdentity['authKind']
+  /** Also count a 401 from the usage endpoint, which Codex may still renew by itself. */
+  includeUsageRejection?: boolean
 }): CodexAccountAuthWarning | null {
   // A saved account's warning follows its own failed attempt, even after another window switches away.
   if (args.accountId === null && args.activeAccountId !== null) {
@@ -53,7 +57,18 @@ export function getCodexAccountAuthWarning(args: {
   if (args.accountId === null && args.authKind === 'none') {
     return 'missing-sign-in'
   }
-  if (args.limits?.status !== 'error' || !isCodexAuthError(args.limits.error)) {
+  if (
+    args.limits?.status !== 'error' ||
+    !(
+      isCodexAuthError(args.limits.error) ||
+      (args.includeUsageRejection &&
+        isCodexUsageSignInRequired({
+          provider: 'codex',
+          error: args.limits.error,
+          usageMetadata: args.limits.usageMetadata ?? undefined
+        }))
+    )
+  ) {
     return null
   }
   // WSL system defaults have no resolved authKind; the fetcher marks a home it proved has no ChatGPT login instead.

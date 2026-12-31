@@ -1,22 +1,25 @@
-import {
-  selectWorktreesByRepo,
-  selectFolderWorkspaces
-} from '@/store/workspaces/catalog/workspace-record-fields'
-import { useEffect, useRef, useState, type ComponentProps, type Ref } from 'react'
+import { useCallback, useEffect, useRef, useState, type ComponentProps, type Ref } from 'react'
 import { useAppStore } from '@/store/index'
-import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { agentPickerDraftTargetAlive } from './agent-picker-draft-liveness'
 import { Input } from '@/components/ui/input'
 import { Terminal } from 'lucide-react'
 import { agentPickerBlankTerminalMatches } from '@/lib/agent-catalog/agent-picker-search'
 import { useOpeningFocusRing } from '@/lib/keyboard/use-opening-focus-ring'
 import { AgentDefaultContextMenu } from './agent-combobox-items'
 import { AgentPickerResultsScroller } from './AgentPickerResultsScroller'
-import { AgentPickerMenuRow, type AgentPickerMenuLaunch } from './AgentLaunchPickerMenuRow'
+import {
+  AgentPickerMenuRow,
+  type AgentPickerActiveSetup,
+  type AgentPickerMenuLaunch
+} from './AgentLaunchPickerMenuRow'
+import { AgentIcon } from '@/components/agent/icons/AgentIcon'
+import { rowId, rowLabel, rowStatusLabel } from './launch-menu/agent-menu-row-presentation'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { choiceMatches, type AgentPickerChoice } from './agent-picker-search-rows'
 import { useTranslate } from '@/i18n/use-translate'
-import { retireAgentPickerDrafts, type AgentPickerSetupIdentity } from './AgentLaunchSetupButton'
-import type { NewTabAgentMenuModel } from './launch-menu/new-tab-agent-menu-model'
+import { retireAgentPickerDrafts } from './AgentLaunchSetupButton'
+import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
+import type { NewTabAgentMenuRow } from '#shared/agent-launch/picker/agent-launch-picker-rows'
 import {
   useAgentPickerInventoryEntries,
   type AgentPickerInventorySource
@@ -44,43 +47,82 @@ export function useRetiredAgentPickerDrafts(
     if (setupDisabled) {
       return
     }
-    const state = useAppStore.getState()
-    // Built only for drafts that name a workspace or repo; a new bot's picker names neither.
-    let workspaces: Set<string> | undefined
-    let repos: Set<string> | undefined
-    const hasWorkspace = (id: string) => {
-      if (workspaces == null) {
-        workspaces = new Set([
-          ...Object.values(selectWorktreesByRepo(state) ?? {})
-            .flat()
-            .map((row) => row.id),
-          ...(selectFolderWorkspaces(state) ?? []).map((row) => `folder:${row.id}`)
-        ])
-      }
-      return workspaces.has(id)
-    }
-    const hasRepo = (id: string) => {
-      if (repos == null) {
-        repos = new Set((state.repos ?? []).map((repo) => repo.id))
-      }
-      return repos.has(id)
-    }
     retireAgentPickerDrafts(
       entries,
       draftScope,
-      (target) => {
-        const host = parseExecutionHostId(target.executionHostId)
-        return (
-          !(
-            host?.kind === 'runtime' && state.removedRuntimeEnvironmentIds?.has(host.environmentId)
-          ) &&
-          (!target.worktreeId || hasWorkspace(target.worktreeId)) &&
-          (!target.repoId || hasRepo(target.repoId))
-        )
-      },
+      agentPickerDraftTargetAlive(useAppStore.getState()),
       mode
     )
   }, [entries, draftScope, mode, setupDisabled])
+}
+
+function filterCustomAgentMenuRows(
+  model: NewTabAgentMenuModel | undefined,
+  mode: 'launch' | 'select' | undefined,
+  query: string,
+  t: ReturnType<typeof useTranslate>
+): NewTabAgentMenuRow[] {
+  if (mode === 'select' || model?.state !== 'settled') {
+    return []
+  }
+  const normalizedQuery = query.trim().toLowerCase()
+  return model.rows.filter((row) => {
+    if (
+      (row.kind !== 'chat' && row.kind !== 'chat-unavailable' && row.kind !== 'terminal') ||
+      !row.custom
+    ) {
+      return false
+    }
+    if (!normalizedQuery) {
+      return true
+    }
+    const label = rowLabel(row, t).toLowerCase()
+    return label.includes(normalizedQuery) || row.agent.toLowerCase().includes(normalizedQuery)
+  })
+}
+
+function CustomAgentMenuRows({
+  rows,
+  disabled,
+  showSearchDefault,
+  firstCustomRow,
+  runLaunch
+}: {
+  rows: readonly NewTabAgentMenuRow[]
+  disabled?: boolean
+  showSearchDefault: boolean
+  firstCustomRow: NewTabAgentMenuRow | undefined
+  runLaunch: AgentPickerMenuLaunch
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <>
+      {rows.map((row) => {
+        const label = rowLabel(row, t)
+        const status = rowStatusLabel(row, t)
+        const unavailable = row.kind === 'chat-unavailable'
+        return (
+          <DropdownMenuItem
+            key={rowId(row)}
+            variant="launch"
+            disabled={disabled || unavailable}
+            data-search-default={(showSearchDefault && row === firstCustomRow) || undefined}
+            onSelect={(event) => {
+              if (unavailable || runLaunch(row) === false) {
+                event.preventDefault()
+              }
+            }}
+          >
+            <AgentIcon agent={row.agent} label={label} icon={row.icon} size={16} />
+            <span className="min-w-0 flex-1 truncate">{label}</span>
+            {status ? (
+              <span className="shrink-0 text-xs text-muted-foreground">{status}</span>
+            ) : null}
+          </DropdownMenuItem>
+        )
+      })}
+    </>
+  )
 }
 
 export function AgentLaunchPickerMenu({
@@ -94,8 +136,10 @@ export function AgentLaunchPickerMenu({
   draftForEntry,
   runLaunch,
   entries,
+  agent,
   hideSearch,
   initialQuery = '',
+  onQueryChange,
   searchInputRef,
   onSelectAgent,
   defaultAgent,
@@ -113,9 +157,12 @@ export function AgentLaunchPickerMenu({
   draftForEntry?: (entry: AgentPickerEntry) => AgentPickerDraft
   runLaunch: AgentPickerMenuLaunch
   entries: AgentPickerEntry[]
+  /** The form's current agent, kept visible even when not installed on the host. */
+  agent?: AgentPickerEntry['agent'] | null
   hideSearch?: boolean
   /** Seeds the search field; read once when the menu mounts. */
   initialQuery?: string
+  onQueryChange?: (query: string) => void
   /** A supplied ref gives the owning popup control of initial focus. */
   searchInputRef?: Ref<HTMLInputElement>
   onSelectAgent?: (agent: AgentPickerEntry['agent']) => void
@@ -132,17 +179,19 @@ export function AgentLaunchPickerMenu({
   const [searchFocused, setSearchFocused] = useState(false)
   // The search always opens focused, by autoFocus or by the owning popup.
   const focusRing = useOpeningFocusRing(true)
-  const [activeSetup, setActiveSetup] = useState<{
-    id: string
-    agent: AgentPickerEntry['agent']
-    preset?: AgentPickerSetupIdentity
-    label: string
-  } | null>(null)
+  const [activeSetup, setActiveSetup] = useState<AgentPickerActiveSetup | null>(null)
   const openSetup = activeSetup?.id ?? null
   const root = useRef<HTMLDivElement>(null)
-  const setups = setupDisabled ? [] : searchAgentPickerSetups(entries, query)
+  const focusSearch = useCallback(() => {
+    root.current?.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true })
+  }, [])
+  const matchingSetups = setupDisabled ? [] : searchAgentPickerSetups(entries, query)
   const zeroReady = !query.trim() && isAgentMenuZeroReady(model)
-  const visible = zeroReady ? [] : listAgentPickerEntries(entries, query, [value?.agent])
+  const matchingEntries = zeroReady
+    ? []
+    : listAgentPickerEntries(entries, query, [value?.agent, agent])
+  const setups = [...matchingSetups]
+  const visible = [...matchingEntries]
   // Filtering changes presentation; an active owner survives its result row disappearing.
   if (activeSetup) {
     const entry = entries.find((entry) => entry.agent === activeSetup.agent)
@@ -178,9 +227,16 @@ export function AgentLaunchPickerMenu({
   const enabled = (entry: AgentPickerEntry) => !disabled && entry.surfaces.length > 0
   const showBlankTerminal = !!onSelectBlankTerminal && agentPickerBlankTerminalMatches(query)
   // Why: a query naming an agent ("codex") should surface that agent before other agents' model setups.
-  const firstEntry = showBlankTerminal ? undefined : visible.find(enabled)
+  const firstEntry = showBlankTerminal ? undefined : matchingEntries.find(enabled)
   const firstSetup =
-    showBlankTerminal || firstEntry ? undefined : setups.find((setup) => enabled(setup.entry))
+    showBlankTerminal || firstEntry
+      ? undefined
+      : matchingSetups.find((setup) => enabled(setup.entry))
+  const customRows = filterCustomAgentMenuRows(model, mode, query, t)
+  const firstCustomRow =
+    showBlankTerminal || firstEntry || firstSetup
+      ? undefined
+      : customRows.find((row) => !disabled && row.kind !== 'chat-unavailable')
   const showSearchDefault = searchFocused && query.trim().length > 0
   const shownChoices = (choices ?? []).filter(
     (choice) => !query.trim() || choiceMatches(choice, query)
@@ -215,7 +271,10 @@ export function AgentLaunchPickerMenu({
                 ? searchAgentsLabel
                 : t('agentPicker.searchAllModelsAndAgents', 'Search all models and agents')
             }
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => {
+              setQuery(event.target.value)
+              onQueryChange?.(event.target.value)
+            }}
             onKeyDown={(event) => {
               if (event.key === 'Escape') {
                 return
@@ -224,12 +283,10 @@ export function AgentLaunchPickerMenu({
               event.stopPropagation()
               if (event.key === 'Enter' || event.key === 'ArrowDown') {
                 event.preventDefault()
-                const results =
-                  event.key === 'Enter'
-                    ? '[data-agent-picker-agent-results]'
-                    : '[data-agent-picker-results]'
                 const first = root.current?.querySelector<HTMLElement>(
-                  `${results} [role="menuitem"]:not([data-disabled])`
+                  event.key === 'Enter'
+                    ? '[data-agent-picker-agent-results] [role="menuitem"]:not([data-disabled], [data-search-excluded])'
+                    : '[data-agent-picker-results] [role="menuitem"]:not([data-disabled])'
                 )
                 if (event.key === 'Enter') {
                   first?.click()
@@ -259,7 +316,7 @@ export function AgentLaunchPickerMenu({
               </DropdownMenuItem>
             </AgentDefaultContextMenu>
           ) : null}
-          {zeroReady ? (
+          {zeroReady && !customRows.some((row) => row.kind !== 'chat-unavailable') ? (
             <AgentInstallOffers
               model={model}
               entries={entries}
@@ -278,11 +335,13 @@ export function AgentLaunchPickerMenu({
                     entry={entry}
                     mode={mode}
                     searchDefault={showSearchDefault && entry === firstEntry}
+                    searchExcluded={!matchingEntries.includes(entry)}
                     source={source}
                     selected={value?.agent === entry.agent ? value : undefined}
                     setupDisabled={setupDisabled}
                     openSetup={openSetup}
                     onSetupOpenChange={setActiveSetup}
+                    returnFocus={hideSearch ? undefined : focusSearch}
                     disabled={disabled}
                     terminalBlocked={terminalBlocked}
                     runLaunch={runLaunch}
@@ -307,8 +366,10 @@ export function AgentLaunchPickerMenu({
                     setupDisabled={setupDisabled}
                     openSetup={openSetup}
                     onSetupOpenChange={setActiveSetup}
+                    returnFocus={hideSearch ? undefined : focusSearch}
                     label={setup.label}
                     searchDefault={showSearchDefault && setup === firstSetup}
+                    searchExcluded={!matchingSetups.includes(setup)}
                     source={source}
                     selected={value?.agent === setup.entry.agent ? value : undefined}
                     onSelectAgent={onSelectAgent}
@@ -318,6 +379,13 @@ export function AgentLaunchPickerMenu({
                   />
                 )
               })}
+              <CustomAgentMenuRows
+                rows={customRows}
+                disabled={disabled}
+                showSearchDefault={showSearchDefault}
+                firstCustomRow={firstCustomRow}
+                runLaunch={runLaunch}
+              />
             </>
           )}
           {shownChoices.map((choice) => (
@@ -328,8 +396,9 @@ export function AgentLaunchPickerMenu({
           ))}
           {!zeroReady &&
           !showBlankTerminal &&
-          !visible.length &&
-          !setups.length &&
+          !matchingEntries.length &&
+          !matchingSetups.length &&
+          !customRows.length &&
           !shownChoices.length ? (
             <DropdownMenuItem disabled>
               {t('auto.components.agent.AgentCombobox.579c768bde', 'No agents match your search.')}

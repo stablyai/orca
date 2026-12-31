@@ -1,8 +1,8 @@
-import { useAppStore } from '../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { cn } from '@/lib/class-names'
-import { MACHINE_NAME_MAX_LENGTH } from '../../../../shared/remote-runtime/host-metadata/machine-name'
+import { MACHINE_NAME_MAX_LENGTH } from '#shared/remote-runtime/host-metadata/machine-name'
 import { DebouncedSettingsTextInput } from '../settings/form-controls/DebouncedSettingsTextInput'
 import { usePublishedMachineName } from './use-published-machine-name'
 import { appStoreActions } from '@/store/actions'
@@ -20,7 +20,7 @@ export function MachineNameField({
   className
 }: MachineNameFieldProps): React.JSX.Element | null {
   const t = useTranslate()
-  const machineName = useAppStore((s) => s.settings?.machineName ?? '')
+  const machineName = useAppStoreKey('settings', (settings) => settings?.machineName ?? '')
   const updateSettings = appStoreActions.updateSettings
   const publishedMachineName = usePublishedMachineName(machineName)
   const descriptionId = `${id}-description`

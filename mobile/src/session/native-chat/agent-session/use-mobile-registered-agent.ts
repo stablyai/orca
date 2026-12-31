@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   AGENT_SESSION_AGENTS_METHOD,
   decodeAgentSessionAgentsResult,
   type AgentSessionRegisteredAgent
-} from '../../../../../src/shared/agent-session/agent-discovery/agent-session-registered-agents'
+} from '#shared/agent-session/agent-discovery/agent-session-registered-agents'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 
 const AGENTS_READ_RETRIES_MS = [2_000, 8_000, 30_000]
@@ -43,6 +43,19 @@ export function useMobileRegisteredAgents(
   client: RpcClient | null,
   offered: boolean
 ): readonly AgentSessionRegisteredAgent[] | undefined {
+  return useMobileRegisteredAgentsState(client, offered).rows
+}
+
+/** Registered agents read state with exhaustion flag and manual retry. */
+export function useMobileRegisteredAgentsState(
+  client: RpcClient | null,
+  offered: boolean,
+  options?: { refreshOnReopen?: boolean }
+): {
+  rows: readonly AgentSessionRegisteredAgent[] | undefined
+  failed: boolean
+  retry: () => void
+} {
   const [agents, setAgents] = useState<{
     client: RpcClient
     generation: number | undefined
@@ -51,6 +64,24 @@ export function useMobileRegisteredAgents(
   const generation = client?.getGeneration?.()
   const learned = agents?.client === client && agents?.generation === generation
   const wanted = !!client && offered && !learned
+  const refreshOnReopen = options?.refreshOnReopen === true
+  const wasOfferedRef = useRef(offered)
+  useEffect(() => {
+    const reopened = offered && !wasOfferedRef.current
+    wasOfferedRef.current = offered
+    if (!refreshOnReopen || !reopened || !client || !learned) {
+      return
+    }
+    let cancelled = false
+    void readMobileRegisteredAgents(client).then((rows) => {
+      if (!cancelled && rows) {
+        setAgents({ client, generation, rows })
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [client, generation, learned, offered, refreshOnReopen])
   const [stored, setDiscovery] = useState<Discovery>({
     client,
     generation,
@@ -114,5 +145,13 @@ export function useMobileRegisteredAgents(
       }
     })
   }, [client, wanted, update])
-  return learned ? agents.rows : undefined
+  const retry = useCallback(
+    () => update((current) => ({ count: current.count + 1, failures: 0 })),
+    [update]
+  )
+  return {
+    rows: learned ? agents.rows : undefined,
+    failed: wanted && discovery.failures > AGENTS_READ_RETRIES_MS.length,
+    retry
+  }
 }

@@ -5,11 +5,7 @@ import {
   loadWindowsSecurityAsync,
   type WindowsSecurity
 } from './windows-security-addon'
-import {
-  findPrivateDaclViolation,
-  findSecureDaclViolation,
-  hardenedDaclSddl
-} from './windows-secure-dacl'
+import { findSecureDaclViolation, hardenedDaclSddl } from './windows-secure-dacl'
 
 /** Restrict directories off-thread because propagation walks all descendants; report failures and resolve false for retry. */
 export function restrictWindowsDirectory(dirPath: string): Promise<boolean> {
@@ -103,21 +99,6 @@ export function writeRestrictedWindowsFile(
   // r+ opens the verified file as is, keeping its DACL.
   writeFileSync(targetPath, data, { flag: 'r+' })
   return true
-}
-
-export function readPrivateWindowsFile(path: string, maxBytes: number): Buffer | null {
-  const security = loadWindowsSecurity()
-  if ('error' in security) {
-    throw new Error('Private Windows credential-file protection is unavailable.')
-  }
-  const file = security.addon.readFileWithDacl(path, maxBytes)
-  if (!file) {
-    return null
-  }
-  if (findPrivateDaclViolation(file.dacl, security.userSid)) {
-    throw new Error('The Windows credential file permits access by another user.')
-  }
-  return Buffer.from(file.data.buffer, file.data.byteOffset, file.data.byteLength)
 }
 
 function verifyAfterApply(

@@ -1,25 +1,25 @@
 // Paired machines' own WSL hosts (runtime.client-relay.v1), as main lists them. Each is a host this
 // window loads catalogs from and opens terminals on, through the machine it runs on.
-import type { RelayedWslMachinesListed } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import type { RelayedWslMachinesListed } from '#shared/remote-runtime/relay/relayed-wsl-hosts'
 import type {
   RelayedWslHostMachine,
   RelayedWslHostView
-} from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
+} from '#shared/remote-runtime/relay/relayed-wsl-host-view'
 import {
   loadableRelayedWslHostIds,
   relayedWslContactEpoch,
+  forgetRelayedWslMachineContact,
   relayedWslHostOf,
   setRelayedWslHosts
-} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+} from '#shared/remote-runtime/relay/relayed-wsl-hosts'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   syncRelayedWslHostStatuses,
   type RelayedWslHostStatusStore
 } from './relayed-wsl-host-statuses'
 
-export { loadableRelayedWslHostIds } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
-
 type HostRead = Promise<readonly RelayedWslHostView[]>
+type MachineLoss = 'removed' | 'revoked'
 
 /** Per paired machine, so one machine's failed list keeps what was last read there. Concurrent
  *  refreshes (every all-host catalog load asks) share one list. */
@@ -30,6 +30,8 @@ export class RelayedWslHostCatalog {
   private sequence = 0
   private lastFull = 0
   private lastPartial = new Map<string, number>()
+  // Per removed machine, the last read sent before its removal: none of those may bring it back.
+  private forgottenAt = new Map<string, number>()
 
   constructor(
     private readonly list: (machineId?: string) => Promise<RelayedWslHostMachine[] | undefined>,
@@ -47,8 +49,11 @@ export class RelayedWslHostCatalog {
     if (current) {
       return current
     }
-    const read = this.load(machineId, fresh).finally(() => {
-      this.inflight.delete(machineId)
+    const read: HostRead = this.load(machineId, fresh).finally(() => {
+      // A machine's removal may have dropped this read already, and a newer one taken its place.
+      if (this.inflight.get(machineId) === read) {
+        this.inflight.delete(machineId)
+      }
     })
     this.inflight.set(machineId, read)
     return read
@@ -74,6 +79,32 @@ export class RelayedWslHostCatalog {
     return read
   }
 
+  /** Withdraw the machine’s hosts and fence any earlier read that could bring them back. */
+  forget(machineId: string, reason: MachineLoss = 'removed'): void {
+    this.forgottenAt.set(machineId, this.sequence)
+    this.lastPartial.delete(machineId)
+    // Removal must allow a new pairing to refresh. A revoked machine relists on verification.
+    if (reason === 'removed') {
+      this.inflight.delete(undefined)
+    }
+    if (this.byMachine.delete(machineId)) {
+      // Its machine's id, so publishing reads no other machine's host statuses.
+      this.publish(
+        [...this.byMachine.values()].flat(),
+        [...this.byMachine.keys()],
+        undefined,
+        machineId
+      )
+    }
+  }
+
+  // A full read begun while this machine was away will miss it even after verification.
+  relistOnRecovery(machineId: string): void {
+    if (this.inflight.has(undefined) && !this.byMachine.has(machineId)) {
+      void this.refreshFresh(machineId)
+    }
+  }
+
   private async load(machineId: string | undefined, fresh: boolean): HostRead {
     const sequence = ++this.sequence
     let machines: RelayedWslHostMachine[] | undefined
@@ -85,7 +116,14 @@ export class RelayedWslHostCatalog {
     }
     // A full read and a notice can finish in either order. Keep the newer answer for each machine.
     if (machines) {
+      machines = machines.filter(
+        (row) => sequence > (this.forgottenAt.get(row.pairedEnvironmentId) ?? 0)
+      )
       if (machineId === undefined) {
+        // Full reads overlap only when a removal dropped the older one: the newer answer stands.
+        if (sequence < this.lastFull) {
+          return [...this.byMachine.values()].flat()
+        }
         this.lastFull = sequence
         for (const [id, read] of this.lastPartial) {
           if (read < sequence) {
@@ -100,7 +138,8 @@ export class RelayedWslHostCatalog {
           }
         }
       } else {
-        if (sequence < this.lastFull) {
+        // A read sent before its machine's removal says nothing of it once paired again.
+        if (sequence < this.lastFull || sequence <= (this.forgottenAt.get(machineId) ?? 0)) {
           return [...this.byMachine.values()].flat()
         }
         if (machines.length === 0) {
@@ -130,18 +169,6 @@ export class RelayedWslHostCatalog {
   }
 }
 
-/** Which paired machines vouch for the relay changed by gaining one: their hosts were not listed
- *  by a load that ran before they verified, so the catalogs load again. */
-export class RelayVouchWatch {
-  private vouched: ReadonlySet<string> = new Set()
-
-  gained(next: ReadonlySet<string>): boolean {
-    const gained = [...next].some((id) => !this.vouched.has(id))
-    this.vouched = next
-    return gained
-  }
-}
-
 let statusStore: RelayedWslHostStatusStore | null = null
 
 /** Where each listed host's status goes; set once at startup (relayed-wsl-host-status-install.ts). */
@@ -162,6 +189,21 @@ const catalog = new RelayedWslHostCatalog(
 
 export function refreshRelayedWslHosts(): Promise<readonly RelayedWslHostView[]> {
   return catalog.refresh()
+}
+
+/** A removed or revoked machine takes its WSL hosts with it. */
+export function forgetRelayedWslMachines(
+  machineIds: readonly string[],
+  reason?: MachineLoss
+): void {
+  for (const machineId of machineIds) {
+    catalog.forget(machineId, reason)
+  }
+  forgetRelayedWslMachineContact(machineIds)
+}
+
+export function relistRecoveredWslMachine(machineId: string): void {
+  catalog.relistOnRecovery(machineId)
 }
 
 /** A list read started after this call, never one already out (e.g. sent while a machine was away). */

@@ -12,12 +12,12 @@ import { tryHoldMainOwnedTabDragDrop } from './tab-drag-drop-commit'
 /** Safety cap if main's RPC neither replies nor rejects and the user does not interrupt. */
 const HELD_DRAG_END_SAFETY_CAP_MS = 10_000
 
-export type SettledHeldTabDrop = {
+type SettledHeldTabDrop = {
   restoreSnapshot: boolean
   sourceRestore?: TabDragItemData
 }
 
-export type HoldTabDragEndHandler = (event: DragEndEvent, completeEnd: () => void) => boolean
+type HoldTabDragEndHandler = (event: DragEndEvent, completeEnd: () => void) => boolean
 
 type PendingHeldDrop = {
   handled: boolean
@@ -78,6 +78,7 @@ export function useHeldTabDragEnd({
         }
         settled = true
         cleanupInterrupts()
+        releaseWebviewDragPassthrough()
         pendingHeldDropRef.current = {
           handled: true,
           restoreSnapshot,
@@ -121,7 +122,6 @@ export function useHeldTabDragEnd({
       // End gesture listeners now without React/store work so missed-end timers cannot race main's frame.
       tabDragActiveRef.current = false
       releaseMissedEndFallback()
-      releaseWebviewDragPassthrough()
 
       const abort = (flushSynchronously: boolean): void => {
         if (settled) {

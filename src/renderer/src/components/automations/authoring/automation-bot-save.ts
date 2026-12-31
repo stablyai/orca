@@ -3,7 +3,7 @@ import type {
   AutomationBotTarget,
   AutomationCreateInput,
   AutomationUpdateInput
-} from '../../../../../shared/automations/automation-definition'
+} from '#shared/automations/automation-definition'
 import { translate } from '@/i18n/i18n'
 import { listAutomationsForTarget } from '../hosts/automation-host-client'
 import {
@@ -25,34 +25,15 @@ import type { AutomationSaveContext } from './automation-save-context'
 import {
   botSchedulePatch,
   isSameBotTarget,
-  missingBotResultsPlace,
   trimmedBotTarget
-} from '../../../../../shared/automations/bot-automation-target-edit'
-import { botAutomationSetup } from '../../../../../shared/bots/bot-agent-setup'
-import { isBotAgent } from '../../../../../shared/bot-types'
+} from '#shared/automations/bot-automation-target-edit'
+import { botAutomationSetup } from '#shared/bots/settings/bot-agent-setup'
+import { isBotAgent } from '#shared/bot-types'
 import type { AutomationHostCatalogEntry } from '../hosts/automation-host-catalog-types'
 import { automationHostRecoveryActions } from '../hosts/automation-host-status-descriptors'
 
-/** Why the target cannot be saved yet, or null when it can. */
-export function botTargetError(target: AutomationBotTarget): string | null {
-  switch (missingBotResultsPlace(target)) {
-    case 'channel':
-      return translate(
-        'automations.botTarget.channelMissing',
-        'Enter the channel to send results to.'
-      )
-    case 'linear':
-      return translate(
-        'automations.botTarget.linearIssueInvalid',
-        'Enter the Linear issue to send results to, like ENG-123.'
-      )
-    case null:
-      return null
-  }
-}
-
 /** Why the bot's host can't hold a new automation, with the repair that can help: an old server needs updating, not Retry. */
-export function botHostUnavailableNotice(
+function botHostUnavailableNotice(
   botHost: AutomationHostCatalogEntry | null
 ): AutomationActionNotice {
   const recovery = botHost ? automationHostRecoveryActions(botHost).authority : null

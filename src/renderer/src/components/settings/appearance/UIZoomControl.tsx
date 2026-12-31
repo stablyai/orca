@@ -8,7 +8,7 @@ import {
   UI_ZOOM_MIN as ZOOM_MIN,
   UI_ZOOM_MAX as ZOOM_MAX,
   zoomLevelToPercent
-} from '../../../../../shared/app-lifecycle/windows/ui-zoom-level'
+} from '#shared/app-lifecycle/windows/ui-zoom-level'
 import { useTranslate } from '@/i18n/use-translate'
 
 export function UIZoomControl(): React.JSX.Element {
@@ -31,7 +31,7 @@ export function UIZoomControl(): React.JSX.Element {
   const percent = zoomLevelToPercent(zoomLevel)
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       <Button
         variant="outline"
         size="icon-sm"

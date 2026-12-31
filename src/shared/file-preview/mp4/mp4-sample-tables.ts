@@ -4,7 +4,7 @@ import { findBox, readU64Safe, type Mp4BoxSlice } from './mp4-boxes'
 
 const MAX_SAMPLES_PER_TRACK = 1_000_000
 
-export type Mp4SampleTable = {
+type Mp4SampleTable = {
   sampleCount: number
   sampleSizes: Uint32Array
   sampleOffsets: Float64Array
@@ -187,6 +187,10 @@ export function parseTrackSampleTable(
     for (let i = 0; i < sampleCount; i += 1) {
       const shifted = sampleCtts[i]! - edit.editMediaTime
       if (shifted < -0x80000000 || shifted > 0x7fffffff) {
+        return null
+      }
+      // MSE drops a frame shown before 0 (start trim, open-GOP leading frame) with its whole GOP.
+      if (sampleDts[i]! + shifted < 0) {
         return null
       }
       sampleCtts[i] = shifted

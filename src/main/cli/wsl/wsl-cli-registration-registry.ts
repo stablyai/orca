@@ -4,8 +4,9 @@ import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
 import {
   getKeyedSerializedQueueTail,
   runKeyedSerializedOperation
-} from '../../../shared/concurrency/keyed-serialized-operations'
+} from '#shared/concurrency/keyed-serialized-operations'
 import { normalizeWslDistroKey } from './wsl-cli-registration-operation'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 const REGISTRY_FILE_NAME = 'wsl-cli-registrations.json'
 const REGISTRY_SCHEMA_VERSION = 2
@@ -21,6 +22,7 @@ type WslCliRegistrationReconciliation = {
 type WslCliRegistrationRegistryState = {
   schemaVersion: 2
   registeredDistros: string[]
+  pendingVerificationDistros?: string[]
   inspectionTimes: Record<string, number>
   reconciliations: Record<string, WslCliRegistrationReconciliation>
 }
@@ -107,9 +109,11 @@ function parseState(content: string): WslCliRegistrationRegistryState {
             )
           )
         : {}
+    const pendingVerificationDistros = uniqueDistros(parsed.pendingVerificationDistros)
     return {
       schemaVersion: REGISTRY_SCHEMA_VERSION,
       registeredDistros: uniqueDistros(parsed.registeredDistros),
+      ...(pendingVerificationDistros.length > 0 ? { pendingVerificationDistros } : {}),
       inspectionTimes,
       reconciliations: parseReconciliations(parsed.reconciliations)
     }
@@ -117,10 +121,6 @@ function parseState(content: string): WslCliRegistrationRegistryState {
     // Rediscover after corruption so managed registrations can still receive updates.
     return emptyState()
   }
-}
-
-function isMissingError(error: unknown): boolean {
-  return (error as NodeJS.ErrnoException)?.code === 'ENOENT'
 }
 
 function getRegistryPath(userDataPath: string): string {
@@ -131,7 +131,7 @@ async function readState(userDataPath: string): Promise<WslCliRegistrationRegist
   try {
     return parseState(await readFile(getRegistryPath(userDataPath), 'utf8'))
   } catch (error) {
-    if (isMissingError(error)) {
+    if (isFileMissing(error)) {
       return emptyState()
     }
     throw error
@@ -177,7 +177,16 @@ function capInspectionEntries(
   const reconciliations = Object.fromEntries(
     Object.entries(state.reconciliations).filter(([key]) => registered.has(key))
   )
-  return { ...state, inspectionTimes, reconciliations }
+  const pendingVerificationDistros = (state.pendingVerificationDistros ?? [])
+    .filter((distro) => !registered.has(normalizeWslDistroKey(distro)))
+    .slice(-MAX_INSPECTION_ENTRIES)
+  return {
+    schemaVersion: state.schemaVersion,
+    registeredDistros: state.registeredDistros,
+    ...(pendingVerificationDistros.length > 0 ? { pendingVerificationDistros } : {}),
+    inspectionTimes,
+    reconciliations
+  }
 }
 
 function updateState(
@@ -201,7 +210,10 @@ export async function getWslCliRegistrationCandidates(
   const now = timing.now ?? Date.now()
   const negativeInspectionTtlMs =
     timing.negativeInspectionTtlMs ?? DEFAULT_NEGATIVE_INSPECTION_TTL_MS
-  const inspectable = new Set((timing.inspectableDistros ?? []).map(normalizeWslDistroKey))
+  const inspectable = new Set([
+    ...(timing.inspectableDistros ?? []).map(normalizeWslDistroKey),
+    ...(state.pendingVerificationDistros ?? []).map(normalizeWslDistroKey)
+  ])
   return uniqueDistros(availableDistros).filter((distro) => {
     const key = normalizeWslDistroKey(distro)
     if (registered.has(key)) {
@@ -216,7 +228,10 @@ export async function getWslCliRegistrationCandidates(
     if (!inspectable.has(key)) {
       return false
     }
-    const inspectedAt = state.inspectionTimes[key]
+    // A distro may be called "constructor".
+    const inspectedAt = Object.hasOwn(state.inspectionTimes, key)
+      ? state.inspectionTimes[key]
+      : undefined
     return (
       inspectedAt === undefined || inspectedAt > now || now - inspectedAt >= negativeInspectionTtlMs
     )
@@ -236,6 +251,7 @@ export function recordWslCliRegistrationObservations(
   }
   return updateState(userDataPath, (state) => {
     let registeredDistros = state.registeredDistros
+    let pendingVerificationDistros = state.pendingVerificationDistros ?? []
     let inspectionTimes = state.inspectionTimes
     let reconciliations = state.reconciliations
     const now = timing.now ?? Date.now()
@@ -244,8 +260,10 @@ export function recordWslCliRegistrationObservations(
       inspectionTimes = { ...inspectionTimes, [key]: now }
       if (observation.managed === true) {
         registeredDistros = upsertDistro(registeredDistros, observation.distro)
+        pendingVerificationDistros = removeDistro(pendingVerificationDistros, observation.distro)
       } else if (observation.managed === false) {
         registeredDistros = removeDistro(registeredDistros, observation.distro)
+        pendingVerificationDistros = removeDistro(pendingVerificationDistros, observation.distro)
       }
       if (observation.reconciled !== undefined) {
         if (observation.reconciled === null) {
@@ -259,6 +277,7 @@ export function recordWslCliRegistrationObservations(
     return {
       schemaVersion: REGISTRY_SCHEMA_VERSION,
       registeredDistros,
+      ...(pendingVerificationDistros.length > 0 ? { pendingVerificationDistros } : {}),
       inspectionTimes,
       reconciliations
     }
@@ -283,15 +302,31 @@ export function recordWslCliRegistrationRemoved(
   ])
 }
 
-/** A deleted distro has nothing left to inspect or reconcile, so every entry for it goes. */
-export function forgetWslCliRegistration(userDataPath: string, distro: string): Promise<void> {
+/**
+ * Clears inspection/reconciliation entries for `distro`. With `keepOwnership`, preserves
+ * `registeredDistros` so an interrupted mutation re-verifies next time without asserting state;
+ * otherwise removes every entry for a deleted distro.
+ */
+export function forgetWslCliRegistration(
+  userDataPath: string,
+  distro: string,
+  options: { keepOwnership?: boolean; pendingVerification?: boolean } = {}
+): Promise<void> {
   const key = normalizeWslDistroKey(distro)
   return updateState(userDataPath, (state) => {
     const { [key]: _inspected, ...inspectionTimes } = state.inspectionTimes
     const { [key]: _reconciled, ...reconciliations } = state.reconciliations
+    const pendingVerificationDistros = !options.keepOwnership
+      ? removeDistro(state.pendingVerificationDistros ?? [], distro)
+      : options.pendingVerification
+        ? upsertDistro(state.pendingVerificationDistros ?? [], distro)
+        : (state.pendingVerificationDistros ?? [])
     return {
-      ...state,
-      registeredDistros: removeDistro(state.registeredDistros, distro),
+      schemaVersion: REGISTRY_SCHEMA_VERSION,
+      registeredDistros: options.keepOwnership
+        ? state.registeredDistros
+        : removeDistro(state.registeredDistros, distro),
+      ...(pendingVerificationDistros.length > 0 ? { pendingVerificationDistros } : {}),
       inspectionTimes,
       reconciliations
     }

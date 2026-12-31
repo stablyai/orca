@@ -103,6 +103,9 @@ export type CommandTokenSpan = {
   start: number
   end: number
   divergesFromShell: boolean
+  /** The shell would expand part of it (a variable, substitution, glob, or cmd `%VAR%`), so the
+   *  argv it yields at runtime can differ from the token. */
+  shellExpands: boolean
   /** A SHELL_SYNTAX character outside quotes and escapes; only tokenizeCustomCommandTemplate records it. */
   unquotedShellSyntax?: boolean
 }
@@ -129,22 +132,26 @@ export function tokenizeCustomCommandTemplate(
   let tokenStart = 0
   let divergesFromShell = false
   let unquotedShellSyntax = false
+  let shellExpands = false
   let quote: '"' | "'" | null = null
   let i = 0
 
   while (i < template.length) {
     const ch = template[i]
     if (quote) {
-      if (backslashEscapes && ch === '\\' && quote === '"' && i + 1 < template.length) {
-        // Shell double quotes consume escapes only before these characters; other escapes diverge from this tokenizer.
-        divergesFromShell ||= !'$`"\\'.includes(template[i + 1])
-        current += template[i + 1]
+      if (backslashEscapes && ch === '\\' && quote === '"' && '$`"\\\n'.includes(template[i + 1])) {
+        // As in a shell, double quotes keep every other backslash (`"\d"`) and join a continued line,
+        // which can split a `$(` so that the check below misses it.
+        const continuesLine = template[i + 1] === '\n'
+        divergesFromShell ||= continuesLine
+        current += continuesLine ? '' : template[i + 1]
         i += 2
         continue
       }
       // Expansion bodies can reopen nested shell quotes, invalidating tokenizer word boundaries.
       divergesFromShell ||=
         quote === '"' && (ch === '`' || (ch === '$' && '({'.includes(template[i + 1] ?? '\0')))
+      shellExpands ||= quote === '"' && (ch === '$' || ch === '`')
       if (ch === quote) {
         quote = null
         i++
@@ -182,11 +189,18 @@ export function tokenizeCustomCommandTemplate(
     if (/\s/.test(ch)) {
       if (inToken) {
         tokens.push(current)
-        spans.push({ start: tokenStart, end: i, divergesFromShell, unquotedShellSyntax })
+        spans.push({
+          start: tokenStart,
+          end: i,
+          divergesFromShell,
+          shellExpands,
+          unquotedShellSyntax
+        })
         current = ''
         inToken = false
         divergesFromShell = false
         unquotedShellSyntax = false
+        shellExpands = false
       }
       i++
       continue
@@ -202,6 +216,7 @@ export function tokenizeCustomCommandTemplate(
       (ch === '#' && !inToken) ||
       (ch === '$' && '({\'"'.includes(template[i + 1] ?? '\0'))
     unquotedShellSyntax ||= SHELL_SYNTAX.test(ch)
+    shellExpands ||= '$`*?['.includes(ch)
     current += ch
     inToken = true
     i++
@@ -212,7 +227,13 @@ export function tokenizeCustomCommandTemplate(
   }
   if (inToken) {
     tokens.push(current)
-    spans.push({ start: tokenStart, end: template.length, divergesFromShell, unquotedShellSyntax })
+    spans.push({
+      start: tokenStart,
+      end: template.length,
+      divergesFromShell,
+      shellExpands,
+      unquotedShellSyntax
+    })
   }
   return { ok: true, tokens, spans }
 }

@@ -1,15 +1,15 @@
-import type { GenerationArgument } from '../../shared/source-control/ai/generation/generation-argument'
+import type { GenerationArgument } from '#shared/source-control/ai/generation/generation-argument'
 import type { ProviderChild } from '../provider-process/provider-child'
 import type { ChildProcess } from 'node:child_process'
 import type { EventEmitter } from 'node:events'
-import type { AgentSessionUnavailable } from '../../shared/agent-session/failures/agent-session-availability'
+import type { AgentSessionUnavailable } from '#shared/agent-session/failures/agent-session-availability'
 import type { AgentGenerationFailureOutput } from './failures/agent-failure-output'
 import type {
   CommitMessageAgentCapability,
   CommitMessageModelCapability
-} from '../../shared/source-control/ai/generation/commit-message-agent-spec'
-import type { CommitMessagePlan } from '../../shared/source-control/ai/generation/commit-message-plan'
-import type { TextGenerationFailureFields } from '../../shared/text-generation/text-generation-failure-copy'
+} from '#shared/source-control/ai/generation/commit-message-agent-spec'
+import type { CommitMessagePlan } from '#shared/source-control/ai/generation/commit-message-plan'
+import type { TextGenerationFailureFields } from '#shared/text-generation/text-generation-failure-copy'
 
 export type GenerateCommitMessageResult =
   | { success: true; message: string; agentLabel?: string }
@@ -55,6 +55,7 @@ export type TextGenerationOperation =
   | 'conversation-name'
   | 'bot-suggestions'
   | 'dictation-cleanup'
+  | 'prompt-suggestion'
 
 export type CommitMessageGenerationTarget =
   | { kind: 'local'; cwd: string; env?: NodeJS.ProcessEnv; wslDistro?: string; laneId?: string }
@@ -110,6 +111,8 @@ export type SpawnedSourceControlAgentProcess = Pick<
   Pick<ProviderChild, 'leaderExited' | 'ready' | 'outcomeLost'> & {
     /** True when the POSIX lifecycle adapter owns the agent group. */
     readonly supervised?: boolean
+    /** Terminates the full OS process container (e.g. a Windows Job Object) without PID walks. */
+    readonly terminateProcessTree?: () => boolean
   }
 
 export type LocalGenerationTarget = Extract<CommitMessageGenerationTarget, { kind: 'local' }>
@@ -127,6 +130,8 @@ export type SourceControlAgentSpawnInput = {
   literalArgIndices?: number[]
   stdinMode: 'ignore' | 'pipe'
   useCwdForNative: boolean
+  /** The run may start a browser sign-in or shared service that must outlive it. */
+  mayStartLastingProcess?: boolean
 }
 
 export type SpawnSourceControlAgent = (
@@ -141,6 +146,7 @@ export type LocalSourceControlPlanInput = {
   laneId?: string
   wslDistro?: string
   spawnAgent: SpawnSourceControlAgent
+  mayStartLastingProcess?: boolean
   /** How long the agent may run; the source-control default when absent. */
   timeoutMs?: number
 }

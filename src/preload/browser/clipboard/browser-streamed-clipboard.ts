@@ -5,7 +5,7 @@ import {
   STREAMED_BROWSER_CLIPBOARD_CHANNEL,
   STREAMED_BROWSER_CLIPBOARD_ENABLED_CHANNEL,
   STREAMED_BROWSER_CLIPBOARD_MAX_BYTES
-} from '../../../shared/browser/guest-lifecycle/browser-streamed-clipboard'
+} from '#shared/browser/guest-lifecycle/browser-streamed-clipboard'
 
 type Result = 'captured' | 'rejected' | 'unhandled'
 const IPC_WINDOW_MS = 250
@@ -196,9 +196,10 @@ export function installStreamedBrowserClipboard(
         try {
           installBridge()
         } catch {
-          // Best-effort: a locked-down or tearing-down page still acks so input never stalls.
+          // Best-effort: ignore locked-down or tearing-down documents.
         }
       }
+      // Sent after the bridge is in place, so a waiting cold first key can capture.
       if (typeof ackId === 'number') {
         ipcRenderer.send(STREAMED_BROWSER_CLIPBOARD_ACK_CHANNEL, ackId)
       }

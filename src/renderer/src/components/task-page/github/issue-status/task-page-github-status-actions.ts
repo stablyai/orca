@@ -1,30 +1,36 @@
-import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import type {
   GitHubIssueCloseReason,
   GitHubIssueUpdate
-} from '../../../../../../shared/work-items/issue-mutation-types'
+} from '#shared/work-items/issue-mutation-types'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
-} from '../../../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 
 export type TaskPageGitHubCloseAction =
   | { stateReason: Exclude<GitHubIssueCloseReason, 'duplicate'> }
   | { stateReason: 'duplicate'; duplicateOf: number }
 
-export type TaskPageGitHubDuplicateValidation =
+type TaskPageGitHubDuplicateValidation =
   | { ok: true; duplicateOf: number }
   | {
       ok: false
       reason: 'missing' | 'not_integer' | 'not_positive' | 'same_issue'
     }
 
-export type TaskPageGitHubDuplicateValidationError = Extract<
+type TaskPageGitHubDuplicateValidationError = Extract<
   TaskPageGitHubDuplicateValidation,
   { ok: false }
 >
 
 type TranslateDuplicateError = (key: string, fallback: string) => string
+
+/** Issues are written as `#123`, so a pasted or typed reference drops its leading hash. */
+function withoutIssueHash(value: string): string {
+  return value.trim().replace(/^#/, '')
+}
 
 export function buildTaskPageGitHubCloseUpdate(
   action: TaskPageGitHubCloseAction
@@ -40,7 +46,7 @@ export function validateTaskPageGitHubDuplicateTarget(
   value: string,
   currentIssueNumber: number
 ): TaskPageGitHubDuplicateValidation {
-  const trimmed = value.trim()
+  const trimmed = withoutIssueHash(value)
   if (!trimmed) {
     return { ok: false, reason: 'missing' }
   }
@@ -90,8 +96,8 @@ export function getTaskPageGitHubDuplicateCandidates(
   currentIssueNumber: number,
   query: string
 ): GitHubWorkItem[] {
-  const trimmed = query.trim()
-  const searchQuery = trimmed ? toComposedSearchQuery(trimmed) : null
+  const trimmed = withoutIssueHash(query)
+  const searchQuery = trimmed ? toComposedSearchQuery(foldSearchText(trimmed)) : null
   return items.filter((candidate) => {
     if (candidate.type !== 'issue' || candidate.number === currentIssueNumber) {
       return false
@@ -100,7 +106,7 @@ export function getTaskPageGitHubDuplicateCandidates(
       return true
     }
     return (
-      includesComposedSearchText(candidate.title.toLowerCase(), searchQuery) ||
+      includesComposedSearchText(foldSearchText(candidate.title), searchQuery) ||
       String(candidate.number).includes(searchQuery.lower)
     )
   })

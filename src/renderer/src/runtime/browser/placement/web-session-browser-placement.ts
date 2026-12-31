@@ -99,20 +99,6 @@ export function forgetWebSessionBrowserPlacement(args: {
   }
 }
 
-export function takeWebSessionBrowserPlacementGroup(args: {
-  environmentId: string
-  worktreeId: string
-  remotePageId: string
-}): string | undefined {
-  const key = pageKey(args.environmentId, args.worktreeId, args.remotePageId)
-  const placement = placementByPendingPage.get(key)
-  placementByPendingPage.delete(key)
-  if (placement) {
-    forgetSettledMaterializedGroup(args.worktreeId, placement.groupId)
-  }
-  return placement?.groupId
-}
-
 // Publication spends group intent; local placement now wins so user moves stick. Retain the entry’s group reservation until its create releases it.
 export function markWebSessionBrowserPlacementAdopted(args: {
   environmentId: string

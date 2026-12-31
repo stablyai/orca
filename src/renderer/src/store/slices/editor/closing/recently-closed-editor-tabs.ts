@@ -1,6 +1,5 @@
 import { closedEditorFileSnapshot } from './closed-editor-file-snapshot'
 import { workspaceEditorFiles } from '../tabs/workspace-editor-files'
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import {
   createRecentlyClosedTabPositionIndex,
@@ -14,24 +13,29 @@ import {
   MAX_RECENT_CLOSED_EDITOR_TABS,
   type OpenFile
 } from '../types/open-file'
-import { mayShareEditorBackingFile } from '../file-ids/editor-file-ids'
+import {
+  findReusableEditorFile,
+  getReusableOpenFileModes,
+  mayShareEditorBackingFile
+} from '../file-ids/editor-file-ids'
 import {
   deleteUntouchedUntitledFile,
   shouldDeleteUntouchedUntitledFile
 } from '../tabs/untitled-file-cleanup'
 import { unifiedTabsKeepWorktreeSelected } from '../tabs/unified-tabs-keep-worktree-selected'
 import { isEditorTabContentType } from '../tabs/editor-tab-content-type'
+import { resolveEditorOpenTargetGroupId } from '../tabs/editor-open-target-group'
 import {
   afterPendingEntityTabs,
   afterPendingTabs,
   hasPendingEntityTab
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
-import type { AppState } from '../../../types'
-import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 
 export function createRecentlyClosedEditorTabs(
-  set: EditorSet,
-  get: EditorGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<EditorSlice, 'reopenClosedEditorTab' | 'closeAllFiles'> {
   return {
     reopenClosedEditorTab: (worktreeId) => {
@@ -47,6 +51,24 @@ export function createRecentlyClosedEditorTabs(
         }
       }))
       const { position, reopenId, ...file } = next
+      const state = get()
+      const openId =
+        file.mode === 'diff'
+          ? reopenId
+          : (findReusableEditorFile(
+              state,
+              file,
+              file.runtimeEnvironmentId,
+              getReusableOpenFileModes(file.mode)
+            )?.id ?? reopenId)
+      const targetGroupId = resolveEditorOpenTargetGroupId(state, worktreeId, position?.groupId)
+      // Skip permanent tabs already open in the destination so the next closed tab can reopen.
+      const isStillOpen = (state.unifiedTabsByWorktree[worktreeId] ?? []).some(
+        (tab) => tab.entityId === openId && tab.groupId === targetGroupId && !tab.isPreview
+      )
+      if (isStillOpen) {
+        return false
+      }
       const groups = get().groupsByWorktree[worktreeId] ?? []
       // A collapsed split's indices describe a group that no longer exists; reopen where an untargeted open would.
       const placement =
@@ -63,17 +85,17 @@ export function createRecentlyClosedEditorTabs(
         reopenId,
         ...(placement?.groupIndex !== undefined ? { groupIndex: placement.groupIndex } : {})
       })
-      afterPendingEntityTabs(worktreeId, restoredFileId, () => {
-        const drawnTab = (get().unifiedTabsByWorktree[worktreeId] ?? []).find(
-          (tab) => tab.entityId === restoredFileId && !tabIdsBeforeReopen.has(tab.id)
-        )
-        restoreRecentlyClosedTabPosition(
-          get,
-          worktreeId,
-          restoredFileId,
-          reopenedEditorTabPosition(placement, position?.isPinned === true, drawnTab)
-        )
-      })
+      const restore = (id: string) =>
+        afterPendingEntityTabs(worktreeId, id, () => {
+          const drawnTab = (get().unifiedTabsByWorktree[worktreeId] ?? []).find(
+            (tab) => tab.entityId === id && !tabIdsBeforeReopen.has(tab.id)
+          )
+          const pos = reopenedEditorTabPosition(placement, position?.isPinned === true, drawnTab)
+          restoreRecentlyClosedTabPosition(get, worktreeId, id, pos)
+        })
+      void (typeof restoredFileId === 'string'
+        ? restore(restoredFileId)
+        : restoredFileId.then((id) => id && restore(id)))
       return true
     },
 

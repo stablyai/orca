@@ -2,13 +2,22 @@ import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ClaudeManagedAccount } from '../../../../../shared/agent-accounts/managed-account-types'
-import { hasSwitchDestination } from '../../../../../shared/agent-accounts/switch-destination'
+import {
+  hasSwitchDestination,
+  switchDestinationBlock
+} from '../../../../../shared/agent-accounts/switch-destination'
 import { readPausedAccountIds } from '../../../../../shared/settings/paused-accounts'
 import {
   AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS,
   type AutomaticAccountSwitchProvider
 } from '../../../../../shared/settings/host-owned-settings'
+import {
+  isAutomaticSwitchingOn,
+  switchProviderForAgent,
+  type AutomaticSwitchPreferences
+} from '#shared/settings/automatic-account-switching'
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_SETTING_SECTION_ID } from '../../settings/chat/native-chat-usage-limit-continue-setting-target'
 
 // Signed-in host Claude account ids, or none when fewer than two are proven.
@@ -66,7 +75,7 @@ function readLocalClaudeSwitchableEvidence(
   return promise
 }
 
-/** True once local account lists prove 2+ switchable saved accounts for `provider`, one of them an unpaused destination. */
+/** Whether another saved account can take over on this host. */
 export function useLocalSwitchableAccountEvidence({
   enabled,
   provider
@@ -74,26 +83,28 @@ export function useLocalSwitchableAccountEvidence({
   enabled: boolean
   provider: AutomaticAccountSwitchProvider | null
 }): boolean {
-  const claude = useAppStore((s) =>
-    enabled && provider === 'claude' ? s.settings?.claudeManagedAccounts : undefined
+  const claude = useAppStoreKey('settings', (settings) =>
+    enabled && provider === 'claude' ? settings?.claudeManagedAccounts : undefined
   )
-  const codex = useAppStore((s) =>
-    enabled && provider === 'codex' ? s.settings?.codexManagedAccounts : undefined
+  const codex = useAppStoreKey('settings', (settings) =>
+    enabled && provider === 'codex' ? settings?.codexManagedAccounts : undefined
   )
-  const rates = useAppStore((s) => (enabled && provider === 'antigravity' ? s.rateLimits : null))
-  const paused = useAppStore((s) =>
-    enabled && provider ? s.settings?.pausedAccounts?.[provider] : undefined
+  const rates = useAppStoreKey('rateLimits', (rateLimits) =>
+    enabled && provider === 'antigravity' ? rateLimits : null
   )
-  const activeId = useAppStore((s) =>
+  const paused = useAppStoreKey('settings', (settings) =>
+    enabled && provider ? settings?.pausedAccounts?.[provider] : undefined
+  )
+  const activeId = useAppStoreKey('settings', (settings) =>
     !enabled
       ? null
       : provider === 'claude'
-        ? (s.settings?.activeClaudeManagedAccountIdsByRuntime?.host ??
-          s.settings?.activeClaudeManagedAccountId ??
+        ? (settings?.activeClaudeManagedAccountIdsByRuntime?.host ??
+          settings?.activeClaudeManagedAccountId ??
           null)
         : provider === 'codex'
-          ? (s.settings?.activeCodexManagedAccountIdsByRuntime?.host ??
-            s.settings?.activeCodexManagedAccountId ??
+          ? (settings?.activeCodexManagedAccountIdsByRuntime?.host ??
+            settings?.activeCodexManagedAccountId ??
             null)
           : null
   )
@@ -146,10 +157,14 @@ export function useLocalSwitchableAccountEvidence({
     )
   }
   if (provider === 'codex') {
-    return (
-      hasTwo(codex, (a) => a.managedHomeRuntime !== 'wsl') &&
-      hasSwitchDestination(codex ?? [], activeId, pausedIds)
-    )
+    // System default is a source, but never a saved destination.
+    if (activeId !== null) {
+      const source = codex?.find((a) => a.id === activeId)
+      if (!source || switchDestinationBlock(source, pausedIds) === 'other-runtime') {
+        return false
+      }
+    }
+    return hasSwitchDestination(codex ?? [], activeId, pausedIds)
   }
   const ids = cached ?? (loaded !== null && loaded.roster === claude ? loaded.ids : NO_CLAUDE_IDS)
   return ids.length >= 2 && hasSwitchDestination(ids, activeId, pausedIds)
@@ -186,7 +201,7 @@ export function turnOnUsageLimitAutoContinue(): void {
 }
 
 async function saveSetting(
-  patch: { automaticAccountSwitching?: boolean; nativeChatAutoContinueAfterUsageLimit?: boolean },
+  patch: AutomaticSwitchPreferences & { nativeChatAutoContinueAfterUsageLimit?: boolean },
   key: string,
   fallback: string
 ): Promise<boolean> {
@@ -199,16 +214,32 @@ async function saveSetting(
   }
 }
 
-export const turnOnAutomaticAccountSwitching = (): Promise<boolean> =>
-  saveSetting(
-    { automaticAccountSwitching: true },
+/** Turns switching on for this chat's provider, and with it the main switch when that is off. */
+export function turnOnAutomaticAccountSwitching(agent?: string): Promise<boolean> {
+  const provider = switchProviderForAgent(agent)
+  const choices = useAppStore.getState().settings?.automaticAccountSwitchingByProvider
+  return saveSetting(
+    {
+      automaticAccountSwitching: true,
+      ...(provider && choices?.[provider] === false
+        ? { automaticAccountSwitchingByProvider: { [provider]: true } }
+        : {})
+    },
     'accounts.automaticSwitch.saveFailed',
     'Could not save automatic account switching'
   )
+}
 
-export const selectResumeOnUsageReset = (): Promise<boolean> =>
-  saveSetting(
-    { nativeChatAutoContinueAfterUsageLimit: true, automaticAccountSwitching: false },
+/** Where this chat's provider already doesn't switch, the other providers keep switching. */
+export function selectResumeOnUsageReset(agent?: string): Promise<boolean> {
+  return saveSetting(
+    {
+      nativeChatAutoContinueAfterUsageLimit: true,
+      ...(isAutomaticSwitchingOn(useAppStore.getState().settings, agent)
+        ? { automaticAccountSwitching: false }
+        : {})
+    },
     'components.native-chat.usageLimitAutoContinue.resumeFailed',
     "Couldn't re-enable automatic continuation. Try again."
   )
+}

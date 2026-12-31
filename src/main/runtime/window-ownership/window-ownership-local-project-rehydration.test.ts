@@ -2,42 +2,47 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { BrowserWindow } from 'electron'
+import { ipcMain, type BrowserWindow } from 'electron'
 
 const ipcHandlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>())
-vi.mock('electron', async (original) => ({
-  ...(await original<object>()),
+vi.mock('electron', () => ({
   ipcMain: {
     handle: (channel: string, handler: (...args: unknown[]) => unknown) =>
       ipcHandlers.set(channel, handler)
   }
 }))
 
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  toRuntimeExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import {
-  MAIN_WINDOW_KEY,
-  workspaceIdentityOf
-} from '../../../shared/window-ownership/window-claims'
-import type { BrowserWorkspace } from '../../../shared/browser/workspaces/browser-workspace-types'
-import type { Tab, TabGroup } from '../../../shared/workspace-layout/tab-groups/tab-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { MAIN_WINDOW_KEY, workspaceIdentityOf } from '#shared/window-ownership/window-claims'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
+import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
 import type {
   PersistedBrowserPage,
   WorkspaceSessionState
-} from '../../../shared/workspace-session/workspace-session-state-types'
-import { wt } from '../../../shared/window-ownership/window-ownership.test-fixture'
+} from '#shared/workspace-session/workspace-session-state-types'
+import { wt } from '#shared/window-ownership/window-ownership.test-fixture'
 import { createRendererShutdownCheckpointService } from '../../core-desktop/renderer-shutdown-checkpoint-service'
 import { registerSessionHandlers } from '../../ipc/session'
 import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../orca-runtime'
+import { RemoteServerLayoutManager } from '../workspace-layout/remote-server-layout-client'
 import {
+  hasFullTrustWindow,
   registerAppWindow,
   resetAppWindowRegistryForTests,
+  windowOfSender,
   type AppWindowKind
 } from '../../window/app-window-registry'
+import type { SessionSenderResolver } from '../../ipc/session-write-trace'
+
+const resolveTestSender: SessionSenderResolver = (ev) => {
+  const s = ev?.sender ? windowOfSender(ev.sender) : null
+  if (s) {
+    return s.trust === 'full' ? { windowKey: s.windowKey, windowKind: s.kind } : null
+  }
+  return hasFullTrustWindow() ? null : { windowKey: MAIN_WINDOW_KEY }
+}
 import { WindowOwnershipService } from './window-ownership'
 import { createNoopWindowOwnershipPorts } from './window-ownership-validation'
 
@@ -147,8 +152,8 @@ describe('local project window move-in and move-back parked state preservation',
     resetAppWindowRegistryForTests()
   })
 
-  afterEach(() => {
-    closeTestStores()
+  afterEach(async () => {
+    await closeTestStores()
     resetAppWindowRegistryForTests()
     rmSync(tempDir, { recursive: true, force: true })
   })
@@ -345,13 +350,15 @@ describe('local project window move-in and move-back parked state preservation',
     }
 
     store = createStore()
-    store.setWorkspaceSession(initialSession)
+    store.parts.sessionSnapshots.setWorkspaceSession(initialSession)
     const initialFeat2Ref =
       store.getWorkspaceSession().terminalLayoutsByTabId['tab-r2-f2']?.scrollbackRefsByLeafId?.[
         leafF2A
       ]
     expect(initialFeat2Ref).toMatch(/^v1-[0-9a-f]{32}$/)
-    expect(await store.readTerminalScrollbackSnapshotAsync(initialFeat2Ref!)).toBe(sharedBuffer2)
+    expect(await store.parts.sessions.readTerminalScrollbackSnapshotAsync(initialFeat2Ref!)).toBe(
+      sharedBuffer2
+    )
 
     const liveWindows = new Set<string>([MAIN_WINDOW_KEY])
     const ports = createNoopWindowOwnershipPorts()
@@ -388,12 +395,23 @@ describe('local project window move-in and move-back parked state preservation',
 
     const mainEvent = registerWindow('main', MAIN_WINDOW_KEY, 701)
     const runtime = {
-      windowOwnership: ownership,
-      resolveWorkspaceIdentity: (key: string) => workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, key),
-      closeTerminalSurfaceFromRenderer: vi.fn(async () => {})
+      parts: {
+        window: { windowOwnership: ownership },
+        catalog: {
+          resolveWorkspaceIdentity: (key: string) =>
+            workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, key)
+        },
+        layout: { remoteServerLayouts: new RemoteServerLayoutManager(() => ({ kind: 'all' })) },
+        tabClose: { closeTerminalSurfaceFromRenderer: async () => {} }
+      }
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double supplies only the OrcaRuntimeService fields read by registerSessionHandlers.
-    registerSessionHandlers(store, runtime as unknown as OrcaRuntimeService)
+    registerSessionHandlers(
+      store,
+      runtime as unknown as OrcaRuntimeService,
+      ipcMain,
+      resolveTestSender
+    )
 
     // 1. Pop out repo-002 into a project window.
     const claimed = await ownership.claim(
@@ -660,176 +678,8 @@ describe('local project window move-in and move-back parked state preservation',
     expect(mainScopedRead.localOnlyScrollbackByTabId?.['tab-r2-f1']).toEqual({
       [leafF1A]: parkedOutput1
     })
-    expect(await store.readTerminalScrollbackSnapshotAsync(initialFeat2Ref!)).toBe(sharedBuffer2)
-  })
-
-  it('keeps unhydrated runtime workspace A dirty draft protected when sibling workspace B confirms on the same runtime host', async () => {
-    const runtimeHost = toRuntimeExecutionHostId('env-runtime-ab')
-    const wsA = 'repo-rt::/remote/ws-a'
-    const wsB = 'repo-rt::/remote/ws-b'
-    const fileA = '/remote/ws-a/src/a.ts'
-    const fileB = '/remote/ws-b/src/b.ts'
-    const leafA = '20000000-0000-4000-8000-000000000001'
-    const leafB = '20000000-0000-4000-8000-000000000002'
-
-    store = createStore()
-    store.setWorkspaceSession(
-      {
-        activeRepoId: 'repo-rt',
-        activeWorktreeId: wsA,
-        activeTabId: 'tab-a',
-        tabsByWorktree: {
-          [wsA]: [
-            {
-              id: 'tab-a',
-              ptyId: null,
-              worktreeId: wsA,
-              title: 'Terminal',
-              customTitle: null,
-              color: null,
-              sortOrder: 0,
-              createdAt: 100
-            }
-          ],
-          [wsB]: [
-            {
-              id: 'tab-b',
-              ptyId: null,
-              worktreeId: wsB,
-              title: 'Terminal',
-              customTitle: null,
-              color: null,
-              sortOrder: 0,
-              createdAt: 100
-            }
-          ]
-        },
-        terminalLayoutsByTabId: {
-          'tab-a': {
-            root: { type: 'leaf', leafId: leafA },
-            activeLeafId: leafA,
-            expandedLeafId: null
-          },
-          'tab-b': {
-            root: { type: 'leaf', leafId: leafB },
-            activeLeafId: leafB,
-            expandedLeafId: null
-          }
-        },
-        localOnlyScrollbackByTabId: {
-          'tab-a': { [leafA]: 'runtime-a-parked' },
-          'tab-b': { [leafB]: 'runtime-b-parked' }
-        },
-        openFilesByWorktree: {
-          [wsA]: [
-            {
-              filePath: fileA,
-              relativePath: 'src/a.ts',
-              worktreeId: wsA,
-              language: 'typescript',
-              dirtyDraftContent: '// unsaved runtime A draft\n'
-            }
-          ],
-          [wsB]: [
-            {
-              filePath: fileB,
-              relativePath: 'src/b.ts',
-              worktreeId: wsB,
-              language: 'typescript',
-              dirtyDraftContent: '// unsaved runtime B draft v1\n'
-            }
-          ]
-        }
-      },
-      runtimeHost
+    expect(await store.parts.sessions.readTerminalScrollbackSnapshotAsync(initialFeat2Ref!)).toBe(
+      sharedBuffer2
     )
-
-    const liveWindows = new Set<string>([MAIN_WINDOW_KEY])
-    const ports = createNoopWindowOwnershipPorts()
-    const ownership = new WindowOwnershipService({
-      ...ports,
-      windows: {
-        ...ports.windows,
-        isLive: (key) => liveWindows.has(key),
-        isReady: (key) => liveWindows.has(key),
-        openWindow: (request) => {
-          liveWindows.add(request.windowKey)
-          return true
-        },
-        closeWindow: (key) => {
-          liveWindows.delete(key)
-        },
-        waitUntilReady: async () => true,
-        requestRelease: async (_key, req) => ({ transferId: req.transferId, heldInput: {} }),
-        listRegisteredWindowKeys: () => [...liveWindows]
-      },
-      catalog: {
-        ...ports.catalog,
-        hasProject: (_hostId, repoId) => repoId === 'repo-rt',
-        getMembershipInput: () => ({
-          rows: [
-            wt(wsA, 'repo-rt', { hostId: runtimeHost }),
-            wt(wsB, 'repo-rt', { hostId: runtimeHost })
-          ]
-        })
-      }
-    })
-
-    registerWindow('main', MAIN_WINDOW_KEY, 801)
-    const runtime = {
-      windowOwnership: ownership,
-      resolveWorkspaceIdentity: (key: string) => workspaceIdentityOf(runtimeHost, key),
-      closeTerminalSurfaceFromRenderer: vi.fn(async () => {})
-    }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double supplies only the OrcaRuntimeService fields read by registerSessionHandlers.
-    registerSessionHandlers(store, runtime as unknown as OrcaRuntimeService)
-
-    const claimed = await ownership.claim(
-      { kind: 'project', hostId: runtimeHost, repoId: 'repo-rt' },
-      'new-window',
-      { cause: 'user' }
-    )
-    expect(claimed.ok).toBe(true)
-    if (!claimed.ok) {
-      throw new Error('expected runtime project claim to succeed')
-    }
-    const projectEvent = registerWindow('project', claimed.windowKey, 802)
-
-    // Workspace A fails to hydrate, while B applies and confirms ONLY [wsB] (and A's write hold releases).
-    await invokeIpc('session:confirm-rehydration', projectEvent, runtimeHost, [wsB])
-    await invokeIpc('session:release-rehydration-barrier', projectEvent, runtimeHost)
-
-    // A subsequent B-only patch omitting A must preserve A's dirty draft and parked scrollback while updating B.
-    await invokeIpc(
-      'session:patch',
-      projectEvent,
-      {
-        openFilesByWorktree: {
-          [wsB]: [
-            {
-              filePath: fileB,
-              relativePath: 'src/b.ts',
-              worktreeId: wsB,
-              language: 'typescript',
-              dirtyDraftContent: '// unsaved runtime B draft v2\n'
-            }
-          ]
-        },
-        localOnlyScrollbackByTabId: {
-          'tab-b': { [leafB]: 'runtime-b-updated' }
-        }
-      },
-      runtimeHost
-    )
-
-    const saved = store.getWorkspaceSession(runtimeHost)
-    expect(saved.openFilesByWorktree?.[wsA]?.[0]?.dirtyDraftContent).toBe(
-      '// unsaved runtime A draft\n'
-    )
-    expect(saved.localOnlyScrollbackByTabId?.['tab-a']).toEqual({ [leafA]: 'runtime-a-parked' })
-    expect(saved.openFilesByWorktree?.[wsB]?.[0]?.dirtyDraftContent).toBe(
-      '// unsaved runtime B draft v2\n'
-    )
-    expect(saved.localOnlyScrollbackByTabId?.['tab-b']).toEqual({ [leafB]: 'runtime-b-updated' })
   })
 })

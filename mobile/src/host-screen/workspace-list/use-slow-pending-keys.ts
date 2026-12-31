@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-export const SLOW_PENDING_MS = 500
+const SLOW_PENDING_MS = 500
 
 const NONE: ReadonlySet<string> = new Set()
 

@@ -1,21 +1,19 @@
 // Verify/start in staging, then publish by rename; commit precedes cleanup so later failures cannot undo installation.
 
 import { randomUUID } from 'node:crypto'
-import { existsSync } from 'node:fs'
-import { chmod, lstat, mkdir, rename, rm, statfs } from 'node:fs/promises'
+import { access, chmod, lstat, mkdir, rename, rm, statfs } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import { renameFileWithWindowsRetryAsync } from '../../shared/file-write/windows-retry-file-operations'
 import {
   excerptAgentFailureOutput,
   sanitizeAgentFailureDetail,
   stripAnsiControlSequences
-} from '../../shared/source-control/ai/generation/commit-message-agent-output'
-import type { ManagedRuntimeOperation } from '../../shared/agent-launch/installation/managed-runtime-install'
+} from '#shared/source-control/ai/generation/commit-message-agent-output'
+import type { ManagedRuntimeOperation } from '#shared/agent-launch/installation/managed-runtime-install'
 import { getMainHttpClient, type MainHttpClient } from '../network/http-client'
-import { redactString } from '../../shared/observability/redactor'
-import { formatFileSize } from '../../shared/text/format-bytes'
+import { formatFileSize } from '#shared/text/format-bytes'
+import { errorMessage } from '#shared/errors/error-message'
+import { storageCapacityErrorCode } from '#shared/errors/storage-capacity-error'
 import {
-  resolveInstalledRuntimeRelease,
   ManagedRuntimeStartError,
   RUNTIME_RELEASE_RECEIPT,
   writeRuntimeReleaseReceipt,
@@ -24,8 +22,10 @@ import {
   type ManagedRuntimePin,
   type ManagedRuntimeStartFailure
 } from './managed-runtime-release'
+import { resolveInstalledRuntimeReleaseAsync } from './managed-runtime-release-async'
 import { verifyFileSha256 } from './pinned-runtime-materializer'
 import { extractPinnedZipMembers } from './pinned-zip-members'
+import { publishRuntimeRelease } from './managed-runtime-release-publication'
 import {
   downloadFailureMessage,
   downloadVerifiedArchive,
@@ -38,10 +38,6 @@ const PROGRESS_INTERVAL_MS = 250
 // Unpacked files aren't listed up front; packages unpack to about three times their download.
 const UNPACKED_RATIO = 3
 const EXTRACT_TIMEOUT_MS = 10 * 60_000
-// Endpoint security can hold a release it just watched run for seconds; back off ~15s on Windows.
-async function publishRename(from: string, to: string, signal: AbortSignal): Promise<void> {
-  await renameFileWithWindowsRetryAsync(from, to, undefined, { attempts: 25, signal })
-}
 
 export type RuntimeReleaseInstall = {
   agent: string
@@ -58,14 +54,21 @@ export type RuntimeReleaseInstall = {
   commit: () => void
 }
 
+async function pathExists(path: string): Promise<boolean> {
+  return access(path).then(
+    () => true,
+    () => false
+  )
+}
+
 export async function installRuntimeRelease(input: RuntimeReleaseInstall): Promise<void> {
   const { agent, root, pin, signal, publish } = input
   const { label } = input.runtime
   const folder = join(root, pin.version)
   await mkdir(root, { recursive: true })
-  if (existsSync(folder)) {
-    const receiptCurrent = (): boolean =>
-      resolveInstalledRuntimeRelease(root, pin).release?.current === true
+  if (await pathExists(folder)) {
+    const receiptCurrent = async (): Promise<boolean> =>
+      (await resolveInstalledRuntimeReleaseAsync(root, pin)).release?.current === true
     publish({ phase: 'verifying' })
     // Without member hashes, only a receipt for this exact archive proves a copy whole.
     const whole =
@@ -78,11 +81,11 @@ export async function installRuntimeRelease(input: RuntimeReleaseInstall): Promi
               return false
             }
           )
-        : receiptCurrent()
+        : await receiptCurrent()
     if (whole) {
       await validate(input, folder)
       signal.throwIfAborted()
-      if (!receiptCurrent()) {
+      if (!(await receiptCurrent())) {
         // Complete members without a valid receipt need repair to escape damaged status.
         await rm(join(folder, RUNTIME_RELEASE_RECEIPT), { force: true })
         await writeRuntimeReleaseReceipt(folder, pin)
@@ -105,6 +108,8 @@ export async function installRuntimeRelease(input: RuntimeReleaseInstall): Promi
   assertFreeSpace(label, space ? space.bavail * space.bsize : null, needed, input)
   const staging = join(root, `.download-${process.pid}-${randomUUID()}`)
   const release = join(staging, 'release')
+  const previous = join(staging, 'damaged')
+  let published = false
   try {
     await mkdir(release, { recursive: true })
     const archive = join(staging, basename(new URL(pin.url).pathname))
@@ -141,7 +146,7 @@ export async function installRuntimeRelease(input: RuntimeReleaseInstall): Promi
           (file) => file.size === pin.archiveBytes,
           () => false
         ))
-      const Failure = whole ? ArchiveHashMismatchError : Error
+      const Failure = whole ? ArchiveHashMismatchError : ArchiveDownloadError
       throw new Failure(downloadFailureMessage(label, error), { cause: error })
     })
     publish({ phase: 'extracting', downloadedBytes: pin.archiveBytes })
@@ -156,13 +161,14 @@ export async function installRuntimeRelease(input: RuntimeReleaseInstall): Promi
     await verifyMembers(release, pin, label, signal)
     await validate(input, release)
     await writeRuntimeReleaseReceipt(release, pin)
-    if (existsSync(folder)) {
-      await publishRename(folder, join(staging, 'damaged'), signal)
-    }
-    await publishRename(release, folder, signal)
+    await publishRuntimeRelease(release, folder, previous, signal)
+    published = true
     input.commit()
   } finally {
-    await rm(staging, { recursive: true, force: true })
+    // Preserve the displaced copy if a filesystem failure also prevents restoration.
+    if (published || !(await pathExists(previous))) {
+      await rm(staging, { recursive: true, force: true })
+    }
   }
 }
 
@@ -212,7 +218,7 @@ function assertFreeSpace(
   const manual = needed + FREE_SPACE_MARGIN_BYTES
   if (automaticMargin === undefined) {
     if (available !== null && available < manual) {
-      throw new Error(
+      throw new DiskSpaceError(
         `${label} needs ${formatFileSize(manual, 'up')} of free disk space to install.`
       )
     }
@@ -233,6 +239,8 @@ function assertFreeSpace(
 
 /** The whole archive downloaded and its hash isn't the pinned one: the release itself differs. */
 class ArchiveHashMismatchError extends Error {}
+class ArchiveDownloadError extends Error {}
+class DiskSpaceError extends Error {}
 
 /** The downloaded release ran in its check and refused to start, or answered as another version. */
 class RuntimeStartRefusedError extends Error {
@@ -254,8 +262,22 @@ export function isFinalInstallFailure(error: unknown): boolean {
   )
 }
 
+/** Only what the error's type proves; anything else is `other`. */
+export function installFailureKind(
+  error: unknown
+): 'checksum' | 'disk' | 'download_failed' | 'other' {
+  if (error instanceof DiskSpaceError || storageCapacityErrorCode(error) !== null) {
+    return 'disk'
+  }
+  return error instanceof ArchiveHashMismatchError
+    ? 'checksum'
+    : error instanceof ArchiveDownloadError
+      ? 'download_failed'
+      : 'other'
+}
+
 export function installFailureText(label: string, error: unknown, deadline: AbortSignal): string {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   if (deadline.aborted) {
     return `Installing ${label} took longer than 45 minutes. Try again.`
   }
@@ -289,16 +311,13 @@ function startFailureText(failure: ManagedRuntimeStartFailure): string {
     case 'timeout':
       return `It timed out after ${Math.round(failure.timeoutMs / 1000)} seconds.`
     case 'version': {
-      const answered = sanitizeAgentFailureDetail(
-        redactString(stripAnsiControlSequences(failure.answered))
-      )
+      const answered = sanitizeAgentFailureDetail(stripAnsiControlSequences(failure.answered))
       return `It answered as version ${answered ?? 'unknown'}, expected ${failure.expected}.`
     }
     case 'exit': {
       const { code, signal } = failure.exit
       const status = code !== null ? `code ${code}` : `signal ${signal ?? 'unknown'}`
-      const stderr = redactString(stripAnsiControlSequences(failure.stderr))
-      const detail = sanitizeAgentFailureDetail(excerptAgentFailureOutput('', stderr))
+      const detail = sanitizeAgentFailureDetail(excerptAgentFailureOutput('', failure.stderr))
       return detail ? `It exited with ${status}: ${detail}` : `It exited with ${status}.`
     }
   }

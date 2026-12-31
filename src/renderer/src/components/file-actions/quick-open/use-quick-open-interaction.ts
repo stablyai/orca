@@ -1,8 +1,9 @@
+import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { selectFileListWorktree } from '@/store/workspaces/selection/known-worktree-selection'
-import { getFileExplorerOperationOwnerFromState } from '../../right-sidebar/file-explorer/navigation/file-explorer-operation-owner'
-import type { FileExplorerOperationOwner } from '../../right-sidebar/file-explorer/tree/file-explorer-types'
+import { getFileExplorerOperationOwnerFromState } from '@/lib/files/explorer/file-explorer-operation-owner'
+import type { FileExplorerOperationOwner } from '@/lib/files/explorer/file-explorer-types'
 import {
   selectDetectedWorktreesByRepo,
   selectFolderWorkspaces,
@@ -42,9 +43,9 @@ export function useQuickOpenInteraction(worktreeId: string | null): {
   }, [])
   useEffect(() => {
     const currentGeneration = generation.current
-    let rootPath = selectFileListWorktree(useAppStore.getState(), worktreeId)?.path
+    let rootPath = workspaceFileRoot(selectFileListWorktree(useAppStore.getState(), worktreeId))
     const unsubscribe = useAppStore.subscribe((state, previous) => {
-      const nextRootPath = selectFileListWorktree(state, worktreeId)?.path
+      const nextRootPath = workspaceFileRoot(selectFileListWorktree(state, worktreeId))
       if (
         nextRootPath !== rootPath ||
         state.activeModal !== previous.activeModal ||

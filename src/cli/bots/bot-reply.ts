@@ -1,24 +1,25 @@
 import { randomUUID } from 'node:crypto'
-import { readCallerPaneKey } from '../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
-import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import { hasHtmlFenceCandidate } from '../../shared/markdown/html-document-fences'
+import { readInjectedAgentSessionId } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { hasHtmlFenceCandidate } from '#shared/markdown/html-document-fences'
 import {
   CONNECTOR_REPLY_MAX_FILES,
   type ConnectorActionArgs
-} from '../../shared/connector-action-contract'
+} from '#shared/connector-action-contract'
 import {
+  CONNECTOR_REPLY_CLOUD_FILES,
   CONNECTOR_REPLY_HTML_PAGE_AS_FILE,
   CONNECTOR_REPLY_UNAVAILABLE
-} from '../../shared/rpc-contract/connectors/connector-params'
+} from '#shared/rpc-contract/connectors/connector-params'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getOptionalStringFlag, getPresentNonBlankRepeatedStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { replyCaller, type ReplyCaller } from './bot-reply-caller'
 import { readReplyNotes } from './bot-reply-notes'
 import { readReplyChoices } from './bot-reply-choices'
 import { readReplyCard } from './bot-reply-card'
 import { leaveThread } from './bot-reply-leave-thread'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   localFile,
   newPostId,
@@ -34,43 +35,17 @@ import {
   formatCard,
   formatOffered,
   formatReply,
-  type BotReplyResult,
-  type ConnectorReply
+  REPLY_REFUSALS,
+  type BotReplyResult
 } from './bot-reply-format'
 
 // The host retries an unavailable cloud itself, waiting out Retry-After, so the call can take a while.
 const REPLY_TIMEOUT_MS = 180_000
+// File replies on local connectors upload bytes during the RPC call (up to 10 files).
+const FILE_REPLY_TIMEOUT_MS = 600_000
 
 // A host that can't post for anyone: connectors off or signed out.
 const REPLY_UNAVAILABLE_CODES = new Set(['connector_not_connected', 'connectors_disabled'])
-
-// Each says what was true and what to do instead; a Home chat or automation run is the common case.
-const REPLY_REFUSALS: Readonly<Record<string, string>> = {
-  not_a_cloud_conversation:
-    "Nothing was posted: this chat isn't attached to a Slack, GitHub, Linear or Discord thread on this host. A reply works only in a conversation someone started by messaging the bot there, or an event's run that answers in its thread. Your Home chat has none, and an automation run has one only when its results go to the event's thread (--results-to thread); put it in your final message, which goes wherever this chat's results go.",
-  bot_chat_reply:
-    'Nothing was posted: this is your Chat, which has no one conversation to post into. Your final message is posted when you finish.',
-  not_this_bots_conversation:
-    "Nothing was posted: this chat's conversation doesn't belong to this bot."
-}
-
-type ReplyCaller = { paneKey: string } | { sessionId: string }
-
-function replyCaller(): ReplyCaller {
-  const paneKey = readCallerPaneKey(process.env)
-  // A native chat's agent has no pane; its session id names the chat.
-  const sessionId = readInjectedAgentSessionId()
-  if (paneKey) {
-    return { paneKey }
-  }
-  if (sessionId) {
-    return { sessionId }
-  }
-  throw new RuntimeClientError(
-    'invalid_argument',
-    'Run this from an agent a Slack, GitHub or Linear message woke; this is not an Orca agent pane or chat.'
-  )
-}
 
 function refusalOf(error: unknown): never {
   if (error instanceof RuntimeClientError && REPLY_UNAVAILABLE_CODES.has(error.code)) {
@@ -91,12 +66,13 @@ type ActResponse =
 async function replyAct(
   client: HandlerContext['client'],
   sessionId: string,
-  args: ConnectorActionArgs
+  args: ConnectorActionArgs,
+  localPath?: string
 ): Promise<RuntimeRpcSuccess<ActionResult & { place?: string }>> {
   const answer = await client
     .call<ActResponse>(
       'connector.act',
-      { sessionId, verb: 'reply', args },
+      { sessionId, verb: 'reply', args, ...(localPath ? { localPath } : {}) },
       { timeoutMs: REPLY_TIMEOUT_MS }
     )
     .catch(refusalOf)
@@ -112,18 +88,30 @@ const SETTLE_CHECK_MS = 1500
 // How a queued reply's posts can end; anything else asking again meets leaves it queued.
 const SETTLED_REFUSALS = new Set(['post_failed', 'post_uncertain'])
 
-/** --file: each file takes a slot in the thread that woke the run and its bytes go from disk
- *  straight to it; then one reply names them all, with --text, as one post. Each postId is minted
- *  once, so the host's retries after a lost answer stage and post each at most once. */
+/** Sends --file via connector.reply on local connectors; cloud chats redirect to direct upload. */
 async function replyWithFiles(
   client: HandlerContext['client'],
+  caller: ReplyCaller,
   sessionId: string,
   files: readonly LocalFile[],
   text: string | undefined
 ): Promise<
   RuntimeRpcSuccess<ActionResult & { place?: string; posts: number; unconfirmed?: true }>
 > {
-  return postStaged(client, sessionId, await stageReplyFiles(client, sessionId, files), text)
+  try {
+    const localFiles = files.map(({ path, name }) => ({ path, name }))
+    const posted = await client.call(
+      'connector.reply',
+      { ...caller, replyId: randomUUID(), ...withText(text), files: localFiles },
+      { timeoutMs: FILE_REPLY_TIMEOUT_MS }
+    )
+    return { ...posted, result: { ...posted.result, posts: posted.result.posts ?? files.length } }
+  } catch (error: unknown) {
+    if (error instanceof RuntimeClientError && error.code === CONNECTOR_REPLY_CLOUD_FILES) {
+      return postStaged(client, sessionId, await stageReplyFiles(client, sessionId, files), text)
+    }
+    return refusalOf(error)
+  }
 }
 
 /** One reply naming the staged files, with the words, as one post. */
@@ -147,7 +135,7 @@ async function stageReplyFiles(
   const staged: string[] = []
   for (const file of files) {
     const postId = newPostId()
-    const slot = await replyAct(client, sessionId, { ...uploadArgs(file), postId })
+    const slot = await replyAct(client, sessionId, { ...uploadArgs(file), postId }, file.path)
     if (!slot.result.upload) {
       throw new RuntimeClientError(
         'cloud_lacks_direct_files',
@@ -231,17 +219,13 @@ export const BOT_REPLY_HANDLERS: Record<string, CommandHandler> = {
     const reacted =
       emoji && sessionId
         ? await client
-            .call<{ ok: true }>(
-              'connector.react',
-              { sessionId, emoji },
-              { timeoutMs: REPLY_TIMEOUT_MS }
-            )
+            .call('connector.react', { sessionId, emoji }, { timeoutMs: REPLY_TIMEOUT_MS })
             .catch(refusalOf)
         : undefined
-    // With files, --text goes with them as one post.
+    // With files, local connectors send during connector.reply; cloud chats redirect to direct upload.
     const attached =
       files.length > 0 && sessionId
-        ? await replyWithFiles(client, sessionId, files, text)
+        ? await replyWithFiles(client, caller, sessionId, files, text)
         : undefined
     // Buttons need the post's own id for a press to find, so they go as an act, not the reply outbox.
     const offered =
@@ -253,7 +237,7 @@ export const BOT_REPLY_HANDLERS: Record<string, CommandHandler> = {
         ? await settledReply(client, sessionId, { card, postId: newPostId() })
         : undefined
     const reply = (pagesAsFiles: boolean) =>
-      client.call<ConnectorReply>(
+      client.call(
         'connector.reply',
         // Minted once here, so Orca Cloud posts it once however often the host retries.
         {

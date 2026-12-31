@@ -123,6 +123,15 @@ function withEditorView(
   const workspace = model.workspaces[key]!
   return withWorkspace(model, key, {
     ...workspace,
+    ...(view.view.mode === 'pull-request' && view.file.sourceControlOwnerHostId
+      ? {
+          tabs: workspace.tabs.map((tab) =>
+            tab.id === tabId
+              ? { ...tab, sourceControlOwnerHostId: view.file.sourceControlOwnerHostId }
+              : tab
+          )
+        }
+      : {}),
     editorViews: { ...workspace.editorViews, [tabId]: view }
   })
 }
@@ -204,20 +213,23 @@ export function holdsBrowserPage(model: WorkspaceLayoutModel, pageId: string): b
   )
 }
 
-/** A bot group's room: a chat tab whose entity is the group, in the group's home workspace. */
+/** One tab per room, the group's original room or a thread, in the group's home workspace: an open
+ *  under another tab id focuses the room's shown tab instead of adding a second. */
 export function openRoomTab(
   model: WorkspaceLayoutModel,
   command: CommandOf<'openRoomTab'>,
   context: LayoutContext
 ): Applied {
-  const drawn = drawnTabOpen(
-    model,
-    command.workspace,
-    command.tabId,
-    (tab) => tab.kind === 'room' && tab.entityId === command.botGroupId
-  )
+  const sameRoom = (tab: LayoutTab) => tab.kind === 'room' && tab.entityId === command.botGroupId
+  const drawn = drawnTabOpen(model, command.workspace, command.tabId, sameRoom)
   if (drawn) {
     return drawn
+  }
+  const shown = model.workspaces[command.workspace]?.tabs.find(
+    (tab) => sameRoom(tab) && context.visibility?.tab(tab) !== false
+  )
+  if (shown) {
+    return applied(model, { tabId: shown.id })
   }
   const tab = contentTab(context, {
     ...(command.tabId ? { id: command.tabId } : {}),

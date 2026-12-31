@@ -2,31 +2,27 @@
 // Reuses WindowGroupShareProjector + createWindowShareFrames so each window sees only its owned share
 // with a gapless local seq plus sourceSeq for paired-server layout.apply settlement.
 
-import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
-import {
-  workspaceIdentityOf,
-  type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import type { WorkspaceShare } from '../../../shared/window-ownership/window-group-claims'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { workspaceIdentityOf, type WorkspaceIdentity } from '#shared/window-ownership/window-claims'
+import type { WorkspaceShare } from '#shared/window-ownership/window-group-claims'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
-} from '../../../shared/worktree/host-qualified-identity'
-import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import type { WorkspaceLayoutRecordChange } from '../../../shared/workspace-layout/published-layout/workspace-layout-records'
-import type { WorkspaceLayoutStreamFrame } from '../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+} from '#shared/worktree/host-qualified-identity'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import type { PureClientDesktopOverlay } from '#shared/workspace-session/pure-client-desktop-overlay'
+import type { WorkspaceLayoutRecordChange } from '#shared/workspace-layout/published-layout/workspace-layout-records'
+import type { WorkspaceLayoutStreamFrame } from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import { WindowGroupShareProjector } from '../terminal/surface/window-layout-group-share'
 import { createWindowShareFrames } from '../terminal/surface/window-layout-share-frames'
 import type { RemoteCacheApplyResult, RemoteServerLayoutCache } from './remote-server-layout-cache'
+import {
+  createRemoteOverlayDrafts,
+  projectRemoteOwnerChange,
+  projectRemoteRecordChanges
+} from './remote-server-overlay-drafts'
 
 const NONE: WorkspaceShare = { kind: 'none' }
-
-const NOOP_DRAFTS = {
-  attach: (_key: string, layout: PublishedWorkspaceLayout) => layout,
-  forget: () => {},
-  refilter: () => undefined,
-  sync: () => {}
-}
 
 type WindowSubscription = {
   readonly subscriptionId: string
@@ -50,7 +46,8 @@ export class RemoteServerWindowFanout {
   constructor(
     private readonly cache: RemoteServerLayoutCache,
     private readonly shareForWindow: (windowKey: string, ws: WorkspaceIdentity) => WorkspaceShare,
-    private readonly logFailure: (what: string, error: unknown) => void
+    private readonly logFailure: (what: string, error: unknown) => void,
+    private readonly readOverlay?: () => PureClientDesktopOverlay | null
   ) {
     this.hostId = toRuntimeExecutionHostId(cache.environmentId)
   }
@@ -78,7 +75,7 @@ export class RemoteServerWindowFanout {
       shareOf,
       drawn,
       groups,
-      drafts: NOOP_DRAFTS,
+      drafts: createRemoteOverlayDrafts(this.readOverlay, this.cache.environmentId),
       getShownLayout: (key) => this.cache.get(key)
     })
     const sub: WindowSubscription = {
@@ -159,7 +156,13 @@ export class RemoteServerWindowFanout {
           continue
         }
         try {
-          const filtered = unheld.flatMap((change) => sub.shareFrames.project(change) ?? [])
+          const filtered = projectRemoteRecordChanges(
+            sub.shareFrames,
+            sub.shareOf,
+            (key) => this.cache.get(key),
+            unheld,
+            this.readOverlay
+          )
           if (filtered.length === 0 && sub.drawn.size === 0) {
             continue
           }
@@ -225,14 +228,15 @@ export class RemoteServerWindowFanout {
           }
           continue
         }
-        const filtered = keys.flatMap((key): WorkspaceLayoutRecordChange[] => {
+        const filtered = keys.flatMap((key) => {
           const share = sub.shareOf(key)
-          const layout = share.kind === 'none' ? undefined : this.cache.get(key)
-          if (share.kind === 'none' || !layout) {
-            return sub.shareFrames.drop(key) ? [{ key, change: 'removed' }] : []
-          }
-          const change = sub.shareFrames.ownerChange(key, share, layout)
-          return change ? [change] : []
+          return projectRemoteOwnerChange(
+            sub.shareFrames,
+            key,
+            share,
+            share.kind === 'none' ? undefined : this.cache.get(key),
+            this.readOverlay
+          )
         })
         if (filtered.length > 0) {
           sub.emit({
@@ -276,22 +280,15 @@ export class RemoteServerWindowFanout {
     const share = sub.shareOf(key)
     const seqField = sourceSeq !== undefined ? { sourceSeq } : {}
     if (share.kind !== 'none' && layout) {
-      sub.emit({
-        type: 'workspace',
-        key,
-        layout: sub.shareFrames.whole(key, share, layout),
-        seq: ++sub.localSeq,
-        ...seqField
-      })
+      const whole = sub.shareFrames.whole(key, share, layout)
+      sub.emit({ type: 'workspace', key, layout: whole, seq: ++sub.localSeq, ...seqField })
     } else if (sub.shareFrames.drop(key)) {
       sub.emit({ type: 'removed', key, seq: ++sub.localSeq, ...seqField })
     }
   }
 
   private sendSnapshot(sub: WindowSubscription): void {
-    for (const key of sub.drawn) {
-      sub.shareFrames.drop(key)
-    }
+    sub.drawn.forEach((key) => sub.shareFrames.drop(key))
     sub.drawn.clear()
     sub.localSeq = 0
     sub.sentSnapshot = true
@@ -313,7 +310,8 @@ export class RemoteServerWindowFanout {
         workspaces,
         seq: sub.localSeq,
         ...(this.cache.seq !== undefined ? { sourceSeq: this.cache.seq } : {}),
-        ...(this.cache.epoch !== undefined ? { epoch: this.cache.epoch } : {})
+        ...(this.cache.epoch !== undefined ? { epoch: this.cache.epoch } : {}),
+        ...(this.cache.runtimeId ? { sourceRuntimeId: this.cache.runtimeId } : {})
       })
     } catch (error) {
       this.logFailure(`remote snapshot (${this.cache.environmentId}:${sub.windowKey})`, error)

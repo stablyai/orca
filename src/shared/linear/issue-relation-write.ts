@@ -7,7 +7,7 @@ import type {
 
 export type LinearIssueRelationship = 'blocks' | 'blockedBy' | 'relatedTo' | 'duplicateOf'
 
-export type LinearRelationIssueRef = LinearWriteIssueRef & Pick<LinearIssueSummary, 'title'>
+type LinearRelationIssueRef = LinearWriteIssueRef & Pick<LinearIssueSummary, 'title'>
 
 export type LinearIssueRelationWriteRequest = {
   input?: string

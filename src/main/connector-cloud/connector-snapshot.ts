@@ -6,12 +6,30 @@ import {
   CONNECTOR_CLOUD_WORKERS_STATUS_FEATURE,
   type ConnectorEvent,
   type ConnectorPrompt
-} from '../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
+import { redactPostText } from '#shared/connectors/connector-post-redaction'
 import type { ConversationSnapshot } from '../external-conversations/external-conversation-events'
+import { connectorWireId } from '../external-conversations/external-conversation-wire-id'
 
 type Snapshot = Extract<ConnectorEvent, { kind: 'snapshot' }>
 
 export const jsonBytes = (value: unknown): number => Buffer.byteLength(JSON.stringify(value))
+
+/** A prompt and its options by ids the cloud takes; an answer names a digested one back by the
+ *  same digest. */
+export const wirePrompt = (prompt: ConnectorPrompt): ConnectorPrompt => {
+  const promptId = connectorWireId(prompt.promptId)
+  return prompt.kind === 'unsupported'
+    ? { ...prompt, promptId }
+    : {
+        ...prompt,
+        promptId,
+        options: prompt.options.map(({ own: _own, ...option }) => ({
+          ...option,
+          id: connectorWireId(option.id)
+        }))
+      }
+}
 
 /** A prompt too large to carry, offered as one only Orca can answer. Who raised it stays: without it
  *  the cloud would read it as its conversation's. */
@@ -69,9 +87,10 @@ export function connectorSnapshot(
       agent,
       working,
       prompt:
-        prompt?.raisedBy === 'orca' && !cloudFeatures.has(CONNECTOR_CLOUD_PROMPTS_AUDIENCE_FEATURE)
+        !prompt ||
+        (prompt.raisedBy === 'orca' && !cloudFeatures.has(CONNECTOR_CLOUD_PROMPTS_AUDIENCE_FEATURE))
           ? null
-          : prompt,
+          : wirePrompt(prompt),
       ...(turnId === null ? {} : { turnId }),
       ...(workersRunning === undefined ? {} : { workersRunning }),
       ...(workers !== undefined && workersStatus ? { workers } : {})
@@ -128,29 +147,41 @@ const CLOSING_FENCE_ROOM = '\n```'
 
 /** The fence that closes the code block the text ends inside, or '' when it ends outside one. A
  *  block closes only on a fence of its own character, at least as long, with nothing after it. */
-function openFence(text: string): string {
-  let open: string | null = null
-  for (const line of text.split('\n')) {
-    const fence = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
+export const openFence = (text: string): string => openBlock(text)?.fence ?? ''
+
+/** The same block, with where the line that opens it begins. */
+export function openBlock(text: string): { fence: string; start: number } | null {
+  let open: { fence: string; start: number } | null = null
+  let next = 0
+  for (const line of text.split(/(?<=\n)/)) {
+    const start = next
+    next += line.length
+    const fence = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line.replace(/\r?\n$/, ''))
     if (!fence) {
       continue
     }
     const [, marks, rest] = fence
     if (open === null) {
       // Backticks after a backtick fence make the line inline code, which opens nothing.
-      open = marks![0] === '`' && rest!.includes('`') ? null : marks!
-    } else if (marks![0] === open[0] && marks!.length >= open.length && rest!.trim() === '') {
+      open = marks![0] === '`' && rest!.includes('`') ? null : { fence: marks!, start }
+    } else if (
+      marks![0] === open.fence[0] &&
+      marks!.length >= open.fence.length &&
+      rest!.trim() === ''
+    ) {
       open = null
     }
   }
-  return open ?? ''
+  return open
 }
 
 /**
  * An answer within the cloud's byte limit that says so when it was cut: ended at a line break where
  * one is near, an open code block closed, then the note. A reader otherwise takes the cut for the end.
  */
-export function capAnswer(text: string, maxBytes: number): string {
+export function capAnswer(answer: string, maxBytes: number): string {
+  // A cut through a token would hide it from the masking of the post.
+  const text = Buffer.byteLength(answer) <= maxBytes ? answer : redactPostText(answer)
   if (Buffer.byteLength(text) <= maxBytes) {
     return text
   }

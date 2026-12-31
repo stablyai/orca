@@ -7,12 +7,12 @@ import {
   mainLeavesBindingPty
 } from './pty-pane-query'
 import type { MainTerminalSurfacesHost } from './main-terminal-surfaces-host'
-import type { LayoutTab } from '../../../../shared/workspace-layout/workspace-layout-model'
+import type { LayoutTab } from '#shared/workspace-layout/workspace-layout-model'
 import type { MainPaneBinding } from './main-pane-verdict'
 import type {
   RuntimeSyncWindowGraph,
   RuntimeMobileSessionTabsSnapshot
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { MainSessionTabRows } from '../../session-tabs/layout/main-session-tab-rows'
 import { withMainTabOrder } from '../../session-tabs/layout/main-session-tab-order'
 import type { MainTerminalSurfaces, TerminalSurfaceIndex } from './terminal-surface-index'
@@ -22,7 +22,7 @@ import { filterOwnedMobileSessionTabs } from './main-terminal-surface-compose'
 import { MainOwnedSessionRows } from './main-owned-session-rows'
 import { verifyScheduledMainSurfaces } from './terminal-surface-oracle'
 import { WindowMountContributions } from './window-mount-contributions'
-import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { HEADLESS_RUNTIME_WINDOW_ID } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { mergeDeferredSurfaceRefresh } from './deferred-surface-refresh'
 import { createMainTerminalSurfaceIndex } from './main-terminal-surface-index-factory'
 import { DirtyPtyTracker } from './dirty-pty-tracker'
@@ -118,7 +118,7 @@ export class MainSurfacePublisher {
     return projected ? withMainTabOrder(written, projected) : written
   }
 
-  /** Whether main writes the workspace's session.tabs rows (layout-owner builds). */
+  /** Whether main writes the workspace's session.tabs rows. */
   writesRowsOf(worktreeId: string): boolean {
     return this.started && this.ownsWorkspace(worktreeId)
   }
@@ -188,6 +188,7 @@ export class MainSurfacePublisher {
     return {
       ptyId: pane.ptyId,
       hasStatus: status !== null,
+      manualTitle: facts.manualTitle,
       starting: status === 'starting' || status === 'resuming'
     }
   }

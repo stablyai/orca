@@ -69,15 +69,15 @@ export function McpConfigFileRow({ config, onOpen }: McpConfigFileRowProps): Rea
           <AlertCircle className="size-3.5 shrink-0 text-destructive" />
         )}
         <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-2">
-            <p className="truncate text-sm font-medium">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+            <p className="wrap-anywhere text-sm font-medium">
               {config.candidate.relativePath === '.mcp.json'
                 ? t('settings.mcp.workspace', 'Workspace')
                 : config.candidate.relativePath === '.claude/mcp.json'
                   ? t('settings.mcp.claudeWorkspace', 'Claude workspace')
                   : config.candidate.label}
             </p>
-            <p className="truncate font-mono text-[11px] text-muted-foreground">
+            <p className="wrap-anywhere font-mono text-[11px] text-muted-foreground">
               {config.candidate.relativePath}
             </p>
           </div>

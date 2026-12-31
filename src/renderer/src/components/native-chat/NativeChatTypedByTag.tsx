@@ -1,15 +1,18 @@
 import { Badge } from '@/components/ui/badge'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   otherPersonTypistWords,
   typistOtherThanViewer,
   type PersonTypist
-} from '../../../../shared/agent-session/journal/agent-journal-typed-by'
+} from '#shared/agent-session/journal/agent-journal-typed-by'
 
 /** The typist when it is someone other than this window's Orca account, else undefined. */
 export function useOtherPersonTypist(typist: PersonTypist | undefined): PersonTypist | undefined {
-  const viewer = useAppStore((state) => state.orcaProfileAuthStatus?.cloud?.userId)
+  const viewer = useAppStoreKey(
+    'orcaProfileAuthStatus',
+    (orcaProfileAuthStatus) => orcaProfileAuthStatus?.cloud?.userId
+  )
   return typistOtherThanViewer(typist, viewer)
 }
 

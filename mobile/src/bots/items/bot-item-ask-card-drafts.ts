@@ -1,13 +1,17 @@
 import {
   botItemHostWaitingAsk,
   botItemQuestionPairing
-} from '../../../../src/shared/bots/bot-item-question-answers'
+} from '#shared/bots/items/bot-item-question-answers'
+import { parseBotItemEventId, type BotItem, type BotItemEvent } from '#shared/bots/items/bot-items'
+import { stripHiddenCharactersFromEdit } from '#shared/text/prompt-hidden-characters'
 import {
-  parseBotItemEventId,
-  type BotItem,
-  type BotItemEvent
-} from '../../../../src/shared/bots/bot-items'
-import type { MobileNativeChatAskDraft } from '../../session/native-chat/input/prompts/use-mobile-native-chat-ask-answers'
+  insertDictationText,
+  type MobileDictationAnchor
+} from '../../dictation/mobile-dictation-text-insertion'
+import type {
+  AskAnswerEditor,
+  MobileNativeChatAskDraft
+} from '../../session/native-chat/input/prompts/use-mobile-native-chat-ask-answers'
 
 // Each item's unsent answer card, for this app session: leaving the item and opening it again shows
 // the picks and typed words as they were. One per item, for the ask it answers: it goes when the
@@ -25,6 +29,7 @@ import type { MobileNativeChatAskDraft } from '../../session/native-chat/input/p
 // Cards are held by the bot on its host, then by item, so a list read of a bot holding no card
 // looks at none of its rows, however many cards other bots hold.
 type Draft = {
+  recording?: { owner: symbol; question: string; editors: Set<AskAnswerEditor> }
   askId: string
   questions: Readonly<Record<string, MobileNativeChatAskDraft>>
   /** When the card was last saved or shown waiting, so a list read asked earlier can't drop it. */
@@ -75,26 +80,89 @@ export function readBotItemAskCardDraft(
   return draft?.askId === askId ? draft.questions : undefined
 }
 
+export function botItemAnswerEditors(itemKey: string, askId: string) {
+  const draft = findDraft(itemKey)
+  return draft?.askId === askId ? draft.recording?.editors : undefined
+}
+
 /** Keeps the whole card as it stands, so a line left untouched since a failed Send stays too. */
 export function saveBotItemAskCardDraft(
   itemKey: string,
   askId: string,
-  questions: Readonly<Record<string, MobileNativeChatAskDraft>>
+  questions: Readonly<Record<string, MobileNativeChatAskDraft>>,
+  owner?: symbol
 ): void {
   const kept = Object.fromEntries(
     Object.entries(questions).filter(([, { picks, other }]) => picks.length > 0 || other)
   )
+  const current = findDraft(itemKey)
+  if (owner && current?.askId === askId && current.recording?.owner === owner) {
+    current.questions = kept
+    current.at = ++clock
+    return
+  }
   if (Object.keys(kept).length === 0) {
     dropDraft(itemKey)
     return
   }
+  keepDraft(itemKey, { askId, questions: kept, at: ++clock })
+}
+
+function keepDraft(itemKey: string, draft: Draft): void {
   const { bot, uid } = splitItemKey(itemKey)
   let cards = drafts.get(bot)
   if (!cards) {
     cards = new Map()
     drafts.set(bot, cards)
   }
-  cards.set(uid, { askId, questions: kept, at: ++clock })
+  cards.set(uid, draft)
+}
+
+// Reserve even a blank answer. Editing another copy replaces the draft, and closing the ask retires it.
+export function captureBotItemAnswer(
+  itemKey: string,
+  askId: string,
+  question: string,
+  anchor: MobileDictationAnchor | null,
+  owner: symbol
+) {
+  const current = findDraft(itemKey)
+  if (current && current.askId !== askId) {
+    return { insert: () => false }
+  }
+  const held: Draft = {
+    askId,
+    questions: current?.questions ?? {},
+    at: ++clock,
+    recording: { owner, question, editors: new Set() }
+  }
+  keepDraft(itemKey, held)
+  return {
+    insert(text: string): boolean {
+      if (findDraft(itemKey) !== held || !held.recording) {
+        return false
+      }
+      const insert = (current: string) =>
+        stripHiddenCharactersFromEdit(current, insertDictationText(current, text, anchor).text).text
+      const { editors } = held.recording
+      const [shown] = editors
+      if (shown) {
+        return editors.size === 1 && shown(question, insert)
+      }
+      const before = held.questions[question] ?? { picks: [], other: '' }
+      saveBotItemAskCardDraft(itemKey, askId, {
+        ...held.questions,
+        [question]: { ...before, other: insert(before.other) }
+      })
+      return true
+    },
+    release() {
+      held.recording = undefined
+      if (findDraft(itemKey) === held && Object.keys(held.questions).length === 0) {
+        dropDraft(itemKey)
+      }
+    }
+  }
 }
 
 /** Drops the item's card once the host's read shows its ask over: the item closed, the read names
@@ -104,11 +172,19 @@ export function saveBotItemAskCardDraft(
 export function retireBotItemAskCardDraft(
   itemKey: string,
   item: BotItem,
-  events: readonly BotItemEvent[]
+  events: readonly BotItemEvent[],
+  ask: { askId: string; open: readonly number[] } | null
 ): void {
   const draft = findDraft(itemKey)
   if (!draft) {
     return
+  }
+  if (
+    draft.recording !== undefined &&
+    ask?.askId === draft.askId &&
+    !ask.open.includes(Number(draft.recording.question))
+  ) {
+    draft.recording = undefined
   }
   const named = botItemHostWaitingAsk(item)
   const over =

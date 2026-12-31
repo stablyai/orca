@@ -1,12 +1,9 @@
-import { isFloatingWorkspaceInSettings } from '../../../../../shared/settings/floating-workspace-cohort'
+import { isFloatingWorkspaceInSettings } from '#shared/settings/floating-workspace-cohort'
 import { isPluginReplacedActionDisclosed } from '@/lib/plugins/commands/plugin-command-floating-workspace'
 import { Replace } from 'lucide-react'
-import {
-  getKeybindingDefinition,
-  isKeybindingActionId
-} from '../../../../../shared/keybindings/definitions'
+import { getKeybindingDefinition, isKeybindingActionId } from '#shared/keybindings/definitions'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Switch } from '../../ui/switch'
 import { DetailRow } from './PluginDetailSections'
 import { appStoreActions } from '@/store/actions'
@@ -23,10 +20,10 @@ export function PluginCommandReplacementRow({
   command: { title: string; replaces: string; replacedBy?: string }
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const floatingWorkspaceInSettings = useAppStore((state) =>
-    isFloatingWorkspaceInSettings(state.settings)
+  const floatingWorkspaceInSettings = useAppStoreKey('settings', (settings) =>
+    isFloatingWorkspaceInSettings(settings)
   )
-  const turnedOff = useAppStore((state) => state.settings?.pluginReplacementsOff)
+  const turnedOff = useAppStoreKey('settings', (settings) => settings?.pluginReplacementsOff)
   const updateSettings = appStoreActions.updateSettings
   const action = builtInActionTitle(command.replaces)
   const on = !(turnedOff ?? []).includes(command.replaces)

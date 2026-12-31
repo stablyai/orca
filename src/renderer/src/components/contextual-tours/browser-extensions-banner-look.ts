@@ -1,14 +1,14 @@
 import { translate } from '@/i18n/i18n'
-import { useAppStore } from '@/store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import {
   activeBrowserExtensionsBanner,
   browserExtensionsBannerStyle,
   type BrowserExtensionsBanner
-} from '../../../../shared/browser/extensions/browser-extensions-banner'
+} from '#shared/browser/extensions/browser-extensions-banner'
 import type {
   ContextualTourId,
   ContextualTourStepActionKind
-} from '../../../../shared/feature-education/contextual-tours/contextual-tours'
+} from '#shared/feature-education/contextual-tours/contextual-tours'
 import { trackBrowserExtensionsBannerAction } from '@/diagnostics/telemetry/browser-extensions-telemetry'
 import type { ActiveTourRenderState } from './ContextualTourOverlaySurface'
 
@@ -45,7 +45,7 @@ export function useBrowserExtensionsBanner(
   renderState: ActiveTourRenderState | null
   trackStep: (kind: ContextualTourStepActionKind | 'close') => void
 } {
-  const banner = useAppStore((s) =>
+  const banner = useAppStoreFields(['activeContextualTourId', 'settings'], (s) =>
     s.activeContextualTourId === 'browser-extensions'
       ? activeBrowserExtensionsBanner(s.settings?.telemetry?.browserExtensionsBanner)
       : undefined

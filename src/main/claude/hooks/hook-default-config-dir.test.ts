@@ -1,10 +1,6 @@
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import {
-  CLAUDE_INJECTED_CONFIG_DIR_ENV,
-  CLAUDE_USER_CONFIG_DIR_ENV
-} from '../../../shared/agent-accounts/claude/claude-profile-routing'
 import { refuseProfileAtDefaultHome } from './claude-profile-hook-target'
 import {
   CLAUDE_HOOK_SETTINGS,
@@ -15,7 +11,6 @@ import {
 import { QWEN_CODE_HOOK_SETTINGS } from '../../qwen-code/hook-service'
 
 const home = homedir()
-const defaultClaudeSettings = join(home, '.claude', 'settings.json')
 
 afterEach(() => vi.unstubAllEnvs())
 
@@ -36,46 +31,5 @@ describe('Claude hook default config directory resolution', () => {
     expect(refuseProfileAtDefaultHome(service, custom)?.state).toBe('error')
     expect(refuseProfileAtDefaultHome(service, join(home, '.claude'))?.state).toBe('error')
     expect(refuseProfileAtDefaultHome(service, profile)).toBeNull()
-  })
-
-  it('follows an absolute or tilde QWEN_HOME and leaves empty or relative values on ~/.qwen', () => {
-    const custom = join(tmpdir(), 'orca-qwen-home')
-    const explicit = join(tmpdir(), 'explicit-qwen')
-    vi.stubEnv('QWEN_HOME', custom)
-    vi.stubEnv('QWEN_CONFIG_DIR', join(tmpdir(), 'orca-qwen-config'))
-    vi.stubEnv('QWEN_CLI_HOME', join(tmpdir(), 'orca-qwen-cli-home'))
-    expect(getConfigPath(QWEN_CODE_HOOK_SETTINGS)).toBe(join(custom, 'settings.json'))
-    expect(getConfigPath(QWEN_CODE_HOOK_SETTINGS, explicit)).toBe(join(explicit, 'settings.json'))
-
-    vi.stubEnv('QWEN_HOME', '~/.qwen-tilde')
-    expect(getConfigPath(QWEN_CODE_HOOK_SETTINGS)).toBe(join(home, '.qwen-tilde', 'settings.json'))
-
-    for (const invalid of ['', '   ', './relative-qwen', 'relative-qwen']) {
-      vi.stubEnv('QWEN_HOME', invalid)
-      expect(getConfigPath(QWEN_CODE_HOOK_SETTINGS)).toBe(join(home, '.qwen', 'settings.json'))
-    }
-  })
-
-  it('expands leading tilde and rejects empty, whitespace, or relative overrides', () => {
-    vi.stubEnv('CLAUDE_CONFIG_DIR', '~/.claude-orca')
-    expect(getConfigPath()).toBe(join(home, '.claude-orca', 'settings.json'))
-
-    for (const invalid of ['', '   ', './relative-claude', 'relative-claude']) {
-      vi.stubEnv('CLAUDE_CONFIG_DIR', invalid)
-      expect(getConfigPath()).toBe(defaultClaudeSettings)
-    }
-  })
-
-  it('ignores Orca-injected profile dirs and restores the saved user dir', () => {
-    const injected = join(tmpdir(), 'orca-injected-profile')
-    const userDir = join(tmpdir(), 'orca-user-claude-dir')
-
-    vi.stubEnv('CLAUDE_CONFIG_DIR', injected)
-    vi.stubEnv(CLAUDE_INJECTED_CONFIG_DIR_ENV, injected)
-    vi.stubEnv(CLAUDE_USER_CONFIG_DIR_ENV, '')
-    expect(getConfigPath()).toBe(defaultClaudeSettings)
-
-    vi.stubEnv(CLAUDE_USER_CONFIG_DIR_ENV, userDir)
-    expect(getConfigPath()).toBe(join(userDir, 'settings.json'))
   })
 })

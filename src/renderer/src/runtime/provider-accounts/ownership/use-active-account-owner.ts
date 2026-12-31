@@ -1,16 +1,14 @@
 import { useMemo } from 'react'
 import { useAppStore } from '../../../store/index'
-import '../../../lib/workspace/ownership/worktree-runtime-owner'
-import '../../../lib/files/access/file-owner-runtime-target'
-import '../../../lib/workspace/ownership/resolved-worktree-execution-host'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   wslHostDistroForTarget,
   accountOwnerFor,
   type AccountOwner
 } from './wsl-host-account-owner'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { visibleAccountHostId } from '@/lib/workspace/ownership/visible-account-surface'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { runtimeRpcTargetForAuthorityKey } from '../../rpc/targets/runtime-client-target'
 
 /** Who owns the focused workspace's provider accounts, or a chosen host's (see {@link resolveAccountOwner}). */
@@ -32,8 +30,8 @@ export function useActiveAccountOwner(
           : { kind: 'local' },
     [ownerKey]
   )
-  const wslHostDistro = useAppStore((state) =>
-    ownerTarget ? wslHostDistroForTarget(ownerTarget, state.runtimeEnvironments) : null
+  const wslHostDistro = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) =>
+    ownerTarget ? wslHostDistroForTarget(ownerTarget, runtimeEnvironments) : null
   )
   return useMemo(
     () => (ownerTarget ? accountOwnerFor(ownerTarget, wslHostDistro) : null),

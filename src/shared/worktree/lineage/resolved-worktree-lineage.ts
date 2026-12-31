@@ -76,21 +76,18 @@ export function getCyclicWorktreeLineageChildIds(
   )
 }
 
-export function getConnectedWorktreeLineageIds(
-  seedIds: readonly string[],
+export type WorktreeLineageChildrenIndex = ReadonlyMap<string, readonly string[]>
+
+/** Reverse parent->children adjacency for a lineage snapshot; share per batch to stay O(W + L). */
+export function buildWorktreeLineageChildrenIndex(
   lineageById: Readonly<Record<string, WorktreeLineage>>
-): Set<string> {
-  const connected = new Set(seedIds)
-  if (connected.size === 0) {
-    return connected
-  }
-  let childrenByParentId: Map<string, string[]> | undefined
+): WorktreeLineageChildrenIndex {
+  const childrenByParentId = new Map<string, string[]>()
   for (const childId in lineageById) {
     if (!Object.hasOwn(lineageById, childId)) {
       continue
     }
     const parentId = lineageById[childId].parentWorktreeId
-    childrenByParentId ??= new Map()
     const children = childrenByParentId.get(parentId)
     if (children) {
       children.push(childId)
@@ -98,7 +95,20 @@ export function getConnectedWorktreeLineageIds(
       childrenByParentId.set(parentId, [childId])
     }
   }
-  if (!childrenByParentId) {
+  return childrenByParentId
+}
+
+export function getConnectedWorktreeLineageIds(
+  seedIds: readonly string[],
+  lineageById: Readonly<Record<string, WorktreeLineage>>,
+  childrenByParentId?: WorktreeLineageChildrenIndex
+): Set<string> {
+  const connected = new Set(seedIds)
+  if (connected.size === 0) {
+    return connected
+  }
+  const reverse = childrenByParentId ?? buildWorktreeLineageChildrenIndex(lineageById)
+  if (reverse.size === 0) {
     return connected
   }
   const pending = [...connected]
@@ -109,7 +119,7 @@ export function getConnectedWorktreeLineageIds(
       connected.add(parentId)
       pending.push(parentId)
     }
-    const children = childrenByParentId.get(id)
+    const children = reverse.get(id)
     if (children) {
       for (const childId of children) {
         if (childId && !connected.has(childId)) {

@@ -1,8 +1,9 @@
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useEffect } from 'react'
 import { useAppStore } from '@/store'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
-import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
 import { browserChromeShortcutOwnsEvent } from '../describe-page/browser-overlay-shortcut-target'
 import type { BrowserChromeShortcutScope } from '../describe-page/browser-page-types'
 import { appStoreActions } from '@/store/actions'
@@ -20,7 +21,7 @@ export function useBrowserHistoryShortcut({
   chromeShortcutScope: BrowserChromeShortcutScope
 }): void {
   const setBrowserHistoryPageId = appStoreActions.setBrowserHistoryPageId
-  const keybindings = useAppStore((s) => s.keybindings)
+  const keybindings = useAppStoreKey('keybindings')
 
   useEffect(() => {
     if (!isActive) {

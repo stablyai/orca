@@ -1,6 +1,6 @@
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../shared/agent-session/identity/orca-session-address-prefix'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
 
 // Copy Tab ID copies the workspace tab id (`orcaTabId`), while `--terminal`/`--to` expect a
 // terminal handle and `agent show`/`read`/`send` expect an Orca session id.
@@ -48,7 +48,7 @@ export function normalizeBrowserPageReference(page: string): string {
   return copiedField(page, 'browserPageId') ?? copiedTabId(page) ?? page
 }
 
-export function findTerminalsForTabId(
+function findTerminalsForTabId(
   inventory: SessionTabsInventory,
   tabId: string
 ): { leafId: string; handle: string | null }[] {
@@ -83,29 +83,17 @@ export function normalizeAgentReference(id: string): string {
   return chatSessionForTabId(id) ?? id
 }
 
-/** Maps a copied chat or terminal tab id given as a message recipient; `remote` hosts own their tabs. */
+/** Maps a copied chat or terminal tab id given as a target party; `remote` hosts own their tabs. */
 export async function resolveRecipientReference(
   client: RuntimeClient,
   to: string,
-  options: { remote?: boolean } = {}
+  options: { remote?: boolean; flag?: '--terminal' | '--to' } = {}
 ): Promise<string> {
   const chatSession = chatSessionForTabId(to)
   if (chatSession) {
     return `${ORCA_SESSION_ADDRESS_PREFIX}${chatSession}`
   }
-  return options.remote ? to : resolveTerminalReference(client, to, '--to')
-}
-
-/** Only an older host's missing method passes the value through; other failures surface as they are. */
-async function callUnlessMissing<T>(client: RuntimeClient, method: string, params: unknown) {
-  try {
-    return (await client.call<T>(method, params)).result
-  } catch (error) {
-    if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
-      return null
-    }
-    throw error
-  }
+  return options.remote ? to : resolveTerminalReference(client, to, options.flag ?? '--to')
 }
 
 function copiedTerminalTabId(value: string): string | null {
@@ -127,13 +115,8 @@ export async function resolveTerminalReference(
   if (!tabId) {
     return terminal
   }
-  const inventory = await callUnlessMissing<SessionTabsInventory>(
-    client,
-    'session.tabs.listAll',
-    null
-  )
-  const panes =
-    inventory && Array.isArray(inventory.snapshots) ? findTerminalsForTabId(inventory, tabId) : []
+  const { result: inventory } = await client.call('session.tabs.listAll', null)
+  const panes = findTerminalsForTabId(inventory, tabId)
   if (panes.length === 0) {
     return terminal
   }

@@ -47,7 +47,8 @@ function resolveUserRuntimeDir(env: NodeJS.ProcessEnv, canonicalDir: string | nu
 
 type SystemdRunVersionProbe = (
   binary: string,
-  timeoutMs: number
+  timeoutMs: number,
+  signal?: AbortSignal
 ) => Promise<Pick<ProcessResult, 'code' | 'timedOut'>> | Pick<ProcessResult, 'code' | 'timedOut'>
 
 export type SystemdScopeMigrationRunner = (
@@ -55,14 +56,11 @@ export type SystemdScopeMigrationRunner = (
   timeoutMs: number
 ) => Promise<Pick<ProcessResult, 'code' | 'timedOut'>> | Pick<ProcessResult, 'code' | 'timedOut'>
 
-function runSystemdRunVersionProbe(
-  binary: string,
-  timeoutMs: number
-): Promise<Pick<ProcessResult, 'code' | 'timedOut'>> {
-  return runProcess({ program: binary, args: ['--version'], stdio: 'ignore', timeoutMs })
-}
+const runSystemdRunVersionProbe: SystemdRunVersionProbe = (program, timeoutMs, signal) =>
+  runProcess({ program, args: ['--version'], stdio: 'ignore', timeoutMs, signal })
 
 export type ScopeProbeDeps = {
+  signal?: AbortSignal
   env?: NodeJS.ProcessEnv
   platform?: NodeJS.Platform
   canonicalRuntimeDir?: string | null
@@ -83,25 +81,26 @@ export async function isDurableDaemonScopeSupported(deps: ScopeProbeDeps = {}): 
     env = process.env,
     platform = process.platform,
     systemdBootPath = SYSTEMD_BOOT_PATH,
-    runVersionProbe = runSystemdRunVersionProbe,
-    outlivesCaller = userManagerOutlivesCaller
+    signal
   } = deps
+  const runVersionProbe = deps.runVersionProbe ?? runSystemdRunVersionProbe
+  const outlivesCaller = deps.outlivesCaller ?? (() => userManagerOutlivesCaller({ signal }))
   const canonicalRuntimeDir = resolveCanonicalRuntimeDir(deps)
-  if (platform !== 'linux') {
+  if (
+    platform !== 'linux' ||
+    !existsSync(systemdBootPath) ||
+    !resolveUserRuntimeDir(env, canonicalRuntimeDir)
+  ) {
     return false
   }
-  if (!existsSync(systemdBootPath)) {
-    return false
-  }
-  if (!resolveUserRuntimeDir(env, canonicalRuntimeDir)) {
-    return false
-  }
+  signal?.throwIfAborted()
   if (!(await outlivesCaller())) {
     // A live user bus alone does not prove the manager survives logout.
     return false
   }
+  signal?.throwIfAborted()
   try {
-    const probe = await runVersionProbe(SYSTEMD_RUN_BINARY, SYSTEMD_RUN_PROBE_TIMEOUT_MS)
+    const probe = await runVersionProbe(SYSTEMD_RUN_BINARY, SYSTEMD_RUN_PROBE_TIMEOUT_MS, signal)
     // Timeouts and non-zero exits cannot establish usable scope support.
     return probe.code === 0 && !probe.timedOut
   } catch {

@@ -1,8 +1,9 @@
-import { useEffect } from 'react'
+import { useTranslate } from '@/i18n/use-translate'
+import { useCopyConfirmation } from '@/hooks/clipboard/use-copy-confirmation'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
+import { useEffect, useState } from 'react'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import { toast } from 'sonner'
-import { translate } from '@/i18n/i18n'
 import type { GoogleAccountView } from '../../../../../shared/google/google-connect-types'
 import {
   GOOGLE_CHOICE_SERVICES,
@@ -57,17 +58,45 @@ export function useRecheckWhileBroken(target: RuntimeClientTarget, broken: boole
   }, [broken, environmentId])
 }
 
+export function useGoogleAdminCopy(clientId: string | null) {
+  const t = useTranslate()
+  const { beginCopy, message, statusRegion } = useCopyConfirmation(
+    'block text-xs text-status-success'
+  )
+  const [copiedService, setCopiedService] = useState<string | null>(null)
+
+  const copyForAdmin = async (service: string | null = null): Promise<void> => {
+    if (!clientId) {
+      return
+    }
+    const onCopied = beginCopy()
+    setCopiedService(service)
+    const copied = await copyClipboardText({
+      text: googleAdminRequest(clientId),
+      failureMessage: t('browser.grabToast.copyFailed', "Couldn't copy")
+    })
+    if (copied) {
+      onCopied(t('bots.google.copied', 'Copied. Send it to your Google admin.'))
+    }
+  }
+
+  const copiedLabel = message
+    ? t('auto.components.editor.CheckRunCopyButton.copied', 'Copied')
+    : null
+  return { copyForAdmin, copiedLabel, copiedService, statusRegion }
+}
+
 /** The one action that fixes a service's readiness, as its row's button runs it. */
 export function googleReadinessFixer({
   target,
   account,
-  clientId,
+  onCopyForAdmin,
   projectId,
   onAllowAgain
 }: {
   target: RuntimeClientTarget
   account: GoogleAccountView
-  clientId: string | null
+  onCopyForAdmin: (service: string) => Promise<void>
   projectId: string | null
   onAllowAgain: (choices: GoogleServiceChoice[]) => void
 }): (entry: GoogleAccountView['services'][number]) => void {
@@ -85,15 +114,7 @@ export function googleReadinessFixer({
         onAllowAgain(googleAccountChoices(account))
         return
       case 'copy-for-admin':
-        if (clientId) {
-          void window.api.ui
-            .writeClipboardText(googleAdminRequest(clientId))
-            .then(() =>
-              toast.success(
-                translate('bots.google.copied', 'Copied. Send it to your Google admin.')
-              )
-            )
-        }
+        void onCopyForAdmin(entry.service)
         return
       case 'check-again':
         void refreshGoogle(target, { check: true })

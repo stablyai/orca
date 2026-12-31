@@ -17,22 +17,23 @@ import {
 import { createBrowserWheelBatcher, type BrowserWheelEmitter } from './browser-wheel-batcher'
 
 const TAP_SLOP = 16
+const TOUCH_SCROLL_START_SLOP = 6
 const SCROLL_START_SLOP = 14
 const LONG_PRESS_MS = 550
 
-export type BrowserPointerSample = BrowserPoint & { pointerId: number; now: number }
-export type BrowserPointerDownInput = BrowserPointerSample & {
+type BrowserPointerSample = BrowserPoint & { pointerId: number; now: number }
+type BrowserPointerDownInput = BrowserPointerSample & {
   pointerType: string
   button: number
   isPrimary: boolean
 }
-export type BrowserNativeWheelInput = BrowserPoint & {
+type BrowserNativeWheelInput = BrowserPoint & {
   deltaX: number
   deltaY: number
   ctrlKey: boolean
   now: number
 }
-export type BrowserPointerControllerDeps = {
+type BrowserPointerControllerDeps = {
   getGeometry: () => BrowserFrameGeometry | null
   getZoom: () => BrowserZoomState
   isPageCovered: () => boolean
@@ -98,6 +99,7 @@ export function createBrowserPointerController(
     scrolling = rightClickSent = false
   }
   const cancel = (options?: { suppressUntilRelease?: boolean }): void => {
+    wheelBatcher.stopFling()
     resetGestureState()
     if (options?.suppressUntilRelease && pointers.size > 0) {
       gestureCancelled = true
@@ -153,7 +155,10 @@ export function createBrowserPointerController(
     const longPressArmed = input.pointerType !== 'mouse'
     start = { x: input.x, y: input.y, at: input.now, longPressArmed }
     beginDrag(point, input.pointerType)
-    wheelBatcher.nextGesture()
+    // A touch that catches a glide only stops it, as native scrollers do: no tap or long press, but it can drag on.
+    if (wheelBatcher.nextGesture() && input.pointerType === 'touch') {
+      start = null
+    }
     if (longPressArmed) {
       longPressTimer = setTimeout(() => {
         longPressTimer = null
@@ -210,7 +215,8 @@ export function createBrowserPointerController(
     const zoom = deps.getZoom()
     const zoomed = isBrowserZoomed(zoom) && geometry !== null
     touchAnchor = touch && !zoomed ? latchBrowserTouchAnchor(touchAnchor, point, geometry) : null
-    if (!scrolling && moved <= (zoomed ? TAP_SLOP : SCROLL_START_SLOP)) {
+    const slop = touch ? TOUCH_SCROLL_START_SLOP : SCROLL_START_SLOP
+    if (!scrolling && moved <= (zoomed ? TAP_SLOP : slop)) {
       return
     }
     const anchor = prev ?? point
@@ -263,11 +269,7 @@ export function createBrowserPointerController(
       return
     }
     const released = up && !gestureCancelled && !rightClickSent
-    if (
-      released &&
-      tracked.pointerType === 'touch' &&
-      (scrolling || (start && distance(up, start) > TAP_SLOP))
-    ) {
+    if (released && tracked.pointerType === 'touch' && (scrolling || start)) {
       drag({ x: up.x, y: up.y }, up.now, true)
     }
     if (released) {

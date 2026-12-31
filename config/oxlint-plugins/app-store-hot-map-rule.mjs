@@ -168,6 +168,8 @@ function shallowValues(rawLiteral, localInit) {
         const spread = resolve(entry.argument)
         if (spread) {
           collect(spread)
+        } else if (container.type === 'ObjectExpression') {
+          byKey.set(entry, entry.argument)
         }
       } else if (entry) {
         // Array elements keep their own identity: an index override is not modelled, so it errs toward reporting.
@@ -218,6 +220,19 @@ function hotParamFieldForExpression(
     : null
 }
 
+function fieldList(raw, state, variableFor) {
+  let keys = unwrapExpression(raw)
+  for (const seen = new Set(); keys?.type === 'Identifier' && !seen.has(keys);) {
+    seen.add(keys)
+    const declaration = variableFor(keys, state)?.defs[0]?.node
+    if (declaration?.type !== 'VariableDeclarator' || declaration.parent.kind !== 'const') {
+      return []
+    }
+    keys = unwrapExpression(declaration.init)
+  }
+  return keys?.elements ?? []
+}
+
 export function inspectWholeHotMapSelector(
   { node, keyHookSpec, selector, shallow, state },
   { returnedExpressions, variableFor }
@@ -242,7 +257,7 @@ export function inspectWholeHotMapSelector(
     return declaration?.id.type === 'Identifier' ? declaration.init : null
   }
   const reports = new Map()
-  if (keyHookSpec) {
+  if (keyHookSpec && !keyHookSpec.fields) {
     const hotFieldByParamVar = new Map()
     for (let i = 0; i < keyHookSpec.keyIndices.length; i += 1) {
       const field = resolveStaticStringValue(
@@ -276,12 +291,26 @@ export function inspectWholeHotMapSelector(
     }
     return [...reports.values()]
   }
+  const statuses = keyHookSpec?.hostStatuses && variableFor(unwrapParam(selector.params[1]), state)
+  const report = (expression, field) => {
+    if (HOT_STORE_FIELDS.has(field) && !reports.has(field)) {
+      reports.set(field, { node: expression, message: hotMapMessage(field) })
+    }
+  }
   for (const expression of returnedExpressions(selector).flatMap((returned) =>
     wholeValueCandidates(returned, shallow, localInit)
   )) {
+    if (statuses && variableFor(unwrapExpression(expression), state) === statuses) {
+      report(expression, 'runtimeStatusByEnvironmentId')
+    }
     const field = selectorValue(expression, selector, state, variableFor)
-    if (HOT_STORE_FIELDS.has(field) && !reports.has(field)) {
-      reports.set(field, { node: expression, message: hotMapMessage(field) })
+    if (field === 'state' && keyHookSpec?.fields && !keyHookSpec.hostStatuses) {
+      const keys = node.arguments[keyHookSpec.selectorIndex - 1]
+      for (const key of fieldList(keys, state, variableFor)) {
+        report(expression, resolveStaticStringValue(key, state.sourceCode))
+      }
+    } else {
+      report(expression, field)
     }
   }
   return [...reports.values()]

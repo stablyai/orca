@@ -1,12 +1,12 @@
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import type { Project, ProjectUpdateArgs } from '../../../../../../shared/project/project-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { Project, ProjectUpdateArgs } from '#shared/project/project-types'
 
 import {
   type LocalWindowsRuntimePreference,
   normalizeGlobalWindowsRuntimeDefault,
   normalizeProjectRuntimePreference
-} from '../../../../../../shared/execution-host/project-runtime-preference'
-import { resolveProjectExecutionRuntime } from '../../../../../../shared/execution-host/project-execution-runtime'
+} from '#shared/execution-host/project-runtime-preference'
+import { resolveProjectExecutionRuntime } from '#shared/execution-host/project-execution-runtime'
 import { useState } from 'react'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
 import { SettingsRow, SettingsSegmentedControl } from '../../form-controls/SettingsFormControls'
@@ -14,7 +14,7 @@ import type { ProjectRuntimeSessionSummary } from './repository-runtime-session-
 import { getRuntimeSessionWarning, hasActiveRuntimeSessions } from './runtime-session-warning'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { projectRuntimeRepairSentence } from '../../../../../../shared/execution-host/project-runtime-repair-message'
+import { projectRuntimeRepairSentence } from '#shared/execution-host/project-runtime-repair-message'
 import {
   projectLeavesWslForGood,
   projectRuntimeChoices,
@@ -196,7 +196,7 @@ export function ProjectWindowsRuntimeSetting({
       <p className="text-xs text-muted-foreground">
         {t(
           'auto.components.settings.ProjectWindowsRuntimeSetting.runtimeChangeHelp',
-          'Runtime changes apply to new terminals, agent checks, and skill discovery for this project. Existing terminals keep their current runtime.'
+          'Applies to new terminals, agent checks and skill discovery. Existing terminals keep their runtime.'
         )}
       </p>
       {runtimeSessionWarning ? (

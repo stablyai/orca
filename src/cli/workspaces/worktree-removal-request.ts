@@ -1,20 +1,21 @@
-import { z } from 'zod'
 import {
   WORKTREE_REMOVE_BRANCH_POLICY_RUNTIME_CAPABILITY,
   WORKTREE_REMOVE_REPLY_BEFORE_CALLER_STOP_RUNTIME_CAPABILITY
-} from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
-import type { RuntimeWorktreeRemoveResult } from '../../shared/worktree/catalog/runtime-worktree-contracts'
-import { worktreeRemovalReplyTimeoutMs } from '../../shared/worktree/removal/archive-hook-removal-gate'
+} from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import type { RuntimeWorktreeRemoveResult } from '#shared/worktree/catalog/runtime-worktree-contracts'
+import { worktreeRemovalReplyTimeoutMs } from '#shared/worktree/removal/archive-hook-removal-gate'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
+import { isReplyLost } from '../runtime/connection/client-error-recovery'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   callerStopUnsupportedError,
   type CallerInRemovalTarget
 } from './worktree-removal-caller-in-target'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
-export type WorktreeRemovalRequest = {
+type WorktreeRemovalRequest = {
   worktree: string
   hostId: string
   force: boolean
@@ -28,7 +29,9 @@ export type WorktreeRemovalRequest = {
 /** Callers act on the exit status, so ask the host for Git's outcome rather than acceptance. */
 export async function requestWorktreeRemoval(
   client: RuntimeClient,
-  request: WorktreeRemovalRequest
+  request: WorktreeRemovalRequest,
+  /** Repeated in the timeout hint, so the check reaches the host that is deleting. */
+  serverFlag?: string
 ): Promise<RuntimeRpcSuccess<RuntimeWorktreeRemoveResult>> {
   let dispatched = false
   const { deleteBranch, caller, ...legacyRequest } = request
@@ -39,18 +42,17 @@ export async function requestWorktreeRemoval(
     waitForBackgroundRemoval: true
   }
   try {
-    return await client.call<RuntimeWorktreeRemoveResult>('worktree.rm', legacy, {
+    return await client.call<RpcResultByMethod['worktree.rm']>('worktree.rm', legacy, {
       timeoutMs: worktreeRemovalReplyTimeoutMs(request.runHooks),
       requestSelection: {
         paramsForStatus: (raw) => {
-          const parsed = BranchPolicyStatus.safeParse(raw)
-          if (!parsed.success) {
+          const capabilities = parseBranchPolicyCapabilities(raw)
+          if (capabilities === null) {
             throw new RuntimeClientError(
               'invalid_runtime_response',
               'The Orca host returned an invalid status response.'
             )
           }
-          const capabilities = parsed.data.capabilities ?? []
           if (
             caller &&
             !capabilities.includes(WORKTREE_REMOVE_REPLY_BEFORE_CALLER_STOP_RUNTIME_CAPABILITY)
@@ -74,14 +76,33 @@ export async function requestWorktreeRemoval(
     })
   } catch (error) {
     // The host keeps deleting after this client stops waiting.
-    if (dispatched && error instanceof RuntimeClientError && error.code === 'runtime_timeout') {
+    if (dispatched && isReplyLost(error)) {
       throw new RuntimeClientError(
         'worktree_removal_in_progress',
-        `Stopped waiting, but Orca may still be deleting the checkout. Check \`orca worktree show --worktree ${quoteCliCommandArgument(request.worktree)}\` before retrying.`
+        `Stopped waiting, but Orca may still be deleting the checkout. Check \`orca worktree show --worktree ${quoteCliCommandArgument(request.worktree)}${serverFlag ? ` ${serverFlag}` : ''}\` before retrying.`
       )
     }
     throw error
   }
 }
 
-const BranchPolicyStatus = z.object({ capabilities: z.array(z.string()).optional() })
+function parseBranchPolicyCapabilities(raw: unknown): readonly string[] | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    return null
+  }
+  if (!('capabilities' in raw) || raw.capabilities === undefined) {
+    return []
+  }
+  if (!Array.isArray(raw.capabilities)) {
+    return null
+  }
+  const result: string[] = []
+  for (let i = 0; i < raw.capabilities.length; i += 1) {
+    const entry: unknown = raw.capabilities[i]
+    if (typeof entry !== 'string') {
+      return null
+    }
+    result.push(entry)
+  }
+  return result
+}

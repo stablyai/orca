@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { ANTIGRAVITY_INDEX_MAX_BYTES } from './session-scanner-antigravity-metadata'
 import { parseJsonObject } from '../../parsing/session-json-object'
 import { normalizeTitleText } from '../../parsing/session-scanner-text-normalization'
-import { timestampMs } from '../../parsing/session-record-time'
+import { orderingTimestampMs, timestampMs } from '../../parsing/session-record-time'
 
 const HISTORY_MATCH_WINDOW_MS = 2_000
 
@@ -72,9 +72,8 @@ export function indexAntigravityHistory(content: string | null): AntigravityHist
   const internedWorkspaces = new Map<string, string>()
   for (const line of content?.split(/\r?\n/).slice(-10_000) ?? []) {
     const record = parseJsonObject(line)
-    const promptHash = antigravityHistoryPromptHash(record?.display)
     const rawWorkspace = typeof record?.workspace === 'string' ? record.workspace.trim() : ''
-    const entryTimestampMs = timestampMs(record?.timestamp)
+    const entryTimestampMs = orderingTimestampMs(record?.timestamp)
     const id = typeof record?.conversationId === 'string' ? record.conversationId : null
     if (!rawWorkspace || rawWorkspace.length > 4096 || !Number.isFinite(entryTimestampMs)) {
       continue
@@ -90,6 +89,7 @@ export function indexAntigravityHistory(content: string | null): AntigravityHist
       // Keep ID-bearing rows out of byPrompt so another conversation cannot match them by prompt.
       continue
     }
+    const promptHash = antigravityHistoryPromptHash(record?.display)
     if (!promptHash) {
       continue
     }
@@ -164,7 +164,10 @@ export function findAntigravityIndexedWorkspace(
   }
 ): string | null {
   if (index.byId.has(session.sessionId)) {
-    return index.byId.get(session.sessionId) ?? null
+    // Null means the recorded paths conflict (e.g. resumed from another folder); fall back to WorkspaceURIs.
+    return (
+      index.byId.get(session.sessionId) ?? index.workspaceUriPathById.get(session.sessionId) ?? null
+    )
   }
   // WorkspaceURIs paths are last because they are not canonicalized (/tmp vs /private/tmp).
   return (

@@ -1,4 +1,4 @@
-import { parseTerminalKittyKeyboardFlags } from '../../../../../src/shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
+import { parseTerminalKittyKeyboardFlags } from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
 import { resetSmoothScrollOffset } from '../viewport/normal-buffer-smooth-scroll'
 import { stopSurfaceTouchGestures } from '../surface-input/surface-touch-gesture-stop'
 import { clearLongPress } from '../surface-input/tap-dispatch'
@@ -13,13 +13,16 @@ import type { TerminalDocumentScope } from '../document-scope'
 import type { TerminalDocumentTerminal } from '../document-terminal-shape'
 import { scheduleDocumentFrame } from '../document-frame-registry'
 import { applyFitScale } from '../viewport/fit-scale'
+import { resizeTerminal } from '../viewport/resize-terminal'
+import { MOVED_PANE_SUBSCRIBE_SCROLLBACK_ROWS } from '#shared/terminal/replay/terminal-scrollback-policy'
+import { isTerminalOscLinkRanges } from '#shared/terminal/links/terminal-osc-link-ranges'
 import { setDocumentPredictiveInitReplaying } from './predictive-echo'
 import {
   isAltScreenActive,
   normalizeInitialData,
   updateMouseModeFromData
 } from '../surface-input/mouse-mode-decset-scan'
-import { captureInitialOscLinkTexts } from '../surface-input/osc-link-tap'
+import { attachLegacyOscLinks, matchingLegacyLinks } from '../surface-input/osc-link-tap'
 import { attachOsc52ClipboardBridge } from './osc52-clipboard-bridge'
 import {
   attachProgramStatusQueryReplies,
@@ -27,18 +30,23 @@ import {
   resetTerminalDataReplyAuthority
 } from './query-reply'
 import { cancelSelect } from '../selection/selection-mode'
-import { resetEvictionCounter } from '../selection/selection-state-and-eviction'
 import { beginTerminalSurfaceSwap, commitTerminalSurfaceSwap } from './surface-swap'
 import { attachTermObservers } from './term-observers'
 import { applyTerminalTheme } from './terminal-theme'
 import { attachWebglAddon, cancelWebglContextRecovery } from './webgl-recovery'
-import { afterWritesDrained, enqueueWrite, pumpWrites, resetWriteQueue } from './write-queue'
-import { activateOrcaTerminalUnicodeProvider } from '../../../../../src/shared/terminal/appearance/terminal-unicode-provider'
+import {
+  afterWritesDrained,
+  enqueueWrite,
+  enqueueWriteBoundary,
+  pumpWrites,
+  resetWriteQueue
+} from './write-queue'
+import { activateOrcaTerminalUnicodeProvider } from '#shared/terminal/appearance/terminal-unicode-provider'
 
 function openTerminal(scope: TerminalDocumentScope, cols: number, rows: number) {
   const term = scope.createTerminal({
-    cols: cols,
-    rows: rows,
+    cols,
+    rows,
     theme: scope.terminalTheme,
     minimumContrastRatio: scope.terminalMinimumContrastRatio,
     ...terminalFontOptions(scope),
@@ -58,6 +66,11 @@ function openTerminal(scope: TerminalDocumentScope, cols: number, rows: number) 
   attachProgramStatusQueryReplies(scope, term)
   term.open(scope.surface!)
   attachWebglAddon(scope, true)
+  activateUnicode(scope, term)
+  return term
+}
+
+function activateUnicode(scope: TerminalDocumentScope, term: TerminalDocumentTerminal) {
   try {
     const unicodeAddon = scope.createUnicode11Addon()
     if (unicodeAddon) {
@@ -65,7 +78,6 @@ function openTerminal(scope: TerminalDocumentScope, cols: number, rows: number) 
       activateOrcaTerminalUnicodeProvider(term)
     }
   } catch {}
-  return term
 }
 
 // Build before ready to report measured cells at the app’s text scale; first init resizes and reuses the engine.
@@ -154,9 +166,6 @@ export function init(
   updateMouseModeFromData(scope, replayData)
   scope.activeAltScreenSnapshot = isAltScreenActive(replayData)
   scope.pendingReplayScrollAnchorRows = scope.activeAltScreenSnapshot ? null : scrollAnchorRows
-  scope.initialOscLinks = Array.isArray(nextOscLinks) ? nextOscLinks : []
-  scope.initialOscLinkRowOffset = 0
-  scope.initialOscLinkEvictionReady = false
   setDocumentPredictiveInitReplaying(scope, true)
   // Pre-ready engines already occupy the committed surface; only replacements need hidden replay.
   const surfaceSwap = reused ? null : beginTerminalSurfaceSwap(scope)
@@ -180,10 +189,77 @@ export function init(
   }
   if (typeof replayData === 'string' && replayData.length > 0) {
     // Do not reset the pen after replay; later live output continues the host TUI’s attributes.
-    enqueueWrite(scope, ESC + '[0m' + replayData)
+    const replay = enqueueWrite(scope, `${ESC}[0m${replayData}`)
+    if (isTerminalOscLinkRanges(nextOscLinks) && nextOscLinks.length > 0) {
+      // Live writes queued before ready can already replace the snapshot's labels.
+      const { cols: sourceCols, rows: sourceRows } = nextTerm
+      const sourceScrollback = nextTerm.options.scrollback
+      const linkReplay: NonNullable<TerminalDocumentScope['linkReplay']> = {
+        pending: new Set(),
+        submitted: 0,
+        limits: []
+      }
+      scope.linkReplay = linkReplay
+      enqueueWriteBoundary(scope, () => {
+        // Optional xterm internals must never stall ready or live write acknowledgements.
+        try {
+          const resized =
+            nextTerm.cols !== sourceCols ||
+            nextTerm.rows !== sourceRows ||
+            linkReplay.limits.length > 0
+          // A moved pane's snapshot can have more history than this phone retains.
+          const buffer = nextTerm.buffer.active
+          const possiblyTrimmed =
+            buffer.type === 'normal' &&
+            sourceScrollback < MOVED_PANE_SUBSCRIBE_SCROLLBACK_ROWS &&
+            buffer.length === nextTerm.rows + sourceScrollback
+          const validate = () => {
+            const createProbe = (cols: number, rows: number, scrollback: number) => {
+              const probe = scope.createTerminal({
+                cols,
+                rows,
+                scrollback,
+                disableStdin: true,
+                allowProposedApi: true,
+                logLevel: 'off'
+              })
+              activateUnicode(scope, probe)
+              return probe
+            }
+            const source = createProbe(
+              sourceCols,
+              sourceRows,
+              Math.max(sourceScrollback, MOVED_PANE_SUBSCRIBE_SCROLLBACK_ROWS)
+            )
+            let target: TerminalDocumentTerminal | undefined
+            try {
+              target = createProbe(nextTerm.cols, nextTerm.rows, sourceScrollback)
+              return matchingLegacyLinks(
+                source,
+                target,
+                nextTerm,
+                replay,
+                nextOscLinks,
+                linkReplay.limits
+              )
+            } finally {
+              source.dispose()
+              target?.dispose()
+            }
+          }
+          attachLegacyOscLinks(
+            nextTerm,
+            nextOscLinks,
+            resized || possiblyTrimmed ? validate : undefined
+          )
+        } catch {}
+        if (linkReplay.pending.size === 0) {
+          scope.linkReplay = undefined
+        }
+      })
+    }
   }
 
-  resetEvictionCounter(scope)
   cancelSelect(scope)
   attachTermObservers(scope)
   attachTerminalQueryReplyBridge(scope, nextTerm, gen)
@@ -210,14 +286,12 @@ export function init(
           scope.term.scrollToLine(Math.max(0, (scope.term.buffer.active.baseY || 0) - anchorRows))
         } catch {}
       }
-      captureInitialOscLinkTexts(scope)
-      scope.initialOscLinkRowOffset = 0
-      scope.initialOscLinkEvictionReady = true
       setDocumentPredictiveInitReplaying(scope, false)
       applyFitScale(scope, 'init-replay')
       // Hidden renderers may not paint yet; report the available box at ready too.
       reportLaidOutCellBox(scope)
-      notify(scope, { type: 'ready', cols: cols, rows: rows })
+      notify(scope, { type: 'ready', cols, rows })
+      scope.onInitShown?.()
     })
   })
 }
@@ -232,7 +306,8 @@ export function write(scope: TerminalDocumentScope, data: string) {
     scope.firstDataPending = false
     const gen = scope.terminalGeneration
     afterWritesDrained(scope, function () {
-      if (gen !== scope.terminalGeneration) {
+      // Resized text waiting for the host's grid is fitted when that lands.
+      if (gen !== scope.terminalGeneration || scope.resizeHoldTimer !== null) {
         return
       }
       applyFitScale(scope, 'first-data')
@@ -245,10 +320,10 @@ export function resize(scope: TerminalDocumentScope, cols: number, rows: number)
     return
   }
   scope.initRows = rows || scope.initRows
-  scope.term.resize(cols || scope.term.cols, rows || scope.term.rows)
+  resizeTerminal(scope, cols || scope.term.cols, rows || scope.term.rows)
   emitKeyboardAvoidanceMetrics(scope)
   applyFitScale(scope, 'resize-msg')
-  notify(scope, { type: 'ready', cols: cols, rows: rows })
+  notify(scope, { type: 'ready', cols, rows })
 }
 
 // Invalidate queued init frames by generation and dispose both committed and pending-swap engines, deduping identical instances.

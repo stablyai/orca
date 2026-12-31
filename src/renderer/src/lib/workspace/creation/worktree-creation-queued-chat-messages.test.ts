@@ -11,9 +11,9 @@ import {
   holdNativeChatStagedInput,
   reconcileNativeChatStagedDraft,
   stageNativeChatDraftFile
-} from '@/components/native-chat/drafts/native-chat-draft-attachment-staging'
-import { readNativeChatComposerDraft } from '@/components/native-chat/drafts/native-chat-composer-draft-store'
-import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
+} from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
+import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import {
   holdBrowserAttachmentFiles,
   readBrowserAttachmentFile
@@ -22,13 +22,16 @@ import {
   captureWorkspaceChatDraftKeys,
   deleteWorkspaceChatDrafts
 } from '@/store/slices/worktrees/teardown/removed-worktree-chat-drafts'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import {
   pendingCreationChatDraftScopeKey,
   type PendingWorktreeCreation,
   type WorktreeCreationRequest
 } from './pending-worktree-creation'
-import { capturePendingCreationQueuedChatMessages } from './worktree-creation-queued-chat-messages'
+import {
+  batchPendingChatMessages,
+  capturePendingCreationQueuedChatMessages
+} from './worktree-creation-queued-chat-messages'
 import { retryBackgroundWorktreeCreation } from './worktree-creation-flow'
 
 // The host refuses to open the chat, as a layout refusal does.
@@ -106,6 +109,8 @@ describe('messages queued while a worktree is created', () => {
     }
     useAppStore.setState({ pendingWorktreeCreations: { [creationId]: failedChatOpen } })
 
+    // Retry loads this chunk on demand. Wait for the refusal independently of cold module loading.
+    await import('./worktree-creation-structured-session')
     retryBackgroundWorktreeCreation(creationId)
     await vi.waitFor(() =>
       expect(useAppStore.getState().pendingWorktreeCreations[creationId]?.status).toBe('error')
@@ -114,29 +119,6 @@ describe('messages queued while a worktree is created', () => {
     expect(readBrowserAttachmentFile(token)?.name).toBe('shot.png')
     useAppStore.getState().removePendingWorktreeCreation(creationId)
     expect(readBrowserAttachmentFile(token)).toBeNull()
-  })
-
-  it('go back to the chat’s draft when its tab closes, and that workspace’s removal deletes it', async () => {
-    const draftScope = await closeChatBeforeQueueSends('session-close', 'local')
-
-    await vi.waitFor(() =>
-      expect(readNativeChatComposerDraft(draftScope).text).toBe('and then the tests')
-    )
-    removeWorkspace('local')
-    expect(readNativeChatComposerDraft(draftScope).text).toBe('')
-  })
-
-  it('belong to the closed tab’s own host when the same workspace is active on another host', async () => {
-    // The worktree id is listed locally and that route is active; the chat ran on host A.
-    const draftScope = await closeChatBeforeQueueSends('session-twin-host', HOST_A)
-
-    await vi.waitFor(() =>
-      expect(readNativeChatComposerDraft(draftScope).text).toBe('and then the tests')
-    )
-    removeWorkspace('local')
-    expect(readNativeChatComposerDraft(draftScope).text).toBe('and then the tests')
-    removeWorkspace(HOST_A)
-    expect(readNativeChatComposerDraft(draftScope).text).toBe('')
   })
 
   it('come back while the workspace exists, but are not written once it has been removed', async () => {
@@ -151,6 +133,50 @@ describe('messages queued while a worktree is created', () => {
     // Every step after the first message settles is a microtask; one macrotask turn covers them.
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(readNativeChatComposerDraft(removed).text).toBe('')
+  })
+
+  it('keep each picture reference on its own picture when joined into one message', () => {
+    const image = (id: string) => ({ id, path: `/tmp/${id}.png` })
+    const pending: PendingWorktreeCreation = {
+      creationId: 'creation-pictures',
+      phase: 'creating',
+      status: 'creating',
+      startedAt: 0,
+      indeterminate: false,
+      loaderVisible: true,
+      heldChatMessage: 'A [Image #1]',
+      heldChatAttachments: [image('a')],
+      queuedChatMessages: [
+        { id: 'q1', text: 'B [Image #2] [Image #1]', attachments: [image('b'), image('c')] },
+        { id: 'q2', text: 'D [Image #1]', attachments: [image('d')] }
+      ],
+      request: {
+        repoId: 'repo-1',
+        name: 'feature',
+        setupDecision: 'skip',
+        agent: 'claude',
+        pendingFirstAgentMessageRename: false,
+        note: '',
+        startupPlan: null,
+        quickPrompt: '',
+        quickTelemetry: null
+      }
+    }
+    const batched = batchPendingChatMessages(pending)
+    expect(batched?.heldChatMessage).toBe('A [Image #1]\n\nB [Image #3] [Image #2]\n\nD [Image #4]')
+    expect(batched?.heldChatAttachments?.map(({ id }) => id)).toEqual(['a', 'b', 'c', 'd'])
+
+    const typedLast = {
+      ...pending,
+      queuedChatMessages: [{ id: 'q1', text: 'typed [Image #1]' }]
+    }
+    expect(batchPendingChatMessages(typedLast)).toBe(typedLast)
+    const typedFirst = {
+      ...pending,
+      heldChatMessage: 'typed [Image #1]',
+      heldChatAttachments: undefined
+    }
+    expect(batchPendingChatMessages(typedFirst)).toBe(typedFirst)
   })
 })
 

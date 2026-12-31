@@ -2,6 +2,7 @@ import { lstat, readdir, realpath, rm, rmdir } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { localRepositoryWorktrees } from './local-repository-worktrees.mjs'
 import { parseReclaimArguments } from './reclaim-worktree-command.mjs'
+import { bunTypecheckCacheParent } from '../typecheck/project-execution/bun-typecheck-cache.mjs'
 import { tsrsTypecheckCacheParent } from '../typecheck/project-execution/tsrs-typecheck-compiler.mjs'
 
 export const TYPECHECK_CACHE_MIN_AGE_DAYS = 7
@@ -39,33 +40,44 @@ export async function reclaimTypecheckCaches({
     if (!canonical || canonical === excluded) {
       continue
     }
-    const parent = tsrsTypecheckCacheParent(canonical)
-    const parentInfo = await lstat(parent).catch(() => null)
-    if (!parentInfo?.isDirectory()) {
-      continue
-    }
-    const names = await readdir(parent).catch(() => [])
-    let removedInWorktree = 0
-    for (const name of names) {
-      const path = join(parent, name)
-      const info = await lstat(path).catch(() => null)
-      if (!info?.isDirectory()) {
+    for (const parent of [
+      tsrsTypecheckCacheParent(canonical),
+      bunTypecheckCacheParent(canonical)
+    ]) {
+      // A linked .cache or typecheck ancestor can redirect the entire sweep outside this worktree.
+      if ((await realpath(parent).catch(() => null)) !== parent) {
         continue
       }
-      const latestMtimeMs = await latestEntryMtimeMs(path, info.mtimeMs)
-      if (latestMtimeMs > cutoff) {
-        continue
+      const names = await readdir(parent).catch(() => [])
+      let removedInWorktree = 0
+      for (const name of names) {
+        const path = join(parent, name)
+        const info = await lstat(path).catch(() => null)
+        if (!info?.isDirectory()) {
+          continue
+        }
+        const latestMtimeMs = await latestEntryMtimeMs(path, info.mtimeMs)
+        if (latestMtimeMs > cutoff) {
+          continue
+        }
+        if (apply) {
+          if ((await realpath(path).catch(() => null)) !== path) {
+            continue
+          }
+          const current = await lstat(path).catch(() => null)
+          if (!current?.isDirectory() || current.ino !== info.ino || current.mtimeMs > cutoff) {
+            continue
+          }
+          await rm(path, { recursive: true, force: true, maxRetries: 3 })
+        }
+        removed += 1
+        removedInWorktree += 1
+        report(`${apply ? 'removed' : 'would remove'} typecheck cache ${JSON.stringify(path)}`)
       }
-      if (apply) {
-        await rm(path, { recursive: true, force: true, maxRetries: 3 })
+      if (apply && removedInWorktree > 0 && (await realpath(parent).catch(() => null)) === parent) {
+        await rmdir(parent).catch(() => {})
+        await rmdir(join(canonical, '.cache', 'typecheck')).catch(() => {})
       }
-      removed += 1
-      removedInWorktree += 1
-      report(`${apply ? 'removed' : 'would remove'} typecheck cache ${JSON.stringify(path)}`)
-    }
-    if (apply && removedInWorktree > 0) {
-      await rmdir(parent).catch(() => {})
-      await rmdir(join(canonical, '.cache', 'typecheck')).catch(() => {})
     }
   }
   report(

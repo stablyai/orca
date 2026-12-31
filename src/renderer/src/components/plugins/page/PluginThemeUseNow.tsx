@@ -3,10 +3,10 @@ import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { usePluginIconThemes } from '@/store/plugins/appearance/plugin-icon-themes'
 import { useSettingsDarkTheme } from '@/hooks/theme/use-document-dark-theme'
-import { selectTerminalTheme } from '../../../../../shared/terminal-themes/terminal-theme-selection'
-import { pluginAppThemeSlotUpdate } from '../../../../../shared/plugins/appearance/plugin-theme-settings'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { useAppStore } from '@/store'
+import { selectTerminalTheme } from '#shared/terminal-themes/terminal-theme-selection'
+import { pluginAppThemeSlotUpdate } from '#shared/plugins/appearance/plugin-theme-settings'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { usePluginThemes, usePluginTerminalThemes } from '@/store/plugins/appearance/plugin-themes'
 import { Button } from '../../ui/button'
 import {
@@ -41,7 +41,7 @@ export function PluginThemeUseNow({
   const icons = usePluginIconThemes().filter((theme) => theme.pluginKey === pluginKey)
   const terminalThemes = usePluginTerminalThemes()
   const terminals = terminalThemes.filter((theme) => theme.pluginKey === pluginKey)
-  const settings = useAppStore((state) => state.settings)
+  const settings = useAppStoreKey('settings')
   const updateSettingsOrThrow = appStoreActions.updateSettingsOrThrow
   const dark = useSettingsDarkTheme()
   if (themes.length + icons.length + terminals.length === 0 || !settings) {

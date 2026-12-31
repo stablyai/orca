@@ -3,12 +3,12 @@ import { getSystemPrefersDark } from '@/lib/terminal/appearance/terminal-theme'
 import { publishTerminalViewAttributesAtAppStart } from './terminal-view-attributes-startup'
 import { subscribeToPublishedTerminalViewAttributes } from './terminal-view-attributes-publisher'
 import { remoteRuntimeTerminalColorPush } from '../../../runtime/hosted-terminals/streams/remote-runtime-terminal-color-push'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useForcedColorsPalette } from '@/hooks/theme/use-forced-colors-palette'
 
 /** Reports this window's terminal theme to its own host and to every paired host. */
 export function useTerminalViewerColorPublication(): void {
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   // Why: a contrast-theme change re-publishes once the palette cache has refreshed.
   const forcedColors = useForcedColorsPalette()
 

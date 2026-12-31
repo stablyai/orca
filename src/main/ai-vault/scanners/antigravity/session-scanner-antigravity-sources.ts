@@ -4,19 +4,22 @@ import {
   recordChunkOnlyAntigravityLogsDir
 } from './antigravity-transcript-candidates'
 import { recordAntigravityArtifactPath } from './antigravity-session-artifacts'
-import { ANTIGRAVITY_HISTORY_ROOTS } from '../../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
+import { ANTIGRAVITY_HISTORY_ROOTS } from '#shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import type { AiVaultScanIssue } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultScanIssue } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   isAntigravityTranscriptPath,
   shouldDescendAntigravityBrainDirectory,
-  shouldDescendAntigravityLogsDirectory
+  shouldDescendAntigravityLogsDirectory,
+  shouldDescendAntigravitySessionSlotDirectory
 } from './session-scanner-antigravity-paths'
 import { discoverFiles } from '../../discovery/session-scanner-discovery'
-import type { AiVaultAgentSource } from '../../discovery/session-scanner-agent-sources'
+import type { AiVaultAgentSource } from '../../discovery/ai-vault-agent-source'
 import type { AiVaultScanOptions, SessionFileDiscovery } from '../../session-scanner-types'
 import { scopeWalksAgentFiles } from '../../scope/session-scope-cwd'
+import type { PreparedOrcaJournalDiscovery } from '../orca-journal/session-scanner-orca-journal-sources'
+import { discoverAntigravitySessionSlotRoot } from './antigravity-slot-discovery'
 
 export function antigravityBrainRootDirs(
   options: AiVaultScanOptions,
@@ -52,15 +55,22 @@ export const ANTIGRAVITY_SESSION_SOURCE: AiVaultAgentSource = {
   directoryPredicate: shouldDescendAntigravityBrainDirectory
 }
 
+export const ANTIGRAVITY_SESSION_SLOT_SOURCE: AiVaultAgentSource = {
+  rootDirs: (options) => [...(options.antigravitySessionSlotsDirs ?? [])],
+  extensions: ['.jsonl'],
+  filePredicate: isAntigravityTranscriptPath,
+  directoryPredicate: shouldDescendAntigravitySessionSlotDirectory
+}
+
 export function antigravityDiscoveries(
   options: AiVaultScanOptions,
   wslHomeDirs: readonly string[],
   limit: number,
-  issues: AiVaultScanIssue[]
+  issues: AiVaultScanIssue[],
+  preparedJournal?: Promise<PreparedOrcaJournalDiscovery | null>
 ): Promise<SessionFileDiscovery>[] {
-  const rootDirs = antigravityBrainRootDirs(options, wslHomeDirs)
   const keepScopeFiles = scopeWalksAgentFiles('antigravity', options.scopePaths)
-  return rootDirs.map((rootDir) => {
+  const scanBrainRoot = (rootDir: string): Promise<SessionFileDiscovery> => {
     const antigravityArtifactPaths = new Map<string, string>()
     const antigravityConversationIds = new Set<string>()
     const chunkOnlyLogsDirs: string[] = []
@@ -74,9 +84,7 @@ export function antigravityDiscoveries(
       directoryPredicate: shouldDescendAntigravityLogsDirectory,
       onDirectoryEntries: (dirPath, entries) => {
         if (dirPath === rootDir) {
-          for (const entry of entries) {
-            antigravityConversationIds.add(entry.name)
-          }
+          entries.forEach((e) => antigravityConversationIds.add(e.name))
         }
         recordAntigravityArtifactPath(antigravityArtifactPaths, rootDir, dirPath, entries)
         recordChunkOnlyAntigravityLogsDir(chunkOnlyLogsDirs, rootDir, dirPath, entries)
@@ -98,5 +106,18 @@ export function antigravityDiscoveries(
       )
       .then((discovery) => completeAntigravityTranscriptPairs(discovery, issues))
       .then((discovery) => ({ ...discovery, antigravityArtifactPaths, antigravityConversationIds }))
-  })
+  }
+  return [
+    ...antigravityBrainRootDirs(options, wslHomeDirs).map(scanBrainRoot),
+    ...(options.antigravitySessionSlotsDirs ?? []).map((slotsRoot) =>
+      discoverAntigravitySessionSlotRoot({
+        slotsRoot,
+        limit,
+        keepScopeFiles,
+        issues,
+        options,
+        preparedJournal
+      })
+    )
+  ]
 }

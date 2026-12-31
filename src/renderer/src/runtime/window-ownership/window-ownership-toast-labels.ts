@@ -3,17 +3,17 @@ import { resolveWorktreeDisplayName } from '@/lib/workspace/display/worktree-def
 import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
 import { useAppStore } from '@/store/index'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { WorkspaceIdentity } from '../../../../shared/window-ownership/window-claims'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
 import type {
   ClaimRefusalCode,
   OwnershipMoveFailedNotice
-} from '../../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-ownership-contracts'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
-} from '../../../../shared/worktree/host-qualified-identity'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/worktree/host-qualified-identity'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 
 function resolveWorkspaceKeyLabel(
   workspaceKey: string,
@@ -66,6 +66,7 @@ export function formatBotClaimRefusal(
       return t('bots.windowMenu.busy', 'Bot is already moving between windows.')
     case 'item_not_found':
       return t('bots.windowMenu.notFound', 'Bot is no longer available.')
+    case 'host_outdated':
     case 'workspace_archived':
     case 'group_unsupported':
     case 'folder_project_unsupported':

@@ -3,8 +3,8 @@
  * manifest can only carry them disabled. Ledgered like a desktop store, so a crash or an unreachable
  * host retries on the next pass, and the move never finishes with them left off.
  */
-import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
-import type { WslMoveUnfinished } from '../../../../shared/wsl-move/wsl-move-driver-types'
+import type { WslMoveCutover } from '#shared/wsl-move/wsl-move-cutover'
+import type { WslMoveUnfinished } from '#shared/wsl-move/wsl-move-driver-types'
 import {
   listWslMoveCutovers,
   writeWslMoveCutover

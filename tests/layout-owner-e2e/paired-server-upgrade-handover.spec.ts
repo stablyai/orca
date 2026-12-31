@@ -13,41 +13,41 @@
 import { rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import type { Page } from '@stablyai/playwright-test'
-import { LAYOUT_INTENTS_RUNTIME_CAPABILITY } from '../../src/shared/workspace-layout/published-layout/layout-intents-capability'
-import type { RuntimeTerminalListResult } from '../../src/shared/terminal/runtime/runtime-terminal-contracts'
+import { LAYOUT_INTENTS_RUNTIME_CAPABILITY } from '#shared/workspace-layout/published-layout/layout-intents-capability'
+import type { RuntimeTerminalListResult } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import {
   HOST_TERMINAL_SURFACE_SEPARATOR,
   toWebTerminalSurfaceTabId
-} from '../../src/shared/workspace-layout/terminal-surface-id'
-import { expect, test } from './helpers/orca-app'
+} from '#shared/workspace-layout/terminal-surface-id'
+import { expect, test } from './electron-app/orca-app'
 import {
   launchHeadlessPairedRuntimeHost,
   type HeadlessPairedRuntimeHost
-} from './helpers/headless-paired-runtime-host'
+} from './server-hosts/headless-paired-runtime-host'
 import {
   createHostCliTerminal,
   createRetentionFixtureDirectory,
   proveSameLivePty,
   readSink,
   writeRetentionFixture
-} from './helpers/host-created-terminal-retention-oracle'
+} from './terminals/host-created-terminal-retention-oracle'
 import {
   launchPackagedServeHost,
   packagedExecutable,
   packagedExecutableMissing,
   PACKAGED_EXECUTABLE_ENV
-} from './helpers/packaged-old-orca'
+} from './released-orca/packaged-old-orca'
 import {
   expectFrameDrawnTreeMatchesServer,
   isFrameDrawn,
   readServerLayout
-} from './helpers/paired-desktop-server-layout'
-import { openTab, waitForWorktree } from './helpers/paired-desktop-server-terminal-tab'
+} from './paired-clients/paired-desktop-server-layout'
+import { openTab, waitForWorktree } from './paired-clients/paired-desktop-server-terminal-tab'
 import {
   launchPairedElectronClient,
   type PairedElectronClient
-} from './helpers/paired-electron-client'
-import { readPairedPaneContent } from './helpers/paired-host-terminal'
+} from './paired-clients/paired-electron-client'
+import { readPairedPaneContent } from './paired-clients/paired-host-terminal'
 import {
   flushDesktopSession,
   installRuntimePartitionWriteSpy,
@@ -57,7 +57,7 @@ import {
   resetRuntimePartitionWriteSpy,
   snapshotPersistedRuntimePartition,
   stopRuntimePartitionWriteSpy
-} from './helpers/paired-server-new-path-probes'
+} from './paired-clients/paired-server-new-path-probes'
 
 const scratch = createRetentionFixtureDirectory()
 const fixturePath = writeRetentionFixture(scratch)
@@ -305,6 +305,9 @@ test.describe('paired-server upgrade handover and offline relaunch', () => {
             language: 'markdown',
             mode: 'edit'
           })
+          if (typeof fileId !== 'string') {
+            throw new Error('A paired editor open must settle synchronously')
+          }
           state.setEditorDraft(fileId, draft)
           state.markFileDirty(fileId, true)
           const editorTabId =

@@ -2,10 +2,11 @@ import { useState } from 'react'
 import { ChevronDown, ChevronRight, Eye, Loader2, Pin } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { formatBytes } from '../../../../../shared/text/format-bytes'
-import type { WorkspaceCleanupPreviewRow } from '../../../../../shared/workspace-cleanup/workspace-cleanup-run'
+import { formatBytes } from '#shared/text/format-bytes'
+import type { WorkspaceCleanupPreviewRow } from '#shared/workspace-cleanup/workspace-cleanup-run'
 import { Collapse } from '@/components/ui/collapse'
 import { Label } from '../../ui/label'
+import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../section-layout/SettingsGroup'
 import { workspaceCleanupRowKey } from './workspace-cleanup-workspace-line'
 
 export type WorkspaceCleanupRuleMatches = {
@@ -13,7 +14,7 @@ export type WorkspaceCleanupRuleMatches = {
   sizeBytes: number
 }
 
-export type WorkspaceCleanupReadyPreview = {
+type WorkspaceCleanupReadyPreview = {
   matches: WorkspaceCleanupRuleMatches
   version: number
 }
@@ -50,7 +51,7 @@ type WorkspaceCleanupRuleRowCardProps = {
   pinKeep?: WorkspaceCleanupWellPinKeep
 }
 
-/** Single cleanup rule row with pure switch column and Option A inline disclosure well. */
+/** Single cleanup rule row with pure switch column and inline disclosure well. */
 export function WorkspaceCleanupRuleRowCard({
   label,
   ruleTitle,
@@ -225,7 +226,15 @@ export function WorkspaceCleanupRuleRowCard({
                   )}
                 </p>
               ) : (
-                <div>
+                // Past five matches they scroll above the footer, at about five and a half rows.
+                <div
+                  className={cn(
+                    count > SETTINGS_GROUP_SCROLL_ROW_LIMIT && [
+                      'scrollbar-sleek scrollbar-sleek-persistent overflow-y-auto overscroll-contain',
+                      pinKeep?.show ? 'max-h-[16.75rem]' : 'max-h-[11.25rem]'
+                    ]
+                  )}
+                >
                   {activeMatches.rows.map((row, index) => {
                     const rowKey = workspaceCleanupRowKey(row)
                     const canPin = Boolean(

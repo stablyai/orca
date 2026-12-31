@@ -1,4 +1,4 @@
-import { physicalWorkspaceOf } from '../../../shared/workspace/identity/person-workspace-key'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
 import { join } from 'node:path'
 import type { Dirent } from 'node:fs'
 import { readdir, stat } from 'node:fs/promises'
@@ -14,8 +14,9 @@ import {
 import { readHistoryMetaAsync } from './terminal-history'
 import { resolveFishHistoryDir, sweepOrphanedFishHistoryFiles } from './fish-history-session'
 import { hashWorktreeId } from './terminal-history-id'
-import { forEachWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
-import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
+import { forEachWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   isSessionFolderOfGoneWorktree,
   createStillGoneCheck,
@@ -166,7 +167,6 @@ async function executeHistoryGc(
       ...sessionFolderOwners,
       liveWorktreeIds,
       goneByWorktreeId: new Map(),
-      mountProofByParentKey: new Map(),
       candidates: []
     }
     const main = await gcScanRoot(getHistoryRoot(), liveWorktreeIds, sessionFolders, signal)
@@ -220,7 +220,7 @@ async function executeHistoryGc(
 
     console.log(`[pty:history:gc] totalDirs=${totalDirs} orphaned=${orphaned} pruned=${pruned}`)
   } catch (err) {
-    console.warn(`[pty:history:gc] GC failed: ${err instanceof Error ? err.message : String(err)}`)
+    console.warn(`[pty:history:gc] GC failed: ${errorMessage(err)}`)
   }
 }
 
@@ -318,7 +318,7 @@ export function scheduleHistoryGc(getOwners: () => Promise<HistoryGcOwners>): vo
       )
     } catch (err) {
       console.warn(
-        `[pty:history:gc] Failed to enumerate live worktrees for GC: ${err instanceof Error ? err.message : String(err)}`
+        `[pty:history:gc] Failed to enumerate live worktrees for GC: ${errorMessage(err)}`
       )
     } finally {
       historyGcStarting = false

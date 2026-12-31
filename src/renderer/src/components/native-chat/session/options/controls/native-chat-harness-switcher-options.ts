@@ -1,31 +1,36 @@
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
-import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
-import type { AgentDedicatedChoices } from '../../../../../../../shared/agent-launch/choices/agent-launch-choices'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import type { AgentDedicatedChoices } from '#shared/agent-launch/choices/agent-launch-choices'
 import type {
   AgentPickerDraft,
   AgentPickerEntry
-} from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
-import type { AgentSessionModelOption } from '../../../../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
-import { usesModelSpecificAcpEfforts } from '../../../../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
-import type { StructuredAgentId } from '../../../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import type { StructuredAgentSessionTargetSelection } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+} from '#shared/agent-launch/picker/agent-launch-picker'
+import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
+import {
+  independentAgentModelCatalog,
+  usesModelSpecificAcpEfforts
+} from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import type { StructuredAgentSessionTargetSelection } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import type {
   SessionOptionDescriptor,
   SessionOptionValue
-} from '../../../../../../../shared/native-chat/input/native-chat-session-options'
+} from '#shared/native-chat/input/native-chat-session-options'
 import {
   nativeChatSessionChoiceLabel,
   nativeChatSessionChoiceShortLabel,
   type NativeChatSessionOptionSay
-} from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
+} from '#shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import { pickerConfirmsOption, withPiSessionEfforts } from './native-chat-harness-switcher-effort'
 
 /** Composer-side summary of a picked target agent before the next send commits the switch. */
 export type NativeChatComposerPickedSwitch = {
   agent: StructuredAgentId
   model?: string
   effort?: string
+  ultracode?: string
   fastMode?: string
   serviceTier?: string
 }
@@ -53,7 +58,7 @@ export function switchModelLabel(
 }
 
 // What a pick carries; other live rows (permission, mode) keep their own controls.
-const PICKED_IDS = new Set(['model', 'effort', 'fastMode', 'serviceTier'])
+export const PICKED_IDS = new Set(['model', 'effort', 'ultracode', 'fastMode', 'serviceTier'])
 
 const descriptorValue = (row: SessionOptionDescriptor): string | undefined =>
   row.kind.type === 'boolean'
@@ -83,47 +88,87 @@ export function harnessSwitcherValue(
   return { agent, surface: 'chat', choices: { ...(model ? { model } : {}), options } }
 }
 
-/** A pick of the running agent applied live, model first so its levels apply to it. Levels its
- *  session has no row for are dropped, as main's live picker drops them. */
+/** Unset only until the session answers; an agent-chosen (Auto) or signed-out row never settles. */
+export const modelRowStillLoading = (row: SessionOptionDescriptor): boolean =>
+  row.kind.type === 'select' &&
+  !row.kind.placeholder &&
+  (row.disabledReason === 'available-after-session-start' ||
+    row.disabledReason === 'models-loading')
+
+/** Apply the running agent's picks model first so its levels apply to it. */
 export function liveHarnessPick(
   picked: Record<string, string> | undefined,
-  live: readonly SessionOptionDescriptor[]
+  live: readonly SessionOptionDescriptor[],
+  entry: AgentPickerEntry | undefined,
+  modelPicked = false
 ): [SessionOptionDescriptor, SessionOptionValue][] {
+  const newModel =
+    picked?.model !== undefined &&
+    live.some((row) => row.id === 'model' && descriptorValue(row) !== picked.model)
   return Object.entries(picked ?? {})
     .filter(([id]) => PICKED_IDS.has(id))
     .sort(([a], [b]) => Number(b === 'model') - Number(a === 'model'))
     .flatMap(([id, value]) => {
       const row = live.find((candidate) => candidate.id === id)
-      if (!row?.settable || row.action || descriptorValue(row) === value) {
+      // Why: a picked model passes even when shown; the popover's set writes it only if default or unknown.
+      const repick = modelPicked && id === 'model'
+      // An effort edit can carry the model from before the chat switched.
+      if (
+        entry?.agent === 'antigravity' &&
+        id === 'model' &&
+        !modelPicked &&
+        row?.kind.currentValue
+      ) {
+        return []
+      }
+      if (!row || row.action || (descriptorValue(row) === value && !repick)) {
+        return []
+      }
+      // Recheck the live menu if the chat changed while dragging. A new model has its own levels.
+      if (
+        entry?.agent === 'pi' &&
+        id === 'effort' &&
+        !newModel &&
+        (row.kind.type !== 'select' || !row.kind.choices.some((choice) => choice.value === value))
+      ) {
+        return []
+      }
+      if (
+        !row.settable &&
+        !(repick && modelRowStillLoading(row)) &&
+        !pickerConfirmsOption(entry, live, picked, row, modelPicked)
+      ) {
         return []
       }
       return [[row, row.kind.type === 'boolean' ? value === 'true' : value]]
     })
 }
 
-function mergeLiveActiveCatalog(
-  entry: AgentPickerEntry,
+export function mergeLiveActiveCatalog<
+  T extends { agent: string; catalog: AgentPickerEntry['catalog'] }
+>(
+  entry: T,
   liveModel?: SessionOptionDescriptor,
   liveOptions?: readonly SessionOptionDescriptor[]
-): AgentPickerEntry {
-  if (
-    entry.catalog.origin !== 'unknown' ||
-    liveModel?.kind.type !== 'select' ||
-    liveModel.kind.choices.length === 0
-  ) {
+): T {
+  if (liveModel?.kind.type !== 'select' || liveModel.kind.choices.length === 0) {
     return entry
   }
+  const hasCatalog = entry.catalog.origin !== 'unknown'
+  const currentValue = liveModel.fallbackModel ?? liveModel.kind.currentValue
+  // Its own listing may lack the running model; hidden aliases lack what would fold them.
+  const own = hasCatalog && independentAgentModelCatalog(entry.agent)
+  const live = liveModel.kind.choices.filter((c) => c.value === currentValue || (!own && !c.hidden))
+  const toChoice = ({ value, label, description }: (typeof liveModel.kind.choices)[number]) => ({
+    value,
+    label,
+    ...(description ? { description } : {})
+  })
   const liveEffortOption = liveOptions?.find((row) => row.id === 'effort')
   const liveFastOption = liveOptions?.find((row) => row.id === 'fastMode')
   const liveServiceTierOption = liveOptions?.find((row) => row.id === 'serviceTier')
   const liveEfforts =
-    liveEffortOption?.kind.type === 'select'
-      ? liveEffortOption.kind.choices.map((choice) => ({
-          value: choice.value,
-          label: choice.label,
-          ...(choice.description ? { description: choice.description } : {})
-        }))
-      : []
+    liveEffortOption?.kind.type === 'select' ? liveEffortOption.kind.choices.map(toChoice) : []
   const defaultEffort =
     liveEffortOption?.kind.type === 'select' && liveEffortOption.valueSource !== 'unknown'
       ? liveEffortOption.kind.currentValue
@@ -137,35 +182,46 @@ function mergeLiveActiveCatalog(
     liveServiceTierOption?.kind.type === 'select'
       ? liveServiceTierOption.kind.choices
           .filter((choice) => choice.value !== 'default')
-          .map((choice) => ({
-            value: choice.value,
-            label: choice.label,
-            ...(choice.description ? { description: choice.description } : {})
-          }))
+          .map(toChoice)
       : []
-  const currentValue = liveModel.fallbackModel ?? liveModel.kind.currentValue
+  const buildLiveOption = (
+    choice: (typeof liveModel.kind.choices)[number]
+  ): AgentSessionModelOption => {
+    const isCurrent = choice.value === currentValue
+    return {
+      id: choice.value,
+      label: choice.label,
+      ...(choice.description ? { description: choice.description } : {}),
+      isDefault: !hasCatalog && isCurrent,
+      ...(hasCatalog && isCurrent ? { runningOnly: true as const } : {}),
+      ...(isCurrent && defaultEffort ? { defaultEffort } : {}),
+      efforts: isCurrent ? liveEfforts : [],
+      ...(!isCurrent && usesModelSpecificAcpEfforts(entry.agent)
+        ? { effortsKnown: false as const }
+        : {}),
+      ...(isCurrent && liveOptions?.some((row) => row.id === 'ultracode')
+        ? { ultracodeAtAnyLevel: true as const }
+        : {}),
+      ...(isCurrent && supportsFastMode ? { supportsFastMode } : {}),
+      ...(isCurrent && defaultFastMode !== undefined ? { defaultFastMode } : {}),
+      ...(isCurrent && serviceTiers.length > 0 ? { serviceTiers } : {})
+    }
+  }
+  if (entry.catalog.origin !== 'unknown') {
+    const existingIds = new Set(entry.catalog.models.map((row) => row.id))
+    const extras = live
+      .filter((choice) => choice.value.length > 0 && !existingIds.has(choice.value))
+      .map(buildLiveOption)
+    return extras.length === 0
+      ? entry
+      : { ...entry, catalog: { ...entry.catalog, models: [...entry.catalog.models, ...extras] } }
+  }
   return {
     ...entry,
     catalog: {
       origin: 'live-session',
       fetchedAt: 0,
-      models: liveModel.kind.choices.map((choice): AgentSessionModelOption => {
-        const isCurrent = choice.value === currentValue
-        return {
-          id: choice.value,
-          label: choice.label,
-          ...(choice.description ? { description: choice.description } : {}),
-          isDefault: isCurrent,
-          ...(isCurrent && defaultEffort ? { defaultEffort } : {}),
-          efforts: isCurrent ? liveEfforts : [],
-          ...(!isCurrent && usesModelSpecificAcpEfforts(entry.agent)
-            ? { effortsKnown: false as const }
-            : {}),
-          ...(isCurrent && supportsFastMode ? { supportsFastMode } : {}),
-          ...(isCurrent && defaultFastMode !== undefined ? { defaultFastMode } : {}),
-          ...(isCurrent && serviceTiers.length > 0 ? { serviceTiers } : {})
-        }
-      })
+      models: live.map(buildLiveOption)
     },
     catalogRead: 'settled'
   }
@@ -205,23 +261,35 @@ export function buildHarnessSwitcherChatEntries(
   // A Default level can't be set on a running session, so its level stands in as the default.
   return listed.map((entry) => {
     if (entry.agent !== activeAgent) {
-      return entry
+      return entry.defaultSurface === 'chat' ? entry : { ...entry, defaultSurface: 'chat' }
     }
-    const merged = mergeLiveActiveCatalog(
-      // The running agent is in a chat, whatever the host's roster says of its chat.
-      entry.surfaces.includes('chat') ? entry : { ...entry, surfaces: ['chat', ...entry.surfaces] },
-      liveModel,
-      liveOptions
-    )
-    return liveEffort
-      ? {
-          ...merged,
-          structured: {
-            ...merged.structured,
-            options: { ...merged.structured.options, effort: liveEffort }
-          }
-        }
-      : merged
+    const catalog = mergeLiveActiveCatalog(entry, liveModel, liveOptions)
+    const merged =
+      entry.agent === 'pi' && liveOptions
+        ? withPiSessionEfforts(
+            catalog,
+            liveModel,
+            liveOptions.find((row) => row.id === 'effort')
+          )
+        : catalog
+    // A running session with its own model list does not need defaults for a new chat.
+    const useLive =
+      selectedAgent === activeAgent &&
+      entry.structuredDefaultsPending &&
+      !independentAgentModelCatalog(entry.agent) &&
+      liveModel?.settable &&
+      liveModel.valueSource !== 'unknown' &&
+      liveModel.kind.type === 'select' &&
+      liveModel.kind.choices.length > 0
+    const structured: AgentDedicatedChoices = useLive ? {} : merged.structured
+    const options = liveEffort && { ...structured.options, effort: liveEffort }
+    return {
+      ...merged,
+      defaultSurface: 'chat',
+      surfaces: entry.surfaces.includes('chat') ? entry.surfaces : ['chat', ...entry.surfaces],
+      ...(useLive ? { structuredDefaultsPending: false, structuredDefaultsUnread: true } : {}),
+      structured: options ? { ...structured, options } : structured
+    }
   })
 }
 

@@ -1,17 +1,18 @@
 import { useEffect, useRef } from 'react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { hasInteractiveActiveGitStatusConsumer } from '@/app-shell/platform/passive-macos-app-data-access'
 import { isWindowVisible } from '@/lib/window-activity/window-visibility-interval'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import {
   normalizeRuntimePathForComparison,
   relativePathInsideRoot
-} from '../../../../../../shared/file-access/cross-platform-path'
-import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
+} from '#shared/file-access/cross-platform-path'
+import type { FsChangedPayload } from '#shared/file-watch/filesystem-change-event'
 import type {
   ActiveRightSidebarTab,
   RightSidebarExplorerView
-} from '../../../../../../shared/ui-chrome/ui-chrome-types'
+} from '#shared/ui-chrome/ui-chrome-types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import {
   ORCA_WORKTREE_FILE_CHANGE_EVENT,
@@ -111,7 +112,7 @@ export function useGitStatusFileWatchRefresh({
   worktreePath
 }: UseGitStatusFileWatchRefreshParams): void {
   // Only subscribe to rightSidebarTab when caller did not precompute interactiveConsumerVisible.
-  const shownTab = useAppStore((state) =>
+  const shownTab = useAppStoreFields(['rightSidebarEffectiveTab', 'rightSidebarTab'], (state) =>
     interactiveConsumerVisible !== undefined
       ? null
       : (state.rightSidebarEffectiveTab ?? state.rightSidebarTab)

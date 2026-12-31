@@ -1,8 +1,9 @@
 import { useMemo } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { nativeChatShowsCiResultLines } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { withoutPullRequestEventRows } from '../../../../../../shared/native-chat/transcript/notices/native-chat-pull-request-event'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import { withJoinedRestartRows } from './native-chat-joined-restart-rows'
 import type { NativeChatTurnRows } from './use-native-chat-turn-membership'
 
 /** The rows the transcript draws (CI result lines leave it entirely unless shown), their turns,
@@ -12,20 +13,23 @@ export function useNativeChatShownRows(turnRows: NativeChatTurnRows): {
   turnKeys: readonly (string | undefined)[]
   structureMessages: readonly NativeChatMessage[] | undefined
 } {
-  const showCiResultLines = useAppStore((state) => nativeChatShowsCiResultLines(state.settings))
+  const showCiResultLines = useAppStoreKey('settings', (settings) =>
+    nativeChatShowsCiResultLines(settings)
+  )
   const shown = useMemo(
-    () => (showCiResultLines ? turnRows : withoutPullRequestEventRows(turnRows)),
+    () =>
+      withJoinedRestartRows(showCiResultLines ? turnRows : withoutPullRequestEventRows(turnRows)),
     [showCiResultLines, turnRows]
   )
   const { structureMessages, turnKeys } = turnRows
   // Built from the saved rows, so it and the turns it pairs with hold while a reply streams.
-  const structure = useMemo(
-    () =>
-      !structureMessages || showCiResultLines
-        ? structureMessages && { messages: structureMessages, turnKeys }
-        : withoutPullRequestEventRows({ messages: structureMessages, turnKeys }),
-    [showCiResultLines, structureMessages, turnKeys]
-  )
+  const structure = useMemo(() => {
+    if (!structureMessages) {
+      return undefined
+    }
+    const rows = { messages: structureMessages, turnKeys }
+    return withJoinedRestartRows(showCiResultLines ? rows : withoutPullRequestEventRows(rows))
+  }, [showCiResultLines, structureMessages, turnKeys])
   return {
     messages: shown.messages,
     turnKeys: structure?.turnKeys ?? shown.turnKeys,
