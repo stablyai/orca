@@ -216,13 +216,14 @@ it('ends the automations and terminals of a version that Orca takes back, and of
   terminals.installPluginOpenedTerminalPruning(service, async (id) => closed.push(id))
   publish('2026-01-01T00:00:00Z', { contentHash })
   expect(await load()).toBe(1)
-  terminals.recordPluginOpenedTerminal(KEY, 'terminal-1')
+  const opened = Array.from({ length: 200 }, (_, at) => `terminal-${at}`)
+  opened.forEach((id) => terminals.recordPluginOpenedTerminal(KEY, id))
   answer = () => new Response('gone', { status: 503 })
   expect(await load()).toBe(1)
   expect([paused, closed]).toEqual([[], []])
   publish('2026-01-02T00:00:00Z', { contentHash, withdrawn: { reason: 'It tells others.' } })
   expect(await load()).toBe(0)
-  await vi.waitFor(() => expect([paused, closed]).toEqual([[KEY], ['terminal-1']]))
+  await vi.waitFor(() => expect([paused, closed]).toEqual([[KEY], opened]))
 })
 
 // Stored as taken back, it would stay so on every computer that saw the mistake.
