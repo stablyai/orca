@@ -1,5 +1,11 @@
 import { durableDraftRowKey } from '../../drafts/durable-draft-rows'
-import { useDurableDraftField } from '../../drafts/durable-draft-fields'
+import {
+  loadDurableDraftFields,
+  persistDurableDraftFields,
+  readDurableDraftFields,
+  updateDurableDraftField,
+  useDurableDraftField
+} from '../../drafts/durable-draft-fields'
 import { taskItemIdentity } from './github-task-identity'
 import type { ActionableTaskItem } from '../mobile-tasks-project-workspace-types'
 
@@ -13,6 +19,33 @@ const TASK_CREATE_DRAFT_KEY = durableDraftRowKey('taskCreate', '', '')
 /** The open item's comment box, kept per item. */
 export function useTaskCommentDraft(item: ActionableTaskItem | null) {
   return useDurableDraftField(item && taskCommentDraftKey(taskItemIdentity(item)), 'text')
+}
+
+/** Board rows kept comments of their own through v1.4.328; one left unsent moves to its item's box. */
+export async function carryProjectRowCommentDraft(
+  rowId: string,
+  item: ActionableTaskItem
+): Promise<void> {
+  const from = taskCommentDraftKey(`githubProject:${rowId}`)
+  const to = taskCommentDraftKey(taskItemIdentity(item))
+  if (!(await loadDurableDraftFields(from))) {
+    return
+  }
+  const old = readDurableDraftFields(from)
+  const text = old.text ?? ''
+  if (!text.trim() || !(await loadDurableDraftFields(to, undefined, 'retry'))) {
+    return
+  }
+  updateDurableDraftField(to, 'text', (current) => (current.trim() ? current : text))
+  if (readDurableDraftFields(to).text !== text) {
+    return
+  }
+  // An edit made during the first save reads as unsaved; the second settles it.
+  if ((await persistDurableDraftFields(to)) || (await persistDurableDraftFields(to))) {
+    for (const field of Object.keys(old)) {
+      updateDurableDraftField(from, field, '')
+    }
+  }
 }
 
 /** The New issue sheet's title and body and the repository they are for, kept until a create succeeds and read only
