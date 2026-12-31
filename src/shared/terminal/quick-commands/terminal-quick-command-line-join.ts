@@ -16,7 +16,6 @@ const WINDOWS_QUOTED_ARGUMENT_START_RE = /["'](?<=(?:^|(?<!`)(?:``)*[ \t;&|(){},
 const WINDOWS_STOP_PARSING_RE = /(?<=\s)--%(?=\s|$)/y
 const ENDS_WITH_ESCAPE_RE = /(?<!\\)(?:\\\\)*\\$/
 const ENDS_WITH_BACKTICK_ESCAPE_RE = /(?<!`)(?:``)*`$/
-const LINE_CONTINUATION_RE = /(?<!\\)((?:\\\\)*)\\\n/g
 const ENDS_WITH_WINDOWS_CONTINUATION_RE = /(?<!`)(?:``)*[ \t]`$/
 const THEN_KEYWORD_RE = /(?:^|[;&|(])[^\S\n]*then\b/m
 // Shell grammar rejects `;` after an unescaped operator, or after a word that opens a block.
@@ -450,6 +449,22 @@ function splitOutsideQuotes(script: string): string[] {
   return lines
 }
 
+/** Joins lines at a trailing `\`. In single quotes it is text, kept when line breaks can be. */
+function joinPosixContinuations(lines: string[], keepQuotedLineBreaks: boolean): string {
+  const openSyntax = keepQuotedLineBreaks ? findOpenSyntax(lines, undefined, true) : []
+  const isMisread = HOLDS_TEXT.has(openSyntax.at(-1) ?? '')
+  return lines
+    .map((line, index) =>
+      index < lines.length - 1 &&
+      ENDS_WITH_ESCAPE_RE.test(line) &&
+      (isMisread || openSyntax[index] !== "'")
+        ? line.slice(0, -1)
+        : `${line}\n`
+    )
+    .join('')
+    .slice(0, -1)
+}
+
 /** PowerShell continues at a backtick after an unescaped blank, but in quotes the backtick is text.
  * The next indent goes too: a typed Tab completes. */
 function joinWindowsContinuations(lines: string[]): string {
@@ -496,7 +511,7 @@ export function joinShellLines(
           comment ? '' : match
         )
   const continuedScript = isPosixHost
-    ? script.replace(LINE_CONTINUATION_RE, '$1')
+    ? joinPosixContinuations(script.split('\n'), keepQuotedLineBreaks)
     : isPowerShell && !keepsBacktickBreaks
       ? joinWindowsContinuations(script.split('\n'))
       : script
