@@ -9,8 +9,9 @@ import MoreHorizontalIcon from '@hugeicons/core-free-icons/MoreHorizontalIcon'
 import Notification02Icon from '@hugeicons/core-free-icons/Notification02Icon'
 import ZapIcon from '@hugeicons/core-free-icons/ZapIcon'
 import type { IconSvgObject } from '@hugeicons/core-free-icons/types'
+import { FolderKanban, MessageSquareDot, type LucideIcon } from 'lucide-react-native'
 import Svg, { Path } from 'react-native-svg'
-import { BOT_EYES_PATH, BOT_FACE_PATH } from '../../../../src/shared/bots/avatars/bot-face-glyph'
+import { BOT_EYES_PATH, BOT_FACE_PATH } from '#shared/bots/avatars/bot-face-glyph'
 import type { HomeBarItemId } from './home-tabs'
 import {
   BELL_SOLID,
@@ -51,6 +52,12 @@ function tabIcon(icon: IconSvgObject, solid?: string) {
   }
 }
 
+function lucideTabIcon(Icon: LucideIcon) {
+  return function TabIcon({ size, color, active }: HomeTabIconProps) {
+    return <Icon size={size} color={color} strokeWidth={active ? 2.15 : 1.75} />
+  }
+}
+
 // The app's own bot mark. The bar draws it slightly smaller than its 24 grid, to weigh the same as the glyphs beside it.
 const BOTS_VIEW_BOX = '-1.33333 -1.33333 26.66667 26.66667'
 const BOTS_STROKE = 1.94444
@@ -76,6 +83,8 @@ export const MoreIcon = tabIcon(MoreHorizontalIcon)
 export const HOME_TAB_ICONS: Record<HomeBarItemId, (props: HomeTabIconProps) => React.JSX.Element> =
   {
     feed: tabIcon(InboxIcon, INBOX_SOLID),
+    recent: lucideTabIcon(MessageSquareDot),
+    folders: lucideTabIcon(FolderKanban),
     bots: BotsIcon,
     agents: tabIcon(Chat01Icon, CHAT_SOLID),
     workspaces: tabIcon(Folder02Icon, FOLDER_SOLID),

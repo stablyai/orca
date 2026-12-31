@@ -21,7 +21,7 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useCappedType } from '../../theme/use-capped-type'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { HOME_TAB_ICONS, MoreIcon, type HomeTabIconProps } from './home-tab-icons'
-import { HOME_BAR_SLOTS, type HomeDestinationId } from './home-tab-order'
+import { computeMoreTabBadge, splitTabBarAndMore, type HomeTabConfig } from './home-tab-order'
 import { HOME_EASE_OUT, type HomeBarItemId, type HomeTabId } from './home-tabs'
 
 const HOME_RAIL_TAB_HEIGHT = 56
@@ -54,10 +54,12 @@ export function useHomeTabLabels(): Record<HomeBarItemId, string> {
   const t = useMobileTranslation()
   return {
     feed: t('home.tabs.feed', 'Feed'),
+    recent: t('home.tabs.recent', 'Recent'),
+    folders: t('home.tabs.folders', 'Folders'),
+    usage: t('home.tabs.usage', 'Usage'),
     bots: t('home.tabs.bots', 'Bots'),
     agents: t('home.tabs.sessions', 'Threads'),
     workspaces: t('homeSessions.segments.workspaces', 'Workspaces'),
-    usage: t('home.tabs.usage', 'Usage'),
     activity: t('home.tabs.activity', 'Activity'),
     automations: t('home.tabs.automations', 'Automations'),
     tasks: t('home.sections.tasks', 'Tasks'),
@@ -65,13 +67,13 @@ export function useHomeTabLabels(): Record<HomeBarItemId, string> {
   }
 }
 
-/** Feed, the first three destinations in `order`, then More for the rest. */
 export function MobileHomeTabBar(props: {
-  order: readonly HomeDestinationId[]
+  config: HomeTabConfig
   active: HomeTabId
   bottomInset: number
   /** Things that need you, per destination; More carries those it holds. */
   badges: HomeTabBadges
+  showArtifacts: boolean
   moreOpen: boolean
   onSelect: (id: HomeBarItemId) => void
   onMore: () => void
@@ -89,46 +91,47 @@ export function MobileHomeTabBar(props: {
     automations: t('home.tabBar.automations', 'Automations'),
     artifacts: t('home.tabBar.artifacts', 'Artifacts')
   }
-  const inMore = props.order.slice(HOME_BAR_SLOTS)
-  const tabs: HomeBarItemId[] = ['feed', ...props.order.slice(0, HOME_BAR_SLOTS)]
-  const badgeInMore = (id: HomeDestinationId) => (inMore.includes(id) ? (props.badges[id] ?? 0) : 0)
+  const { barItems, moreItems } = splitTabBarAndMore(props.config, {
+    showArtifacts: props.showArtifacts
+  })
+  const moreBadge = computeMoreTabBadge(barItems, moreItems, props.badges)
+  const moreSelected = props.moreOpen || moreItems.some((id) => id === props.active)
   const selectTab = (index: number) => {
-    const tab = tabs[index]
-    if (tab === undefined) {
+    const id = barItems[index]
+    if (id === undefined) {
       props.onMore()
     } else {
-      props.onSelect(tab)
+      props.onSelect(id)
     }
   }
-  const selectedInBar = props.moreOpen ? -1 : tabs.indexOf(props.active)
+  const selectedInBar = props.moreOpen ? -1 : barItems.indexOf(props.active)
   const buttons = ({ inLens, lifted, zoom }: LensLook) => (
     <>
-      {tabs.map((tab, index) => (
+      {barItems.map((id, index) => (
         <TabButton
-          key={tab}
-          icon={HOME_TAB_ICONS[tab]}
-          label={shortLabels[tab] ?? labels[tab]}
-          fullLabel={labels[tab]}
+          key={id}
+          icon={HOME_TAB_ICONS[id]}
+          label={shortLabels[id] ?? labels[id]}
+          fullLabel={labels[id]}
           selected={index === selectedInBar}
           tinted={inLens || (index === selectedInBar && !lifted)}
           copy={inLens}
           zoom={zoom}
           rail={rail}
-          badge={props.badges[tab] ?? 0}
-          onPress={() => props.onSelect(tab)}
+          badge={props.badges[id] ?? 0}
+          onPress={() => props.onSelect(id)}
         />
       ))}
       <TabButton
         icon={MoreIcon}
         label={t('home.tabs.more', 'More')}
-        selected={props.moreOpen || inMore.some((id) => id === props.active)}
+        selected={moreSelected}
         tinted={inLens || (selectedInBar === -1 && !lifted)}
         copy={inLens}
         zoom={zoom}
         expanded={props.moreOpen}
         rail={rail}
-        // Activity counts the same asks as Threads and Bots, so they never add up.
-        badge={Math.max(badgeInMore('activity'), badgeInMore('agents') + badgeInMore('bots'))}
+        badge={moreBadge}
         onPress={props.onMore}
       />
     </>
@@ -151,8 +154,8 @@ export function MobileHomeTabBar(props: {
         <LensBar
           style={styles.bar}
           accessibilityRole={role}
-          count={tabs.length + 1}
-          selected={selectedInBar === -1 ? tabs.length : selectedInBar}
+          count={barItems.length + 1}
+          selected={selectedInBar === -1 ? barItems.length : selectedInBar}
           onPick={selectTab}
           chases
           padding={BAR_PADDING}

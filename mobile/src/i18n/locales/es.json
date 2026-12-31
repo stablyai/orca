@@ -3521,11 +3521,9 @@
       "settings": "Ajustes",
       "artifacts": "Artefactos",
       "artifactsOn": "Abrir artefactos en",
-      "alwaysFirst": "Siempre primero",
       "artifactsNeedsComputer": "Conecta un equipo con artefactos para verlos",
       "hostsChanged": "Los equipos conectados cambiaron. Inténtalo de nuevo.",
       "inMore": "En «Más»",
-      "reorderExplainer": "Arrastra para reordenar. Los 3 primeros aparecen en la barra de pestañas.",
       "saveFailed": "No se pudo guardar el orden de las pestañas. Se restauró el orden anterior.",
       "resetOrder": "Restablecer"
     },

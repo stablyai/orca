@@ -3429,11 +3429,9 @@
       "settings": "설정",
       "artifacts": "아티팩트",
       "artifactsOn": "아티팩트를 열 호스트",
-      "alwaysFirst": "항상 맨 앞",
       "artifactsNeedsComputer": "아티팩트를 지원하는 컴퓨터를 연결하면 볼 수 있습니다",
       "hostsChanged": "연결된 컴퓨터가 변경되었습니다. 다시 시도하세요.",
       "inMore": "‘더 보기’에 표시",
-      "reorderExplainer": "드래그하여 순서를 변경하세요. 상위 3개가 탭 바에 표시됩니다.",
       "saveFailed": "탭 순서를 저장하지 못했습니다. 이전 순서로 되돌렸습니다.",
       "resetOrder": "초기화"
     },

@@ -3521,11 +3521,9 @@
       "settings": "Configurações",
       "artifacts": "Artefatos",
       "artifactsOn": "Abrir artefatos em",
-      "alwaysFirst": "Sempre primeiro",
       "artifactsNeedsComputer": "Conecte um computador com artefatos para vê-los",
       "hostsChanged": "Os computadores conectados mudaram. Tente novamente.",
       "inMore": "Em “Mais”",
-      "reorderExplainer": "Arraste para reordenar. Os 3 primeiros aparecem na barra de abas.",
       "saveFailed": "Não foi possível salvar a ordem das abas. A ordem anterior foi restaurada.",
       "resetOrder": "Redefinir"
     },

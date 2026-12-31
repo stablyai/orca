@@ -1,17 +1,26 @@
-import { Lock, Megaphone, Settings } from 'lucide-react-native'
-import { memo, useCallback, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react'
-import { Alert, Text, View } from 'react-native'
+import { Eye, EyeOff, Megaphone, RotateCcw, Settings } from 'lucide-react-native'
+import {
+  memo,
+  useCallback,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Ref
+} from 'react'
+import { Alert, Pressable, Text, View } from 'react-native'
 import Animated, {
   useAnimatedRef,
   useAnimatedScrollHandler,
   useSharedValue
 } from 'react-native-reanimated'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
-import { LIST_LEADING_INSET, ListGroup, ListRow } from '../../components/list/ListGroup'
+import { LIST_LEADING_INSET, ListGroup } from '../../components/list/ListGroup'
+import { ListRow } from '../../components/list/ListRow'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { DragReorderList } from '../../components/reorder/DragReorderList'
 import { setDragReorderScrollEnabled } from '../../components/reorder/drag-reorder-scroll-lock'
-import { translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -19,47 +28,47 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { ANNOUNCEMENTS } from '../../whats-new/announcements'
 import { HOME_TAB_ICONS } from './home-tab-icons'
 import {
-  HOME_BAR_SLOTS,
-  HOME_DESTINATIONS,
-  isDefaultHomeTabOrder,
-  setHomeTabOrder,
-  withListedOrder,
-  type HomeDestinationId
+  isDefaultHomeTabConfig,
+  reorderHomeTabs,
+  resetHomeTabConfig,
+  setHomeTabConfig,
+  toggleHomeTabHidden,
+  type HomeTabConfig
 } from './home-tab-order'
 import type { HomeBarItemId, HomeTabId } from './home-tabs'
 import { MobileHomeTabBar, useHomeTabLabels, type HomeTabBadges } from './MobileHomeTabBar'
 
-// The row that splits the list: what sits above it has a slot in the bar.
 const IN_MORE = 'in-more'
-type Entry = HomeDestinationId | typeof IN_MORE
+const HIDDEN_SPLIT = 'hidden-split'
+// Fixed single-line row height avoids AutoHeight / onMeasure feedback loops on Android.
+const MORE_ROW_HEIGHT = 52
+type Entry = HomeBarItemId | typeof IN_MORE | typeof HIDDEN_SPLIT
 
 const entryKey = (entry: Entry) => entry
-const isDestinationEntry = (entry: Entry): entry is HomeDestinationId => entry !== IN_MORE
-
-function saveOrder(order: readonly HomeDestinationId[]) {
-  setHomeTabOrder(order, () => {
-    Alert.alert(
-      translate('home.more.saveFailed', 'Could not save tab order. Previous order restored.')
-    )
-  })
-}
+const isTabEntry = (entry: Entry): entry is HomeBarItemId =>
+  entry !== IN_MORE && entry !== HIDDEN_SPLIT
 
 type OpenItem = (id: HomeBarItemId | 'settings' | 'whatsNew') => void
+
+function reorderKeys(config: HomeTabConfig, keys: string[]): HomeTabConfig {
+  const tabKeys = keys.filter(
+    (key): key is HomeBarItemId => key !== IN_MORE && key !== HIDDEN_SPLIT
+  )
+  return reorderHomeTabs(config, tabKeys)
+}
 type SheetProps = {
-  order: readonly HomeDestinationId[]
+  config: HomeTabConfig
   active: HomeTabId
   bottomInset: number
   badges: HomeTabBadges
-  /** Artifacts is listed only while a computer offers it or it holds a slot in the bar. */
   showArtifacts: boolean
   onOpen: OpenItem
   onClose: () => void
 }
 
-/** Every destination in the owner's order: tap one to open it, drag it to move it in or out of the bar. */
 export function HomeMoreSheet({
   visible,
-  order,
+  config,
   active,
   bottomInset,
   badges,
@@ -72,40 +81,61 @@ export function HomeMoreSheet({
   visible: boolean
   onAfterClose: () => void
   /** Set while Home's tabs stand in the side strip, in view beside the sheet: they follow the drag there. */
-  onRailPreview: ((order: readonly HomeDestinationId[] | null) => void) | null
+  onRailPreview: ((config: HomeTabConfig | null) => void) | null
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  // Keep badge updates from rebuilding gestures mid-drag.
-  const [frozenBadges, setFrozenBadges] = useState<HomeTabBadges | null>(null)
+  const styles = useThemedStyles(stylesSheet)
+  const [frozen, setFrozen] = useState<Pick<SheetProps, 'badges' | 'showArtifacts'> | null>(null)
   // Settled as the sheet starts to rise: a later answer would move the rows, so it waits for the next time.
   const [listsArtifacts, setListsArtifacts] = useState<boolean | null>(null)
   if (visible && listsArtifacts === null) {
     setListsArtifacts(showArtifacts)
   }
   const previewRef = useRef<PreviewHandle>(null)
-  const previewBelow = useCallback((next: readonly HomeDestinationId[] | null) => {
+  const previewBelow = useCallback((next: HomeTabConfig | null) => {
     previewRef.current?.show(next)
   }, [])
+
+  // Stabilize badges object identity on primitive counts so background clock ticks never jitter the list.
+  const bFeed = badges.feed ?? 0
+  const bRecent = badges.recent ?? 0
+  const bFolders = badges.folders ?? 0
+  const bAgents = badges.agents ?? 0
+  const bBots = badges.bots ?? 0
+  const bActivity = badges.activity ?? 0
+  const stableBadges = useMemo<HomeTabBadges>(
+    () => ({
+      feed: bFeed,
+      recent: bRecent,
+      folders: bFolders,
+      agents: bAgents,
+      bots: bBots,
+      activity: bActivity
+    }),
+    [bFeed, bRecent, bFolders, bAgents, bBots, bActivity]
+  )
+
   return (
     <BottomDrawer
       visible={visible}
       onClose={onClose}
       onAfterClose={() => {
-        setFrozenBadges(null)
+        setFrozen(null)
         setListsArtifacts(null)
         onAfterClose()
       }}
+      fillAvailable
       contentScrollable={false}
       dragContentToDismiss={false}
       footer={
         onRailPreview ? undefined : (
           <PreviewTabBar
             ref={previewRef}
-            order={order}
+            config={config}
             active={active}
             bottomInset={bottomInset}
-            badges={badges}
+            badges={stableBadges}
+            showArtifacts={showArtifacts}
             moreOpen={visible}
             onOpen={onOpen}
             onClose={onClose}
@@ -113,106 +143,186 @@ export function HomeMoreSheet({
         )
       }
     >
-      <View style={styles.shrink}>
+      <View style={styles.fill}>
         <SheetHeader
           title={t('home.tabs.more', 'More')}
           leading={
-            isDefaultHomeTabOrder(order)
+            isDefaultHomeTabConfig(config)
               ? undefined
               : {
                   label: t('home.more.resetOrder', 'Reset'),
                   symbol: 'reset',
-                  onPress: () => saveOrder(HOME_DESTINATIONS)
+                  onPress: () => resetHomeTabConfig()
                 }
           }
           trailing={{ label: t('common.done', 'Done'), symbol: 'check', onPress: onClose }}
         />
-        <DestinationList
-          order={order}
+        <MoreBody
+          config={config}
           active={active}
-          badges={frozenBadges ?? badges}
-          showArtifacts={listsArtifacts ?? showArtifacts}
-          onFreeze={setFrozenBadges}
-          onOpen={onOpen}
+          badges={frozen?.badges ?? stableBadges}
+          showArtifacts={frozen?.showArtifacts ?? listsArtifacts ?? showArtifacts}
+          onFreeze={setFrozen}
           onPreview={onRailPreview ?? previewBelow}
+          onOpen={onOpen}
         />
       </View>
     </BottomDrawer>
   )
 }
 
-// Memoized: Home redraws as agents report, and a rerender during a drag can cancel it.
-const DestinationList = memo(function DestinationList({
-  order,
+const MoreBody = memo(function MoreBody({
+  config,
   active,
   badges,
   showArtifacts,
-  onOpen,
+  onFreeze,
   onPreview,
-  onFreeze
-}: Pick<SheetProps, 'order' | 'active' | 'badges' | 'showArtifacts' | 'onOpen'> & {
-  onFreeze: (badges: HomeTabBadges | null) => void
-  onPreview: (order: readonly HomeDestinationId[] | null) => void
+  onOpen
+}: Omit<SheetProps, 'bottomInset' | 'onClose'> & {
+  onFreeze: (frozen: Pick<SheetProps, 'badges' | 'showArtifacts'> | null) => void
+  onPreview: (config: HomeTabConfig | null) => void
 }) {
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
   const t = useMobileTranslation()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const labels = useHomeTabLabels()
   const scrollRef = useAnimatedRef<Animated.ScrollView>()
   const scrollOffsetY = useSharedValue(0)
   const scrollContentHeight = useSharedValue(0)
-  const onScroll = useAnimatedScrollHandler((event) => {
-    scrollOffsetY.value = event.contentOffset.y
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: (event) => {
+      scrollOffsetY.value = event.contentOffset.y
+    }
   })
+
+  const liveSnapshotRef = useRef({ badges, showArtifacts })
+  const configRef = useRef(config)
+  useLayoutEffect(() => {
+    liveSnapshotRef.current = { badges, showArtifacts }
+  }, [badges, showArtifacts])
+  useLayoutEffect(() => {
+    configRef.current = config
+  }, [config])
+
+  const hiddenSet = useMemo(() => new Set<HomeBarItemId>(config.hidden), [config.hidden])
+
+  const saveConfig = useCallback(
+    (next: HomeTabConfig) => {
+      setHomeTabConfig(next, () => {
+        Alert.alert(t('home.more.saveFailed', 'Could not save tab order. Previous order restored.'))
+      })
+    },
+    [t]
+  )
+
   const entries = useMemo<Entry[]>(() => {
-    const listed = order.filter((id) => id !== 'artifacts' || showArtifacts)
-    return [...listed.slice(0, HOME_BAR_SLOTS), IN_MORE, ...listed.slice(HOME_BAR_SLOTS)]
-  }, [order, showArtifacts])
-  const orderOf = (keys: readonly string[]) => {
-    const byKey = new Map<string, Entry>(entries.map((entry) => [entry, entry]))
-    const listed = keys.flatMap((key) => byKey.get(key) ?? []).filter(isDestinationEntry)
-    return withListedOrder(order, listed)
-  }
+    const visible = config.order.filter(
+      (id) => !hiddenSet.has(id) && (id !== 'artifacts' || showArtifacts)
+    )
+    // Keep configured hidden items visible in the editor even when temporarily unavailable.
+    const hidden = config.order.filter((id) => hiddenSet.has(id))
+    const out: Entry[] = [
+      ...visible.slice(0, config.barSlots),
+      IN_MORE,
+      ...visible.slice(config.barSlots)
+    ]
+    if (hidden.length > 0) {
+      out.push(HIDDEN_SPLIT, ...hidden)
+    }
+    return out
+  }, [config.barSlots, config.order, hiddenSet, showArtifacts])
+
+  const canMove = useCallback(
+    (entry: Entry) => isTabEntry(entry) && !hiddenSet.has(entry),
+    [hiddenSet]
+  )
+
   const onDragActiveChange = useCallback(
     (dragging: boolean) => {
-      onFreeze(dragging ? badges : null)
+      onFreeze(dragging ? liveSnapshotRef.current : null)
       setDragReorderScrollEnabled(scrollRef, !dragging)
       if (!dragging) {
         onPreview(null)
       }
     },
-    [scrollRef, onPreview, onFreeze, badges]
+    [onFreeze, onPreview, scrollRef]
   )
-  const row = (id: HomeBarItemId, locked = false) => {
+
+  const handleDragOrderChange = useCallback(
+    (keys: string[]) => onPreview(reorderKeys(configRef.current, keys)),
+    [onPreview]
+  )
+
+  const handleReorder = useCallback(
+    (keys: string[]) => {
+      saveConfig(reorderKeys(configRef.current, keys))
+    },
+    [saveConfig]
+  )
+
+  const handleToggleVisibility = useCallback(
+    (id: HomeBarItemId) => {
+      const result = toggleHomeTabHidden(configRef.current, id)
+      if (result.blocked === 'last_visible_inline_tab') {
+        Alert.alert(
+          t('home.more.cannotHideTitle', 'Cannot hide tab'),
+          t('home.more.cannotHideBody', 'Keep at least one Home tab visible.')
+        )
+        return
+      }
+      saveConfig(result.config)
+    },
+    [saveConfig, t]
+  )
+
+  const renderTabRow = (id: HomeBarItemId) => {
     const Icon = HOME_TAB_ICONS[id]
+    const hidden = hiddenSet.has(id)
     const badge = badges[id] ?? 0
     return (
       <ListRow
         key={id}
         title={labels[id]}
-        leading={<Icon size={22} color={colors.textPrimary} active={id === active} />}
+        leading={
+          <Icon
+            size={21}
+            color={hidden ? colors.textMuted : colors.textPrimary}
+            active={id === active && !hidden}
+          />
+        }
         value={
-          locked
-            ? t('home.more.alwaysFirst', 'Always first')
-            : badge > 0
-              ? String(badge)
-              : undefined
+          hidden ? t('home.more.hiddenValue', 'Hidden') : badge > 0 ? String(badge) : undefined
         }
+        valueColor={hidden ? colors.textMuted : undefined}
         accessory={
-          locked ? (
-            <View style={styles.lock}>
-              <Lock size={15} color={colors.textMuted} />
-            </View>
-          ) : undefined
+          <Pressable
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel={
+              hidden
+                ? t('home.more.showTab', 'Show {{name}}', { name: labels[id] })
+                : t('home.more.hideTab', 'Hide {{name}}', { name: labels[id] })
+            }
+            onPress={() => handleToggleVisibility(id)}
+            style={styles.eyeButton}
+          >
+            {hidden ? (
+              <EyeOff size={18} color={colors.textMuted} />
+            ) : (
+              <Eye size={18} color={colors.textSecondary} />
+            )}
+          </Pressable>
         }
-        onPress={() => onOpen(id)}
+        onPress={hidden ? undefined : () => onOpen(id)}
       />
     )
   }
+
   return (
     <Animated.ScrollView
       ref={scrollRef}
-      style={styles.shrink}
+      style={styles.fill}
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
       onScroll={onScroll}
@@ -222,22 +332,26 @@ const DestinationList = memo(function DestinationList({
       }}
     >
       <Text style={styles.explainer}>
-        {t('home.more.reorderExplainer', 'Drag to reorder. The top 3 show in your tab bar.')}
+        {t(
+          'home.more.reorderExplainerSlots',
+          'Drag to reorder. The top {{count}} show in your tab bar. Tap the eye to show or hide.',
+          { count: config.barSlots }
+        )}
       </Text>
-      <ListGroup separatorInset={LIST_LEADING_INSET} style={styles.groups}>
-        <View style={styles.fixedRow}>{row('feed', true)}</View>
+      <ListGroup separatorInset={LIST_LEADING_INSET}>
         <DragReorderList
           items={entries}
           itemKey={entryKey}
-          canMove={isDestinationEntry}
+          canMove={canMove}
           fixedRowsHoldSlots
+          rowHeight={MORE_ROW_HEIGHT}
           separatorInset={LIST_LEADING_INSET}
           scrollRef={scrollRef}
           scrollOffsetY={scrollOffsetY}
           scrollContentHeight={scrollContentHeight}
           onDragActiveChange={onDragActiveChange}
-          onDragOrderChange={(keys) => onPreview(orderOf(keys))}
-          onReorder={(keys) => saveOrder(orderOf(keys))}
+          onDragOrderChange={handleDragOrderChange}
+          onReorder={handleReorder}
           renderRow={(entry) =>
             entry === IN_MORE ? (
               <View style={styles.split}>
@@ -245,8 +359,14 @@ const DestinationList = memo(function DestinationList({
                   {t('home.more.inMore', 'In More')}
                 </Text>
               </View>
+            ) : entry === HIDDEN_SPLIT ? (
+              <View style={styles.split}>
+                <Text style={styles.splitLabel} accessibilityRole="header">
+                  {t('home.more.hiddenSection', 'Hidden')}
+                </Text>
+              </View>
             ) : (
-              row(entry)
+              renderTabRow(entry)
             )
           }
         />
@@ -255,13 +375,20 @@ const DestinationList = memo(function DestinationList({
         {ANNOUNCEMENTS.length > 0 ? (
           <ListRow
             title={t('whatsNew.title', 'What’s new')}
-            leading={<Megaphone size={22} color={colors.textPrimary} strokeWidth={1.5} />}
+            leading={<Megaphone size={21} color={colors.textPrimary} strokeWidth={1.6} />}
             onPress={() => onOpen('whatsNew')}
+          />
+        ) : null}
+        {!isDefaultHomeTabConfig(config) ? (
+          <ListRow
+            title={t('home.more.resetOrder', 'Reset')}
+            leading={<RotateCcw size={20} color={colors.textPrimary} strokeWidth={1.6} />}
+            onPress={() => resetHomeTabConfig()}
           />
         ) : null}
         <ListRow
           title={t('home.more.settings', 'Settings')}
-          leading={<Settings size={22} color={colors.textPrimary} strokeWidth={1.5} />}
+          leading={<Settings size={21} color={colors.textPrimary} strokeWidth={1.6} />}
           onPress={() => onOpen('settings')}
         />
       </ListGroup>
@@ -269,30 +396,34 @@ const DestinationList = memo(function DestinationList({
   )
 })
 
-type PreviewHandle = { show: (order: readonly HomeDestinationId[] | null) => void }
+type PreviewHandle = { show: (config: HomeTabConfig | null) => void }
 
-/** The bar drawn where Home's own sits under the sheet, following a row as it is dragged. */
 function PreviewTabBar({
   ref,
-  order,
+  config,
   active,
   bottomInset,
   badges,
+  showArtifacts,
   moreOpen,
   onOpen,
   onClose
-}: Pick<SheetProps, 'order' | 'active' | 'bottomInset' | 'badges' | 'onOpen' | 'onClose'> & {
+}: Pick<
+  SheetProps,
+  'config' | 'active' | 'bottomInset' | 'badges' | 'showArtifacts' | 'onOpen' | 'onClose'
+> & {
   moreOpen: boolean
   ref: Ref<PreviewHandle>
 }) {
-  const [dragged, setDragged] = useState<readonly HomeDestinationId[] | null>(null)
+  const [dragged, setDragged] = useState<HomeTabConfig | null>(null)
   useImperativeHandle(ref, () => ({ show: setDragged }), [])
   return (
     <MobileHomeTabBar
-      order={dragged ?? order}
+      config={dragged ?? config}
       active={active}
       bottomInset={bottomInset}
       badges={badges}
+      showArtifacts={showArtifacts}
       moreOpen={moreOpen}
       onSelect={onOpen}
       onMore={onClose}
@@ -301,19 +432,26 @@ function PreviewTabBar({
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  shrink: { flexGrow: 0, flexShrink: 1, minHeight: 0 },
+  fill: { flex: 1, minHeight: 0 },
   content: { gap: spacing.md, paddingBottom: spacing.lg },
-  explainer: { ...type.sectionHeader, color: colors.textSecondary, textAlign: 'center' },
-  // The sheet shows through between the two groups; each row brings its own surface.
-  groups: { backgroundColor: 'transparent' },
-  // Reaches a point under the hairline and the row below, so no sheet shows between them.
-  fixedRow: { backgroundColor: colors.sheetGroup, paddingBottom: 1, marginBottom: -1 },
-  // Lines up with the grips below it.
-  lock: { width: 18, alignItems: 'center' },
+  explainer: {
+    ...type.sectionHeader,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    paddingHorizontal: spacing.md
+  },
+  eyeButton: {
+    width: 30,
+    height: 30,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
   split: {
+    height: MORE_ROW_HEIGHT,
+    justifyContent: 'flex-end',
+    backgroundColor: colors.sheetSurface,
     paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.xsm
+    paddingBottom: spacing.xs
   },
   splitLabel: { ...type.sectionHeader, color: colors.textSecondary }
 }))

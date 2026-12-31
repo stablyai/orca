@@ -1,5 +1,13 @@
 import { Settings } from 'lucide-react-native'
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode
+} from 'react'
 import { Animated as ScrollAnimated } from 'react-native'
 import { RefreshControl } from '../../components/list/RefreshControl'
 import { rowWorks } from '../../agents/agent-list-rows'
@@ -15,10 +23,19 @@ import { MobileHomeAppUpdateCard } from '../MobileHomeAppUpdateCard'
 import { MobileHomeEmptyState } from '../MobileHomeEmptyState'
 import { MobileHomeHostList } from '../MobileHomeHostList'
 import { MobileHomeAppMoveBanner } from '../MobileHomeAppMoveBanner'
+import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import { FeedSkeletonRows } from './FeedSkeletonRows'
 import { FEED_WORKING_SHOWN, MobileHomeFeedAgents } from '../MobileHomeFeedAgents'
+import { selectPinnedBotStripRows, selectUpdatesBucket } from '../bots/home-bot-buckets'
+import type { HomeBotFolder } from '../bots/home-bot-folders'
+import { useHomeBotPinKeys } from '../bots/home-bot-pins'
+import type { HomeBotRow } from '../bots/home-bot-row-views'
+import { resolveEffectiveBotFolders, useHomeLocalFolders } from '../bots/home-local-folders'
+import { buildBotFolderNameByRowKey, MobileBotSourceTag } from '../bots/MobileBotSourceTag'
+import { sameNameKeys } from '../bots/MobileHomeBotRow'
 import { MobileHomeBotStrip } from '../bots/MobileHomeBotStrip'
-import { useHomeBotFaces } from '../bots/use-home-bot-pins'
+import { MobileHomeCompactBotRow } from '../bots/MobileHomeCompactBotRow'
+import { useHomeBotFaces, useHomeBotPins } from '../bots/use-home-bot-pins'
 import {
   recordFeedPreviewLayout,
   useDelayedReveal,
@@ -45,6 +62,8 @@ export function MobileHomeFeedTab(
     onPairDesktop: () => void
     onPastePairingCode: (code: string) => void
     onOpenSettings: () => void
+    /** Show only user-pinned bots in the top strip, collapsing it when none are pinned. */
+    pinnedBotsOnly?: boolean
   }
 ) {
   const colors = useMobileColors()
@@ -83,18 +102,115 @@ export function MobileHomeFeedTab(
     loading
   } = data.needsYou
   const asksLoading = !botsDone || loading
+  const pinnedBotsOnly = props.pinnedBotsOnly === true
+  const localFoldersConfig = useHomeLocalFolders()
+  const effectiveFolders = useMemo(
+    () =>
+      pinnedBotsOnly
+        ? resolveEffectiveBotFolders({
+            localConfig: localFoldersConfig,
+            folderSource: data.bots.folderSource
+          })
+        : null,
+    [pinnedBotsOnly, localFoldersConfig, data.bots.folderSource]
+  )
+  const activeFolders = effectiveFolders?.folders ?? EMPTY_BOT_FOLDERS
+  const {
+    places: pinPlaces,
+    overlay: pinOverlay,
+    onPin
+  } = useHomeBotPins(
+    pinnedBotsOnly ? data.bots.rows : EMPTY_BOT_ROWS,
+    data.bots.folderSource,
+    props.bottomInset + props.barHeight,
+    null,
+    {
+      onOpenBot: props.onOpenBot,
+      clientOf: (pairedHostId) =>
+        data.allClients.find((entry) => entry.hostId === pairedHostId)?.client ?? null
+    },
+    activeFolders
+  )
+  const folderNameByRowKey = useMemo(
+    () => buildBotFolderNameByRowKey(activeFolders),
+    [activeFolders]
+  )
+  const unreadRows = useMemo(
+    () =>
+      pinnedBotsOnly
+        ? selectUpdatesBucket(data.bots.rows, askingBotIds, data.agentList.now).unread
+        : EMPTY_BOT_ROWS,
+    [pinnedBotsOnly, data.bots.rows, askingBotIds, data.agentList.now]
+  )
+  const namedUnread = useMemo(
+    () => sameNameKeys(pinnedBotsOnly ? data.bots.rows : EMPTY_BOT_ROWS),
+    [pinnedBotsOnly, data.bots.rows]
+  )
+  const renderUnreadSection = useCallback(
+    (first: boolean) => (
+      <>
+        <MobileHomeSectionHeading
+          prominent
+          first={first}
+          title={t('home.feed.unread', 'Unread')}
+          count={unreadRows.length}
+        />
+        {unreadRows.map((row) => {
+          const place = pinPlaces.get(row.key)
+          const folderName = folderNameByRowKey.get(row.key)
+          return (
+            <MobileHomeCompactBotRow
+              key={row.key}
+              row={row}
+              askingBotIds={askingBotIds}
+              nameComputer={namedUnread.has(row.key)}
+              place={place}
+              onPin={onPin}
+              onOpen={props.onOpenBot}
+              titleTrailing={
+                place || folderName ? (
+                  <MobileBotSourceTag isPinned={Boolean(place)} folderName={folderName} />
+                ) : null
+              }
+            />
+          )
+        })}
+      </>
+    ),
+    [
+      unreadRows,
+      pinPlaces,
+      folderNameByRowKey,
+      askingBotIds,
+      namedUnread,
+      onPin,
+      props.onOpenBot,
+      t
+    ]
+  )
   // Ready chats render immediately without waiting on bot item reads; FeedSection keeps its last
   // settled height until bot asks also settle (or the wait ends) so Computers never jumps twice.
   const hasReadyContent =
-    asks.length > 0 || data.activeAgents.some((row) => rowWorks(row, data.agentList.now))
+    asks.length > 0 ||
+    (botsDone && unreadRows.length > 0) ||
+    data.activeAgents.some((row) => rowWorks(row, data.agentList.now))
   const waitOver = useWaitOver(activeDone, ASKS_WAIT_MS)
   const asksSettled = useLatch(activeDone && (!asksLoading || waitOver))
   const agentsDone = useLatch(activeDone && (hasReadyContent || asksSettled))
   const revealed = useDelayedReveal((!agentsDone || !botsDone) && props.active)
   const preview = usePreviewLayout(revealed)
   const [peekedComputers] = useState(() => peekSettledHostList()?.catalog.length)
-  const botsTotal = data.bots.rows.length
+  const pinKeys = useHomeBotPinKeys()
   const faces = useHomeBotFaces(data.bots, askingBotIds)
+  const pinnedFaces = useMemo(
+    () =>
+      pinnedBotsOnly
+        ? selectPinnedBotStripRows(data.bots.rows, pinKeys, data.bots.folderSource.routes)
+        : faces,
+    [pinnedBotsOnly, data.bots.rows, pinKeys, data.bots.folderSource.routes, faces]
+  )
+  const stripRows = pinnedBotsOnly ? pinnedFaces : faces
+  const botsTotal = stripRows.length
   useEffect(() => {
     if (botsDone) {
       recordFeedPreviewLayout({ botsTotal })
@@ -104,7 +220,11 @@ export function MobileHomeFeedTab(
   // Bots not read yet keep the strip's room, as many as the last launch had.
   const botPlaceholders = botsDone
     ? 0
-    : Math.max(0, Math.min(preview.botsTotal ?? BOT_TILES_GUESS, BOT_TILES_GUESS) - botsTotal)
+    : pinnedBotsOnly
+      ? pinKeys.length === 0
+        ? 0
+        : Math.max(0, Math.min(pinKeys.length, BOT_TILES_GUESS) - botsTotal)
+      : Math.max(0, Math.min(preview.botsTotal ?? BOT_TILES_GUESS, BOT_TILES_GUESS) - botsTotal)
   // As many rows as the section last held, so the swap to real ones moves nothing below.
   const agentsHeight = preview.agentsHeight
   const skeletonRows = agentsHeight
@@ -174,17 +294,26 @@ export function MobileHomeFeedTab(
             <FeedSection>
               <MobileHomeAppMoveBanner />
             </FeedSection>
-            <FeedSection hold={!botsDone} bleed>
-              <MobileHomeBotStrip
-                active={props.active}
-                holdOrder={orderHold.holding}
-                rows={faces}
-                placeholders={botPlaceholders}
-                placeholdersHidden={!revealed}
-                askingBotIds={askingBotIds}
-                onOpen={props.onOpenBot}
-              />
-            </FeedSection>
+            {hasBots ? (
+              <FeedSection hold={!botsDone} bleed>
+                {pinnedBotsOnly && stripRows.length > 0 ? (
+                  <MobileHomeSectionHeading
+                    prominent
+                    first
+                    title={t('home.bots.pinnedLabel', 'Pinned')}
+                  />
+                ) : null}
+                <MobileHomeBotStrip
+                  active={props.active}
+                  holdOrder={orderHold.holding}
+                  rows={stripRows}
+                  placeholders={botPlaceholders}
+                  placeholdersHidden={!revealed}
+                  askingBotIds={askingBotIds}
+                  onOpen={props.onOpenBot}
+                />
+              </FeedSection>
+            ) : null}
             <FeedSection
               hold={!agentsDone}
               reserve={asksSettled ? undefined : agentsHeight}
@@ -210,6 +339,10 @@ export function MobileHomeFeedTab(
                 onSeeAllAsks={props.onSeeAllAsks}
                 bots={data.bots.rows}
                 holdOrder={orderHold.holding}
+                hasMiddleSection={pinnedBotsOnly && unreadRows.length > 0}
+                renderMiddleSection={
+                  pinnedBotsOnly && unreadRows.length > 0 ? renderUnreadSection : undefined
+                }
               />
             </FeedSection>
             <FeedSection bleed>
@@ -250,6 +383,7 @@ export function MobileHomeFeedTab(
           </FeedMotionContext>
         </ScrollAnimated.ScrollView>
       </FeedSearch>
+      {pinnedBotsOnly ? pinOverlay : null}
     </>
   )
 }
@@ -325,6 +459,8 @@ function FeedSection({
   )
 }
 
+const EMPTY_BOT_ROWS: readonly HomeBotRow[] = []
+const EMPTY_BOT_FOLDERS: readonly HomeBotFolder[] = []
 // Tiles the strip holds for bots not read yet when the last launch left no count.
 const BOT_TILES_GUESS = 4
 const COMPUTER_ROWS_SHOWN = 2

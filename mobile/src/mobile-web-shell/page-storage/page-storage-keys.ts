@@ -93,6 +93,7 @@ const APP_PAGE_STORAGE_KEYS = [
   LAUNCH_PICTURE_TARGETS_KEY,
   'orca:homeTabOrder:v1',
   'orca:homeBotPins:v1',
+  'orca:homeLocalFolders:v1',
   'orca:feedPreviewLayout:v1',
   'orca:homeTabHost:usage',
   'orca:homeTabHost:automations',
@@ -143,6 +144,7 @@ export const NEGOTIATED_PAGE_STORAGE_KEYS = [
   'orca:nativeChat:recentMentions',
   'orca:hiddenTaskSources',
   'orca:botGroupItemsEverywhere',
+  'orca:homeLocalFolders:v1',
   CLOSED_BOT_GROUP_THREADS_PREFIX
 ] as const
 

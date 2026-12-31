@@ -34,7 +34,7 @@ import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import { MobileHomeStats } from '../MobileHomeStats'
 import { selectHomeUsageSections, type HomeUsageCard } from './home-usage-cards'
 import { MobileHomeUsageMeter } from './MobileHomeUsageMeter'
-import { useHomeTabComputer } from './MobileHomeTabComputer'
+import { MobileHomeTabComputerLine, useHomeTabComputer } from './MobileHomeTabComputer'
 import { useHomeTabHost } from './home-tab-host'
 import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
 import { mobileHomeUsageStylesSheet } from './mobile-home-usage-styles'
@@ -131,16 +131,20 @@ export function MobileHomeUsageTab(props: {
       <MobileHomeTabHeader
         title={title}
         tabTitle={tabTitle}
-        computer={host ? computer : null}
         trailing={
           host ? (
-            <NavBarButton
-              icon={showSpinner ? RefreshSpinner : RefreshCw}
-              busy={refreshing}
-              disabled={!connected || !client}
-              accessibilityLabel={t('home.usage.refresh', 'Refresh usage')}
-              onPress={() => void refresh()}
-            />
+            <>
+              <View style={styles.computerSlot}>
+                <MobileHomeTabComputerLine computer={computer} />
+              </View>
+              <NavBarButton
+                icon={showSpinner ? RefreshSpinner : RefreshCw}
+                busy={refreshing}
+                disabled={!connected || !client}
+                accessibilityLabel={t('home.usage.refresh', 'Refresh usage')}
+                onPress={() => void refresh()}
+              />
+            </>
           ) : undefined
         }
       />

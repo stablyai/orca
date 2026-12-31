@@ -69,6 +69,9 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(live: {
   /** Home's bots, to group each bot's asks on one line. */
   bots: readonly HomeBotRow[]
   holdOrder: ListOrderHold
+  /** Optional section rendered between Needs you and Working (Feed Unread inbox). */
+  hasMiddleSection?: boolean
+  renderMiddleSection?: (first: boolean) => ReactNode
 }) {
   const props = useStillWhileHeld(live, live.holdOrder)
   const t = useMobileTranslation()
@@ -77,6 +80,7 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(live: {
   const { asks, awayAsks } = props
   const { answering, refused, silentSince } = props.answers
   const readTime = (at: number) => formatOfflineAsOfTime(at, t, locale)
+  const hasMiddle = props.hasMiddleSection === true && props.renderMiddleSection != null
   const working = useMemo(
     () => props.rows.filter((row) => rowWorks(row, props.now)),
     [props.rows, props.now]
@@ -224,7 +228,7 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(live: {
             />
           ) : null}
         </>
-      ) : working.length > 0 ? null : answering.size > 0 ? (
+      ) : hasMiddle || working.length > 0 ? null : answering.size > 0 ? (
         props.asksLoading || refused ? null : (
           <Text style={styles.calm}>{t('home.feed.nothingNeedsYou', 'Nothing needs you')}</Text>
         )
@@ -235,12 +239,13 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(live: {
           })}
         </Text>
       ) : null}
+      {hasMiddle ? props.renderMiddleSection?.(props.first && !showNeedsYou) : null}
       {working.length > 0 ? (
         <>
           <MobileHomeSectionHeading
             prominent
             title={t('agents.sections.working', 'Working')}
-            first={props.first && !showNeedsYou}
+            first={props.first && !showNeedsYou && !hasMiddle}
           />
           {shownWorking.map((agent) => row(agent))}
           {moreWorking > 0 ? (

@@ -3521,11 +3521,9 @@
       "settings": "Paramètres",
       "artifacts": "Artefacts",
       "artifactsOn": "Ouvrir les artefacts sur",
-      "alwaysFirst": "Toujours en premier",
       "artifactsNeedsComputer": "Connectez un ordinateur avec des artefacts pour les voir",
       "hostsChanged": "Les ordinateurs connectés ont changé. Réessayez.",
       "inMore": "Dans « Plus »",
-      "reorderExplainer": "Faites glisser pour réordonner. Les 3 premiers apparaissent dans la barre d’onglets.",
       "saveFailed": "Impossible d’enregistrer l’ordre des onglets. L’ordre précédent a été rétabli.",
       "resetOrder": "Réinitialiser"
     },

@@ -59,6 +59,7 @@ import { startMobileUiLanguage, UI_LANGUAGE_STORAGE_KEY } from '../src/i18n/ui-l
 import { multiGetAsyncStorage } from '../src/storage/async-storage-batch'
 import { FEED_PREVIEW_LAYOUT_KEY, seedFeedPreviewLayout } from '../src/home/feed-preview-layout'
 import { HOME_BOT_PINS_KEY, seedHomeBotPins } from '../src/home/bots/home-bot-pins'
+import { HOME_LOCAL_FOLDERS_KEY, seedHomeLocalFolders } from '../src/home/bots/home-local-folders'
 import { HOME_TAB_ORDER_KEY, seedHomeTabOrder } from '../src/home/tabs/home-tab-order'
 import { subscribeMobileUiLanguage } from '../src/i18n/mobile-i18n'
 import { startDeviceStore } from '../src/device-store/device-store'
@@ -91,7 +92,8 @@ const bootPreferences = multiGetAsyncStorage([
   HOME_TAB_ORDER_KEY,
   LAUNCH_PLACE_KEY,
   HOME_BOT_PINS_KEY,
-  APP_PAGE_RECORD_KEY
+  APP_PAGE_RECORD_KEY,
+  HOME_LOCAL_FOLDERS_KEY
 ]).catch((): readonly (string | null)[] => [])
 // Apply the phone's scheme before the first render; the saved choice lands under the splash.
 const appearanceReady = startMobileAppearance(
@@ -102,8 +104,9 @@ const languageReady = startMobileUiLanguage(bootPreferences.then(([, language = 
 // Feed's last shape rides the same read, so its first frame keeps each section's room.
 seedFeedPreviewLayout(bootPreferences.then(([, , layout = null]) => layout))
 seedHomeTabOrder(bootPreferences.then(([, , , tabOrder = null]) => tabOrder))
-// No default: a failed read isn't an empty list of pins.
+// No default: a failed read isn't an empty list of pins or local folders.
 seedHomeBotPins(bootPreferences.then((values): string | null | undefined => values[5]))
+seedHomeLocalFolders(bootPreferences.then((values): string | null | undefined => values[7]))
 const storedLaunchPlace = bootPreferences.then(([, , , , place = null]) => place)
 // Home's page starts loading here, ahead of every screen, so it is close to drawn when Home mounts.
 startHomeLaunch(bootPreferences.then(([, , , , , , page = null]) => page))

@@ -194,8 +194,14 @@ export function DragReorderList<ItemT>({
       if (
         currentCatalog.current !== catalog ||
         rowHeight !== undefined ||
-        measurements.current.get(key) === height
+        !Number.isFinite(height) ||
+        height <= 0
       ) {
+        return
+      }
+      // Guard against Android non-integer DPI sub-pixel float jitter causing repeated re-layout loops.
+      const previous = measurements.current.get(key)
+      if (previous !== undefined && Math.abs(previous - height) < 0.5) {
         return
       }
       measurements.current.set(key, height)

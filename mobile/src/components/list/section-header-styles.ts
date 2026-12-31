@@ -41,6 +41,8 @@ export const sectionHeaderStylesSheet = themedStyleSheet((colors) => ({
   },
   pairInline: { alignItems: 'center' },
   first: { paddingTop: spacing.xs },
+  // Matches non-toggle SectionHeader top baseline while hitSlop preserves 44pt touch height.
+  firstBand: { minHeight: 0, paddingTop: spacing.xs },
   pressed: { opacity: 0.6 },
   title: { ...type.sectionHeaderProminent, color: colors.textSecondary, flexShrink: 1 },
   lg: { ...type.sectionHeaderProminent, color: colors.textPrimary, flexShrink: 1 },
