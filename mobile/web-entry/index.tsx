@@ -248,7 +248,9 @@ bootstrapShellPage({
         : null
     )
     const deviceStore = createPageDeviceStore(client)
-    publishPageDeviceStore(deviceStore)
+    if (computers === null) {
+      publishPageDeviceStore(deviceStore)
+    }
     // A shell that skipped the catalog chunks has the page read its catalog from the desktop; before the first load.
     if (session.grants.native.includes(BRIDGE_HOST_CATALOGS_GRANT)) {
       startPageLocaleCatalogs({ client, store: deviceStore })
