@@ -50,4 +50,27 @@ describe('normalizeDeprecatedCodexHookFeatureFlag', () => {
       normalizeDeprecatedCodexHookFeatureFlag(`${instructions}features.codex_hooks = false\r\n`)
     ).toBe(`${instructions}features.hooks = false\r\n`)
   })
+
+  it('avoids creating duplicate hooks keys across root dotted keys and features tables', () => {
+    expect(
+      normalizeDeprecatedCodexHookFeatureFlag(
+        'features.hooks = true\n\n[features]\ncodex_hooks = false\n'
+      )
+    ).toBe('features.hooks = true\n\n[features]\n')
+    expect(
+      normalizeDeprecatedCodexHookFeatureFlag(
+        'features.codex_hooks = true\n\n[features]\nhooks = false\n'
+      )
+    ).toBe('\n[features]\nhooks = false\n')
+    expect(
+      normalizeDeprecatedCodexHookFeatureFlag(
+        'features.codex_hooks = true\n\n[features]\ncodex_hooks = false\n'
+      )
+    ).toBe('features.hooks = true\n\n[features]\n')
+    expect(
+      normalizeDeprecatedCodexHookFeatureFlag(
+        '[features]\nhooks = true\n[other]\na = 1\n[features]\ncodex_hooks = false\n'
+      )
+    ).toBe('[features]\nhooks = true\n[other]\na = 1\n[features]\n')
+  })
 })

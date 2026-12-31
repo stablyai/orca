@@ -7,6 +7,12 @@ import {
 } from './config-toml-line-scan'
 import { getTomlSections } from './config-toml-runtime-owned-sections'
 
+type DeprecatedHookFlagMatch = {
+  index: number
+  keyEnd: number
+  valueEnd: number
+}
+
 export function normalizeDeprecatedCodexHookFeatureFlag(config: string): string {
   if (!config.includes('codex_hooks')) {
     return config
@@ -16,8 +22,23 @@ export function normalizeDeprecatedCodexHookFeatureFlag(config: string): string 
   const { bom, text } = splitByteOrderMark(config)
   const lines = text.split('\n')
   const sections = getTomlSections(text)
-  // Reverse order keeps earlier section starts valid after splicing removed keys.
-  for (let index = sections.length - 1; index >= 0; index -= 1) {
+  const deprecatedKeys: DeprecatedHookFlagMatch[] = []
+  let hasHooksKey = false
+
+  // Scan root dotted keys and every `[features]` section together so a `hooks`
+  // key in one scope prevents renaming `codex_hooks` in another scope.
+  if (
+    collectFeatureLines(
+      lines,
+      0,
+      sections[0]?.start ?? lines.length,
+      ['features'],
+      deprecatedKeys
+    )
+  ) {
+    hasHooksKey = true
+  }
+  for (let index = 0; index < sections.length; index += 1) {
     const { start, table } = sections[index]!
     if (
       table &&
@@ -25,21 +46,43 @@ export function normalizeDeprecatedCodexHookFeatureFlag(config: string): string 
       table.segments.length === 1 &&
       table.segments[0] === 'features'
     ) {
-      normalizeFeatureLines(lines, start + 1, sections[index + 1]?.start ?? lines.length, [])
+      if (
+        collectFeatureLines(
+          lines,
+          start + 1,
+          sections[index + 1]?.start ?? lines.length,
+          [],
+          deprecatedKeys
+        )
+      ) {
+        hasHooksKey = true
+      }
     }
   }
-  // Root keys can set the same flag as `features.codex_hooks`.
-  normalizeFeatureLines(lines, 0, sections[0]?.start ?? lines.length, ['features'])
+
+  const firstDeprecated = hasHooksKey ? undefined : deprecatedKeys.shift()
+  if (firstDeprecated) {
+    const { index, keyEnd } = firstDeprecated
+    const line = lines[index]!
+    const renamedKey = line.slice(0, keyEnd).replace(/[^"'.\s]+(?=["']?\s*$)/, 'hooks')
+    lines[index] = `${renamedKey}${line.slice(keyEnd)}`
+  }
+
+  // Reverse order keeps earlier line indices valid while splicing removed keys.
+  for (const { index, valueEnd } of deprecatedKeys.toReversed()) {
+    lines.splice(index, valueEnd - index)
+  }
+
   return bom + lines.join('\n')
 }
 
-function normalizeFeatureLines(
-  lines: string[],
+function collectFeatureLines(
+  lines: readonly string[],
   start: number,
   end: number,
-  parentPath: readonly string[]
-): void {
-  const deprecatedKeys: { index: number; keyEnd: number; valueEnd: number }[] = []
+  parentPath: readonly string[],
+  deprecatedKeys: DeprecatedHookFlagMatch[]
+): boolean {
   let hasHooksKey = false
   let scan = createTomlLineScanState()
   for (let index = start; index < end; index += 1) {
@@ -69,16 +112,5 @@ function normalizeFeatureLines(
       index = valueEnd - 1
     }
   }
-
-  const firstDeprecated = hasHooksKey ? undefined : deprecatedKeys.shift()
-  if (firstDeprecated) {
-    const { index, keyEnd } = firstDeprecated
-    const line = lines[index]!
-    const renamedKey = line.slice(0, keyEnd).replace(/[^"'.\s]+(?=["']?\s*$)/, 'hooks')
-    lines[index] = `${renamedKey}${line.slice(keyEnd)}`
-  }
-
-  for (const { index, valueEnd } of deprecatedKeys.toReversed()) {
-    lines.splice(index, valueEnd - index)
-  }
+  return hasHooksKey
 }
