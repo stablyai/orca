@@ -124,8 +124,8 @@ export function buildCompactWarmReadSnapshot(
     ? [initialLimit]
     : WARM_SNAPSHOT_OWN_ITEM_STEPS
   const steps =
-    preferredOwnLimit !== undefined
-      ? [preferredOwnLimit, ...baseSteps.filter((step) => step < preferredOwnLimit)]
+    preferredOwnLimit !== undefined && preferredOwnLimit > baseSteps[0]!
+      ? [preferredOwnLimit, ...baseSteps]
       : baseSteps
   for (const ownLimit of steps) {
     const trimmed = trimStructuredAgentSessionHistory(state, ownLimit)

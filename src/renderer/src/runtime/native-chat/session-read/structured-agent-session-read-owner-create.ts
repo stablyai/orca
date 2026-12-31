@@ -297,7 +297,7 @@ export function createReadOwner(
       const snapshot = getWorkingSnapshot()
       const preferredOwnLimit =
         leftPage !== null && leftPage.epoch === snapshot.state.epoch
-          ? releasedOwnLimit()
+          ? ownItemLimitFrom(snapshot.state.items, leftPage.sequence)
           : undefined
       return buildCompactWarmReadSnapshot(
         { ...snapshot, preserveInitialPage },
