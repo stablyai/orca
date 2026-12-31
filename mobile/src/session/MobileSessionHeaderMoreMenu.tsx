@@ -115,24 +115,30 @@ export function MobileSessionHeaderMoreMenu({ controller, tabs, anchorRef, align
     sessionTabs
   })
   const { closeActions, stopConfirm } = useHeaderClose(controller, tabs, menu.visible)
-  const [closingMenu, setClosingMenu] = useState<{
-    tab: MobileSessionTab | null
-    mediaRow: ActionSheetAction | null
-  } | null>(null)
   useEffect(() => {
     if (menu.stale) {
-      setClosingMenu(null)
       setHeaderMoreActionsTarget(null)
     }
   }, [menu.stale, setHeaderMoreActionsTarget])
+  const [closingMenu, setClosingMenu] = useState<{
+    scopeKey: string
+    tab: MobileSessionTab | null
+    mediaRow: ActionSheetAction | null
+  } | null>(null)
   const workspaceOnPairedHost = executionHost === undefined
   const media = useSessionMediaAction(controller, menu.tab, scopeKey)
-  const fading = !menu.visible && !menu.stale ? closingMenu : null
+  const fading =
+    !headerMoreActionsTarget &&
+    closingMenu?.scopeKey === scopeKey &&
+    (closingMenu.tab?.id ?? null) === activeSessionTabId
+      ? closingMenu
+      : null
   const menuTab = fading ? fading.tab : menu.tab
   const mediaRow = fading ? fading.mediaRow : media.action
   const closeMenu = () => {
     // Keep rows stable through the fade without retaining the media action or image bytes.
     setClosingMenu({
+      scopeKey,
       tab: menu.tab,
       mediaRow: media.action ? { ...media.action, onPress: () => {} } : null
     })
