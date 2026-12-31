@@ -169,6 +169,28 @@ export class BotRequestOutcomeStore {
     )
   }
 
+  /** Read open non-group chain children a bot sent whose parent request already ended, and whose
+   *  recipient chat is not working. Nothing else reads them again, so their sender's next clean turn
+   *  end settles them. */
+  listEndedChainChildren(fromBotId: string): { request: BotRequestRow; message: MessageRow }[] {
+    return this.requestsWithMail(
+      `SELECT ${BOT_REQUEST_QUALIFIED_COLUMNS} FROM open_bot_requests obr
+       CROSS JOIN bot_requests r ON r.message_id = obr.message_id
+       CROSS JOIN messages m ON m.id = r.message_id
+       LEFT JOIN bot_request_outcomes o ON o.message_id = r.message_id
+       JOIN bot_request_outcomes po ON po.message_id = json_extract(r.record, '$.answersRequest')
+       WHERE r.from_bot_id = ? AND r.purpose = 'handoff' AND o.message_id IS NULL
+         AND m.read = 1
+         AND json_extract(r.record, '$.answersRequest') IS NOT NULL
+         AND json_extract(r.record, '$.group') IS NULL
+         AND NOT EXISTS (SELECT 1 FROM dispatch_contexts d
+           WHERE d.creator_orca_session_id IN (
+             CASE WHEN m.to_handle LIKE 'orca_session_id:%' THEN substr(m.to_handle, 16) ELSE m.to_handle END
+           ) AND d.status IN ('pending', 'dispatched'))`,
+      fromBotId
+    )
+  }
+
   /** Open handoffs to a bot with no outcome recorded yet (read or unread), with their mail. */
   listOpenBotHandoffs(toBotId: string): { request: BotRequestRow; message: MessageRow }[] {
     // CROSS JOIN keeps open_bot_requests as the outer loop so settled history is never scanned.

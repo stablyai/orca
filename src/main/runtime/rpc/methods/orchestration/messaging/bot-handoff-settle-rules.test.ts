@@ -1,7 +1,11 @@
 import { expect, it } from 'vitest'
 import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
-import { chainChildWaitsForParent, skippedOpenHandoffIds } from './bot-handoff-settle-rules'
+import {
+  chainChildWaitsForParent,
+  endedParentChainChildIds,
+  skippedOpenHandoffIds
+} from './bot-handoff-settle-rules'
 
 const BOT = 'helper'
 const SESSION_A = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c1301')
@@ -34,6 +38,43 @@ it('keeps a chain child waiting while its parent is open, and releases it once t
   expect(chainChildWaitsForParent(outcomes, { answersRequest: 'msg_parent', group: {} })).toBe(
     false
   )
+})
+
+it('re-checks open chain children once their parent has an outcome', () => {
+  const db = new OrchestrationDb(':memory:')
+  try {
+    const admit = (id: string, fromBotId: string, toBotId: string, answersRequest?: string) =>
+      db.botRequests.admitBotRequest({
+        rootKey: id,
+        fromBotId,
+        toBotId,
+        purpose: 'handoff',
+        depth: 1,
+        record: JSON.stringify({
+          fromBotId,
+          fromBotName: fromBotId,
+          toBotId,
+          toBotName: toBotId,
+          purpose: 'handoff',
+          depth: 1,
+          askers: [],
+          request: null,
+          conversation: null,
+          ...(answersRequest ? { answersRequest } : {})
+        }),
+        message: { id, from: `run:${fromBotId}`, to: CHAT_B, subject: 'Subject', type: 'handoff' }
+      })
+    admit('msg_parent', 'asker', BOT)
+    admit('msg_child', BOT, 'helper2', 'msg_parent')
+    db.inbox.markAsReadAndDelivered(['msg_child'], { kind: 'session', sessionId: SESSION_A })
+    expect(endedParentChainChildIds(db.botRequestOutcomes, BOT)).toEqual([])
+    db.botRequestOutcomes.recordBotRequestOutcome('msg_parent', 'answered')
+    expect(endedParentChainChildIds(db.botRequestOutcomes, BOT)).toEqual(['msg_child'])
+    db.botRequestOutcomes.recordBotRequestOutcome('msg_child', 'unanswered')
+    expect(endedParentChainChildIds(db.botRequestOutcomes, BOT)).toEqual([])
+  } finally {
+    db.close()
+  }
 })
 
 it('re-checks only open handoffs marked skipped while a worker was running', () => {

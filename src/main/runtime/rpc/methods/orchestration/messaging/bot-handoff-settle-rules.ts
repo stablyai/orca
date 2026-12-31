@@ -11,6 +11,10 @@ type OpenHandoffLookup = OutcomeLookup & {
   }[]
 }
 
+type ChainChildLookup = {
+  listEndedChainChildren(fromBotId: string): { request: { message_id: string } }[]
+}
+
 /** Read open handoffs addressed to this chat's mailboxes that an earlier turn skipped because another
  *  worker was still running. A later turn carries none of them, so its end re-checks them once. */
 export function skippedOpenHandoffIds(
@@ -23,6 +27,12 @@ export function skippedOpenHandoffIds(
     .flatMap(({ request, message }) =>
       message.read === 1 && mailboxes.includes(message.to_handle) ? [request.message_id] : []
     )
+}
+
+/** Chain children whose parent request already ended and whose recipient chat is not working.
+ *  Nothing else looks at them again, so the sender's next clean turn end settles them. */
+export function endedParentChainChildIds(db: ChainChildLookup, botId: string): string[] {
+  return db.listEndedChainChildren(botId).map(({ request }) => request.message_id)
 }
 
 /** A chain child stays open while its parent request has no outcome so its sender keeps waiting;

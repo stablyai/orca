@@ -36,7 +36,11 @@ import { alertBotSideChatFailure } from '../../../../../bots/runs/bot-side-chat-
 import { failureNamingHostCap } from './turn-host-cap-refusal'
 import { chatHandles, sessionMailboxes } from './bot-status-waiting-ask'
 import { hasDeliverableFollowUpMail } from '../../../../orchestration/mailbox/questions/question-reconcile'
-import { chainChildWaitsForParent, skippedOpenHandoffIds } from './bot-handoff-settle-rules'
+import {
+  chainChildWaitsForParent,
+  endedParentChainChildIds,
+  skippedOpenHandoffIds
+} from './bot-handoff-settle-rules'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import {
   atLatestTurnEnd,
@@ -292,7 +296,10 @@ async function settleBotRequests(
     // carry none of those requests, so once this one ends cleanly, re-check the chat's open handoffs.
     if (why === 'ended' && endedCleanly) {
       const seen = new Set(open)
-      for (const id of skippedOpenHandoffIds(db.botRequestOutcomes, bot.id, mailboxes)) {
+      for (const id of [
+        ...skippedOpenHandoffIds(db.botRequestOutcomes, bot.id, mailboxes),
+        ...endedParentChainChildIds(db.botRequestOutcomes, bot.id)
+      ]) {
         const request = db.botRequests.getBotRequest(id)
         if (request && !seen.has(id) && !botRequestRecord(db, id)?.group) {
           open.push(id)
