@@ -329,7 +329,8 @@ export function recordBunAotFallback(
 /** Stops the app version that started the terminal daemon from using Bun for it. */
 export type BunDaemonFailureHandler = (
   reason: 'crashed' | 'hung',
-  launchedBy: string | undefined
+  launchedBy: string | undefined,
+  endedByRestart?: boolean
 ) => Promise<{ saved: boolean; isThisVersion: boolean }>
 
 let bunDaemonFailureHandler: BunDaemonFailureHandler | null = null

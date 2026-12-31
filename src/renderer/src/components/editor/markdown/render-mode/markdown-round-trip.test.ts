@@ -483,6 +483,29 @@ describe('rich markdown heading closing sequence', () => {
 describe('rich markdown table cell pipes', () => {
   const table = (cell: string): string => `| a | b |\n|---|---|\n| x | ${cell} |\n`
 
+  it('keeps both list items when a command after a table contains a pipe', () => {
+    // Why: the table swallowed the next line, so the first list item vanished.
+    const markdown = `${table('z')}- Run \`npm test | tee test.log\`\n- Publish results\n`
+
+    function parseAndSerialize(source: string): string {
+      const editor = createTestEditor(source)
+      try {
+        const list = editor.state.doc.child(1)
+        expect(list.type.name).toBe('bulletList')
+        expect(list.children.map((item) => item.textContent)).toEqual([
+          'Run npm test | tee test.log',
+          'Publish results'
+        ])
+        return editor.getMarkdown()
+      } finally {
+        editor.destroy()
+      }
+    }
+
+    const saved = parseAndSerialize(markdown)
+    parseAndSerialize(saved)
+  })
+
   function cellTexts(markdown: string): string[][] {
     const editor = createTestEditor(markdown)
     try {
@@ -499,6 +522,17 @@ describe('rich markdown table cell pipes', () => {
       editor.destroy()
     }
   }
+
+  it.each([
+    ['`alpha-beta`', 'alpha\\|beta'],
+    ['\\``alpha-beta`', '`alpha\\|beta']
+  ])('keeps a literal pipe typed into table code in %s', (input, expected) => {
+    const saved = markdownAfterTextReplace(table(input), '-', '\\|')
+    expect(cellTexts(saved).at(-1)).toEqual(['x', expected])
+    expect(getMarkdownRichModeUnsupportedReason(saved)).toBeNull()
+    expect(roundTripMarkdown(saved)).toBe(saved)
+    expect(markdownAfterTextReplace(saved, '\\|', '-')).toContain('`alpha-beta`')
+  })
 
   it.each([
     ['a typed pipe', table('z'), 'z', 'z | w', '| x   | z \\| w |', 'z | w'],

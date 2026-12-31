@@ -1,4 +1,5 @@
 import { sharedAgentBridgeRoutes } from '../../bots/shared-agents/shared-agent-call-routing'
+import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { HostClientAcquisition } from '../../transport/connection/host-client-acquisition-registry'
 import type { RpcClientContextValue } from '../../transport/connection/rpc-client-context-contract'
 import { startRuntimeStatusProbe } from '../../transport/connection/runtime-status-probe'
@@ -144,15 +145,28 @@ export function createComputerBridges(args: {
     }
     open.set(hostId, entry)
     // Its stored rows and state are the phone's, so the page has them before any connection exists.
+    let told: ConnectionState | null = null
+    const listeners = new Set<(state: ConnectionState) => void>()
     const waiting: RpcClient = {
       ...offlineRpcClient,
-      getState: () => connections.getKnownState(hostId) ?? 'connecting'
+      // An open that failed leaves no entry to ask, only what was told as it failed.
+      getState: () => connections.getKnownState(hostId) ?? told ?? 'connecting',
+      onStateChange: (listener) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      }
     }
     // The registry names the client only once the stored pairing is read, and names a new one after a re-pair.
     const follow = (): void => {
       attach(hostId, entry, connections.getExistingClient(hostId) ?? waiting)
     }
-    entry.stopState = connections.subscribeHostState(hostId, follow)
+    entry.stopState = connections.subscribeHostState(hostId, (state) => {
+      told = state
+      follow()
+      if (entry.client === waiting) {
+        listeners.forEach((listener) => listener(waiting.getState()))
+      }
+    })
     // Passive: a list never redials a computer the user disconnected.
     connections.acquire(hostId, entry.acquisition, undefined, true)
     follow()

@@ -256,6 +256,14 @@ export class ZcodeStructuredSessionAdapter implements StructuredAgentSessionAdap
     this.sessions.has(sessionId) &&
     (key === 'model' || key === 'effort' || key === 'interactionMode' || key === 'permissionMode')
 
+  readOptions: NonNullable<StructuredAgentSessionAdapter['readOptions']> = async (input) => {
+    const session = this.sessions.get(input.sessionId)
+    if (!session || session.fence !== input.fence || session.rootExited) {
+      throw new Error('ZCode session is not active')
+    }
+    return session.options.liveOptions(session.runningPermissionMode)
+  }
+
   applyPermissionMode: NonNullable<StructuredAgentSessionAdapter['applyPermissionMode']> = async (
     input
   ) => {

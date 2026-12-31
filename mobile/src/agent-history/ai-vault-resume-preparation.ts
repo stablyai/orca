@@ -1,12 +1,9 @@
-import {
-  aiVaultAgentLabel,
-  type AiVaultSession
-} from '../../../src/shared/ai-vault/contracts/ai-vault-types'
+import { aiVaultAgentLabel, type AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   aiVaultSessionAfterResumePreparation,
   aiVaultSessionNeedsResumePreparation,
   aiVaultTerminalResumeRequest
-} from '../../../src/shared/ai-vault/resume/ai-vault-resume-preparation'
+} from '#shared/ai-vault/resume/ai-vault-resume-preparation'
 import { aiVaultResumePreparationRun } from './mobile-ai-vault-resume-operations'
 import type { UnvalidatedRpcRequestPort } from '../transport/rpc/unvalidated-rpc-request-port'
 import { translate } from '../i18n/mobile-i18n'

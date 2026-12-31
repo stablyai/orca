@@ -1,11 +1,11 @@
-import { GitCommandTimeoutError } from '../../../../shared/git/commands/git-command-timeout'
-import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
-import { isShowRefNoMatchError } from '../../../../shared/git/refs/git-show-ref-no-match'
+import { GitCommandTimeoutError } from '#shared/git/commands/git-command-timeout'
+import { readGitCommandFailureStderr } from '#shared/git/commands/git-command-failure-text'
+import { isShowRefNoMatchError } from '#shared/git/refs/git-show-ref-no-match'
 import {
   isLockedWorktreeRemovalError,
   isSubmoduleWorktreeRemovalRefusal
-} from '../../../../shared/worktree/removal/removal'
-import { errorMessage } from '../../../../shared/errors/error-message'
+} from '#shared/worktree/removal/removal'
+import { errorMessage } from '#shared/errors/error-message'
 import { getLocalWorktreePathAccess } from '../../../workspaces/removal/local-worktree-filesystem'
 import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-removal-safety'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
@@ -246,7 +246,7 @@ export async function runWorktreeAddWithMissingRegistrationRecovery(args: {
     }
   }
   const runGitWorktreeAdd = async (): Promise<void> => {
-    const workers = await checkoutWorkersArgs
+    const workers = options.noCheckoutGitConfig ?? (await checkoutWorkersArgs)
     if (options.verifyCheckoutRoot) {
       await options.verifyCheckoutRoot()
     }
@@ -261,7 +261,7 @@ export async function runWorktreeAddWithMissingRegistrationRecovery(args: {
   try {
     await runGitWorktreeAdd()
   } catch (firstError) {
-    if (options.signal?.aborted) {
+    if (options.signal?.aborted || options.noCheckoutGitConfig) {
       throw firstError
     }
     if (

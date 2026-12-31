@@ -33,7 +33,7 @@ export function createAccumulator(): SearchAccumulator {
 
 export const DEFAULT_SEARCH_MAX_RESULTS = 2000
 export const SEARCH_TIMEOUT_MS = 15_000
-export const SEARCH_JSON_STRUCTURE_LIMITS = {
+const SEARCH_JSON_STRUCTURE_LIMITS = {
   structuralTokens: 32 * 1024,
   nestingDepth: 16
 } as const
@@ -73,12 +73,13 @@ export function buildRgArgs(
   targets: readonly string[],
   opts: SearchOptionsLike
 ): string[] {
-  const { modeArgs, pattern } = ripgrepPatternArgs(query, opts.useRegex)
+  const { modeArgs, pattern } = ripgrepPatternArgs(query, opts.useRegex, opts.wholeWord)
   const nameGlobs = opts.includeNameGlobs ?? []
+  // rg never checks the folder it is told to search, or its parents, against excludes, so name what is under them too.
+  const withDescendants = targets[0] !== '.'
   const globs = [
-    ...toRgIncludeGlobs(opts.includePattern ?? ''),
-    // rg never checks the folder it is told to search, or its parents, against excludes, so name what is under them too.
-    ...toRgExcludeGlobs(opts.excludePattern ?? '', targets[0] !== '.')
+    ...toRgIncludeGlobs(opts.includePattern ?? '', withDescendants),
+    ...toRgExcludeGlobs(opts.excludePattern ?? '', withDescendants)
   ].flatMap((glob) => ['--glob', glob])
   const filters = [
     ...nameGlobs.flatMap((glob) => ['--type-add', `orca:${glob}`]),
@@ -95,7 +96,7 @@ export function buildRgArgs(
     '--max-count',
     String(opts.maxResults ?? DEFAULT_SEARCH_MAX_RESULTS),
     ...(!opts.caseSensitive ? ['--ignore-case'] : []),
-    ...(opts.wholeWord ? ['--word-regexp'] : []),
+    ...(opts.wholeWord && opts.useRegex ? ['--word-regexp'] : []),
     ...modeArgs,
     ...filters,
     ...excludeFolderGlobs(opts.excludePathPrefixes ?? [], [...filters, pattern]).flatMap((glob) => [

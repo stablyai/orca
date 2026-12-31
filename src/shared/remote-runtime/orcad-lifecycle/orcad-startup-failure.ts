@@ -6,7 +6,7 @@ export const ORCAD_WATCHER_READINESS_TIMEOUT = 'Bundled file watcher readiness t
 const HELD_DATA_ROOT_OWNER =
   /\(pid ([1-9][0-9]*), started ([^)\n]{1,64})\) already owns the data root/u
 
-export type HeldDataRootOwner = {
+type HeldDataRootOwner = {
   pid: string
   startedAt: string | null
 }

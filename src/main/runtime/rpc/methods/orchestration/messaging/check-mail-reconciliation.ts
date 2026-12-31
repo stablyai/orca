@@ -16,7 +16,7 @@ import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-
 import type { StructuredMailSourceHold } from '../../../../../native-chat/agent-session-wire/observations/structured-agent-session-mail-sources'
 import type { JournalMailObservation } from '../../../../../native-chat/agent-session-journal/submissions/journal-mail-observation'
 import type { MessageWake } from '../../../../orchestration/mailbox/runtime-message-waiters'
-import { ORCHESTRATION_MAIL_RECONCILIATION_TIMEOUT_MS } from '../../../../../../shared/orchestration/orchestration-timing-budgets'
+import { ORCHESTRATION_MAIL_RECONCILIATION_TIMEOUT_MS } from '#shared/orchestration/orchestration-timing-budgets'
 
 const UNKNOWN_MAIL: JournalMailObservation = {
   epoch: '',
@@ -233,6 +233,8 @@ export class CheckMailReconciliation {
 
   async takeDirect<T>(args: {
     selected: MessageRow[]
+    /** All the caller's mail that `selected` was taken from. */
+    waiting: readonly MessageRow[]
     revalidate: () => void
     respond: (messages: MessageRow[]) => T
     record?: (response: T) => void
@@ -245,6 +247,9 @@ export class CheckMailReconciliation {
           messages.map((message) => message.id),
           this.taker
         )
+        if (messages.length > 0) {
+          this.db.inbox.markUnheldAsUndelivered(args.waiting.map((message) => message.id))
+        }
         const response = args.respond(messages)
         args.record?.(response)
         return response

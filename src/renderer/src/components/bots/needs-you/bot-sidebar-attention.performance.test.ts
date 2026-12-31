@@ -9,7 +9,7 @@ import {
   buildBrowserPage,
   buildWorkspaceFromPage
 } from '@/store/slices/browser/pages/browser-page-records'
-import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserPage } from '#shared/browser/workspaces/browser-workspace-types'
 import type * as StatusModule from '@/components/sidebar/workspace-card/activity/use-worktree-activity-status'
 import { createWatchedAttentionReader } from './bot-sidebar-attention'
 

@@ -1,4 +1,4 @@
-import type { BackendRuntimeCoreIpcHostParams } from '../../shared/backend/backend-runtime-contract'
+import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-runtime-contract'
 import {
   BACKEND_WINDOW_HOST_CORE_CHANNEL,
   BackendWindowHostCoreCallSchema,
@@ -7,11 +7,12 @@ import {
   BackendWindowVisibilityStateSchema,
   buildWindowPayloadAction,
   type BackendWindowHostAction,
+  type BackendWindowRestore,
   type BackendWindowRestoreResult,
   type BackendWindowTableRow
-} from '../../shared/backend/backend-window-host-contract'
-import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
-import type { HeldPtyInputSegment } from '../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/backend/backend-window-host-contract'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
+import type { HeldPtyInputSegment } from '#shared/window-ownership/window-ownership-contracts'
 import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
 import type { MainHeldPtyInputSegment } from '../runtime/terminal/pty/pty-window-holder-bridge'
 import { executeMoveWorkspaceFromBackendMenu } from '../menu/app-menu-move-workspace'
@@ -26,6 +27,7 @@ import { createBackendWindowReadyWaiters } from './backend-window-ready-waiters'
 import { createBackendWindowTitles, type BackendWindowTitlesStore } from './backend-window-titles'
 
 export type BackendWindowHostDeps = {
+  readonly windowRestore?: BackendWindowRestore
   readonly runtime: OrcaRuntimeService
   readonly store?: BackendWindowTitlesStore & {
     markQuitPending?(): void
@@ -37,7 +39,13 @@ export type BackendWindowHostDeps = {
   readonly onWindowRowOpened?: (row: BackendWindowTableRow) => void
   readonly onRestoreFinished?: () => void
 }
-export type BackendWindowHost = { dispose(): void }
+export type BackendWindowHost = { readonly installed: Promise<unknown>; dispose(): void }
+
+const windowKeys = new WeakMap<OrcaRuntimeService, () => readonly string[]>()
+
+export function backendWindowKeys(runtime: OrcaRuntimeService): readonly string[] {
+  return windowKeys.get(runtime)?.() ?? []
+}
 
 const noop = () => {}
 
@@ -169,6 +177,7 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
       send(buildWindowPayloadAction(windowKey, payload, opts)),
     clearWindowPayload: (windowKey) => send({ type: 'payload', windowKey })
   }
+  windowKeys.set(runtime, windows.listRegisteredWindowKeys)
   own.setPorts({ windows, persistence })
   const titles = createBackendWindowTitles({ runtime, store, send })
 
@@ -182,6 +191,7 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
     for (const key of prevTable.keys()) {
       if (!table.has(key)) {
         cancelWaiters(key)
+        runtime.parts.layout.remoteServerLayouts.onWindowClosed(key)
         if (key !== MAIN_WINDOW_KEY && !own.isFrozenForQuit()) {
           void own.handleWindowUnregistered(key).catch(noop)
         }
@@ -216,13 +226,15 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
       return own.claimsSnapshot()
     }
     if (call === 'otherWindowTabs') {
-      return own.groups.listOtherWindowTabs(req.args.askingWindowKey)
+      return own.groups.listOtherWindowTabs(req.args.askingWindowKey, req.args.alsoIn)
     }
     if (call === 'waitReady') {
       return waitUntilReady(req.args.windowKey, req.args.timeoutMs)
     }
     if (call === 'restore') {
-      void own.beginRestore(Promise.resolve(req.args.records)).catch(noop)
+      if (!deps.windowRestore) {
+        void own.beginRestore(Promise.resolve(req.args.records)).catch(noop)
+      }
       await own.claimsReady
       const restorable: BackendWindowRestoreResult['restorable'] = []
       for (const windowKey of new Set(req.args.records.map((r) => r.windowKey))) {
@@ -241,7 +253,12 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
     }
     if (call === 'finishRestore') {
       try {
-        await own.finishRestore(new Set(req.args.registeredWindowKeys))
+        if (own.isFrozenForQuit()) {
+          return false
+        }
+        if (!(await own.finishRestore(new Set(req.args.registeredWindowKeys)))) {
+          return false
+        }
         for (const key of req.args.registeredWindowKeys) {
           if (key !== MAIN_WINDOW_KEY && runtime.parts.layout.hasLayoutSubscription(key)) {
             own.syncWindowPtyHolders(key)
@@ -252,6 +269,9 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
       } catch (error) {
         console.warn('[backend-window-host] finishRestore failed:', error)
         throw error
+      }
+      if (own.isFrozenForQuit()) {
+        return false
       }
       onRestoreFinished?.()
       return null
@@ -303,13 +323,22 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
     return null
   })
 
+  const restore = deps.windowRestore
+  const installed = restore
+    ? Promise.race([
+        own.beginRestore(Promise.resolve(restore.records), restore.owners),
+        own.claimsReady
+      ])
+    : own.claimsReady
   return {
+    installed,
     dispose(): void {
       if (disposed) {
         return
       }
       disposed = true
       titles.dispose()
+      windowKeys.delete(runtime)
       table.clear()
       cancelAll()
       registrar.removeHandler?.(BACKEND_WINDOW_HOST_CORE_CHANNEL)

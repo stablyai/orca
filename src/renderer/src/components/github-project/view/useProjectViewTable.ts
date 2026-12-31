@@ -199,10 +199,11 @@ export function useProjectViewTable(
             table,
             lookupSlugMatches,
             slugIndexReady,
-            selectedRepoIds
+            selectedRepoIds,
+            currentAppliedOverride
           )
         : null,
-    [lookupSlugMatches, selectedRepoIds, slugIndexReady, table]
+    [currentAppliedOverride, lookupSlugMatches, selectedRepoIds, slugIndexReady, table]
   )
   const lastFilteredTableRef = useRef<CachedVisibleProjectTable | null>(null)
   const nextVisibleTableCache = getNextVisibleProjectTableCache({
