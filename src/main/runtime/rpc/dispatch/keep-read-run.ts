@@ -1,3 +1,4 @@
+import { agentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import { structuredAgentSessionHostTabId } from '#shared/agent-session/view/structured-agent-session-host-tab-id'
 import { isRecord } from '#shared/validation/record'
 import type { RpcContext } from '../core'
@@ -17,7 +18,7 @@ export function isOwnersPhone(ctx: Pick<RpcContext, 'clientKind' | 'callerScope'
 }
 
 /** Before a person's first act in a background run their phone only reads, the run gets its tab,
- *  so the act runs in it as in any chat. */
+ *  so the act runs in it as in any chat. Without its tab the act is refused before it runs. */
 export async function keepReadRunActedOn(
   ctx: Pick<RpcContext, 'runtime' | 'pairedDeviceId' | 'clientKind' | 'callerScope'>,
   method: string,
@@ -39,20 +40,23 @@ export async function keepReadRunActedOn(
   if (!rowId || !tabs.readRuns.has(pairedDeviceId, rowId)) {
     return
   }
-  try {
-    // The first act after a restart can come before the chats are loaded.
-    await chatHost.ensureStructuredAgentSessionHost()
-    const run = tabs.readRuns.read(pairedDeviceId, rowId)
-    if (run) {
-      await chats.publishStructuredAgentSessionTab({
-        person: 'owner',
-        workspaceId: run.location.workspaceId,
-        sessionId: run.sessionId,
-        agent: run.provider,
-        activate: false
-      })
-    }
-  } catch (error) {
-    console.warn('[runtime] Giving a run its tab failed', error)
+  // The first act after a restart can come before the chats are loaded.
+  await chatHost.ensureStructuredAgentSessionHost()
+  const run = tabs.readRuns.read(pairedDeviceId, rowId)
+  if (!run) {
+    return
+  }
+  await chats.publishStructuredAgentSessionTab({
+    person: 'owner',
+    workspaceId: run.location.workspaceId,
+    sessionId: run.sessionId,
+    agent: run.provider,
+    activate: false
+  })
+  // A tab that could not be saved is only logged there, and leaves the run as it was.
+  if (tabs.readRuns.read(pairedDeviceId, rowId)) {
+    throw agentSessionRefusalError('agent_session_operation_invalid', {
+      reason: 'journalWriteFailed'
+    })
   }
 }
