@@ -14,7 +14,7 @@ import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
 import { ItemsIcon, ItemsNeedYouIcon } from '../components/icons/ItemsIcons'
 import { NavBar, NavBarRefreshLine } from '../components/nav-bar/NavBar'
 import { useRefreshHint } from '../query/refresh-hint'
-import { NavBarButton } from '../components/nav-bar/NavBarButton'
+import { asNavBarButton, NavBarButton } from '../components/nav-bar/NavBarButton'
 import { useRedial } from '../components/host-connection/use-redial'
 import { mobileSessionStatusLabel } from '../transport/connection/mobile-session-connection-copy'
 import {
@@ -26,7 +26,11 @@ import { mobileAgentViewSwitch } from './native-chat/conversation/mobile-native-
 import { MobileSessionTitleBlock, sessionTitleTabMark } from './MobileSessionTitleBlock'
 import { MobileSessionTabMark } from './tabs/MobileSessionTabMark'
 import { MobileSessionTabsButton } from './tabs/MobileSessionTabsButton'
-import { isForkedChatTab } from './tabs/mobile-session-tab-rows'
+import { isForkedChatTab, type MobileSessionTabSummary } from './tabs/mobile-session-tab-rows'
+import { storedSessionTabForPane } from './tabs/notification-pane-tab'
+import { SESSION_PANE_INTENT_PARAM } from './session-pane-intent'
+import { useSessionRouteRequest } from './use-session-route-request'
+import { SessionOpeningPaneContext } from './use-session-opens-on-chat'
 import { useMobileWorkerLabelPlace } from './tabs/mobile-worker-auto-close'
 import { useMobileSessionTabSwipe } from './tabs/use-mobile-session-tab-swipe'
 import { usePrimedNeighbourChats } from './tabs/use-primed-neighbour-chats'
@@ -72,7 +76,7 @@ export type MobileSessionHeaderController = Pick<
   MobileSessionTabSummariesController &
   MobileSessionHeaderMoreMenuController
 
-function AgentViewButton({
+const AgentViewButton = asNavBarButton(function AgentViewButton({
   controller,
   press
 }: {
@@ -135,6 +139,21 @@ function AgentViewButton({
       onPress={press(switchView)}
     />
   )
+})
+
+/** The tab the remembered strip says this opens on, named before the computer confirms it. */
+function useOpeningTab(
+  { bulkClose, terminalState }: MobileSessionHeaderController,
+  tabs: readonly MobileSessionTabSummary[]
+): MobileSessionTabSummary | undefined {
+  const paneRequest = useSessionRouteRequest('paneKey', SESSION_PANE_INTENT_PARAM)
+  // The route drops the pane once it is read, which can be before this bar mounts.
+  const openedPane = useContext(SessionOpeningPaneContext)
+  if (terminalState.terminalsLoaded) {
+    return undefined
+  }
+  const tab = storedSessionTabForPane(bulkClose.visibleTabs, paneRequest?.value ?? openedPane)
+  return tabs.find((row) => row.tab.id === tab?.id)
 }
 
 /** The open tab and workspace share one bar with navigation and session actions. */
@@ -213,6 +232,8 @@ export function MobileSessionHeader({
   )
   usePublishTabSummaries(summaries, tabs)
   const active = tabs.find((row) => row.tab.id === activeSessionTabId)
+  const opening = useOpeningTab(controller, tabs)
+  const titled = active ?? opening
   const workerLabel = useMobileWorkerLabelPlace(active?.tab)
   const swipe = useMobileSessionTabSwipe(
     motion,
@@ -273,23 +294,23 @@ export function MobileSessionHeader({
       showConnectionRetry={showConnectionRetry}
       onRetry={press(redial)}
     />
-  ) : active ? (
+  ) : titled ? (
     <MobileSessionTitleBlock
       ref={titleRef}
-      title={active.title}
-      forked={isForkedChatTab(active.tab)}
-      leading={sessionTitleTabMark(active, routeBot?.avatar)}
+      title={titled.title}
+      forked={isForkedChatTab(titled.tab)}
+      leading={sessionTitleTabMark(titled, routeBot?.avatar)}
       swipeBotAvatar={routeBot?.avatar}
       subtitle={tabSubtitle}
       status={connectionIssue ? statusDot : null}
       accessibilityLabel={[
-        isForkedChatTab(active.tab) ? mobileForkAccessibleName(active.title, t) : active.title,
+        isForkedChatTab(titled.tab) ? mobileForkAccessibleName(titled.title, t) : titled.title,
         ...(workerLabel ? [t('session.workerAutoClose.badgeTooltip', 'Orchestration worker')] : [])
       ].join(', ')}
-      onPress={press(openMenu)}
+      onPress={active ? press(openMenu) : undefined}
       showConnectionRetry={showConnectionRetry}
       onRetry={press(redial)}
-      swipe={swipe}
+      swipe={active ? swipe : undefined}
     />
   ) : (
     <MobileSessionTitleBlock
@@ -340,7 +361,7 @@ export function MobileSessionHeader({
     </>
   )
   return (
-    <View ref={topChrome.ref} onLayout={topChrome.onLayout}>
+    <View ref={topChrome.ref} style={barStyles.overChat} onLayout={topChrome.onLayout}>
       <GestureDetector gesture={swipe.gesture} touchAction="pan-y">
         <View ref={keepsKeyboard}>
           <SafeAreaView
@@ -376,6 +397,8 @@ export function MobileSessionHeader({
 }
 
 const barStyles = StyleSheet.create({
+  // The chat runs on under it and comes later in the page, so it would take the header's taps.
+  overChat: { zIndex: 1 },
   // The session chrome already draws the background.
   inChrome: {
     backgroundColor: 'transparent',

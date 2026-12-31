@@ -14,7 +14,7 @@ import type {
 } from '../lineage/runtime-worktree-lineage-resolution'
 import type { recordCreatedWorktreeLineage } from '../lineage/runtime-worktree-lineage-recording'
 
-export type RuntimeProvisionedWorkspaceAdoptionHost = {
+type RuntimeProvisionedWorkspaceAdoptionHost = {
   getStore(): RuntimeStore | null
   resolveRepoSelector(selector: string): Promise<Repo>
   resolveLineage(input: WorktreeLineageInput, childRepo: Repo): Promise<WorktreeLineageResolution>

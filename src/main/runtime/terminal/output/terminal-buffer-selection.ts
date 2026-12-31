@@ -4,7 +4,7 @@ import type { ProviderTerminalBuffers } from './provider-terminal-buffers'
 import type { HeadlessTerminalBuffer } from './headless-terminal-snapshots'
 import type { RuntimeTerminalBufferSnapshot } from '../records/runtime-terminal-state-records'
 
-export type TerminalBufferSelectionHost = {
+type TerminalBufferSelectionHost = {
   getController(): RuntimePtyController | null
   prefersProvider(ptyId: string): boolean
   providerOwnsScrollback(ptyId: string): boolean

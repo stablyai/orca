@@ -7,25 +7,25 @@ import {
   nativeChatReceiptSubject,
   type NativeChatReceiptAnswer,
   type NativeChatResolvedPrompt
-} from '../../../../../../src/shared/native-chat/input/questions/native-chat-resolution-receipt'
+} from '#shared/native-chat/input/questions/native-chat-resolution-receipt'
 import type {
   AgentJournalApprovalItem,
   AgentJournalQuestionItem
-} from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   ownApprovalRecord,
   type OwnApprovalRecordSentence
-} from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-record'
-import { isUnlabeledDiffDetail } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-detail-chip'
-import { readShellApprovalDetail } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-shell-detail'
-import type { WorkerApprovalRecordTone } from '../../../../../../src/shared/orchestration/approvals/worker-approval-record'
+} from '#shared/agent-session/requests/prompts/agent-session-approval-record'
+import { isUnlabeledDiffDetail } from '#shared/agent-session/requests/prompts/agent-session-approval-detail-chip'
+import { readShellApprovalDetail } from '#shared/agent-session/requests/prompts/agent-session-approval-shell-detail'
+import type { WorkerApprovalRecordTone } from '#shared/orchestration/approvals/worker-approval-record'
 import {
   isPlanApprovalSubject,
   urlApprovalProgress
-} from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-subject'
+} from '#shared/agent-session/requests/prompts/agent-session-approval-subject'
 import { nativeChatReceiptCopy } from './native-chat-receipt-copy'
 import { mobileNativeChatApprovalSay } from '../../input/prompts/mobile-native-chat-approval-say'
-import { approvalJournalTitle } from '../../../../../../src/shared/native-chat/input/approvals/native-chat-approval-journal-copy'
+import { approvalJournalTitle } from '#shared/native-chat/input/approvals/native-chat-approval-journal-copy'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'

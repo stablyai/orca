@@ -265,7 +265,6 @@
       "invalidPairingCode": "No es un código de emparejamiento válido; cópialo de tu ordenador y vuelve a pegarlo.",
       "invalidQrCode": "No es un código QR de Orca válido",
       "openSettings": "Abrir Ajustes",
-      "pairingFailed": "Error de emparejamiento: {{error}}",
       "pasteCodeMessage": "Copia el código que aparece debajo del QR en tu ordenador.",
       "pasteCodePlaceholder": "orca://pair?code=... o pega el código",
       "pasteCodeTitle": "Pegar código de emparejamiento",
@@ -337,7 +336,6 @@
       "predictiveEchoStyle": "Estilo del texto predicho"
     },
     "pairing": {
-      "connectTimedOut": "Tu equipo no respondió en {{seconds}} segundos.",
       "codeExpired": "Este código caducó o ya se usó. Muestra uno nuevo en tu equipo.",
       "noAnswer": "Tu equipo no respondió. Comprueba que esté activo y con Orca abierto, y vuelve a intentarlo.",
       "looking": "Buscando tu equipo…",
@@ -3374,7 +3372,8 @@
     },
     "emptyState": {
       "connectComputer": "Conecta tu equipo",
-      "openSettingsMobile": "Abre Orca en tu equipo y ve a Ajustes → Móvil."
+      "openSettingsMobile": "Abre Orca en tu equipo y ve a Ajustes → Móvil.",
+      "getOrca": "¿Aún no tienes Orca en tu equipo? Consíguelo en orca.dev"
     },
     "automationsTab": {
       "connectDesktop": "Conecta {{desktop}} para ver y ejecutar automatizaciones.",
@@ -3423,6 +3422,12 @@
       "more": "Más",
       "activity": "Actividad",
       "sessions": "Hilos"
+    },
+    "tabBar": {
+      "workspaces": "Espacios",
+      "activity": "Actividad",
+      "automations": "Rutinas",
+      "artifacts": "Artefactos"
     },
     "usage": {
       "active": "Activa",
@@ -4903,7 +4908,6 @@
     "quickCommandRow": {
       "copyCommand": "Copiar {{label}}",
       "copyFailed": "No se pudo copiar",
-      "deleteCommand": "Eliminar {{label}}",
       "editCommand": "Editar {{label}}",
       "nothingToCopy": "Nada que copiar",
       "runCommand": "Ejecutar {{label}}"
@@ -4996,8 +5000,8 @@
     "terminalActionSheetActions": {
       "clearTerminal": "Limpiar terminal",
       "rename": "Renombrar",
-      "switchToDesktop": "Cambiar al modo escritorio",
-      "switchToPhone": "Cambiar al modo teléfono"
+      "useDesktopWidth": "Usar ancho de escritorio",
+      "fitToPhone": "Ajustar al teléfono"
     },
     "terminalLiveInputStatus": {
       "listening": "Escuchando",
@@ -5331,9 +5335,8 @@
       "stopWorking": "{{title}} sigue trabajando. Al cerrar la pestaña, se detiene.",
       "stopConfirm": "Detener y cerrar",
       "olderCount": "Anteriores: {{count}}",
-      "closeFinished_many": "Cerrar {{count}} pestañas terminadas",
-      "closeFinished_one": "Cerrar {{count}} pestaña terminada",
-      "closeFinished_other": "Cerrar {{count}} pestañas terminadas",
+      "closeFinished": "Cerrar terminadas",
+      "tabs": "Pestañas",
       "closeFinishedTitle_many": "¿Cerrar {{count}} pestañas terminadas?",
       "closeFinishedTitle_one": "¿Cerrar {{count}} pestaña terminada?",
       "closeFinishedTitle_other": "¿Cerrar {{count}} pestañas terminadas?"
@@ -6214,7 +6217,7 @@
       "agentCannotGenerateBranchName": "El agente «{{agent}}» no admite nombres de ramas de Source Control AI. Agentes compatibles: {{agents}}, o «Comando personalizado».",
       "agentCannotGenerateChatName": "El agente «{{agent}}» no admite nombres de chats. Agentes compatibles: {{agents}}, o «Comando personalizado».",
       "noModelForAgent": "No hay ningún modelo disponible para {{label}}.",
-      "planCustomCommandEmpty": "El comando personalizado está vacío. Añade uno en Ajustes → Git → Mensajes de commit con IA.",
+      "planCustomCommandEmpty": "El comando personalizado está vacío. Añade uno en Ajustes → Git y revisión → Valores predeterminados de Source Control AI.",
       "planAgentUnsupported": "El agente «{{agent}}» no admite mensajes de commit con IA.",
       "planModelUnavailable": "El modelo «{{model}}» no está disponible para {{label}}.",
       "planModelWithoutThinking": "El modelo «{{model}}» no admite un nivel de esfuerzo de razonamiento.",
@@ -6386,6 +6389,7 @@
       "orderBy": "Ordenar por",
       "title": "Filtrar y mostrar",
       "done": "Listo",
+      "reset": "Restablecer",
       "repositories": "Repositorios",
       "sort": "Ordenar",
       "project": "Proyecto",
@@ -6500,18 +6504,11 @@
       "browseProjects": "Explorar proyectos",
       "chooseProject": "Elige un proyecto de GitHub",
       "currentIteration": "Actual",
-      "emptyField": "Vacío",
-      "issueSubtitle": "Issue · {{repository}}{{number}}",
-      "itemSubtitle": "Elemento del proyecto · {{repository}}{{number}}",
       "items": "Elementos",
-      "moreFields_many": "+{{count}} campos",
-      "moreFields_one": "+{{count}} campo",
-      "moreFields_other": "+{{count}} campos",
       "loading": "Cargando proyecto…",
       "noMatches": "Ningún elemento del proyecto coincide.",
       "noField": "Sin {{field}}",
       "noItems": "No hay elementos en el proyecto",
-      "pullRequestSubtitle": "Pull request · {{repository}}{{number}}",
       "linkedPullRequestsOverflow": "+{{count}} más"
     },
     "githubProjectPickers": {
@@ -6651,43 +6648,17 @@
       "viewNumber": "Vista #{{number}}",
       "viewOrder": "Orden de la vista"
     },
-    "projectComments": {
-      "comments_many": "{{count}} comentarios",
-      "comments_one": "{{count}} comentario",
-      "comments_other": "{{count}} comentarios",
-      "discussion": "Conversación",
-      "noComments": "No hay comentarios.",
-      "resolvedCommentBy": "Comentario de {{author}} resuelto",
-      "resolvedThreadBy": "Hilo de {{author}} resuelto",
-      "show": "Mostrar"
-    },
     "projectDetailDrawer": {
       "addRepositoryFromDesktop": "{{repository}} no se ha añadido a Orca. Añade este repositorio desde la aplicación de escritorio y luego actualiza Tareas en el móvil.",
-      "closeItem": "Cerrar elemento",
-      "copyGitHubLink": "Copiar enlace de GitHub",
       "copyRepository": "Copiar repositorio",
-      "createWorkspace": "Crear espacio de trabajo",
       "draftIssue": "Issue en borrador",
       "issue": "Issue",
-      "mergePullRequest": "Hacer merge de la pull request",
-      "mergeRepositoryRequirement": "Para hacer merge, el repositorio debe estar en Orca.",
       "openInGitHub": "Abrir en GitHub",
-      "projectItem": "Elemento del proyecto",
-      "projectSubtitle": "Proyecto de GitHub · {{repository}}{{itemNumber}}",
       "pullRequest": "Pull request",
-      "reopenItem": "Reabrir elemento",
       "repositoryNotInOrca": "Repositorio no está en Orca",
-      "status": "Estado",
-      "type": "Tipo",
-      "workspaceCreationRequirement": "Solo se pueden crear espacios de trabajo a partir de issues y pull requests de GitHub.",
       "notInOrca": "No está en Orca",
       "cloneTo": "Clonar en {{host}}",
       "chooseItsFolder": "Elegir su carpeta…"
-    },
-    "projectMetadataEditors": {
-      "description": "Descripción",
-      "noDescription": "Sin descripción.",
-      "title": "Título"
     },
     "providerPickers": {
       "allRepositories": "Todos los repositorios",
@@ -6874,13 +6845,9 @@
       "addProjectFailed": "Error al agregar el proyecto.",
       "addRepoBeforeCreateWorkspace": "Agrega el repositorio del elemento del proyecto a Orca antes de crear un espacio de trabajo.",
       "expectedProjectUrlOrOwnerNumber": "Se esperaba una URL de proyecto o propietario/número.",
-      "itemNotEditableOnMobile": "Este elemento del proyecto no se puede editar desde el móvil.",
       "loadProjectViewFailed": "Error al cargar la vista del proyecto",
-      "mergePullRequestFailed": "Error al fusionar la pull request",
       "noSupportedViews": "Este proyecto no tiene vistas compatibles.",
       "selectProjectFailed": "Error al seleccionar el proyecto",
-      "updateGitHubItemFailed": "Error al actualizar el elemento de GitHub",
-      "updateItemFailed": "Error al actualizar el elemento",
       "updateStatusFailed": "Error al actualizar el estado"
     },
     "workspaceCreationErrors": {
@@ -9644,7 +9611,7 @@
       "groupBotGone": "Un bot seleccionado ya no está disponible.",
       "groupLocalOnly": "Por ahora los grupos solo admiten bots en este host local.",
       "groupChanged": "El grupo cambió. Vuelve a abrir este cuadro de diálogo e inténtalo de nuevo.",
-      "groupReplierGone": "Elige un miembro actual en Respuestas de la sala.",
+      "groupReplierGone": "Elige un miembro actual en «Respuestas:».",
       "groupEmptyBeforeThread": "Todos los bots han salido de este grupo. Añade un bot antes de iniciar un hilo.",
       "groupNeedsLocalBot": "Este grupo necesita al menos un bot en este equipo.",
       "groupNameTaken": "{{name}} ya está en este grupo. Los miembros necesitan nombres distintos para que las menciones no sean ambiguas.",
@@ -10587,7 +10554,6 @@
       "backToBots": "Volver a bots",
       "newChat": "Nuevo chat",
       "yourChats": "Tus chats",
-      "backLabel": "Bots",
       "reconnecting": "Reconectando con el equipo de {{owner}}…"
     },
     "newAgentChatUnavailable": "No disponible",
@@ -10986,7 +10952,6 @@
     }
   },
   "artifacts": {
-    "checkFailed": "No se pudo comprobar el uso compartido de artefactos. Inténtalo de nuevo para comprobar este equipo.",
     "openError": "No se pudo abrir el enlace",
     "back": "Volver a los artefactos",
     "phone": "Usar diseño para teléfono",

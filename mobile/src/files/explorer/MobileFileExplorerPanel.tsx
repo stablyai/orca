@@ -29,6 +29,7 @@ import { useOpenFolders } from './use-open-folders'
 import { spacing } from '../../theme/mobile-theme'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import { ROOT_DIRECTORY } from './file-directory-storage'
 import { fileDirectoryQuery, type DirectoryRead } from './mobile-file-explorer-operations'
 import {
   directoryState,
@@ -52,7 +53,7 @@ import { useMobileFileExplorerDecorations } from './use-mobile-file-explorer-dec
 import { useMobileNativeChatFileSearch } from '../../session/native-chat/composer/attachments/use-mobile-native-chat-file-search'
 import { useRefreshHint } from '../../query/refresh-hint'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
-import { MOBILE_FILE_CONTENT_SEARCH_RUNTIME_CAPABILITY } from '../../../../src/shared/file-search/mobile-file-content-search'
+import { MOBILE_FILE_CONTENT_SEARCH_RUNTIME_CAPABILITY } from '#shared/file-search/mobile-file-content-search'
 import { navigateToMobileFilePreview } from '../preview/mobile-file-preview-navigation'
 import {
   MobileLoadErrorState,
@@ -70,8 +71,8 @@ import { recomputeOn } from '../../hooks/recompute-on'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { dragDismissesKeyboard } from '../../platform/keyboard/drag-dismisses-keyboard'
 import { useThemedStyles } from '../../theme/themed-styles'
+import { LoadedContent } from '../../components/motion/LoadedContent'
 
-const ROOT = { relativePath: '' }
 // The most the host's search returns, best first.
 const SEARCH_RESULT_LIMIT = 32
 const ROW_HEIGHT = 48
@@ -112,7 +113,7 @@ export function MobileFileExplorerPanel(props: {
   const worktreeLabel = getWorktreeLabel(name, worktreeId, t)
 
   const host = { hostId, client }
-  const rootQuery = useHostQuery(fileDirectoryQuery, host, target, ROOT)
+  const rootQuery = useHostQuery(fileDirectoryQuery, host, target, ROOT_DIRECTORY)
   const rootRead = rootQuery.data
   const rootListed = rootRead !== undefined
   const folders = useMemo(() => (rootListed ? shownFolders(expanded) : []), [expanded, rootListed])
@@ -124,7 +125,7 @@ export function MobileFileExplorerPanel(props: {
         ? null
         : oldestRead(
             queryClient,
-            [ROOT, ...folders].map((folder) =>
+            [ROOT_DIRECTORY, ...folders].map((folder) =>
               hostQueryKey(hostId, fileDirectoryQuery.family, target, folder)
             )
           ),
@@ -414,20 +415,22 @@ export function MobileFileExplorerPanel(props: {
         action={newEntry.stateAction}
       />
     ) : (
-      <FileTreeMotion
-        key={scope}
-        scope={scope}
-        rows={rows}
-        tree={!filtering}
-        reduceMotion={reduceMotion}
-        surface={headerless ? colors.sheetSurface : colors.bgBase}
-      >
-        {scrollProps ? (
-          <ScrollAnimated.FlatList {...scrollProps} {...listProps} />
-        ) : (
-          <FlatList ref={ownList} {...listProps} />
-        )}
-      </FileTreeMotion>
+      <LoadedContent fill>
+        <FileTreeMotion
+          key={scope}
+          scope={scope}
+          rows={rows}
+          tree={!filtering}
+          reduceMotion={reduceMotion}
+          surface={headerless ? colors.sheetSurface : colors.bgBase}
+        >
+          {scrollProps ? (
+            <ScrollAnimated.FlatList {...scrollProps} {...listProps} />
+          ) : (
+            <FlatList ref={ownList} {...listProps} />
+          )}
+        </FileTreeMotion>
+      </LoadedContent>
     )
 
   // The embedded dock owns insets and layout; only the full-screen variant needs SafeAreaView and header chrome.

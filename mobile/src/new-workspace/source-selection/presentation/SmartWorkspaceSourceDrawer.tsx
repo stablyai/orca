@@ -1,19 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import {
-  ActivityIndicator,
-  FlatList,
-  Pressable,
-  Text,
-  View,
-  type TextInputInstance
-} from 'react-native'
+import { FlatList, Pressable, Text, View, type TextInputInstance } from 'react-native'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import type { JiraSite, JiraSiteSelection } from '../../../../../src/shared/jira/jira-types'
+import type { JiraSite, JiraSiteSelection } from '#shared/jira/jira-types'
 import {
   isBlockingJiraUrlIntent,
   type SmartWorkspaceSourceRow as SourceRow,
   type SmartNameMode
-} from '../../../../../src/shared/new-workspace/smart-workspace-source-results'
+} from '#shared/new-workspace/smart-workspace-source-results'
 import {
   MR_STATE_FILTER_OPTIONS,
   resolveAvailableSmartModes,
@@ -39,6 +32,7 @@ import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
 import { runAfterInteractions } from '../../../platform/after-interactions'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { RisenSheetRows } from '../../../components/bottom-drawer/second-tap-guard'
+import { WaitSpinner } from '../../../components/feedback/WaitSpinner'
 import { dragDismissesKeyboard } from '../../../platform/keyboard/drag-dismisses-keyboard'
 import { SearchScroll } from '../../../components/list/SearchScroll'
 
@@ -273,8 +267,8 @@ export function SmartWorkspaceSourceDrawer({
             }
             trailing={
               page
-                ? { label: t('common.cancel', 'Cancel'), onPress: () => onClose() }
-                : { label: t('common.done', 'Done'), onPress: finish }
+                ? { label: t('common.cancel', 'Cancel'), symbol: 'close', onPress: () => onClose() }
+                : { label: t('common.done', 'Done'), symbol: 'check', onPress: finish }
             }
           />
         </View>
@@ -353,9 +347,7 @@ export function SmartWorkspaceSourceDrawer({
             ItemSeparatorComponent={SourceRowSeparator}
             ListFooterComponent={
               loading ? (
-                <View style={styles.loading}>
-                  <ActivityIndicator size="small" color={colors.textSecondary} />
-                </View>
+                <WaitSpinner style={styles.loading} />
               ) : showEmpty ? (
                 <Text style={styles.empty}>
                   {emptyHint ||

@@ -16,6 +16,14 @@ export const pairScanStylesSheet = themedStyleSheet((colors) => ({
     overflow: 'hidden',
     backgroundColor: '#000000'
   },
+  cameraDim: { backgroundColor: 'rgba(0, 0, 0, 0.82)' },
+  gone: { opacity: 0 },
+  // A page over the camera: its own ground, so the camera never shows through it.
+  over: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: colors.bgBase
+  },
+  fill: { flex: 1 },
   cameraFoot: {
     position: 'absolute',
     left: 0,
@@ -87,11 +95,5 @@ export const pairScanStylesSheet = themedStyleSheet((colors) => ({
     borderBottomWidth: 2.5,
     borderRightWidth: 2.5,
     borderBottomRightRadius: radii.mark
-  },
-  scrollFill: { flexGrow: 1 },
-  centered: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center'
   }
 }))

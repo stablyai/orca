@@ -74,7 +74,11 @@ export function HomeFeedStartSheet(props: {
             <View style={styles.header}>
               <SheetHeader
                 title={sideChatWith}
-                leading={{ label: t('common.back', 'Back'), onPress: () => setAllBots(false) }}
+                leading={{
+                  label: t('common.back', 'Back'),
+                  symbol: 'back',
+                  onPress: () => setAllBots(false)
+                }}
               />
             </View>
             <SideChatBotSearch rows={shown} nameComputer={named} onOpen={startByKey} />

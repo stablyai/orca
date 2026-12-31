@@ -79,7 +79,7 @@ export function isDashboardPaneKey(value: unknown): value is string {
   return isBoundedString(value, MAX_ID_LENGTH)
 }
 
-export type DashboardSnapshotAdmission = {
+type DashboardSnapshotAdmission = {
   snapshot: DashboardSnapshot
   /** Cards dropped for failing validation; the rest of the board still paints. */
   droppedCardCount: number
