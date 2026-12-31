@@ -24,6 +24,9 @@ import { claudeDispatchContentKey } from '../dispatch/claude-structured-dispatch
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalAnsweredTurnIdentity } from '#shared/agent-session/journal/agent-session-journal-types'
 
+/** Claude names each send it reads by its own UUID. */
+const MESSAGE_LIFECYCLE_CAPABILITY = 'msg_lifecycle_v1'
+
 /** Settle provider-proven delivery independently of replay-row acceptance reconciliation. */
 export type ClaudeLateDispatchSettlement = (input: ClaudeLateDispatchOutcome) => void
 
@@ -146,6 +149,14 @@ export function resolveClaudeReplayTurn(
       if (session.dispatchWaiters.length === 0 && late.length === 1) {
         forgetRetiredWaiter(session, late[0]!)
         recoverLateIdentity(session, late[0]!, uuid, true, onSettledLate)
+      }
+      // This may be a pre-reopen send under a new UUID: idle then releases those with no reported state.
+      if (
+        live.length + late.length === 0 &&
+        message.isReplay === true &&
+        !session.capabilities.includes(MESSAGE_LIFECYCLE_CAPABILITY)
+      ) {
+        session.latestReadDispatchSequence = Math.max(session.latestReadDispatchSequence, 1)
       }
     }
     return null

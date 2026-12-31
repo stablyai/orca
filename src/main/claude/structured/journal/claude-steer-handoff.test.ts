@@ -732,7 +732,15 @@ async function reopenKeptClaude(sends: { id: string; state?: 'pending' | 'unknow
         state,
         uuid: `e-${id}`
       }),
-    init: () => emit({ type: 'system', subtype: 'init', model: 'm', uuid: `i-${at}` }),
+    init: (capabilities: string[] = []) =>
+      emit({ type: 'system', subtype: 'init', model: 'm', capabilities, uuid: `i-${at}` }),
+    mintedEcho: (text: string) =>
+      emit({
+        type: 'user',
+        uuid: `minted-${at}`,
+        isReplay: true,
+        message: { role: 'user', content: [{ type: 'text', text }] }
+      }),
     echo: (id: string) =>
       emit({
         type: 'user',
@@ -822,3 +830,26 @@ it('leaves a pre-reopen send in doubt when Claude repeats queued and then cancel
   c.ends('job', 'cancelled')
   expect(c.settlements()).toMatchObject([{ clientMessageId: 'job', state: 'unknown' }])
 })
+
+it.each([
+  { claude: 'an old Claude re-identifies it', capabilities: [], text: 'job', held: false },
+  {
+    claude: 'a current Claude starts its own turn',
+    capabilities: ['msg_lifecycle_v1'],
+    text: 'A background task finished.',
+    held: true
+  }
+])(
+  'holds a pre-reopen send past idle: $held when $claude',
+  async ({ capabilities, text, held }) => {
+    const c = await reopenKeptClaude([{ id: 'job' }])
+    c.init(capabilities)
+    c.mintedEcho(text)
+    c.output('m1')
+    c.result()
+    expect(c.holds()).toBe(true)
+    c.idle()
+    expect(c.holds()).toBe(held)
+    expect(c.settlements()).toHaveLength(held ? 0 : 1)
+  }
+)
