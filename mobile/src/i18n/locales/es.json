@@ -4845,7 +4845,8 @@
       "sourceControl": "Control de código fuente",
       "itemsNeedYou": "Elementos, por atender: {{count}}",
       "quickCommands": "Comandos rápidos",
-      "items": "Elementos"
+      "items": "Elementos",
+      "tabsAndFiles": "Pestañas y archivos"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Historial de agentes",

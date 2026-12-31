@@ -3212,7 +3212,8 @@
       "quickCommands": "Quick commands",
       "sourceControl": "Source control",
       "itemsNeedYou": "Items, {{count}} need you",
-      "items": "Items"
+      "items": "Items",
+      "tabsAndFiles": "Tabs and files"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Agent history",

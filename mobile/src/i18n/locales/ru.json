@@ -4899,7 +4899,8 @@
       "sourceControl": "Управление исходным кодом",
       "quickCommands": "Быстрые команды",
       "items": "Элементы",
-      "itemsNeedYou": "Элементы, вас ждут: {{count}}"
+      "itemsNeedYou": "Элементы, вас ждут: {{count}}",
+      "tabsAndFiles": "Вкладки и файлы"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "История агентов",
