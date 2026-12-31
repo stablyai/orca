@@ -67,6 +67,30 @@ function hostedServers(servers: { environmentId: string; viewHost?: string }[]) 
   }
 }
 
+async function resolveHostedServer(
+  root: string,
+  closeHost: PlacementHost['closeHost'],
+  { environmentId, pairingRevision }: HostedServer,
+  signal: AbortSignal
+) {
+  const environment = answersTeammateViewHere(environmentId)
+    ? linkTeammateView(environmentId, 'Orca', closeHost)
+    : await resolveEnvironment(root, environmentId)
+  signal.throwIfAborted()
+  if (
+    environment.id !== environmentId ||
+    (environment.pairingRevision ?? environment.createdAt) !== pairingRevision ||
+    isRuntimeEnvironmentManuallyDisconnected(environmentId)
+  ) {
+    throw new Error('Browser host pairing changed or disconnected')
+  }
+  const held = browserHostIdleStopRefusal(environmentId)
+  if (held) {
+    throw held
+  }
+  return getPreferredPairedRuntimeConnection(environment)
+}
+
 export function createHostedBrowserSockets(
   root: string,
   control: BackendPortRpc,
@@ -93,25 +117,6 @@ export function createHostedBrowserSockets(
       handle.subscription.close()
     }
     await handle.route?.close()
-  }
-
-  async function resolve({ environmentId, pairingRevision }: HostedServer, signal: AbortSignal) {
-    const environment = answersTeammateViewHere(environmentId)
-      ? linkTeammateView(environmentId, 'Orca', closeHost)
-      : await resolveEnvironment(root, environmentId)
-    signal.throwIfAborted()
-    if (
-      environment.id !== environmentId ||
-      (environment.pairingRevision ?? environment.createdAt) !== pairingRevision ||
-      isRuntimeEnvironmentManuallyDisconnected(environmentId)
-    ) {
-      throw new Error('Browser host pairing changed or disconnected')
-    }
-    const held = browserHostIdleStopRefusal(environmentId)
-    if (held) {
-      throw held
-    }
-    return getPreferredPairedRuntimeConnection(environment)
   }
 
   async function invoke(params: unknown, signal: AbortSignal) {
@@ -195,7 +200,7 @@ export function createHostedBrowserSockets(
         let ready = true
         const route = new PairedRuntimeBrowserNetworkRoute({
           environmentId,
-          connection: () => resolve(call, abort.signal),
+          connection: () => resolveHostedServer(root, closeHost, call, abort.signal),
           lease: call.lease,
           executionHost: call.executionHost,
           executionHostRevision:
@@ -214,7 +219,7 @@ export function createHostedBrowserSockets(
       // Placement normally establishes the host's protocol and relay link. A fresh core has neither.
       const { timeoutMs } = call
       const started = performance.now()
-      let connection = await resolve(call, abort.signal)
+      let connection = await resolveHostedServer(root, closeHost, call, abort.signal)
       if (
         !answersTeammateViewHere(environmentId) &&
         !getRuntimeEnvironmentStatusSnapshot(environmentId)?.status
@@ -233,7 +238,7 @@ export function createHostedBrowserSockets(
         if (!status.ok) {
           throw new RemoteRuntimeClientError(status.error.code, status.error.message)
         }
-        connection = await resolve(call, abort.signal)
+        connection = await resolveHostedServer(root, closeHost, call, abort.signal)
       }
       const remaining = Math.ceil(timeoutMs - (performance.now() - started))
       if (remaining <= 0) {
