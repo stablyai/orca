@@ -214,6 +214,13 @@ it.each([
     '// 读取配置\nint read_config(void);\n'
   ],
   [
+    'GBK whose old side is guessed as Western with a higher score',
+    '2f2f20b3f5cabcbbaf0a696e74206d61696e28766f696429207b0a202072657475726e20303b0a7d0a2f2f20cacdb7c5c4dab4e6b2a2cdcbb3f6b3ccd0f20a696e74206d61696e28766f696429207b0a202072657475726e20303b0a7d0a',
+    '// 释放内存并退出程序\nint main(void) {\n  return 0;\n}\n',
+    '2f2f20b3f5cabcbbaf0a696e74206d61696e28766f696429207b0a202072657475726e20303b0a7d0a',
+    '// 初始化\nint main(void) {\n  return 0;\n}\n'
+  ],
+  [
     'Shift_JIS whose long comment is removed',
     '2f2a208f4997b9202a2f0a766f6964207175697428766f6964293b0a',
     '',
