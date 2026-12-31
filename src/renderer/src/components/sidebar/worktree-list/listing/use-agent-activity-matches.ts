@@ -33,7 +33,9 @@ function matches(
       return choices.includes('failed')
     case 'idle':
       return choices.includes('idle')
-    default:
+    // Only a confirmed status can match a filter.
+    case 'unconfirmed':
+    case 'unverifiable':
       return false
   }
 }
