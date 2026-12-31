@@ -42,14 +42,20 @@ export type RuntimeTerminalWriteOptions = {
 
 export class RuntimeTerminalWriter {
   constructor(
-    private readonly write: (ptyId: string, data: string, inputKind: TerminalInputKind) => boolean,
+    private readonly write: (
+      ptyId: string,
+      data: string,
+      inputKind: TerminalInputKind,
+      onWrite?: () => void
+    ) => boolean,
     private readonly getWriteHostPlatform: (ptyId: string) => NodeJS.Platform = () =>
       process.platform,
     private readonly getAgent: (ptyId: string) => TerminalAgent | null = () => null,
     private readonly writeWithSettlement?: (
       ptyId: string,
       data: string,
-      inputKind: TerminalInputKind
+      inputKind: TerminalInputKind,
+      onWrite?: () => void
     ) => WriteSettlement | Promise<WriteSettlement>,
     private readonly claimIdleShellPrompt: (ptyId: string) => Promise<boolean> = async () => false,
     private readonly readSubmitInput: (ptyId: string) => Promise<string> = async () =>
@@ -198,20 +204,18 @@ export class RuntimeTerminalWriter {
     data: string,
     options: RuntimeTerminalWriteOptions
   ): Promise<WriteSettlement | undefined> {
+    const onWrite = options.onWrite && (() => options.onWrite?.(ptyId, data))
     if (!options.requireWriteSettlement) {
-      if (!this.write(ptyId, data, options.inputKind)) {
+      if (!this.write(ptyId, data, options.inputKind, onWrite)) {
         throw new Error(options.suffixFailureError ?? 'terminal_not_writable')
       }
-      options.onWrite?.(ptyId, data)
       return undefined
     }
     if (!this.writeWithSettlement) {
       return writeRefused('provider_cannot_settle')
     }
     try {
-      const settlement = this.writeWithSettlement(ptyId, data, options.inputKind)
-      options.onWrite?.(ptyId, data)
-      return await settlement
+      return await this.writeWithSettlement(ptyId, data, options.inputKind, onWrite)
     } catch {
       return writeUnverifiable('provider_threw_after_handoff', true)
     }

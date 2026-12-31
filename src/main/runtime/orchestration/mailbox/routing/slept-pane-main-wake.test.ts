@@ -231,7 +231,12 @@ describe('main wakes a slept pane it owns', () => {
 
     slept.runtime.parts.ingestion.onPtyData(PTY_ID, READY_TITLE.codex, 3)
     await expect(sent).resolves.toMatchObject({ send: { accepted: true } })
-    expect(slept.write).toHaveBeenCalledExactlyOnceWith(PTY_ID, 'rm -rf build', 'driving')
+    expect(slept.write).toHaveBeenCalledExactlyOnceWith(
+      PTY_ID,
+      'rm -rf build',
+      'driving',
+      undefined
+    )
     slept.db.close()
   })
 })
