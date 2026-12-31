@@ -8,7 +8,7 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { AccountUsageList } from './AccountUsageList'
-import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import { normalizeUsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
 
 export function AccountSwitchList({
   heading,
@@ -74,7 +74,7 @@ export function AccountSwitchSection({
   return (
     <>
       {readings ? (
-        <AccountUsageList readings={readings} display={display} listed={rosterKnown}>
+        <AccountUsageList readings={readings} display={display}>
           {unlisted}
           {rosterKnown ? children : null}
         </AccountUsageList>

@@ -219,28 +219,29 @@ internal object NativeCrashLog {
           if (exit.reason == ApplicationExitInfo.REASON_ANR) {
             JSONObject().put("kind", "anr").put("name", "ANR").put("stack", mainThreadFrames(exit))
           } else {
-            // No tombstone: it holds memory, which can hold what the user typed.
             JSONObject().put("kind", "native").put("name", "signal ${exit.status}")
+              .put("stack", signalFrames(exit))
           }
         entry.put("message", exit.description ?: "").put("at", exit.timestamp)
           .put("ack", "$EXIT_ACK:${exit.timestamp}").putBuild(build)
       }
   }
 
-  // The trace lists every thread with its locks and registers; only the main thread's frames are kept.
+  @androidx.annotation.RequiresApi(Build.VERSION_CODES.R)
+  private fun signalFrames(exit: ApplicationExitInfo): String {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return ""
+    return try {
+      exit.traceInputStream?.use { nativeSignalFrames(it, MAX_FRAMES) } ?: ""
+    } catch (_: Exception) {
+      // A missing, truncated or unrecognized trace still leaves the signal to report.
+      ""
+    }
+  }
+
   @androidx.annotation.RequiresApi(Build.VERSION_CODES.R)
   private fun mainThreadFrames(exit: ApplicationExitInfo): String =
     try {
-      exit.traceInputStream?.bufferedReader()?.useLines { lines ->
-        lines.dropWhile { !it.startsWith("\"main\" ") }.drop(1)
-          .takeWhile { it.isNotBlank() }
-          .map { it.trim() }
-          .filter { it.startsWith("at ") || it.startsWith("native: ") }
-          // A library by name, not by path: the report redacts anything shaped like a path.
-          .map { it.replace(Regex("/\\S*/"), "") }
-          .take(MAX_FRAMES)
-          .joinToString("\n")
-      } ?: ""
+      exit.traceInputStream?.bufferedReader()?.useLines { anrMainThreadFrames(it, exit.pid, MAX_FRAMES) } ?: ""
     } catch (_: Exception) {
       ""
     }

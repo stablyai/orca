@@ -15,7 +15,7 @@ type RestoredStatusSweepServer = Pick<
   'listUnconfirmedRestoredStatuses' | 'reconcileEndedProcessForPaneKeys'
 >
 
-export type RestoredStatusDeadTerminalSweepDeps = {
+type RestoredStatusDeadTerminalSweepDeps = {
   server: RestoredStatusSweepServer
   /** Targeted provider liveness: true live, false absent, null when it cannot prove either. */
   probePtyLiveness: (ptyId: string) => Promise<boolean | null>

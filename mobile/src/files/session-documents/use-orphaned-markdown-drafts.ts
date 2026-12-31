@@ -4,8 +4,10 @@ import {
   discardMarkdownTabDraft,
   getDocumentEditDraftSnapshot,
   hasActiveDocumentEditDraft,
+  loadDocumentEditDraft,
   loadOrphanedWorkspaceMarkdownDrafts,
   markdownTabDraftKey,
+  releaseDocumentEditDraft,
   type DocumentEditDraft,
   type MarkdownDraftIndexEntry,
   type PersistedMarkdownDraft
@@ -277,6 +279,26 @@ export function useOrphanedMarkdownDrafts(scope: OrphanedMarkdownDraftsScope) {
     indexedRef.current = indexedRef.current?.filter((e) => e.tabId !== tabId) ?? null
   }, [])
 
+  /** Whether an open note has words kept from before a relaunch; undefined until the index is read. */
+  const keepsMarkdownDraft = useCallback(
+    (tabId: string): boolean | undefined =>
+      hasActiveDocumentEditDraft(markdownTabDraftKey(draftScope, tabId)) ||
+      indexedRef.current?.some((e) => e.tabId === tabId),
+    [draftScope]
+  )
+
+  const readKeptMarkdownDraft = useCallback(
+    async (tab: Extract<MobileSessionTab, { type: 'markdown' }>) => {
+      const key = markdownTabDraftKey(draftScope, tab.id)
+      const { id: tabId, title, relativePath, filePath } = tab
+      const location = { scope: draftScope, tabId, title, relativePath, filePath }
+      const draft = await loadDocumentEditDraft(key, location).catch(() => undefined)
+      releaseDocumentEditDraft(key)
+      return draft
+    },
+    [draftScope]
+  )
+
   const discardOrphanedMarkdownDraft = useCallback(
     async (
       tabId: string,
@@ -324,6 +346,8 @@ export function useOrphanedMarkdownDrafts(scope: OrphanedMarkdownDraftsScope) {
     persistedOrphanedDrafts,
     mergeOrphanedMarkdownTabs,
     discardOrphanedMarkdownDraft,
+    keepsMarkdownDraft,
+    readKeptMarkdownDraft,
     forgetIndexedMarkdownDraft
   }
 }

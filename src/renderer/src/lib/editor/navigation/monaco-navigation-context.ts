@@ -12,9 +12,9 @@ import { runtimePathsExist } from '@/runtime/files/metadata/runtime-path-existen
 import type { DefinitionSearchHost } from './symbol-definition-resolver'
 import type { ResolvedEditorNavContext } from './monaco-navigation-providers'
 import { MAX_PARSE_BYTES } from './tree-sitter-runtime'
-import { isWindowsAbsolutePathLike } from '../../../../../shared/file-access/cross-platform-path'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
 
-export type NavigationModelContext = {
+type NavigationModelContext = {
   worktreeId: string
   filePath: string
   relativePath: string

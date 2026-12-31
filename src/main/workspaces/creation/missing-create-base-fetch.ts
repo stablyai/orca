@@ -83,7 +83,7 @@ export async function fetchMissingCreateBase(
   }
   const remotes = await listCachedRemoteNames(repo.path, null, options)
   try {
-    if (remotes?.length !== 1 || remotes[0] !== recorded) {
+    if (!remotes || !remotes.includes(recorded) || remotes.includes('origin')) {
       if (!originFetch.ok && originFetch.errorKind !== 'missing_remote_ref') {
         return
       }

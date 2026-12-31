@@ -1,3 +1,8 @@
+import type { RuntimeGitStatusCommands } from './runtime-git-status-commands'
+import type { RuntimeGitDiffCommands } from './runtime-git-diff-commands'
+import type { RuntimeGitSyncCommands } from './runtime-git-sync-commands'
+import type { RuntimeGitGenerationCommands } from './runtime-git-generation-commands'
+import type { RuntimeGitStagingCommands } from './runtime-git-staging-commands'
 import type { RuntimeGitCommands } from './orca-runtime-git'
 
 type RuntimeGitCommandName =
@@ -56,7 +61,17 @@ type RuntimeGitCommandName =
   | 'getRuntimeGitRemoteCommitUrl'
   | 'getRuntimeGitBlame'
 
-export type RuntimeGitCommandSurface = Pick<RuntimeGitCommands, RuntimeGitCommandName>
+type PublicMethods<T> = Pick<T, keyof T>
+
+/** Picked from the classes, so go-to-definition on the service reaches the method. */
+export type RuntimeGitCommandSurface = Pick<
+  PublicMethods<RuntimeGitStatusCommands> &
+    PublicMethods<RuntimeGitDiffCommands> &
+    PublicMethods<RuntimeGitSyncCommands> &
+    PublicMethods<RuntimeGitGenerationCommands> &
+    PublicMethods<RuntimeGitStagingCommands>,
+  RuntimeGitCommandName
+>
 
 export function installRuntimeGitCommandSurface(
   target: RuntimeGitCommandSurface,

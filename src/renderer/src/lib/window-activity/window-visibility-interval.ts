@@ -1,7 +1,7 @@
 import { isOrcaWindowForegroundFocused } from '@/attention/orca-window-foreground-focus'
 
 export type WindowVisibilityIntervalTimer = ReturnType<typeof setInterval>
-export type WindowVisibilityJitterTimer = ReturnType<typeof setTimeout>
+type WindowVisibilityJitterTimer = ReturnType<typeof setTimeout>
 
 const MAX_VISIBILITY_JITTER_MS = 400
 // Visible windows behind another app slow remote/process polls instead of pausing (other displays still show them).

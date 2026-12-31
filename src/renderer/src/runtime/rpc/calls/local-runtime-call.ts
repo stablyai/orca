@@ -1,6 +1,6 @@
-import { waitForPromiseWithSignal } from '../../../../../shared/concurrency/abort-signal-reason'
-import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RpcMethodName } from '#shared/rpc-contract/rpc-params-catalog.generated'
 import {
   createRuntimeRpcAbortError,
   RuntimeRpcDeadlineError

@@ -2,7 +2,7 @@ import type {
   AgentSessionRestartFailure,
   AgentSessionRestartOffer
 } from '#shared/agent-session/lifecycle/resume/agent-session-restart-offer'
-import { restartActivityOnlyWaitsOnPerson } from '../../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-activity'
+import { restartActivityOnlyWaitsOnPerson } from '#shared/agent-session/lifecycle/stopping/agent-session-restart-activity'
 
 export type ResumeCandidate = AgentSessionRestartOffer
 

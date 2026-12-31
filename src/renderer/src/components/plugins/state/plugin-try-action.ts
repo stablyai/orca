@@ -1,8 +1,8 @@
 // @protected-copy scope=file
 // Why: the language-pack Try it toast and its switch-back action.
 import { toast } from 'sonner'
-import type { PluginManifest } from '../../../../../shared/plugins/manifest/plugin-manifest'
-import { isUsablePluginLanguagePack } from '../../../../../shared/plugins/languages/plugin-language-pack-usability'
+import type { PluginManifest } from '#shared/plugins/manifest/plugin-manifest'
+import { isUsablePluginLanguagePack } from '#shared/plugins/languages/plugin-language-pack-usability'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { usePluginLanguagePackStore } from '@/store/plugins/localization/plugin-language-packs'
@@ -29,7 +29,7 @@ function fromSettingsToWorkspace(act: () => void): void {
 }
 
 /** The first file extension a plugin's grammars declare, which a blank file can show off. */
-export function firstSyntaxExtension(
+function firstSyntaxExtension(
   syntaxes: readonly { extensions: readonly string[] }[]
 ): string | null {
   return syntaxes.find((syntax) => syntax.extensions.length > 0)?.extensions[0] ?? null
