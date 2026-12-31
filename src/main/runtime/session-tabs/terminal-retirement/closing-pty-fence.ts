@@ -1,5 +1,5 @@
-import type { PtyIncarnationId } from '#shared/terminal/pty/lifecycle/pty-incarnation'
-import { isSuccessor, type OwedPtyIncarnations } from './explicit-terminal-close-pty-stops'
+import { isSuccessor, type PtyIncarnationId } from '#shared/terminal/pty/lifecycle/pty-incarnation'
+import type { OwedPtyIncarnations } from './explicit-terminal-close-pty-stops'
 
 /** The terminals closes take out of the layout, until their stop settles: placement must not show them again. */
 export class ClosingPtyFence {
