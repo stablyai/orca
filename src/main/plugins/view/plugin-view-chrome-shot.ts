@@ -29,7 +29,7 @@ export async function shootPluginChrome(
     params.colorScheme,
     deps.windowShown()
   )
-  const { cursor } = deps.logsSince(pluginKey)
+  const { cursor } = await deps.logsSince(pluginKey)
   const captureId = randomUUID()
   return withPaintingWhileHidden([contents], async () => {
     try {
@@ -54,10 +54,10 @@ export async function shootPluginChrome(
       if (!reply.panel) {
         throw new Error(`Orca did not report where its ${region} is drawn.`)
       }
+      deps.assertActive?.()
       const image = await capturePluginPanelPng(contents, reply.panel.rect)
-      const logged = deps
-        .logsSince(pluginKey, cursor)
-        .lines.filter((line) => line.level === 'error')
+      const logged = (await deps.logsSince(pluginKey, cursor)).lines
+        .filter((line) => line.level === 'error')
         .map((line) => line.line)
       return {
         pluginKey,

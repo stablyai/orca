@@ -1,3 +1,4 @@
+import { setPluginViewForRpc } from '../runtime/rpc/methods/plugins/plugin-rpc-slots'
 import { z } from 'zod'
 import type { Store } from '../persistence/loading-store/store'
 import type { PluginWindowAction } from '../plugins/plugin-desktop-snapshot'
@@ -91,11 +92,15 @@ export async function createPluginWindowActions(call: PluginDesktopCall, store: 
     }
   }
   const bindHostViews: PluginStartupHost['bindHostViews'] = (
-    _service,
+    service,
     runtime,
     registerRollback
   ) => {
     registerRollback(() => setPluginHostRendererRequest(null))
+    registerRollback(() => setPluginViewForRpc(null))
+    setPluginViewForRpc(async () =>
+      (await import('../plugins/view/plugin-view-core')).pluginDevTools(service, call)
+    )
     setPluginHostRendererRequest(async (body, pluginKey, scope) => {
       const key = pluginHostWindowKey(runtime, body)
       scope.assertActive()
