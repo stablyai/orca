@@ -67,8 +67,6 @@ Hosts that ask for a verification code or another keyboard-interactive prompt (a
 
 If the built-in client and host have no compatible SSH algorithm, Orca retries through your system `ssh`, which can use the algorithms configured for that installation.
 
-If forwarded ports are slow over a weak link, set `Compression yes` for the host in `~/.ssh/config` and reconnect. Orca's own terminal and chat traffic gains little, because Orca already compresses large messages.
-
 ## Status
 
 Remote worktrees show a chip with live SSH status — green connected, yellow reconnecting, red disconnected. While an SSH host is still connecting, Orca can list workspaces from **persisted local metadata** so the sidebar is not empty until the live provider comes up; those rows refresh to authoritative remote state once the connection settles. Disconnects don't kill running agents; Orca reconnects and re-attaches, replaying scrolling output and restoring full-screen app panes from their rendered frame instead of returning them blank or fragmented. Keystrokes you type while a restored SSH terminal reattaches are kept, not dropped. When a host drops, the affected workspace card can show an inline **Connect** / reconnect control so you can recover without opening a terminal overlay or hunting the status bar. If an SSH connection drops with a "Multiplexer disposed" style failure, Orca recovers automatically instead of leaving the pane stuck until you restart. Agent status (working / idle / blocked) propagates over SSH the same way it does locally, so the sidebar and [Agents feed](/docs/activity) reflect remote agents in real time.
