@@ -6,21 +6,38 @@ import { resolveAdmittedClaudeTranscriptPath } from './claude-at-rest-history-re
 
 const READ_BYTES = 64 * 1024
 
-function lastAiTitle(chunk: string): string | null {
-  for (const line of chunk.split('\n').toReversed()) {
-    if (!line.includes('"ai-title"')) {
+type ClaudeTitles = { custom?: string; ai?: string; copiedAt?: string }
+
+function readTitles(chunk: string, sessionId: string, titles: ClaudeTitles): void {
+  for (const line of chunk.split('\n')) {
+    if (
+      !line.includes('"ai-title"') &&
+      !line.includes('"custom-title"') &&
+      !line.includes('"forkedFrom"')
+    ) {
       continue
     }
     try {
       const row = claudeRecord(JSON.parse(line))
-      if (row?.type === 'ai-title' && typeof row.aiTitle === 'string' && row.aiTitle.trim()) {
-        return row.aiTitle
+      if (!row || (row.sessionId != null && row.sessionId !== sessionId)) {
+        continue
+      }
+      // Older copies share the last forked message's timestamp with the SDK's title.
+      if (claudeRecord(row.forkedFrom) && typeof row.timestamp === 'string') {
+        titles.copiedAt = row.timestamp
+      }
+      if (row.type === 'custom-title' && typeof row.customTitle === 'string') {
+        if (row.orcaCopyTitle === true || (titles.copiedAt && row.timestamp === titles.copiedAt)) {
+          continue
+        }
+        titles.custom = row.customTitle.trim()
+      } else if (row.type === 'ai-title' && typeof row.aiTitle === 'string' && row.aiTitle.trim()) {
+        titles.ai = row.aiTitle
       }
     } catch {
       // The window's edge or a write in progress can cut a line.
     }
   }
-  return null
 }
 
 async function readWindow(handle: FileHandle, position: number): Promise<string> {
@@ -33,7 +50,7 @@ async function readWindow(handle: FileHandle, position: number): Promise<string>
   return buffer.toString('utf8', 0, bytesRead)
 }
 
-/** The title Claude last generated for the session, from its transcript's last or first 64 KB. */
+/** Match History's rename precedence within the first and last 64 KB. */
 export async function readClaudeOwnTitle(
   session: Pick<ClaudeSession, 'providerSessionId'> & {
     initialization: Pick<ClaudeSession['initialization'], 'claudeConfigDir' | 'cwd'>
@@ -55,10 +72,12 @@ export async function readClaudeOwnTitle(
   const handle = await open(resolved.transcriptPath, 'r')
   try {
     const tail = Math.max(0, (await handle.stat()).size - READ_BYTES)
-    return (
-      lastAiTitle(await readWindow(handle, tail)) ??
-      (tail > 0 ? lastAiTitle(await readWindow(handle, 0)) : null)
-    )
+    const titles: ClaudeTitles = {}
+    readTitles(await readWindow(handle, 0), providerSessionId, titles)
+    if (tail > 0) {
+      readTitles(await readWindow(handle, tail), providerSessionId, titles)
+    }
+    return titles.custom || titles.ai || null
   } finally {
     await handle.close()
   }

@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { readClaudeOwnTitle } from '../../claude/transcripts/claude-own-title'
+import { publishClaudeConversationTranscript } from '../../claude/transcripts/claude-conversation-transcript-publication'
 import { setAgentSessionRecordConversationName } from '../../runtime/agent-session/records/agent-session-record-conversation-name'
 import { createStructuredChatProviderNamer } from './structured-chat-provider-name'
 
@@ -138,4 +139,49 @@ it('finds the newest title at either end of a long transcript, past a cut last l
     `${JSON.stringify({ ...TITLE, aiTitle: 'Newer' })}\n{"type":"ai-title","aiT`
   )
   expect(await readClaudeOwnTitle(session)).toBe('Newer')
+})
+
+it('prefers a manual Claude title across transcript windows until cleared', async () => {
+  const manual = { type: 'custom-title', sessionId: 'claude-1', customTitle: 'My investigation' }
+  const { file, session } = await transcript([
+    manual,
+    ...Array.from({ length: 150 }, () => REPLY),
+    TITLE,
+    { ...manual, sessionId: 'claude-2', customTitle: 'Other session' }
+  ])
+  const named = chat(() => readClaudeOwnTitle(session))
+  await named.endTurn()
+  expect(named.name()).toBe('My investigation')
+
+  await appendFile(file, `${JSON.stringify({ ...manual, customTitle: ' ' })}\n`)
+  expect(await readClaudeOwnTitle(session)).toBe('Login redirect loop')
+})
+
+it('ignores copy titles on rewind and fork but accepts a later manual rename', async () => {
+  const timestamp = '2026-12-28T00:00:00.000Z'
+  const copied = {
+    type: 'user',
+    sessionId: 'claude-1',
+    forkedFrom: { sessionId: 'source', messageUuid: 'original' },
+    timestamp
+  }
+  const title = { type: 'custom-title', sessionId: 'claude-1', customTitle: 'first message (fork)' }
+  const { file, session } = await transcript([copied, { ...title, timestamp }])
+  expect(await readClaudeOwnTitle(session)).toBeNull()
+
+  await appendFile(file, `${JSON.stringify(TITLE)}\n`)
+  expect(await readClaudeOwnTitle(session)).toBe('Login redirect loop')
+  await appendFile(file, `${JSON.stringify({ ...title, customTitle: 'My branch (fork)' })}\n`)
+  expect(await readClaudeOwnTitle(session)).toBe('My branch (fork)')
+})
+
+it('skips an Orca copy title even when the copied message is outside the read windows', async () => {
+  const { file, session } = await transcript([])
+  await publishClaudeConversationTranscript(`${file}.tmp`, file, [
+    { ...REPLY, forkedFrom: { sessionId: 'source' }, timestamp: new Date(NOW).toISOString() },
+    ...Array.from({ length: 150 }, () => REPLY),
+    { type: 'custom-title', sessionId: 'claude-1', customTitle: 'Branch' }
+  ])
+  await appendFile(file, `${JSON.stringify(TITLE)}\n`)
+  expect(await readClaudeOwnTitle(session)).toBe('Login redirect loop')
 })
