@@ -210,14 +210,15 @@ export function QuickCommandsSheet(props: Props) {
         {visible && view === 'editor' && draft ? (
           <SheetHeader
             title={title}
-            leading={{ label: t('common.cancel', 'Cancel'), onPress: backToList }}
+            leading={{ label: t('common.cancel', 'Cancel'), symbol: 'close', onPress: backToList }}
             trailing={
               retry
-                ? { label: t('common.retry', 'Retry'), onPress: retry }
+                ? { label: t('common.retry', 'Retry'), symbol: 'reset', onPress: retry }
                 : {
                     label: draft.id
                       ? t('common.save', 'Save')
                       : t('session.quickCommandsSheet.add', 'Add'),
+                    symbol: 'check',
                     onPress: () => void handleSave(),
                     disabled: !ready || !isQuickCommandDraftValid(draft, agentPromptMaxLength),
                     busy: saving

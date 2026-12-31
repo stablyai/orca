@@ -6233,6 +6233,7 @@
       "orderBy": "Ordnen nach",
       "title": "Filter & Anzeige",
       "done": "Fertig",
+      "reset": "Zurücksetzen",
       "repositories": "Repositorys",
       "sort": "Sortieren",
       "project": "Projekt",
@@ -6345,17 +6346,11 @@
       "browseProjects": "Projekte durchsuchen",
       "chooseProject": "GitHub-Projekt auswählen",
       "currentIteration": "Aktuell",
-      "emptyField": "Leer",
-      "issueSubtitle": "Issue · {{repository}}{{number}}",
-      "itemSubtitle": "Projekteintrag · {{repository}}{{number}}",
       "items": "Einträge",
-      "moreFields_one": "+{{count}} Feld",
-      "moreFields_other": "+{{count}} Felder",
       "loading": "Projekt wird geladen…",
       "noMatches": "Keine passenden Projekteinträge.",
       "noField": "Ohne {{field}}",
       "noItems": "Keine Projekteinträge",
-      "pullRequestSubtitle": "Pull Request · {{repository}}{{number}}",
       "linkedPullRequestsOverflow": "+{{count}} weitere"
     },
     "githubProjectPickers": {
@@ -6493,42 +6488,17 @@
       "viewNumber": "Ansicht #{{number}}",
       "viewOrder": "Reihenfolge der Ansicht"
     },
-    "projectComments": {
-      "comments_one": "{{count}} Kommentar",
-      "comments_other": "{{count}} Kommentare",
-      "discussion": "Diskussion",
-      "noComments": "Keine Kommentare.",
-      "resolvedCommentBy": "Erledigter Kommentar von {{author}}",
-      "resolvedThreadBy": "Erledigter Thread von {{author}}",
-      "show": "Anzeigen"
-    },
     "projectDetailDrawer": {
       "addRepositoryFromDesktop": "{{repository}} wurde Orca noch nicht hinzugefügt. Das Repository in der Desktop-App hinzufügen und anschließend die Aufgaben in der mobilen App aktualisieren.",
-      "closeItem": "Eintrag schließen",
-      "copyGitHubLink": "GitHub-Link kopieren",
       "copyRepository": "Repository kopieren",
-      "createWorkspace": "Arbeitsbereich erstellen",
       "draftIssue": "Issue-Entwurf",
       "issue": "Issue",
-      "mergePullRequest": "Pull Request mergen",
-      "mergeRepositoryRequirement": "Für den Merge muss dieses Repository in Orca vorhanden sein.",
       "openInGitHub": "In GitHub öffnen",
-      "projectItem": "Projekteintrag",
-      "projectSubtitle": "GitHub-Projekt · {{repository}}{{itemNumber}}",
       "pullRequest": "Pull Request",
-      "reopenItem": "Eintrag erneut öffnen",
       "repositoryNotInOrca": "Repository nicht in Orca",
-      "status": "Status",
-      "type": "Typ",
-      "workspaceCreationRequirement": "Arbeitsbereiche können nur aus GitHub-Issues und Pull Requests erstellt werden.",
       "notInOrca": "Nicht in Orca",
       "cloneTo": "Nach {{host}} klonen",
       "chooseItsFolder": "Ordner auswählen…"
-    },
-    "projectMetadataEditors": {
-      "description": "Beschreibung",
-      "noDescription": "Keine Beschreibung.",
-      "title": "Titel"
     },
     "providerPickers": {
       "allRepositories": "Alle Repositorys",
@@ -6713,13 +6683,9 @@
       "addProjectFailed": "Projekt konnte nicht hinzugefügt werden.",
       "addRepoBeforeCreateWorkspace": "Füge das Repository des Projekteintrags zu Orca hinzu, bevor du einen Arbeitsbereich erstellst.",
       "expectedProjectUrlOrOwnerNumber": "Eine Projekt-URL oder Eigentümer/Nummer wurde erwartet.",
-      "itemNotEditableOnMobile": "Dieser Projekteintrag kann mobil nicht bearbeitet werden.",
       "loadProjectViewFailed": "Projektansicht konnte nicht geladen werden",
-      "mergePullRequestFailed": "Pull Request konnte nicht gemergt werden",
       "noSupportedViews": "Dieses Projekt hat keine unterstützten Ansichten.",
       "selectProjectFailed": "Projekt konnte nicht ausgewählt werden",
-      "updateGitHubItemFailed": "GitHub-Eintrag konnte nicht aktualisiert werden",
-      "updateItemFailed": "Eintrag konnte nicht aktualisiert werden",
       "updateStatusFailed": "Status konnte nicht aktualisiert werden"
     },
     "workspaceCreationErrors": {
@@ -10380,7 +10346,6 @@
       "backToBots": "Zurück zu den Bots",
       "newChat": "Neuer Chat",
       "yourChats": "Deine Chats",
-      "backLabel": "Bots",
       "reconnecting": "Verbindung zum Computer von {{owner}} wird wiederhergestellt…"
     },
     "newAgentChatUnavailable": "Nicht verfügbar",
