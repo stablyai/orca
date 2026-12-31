@@ -6,7 +6,7 @@ import { HomePanes } from '../src/home/HomePanes.web'
 import { provideHomePanes, useHasHomePanes } from '../src/layout/use-home-panes.web'
 import { MobileHomeScreen } from '../src/home/MobileHomeScreen'
 import { HOME_TAB_ORDER_KEY, seedHomeTabOrder } from '../src/home/tabs/home-tab-order'
-import { WorkspaceDetailPlaceholder } from '../src/worktree/row-presentation/WorkspaceDetailPlaceholder'
+import { NothingBeside } from '../src/home/NothingBeside'
 import { readPageStorage } from '../src/mobile-web-shell/bridge/page-storage/page-async-storage'
 
 let seeded = false
@@ -30,5 +30,5 @@ export default function HomePage() {
   useState(seedHome)
   useEffect(startLaunchPicture, [])
   // Beside the screens it opens, Home is the layout's.
-  return useHasHomePanes() ? <WorkspaceDetailPlaceholder /> : <MobileHomeScreen />
+  return useHasHomePanes() ? <NothingBeside /> : <MobileHomeScreen />
 }

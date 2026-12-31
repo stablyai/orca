@@ -3,6 +3,8 @@ import { memo } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
+import { botHomeWorktreeId } from '../../bots/core/host-bots-read'
+import { useIsBeside } from '../../navigation/open-beside'
 import { pressedStyle, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -61,6 +63,10 @@ function HomeBotListRowComponent(props: {
       : said
   const more = ask && ask.more > 0 ? `+${ask.more}` : null
   const age = ask?.age ?? row.age
+  const beside = useIsBeside(
+    row.pairedHostId,
+    row.kind === 'bot' ? botHomeWorktreeId(row.bot) : row.kind === 'group' ? row.group.id : row.key
+  )
   const asleep = state === 'asleep'
   const pending = row.pending === true && line === ''
   const { onLongPress, ...rowActions } = botRowProps(row, props, t, ask?.onPress)
@@ -88,6 +94,7 @@ function HomeBotListRowComponent(props: {
         style={({ pressed }) => [
           styles.row,
           props.nested && { paddingLeft: NESTED_INSET },
+          beside && styles.beside,
           pressed && styles.pressed
         ]}
       >
@@ -152,6 +159,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingVertical: spacing.sm,
     minHeight: 62
   },
+  beside: { backgroundColor: colors.bgPanel },
   pressed: { backgroundColor: colors.translucentFill },
   text: { flex: 1, minWidth: 0 },
   // Over the ask's touch area, so the name always opens the bot.

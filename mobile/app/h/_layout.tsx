@@ -15,9 +15,11 @@ import {
   saveHostSidebarWidth
 } from '../../src/storage/preferences'
 import { HostProtocolGate } from '../../src/components/host-connection/HostProtocolGate'
+import { OpensInOwnPage } from '../../src/components/host-connection/OpensInOwnPage'
 import { useHostProtocolGates } from '../../src/components/host-connection/host-protocol-gates-context'
 import { HostScreen } from '../../src/host-screen/HostScreen'
 import { updateLastConnected } from '../../src/host-catalog/host-connection-history'
+import { useOpenOverHome } from '../../src/navigation/open-beside'
 import { HostStack } from '../../src/navigation/host-stack'
 import { RouteShownContext, useRouteShown } from '../../src/navigation/route-shown'
 import { AgentSpinnerActiveContext } from '../../src/agents/presentation/agent-spinner-visibility'
@@ -106,6 +108,7 @@ export default function HostGroupLayout() {
   }, [])
 
   const besideHome = useContext(HostSidebarShownContext)
+  const openOverHome = useOpenOverHome()
   const hideSidebar = useCallback(() => setSidebarOpen(false), [])
   const revealSidebar = useCallback(() => setSidebarOpen(true), [])
   const [hostAreaServing, setHostAreaServing] = useState(false)
@@ -179,7 +182,11 @@ export default function HostGroupLayout() {
 
   // Keep detail Stack at a stable tree position so fold/rotation cannot remount navigation.
   return (
-    <HostProtocolGate hostId={hostId} transparentWhilePending={overlayRoute}>
+    <HostProtocolGate
+      hostId={hostId}
+      transparentWhilePending={overlayRoute}
+      blocked={openOverHome ? <OpensInOwnPage open={openOverHome} /> : undefined}
+    >
       <HostConnectionRecorder hostId={hostId} />
       {/* One dictation per host document, outliving the session screen that started it. */}
       <StackSideArea panel={showSidebar}>

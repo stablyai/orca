@@ -20,7 +20,7 @@ import { stringifyRouteHref, type RouterHref } from './route-href'
 import { RouteLeftContext } from './route-shown'
 import { useBackClaim } from './use-back-claim.web'
 import { leaveHostRoute } from '../host-route-exit'
-import { BesideHomeContext, openHrefBeside } from './open-beside.web'
+import { BesideHomeContext, openBeside, standsBeside } from './open-beside.web'
 import { WorkspacePeerContext, workspacePeerHref } from './workspace-peer-route'
 import type { RouteHandoff, ShellSessionHandoff } from './route-handoff'
 import {
@@ -85,8 +85,10 @@ export function servedHere(client: BridgeRpcClient, target: string): boolean {
   // An app page shows one screen; even its own path with other params is another entry on the app's stack.
   const pathname = pathnameOf(target)
   if (readPageComputers() !== null) {
-    // Beside Home, one computer's screen leads to the next.
-    return window.location.pathname.startsWith('/h/') && pathname.startsWith('/h/')
+    // Beside Home, one computer's screen leads to the next, or back to nothing.
+    return (
+      window.location.pathname.startsWith('/h/') && (pathname === '/' || standsBeside(pathname))
+    )
   }
   const session = client.getShellSession()
   const pattern = (session?.pageRoutes ?? []).find((candidate) =>
@@ -207,8 +209,7 @@ export function useRouteHandoff(): RouteHandoff {
         const { anchor: _anchor, ...params } = href.params
         target = stringifyRouteHref(workspacePeerHref({ ...href, params }, peer))
       }
-      return !besideHome &&
-        openHrefBeside(target, () => void postRouteToShell(client, target, report))
+      return !besideHome && openBeside(target)
         ? 'handed-off'
         : handOffRoute(client, target, report, replace)
     }

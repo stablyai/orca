@@ -1,6 +1,6 @@
 import { Component, useCallback, useEffect, useLayoutEffect, type ReactNode } from 'react'
 import { StyleSheet, useWindowDimensions, View } from 'react-native'
-import { usePathname, useRouter } from 'expo-router'
+import { usePathname, useRouter, type Href } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { HostSidebarShownContext } from '../layout/host-sidebar-reveal'
 import { OutsideNavRail } from '../layout/nav-rail-scope'
@@ -8,13 +8,15 @@ import { PaneWidthContext } from '../layout/pane-size'
 import { getResponsiveLayoutMetrics } from '../layout/responsive-layout-metrics'
 import {
   BesideHomeContext,
+  decodedPath,
+  hrefBeside,
   setOpensBeside,
   showBeside,
-  shownBeside,
-  type Beside
+  shownBeside
 } from '../navigation/open-beside.web'
 import { RouteShownContext } from '../navigation/route-shown'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { usePageBridgeClient } from '../transport/connection/client-context.web'
 import { MobileHomeScreen } from './MobileHomeScreen'
 
 const LIST_WIDTH = 320
@@ -28,11 +30,12 @@ export function HomePanes({ children }: { children: ReactNode }) {
   const { width, height } = useWindowDimensions()
   const insets = useSafeAreaInsets()
   const router = useRouter()
+  const client = usePageBridgeClient()
   const pathname = usePathname()
   const wide = getResponsiveLayoutMetrics(width, height).isWideLayout
   const atHome = !pathname.startsWith('/h/')
   const open = useCallback(
-    ({ href }: Beside) => {
+    (href: Href) => {
       // One screen at a time: Back from any of them returns to the list.
       if (atHome) {
         router.push(href)
@@ -55,19 +58,21 @@ export function HomePanes({ children }: { children: ReactNode }) {
   useEffect(() => {
     const beside = shownBeside()
     // Its row is lit only while the screen itself, or one opened from it, is up.
-    if (beside && !decodeURIComponent(pathname).includes(beside.worktreeId)) {
+    if (beside && (atHome || !decodedPath(pathname).includes(beside.targetId))) {
       showBeside(null)
     }
-  }, [pathname])
+  }, [atHome, pathname])
   // The computer's own page may still draw what broke here, so the app opens it over Home.
   const onFault = useCallback(
     (error: unknown) => {
       console.warn('[home-panes] a screen beside Home failed', { error })
-      const failed = shownBeside()
+      const failed = hrefBeside(pathname)
       router.replace('/')
-      failed?.openOverHome()
+      if (failed) {
+        client.notifyNavigate(failed)
+      }
     },
-    [router]
+    [client, pathname, router]
   )
   return (
     <View style={styles.row}>
