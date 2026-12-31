@@ -100,7 +100,14 @@ export function useMobileBrowserLiveTyping({
     setValue('')
   }, [])
   // A tap or navigation may move the page to another field, which holds none of what was typed.
-  useEffect(() => pageInput.onFocusMove(resetMirror), [pageInput, resetMirror])
+  useEffect(
+    () =>
+      pageInput.onFocusMove(() => {
+        resetMirror()
+        typingLostRef.current = false
+      }),
+    [pageInput, resetMirror]
+  )
   useEffect(
     () =>
       pageInput.onTypingLost(() => {
@@ -165,8 +172,11 @@ export function useMobileBrowserLiveTyping({
   // A word still composing goes to the page before the key, so the key never lands ahead of it or drops it.
   const sendAfterField = useCallback(
     (key: string) => {
-      send([...liveTypingSteps(sentRef.current, fieldRef.current), { key }])
+      const steps = [...liveTypingSteps(sentRef.current, fieldRef.current), { key }]
       resetMirror()
+      typingLostRef.current = false
+      // Last: a refused send marks the typing lost again.
+      send(steps)
     },
     [resetMirror, send]
   )

@@ -147,7 +147,7 @@ export function MobileTerminalPhoneDockKeys({
   const innerWidth =
     screen.width - insets.left - insets.right - 2 * TOOLBAR_MARGIN - 2 - 2 * PANEL_PADDING
   // Large text would cut the names to a letter or two, so fewer keys share a row.
-  const largeText = useSystemTextScale() > LARGE_TEXT_SCALE
+  const largeText = useSystemTextScale() >= LARGE_TEXT_SCALE
   const columns = (count: number) => Math.floor((innerWidth - (count - 1) * spacing.sm) / count)
   const shortcutWidth = columns(largeText ? 1 : 2)
   const extraKey = largeText ? { width: columns(3) } : { flex: true }
