@@ -21,11 +21,6 @@ class AudioEngine {
     private static let stopping = DispatchGroup()
     private static let sessionOwnerLock = NSLock()
     private static var sessionOwnerCounter: UInt64 = 0
-    private static var currentSessionOwner: UInt64 {
-        sessionOwnerLock.lock()
-        defer { sessionOwnerLock.unlock() }
-        return sessionOwnerCounter
-    }
     private var sessionOwner: UInt64 = 0
 
     public var onMicDataCallback: ((Data) -> Void)?
@@ -119,11 +114,13 @@ class AudioEngine {
         }
 
         guard activate, !isTornDown else { return }
-        try session.setActive(true)
+        // The activation and its owner update are one critical section so a delayed
+        // teardown retry can never deactivate a session a newer engine just activated.
         Self.sessionOwnerLock.lock()
+        defer { Self.sessionOwnerLock.unlock() }
+        try session.setActive(true)
         Self.sessionOwnerCounter &+= 1
         sessionOwner = Self.sessionOwnerCounter
-        Self.sessionOwnerLock.unlock()
     }
 
     private func removeInputTap() {
@@ -287,20 +284,27 @@ class AudioEngine {
 
     private func deactivateSession(attempt: Int = 0) {
         let session = AVAudioSession.sharedInstance()
-        let owner = sessionOwner
+        Self.sessionOwnerLock.lock()
+        guard sessionOwner == Self.sessionOwnerCounter else {
+            Self.sessionOwnerLock.unlock()
+            return
+        }
         do {
             try session.setActive(false, options: .notifyOthersOnDeactivation)
             // A record-only category can hide the output route (including CarPlay) on the next
             // dictation, so restore a playback category once the session is inactive.
             try? session.setCategory(.playback, mode: .default)
+            Self.sessionOwnerCounter &+= 1
+            Self.sessionOwnerLock.unlock()
         } catch {
+            Self.sessionOwnerLock.unlock()
             print("Could not set the audio session to inactive: \(error)")
             guard attempt == 0 else { return }
             // A route change can keep the session busy briefly; retry once after it settles.
-            // Only the engine that still owns the shared session may deactivate it.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-                guard let self, !self.isRecording else { return }
-                guard owner != 0, owner == Self.currentSessionOwner else { return }
+            // The retry retains this engine until it finishes; the locked owner check inside
+            // deactivateSession skips it if a newer engine has claimed the shared session.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [self] in
+                guard !self.isRecording else { return }
                 self.deactivateSession(attempt: attempt + 1)
             }
         }
