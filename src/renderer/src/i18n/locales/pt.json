@@ -771,10 +771,17 @@
         "runningListUnavailable": "O Windows não informou se a distribuição está em execução.",
         "guestUnanswered": "A distribuição está em execução, mas não respondeu à verificação do Orca.",
         "orcadUnanswered": "O servidor Orca na distribuição não respondeu.",
+        "restartChatsRunning_one": "Nada foi encerrado: este host ainda tem {{count}} chat em execução. Feche-o primeiro e tente novamente. Os chats fechados permanecem no histórico. O chat de um bot continua em execução quando a aba dele é fechada; ele para quando fica ocioso, conforme definido em “Parar agentes inativos após”. Se essa opção estiver definida como “Nunca”, altere-a primeiro.",
+        "restartChatsRunning_other": "Nada foi encerrado: este host ainda tem {{count}} chats em execução. Feche-os primeiro e tente novamente. Os chats fechados permanecem no histórico. O chat de um bot continua em execução quando a aba dele é fechada; ele para quando fica ocioso, conforme definido em “Parar agentes inativos após”. Se essa opção estiver definida como “Nunca”, altere-a primeiro.",
+        "restartChatsRunning_many": "Nada foi encerrado: este host ainda tem {{count}} chats em execução. Feche-os primeiro e tente novamente. Os chats fechados permanecem no histórico. O chat de um bot continua em execução quando a aba dele é fechada; ele para quando fica ocioso, conforme definido em “Parar agentes inativos após”. Se essa opção estiver definida como “Nunca”, altere-a primeiro.",
+        "restartCountUnanswered": "Nada foi encerrado: o servidor do Orca não informou o que está em execução neste host. Tente novamente em instantes.",
         "restartGaveUp_one": "Não foi possível reiniciar o servidor Orca em {{distro}} após {{count}} tentativa",
         "restartGaveUp_other": "Não foi possível reiniciar o servidor Orca em {{distro}} após {{count}} tentativas",
         "restartGaveUp_many": "Não foi possível reiniciar o servidor Orca em {{distro}} após {{count}} tentativas",
         "distroStoppedMeanwhile": "{{distro}} parou antes de o Orca terminar. O Orca só a inicia novamente quando você pedir.",
+        "removeChatsRunning_one": "O Orca não removeu o host nem encerrou nada: ele ainda tem {{count}} chat em execução. Feche o chat e remova o host novamente. Se o host estiver desconectado, conecte-o primeiro. Os chats fechados permanecem no histórico. O chat de um bot continua em execução quando a aba dele é fechada; ele para quando fica ocioso, conforme definido em “Parar agentes inativos após”. Se essa opção estiver definida como “Nunca”, altere-a primeiro.",
+        "removeChatsRunning_other": "O Orca não removeu o host nem encerrou nada: ele ainda tem {{count}} chats em execução. Feche os chats e remova o host novamente. Se o host estiver desconectado, conecte-o primeiro. Os chats fechados permanecem no histórico. O chat de um bot continua em execução quando a aba dele é fechada; ele para quando fica ocioso, conforme definido em “Parar agentes inativos após”. Se essa opção estiver definida como “Nunca”, altere-a primeiro.",
+        "removeChatsRunning_many": "O Orca não removeu o host nem encerrou nada: ele ainda tem {{count}} chats em execução. Feche os chats e remova o host novamente. Se o host estiver desconectado, conecte-o primeiro. Os chats fechados permanecem no histórico. O chat de um bot continua em execução quando a aba dele é fechada; ele para quando fica ocioso, conforme definido em “Parar agentes inativos após”. Se essa opção estiver definida como “Nunca”, altere-a primeiro.",
         "removeCommandFailed": "O Orca não conseguiu confirmar que o servidor dele em {{distro}} parou.",
         "removeCommandUnanswered": "{{distro}} não respondeu a tempo enquanto o Orca parava o servidor dele.",
         "serviceUnconfirmed": "O serviço WSL não confirmou se a distribuição está em execução.",
@@ -11779,8 +11786,7 @@
           "682293cadf": "Mostra o botão do Orca Mobile no topo da barra lateral esquerda.",
           "d4f2b65f30": "Mostra o atalho do Orca Mobile na barra lateral.",
           "49089c92b3": "Mostrar Botão do Orca Mobile",
-          "signInOutro": ", depois entre na sua conta ou pareie abaixo.",
-          "accountAccessNote": "Celulares conectados à sua conta podem abrir este computador."
+          "signInAsOutro": ", depois entre como {{email}} ou pareie abaixo."
         },
         "PrivacyDiagnosticBundleControls": {
           "dc8404a930": "Criar arquivo de diagnóstico",
@@ -12974,6 +12980,7 @@
           "restartAsWslHost": {
             "button": "Reiniciar como host WSL",
             "title": "Reiniciar como host WSL?",
+            "closeChatsFirst": "Encerra todos os terminais em {{host}}, incluindo os que um host SSH abriu, e depois reinicia o servidor do Orca como host WSL. Feche primeiro os chats em execução: um chat em execução também é encerrado ou impede que o servidor seja reiniciado.",
             "cancel": "Cancelar",
             "action": "Encerrar terminais e reiniciar"
           },
@@ -16165,6 +16172,7 @@
           "workspacesFailed": "Não foi possível remover {{count}} dos espaços de trabalho deste host. O host foi mantido para que você possa tentar novamente.",
           "advanced": "Avançado",
           "alsoForgetLocalHint": "Limpa-os apenas do Orca. Os arquivos, worktrees e branches remotos permanecem intocados.",
+          "wslHostEndsRunningChats": "Os chats em execução são encerrados com o servidor. Se for preciso fechar um chat antes, o Orca não encerra nada e avisa você. O histórico de chats permanece na distro; adicione-a novamente para ver os chats dela.",
           "wslHostEndsTerminalsUnlessShared": "Remove {{value0}} do Orca. A menos que outro Orca aberto neste computador o esteja usando, também encerra seus terminais abertos e para o servidor do Orca nessa distro. Os arquivos da distro não são alterados.",
           "hostKeepsWorkspaces_one": "Remove {{host}} e suas credenciais deste computador. Seu {{count}} espaço de trabalho permanece no Orca — os arquivos remotos não são alterados.",
           "hostKeepsWorkspaces_other": "Remove {{host}} e suas credenciais deste computador. Seus {{count}} espaços de trabalho permanecem no Orca — os arquivos remotos não são alterados.",
@@ -21323,6 +21331,7 @@
           "androidHelp": {
             "guide": "Guia de instalação"
           },
+          "openAppAndSignIn": "Abra o Orca Mobile e entre como <strong>{{email}}</strong> ou escaneie este código.",
           "scanWithApp": "Abra o Orca Mobile e escaneie este código."
         },
         "WindowsFirewallNotice": {
@@ -38363,6 +38372,7 @@
       "quarterHour": "15 minutos"
     },
     "newChat": "Novo chat",
+    "newChatIn": "Novo chat em {{project}}",
     "options": "Opções de threads",
     "optionsActiveFilters_one": "Opções de threads ({{count}} filtro ativo)",
     "optionsActiveFilters_other": "Opções de threads ({{count}} filtros ativos)",

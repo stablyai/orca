@@ -195,9 +195,14 @@
         "runningListUnavailable": "Windows hat nicht gemeldet, ob die Distribution läuft.",
         "guestUnanswered": "Die Distribution läuft, hat aber nicht auf Orcas Prüfanfrage geantwortet.",
         "orcadUnanswered": "Der Orca-Server in der Distribution hat nicht geantwortet.",
+        "restartChatsRunning_one": "Es wurde nichts beendet: Dieser Host hat noch {{count}} laufenden Chat. Schließe ihn zuerst und versuche es dann erneut. Geschlossene Chats bleiben im Verlauf. Der Chat eines Bots läuft weiter, wenn sein Tab geschlossen wird; er stoppt bei Inaktivität, wie unter „Inaktive Agenten beenden nach“ festgelegt. Wenn dort „Nie“ eingestellt ist, ändere das zuerst.",
+        "restartChatsRunning_other": "Es wurde nichts beendet: Dieser Host hat noch {{count}} laufende Chats. Schließe sie zuerst und versuche es dann erneut. Geschlossene Chats bleiben im Verlauf. Der Chat eines Bots läuft weiter, wenn sein Tab geschlossen wird; er stoppt bei Inaktivität, wie unter „Inaktive Agenten beenden nach“ festgelegt. Wenn dort „Nie“ eingestellt ist, ändere das zuerst.",
+        "restartCountUnanswered": "Es wurde nichts beendet: Der Orca-Server hat nicht mitgeteilt, was auf diesem Host läuft. Versuche es gleich erneut.",
         "restartGaveUp_one": "Der Orca-Server in {{distro}} konnte nach {{count}} Versuch nicht neu gestartet werden",
         "restartGaveUp_other": "Der Orca-Server in {{distro}} konnte nach {{count}} Versuchen nicht neu gestartet werden",
         "distroStoppedMeanwhile": "{{distro}} wurde gestoppt, bevor Orca fertig war. Orca startet es erst wieder, wenn du es verlangst.",
+        "removeChatsRunning_one": "Orca hat den Host nicht entfernt und nichts beendet: Er hat noch {{count}} laufenden Chat. Schließe den Chat und entferne den Host dann erneut. Wenn der Host nicht verbunden ist, verbinde ihn zuerst. Geschlossene Chats bleiben im Verlauf. Der Chat eines Bots läuft weiter, wenn sein Tab geschlossen wird; er stoppt bei Inaktivität, wie unter „Inaktive Agenten beenden nach“ festgelegt. Wenn dort „Nie“ eingestellt ist, ändere das zuerst.",
+        "removeChatsRunning_other": "Orca hat den Host nicht entfernt und nichts beendet: Er hat noch {{count}} laufende Chats. Schließe die Chats und entferne den Host dann erneut. Wenn der Host nicht verbunden ist, verbinde ihn zuerst. Geschlossene Chats bleiben im Verlauf. Der Chat eines Bots läuft weiter, wenn sein Tab geschlossen wird; er stoppt bei Inaktivität, wie unter „Inaktive Agenten beenden nach“ festgelegt. Wenn dort „Nie“ eingestellt ist, ändere das zuerst.",
         "removeCommandFailed": "Orca konnte nicht bestätigen, dass sein Server in {{distro}} beendet wurde.",
         "removeCommandUnanswered": "{{distro}} hat nicht rechtzeitig geantwortet, während Orca seinen Server beendet hat.",
         "serviceUnconfirmed": "Der WSL-Dienst hat nicht bestätigt, ob die Distribution läuft.",
@@ -10451,6 +10456,7 @@
           "workspacesFailed": "Anzahl der Arbeitsbereiche dieses Hosts, die nicht entfernt werden konnten: {{count}}. Der Host wurde für einen erneuten Versuch beibehalten.",
           "advanced": "Erweitert",
           "alsoForgetLocalHint": "Entfernt sie nur aus Orca. Dateien, Worktrees und Branches auf dem Host bleiben unberührt.",
+          "wslHostEndsRunningChats": "Laufende Chats werden mit dem Server beendet. Wenn ein Chat zuerst geschlossen werden muss, beendet Orca nichts und sagt dir Bescheid. Der Chatverlauf bleibt in der Distribution; füge sie erneut hinzu, um ihre Chats zu sehen.",
           "wslHostEndsTerminalsUnlessShared": "Entfernt {{value0}} aus Orca. Sofern kein anderes auf diesem Computer geöffnetes Orca es verwendet, werden außerdem die offenen Terminals beendet und der Orca-Server in dieser Distribution gestoppt. Dateien in der Distribution bleiben unverändert.",
           "hostKeepsWorkspaces_one": "Entfernt {{host}} und dessen Zugangsdaten von diesem Computer. {{count}} zugehöriger Arbeitsbereich bleibt in Orca — die Dateien auf dem Host bleiben unberührt.",
           "hostKeepsWorkspaces_other": "Entfernt {{host}} und dessen Zugangsdaten von diesem Computer. Die zugehörigen {{count}} Arbeitsbereiche bleiben in Orca — die Dateien auf dem Host bleiben unberührt.",
@@ -11935,8 +11941,7 @@
           "682293cadf": "Die Orca Mobile-Schaltfläche oben in der linken Seitenleiste anzeigen.",
           "d4f2b65f30": "Die Orca-Mobile-Verknüpfung in der Seitenleiste anzeigen.",
           "49089c92b3": "Schaltfläche „Orca Mobile“ anzeigen",
-          "signInOutro": ", dann melde dich unten an oder kopple es.",
-          "accountAccessNote": "Smartphones, die bei deinem Konto angemeldet sind, können diesen Computer öffnen."
+          "signInAsOutro": ", dann melde dich als {{email}} an oder kopple es unten."
         },
         "NotificationsPane": {
           "2772d2f257": "Benachrichtigungen überspringen, wenn der auslösende Worktree bereits sichtbar ist.",
@@ -16503,6 +16508,7 @@
           "restartAsWslHost": {
             "button": "Als WSL-Host neu starten",
             "title": "Als WSL-Host neu starten?",
+            "closeChatsFirst": "Beendet jedes Terminal auf {{host}}, auch solche, die ein SSH-Host geöffnet hat, und startet dann den Orca-Server als WSL-Host neu. Schließe zuerst laufende Chats: Ein laufender Chat wird ebenfalls beendet oder verhindert den Neustart des Servers.",
             "cancel": "Abbrechen",
             "action": "Terminals beenden und neu starten"
           },
@@ -19400,6 +19406,7 @@
           "androidHelp": {
             "guide": "Installationsanleitung"
           },
+          "openAppAndSignIn": "Orca Mobile öffnen und als <strong>{{email}}</strong> anmelden oder diesen Code scannen.",
           "scanWithApp": "Orca Mobile öffnen und diesen Code scannen."
         },
         "MobilePage": {
@@ -37637,6 +37644,7 @@
     "limited": "Begrenzt",
     "unconfirmed": "Unbestätigt",
     "newChat": "Neuer Chat",
+    "newChatIn": "Neuer Chat in {{project}}",
     "options": "Thread-Optionen",
     "optionsActiveFilters_one": "Thread-Optionen ({{count}} Filter aktiv)",
     "optionsActiveFilters_other": "Thread-Optionen ({{count}} Filter aktiv)",

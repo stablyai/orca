@@ -9167,6 +9167,7 @@
           "workspacesFailed": "このホストの {{count}} 個のワークスペースを削除できませんでした。ホストは保持されたので、再試行できます。",
           "advanced": "詳細設定",
           "alsoForgetLocalHint": "Orca からのみ削除します。リモートのファイル、ワークツリー、ブランチはそのまま残ります。",
+          "wslHostEndsRunningChats": "実行中のチャットはサーバーとともに終了します。先に閉じる必要があるチャットがある場合、Orca は何も終了せずにお知らせします。チャット履歴はディストリビューションに残ります。チャットを表示するには、ディストリビューションをもう一度追加してください。",
           "wslHostEndsTerminalsUnlessShared": "Orca から {{value0}} を削除します。このコンピュータで開いている別の Orca が使用していない場合は、開いているターミナルも終了し、そのディストリビューション内の Orca サーバーを停止します。ディストリビューション内のファイルは変更されません。",
           "hostKeepsWorkspaces_other": "このコンピュータから {{host}} とその認証情報を削除します。ホストの {{count}} 件のワークスペースは Orca に残ります。リモートファイルは変更されません。",
           "alsoRemoveWorkspaces_other": "この {{count}} 件のワークスペースも Orca から削除",
@@ -10584,8 +10585,7 @@
           "installOutro": "からインストールし、以下でペアリングしてください。",
           "androidApkLabel": "Android APK",
           "49089c92b3": "Orca Mobile ボタンを表示",
-          "signInOutro": "からインストールし、以下でサインインまたはペアリングしてください。",
-          "accountAccessNote": "アカウントにサインインしているスマートフォンから、このコンピュータにアクセスできます。"
+          "signInAsOutro": "からインストールし、{{email}} としてサインインするか、以下でペアリングしてください。"
         },
         "NotificationsPane": {
           "2772d2f257": "トリガー元のワークツリーがすでに表示されている場合は、通知をスキップします。",
@@ -15220,6 +15220,7 @@
           "restartAsWslHost": {
             "button": "WSL ホストとして再起動",
             "title": "WSL ホストとして再起動しますか？",
+            "closeChatsFirst": "SSH ホストが開いたものも含めて {{host}} のすべてのターミナルを終了し、その後 Orca のサーバーを WSL ホストとして再起動します。先に実行中のチャットを閉じてください。実行中のチャットは、同じように終了するか、サーバーの再起動を妨げます。",
             "cancel": "キャンセル",
             "action": "ターミナルを終了して再起動"
           },
@@ -18064,6 +18065,7 @@
           "androidHelp": {
             "guide": "インストールガイド"
           },
+          "openAppAndSignIn": "Orca Mobile を開いて <strong>{{email}}</strong> としてサインインするか、このコードをスキャンしてください。",
           "scanWithApp": "Orca Mobile を開き、このコードをスキャンしてください。"
         },
         "MobilePage": {
@@ -27444,8 +27446,11 @@
         "runningListUnavailable": "Windows からディストリビューションの実行状態が報告されませんでした。",
         "guestUnanswered": "ディストリビューションは実行中ですが、Orca の確認に応答しませんでした。",
         "orcadUnanswered": "ディストリビューション内の Orca サーバーが応答しませんでした。",
+        "restartChatsRunning_other": "何も終了していません: このホストには実行中のチャットがまだ {{count}} 件あります。先にチャットを閉じてから、もう一度お試しください。閉じたチャットは履歴に残ります。ボットのチャットは、タブを閉じても実行を続けます。「アイドル状態の Agent を停止するまでの時間」の設定に従い、アイドル状態になると停止します。この設定が「停止しない」の場合は、先に変更してください。",
+        "restartCountUnanswered": "何も終了していません。このホストで何が実行されているかについて、Orca のサーバーから応答がありませんでした。少し待ってから、もう一度お試しください。",
         "restartGaveUp_other": "{{count}} 回試行しましたが、{{distro}} 内の Orca サーバーを再起動できませんでした",
         "distroStoppedMeanwhile": "Orca の処理が終わる前に {{distro}} が停止しました。Orca は、指示があったときにのみ再起動します。",
+        "removeChatsRunning_other": "Orca はホストを削除せず、何も終了していません: このホストには実行中のチャットがまだ {{count}} 件あります。チャットを閉じてから、もう一度ホストを削除してください。ホストが切断されている場合は、先に接続してください。閉じたチャットは履歴に残ります。ボットのチャットは、タブを閉じても実行を続けます。「アイドル状態の Agent を停止するまでの時間」の設定に従い、アイドル状態になると停止します。この設定が「停止しない」の場合は、先に変更してください。",
         "removeCommandFailed": "{{distro}} 内の Orca サーバーが停止したことを確認できませんでした。",
         "removeCommandUnanswered": "Orca がサーバーを停止している間に {{distro}} から時間内に応答がありませんでした。",
         "serviceUnconfirmed": "WSL サービスからディストリビューションが実行中かどうかの確認が得られませんでした。",
@@ -37628,6 +37633,7 @@
       "quarterHour": "15 分"
     },
     "newChat": "新規チャット",
+    "newChatIn": "{{project}} で新規チャット",
     "options": "スレッドのオプション",
     "optionsActiveFilters_one": "スレッドのオプション（{{count}} 件のフィルターが有効）",
     "optionsActiveFilters_other": "スレッドのオプション（{{count}} 件のフィルターが有効）",

@@ -10085,6 +10085,7 @@
           "workspacesFailed": "Impossible de retirer {{count}} espaces de travail de cet hôte. L'hôte a été conservé pour vous permettre de réessayer.",
           "advanced": "Avancé",
           "alsoForgetLocalHint": "Les retire uniquement d'Orca. Les fichiers, worktrees et branches distants restent intacts.",
+          "wslHostEndsRunningChats": "Les chats en cours s’arrêtent avec le serveur. Si un chat doit d’abord être fermé, Orca n’arrête rien et vous prévient. L’historique des chats reste dans la distro ; ajoutez-la de nouveau pour voir ses chats.",
           "wslHostEndsTerminalsUnlessShared": "Retire {{value0}} d'Orca. Sauf si un autre Orca ouvert sur cet ordinateur l'utilise, cela ferme aussi ses terminaux ouverts et arrête le serveur d'Orca dans cette distro. Les fichiers de la distro restent intacts.",
           "hostKeepsWorkspaces_one": "Retire {{host}} et ses identifiants de cet ordinateur. Son {{count}} espace de travail reste dans Orca — les fichiers distants ne sont pas modifiés.",
           "hostKeepsWorkspaces_other": "Retire {{host}} et ses identifiants de cet ordinateur. Ses {{count}} espaces de travail restent dans Orca — les fichiers distants ne sont pas modifiés.",
@@ -11598,8 +11599,7 @@
           "682293cadf": "Afficher le bouton Orca Mobile en haut de la barre latérale gauche.",
           "d4f2b65f30": "Afficher le raccourci Orca Mobile dans la barre latérale.",
           "49089c92b3": "Afficher le bouton Orca Mobile",
-          "signInOutro": ", puis connectez-vous ou appairez ci-dessous.",
-          "accountAccessNote": "Les téléphones connectés à votre compte peuvent ouvrir cet ordinateur."
+          "signInAsOutro": ", puis connectez-vous en tant que {{email}} ou appairez ci-dessous."
         },
         "NotificationsPane": {
           "2772d2f257": "Ignorer les notifications quand le worktree déclencheur est déjà visible.",
@@ -16229,6 +16229,7 @@
           "restartAsWslHost": {
             "button": "Redémarrer en tant qu'hôte WSL",
             "title": "Redémarrer en tant qu'hôte WSL ?",
+            "closeChatsFirst": "Ferme tous les terminaux sur {{host}}, y compris ceux ouverts par un hôte SSH, puis redémarre le serveur Orca en tant qu’hôte WSL. Fermez d’abord les chats en cours : un chat en cours est lui aussi arrêté, ou empêche le serveur de redémarrer.",
             "cancel": "Annuler",
             "action": "Fermer les terminaux et redémarrer"
           },
@@ -19135,6 +19136,7 @@
           "androidHelp": {
             "guide": "Guide d'installation"
           },
+          "openAppAndSignIn": "Ouvrez Orca Mobile et connectez-vous en tant que <strong>{{email}}</strong>, ou scannez ce code.",
           "scanWithApp": "Ouvrez Orca Mobile et scannez ce code."
         },
         "MobilePage": {
@@ -28136,10 +28138,17 @@
         "runningListUnavailable": "Windows n'a pas indiqué si la distro est en cours d'exécution.",
         "guestUnanswered": "La distro est en cours d'exécution, mais n'a pas répondu à la vérification d'Orca.",
         "orcadUnanswered": "Le serveur Orca dans la distro n'a pas répondu.",
+        "restartChatsRunning_one": "Rien n’a été arrêté : cet hôte a encore {{count}} chat en cours d’exécution. Fermez-le d’abord, puis réessayez. Les chats fermés restent dans l’historique. Le chat d’un bot continue de s’exécuter quand son onglet est fermé ; il s’arrête lorsqu’il est inactif, selon le réglage « Arrêter les agents inactifs après ». Si ce réglage est sur « Jamais », modifiez-le d’abord.",
+        "restartChatsRunning_other": "Rien n’a été arrêté : cet hôte a encore {{count}} chats en cours d’exécution. Fermez-les d’abord, puis réessayez. Les chats fermés restent dans l’historique. Le chat d’un bot continue de s’exécuter quand son onglet est fermé ; il s’arrête lorsqu’il est inactif, selon le réglage « Arrêter les agents inactifs après ». Si ce réglage est sur « Jamais », modifiez-le d’abord.",
+        "restartChatsRunning_many": "Rien n’a été arrêté : cet hôte a encore {{count}} chats en cours d’exécution. Fermez-les d’abord, puis réessayez. Les chats fermés restent dans l’historique. Le chat d’un bot continue de s’exécuter quand son onglet est fermé ; il s’arrête lorsqu’il est inactif, selon le réglage « Arrêter les agents inactifs après ». Si ce réglage est sur « Jamais », modifiez-le d’abord.",
+        "restartCountUnanswered": "Rien n’a été arrêté : le serveur Orca n’a pas indiqué ce qui s’exécute sur cet hôte. Réessayez dans un instant.",
         "restartGaveUp_one": "Impossible de redémarrer le serveur Orca dans {{distro}} après {{count}} tentative",
         "restartGaveUp_other": "Impossible de redémarrer le serveur Orca dans {{distro}} après {{count}} tentatives",
         "restartGaveUp_many": "Impossible de redémarrer le serveur Orca dans {{distro}} après {{count}} tentatives",
         "distroStoppedMeanwhile": "{{distro}} s’est arrêtée avant qu’Orca ait terminé. Orca ne la redémarre que si vous le demandez.",
+        "removeChatsRunning_one": "Orca n’a pas retiré l’hôte et n’a rien arrêté : l’hôte a encore {{count}} chat en cours d’exécution. Fermez le chat, puis retirez à nouveau l’hôte. Si l’hôte est déconnecté, connectez-le d’abord. Les chats fermés restent dans l’historique. Le chat d’un bot continue de s’exécuter quand son onglet est fermé ; il s’arrête lorsqu’il est inactif, selon le réglage « Arrêter les agents inactifs après ». Si ce réglage est sur « Jamais », modifiez-le d’abord.",
+        "removeChatsRunning_other": "Orca n’a pas retiré l’hôte et n’a rien arrêté : l’hôte a encore {{count}} chats en cours d’exécution. Fermez les chats, puis retirez à nouveau l’hôte. Si l’hôte est déconnecté, connectez-le d’abord. Les chats fermés restent dans l’historique. Le chat d’un bot continue de s’exécuter quand son onglet est fermé ; il s’arrête lorsqu’il est inactif, selon le réglage « Arrêter les agents inactifs après ». Si ce réglage est sur « Jamais », modifiez-le d’abord.",
+        "removeChatsRunning_many": "Orca n’a pas retiré l’hôte et n’a rien arrêté : l’hôte a encore {{count}} chats en cours d’exécution. Fermez les chats, puis retirez à nouveau l’hôte. Si l’hôte est déconnecté, connectez-le d’abord. Les chats fermés restent dans l’historique. Le chat d’un bot continue de s’exécuter quand son onglet est fermé ; il s’arrête lorsqu’il est inactif, selon le réglage « Arrêter les agents inactifs après ». Si ce réglage est sur « Jamais », modifiez-le d’abord.",
         "removeCommandFailed": "Orca n’a pas pu confirmer l’arrêt de son serveur dans {{distro}}.",
         "removeCommandUnanswered": "{{distro}} n’a pas répondu à temps pendant qu’Orca arrêtait son serveur.",
         "serviceUnconfirmed": "Le service WSL n'a pas confirmé si la distro est en cours d'exécution.",
@@ -38347,6 +38356,7 @@
       "quarterHour": "15 minutes"
     },
     "newChat": "Nouveau chat",
+    "newChatIn": "Nouveau chat dans {{project}}",
     "options": "Options des fils",
     "optionsActiveFilters_one": "Options des fils ({{count}} filtre actif)",
     "optionsActiveFilters_other": "Options des fils ({{count}} filtres actifs)",

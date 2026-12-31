@@ -195,8 +195,11 @@
         "runningListUnavailable": "Windows 未回報此發行版是否正在執行。",
         "guestUnanswered": "發行版正在執行，但未回應 Orca 的檢查。",
         "orcadUnanswered": "發行版中的 Orca 伺服器未回應。",
+        "restartChatsRunning_other": "未結束任何內容：此主機仍有 {{count}} 個正在執行的聊天。請先關閉這些聊天，然後再試一次。已關閉的聊天會保留在歷史記錄中。關閉分頁後，bot 的聊天仍會繼續執行；它會依照「閒置多久後停止代理程式」的設定在閒置時停止。如果該設定為「永不」，請先變更。",
+        "restartCountUnanswered": "未結束任何項目：Orca 的伺服器未回報此主機上正在執行什麼。請稍後再試一次。",
         "restartGaveUp_other": "嘗試 {{count}} 次後仍無法重新啟動 {{distro}} 中的 Orca 伺服器",
         "distroStoppedMeanwhile": "{{distro}} 在 Orca 完成之前停止了。只有在你要求時，Orca 才會再次啟動它。",
+        "removeChatsRunning_other": "Orca 未移除該主機，也未結束任何內容：該主機仍有 {{count}} 個正在執行的聊天。請關閉這些聊天，然後再次移除該主機。如果主機已中斷連線，請先連線。已關閉的聊天會保留在歷史記錄中。關閉分頁後，bot 的聊天仍會繼續執行；它會依照「閒置多久後停止代理程式」的設定在閒置時停止。如果該設定為「永不」，請先變更。",
         "removeCommandFailed": "Orca 無法確認其在 {{distro}} 中的伺服器已停止。",
         "removeCommandUnanswered": "{{distro}} 在 Orca 停止其伺服器期間未及時回應。",
         "serviceUnconfirmed": "WSL 服務未確認此發行版是否正在執行。",
@@ -10450,6 +10453,7 @@
           "workspacesFailed": "無法移除此主機的 {{count}} 個工作區。主機已保留，你可以重試。",
           "advanced": "進階",
           "alsoForgetLocalHint": "僅從 Orca 中清除。遠端檔案、工作樹和分支不受影響。",
+          "wslHostEndsRunningChats": "執行中的聊天會隨伺服器一起結束。如果需要先關閉某個聊天，Orca 不會結束任何內容，並會告知你。聊天記錄會保留在發行版中；重新新增該發行版即可查看其中的聊天。",
           "wslHostEndsTerminalsUnlessShared": "從 Orca 移除 {{value0}}。除非此電腦上開啟的另一個 Orca 正在使用它，否則也會結束其開啟的終端機，並停止該發行版中的 Orca 伺服器。發行版中的檔案不受影響。",
           "hostKeepsWorkspaces_other": "從這部電腦移除 {{host}} 及其憑證。其 {{count}} 個工作區會保留在 Orca 中，遠端檔案不會受到影響。",
           "alsoRemoveWorkspaces_other": "同時從 Orca 移除這 {{count}} 個工作區",
@@ -11934,8 +11938,7 @@
           "682293cadf": "在左側邊欄頂部顯示 Orca Mobile 按鈕。",
           "d4f2b65f30": "在側邊欄中顯示 Orca Mobile 按鈕。",
           "49089c92b3": "顯示 Orca Mobile 按鈕",
-          "signInOutro": "，然後在下方登入或配對。",
-          "accountAccessNote": "已登入你帳戶的手機可以開啟這台電腦。"
+          "signInAsOutro": "，然後以 {{email}} 登入，或在下方配對。"
         },
         "NotificationsPane": {
           "2772d2f257": "當觸發工作樹已經可見時跳過通知。",
@@ -16502,6 +16505,7 @@
           "restartAsWslHost": {
             "button": "以 WSL 主機身分重新啟動",
             "title": "要以 WSL 主機身分重新啟動嗎？",
+            "closeChatsFirst": "結束 {{host}} 上的所有終端機（包括 SSH 主機開啟的終端機），然後以 WSL 主機身分重新啟動 Orca 的伺服器。請先關閉執行中的聊天：執行中的聊天也會被結束，或導致伺服器無法重新啟動。",
             "cancel": "取消",
             "action": "結束終端機並重新啟動"
           },
@@ -19399,6 +19403,7 @@
           "androidHelp": {
             "guide": "安裝指南"
           },
+          "openAppAndSignIn": "開啟 Orca Mobile，以 <strong>{{email}}</strong> 登入，或掃描此 QR 碼。",
           "scanWithApp": "開啟 Orca Mobile，然後掃描此 QR 碼。"
         },
         "MobilePage": {
@@ -37634,6 +37639,7 @@
     "limited": "受限",
     "unconfirmed": "未確認",
     "newChat": "新聊天",
+    "newChatIn": "在 {{project}} 中開始新聊天",
     "options": "討論串選項",
     "optionsActiveFilters_one": "討論串選項（已啟用 {{count}} 個篩選條件）",
     "optionsActiveFilters_other": "討論串選項（已啟用 {{count}} 個篩選條件）",
