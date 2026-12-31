@@ -1,4 +1,4 @@
-import { receivingAddresses } from '../../shared/imessage-address'
+import { receivingAddresses } from '#shared/imessage-address'
 import { expect, it } from 'vitest'
 import { harness } from './imessage-session.test-fixture'
 

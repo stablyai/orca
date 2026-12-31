@@ -1,3 +1,6 @@
+import { lastMarkdownInlineBlockStart, INDENTED_CODE } from './markdown/markdown-code-span-scanner'
+import { inlineMarkdownSpanEnd, stripInlineMarkdown } from './markdown/markdown-plain-inline'
+
 const MARKER_DRESSING = /^[`*_]*/
 const MAX_GLUED_OPEN = 8
 // Non-dressing glued tails hold at most 16 Unicode code points (up to 32 UTF-16 code units).
@@ -16,7 +19,7 @@ const GLUED_PREFIX_OPENERS: Readonly<Record<string, string>> = {
   '[': ']'
 }
 
-const isSentencePunct = (ch: string | undefined): boolean => ch === '.' || ch === '!' || ch === '?'
+export const BOT_SENTENCE_PUNCTUATION = /^[.!?\u3002\uFF01\uFF1F]+/u
 const isDressingCode = (code: number): boolean => code === 96 || code === 42 || code === 95
 const isTrailingMarkerCode = (code: number): boolean =>
   isDressingCode(code) || code === 46 || code === 33
@@ -76,10 +79,26 @@ function indexLastBacktickRuns(line: string, from: number): Map<number, number> 
 }
 
 /** Whether `limit` sits inside a CommonMark inline code span on `line`. */
-function insideInlineCode(line: string, limit: number, streamingLine: boolean): boolean {
+function insideInlineCode(
+  line: string,
+  limit: number,
+  streamingLine: boolean,
+  message?: string
+): boolean {
   let pos = line.indexOf('`')
   if (pos === -1 || pos >= limit) {
     return false
+  }
+  // The first tick may close a previous line before a new literal opens.
+  if (streamingLine && message) {
+    const start = message.lastIndexOf('\n') + 1
+    const prior = start ? message.lastIndexOf('`', start - 1) : -1
+    if (prior !== -1 && prior > message.lastIndexOf('\n\n')) {
+      const block = lastMarkdownInlineBlockStart(message)
+      if (block <= prior) {
+        return insideInlineCode(message.slice(block), start - block + limit, true)
+      }
+    }
   }
   let lastByRun: Map<number, number> | undefined
   while (pos !== -1 && pos < limit) {
@@ -127,8 +146,51 @@ function insideInlineCode(line: string, limit: number, streamingLine: boolean): 
   return false
 }
 
+/** Whether cutting the marker would take the closer of emphasis opened before it. */
+function closesEarlierEmphasis(line: string, tokenStart: number, tail: string): boolean {
+  const prefix = line.slice(0, tokenStart)
+  return (
+    /[*_~]/.test(tail) &&
+    /[*_~]/.test(prefix) &&
+    !stripInlineMarkdown(line).startsWith(stripInlineMarkdown(prefix))
+  )
+}
+
+/** A marker can close a span opened before the last line of this paragraph. */
+export function wrappedMarkerEnd(
+  message: string,
+  cut: number,
+  end: number,
+  marker: string
+): number {
+  if (!end || !message.includes('\n')) {
+    return cut
+  }
+  const lastBlockStart = lastMarkdownInlineBlockStart(message.slice(0, end))
+  const block = message.slice(lastBlockStart, end)
+  if (lastBlockStart >= cut || !block.includes('\n')) {
+    return cut
+  }
+  const first = block.replace(/^(?: {0,3}(?:>[ \t]?|(?:[-*+]|\d{1,9}[.)])[ \t]))+/, '')
+  if (INDENTED_CODE.test(first)) {
+    return cut
+  }
+  const close = lastBlockStart + inlineMarkdownSpanEnd(block, cut - lastBlockStart)
+  if (
+    close <= cut ||
+    message.lastIndexOf(marker, close - 1) < Math.max(cut, message.lastIndexOf('\n', close - 1))
+  ) {
+    return cut
+  }
+  return close
+}
+
 /** Reject glued trailing markers that close an earlier delimiter or leave unbalanced dressing. */
-function isBalancedInlineMarker(token: string, marker: string, streamingLine: boolean): boolean {
+export function isBalancedInlineMarker(
+  token: string,
+  marker: string,
+  streamingLine: boolean
+): boolean {
   const open = MARKER_DRESSING.exec(token)![0]
   if (open.length > MAX_GLUED_OPEN) {
     return false
@@ -243,7 +305,7 @@ function hasLocalMarkerBoundary(line: string, lastNeedle: number, maxAfterNeedle
   }
   for (let i = lastNeedle - 1, floor = local > 0 ? local - 1 : 0; i >= floor; i -= 1) {
     const code = line.charCodeAt(i)
-    if (code === 32 || code === 9 || code === 46 || code === 33 || code === 63) {
+    if (code === 32 || code === 9 || BOT_SENTENCE_PUNCTUATION.test(line[i]!)) {
       return true
     }
   }
@@ -255,9 +317,10 @@ function hasLocalMarkerBoundary(line: string, lastNeedle: number, maxAfterNeedle
 export function trailingInlineMarkerCut(
   line: string,
   options: {
+    message: string
     marker: string
     streamingLine: boolean
-    matchesMarker: (text: string) => boolean
+    matchesMarker: (text: string, punctuation: string) => boolean
     isCodeLine?: () => boolean
   }
 ): number {
@@ -282,13 +345,14 @@ export function trailingInlineMarkerCut(
     while (wsStart >= 0 && (line[wsStart] === ' ' || line[wsStart] === '\t')) {
       wsStart -= 1
     }
-    if (wsStart >= 0 && isSentencePunct(line[wsStart])) {
+    if (wsStart >= 0 && BOT_SENTENCE_PUNCTUATION.test(line[wsStart]!)) {
       const spacedToken = line.slice(tokenStart)
       const lead = MARKER_DRESSING.exec(spacedToken)![0].length
       if (
         spacedToken[lead] === marker[0] &&
-        matchesMarker(spacedToken) &&
-        !insideInlineCode(line, wsStart, streamingLine) &&
+        matchesMarker(spacedToken, line[wsStart]!) &&
+        !closesEarlierEmphasis(line, tokenStart, spacedToken.slice(lead + marker.length)) &&
+        !insideInlineCode(line, wsStart, streamingLine, options.message) &&
         !isCodeLine?.()
       ) {
         return wsStart + 1
@@ -307,14 +371,14 @@ export function trailingInlineMarkerCut(
     return -1
   }
   for (let punctIndex = scan; punctIndex >= minPunct; punctIndex -= 1) {
-    if (!isSentencePunct(line[punctIndex])) {
+    if (!BOT_SENTENCE_PUNCTUATION.test(line[punctIndex]!)) {
       continue
     }
     const token = line.slice(punctIndex + 1)
-    return matchesMarker(token) &&
+    return matchesMarker(token, line[punctIndex]!) &&
       isBalancedInlineMarker(token, marker, streamingLine) &&
       hasGluedSentencePrefix(line, tokenStart, punctIndex, marker) &&
-      !insideInlineCode(line, punctIndex, streamingLine) &&
+      !insideInlineCode(line, punctIndex, streamingLine, options.message) &&
       !isCodeLine?.()
       ? punctIndex + 1
       : -1

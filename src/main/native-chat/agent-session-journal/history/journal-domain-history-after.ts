@@ -2,22 +2,24 @@ import type Database from '../../../sqlite/sync-database'
 import type {
   AgentSessionHistoryPage,
   AgentSessionHistoryResult
-} from '../../../../shared/agent-session/agent-session-wire'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+} from '#shared/agent-session/agent-session-wire'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type {
   AgentJournalRenderItem,
   AgentJournalSnapshot,
   AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { readAgentSessionForwardHistory } from '../../agent-session-wire/publication/history/agent-session-history-forward-page'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import {
+  readAgentSessionForwardHistory,
+  type JournalChangesSince
+} from '../../agent-session-wire/publication/history/agent-session-history-forward-page'
 import type {
   HistoryReader,
   HistoryItemForm
 } from '../../agent-session-wire/publication/history/agent-session-history-page-bounds'
 import type { QueuedImageHistoryPolicy } from '../../agent-session-wire/publication/history/agent-session-queued-image-reader'
-import type { JournalReadSince } from '../journal-store-contracts'
 import type { JournalOutcomeReadRow } from '../replay/journal-read-row'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   readJournalDomainSourceHeaders,
   readJournalDomainSourceBody
@@ -95,8 +97,6 @@ export function readJournalDomainForwardHistory(
             ? since
             : { ...since, rows: since.rows.slice(0, count), through: since.rows[count - 1]!.seq }
           : (since ?? readJournalDomainEvents(db, head, after, count, links)),
-      canonicalItemId: (itemId) => itemId,
-      hasSubmission: () => false,
       reset
     },
     {
@@ -131,10 +131,6 @@ const resolveJournalDomainResume = (head: JournalDomainHistoryHead, cursor: Agen
     cursor
   )
 
-type DomainEventsSince =
-  | Exclude<JournalReadSince, { ok: true }>
-  | { ok: true; rows: JournalOutcomeReadRow[]; through: number; cursor: AgentJournalCursor }
-
 /** Retained events start after the pruned-through cursor; a missing sequence resets, never pages partially. */
 function readJournalDomainEvents(
   db: Database.Database,
@@ -142,7 +138,7 @@ function readJournalDomainEvents(
   cursor: AgentJournalCursor,
   limit: number,
   queueLinks?: Map<string, readonly string[]>
-): DomainEventsSince {
+): JournalChangesSince {
   const resume = resolveJournalDomainResume(head, cursor)
   if (!resume.ok) {
     return resume
@@ -253,18 +249,31 @@ export function itemSubmissions(
     })
 }
 
-export function readJournalDomainHistorySnapshot(
-  db: Database.Database,
-  head: JournalDomainHistoryHead,
-  ids: ReadonlySet<string>,
-  sourceIds: readonly string[] = [],
-  present?: (send: AgentJournalSubmission) => AgentJournalSubmission,
-  forms?: Map<string, HistoryItemForm>,
-  states?: ReadonlyMap<string, unknown>,
-  ordinals?: Map<string, number>,
-  orderedIds?: readonly string[],
+type HistorySnapshotRead = {
+  db: Database.Database
+  head: JournalDomainHistoryHead
+  ids: ReadonlySet<string>
+  sourceIds?: readonly string[]
+  present?: (send: AgentJournalSubmission) => AgentJournalSubmission
+  forms?: Map<string, HistoryItemForm>
+  states?: ReadonlyMap<string, unknown>
+  ordinals?: Map<string, number>
+  orderedIds?: readonly string[]
+  ownAgent?: boolean
+}
+
+export function readJournalDomainHistorySnapshot({
+  db,
+  head,
+  ids,
+  sourceIds = [],
+  present,
+  forms,
+  states,
+  ordinals,
+  orderedIds,
   ownAgent = false
-): AgentJournalSnapshot {
+}: HistorySnapshotRead): AgentJournalSnapshot {
   const wanted = [...ids]
   return {
     sessionId: head.sessionId,

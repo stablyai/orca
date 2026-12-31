@@ -22,7 +22,9 @@ import {
   type AgentSessionRefusalReference
 } from '../../../../../src/shared/agent-session/failures/agent-session-wire-refusals'
 import type { StructuredAgentCreateSupportReply } from '../../../../../src/shared/agent-session/lifecycle/operations/structured-agent-create-support-reply'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import { hasRuntimeRpcErrorCode } from '../../../../../src/shared/remote-runtime/rpc/runtime-rpc-error-code'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import {
@@ -37,16 +39,13 @@ import {
 import { randomV4Uuid } from '../../../platform/random-v4-uuid'
 import { createOrcaSessionId } from '../../../../../src/shared/agent-session/identity/orca-session-address'
 import { rememberMobileCreatedStructuredSession } from './mobile-created-structured-sessions'
+import { sleep } from '../../../../../src/shared/timers/sleep'
 
 // Partial: the reply is read before it is checked.
 type StructuredCreateSupport = Partial<StructuredAgentCreateSupportReply>
 
 const SELECTOR_NOT_RESOLVABLE_CODE = 'selector_not_found'
 const CREATE_SUPPORT_RETRY_DELAYS_MS: readonly number[] = [50, 150, 300]
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}
 
 export type MobileStructuredAgentLaunchResult =
   | { kind: 'created'; sessionId: string }
@@ -72,13 +71,13 @@ type CreateSource = {
 
 /** What createSupport is asked about resuming: whether another terminal still runs it, apart from
  *  the panes the phone closes first. */
-export type MobileStructuredResumePreflight = {
+type MobileStructuredResumePreflight = {
   providerSessionId: string
   closingPaneKeys?: string[]
 }
 
 function createParamsFor(
-  agent: TuiAgent,
+  agent: string,
   worktree: string,
   source: CreateSource,
   tabPlacement: StructuredAgentSessionCreateParams['tabPlacement']
@@ -93,25 +92,30 @@ function createParamsFor(
   })
 }
 
-function unknownCreateResult(agent: TuiAgent, error: unknown): MobileStructuredAgentCreateResult {
+function unknownCreateResult(
+  agent: string,
+  error: unknown,
+  agentLabel?: string
+): MobileStructuredAgentCreateResult {
   const message = error instanceof Error ? error.message.trim() : ''
-  return { kind: 'unknown', message: message || unconfirmedMessage(agent) }
+  return { kind: 'unknown', message: message || unconfirmedMessage(agent, agentLabel) }
 }
 
 // Only definitive refusal permits failure/fallback; uncertain creates may already own a session and must not create a sibling.
 function classifyCreateRefusal(
-  agent: TuiAgent,
+  agent: string,
   code: string,
   message: string,
   refusal?: AgentSessionRefusalReference,
-  definitive = false
+  definitive = false,
+  agentLabel?: string
 ): MobileStructuredAgentCreateResult {
   if (!definitive && !isDefinitiveAgentSessionCreateRefusal(code)) {
-    return unknownCreateResult(agent, new Error(message))
+    return unknownCreateResult(agent, new Error(message), agentLabel)
   }
   return {
     kind: 'failed',
-    message: offlineRefusalMessage(refusal) ?? (message || failedMessage(agent)),
+    message: offlineRefusalMessage(refusal) ?? (message || failedMessage(agent, agentLabel)),
     ...(refusal ? { refusal } : {})
   }
 }
@@ -139,7 +143,7 @@ async function createSupportRefusal(
       ) {
         return { kind: 'unsupported' }
       }
-      await delay(retryDelayMs)
+      await sleep(retryDelayMs)
       continue
     }
     const retryDelayMs = CREATE_SUPPORT_RETRY_DELAYS_MS[attempt]
@@ -147,7 +151,7 @@ async function createSupportRefusal(
       retryDelayMs !== undefined &&
       hasRuntimeRpcErrorCode(supportResponse, SELECTOR_NOT_RESOLVABLE_CODE)
     ) {
-      await delay(retryDelayMs)
+      await sleep(retryDelayMs)
       continue
     }
     break
@@ -179,6 +183,26 @@ export async function createMobileStructuredAgentSession(
   return (
     (await createSupportRefusal(client, worktree, agent)) ??
     requestStructuredAgentSessionCreate(client, worktree, agent)
+  )
+}
+
+/** Starts a custom ACP chat directly via `agentSession.create`, without terminal fallback. */
+export function createMobileCustomStructuredAgentSession(
+  client: RpcClient,
+  worktreeId: string,
+  agent: string,
+  options?: {
+    agentLabel?: string
+    tabPlacement?: StructuredAgentSessionCreateParams['tabPlacement']
+  }
+): Promise<MobileStructuredAgentCreateResult> {
+  return requestStructuredAgentSessionCreate(
+    client,
+    `id:${worktreeId}`,
+    agent,
+    {},
+    options?.tabPlacement,
+    options?.agentLabel
   )
 }
 
@@ -231,9 +255,10 @@ export function forkMobileStructuredAgentSession(
 async function requestStructuredAgentSessionCreate(
   client: RpcClient,
   worktree: string,
-  agent: TuiAgent,
+  agent: string,
   source: CreateSource = {},
-  tabPlacement?: StructuredAgentSessionCreateParams['tabPlacement']
+  tabPlacement?: StructuredAgentSessionCreateParams['tabPlacement'],
+  agentLabel?: string
 ): Promise<MobileStructuredAgentCreateResult> {
   const { forkFrom, resumeFrom } = source
   const params = createParamsFor(agent, worktree, source, tabPlacement)
@@ -255,13 +280,13 @@ async function requestStructuredAgentSessionCreate(
       })
     } catch (retryError) {
       // A second transport error cannot disprove the first attempt committed.
-      return unknownCreateResult(agent, retryError)
+      return unknownCreateResult(agent, retryError, agentLabel)
     }
   }
 
   // Inspect malformed replies as unconfirmed rather than classifying them as refusals.
   if (!response || typeof response !== 'object' || typeof response.ok !== 'boolean') {
-    return unknownCreateResult(agent, new Error(unconfirmedMessage(agent)))
+    return unknownCreateResult(agent, new Error(unconfirmedMessage(agent, agentLabel)), agentLabel)
   }
   if (!response.ok) {
     const error = response.error as { code?: unknown; message?: unknown } | null | undefined
@@ -271,13 +296,17 @@ async function requestStructuredAgentSessionCreate(
       typeof error.code !== 'string' ||
       typeof error.message !== 'string'
     ) {
-      return unknownCreateResult(agent, new Error(unconfirmedMessage(agent)))
+      return unknownCreateResult(
+        agent,
+        new Error(unconfirmedMessage(agent, agentLabel)),
+        agentLabel
+      )
     }
-    return classifyCreateRefusal(agent, error.code, error.message)
+    return classifyCreateRefusal(agent, error.code, error.message, undefined, false, agentLabel)
   }
   const result = response.result as AgentSessionMutationResult<AgentSessionAttachResult>
   if (!result || typeof result !== 'object' || typeof result.ok !== 'boolean') {
-    return unknownCreateResult(agent, new Error(unconfirmedMessage(agent)))
+    return unknownCreateResult(agent, new Error(unconfirmedMessage(agent, agentLabel)), agentLabel)
   }
   if (!result.ok) {
     if (
@@ -286,7 +315,11 @@ async function requestStructuredAgentSessionCreate(
       typeof result.refusal.code !== 'string' ||
       typeof result.refusal.message !== 'string'
     ) {
-      return unknownCreateResult(agent, new Error(unconfirmedMessage(agent)))
+      return unknownCreateResult(
+        agent,
+        new Error(unconfirmedMessage(agent, agentLabel)),
+        agentLabel
+      )
     }
     const refusedBeforeCommit =
       !priorCreateOutcomeUnknown && result.refusal.createAttemptRefusedBeforeCommit === true
@@ -296,12 +329,15 @@ async function requestStructuredAgentSessionCreate(
       (isAgentSessionForkSourceAdmissionRefusal(result.refusal) ||
         isAgentSessionCreateAdmissionRefusal(result.refusal))
     ) {
+      const displayName =
+        agentLabel?.trim() ||
+        (isTuiAgent(agent) ? TUI_AGENT_DISPLAY_NAMES[agent] : formatAgentTypeLabel(agent))
       return {
         kind: 'failed',
         message:
           agentSessionForkSourceFailureWords(
             result.refusal.message,
-            TUI_AGENT_DISPLAY_NAMES[agent],
+            displayName,
             sayMobileAgentSessionFailure
           ) ?? result.refusal.message
       }
@@ -315,7 +351,8 @@ async function requestStructuredAgentSessionCreate(
       // A resume or offline project refused before commit created nothing, so it says why.
       (!!resumeFrom || offlineRefusalMessage(refusal) !== null) &&
         refusedBeforeCommit &&
-        isAgentSessionCreateAdmissionRefusal(result.refusal)
+        isAgentSessionCreateAdmissionRefusal(result.refusal),
+      agentLabel
     )
   }
   if (
@@ -323,7 +360,7 @@ async function requestStructuredAgentSessionCreate(
     typeof result.value.sessionId !== 'string' ||
     !result.value.sessionId.trim()
   ) {
-    return unknownCreateResult(agent, new Error(unconfirmedMessage(agent)))
+    return unknownCreateResult(agent, new Error(unconfirmedMessage(agent, agentLabel)), agentLabel)
   }
   return { kind: 'created', sessionId: result.value.sessionId }
 }

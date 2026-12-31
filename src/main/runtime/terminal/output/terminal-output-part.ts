@@ -15,7 +15,6 @@ import { createTerminalAgentStatusProcessor } from '#shared/program-status/termi
 import type { TerminalSideEffectBatch } from '#shared/terminal/output/terminal-side-effect-facts'
 import type { TerminalTitleFactMeta } from '#shared/terminal/output/terminal-output-side-effects'
 import type { TerminalKittyKeyboardModeTracker } from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
-import type { PreScannedEscapeBoundary } from '../../../ipc/pty/delivery/pty-escape-boundary'
 import type { RuntimePtyTitleTrackerEntry } from '../records/runtime-terminal-state-records'
 import {
   reattachedPaintEntry,
@@ -23,7 +22,7 @@ import {
   retainedFrameIsProven
 } from '../wait/reattached-paint-ledger'
 import type { CommandCodeCompletion } from './command-code-completion'
-import { PtyEscapeTails } from './pty-escape-tails'
+import { type PreScannedEscapeBoundary, PtyEscapeTails } from './pty-escape-tails'
 import { PtyOutputSequences } from './pty-output-sequences'
 import { RecentPtyOutputs } from './recent-pty-outputs'
 import {
@@ -191,12 +190,6 @@ export class TerminalOutputPart implements TerminalOutput {
 
   getPtyOutputSequence(ptyId: string): number {
     return this.outputSequences.of(ptyId)
-  }
-
-  getProviderSnapshotLead(ptyId: string, snapshotSequence: number): number {
-    return this.outputSequences.reconciled().has(ptyId)
-      ? Math.max(0, snapshotSequence - this.outputSequences.of(ptyId))
-      : 0
   }
 
   subscribeToTerminalData(

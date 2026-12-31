@@ -42,8 +42,8 @@ it('refuses an unknown explicit completion without settling the live worker or m
 
 it("delivers mail to the addressed Dispatch when its payload names the sender's own Dispatch", async () => {
   const { db, runtime, call, startWorker } = createWorkerReleaseFixture()
-  vi.spyOn(runtime, 'getLiveTerminalPaneKey').mockImplementation((handle) =>
-    runtime.getTerminalPaneKey(handle)
+  vi.spyOn(runtime.parts.records, 'getLiveTerminalPaneKey').mockImplementation((handle) =>
+    runtime.parts.records.getTerminalPaneKey(handle)
   )
   try {
     const worker = await startWorker()

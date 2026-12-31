@@ -1,21 +1,21 @@
-import { parseOrcadMigrationSnapshotChunkResult } from '../../../../shared/orcad-migration/orcad-migration-scrollback'
+import { parseOrcadMigrationSnapshotChunkResult } from '#shared/orcad-migration/orcad-migration-scrollback'
 import type {
   OrcadMigrationSnapshotChunkRequest,
   OrcadMigrationSnapshotChunkResult
-} from '../../../../shared/orcad-migration/orcad-migration-scrollback'
+} from '#shared/orcad-migration/orcad-migration-scrollback'
 
 import {
   findUnsupportedMigrationBlobKind,
   orcadMigrationBlobKindUnsupportedBlocker,
   parseOrcadMigrationBlobChunkResult
-} from '../../../../shared/orcad-migration/orcad-migration-blob-transfer'
+} from '#shared/orcad-migration/orcad-migration-blob-transfer'
 
 import type {
   OrcadMigrationBlobChunkRequest,
   OrcadMigrationBlobChunkResult
-} from '../../../../shared/orcad-migration/orcad-migration-blob-transfer'
+} from '#shared/orcad-migration/orcad-migration-blob-transfer'
 
-import { parsePairingCode } from '../../../../shared/remote-runtime/pairing/pairing'
+import { parsePairingCode } from '#shared/remote-runtime/pairing/pairing'
 import type { CatalogRequestOptions } from '../catalog/orcad-migration-request'
 import { sendSupportedMigrationRequest } from '../catalog/orcad-migration-request'
 

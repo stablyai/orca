@@ -1,7 +1,7 @@
-import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
+import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
 import { join, resolve } from 'node:path'
-import { readFile } from 'node:fs/promises'
-import { lstat, readdir } from '../../../filesystem/asar-transparent-fs'
+import { lstat, lstatBigInt, readdir } from '../../../filesystem/asar-transparent-fs'
+import { readCheckoutMarkerFile } from '../../../filesystem/checkout-marker-file'
 import { removeHostCheckout } from '../../../filesystem/host-tree-removal'
 import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
 import { CLIENT_REMOVAL_HOME } from '../../../workspaces/removal/worktree-removal-home-guard'
@@ -9,7 +9,7 @@ import {
   assertWorktreeUnlockedForRemoval,
   differentCheckoutAtPathError,
   unregisteredFolderRefusal
-} from '../../../../shared/worktree/removal/removal'
+} from '#shared/worktree/removal/removal'
 import { readCheckoutMarkerState } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import {
   assertWorktreeDoesNotContainRegisteredWorktree,
@@ -20,6 +20,10 @@ import {
 } from '../../../workspaces/removal/worktree-removal-safety'
 import { listWorktreeGraphSharedStrict } from '../catalog/worktree-scan-cache'
 import { assertWorktreeCleanForRemoval } from './worktree-removal-preflight'
+import {
+  FORCED_HALF_DELETE_NOTE,
+  restoreHalfDeletedCheckout
+} from './half-deleted-checkout-restore'
 import { getErrorCode, type RemoveWorktreeOptions } from '../worktree-operation-options'
 
 export function usesNativeWindowsRemoval(path: string, options: { wslDistro?: string }): boolean {
@@ -53,6 +57,7 @@ export async function removeWindowsCheckout(
 ): Promise<void> {
   let pinnedMarker = options.expectedMarker
   let forbidMarker = options.forbidAnyMarker ?? false
+  let halfDeletedNote = ''
   await removeHostCheckout(
     root,
     async (checkClean) => {
@@ -99,8 +104,21 @@ export async function removeWindowsCheckout(
       const markerMissing = await nativeWindowsMarkerMissing(root, options)
       throwIfSignalAborted(options.checkoutDeleteSignal)
       return !markerMissing
+    },
+    undefined,
+    async () => {
+      halfDeletedNote = force
+        ? FORCED_HALF_DELETE_NOTE
+        : await restoreHalfDeletedCheckout(root, pinnedMarker, options)
+      // Another unforced pass would take the missing files for the user's own changes.
+      return !force
     }
-  )
+  ).catch((error: unknown) => {
+    if (halfDeletedNote && error instanceof Error && !options.checkoutDeleteSignal?.aborted) {
+      error.message += ` ${halfDeletedNote}`
+    }
+    throw error
+  })
 }
 
 /** Share ordinary refusal before either entrypoint publishes a retry or tears down resources. */
@@ -257,13 +275,12 @@ async function authorizeWindowsCheckoutReads(
     throw new Error(ORPHANED_WORKTREE_DIRECTORY_MESSAGE)
   }
   const marker = join(root, '.git')
-  const admin = resolve(
-    root,
-    (await readFile(marker, 'utf8'))
-      .split(/\r?\n/, 1)[0]
-      .trim()
-      .replace(/^gitdir:\s*/i, '')
-  )
+  const pointer = await readCheckoutMarkerFile(marker, await lstatBigInt(marker))
+  // Match the orphan proof’s rejection of Unicode padding.
+  if (pointer.kind !== 'file' || pointer.gitdir !== pointer.gitdir.trim()) {
+    throw differentCheckoutAtPathError(root)
+  }
+  const admin = resolve(root, pointer.gitdir)
   checkStopped()
   try {
     await lstat(join(admin, 'locked'))

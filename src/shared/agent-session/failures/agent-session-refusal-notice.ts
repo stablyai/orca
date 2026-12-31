@@ -11,10 +11,8 @@ import {
   type AgentSessionWriteNoticePart,
   type AgentSessionWriteNoticeSentence
 } from './agent-session-write-notice-copy'
-import type { AgentSessionWireRefusal } from './agent-session-wire-refusals'
 import {
   agentSessionRefusalNamesTooOldCli,
-  agentSessionRefusalFailure,
   parseAgentSessionWriteFailure,
   type AgentSessionWriteFailure,
   type AgentSessionWriteKind,
@@ -163,6 +161,9 @@ function reasonParts(
       // Name the ended agent and unsent answer, then give the next step.
       return [{ failure: { kind: words.fact }, surface: 'answer', context }]
     }
+    if (write === 'command' && words.fact === 'usageLimitReached') {
+      return [{ failure: { kind: words.fact }, surface: 'rejection', context }]
+    }
     if (write === 'option' && words.fact === 'autoPermissionUnavailable') {
       const refusalContext = agentSessionRefusalAgentContext(failure, context)
       return [{ failure: { kind: words.fact }, surface: 'rejection', context: refusalContext }]
@@ -299,17 +300,6 @@ export function agentSessionWriteNoticeEnglish(
             : agentSessionFailureSentence(part.failure, part.surface, part.context)
     )
     .join(' ')
-}
-
-/** English fallback for untranslated surfaces; never read the refusal message. */
-export function agentSessionRefusalNotice(
-  refusal: Pick<AgentSessionWireRefusal, 'code' | 'message' | 'details'>,
-  write: AgentSessionWriteKind,
-  context: AgentSessionFailureWordsContext = {}
-): string {
-  return agentSessionWriteNoticeEnglish(
-    agentSessionWriteNoticeParts(agentSessionRefusalFailure(refusal), write, context)
-  )
 }
 
 /** Word history-read refusals by code/details; unknown codes say only that history did not load. */

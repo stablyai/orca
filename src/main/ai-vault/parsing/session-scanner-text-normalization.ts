@@ -1,9 +1,18 @@
+import { withoutRecentChatsForTitle } from '#shared/agent-session/conversation-naming/recent-chats-title'
 import { ownRetainedString } from '../../../shared/text/own-retained-string'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import { withoutNativeChatVisualDirectiveLines } from '../../../shared/native-chat/visuals/native-chat-visual-directive'
-import { readAgentSessionContinuationSourceTitle } from '../../../shared/agent-session/conversation-context/agent-session-continuation-source-title'
+import {
+  NEXT_MESSAGE_OPENING,
+  readAgentSessionContinuationSourceTitle
+} from '#shared/agent-session/conversation-context/agent-session-continuation-source-title'
+import {
+  consumeContinuationContext,
+  skipLineBreaks
+} from '#shared/agent-session/view/messages/antigravity-orca-context-blocks'
 import { isClaudeToolResultContent } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-tool-content'
 import { isWhitespaceCode } from '../../../shared/text/whitespace-code'
+import { asPlainRecord } from '#shared/validation/plain-record'
 
 const SESSION_TITLE_TEXT_LIMIT = 96
 const SESSION_PREVIEW_TEXT_LIMIT = 220
@@ -39,7 +48,7 @@ type TextBuilder = {
 }
 
 export function extractMessageText(value: unknown): string | null {
-  const message = objectRecord(value)
+  const message = asPlainRecord(value)
   return message ? extractContentText(message.content) : null
 }
 
@@ -101,14 +110,30 @@ function normalizeContentText(
 
 function normalizeStringText(value: string, limit: number, dropHiddenBlocks = true): TextBuilder {
   const builder = createTextBuilder(limit)
-  appendNormalizedString(builder, titleSource(value, limit), dropHiddenBlocks)
+  appendNormalizedString(builder, titleSource(value, limit, dropHiddenBlocks), dropHiddenBlocks)
   return builder
 }
 
 // Orca's own hand-off prompt says nothing about the work; the title it names does.
-function titleSource(value: string, limit: number): string {
-  const title = limit === SESSION_TITLE_TEXT_LIMIT && readAgentSessionContinuationSourceTitle(value)
-  return title || value
+function titleSource(value: string, limit: number, automatic = true): string {
+  if (limit !== SESSION_TITLE_TEXT_LIMIT) {
+    return value
+  }
+  const prompt = automatic ? withoutRecentChatsForTitle(value, true) : value
+  const title = readAgentSessionContinuationSourceTitle(prompt)
+  if (title || !automatic || !prompt.startsWith(NEXT_MESSAGE_OPENING)) {
+    return title ?? prompt
+  }
+  // A fork or rewind puts the catch-up before the request, in its own part for attachments.
+  const prefix = prompt.slice(0, HIDDEN_BLOCK_CLOSE_SCAN_LIMIT)
+  const end = consumeContinuationContext(prefix, 0, prefix.length)
+  if (end === -1) {
+    return prompt
+  }
+  const next = skipLineBreaks(prompt, end, prompt.length, 2)
+  return next === end && end < prompt.length
+    ? prompt
+    : withoutRecentChatsForTitle(prompt.slice(next), true)
 }
 
 function createTextBuilder(limit: number): TextBuilder {
@@ -120,7 +145,7 @@ function contentItemText(item: unknown): string | null {
     return item
   }
 
-  const record = objectRecord(item)
+  const record = asPlainRecord(item)
   // Tool output rides in user turns but is not the user's words, so it never titles a session.
   if (!record || isClaudeToolResultContent(record)) {
     return null
@@ -131,9 +156,16 @@ function contentItemText(item: unknown): string | null {
 
 // Whole blocks only, so a prompt that quotes one of these tags keeps its words.
 export function isEditorContextBlock(text: string): boolean {
-  return EDITOR_CONTEXT_BLOCKS.some(
-    ({ opening, closeTag }) => text.startsWith(opening) && text.trimEnd().endsWith(closeTag)
-  )
+  if (text.length === 0 || text.charCodeAt(0) !== 60) {
+    return false
+  }
+  for (let i = 0; i < EDITOR_CONTEXT_BLOCKS.length; i += 1) {
+    const block = EDITOR_CONTEXT_BLOCKS[i]
+    if (text.startsWith(block.opening)) {
+      return text.trimEnd().endsWith(block.closeTag)
+    }
+  }
+  return false
 }
 
 function nonBlankString(value: unknown): string | null {
@@ -231,7 +263,8 @@ function hiddenTextBlockAt(
     return null
   }
   const nameStart = index + 1
-  for (const block of HIDDEN_TEXT_BLOCKS) {
+  for (let i = 0; i < HIDDEN_TEXT_BLOCKS.length; i += 1) {
+    const block = HIDDEN_TEXT_BLOCKS[i]
     if (
       startsWithIgnoreCase(value, block.name, nameStart) &&
       isTagBoundary(value.charCodeAt(nameStart + block.name.length))
@@ -280,8 +313,28 @@ function indexOfIgnoreCase(
   endIndex: number
 ): number {
   const lastStart = Math.min(value.length, endIndex, value.length - search.length + 1)
+  if (fromIndex >= lastStart) {
+    return -1
+  }
+  const firstCode = search.charCodeAt(0)
+  // Jump directly with native indexOf when the leading character is case-invariant (e.g. '<' in closing tags).
+  if (firstCode < 65 || (firstCode > 90 && firstCode < 97) || firstCode > 122) {
+    const lead = search[0]
+    let index = value.indexOf(lead, fromIndex)
+    while (index !== -1 && index < lastStart) {
+      if (startsWithIgnoreCase(value, search, index)) {
+        return index
+      }
+      index = value.indexOf(lead, index + 1)
+    }
+    return -1
+  }
+  const firstLower = toLowerAscii(firstCode)
   for (let index = fromIndex; index < lastStart; index += 1) {
-    if (startsWithIgnoreCase(value, search, index)) {
+    if (
+      toLowerAscii(value.charCodeAt(index)) === firstLower &&
+      startsWithIgnoreCase(value, search, index)
+    ) {
       return index
     }
   }
@@ -310,12 +363,6 @@ export function isHiddenContextOpening(value: string, fromIndex: number): boolea
 
 function truncateWithEllipsis(value: string, limit: number): string {
   return `${sliceAtCodeUnitLimit(value, Math.max(0, limit - ELLIPSIS.length))}${ELLIPSIS}`
-}
-
-function objectRecord(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null
 }
 
 function startsWithIgnoreCase(value: string, search: string, fromIndex: number): boolean {

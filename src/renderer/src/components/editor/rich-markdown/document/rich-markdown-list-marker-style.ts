@@ -2,10 +2,50 @@ import { createMarkdownFenceTracker } from '#shared/markdown/markdown-fence-scan
 
 const LIST_ITEM = /^((?:[ \t]*>)*[ \t]*)(?:([-+*])|(\d{1,9})([.)]))(?:[ \t]|$)/
 const QUOTE_PREFIX = /^(?:[ \t]*>)*[ \t]*/
-const THEMATIC_BREAK = /^[> \t]*([-*])[ \t]*(?:\1[ \t]*){2,}$/
+export const THEMATIC_BREAK = /^[> \t]*([-*])[ \t]*(?:\1[ \t]*){2,}$/
 
 type ListItemLine = { line: number; prefix: string; delimiter: string }
 type OpenList = { indent: number; contentIndent: number; ordered: boolean; items: ListItemLine[] }
+
+/** A round trip can trim a single typed space from an item without changing its list. */
+export function onlyDropsTrailingListItemSpaces(edited: string, reopened: string): boolean {
+  if (reopened.length >= edited.length || !/\S $/m.test(edited)) {
+    return false
+  }
+  const lines = edited.split('\n')
+  const reopenedLines = reopened.split('\n')
+  if (lines.length !== reopenedLines.length) {
+    return false
+  }
+  const fences = createMarkdownFenceTracker()
+  let fencePrefix = ''
+  return lines.every((line, index) => {
+    const unchanged = line === reopenedLines[index]
+    const prefix = QUOTE_PREFIX.exec(line)![0]
+    if (fences.insideFence) {
+      // The serializer closes at the opening's indentation and quote depth.
+      if (prefix === fencePrefix) {
+        fences.consumeRange(line, prefix.length, line.length)
+      }
+      return unchanged
+    }
+    const marker = LIST_ITEM.exec(line)
+    const contentStart = marker?.[0].length ?? prefix.length
+    if (fences.consumeRange(line, contentStart, line.length)) {
+      fencePrefix = marker ? marker[1].padEnd(contentStart) : prefix
+      return unchanged
+    }
+    if (unchanged) {
+      return true
+    }
+    return (
+      marker !== null &&
+      !THEMATIC_BREAK.test(line) &&
+      /\S $/.test(line.slice(contentStart)) &&
+      line.slice(0, -1) === reopenedLines[index]
+    )
+  })
+}
 
 function findMixedMarkerLists(lines: readonly string[]): ListItemLine[][] {
   const lists: OpenList[] = []
@@ -56,11 +96,20 @@ function findMixedMarkerLists(lines: readonly string[]): ListItemLine[][] {
 }
 
 /** The serializer writes `-` and `1.`; a new item among `*` or `1)` items would start another list. */
-export function matchInsertedListMarkers(merged: string, source: string): string {
+export function matchInsertedListMarkers(
+  merged: string,
+  source: string,
+  keepEdited = true
+): string {
   const lines = merged.split('\n')
-  const sourceLines = new Set(source.split('\n'))
+  const sourceText = source.split('\n')
+  const sourceLines = new Set(sourceText)
+  // With no line added or removed, an item that still has its marker was edited, not inserted.
+  const isEditInPlace = keepEdited && lines.length === sourceText.length
   for (const items of findMixedMarkerLists(lines)) {
-    const isKept = (item: ListItemLine): boolean => sourceLines.has(lines[item.line])
+    const isKept = ({ line, prefix, delimiter }: ListItemLine): boolean =>
+      sourceLines.has(lines[line]) ||
+      (isEditInPlace && sourceText[line].startsWith(prefix + delimiter))
     let own = (items.find(isKept) ?? items[0]).delimiter
     for (const item of items) {
       if (isKept(item)) {

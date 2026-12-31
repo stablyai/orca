@@ -29,7 +29,7 @@ const HostedAddRepoDialog = lazyWithRetry(
 
 const skipGroupImport = (): boolean => false
 
-export function useBotHostedAddProject(
+function useBotHostedAddProject(
   hostId: ExecutionHostId,
   nameInputRef: RefObject<HTMLInputElement | null>,
   selectAddedProjectRepo: (repoId: string) => void
@@ -53,7 +53,7 @@ export function useNewBotProjectField(
   return { ...selection, addProject }
 }
 
-export type NewBotProjectField = ReturnType<typeof useNewBotProjectField>
+type NewBotProjectField = ReturnType<typeof useNewBotProjectField>
 
 export function BotHostedAddProjectDialog({
   field
@@ -85,7 +85,7 @@ export function useBotHostProjects(hostId: ExecutionHostId): Project[] {
   )
 }
 
-export function useBotProjectSelection(
+function useBotProjectSelection(
   hostId: ExecutionHostId,
   initialProjectId?: string,
   offerSourceHostId?: ExecutionHostId
@@ -206,7 +206,7 @@ export function BotProjectPicker({
               <button
                 type="button"
                 disabled={disabled}
-                className="inline-flex min-w-0 items-center gap-1.5 truncate outline-none hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
+                className="inline-flex min-w-0 items-center gap-1.5 truncate rounded-sm outline-offset-2 hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
               >
                 <BotProjectMark project={selectedProject} />
                 <span className="truncate">{selectedProject.displayName}</span>
@@ -238,8 +238,8 @@ export function BotProjectPicker({
         <PopoverContent
           align="start"
           tone="panel"
-          scrollable
-          className="w-72 max-w-(--radix-popover-content-available-width)"
+          wheelScroll
+          className="flex max-h-(--radix-popover-content-available-height) w-72 max-w-(--radix-popover-content-available-width) flex-col"
         >
           {availableProjects.length === 0 ? (
             <div className="p-3 space-y-1 text-xs wrap-anywhere">

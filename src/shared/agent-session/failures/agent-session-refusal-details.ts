@@ -32,7 +32,7 @@ import type {
 } from './agent-session-wire-refusals'
 import { isPlainRecord } from '../../validation/plain-record'
 
-export const AGENT_SESSION_REFUSAL_REASONS = {
+const AGENT_SESSION_REFUSAL_REASONS = {
   agent_session_operation_invalid: [
     // The request
     'requestMalformed',
@@ -62,6 +62,8 @@ export const AGENT_SESSION_REFUSAL_REASONS = {
     'messagesUnsettled',
     /** The chat's queued messages hold too much text to show on every client. */
     'queueTooLarge',
+    /** A queued message's Send, Send all or Resume before the chat's usage limit resets. */
+    'usageLimitReached',
     'rewindRefused',
     'rewindUnconfirmed',
     // A prompt card or an option
@@ -281,7 +283,7 @@ function isNamedAgent(value: unknown): value is TuiAgent {
   return typeof value === 'string' && Object.hasOwn(TUI_AGENT_DISPLAY_NAMES, value)
 }
 
-export function isAgentSessionRefusalReason<C extends AgentSessionWireRefusalCode>(
+function isAgentSessionRefusalReason<C extends AgentSessionWireRefusalCode>(
   code: C,
   value: unknown
 ): value is AgentSessionRefusalReason<C> {

@@ -3,7 +3,7 @@ import type { BotChatPerson } from '../chat-tree/bot-chat-tree'
 import type { BotItemQuestionShape } from './bot-item-ask'
 import type { BotItemCommentSkill, BotItemEvent } from './bot-items'
 
-export const BOT_ITEM_UPLOAD_STALL_TIMEOUT_MS = 30_000
+const BOT_ITEM_UPLOAD_STALL_TIMEOUT_MS = 30_000
 
 export type BotItemPendingIntent = {
   askId: string
@@ -33,13 +33,13 @@ export type BotItemPendingComment = {
   mayHaveArrived?: true
 }
 
-export type BotItemPendingPreparedUpload = {
+type BotItemPendingPreparedUpload = {
   text: string
   paths: readonly string[]
   rewrittenTextPaths?: Readonly<Record<string, string>>
 }
 
-export type BotItemPendingCommentUpload = {
+type BotItemPendingCommentUpload = {
   prepare: (controls: {
     onProgress?: () => void
     signal?: AbortSignal
@@ -85,7 +85,7 @@ type PendingUploadState = {
   attempt: number
 }
 
-export type PendingUploadOutcome =
+type PendingUploadOutcome =
   | ({ status: 'prepared' } & BotItemPendingPreparedUpload)
   | { status: 'stalled' }
   | { status: 'failed' }

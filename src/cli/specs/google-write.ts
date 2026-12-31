@@ -1,6 +1,6 @@
-import { GMAIL_DRAFT_ATTACH_MAX_BYTES } from '../../shared/google/gmail-draft-request-budget'
+import { GMAIL_DRAFT_ATTACH_MAX_BYTES } from '#shared/google/gmail-draft-request-budget'
 import type { CommandSpec } from '../discovery/command-spec'
-import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
+import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '#shared/cli/cli-argument-boundary'
 
 const AS_OWNER =
   "Acts as the Google account connected on this computer (your owner's, in a bot), with --account <email> when there are several. A bot needs its owner to turn Google on for it."
@@ -59,6 +59,19 @@ export const GOOGLE_WRITE_COMMAND_SPECS: CommandSpec[] = [
     examples: ['orca gmail send gmail:draft:r-123']
   },
   {
+    path: ['gmail', 'trash-draft'],
+    summary: 'Move a draft to Trash',
+    usage: 'orca gmail trash-draft <gmail:draft:…> [--account <email>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'ref', 'account'],
+    positionalArgs: ['ref'],
+    destructive: true,
+    notes: [
+      AS_OWNER,
+      'Only for a draft the person wants gone, or one you made that a new one replaces. Gmail keeps it in Trash for 30 days; Move to Inbox there brings it back.'
+    ],
+    examples: ['orca gmail trash-draft gmail:draft:r-123']
+  },
+  {
     path: ['gmail', 'archive'],
     summary: 'Archive mail (take it out of the inbox)',
     usage:
@@ -82,7 +95,8 @@ export const GOOGLE_WRITE_COMMAND_SPECS: CommandSpec[] = [
     valueFlags: ['remove'],
     notes: [
       AS_OWNER,
-      'Labels by name; --add makes a label that doesn’t exist yet. Starred, Important, Unread and Inbox work too.'
+      'Labels by name; --add makes a label that doesn’t exist yet. Starred, Important, Unread and Inbox work too.',
+      'Not spam: --add Inbox takes mail out of Spam. Mail in Trash stays there; the person can move it back in Gmail.'
     ],
     examples: ['orca gmail label gmail:thread:18c2f0a1b2c3d4e5 --add Receipts --remove "To do"']
   },

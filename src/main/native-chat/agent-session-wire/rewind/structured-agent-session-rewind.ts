@@ -238,7 +238,7 @@ export async function rewindStructuredAgentSession(
             }
             return rewindRefusal(reason)
           }
-          const { filesRestored, filesPartlyRestored } = await finalizeStructuredRewindFiles(
+          const files = await finalizeStructuredRewindFiles(
             context,
             sessionId,
             fence,
@@ -267,8 +267,7 @@ export async function rewindStructuredAgentSession(
               itemId: params.itemId,
               epoch: cursor.epoch,
               ...(contextFloor ? { sequence: cursor.sequence } : {}),
-              ...(restoreFiles ? { filesRestored: filesRestored === true } : {}),
-              ...(filesPartlyRestored ? { filesRollbackIncomplete: true, filesPartlyRestored } : {})
+              ...(restoreFiles ? { ...files, filesRestored: files.filesRestored === true } : {})
             }
           }
         }

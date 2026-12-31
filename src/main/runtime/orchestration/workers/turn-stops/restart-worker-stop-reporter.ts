@@ -7,7 +7,7 @@ import type {
 import { chatWorkerRunLiveness } from './chat-worker-runtime-events'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionRestartResume } from '../../../../native-chat/agent-session-wire/recovery/structured-agent-session-restart-resume-contract'
-import { dedupeInFlightRun } from '../../../concurrency/in-flight-run-dedupe'
+import { dedupeInFlightRun } from '#shared/concurrency/in-flight-run-dedupe'
 import { agentHookServer } from '../../../../agent-hooks/server/agent-hook-server'
 import { workerRestartChats } from './interrupted-chat-worker'
 import { createChatOrcaSessionIdResolver } from '../../addressing/session-lineage/canonical-orca-session-id'
@@ -22,7 +22,8 @@ import type { TerminalWorkerTurnStops } from './terminal-worker-turn-stops'
 import type { TerminalWorkerRestartResume } from '../restart-resume/terminal-worker-restart-resume'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 
-export type RestartWorkerStopReporterHost = {
+type RestartWorkerStopReporterHost = {
+  runtimeId: string
   launch: StructuredAgentSessionLaunchContinuationOnce
   messageWaiters: Pick<RuntimeMessageWaiters, 'onWaitEnded'>
   reportDeps: WorkerTurnStopReportDeps
@@ -30,6 +31,7 @@ export type RestartWorkerStopReporterHost = {
   getRestartResume(): Pick<TerminalWorkerRestartResume, 'settleStartup' | 'isResumingThisStart'>
   getTurnStops(): Pick<TerminalWorkerTurnStops, 'reportRestingPane' | 'backgroundWaits'>
   reportUnconfirmedStart(dispatchId: string): Promise<void>
+  observeAgentExit(paneKey: string): void
   notifyOffersChanged(): void
 }
 
@@ -104,9 +106,17 @@ export class RestartWorkerStopReporter {
         ReturnType<StructuredAgentSessionRestartResume['offeredCuts']>
       >()
       await reportWorkerStopsAcrossRestart({
+        runtimeId: this.host.runtimeId,
         db,
         reportDeps: this.host.reportDeps,
-        reportRestingPane: (paneKey) => this.host.getTurnStops().reportRestingPane(paneKey),
+        reportRestingPane: async (paneKey) => {
+          // An exit replayed before its terminal was restored reached no Dispatch.
+          if (await provenAgentExitThisStart(paneKey)) {
+            this.host.observeAgentExit(paneKey)
+            return
+          }
+          await this.host.getTurnStops().reportRestingPane(paneKey)
+        },
         reportUnconfirmedStart: (dispatchId) => this.host.reportUnconfirmedStart(dispatchId),
         armBackgroundWait: (dispatchId) =>
           this.host.getTurnStops().backgroundWaits.arm(
@@ -146,4 +156,13 @@ export class RestartWorkerStopReporter {
       console.warn('[orchestration] reporting workers stopped across a restart failed', error)
     }
   }
+}
+
+/** An unproven exit may be a Ctrl-Z, and reporting it would fail a live worker's Dispatch. */
+async function provenAgentExitThisStart(paneKey: string): Promise<boolean> {
+  const startedAt = Math.trunc(performance.timeOrigin)
+  return (
+    agentHookServer.isAgentExitProven(paneKey) &&
+    (await agentHookServer.checkAgentPresenceSince(paneKey, startedAt)) === 'exited'
+  )
 }

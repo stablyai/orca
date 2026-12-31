@@ -2,13 +2,13 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { AgentSessionOwnerProbe } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
+import type { AgentSessionOwnerProbe } from '#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import type {
   AgentSessionExecutionLocation,
   AgentSessionProcessIdentity,
   AgentSessionRecord
-} from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionProviderHandleLink } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+} from '#shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionProviderHandleLink } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { AgentSessionRecordStore } from './agent-session-record-store'
 import {
   closeTestAgentSessionRecordStores,
@@ -24,7 +24,7 @@ import type { AgentSessionReserveRequest } from '../ownership/agent-session-rese
 import {
   claudeProviderHandle,
   codexProviderHandle
-} from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+} from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 
 const NOW = 1_800_000_000_000
 
@@ -666,5 +666,61 @@ describe('workspace location rekey', () => {
       hasUnreadable: false
     })
     expect(reopened.getRecord('session-ssh')?.location).toEqual(sshTwin)
+  })
+})
+
+describe('legacy persisted tab ids', () => {
+  it('preserves existing chats stored under reserved draft tab ids while still refusing new ones', async () => {
+    const initial = await open()
+    await establishOwner(initial, { sessionId: 'session-legacy' })
+    await establishOwner(initial, {
+      sessionId: 'session-other',
+      operation: { callerKey: 'client-1', operationId: operationId(), fingerprint: 'fp-other' }
+    })
+    await establishOwner(initial, {
+      sessionId: 'session-web',
+      operation: { callerKey: 'client-1', operationId: operationId(), fingerprint: 'fp-web' }
+    })
+    await closeTestAgentSessionDatabase(directory)
+
+    // Pre-upgrade hosts admitted custom tab IDs such as `bot-group` before draft-namespace reservation.
+    await withTestAgentSessionDatabase(directory, (db) => {
+      db.prepare('INSERT OR REPLACE INTO agent_session_store_meta (key, value) VALUES (?, ?)').run(
+        'session_tabs_recorded',
+        '1'
+      )
+      db.prepare(
+        'INSERT INTO agent_session_tabs (tab_id, session_id, position) VALUES (?, ?, ?)'
+      ).run('bot-group', 'session-legacy', 0)
+      db.prepare(
+        'INSERT INTO agent_session_tabs (tab_id, session_id, position) VALUES (?, ?, ?)'
+      ).run('web-terminal-stale', 'session-web', 1)
+    })
+
+    const upgraded = await open()
+    expect(upgraded.listVisibleSessionIds()).toEqual(['session-legacy'])
+    expect(upgraded.isSessionTabVisible('session-legacy')).toBe(true)
+    expect(upgraded.isSessionTabRetired('session-legacy')).toBe(false)
+    expect(upgraded.getSessionTabId('session-legacy')).toBe('bot-group')
+    expect(upgraded.isSessionTabVisible('session-web')).toBe(false)
+
+    // An unrelated tab write must preserve the legacy row instead of pruning it from SQLite.
+    await upgraded.setSessionTabVisibility('session-other', true)
+    await closeTestAgentSessionDatabase(directory)
+
+    const reopened = await open()
+    expect(reopened.listVisibleSessionIds()).toEqual(['session-legacy', 'session-other'])
+    expect(reopened.getSessionTabId('session-legacy')).toBe('bot-group')
+
+    // New chat admission still rejects reserved draft namespace IDs.
+    await expect(
+      reopened.reserveOwner(
+        reserveRequest({
+          sessionId: 'session-new-reserved',
+          surfaceTabId: 'commit-message',
+          operation: { callerKey: 'client-1', operationId: operationId(), fingerprint: 'fp-new' }
+        })
+      )
+    ).rejects.toThrow('agent_session_operation_invalid')
   })
 })

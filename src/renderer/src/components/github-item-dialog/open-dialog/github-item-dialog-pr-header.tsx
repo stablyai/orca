@@ -14,9 +14,9 @@ import { SendToBotMenuItem, TaskStartSplit } from '@/components/bots/send-to-bot
 import { githubSendTarget } from '@/components/bots/send-to-bot/send-task-to-bot-open'
 import { useBotsEnabled, useHasReachableBot } from '@/lib/bot-catalog'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { formatRelativeTime } from '@/components/github/work-item-state-presentation'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
+import { RelativeTimeLabel } from '@/components/relative-time-label'
+import { useTranslate } from '@/i18n/use-translate'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import { WorkItemIssueSourceIndicator } from './work-item-issue-source-indicator'
 import { WorkItemStateBadge } from '../load-item-details/work-item-state-badge'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
@@ -50,7 +50,6 @@ export function GitHubItemDialogPRHeader({
 }): React.JSX.Element {
   const t = useTranslate()
   const hasReachableBot = useHasReachableBot(useBotsEnabled())
-  const intlLocale = useIntlLocale()
   const Icon = workItem.type === 'pr' ? GitPullRequest : CircleDot
 
   return (
@@ -91,9 +90,13 @@ export function GitHubItemDialogPRHeader({
               {workItem.author ?? t('auto.components.GitHubItemDialog.773ff70035', 'unknown')}
             </span>
             <span>
-              {t('auto.components.GitHubItemDialog.updatedRelativeTime', 'updated {{time}}', {
-                time: formatRelativeTime(workItem.updatedAt, intlLocale)
-              })}
+              <RelativeTimeLabel at={workItem.updatedAt}>
+                {(time) =>
+                  t('auto.components.GitHubItemDialog.updatedRelativeTime', 'updated {{time}}', {
+                    time
+                  })
+                }
+              </RelativeTimeLabel>
             </span>
             {workItem.branchName && (
               <span className="max-w-full truncate rounded-md border border-border/50 bg-muted/40 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">

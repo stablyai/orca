@@ -57,7 +57,7 @@ export function refreshSharedControlPendingRequestTimeouts(
   }
 }
 
-export function rejectAllSharedControlPendingRequests(
+function rejectAllSharedControlPendingRequests(
   pendingRequests: Map<string, SharedControlPendingRequest<unknown>>,
   error?: Error
 ): void {
@@ -70,7 +70,7 @@ export function rejectAllSharedControlPendingRequests(
   }
 }
 
-export function markSharedControlSubscriptionsUnsent(
+function markSharedControlSubscriptionsUnsent(
   subscriptions: Map<string, SharedControlLogicalSubscription<unknown>>
 ): void {
   for (const subscription of subscriptions.values()) {

@@ -12,7 +12,7 @@ import {
   type LocalChatActionRuntime
 } from '../local-connectors/chat-actions'
 import { parseTelegramConversationExternalId } from './telegram-addressing'
-import { TelegramApiError } from './telegram-api-types'
+import { TelegramApiError, type TelegramMessage } from './telegram-api-types'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import {
   markdownToTelegramHtml,
@@ -71,6 +71,28 @@ export function parseTelegramRef(raw: string): ParsedTelegramRef | null {
   return null
 }
 
+/** Its group has a new id, where the numbers of messages begin again. */
+type LeftTelegramMessage = { kind: 'left'; telegramBotId: string }
+
+/** The one way in for a ref that a person, an assistant or a rule has: an older one of a group leads
+ *  to the same group under the id it has now, an older one of a message nowhere. */
+export function readTelegramRef(
+  { stateStore }: Pick<TelegramHostService, 'stateStore'>,
+  raw: string
+): ParsedTelegramRef | LeftTelegramMessage | null {
+  const ref = parseTelegramRef(raw)
+  if (!ref || ref.kind === 'workspace') {
+    return ref
+  }
+  const chatId = stateStore.chatIdNow(ref.telegramBotId, ref.chatId)
+  if (chatId === ref.chatId) {
+    return ref
+  }
+  return ref.kind === 'chat'
+    ? { ...ref, chatId }
+    : { kind: 'left', telegramBotId: ref.telegramBotId }
+}
+
 export const formatTelegramWorkspaceRef = (botId: string) => `telegram:${botId}:workspace`
 export const formatTelegramChatRef = (botId: string, chatId: number) =>
   `telegram:${botId}:${chatId}`
@@ -119,6 +141,12 @@ export function isTelegramWakingTarget(
   )
 }
 
+export const telegramGroupLeft = (who: string) =>
+  `This bot is no longer in ${who}. Ask someone to add it back to the group. Nothing sent.`
+
+export const TELEGRAM_REPLY_GONE =
+  'The message you tried to reply to no longer exists in Telegram. Nothing sent.'
+
 const CLIENT_ERRORS: readonly [RegExp, string, (who: string) => string][] = [
   [
     /chat not found|can'?t initiate conversation|bot was blocked|user is deactivated/i,
@@ -128,12 +156,17 @@ const CLIENT_ERRORS: readonly [RegExp, string, (who: string) => string][] = [
   [
     /message to be replied not found|reply message not found|replied message not found/i,
     'not_found',
-    () => 'The message you tried to reply to no longer exists in Telegram. Nothing sent.'
+    () => TELEGRAM_REPLY_GONE
   ],
   [
-    /bot was kicked|not enough rights|have no rights|chat_write_forbidden|need administrator rights/i,
+    /bot was kicked|bot is not a member|group chat was deleted/i,
     'no_permission',
-    (w) => `This bot can't post in ${w}: it was removed or lacks permission there. Nothing sent.`
+    telegramGroupLeft
+  ],
+  [
+    /not enough rights|have no rights|chat_write_forbidden|need administrator rights/i,
+    'no_permission',
+    (w) => `This bot can't post in ${w}: it lacks permission there. Nothing sent.`
   ]
 ]
 
@@ -186,7 +219,11 @@ const isTelegramHost = (v: unknown): v is TelegramActionHost =>
   'recentContext' in v
 
 export const resolveTelegramHost = (runtime: LocalChatActionRuntime) =>
-  resolveLocalActionHost(runtime.telegramHost, runtime.telegramHostLifecycle, isTelegramHost)
+  resolveLocalActionHost(
+    runtime.parts.bots.telegramHost,
+    runtime.parts.bots.telegramHostLifecycle,
+    isTelegramHost
+  )
 
 /** What is wrong with a link, from the state its card shows; null while it works or reconnects. */
 export function telegramLinkProblem(host: TelegramActionHost | null, bot: Bot, id: string) {
@@ -204,12 +241,35 @@ export function telegramLinkProblem(host: TelegramActionHost | null, bot: Bot, i
   return live.pollState === 'conflict' ? { text } : null
 }
 
+type TelegramPostState = Pick<
+  TelegramHostService['stateStore'],
+  'findThreadByTopic' | 'findThreadByReply' | 'addMessageToThread'
+>
+
+/** Keeps a sent message in the reply chain it answers, and names it for the bot. */
+export async function telegramActionPosted(
+  stateStore: TelegramPostState,
+  { label }: { label: string },
+  dest: PostableTelegramRef,
+  sent: TelegramMessage
+): Promise<ConnectorActionResponse> {
+  if (dest.kind === 'message') {
+    const chain = stateStore.findThreadByReply(dest.telegramBotId, dest.chatId, dest.messageId)
+    if (chain) {
+      await stateStore
+        .addMessageToThread(dest.telegramBotId, chain.conversationId, sent.message_id)
+        .catch(() => undefined)
+    }
+  }
+  const destThread = dest.kind === 'message' ? dest.threadId : undefined
+  const threadId = sent.is_topic_message === true ? sent.message_thread_id : destThread
+  const ref = formatTelegramMessageRef(dest.telegramBotId, dest.chatId, sent.message_id, threadId)
+  return { ok: true, result: { target: { ref, label } } }
+}
+
 /** Validates text, enforces waking-conversation refusal, and posts one message to Telegram. */
 export async function sendTelegramActionPost(
-  stateStore: Pick<
-    TelegramHostService['stateStore'],
-    'findThreadByTopic' | 'findThreadByReply' | 'addMessageToThread'
-  >,
+  stateStore: TelegramPostState,
   entry: { client: TelegramBotApiClient; label: string },
   dest: PostableTelegramRef,
   args: ConnectorActionArgs,
@@ -246,29 +306,18 @@ export async function sendTelegramActionPost(
   if (aborted) {
     return aborted
   }
-  const destThread = dest.kind === 'message' ? dest.threadId : undefined
   try {
     // No signal: aborting a request already sent can't unsend it, and would lose its reply chain below.
     const sent = await entry.client.sendMessageWithHtmlFallback({
       chatId: dest.chatId,
       html,
       plainFallback,
-      messageThreadId: destThread,
+      messageThreadId: dest.kind === 'message' ? dest.threadId : undefined,
       replyToMessageId: dest.kind === 'message' ? dest.messageId : undefined,
       explicitReply: dest.kind === 'message',
       disableWebPagePreview: true
     })
-    const threadId = sent.is_topic_message === true ? sent.message_thread_id : destThread
-    if (dest.kind === 'message' && threadId === undefined) {
-      const chain = stateStore.findThreadByReply(dest.telegramBotId, dest.chatId, dest.messageId)
-      if (chain) {
-        await stateStore
-          .addMessageToThread(dest.telegramBotId, chain.conversationId, sent.message_id)
-          .catch(() => undefined)
-      }
-    }
-    const ref = formatTelegramMessageRef(dest.telegramBotId, dest.chatId, sent.message_id, threadId)
-    return { ok: true, result: { target: { ref, label: entry.label } } }
+    return await telegramActionPosted(stateStore, entry, dest, sent)
   } catch (error) {
     return mapTelegramActionError(error, entry.label)
   }

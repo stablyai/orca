@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { normalize } from 'node:path'
-import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import type { SshConfigHost } from '../config/ssh-config-parser'
 import {
   resolveWithSshG,
@@ -14,17 +14,21 @@ import {
   isImplicitDefaultIdentityList,
   resolveIdentityFilePaths
 } from '../authentication/ssh-auth-resolution'
-import { isPlainShellWord } from '../../../shared/shell/launch/shell-argument-quoting'
+import { isPlainShellWord } from '#shared/shell/launch/shell-argument-quoting'
 import { resolveSshConfigHomePath } from '../config/ssh-config-path-expansion'
 import { resolveEffectiveProxy } from '../system-transport/ssh-proxy-command'
 import { sshRouteKey, type SshRoute } from './ssh-target-identity'
 import { mayUserSshConfigClaimAlias } from '../config/ssh-config-alias-claim'
 import {
   appendSshTargetDestinationArgs,
+  explicitSshUsername,
   isOpenSshConfigBackedTarget
 } from '../system-transport/system-ssh-args'
 
-export type SshConfigResolver = (alias: string) => Promise<SshResolvedConfig | null>
+export type SshConfigResolver = (
+  alias: string,
+  options: { username?: string }
+) => Promise<SshResolvedConfig | null>
 
 // Few enough to not stall an import behind a slow config, and to not spawn a burst of ssh processes.
 const RESOLVE_CONCURRENCY = 4
@@ -119,9 +123,9 @@ async function resolveRoute(
   resolvers: SshRouteResolvers
 ): Promise<ResolvedSshRoute> {
   // The connection resolves the same alias; without that answer the route is unknown, not alias-equal.
-  const resolved = await (resolvers.config ?? resolveWithSshG)(
-    target.configHost || target.label
-  ).catch(() => null)
+  const resolved = await (resolvers.config ?? resolveWithSshG)(target.configHost || target.label, {
+    username: explicitSshUsername(target)
+  }).catch(() => null)
   if (!resolved) {
     return { key: '' }
   }
@@ -187,6 +191,7 @@ export function sshRouteSnapshotFingerprint(input: {
     target.label,
     target.host,
     target.port,
+    target.portPinned,
     target.username,
     target.identityFile,
     target.identityFiles,
@@ -281,20 +286,34 @@ function proxyIsPlainWords(target: SshTarget, resolved: SshResolvedConfig): bool
     .every((word) => isPlainShellWord(word.replace(/%[hpr]|=/g, (token) => inserted[token]!)))
 }
 
-/** Whether an editor's plain `ssh <configHost>` takes the saved target's route; false when unknown. */
-export async function configHostReachesTarget(target: SshTarget): Promise<boolean> {
+/** The destination whose plain `ssh` takes the saved target's route, `address` before the alias; undefined when unknown. */
+export async function destinationReachingTarget(
+  target: SshTarget,
+  address?: string
+): Promise<string | undefined> {
+  const { configHost } = target
   // The editor ignores the override, whose config could even name another jump host.
-  if (!target.configHost || process.env.ORCA_SYSTEM_SSH_PATH) {
-    return false
+  if (!configHost || process.env.ORCA_SYSTEM_SSH_PATH) {
+    return undefined
   }
-  const [resolved, system, plain] = await Promise.all([
-    resolveWithSshG(target.configHost),
+  const [resolved, system, byAlias, byAddress] = await Promise.all([
+    resolveWithSshG(configHost, { username: explicitSshUsername(target) }),
     resolveSystemSshRoute(target, {}),
-    resolveSystemSshRoute({ ...target, source: 'ssh-config' }, {})
+    resolveSystemSshRoute({ ...target, source: 'ssh-config' }, {}),
+    address ? runSshG(['-G', '--', address]) : null
   ])
   if (!resolved || !proxyIsPlainWords(target, resolved)) {
-    return false
+    return undefined
   }
-  const key = agreedRouteKey(target, resolved, system)
-  return key !== '' && key === systemSshRouteKey(target.configHost, plain)
+  // A proxied target always connects through system ssh, so its ssh2 route does not count.
+  const key = resolveEffectiveProxy(target, resolved)
+    ? systemSshRouteKey(configHost, system)
+    : agreedRouteKey(target, resolved, system)
+  if (key === '') {
+    return undefined
+  }
+  if (key === systemSshRouteKey(configHost, byAddress)) {
+    return address
+  }
+  return key === systemSshRouteKey(configHost, byAlias) ? configHost : undefined
 }

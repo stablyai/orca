@@ -1,4 +1,4 @@
-import type { GitHubRateLimitBucket } from '../../../shared/github/api/rate-limit-types'
+import type { GitHubRateLimitBucket } from '#shared/github/api/rate-limit-types'
 
 export type RateLimitBucketKind = 'core' | 'graphql' | 'search'
 export type RateLimitReading = GitHubRateLimitBucket & { seenAt: number }

@@ -11,14 +11,14 @@ export type AutomationExecutionTargetSelection = {
   executionTargetGeneration?: number
 }
 
-export type AutomationExecutionTargetRepo = Pick<Repo, 'connectionId' | 'executionHostId'>
+type AutomationExecutionTargetRepo = Pick<Repo, 'connectionId' | 'executionHostId'>
 
-export type AutomationStoredExecutionTarget = Pick<
+type AutomationStoredExecutionTarget = Pick<
   Automation,
   'executionTargetType' | 'executionTargetId' | 'executionTargetGeneration'
 >
 
-export const MISSING_AUTOMATION_PROJECT_ERROR =
+const MISSING_AUTOMATION_PROJECT_ERROR =
   "This automation's project no longer exists, so its host cannot be resolved."
 
 function withGeneration(

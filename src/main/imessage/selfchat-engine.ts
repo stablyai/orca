@@ -1,4 +1,4 @@
-import type { IMessageProblem } from '../../shared/connector-imessage-contract'
+import type { IMessageProblem } from '#shared/connector-imessage-contract'
 import { createHmac } from 'node:crypto'
 import type SyncDatabase from '../sqlite/sync-database'
 import { scan, verifySendTarget, type Reader, type SelfRow } from './chat-db-reader'

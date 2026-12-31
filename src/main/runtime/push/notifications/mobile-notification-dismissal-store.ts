@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { KeyedJsonRowCache } from '../../../sqlite/row-cache/keyed-json-row-cache'
 import { nextRetryDelayMs } from '../../../sqlite/row-cache/row-cache-failure'
-import type { DeliveredNotificationIdentity } from '../../../../shared/notifications/mobile-notification-identity'
+import type { DeliveredNotificationIdentity } from '#shared/notifications/mobile-notification-identity'
 import {
   REDACTED_MOBILE_PUSH_NOTIFICATION_ID_PREFIX,
   redactedMobilePushNotificationId

@@ -1,5 +1,5 @@
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { ProjectHostSetup } from '#shared/project/project-types'
 import {
   getSettingsProjectHostRepo,
   type SettingsProject

@@ -1,6 +1,11 @@
 import { checkAgentLaunchModelPreferences } from '../../../../shared/agent-launch/choices/agent-launch-model-preferences'
 import { resolveTuiAgentLaunchEnv } from '#shared/agent-launch/choices/tui-agent-launch-defaults'
-import { antigravityListedEfforts } from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
+import { resolveStartupShell } from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import {
+  ANTIGRAVITY_EFFORT_LEVELS,
+  antigravityListedEfforts,
+  removeAntigravityEffortArgs
+} from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { savedChatAuthIsPersonal } from '../../../antigravity/chat/antigravity-chat-auth-method'
 import { readAntigravityConfiguredModel } from '../../../antigravity/orca-home/antigravity-cli-settings'
 import type { OrcaRuntimeService } from '../../orca-runtime'
@@ -12,21 +17,20 @@ const LISTING_WAIT_MS = 10_000
 type ResolveTarget = () => Promise<{ repo?: RuntimeRepoSelector; worktree?: string }>
 
 /** This host's catalog, when it lists the account and machine an Antigravity terminal would run on. */
-async function terminalModelCatalog(runtime: OrcaRuntimeService, resolveTarget: ResolveTarget) {
+async function terminalModelCatalog({ parts }: OrcaRuntimeService, resolveTarget: ResolveTarget) {
   // Any other saved method lists a chat's own account, while a terminal runs agy's login.
-  return savedChatAuthIsPersonal(runtime.requireStore().getSettings().antigravityChatAuth) &&
-    (await runtime.startsOrchestrationAgentOnNativeHost('antigravity', await resolveTarget()))
-    ? runtime.structuredAgentModelCatalog()
+  return savedChatAuthIsPersonal(parts.host.requireStore().getSettings().antigravityChatAuth) &&
+    (await parts.workers.startsOrchestrationAgentOnNativeHost('antigravity', await resolveTarget()))
+    ? parts.chatHost.structuredAgentModelCatalog()
     : undefined
 }
 
-/** The efforts this host's Antigravity listing offers the requested model. Undefined leaves the
- *  built-in list in charge: another host runs the agent, or no settled listing arrived in time. */
+/** A timeout (null) and an inapplicable listing (undefined) both leave the built-in list in charge. */
 export async function readAntigravityListedEfforts(
   runtime: OrcaRuntimeService,
   params: { agent?: string; model?: string; effort?: string; terminal?: string },
   resolveTarget: ResolveTarget
-): Promise<readonly string[] | undefined> {
+): Promise<readonly string[] | null | undefined> {
   const { agent, model, effort } = params
   if (agent !== 'antigravity' || !model || !effort || params.terminal) {
     return undefined
@@ -36,11 +40,13 @@ export async function readAntigravityListedEfforts(
     const waiting = { waitForListing: true, deadline: Date.now() + LISTING_WAIT_MS }
     const read = async (options: { savedOnly?: true; relist?: true } | typeof waiting) => {
       const listing = await catalog?.read({ agent, progress: false, ...options })
+      if (listing?.waitExpired) {
+        return ANTIGRAVITY_EFFORT_LEVELS.some((level) => level === effort) ? null : undefined
+      }
       return !listing ||
         listing.origin === 'unknown' ||
         listing.unavailable ||
-        listing.listingInProgress ||
-        listing.waitExpired
+        listing.listingInProgress
         ? undefined
         : antigravityListedEfforts(listing.models, model)
     }
@@ -63,14 +69,13 @@ export async function readAntigravityConfiguredEffort(
   resolveTarget: ResolveTarget
 ): Promise<{ effort: string; listedEfforts: readonly string[] } | undefined> {
   try {
-    const settings = runtime.requireStore().getSettings()
-    const userFlags = [
-      settings.agentCmdOverrides?.antigravity,
-      settings.agentDefaultArgs?.antigravity
-    ]
+    const settings = runtime.parts.host.requireStore().getSettings()
+    const shell = resolveStartupShell(process.platform)
     if (
       settings.agentLaunchChoices?.antigravity?.options?.effort ||
-      userFlags.some((flags) => flags?.includes('-effort'))
+      [settings.agentCmdOverrides?.antigravity, settings.agentDefaultArgs?.antigravity].some(
+        (flags) => flags && removeAntigravityEffortArgs(flags, shell) !== flags
+      )
     ) {
       return undefined
     }

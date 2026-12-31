@@ -9,30 +9,31 @@ import { ConnectorPageBrowserPicker } from '@/components/bots/connectors/Connect
 import { AddBotToolDialog } from '@/components/bots/tools/AddBotToolDialog'
 import { BotToolFinishSignIn } from '@/components/bots/tools/BotToolFinishSignIn'
 import { BotToolKeyEntry, useBotToolKeyFix } from '@/components/bots/tools/BotToolKeyEntry'
-import { botToolSubtitle, botToolTitle } from '../../../../../shared/bots/tools/bot-tool-labels'
+import { botToolSubtitle, botToolTitle } from '#shared/bots/tools/bot-tool-labels'
 import { botToolErrorMessage, removeBotTool } from '@/components/bots/tools/bot-tools-client'
 import { useBotToolSignInAction } from '@/components/bots/tools/bot-tool-sign-in-action'
 import { useBotTools } from '@/components/bots/tools/bot-tool-checks'
-import { retryBotToolCheck } from '@/lib/bots/settings/bot-tools-revision'
+import { retryToolsFor } from '@/components/bots/tools/bot-tool-reads'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { botAgentLabel } from '@/components/bots/core/bot-presentation'
 import { toolsLine } from '@/components/bots/settings-view/bot-settings-row-states'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   botToolProblemOwnWords,
   botToolProblemText,
+  maySetUpBotTools,
   type BotInheritedTool,
   type BotOwnTool,
   type BotToolProblem,
   type BotTools
-} from '../../../../../shared/bot-tools'
+} from '#shared/bot-tools'
 import { cn } from '@/lib/class-names'
 import { BotHostMcpServersRow } from './BotHostMcpServersRow'
 import { SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
 import { SettingsGroupScrollRows } from '../section-layout/SettingsGroup'
 import { ComposioToolRow } from '@/components/bots/composio/ComposioToolRow'
 import { BotToolLogo } from '@/components/bots/apps/BotToolLogo'
-import { COMPOSIO_SESSION_MCP_URL } from '../../../../../shared/composio/composio-apps'
+import { COMPOSIO_SESSION_MCP_URL } from '#shared/composio/composio-apps'
 
 function OwnToolRow(props: {
   bot: Bot
@@ -44,7 +45,7 @@ function OwnToolRow(props: {
   const { bot, tool, problem } = props
   const [busy, setBusy] = useState(false)
   const signIn = useBotToolSignInAction(bot, tool, problem)
-  const keyFix = useBotToolKeyFix(tool, busy)
+  const keyFix = useBotToolKeyFix(bot, tool, busy)
   const run = (action: () => Promise<void>) => {
     setBusy(true)
     void action()
@@ -56,6 +57,7 @@ function OwnToolRow(props: {
   const other = !checking && problem && problem.kind !== 'sign-in' && !keyFix ? problem : undefined
   const otherText = botToolProblemText(other, t)
   const editButtonRef = useRef<HTMLButtonElement>(null)
+  const detailRef = useRef<HTMLParagraphElement>(null)
   const restoreFocus = useRef(false)
   const hasCheckAgain = Boolean(other)
   // Ref cleanup runs before React removes the button from the DOM, so activeElement is still accurate even if Chrome fires blur during removal.
@@ -72,7 +74,8 @@ function OwnToolRow(props: {
       restoreFocus.current = false
       const active = document.activeElement
       if (!active || active === document.body) {
-        editButtonRef.current?.focus({ preventScroll: true })
+        const target = editButtonRef.current ?? detailRef.current
+        target?.focus({ preventScroll: true })
       }
     }
   }, [hasCheckAgain])
@@ -130,7 +133,11 @@ function OwnToolRow(props: {
       defaultOpen={signIn.started}
     >
       <div className="flex items-center gap-2 pt-4">
-        <p className="min-w-0 flex-1 truncate font-mono text-xs leading-5 text-muted-foreground">
+        <p
+          ref={detailRef}
+          tabIndex={-1}
+          className="min-w-0 flex-1 truncate font-mono text-xs leading-5 text-muted-foreground"
+        >
           {tool.detail}
         </p>
         {other ? (
@@ -139,20 +146,22 @@ function OwnToolRow(props: {
             variant="ghost"
             size="xs"
             disabled={busy}
-            onClick={retryBotToolCheck}
+            onClick={() => retryToolsFor(bot)}
           >
             {t('settings.bots.tools.details.checkAgain', 'Check again')}
           </Button>
         ) : null}
-        <Button
-          ref={editButtonRef}
-          variant="ghost"
-          size="xs"
-          disabled={busy}
-          onClick={props.onEdit}
-        >
-          {t('settings.bots.edit', 'Edit')}
-        </Button>
+        {maySetUpBotTools(bot) ? (
+          <Button
+            ref={editButtonRef}
+            variant="ghost"
+            size="xs"
+            disabled={busy}
+            onClick={props.onEdit}
+          >
+            {t('settings.bots.edit', 'Edit')}
+          </Button>
+        ) : null}
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
@@ -290,16 +299,17 @@ function hostMcpLine(t: Translate, line: string | null, tools: BotTools): string
 export function BotToolsSection({ bot }: { bot: Bot }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const { view } = useBotTools(bot)
+  const { view, refreshing } = useBotTools(bot)
   // Held here, not in the tool's row: a rename or removal elsewhere drops the row mid-edit.
   const [editor, setEditor] = useState<{ name?: string; open: boolean }>({ open: false })
   const tools = view.status === 'ready' ? view.tools : null
+  const hostMcpServers = maySetUpBotTools(bot) ? tools?.hostMcpServers : undefined
   // The Composio row is this tool, drawn as its app catalog.
   const ownTools = tools?.own.filter((tool) => !COMPOSIO_SESSION_MCP_URL.test(tool.detail)) ?? []
   const title = t('settings.bots.tools.title', 'Tools')
   // Composio's row counts though it may draw nothing; the cap is measured from the rows shown.
   const rowCount =
-    (tools?.hostMcpServers !== undefined ? 1 : 0) +
+    (hostMcpServers !== undefined ? 1 : 0) +
     1 +
     ownTools.length +
     (tools && tools.inherited.length > 0 ? 1 : 0)
@@ -308,9 +318,11 @@ export function BotToolsSection({ bot }: { bot: Bot }): React.JSX.Element {
       <SettingsSubsectionHeader
         title={title}
         description={
-          tools?.hostMcpServers
-            ? hostMcpLine(t, toolsLine(tools, botAgentLabel(bot.agent), intlLocale), tools)
-            : toolsLine(tools, botAgentLabel(bot.agent), intlLocale)
+          refreshing && tools?.own.length === 0 && tools.inherited.length === 0
+            ? t('common.loading', 'Loading…')
+            : tools && hostMcpServers && !refreshing
+              ? hostMcpLine(t, toolsLine(tools, botAgentLabel(bot.agent), intlLocale), tools)
+              : toolsLine(tools, botAgentLabel(bot.agent), intlLocale)
         }
       />
       <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card shadow-xs">
@@ -321,10 +333,11 @@ export function BotToolsSection({ bot }: { bot: Bot }): React.JSX.Element {
           rowsClassName="divide-y divide-border"
         >
           {/* Present only from a host that serves MCP servers. */}
-          {tools?.hostMcpServers !== undefined ? (
+          {tools && hostMcpServers !== undefined ? (
             <BotHostMcpServersRow
               bot={bot}
-              enabled={tools.hostMcpServers}
+              enabled={hostMcpServers}
+              refreshing={refreshing}
               workspaceKey={tools.hostMcpWorkspaceKey ?? null}
             />
           ) : null}

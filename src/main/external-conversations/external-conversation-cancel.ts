@@ -1,4 +1,4 @@
-import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { currentChat, stopChat } from './external-conversation-chat'
 import type { ConversationChain } from './external-conversation-chain'
 import { findLink } from './external-conversation-links'

@@ -5,10 +5,10 @@ import {
   ORCAD_BUN_DAEMON_ON,
   ORCAD_BUN_DAEMON_SWITCH_FILENAME,
   parseOrcadBunDaemonFailure
-} from '../../../shared/remote-runtime/orcad-distribution/orcad-bun-daemon-switch'
-import type { EventProps } from '../../../shared/telemetry/telemetry-event-classification'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
-import { linuxServerTerminalSelection } from '../../runtime/linux-server-selection'
+} from '#shared/remote-runtime/orcad-distribution/orcad-bun-daemon-switch'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
+import { linuxServerTerminalSelection } from '../../bun-runtime/linux-server-selection'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
 import { removeRemoteFileCommand } from '../../ssh/remote-exec/ssh-remote-commands'
 import { joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
@@ -42,7 +42,7 @@ export async function syncBunDaemonSwitch(
     return record.state === 'present' ? record.raw : null
   }
   const saved = await read(ORCAD_BUN_DAEMON_SWITCH_FILENAME)
-  const selection = linuxServerTerminalSelection()
+  const selection = linuxServerTerminalSelection(context.serverTarget)
   if (selection === 'on' && !(saved && isOrcadBunDaemonOn(saved))) {
     await writeAtomicOrcadRemoteRecord(
       target,

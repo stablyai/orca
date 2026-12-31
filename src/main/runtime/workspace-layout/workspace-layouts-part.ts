@@ -31,13 +31,19 @@ export class WorkspaceLayoutsPart implements WorkspaceLayouts {
   )
 
   constructor(private readonly deps: WorkspaceLayoutsDeps) {
-    this.commandWrites = new LayoutCommandWrites(deps, this.answerLayoutWrite)
+    this.commandWrites = new LayoutCommandWrites(deps, this.answerLayoutWrite, {
+      tabOf: (key, tabId) =>
+        this.savedPartitionOf(key)?.layout.workspaces[key]?.tabs.find((tab) => tab.id === tabId),
+      activeGroupOf: (key) =>
+        this.savedPartitionOf(key)?.desktopView?.activeGroupIdByWorktree?.[key]
+    })
+    const resolveWorkspace = (key: string) => deps.catalog.resolveWorkspaceIdentity(key)
     this.splitWorkspaces = new RuntimeSplitWorkspaces({
       ownership: deps.window.windowOwnership,
       sessionHostOf: (key) => deps.sessions.findSessionHostId(key),
       readPartition: (hostId) => this.workspaceLayoutStream.readPartition(hostId),
       remoteLayouts: () => this.remoteServerLayouts,
-      resolveWorkspace: (key) => deps.catalog.resolveWorkspaceIdentity(key),
+      resolveWorkspace,
       apply: (command, run) => this.applySplitWorkspaceCommand(command, run)
     })
     this.workspaceLayoutStream = new WorkspaceLayoutStream({
@@ -48,6 +54,8 @@ export class WorkspaceLayoutsPart implements WorkspaceLayouts {
       isExcludedPartition: (hostId) => deps.sessions.isLayoutPartitionExcluded(hostId),
       refreshRetainedSourceExclusions: (invalidation) =>
         deps.sessions.refreshRetainedSourcePartitionExclusions(invalidation),
+      remoteGroupIds: (key) =>
+        deps.window.windowOwnership.groups.remoteView(key, resolveWorkspace)?.groupIds,
       remoteTerminalHandle: (ptyId) => deps.records.resolveRemotePaneTerminalHandle(ptyId),
       isQuitting: () => deps.window.isFrozenForQuit(),
       ...deps.records.paneStarts.sources()
@@ -107,9 +115,8 @@ export class WorkspaceLayoutsPart implements WorkspaceLayouts {
   readonly getRemoteLayoutSnapshots = (
     environmentIds?: ReadonlySet<string>
   ): Record<string, RemoteLayoutSnapshot> =>
-    this.deps.host.store?.parts?.remoteLayoutSnapshots?.getRemoteLayoutSnapshots?.(
-      environmentIds
-    ) ?? {}
+    this.deps.host.store?.parts.remoteLayoutSnapshots?.getRemoteLayoutSnapshots?.(environmentIds) ??
+    {}
 
   markPaneLiveTitlesDirty(ref: string): void {
     this.deps.records.terminalIdentity.handleTouches.touchInstallPty(ref)
@@ -130,6 +137,11 @@ export class WorkspaceLayoutsPart implements WorkspaceLayouts {
 
   noteWindowLayoutSubscriptionClosed(windowKey: string): void {
     this.windowReadiness.noteClosed(windowKey)
+  }
+
+  private savedPartitionOf(key: string) {
+    const hostId = this.deps.sessions.findSessionHostId(key)
+    return hostId ? this.workspaceLayoutStream.readPartition(hostId) : null
   }
 
   private applySplitWorkspaceCommand(
