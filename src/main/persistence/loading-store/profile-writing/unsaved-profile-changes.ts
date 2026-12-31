@@ -20,6 +20,8 @@ export class UnsavedProfileChanges {
   /** Session domains confirmed on disk as of the load or the last save; stale while dirty. */
   private readonly savedSessions = new Set<string>()
   private stateHash: string | null = null
+  /** Set by a failed save; any save that reaches the disk clears it. */
+  lastSaveFailed = false
 
   /** Counts edits; a save that captured generation N covers every edit up to N. */
   get generation(): number {
@@ -96,6 +98,7 @@ export class UnsavedProfileChanges {
 
   /** Records a committed save; null domains mean the complete document. */
   recordSaved(generation: number, domains: Iterable<string> | null): void {
+    this.lastSaveFailed = false
     this.savedGeneration = Math.max(this.savedGeneration, generation)
     this.recordSavedSessions(domains ?? SESSION_DOMAINS)
   }
