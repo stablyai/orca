@@ -5358,6 +5358,7 @@
       "selectAll": "全选"
     },
     "terminalInput": {
+      "notSentAsking": "未发送，智能体有问题要问你",
       "notSentReconnecting": "未发送，正在重新连接"
     }
   },

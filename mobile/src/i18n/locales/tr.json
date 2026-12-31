@@ -5362,6 +5362,7 @@
       "selectAll": "Tümünü seç"
     },
     "terminalInput": {
+      "notSentAsking": "Gönderilmedi, ajanın bir sorusu var",
       "notSentReconnecting": "Gönderilmedi, yeniden bağlanılıyor"
     }
   },

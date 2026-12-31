@@ -5622,6 +5622,7 @@
       "selectAll": "Выбрать всё"
     },
     "terminalInput": {
+      "notSentAsking": "Не отправлено, у агента есть вопрос",
       "notSentReconnecting": "Не отправлено, идёт повторное подключение"
     }
   },
