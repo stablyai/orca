@@ -684,7 +684,7 @@
 1 src/main/native-chat/agent-session-wire/acquisition/imported-agent-session-fork-tip.ts
 1 src/main/native-chat/agent-session-wire/acquisition/structured-agent-session-adopted-import.ts
 2 src/main/native-chat/agent-session-wire/operations/structured-agent-session-command-receipt.ts
-5 src/main/native-chat/chat-deletion/orca-chat-delete.ts # +2 deleted chats settle for a bot too, once per bot the owner deletes
+5 src/main/native-chat/chat-deletion/orca-chat-delete.ts # +2 deleted chats settle for a bot too, once per chat of a bot the owner deletes
 2 src/main/native-chat/session-file-resolver.ts
 1 src/main/network/macos-tailscale-dns-diagnostic.ts
 2 src/main/node-runtime/managed-runtime-installation.ts
@@ -1301,7 +1301,7 @@
 3 src/main/runtime/rpc/methods/bots/items/write-methods.ts
 1 src/main/runtime/rpc/methods/bots/requests/request-outcome.ts
 1 src/main/runtime/rpc/methods/bots/roster/bots-list.ts
-8 src/main/runtime/rpc/methods/bots/roster/delete-cleanup.ts # +7 runs once per bot the owner deletes
+10 src/main/runtime/rpc/methods/bots/roster/delete-cleanup.ts # +9 when the owner deletes a bot: its plan is read before the question and twice before its folder goes, the rest runs once
 1 src/main/runtime/rpc/methods/bots/roster/list-facts.ts
 5 src/main/runtime/rpc/methods/bots/tools/bots-tools.ts # +1 botOwnTool now reads the credential store in its own file; it always did, through botToolSignInState
 1 src/main/runtime/rpc/methods/bots/tools/owned-sign-in.ts
