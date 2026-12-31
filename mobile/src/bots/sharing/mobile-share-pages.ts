@@ -103,15 +103,6 @@ export function notShared(why: string, t: ReturnType<typeof useMobileTranslation
       return t('bots.share.webhookNotShared', 'Webhook · not shared')
     case 'command':
       return t('bots.share.commandNotShared', 'Command · not shared')
-    case 'name':
-      return t(
-        'bots.share.invalidNameNotShared',
-        'Use lowercase letters, numbers, and hyphens · not shared'
-      )
-    case 'outside-home':
-      return t('bots.share.outsideHomeNotShared', 'Links outside the bot folder · not shared')
-    case 'linked':
-      return t('bots.share.linkedFolderNotShared', 'Linked folder · not shared')
     case 'link':
       return t('bots.share.fileLinkNotShared', 'Has a symlink or hard link · not shared')
     case 'size':

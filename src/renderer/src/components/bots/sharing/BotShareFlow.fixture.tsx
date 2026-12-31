@@ -396,7 +396,7 @@ export const skillsLeftOut = defineFixture({
   render: flow(builder, null),
   interact: () => click(translate('bots.share.skills', 'Skills'))
 })
-/** Only skills that can't be shared: the Skills row shows 0 of 1 and still opens. */
+/** Only skills that can't be shared: the Skills row reads None but still opens. */
 export const skillsAllLeftOut = defineFixture({
   ...base,
   setup: () =>
@@ -413,43 +413,6 @@ export const skillsAllLeftOut = defineFixture({
       }
     }),
   render: flow(builder, null)
-})
-/** Only a skill whose name is not shareable: the Skills row shows 0 of 1 and opens to explain why. */
-export const skillsInvalidName = defineFixture({
-  ...base,
-  setup: () =>
-    stub({
-      prepare: async () => {
-        const base = candidate()
-        return ok({
-          candidate: candidate({
-            bot: { ...base.bot, skills: [] },
-            available: { ...base.available, skills: [] },
-            leftOut: [{ kind: 'skill', name: 'AI-wiki', why: 'name' }]
-          })
-        })
-      }
-    }),
-  render: flow(builder, null)
-})
-/** Only a skill whose name is not shareable, opened to its Skills list showing why it stays out. */
-export const skillsInvalidNameDetail = defineFixture({
-  ...base,
-  setup: () =>
-    stub({
-      prepare: async () => {
-        const base = candidate()
-        return ok({
-          candidate: candidate({
-            bot: { ...base.bot, skills: [] },
-            available: { ...base.available, skills: [] },
-            leftOut: [{ kind: 'skill', name: 'AI-wiki', why: 'name' }]
-          })
-        })
-      }
-    }),
-  render: flow(builder, null),
-  interact: () => click(translate('bots.share.skills', 'Skills'))
 })
 /** A skill a linked project links in from outside itself: listed with the project, unticked. */
 const linkedIn = {

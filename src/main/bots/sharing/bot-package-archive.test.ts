@@ -7,7 +7,7 @@ import { EVENT_ONLY_SCHEDULE } from '#shared/automation-event-triggers'
 import type { BotSharePicks } from '#shared/bots/sharing/bot-share-picks'
 import { parseBotPackage, planBotFromPackage } from '#shared/bots/sharing/bot-package'
 import { candidateFlagSpots } from '#shared/bots/sharing/bot-share-flag-spots'
-import { keyedUnpackableSkills, unpackableSkills } from '#shared/bots/sharing/bot-share-skill-picks'
+import { unpackableSkills } from '#shared/bots/sharing/bot-share-skill-picks'
 import { reviewFlagSpots, reviewPartFiles } from '#shared/bots/sharing/bot-share-review-files'
 import { describeObservedSkillFile } from '../../skills/package-archive/skill-package-identity'
 import { writeSkillTarGzip } from '../../skills/package-archive/skill-package-tar'
@@ -524,39 +524,6 @@ describe('what a bot export may read', () => {
       { kind: 'skill', name: 'con', why: 'name' },
       { kind: 'skill', name: 'my_skill', why: 'name' },
       { kind: 'skill', name: 'escape-skill', why: 'outside-home' }
-    ])
-  })
-
-  it('keeps all unshareable skill reasons and assigns distinct keys for repeated left-out names', () => {
-    expect(unpackableSkills([])).toEqual([])
-    const entries = [
-      { kind: 'skill', name: 'AI-wiki', why: 'name' },
-      { kind: 'skill', name: 'AI-wiki', why: 'name' },
-      { kind: 'skill', name: 'A', why: 'name' },
-      { kind: 'skill', name: 'A', why: 'name' },
-      { kind: 'skill', name: 'A:2', why: 'name' },
-      { kind: 'skill', name: 'escape-skill', why: 'outside-home' },
-      { kind: 'skill', name: '.claude/skills', why: 'linked' },
-      { kind: 'skill', name: 'deploy', why: 'link' },
-      { kind: 'skill', name: 'datasets', why: 'size' },
-      { kind: 'skill', name: 'locked', why: 'unreadable' },
-      { kind: 'skill', name: 'extra', why: 'limit' },
-      { kind: 'skill', name: 'dup', why: 'duplicate' },
-      { kind: 'memory', name: 'Notes', why: 'name' }
-    ]
-    expect(unpackableSkills(entries)).toEqual(entries.slice(0, 11))
-    expect(keyedUnpackableSkills(entries).map(({ key }) => key)).toEqual([
-      'name:1:AI-wiki',
-      'name:2:AI-wiki',
-      'name:1:A',
-      'name:2:A',
-      'name:1:A:2',
-      'outside-home:1:escape-skill',
-      'linked:1:.claude/skills',
-      'link:1:deploy',
-      'size:1:datasets',
-      'unreadable:1:locked',
-      'limit:1:extra'
     ])
   })
 

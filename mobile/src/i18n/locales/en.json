@@ -1186,6 +1186,11 @@
     },
     "bottomBar": {
       "new": "New"
+    },
+    "beside": {
+      "opensFullScreen": "This opens full screen",
+      "nothingOpen": "Nothing open",
+      "pickFromList": "Pick something from the list to open it here."
     }
   },
   "hooks": {
@@ -3087,6 +3092,12 @@
     }
   },
   "session": {
+    "accountRefusal": {
+      "removed": "{{agent}} account removed",
+      "removedDetail": "This terminal’s conversation was deleted with it.",
+      "unreadable": "Couldn’t read the {{agent}} account",
+      "tryAgain": "Try again"
+    },
     "browserTabActionSheet": {
       "hardReload": "Hard reload"
     },
@@ -3200,7 +3211,8 @@
       "quickCommands": "Quick commands",
       "sourceControl": "Source control",
       "itemsNeedYou": "Items, {{count}} need you",
-      "items": "Items"
+      "items": "Items",
+      "tabsAndFiles": "Tabs and files"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Agent history",
@@ -5971,6 +5983,10 @@
       "confirmRebaseTitle": "Abort the rebase?",
       "confirmMergeTitle": "Abort the merge?",
       "confirmMessage": "The branch goes back to where it was, and the resolved files are lost."
+    },
+    "forcePushConfirm": {
+      "title": "Force push {{branch}}?",
+      "message": "This replaces the branch on the remote with your commits. Commits others pushed there can be lost."
     },
     "hubTab": {
       "changes": "Changes",
@@ -9159,9 +9175,6 @@
       "oneLine": "1 line",
       "webhookNotShared": "Webhook · not shared",
       "commandNotShared": "Command · not shared",
-      "invalidNameNotShared": "Use lowercase letters, numbers, and hyphens · not shared",
-      "outsideHomeNotShared": "Links outside the bot folder · not shared",
-      "linkedFolderNotShared": "Linked folder · not shared",
       "fileLinkNotShared": "Has a symlink or hard link · not shared",
       "tooLargeNotShared": "Too large · not shared",
       "unreadableNotShared": "Can’t be read · not shared",
