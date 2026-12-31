@@ -4,8 +4,14 @@ import { broadcastToAllWindows } from '../../host/full-window-broadcast-port'
 import type { PluginServiceOptions } from '../../plugins/plugin-service-options'
 import { performance } from 'node:perf_hooks'
 import { PluginService } from '../../plugins/plugin-service'
-import { PluginKillListService } from '../../plugins/catalog/plugin-kill-list-service'
-import { PluginInstallStatsService } from '../../plugins/catalog/plugin-install-stats-service'
+import {
+  fetchPluginKillList,
+  PluginKillListService
+} from '../../plugins/catalog/plugin-kill-list-service'
+import {
+  fetchPluginInstallStats,
+  PluginInstallStatsService
+} from '../../plugins/catalog/plugin-install-stats-service'
 import { getCatalogManagingTeams } from '../../plugins/catalog/plugin-marketplace-team-policy'
 import { createLazyPluginMarketplaceServicesLoader } from './lazy-plugin-marketplace-services'
 import { LazyPluginAutoUpdater } from './lazy-plugin-auto-updater'
@@ -54,13 +60,14 @@ const PLUGIN_MARKETPLACE_SEED_STARTUP_DELAY_MS = 15_000
 
 export type PluginStartupHost = Pick<
   BindPluginRuntimeInput,
-  'bindHostViews' | 'bindHostNotices'
+  'bindHostViews' | 'bindHostNotices' | 'openFrameDevTools' | 'flushPluginSettings'
 > & {
   userDataPath: string
   hostVersion: string
   isPackaged: boolean
   bundledPluginRoot: string
   appPath: string
+  catalogFetch?: typeof fetch
   isOnline: () => boolean
   setThemeSource: Parameters<typeof createDesktopPluginAppearance>[3]
   getDesktopFrameServices: NonNullable<PluginServiceOptions['getDesktopFrameServices']>
@@ -92,7 +99,10 @@ export async function initializeMainProcessPlugins(
   }
   const pluginSystemStartupStartedAt = performance.now()
   const pluginsDataDir = getPluginsDataDir(host.userDataPath)
-  const killListService = new PluginKillListService({ pluginsDataDir })
+  const killListService = new PluginKillListService({
+    pluginsDataDir,
+    fetcher: host.catalogFetch ? () => fetchPluginKillList(host.catalogFetch) : undefined
+  })
   core.pluginKillListService = killListService
   await killListService.initialize()
   if (options?.isDisposed?.()) {
@@ -112,6 +122,7 @@ export async function initializeMainProcessPlugins(
     const getPluginBlock = (key: string) => killListService.find(key) ?? findTeamPluginBlock(key)
     const installStatsService = new PluginInstallStatsService({
       pluginsDataDir,
+      fetcher: host.catalogFetch ? () => fetchPluginInstallStats(host.catalogFetch) : undefined,
       // Why packaged only (like the safety list): dev and e2e runs must not reach the network unasked.
       isFetchAllowed: () =>
         isPluginSystemEffectivelyEnabled(store.getSettings()) &&
@@ -246,6 +257,9 @@ export async function initializeMainProcessPlugins(
       runtime,
       store,
       ensureMarketplaceServices,
+      openFrameDevTools: host.openFrameDevTools,
+      loadFrameStorageClear: host.loadFrameStorageClear,
+      flushPluginSettings: host.flushPluginSettings,
       bindHostViews: host.bindHostViews,
       bindHostNotices: host.bindHostNotices,
       registerRollback: (undo) => rollbacks.push(undo)
