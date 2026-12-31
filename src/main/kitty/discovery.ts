@@ -8,7 +8,7 @@ function expandHome(dir: string, home: string): string {
 }
 
 // Kitty's ConfigDirForName order; Kitty has no Windows build, so only an explicit directory applies there.
-export function getKittyConfigPaths(): string[] {
+function getKittyConfigPaths(): string[] {
   const home = homedir()
   const explicitDir = process.env.KITTY_CONFIG_DIRECTORY
   if (explicitDir) {

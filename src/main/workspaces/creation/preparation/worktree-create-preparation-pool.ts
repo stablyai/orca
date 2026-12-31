@@ -92,7 +92,7 @@ export function listPreparations(): PreparationEntry[] {
   return [...preparations.values()]
 }
 
-export function findPreparation(
+function findPreparation(
   repoPathKey: string,
   workspaceRootKey: string,
   canonicalBase: string,

@@ -15,7 +15,7 @@ import {
   type BrowserPasswordFormScanner
 } from './browser-password-form-scan'
 
-export type BrowserPasswordFocusTracker = {
+type BrowserPasswordFocusTracker = {
   onFocusIn: (event: Event) => void
   onFocusOut: (event: Event) => void
   /** Hides the dropdown, e.g. after a fill moved focus while focus reports were muted. */

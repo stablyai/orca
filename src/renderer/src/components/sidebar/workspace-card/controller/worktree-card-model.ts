@@ -11,7 +11,7 @@ import type { WorktreeCardPrDisplay } from '@/lib/workspace/references/worktree-
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
-export type WorktreeRenameRequest = {
+type WorktreeRenameRequest = {
   worktreeId: string
   rowKey?: string
 }

@@ -111,7 +111,11 @@ async function runValueMomentCheck(
       shouldReschedule = true
       return
     }
-    await window.api.starNag.showAgentValueMoment()
+    state.preparation = null
+    if ((await window.api.starNag.showAgentValueMoment()) === 'prepare-again') {
+      shouldReschedule = true
+      return
+    }
     state.unrecordedRuns = 0
     state.pending = false
     state.requested = true

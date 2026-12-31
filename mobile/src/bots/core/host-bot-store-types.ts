@@ -1,8 +1,8 @@
-import type { BotRowStatus } from '../../../../src/shared/bots/sidebar/bot-row-status'
-import type { ConnectorCloudStatus } from '../../../../src/shared/bots/connectors/connector-cloud-status'
+import type { BotRowStatus } from '#shared/bots/sidebar/bot-row-status'
+import type { ConnectorCloudStatus } from '#shared/bots/connectors/connector-cloud-status'
 import type { PhoneBot } from './host-bots-operations'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
-import type { BotOthersWork } from '../../../../src/shared/bots/sharing/bot-others-work'
+import type { BotOthersWork } from '#shared/bots/sharing/bot-others-work'
 
 // Every screen reads a host's bots from here, so the list, a link and a bot's sheet show one answer.
 export type HostBotsEntry = {

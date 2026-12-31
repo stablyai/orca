@@ -11,10 +11,12 @@ import {
   type ReactNode
 } from 'react'
 import type { BotPanelOpen } from '../panel/MobileBotPanel'
-import { subscribeToNothing } from '../../../../src/shared/collections/subscribe-to-nothing'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 /** One-shot session route param value telling a restored/handed-off session to open its Items page. */
 export const BOT_ITEMS_OPEN_PANE_KEY = 'bot-items'
+/** The same for the bot's Settings, which its row's menu on Home opens. An older page opens the bot. */
+export const BOT_SETTINGS_OPEN_PANE_KEY = 'bot-settings'
 /** Marks an Items push triggered by cold/handed-off restore so a degraded shell cannot loop redirects. */
 export const BOT_ITEMS_RESTORED_PARAM = 'restored'
 

@@ -5,7 +5,7 @@ import { joinWorktreePath, normalizePosixUnderRoot } from './import-candidate-pa
 import type { LanguageImportMatch } from './language-import-resolvers'
 import { errorMessage } from '#shared/errors/error-message'
 
-export type ComposerPsr4Rule = {
+type ComposerPsr4Rule = {
   namespacePrefix: string
   directories: readonly string[]
 }
@@ -66,7 +66,7 @@ export function parseComposerPsr4Json(jsonText: string): readonly ComposerPsr4Ru
 }
 
 /** Loads & caches `composer.json` PSR-4 mappings per worktree and host scope. */
-export async function loadWorktreeComposerPsr4(
+async function loadWorktreeComposerPsr4(
   worktreePath: string,
   readFile: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>,
   cacheScopeKey = 'local'
@@ -105,7 +105,7 @@ export async function loadWorktreeComposerPsr4(
 }
 
 /** Maps a PHP FQCN (`App\Services\InvoiceService`) to bounded candidate `.php` paths via PSR-4 rules. */
-export function buildPhpPsr4Candidates(fqcn: string, rules: readonly ComposerPsr4Rule[]): string[] {
+function buildPhpPsr4Candidates(fqcn: string, rules: readonly ComposerPsr4Rule[]): string[] {
   const cleanFqcn = fqcn.replace(/^\\+/, '')
   if (!cleanFqcn || cleanFqcn.includes('\0')) {
     return []

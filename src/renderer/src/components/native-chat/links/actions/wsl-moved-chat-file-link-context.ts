@@ -36,7 +36,7 @@ const MOVED_CHAT_KEYS = [
   'structuredSessionLaunchDirectoryByTabId'
 ] as const
 
-export type WslMovedChatState = Pick<
+type WslMovedChatState = Pick<
   AppState,
   (typeof MOVED_CHAT_KEYS)[number] | 'tabsByWorktree' | 'unifiedTabsByWorktree'
 >
@@ -59,7 +59,7 @@ function isDeletedOnHost(
 }
 
 /** How a chat kept on this computer opens files of its project, now on a WSL host; null for any other. */
-export function resolveWslMovedChatFileLinkContext(
+function resolveWslMovedChatFileLinkContext(
   state: WslMovedChatState,
   tabId: string,
   owner: string | null

@@ -1,6 +1,6 @@
 let nextRendererOwnedPaneTitleRevision = 1
 
-export type RuntimePaneTitleAuthoritativeRevisionByTabId = Record<string, Record<number, number>>
+type RuntimePaneTitleAuthoritativeRevisionByTabId = Record<string, Record<number, number>>
 
 export function buildUpdatedPaneTitleAuthoritativeRevisions(
   currentByTabId: RuntimePaneTitleAuthoritativeRevisionByTabId | undefined,

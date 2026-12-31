@@ -16,6 +16,7 @@ import { getTerminalTab } from '@/store/terminals/ownership/terminal-tab-owner-i
 // oxfmt-ignore
 import { readLiveRuntimePaneTitle, readLiveTerminalTabTitle } from '@/store/keyed-subscriptions/live-tab-title-store'
 import { recentStamp } from '#shared/sidebar-list/sorting/stamp-order'
+import { compareNumericLocaleText } from '#shared/i18n/locale-text-collators'
 import {
   selectActivityStampsFor,
   selectWorkspaceLastActivityAt,
@@ -213,7 +214,7 @@ export function buildResourcePtyRows(args: {
 
 const NO_RUNTIME_TITLES = { runtimePaneTitlesByTabId: {} }
 
-export const UNBOUND_RESOURCE_PTY_GROUP_KEY = 'unbound'
+const UNBOUND_RESOURCE_PTY_GROUP_KEY = 'unbound'
 
 export function resourcePtyGroupKey(row: ResourcePtyRow): string {
   return row.binding === 'unbound'
@@ -255,11 +256,11 @@ export function groupResourcePtyRows(rows: readonly ResourcePtyRow[]): ResourceP
     workspace.lastActivityAt = Math.max(workspace.lastActivityAt, row.lastActivityAt)
   }
   const byName = (a: ResourcePtyRow, b: ResourcePtyRow): number =>
-    a.sortName.localeCompare(b.sortName) || a.session.id.localeCompare(b.session.id)
+    compareNumericLocaleText(a.sortName, b.sortName) || a.session.id.localeCompare(b.session.id)
   const groups: ResourcePtyGroup[] = [...workspaces.values()].sort(
     (a, b) =>
       b.lastActivityAt - a.lastActivityAt ||
-      a.sortName.localeCompare(b.sortName) ||
+      compareNumericLocaleText(a.sortName, b.sortName) ||
       a.id.localeCompare(b.id)
   )
   for (const group of groups) {

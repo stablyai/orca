@@ -30,6 +30,7 @@ export function MobileHomeAgentsBottomBar({
         // The tab bar under it already keeps clear of the home indicator.
         bottomInset={0}
         grouped
+        inColumn
         leading={{
           icon: ListFilter,
           accessibilityLabel:
@@ -40,11 +41,12 @@ export function MobileHomeAgentsBottomBar({
           badge: count
         }}
         primary={
-          onNewWorkspace
+          filters.hosts.length > 0
             ? {
                 icon: Plus,
                 accessibilityLabel: t('home.bottomBar.new', 'New'),
-                onPress: onNewWorkspace
+                onPress: () => onNewWorkspace?.(),
+                disabled: !onNewWorkspace
               }
             : undefined
         }

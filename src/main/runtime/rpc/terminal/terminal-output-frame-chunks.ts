@@ -27,7 +27,7 @@ export type TerminalOutputFrameChunk = {
 }
 
 /** `span` only for subscribers that decode OutputSpan (the multiplex); `text` is the opcode-1 encoding every client reads. */
-export type TerminalOutputFrameEncoding = 'span' | 'text'
+type TerminalOutputFrameEncoding = 'span' | 'text'
 
 /** Text the server puts in the stream itself. The app's text detectors read the replaced output instead of it. */
 export function standInOutputFrame(data: string, coveredOutput = ''): TerminalOutputFrameChunk {

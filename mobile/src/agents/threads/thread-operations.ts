@@ -13,6 +13,7 @@ const closedThread: z.ZodType<ClosedThread> = z.object({
   agent: z.string(),
   chatSessionId: z.string().optional(),
   providerSessionId: z.string().optional(),
+  tabId: z.string().optional(),
   title: z.string(),
   at: z.number(),
   doneAt: z.number().optional(),

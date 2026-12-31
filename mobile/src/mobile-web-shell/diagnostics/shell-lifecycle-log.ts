@@ -144,8 +144,12 @@ export function pageFaultSummary(error: BridgeErrorCapture): string {
   return maskUserText(summary)
 }
 
-export function pageFaultLine(error: BridgeErrorCapture): ShellLifecycleLine {
-  return pageLine('warn', 'Web shell: page faulted', pageFaultSummary(error))
+export function pageFaultLine(error: BridgeErrorCapture, contained = false): ShellLifecycleLine {
+  return pageLine(
+    'warn',
+    contained ? 'Web shell: a row of the page failed' : 'Web shell: page faulted',
+    pageFaultSummary(error)
+  )
 }
 
 export function hostProfileUnreadableLine(): ShellLifecycleLine {

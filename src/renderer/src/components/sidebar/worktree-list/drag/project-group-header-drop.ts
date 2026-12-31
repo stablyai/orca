@@ -21,7 +21,7 @@ export type ProjectGroupHeaderDragRect = {
   sectionBottom?: number
 }
 
-export type ProjectGroupHeaderDropPreview = WorktreeSidebarHeaderDropPreview
+type ProjectGroupHeaderDropPreview = WorktreeSidebarHeaderDropPreview
 
 /** What the drag reads of a header: its bucket. The Bots section's rows reuse it. */
 export type ProjectGroupHeaderDragItem = Pick<ProjectGroup, 'parentGroupId'>

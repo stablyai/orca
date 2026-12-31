@@ -84,7 +84,7 @@ export type RuntimeLeafRecord = Readonly<RuntimeSyncedLeaf> &
     paneTitleUpdatedAt: number | null
   }
 
-export type AdoptedRootProcess = { incarnationId: string | null; pid: number }
+type AdoptedRootProcess = { incarnationId: string | null; pid: number }
 
 /** Whose tab list a terminal is in: the host's, or the teammate's own list that opened it. */
 export type PtyList = 'host' | TeammateTabListKey
@@ -160,6 +160,8 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
   launchToken: string | null
   launchIncarnationId: PtyIncarnationId | null
   launchAgent: TuiAgent | null
+  /** Live command's display identity, independent of hook authority. */
+  customCliLaunch?: { id: string; sawProgram?: boolean }
   /** Whether the process still runs an Orca launch; missing when main can't tell. */
   launchEvidence?: LaunchEvidence
   /** Identify flagged unmanaged --command panes before foreground reads; null for adopted/restored panes. */
@@ -238,6 +240,8 @@ export type RuntimePtyTabCloseAuthority = {
 }
 
 export type RuntimePtyTitleTrackerEntry = {
+  /** A short command can finish before the provider returns its PTY id. */
+  lastCommandFinishSequence?: number
   tracker: TerminalTitleTracker
   applyingChunk: boolean
   lastMobileTitleGateKey: string | null
@@ -257,6 +261,7 @@ export type RuntimePtyTitleTrackerEntry = {
 }
 
 export type RuntimeHeadlessTerminal = {
+  attachedConnection?: number
   emulator: HeadlessEmulator
   placeholderImages: KittyPlaceholderImages
   outputSequence: number

@@ -25,7 +25,8 @@ import { AGENT_CLI_UPDATE_METHODS } from './agent-cli-update'
 
 vi.mock('../../../../orcad/host-runtime/orcad-automations', () => ({
   startOrcadAutomations: vi.fn(),
-  orcadAutomationsKeepHostBusy: () => false
+  orcadHasEnabledAutomation: () => false,
+  isOrcadAutomationRunning: () => false
 }))
 vi.mock('../../../../workspaces/cleanup/workspace-cleanup-runner-startup', () => ({
   startWorkspaceCleanupRunner: vi.fn()

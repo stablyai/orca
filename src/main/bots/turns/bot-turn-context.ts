@@ -34,6 +34,8 @@ import {
   createBotTurnEndWait,
   launchedBotTurnGiven,
   mergeBotTurnContextKeys,
+  noteBotPromptUpdates,
+  openedBotPrompt,
   rewoundBotTurnFiles,
   runningBotTurn
 } from './bot-turn-given'
@@ -144,7 +146,8 @@ export function createBotTurnContext(
         if (sent) {
           carry(sessionId, id, { orcaRules: true })
         }
-      }
+      },
+      entry.recovery?.rules
     )
   /** `personTurn`: the turn opens with a person's words, which the chat's lists and work ride with. */
   const planTurn = async (
@@ -152,14 +155,15 @@ export function createBotTurnContext(
     message: AgentJournalMessageItem,
     held: Held,
     id: string | undefined,
-    personTurn: boolean
+    personTurn: boolean,
+    context?: string
   ): Promise<TurnPlan | null> => {
     const stored = await storedAfterTurn(sessionId)
     if (!stored) {
       return null
     }
     const gen = compactionGeneration(sessionId)
-    update(sessionId, rewoundBotTurnFiles(stored, held))
+    update(sessionId, rewoundBotTurnFiles(stored, held, context))
     const recorded = given.get(sessionId) ?? stored
     const receiptVersion = record.version(stored.botId)
     const noteId = personTurn ? id : undefined
@@ -190,14 +194,21 @@ export function createBotTurnContext(
     }
     const text = [rules, ...home.updates, skillsNow?.text, lists?.text, work, unanswered?.text]
     const said = text.filter(Boolean)
-    if (said.length === 0 && !unanswered) {
+    if (said.length === 0 && !unanswered && !(entry.recovery && home.contextKeys)) {
       return withOrcaRules(sessionId, entry, held, null, id)
     }
+    const [soulNow] = home.updates
     const plan: TurnPlan = {
       text: said.join('\n\n'),
+      ...(soulNow
+        ? {
+            standing: { text: soulNow, rest: said.filter((part) => part !== soulNow).join('\n\n') }
+          }
+        : {}),
       ...(home.note ? { note: home.note } : {}),
       ...(keys.botContextKeys ? { botContextKeys: keys.botContextKeys } : {}),
       uncertain: () => {
+        noteBotPromptUpdates(entry, home.carried)
         if (!lists || !isCurrent()) {
           return undefined
         }
@@ -207,6 +218,7 @@ export function createBotTurnContext(
       given: withNoteGiven(unanswered, () => {
         // Even when stale: the receipt is written either way, and must be taken back with the send.
         carry(sessionId, id, carriedBotTurn(home, skillsNow, rules, unanswered))
+        noteBotPromptUpdates(entry, home.carried)
         if (!isCurrent()) {
           return
         }
@@ -272,11 +284,12 @@ export function createBotTurnContext(
         : null
     },
     providerDisconnected: (sessionId) => update(sessionId, { lists: unknownBotLists() }),
-    compacted: (sessionId, held) => {
+    openedInstructions: (id, prompt) => update(id, openedBotPrompt(given.get(id), prompt)),
+    compacted: (sessionId, held, liveContext) => {
       compactions.set(sessionId, (compactions.get(sessionId) ?? 0) + 1)
       const entry = given.get(sessionId)
       if (entry) {
-        update(sessionId, clearedBotTurnFiles(entry))
+        update(sessionId, clearedBotTurnFiles(entry, liveContext))
       } else if (held) {
         heldAtRest.set(sessionId, held)
       }
@@ -292,8 +305,10 @@ export function createBotTurnContext(
       update(sessionId, withdrawn.fields)
       return withdrawn.context
     },
-    launchUpdate: (sessionId, message, held, id) => planTurn(sessionId, message, held, id, false),
-    plan: (sessionId, message, held, id) => planTurn(sessionId, message, held, id, true),
+    launchUpdate: (sessionId, message, held, id, context) =>
+      planTurn(sessionId, message, held, id, false, context),
+    plan: (sessionId, message, held, id, context) =>
+      planTurn(sessionId, message, held, id, true, context),
     handedOver: (sessionId) =>
       markTurnActive(sessionId, { memoryAtStart: null, topicsAtStart: null, receiptAtStart: null }),
     turnRunning: (sessionId) => markTurnActive(sessionId),

@@ -133,6 +133,7 @@ export class TelegramHostService {
             await claimTelegramUpdate(this.stateStore, telegramBotId, update, deps.now?.())
           } else {
             d = await this.router.routeUpdate(cred, update)
+            this.nameTopic(d)
           }
           this.retries.delete(cred.telegramBotId)
           if (d.kind === 'message') {
@@ -219,6 +220,17 @@ export class TelegramHostService {
 
   private hasChat = (externalId: string): boolean =>
     Boolean(this.deps.seam()?.linkedChat({ source: 'telegram', externalId }))
+
+  /** Never awaited: the answer doesn't depend on it. */
+  private nameTopic(d: TelegramRouteDecision): void {
+    if (d.kind === 'message' && d.topicName && d.target.threadId) {
+      const { telegramBotId, chatId, threadId } = d.target
+      void this.clients
+        .get(telegramBotId)
+        ?.editForumTopic({ chatId, messageThreadId: threadId, name: d.topicName })
+        .catch((error: unknown) => console.warn('[telegram] topic not named', error))
+    }
+  }
 
   private async startMessageRuns(heard: TelegramUnaskedMessage): Promise<void> {
     const client = this.clients.get(heard.botRef.telegramBotId)

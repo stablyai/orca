@@ -33,7 +33,7 @@ type Result = { machine: Machine; outcome: Outcome }
 const slots = new PrioritySemaphore(4)
 
 type Reads = { controller: AbortController; selected: string; requested: Set<string> }
-export async function queuedConsent<T>(task: () => Promise<T>, reads?: Reads, key?: string) {
+async function queuedConsent<T>(task: () => Promise<T>, reads?: Reads, key?: string) {
   const priority = reads ? () => (reads.selected === key ? 1 : 2) : 0
   const release = await slots.acquire(priority, reads?.controller.signal)
   const cooldown = new Promise<void>((resolve) => setTimeout(resolve, 1000))

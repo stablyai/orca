@@ -35,7 +35,7 @@ function focusedGroup(groups: readonly SurfaceGroup[] | undefined, id: string | 
   return index.get(id)
 }
 
-export type AccountSurfaceOwner = {
+type AccountSurfaceOwner = {
   hostId: ExecutionHostId | null
   sourceWorktreeId?: string
 }

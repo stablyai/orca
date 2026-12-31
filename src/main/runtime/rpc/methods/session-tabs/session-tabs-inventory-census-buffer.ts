@@ -2,7 +2,7 @@ import type { SessionTabsInventoryChange } from './session-tabs-inventory-coales
 
 const MAX_BUFFERED_CENSUS_CHANGES = 256
 
-export type SessionTabsCensusBuffer = {
+type SessionTabsCensusBuffer = {
   add: (
     snapshot: SessionTabsInventoryChange,
     changeSequence: number,
@@ -15,7 +15,7 @@ export type SessionTabsCensusBuffer = {
   clear: () => void
 }
 
-export type SessionTabsInventoryChangeWithSequence = {
+type SessionTabsInventoryChangeWithSequence = {
   snapshot: SessionTabsInventoryChange
   changeSequence: number
   contentRevision?: number

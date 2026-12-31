@@ -83,7 +83,7 @@ export function fileExplorerRevealDirToReadOn(
   return parent?.more && parent.error === undefined ? dirname(unlisted) : null
 }
 
-export type LoadMoreFileExplorerDirParams = {
+type LoadMoreFileExplorerDirParams = {
   dirPath: string
   activeWorktreeId: string | null | undefined
   worktreePath: string | null

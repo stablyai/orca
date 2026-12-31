@@ -1,8 +1,8 @@
-import { ORCA_BROWSER_BLANK_URL } from '../../../../src/shared/browser/browser-blank-page'
+import { ORCA_BROWSER_BLANK_URL } from '#shared/browser/browser-blank-page'
 import {
   DEFAULT_SEARCH_ENGINE,
   normalizeBrowserNavigationUrl
-} from '../../../../src/shared/browser/navigation/browser-url'
+} from '#shared/browser/navigation/browser-url'
 
 /** Desktop's address-bar rule; the phone has no search engine setting, so it uses desktop's default. */
 export function normalizeBrowserUrl(value: string): string | null {
@@ -11,9 +11,10 @@ export function normalizeBrowserUrl(value: string): string | null {
   return url === ORCA_BROWSER_BLANK_URL ? 'about:blank' : url
 }
 
+/** The address to edit; a blank page has none. */
 export function displayBrowserUrl(value: string | null | undefined): string {
   const trimmed = value?.trim() ?? ''
-  return isBlankBrowserUrl(trimmed) ? 'about:blank' : trimmed
+  return isBlankBrowserUrl(trimmed) ? '' : trimmed
 }
 
 function compactMobileBrowserFileAddress(value: string): string | null {

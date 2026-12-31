@@ -3,7 +3,7 @@ import {
   navigationTargetsHost,
   type RuntimeNavigationTarget
 } from '#shared/remote-runtime/session-graph/runtime-navigation'
-import { seedResumeLaunchIdentity } from '../../../ipc/pty/pane/resume-launch-identity'
+import { seedResumeLaunchIdentity } from '../../../pty/pane/resume-launch-identity'
 import type { WorktreeStartupLaunch } from '#shared/worktree/creation/launch-types'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type {
@@ -25,7 +25,7 @@ import type { ClientTabNavigation } from '../../client/navigation/client-tab-nav
 // Allow lost-response reconnect retries for one minute; later intentional resumes fork fresh.
 const MOBILE_TERMINAL_CREATE_RESULT_TTL_MS = 60_000
 
-export type MobileSessionTerminalCreateRequest = {
+type MobileSessionTerminalCreateRequest = {
   afterTabId?: string
   sourceChatFork?: { sessionId: string }
   targetGroupId?: string
@@ -58,7 +58,7 @@ export type MobileSessionTerminalCreateRequest = {
   signal?: AbortSignal
 }
 
-export type MobileTerminalCreatesHost = {
+type MobileTerminalCreatesHost = {
   getStore(): RuntimeStore | null
   getExplicitWorktreeId(selector: string): string | null
   resolveWorkspace(selector: string): Promise<{ id: string }>

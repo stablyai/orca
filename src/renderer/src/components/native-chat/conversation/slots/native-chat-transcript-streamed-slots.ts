@@ -75,8 +75,12 @@ function withStreamedRunMember(
   if (at === undefined || members[at] !== before || before.state !== current.state) {
     return null
   }
-  if (isHead && nativeChatWorkRunMember(before, slot.receipt !== undefined, false) === 'lead') {
-    return null
+  if (isHead) {
+    const member = nativeChatWorkRunMember(before, slot.receipt !== undefined, false)
+    // Null: words that head only their kept failed call.
+    if (member === 'lead' || member === null) {
+      return null
+    }
   }
   const workRun = members.slice()
   workRun[at] = current
@@ -159,7 +163,7 @@ function streamedSlotHeight(
  * window rebuilds no transcript structure. Null when a streamed row would draw differently (its
  * first words, an image, a run's lead) or is drawn inside a note cluster, which needs a full build.
  */
-export function withStreamedRows(
+function withStreamedRows(
   slots: NativeChatTranscriptSlot[],
   built: readonly NativeChatMessage[],
   rows: readonly NativeChatMessage[],

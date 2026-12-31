@@ -95,7 +95,7 @@ const discord = createConnectorHostState<BotDiscordView>({
 
 const PENDING_INSTALL_REOPEN_GRACE_MS = 5 * 60_000
 
-export type PendingDiscordInstall = {
+type PendingDiscordInstall = {
   readonly botId: string
   readonly account: string | null
   readonly baselineGuildIds: ReadonlySet<string>
@@ -152,11 +152,11 @@ export function resumeDiscordInstallWatch(
 
 export const readBotDiscord = discord.read
 export const refreshBotDiscord = discord.refresh
-export const subscribeBotDiscord = discord.subscribe
+const subscribeBotDiscord = discord.subscribe
 export const readDiscordAwait = discord.readAwait
-export const isDiscordWaitRunning = discord.isWaitRunning
+const isDiscordWaitRunning = discord.isWaitRunning
 export const stopAwaitingDiscord = discord.stopAwaiting
-export const awaitDiscordChange = discord.awaitChange
+const awaitDiscordChange = discord.awaitChange
 export const useBotDiscordRead = discord.useRead
 export const useBotDiscord = discord.useView
 export const useDiscordAwait = discord.useAwait

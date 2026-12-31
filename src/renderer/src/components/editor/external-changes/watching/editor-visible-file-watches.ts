@@ -18,7 +18,7 @@ import {
 } from './editor-visible-file-watch-pause'
 import type { VisibleFileWatchTarget } from '@/lib/editor/external-changes/watching/editor-visible-file-watch-targets'
 
-export const VISIBLE_FILE_WATCH_DELAY_MS = 250
+const VISIBLE_FILE_WATCH_DELAY_MS = 250
 
 type WatchTargets = ReadonlyMap<string, VisibleFileWatchTarget>
 type WatchSource = 'answer' | 'event'
@@ -319,7 +319,8 @@ export class VisibleFileWatches {
 
   private onFileChanged(payload: FileChangedPayload): void {
     for (const [key, held] of this.held) {
-      if (held.target.documentPath !== payload.filePath) {
+      // Why: this event is about this computer's file; a paired host's file at the same path is another one.
+      if (held.stopHostWatch || held.target.documentPath !== payload.filePath) {
         continue
       }
       if (payload.kind === 'unavailable') {

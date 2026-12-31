@@ -71,7 +71,7 @@ export function claudeCommandCurrentTurn(start: ClaudeCommandStart): ClaudeCurre
 }
 
 /** Return true for command output that must stay off the reply timeline. */
-export function observeClaudeCommandFrame(
+function observeClaudeCommandFrame(
   command: ClaudeCommandTurn | null,
   message: Record<string, unknown>
 ): boolean {

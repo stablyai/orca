@@ -162,7 +162,7 @@ function raiseWorkspaceUnreadFlag(
   )
 }
 
-export function clearWorkspaceUnreadFlag(
+function clearWorkspaceUnreadFlag(
   set: AppStoreSet,
   get: AppStoreGet,
   worktreeId: string,
@@ -253,7 +253,7 @@ function lowerWorkspaceUnreadFlag(
  * no live marker left (Mark as unread, a peer's, a restart's). `markers`: markers went away
  * elsewhere (acknowledged, closed, read on screen), which lowers only a flag those markers raised.
  */
-export type WorkspaceUnreadSettleCause = 'arrival' | 'markers'
+type WorkspaceUnreadSettleCause = 'arrival' | 'markers'
 
 /** Lower each host flag only after its last live marker disappears. */
 export function settleWorkspaceUnreadFlag(

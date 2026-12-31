@@ -10,7 +10,7 @@ import {
 
 type GitHubApi = PreloadApi['gh']
 
-export type GitHubSlugApi = Pick<
+type GitHubSlugApi = Pick<
   GitHubApi,
   | 'projectWorkItemDetailsBySlug'
   | 'updateIssueBySlug'

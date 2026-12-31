@@ -9,7 +9,7 @@ import {
   type TestInfo
 } from '@stablyai/playwright-test'
 
-import type { ContextualTourId } from '../../../src/shared/feature-education/contextual-tours/contextual-tours'
+import type { ContextualTourId } from '#shared/feature-education/contextual-tours/contextual-tours'
 import { getE2ECompletedOnboardingProfile } from '../../e2e/desktop/electron-fixtures/e2e-completed-onboarding-profile'
 import { getOrcaElectronLaunchArgs } from '../../e2e/desktop/electron-fixtures/electron-launch-args'
 import { installMainStartedPaneSpawnOracle } from '../electron-app/main-started-pane-spawn-oracle'

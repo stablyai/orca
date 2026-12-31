@@ -25,7 +25,7 @@ type TerminalTabShellState = {
   agentStatusByPaneKey?: ReadonlyMap<string, { state: string }>
 }
 
-export type TerminalPaneConptyState = Parameters<typeof getConnectionIdFromState>[0] &
+type TerminalPaneConptyState = Parameters<typeof getConnectionIdFromState>[0] &
   WorktreeRuntimeOwnerState &
   TerminalTabShellState
 

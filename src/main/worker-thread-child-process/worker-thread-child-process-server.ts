@@ -107,13 +107,19 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
       stopUnverified: false
     }
     if (spec.terminationBarrier && process.platform !== 'win32') {
-      state.group = createPosixGroupTermination(child, () => {
+      const onGroupTerminated = (): void => {
         state.groupTerminated = true
         if (state.closed) {
           children.delete(id)
         }
         port.postMessage({ type: 'group-terminated', id })
-      })
+      }
+      state.group = createPosixGroupTermination(
+        child,
+        onGroupTerminated,
+        false,
+        spec.terminationGraceMs
+      )
     }
     children.set(id, state)
     const postOutput = (type: 'stdout' | 'stderr', chunk: Buffer): void => {

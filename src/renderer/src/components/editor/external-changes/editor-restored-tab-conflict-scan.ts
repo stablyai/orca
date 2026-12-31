@@ -31,7 +31,7 @@ const VERIFY_SLOW_RETRY_MS = 15_000
 const VERIFY_FAST_ATTEMPTS = 30
 // Bound startup RPC concurrency so many restored drafts cannot overwhelm connection recovery.
 const MAX_CONCURRENT_VERIFY_READS = 3
-export const MAX_VERIFY_ATTEMPTS = VERIFY_FAST_ATTEMPTS + 10
+const MAX_VERIFY_ATTEMPTS = VERIFY_FAST_ATTEMPTS + 10
 
 function needsDiskCheck(file: OpenFile): boolean {
   return (

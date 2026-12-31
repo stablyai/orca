@@ -74,7 +74,7 @@ function isHostedOnRuntimeOwnedSshTarget(
 }
 
 // Like closing a tab: the most recently visited other workspace of the project, else its main one.
-export function pickActiveWorktreeSuccessor(
+function pickActiveWorktreeSuccessor(
   state: AppState,
   removed: RemovedActiveRow,
   sleepingSweepRetainedIds: ReadonlySet<string>
@@ -133,12 +133,13 @@ function activateRemovalSuccessor(state: AppState, removed: RemovedActiveRow): b
     removed,
     getSidebarSleepingSweepRetainedIds()
   )
-  // Keep successor focus from replacing the removed row's spatial context.
+  // Keep successor focus from replacing the removed row's spatial context or the user's filters.
   return Boolean(
     successor &&
     runAsAutomaticWorkspaceOpen(() =>
       activateAndRevealWorktree(successor.id, {
         revealInSidebar: false,
+        clearSidebarFilters: false,
         executionHostId: successor.hostId
       })
     )

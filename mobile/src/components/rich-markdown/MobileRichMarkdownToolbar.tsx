@@ -200,8 +200,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: spacing.xs,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.borderSubtle,
     backgroundColor: colors.chatCanvas
   },
   scroll: { flex: 1, minWidth: 0 },
@@ -221,7 +219,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   mark: {
     width: 40,
     height: 36,
-    borderRadius: radii.control,
+    borderRadius: radii.button,
     alignItems: 'center',
     justifyContent: 'center'
   },

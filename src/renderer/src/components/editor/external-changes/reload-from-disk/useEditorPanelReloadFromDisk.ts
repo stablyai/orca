@@ -22,9 +22,9 @@ import {
   isWslHostDistroDown
 } from '@/lib/workspace/wsl-host-windows-drive-watch'
 
-export const ORCA_EDITOR_REQUEST_RELOAD_FROM_DISK_EVENT = 'orca:editor-request-reload-from-disk'
+const ORCA_EDITOR_REQUEST_RELOAD_FROM_DISK_EVENT = 'orca:editor-request-reload-from-disk'
 
-export type EditorRequestReloadFromDiskDetail = { fileId: string; claim: () => void }
+type EditorRequestReloadFromDiskDetail = { fileId: string; claim: () => void }
 
 /** Reveal/focus checks run only while auto-reload is paused; this keeps a burst of focus events to one read. */
 const PAUSED_CHECK_DEBOUNCE_MS = 500

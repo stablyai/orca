@@ -10,6 +10,12 @@ const QUEUE_BATCH_COPY = path.join(
   'requests',
   'agent-session-queued-message-wire.ts'
 )
+const HOST_ACCOUNT_SIGN_IN_FAILURE_COPY = path.join(
+  'src',
+  'shared',
+  'agent-accounts',
+  'host-account-sign-in-failure-copy.ts'
+)
 const GOOGLE_HOST_COPY = path.join('src', 'shared', 'google', 'google-host-copy-text.ts')
 const TOOL_INPUT_HOST_COPY = path.join('src', 'shared', 'host-copy', 'tool-input-host-copy.ts')
 const REPORTED_SKILL_COPY = path.join(
@@ -74,7 +80,6 @@ export const LOCALIZATION_SURFACES = {
       path.join('src', 'shared', 'bots', 'items', 'bot-item-comment-wait.ts'),
       path.join('src', 'shared', 'connectors', 'connector-message-asker-view.ts'),
       path.join('src', 'shared', 'bots', 'items', 'bot-item-status-name.ts'),
-      path.join('src', 'shared', 'bots', 'look-around', 'bot-look-around-every-label.ts'),
       path.join('src', 'shared', 'bots', 'settings', 'bot-settings-row-lines.ts'),
       path.join('src', 'shared', 'bots', 'create', 'bot-template-text.ts'),
       path.join('src', 'shared', 'bots', 'connectors', 'bot-app-lines.ts'),
@@ -106,6 +111,7 @@ export const LOCALIZATION_SURFACES = {
       USAGE_STATUS_COPY_ROOT,
       CLI_LOGIN_LABEL,
       QUEUE_BATCH_COPY,
+      HOST_ACCOUNT_SIGN_IN_FAILURE_COPY,
       GOOGLE_HOST_COPY,
       TOOL_INPUT_HOST_COPY,
       ...NATIVE_CHAT_SHARED_FORMATTERS,
@@ -151,7 +157,6 @@ export const LOCALIZATION_SURFACES = {
       path.join('src', 'shared', 'github', 'comments', 'hidden-comment-label.ts'),
       path.join('src', 'shared', 'automations', 'automation-wait-label.ts'),
       path.join('src', 'shared', 'automations', 'item-wait-copy.ts'),
-      path.join('src', 'shared', 'bots', 'look-around', 'bot-look-around-every-label.ts'),
       path.join('src', 'shared', 'bots', 'settings', 'bot-settings-row-lines.ts'),
       path.join('src', 'shared', 'bots', 'create', 'bot-template-text.ts'),
       path.join('src', 'shared', 'bots', 'groups', 'bot-group-remote-ask-lines.ts'),
@@ -190,6 +195,7 @@ export const LOCALIZATION_SURFACES = {
       USAGE_STATUS_COPY_ROOT,
       CLI_LOGIN_LABEL,
       QUEUE_BATCH_COPY,
+      HOST_ACCOUNT_SIGN_IN_FAILURE_COPY,
       GOOGLE_HOST_COPY,
       TOOL_INPUT_HOST_COPY,
       ...NATIVE_CHAT_SHARED_FORMATTERS

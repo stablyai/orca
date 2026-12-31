@@ -41,7 +41,7 @@ export function createCatalogBufferMemo(): CatalogBufferMemo {
 }
 
 /** Gives an entry images before they are checked, with a reader for the bytes it already read. */
-export type CatalogEntryImageFill = (
+type CatalogEntryImageFill = (
   entry: PluginMarketplaceEntry,
   readBlob: CatalogBlobReader,
   remainingBudget: number

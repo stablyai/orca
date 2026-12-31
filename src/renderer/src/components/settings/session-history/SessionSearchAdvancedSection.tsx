@@ -11,7 +11,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
 
 /** Shared by the Clear row and its confirm dialog so both promise the same thing. */
-export function sessionSearchClearDescription(enabled: boolean, t: Translate = translate): string {
+function sessionSearchClearDescription(enabled: boolean, t: Translate = translate): string {
   return enabled
     ? t(
         'sessionHistory.settings.deleteEnabled',
