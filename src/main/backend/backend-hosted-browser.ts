@@ -49,16 +49,38 @@ function applyPage(ids: Set<string> | undefined, { page, held }: HostedPage) {
   }
 }
 
-export function createHostedBrowserSockets(
-  root: string,
-  control: BackendPortRpc,
-  closeHost: PlacementHost['closeHost'],
-  servers: { environmentId: string; viewHost?: string }[] = []
-) {
+function hostedServers(servers: { environmentId: string; viewHost?: string }[]) {
   const pages = new Map<string, Set<string>>()
   for (const { environmentId } of servers) {
     pages.set(environmentId, new Set())
   }
+  return {
+    pages,
+    restoreHeldServers() {
+      for (const { environmentId, viewHost } of servers) {
+        if (viewHost && !pairedTeammateViewHost(environmentId) && teamSharingOn()) {
+          bindPairedTeammateView(teammateViewKeyOf(environmentId), viewHost)
+        }
+      }
+      if (servers.length) {
+        reconcileHeldBrowserEnvironments()
+      }
+    },
+    heldBrowserEnvironments: () => pages.keys(),
+    hostsBrowserPage: (environmentId: string, page: string) =>
+      pages.get(environmentId)?.has(page) ?? false,
+    browserHostClientId: (environmentId: string) =>
+      pages.has(environmentId) ? peekBrowserClientHostId() : null
+  }
+}
+
+export function createHostedBrowserSockets(
+  root: string,
+  control: BackendPortRpc,
+  closeHost: PlacementHost['closeHost'],
+  servers: Parameters<typeof hostedServers>[0] = []
+) {
+  const { pages, ...hosts } = hostedServers(servers)
   const handles = new Map<string, Handle>()
   async function close(id: string) {
     const handle = handles.get(id)
@@ -260,21 +282,7 @@ export function createHostedBrowserSockets(
   }
   return {
     invoke,
-    restoreHeldServers() {
-      for (const { environmentId, viewHost } of servers) {
-        if (viewHost && !pairedTeammateViewHost(environmentId) && teamSharingOn()) {
-          bindPairedTeammateView(teammateViewKeyOf(environmentId), viewHost)
-        }
-      }
-      if (servers.length) {
-        reconcileHeldBrowserEnvironments()
-      }
-    },
-    heldBrowserEnvironments: () => pages.keys(),
-    hostsBrowserPage: (environmentId: string, page: string) =>
-      pages.get(environmentId)?.has(page) ?? false,
-    browserHostClientId: (environmentId: string) =>
-      pages.has(environmentId) ? peekBrowserClientHostId() : null,
+    ...hosts,
     dispose: async () => {
       pages.clear()
       await Promise.allSettled([...handles.keys()].map(close))
