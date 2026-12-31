@@ -27,6 +27,7 @@ import {
   type BotHomeWorkerInput
 } from './ordering/use-bot-sidebar-arrangement'
 import { lineHoldsActive } from '../hosts/bot-window-shortcut-targets'
+import { isActiveSidebarWorkspace } from '#shared/sidebar-list/selection/active-workspace'
 import { useBotLineageChildren } from '../work/use-bot-worker-statuses'
 import { useBotPreviewFacts } from './rows/BotCollapsedPreview'
 import { useBotLatestStatuses } from './use-bot-latest-status'
@@ -86,6 +87,9 @@ export function useBotSidebarList(
     homeWorkersByHostIdentity
   )
   const lineageChildren = useBotLineageChildren(hideFailed || hideSleeping)
+  // Two hosts can list the same workspace ID.
+  const activeHostId = useAppStoreKey('activeWorkspaceExecutionHostId')
+  const active = { worktreeId: activeWorkspaceId, hostId: activeHostId }
   const pending = usePublishedPendingBots(hideSleeping)
   const pins = useBotPins(foldersEnabled)
   const pinKeys = askSet(pins.keys)
@@ -108,8 +112,8 @@ export function useBotSidebarList(
       botWorkspaceId === folderWorkspaceKey(fact.home.id) ||
       workers?.some(
         (worker) =>
-          worker.id === activeWorkspaceId ||
-          lineHoldsActive(worker, lineageChildren, { worktreeId: activeWorkspaceId, hostId: null })
+          isActiveSidebarWorkspace(worker, active) ||
+          lineHoldsActive(worker, lineageChildren, active)
       ) === true
     const latest = latestStatuses.get(key)
     if (
