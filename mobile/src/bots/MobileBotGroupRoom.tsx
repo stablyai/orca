@@ -138,7 +138,7 @@ export function MobileBotGroupRoom({
   const roomId = threads.threadId ?? groupId
   const composerDraft = useMobileBotGroupDraft(hostId, groupId, roomId, executionHost)
   const { text: draft, edit: setDraft } = composerDraft
-  const roomError = useMobileBotGroupRoomError()
+  const roomError = useMobileBotGroupRoomError(roomId)
   const { setError } = roomError
   const [menu, setMenu] = useState<'actions' | 'members' | 'replies' | 'delete' | null>(null)
   const { startThread, startingThread } = useStartBotGroupThread(
@@ -429,7 +429,6 @@ export function MobileBotGroupRoom({
         <MobileBotGroupRepliesSheet
           visible={menu === 'replies'}
           group={group}
-          threadId={threads.threadId}
           bots={bots}
           client={client}
           apply={apply}
@@ -468,7 +467,7 @@ export function MobileBotGroupRoom({
       {menu === 'members' && group ? (
         <MobileBotGroupMembers
           place={place}
-          key={`${group.id}:${group.revision}`}
+          key={group.id}
           group={group}
           bots={bots}
           client={client}
