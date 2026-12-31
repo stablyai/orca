@@ -60,13 +60,13 @@ export class GitHubRefusedError extends Error {}
  */
 export async function waitThroughRefusals(
   check,
-  { answersMs, totalMs, timedOut, warn, now = Date.now, sleep = delay }
+  { answersMs, totalMs, timedOut, warn, pollMs = POLL_MS, now = Date.now, sleep = delay }
 ) {
   const start = now()
   let deadline = start + answersMs
   let refusalsInARow = 0
   while (now() < Math.min(deadline, start + totalMs)) {
-    let pause = POLL_MS
+    let pause = pollMs
     try {
       if (await check()) {
         return
@@ -96,9 +96,24 @@ const listJobs = ({ github, context }) =>
     per_page: 100
   })
 
-/** Sets the output `refused` when only GitHub's refusals stopped it, so the signed draft is kept. */
-export async function confirmTemplateQualification({ github, context, core }, clock = {}) {
-  const check = async () => {
+/** Sets the output `refused` when only GitHub's refusals stopped the wait, so the draft is kept for a rerun. */
+async function waitAndReportRefusal(check, { core }, options, clock) {
+  try {
+    await waitThroughRefusals(check, { warn: core.warning, ...options, ...clock })
+  } catch (error) {
+    if (error instanceof GitHubRefusedError) {
+      core.setOutput('refused', 'true')
+    }
+    throw error
+  }
+}
+
+// A runner that has built an app waits out a refusal only if the limit resets soon.
+const BUILDER_WAIT = { answersMs: 30 * MINUTE_MS, totalMs: 45 * MINUTE_MS, pollMs: 30_000 }
+
+const templateCheck =
+  ({ github, context }, { allLanes }) =>
+  async () => {
     const jobs = await listJobs({ github, context })
     const lanes = jobs.filter((job) => job.name.startsWith('orcad-template / '))
     const failed = lanes.find(
@@ -107,7 +122,7 @@ export async function confirmTemplateQualification({ github, context, core }, cl
     if (failed) {
       throw new Error(`Template qualification failed: ${failed.name}`)
     }
-    if (lanes.length === 0 || lanes.some((job) => job.status !== 'completed')) {
+    if (allLanes && (lanes.length === 0 || lanes.some((job) => job.status !== 'completed'))) {
       return false
     }
     const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts, {
@@ -117,21 +132,49 @@ export async function confirmTemplateQualification({ github, context, core }, cl
     })
     return artifacts.some((artifact) => artifact.name === 'orcad-template' && !artifact.expired)
   }
-  try {
-    await waitThroughRefusals(check, {
+
+export async function confirmTemplateQualification(tools, clock) {
+  await waitAndReportRefusal(
+    templateCheck(tools, { allLanes: true }),
+    tools,
+    {
       answersMs: 30 * MINUTE_MS,
       // GitHub's limit resets within the hour.
       totalMs: 70 * MINUTE_MS,
-      timedOut: 'Timed out waiting for the qualified orcad template',
-      warn: core.warning,
-      ...clock
-    })
-  } catch (error) {
-    if (error instanceof GitHubRefusedError) {
-      core.setOutput('refused', 'true')
+      timedOut: 'Timed out waiting for the qualified orcad template'
+    },
+    clock
+  )
+}
+
+/** For the jobs that package the template. */
+export async function waitForTemplate(tools, clock) {
+  await waitAndReportRefusal(
+    templateCheck(tools, { allLanes: false }),
+    tools,
+    { ...BUILDER_WAIT, timedOut: 'Timed out waiting for the qualified orcad template' },
+    clock
+  )
+}
+
+/** The adhoc draft exists only once its template is qualified, so nothing unqualified gets signed. */
+export async function waitForAdhocDraft(tools, clock) {
+  const check = async () => {
+    const draft = (await listJobs(tools)).find((job) => job.name === 'prepare-adhoc-mac-release')
+    if (draft?.status !== 'completed') {
+      return false
     }
-    throw error
+    if (draft.conclusion !== 'success') {
+      throw new Error(`Adhoc draft did not succeed: ${draft.conclusion}`)
+    }
+    return true
   }
+  await waitAndReportRefusal(
+    check,
+    tools,
+    { ...BUILDER_WAIT, timedOut: 'Timed out waiting for the qualified adhoc draft' },
+    clock
+  )
 }
 
 export async function waitForMacPublication({ github, context, core }, { macJob, channel }, clock) {
@@ -166,7 +209,13 @@ export async function waitForMacPublication({ github, context, core }, { macJob,
 /** Runs one repeatable `gh` command. gh hides GitHub's headers, so its pauses only grow. */
 export async function runGh(
   args,
-  { run = spawnSync, totalMs = 10 * MINUTE_MS, now = Date.now, sleep = delay } = {}
+  {
+    run = spawnSync,
+    // Uploading a whole app takes longer than the other commands.
+    totalMs = Number(process.env.GH_TOTAL_MINUTES || 10) * MINUTE_MS,
+    now = Date.now,
+    sleep = delay
+  } = {}
 ) {
   const start = now()
   for (let refusals = 1; ; refusals += 1) {
