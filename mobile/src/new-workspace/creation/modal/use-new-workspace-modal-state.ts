@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
-import type { ExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
-import { getComposerRepoWorktreeBranches } from '../../../../../src/shared/new-workspace/composer-branch-selection'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { getComposerRepoWorktreeBranches } from '#shared/new-workspace/composer-branch-selection'
 import type { SmartModeAvailabilityInput } from '../../source-selection/mobile-smart-source-modes'
 import type { ComposerSourceState } from '../../source-selection/use-composer-source-state'
 import { useMobileComposerSource } from '../../source-selection/use-mobile-composer-source'
@@ -20,7 +20,7 @@ import {
   type WorkspaceSend,
   type WorkspaceSendResult
 } from '../../sent/sent-workspaces'
-import type { JiraIssueKeyCasing } from '../../../../../src/shared/ui-chrome/ui-chrome-types'
+import type { JiraIssueKeyCasing } from '#shared/ui-chrome/ui-chrome-types'
 import type { MobileWorkspaceRepo, NewWorktreeModalProps } from '../forms/new-worktree-modal-types'
 import { formHostRepos, type resolveFormHost } from './new-workspace-form-host'
 import type { useNewWorkspaceAddProject } from './use-new-workspace-add-project'
