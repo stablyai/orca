@@ -80,10 +80,12 @@ export function createSignInTracker(
 ) {
   let cancelFn: (() => boolean) | null = null
   let active: (() => void) | null = null
+  let activeAttempt: ReturnType<typeof createSignInAttempt> | null = null
   const cancel = (): boolean => cancelFn?.() ?? false
   const label = provider === 'claude' ? 'Claude' : 'Codex'
   return {
     setCancel: (fn: (() => boolean) | null) => void (cancelFn = fn),
+    setWay: (way: Props['way']) => void activeAttempt?.setWay(way),
     cancel,
     supersede: (replaced = false): void => {
       if (cancel()) {
@@ -101,6 +103,7 @@ export function createSignInTracker(
       const attempt = createSignInAttempt(provider, kind, way, raw === 'wsl' ? 'wsl' : 'local')
       const mark = () => void (replaced = true)
       active = mark
+      activeAttempt = attempt
       try {
         const res = await p
         attempt.finish('ok')
@@ -111,6 +114,7 @@ export function createSignInTracker(
         throw err
       } finally {
         active = active === mark ? null : active
+        activeAttempt = activeAttempt === attempt ? null : activeAttempt
       }
     }
   }

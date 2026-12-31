@@ -30404,7 +30404,9 @@
       "usageOnly": "Только использование",
       "openBrowser": "Открыть браузер",
       "approveAccess": "Orca добавит аккаунт, когда вы разрешите доступ.",
-      "googleCode": "Введите код от Google"
+      "googleCode": "Введите код от Google",
+      "claudeCode": "Введите код от Claude",
+      "claudeCodeIncomplete": "Это не весь код. Скопируйте его целиком, включая # в середине."
     },
     "mistralVibe": {
       "description": "Показывает месячный бюджет Vibe Code для той же учётной записи, что и в CLI vibe.",

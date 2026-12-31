@@ -28,6 +28,12 @@ export function registerClaudeAccountIpcHandlers(
       claudeAccounts.reauthenticateAccount(args.accountId, args.copyLink)
   )
   ipc.handle('claudeAccounts:waitForSignInLink', () => claudeAccounts.waitForSignInLink())
+  ipc.handle('claudeAccounts:waitForPastedCodeSignInLink', () =>
+    claudeAccounts.waitForPastedCodeSignInLink()
+  )
+  ipc.handle('claudeAccounts:submitPendingLoginCode', (_event, args: { code: string }) =>
+    claudeAccounts.submitPendingLoginCode(args.code)
+  )
   ipc.handle('claudeAccounts:remove', (_event, args: { accountId: string }) =>
     claudeAccounts.removeAccount(args.accountId)
   )

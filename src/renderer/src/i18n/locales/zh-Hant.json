@@ -29341,7 +29341,9 @@
       "usageOnly": "僅用量",
       "openBrowser": "開啟瀏覽器",
       "approveAccess": "授權後，Orca 會自動新增此帳戶。",
-      "googleCode": "輸入 Google 提供的代碼"
+      "googleCode": "輸入 Google 提供的代碼",
+      "claudeCode": "輸入 Claude 提供的代碼",
+      "claudeCodeIncomplete": "代碼不完整。請複製完整代碼，包括中間的 #。"
     },
     "usage": {
       "otherAccount": "其他帳戶"

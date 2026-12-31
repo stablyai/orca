@@ -9,6 +9,7 @@ import {
 } from '@/runtime/provider-accounts/sign-in/runtime-host-account-sign-in-client'
 import { AccountSignInRow } from './sign-in/AccountSignInRow'
 import { HostAccountSignInPrompt } from './sign-in/HostAccountSignInPrompt'
+import { ClaudeAccountAdditionRow } from './claude/ClaudeAccountAdditionRow'
 import { canOfferClaudeSignInLink, withCopiedClaudeLink } from './claude/claude-sign-in-link-menu'
 import {
   useAccountAddition,
@@ -104,16 +105,25 @@ export function useAddAccount(
     }
     if (provider === 'claude') {
       void runClaudeAccountAction('adding', () =>
-        trackAccountAddition(provider, accountOwner, accountRuntime, async (receive) => {
-          const next = await (remote
-            ? signInClaudeAccountOnHost(accountOwner)
-            : withCopiedClaudeLink(
-                linkSupported,
-                window.api.claudeAccounts.add({ ...target, copyLink: linkSupported }),
-                receive
-              ))
-          return putClaudeInUse(next)
-        })
+        trackAccountAddition(
+          provider,
+          accountOwner,
+          accountRuntime,
+          async (receive, receiveCodeUrl, browserUrlMissing) => {
+            if (remote) {
+              return putClaudeInUse(await signInClaudeAccountOnHost(accountOwner))
+            }
+            const signIn = window.api.claudeAccounts.add({ ...target, copyLink: linkSupported })
+            if (linkSupported) {
+              void window.api.claudeAccounts
+                .waitForPastedCodeSignInLink()
+                .then(receiveCodeUrl, () => receiveCodeUrl(null))
+            }
+            return putClaudeInUse(
+              await withCopiedClaudeLink(linkSupported, signIn, receive, browserUrlMissing)
+            )
+          }
+        )
       )
     } else {
       void runCodexAccountAction('adding', () =>
@@ -147,9 +157,11 @@ export function useAddAccount(
   const row =
     !addition || !here ? null : remote ? (
       hostPrompt
-    ) : linkSupported ? (
+    ) : !linkSupported ? null : provider === 'claude' ? (
+      <ClaudeAccountAdditionRow addition={addition} title={title} onCancel={cancel} />
+    ) : (
       <AccountSignInRow title={title} url={addition.url} onCancel={cancel} />
-    ) : null
+    )
   const button =
     pending && !row ? (
       <span data-cancel-sign-in="">

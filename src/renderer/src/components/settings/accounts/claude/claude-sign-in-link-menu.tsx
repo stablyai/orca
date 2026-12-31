@@ -12,7 +12,8 @@ export function canOfferClaudeSignInLink(runtime: 'host' | 'wsl' | undefined): b
 export function withCopiedClaudeLink(
   copyLink: boolean,
   signIn: Promise<ClaudeRateLimitAccountsState>,
-  receive: (link: string) => void = copySignInLink
+  receive: (link: string) => void = copySignInLink,
+  onMissing?: () => void
 ): Promise<ClaudeRateLimitAccountsState> {
   if (!copyLink) {
     return signIn
@@ -21,6 +22,7 @@ export function withCopiedClaudeLink(
     .waitForSignInLink()
     .then((link) => {
       if (!link) {
+        onMissing?.()
         return
       }
       receive(link)

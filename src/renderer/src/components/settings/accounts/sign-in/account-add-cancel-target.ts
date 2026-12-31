@@ -9,7 +9,16 @@ import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/ru
 import { createListenerSet } from '#shared/collections/listener-set'
 import { errorMessage } from '#shared/errors/error-message'
 
-type Addition = { target: RuntimeClientTarget; runtime: LocalAccountRuntime; url: string | null }
+type Addition = {
+  id: symbol
+  target: RuntimeClientTarget
+  runtime: LocalAccountRuntime
+  url: string | null
+  codeUrl: string | null
+  browserUrlMissing: boolean
+  showCodeForm: boolean
+  verifyingCode: boolean
+}
 
 // Login outlives Settings. Keep the link and Cancel bound to the initiating host and runtime.
 const additions = new Map<HostAccountSignInProvider, Addition>()
@@ -19,26 +28,71 @@ export function useAccountAddition(provider: HostAccountSignInProvider) {
   return useSyncExternalStore(listeners.subscribe, () => additions.get(provider))
 }
 
+function patchAddition(
+  provider: HostAccountSignInProvider,
+  id: symbol,
+  update: Partial<Omit<Addition, 'id'>>
+): void {
+  const current = additions.get(provider)
+  if (!current || current.id !== id) {
+    return
+  }
+  additions.set(provider, { ...current, ...update })
+  listeners.notify()
+}
+
+export function revealAccountAdditionCodeForm(provider: HostAccountSignInProvider): void {
+  const current = additions.get(provider)
+  if (!current || current.showCodeForm) {
+    return
+  }
+  additions.set(provider, { ...current, showCodeForm: true })
+  listeners.notify()
+}
+
+export function setAccountAdditionVerifyingCode(
+  provider: HostAccountSignInProvider,
+  verifyingCode: boolean
+): void {
+  const current = additions.get(provider)
+  if (!current || current.verifyingCode === verifyingCode) {
+    return
+  }
+  additions.set(provider, { ...current, verifyingCode })
+  listeners.notify()
+}
+
 export async function trackAccountAddition<T>(
   provider: HostAccountSignInProvider,
   target: RuntimeClientTarget,
   runtime: LocalAccountRuntime,
-  run: (receive: (url: string) => void) => Promise<T>
+  run: (
+    receive: (url: string) => void,
+    receiveCodeUrl: (codeUrl: string | null) => void,
+    browserUrlMissing: () => void
+  ) => Promise<T>
 ): Promise<T> {
-  let addition: Addition = { target, runtime, url: null }
-  additions.set(provider, addition)
+  const id = Symbol(provider)
+  const initial: Addition = {
+    id,
+    target,
+    runtime,
+    url: null,
+    codeUrl: null,
+    browserUrlMissing: false,
+    showCodeForm: false,
+    verifyingCode: false
+  }
+  additions.set(provider, initial)
   listeners.notify()
   try {
-    return await run((url) => {
-      if (additions.get(provider) !== addition) {
-        return
-      }
-      addition = { ...addition, url }
-      additions.set(provider, addition)
-      listeners.notify()
-    })
+    return await run(
+      (url) => patchAddition(provider, id, { url }),
+      (codeUrl) => patchAddition(provider, id, { codeUrl }),
+      () => patchAddition(provider, id, { browserUrlMissing: true })
+    )
   } finally {
-    if (additions.get(provider) === addition) {
+    if (additions.get(provider)?.id === id) {
       additions.delete(provider)
       listeners.notify()
     }

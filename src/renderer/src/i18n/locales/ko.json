@@ -29047,7 +29047,9 @@
       "usageOnly": "사용량만",
       "openBrowser": "브라우저 열기",
       "approveAccess": "액세스를 허용하면 Orca에 계정이 추가됩니다.",
-      "googleCode": "Google에서 받은 코드 입력"
+      "googleCode": "Google에서 받은 코드 입력",
+      "claudeCode": "Claude에서 받은 코드 입력",
+      "claudeCodeIncomplete": "전체 코드가 아닙니다. 중간의 #을 포함하여 코드 전체를 복사하세요."
     },
     "mistralVibe": {
       "description": "vibe CLI와 같은 로그인 정보로 Vibe Code의 월간 예산을 표시합니다.",

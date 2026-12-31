@@ -28989,7 +28989,9 @@
       "loadError": "Could not load accounts",
       "openBrowser": "Open browser",
       "approveAccess": "Orca adds the account after you approve access.",
-      "googleCode": "Enter the code from Google"
+      "googleCode": "Enter the code from Google",
+      "claudeCode": "Enter the code from Claude",
+      "claudeCodeIncomplete": "That is not the full code. Copy all of it, including the # in the middle."
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} is out of usage. Orca couldn't find another saved {{agent}} account to switch to.",

@@ -29318,7 +29318,9 @@
       "usageOnly": "Nur Nutzung",
       "openBrowser": "Browser öffnen",
       "approveAccess": "Orca fügt das Konto hinzu, sobald du den Zugriff erlaubst.",
-      "googleCode": "Code von Google eingeben"
+      "googleCode": "Code von Google eingeben",
+      "claudeCode": "Code von Claude eingeben",
+      "claudeCodeIncomplete": "Das ist nicht der vollständige Code. Kopiere ihn ganz, einschließlich des # in der Mitte."
     },
     "mistralVibe": {
       "title": "Mistral Vibe",

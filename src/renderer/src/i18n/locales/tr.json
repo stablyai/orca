@@ -29318,7 +29318,9 @@
       "usageOnly": "Yalnızca kullanım",
       "openBrowser": "Tarayıcıyı aç",
       "approveAccess": "Erişimi onayladığınızda Orca hesabı ekler.",
-      "googleCode": "Google kodunu girin"
+      "googleCode": "Google kodunu girin",
+      "claudeCode": "Claude kodunu girin",
+      "claudeCodeIncomplete": "Bu, kodun tamamı değil. Ortadaki # dahil tamamını kopyalayın."
     },
     "mistralVibe": {
       "title": "Mistral Vibe",

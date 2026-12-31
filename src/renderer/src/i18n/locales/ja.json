@@ -29040,7 +29040,9 @@
       "usageOnly": "使用量のみ",
       "openBrowser": "ブラウザを開く",
       "approveAccess": "アクセスを許可すると、Orca にアカウントが追加されます。",
-      "googleCode": "Google のコードを入力"
+      "googleCode": "Google のコードを入力",
+      "claudeCode": "Claude のコードを入力",
+      "claudeCodeIncomplete": "コードが途中で切れています。途中の # を含めて、すべてコピーしてください。"
     },
     "mistralVibe": {
       "title": "Mistral Vibe",

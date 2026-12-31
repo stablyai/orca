@@ -70,6 +70,10 @@ export type ClaudeAccountsApi = {
   }) => Promise<ClaudeRateLimitAccountsState>
   /** The pending sign-in's link once Claude hands it over; null if it ends without one. */
   waitForSignInLink: () => Promise<string | null>
+  /** The pending sign-in's pasted-code link from stdout; null if it ends without one. */
+  waitForPastedCodeSignInLink: () => Promise<string | null>
+  /** Relay a pasted OAuth authorization code to the pending local Claude sign-in. */
+  submitPendingLoginCode: (args: { code: string }) => Promise<void>
   remove: (args: { accountId: string }) => Promise<ClaudeRateLimitAccountsState>
   rename: (args: {
     accountId: string
