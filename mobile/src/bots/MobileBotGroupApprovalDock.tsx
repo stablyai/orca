@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Keyboard, Platform, Pressable, Text, useWindowDimensions, View } from 'react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
-import { RisenSheetRows } from '../components/bottom-drawer/second-tap-guard'
+import { ReadFirst } from '../components/bottom-drawer/ReadFirst'
 import { MovingRows, useDockRoom } from '../components/list/moving-rows'
 import { MotionView } from '../components/motion/css-transition'
 import { MobileNativeChatPermission } from '../session/native-chat/input/prompts/MobileNativeChatPermission'
@@ -110,7 +110,7 @@ export function MobileBotGroupApprovalDock({
   // Folding only hides the card, so picks, a typed answer and a pending send stay.
   const card = request && requestMember && (
     // Its own card per request, so the next can't take a tap meant for this one.
-    <RisenSheetRows key={activePrompt?.id} style={styles.dockCard}>
+    <ReadFirst key={activePrompt?.id} style={styles.dockCard}>
       {/* The dock below caps it. */}
       <MobileNativeChatPromptCardSlot collapsed={folded} answering>
         <Pressable
@@ -154,7 +154,7 @@ export function MobileBotGroupApprovalDock({
           />
         ) : null}
       </MobileNativeChatPromptCardSlot>
-    </RisenSheetRows>
+    </ReadFirst>
   )
   return (
     <>

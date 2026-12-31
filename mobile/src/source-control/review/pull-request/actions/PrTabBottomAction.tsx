@@ -1,5 +1,6 @@
 import { Text, View } from 'react-native'
 import { GitMerge, GitPullRequest, Sparkles, type LucideIcon } from 'lucide-react-native'
+import { ReadFirst } from '../../../../components/bottom-drawer/ReadFirst'
 import { usePressOnce } from '../../../../components/bottom-drawer/second-tap-guard'
 import { SheetPrimaryButton } from '../../../../components/sheets/SheetPrimaryButton'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
@@ -102,7 +103,7 @@ export function PrTabBottomAction({ tab, bottomInset }: { tab: MobilePrTab; bott
   }
   if (prState === 'draft') {
     return canMarkReady || errorLine ? (
-      <View style={footerStyle}>
+      <ReadFirst style={footerStyle}>
         {errorLine}
         {canMarkReady ? (
           <ActionButton
@@ -113,7 +114,7 @@ export function PrTabBottomAction({ tab, bottomInset }: { tab: MobilePrTab; bott
             busy={actions.isBusy({ kind: 'state' })}
           />
         ) : null}
-      </View>
+      </ReadFirst>
     ) : null
   }
 
@@ -230,10 +231,10 @@ export function PrTabBottomAction({ tab, bottomInset }: { tab: MobilePrTab; bott
     )
   }
   return (
-    <View style={footerStyle}>
+    <ReadFirst style={footerStyle}>
       {errorLine ?? reason}
       {action}
-    </View>
+    </ReadFirst>
   )
 }
 

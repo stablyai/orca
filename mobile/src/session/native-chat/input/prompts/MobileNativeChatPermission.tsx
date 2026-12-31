@@ -13,6 +13,7 @@ import { isCommandToolName } from '#shared/native-chat/tools/native-chat-tool-ac
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { useMobilePendingControl } from '../../../../components/controls/use-mobile-pending-control'
 import { MobileEdgeFadeScrollView } from '../../../../components/list/MobileEdgeFadeScrollView'
+import { ReadFirst } from '../../../../components/bottom-drawer/ReadFirst'
 import { useReadBeforePress } from '../../../../components/bottom-drawer/second-tap-guard'
 import { PullDownMenu } from '../../../../components/nav-bar/PullDownMenu'
 import type { ActionSheetAction } from '../../../../components/sheets/ActionSheetModal'
@@ -268,7 +269,7 @@ function MobileNativeChatPermissionImpl({
         />
       </MobileEdgeFadeScrollView>
       {twoButton ? (
-        <View testID="native-chat-approval-actions" style={styles.answers}>
+        <ReadFirst testID="native-chat-approval-actions" style={styles.answers}>
           {decline.hint}
           {!decline.typed ? (
             <View style={styles.twoButtonRow}>
@@ -276,7 +277,7 @@ function MobileNativeChatPermissionImpl({
               {renderChoice(twoButton.allow, { primary: true, opensUrl: false, split: true })}
             </View>
           ) : null}
-        </View>
+        </ReadFirst>
       ) : (
         <ScrollView
           testID="native-chat-approval-actions"
@@ -288,7 +289,7 @@ function MobileNativeChatPermissionImpl({
           {decline.hint}
           {!decline.typed &&
           (stackedOptions.length > 0 || (permission.options.length === 0 && onAnswerInTerminal)) ? (
-            <View style={styles.options}>
+            <ReadFirst style={styles.options}>
               {stackedOptions.map((option, index) =>
                 renderChoice(option, {
                   opensUrl:
@@ -309,7 +310,7 @@ function MobileNativeChatPermissionImpl({
                   </Text>
                 </Pressable>
               ) : null}
-            </View>
+            </ReadFirst>
           ) : null}
         </ScrollView>
       )}

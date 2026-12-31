@@ -20,6 +20,7 @@ import { KEYBOARD_COMMIT_BAR_CLEARANCE } from '../changes/mobile-source-control-
 import type { MobileSourceControlState } from '../use-mobile-source-control-state'
 import type { MobileSourceControlPrimaryAction } from '../workflows/mobile-source-control-primary-action'
 import { AgentLaunchNotice } from '../../agents/presentation/AgentLaunchNotice'
+import { ReadFirst } from '../../components/bottom-drawer/ReadFirst'
 import { usePressOnce } from '../../components/bottom-drawer/second-tap-guard'
 import { ConfirmModal } from '../../components/sheets/ConfirmModal'
 import {
@@ -154,7 +155,7 @@ export function MobileSourceControlNextStepBar({
           animateIn={hiddenBefore}
           swapKey={view.kind === 'button' ? `button:${view.icon}` : view.kind}
         >
-          <View style={styles.body}>
+          <ReadFirst style={styles.body}>
             {reason ? (
               <Text style={styles.reason} numberOfLines={2}>
                 {reason.lead ? <Text style={styles.reasonLead}>{reason.lead} </Text> : null}
@@ -209,7 +210,7 @@ export function MobileSourceControlNextStepBar({
                 </Text>
               </View>
             ) : null}
-          </View>
+          </ReadFirst>
         </NextStepBarBodySwap>
       </View>
       <ConfirmModal
