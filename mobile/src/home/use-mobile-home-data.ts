@@ -20,7 +20,6 @@ import {
   type ActivityBotFilterAuthority
 } from '../activity/activity-bot-filter'
 import { activityBotItemsQuery } from '../activity/activity-bot-items-query'
-import { useActivityNeedsYou } from '../activity/use-activity-needs-you'
 import { accountsSnapshotOptions } from '../accounts/accounts-snapshot-stream'
 import type { AccountsSnapshot } from '../accounts/accounts-snapshot'
 import { HOST_LIST_TARGET, NO_HOST_LIST_INPUT } from '../host-screen/catalog/host-list-queries'
@@ -47,11 +46,9 @@ import { totalHomeStats, type HomeStatsRow } from '../stats/home-stats-total'
 import type { HomeBots } from './bots/home-bot-rows'
 import { placeKey } from './bots/home-bot-row-views'
 import { useHomeBots } from './bots/use-home-bots'
-import { useSettledBotsList } from './bots/use-settled-bots-list'
-import { useAppInForeground } from './use-app-in-foreground'
-import { botAskCount, feedAskRows } from './feed-ask-rows'
 import { useFeedAsks } from './use-feed-asks'
 import { clearFeedPreviewLayout, recordFeedPreviewLayout } from './feed-preview-layout'
+import { useHomeActivityBots } from './use-home-activity-bots'
 import { projectHomeHostConnections } from './home-host-connection-projection'
 import { useCalmHomeHostStates } from './use-calm-home-host-states'
 import { useHomeStoredCountsRestore } from './use-home-stored-counts-restore'
@@ -87,10 +84,6 @@ function normalizedActivityHostFilter(
   hosts: readonly { id: string }[]
 ): string | null {
   return hostFilter != null && hosts.some((host) => host.id === hostFilter) ? hostFilter : null
-}
-
-function activityFilterScopeKey(hostFilter: string | null, botFilter: readonly string[]): string {
-  return JSON.stringify([hostFilter, [...botFilter].sort()])
 }
 
 function adoptHostCatalogState(
@@ -426,71 +419,30 @@ export function useMobileHomeData(options?: {
     now,
     ...(options?.readAllBotAsks ? { maxItemBots: null } : {})
   })
-  // Omit unfetchedItemsByBot; needsYou.unfetchedAsks already counts every bot's unread items.
-  const botAsks = useMemo(
-    () => botAskCount(feedAskRows(needsYou.asks, bots.rows)) + needsYou.unfetchedAsks,
-    [needsYou.asks, needsYou.unfetchedAsks, bots.rows]
-  )
   const activityFilters = options?.activityFilters
-  const activityHostFilter = normalizedActivityHostFilter(activityFilters?.hostFilter, sortedHosts)
-  const activityBotFilter = activityFilters?.botFilter ?? EMPTY_ACTIVITY_BOT_SELECTION
-  const activityFilterScope = activityFilterScopeKey(activityHostFilter, activityBotFilter)
-  const activityNeedsYou = useActivityNeedsYou({
+  const { activityNeedsYou, botAsks, botsList, botsListReady } = useHomeActivityBots({
     agents: agentsNeedingYou,
     botRows: askingBots,
     clients: allClients,
-    subscribed: homeFocused,
+    homeFocused,
     now,
-    filters: { hostFilter: activityHostFilter, botFilter: activityBotFilter }
+    hostFilter: normalizedActivityHostFilter(activityFilters?.hostFilter, sortedHosts),
+    botFilter: activityFilters?.botFilter ?? EMPTY_ACTIVITY_BOT_SELECTION,
+    hostCatalogLoaded,
+    bots,
+    needsYou
   })
-  const watching = useAppInForeground(homeFocused)
-  const { asks, askingBotIds, unfetchedItemsByBot } = needsYou
-  const liveBotsList = useMemo(
-    () => ({
-      bots,
-      asks,
-      askingBotIds,
-      unfetchedItemsByBot,
-      now,
-      botAsks,
-      activityNeedsYou,
-      activityFilterScope
-    }),
-    [
-      bots,
-      asks,
-      askingBotIds,
-      unfetchedItemsByBot,
-      now,
-      botAsks,
-      activityNeedsYou,
-      activityFilterScope
-    ]
-  )
-  const settledBotsList = useSettledBotsList({
-    current: liveBotsList,
-    scope: bots.scope,
-    settled: hostCatalogLoaded && bots.settled,
-    loading: needsYou.loading,
-    watching
-  })
-  const shownActivityNeedsYou =
-    settledBotsList === null
-      ? 0
-      : settledBotsList.activityFilterScope === activityFilterScope
-        ? settledBotsList.activityNeedsYou
-        : activityNeedsYou
 
   return {
     ...connections,
     hostStates,
-    activityNeedsYou: shownActivityNeedsYou,
+    activityNeedsYou,
     needsYou,
     /** The Bots tab's badge: the asks its Needs you lists. */
-    botAsks: settledBotsList?.botAsks ?? 0,
+    botAsks,
     /** What the Bots tab lists; `bots` itself is always the live answer. */
-    botsList: settledBotsList ?? liveBotsList,
-    botsListReady: settledBotsList !== null,
+    botsList,
+    botsListReady,
     accountsByHost,
     applyAgentActivity: agentActivity.apply,
     changeThread,

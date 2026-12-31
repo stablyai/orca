@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { ConnectorAccessRequest } from '../../../src/shared/connector-bot-access-contract'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
+import type { ConnectorAccessRequest } from '#shared/connector-bot-access-contract'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { AgentListInput } from '../agents/agent-list-rows'
 import type { PhoneBot } from '../bots/core/host-bots-operations'
 import {
