@@ -1,11 +1,11 @@
 // The signed-in account's linked Slack, GitHub and Linear people in Orca Cloud.
 import { z } from 'zod'
-import { CONNECTOR_PATHS } from '../../shared/connectors/connector-cloud-contract'
+import { CONNECTOR_PATHS } from '#shared/connectors/connector-cloud-contract'
 import {
   CONNECTOR_LINKS_OFF,
   ConnectorLinksResponseSchema,
   type ConnectorLinkKey
-} from '../../shared/connectors/connector-links-contract'
+} from '#shared/connectors/connector-links-contract'
 import { offAnswer } from './bots-cloud-answer'
 import type { ConnectorCloud } from './connector-cloud'
 

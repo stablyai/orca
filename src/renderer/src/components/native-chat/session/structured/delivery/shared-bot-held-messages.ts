@@ -2,13 +2,13 @@
 // chat as sent messages until the host's journal has them, each with the cloud's word on it.
 import { useMemo } from 'react'
 import { toast } from 'sonner'
-import { agentJournalSubmissionKey } from '../../../../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   isSharedBotNewChatId,
   type SharedBotHostView
-} from '../../../../../../../shared/bots/shared-with-me/shared-bot-hosts'
-import type { StructuredAgentSessionOptimisticMessage } from '../../../../../../../shared/agent-session/view/structured-agent-session-message-projection'
-import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/bots/shared-with-me/shared-bot-hosts'
+import type { StructuredAgentSessionOptimisticMessage } from '#shared/agent-session/view/structured-agent-session-message-projection'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   sharedBotHostFor,
@@ -16,7 +16,7 @@ import {
 } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import type { NativeChatDeliveryNotice } from '../../../messages/rows/NativeChatMessageRow'
 
-export type SharedBotHeldMessages = {
+type SharedBotHeldMessages = {
   /** Drawn after the chat's rows; the host's own row replaces each once it records it. */
   messages: readonly StructuredAgentSessionOptimisticMessage[]
   notices: ReadonlyMap<string, NativeChatDeliveryNotice>
@@ -27,7 +27,7 @@ export type SharedBotHeldMessages = {
 
 const NONE: SharedBotHeldMessages = { messages: [], notices: new Map(), readable: true }
 
-export type SharedBotHeldWords = {
+type SharedBotHeldWords = {
   waiting: (owner: string) => string
   notSent: string
 }

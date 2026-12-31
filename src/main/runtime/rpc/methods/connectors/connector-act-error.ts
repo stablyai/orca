@@ -1,13 +1,13 @@
-import type { ConnectorActErrorCode } from '../../../../../shared/connector-action-contract'
+import type { ConnectorActErrorCode } from '#shared/connector-action-contract'
 import {
   CONNECTOR_SOURCE_NAMES,
   type ConnectorSource
-} from '../../../../../shared/connectors/external-conversation-link'
+} from '#shared/connectors/external-conversation-link'
 import {
   hostNotSignedIn,
   serverSignInSteps,
   type OrcaSignInServer
-} from '../../../../../shared/bots/hosts/host-orca-sign-in'
+} from '#shared/bots/hosts/host-orca-sign-in'
 import type { ExternalConversationSeam } from '../../../../external-conversations/external-conversation-seam'
 import { localReplyAccount } from '../../../../external-conversations/local-connector-replies'
 
@@ -21,19 +21,26 @@ export class ConnectorActError extends Error {
   }
 }
 
-/** A local connector's chat takes `bot reply --text` only; null for any other chat. */
+/** A local connector's chat takes only some of `bot reply`; null for any other chat. */
 export function localConnectorTextOnly(
-  runtime: { getExternalConversationSeam(): Pick<ExternalConversationSeam, 'replyTarget'> | null },
+  runtime: {
+    parts: {
+      bots: {
+        getExternalConversationSeam(): Pick<ExternalConversationSeam, 'replyTarget'> | null
+      }
+    }
+  },
   paneKey: string
 ): ConnectorActError | null {
-  const key = runtime.getExternalConversationSeam()?.replyTarget(paneKey)?.key
+  const key = runtime.parts.bots.getExternalConversationSeam()?.replyTarget(paneKey)?.key
   return key && localReplyAccount(key) ? localTextOnlyRefusal(key.source) : null
 }
 
 export function localTextOnlyRefusal(source: ConnectorSource): ConnectorActError {
+  const isTelegram = source === 'telegram'
   return new ConnectorActError(
     'local_connector_text_only',
-    `Nothing was posted: in ${CONNECTOR_SOURCE_NAMES[source]}, \`orca bot reply\` takes --text and --file. Cards, buttons, reactions and line notes work in Slack, GitHub and Linear.`
+    `Nothing was posted: in ${CONNECTOR_SOURCE_NAMES[source]}, \`orca bot reply\` takes --text and --file${isTelegram ? ', or --text with --choice' : ''}. Cards, ${isTelegram ? '' : 'buttons, '}reactions and line notes work in Slack, GitHub and Linear.`
   )
 }
 

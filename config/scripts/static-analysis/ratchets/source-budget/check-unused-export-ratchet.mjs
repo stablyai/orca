@@ -1,8 +1,10 @@
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import { findUnusedExports } from '../../module-exports/unused-exports.mjs'
-import { runEntryRatchet } from '../../ratchet-baseline/ratchet-baseline.mjs'
+import { checkNewOwnFileExports } from '../../module-exports/new-own-file-exports.mjs'
+import { findUnreadExports, readModuleGraph } from '../../module-exports/unused-exports.mjs'
+import { findUnusedFiles } from '../../module-exports/unused-files.mjs'
+import { runCountRatchet, runEntryRatchet } from '../../ratchet-baseline/ratchet-baseline.mjs'
 
 const RATCHET = {
   name: 'unused-export',
@@ -19,14 +21,55 @@ const RATCHET = {
   ]
 }
 
-export async function collectUnusedExportEntries(root = process.cwd()) {
-  const unused = await findUnusedExports(root)
-  return [...new Set(unused.map(({ file, name }) => `${path.posix.basename(file)} ${name}`))].sort()
+const FILE_RATCHET = {
+  name: 'unused-file',
+  baselinePath: 'config/unused-file-baseline.txt',
+  pruneCommand: 'pnpm check:unused-export-ratchet --prune',
+  header: [
+    '# Files in src/ and mobile/ that the app never reaches: at most tests, fixtures and each other import them.',
+    '# RATCHET: this list may only SHRINK. Each row says why the file is still here, as "1 <path> # <why>".',
+    '# Prune after deleting or wiring one: pnpm check:unused-export-ratchet --prune'
+  ],
+  unit: 'file(s) the app never reaches',
+  requireWhy: 'Say what will use the file, with the PR or issue',
+  fix: [
+    '',
+    'The app never reaches these files; at most tests and fixtures import them. For each one:',
+    '- Its caller is gone: delete the file with its tests.',
+    '- Work in progress: add the file in the PR that first uses it. If it has to land before that, add the row',
+    '    1 <path> # <what will use it, with the PR or issue>',
+    '  to config/unused-file-baseline.txt. The PR that uses it drops the row with pnpm check:unused-export-ratchet --prune.',
+    '- Only tests need it: give it a test name, such as thing.test-fixture.ts, or move it to tests/.',
+    '- Something starts it by path (a page, a worker, a generator): add it to ENTRIES in module-exports/unused-files.mjs.'
+  ]
+}
+
+function importedBy(importers) {
+  if (importers.length === 0) {
+    return 'Nothing imports it.'
+  }
+  const more = importers.length > 2 ? ` and ${importers.length - 2} more` : ''
+  return `Imported only by ${importers.slice(0, 2).join(', ')}${more}.`
 }
 
 export async function main(root = process.cwd(), arg = undefined) {
-  const entries = await collectUnusedExportEntries(root)
-  return runEntryRatchet({ ...RATCHET, collect: () => entries }, root, arg)
+  const graph = await readModuleGraph(root)
+  const { unused, ownFile } = findUnreadExports(graph)
+  const entries = unused.map(({ file, name }) => `${path.posix.basename(file)} ${name}`)
+  const collect = () => [...new Set(entries)].sort()
+  const exportsResult = runEntryRatchet({ ...RATCHET, collect }, root, arg)
+  const files = findUnusedFiles(graph)
+  const filesResult = runCountRatchet(
+    {
+      ...FILE_RATCHET,
+      collect: () => new Map([...files.keys()].map((file) => [file, 1])),
+      detail: (file) => importedBy(files.get(file) ?? [])
+    },
+    root,
+    arg
+  )
+  const ownFileResult = checkNewOwnFileExports(root, ownFile)
+  return exportsResult || filesResult || ownFileResult
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

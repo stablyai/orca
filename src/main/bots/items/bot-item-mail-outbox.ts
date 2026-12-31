@@ -1,6 +1,6 @@
 // Mail item events still owe their chats: what to send, what was sent, and the uploads it needs meanwhile.
 import type SyncDatabase from '../../sqlite/sync-database'
-import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../../shared/agent-session/agent-session-attachments'
+import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '#shared/agent-session/agent-session-attachments'
 import { askingSiblingChat } from './bot-item-chat-questions'
 import { commentUploads, type CommentUpload } from './bot-item-comment-attachment-body'
 import { eventRecordOf } from './bot-items-rows'
@@ -52,16 +52,23 @@ export class BotItemMailOutbox {
         const { ownerBotId, chatId } = item
         const key = `${String(row.action)} ${ownerBotId} ${chatId}`
         const mail = mails.get(key)
+        const change = { event, item, workIsFor: this.workIsFor(item.uid) }
         if (mail) {
-          mail.changes.push({ event, item })
+          mail.changes.push(change)
         } else {
           const askedByChatId = askingSiblingChat(this.db, event, item)
-          const changes = [{ event, item }]
-          mails.set(key, { id: event.id, ownerBotId, chatId, askedByChatId, changes })
+          mails.set(key, { id: event.id, ownerBotId, chatId, askedByChatId, changes: [change] })
         }
       }
     }
     return { mails: [...mails.values()], through }
+  }
+
+  private workIsFor(uid: string): unknown {
+    const sql = `SELECT json_extract(data, '$.workIsFor') AS v FROM item_events
+      WHERE item_uid = ? AND kind = 'made' ORDER BY id LIMIT 1`
+    const kept = this.db.prepare(sql).get(uid)?.v
+    return typeof kept === 'string' ? JSON.parse(kept) : undefined
   }
 
   markMailSent(eventIds: readonly number[]): void {

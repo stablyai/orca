@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { scanRenderer } from './check-react-compiler-compat-ratchet.mjs'
-import { analysisFiles } from './react-compiler-facts-cache.mjs'
+import { analysisFiles } from '../../clone-result-cache/analysis-signature.mjs'
+import { FACTS_MODULE } from './react-compiler-facts-cache.mjs'
 
 const SAFE_HOOK = 'export function useRows(count) {\n  return { getTotalSize: () => count }\n}\n'
 const VIRTUALIZER_HOOK =
@@ -51,10 +52,6 @@ it('finds a hazard an edited helper creates in an unchanged cached file, even fr
   execFileSync('git', ['add', '.'], { cwd: root })
   expect(await hazardKeys()).toEqual([])
 
-  const directory = path.join(root, '.git/orca-cache/react-compiler-ratchet-v1')
-  const [name] = readdirSync(directory)
-  const file = path.join(directory, name)
-
   write('use-rows.ts', VIRTUALIZER_HOOK)
   write('scope-key.ts', LIVE_READER)
   const expected = [
@@ -63,6 +60,10 @@ it('finds a hazard an edited helper creates in an unchanged cached file, even fr
   ]
   expect(await hazardKeys()).toEqual(expected)
 
+  const directory = path.join(root, '.git/orca-cache/react-compiler-ratchet-v1-shards')
+  const file = readdirSync(directory)
+    .map((name) => path.join(directory, name))
+    .find((part) => readFileSync(part, 'utf8').includes('List:virtualizer-in-memo-block'))
   const intact = readFileSync(file, 'utf8')
   for (const damaged of ['', intact.slice(0, -20), intact.replaceAll('List:', 'Lost:')]) {
     writeFileSync(file, damaged)
@@ -75,8 +76,9 @@ it('finds a hazard an edited helper creates in an unchanged cached file, even fr
 })
 
 it('keys the cache on every local module the analysis runs', () => {
-  expect(analysisFiles().map((file) => path.basename(file))).toEqual([
+  expect(analysisFiles(FACTS_MODULE).map((file) => path.basename(file))).toEqual([
     'react-compiler-file-facts.mjs',
-    'react-compiler-hazards.mjs'
+    'react-compiler-hazards.mjs',
+    'typescript-api.mjs'
   ])
 })

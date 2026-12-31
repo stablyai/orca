@@ -1,19 +1,20 @@
 import {
   DAEMON_MANAGEMENT_BACKEND_IPC_CHANNELS,
   DAEMON_MANAGEMENT_IPC_CHANNELS
-} from '../../../../shared/backend/backend-terminal-ipc-channels'
+} from '#shared/backend/backend-terminal-ipc-channels'
 import type { DaemonFolderAccessResetResult } from '../../../daemon/permissions/daemon-folder-access-reset'
 import type { DaemonEndpointIdentity } from '../../../daemon/protocol/daemon-hello-protocol'
 import { registerLazyIpcGroup, type IpcHandleRegistrar } from '../../lazy-ipc-group'
 
-export type LazyDaemonManagementRegistrar = IpcHandleRegistrar & {
+type LazyDaemonManagementRegistrar = IpcHandleRegistrar & {
   removeHandler?: (channel: string) => void
 }
 
-export type LazyDaemonManagementOptions = {
+type LazyDaemonManagementOptions = {
   resetFolderAccess?: (
     identity: DaemonEndpointIdentity | null
   ) => Promise<DaemonFolderAccessResetResult>
+  awaitStartupLaunch?: () => Promise<void>
 }
 
 export function registerLazyDaemonManagementHandlers(

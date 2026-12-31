@@ -1,17 +1,25 @@
-import { normalizeBitbucketRemoteHost } from '../../shared/git/remotes/git-remote-host-alias'
-import { createRemoteRefProbeCache } from '../git/remotes/remote-ref-probe-cache'
-import { decodeURIComponentOrOriginal } from '../../shared/text/lenient-uri-decoding'
+import { foldComparableBitbucketHost } from '#shared/git/remotes/git-remote-host-alias'
+import { isLocalFilesystemRemote, parseScpRemoteUrl } from '#shared/git/remotes/git-remote-identity'
+import { getPublicForgeProviderForHost } from '#shared/git/remotes/public-forge-host'
+import { decodeURIComponentOrOriginal } from '#shared/text/lenient-uri-decoding'
+import { localGitRuntimeDistro } from '../git/command-runner/host-routing/local-git-runtime-router'
+import {
+  createRemoteRefProbeCache,
+  type RemoteRefLocalGitOptions
+} from '../git/remotes/remote-ref-probe-cache'
+import {
+  resolveSshConfigHostname,
+  type SshConfigResolutionContext
+} from '../github/repositories/github-ssh-host-alias-resolution'
 
 export type BitbucketRepoRef = {
   workspace: string
   repoSlug: string
 }
 
-type LocalGitExecOptions = {
-  wslDistro?: string
-}
+type BitbucketRemote = { ref: BitbucketRepoRef; sshHost: string | null }
 
-const repoRefProbeCache = createRemoteRefProbeCache(parseBitbucketRepoRef)
+const repoRefProbeCache = createRemoteRefProbeCache(parseBitbucketRemote)
 
 function parseBitbucketPath(pathname: string): BitbucketRepoRef | null {
   const [workspace, repoSegment] = pathname
@@ -29,37 +37,80 @@ function parseBitbucketPath(pathname: string): BitbucketRepoRef | null {
   }
 }
 
-export function parseBitbucketRepoRef(remoteUrl: string): BitbucketRepoRef | null {
+function parseBitbucketRemote(remoteUrl: string): BitbucketRemote | null {
   const trimmed = remoteUrl.trim()
-  const scpLike = trimmed.match(/^(?:[^@/:]+@)?([^:\s/]+):(\S+)$/)
-  if (scpLike && normalizeBitbucketRemoteHost(scpLike[1]) === 'bitbucket.org') {
-    return parseBitbucketPath(scpLike[2])
+  if (isLocalFilesystemRemote(trimmed)) {
+    return null
   }
-
+  const scp = parseScpRemoteUrl(trimmed)
+  if (scp) {
+    return remoteForHost(scp.host, scp.path, true)
+  }
   try {
     const url = new URL(trimmed)
-    if (normalizeBitbucketRemoteHost(url.hostname) !== 'bitbucket.org') {
+    const ssh = ['ssh:', 'git+ssh:', 'ssh+git:'].includes(url.protocol)
+    if (!ssh && !['http:', 'https:', 'git:'].includes(url.protocol)) {
       return null
     }
-    return parseBitbucketPath(url.pathname)
+    return remoteForHost(url.hostname, url.pathname, ssh)
   } catch {
     return null
   }
+}
+
+function remoteForHost(host: string, path: string, ssh: boolean): BitbucketRemote | null {
+  const direct = foldComparableBitbucketHost(host) === 'bitbucket.org'
+  if (!host || (!direct && (!ssh || getPublicForgeProviderForHost(host)))) {
+    return null
+  }
+  const ref = parseBitbucketPath(path)
+  return ref && { ref, sshHost: direct ? null : host }
+}
+
+export function parseBitbucketRepoRef(remoteUrl: string): BitbucketRepoRef | null {
+  const remote = parseBitbucketRemote(remoteUrl)
+  return remote && !remote.sshHost ? remote.ref : null
+}
+
+async function resolveRemote(
+  remote: BitbucketRemote | null,
+  context: SshConfigResolutionContext
+): Promise<BitbucketRepoRef | null> {
+  if (!remote?.sshHost) {
+    return remote?.ref ?? null
+  }
+  const { hostname } = await resolveSshConfigHostname(remote.sshHost, context)
+  return hostname && foldComparableBitbucketHost(hostname) === 'bitbucket.org' ? remote.ref : null
+}
+
+export function resolveBitbucketRepoRef(
+  remoteUrl: string,
+  context: SshConfigResolutionContext
+): Promise<BitbucketRepoRef | null> {
+  return resolveRemote(parseBitbucketRemote(remoteUrl), {
+    ...context,
+    wslDistro: context.wslDistro ?? localGitRuntimeDistro(context.repoPath)
+  })
 }
 
 export async function getBitbucketRepoRefForRemote(
   repoPath: string,
   remoteName: string,
   connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
+  localGitOptions: RemoteRefLocalGitOptions = {}
 ): Promise<BitbucketRepoRef | null> {
-  return repoRefProbeCache.get(repoPath, remoteName, connectionId, localGitOptions)
+  const wslDistro = localGitOptions.wslDistro ?? localGitRuntimeDistro(repoPath)
+  const remote = await repoRefProbeCache.get(repoPath, remoteName, connectionId, {
+    ...localGitOptions,
+    wslDistro
+  })
+  return resolveRemote(remote, { repoPath, connectionId, wslDistro })
 }
 
 export async function getBitbucketRepoRef(
   repoPath: string,
   connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
+  localGitOptions: RemoteRefLocalGitOptions = {}
 ): Promise<BitbucketRepoRef | null> {
   return getBitbucketRepoRefForRemote(repoPath, 'origin', connectionId, localGitOptions)
 }

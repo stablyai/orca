@@ -1,4 +1,4 @@
-import type { AgentListStatus } from '../../../../src/shared/agent-status/presentation/agent-list-status'
+import type { AgentListStatus } from '#shared/agent-status/presentation/agent-list-status'
 import type { HomeAgentEntry } from '../../worktree/catalog/home-worktree-info'
 import type { AgentListInput } from '../agent-list-rows'
 

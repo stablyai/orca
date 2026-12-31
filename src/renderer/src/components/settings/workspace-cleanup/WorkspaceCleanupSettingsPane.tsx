@@ -1,4 +1,21 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle
+} from '@/components/ui/dialog'
+import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
+import { SearchableSetting } from '../section-layout/SearchableSetting'
+import {
+  getHostSettingUnsupportedNote,
+  getHostSettingUpdateFailedMessage,
+  useHostSetting,
+  useSettingsHostLabel
+} from '../host-scope/use-host-setting'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
@@ -48,7 +65,7 @@ export function WorkspaceCleanupSettingsPane({
   )
   const rules = hostRules.state === 'ready' ? hostRules.rules : null
   const supportsBotWorkspaces = hostRules.state === 'ready' ? hostRules.supportsBotWorkspaces : true
-  const { hostReport, preview, cleaningUp, cleanUpNow, previewRules, adoptPreview } =
+  const { hostReport, preview, matchesCheck, cleaningUp, cleanUpNow, previewRules, adoptPreview } =
     useWorkspaceCleanupHostActivity(owner, botRuleOnly ? null : rules, supportsBotWorkspaces)
   const matches = useMemo(() => summarizeMatches(preview), [preview])
   const flow = useWorkspaceCleanupChangeFlow<WorkspaceCleanupRules, WorkspaceCleanupRules>({
@@ -133,7 +150,8 @@ export function WorkspaceCleanupSettingsPane({
     search.unchanged,
     search.inactive,
     search.automationRuns,
-    search.orchestrationWorkers
+    search.orchestrationWorkers,
+    search.openBotItems
   ])
   const showProtection = matchesSettingsSearch(query, [search.keepIgnoredFiles])
   const showActivity = matchesSettingsSearch(query, [search.activity])
@@ -143,6 +161,7 @@ export function WorkspaceCleanupSettingsPane({
       rules={currentRules}
       botRule={botRuleOnly ? 'only' : supportsBotWorkspaces ? 'included' : 'hidden'}
       matches={matches}
+      matchesCheck={matchesCheck}
       previewRule={rulePreviews}
       flushAdvanced
       operation={flow.operation}
@@ -179,6 +198,13 @@ export function WorkspaceCleanupSettingsPane({
         showRules={showRuleRows}
       >
         {ruleRows}
+        <OpenBotItemsSetting
+          key={owner.kind === 'environment' ? owner.environmentId : 'local'}
+          hostScope={hostScope}
+          settings={settings}
+          updateSettings={updateSettings}
+          disabled={flow.busy}
+        />
       </WorkspaceCleanupAutomaticSection>
       {showProtection ? (
         <WorkspaceCleanupProtectionSection
@@ -202,6 +228,76 @@ export function WorkspaceCleanupSettingsPane({
       ) : null}
       {showActivity ? <WorkspaceCleanupActivitySection hostReport={hostReport} /> : null}
       {changeDialog}
+    </>
+  )
+}
+
+function OpenBotItemsSetting({
+  hostScope,
+  settings,
+  updateSettings,
+  disabled
+}: {
+  hostScope: SettingsHostScope
+  settings: GlobalSettings | null
+  updateSettings: (updates: Partial<GlobalSettings>) => Promise<void> | void
+  disabled: boolean
+}): React.JSX.Element {
+  const t = useTranslate()
+  const host = useSettingsHostLabel(hostScope.target)
+  const search = getWorkspaceCleanupSettingsSearchParts().openBotItems
+  const [confirming, setConfirming] = useState(false)
+  const { setting, readOnly, update } = useHostSetting({
+    owner: hostScope.target,
+    settingKey: 'cleanUpWorkspacesWithOpenBotItems',
+    localSettings: settings ?? {},
+    updateLocalSettings: updateSettings,
+    updateFailedMessage: getHostSettingUpdateFailedMessage(host, t)
+  })
+  const enabled = setting.state === 'ready' && setting.value
+  return (
+    <>
+      <SearchableSetting {...search}>
+        <SettingsSwitchRow
+          label={search.title}
+          description={
+            setting.state === 'unsupported' || readOnly
+              ? getHostSettingUnsupportedNote(host, t)
+              : search.description
+          }
+          checked={enabled}
+          disabled={disabled || readOnly || setting.state !== 'ready'}
+          ariaLabel={search.title}
+          onChange={() => (enabled ? void update(false) : setConfirming(true))}
+        />
+      </SearchableSetting>
+      <Dialog open={confirming} onOpenChange={setConfirming}>
+        <DialogContent surface="security">
+          <DialogHeader>
+            <DialogTitle>{search.title}?</DialogTitle>
+            <DialogDescription>
+              {t(
+                'components.settings.workspaceCleanup.openBotItems.confirm',
+                'This applies to all cleanup rules on this host, including custom project rules. Git-ignored files in a deleted workspace cannot be recovered.'
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setConfirming(false)}>
+              {t('components.settings.workspaceCleanup.enable.cancel', 'Cancel')}
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                setConfirming(false)
+                void update(true)
+              }}
+            >
+              {t('components.settings.workspaceCleanup.openBotItems.turnOn', 'Turn on')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   )
 }

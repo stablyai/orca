@@ -6,7 +6,7 @@ import {
 } from '../worker-thread-child-process/windows-discovery'
 import type { ShellHydrationFailureReason } from '#shared/shell/launch/shell-path-hydration-types'
 import { resolveWindowsShellStartupFamily } from '#shared/shell/launch/windows-terminal-shell'
-import { parseCapturedPath, shellPathProbe } from './shell-path-probe'
+import { parseCapturedPath, SHELL_PATH_DELIMITER, shellPathProbe } from './shell-path-probe'
 import { WindowsShellPathOwnership, mergeShellPathSegments } from './windows-shell-path-ownership'
 import { bindShellProbeLifetime, spawnShellProbe } from './shell-probe-lifetime'
 
@@ -155,6 +155,7 @@ function spawnShellAndReadPath(shell: string): Promise<HydrationResult> {
     }
     const lifetime = bindShellProbeLifetime(child)
 
+    let settled = false
     const cleanup = (): void => {
       clearTimeout(timer)
       child.stdout?.off('data', onStdoutData)
@@ -168,6 +169,11 @@ function spawnShellAndReadPath(shell: string): Promise<HydrationResult> {
     }
 
     const timer = setTimeout(() => {
+      if (settled) {
+        lifetime.kill()
+        cleanup()
+        return
+      }
       // Bound slow rc setup so agent discovery can fall back rather than wait forever.
       lifetime.kill()
       finish(
@@ -178,7 +184,24 @@ function spawnShellAndReadPath(shell: string): Promise<HydrationResult> {
     }, SPAWN_TIMEOUT_MS)
 
     const onStdoutData = (chunk: Buffer): void => {
+      // Read on once settled: closing the pipe would end programs that write to it.
+      if (settled) {
+        return
+      }
+      const unseen = Math.max(0, stdout.length - SHELL_PATH_DELIMITER.length)
       stdout += decoder.write(chunk)
+      // Parse only once a delimiter arrives: a long banner would be scanned again for every chunk.
+      if (process.platform === 'win32' || !stdout.includes(SHELL_PATH_DELIMITER, unseen)) {
+        return
+      }
+      const segments = parseCapturedPath(stdout, probe.pathDelimiter)
+      if (segments.length > 0) {
+        // Programs the rc started can hold the pipe; the time limit still ends those left by then.
+        settled = true
+        timer.unref()
+        lifetime.unref()
+        resolve({ segments, ok: true, failureReason: 'none' })
+      }
     }
 
     const onError = (error: Error): void => {
@@ -208,7 +231,7 @@ type HydrateOptions = {
   force?: ShellPathForce
   /** Override for tests — defaults to running `spawn` against the real shell. */
   spawner?: (shell: string) => Promise<HydrationResult>
-  /** Override for tests — defaults to `pickShell()`. */
+  /** Override for tests — defaults to `resolveProfileLoadingShell()`. */
   shellOverride?: string | null
 }
 

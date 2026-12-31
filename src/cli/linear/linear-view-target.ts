@@ -10,14 +10,14 @@ export const LINEAR_VIEW_BACKEND_CAP = 50
 
 const VIEW_MODELS: LinearCustomViewModel[] = ['issue', 'project']
 
-export type ResolvedViewTarget = {
+type ResolvedViewTarget = {
   /** A view UUID, or a slug that Linear's customView(id:) resolves the same way. */
   viewRef: string
   workspaceId: string
   rawInput: string
 }
 
-export type ResolvedView = {
+type ResolvedView = {
   view: LinearCustomViewSummary
   response: Awaited<ReturnType<RuntimeClient['call']>>
 }
@@ -25,7 +25,7 @@ export type ResolvedView = {
 export async function requireConnectedLinearStatus(
   client: RuntimeClient
 ): Promise<LinearConnectionStatus> {
-  const statusResponse = await client.call<LinearConnectionStatus>('linear.status')
+  const statusResponse = await client.call('linear.status')
   const status = statusResponse.result
   if (!status.connected) {
     throw new RuntimeClientError(
@@ -203,7 +203,7 @@ export async function findLinearView(
 ): Promise<ResolvedView | null> {
   for (const model of models) {
     const response = await readLinearView(target, () =>
-      client.call<LinearCustomViewSummary | null>('linear.getCustomView', {
+      client.call('linear.getCustomView', {
         viewId: target.viewRef,
         model,
         workspaceId: target.workspaceId
@@ -235,7 +235,7 @@ export async function resolveViewIdForContents(
   return found.view.id
 }
 
-export function wrongViewModelError(
+function wrongViewModelError(
   target: ResolvedViewTarget,
   expected: LinearCustomViewModel
 ): RuntimeClientError {

@@ -1,3 +1,6 @@
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import { WORKSPACE_SESSION_DOMAINS } from './workspace-session-domains'
 
 /** The profile domains a mutation changed; its save writes only their rows. */
@@ -144,3 +147,56 @@ export const WORKTREE_IDENTITY_MIGRATION_DOMAINS: readonly string[] = [
   'mobileClientTabSelectionsByDeviceId',
   'ui'
 ]
+
+const USER_CHANGE_DOMAINS: ReadonlySet<string> = new Set([
+  'settings',
+  'ui',
+  'onboarding',
+  'bots',
+  'projectGroups',
+  ...REPO_CATALOG_DOMAINS,
+  'sparsePresetsByRepo',
+  'sshTargets',
+  'folderWorkspaces',
+  'worktreeMeta',
+  'workspaceLineageByChildKey'
+])
+
+/** Whether a write may hold a person's choice; writers of mixed domains flag the ones that can't. */
+export function savesUserChange(
+  dirtyDomains: readonly string[] | undefined,
+  options?: { readonly background?: boolean }
+): boolean {
+  return !options?.background && dirtyDomains?.some((d) => USER_CHANGE_DOMAINS.has(d)) === true
+}
+
+/** Workspace fields that agents, terminals and list ranking stamp all the time. */
+export const BACKGROUND_WORKSPACE_FIELDS: ReadonlySet<string> = new Set([
+  'lastActivityAt',
+  'lastTerminalUseAt',
+  'smartTier',
+  'smartAt',
+  'sortOrder',
+  'isUnread',
+  'externalConversations',
+  'pushTarget'
+] satisfies (keyof WorktreeMeta | keyof FolderWorkspace)[])
+
+/** Window places, read marks and turn records, which change without anyone choosing them. */
+export const BACKGROUND_UI_FIELDS: ReadonlySet<string> = new Set([
+  'windowBounds',
+  'windowMaximized',
+  'windowFullScreen',
+  'dashboardPopoutBounds',
+  'petWindowAnchor',
+  'acknowledgedAgentsByPaneKey',
+  'botItemActivityMarks',
+  'teammateActivityMarks',
+  'threadRecords',
+  'threadRecordsFloor'
+] satisfies (keyof PersistedUIState)[])
+
+/** True when an update sets none but these fields; an undefined value counts as not set. */
+export function setsOnly(fields: ReadonlySet<string>, updates: object): boolean {
+  return Object.entries(updates).every(([key, value]) => value === undefined || fields.has(key))
+}

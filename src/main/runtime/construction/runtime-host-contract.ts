@@ -11,6 +11,7 @@ import type { RuntimeBrowser } from '../browser/runtime-browser-contract'
 import type { RuntimeEvents } from '../events/runtime-events-contract'
 import type { RuntimeMachineName } from '../hosts/platform-probe/runtime-machine-name'
 import type { OrcaRuntimeService } from '../orca-runtime'
+import type { PtyHost } from '../terminal/lifecycle/pty-host-contract'
 import type { Late } from '../parts/late'
 import type { RuntimeInputs } from '../parts/runtime-inputs'
 import type { RuntimeProjects } from '../repositories/runtime-projects-contract'
@@ -63,10 +64,11 @@ export type RuntimeHostDeps = {
   inputs: RuntimeInputs
   window: RuntimeWindow
 
+  ptyHost: Late<PtyHost, 'ptyController'>
   records: Late<TerminalRecords, 'leaves' | 'windowTabs'>
   events: Late<RuntimeEvents, 'mobileNotifications'>
   agents: Late<PaneAgents, 'agentProjections'>
-  browser: Late<RuntimeBrowser, 'browserHostBindings'>
+  browser: Late<RuntimeBrowser, 'browserHostBindings' | 'hostLeases'>
   layout: Late<WorkspaceLayouts, 'remoteServerLayouts'>
   chats: Late<ChatTabs, 'teammateHomeBots'>
   commands: Late<
@@ -76,37 +78,3 @@ export type RuntimeHostDeps = {
   usageLimits: Late<AgentUsageLimits, 'onClaudeAccountSelected'>
   projects: Late<RuntimeProjects, 'worktreeLineage'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const RUNTIME_HOST_API = [
-  'botShareDevices',
-  'getAcceptedAgentReply',
-  'getAgentStatusSnapshotFn',
-  'getClientDefaultScopeHost',
-  'getClientSettings',
-  'getLocalProvider',
-  'getMemorySnapshot',
-  'getRuntimeId',
-  'getStartedAt',
-  'getStatsSummary',
-  'getStatus',
-  'hasPairedRemoteClients',
-  'machineNameReady',
-  'noteAgentLaunchClientReady',
-  'noteAgentLaunchStartupSettled',
-  'onPtyStopped',
-  'openAgentSessionRecordStore',
-  'openedAgentSessionRecordStore',
-  'pairedDeviceAccount',
-  'pairedDeviceName',
-  'peekStore',
-  'publishingServerName',
-  'readMachineName',
-  'readObservedAgentStatusPaneIdentityFn',
-  'readStoreInstallationId',
-  'requireStore',
-  'servesWithoutWindow',
-  'setHasPairedRemoteClients',
-  'shouldRelayTerminalBrowserOpens',
-  'subscribeAgentStatusRowChanges'
-] as const

@@ -3,7 +3,7 @@ import { ASSIGNMENT_LIMITS } from '@orca-cloud/relay-contract/assignment-invaria
 // Why an attempt was rolled back to its source. Attempts settled by the
 // migration-side abort paths, and every row aborted before the column existed,
 // leave it null.
-export const REGIONAL_REHOME_ABORT_REASONS = ['host_not_arrived', 'max_refresh_expired'] as const
+const REGIONAL_REHOME_ABORT_REASONS = ['host_not_arrived', 'max_refresh_expired'] as const
 
 export type RegionalRehomeAbortReason = (typeof REGIONAL_REHOME_ABORT_REASONS)[number]
 

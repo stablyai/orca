@@ -1,11 +1,11 @@
 // Saved headless pages that can start on first use, read from the partition alone.
 
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   DESKTOP_TAB_KEPT_AT,
   type BrowserTabClientHost
-} from '../../../../shared/browser/client-hosting/browser-tab-client-host'
-import type { BrowserTabInfo } from '../../../../shared/browser/runtime/runtime-browser-contracts'
+} from '#shared/browser/client-hosting/browser-tab-client-host'
+import type { BrowserTabInfo } from '#shared/browser/runtime/runtime-browser-contracts'
 import {
   applyLoggedLayoutCommand,
   type LayoutApply,
@@ -59,7 +59,7 @@ export function startableSavedPages(
 }
 
 /** The client-hosted tabs `drops` names, by the tab's host record and pages. */
-export function clientHostedSavedTabs(
+function clientHostedSavedTabs(
   session: WorkspaceSessionState,
   worktreeId: string,
   drops: (clientHost: BrowserTabClientHost, pageIds: readonly string[]) => boolean

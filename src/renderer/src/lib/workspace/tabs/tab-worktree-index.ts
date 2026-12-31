@@ -1,4 +1,4 @@
-export type TabOwnershipRows = Record<string, readonly { id: string }[]>
+type TabOwnershipRows = Record<string, readonly { id: string }[]>
 
 // Keep full and projected catalogs cached without retaining replaced snapshots.
 const tabWorktreeIndexes = new WeakMap<TabOwnershipRows, Map<string, string>>()

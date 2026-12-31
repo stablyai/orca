@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { useAppStore } from '@/store'
-import { getDefaultOnboardingState } from '../../../../shared/onboarding/onboarding-defaults'
-import type { PublicKnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { WslHostDistro } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import { getDefaultOnboardingState } from '#shared/onboarding/onboarding-defaults'
+import type { PublicKnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import type { WslHostDistro } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import OnboardingFlow from './OnboardingFlow'
 
 const names = ['Ubuntu', 'Debian']
@@ -44,9 +44,14 @@ const windowsStep = (
         configurable: true,
         value: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'
       })
-      Object.assign(window.api.wsl, {
-        isAvailable: async () => true,
-        listDistros: async () => names
+      const { call } = window.api.runtime
+      const answers: Record<string, unknown> = {
+        'host.wsl.isAvailable': true,
+        'host.wsl.listDistros': names
+      }
+      Object.assign(window.api.runtime, {
+        call: async (request: Parameters<typeof call>[0]) =>
+          request.method in answers ? { ok: true, result: answers[request.method] } : call(request)
       })
       Object.assign(window.api.runtimeEnvironments, {
         list: async () => [...hosts].map(host),

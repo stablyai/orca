@@ -7,7 +7,10 @@ import {
   resolveConfiguredBranchPushTarget
 } from './git-configured-branch-target'
 import { tracksOwnBranchOutsideOrigin } from './git-branch-tracked-remote'
-import { resolveConfiguredGitPushTarget } from './git-push-target-resolution'
+import {
+  extractDestinationBranch,
+  resolveConfiguredGitPushTarget
+} from './git-push-target-resolution'
 import { splitRemoteBranchName } from './git-remote-branch-name'
 import { parseGitRevListAheadBehindCounts } from '../refs/git-rev-list-output'
 import { iterateProcessOutputLines } from '../../process-observation/process-output-field-scanner'
@@ -211,16 +214,25 @@ export async function resolveEffectiveGitUpstream(
   return resolveEffectiveGitUpstreamForBranch(runGit, currentBranchName, configured)
 }
 
+type FormerBranchTipReader = (
+  runGit: GitCommandRunner,
+  branchName: string,
+  upstream: EffectiveGitUpstream
+) => Promise<string | null>
+
 export async function getEffectiveGitUpstreamStatus(
   execGit: GitCommandRunner,
-  probeDivergedUpstream?: (upstreamName: string) => Promise<DivergedUpstreamProbe>
+  probeDivergedUpstream?: (upstreamName: string) => Promise<DivergedUpstreamProbe>,
+  readFormerBranchTip?: FormerBranchTipReader
 ): Promise<GitUpstreamStatus> {
-  return (await resolveGitUpstreamStatus(execGit, probeDivergedUpstream)).status
+  return (await resolveGitUpstreamStatus(execGit, probeDivergedUpstream, readFormerBranchTip))
+    .status
 }
 
 export async function resolveGitUpstreamStatus(
   execGit: GitCommandRunner,
-  probeDivergedUpstream?: (upstreamName: string) => Promise<DivergedUpstreamProbe>
+  probeDivergedUpstream?: (upstreamName: string) => Promise<DivergedUpstreamProbe>,
+  readFormerBranchTip?: FormerBranchTipReader
 ): Promise<{ upstream: EffectiveGitUpstream | null; status: GitUpstreamStatus }> {
   const runGit = createGitConfigSnapshotRunner(execGit)
   const [currentBranchName, configured] = await Promise.all([
@@ -236,7 +248,8 @@ export async function resolveGitUpstreamStatus(
     runGit,
     upstream,
     probeDivergedUpstream,
-    currentBranchName ?? undefined
+    currentBranchName ?? undefined,
+    currentBranchName && (await readFormerBranchTip?.(runGit, currentBranchName, upstream))
   )
   return { upstream, status }
 }
@@ -260,9 +273,15 @@ async function pushDestinationIsUpstream(
   if (neededNetwork || target?.kind !== 'target') {
     return false
   }
-  const remoteBranch =
-    target.refspec === 'HEAD' ? branch : target.refspec.replace(/^HEAD:refs\/heads\//, '')
-  const destination = `${target.remote}/${remoteBranch}`
+  return upstreamNamesBranch(
+    upstreamName,
+    target.remote,
+    extractDestinationBranch(target.refspec, branch)
+  )
+}
+
+export function upstreamNamesBranch(upstreamName: string, remote: string, branch: string): boolean {
+  const destination = `${remote}/${branch}`
   // Git abbreviates as remotes/<remote>/<branch> when a local branch shares that name.
   return upstreamName === destination || upstreamName === `remotes/${destination}`
 }
@@ -295,10 +314,12 @@ export async function getGitUpstreamStatusForUpstreamName(
   runGit: GitCommandRunner,
   upstream: EffectiveGitUpstream,
   probeDivergedUpstream?: (upstreamName: string) => Promise<DivergedUpstreamProbe>,
-  currentBranchName?: string
+  currentBranchName?: string,
+  formerBranchTip?: string | null
 ): Promise<GitUpstreamStatus> {
   const { upstreamName } = upstream
-  const ref = effectiveGitUpstreamRef(upstream)
+  // Force Push leases on this commit, so compare with it and not with a ref that a fetch can move.
+  const ref = formerBranchTip || effectiveGitUpstreamRef(upstream)
   const { stdout } = await runGit(['rev-list', '--left-right', '--count', `HEAD...${ref}`])
   const counts = parseGitRevListAheadBehindCounts(stdout)
   if (counts.status === 'unexpected-field-count') {
@@ -327,6 +348,7 @@ export async function getGitUpstreamStatusForUpstreamName(
     upstreamName,
     ahead: counts.ahead,
     behind: counts.behind,
+    ...(formerBranchTip ? { formerBranchTip } : {}),
     ...(diverged
       ? {
           ...(diverged.behindCommitsArePatchEquivalent !== undefined

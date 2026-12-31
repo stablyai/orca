@@ -1,3 +1,4 @@
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -105,6 +106,8 @@ async function createRig() {
   // What each chat's async-question Skip saved.
   const skippedThrough = new Map<string, string>()
   let skipFails = false
+  /** The bot's unread mail as each hold on an answered chat's workers ended. */
+  const mailAtRelease: number[] = []
 
   const mountHost = async () => {
     const records = buildRecords()
@@ -194,48 +197,62 @@ async function createRig() {
   const makeRuntime = (): OrcaRuntimeService =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: exercises sendBotItemMail against real item, orchestration, and journal SQLite stores.
     ({
-      getOrchestrationDb: () => mail,
-      ensureStructuredAgentSessionHost: async () => {},
-      notifyMessageArrived: (to: string, type: string) => {
-        wakes.push({ to, type })
-      },
-      lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
-      bots: { list: () => [bot, otherBot] },
-      botItems: {
-        openedStore: () => items,
-        chatRootOf: (sessionId: string) => sessionId,
-        chatSource: (
-          target: { chatSessionId: string | null },
-          chatId: string,
-          root: (id: string) => string,
-          title: string | null
-        ) => {
-          if (target.chatSessionId && root(target.chatSessionId) === chatId) {
-            return { kind: 'home' as const, title: 'Home Chat' }
+      parts: {
+        bots: {
+          holdQuestionSession: () => () => {
+            mailAtRelease.push(
+              [HOME, SIBLING].flatMap((id) => mail.inbox.getUnreadMessages(`orca_session_id:${id}`))
+                .length
+            )
+          },
+          lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+          botItems: {
+            openedStore: () => items,
+            chatRootOf: (sessionId: string) => sessionId,
+            chatSource: (
+              target: { chatSessionId: string | null },
+              chatId: string,
+              root: (id: string) => string,
+              title: string | null
+            ) => {
+              if (target.chatSessionId && root(target.chatSessionId) === chatId) {
+                return { kind: 'home' as const, title: 'Home Chat' }
+              }
+              if (chatId === THREAD) {
+                return { kind: 'thread' as const, title: 'Support Thread' }
+              }
+              return { kind: 'chat' as const, title }
+            },
+            owningChat: ({
+              chatId,
+              source
+            }: {
+              chatId: string
+              source: { kind: 'home' | 'chat' | 'thread' | 'automation'; title: string | null }
+            }) => ({
+              id: chatId,
+              kind: source.kind,
+              title: chatTitles.get(chatId) ?? source.title
+            }),
+            views: async (records: { uid: string }[]) =>
+              records.map((record) => ({
+                uid: record.uid,
+                links: items
+                  .links(record.uid)
+                  .map((link) => ({ kind: link.kind, ref: link.ref, pr: null }))
+              }))
+          },
+          records: {
+            list: () => [bot, otherBot],
+            workChoices: () => BOT_WORK_CHOICE_DEFAULTS,
+            shareRoles: { accessOf: () => 'member' }
           }
-          if (chatId === THREAD) {
-            return { kind: 'thread' as const, title: 'Support Thread' }
-          }
-          return { kind: 'chat' as const, title }
         },
-        owningChat: ({
-          chatId,
-          source
-        }: {
-          chatId: string
-          source: { kind: 'home' | 'chat' | 'thread' | 'automation'; title: string | null }
-        }) => ({
-          id: chatId,
-          kind: source.kind,
-          title: chatTitles.get(chatId) ?? source.title
-        }),
-        views: async (records: { uid: string }[]) =>
-          records.map((record) => ({
-            uid: record.uid,
-            links: items
-              .links(record.uid)
-              .map((link) => ({ kind: link.kind, ref: link.ref, pr: null }))
-          }))
+        orchestration: { getOrchestrationDb: () => mail },
+        chatHost: { ensureStructuredAgentSessionHost: async () => {} },
+        mail: {
+          notifyMessageArrived: (to: string, type: string) => void wakes.push({ to, type })
+        }
       }
     }) as unknown as OrcaRuntimeService
 
@@ -283,6 +300,7 @@ async function createRig() {
     },
     wakes,
     skippedThrough,
+    mailAtRelease,
     deletedChats,
     failSkips: () => {
       skipFails = true
@@ -533,5 +551,7 @@ describe('sendBotItemMail settles the chat questions an owner answer names', () 
     expect(await sendBotItemMail(rig.runtime, owed)).toBe(true)
     expect(rig.skippedThrough.get(HOME)).toBe('question-row')
     expect(rig.mail.inbox.getMessageById(botItemMailId(owed.id))).toBeTruthy()
+    // A failed send ends its hold, as its retry has no deadline; the retry holds until its mail is in.
+    expect(rig.mailAtRelease).toEqual([0, 1])
   })
 })

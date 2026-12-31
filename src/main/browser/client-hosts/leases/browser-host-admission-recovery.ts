@@ -1,9 +1,9 @@
-import type { BrowserClientHostLeaseAuthority } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
+import type { BrowserClientHostLeaseAuthority } from '#shared/browser/client-hosting/browser-client-host-protocol'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
 import {
   isRecoverableRemoteRuntimeConnectionError,
   toRemoteRuntimeClientErrorLike
-} from '../../../../shared/remote-runtime/remote-runtime-client-error-classification'
+} from '#shared/remote-runtime/remote-runtime-client-error-classification'
 import {
   nextBrowserHostReconnectDelay,
   type BrowserHostReconnectDelay
@@ -63,7 +63,7 @@ export async function attachBrowserHostWithInitialAdmissionRetry(
   )
 }
 
-export function isBrowserHostAdmissionCapacityError(error: unknown): boolean {
+function isBrowserHostAdmissionCapacityError(error: unknown): boolean {
   return toRemoteRuntimeClientErrorLike(error).code === 'runtime_busy'
 }
 

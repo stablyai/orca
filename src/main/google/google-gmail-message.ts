@@ -1,7 +1,7 @@
 // The Gmail message shape Orca reads, and what it takes from one: headers, text and attachments.
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import type { GmailAttachment } from '../../shared/google/google-read-types'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { GmailAttachment } from '#shared/google/google-read-types'
 import { htmlMessageToText } from './google-html-text'
 
 export type Part = {
@@ -55,11 +55,22 @@ export const ThreadListSchema = lazyZodSchema(() =>
   })
 )
 
+export const DraftListSchema = lazyZodSchema(() =>
+  z.object({
+    drafts: z
+      .array(z.object({ id: z.string(), message: z.object({ id: z.string() }) }))
+      .default([]),
+    nextPageToken: z.string().optional()
+  })
+)
+
 const partHeader = (part: Part | undefined, name: string): string | undefined =>
   part?.headers?.find((entry) => entry.name.toLowerCase() === name.toLowerCase())?.value
 
 export const header = (message: Message, name: string): string | undefined =>
   partHeader(message.payload, name)
+
+export const isDraft = (message: Message): boolean => message.labelIds?.includes('DRAFT') ?? false
 
 export const sentAt = (message: Message): number => Number(message.internalDate ?? 0)
 
@@ -67,10 +78,14 @@ function decode(data: string | undefined): string {
   return data ? Buffer.from(data, 'base64url').toString('utf-8') : ''
 }
 
+// MIME type and subtype are case-insensitive. Keep the supplied spelling on attachment metadata.
+const mediaType = (part: Part): string | undefined => part.mimeType?.toLowerCase()
+
 const hasContent = (part: Part): boolean => Boolean(part.body?.data || part.body?.attachmentId)
 
-// A plain version with no payload must not hide the HTML one.
-const isPlain = (part: Part): boolean => part.mimeType === 'text/plain' && hasContent(part)
+// Separately stored text is fetched later. A blank inline version must not hide the HTML one.
+const isBlankPlain = (part: Part): boolean =>
+  mediaType(part) === 'text/plain' && !part.body?.attachmentId && !decode(part.body?.data).trim()
 
 // A quoted value is one token, so text inside it is never read as another parameter.
 const HEADER_PARAMETER = /;\s*([^\s=;]+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^\s;]+))/g
@@ -124,25 +139,48 @@ function textParts(part: Part, isSkipped: (part: Part) => boolean): Part[] {
   if (isSkipped(part)) {
     return []
   }
-  if (isPlain(part) || part.mimeType === 'text/html') {
+  const type = mediaType(part)
+  if ((type === 'text/plain' && hasContent(part)) || type === 'text/html') {
     return [part]
   }
-  if (part.mimeType === 'multipart/related') {
+  if (type === 'multipart/related') {
     return relatedBodyParts(part, isSkipped)
   }
   const children = part.parts ?? []
-  const found = children.flatMap((child) => textParts(child, isSkipped))
+  const sections = new Set<Part>()
+  const found = children.flatMap((child) => {
+    const parts = textParts(child, isSkipped)
+    if (mediaType(child) === 'multipart/alternative') {
+      for (const section of parts) {
+        sections.add(section)
+      }
+    }
+    return parts
+  })
+  // Keep whitespace in plain-only drafts, including when saving them again.
+  if (!found.some((child) => mediaType(child) === 'text/html')) {
+    return found
+  }
+  const readable = found.filter((child) => !isBlankPlain(child))
   // Many senders put the plain and HTML versions of one text directly under multipart/mixed.
-  const hasVersions =
-    part.mimeType === 'multipart/alternative' ||
-    children.some((child) => isPlain(child) && !isSkipped(child))
-  const plain = hasVersions ? found.filter(isPlain) : []
-  return plain.length > 0 ? plain : found
+  const plain = readable.filter((child) => mediaType(child) === 'text/plain')
+  if (plain.length === 0) {
+    return readable
+  }
+  if (type === 'multipart/alternative') {
+    return plain
+  }
+  const versions = new Set(plain)
+  if (!children.some((child) => versions.has(child))) {
+    return readable
+  }
+  // An alternative group has already selected its own body, independent of a plain cover note.
+  return readable.filter((child) => versions.has(child) || sections.has(child))
 }
 
 /** One body part's text from its base64url `data`, with HTML turned into text. */
 export async function partText(part: Part, data: string | undefined): Promise<string> {
-  return part.mimeType === 'text/html' ? htmlMessageToText(decode(data)) : decode(data)
+  return mediaType(part) === 'text/html' ? htmlMessageToText(decode(data)) : decode(data)
 }
 
 /** Gmail gives the top-level part an empty partId, so an attachment that is the whole message

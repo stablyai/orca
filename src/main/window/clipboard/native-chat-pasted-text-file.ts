@@ -5,8 +5,8 @@ import { translateMain } from '../../i18n/main-i18n'
 import {
   agentSessionPastedTextName,
   type AgentSessionAttachmentClipboardTarget
-} from '../../../shared/agent-session/agent-session-attachments'
-import { assertClipboardTextWithinLimit } from '../../../shared/clipboard/clipboard-text'
+} from '#shared/agent-session/agent-session-attachments'
+import { assertClipboardTextWithinLimit } from '#shared/clipboard/clipboard-text'
 import { uploadPasteToAgentSessionAttachments } from '../../ipc/agent-attachments/agent-session-attachment-upload'
 
 export type SavePastedTextAsFileArgs = {

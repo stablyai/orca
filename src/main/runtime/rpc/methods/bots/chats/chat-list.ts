@@ -18,14 +18,19 @@ import {
   type AgentSessionRecordReader
 } from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
 import { readSessionParties } from '../../../../orchestration/addressing/session-party-reader'
-import { ensurePersistedStructuredAgentSessionHostUnlessRefused } from '../../../../agent-session/installation/structured-agent-session-host-refusal'
+import {
+  ensurePersistedStructuredAgentSessionHostUnlessRefused,
+  ensureStructuredAgentSessionHostForChatList,
+  hasOpenOrSavedChats
+} from '../../../../agent-session/installation/structured-agent-session-host-refusal'
 import {
   localSessionParty,
   createStructuredSessionReachContext
 } from '../../../../orchestration/mailbox/routing/structured-session-mail-address'
-import { botChatTakingMailNow } from './chat-reach'
+import { botChatTakingMailNow, type BotChatReadRuntime } from './chat-reach'
 import { refuseUndeliverableSessionRecipientWith } from '../../orchestration/messaging/session-recipient'
-import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { RuntimeBotsPart } from '../../../../agent-session/runtime-bots-part'
+import type { RuntimeOrchestrationPart } from '../../../../orchestration/runtime-orchestration-part'
 import {
   isBotBackgroundRun,
   type BotBackgroundRuns
@@ -33,7 +38,12 @@ import {
 
 /** A bot's chats on this host once the chat host is open; with `all`, its closed ones too. */
 export function readBotChatsNow(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb' | 'lookAround'>,
+  runtime: {
+    parts: {
+      bots: Pick<RuntimeBotsPart, 'lookAround'>
+      orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'>
+    }
+  },
   bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
   callerSessionId: string | null,
   all = false,
@@ -41,39 +51,35 @@ export function readBotChatsNow(
 ): BotChatRow[] {
   const rows = listBotChats(
     readAgentSessionRecordStore(),
-    runtime.getOrchestrationDb(),
+    runtime.parts.orchestration.getOrchestrationDb(),
     bot,
     callerSessionId,
-    runtime.lookAround,
+    runtime.parts.bots.lookAround,
     view
   )
   return all ? rows : rows.filter((row) => !row.closed)
 }
 
-/** A bot's chats on this host; with `all`, its closed ones too. */
+/** A bot's chats on this host; with `all`, its closed ones too. Throws when saved chats can't be opened. */
 export async function readBotChats(
-  runtime: Pick<
-    OrcaRuntimeService,
-    'ensureStructuredAgentSessionHost' | 'getOrchestrationDb' | 'lookAround'
-  >,
+  runtime: BotChatReadRuntime,
   bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
   callerSessionId: string | null,
   all = false,
   view: 'chats' | 'sessions' = 'chats'
 ): Promise<BotChatRow[]> {
   // The records live in the chat host, which opens lazily only when a persisted store exists.
-  await ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
-    runtime.ensureStructuredAgentSessionHost()
-  ).catch(() => undefined)
+  if (await hasOpenOrSavedChats()) {
+    await ensureStructuredAgentSessionHostForChatList(() =>
+      runtime.parts.chatHost.ensureStructuredAgentSessionHost()
+    )
+  }
   return readBotChatsNow(runtime, bot, callerSessionId, all, view)
 }
 
 /** Bind a wait to the stable chat address even when its caller is a /clear successor. */
 export async function callerBotChat(
-  runtime: Pick<
-    OrcaRuntimeService,
-    'ensureStructuredAgentSessionHost' | 'getOrchestrationDb' | 'lookAround'
-  >,
+  runtime: BotChatReadRuntime,
   bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
   caller: string
 ): Promise<{ id: string; sessionId: string } | null> {
@@ -81,7 +87,7 @@ export async function callerBotChat(
     return null
   }
   await ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
-    runtime.ensureStructuredAgentSessionHost()
+    runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   ).catch(() => undefined)
   const root = createCanonicalOrcaSessionResolver(readAgentSessionRecordStore())
   const id = root(caller)

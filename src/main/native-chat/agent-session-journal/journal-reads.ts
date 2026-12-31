@@ -76,7 +76,7 @@ export type JournalContinuedPayload = {
   bytes: number
 }
 
-export type JournalContinuedField = 'output' | 'patch'
+type JournalContinuedField = 'output' | 'patch'
 
 export const MAX_CONTINUATION_EXCERPTS = 32
 
@@ -132,7 +132,11 @@ export type AgentSessionJournalReads = {
   statusState(currentFence?: number | null): Promise<JournalStatusState>
   input: JournalInputReader
   terminalUsageLimitStatus(turnItemId: string): Promise<{ observedAt?: number } | null>
-  usageLimitCut(options?: { signal?: AbortSignal }): Promise<HostUsageLimitCut | null>
+  /** `switchingFrom`, the chat's agent, also looks past messages still waiting to switch to another. */
+  usageLimitCut(options?: {
+    signal?: AbortSignal
+    switchingFrom?: string
+  }): Promise<HostUsageLimitCut | null>
   usageLimitSweepCut(options?: { signal?: AbortSignal }): Promise<HostUsageLimitCut | null>
   usageLimitCutBounded(
     maxRows: number,
@@ -161,14 +165,19 @@ export type AgentSessionJournalReads = {
     itemIds: readonly string[],
     options?: JournalHistoryReadOptions
   ): Promise<readonly JournalHistoryItem[]>
+  hasClaudeHistoryItems(
+    itemIds: readonly string[],
+    blockPrefixes: readonly string[],
+    signal?: AbortSignal
+  ): Promise<boolean>
   claudeHistoryPrompts(
     sessionId: string,
     uuids: readonly string[],
     signal?: AbortSignal
   ): Promise<readonly JournalHistoryPrompt[]>
   submission(clientMessageId: string): Promise<AgentJournalSubmission | undefined>
-  /** `family`: when no send has that id, the current send a queued card of that id was handed over
-   *  as (its admission family). */
+  /** `family`: the current send a queued card of that id was handed over as (its admission family),
+   *  else the send of that id. */
   submissionBody(
     clientMessageId: string,
     options?: { family?: true }

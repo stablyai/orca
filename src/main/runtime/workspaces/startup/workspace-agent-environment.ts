@@ -10,7 +10,7 @@ import type { RuntimeRepoSelector } from '../catalog/runtime-repo-selector'
 import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
 import { RuntimeProjectLaunchContext } from './runtime-project-launch-context'
 
-export type WorkspaceAgentEnvironmentSources = {
+type WorkspaceAgentEnvironmentSources = {
   resolveRepo(selector: RuntimeRepoSelector): Promise<Repo>
   resolveGitWorktree(selector: string): Promise<ResolvedWorktree>
 }

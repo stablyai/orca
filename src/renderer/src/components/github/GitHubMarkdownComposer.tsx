@@ -22,7 +22,7 @@ import {
   RichMarkdownLinkBubble,
   type LinkBubbleState
 } from '@/components/editor/rich-markdown/links/RichMarkdownLinkBubble'
-import { encodeRawMarkdownHtmlForRichEditor } from '@/components/editor/rich-markdown/raw-source/raw-markdown-html'
+import { encodeLoadedMarkdownForRichEditor } from '@/components/editor/rich-markdown/raw-source/raw-markdown-html'
 import { mergeRichMarkdownSource } from '@/components/editor/rich-markdown/document/rich-markdown-block-source'
 import { createRichMarkdownEditorCodec } from '@/components/editor/rich-markdown/document/rich-markdown-source-transport'
 import {
@@ -34,14 +34,14 @@ import { useLinkBubble } from '@/components/editor/rich-markdown/links/useLinkBu
 import { GitHubMarkdownComposerPreviewPane } from '@/components/github/github-markdown-composer-preview-pane'
 import { GitHubMarkdownComposerEditorPane } from '@/components/github/GitHubMarkdownComposerEditorPane'
 import { createGitHubComposerExtensions } from '@/components/github/github-composer-extensions'
-import { useGitHubMarkdownPaste } from '@/components/github/github-composer-markdown-paste'
+import { useRichMarkdownSourcePaste } from '@/components/editor/rich-markdown/clipboard/rich-markdown-source-paste'
 import {
   GitHubMarkdownComposerTabbar,
   type ComposerTab
 } from '@/components/github/github-markdown-composer-tabbar'
 import { GitHubMarkdownImageInput } from './github-markdown-image-input'
 import { useImageInput } from '@/components/github/use-image-input'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
 import { toLf } from '#shared/editor/saving/editor-line-endings'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -87,6 +87,7 @@ function GitHubRichMarkdownComposer({
   className,
   disabled = false,
   autoFocus = false,
+  focusRef,
   onSubmitShortcut,
   layout = 'stacked',
   previewGithubRepo = null,
@@ -182,8 +183,8 @@ function GitHubRichMarkdownComposer({
   }
 
   // Encode initial markdown once; subsequent external value sync runs in the effect below.
-  const [initialContent] = useState(() => encodeRawMarkdownHtmlForRichEditor(toLf(value), codec))
-  const markdownPaste = useGitHubMarkdownPaste(codec, editorRef)
+  const [initialContent] = useState(() => encodeLoadedMarkdownForRichEditor(toLf(value), codec))
+  const markdownPaste = useRichMarkdownSourcePaste(codec, editorRef)
   const editorProps = useMemo(
     () => ({
       handleDOMEvents: {
@@ -299,6 +300,8 @@ function GitHubRichMarkdownComposer({
     editor.setEditable(!disabled, false)
   }, [disabled, editor])
 
+  useImperativeHandle(focusRef, () => () => editorRef.current?.commands.focus('end'), [])
+
   useEffect(() => {
     if (editor) {
       sourceSync.showSource(editor, value)
@@ -314,6 +317,7 @@ function GitHubRichMarkdownComposer({
   const toolbar = (
     <RichMarkdownToolbar
       editor={editor}
+      disabled={disabled}
       onToggleLink={openLinkEditor}
       onImagePick={openImagePicker}
     />

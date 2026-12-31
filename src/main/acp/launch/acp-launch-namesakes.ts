@@ -1,13 +1,18 @@
 // Other tools install a program by an agent's stock name; this tells them apart and passes over them.
 
-import { stat } from 'node:fs/promises'
+import { realpath, stat } from 'node:fs/promises'
 import { delimiter, dirname, isAbsolute, join } from 'node:path'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../shared/concurrency/abort-signal-reason'
-import { withCliRuntimeOnPathAsync } from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
-import { normalizePathEntry } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
+} from '#shared/concurrency/abort-signal-reason'
+import { withCliRuntimeOnPathAsync } from '#shared/shell/command-resolution/node-cli-command-async-resolution'
+import {
+  isAntigravityIdeLauncher,
+  mayBeAntigravityIde,
+  normalizePathEntry,
+  splitPath
+} from '#shared/shell/command-resolution/node-cli-command-resolution'
 import {
   readAgentCliVersion,
   type AgentCliVersionInput
@@ -57,6 +62,25 @@ async function refusesVersion(input: Omit<AgentCliVersionInput, 'operation'>): P
   return refused
 }
 
+// Why not the bare name: spawning it searches PATH again and runs the namesake.
+const onlyNamesakes = (command: string): AgentSessionPreSpawnError =>
+  new AgentSessionPreSpawnError(`every ${command} found is another program by that name`, {
+    reason: 'cliMissing'
+  })
+
+/** Refuses a bare name whose spawn would open the Antigravity IDE that the lookup passed over. */
+export async function assertNotAntigravityIde(command: string, pathEnv: string): Promise<void> {
+  if (!mayBeAntigravityIde(process.platform, command)) {
+    return
+  }
+  for (const dir of splitPath(pathEnv, process.platform)) {
+    const target = await realpath(join(dir, command)).catch(() => null)
+    if (target && isAntigravityIdeLauncher(target)) {
+      throw onlyNamesakes(command)
+    }
+  }
+}
+
 /** The first program by the stock name that is the agent: one exiting non-zero on `--version` is another tool by that name, passed over for the next. */
 export async function resolvePastNamesakes(
   spec: AcpLaunchSpec,
@@ -71,11 +95,6 @@ export async function resolvePastNamesakes(
   // The lookup joins each folder with the name, so the same join names the folder it found.
   const holdsNamesake = (dir: string): boolean =>
     passed.has(dirname(join(normalizePathEntry(process.platform, dir.trim()), spec.command)))
-  // Why not the bare name: spawning it searches PATH again and runs the namesake.
-  const onlyNamesakes = (): AgentSessionPreSpawnError =>
-    new AgentSessionPreSpawnError(`every ${spec.command} found is another program by that name`, {
-      reason: 'cliMissing'
-    })
   for (;;) {
     const found = await resolve(
       pathEnv
@@ -88,7 +107,7 @@ export async function resolvePastNamesakes(
       if (passed.size === 0 || /[\\/]/.test(found.command)) {
         return found
       }
-      throw onlyNamesakes()
+      throw onlyNamesakes(spec.command)
     }
     // Asked as a launch runs it: beside its own Node, so one PATH lists first cannot fail it (#10932).
     const env = await withCliRuntimeOnPathAsync(found.command, probe.env)
@@ -105,7 +124,7 @@ export async function resolvePastNamesakes(
     const folder = dirname(found.command)
     // A folder the search could not leave out would be found forever.
     if (passed.has(folder)) {
-      throw onlyNamesakes()
+      throw onlyNamesakes(spec.command)
     }
     passed.add(folder)
   }

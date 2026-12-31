@@ -7,6 +7,7 @@ import type {
 } from './live-read/structured-agent-session-reducer'
 import { compareAgentJournalItems } from '../journal/agent-session-journal-position'
 import {
+  type HistoryPageOrder,
   MAX_RETAINED_ITEMS,
   MAX_RETAINED_OWN_ITEMS,
   ownItemCount
@@ -51,6 +52,7 @@ export function replacePage(
     hasOlder: agentSessionHasOlderTranscript(page.items, page.hasOlder),
     status: 'ready',
     subagentRoster: foldStructuredAgentSubagentRosterPage(undefined, page),
+    ...(page.askers ? { askers: page.askers } : {}),
     activity: activity ?? null,
     ...(page.latestTurn !== undefined ? { latestTurn: page.latestTurn } : {}),
     ...(page.actionablePromptIds !== undefined
@@ -70,9 +72,13 @@ export function replacePage(
 export function mergeItems(
   current: AgentJournalRenderItem[],
   incoming: readonly AgentJournalRenderItem[],
-  removedIds: readonly string[]
+  removedIds: readonly string[],
+  pageOrder?: HistoryPageOrder
 ): AgentJournalRenderItem[] {
-  const upserted = removedIds.length === 0 ? upsertItems(current, incoming) : null
+  if (incoming.length === 0 && removedIds.length === 0) {
+    return current
+  }
+  const upserted = !pageOrder && removedIds.length === 0 ? upsertItems(current, incoming) : null
   if (upserted) {
     return upserted
   }
@@ -85,6 +91,14 @@ export function mergeItems(
   }
   for (const item of incoming) {
     const prior = byId.get(item.itemId)
+    // A dispatch can move its row ahead of a split batch's cursor without changing its revision.
+    if (
+      pageOrder &&
+      prior?.revision === item.revision &&
+      (pageOrder === 'stale' || item.sequence < prior.sequence)
+    ) {
+      continue
+    }
     if (!prior || item.revision >= prior.revision) {
       byId.set(item.itemId, item)
     }
@@ -159,9 +173,6 @@ function upsertItems(
   current: AgentJournalRenderItem[],
   incoming: readonly AgentJournalRenderItem[]
 ): AgentJournalRenderItem[] | null {
-  if (incoming.length === 0) {
-    return current
-  }
   const rowOf = new Map<string, number>()
   for (const item of incoming) {
     rowOf.set(item.itemId, -1)

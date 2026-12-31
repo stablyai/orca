@@ -13,7 +13,7 @@ import {
 import { MobileMarkdownTabs } from './paths/runtime-markdown-tab-operations'
 import { RuntimeFileCommands } from './runtime-file-commands'
 
-export type RuntimeFileControls = {
+type RuntimeFileControls = {
   files: RuntimeFileCommands
   mobileMarkdownTabs: MobileMarkdownTabs
   tabListFiles: TabListFileOpen
@@ -93,9 +93,7 @@ function createMobileMarkdownTabs(
           params,
           undefined,
           undefined,
-          expectedPairingRevision === undefined
-            ? undefined
-            : { expectedEnvironmentPairingRevision: expectedPairingRevision }
+          { relayed: true, expectedEnvironmentPairingRevision: expectedPairingRevision }
         ),
       environmentPairingRevision: async (environmentId) =>
         (await orchestration.resolveOrchestrationWorkerServer(environmentId)).pairingRevision
@@ -109,7 +107,7 @@ function createTabListFileOpen(
 ): TabListFileOpen {
   return new TabListFileOpen(
     {
-      getBots: () => host.store?.getBots?.() ?? [],
+      getBots: () => host.store?.getBots() ?? [],
       resolveWorkspace: (selector) => catalog.resolveWorkspaceSelector(selector),
       openInWindow: (selector, { relativePath, mode, oldPath }) =>
         mode === 'diff'

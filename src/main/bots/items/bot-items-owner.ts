@@ -9,8 +9,8 @@ import {
   isOpenBotItemStatus,
   type BotItemCommentImage,
   type BotItemCommentSkill
-} from '../../../shared/bots/items/bot-items'
-import { BOT_ITEM_SNOOZE_MAX_MS } from '../../../shared/bots/items/bot-item-snooze'
+} from '#shared/bots/items/bot-items'
+import { BOT_ITEM_SNOOZE_MAX_MS } from '#shared/bots/items/bot-item-snooze'
 import { BotItemError } from './bot-item-error'
 import {
   BOT_ITEM_EVENT_NOT_BY_VIEWER,
@@ -35,9 +35,9 @@ import { askedTextOf, skippedQuestionsOf } from './bot-item-waiting-ask-keep'
 import { chatQuestionsAnswered } from './bot-item-chat-questions'
 import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
 
-export type BotItemOwnerOutcome = { uid: string; eventId: number | null; woke: boolean }
+type BotItemOwnerOutcome = { uid: string; eventId: number | null; woke: boolean }
 
-export type BotItemOwnerSnoozeInput = {
+type BotItemOwnerSnoozeInput = {
   /** Each item with the newest event by anyone but the owner that the owner's view showed. */
   items: readonly { uid: string; othersLastEventId: number }[]
   /** Null brings the items back. */
@@ -141,7 +141,7 @@ export class BotItemsOwner {
               answers
             })
           : [],
-        answering ? askedTextOf(answering.data) : undefined
+        answering?.data
       )
       this.steps.endSnooze(uid, actor, now)
       // A reply hands the item back to the bot. A plain one leaves an open ask waiting; with none open
@@ -188,8 +188,9 @@ export class BotItemsOwner {
     skills: readonly BotItemCommentSkill[] = [],
     askedInConversation?: string,
     skipped: readonly string[] = [],
-    answeredText?: string
+    asked?: BotItemEventRecord['data']
   ): number {
+    const answeredText = asked && askedTextOf(asked)
     const data = {
       text: commentText,
       ...(images.length > 0 ? { images } : {}),
@@ -199,6 +200,7 @@ export class BotItemsOwner {
       ...(plain ? { plain: true } : {}),
       ...(skills.length > 0 ? { skills } : {}),
       ...(askedInConversation === undefined ? {} : { askedInConversation }),
+      ...(asked?.askedFor === undefined ? {} : { askedFor: asked.askedFor }),
       ...(skipped.length > 0 ? { skipped } : {})
     }
     const settled = chatQuestionsAnswered(this.db, item.uid, data)

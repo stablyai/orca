@@ -1,16 +1,17 @@
-import type { OrcaCloudCapabilities } from '../../../shared/orca-profiles/orca-cloud-capabilities'
+import type { OrcaCloudCapabilities } from '#shared/orca-profiles/orca-cloud-capabilities'
 import {
   ORCA_CLOUD_TEAM_POLICY_FLAGS as flags,
   type RequiredPluginRule
-} from '../../../shared/orca-profiles/orca-cloud-team-policy'
+} from '#shared/orca-profiles/orca-cloud-team-policy'
 import {
+  githubUrlFromSshOver443,
   isOfficialMarketplaceGitSource,
   isSameGitRepository,
   OFFICIAL_MARKETPLACE_GIT_SOURCE,
   type PluginMarketplaceGitSource
-} from '../../../shared/plugins/catalog/plugin-marketplace'
-import { repeatedCatalogSource } from '../../../shared/plugins/catalog/plugin-installed-catalog'
-import { COMMUNITY_MARKETPLACE_GIT_SOURCE } from '../../../shared/plugins/catalog/plugin-install-link'
+} from '#shared/plugins/catalog/plugin-marketplace'
+import { repeatedCatalogSource } from '#shared/plugins/catalog/plugin-installed-catalog'
+import { COMMUNITY_MARKETPLACE_GIT_SOURCE } from '#shared/plugins/catalog/plugin-install-link'
 import {
   marketplaceSourceId,
   type PluginMarketplaceRegisteredSource,
@@ -53,7 +54,7 @@ export function getCatalogManagingTeams(
 export function isCommunityPluginChannel(source: CatalogSource): boolean {
   return (
     source.ref === COMMUNITY_MARKETPLACE_GIT_SOURCE.ref &&
-    isSameGitRepository(source.url, COMMUNITY_MARKETPLACE_GIT_SOURCE.url)
+    isSameGitRepository(githubUrlFromSshOver443(source.url), COMMUNITY_MARKETPLACE_GIT_SOURCE.url)
   )
 }
 

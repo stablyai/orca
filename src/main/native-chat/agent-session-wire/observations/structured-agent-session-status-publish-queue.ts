@@ -17,7 +17,7 @@ type PendingStatusPublish = {
   running: Promise<void>
 }
 
-export type StatusPublishQueueDeps = {
+type StatusPublishQueueDeps = {
   getSession: (sessionId: string) => StatusFeedSession | undefined
   readProjection: (
     sessionId: string,

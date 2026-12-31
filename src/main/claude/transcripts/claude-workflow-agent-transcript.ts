@@ -1,9 +1,9 @@
 import { join } from 'node:path'
-import { BoundedMap } from '../../../shared/collections/bounded-map'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import type { AgentSessionWorkflowAgentTranscript } from '../../../shared/agent-session/background-tasks/agent-session-workflow-agent-transcript'
-import type { AgentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import { isAgentChildWorkWorkflowAgentId } from '../../../shared/agent-status/child-work/agent-status-child-work-workflow'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import type { AgentSessionWorkflowAgentTranscript } from '#shared/agent-session/background-tasks/agent-session-workflow-agent-transcript'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import { isAgentChildWorkWorkflowAgentId } from '#shared/agent-status/child-work/agent-status-child-work-workflow'
 import { subagentTranscriptsDirFor } from '../../ai-vault/scanners/claude/session-scanner-subagent-transcripts'
 import { resolveSessionFilePath } from '../../native-chat/session-file-resolver'
 import {
@@ -37,7 +37,7 @@ type ClaudeConversation = Pick<
 >
 
 /** `<session>/subagents/workflows/<run>/agent-<id>.jsonl`, looked up only under this session's transcript. */
-export async function findClaudeWorkflowAgentTranscript(
+async function findClaudeWorkflowAgentTranscript(
   sessionFilePath: string,
   agentId: string,
   signal?: AbortSignal

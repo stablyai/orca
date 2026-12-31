@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto'
-import type { PluginSyntaxContribution } from '../../../shared/plugins/contributions/plugin-content-pack-contributions'
+import type { PluginSyntaxContribution } from '#shared/plugins/contributions/plugin-content-pack-contributions'
 import type {
   PluginGrammarArtifact,
   PluginLanguageConfiguration,
   PluginSyntaxMetadata,
   PluginSyntaxPayload
-} from '../../../shared/plugins/artifacts/plugin-syntax-artifact'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/plugins/artifacts/plugin-syntax-artifact'
+import { errorMessage } from '#shared/errors/error-message'
 import { readContainedPluginArtifactText } from '../artifacts/plugin-contained-artifact'
 import { PluginArtifactPackRegistry } from './plugin-artifact-pack-registry'
 import type { PluginContentVerifier } from '../artifacts/plugin-content-integrity'
@@ -27,7 +27,7 @@ async function loadSyntax(
     PLUGIN_SYNTAX_GRAMMAR_MAX_BYTES,
     parsePluginGrammarArtifact,
     parsePluginLanguageConfiguration
-  } = await import('../../../shared/plugins/artifacts/plugin-syntax-artifact')
+  } = await import('#shared/plugins/artifacts/plugin-syntax-artifact')
   const grammarText = await readContainedPluginArtifactText(
     plugin.rootDir,
     contribution.path,
@@ -68,6 +68,7 @@ async function loadSyntax(
 export class PluginSyntaxRegistry {
   private readonly entries: PluginArtifactPackRegistry<PluginSyntaxContribution, SyntaxEntry>
   private readonly includeErrors = new Map<string, string>()
+  private readonly pluginRevisions = new Map<string, string>()
 
   constructor(contentVerifier: PluginContentVerifier) {
     this.entries = new PluginArtifactPackRegistry({
@@ -88,7 +89,7 @@ export class PluginSyntaxRegistry {
       label,
       extensions,
       filenames,
-      revision
+      revision: this.pluginRevisions.get(pluginKey) ?? revision
     }))
   }
 
@@ -104,22 +105,31 @@ export class PluginSyntaxRegistry {
     // Why at approval: a broken include then shows on the plugin card, and opening a file never
     // pays for the check.
     this.includeErrors.clear()
-    const byPlugin = new Map<string, PluginGrammarArtifact[]>()
+    this.pluginRevisions.clear()
+    const byPlugin = new Map<string, SyntaxEntry[]>()
     for (const entry of this.entries.list()) {
-      const grammars = byPlugin.get(entry.pluginKey) ?? []
-      grammars.push(entry.grammar)
-      byPlugin.set(entry.pluginKey, grammars)
+      const entries = byPlugin.get(entry.pluginKey) ?? []
+      entries.push(entry)
+      byPlugin.set(entry.pluginKey, entries)
     }
     if (byPlugin.size === 0) {
       return
     }
     const { validatePluginGrammarIncludes } =
-      await import('../../../shared/plugins/artifacts/plugin-syntax-artifact')
-    for (const [pluginKey, grammars] of byPlugin) {
+      await import('#shared/plugins/artifacts/plugin-syntax-artifact')
+    for (const [pluginKey, entries] of byPlugin) {
       try {
-        validatePluginGrammarIncludes(grammars)
+        validatePluginGrammarIncludes(entries.map((entry) => entry.grammar))
       } catch (error) {
         this.includeErrors.set(pluginKey, errorMessage(error))
+        continue
+      }
+      if (entries.length > 1) {
+        const hash = createHash('sha256')
+        for (const entry of entries) {
+          hash.update(entry.id).update('\0').update(entry.revision).update('\0')
+        }
+        this.pluginRevisions.set(pluginKey, hash.digest('hex').slice(0, 32))
       }
     }
   }
@@ -136,7 +146,7 @@ export class PluginSyntaxRegistry {
       .map((candidate) => candidate.grammar)
     return {
       id: entry.id,
-      revision: entry.revision,
+      revision: this.pluginRevisions.get(entry.pluginKey) ?? entry.revision,
       scopeName: entry.scopeName,
       grammars: [entry.grammar, ...grammars.filter((grammar) => grammar !== entry.grammar)],
       configuration: entry.configuration

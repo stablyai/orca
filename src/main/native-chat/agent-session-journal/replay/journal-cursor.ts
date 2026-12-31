@@ -1,16 +1,16 @@
 // Cursors from replaced epochs require a fresh snapshot; partial replay would mix timelines.
 
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalResetReason } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalResetReason } from '#shared/agent-session/journal/agent-session-journal-types'
 
-export type JournalCursorRange = {
+type JournalCursorRange = {
   epoch: string
   lastSequence: number
   /** Earliest individually replayable sequence. */
   oldestSequence: number
 }
 
-export type JournalResume =
+type JournalResume =
   | { ok: true; afterSequence: number }
   | { ok: false; reset: AgentJournalResetReason }
 

@@ -5,14 +5,15 @@ import {
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 // Patch framed workspaces, reusing equal objects to avoid rerenders and retaining window-owned terminal/editor/page state.
 
-import { omitStoredFields } from '../../../../../shared/workspace-layout/persistence/stored-record-fields'
-import { BROWSER_TAB_LAYOUT_FIELDS } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import { sameJson } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { omitStoredFields } from '#shared/workspace-layout/persistence/stored-record-fields'
+import { BROWSER_TAB_LAYOUT_FIELDS } from '#shared/workspace-layout/persistence/workspace-layout-beside'
+import { sameJson } from '#shared/workspace-layout/persistence/workspace-layout-load-report'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import {
+  draftToRecover,
   textOfClosedTab,
-  unseenMovedText,
-  movedDraft
+  unseenMovedText
 } from '../../slices/editor/hydration/moved-project-edits'
 import { linkMarkdownPreviewSources } from '../../slices/editor/file-ids/markdown-preview-source-links'
 import { editorBufferSiblingViewIds } from '../../slices/editor/buffers/editor-buffer-views'
@@ -70,6 +71,8 @@ export type LayoutFrameStoreState = Pick<
   | 'terminalLayoutsByTabId'
   | 'openFiles'
   | 'browserPagesByWorkspace'
+  | 'browserAnnotationsByPageId'
+  | 'browserAnnotationMarkerIdsByPageId'
   | 'remoteBrowserPageHandlesByPageId'
 > &
   RuntimeEnvironmentCatalogState &
@@ -91,9 +94,11 @@ export function buildLayoutFrameStorePatch(
   held: HeldDrawnTabs = NO_HELD_TABS,
   /** Set when frames bring a text only with the file's tab. */
   arrivingFileIds: ReadonlySet<string> | false = false,
-  /** Its workspace is gone from the frames, or another window shows the file with its unsaved text. */
+  /** Its workspace is gone from the frames or marked missing by main, or another window shows the file with its unsaved text. */
   leftThisWindow: (file: OpenFile) => boolean = ({ worktreeId }) =>
-    frameSlices.groupsByWorktree[worktreeId] === undefined
+    frameSlices.groupsByWorktree[worktreeId] === undefined,
+  /** No other window showed the file before or shows it now. */
+  hasOnlyCopy: (file: OpenFile) => boolean = () => false
 ): Partial<LayoutFrameStoreState & DroppedTabRecordsState> {
   advanceFrameOutsideIndexesIfWarm(state)
   const built = withHeldTabsAsDrawn(state, frameSlices, keys, held)
@@ -117,7 +122,24 @@ export function buildLayoutFrameStorePatch(
 
   // Tab buckets name their changed tabs too, as the window's own tab writes do.
   keyedThrough('unifiedTabsByWorktree', tabBucketDraft(state.unifiedTabsByWorktree), (key) =>
-    mergeById(state.unifiedTabsByWorktree[key], built.unifiedTabsByWorktree[key])
+    mergeById(
+      state.unifiedTabsByWorktree[key],
+      built.unifiedTabsByWorktree[key],
+      (existing, next) => {
+        const merged =
+          existing &&
+          existing.contentType === 'agent-session' &&
+          next.contentType === 'agent-session' &&
+          existing.entityId === next.entityId &&
+          (existing.executionHostId ?? LOCAL_EXECUTION_HOST_ID) === LOCAL_EXECUTION_HOST_ID &&
+          (next.executionHostId ?? LOCAL_EXECUTION_HOST_ID) === LOCAL_EXECUTION_HOST_ID &&
+          existing.agentSessionAgent !== undefined &&
+          existing.agentSessionAgent !== next.agentSessionAgent
+            ? { ...next, agentSessionAgent: existing.agentSessionAgent }
+            : next
+        return existing && sameJson(existing, merged) ? existing : merged
+      }
+    )
   )
   keyed('groupsByWorktree', (key) =>
     mergeById(state.groupsByWorktree[key], built.groupsByWorktree[key])
@@ -214,17 +236,26 @@ export function buildLayoutFrameStorePatch(
     const text =
       movedText ??
       (wasShown && !drawn && !isInOtherView(file) ? textOfClosedTab(state, file) : undefined)
-    const recover = text !== undefined && !drawn && !leftThisWindow(file)
+    const isOnlyCopy = text !== undefined && movedText === undefined && !drawn && hasOnlyCopy(file)
+    const recover = text !== undefined && !drawn && (isOnlyCopy || !leftThisWindow(file))
     if (recover) {
       const drafts = (patch.strandedEditorDrafts ??= { ...state.strandedEditorDrafts })
-      drafts[file.worktreeId] = [...(drafts[file.worktreeId] ?? []), movedDraft(file, text)]
+      drafts[file.worktreeId] = [
+        ...(drafts[file.worktreeId] ?? []),
+        draftToRecover(file, text, isOnlyCopy)
+      ]
     }
     if (drawn || (!wasShown && !recover)) {
       if (file.isUntitled === true && built.openFiles.length > 0) {
         builtFileById ??= new Map(built.openFiles.map((entry) => [entry.id, entry]))
         const builtFile = builtFileById.get(file.id)
         if (builtFile !== undefined && builtFile.isUntitled !== true) {
-          keptFiles.push({ ...file, isUntitled: undefined, deleteUntouchedOnClose: undefined })
+          keptFiles.push({
+            ...file,
+            isUntitled: undefined,
+            deleteUntouchedOnClose: undefined,
+            newlyCreatedUntitled: undefined
+          })
           continue
         }
       }

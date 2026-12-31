@@ -1,16 +1,13 @@
 /** A WSL host saved by the old distro's Add, and the connect rig that reaches its replacement. */
 import { vi, type Mock } from 'vitest'
-import {
-  encodePairingOffer,
-  parsePairingCode
-} from '../../../shared/remote-runtime/pairing/pairing'
-import type { PairingOffer } from '../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
-import * as core from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-operations'
-import { resolveEnvironmentPairingOffer } from '../../../shared/remote-runtime/host-store/runtime-environment-store-operations'
+import { encodePairingOffer, parsePairingCode } from '#shared/remote-runtime/pairing/pairing'
+import type { PairingOffer } from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+import * as core from '#shared/remote-runtime/host-store/runtime-environment-wsl-host-operations'
+import { resolveEnvironmentPairingOffer } from '#shared/remote-runtime/host-store/runtime-environment-store-operations'
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
 import type { ServeReadiness } from '../../server/serve-readiness'
 import type { WslOrcadDeployOptions, WslOrcadLaunch } from '../orcad/wsl-orcad-launch-contract'
-import { WslOrcadConnectionManager } from '../orcad/wsl-orcad-connection'
+import { WslOrcadConnectionManager } from '../orcad/connection/wsl-orcad-connection'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
 import type { WslHostConnectRequest } from './wsl-host-connect-request'
 import { WslHostStatusBoard } from './wsl-host-status-board'

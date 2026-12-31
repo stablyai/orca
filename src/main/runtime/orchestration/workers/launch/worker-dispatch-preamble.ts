@@ -1,13 +1,13 @@
-import type { WorkerSelection } from '../../../../../shared/orchestration/workers/worker-settings'
-import type { OrchestrationCliCommand } from './orchestration-cli-command'
+import type { WorkerSelection } from '#shared/orchestration/workers/worker-settings'
+import { agentOrcaCli, type OrcaCliName } from './orchestration-cli-command'
 import {
   AGENT_MAIL_ANSWER_RULE,
   AGENT_MAIL_QUOTING_RULE
-} from '../../../../../shared/orchestration/mailbox/agent-status-rule'
+} from '#shared/orchestration/mailbox/agent-status-rule'
 import type { RuntimeAgentPromptWriteOptions } from '../../../terminal/input/agent-prompt-write-options'
-import { ORCA_DISPATCH_PROMPT_LEAD_LINE } from '../../../../../shared/orchestration/workers/orca-dispatch-status-prompt'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
-import { windowsSandboxCliEscalationRule } from '../../../../../shared/cli/windows-sandbox-cli-escalation'
+import { ORCA_DISPATCH_PROMPT_LEAD_LINE } from '#shared/orchestration/workers/orca-dispatch-status-prompt'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
+import { windowsSandboxCliEscalationRule } from '#shared/cli/windows-sandbox-cli-escalation'
 
 export type PreambleParams = {
   configured?: WorkerSelection
@@ -22,7 +22,9 @@ export type PreambleParams = {
   workerHandle: string
   devMode?: boolean
   // Packaged Linux desktops and WSL use orca-ide; other hosts retain their existing launcher.
-  cliCommand?: OrchestrationCliCommand
+  cliCommand?: OrcaCliName
+  cliPath?: string
+  agent?: string
   // Codex's Windows sandbox account cannot read Orca's install there (#49301).
   runsOnNativeWindows?: boolean
   // Antigravity's terminal sandbox blocks Orca runtime metadata/socket access (#55341).
@@ -127,7 +129,12 @@ function checkLines({
 // Place behavior rules beside CLI examples, where agent readers use them.
 export function buildDispatchPreamble(params: PreambleParams): string {
   // Dev agents must reach the dev socket through orca-dev.
-  const cli = params.devMode ? 'orca-dev' : (params.cliCommand ?? 'orca')
+  const { cliCommand = 'orca' } = params
+  // `cliPath` is `cliCommand`'s launcher, so a packaged app's path must not stand in for orca-dev.
+  const cli =
+    params.devMode && cliCommand !== 'orca-dev'
+      ? 'orca-dev'
+      : agentOrcaCli({ ...params, cliCommand })
   const chat = isSessionHandle(params.workerHandle)
   const surface = chat ? 'chat' : 'terminal'
   const postDoneInstructions = buildPostWorkerDoneInstructions({
@@ -165,6 +172,7 @@ ${checkLines({ chat, unreadMail: params.unreadMail, cli, workerHandle: params.wo
   # you found, what is left. --outcome failed means only that you could not
   # finish (e.g. no access to the repo). Finished work is succeeded even when
   # results are bad (e.g. tests found bugs); list the problems in --body.
+  # Name any file you made for the user by its full path.
   # Add --files-modified or --report-path only with real values. You are
   # done when it confirms; if it fails, follow the recovery it prints.
   ${cli} orchestration send --from ${params.workerHandle} --type worker_done --subject '<short status>' --body '<3-sentence summary: what you did, what you found, what remains>' --task-id ${params.taskId} --dispatch-id ${params.dispatchId} --outcome succeeded
@@ -213,10 +221,10 @@ export function dispatchPreambleSendOptions(requestId: string): DispatchPreamble
   }
 }
 
-export const TERMINAL_REDISPATCH_PARAGRAPH = `Do not exit the shell. More supervised work arrives here as a fresh preamble
+const TERMINAL_REDISPATCH_PARAGRAPH = `Do not exit the shell. More supervised work arrives here as a fresh preamble
 and TASK block; follow it under its new Dispatch, using that preamble's --task-id and --dispatch-id.`
 
-export const CHAT_REDISPATCH_PARAGRAPH = `More supervised work arrives in this chat as a fresh preamble and TASK
+const CHAT_REDISPATCH_PARAGRAPH = `More supervised work arrives in this chat as a fresh preamble and TASK
 block; follow it under its new Dispatch, using that preamble's --task-id and --dispatch-id.`
 
 function buildPostWorkerDoneInstructions({

@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { runProcess } from '@orca/process-host'
-import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
-import { withCliRuntimeOnPathAsync } from '../../../../shared/shell/command-resolution/node-cli-command-async-resolution'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
+import { withCliRuntimeOnPathAsync } from '#shared/shell/command-resolution/node-cli-command-async-resolution'
+import { errorMessage } from '#shared/errors/error-message'
 import { CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS } from '../../../codex-cli/codex-read-only-app-server-args'
 import { collectListedHooks, type CodexListedHook } from '../../app-server/codex-app-server-client'
 import {
@@ -97,7 +97,7 @@ export async function deriveCodexHookHashes(
   }
 }
 
-export function buildScratchHooksJson(hookCommand: string, positionCopy: boolean): string {
+function buildScratchHooksJson(hookCommand: string, positionCopy: boolean): string {
   const hooks = Object.fromEntries(
     CODEX_EVENTS.map((eventName) => {
       const orca = { hooks: [buildCodexManagedHook(hookCommand, eventName)] }
@@ -108,7 +108,7 @@ export function buildScratchHooksJson(hookCommand: string, positionCopy: boolean
 }
 
 /** Null selects the default home; hook and config files remain unchanged. */
-export async function listCodexHooks(
+async function listCodexHooks(
   codexPath: string,
   codexHome: string | null,
   cwd: string
@@ -163,7 +163,7 @@ async function listScratchHomeHooks(
  * 'inconsistent': copies hash differently; null: dummy listed without Orca; 'unloaded': neither listed.
  * Only scratch files count; absent events stay absent.
  */
-export function readCodexHookHashes(
+function readCodexHookHashes(
   scratch: CodexHookScratchListing,
   hookCommand: string
 ): CodexHookHashes | 'inconsistent' | 'unloaded' | null {

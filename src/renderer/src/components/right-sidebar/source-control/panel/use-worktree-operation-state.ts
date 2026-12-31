@@ -6,7 +6,7 @@ import {
 import { useCallback, useEffect } from 'react'
 import { useStore } from 'zustand'
 import { worktreeGitCopyHostId } from '@/lib/workspace/ownership/worktree-git-copy'
-import type { GitConflictOperation } from '../../../../../../shared/git/status/git-status-types'
+import type { GitConflictOperation } from '#shared/git/status/git-status-types'
 import { remoteActionErrorSettledByConflictOperation } from '../sync/remote-refresh'
 import {
   clearLandedBranchSwitchError,

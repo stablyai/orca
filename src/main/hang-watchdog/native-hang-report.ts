@@ -11,8 +11,8 @@ function isMenuBarHost(value: unknown): value is MenuBarHost {
   return typeof value === 'string' && MENU_BAR_HOSTS.has(value)
 }
 import { basename } from 'node:path/posix'
-import { sanitizeCrashReportString } from '../../shared/crash-reporting/crash-report-redaction'
-import { redactString } from '../../shared/observability/redactor'
+import { sanitizeCrashReportString } from '#shared/crash-reporting/crash-report-redaction'
+import { redactString } from '#shared/observability/redactor'
 
 export const MAX_NATIVE_HANG_REPORT_BYTES = 2 * 1024 * 1024
 export const MAX_NATIVE_HANG_ARTIFACT_BYTES = 3 * 1024 * 1024
@@ -39,7 +39,7 @@ export type NativeHangArtifact = {
   report: string
 }
 
-export function sanitizeNativeHangReport(text: string): string | null {
+function sanitizeNativeHangReport(text: string): string | null {
   if (
     !text.endsWith('\n') ||
     !/^OS Version:\s+.+\(.+\)/m.test(text) ||

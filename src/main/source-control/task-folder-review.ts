@@ -1,9 +1,9 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
-import { getRepoIdFromWorktreeId } from '../../shared/worktree/id'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import {
   hostedReviewForBranchReply,
   type HostedReviewForBranchArgs
-} from '../../shared/source-control/hosted-review/hosted-review-contracts'
+} from '#shared/source-control/hosted-review/hosted-review-contracts'
 import { readWorktreeMetaForHost } from '../persistence/host-qualified-worktree-meta'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { getLocalProjectGhExecOptions } from '../workspaces/execution-host/project-runtime-git-options'
@@ -23,12 +23,12 @@ export async function readTaskFolderReview(
   const member = meta?.taskFolderMembers?.find(
     (entry) => entry.kind === 'git' && entry.sourcePath === args.repoPath
   )
-  const owner = store.getRepoForHost?.(getRepoIdFromWorktreeId(worktreeId), LOCAL_EXECUTION_HOST_ID)
+  const owner = store.getRepoForHost(getRepoIdFromWorktreeId(worktreeId), LOCAL_EXECUTION_HOST_ID)
   if (!owner || !meta?.taskFolderRoot || !member) {
     throw new Error('Access denied: unknown task folder repository')
   }
   const repo = member.repoId
-    ? store.getRepoForHost?.(member.repoId, LOCAL_EXECUTION_HOST_ID)
+    ? store.getRepoForHost(member.repoId, LOCAL_EXECUTION_HOST_ID)
     : undefined
   if (member.repoId && repo?.path !== member.sourcePath) {
     throw new Error('Access denied: repository registration changed')

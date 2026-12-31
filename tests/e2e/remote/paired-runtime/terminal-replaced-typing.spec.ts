@@ -15,7 +15,7 @@ import {
 } from '../../desktop/electron-fixtures/electron-process-shutdown'
 import { getOrcaElectronLaunchArgs } from '../../desktop/electron-fixtures/electron-launch-args'
 import { RuntimeClient } from '../../../../src/cli/runtime/client'
-import { parseRemoteRuntimePtyId } from '../../../../src/shared/remote-runtime/remote-runtime-pty-id'
+import { parseRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import {
   readActivePaneConnection,
   type ActivePaneConnection

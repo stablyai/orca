@@ -1,6 +1,6 @@
 import type { BrowserWindow } from 'electron'
-import { pickBotChatFoldsForClaims } from '../../../shared/ui-chrome/bot-fold-carryover'
-import { encodeWindowOwnershipPayload } from '../../../shared/window-ownership/window-claims'
+import { pickBotChatFoldsForClaims } from '#shared/ui-chrome/bot-fold-carryover'
+import { encodeWindowOwnershipPayload } from '#shared/window-ownership/window-claims'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import { appWindowList } from '../window-list/app-window-list-coordinator'
 import type {

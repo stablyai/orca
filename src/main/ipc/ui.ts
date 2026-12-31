@@ -1,10 +1,11 @@
 import { ipcMain, type WebContents } from 'electron'
+import { validateDesktopUiUpdate } from '#shared/desktop-settings/desktop-ui-update-schema'
+import { ownValue } from '#shared/validation/settings-object-guards'
 import { resolveNativeChatAppearanceSettings } from '../../shared/native-chat/settings/native-chat-appearance-settings'
 import {
   APP_MENU_SELECTION_ACTION_METHODS,
   isAppMenuSelectionAction
 } from '../../shared/ui-chrome/app-menu-selection-action'
-import { persistedUIValuesEqual } from '../../shared/collections/persisted-ui-equality'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
 import {
   hasSharedPersistedUIChange,
@@ -32,7 +33,11 @@ import {
   type FullTrustRendererSender
 } from './renderer-requests/main-renderer-sender-trust'
 import { registerLazyIpcHandleGroup } from './lazy-ipc-handle-group'
-import { applyMainWindowUIUpdate, registerSharedUiHandlers } from './shared-ui-handlers'
+import {
+  applyMainWindowUIUpdate,
+  onlyHostUIChanged,
+  registerSharedUiHandlers
+} from './shared-ui-handlers'
 import { consumePendingNativePaste } from '../window/editing/app-menu-paste-request'
 import {
   onCommittedStoreTrustedOrcaHooks,
@@ -82,11 +87,7 @@ export function registerUIHandlers(
     const ui = withCommittedStoreTrustedOrcaHooks(store, rawUI)
     const previousUI = lastBroadcastUI
     lastBroadcastUI = ui
-    // No window reads the phone's folder copy, and each send makes a window rebuild its repo state.
-    if (
-      previousUI.botSidebarFolders !== ui.botSidebarFolders &&
-      persistedUIValuesEqual({ ...previousUI, botSidebarFolders: ui.botSidebarFolders }, ui)
-    ) {
+    if (onlyHostUIChanged(previousUI, ui)) {
       return
     }
     sendToMainWindow('ui:stateChanged', ui)
@@ -135,10 +136,21 @@ export function registerUIHandlers(
     if (!isWslMoveWindowWriteHeld()) {
       const senderWindow = windowOfSender(event.sender)
       if (senderWindow && senderWindow.windowKey !== MAIN_WINDOW_KEY) {
-        const { perWindow, shared } = partitionSecondaryUIUpdates(args)
+        const existingWindowUI = windowUIStore.get(senderWindow.windowKey)
+        const rawSharedUI = store.getRawUI()
+        const admitted = validateDesktopUiUpdate(
+          args,
+          existingWindowUI
+            ? (k) =>
+                Object.hasOwn(existingWindowUI, k)
+                  ? ownValue(existingWindowUI, k)
+                  : ownValue(rawSharedUI, k)
+            : rawSharedUI
+        )
+        const { perWindow, shared } = partitionSecondaryUIUpdates(admitted)
         // Update this window's own chrome before shared updates so any resulting broadcast preserves it.
         if (Object.keys(perWindow).length > 0) {
-          if (!windowUIStore.get(senderWindow.windowKey)) {
+          if (!existingWindowUI) {
             windowUIStore.seed(
               senderWindow.windowKey,
               resolveSecondaryBaseChrome(store, store.getUI(), senderWindow.kind)

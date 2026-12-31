@@ -2,11 +2,11 @@ import type { BrowserClientInitializationOwner } from '../../client-hosts/comman
 import {
   normalizeBrowserNavigationUrl,
   redactKagiSessionToken
-} from '../../../../shared/browser/navigation/browser-url'
+} from '#shared/browser/navigation/browser-url'
 import type {
   BrowserClientHostedPageInventory,
   BrowserClientHostCommandEvent
-} from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+} from '#shared/browser/client-hosting/browser-client-host-protocol'
 import { sameBrowserClientPageAuthority } from '../../client-hosts/commands/browser-client-host-command-authority'
 import type {
   BrowserClientRetainedPage,
@@ -53,6 +53,7 @@ export class BrowserClientPageInitializations {
     private readonly deferredHooks?: {
       assertAvailable(): void
       admitDeferredPage(browserPageId: string, entry: FreedPage): void
+      settleDeferredPage?(browserPageId: string): void
     }
   ) {}
 
@@ -144,6 +145,7 @@ export class BrowserClientPageInitializations {
             this.deferredPages.get(browserPageId) === initializer.deferredInventory
           ) {
             this.deferredPages.delete(browserPageId)
+            this.deferredHooks?.settleDeferredPage?.(browserPageId)
           }
           this.operations.delete(browserPageId)
         }
@@ -262,6 +264,7 @@ export class BrowserClientPageInitializations {
       this.deferredPages.get(initializer.identity.browserPageId) === initializer.deferredInventory
     ) {
       this.deferredPages.delete(initializer.identity.browserPageId)
+      this.deferredHooks?.settleDeferredPage?.(initializer.identity.browserPageId)
     }
     const page = initializer.page
     if (page) {

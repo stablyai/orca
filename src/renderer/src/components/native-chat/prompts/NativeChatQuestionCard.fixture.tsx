@@ -10,8 +10,8 @@ import { projectStructuredAgentSessionMessages } from '@/runtime/native-chat/ses
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { NativeChatLinkClickContext } from '../links/actions/native-chat-link-click-context'
 
 function QuestionControls({

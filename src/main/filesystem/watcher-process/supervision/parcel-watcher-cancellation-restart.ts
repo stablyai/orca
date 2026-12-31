@@ -12,7 +12,7 @@ import { WatcherProcessFailure } from '../parcel-watcher-process-failure'
 import type { WatcherProcessSubscriptionRecord } from '../parcel-watcher-process-subscription'
 import type { WatcherRecoveryBindings } from './parcel-watcher-child-recovery'
 
-export function restoreWatcherRecordsAfterCancellation(
+function restoreWatcherRecordsAfterCancellation(
   records: Map<number, WatcherProcessSubscriptionRecord>,
   ensureWatcherProcess: () => ChildProcess | null,
   sendSubscribe: (child: ChildProcess, record: WatcherProcessSubscriptionRecord) => void,
@@ -41,7 +41,7 @@ export function restoreWatcherRecordsAfterCancellation(
   }
 }
 
-export function failWatcherRecordsAfterTerminationDeadline(
+function failWatcherRecordsAfterTerminationDeadline(
   records: Map<number, WatcherProcessSubscriptionRecord>,
   error = new WatcherProcessFailure(
     'file watcher process did not exit after termination deadline',

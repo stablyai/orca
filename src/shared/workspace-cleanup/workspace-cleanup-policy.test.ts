@@ -1,11 +1,46 @@
 import { describe, expect, it } from 'vitest'
 import {
   getDefaultWorkspaceCleanupRules,
+  mergeWorkspaceCleanupRulesInput,
+  normalizeRepoWorkspaceCleanupPolicy,
+  normalizeWorkspaceCleanupRules,
   readHostWorkspaceCleanupRules,
   serializeWorkspaceCleanupRulesForHost
 } from './workspace-cleanup-policy'
 
 describe('readHostWorkspaceCleanupRules and serializeWorkspaceCleanupRulesForHost', () => {
+  it('preserves explicit botWorkspaces opt-out across normalization and 5-rule paired-client writes', () => {
+    const optedOut = normalizeWorkspaceCleanupRules({ botWorkspaces: { enabled: false } })
+    expect(optedOut.botWorkspaces.enabled).toBe(false)
+    const legacyWrite = {
+      merged: { enabled: true },
+      unchanged: { enabled: false, afterDays: 1 },
+      inactive: { enabled: false, afterDays: 30, action: 'archive' as const },
+      automationRuns: { enabled: false },
+      orchestrationWorkers: { enabled: false },
+      keepWhen: 'any-local-files' as const
+    }
+    const expectedLegacyRules = {
+      ...legacyWrite,
+      inactive: { enabled: false, afterDays: 30, action: 'delete' as const },
+      botWorkspaces: { enabled: false }
+    }
+    const expectedRepo = { mode: 'custom' as const, rules: expectedLegacyRules }
+    expect(mergeWorkspaceCleanupRulesInput(optedOut, legacyWrite)).toEqual(expectedLegacyRules)
+    const custom = { mode: 'custom', rules: legacyWrite }
+    expect(
+      normalizeRepoWorkspaceCleanupPolicy(custom, { mode: 'custom', rules: optedOut })
+    ).toEqual(expectedRepo)
+    expect(normalizeRepoWorkspaceCleanupPolicy(custom, undefined, optedOut)).toEqual(expectedRepo)
+    expect(
+      normalizeRepoWorkspaceCleanupPolicy(
+        custom,
+        { mode: 'off' },
+        getDefaultWorkspaceCleanupRules()
+      )
+    ).toEqual(expectedRepo)
+  })
+
   it('fails closed on malformed policies and preserves 5-rule/6-rule wire compatibility', () => {
     const six = {
       ...getDefaultWorkspaceCleanupRules(),

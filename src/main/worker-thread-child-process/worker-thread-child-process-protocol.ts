@@ -30,7 +30,11 @@ export type WorkerThreadChildSpec = {
   /** Applied on the worker's live SHARE_ENV process.env when `env` is omitted. */
   gitEnvRecipe?: WorkerThreadGitEnvRecipe
   terminationBarrier?: true
+  terminationGraceMs?: number
   boundOutputAfterExit?: true
+  overlappedStderr?: true
+  /** Kills a child still running this long after its creation; time spent queued does not count. */
+  runTimeoutMs?: number
   treeRoot?: { id?: number; pid: number; creationTimeMs?: number | null; createdBefore?: number }
 }
 

@@ -13,6 +13,15 @@ import type {
 
 export type { SessionTabsApplyOutcome, SessionTabsStreamSource }
 
+/** How long a new stream may stay silent before the list is asked for beside it. */
+const FIRST_EVENT_WAIT_MS = 1_000
+
+type FirstEventWait = {
+  timer: ReturnType<typeof setTimeout>
+  asked: Promise<void> | null
+  resolve: () => void
+}
+
 export class MobileSessionTabsStreamHealth<Result, Tab> {
   private readonly inFlight = new Map<string, RequestCohort>()
   private generation: number
@@ -25,6 +34,7 @@ export class MobileSessionTabsStreamHealth<Result, Tab> {
   private snapshotSeen = false
   private reconciliationActive = false
   private disposed = false
+  private firstEvent: FirstEventWait | null = null
 
   constructor(private readonly options: MobileSessionTabsStreamHealthOptions<Result, Tab>) {
     this.generation = this.readGeneration()
@@ -36,10 +46,10 @@ export class MobileSessionTabsStreamHealth<Result, Tab> {
     if (source === 'after-activation') {
       // Back needs a fresh list, but its own deadline governs retries on a live stream.
       this.barrier += 1
-    } else {
-      this.requirementRevision += 1
+      return this.startCurrentRequest()
     }
-    return this.startCurrentRequest()
+    this.requirementRevision += 1
+    return this.listAfterFirstEvent()
   }
 
   ensureReconciliation(): Promise<void> {
@@ -47,7 +57,7 @@ export class MobileSessionTabsStreamHealth<Result, Tab> {
     if (this.requirementRevision <= this.satisfiedRevision) {
       this.requirementRevision += 1
     }
-    return this.startCurrentRequest()
+    return this.listAfterFirstEvent()
   }
 
   requestPendingRecovery(): Promise<void> {
@@ -101,17 +111,25 @@ export class MobileSessionTabsStreamHealth<Result, Tab> {
     this.syncGeneration()
     const epoch = ++this.subscriptionEpoch
     this.invalidateStream('probing')
+    this.endFirstEventWait()
+    this.firstEvent = {
+      timer: setTimeout(() => this.endFirstEventWait(), FIRST_EVENT_WAIT_MS),
+      asked: null,
+      resolve: () => {}
+    }
     return {
       listener: (payload) => {
         if (this.disposed || epoch !== this.subscriptionEpoch) {
           return
         }
         this.handleStreamPayload(payload)
+        this.endFirstEventWait()
       },
       cancel: () => {
         if (epoch === this.subscriptionEpoch) {
           this.subscriptionEpoch += 1
           this.invalidateStream('degraded')
+          this.endFirstEventWait()
         }
       }
     }
@@ -125,6 +143,32 @@ export class MobileSessionTabsStreamHealth<Result, Tab> {
   dispose(): void {
     this.disposed = true
     this.subscriptionEpoch += 1
+    this.endFirstEventWait()
+  }
+
+  /** A stream's first snapshot always asks for the list that confirms it, so a new stream's readers wait for that one. */
+  private listAfterFirstEvent(): Promise<void> {
+    const wait = this.firstEvent
+    if (!wait) {
+      return this.startCurrentRequest()
+    }
+    wait.asked ??= new Promise((resolve) => {
+      wait.resolve = resolve
+    })
+    return wait.asked
+  }
+
+  private endFirstEventWait(): void {
+    const wait = this.firstEvent
+    if (!wait) {
+      return
+    }
+    this.firstEvent = null
+    clearTimeout(wait.timer)
+    if (wait.asked) {
+      const unmet = this.requirementRevision > this.satisfiedRevision
+      void (unmet ? this.startCurrentRequest() : Promise.resolve()).then(wait.resolve)
+    }
   }
 
   private handleStreamPayload(payload: unknown): void {
@@ -161,10 +205,13 @@ export class MobileSessionTabsStreamHealth<Result, Tab> {
   private applyCurrent(
     result: Result,
     source: SessionTabsStreamSource,
-    listFence?: number
+    listFence?: number,
+    effectsOf = source
   ): SessionTabsApplyOutcome<Tab> {
     const generation = this.generation
-    const outcome = this.options.apply(result, source, listFence)
+    const outcome = this.options.apply(result, source, listFence, (streamed) => {
+      this.applyCurrent(result, source, listFence, streamed ? 'stream' : source)
+    })
     if (!outcome.accepted || !this.isCurrentGeneration(generation)) {
       return { accepted: false }
     }
@@ -172,7 +219,7 @@ export class MobileSessionTabsStreamHealth<Result, Tab> {
       outcome.applicationRevision === undefined
         ? this.applicationRevision + 1
         : Math.max(this.applicationRevision, outcome.applicationRevision)
-    this.options.consumeAccepted(result, outcome.effectiveTabs, source)
+    this.options.consumeAccepted(result, outcome.effectiveTabs, effectsOf)
     return outcome
   }
 

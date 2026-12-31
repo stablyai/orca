@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { ClaudeOAuthUsageSetting } from './claude-oauth-usage-setting'

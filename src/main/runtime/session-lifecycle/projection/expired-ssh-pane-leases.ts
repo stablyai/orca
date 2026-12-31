@@ -1,8 +1,8 @@
-import type { RuntimeSyncedLeaf } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import { toComparableRelaySshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
-import { toSshExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import type { RuntimeSyncedLeaf } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTerminalTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import { toComparableRelaySshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
+import { toSshExecutionHostId } from '#shared/execution-host/execution-host'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { findTerminalTabIdForLeaf } from '../../../persistence/terminal-topology/pane-ownership/terminal-topology-membership'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { SSH_PANE_RECOVERY_GRACE_MS } from '../../terminal/recovery/ssh-pane-recovery-window'
@@ -15,7 +15,7 @@ import {
   type SshRemotePtyLeaseRecord
 } from './expired-ssh-lease-index'
 
-export type ExpiredSshPaneLeasesHost = {
+type ExpiredSshPaneLeasesHost = {
   getStore(): RuntimeStore | null
   getLeaves(): Iterable<Pick<RuntimeSyncedLeaf, 'tabId' | 'leafId'>>
   getPtys(): ReadonlyMap<string, RuntimePtyWorktreeRecord>

@@ -1,6 +1,7 @@
 import type { MessageRow, MessageType } from '../../../../orchestration/db/orchestration-records'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { MailboxDeliveryBatch } from '../../../../orchestration/db/messages/role-mailbox-delivery'
+import type { OrchestrationCheckResult } from '#shared/orchestration/mailbox/orchestration-check-output'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { RpcContext } from '../../../core'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
@@ -14,7 +15,7 @@ import {
 import { interruptedAcknowledgedCheck } from '../routing'
 import { routeAllMailboxPages } from './mailbox-page-routing'
 import { resolveRunScope } from '../runs/run-scope'
-import type { CheckParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
+import type { CheckParams } from '#shared/rpc-contract/orchestration/orchestration-params'
 import type { z } from 'zod'
 import type { MessageWake } from '../../../../orchestration/mailbox/runtime-message-waiters'
 import type {
@@ -27,7 +28,7 @@ import { withTakenRunCheckNext } from '../receipt-next'
 import { FEDERATION_RELAY_WAIT_REARM_MS } from '../../../../orchestration/federation/relay/federation-relay-scheduler'
 import { currentRunCoordinatorOrcaSessionId } from '../../../../orchestration/db/runs/run-coordinator-orca-session'
 import { resolveRunMailboxAudienceReader } from './check-mail-audience'
-import { ORCHESTRATION_MESSAGE_WAIT_DEFAULT_TIMEOUT_MS } from '../../../../../../shared/orchestration/mailbox/orchestration-message-wait-timeout'
+import { ORCHESTRATION_MESSAGE_WAIT_DEFAULT_TIMEOUT_MS } from '#shared/orchestration/mailbox/orchestration-message-wait-timeout'
 
 export async function checkRunMailbox(
   args: {
@@ -47,7 +48,7 @@ export async function checkRunMailbox(
     reconciliation: CheckMailReconciliation
     revalidateCaller: () => void
   } & RecoveredRunChecker
-): Promise<unknown> {
+): Promise<OrchestrationCheckResult> {
   const {
     params,
     runtime,
@@ -85,7 +86,7 @@ export async function checkRunMailbox(
   })
   const generation = run.consumer_generation
   const address = `run:${run.id}`
-  runtime.ensureOrchestrationFederationRelay(run.id)
+  runtime.parts.orchestration.ensureOrchestrationFederationRelay(run.id)
   await routeDirectSnapshot(run.id, handle, (throughSequence) =>
     db.directMail.routeUnreadDirectMessagesToRunMailbox(run.id, handle, throughSequence)
   )
@@ -239,7 +240,7 @@ export async function checkRunMailbox(
   const runCheck = Promise.withResolvers<void>()
   const rearmRelays = setInterval(() => {
     try {
-      runtime.ensureOrchestrationFederationRelay(run.id, { keepAwake: true })
+      runtime.parts.orchestration.ensureOrchestrationFederationRelay(run.id, { keepAwake: true })
     } catch (error) {
       console.warn('[orchestration] federation relay re-arm failed during check --wait', error)
     }

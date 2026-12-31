@@ -2,7 +2,7 @@ import type { RemoteInstallTransport } from '../../managed-server/install/remote
 import {
   getProcessOutputFields,
   iterateProcessOutputLines
-} from '../../../shared/process-observation/process-output-field-scanner'
+} from '#shared/process-observation/process-output-field-scanner'
 import {
   parseUnameToRelayPlatform,
   type RelayPlatform,
@@ -15,8 +15,8 @@ import {
   isSshExecTimeout,
   isUnconfirmedSshCommandTermination
 } from '../remote-exec/remote-exec-command'
-import { sliceTailAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { sliceTailAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { errorMessage } from '#shared/errors/error-message'
 import { isSshSessionLimitError } from '../connection/ssh-session-limit-error'
 
 import { powerShellCommand } from '../remote-exec/ssh-remote-powershell'
@@ -50,7 +50,11 @@ export function remoteHostPlatformFromUnameProbe(output: string): RemoteHostPlat
 
 export async function detectRemoteHostPlatform(
   conn: RemoteInstallTransport,
-  options?: { signal?: AbortSignal }
+  options?: {
+    signal?: AbortSignal
+    /** A WSL distro: never Windows, and a second command could start it after a stop. */
+    neverWindows?: boolean
+  }
 ): Promise<RemoteHostPlatform | null> {
   const uname = await detectUnamePlatform(conn, options?.signal)
   if (uname.kind === 'detected') {
@@ -59,7 +63,7 @@ export async function detectRemoteHostPlatform(
   if (uname.kind === 'failed' && shouldAbandonAfterUnameProbe(uname.error)) {
     throw uname.error
   }
-  const windows = await detectWindowsPlatform(conn, options?.signal)
+  const windows = options?.neverWindows ? uname : await detectWindowsPlatform(conn, options?.signal)
   if (windows.kind === 'detected') {
     return withShell(windows.platform, 'powershell_fallback')
   }
@@ -71,7 +75,7 @@ export async function detectRemoteHostPlatform(
     return null
   }
   console.warn(
-    `[ssh-relay] Remote platform detection failed (uname probe: ${uname.kind}, PowerShell probe: ${windows.kind}). ` +
+    `[ssh-relay] Remote platform detection failed (uname probe: ${uname.kind}, PowerShell probe: ${options?.neverWindows ? 'not asked' : windows.kind}). ` +
       `Remote output: "${summarizeProbeOutput(probeEvidence(uname) || probeEvidence(windows), MAX_LOGGED_OUTPUT_CHARS)}"`
   )
   throw undetectedPlatformError(uname, windows)

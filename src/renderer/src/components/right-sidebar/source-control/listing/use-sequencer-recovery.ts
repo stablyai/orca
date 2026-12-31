@@ -15,7 +15,7 @@ import { GIT_GRAPH_REFRESH_EVENT } from '@/lib/source-control/graph/git-graph-re
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { useSourceControlWorktreeContext } from './use-worktree-context'
 import { toastIfOperationRunChanged } from '../sync/operation-run-changed-toast'
-import type { GitCommitAction } from '../../../../../../shared/git/commands/git-commit-action'
+import type { GitCommitAction } from '#shared/git/commands/git-commit-action'
 import { useAppStore } from '@/store/index'
 import {
   resolveWorktreeGitCopyNow,

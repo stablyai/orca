@@ -1,9 +1,10 @@
-import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
-import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
+import { claudePlanRefusedAt } from '#shared/agent-usage/rate-limits/usage-sign-out'
+import { isSameUsageSlot } from '#shared/agent-usage/rate-limits/account-usage-observations'
+import type { ClaudeStatusLineRateLimits } from '#shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import type {
   ProviderRateLimits,
   RateLimitWindow
-} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   liveUsageHomeKey,
   type LiveUsageAccountResolver
@@ -16,12 +17,15 @@ import {
   isSameClaudeUsageWindow,
   mapClaudeUsageWindow
 } from '../providers/claude/claude-usage-window'
+import {
+  clearOutdatedNoPlanHolds,
+  resolveClaudeUsageHomeKey
+} from '../providers/claude/claude-usage-holds'
 import type { ActiveReadings } from './active-readings'
 import type { ClaudeUsageAccount } from './claude-usage-account'
 import type { FailureBackoff } from './failure-backoff'
 import type { InactiveClaudeUsage } from './inactive-claude-usage'
 import type { ProviderUsageGate } from './provider-usage-gate'
-import { liveClaudeResetGrants } from './live-claude-reset-grants'
 import { admitClaudeLiveWindow, type ClaudeStatusLineReport } from './live-claude-window-admission'
 import { withoutResetWindows } from './service-result-policy'
 import { LIVE_CLAUDE_INGEST_DEDUPE_MS, normalizeClaudeConfigDir } from './service-types'
@@ -32,7 +36,7 @@ type LiveUsageAccount = NonNullable<ReturnType<LiveUsageAccountResolver>>
 
 type ReportedClaudeLogin = Pick<
   NonNullable<ClaudeUsageAccount['login']>,
-  'configDir' | 'home' | 'provenance' | 'readingAccount'
+  'configDir' | 'home' | 'holdKey' | 'provenance' | 'readingAccount'
 >
 
 function isReadingOf(
@@ -42,6 +46,9 @@ function isReadingOf(
   const metadata = reading?.usageMetadata
   return isSameUsageSlot(metadata?.readingAccount ?? metadata?.attemptedAccount, account)
 }
+
+const planRefusalTime = (reading: ProviderRateLimits | null): number =>
+  (reading && claudePlanRefusedAt(reading)) ?? -Infinity
 
 /** Pairs paneKey with sessionId so a conversation resumed in two panes cannot interleave into a fake reset. */
 function statusLineReporterKey({ paneKey, sessionId }: ClaudeStatusLineRateLimits): string | null {
@@ -93,23 +100,12 @@ function liveClaudeReading(
 ): ProviderRateLimits {
   const kept = inherited?.usageMetadata?.authProvenance === login.provenance ? inherited : undefined
   const readingAccount = login.readingAccount ?? kept?.usageMetadata?.readingAccount
-  const fableWeekly = kept?.fableWeekly ?? null
   return {
     provider: 'claude',
     ...windows,
-    fableWeekly,
+    fableWeekly: kept?.fableWeekly ?? null,
     extraUsage: kept?.extraUsage ?? null,
     ...(kept?.planType ? { planType: kept.planType } : {}),
-    ...(kept?.claudeResetGrants
-      ? {
-          claudeResetGrants: liveClaudeResetGrants(
-            kept.claudeResetGrants,
-            { ...windows, fableWeekly },
-            previous
-          )
-        }
-      : {}),
-    ...(kept?.rateLimitResetCredits ? { rateLimitResetCredits: kept.rateLimitResetCredits } : {}),
     updatedAt: now,
     error: null,
     status: 'ok',
@@ -187,12 +183,17 @@ export class LiveClaudeUsage {
         previous && { window: previous[kind], updatedAt: previous.updatedAt }
       )
     const fresh = { session: admit('session'), weekly: admit('weekly') }
+    const usedAt = this.lastProvenUse(report, fresh)
     if (report.reporterKey !== null) {
       this.claudeSessionReports.remember(report.reporterKey, report.home, incoming, now)
     }
     if (!fresh.session && !fresh.weekly) {
       return
     }
+    if (usedAt <= planRefusalTime(previous)) {
+      return
+    }
+    clearOutdatedNoPlanHolds(login.holdKey, usedAt)
     // Kept snapshots can outlive a reset; never relabel a past-reset window as live.
     const inherited = previous ? withoutResetWindows(previous, now) : null
     // Partial statusline payloads leave unreported windows unchanged.
@@ -224,6 +225,19 @@ export class LiveClaudeUsage {
     )
   }
 
+  /** When this login last ran, or 0: an idle status line repeats old numbers, which prove nothing. */
+  private lastProvenUse(
+    { reporterKey, home, now, turnEndedAt }: ClaudeStatusLineReport,
+    fresh: Record<ClaudeLiveUsageWindowKind, RateLimitWindow | null>
+  ): number {
+    const differsFromLastReport = (kind: ClaudeLiveUsageWindowKind) => {
+      const last = this.claudeSessionReports.lastWindow(reporterKey, home, kind)
+      return Boolean(fresh[kind] && last && !isSameClaudeUsageWindow(last, fresh[kind]))
+    }
+    const differs = differsFromLastReport('session') || differsFromLastReport('weekly')
+    return turnEndedAt ?? (differs ? now : 0)
+  }
+
   /** The login a post speaks for, or null when it may not update usage now. */
   private reportedLogin(
     event: ClaudeStatusLineRateLimits,
@@ -235,6 +249,7 @@ export class LiveClaudeUsage {
       ? {
           configDir,
           home: event.configDir ?? undefined,
+          holdKey: resolveClaudeUsageHomeKey(event),
           provenance: `profile:${slot.account.accountId}`,
           readingAccount: slot.account
         }

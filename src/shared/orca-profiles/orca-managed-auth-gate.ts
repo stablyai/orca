@@ -30,7 +30,7 @@ export function hasAllowedOrgMembership(
 }
 
 /** True only when an allowed organization is actively selected and governing the session. */
-export function sessionMatchesAllowedOrgs(
+function sessionMatchesAllowedOrgs(
   organizations: readonly OrcaCloudOrgSummary[] | undefined,
   activeOrgId: string | undefined,
   allowedOrgIds: readonly string[] | undefined
@@ -51,7 +51,7 @@ export function sessionMatchesAllowedOrgs(
   return true
 }
 
-export function findPreferredAllowedOrgId(
+function findPreferredAllowedOrgId(
   organizations: readonly OrcaCloudOrgSummary[] | undefined,
   activeOrgId: string | undefined,
   allowedOrgIds: readonly string[] | undefined

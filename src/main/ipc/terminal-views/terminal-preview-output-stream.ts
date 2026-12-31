@@ -1,9 +1,9 @@
 import type { WebContents } from 'electron'
-import { iterateTerminalInputChunks } from '../../../shared/terminal/input/terminal-input'
+import { iterateTerminalInputChunks } from '#shared/terminal/input/terminal-input'
 import type {
   TerminalPreviewDataPayload,
   TerminalPreviewReplayChunk
-} from '../../../shared/terminal/replay/terminal-preview'
+} from '#shared/terminal/replay/terminal-preview'
 
 const OUTPUT_BATCH_MS = 5
 export const TERMINAL_PREVIEW_OUTPUT_BATCH_MAX_BYTES = 64 * 1024
@@ -11,7 +11,7 @@ const OUTPUT_IN_FLIGHT_MAX_BYTES = 512 * 1024
 const OUTPUT_PENDING_MAX_BYTES = 256 * 1024
 const INITIAL_PENDING_MAX_BYTES = 256 * 1024
 
-export type TerminalPreviewOutputMeta = {
+type TerminalPreviewOutputMeta = {
   seq?: number
   rawLength?: number
   transformed?: boolean

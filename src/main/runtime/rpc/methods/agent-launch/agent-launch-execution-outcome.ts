@@ -1,11 +1,11 @@
 import {
   AGENT_LAUNCH_TAB_CLOSED_CODE,
   AgentLaunchTabClosedError
-} from '../../../../../shared/agent-launch/contracts/agent-launch-tab-closed'
+} from '#shared/agent-launch/contracts/agent-launch-tab-closed'
 import {
   WorktreeCreateCollisionError,
   WORKTREE_CREATE_COLLISION_CODE
-} from '../../../../../shared/new-workspace/worktree-create-collision'
+} from '#shared/new-workspace/worktree-create-collision'
 import type { RpcContext } from '../../core'
 import { markEffectFreeRefusal } from '../../responses/effect-free-refusal'
 import { readsAgentLaunchTabClosed, type AgentLaunchRefusal } from './agent-launch-replay'
@@ -90,9 +90,9 @@ export async function settleLaunchWhoseTabWasClosed(
   early: EarlyAgentLaunchTab,
   admission: { fail: (code: string) => Promise<void> }
 ): Promise<never> {
-  const handle = context.runtime.getTerminalHandleForPaneKey(early.paneKey)
+  const handle = context.runtime.parts.records.getTerminalHandleForPaneKey(early.paneKey)
   if (handle) {
-    await context.runtime.closeTerminal(handle).catch(() => {})
+    await context.runtime.parts.tabClose.closeTerminal(handle).catch(() => {})
   }
   await settleQuietly(admission.fail(AGENT_LAUNCH_TAB_CLOSED_CODE))
   throw new AgentLaunchExecutionError(new AgentLaunchTabClosedError(), AGENT_LAUNCH_TAB_CLOSED_CODE)

@@ -1,8 +1,8 @@
 import { isAbsolute, normalize, posix, win32 } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { parseRoutableExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { parseRoutableExecutionHostId } from '#shared/execution-host/execution-host'
 import { statWithoutArchiveLock } from '../../filesystem/asar-transparent-fs'
-import type { ShellOpenLocalPathFailureReason } from '../../../shared/shell/opening/shell-open-types'
+import type { ShellOpenLocalPathFailureReason } from '#shared/shell/opening/shell-open-types'
 import { resolveWindowsPathAccess } from '../../windows/windows-path-access-host'
 import { wslMountedDrivePath } from '../../wsl/filesystem/wsl-mounted-drive-path'
 import {
@@ -25,7 +25,10 @@ export async function validateLocalPathTarget(
   // Injectable path rules allow checking Windows-only WSL UNC paths.
   pathApi: { normalize: (path: string) => string; isAbsolute: (path: string) => boolean },
   core: Pick<ShellCorePort, 'permitNetworkPaths'>
-): Promise<{ ok: true; path: string } | { ok: false; reason: 'not-absolute' | 'not-found' }> {
+): Promise<
+  | { ok: true; path: string; isDirectory: boolean }
+  | { ok: false; reason: 'not-absolute' | 'not-found' }
+> {
   const normalizedPath = pathApi.normalize(pathValue)
   if (!pathApi.isAbsolute(normalizedPath)) {
     return { ok: false, reason: 'not-absolute' }
@@ -33,10 +36,12 @@ export async function validateLocalPathTarget(
   if (!(await isPermittedShellNetworkPath(normalizedPath, core))) {
     return { ok: false, reason: 'not-found' }
   }
-  if (!(await pathExists(normalizedPath))) {
+  try {
+    const stats = await statWithoutArchiveLock(normalizedPath)
+    return { ok: true, path: normalizedPath, isDirectory: stats.isDirectory() }
+  } catch {
     return { ok: false, reason: 'not-found' }
   }
-  return { ok: true, path: normalizedPath }
 }
 
 // Route by path owner, never the focused server; missing ownership must fail.
@@ -56,7 +61,7 @@ export async function resolveOwnedPathTarget(
   core: Pick<ShellCorePort, 'permitNetworkPaths'>,
   drivePathOf = wslMountedDrivePath
 ): Promise<
-  | { ok: true; path: string; sharePath?: string }
+  | { ok: true; path: string; isDirectory: boolean; sharePath?: string }
   | { ok: false; reason: ShellOpenLocalPathFailureReason }
 > {
   if (isLocallyOwned(ownerHostId)) {

@@ -8,6 +8,7 @@ import { splitWorktreeId } from '#shared/worktree/id'
 import {
   createWorktreeHeadIdentityRefreshState,
   disposeWorktreeHeadIdentityRefreshState,
+  primaryCheckoutPathOf,
   refreshWorktreeHeadIdentities
 } from '../head-identity/worktree-head-identity-refresh'
 import {
@@ -15,6 +16,7 @@ import {
   supportsWorktreeHeadIdentityRefresh
 } from './worktree-base-directory-notifications'
 import type { WorktreeBaseWatchTarget } from './worktree-base-directory-event-filter'
+import { createWorktreeHeadIdentityCache } from '../head-identity/worktree-head-identity-reader'
 import { EMPTY_HEAD_IDENTITY_SCOPE } from '../head-identity/worktree-head-identity-scope'
 import {
   buildWorktreeBaseDirectoryWatchTargets,
@@ -144,11 +146,19 @@ async function replaceWatch(
   const previous = activeWatches.get(target.key)
   if (previous) {
     updateGitCommonWatchIndex(previous, false)
+    const primaryChanged =
+      target.kind === 'git-common' &&
+      primaryCheckoutPathOf(previous) !== primaryCheckoutPathOf(target)
     previous.repos = target.repos
     updateGitCommonWatchIndex(previous, true)
     previous.subscription.syncRepos?.()
     previous.mainWindow = mainWindow
     applyActiveGitStatusRefBinding(previous)
+    if (primaryChanged) {
+      // Keep the subscription and its pending events when the checkout moves.
+      previous.headIdentityRefresh.cache = createWorktreeHeadIdentityCache()
+      void refreshWorktreeHeadIdentities(previous, previous.headIdentityRefresh, true)
+    }
     return
   }
   try {
@@ -229,7 +239,7 @@ async function removeWatch(key: string): Promise<void> {
 
 const WORKTREE_BASE_WATCH_SYNC_CONCURRENCY = 8
 
-export async function syncWorktreeBaseDirectoryWatchers(
+async function syncWorktreeBaseDirectoryWatchers(
   store: Store,
   mainWindow: BroadcastableWindow | null
 ): Promise<void> {

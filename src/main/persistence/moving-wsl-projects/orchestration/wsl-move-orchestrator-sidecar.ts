@@ -1,7 +1,7 @@
 /** The orchestrator's hold on its sidecar: nothing moves on its own or saves before it is read. */
-import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
-import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
-import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
+import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
+import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
 import type { WslMoveOrchestratorPorts } from './wsl-move-orchestrator-ports'
 import { readWslMoveFinishedMove } from './wsl-move-orchestrator-finished-move'
 import {
@@ -11,7 +11,7 @@ import {
 import { sameWslMoveOrchestratorRecord } from './wsl-move-orchestrator-record-compare'
 
 /** Waits before re-trying a save a sharing violation refused (another process held the file). */
-export const WSL_MOVE_SIDECAR_SAVE_RETRY_MS = [50, 250, 1_000] as const
+const WSL_MOVE_SIDECAR_SAVE_RETRY_MS = [50, 250, 1_000] as const
 
 type Records = Map<string, WslMoveOrchestratorRecord>
 type Replay = (record: WslMoveOrchestratorRecord) => WslMoveOrchestratorRecord

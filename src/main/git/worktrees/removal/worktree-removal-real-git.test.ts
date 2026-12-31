@@ -20,7 +20,7 @@ import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
-import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import { listWorktreesStrict } from '../catalog/worktree-listing'
 import { forceDeleteLocalBranch } from './worktree-branch-removal'
 import {
@@ -176,6 +176,19 @@ describe('worktree removal against the real Git binary', () => {
 
     expect(existsSync(worktreePath)).toBe(true)
     expect(await isRegistered(worktreePath)).toBe(true)
+  })
+
+  it('keeps a new file that status.showUntrackedFiles=no hides from Git', async () => {
+    await git(['config', 'status.showUntrackedFiles', 'no'], repoPath)
+    const file = join(worktreePath, 'notes.txt')
+    await writeFile(file, 'only copy\n')
+
+    await expect(removeWorktree(repoPath, worktreePath, false)).rejects.toThrow()
+    expect(await readFile(file, 'utf8')).toBe('only copy\n')
+
+    await unlink(file)
+    await removeWorktree(repoPath, worktreePath, false)
+    expect(existsSync(worktreePath)).toBe(false)
   })
 
   it('checks identity only after a queued delete acquires its slot', async () => {

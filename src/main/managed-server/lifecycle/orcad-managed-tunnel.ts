@@ -1,6 +1,6 @@
-import type { KnownRuntimeEnvironment } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
-import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { KnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import type { SshConnection } from '../../ssh/connection/ssh-connection'
 import { probeManagedOrcadTunnel } from './orcad-managed-tunnel-resume'
 import { ensureManagedOrcadServing } from './orcad-managed-serving'
@@ -10,7 +10,7 @@ import {
 } from './orcad-managed-loaded-state'
 import { OrcadManagedTunnelManager } from './orcad-managed-tunnel-manager'
 import { buildOnBindableLocalPort } from './orcad-managed-tunnel-local-port'
-import { getRemoteRuntimeSharedControlAnsweredAt } from '../../ipc/runtime-environments/connections/runtime-environment-shared-control-answers'
+import { getRemoteRuntimeSharedControlAnsweredAt } from '../../runtime/environments/connections/runtime-environment-shared-control-answers'
 import {
   getSshConnectionManager,
   getSshTargetRegistryStore
@@ -89,6 +89,15 @@ export async function rebuildOrcadManagedTunnel(
         async () => await resolveEnvironmentOrNull(userDataPath, id)
       )
     )
+  )
+}
+
+export function rebuildOrcadManagedTunnelOverLiveSsh(
+  userDataPath: string,
+  environment: KnownRuntimeEnvironment
+): Promise<void> {
+  return managedTunnels.rebuildOverLiveSsh(environment, () =>
+    resolveEnvironmentOrNull(userDataPath, environment.id)
   )
 }
 

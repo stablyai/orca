@@ -1,12 +1,12 @@
 import { selectWorktreesByRepo } from '../catalog/workspace-record-fields'
-import type { QualifiedFolderHostState } from '../../../../../shared/folder-workspaces/folder-workspace-execution-host'
-import type { Worktree } from '../../../../../shared/worktree/types'
-import type { HostWorktreeTarget } from '../../../../../shared/worktree/host-qualified-identity'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import type { QualifiedFolderHostState } from '#shared/folder-workspaces/folder-workspace-execution-host'
+import type { Worktree } from '#shared/worktree/types'
+import type { HostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { findIndexedWorktreeOwnerForHost } from '../../../lib/workspace/ownership/worktree-runtime-owner-index'
 import type { AppState } from '../../types'
-import { getFolderWorkspaceWorktree } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import { resolveQualifiedIndexedFolderWorkspace } from '../../folder-workspaces/folder-workspace-record-index'
+import { getFolderWorkspaceWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
+import { resolveQualifiedIndexedFolderWorkspace } from '@/store/workspaces/catalog/folder-workspace-record-index'
 
 export type WorkspaceRecordState = Pick<AppState, 'worktreesByRepo' | 'folderWorkspaces'> &
   Pick<QualifiedFolderHostState, 'repos' | 'projectGroups'>

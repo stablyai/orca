@@ -22,7 +22,7 @@ import { LINEAR_ISSUE_ATTRIBUTE_FILTER_RUNTIME_CAPABILITY } from '../../../../sh
 import { translate } from '@/i18n/i18n'
 
 // Stores swallow ordinary read failures; rethrow typed mixed-version refusal so UI offers upgrade instead of falsely empty filtered results.
-export class LinearIssueAttributeFilterUnsupportedError extends Error {
+class LinearIssueAttributeFilterUnsupportedError extends Error {
   constructor(
     message = translate(
       'auto.runtime.errors.linearFilterUpdateRequired',
@@ -40,7 +40,7 @@ export function isLinearIssueAttributeFilterUnsupportedError(
   return error instanceof LinearIssueAttributeFilterUnsupportedError
 }
 
-export type LinearIssueFilter = 'assigned' | 'created' | 'all' | 'completed'
+type LinearIssueFilter = 'assigned' | 'created' | 'all' | 'completed'
 export type LinearReadOptions = { force?: boolean }
 
 export function linearReadForce(options?: LinearReadOptions): { force: true } | {} {
@@ -141,16 +141,24 @@ export async function linearSearchIssues(
   settings: RuntimeLinearSettings,
   query: string,
   limit?: number,
-  workspaceId?: LinearWorkspaceSelection | null
+  workspaceId?: LinearWorkspaceSelection | null,
+  teamIds?: string[]
 ): Promise<LinearIssue[]> {
-  return linearSearchIssuesForTarget(getLinearRuntimeTarget(settings), query, limit, workspaceId)
+  return linearSearchIssuesForTarget(
+    getLinearRuntimeTarget(settings),
+    query,
+    limit,
+    workspaceId,
+    teamIds
+  )
 }
 
 export async function linearSearchIssuesForTarget(
   target: RuntimeClientTarget,
   query: string,
   limit?: number,
-  workspaceId?: LinearWorkspaceSelection | null
+  workspaceId?: LinearWorkspaceSelection | null,
+  teamIds?: string[]
 ): Promise<LinearIssue[]> {
   if (!isRuntimeProviderSearchQueryWithinLimit(query)) {
     return []
@@ -159,10 +167,15 @@ export async function linearSearchIssuesForTarget(
     ? callRuntimeRpc(
         target,
         'linear.searchIssues',
-        { query, limit, workspaceId: workspaceId ?? undefined },
+        { query, limit, workspaceId: workspaceId ?? undefined, teamIds },
         { timeoutMs: 30_000 }
       )
-    : window.api.linear.searchIssues({ query, limit, workspaceId: workspaceId ?? undefined })
+    : window.api.linear.searchIssues({
+        query,
+        limit,
+        workspaceId: workspaceId ?? undefined,
+        teamIds
+      })
 }
 
 export async function linearListIssues(
@@ -170,7 +183,8 @@ export async function linearListIssues(
   filter?: LinearIssueFilter,
   limit?: number,
   workspaceId?: LinearWorkspaceSelection | null,
-  attributeFilter?: LinearIssueAttributeFilter | null
+  attributeFilter?: LinearIssueAttributeFilter | null,
+  teamIds?: string[]
 ): Promise<LinearCollectionResult<LinearIssue>> {
   const target = getLinearRuntimeTarget(settings)
   const canonicalAttributeFilter =
@@ -181,7 +195,8 @@ export async function linearListIssues(
     filter,
     limit,
     workspaceId: workspaceId ?? undefined,
-    ...(canonicalAttributeFilter ? { attributeFilter: canonicalAttributeFilter } : {})
+    ...(canonicalAttributeFilter ? { attributeFilter: canonicalAttributeFilter } : {}),
+    ...(teamIds ? { teamIds } : {})
   }
   if (
     target.kind === 'environment' &&

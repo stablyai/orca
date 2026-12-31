@@ -2,11 +2,12 @@ import { getOmpModelCommandSourceLines } from './omp-model-command-source'
 import { getPiPrefillHandlerSourceLines } from '../prefill-extension-source'
 import { getAgentStatusInputRedactionSourceLines } from './agent-status-input-redaction-source'
 import { getPiAgentStatusToolHandlersSourceLines } from './agent-status-tool-handlers-source'
-import type { PiAgentKind } from '../../../../shared/agent-launch/catalog/pi-agent-kind'
+import type { PiAgentKind } from '#shared/agent-launch/catalog/pi-agent-kind'
 import { getOmpSessionOwnerHandlerSourceLines } from './omp-session-status-owner-source'
 import { getOmpPlanReviewHandlerSourceLines } from './omp-plan-review-source'
 import { getPiAgentStatusUiPromptHandlerSourceLines } from './agent-status-ui-prompt-source'
 import { getPiAgentStatusCompactionHandlerSourceLines } from './agent-status-compaction-source'
+import { getPiHeldTurnEndHandlerSourceLines } from './agent-status-held-turn-end-source'
 import {
   drainExitedSubagentsLine,
   getPiSubagentRosterEventSourceLines,
@@ -187,6 +188,9 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind, managed = 
     ...(kind === 'omp' ? getPiPrefillHandlerSourceLines('omp', true) : []),
     `  onStatus('before_agent_start', (event${ctxParam}) => {`,
     ...captureSessionMetadata,
+    ...(kind === 'pi'
+      ? ["    piUserTurnPending = event?.messageType !== 'custom' && !piInputFromExtension"]
+      : []),
     "    post('before_agent_start', { prompt: event.prompt ?? '' })",
     '  })',
     '',
@@ -197,7 +201,12 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind, managed = 
     '    lifecycleState.runGeneration += 1',
     // Turn start proves no input-holding modal remains; recover missing dialog-close events.
     ...(kind === 'pi'
-      ? ['    piUiPromptDepth = 0', '    piTurnInFlight = true', '    clearReplyFinish()']
+      ? [
+          '    piUiPromptDepth = 0',
+          '    piTurnInFlight = true',
+          '    clearReplyFinish()',
+          '    rememberUserTurnPriorChildren()'
+        ]
       : []),
     "    post('agent_start')",
     '  })',
@@ -211,6 +220,7 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind, managed = 
     ...(kind === 'prime-agent' ? [] : getOmpPlanReviewHandlerSourceLines()),
     ...getPiAgentStatusUiPromptHandlerSourceLines(kind),
     ...getPiAgentStatusCompactionHandlerSourceLines(kind),
+    ...getPiHeldTurnEndHandlerSourceLines(kind),
     ...modelSelectHandler,
     '  // message_end finalizes preview text before agent_end, so dashboards see the latest reply sooner.',
     `  onStatus('message_end', (event${ctxParam}) => {`,
@@ -243,6 +253,7 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind, managed = 
     drainExitedSubagentsLine,
     '    if (isHeldByChildren()) {',
     '      lifecycleState.waiting = true',
+    ...(kind === 'pi' ? ['      postHeldTurnEnd()'] : []),
     '      return false',
     '    }',
     '    lifecycleState.waiting = false',

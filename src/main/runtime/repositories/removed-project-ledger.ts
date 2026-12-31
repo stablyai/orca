@@ -1,12 +1,9 @@
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import {
-  getRepoExecutionHostId,
-  isRepoOnCatalogHost
-} from '../../../shared/execution-host/execution-host'
-import { getRepoKind, isFolderRepo } from '../../../shared/repository/repo-kind'
-import type { Repo, RepoKind } from '../../../shared/repository/repo-types'
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
+import { getRepoExecutionHostId, isRepoOnCatalogHost } from '#shared/execution-host/execution-host'
+import { getRepoKind, isFolderRepo } from '#shared/repository/repo-kind'
+import type { Repo, RepoKind } from '#shared/repository/repo-types'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { assertWslUncPathRunning } from '../../wsl/filesystem/wsl-unc-access-gate'
 
 /** The repo fields the ledger reads, for both the removed and the re-added project. */
@@ -16,7 +13,7 @@ export type LedgerRepo = Pick<
 >
 
 /** Where a removed project lived; a re-add at the same place may claim its chats. */
-export type RemovedProjectLocation = {
+type RemovedProjectLocation = {
   repoId: string
   path: string
   kind: RepoKind

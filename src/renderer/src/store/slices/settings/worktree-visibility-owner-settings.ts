@@ -6,12 +6,12 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { WorktreeVisibilityDefaults } from '../../../../../shared/repository/repo-types'
-import { normalizeWorktreeVisibilityDefaults } from '../../../../../shared/worktree/visibility/external-worktree-visibility'
-import { WORKTREE_VISIBILITY_SOURCE_DEFAULTS_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/execution-host/execution-host'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { WorktreeVisibilityDefaults } from '#shared/repository/repo-types'
+import { normalizeWorktreeVisibilityDefaults } from '#shared/worktree/visibility/external-worktree-visibility'
+import { WORKTREE_VISIBILITY_SOURCE_DEFAULTS_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AppState, AppStoreSet } from '../../types'
 
 export type WorktreeVisibilityDefaultsByHost = Partial<
@@ -22,7 +22,7 @@ export async function readRuntimeWorktreeVisibilityDefaults(
   environmentId: string
 ): Promise<WorktreeVisibilityDefaults | null | undefined> {
   try {
-    const result = await callRuntimeRpc<{ settings: Partial<GlobalSettings> }>(
+    const result = await callRuntimeRpc(
       { kind: 'environment', environmentId },
       'settings.get',
       undefined,

@@ -1,11 +1,12 @@
-import type { RuntimeTerminalCreate } from '../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
+import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
 /** Terminal launches create agent-first worktrees; structured launches create the workspace without an agent and add chat afterwards.
  * The executor chooses; setup, default tabs, provenance and lineage use the normal create path. */
 
 import { callerLaunchSource } from '../../../../agent-launch/agent-started-telemetry'
-import { buildCliWorkspaceProvenance } from '../../../../../shared/worktree/creation/cli-workspace-provenance'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import type { OrcaRuntimeService } from '../../../orca-runtime'
+import { buildCliWorkspaceProvenance } from '#shared/worktree/creation/cli-workspace-provenance'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { CreateWorktreeResult } from '#shared/worktree/create-types'
+import type { WorkspaceCreationsPart } from '../../../workspaces/creation/workspace-creations-part'
 import {
   finishAutomationWorkspaceProvenanceRequest,
   releaseAutomationWorkspaceProvenanceRequest,
@@ -28,8 +29,8 @@ import {
 import {
   toAgentLaunchPreferences,
   toTerminalSessionOptionValues
-} from '../../../../../shared/agent-launch/choices/agent-launch-preferences'
-import type { AgentLaunchParams } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
+} from '#shared/agent-launch/choices/agent-launch-preferences'
+import type { AgentLaunchParams } from '#shared/rpc-contract/agent-launch/agent-launch-params'
 import { agentLaunchFolderWorkspaceCreator } from './agent-launch-folder-workspace-creation'
 import { agentLaunchMovesHostWindow } from './agent-launch-tab-publication'
 
@@ -48,7 +49,9 @@ export function agentLaunchWorkspaceFactory(
   return {
     createFolderWorkspace: agentLaunchFolderWorkspaceCreator(context, agent),
     createRecoveryShell: async (worktreeId) => {
-      await context.runtime.createTerminal(`id:${worktreeId}`, { surfaceOwner: false })
+      await context.runtime.parts.launches.createTerminal(`id:${worktreeId}`, {
+        surfaceOwner: false
+      })
     },
     createWorktree: async ({
       create,
@@ -77,19 +80,19 @@ export function agentLaunchWorkspaceFactory(
       const repo = await runtime.showRepo(worktreeCreateRepoSelector(params)).catch(refusal.rethrow)
       const automationProvenance =
         resolveAutomationWorkspaceProvenance({
-          authority: runtime,
+          authority: runtime.parts.commands.automations,
           repoSelector: params.repo,
           repo,
           request: params.automationProvenanceRequest,
           ignoreUnknownAutomation: true
         }) ??
         resolveClientAutomationWorkspaceProvenance({
-          authority: runtime,
+          authority: runtime.parts.commands.automations,
           provenance: params.clientAutomationProvenance
         })
       // Reserved before creation so a retry can recover; a failed attempt has to release it.
       try {
-        const result = await runtime.createManagedWorktree({
+        const result = await runtime.parts.workspaceCreation.createManagedWorktree({
           onStartupTerminalCreated: (terminal) => {
             startupTerminalCreation = terminal
           },
@@ -142,7 +145,7 @@ export function agentLaunchWorkspaceFactory(
           observeSetupCompletion: true
         })
         if (!startupAgent) {
-          await waitForStructuredSetup(runtime, result.setupReceipt)
+          await waitForStructuredSetup(runtime.parts.workspaceCreation, result.setupReceipt)
         }
         finishAutomationWorkspaceProvenanceRequest(params.automationProvenanceRequest)
         const warning =
@@ -186,8 +189,8 @@ function withoutHostActivation(params: WorktreeCreateParams): WorktreeCreatePara
 }
 
 export async function waitForStructuredSetup(
-  runtime: Pick<OrcaRuntimeService, 'waitForSetupTerminalCompletion'>,
-  receipt: Awaited<ReturnType<OrcaRuntimeService['createManagedWorktree']>>['setupReceipt']
+  workspaceCreation: Pick<WorkspaceCreationsPart, 'waitForSetupTerminalCompletion'>,
+  receipt: CreateWorktreeResult['setupReceipt']
 ): Promise<void> {
   if (
     !receipt ||
@@ -201,7 +204,7 @@ export async function waitForStructuredSetup(
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     await Promise.race([
-      runtime.waitForSetupTerminalCompletion(receipt.terminalHandle, abort.signal),
+      workspaceCreation.waitForSetupTerminalCompletion(receipt.terminalHandle, abort.signal),
       new Promise<void>((resolve) => {
         timer = setTimeout(() => {
           abort.abort(new Error('structured_setup_wait_timeout'))

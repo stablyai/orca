@@ -1,10 +1,6 @@
 import { toast } from 'sonner'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
-import {
-  isPluginUiLanguage,
-  normalizeUiLanguage,
-  type UiLanguage
-} from '../../../../shared/i18n/ui-language'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { isPluginUiLanguage, normalizeUiLanguage, type UiLanguage } from '#shared/i18n/ui-language'
 import { loadRendererUiLanguage, RendererLanguageLoadError, translate } from '@/i18n/i18n'
 import { useLanguageReadiness } from '@/i18n/language-readiness'
 import { useAppStore } from '@/store'

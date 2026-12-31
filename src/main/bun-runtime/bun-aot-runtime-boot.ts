@@ -9,6 +9,7 @@ import {
   ORCA_DISABLE_BUN_AOT_RUNTIME_ENV,
   setInstalledBunAotRuntimePath
 } from '#shared/runtime/desktop-bun-aot-runtime'
+import type { DaemonAdoptedAppVersionMatch } from '#shared/telemetry/daemon-adoption-telemetry'
 import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 import { errorMessage } from '#shared/errors/error-message'
 import { track } from '../telemetry/client'
@@ -22,7 +23,7 @@ import {
 } from './bun-aot-runtime-download'
 import { setBunAotHealthEnrollment } from './bun-aot-runtime-health'
 
-export type BunAotLifecycleAction =
+type BunAotLifecycleAction =
   | 'download_started'
   | 'download_stalled'
   | 'download_cancelled'
@@ -60,11 +61,15 @@ export function trackBunAotRuntimeBootOutcome(
 
 export function trackBunAotRuntimeAutoDisabled(
   errorCode: string,
-  enrollment?: BunAotRolloutEnrollment
+  enrollment?: BunAotRolloutEnrollment,
+  daemonAppVersionMatch?: DaemonAdoptedAppVersionMatch,
+  endedByRestart?: boolean
 ): void {
   trackBunAotLifecycle('auto_disabled', {
     error_code: errorCode,
-    ...(enrollment ? { enrollment } : {})
+    ...(enrollment ? { enrollment } : {}),
+    ...(daemonAppVersionMatch ? { daemon_app_version_match: daemonAppVersionMatch } : {}),
+    ...(endedByRestart ? { ended_by_restart: true } : {})
   })
 }
 
@@ -118,7 +123,7 @@ export async function clearBunAotDisabledAfterFailureMarker(
   })
 }
 
-export function createStallTimer(
+function createStallTimer(
   timeoutMs: number,
   onStall: () => void
 ): { arm: () => void; clear: () => void } {

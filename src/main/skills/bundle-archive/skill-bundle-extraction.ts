@@ -8,13 +8,13 @@ import {
   parseSkillBundleManifest,
   type AgentPluginManifestV1,
   type SkillBundleManifestV1
-} from '../../../shared/skills/packages/skill-bundle-manifest'
+} from '#shared/skills/packages/skill-bundle-manifest'
 import {
   SKILL_PACKAGE_MAX_MANIFEST_BYTES,
   type SkillPackageFile
-} from '../../../shared/skills/packages/skill-package-manifest'
-import { SKILL_INSTALL_CANCELLED_FAILURE } from '../../../shared/skills/installation/skill-install-failure'
-import { summarizeSkillMarkdown } from '../../../shared/skills/discovery/skill-metadata'
+} from '#shared/skills/packages/skill-package-manifest'
+import { SKILL_INSTALL_CANCELLED_FAILURE } from '#shared/skills/installation/skill-install-failure'
+import { summarizeSkillMarkdown } from '#shared/skills/discovery/skill-metadata'
 import { observeSkillPackage } from '../package-archive/skill-package-identity'
 import {
   openSkillTarGzip,
@@ -25,7 +25,7 @@ import {
 import { USTAR_BLOCK_BYTES as SKILL_TAR_BLOCK_BYTES } from '../../archive/ustar-entry-header'
 import { SkillInstallOperationError } from '../install/skill-install-operation-error'
 
-export type SkillBundleExtractionResult = {
+type SkillBundleExtractionResult = {
   pluginManifest: AgentPluginManifestV1
   manifest: SkillBundleManifestV1
   skillsDirectory: string

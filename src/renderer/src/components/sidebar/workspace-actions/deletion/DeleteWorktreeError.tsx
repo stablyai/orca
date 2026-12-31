@@ -7,8 +7,11 @@ import {
   isLockedWorktreeRemovalError,
   isStructuredSessionForceDeleteReason,
   isSubmoduleWorktreeRemovalRefusal,
+  isUncheckedWorktreeRemovalRefusal,
+  PARTIAL_WORKTREE_REMOVAL_WARNING,
   type WorktreeForceDeleteReason
-} from '../../../../../../shared/worktree/removal/removal'
+} from '#shared/worktree/removal/removal'
+import { getUncheckedRemovalRefusalCopy } from './delete-worktree-toast'
 
 function getForceDeleteSummary(
   reason: WorktreeForceDeleteReason | null,
@@ -59,6 +62,15 @@ function getForceDeleteSummary(
   }
 }
 
+function getUncheckedSummary(canForceDelete: boolean, t: Translate): string {
+  return canForceDelete
+    ? getUncheckedRemovalRefusalCopy(t)
+    : t(
+        'worktree.delete.reason.uncheckedNoForce',
+        "Orca couldn't check this workspace for uncommitted changes or submodules."
+      )
+}
+
 function getLockedSummary(rawError: string, t: Translate): string | null {
   if (!isLockedWorktreeRemovalError(rawError)) {
     return null
@@ -105,12 +117,16 @@ export function DeleteWorktreeError({
         forceDeleteReason ??
         null)
       : null
-  const reasonSummary = getForceDeleteSummary(resolvedReason, canForceDelete, t)
+  const reasonSummary =
+    isSubmodule && isUncheckedWorktreeRemovalRefusal(authoritativeError)
+      ? getUncheckedSummary(canForceDelete, t)
+      : getForceDeleteSummary(resolvedReason, canForceDelete, t)
   const lockedSummary =
     reasonSummary || sessionReason ? null : getLockedSummary(authoritativeError, t)
   const summary = reasonSummary ?? lockedSummary ?? message
   const detailsText = authoritativeError
-  const showDetails = summary !== detailsText
+  const showDetails =
+    summary !== detailsText && !detailsText.startsWith(PARTIAL_WORKTREE_REMOVAL_WARNING)
 
   return (
     <div className="min-w-0 space-y-1.5 pb-2">

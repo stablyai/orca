@@ -1,7 +1,7 @@
 import { parentPort, workerData } from 'node:worker_threads'
 import { writeProfileStateBackup } from './profile-state-backup-job'
 import { installWorkerSendLedger } from '../../../worker-threads/worker-send-ledger'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 installWorkerSendLedger('orca-profile-state-backup')
 

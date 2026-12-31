@@ -1,7 +1,7 @@
 // What Composio's answers can mean to Orca, each as its own error so callers can tell them apart.
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { BotFailureError } from '../../shared/bots/core/bot-failure-copy'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { BotFailureError } from '#shared/bots/core/bot-failure-copy'
 
 /** Composio refused the key: deleted, regenerated, or not a project key. */
 export class ComposioKeyRejectedError extends Error {
@@ -103,11 +103,3 @@ const ErrorBody = lazyZodSchema(() =>
 )
 
 export const composioErrorOf = (json: unknown) => ErrorBody.safeParse(json).data?.error
-
-export function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text)
-  } catch {
-    return null
-  }
-}

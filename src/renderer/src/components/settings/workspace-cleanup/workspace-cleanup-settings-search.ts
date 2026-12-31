@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react'
 import { subscribeTranslationResourceVersion } from '@/i18n/translation-resource-version'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translate } from '@/i18n/i18n'
-import { WORKSPACE_ARCHIVE_SUPPORTED } from '../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
+import { WORKSPACE_ARCHIVE_SUPPORTED } from '#shared/workspace-cleanup/workspace-cleanup-policy'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { searchKeywords } from '../search/settings-search-keywords'
 
@@ -32,7 +32,8 @@ export const getWorkspaceCleanupSettingsSearchParts = createLocalizedCatalog(
         ),
         keywords: searchKeywords([
           ...cleanupKeywords(),
-          ['components.settings.workspaceCleanup.search.manual', 'manual']
+          ['components.settings.workspaceCleanup.search.manual', 'manual'],
+          ['components.settings.workspaceCleanup.manual.label', 'Delete workspaces you pick']
         ])
       },
       // The Automatic cleanup heading, shown whether rules are off, on or running.
@@ -137,6 +138,17 @@ export const getWorkspaceCleanupSettingsSearchParts = createLocalizedCatalog(
         keywords: searchKeywords([
           ['components.settings.workspaceCleanup.search.orchestration', 'orchestration']
         ])
+      },
+      openBotItems: {
+        title: translate(
+          'components.settings.workspaceCleanup.openBotItems.title',
+          'Clean up finished workers while bot items are open'
+        ),
+        description: translate(
+          'components.settings.workspaceCleanup.openBotItems.description',
+          'When a cleanup rule matches, Orca can delete a finished worker’s workspace before its bot item closes. Git-ignored files in the workspace are deleted too.'
+        ),
+        keywords: [...cleanupKeywords(), ...botsSearchKeywords()]
       },
       keepIgnoredFiles: {
         title: translate(

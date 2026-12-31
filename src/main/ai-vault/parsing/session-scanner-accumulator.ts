@@ -1,21 +1,21 @@
 import { basename, extname } from 'node:path'
-import { generatedSessionTitle } from '../../../shared/ai-vault/contracts/ai-vault-session-title'
+import { generatedSessionTitle } from '#shared/ai-vault/contracts/ai-vault-session-title'
 import type {
   AiVaultAgent,
   AiVaultSession,
   AiVaultSessionTitleKind
-} from '../../../shared/ai-vault/contracts/ai-vault-types'
-import { buildAiVaultResumeCommand } from '../../../shared/ai-vault/resume/ai-vault-resume-command'
+} from '#shared/ai-vault/contracts/ai-vault-types'
+import { buildAiVaultResumeCommand } from '#shared/ai-vault/resume/ai-vault-resume-command'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type {
   FileWithMtime,
   ResumableSessionParseState,
   SessionAccumulator
 } from '../session-scanner-types'
-import { extractString } from '../../../shared/text/trimmed-string'
+import { extractString } from '#shared/text/trimmed-string'
 import { timestampMs } from './session-record-time'
 import {
   NO_TRANSCRIPT_MESSAGES,
@@ -46,6 +46,10 @@ export function createAccumulator(args: {
     totalTokens: 0,
     previewMessages: [],
     previewMessagesTruncated: false,
+    antigravityOpeningPrompt: undefined,
+    antigravitySubagent: undefined,
+    copilotCumulativeShutdownTokens: undefined,
+    sessionOrigin: undefined,
     firstUserPrompt: null,
     lastUserPrompt: null,
     queuedMessageCount: 0,
@@ -73,7 +77,35 @@ export function accumulatorSessionIdentity(
 }
 
 export function cloneSessionAccumulator(accumulator: SessionAccumulator): SessionAccumulator {
-  return { ...accumulator, previewMessages: [...accumulator.previewMessages] }
+  return {
+    agent: accumulator.agent,
+    messages: accumulator.messages,
+    sessionId: accumulator.sessionId,
+    title: accumulator.title,
+    fallbackTitle: accumulator.fallbackTitle,
+    cwd: accumulator.cwd,
+    latestCwd: accumulator.latestCwd,
+    branch: accumulator.branch,
+    model: accumulator.model,
+    filePath: accumulator.filePath,
+    createdAt: accumulator.createdAt,
+    updatedAt: accumulator.updatedAt,
+    modifiedAt: accumulator.modifiedAt,
+    messageCount: accumulator.messageCount,
+    totalTokens: accumulator.totalTokens,
+    previewMessages: accumulator.previewMessages.slice(),
+    previewMessagesTruncated: accumulator.previewMessagesTruncated,
+    antigravityOpeningPrompt: accumulator.antigravityOpeningPrompt,
+    antigravitySubagent: accumulator.antigravitySubagent,
+    copilotCumulativeShutdownTokens: accumulator.copilotCumulativeShutdownTokens,
+    sessionOrigin: accumulator.sessionOrigin,
+    firstUserPrompt: accumulator.firstUserPrompt,
+    lastUserPrompt: accumulator.lastUserPrompt,
+    queuedMessageCount: accumulator.queuedMessageCount,
+    subagentTranscriptCount: accumulator.subagentTranscriptCount,
+    earliestTimestampMs: accumulator.earliestTimestampMs,
+    latestTimestampMs: accumulator.latestTimestampMs
+  }
 }
 
 // Use only when the accumulator contains all parser state; closure state needs a custom resume implementation.
@@ -97,8 +129,9 @@ export function accumulatorFoldResumeState(
     // Snapshot so appends cannot change published previews and sidecar merges stay outside the live fold.
     finalize: (platform, options) =>
       finalizeSession(cloneSessionAccumulator(accumulator), platform, {
-        ...options,
-        ...(titleKind ? { titleKind } : {})
+        executionHostId: options?.executionHostId,
+        executionHostPlatform: options?.executionHostPlatform,
+        titleKind
       })
   }
 }
@@ -135,6 +168,9 @@ export function finalizeSession(
     title,
     ...(options.titleKind ? { titleKind: options.titleKind } : {}),
     cwd: accumulator.cwd,
+    ...(accumulator.latestCwd && accumulator.latestCwd !== accumulator.cwd
+      ? { latestCwd: accumulator.latestCwd }
+      : {}),
     branch: accumulator.branch,
     model: accumulator.model,
     filePath: accumulator.filePath,
@@ -161,6 +197,9 @@ export function finalizeSession(
       platform,
       codexHome: options.codexHome
     }),
+    ...(accumulator.sessionOrigin && accumulator.sessionOrigin !== 'main'
+      ? { subagentSource: accumulator.sessionOrigin }
+      : {}),
     subagent: null
   }
 }
@@ -203,6 +242,9 @@ export function updateLatestLocation(
   const parsed = timestamp ? Date.parse(timestamp) : accumulator.latestTimestampMs
   if (!Number.isFinite(parsed) || parsed < accumulator.latestTimestampMs) {
     return
+  }
+  if (accumulator.agent === 'claude') {
+    accumulator.latestCwd = extractString(record.cwd) ?? accumulator.latestCwd
   }
   const branch = extractString(record.gitBranch)
   if (branch) {

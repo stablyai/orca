@@ -8,10 +8,7 @@ import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  AI_VAULT_AGENTS,
-  aiVaultHistoryAgents
-} from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import { AI_VAULT_AGENTS, aiVaultHistoryAgents } from '#shared/ai-vault/contracts/ai-vault-types'
 import AiVaultPanel from '../panel/AiVaultPanel'
 import type { AiVaultPanelHandle } from '../scope/ai-vault-panel-handle'
 import { readAgentSessionHistoryModalRequest } from '../panel/agent-session-history-modal'

@@ -1,3 +1,6 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { FleetAgentStatusEvidence } from '#shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
@@ -13,6 +16,7 @@ import { CrewDatabaseWatch } from './crew/crew-database-watch'
 import type { RuntimeAgentOrchestrationDependencies } from './crew/runtime-agent-orchestration-projection'
 import type { IncrementalConversion } from './db/maintenance/orchestration-db-incremental-conversion'
 import { OrchestrationDatabase } from './db/orchestration-database'
+import { hasSavedSleepingPane } from './db/maintenance/settled-run-pane-liveness'
 import type { OrchestrationDb } from './db/orchestration-db'
 import { whenOrchestrationDbClassLoads } from './db/orchestration-db-class'
 import { orchestrationDbFile } from './db/orchestration-db-file'
@@ -59,7 +63,9 @@ export class RuntimeOrchestrationPart implements RuntimeOrchestration {
     path: () => this.orchestrationDbPath(),
     liveness: {
       isLiveHandle: (handle) => this.isLiveOrchestrationHandle(handle),
-      isLivePane: (paneKey) => this.deps.records().hasLiveTerminalForPaneKey(paneKey),
+      isLivePane: (paneKey) =>
+        this.deps.records().hasLiveTerminalForPaneKey(paneKey) ||
+        hasSavedSleepingPane(this.deps.host.store, paneKey),
       waitedMailboxes: () => this.deps.input().messageWaiters.map.keys()
     },
     getItemDispatchHolds: () => this.deps.bots().botItemDispatchHolds,
@@ -160,6 +166,22 @@ export class RuntimeOrchestrationPart implements RuntimeOrchestration {
     return this.orchestrationFederation.listWorkerServers()
   }
 
+  callOrchestrationWorkerServer<Method extends TypedReplyMethod>(
+    selector: string,
+    method: Method,
+    params: RpcSendParams<Method>,
+    timeoutMs?: number,
+    envelope?: RuntimeOrchestrationEnvelope,
+    internal?: OrchestrationEnvironmentCallOptions
+  ): Promise<RpcResultByMethod[Method]>
+  callOrchestrationWorkerServer(
+    selector: string,
+    method: string,
+    params: unknown,
+    timeoutMs?: number,
+    envelope?: RuntimeOrchestrationEnvelope,
+    internal?: OrchestrationEnvironmentCallOptions
+  ): Promise<unknown>
   callOrchestrationWorkerServer(
     selector: string,
     method: string,

@@ -1,4 +1,4 @@
-export type BrowserHomePageDraftState = {
+type BrowserHomePageDraftState = {
   persisted: string
   value: string
 }

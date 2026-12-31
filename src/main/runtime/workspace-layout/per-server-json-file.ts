@@ -1,8 +1,8 @@
 // Debounced per-server JSON file shared by the paired-server overlay and last-seen stores.
 
 import { join } from 'node:path'
-import { isFileMissing } from '../../../shared/errors/errno-code'
-import { readTextFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
+import { isFileMissing } from '#shared/errors/errno-code'
+import { readTextFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
 import { AtomicSnapshotWriter } from '../../persistence/atomic-snapshot-writer'
 import {
   pathForUnsaved,
@@ -15,6 +15,7 @@ import {
 const DEFAULT_SAVE_DEBOUNCE_MS = 2_000
 
 export class PerServerJsonFile<Entry> {
+  runId?: string
   readonly entries = new Map<string, Entry>()
   /** Servers edited since initialize; the async disk load must not overwrite them. */
   private readonly mutatedEnvs = new Set<string>()
@@ -33,12 +34,12 @@ export class PerServerJsonFile<Entry> {
   /** Whether the disk's copy is in `entries`; before that a save could drop servers it holds. */
   private loaded = false
   private dirty = false
-  private inFlightWrites = 0
+  private flushing: Promise<void> | null = null
 
   constructor(
     private readonly fileName: string,
     private readonly version: number,
-    private readonly parse: (raw: unknown) => Map<string, Entry>,
+    private readonly parse: (raw: unknown, runId?: string) => Map<string, Entry>,
     private readonly debounceMs = DEFAULT_SAVE_DEBOUNCE_MS,
     /** Adds a copy of a server that was read after windows could have edited it; without it the one here wins. */
     private readonly addLate?: (current: Entry | undefined, late: Entry) => Entry
@@ -65,7 +66,7 @@ export class PerServerJsonFile<Entry> {
     this.filePath = filePath
     this.onLoaded = onLoaded
     this.dirty = false
-    this.inFlightWrites = 0
+    this.flushing = null
     this.loaded = false
     const generation = this.loadGeneration
     this.loadPromise = this.read().then(() => {
@@ -107,7 +108,7 @@ export class PerServerJsonFile<Entry> {
       clearTimeout(this.saveTimer)
       this.saveTimer = null
     }
-    if ((!this.dirty && this.inFlightWrites === 0) || !this.writer) {
+    if ((!this.dirty && !this.flushing) || !this.writer) {
       return
     }
     this.writer.writeSync(() => this.serialize())
@@ -147,7 +148,7 @@ export class PerServerJsonFile<Entry> {
   }
 
   private flushAtLast(): void {
-    if (!this.unread || (!this.dirty && this.inFlightWrites === 0)) {
+    if (!this.unread || (!this.dirty && !this.flushing)) {
       this.flushSync()
       return
     }
@@ -156,7 +157,7 @@ export class PerServerJsonFile<Entry> {
       new AtomicSnapshotWriter(() => pathForUnsaved(this.filePath)).writeSync(() => this.content())
       // Still unread, and nothing is left to save: a later call must not replace the file either.
       this.dirty = false
-      this.inFlightWrites = 0
+      this.flushing = null
       return
     }
     if (copy && this.takeStored(copy.raw, true) && copy.path !== this.filePath) {
@@ -172,35 +173,49 @@ export class PerServerJsonFile<Entry> {
       return
     }
     this.saveTimer = setTimeout(() => {
-      this.saveTimer = null
-      if (!this.dirty || !this.writer) {
-        return
-      }
-      const writer = this.writer
-      const generation = this.loadGeneration
-      this.dirty = false
-      this.inFlightWrites += 1
-      const write = async (): Promise<void> => {
-        const readCopies = this.readCopies
-        await writer.write(() => this.serialize())
-        if (readCopies.length > 0 && this.readCopies === readCopies) {
-          this.readCopies = []
-          this.readCopies.push(...(await removeFileCopies(readCopies)))
-        }
-      }
-      void (this.unread ? this.read().then(write) : write())
-        .catch(() => {
-          if (this.writer === writer && this.loadGeneration === generation) {
-            this.scheduleSave()
-          }
-        })
-        .finally(() => {
-          if (this.writer === writer) {
-            this.inFlightWrites = Math.max(0, this.inFlightWrites - 1)
-          }
-        })
+      void this.flushPending().catch(() => {})
     }, this.debounceMs)
     this.saveTimer.unref?.()
+  }
+
+  async flushPending(): Promise<void> {
+    if (this.saveTimer) {
+      clearTimeout(this.saveTimer)
+    }
+    this.saveTimer = null
+    const writer = this.writer
+    if (!this.dirty || !writer) {
+      return this.flushing ?? writer?.waitForPendingWrite()
+    }
+    // A repeated save must also wait for the read before the writer starts.
+    const flush = this.writePending(writer).finally(() => {
+      if (this.flushing === flush) {
+        this.flushing = null
+      }
+    })
+    this.flushing = flush
+    return flush
+  }
+
+  private async writePending(writer: AtomicSnapshotWriter): Promise<void> {
+    const generation = this.loadGeneration
+    this.dirty = false
+    try {
+      if (this.unread) {
+        await this.read()
+      }
+      const readCopies = this.readCopies
+      await writer.write(() => this.serialize())
+      if (readCopies.length > 0 && this.readCopies === readCopies) {
+        this.readCopies = []
+        this.readCopies.push(...(await removeFileCopies(readCopies)))
+      }
+    } catch (error) {
+      if (this.writer === writer && this.loadGeneration === generation) {
+        this.scheduleSave()
+      }
+      throw error
+    }
   }
 
   private read(): Promise<void> {
@@ -244,7 +259,7 @@ export class PerServerJsonFile<Entry> {
   private takeStored(raw: string, isLate: boolean): boolean {
     let stored: Map<string, Entry>
     try {
-      stored = this.parse(JSON.parse(raw))
+      stored = this.parse(JSON.parse(raw), isLate ? undefined : this.runId)
     } catch {
       return false // Damaged content starts empty.
     }
@@ -284,6 +299,10 @@ export class PerServerJsonFile<Entry> {
   }
 
   private content(): string {
-    return JSON.stringify({ version: this.version, servers: Object.fromEntries(this.entries) })
+    return JSON.stringify({
+      version: this.version,
+      run: this.runId,
+      servers: Object.fromEntries(this.entries)
+    })
   }
 }

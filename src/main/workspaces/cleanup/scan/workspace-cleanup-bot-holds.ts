@@ -180,7 +180,7 @@ function isLosslessBotGitState(
  * Evaluates bot holds and `botWorkspaces` qualification for one workspace.
  * Computes ALL fail-closed holds UNCONDITIONALLY before considering shared-folder membership
  * or qualification, so shared folders, corrupt storage, unfinished bot automations, retained
- * workers, open bot items, and cross-repo PRs ALWAYS block general cleanup too.
+ * workers, and cross-repo PRs block general cleanup too.
  */
 export function evaluateBotWorkspaceEvidence(args: {
   summary: RuntimeWorktreePsSummary
@@ -268,7 +268,10 @@ export function evaluateBotWorkspaceEvidence(args: {
   const worktreeView = toWorktreeReviewView(summary.branch, meta)
   const prItemRefs = collectWorktreePrItemRefs(worktreeView, repo, prCache)
   if (botItemsHolds.status === 'ok') {
-    const heldByDispatch = isHeldByItemDispatch(botItemsHolds, orch, summary.createdAt)
+    const heldByDispatch =
+      store.getSettings().cleanUpWorkspacesWithOpenBotItems === true
+        ? isHeldByItemDispatch(botItemsHolds, orch, summary.createdAt)
+        : (orch?.dispatchIds.some((id) => botItemsHolds.dispatches.has(id)) ?? false)
     const heldByPr = prItemRefs.some((ref) => botItemsHolds.prsLower.has(ref.toLowerCase()))
     const heldByAutomation =
       provenance !== undefined && botItemsHolds.automations.has(provenance.automationId)

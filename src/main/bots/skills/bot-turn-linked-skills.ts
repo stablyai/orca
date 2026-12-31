@@ -1,5 +1,6 @@
 // The linked-project skills a running bot chat should have, against the list its agent was given.
 
+import type { BotWorkChoices } from '#shared/bots/settings/bot-work-choices'
 import { botTurnFingerprint as fingerprint } from '../soul-memory/bot-turn-memory-update'
 
 const COPY = {
@@ -16,6 +17,9 @@ export type BotTurnLinkedSkills = {
   launchScanned: (sessionId: string) => readonly string[] | null
   disabledSkills?: (botId: string) => ReadonlySet<string> | undefined
   launchDisabledSkills?: (sessionId: string) => ReadonlySet<string> | undefined
+  /** Who does the bot's code work now, and when the session launched. */
+  codeWork?: (botId: string) => BotWorkChoices['codeWork'] | undefined
+  launchCodeWork?: (sessionId: string) => BotWorkChoices['codeWork'] | undefined
   listed: (
     botId: string,
     projects: readonly string[],
@@ -44,16 +48,18 @@ export type BotTurnSkills = {
 
 export const linkedProjectsKey = (
   ids: readonly string[] | null,
-  disabledSkills?: ReadonlySet<string>
+  disabledSkills: ReadonlySet<string> | undefined,
+  /** Named in the section; undefined for a worker, which always does its own. */
+  codeWork: BotWorkChoices['codeWork'] | undefined
 ): string | null => {
   if (!ids) {
     return null
   }
-  const sortedIds = [...ids].sort()
-  const sortedDisabled = disabledSkills && disabledSkills.size > 0 ? [...disabledSkills].sort() : []
-  return sortedDisabled.length > 0
-    ? JSON.stringify({ ids: sortedIds, disabled: sortedDisabled })
-    : JSON.stringify(sortedIds)
+  return JSON.stringify({
+    ids: [...ids].sort(),
+    disabled: [...(disabledSkills ?? [])].sort(),
+    codeWork
+  })
 }
 
 export function launchedLinkedSkills(section: string | null, delivered: boolean) {
@@ -87,7 +93,11 @@ export async function relinkedSkills(
   forWorker = false
 ): Promise<Pick<BotTurnSkills, 'skillProjects' | 'skillsNow'> | null> {
   const ids = linkedSkills.projects(entry.botId)
-  const skillProjects = linkedProjectsKey(ids, linkedSkills.disabledSkills?.(entry.botId))
+  const skillProjects = linkedProjectsKey(
+    ids,
+    linkedSkills.disabledSkills?.(entry.botId),
+    forWorker ? undefined : linkedSkills.codeWork?.(entry.botId)
+  )
   if (skillProjects === entry.skillProjects) {
     return null
   }

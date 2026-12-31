@@ -1,6 +1,6 @@
 import { defaultSchema } from 'rehype-sanitize'
-import { BoundedMap } from '../../../../../../shared/collections/bounded-map'
-import { ownRetainedString } from '../../../../../../shared/text/own-retained-string'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { ownRetainedString } from '#shared/text/own-retained-string'
 import {
   getRichMarkdownPassthroughOutput,
   getRichMarkdownRoundTripOutput,
@@ -8,19 +8,18 @@ import {
   preservesEmbeddedHtml
 } from './markdown-round-trip'
 import { hasMarkdownReferenceDefinitionLines } from '../source-scanning/markdown-reference-link-normalization'
-import { createMarkdownFenceTracker } from '../../../../../../shared/markdown/markdown-fence-scanner'
-import { replaceInlineCodeSpans } from '../../../../../../shared/markdown/markdown-inline-code-spans'
-import { extractFrontMatter } from '../../../../../../shared/markdown/markdown-front-matter'
+import { createMarkdownFenceTracker } from '#shared/markdown/markdown-fence-scanner'
+import { replaceInlineCodeSpans } from '#shared/markdown/markdown-inline-code-spans'
+import { extractFrontMatter } from '#shared/markdown/markdown-front-matter'
 import {
   canRenderMarkdownAtSize,
-  exceedsMarkdownRenderOverrideSizeLimit
+  exceedsMarkdownRenderOverrideSizeLimit,
+  FULL_ROUND_TRIP_MAX_CODE_UNITS
 } from './markdown-rich-size-limit'
 import { translate } from '@/i18n/i18n'
-import { encodeRawMarkdownHtmlForRichEditor } from '../../rich-markdown/raw-source/raw-markdown-html'
+import { encodeLoadedMarkdownForRichEditor } from '../../rich-markdown/raw-source/raw-markdown-html'
 import { createRichMarkdownEditorCodec } from '../../rich-markdown/document/rich-markdown-source-transport'
 
-// Why: eligibility re-runs on every edit, so this caps full-document parser cost.
-const FULL_ROUND_TRIP_MAX_CODE_UNITS = 50_000
 const roundTripCache = new BoundedMap<string, boolean>({ maxEntries: 20 })
 
 type MarkdownRichModeUnsupportedReason = 'html-or-jsx' | 'reference-links' | 'footnotes' | 'other'
@@ -107,7 +106,8 @@ export function getMarkdownRichModeUnsupportedReason(
   const hasHtml = htmlMatcher && hasHtmlOrJsx(contentWithoutCode, htmlMatcher.pattern)
   // Why: footnote and reference definitions both need `]:`; this literal scan skips their
   // indent-tolerant line patterns, which V8 cannot prefilter, on ordinary documents.
-  const mayHaveDefinition = contentWithoutCode.includes(']:')
+  // It reads the body because a definition's label can hold a backtick that pairs past its `]:`.
+  const mayHaveDefinition = body.includes(']:')
 
   for (const matcher of UNSUPPORTED_PATTERNS) {
     if (matcher.reason === 'html-or-jsx') {
@@ -156,7 +156,7 @@ export function getMarkdownRichModeUnsupportedReason(
 function getLargeMarkdownRoundTripOutput(body: string, htmlPattern: RegExp): string | null {
   try {
     const codec = createRichMarkdownEditorCodec()
-    const encoded = encodeRawMarkdownHtmlForRichEditor(body, codec, {
+    const encoded = encodeLoadedMarkdownForRichEditor(body, codec, {
       htmlSuperscriptLinks: true
     })
     // Remaining HTML needs DOM parsing; keep large editable toggles on the bounded fallback.

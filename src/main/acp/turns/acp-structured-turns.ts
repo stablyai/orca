@@ -145,9 +145,17 @@ export class AcpStructuredTurns {
     return null
   }
 
+  get startsPromptNow(): boolean {
+    return !this.running && !this.steers.held && !this.steerCancel.is('recycling')
+  }
+
+  get activePrompt(): Send | undefined {
+    return this.flight.active?.send
+  }
+
   /** The running prompt is this command as the person sent it, whatever follows its name. */
   typed(command: string): boolean {
-    const block = this.flight.active?.send.prompt.find(({ type }) => type === 'text')
+    const block = this.activePrompt?.prompt.find(({ type }) => type === 'text')
     const text = block?.type === 'text' ? block.text.trimStart() : ''
     return text.startsWith(command) && !/^[\w-]/.test(text.slice(command.length))
   }
@@ -173,9 +181,19 @@ export class AcpStructuredTurns {
   get takesPromptSteer(): boolean {
     return !this.steers.held && this.flight.canPromptSteer()
   }
-  /** Queue-boundary state for queued follow-ups while `session/prompt` waits on background work. */
+  /** The agent's own rounds are running, and it runs a new prompt before the next one. */
+  get takesPromptBetweenRounds(): boolean {
+    return (
+      this.deps.dialect?.takesPromptsBetweenRounds === true &&
+      this.startsPromptNow &&
+      !this.stopped &&
+      this.deps.lane.translator.agentTurnCalls() !== null
+    )
+  }
+  /** Queue-boundary state for queued follow-ups while `session/prompt` waits on background work or
+   *  the agent runs rounds of its own. */
   get queueBoundaryState(): 'drain' | 'hold' | undefined {
-    return this.flight.queueBoundary.state
+    return this.takesPromptBetweenRounds ? 'drain' : this.flight.queueBoundary.state
   }
   syncQueueBoundary(): void {
     this.flight.queueBoundary.sync()
@@ -265,7 +283,7 @@ export class AcpStructuredTurns {
       return
     }
     this.steers.unsettled.add(send.clientMessageId)
-    if (!this.running && !this.steers.held && !this.steerCancel.is('recycling')) {
+    if (this.startsPromptNow) {
       this.flight.start(send)
       return
     }

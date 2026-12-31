@@ -1,6 +1,7 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { translate } from '@/i18n/i18n'
 import type { PreloadApi } from '../../../../../preload/api-types'
-import type { WorkspaceCleanupScanStreamFrame } from '../../../../../shared/rpc-contract/workspace-cleanup/workspace-cleanup-scan-params'
+import type { WorkspaceCleanupScanStreamFrame } from '#shared/rpc-contract/workspace-cleanup/workspace-cleanup-scan-params'
 import {
   WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT,
   type WorkspaceCleanupCandidate,
@@ -9,11 +10,11 @@ import {
   type WorkspaceCleanupScanError,
   type WorkspaceCleanupScanProgress,
   type WorkspaceCleanupScanResult
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup'
-import { applyWorkspaceCleanupDismissArgs } from '../../../../../shared/workspace-cleanup/workspace-cleanup-ui-state'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+} from '#shared/workspace-cleanup/workspace-cleanup'
+import { applyWorkspaceCleanupDismissArgs } from '#shared/workspace-cleanup/workspace-cleanup-ui-state'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { unwrapRuntimeRpcResult } from '../../../runtime/rpc/calls/runtime-rpc-result'
 import {
   callEnvironmentEnvelope,
@@ -25,7 +26,7 @@ import {
   requireActiveEnvironment
 } from '../../runtime/client/web-runtime-session'
 import { noopUnsubscribe } from '../web-storage'
-import { isPlainRecord } from '../../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const SCAN_STREAM_METHOD = 'workspaceCleanup.scanStream'
 // Broad scans across large fleets can take minutes; unary fallback has no progress ticks.
@@ -90,9 +91,7 @@ function toScanError(error: unknown): Error {
 }
 
 function isUnsupportedStreamError(error: unknown): boolean {
-  return (
-    hasRuntimeRpcErrorCode(error, 'method_not_found') || hasRuntimeRpcErrorCode(error, 'forbidden')
-  )
+  return isMethodMissing(error, HOSTS_BEFORE.v1_4_285) || hasRuntimeRpcErrorCode(error, 'forbidden')
 }
 
 function buildScanRpcParams(
@@ -191,7 +190,7 @@ function scanPairedHost(
                 fallingBackToUnary = true
                 // Keep the scan registered while the unary request runs so cancelScan still stops waiting.
                 closeStream()
-                void callEnvironmentEnvelope<WorkspaceCleanupScanResult>(
+                void callEnvironmentEnvelope(
                   environment.id,
                   'workspaceCleanup.scan',
                   rpcParams,

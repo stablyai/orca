@@ -161,47 +161,40 @@ describe('a legacy push onto a natively assigned host', () => {
     expect(h.devices()).toEqual([[USER, 'phone-1', revokedAt]])
   })
 
-  it('a push for another account still wipes, at a newer epoch; the native account switch too', async () => {
+  it("another account's pushes, export and erase leave the owner's row, phones and invites alone", async () => {
     const h = make()
     await h.native()
+    await h.native(USER, FRONT_DOOR_URL)
     await h.pair('phone-1')
     await h.credentials().createInvite({ userId: USER, relayHostId: HOST }, 'phone-2')
-    expect(await h.relay.adminAssign(push(2, [device('phone-b', OTHER)], OTHER), null)).toEqual({
-      outcome: 'applied',
-      assignmentEpoch: 2
+    const untouched = async () => {
+      expect(h.devices()).toEqual([[USER, 'phone-1', null]])
+      expect(h.invites()).toBe(1)
+      expect(h.relay['database'].store.frozen()).toBe(false)
+      expect(await h.relay['database'].store.verifyAssignment(USER, HOST, 2)).toBe(true)
+    }
+    // Below, at and above the owner's epoch: each answer names only the epoch it was sent.
+    for (const epoch of [1, 2, 7]) {
+      expect(
+        await h.relay.adminAssign(push(epoch, [device('phone-b', OTHER)], OTHER), null)
+      ).toEqual({ outcome: 'applied', assignmentEpoch: epoch })
+      await untouched()
+    }
+    // Its devices were never taken here, so its director keeps its own copy.
+    expect(await h.relay.adminExport(null, OTHER)).toEqual({
+      outcome: 'exported',
+      assignment: null,
+      devices: []
     })
-    expect(h.devices()).toEqual([[OTHER, 'phone-b', null]])
-    expect(h.invites()).toBe(0)
-    // At the same epoch another account is a conflict, as before: nothing changes.
-    expect(await h.relay.adminAssign(push(2, [], USER), null)).toEqual({
-      outcome: 'conflict',
-      assignmentEpoch: 2
+    // Placed on another cell: refused, naming no epoch.
+    expect(await h.relay.adminAssign(push(8, undefined, OTHER, 'us-c1'), null)).toEqual({
+      outcome: 'owner_conflict'
     })
-    expect(h.devices()).toEqual([[OTHER, 'phone-b', null]])
-
-    const s = make()
-    await s.native()
-    await s.pair('phone-1')
-    expect(await s.native(OTHER)).toMatchObject({ assignmentEpoch: 2 })
-    expect(s.devices()).toEqual([])
-  })
-
-  it('an account switched on the legacy director and back: the first account comes back with the set it is pushed', async () => {
-    const h = make()
-    await h.native()
-    await h.pair('phone-1')
-    // Switched to another account (its push wipes), then back with a reclaim (empty set).
-    await h.relay.adminAssign(push(2, [], OTHER), null)
-    await h.pair('phone-b', OTHER)
-    expect(await h.relay.adminAssign(push(3, [], USER), null)).toEqual({
-      outcome: 'applied',
-      assignmentEpoch: 3
-    })
-    expect(h.devices()).toEqual([])
-    // From then on the object holds this account again: its later pushes keep its phones.
-    await h.pair('phone-2')
-    expect(await h.relay.adminAssign(push(4, []), null)).toMatchObject({ outcome: 'applied' })
-    expect(h.devices()).toEqual([[USER, 'phone-2', null]])
+    expect(await h.relay.adminExport(null, OTHER)).toEqual({ outcome: 'mismatch' })
+    // A director or Worker from before the account was sent.
+    expect(await h.relay.adminExport(null)).toEqual({ outcome: 'busy' })
+    expect(await h.relay.adminErase(OTHER, null)).toEqual({ outcome: 'mismatch' })
+    await untouched()
   })
 })
 
@@ -227,7 +220,7 @@ describe('erasure, export and moves off the cell', () => {
     const revokedAt = Date.now() - 1_000
     await h.pair('phone-1')
     await h.pair('phone-r', USER, revokedAt)
-    const exported = await h.relay.adminExport(null)
+    const exported = await h.relay.adminExport(null, USER)
     expect(exported).toMatchObject({ outcome: 'exported' })
     const snapshot = exported.outcome === 'exported' ? exported.devices : []
     expect(snapshot.map((d) => [d.relay_device_id, d.revoked_at])).toEqual([
@@ -254,7 +247,7 @@ describe('erasure, export and moves off the cell', () => {
     await h.native()
     await h.pair('phone-1')
     await h.pair('phone-2')
-    expect(await h.relay.adminExport(null)).toMatchObject({ outcome: 'exported' })
+    expect(await h.relay.adminExport(null, USER)).toMatchObject({ outcome: 'exported' })
     const revokedAway = Date.now()
     return [device('phone-1'), device('phone-2', USER, revokedAway), device('phone-3')]
   }

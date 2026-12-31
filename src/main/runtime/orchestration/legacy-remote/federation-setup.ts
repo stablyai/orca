@@ -1,4 +1,4 @@
-import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
+import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import {
@@ -7,6 +7,7 @@ import {
 } from '../../rpc/methods/orchestration/worker/start/placement/worker-placement-topology'
 import { recordCreatedFederatedTerminalCustody } from './federation-attachment-authority'
 import { isFederationResidualEffect, type FederationEffect } from './federation-effects'
+import { WORKER_SETTLED_STATE_SET } from '../terminal-authority/release/worker-terminal-ownership'
 
 type FederationSetupStageArgs = {
   db: OrchestrationDb
@@ -82,7 +83,7 @@ export function monitorFederatedSetup(
   ) {
     return
   }
-  void args.runtime
+  void args.runtime.parts.workspaceCreation
     .waitForSetupTerminalCompletion(setupTerminal.id)
     .then((completion) => {
       const setupState = completion.exitCode === 0 ? 'succeeded' : 'failed'
@@ -96,6 +97,10 @@ export function monitorFederatedSetup(
       })
       // Why: home reads setup_state through worker-show; a relayed success mail only wakes its coordinator.
       if (!evidence.changed || setupState === 'succeeded') {
+        return
+      }
+      // Why: a running setup outlives its released worker; closing it then is no news to the coordinator.
+      if (completion.exitCode === null && WORKER_SETTLED_STATE_SET.has(evidence.attachment.state)) {
         return
       }
       args.db.relayQueue.enqueueFederationRelay({

@@ -1,7 +1,7 @@
 import type { ConnectionState } from '../transport/connection/connection-state'
 import { isHostNotConnectedError } from './host-query-errors'
 
-export type HostScreenState =
+type HostScreenState =
   | 'data'
   | 'empty-loading'
   | 'empty-connecting'

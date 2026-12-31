@@ -7,27 +7,33 @@ import {
 import { discoverRuntimeCommitMessageModels } from '@/runtime/source-control/git/runtime-git-model-discovery'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 import { resolveWorktreeModelDiscoveryRuntime } from '../../../native-chat/session/options/catalog/native-chat-session-option-discovery'
-import { getCommitMessageAgentCapability } from '../../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
+import { getCommitMessageAgentCapability } from '#shared/source-control/ai/generation/commit-message-agent-spec'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
-  toRuntimeExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { getFolderWorkspaceExecutionHostIdForRows } from '../../../../../../shared/sidebar-list/hosts/host-filtering'
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
+import {
+  worktreeHostMatchOptions,
+  worktreeMatchesHost
+} from '@/store/slices/worktrees/listing/worktree-host-ownership'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { getFolderWorkspaceExecutionHostIdForRows } from '#shared/sidebar-list/hosts/host-filtering'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import { LOCAL_COMMIT_MESSAGE_HOST_KEY } from '../../../../../../shared/source-control/ai/generation/commit-message-host-key'
-import { normalizeSourceControlAiSettings } from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings'
+import { LOCAL_COMMIT_MESSAGE_HOST_KEY } from '#shared/source-control/ai/generation/commit-message-host-key'
+import { normalizeSourceControlAiSettings } from '#shared/source-control/ai/settings/source-control-ai-settings'
 import {
   getDiscoveredModels,
   savedDiscoveredModels,
   withDiscoveredModels
-} from '../../../../../../shared/source-control/ai/settings/source-control-ai-model-selection'
+} from '#shared/source-control/ai/settings/source-control-ai-model-selection'
 import type {
   SourceControlAiSettings,
   SourceControlAiSettingsPatch
-} from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+} from '#shared/source-control/ai/settings/source-control-ai-settings-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { textActionModelDiscoveryPendingKey } from './text-action-model-discovery-key'
 
 // One listing per host and agent at a time, however many cards open their picker.
 const pending = new Map<string, Promise<ReadonlySet<string>>>()
@@ -37,7 +43,8 @@ const NO_HIDDEN_MODELS: ReadonlySet<string> = new Set()
 function discoveryContext(
   hostKey: string,
   repoId: string | undefined,
-  remoteEnvironmentId?: string
+  remoteEnvironmentId: string | undefined,
+  repoHostId: ExecutionHostId | undefined
 ): RuntimeGitContext | null {
   const state = useAppStore.getState()
   if (remoteEnvironmentId) {
@@ -81,7 +88,14 @@ function discoveryContext(
     // repo card refreshes that catalog with the same native request as the global card.
     return { target: { kind: 'local' }, prefs: state.settings, worktreeId: null, worktreePath: '' }
   }
-  const worktree = repoId ? selectWorktreesByRepo(state)[repoId]?.[0] : undefined
+  if (!repoId || !repoHostId) {
+    return null
+  }
+  // Another host can register the same repo id, so only this host's worktree may answer.
+  const match = worktreeHostMatchOptions(state, repoId, repoHostId)
+  const worktree = selectWorktreesByRepo(state)[repoId]?.find((candidate) =>
+    worktreeMatchesHost(candidate, repoHostId, match)
+  )
   return worktree ? resolveWorktreeModelDiscoveryRuntime(state, worktree.id) : null
 }
 
@@ -94,7 +108,7 @@ function listTextModels(
   writeSourceControlAiSettings: (patch: SourceControlAiSettingsPatch) => Promise<void>,
   sourceOverride?: SourceControlAiSettings
 ): Promise<ReadonlySet<string>> {
-  return discoverRuntimeCommitMessageModels(context, agent)
+  return discoverRuntimeCommitMessageModels(context, agent, { forTextGeneration: true })
     .then(async (result) => {
       const settings = useAppStore.getState().settings
       if (!result.success || !result.models.length || (!sourceOverride && !settings)) {
@@ -132,7 +146,9 @@ export function useTextActionModelDiscovery(
   repoId: string | undefined,
   writeSourceControlAiSettings?: (patch: SourceControlAiSettingsPatch) => Promise<void>,
   remoteEnvironmentId?: string,
-  sourceOverride?: SourceControlAiSettings
+  sourceOverride?: SourceControlAiSettings,
+  catalog: 'this-device' | 'host' = 'this-device',
+  repoHostId?: ExecutionHostId
 ): {
   listing: TuiAgent | null
   hiddenOmpModelIds: ReadonlySet<string>
@@ -165,11 +181,17 @@ export function useTextActionModelDiscovery(
       const pairingRevision = remoteEnvironmentId
         ? getRuntimeEnvironmentRevision(remoteEnvironmentId)
         : undefined
-      const key = `${remoteEnvironmentId ? `${remoteEnvironmentId}@${pairingRevision ?? ''}` : hostKey} ${agent}`
+      const key = textActionModelDiscoveryPendingKey({
+        hostKey,
+        remoteEnvironmentId,
+        pairingRevision,
+        agent,
+        catalog
+      })
       let run = pending.get(key)
       if (!run) {
         // A repository or remote host with no workspace has nothing to ask through, so it keeps its saved list.
-        const context = discoveryContext(hostKey, repoId, remoteEnvironmentId)
+        const context = discoveryContext(hostKey, repoId, remoteEnvironmentId, repoHostId)
         if (!context) {
           return
         }
@@ -192,7 +214,15 @@ export function useTextActionModelDiscovery(
         }
       })
     },
-    [hostKey, repoId, writeSourceControlAiSettings, remoteEnvironmentId, usesOwnOmpScope]
+    [
+      hostKey,
+      repoId,
+      repoHostId,
+      writeSourceControlAiSettings,
+      remoteEnvironmentId,
+      catalog,
+      usesOwnOmpScope
+    ]
   )
   return {
     listing,

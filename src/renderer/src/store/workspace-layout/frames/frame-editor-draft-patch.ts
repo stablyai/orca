@@ -1,6 +1,7 @@
 // Hydrate editor drafts and disk signatures carried on layout frames, clearing dropped workspaces and adopting late main updates without clobbering local typing (REVIEW-55988).
 
-import type { EditorDraft } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import type { EditorDraft } from '#shared/workspace-layout/persistence/workspace-layout-beside'
 import { writeEditorBuffer } from '../../slices/editor/buffers/editor-buffer-record'
 import { editorBufferSiblingViewIds } from '../../slices/editor/buffers/editor-buffer-views'
 import type { OpenFile } from '../../slices/editor/types/open-file'
@@ -44,14 +45,14 @@ export function arrivingEditorFiles(
   )
 }
 
-export type FrameEditorDraftPatch = Partial<
+type FrameEditorDraftPatch = Partial<
   Pick<
     AppState,
     'editorDrafts' | 'editorBuffers' | 'frameEditorDraftsByFileId' | 'strandedEditorDrafts'
   >
 >
 
-export type FrameEditorDraftResult = {
+type FrameEditorDraftResult = {
   readonly files: OpenFile[]
   readonly patch: FrameEditorDraftPatch
 }
@@ -297,4 +298,8 @@ export function buildLayoutFrameEditorDraftPatch(params: {
     }
   }
   return { files: openFiles, patch }
+}
+
+export function marksWorkspaceMissing(layout: PublishedWorkspaceLayout | undefined): boolean {
+  return Object.values(layout?.editorDrafts ?? {}).some((draft) => draft.workspaceMissing)
 }

@@ -184,7 +184,7 @@ export const REPORT_WORKSPACE: Record<string, unknown> = {
   status: 'idle'
 }
 
-export const FINISHED_REPORT_WORKER: StandInWorker = {
+const FINISHED_REPORT_WORKER: StandInWorker = {
   ...runningWorker(
     REPORT_WORKSPACE.worktreeId,
     'Build the monthly usage report from the usage events.'

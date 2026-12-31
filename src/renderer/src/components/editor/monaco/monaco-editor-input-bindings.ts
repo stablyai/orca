@@ -3,17 +3,18 @@ import type { editor } from 'monaco-editor'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
-import { getModelText } from '../model-lifetime/buffer-text/monaco-model-file-text'
+import { getModelText } from '@/lib/editor/monaco/monaco-model-file-text'
 import { getMonacoCodebaseSearchQuery } from './monaco-codebase-search'
 import { formatSelectionReference } from '../contextual-copy/selection-copy'
 import { openAddToChatMenuAt } from '../../native-chat/selection-quotes/add-to-chat-point-menu'
-import { formatNativeChatQuote } from '../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
+import { formatNativeChatQuote } from '#shared/native-chat/input/quotes/native-chat-quote-selection'
 import { getDiffCommentPopoverLeft } from '../../diff-comments/diff-comment-popover-position'
 import {
   installEditorAddReviewNoteShortcut,
   installEditorSaveShortcut,
   installMonacoEditorFindShortcut,
-  installMonacoEditorHistoryBindings
+  installMonacoEditorHistoryBindings,
+  installMonacoEditorReplaceShortcut
 } from '../commands/editor-shortcuts'
 import {
   getMonacoMarkdownSelectionAnnotationTarget,
@@ -92,6 +93,11 @@ export function installMonacoEditorInputBindings(params: MonacoEditorInputBindin
     setSelectionAnnotationTarget(null)
     return true
   })
+  // Let the other editor shortcuts take precedence over an old displaced Replace chord.
+  const cleanupReplaceShortcut = installMonacoEditorReplaceShortcut(
+    editorInstance,
+    () => !readOnlyRef.current && !passiveMirror
+  )
   const searchInFilesAction = editorInstance.addAction({
     id: 'orca.searchInFiles',
     label: translate('auto.components.editor.MonacoEditor.fd68ae03b3', 'Search in Files'),
@@ -129,22 +135,25 @@ export function installMonacoEditorInputBindings(params: MonacoEditorInputBindin
       if (!worktreeId || !model || !last) {
         return
       }
-      const reference = selections
-        .map((selection) =>
-          formatSelectionReference({
-            relativePath: propsRef.current.relativePath,
-            language: propsRef.current.language,
-            selection,
-            selectedText: model.getValueInRange(selection)
-          })
+      const { relativePath, language } = propsRef.current
+      const picked = selections.map((selection) => ({
+        language,
+        selection,
+        selectedText: model.getValueInRange(selection)
+      }))
+      const quoteAs = (path: string): string =>
+        formatNativeChatQuote(
+          picked
+            .map((part) => formatSelectionReference({ ...part, relativePath: path }))
+            .join('\n\n')
         )
-        .join('\n\n')
       // The target list opens under the end of the last range, where the user's eye already is.
       const visible = editorInstance.getScrolledVisiblePosition(last.getEndPosition())
       const box = editorDomNode.getBoundingClientRect()
       openAddToChatMenuAt({
         worktreeId,
-        quote: formatNativeChatQuote(reference),
+        quote: quoteAs(relativePath),
+        file: { path: relativePath, quoteAs },
         launchSource: 'native_chat',
         x: box.left + (visible?.left ?? 0),
         y: box.top + (visible ? visible.top + visible.height : 0)
@@ -177,6 +186,7 @@ export function installMonacoEditorInputBindings(params: MonacoEditorInputBindin
     disposeInputBindings: () => {
       cleanupSaveShortcut()
       cleanupFindShortcut()
+      cleanupReplaceShortcut()
       cleanupHistoryBindings()
       cleanupAddReviewNoteShortcut()
       pasteCaptureNode.removeEventListener('paste', onLargeTextPaste, { capture: true })

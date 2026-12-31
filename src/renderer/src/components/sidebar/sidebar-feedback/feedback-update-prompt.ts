@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { useAppStore } from '@/store/index'
-import { stripClientEnvironmentFooter } from '../../../../../shared/feedback/client-environment-info'
-import type { UpdateStatus } from '../../../../../shared/updater/update-status-types'
+import { stripClientEnvironmentFooter } from '#shared/feedback/client-environment-info'
+import type { UpdateStatus } from '#shared/updater/update-status-types'
 
 type KnownNewerUpdate = Extract<UpdateStatus, { state: 'available' | 'downloading' | 'downloaded' }>
 

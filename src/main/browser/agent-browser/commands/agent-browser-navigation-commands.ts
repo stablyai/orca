@@ -1,31 +1,39 @@
 import { BrowserError } from '../../browser-error'
+import { getActiveRpcCaller } from '../../../runtime/rpc/callers/active-call'
+import { isConfirmedAgentRpcCaller } from '../../../runtime/rpc/callers/rpc-caller-identity'
 import type { ResolvedBrowserCommandTarget } from '../session-routing/agent-browser-command-target'
-import { redactBrowserMetadata } from '../../../../shared/browser/browser-metadata-redaction'
+import { redactBrowserMetadata } from '#shared/browser/browser-metadata-redaction'
 import type {
   BrowserGotoResult,
   BrowserBackResult,
   BrowserReloadResult,
   BrowserStopResult
-} from '../../../../shared/browser/runtime/runtime-browser-contracts'
+} from '#shared/browser/runtime/runtime-browser-contracts'
 import {
   normalizeBrowserNavigationUrl,
   redactKagiSessionToken
-} from '../../../../shared/browser/navigation/browser-url'
+} from '#shared/browser/navigation/browser-url'
 import { ORCA_TAB_SESSION_PREFIX } from '../session-lifecycle/agent-browser-session-name'
 import {
   EMBEDDED_NAVIGATION_TIMEOUT_MS,
+  failedLoadBecameDownload,
   isAbortedNavigationError,
   isWaitingForMainFrameResponse,
+  isWebContentsLoading,
   waitForInFlightNavigation
 } from './agent-browser-navigation-settle'
 import { whenBrowserExtensionsReadyForPage } from '../../extensions/profile-sessions/browser-extension-page-start'
+import {
+  currentBrowserDocument,
+  untilLoadedOrUsable
+} from '../../guest-lifecycle/browser-guest-document'
 import { claimBrowserPageFirstLoad } from '../../guest-lifecycle/browser-page-memory'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { navigateWebContentsHistory } from './agent-browser-history-navigation'
-import { browserGuestHasNothingToReload } from '../../../../shared/browser/guest-lifecycle/browser-guest-reloadability'
+import { browserGuestHasNothingToReload } from '#shared/browser/guest-lifecycle/browser-guest-reloadability'
 import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser-command-executor'
 import { requireUnqueuedWebContents } from './agent-browser-unqueued-target'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 export class AgentBrowserNavigationCommands {
   constructor(
@@ -47,6 +55,8 @@ export class AgentBrowserNavigationCommands {
     browserPageId?: string,
     { awaitFirstLoad, ...options }: { reportEffects?: boolean; awaitFirstLoad?: boolean } = {}
   ): Promise<BrowserGotoResult> {
+    // A person's window also opens links this way, whose address a page chose. Read before queueing.
+    const isAgentCommand = isConfirmedAgentRpcCaller(getActiveRpcCaller())
     return this.executor.enqueueInertAction(
       worktreeId,
       browserPageId,
@@ -56,15 +66,20 @@ export class AgentBrowserNavigationCommands {
         if (!navigationUrl) {
           throw new BrowserError('invalid_argument', `Unsupported browser URL: ${url}`)
         }
+        if (isAgentCommand) {
+          this.executor.browserManager.noteCommandedNavigation(wc, navigationUrl)
+        }
         // A tab opened at this URL is already loading it; loading again would resend the request.
         const firstLoad = awaitFirstLoad
           ? claimBrowserPageFirstLoad(target.browserPageId, navigationUrl)
           : null
         if (firstLoad && firstLoad.guest === wc) {
           const deadline = Date.now() + EMBEDDED_NAVIGATION_TIMEOUT_MS
-          await firstLoad.load
+          await untilLoadedOrUsable(wc, firstLoad.load)
           // Its address committed long ago, so a navigation the page started since still counts.
-          return this.settleNavigation(worktreeId, target, wc, navigationUrl, false, deadline, true)
+          return this.settleNavigation(worktreeId, target, wc, navigationUrl, false, deadline, {
+            afterCommit: true
+          })
         }
         // A new tab's profile may still be starting its extensions; its first page waits for them.
         await whenBrowserExtensionsReadyForPage(wc)
@@ -81,8 +96,9 @@ export class AgentBrowserNavigationCommands {
         let navigationAborted = false
         const navigationDeadline = Date.now() + EMBEDDED_NAVIGATION_TIMEOUT_MS
         let navigationTimeout: ReturnType<typeof setTimeout> | null = null
+        const outgoingDocument = currentBrowserDocument(wc)
         try {
-          await Promise.race([
+          const load = Promise.race([
             wc.loadURL(navigationUrl),
             new Promise<never>((_resolve, reject) => {
               navigationTimeout = setTimeout(
@@ -97,6 +113,7 @@ export class AgentBrowserNavigationCommands {
               navigationTimeout.unref?.()
             })
           ])
+          await untilLoadedOrUsable(wc, load, outgoingDocument)
         } catch (error) {
           if (navigationTimeout) {
             clearTimeout(navigationTimeout)
@@ -108,11 +125,11 @@ export class AgentBrowserNavigationCommands {
             )
           }
           // ERR_ABORTED can also mean the page vetoed unloading.
-          if (
-            !isAbortedNavigationError(error) ||
-            (navigationState.preventUnloadEvent !== null &&
-              !navigationState.preventUnloadEvent.defaultPrevented)
-          ) {
+          const accepted = isAbortedNavigationError(error)
+            ? navigationState.preventUnloadEvent === null ||
+              navigationState.preventUnloadEvent.defaultPrevented
+            : await failedLoadBecameDownload(wc, navigationUrl, error)
+          if (!accepted) {
             const failedUrl = isPlainRecord(error) && typeof error.url === 'string' ? error.url : ''
             const privateFailure = [navigationUrl, failedUrl].some(
               (url) => redactKagiSessionToken(url) !== url
@@ -122,7 +139,7 @@ export class AgentBrowserNavigationCommands {
               `Failed to navigate browser page ${target.browserPageId}: ${privateFailure ? 'Private navigation failed.' : errorMessage(error)}`
             )
           }
-          navigationAborted = true
+          navigationAborted = isAbortedNavigationError(error)
         } finally {
           wc.removeListener('will-prevent-unload', onWillPreventUnload)
           if (navigationTimeout) {
@@ -135,7 +152,8 @@ export class AgentBrowserNavigationCommands {
           wc,
           navigationUrl,
           navigationAborted,
-          navigationDeadline
+          navigationDeadline,
+          { outgoingDocument }
         )
       },
       { ensureSession: false, ...options }
@@ -149,7 +167,10 @@ export class AgentBrowserNavigationCommands {
     navigationUrl: string,
     navigationAborted: boolean,
     navigationDeadline: number,
-    afterCommit = false
+    {
+      afterCommit = false,
+      outgoingDocument
+    }: { afterCommit?: boolean; outgoingDocument?: ReturnType<typeof currentBrowserDocument> }
   ): Promise<BrowserGotoResult> {
     // A superseding navigation can still be loading when the first load rejects. The outgoing
     // page (its own load ending, a beforeunload replaceState) can also settle loadURL while
@@ -162,9 +183,10 @@ export class AgentBrowserNavigationCommands {
       (isWaitingForMainFrameResponse(wc) || (pendingUrl !== null && pendingUrl !== committedUrl))
     const navigationInFlight = navigationAborted || settledBeforeCommit
     if (navigationInFlight) {
-      const outcome = await waitForInFlightNavigation(
+      const outcome = await untilLoadedOrUsable(
         wc,
-        Math.max(0, navigationDeadline - Date.now())
+        waitForInFlightNavigation(wc, Math.max(0, navigationDeadline - Date.now())),
+        outgoingDocument
       )
       // Only an aborted load fails at the deadline; an early-settled one reports the current page.
       if (navigationAborted && outcome === 'timed-out') {
@@ -240,39 +262,86 @@ export class AgentBrowserNavigationCommands {
             'Nothing to reload: this page never finished loading. Navigate to its URL instead.'
           )
         }
-        if (ignoreCache) {
-          wc.reloadIgnoringCache()
-        } else {
-          wc.reload()
-        }
-        await new Promise<void>((resolve) => {
+        let timedOutBeforeCommit = false
+        await new Promise<void>((resolve, reject) => {
           let settled = false
+          let mainFrameCommitted = false
           let fallbackTimer: ReturnType<typeof setTimeout> | null = null
 
+          const cleanup = (): void => {
+            wc.removeListener('did-navigate', onDidNavigate)
+            wc.removeListener('did-finish-load', onFinish)
+            wc.removeListener('did-stop-loading', onStopLoading)
+            wc.removeListener('did-fail-load', onFail)
+            wc.removeListener('destroyed', finish)
+            if (fallbackTimer) {
+              clearTimeout(fallbackTimer)
+              fallbackTimer = null
+            }
+          }
           const finish = (): void => {
             if (settled) {
               return
             }
             settled = true
-            wc.removeListener('did-finish-load', onFinish)
-            wc.removeListener('did-fail-load', onFail)
-            if (fallbackTimer) {
-              clearTimeout(fallbackTimer)
-              fallbackTimer = null
-            }
+            cleanup()
             resolve()
           }
-          const onFinish = (): void => finish()
-          const onFail = (): void => finish()
+          const onDidNavigate = (): void => {
+            mainFrameCommitted = true
+          }
+          // Outgoing document's did-finish-load must not settle before the reload commits.
+          const onFinish = (): void => {
+            if (mainFrameCommitted) {
+              finish()
+            }
+          }
+          const onStopLoading = (): void => {
+            if (!isWebContentsLoading(wc)) {
+              finish()
+            }
+          }
+          // Ignore ERR_ABORTED (-3) from an earlier load cancelled by reload(), and ignore subframe failures.
+          const onFail = (
+            _event: Electron.Event,
+            errorCode: number,
+            _errorDescription: string,
+            _validatedUrl: string,
+            isMainFrame: boolean
+          ): void => {
+            if (isMainFrame && errorCode !== -3) {
+              finish()
+            }
+          }
 
+          wc.on('did-navigate', onDidNavigate)
           wc.on('did-finish-load', onFinish)
+          wc.on('did-stop-loading', onStopLoading)
           wc.on('did-fail-load', onFail)
+          wc.once('destroyed', finish)
           // Clear this timer on load to release WebContents and listeners promptly.
-          fallbackTimer = setTimeout(finish, 10_000)
+          fallbackTimer = setTimeout(() => {
+            timedOutBeforeCommit = !mainFrameCommitted
+            finish()
+          }, 10_000)
           if (typeof fallbackTimer.unref === 'function') {
             fallbackTimer.unref()
           }
+          try {
+            if (ignoreCache) {
+              wc.reloadIgnoringCache()
+            } else {
+              wc.reload()
+            }
+          } catch (error) {
+            settled = true
+            cleanup()
+            reject(error)
+          }
         })
+        if (wc.isDestroyed()) {
+          throw new BrowserError('browser_no_tab', 'Tab is no longer available')
+        }
         // did-fail-load also ends the wait; the page then shows an error document, not a reload.
         const loadError = this.executor.browserManager.getBrowserPageLoadError(target.browserPageId)
         if (loadError) {
@@ -280,6 +349,9 @@ export class AgentBrowserNavigationCommands {
             'browser_error',
             `Reload failed: ${loadError.description} (${loadError.code})`
           )
+        }
+        if (timedOutBeforeCommit) {
+          throw new BrowserError('browser_error', 'Reload timed out before the page responded')
         }
         return redactBrowserMetadata({ url: wc.getURL(), title: wc.getTitle() })
       }

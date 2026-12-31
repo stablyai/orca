@@ -1,12 +1,12 @@
-import { getAutomationRunRepoId } from '../../../../shared/automations/history/automation-run-identity'
-import type { Automation } from '../../../../shared/automations/automation-definition'
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
-import { isRepoOnCatalogHost } from '../../../../shared/execution-host/execution-host'
-import type { OrcadMigrationSourceCutover } from '../../../../shared/orcad-migration/orcad-migration-source-cutover'
-import type { SshManagedServerLinkedProject } from '../../../../shared/remote-runtime/ssh/ssh-types'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { splitWorktreeId } from '../../../../shared/worktree/id'
+import { getAutomationRunRepoId } from '#shared/automations/history/automation-run-identity'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { isRepoOnCatalogHost } from '#shared/execution-host/execution-host'
+import type { OrcadMigrationSourceCutover } from '#shared/orcad-migration/orcad-migration-source-cutover'
+import type { SshManagedServerLinkedProject } from '#shared/remote-runtime/ssh/ssh-types'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { splitWorktreeId } from '#shared/worktree/id'
 import type { Store } from '../../../persistence/loading-store/store'
 import { abortOrcadMigrationCutover } from '../cutover/orcad-migration-cutover-coordinator'
 import type { OrcadMigrationDestinationCatalog } from '../catalog/orcad-migration-destination-catalog'
@@ -32,7 +32,7 @@ import type { SshTargetOrcadClaims } from '../../../ssh/targets/ssh-target-orcad
 import type { OrcadServerRepository } from './orcad-server-repositories'
 
 /** Match only server-local checkouts. Same-id rows can survive earlier moves into stopped-server profiles (#29560); nested remote rows identify different hosts. */
-export function repositoriesHeldByServer(
+function repositoriesHeldByServer(
   incoming: readonly OrcadServerRepository[],
   server: readonly OrcadServerRepository[]
 ): { otherId: string[]; sameId: string[] } {

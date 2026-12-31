@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 
 const { openDetectedFilePath, showFileLinkOpenFailureToast } = vi.hoisted(() => ({
   openDetectedFilePath: vi.fn(),
@@ -14,7 +14,7 @@ vi.mock('@/lib/files/open/file-link-open-failure-toast', () => ({
 import { installTerminalPaneLinkHandling, type PaneLinkContext } from './terminal-pane-pane-links'
 import type { TerminalLinkActionContext } from './terminal-link-action-request'
 import { useAppStore } from '@/store/index'
-import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 
 const TAB_ID = '5d0c1d1e-6c0b-4b0e-9d59-0d8a3c1c7a11'
 const LEAF_ID = '0b7f3a52-1f43-4c86-8a3e-5a0f3f1b2c22'
@@ -36,7 +36,7 @@ function installPane(
       onSelectionChange: () => disposable,
       clearSelection: vi.fn()
     },
-    linkTooltip: { style: {} }
+    linkTooltip: { show: () => {}, hide: () => {}, setLabel: () => {} }
   }
   const refs = new Proxy({}, { get: () => ({ current: new Map() }) })
   installTerminalPaneLinkHandling({
@@ -58,13 +58,11 @@ function installPane(
       getRuntimeEnvironmentIdForPane: () => runtimeEnvironmentId,
       getRuntimeTerminalHandleForPane: (paneId) => `handle-${paneId}`
     },
-    fileOpenLinkHint: '',
     requestOpenLinksInAppPreference: () => null,
     getHttpLinkSourceOwnerForPane: () => ({ kind: 'runtime', runtimeEnvironmentId: 'env-1' }),
     getHttpLinkActionDestinations: () => ({ primary: 'orca' }),
     getLinkActionContext: () => linkActionContext,
     getPaneLinkCwd: () => '/srv/project',
-    getUrlOpenLinkHint: () => '',
     onShowSessionRestoredBanner: () => {},
     ptyStartup: undefined
   })

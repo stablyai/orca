@@ -1,4 +1,4 @@
-import { getSecretStore, hasSecretStore } from '../../../../shared/secure-storage/secret-store'
+import { getSecretStore, hasSecretStore } from '#shared/secure-storage/secret-store'
 import {
   PROTECTED_SECRET_SLOT,
   sshPtyOwnerLeaseSecretSlot,
@@ -14,15 +14,15 @@ import {
   isLegacyPlaintextOpenCodeGoApiKey,
   LEGACY_OPENCODE_GO_API_KEY_SLOT
 } from './legacy-opencode-go-api-key-migration'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
-export type ProfileSecretsForHydration = {
+type ProfileSecretsForHydration = {
   unseals: ProtectedSecretCiphertext[]
   seals: ProtectedSecretPlaintext[]
 }
 
 /** Collect every protected secret slot Store load will unseal or seal synchronously. */
-export function collectProfileSecretsForHydration(rawState: unknown): ProfileSecretsForHydration {
+function collectProfileSecretsForHydration(rawState: unknown): ProfileSecretsForHydration {
   const unseals: ProtectedSecretCiphertext[] = []
   const seals: ProtectedSecretPlaintext[] = []
   if (!isPlainRecord(rawState)) {

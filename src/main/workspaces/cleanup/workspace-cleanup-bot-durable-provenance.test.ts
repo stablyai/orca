@@ -3,21 +3,21 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
-import { getDefaultPersistedState } from '../../../shared/orca-profiles/constants'
-import type { Repo } from '../../../shared/repository/repo-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   evaluateWorkspaceCleanup,
   WORKSPACE_CLEANUP_RULE_GRACE_MS
-} from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
-import { getDefaultWorkspaceCleanupRules } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
-import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
-import { composeWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
-import { composeWorktreeId } from '../../../shared/worktree/id'
-import { canonicalWorktreeIdentity } from '../../../shared/worktree/identity'
-import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
-import type { WorkspaceBotOwner } from '../../../shared/worktree/types'
+} from '#shared/workspace-cleanup/workspace-cleanup-evaluation'
+import { getDefaultWorkspaceCleanupRules } from '#shared/workspace-cleanup/workspace-cleanup-policy'
+import type { RuntimeWorktreePsSummary } from '#shared/worktree/catalog/runtime-worktree-contracts'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { composeWorktreeId } from '#shared/worktree/id'
+import { canonicalWorktreeIdentity } from '#shared/worktree/identity'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { WorkspaceBotOwner } from '#shared/worktree/types'
 import type { BotItemsRemote } from '../../bots/items/bot-items-ops'
 import { BotItemsHost, type BotItemsHostDeps } from '../../bots/items/bot-items-runtime'
 import { BotItemsStore } from '../../bots/items/bot-items-store'
@@ -192,6 +192,7 @@ type PassOpts = {
   summaryExtra?: Partial<RuntimeWorktreePsSummary>
   wtLineage?: Record<string, ReturnType<typeof manualEdge>>
   botItems?: BotItemsHost
+  allowOpenItems?: boolean
   onBackfill?: (ids: readonly string[]) => void
 }
 
@@ -199,6 +200,7 @@ async function runPass(wt: ReturnType<typeof createWt>, branch: string, a: PassO
   const now = a.now ?? NOW
   const store = partialRuntimeStore({
     getProjects: () => [],
+    getSettings: () => ({ cleanUpWorkspacesWithOpenBotItems: a.allowOpenItems }),
     getRepos: () => [wt.repo],
     getBots: () => [],
     getWorktreeMeta: (id) => (id === wt.id ? a.meta : undefined),
@@ -212,18 +214,24 @@ async function runPass(wt: ReturnType<typeof createWt>, branch: string, a: PassO
   const hostPRCache = backfill ? { record: () => {}, backfill } : undefined
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub supplies cleanup host methods.
   const runtime = {
-    readStoreInstallationId: async () => a.instId ?? INST,
     parts: {
+      events: { clientEvents: { on: () => () => {} } },
+      bots: { botItems: a.botItems },
+      host: {
+        readStoreInstallationId: async () => a.instId ?? INST
+      },
+      orchestration: { getExistingOrchestrationDb: () => a.db ?? null },
+      commands: {
+        hostPRCache,
+        listHostPRCacheWorktrees: async () => ({ worktrees: [], repos: [] })
+      },
       overview: {
         getWorktreePs: async () => ({
           truncated: false,
           worktrees: [mkSummary(wt.id, wt.wtPath, branch, a.summaryExtra)]
         })
       }
-    },
-    getExistingOrchestrationDb: () => a.db ?? null,
-    ...(a.botItems ? { botItems: a.botItems } : {}),
-    ...(hostPRCache ? { hostPRCache } : {})
+    }
   } as unknown as OrcaRuntimeService
   const [ws] = await collectWorkspaceCleanupWorkspaces({
     store,
@@ -459,8 +467,10 @@ describe('bot durable provenance, paired-server fail-closed, host-scoped meta, a
     expect(await retire('rheld')).toBe('skipped')
     expect(batches).toEqual([64, 2])
     const summaryExtra = { createdAt: Date.parse('2020-01-01T00:00:00Z') }
-    const heldOpts = { meta: B_META, db, botItems: host, summaryExtra }
-    const evalHeld = () => runPass(wtHeld, 'refs/heads/bot/item-held', heldOpts)
+    const heldOpts = { meta: B_META, db, botItems: host, summaryExtra, allowOpenItems: true }
+    const evalHeld = (allowOpenItems = true) =>
+      runPass(wtHeld, 'refs/heads/bot/item-held', { ...heldOpts, allowOpenItems })
+    expect(await evalHeld(false)).toEqual(HOLD)
     // A settled, released dispatch's open item no longer holds the checkout; owed mail does.
     expect(await evalHeld()).toEqual(DEL)
     // Only the bot rule holds a closed PR it can't recheck; a branch with an open PR stays as well.

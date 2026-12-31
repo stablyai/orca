@@ -1,11 +1,13 @@
 import { parseWslDistroHold } from '#shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import type { OptionalStorePartsPick } from '../../../persistence/loading-store/store-parts'
-import { paneSessionPartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { paneSessionPartition } from '#shared/workspace-session/teammate-homes-session-partition'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { PersistPtyBindingArgs } from '../../../persistence/loading-store/terminal-bindings/pty-binding-persistence'
-import type { PtySpawnIpcDeps } from '../ipc/spawn-types'
+import type { PtySpawnIpcDeps } from '../spawn/spawn-types'
 import type { ReplacedPaneOwner } from './replaced-pane-owner'
+import { ptyIncarnationById } from '../../../providers/pty/ownership-state'
+import { forgetTerminalPaneAccount } from '../../../pty/pane/terminal-pane-account-registry'
 import { resolveStablePaneOwner } from './stable-owner'
 
 /** Caller holds the pane's spawn reservation, so no other spawn can claim the pane meanwhile. */
@@ -88,6 +90,12 @@ export async function retireReplacedPaneBinding(
   )
 }
 
+export function forgetSwapAccount(owner: ReplacedPaneOwner | null | undefined): void {
+  if (owner?.dropsIncarnation && !ptyIncarnationById.has(owner.ptyId)) {
+    forgetTerminalPaneAccount(owner.ptyId)
+  }
+}
+
 /** A start refused before anything ran keeps an absent terminal's binding: it leads to the saved text. */
 export async function releaseBindingOfFailedStart(
   store: Store | undefined,
@@ -100,6 +108,7 @@ export async function releaseBindingOfFailedStart(
     !(failure.error instanceof Error && parseWslDistroHold(failure.error.message))
   if (mayHaveRun || !replaced.dropsIncarnation) {
     await releaseStoppedPaneBinding(store, replaced)
+    forgetSwapAccount(replaced)
   }
 }
 

@@ -1,7 +1,7 @@
 // Removing a bot's tools from the host: the tools file entry goes, and the agent CLI's own
 // sign-in for it is signed out unless another bot on the same account still uses it.
 import { access, rm } from 'node:fs/promises'
-import type { BotToolServer } from '../../../shared/bot-tools'
+import type { BotToolServer } from '#shared/bot-tools'
 import { assertBotHomePresent } from '../workspaces/bot-home'
 import { claudeUnmirrorArgs } from './bot-tools-claude'
 import { changeBotToolServers, readBotToolServers } from './bot-tools-file'
@@ -49,7 +49,9 @@ async function signOut(home: BotToolsHome, name: string, server: BotToolServer |
   } else if (server && 'url' in server && !keepSignIn) {
     // Codex keeps a sign-in by name and URL, so a later tool of the same name would reuse it.
     const config = `mcp_servers.${name}.url=${JSON.stringify(server.url)}`
-    await runBotToolsCli(cli, ['mcp', 'logout', name, '-c', config]).catch(() => null)
+    // Without a keyring only "file" deletes the stored sign-in; it still clears a keyring first.
+    const store = 'mcp_oauth_credentials_store="file"'
+    await runBotToolsCli(cli, ['mcp', 'logout', name, '-c', config, '-c', store]).catch(() => null)
   }
 }
 
@@ -68,8 +70,11 @@ export async function removeBotTool(cli: BotToolsHome, name: string): Promise<vo
 }
 
 /** A deleted bot's sign-ins and Claude sign-in folder; its tool file goes with its home folder. */
-export async function forgetBotTools(cli: BotToolsHome): Promise<void> {
-  for (const server of await readBotToolServers(cli.folder)) {
+export async function forgetBotTools(
+  cli: BotToolsHome,
+  servers?: readonly BotToolServer[]
+): Promise<void> {
+  for (const server of servers ?? (await readBotToolServers(cli.folder))) {
     await signOut(cli, server.name, server)
   }
   await rm(cli.signInFolder, { recursive: true, force: true })

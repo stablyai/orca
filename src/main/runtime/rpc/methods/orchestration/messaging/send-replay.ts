@@ -31,11 +31,12 @@ export function replayAcceptedSend(
     return undefined
   }
   const receipt = stripMutationReplayNudge(replayedMutationReceipt)
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const notice = peerQuestionNotice(params, context)
   if (notice) {
     const dispatch = db.dispatches.getDispatchContextById(notice.dispatchId)
-    if (dispatch?.status !== 'pending' && dispatch?.status !== 'dispatched') {
+    const active = dispatch?.status === 'pending' || dispatch?.status === 'dispatched'
+    if (!active && db.questions.getQuestionRaw(notice.questionId)?.status !== 'pending') {
       return { receipt }
     }
   }
@@ -55,7 +56,7 @@ export function replayAcceptedSend(
     params.type === 'worker_done' ? settledDispatchId(replayedMutationReceipt) : undefined
   // Why: derived, since the executor's receipt rewrites drop stored hand-back targets.
   for (const target of settled ? handBackReplayTargets(db, settled) : []) {
-    runtime.notifyMessageArrived(target.to, target.type)
+    runtime.parts.mail.notifyMessageArrived(target.to, target.type)
   }
   followThroughWorkerReport(runtime, db, settled)
   return { receipt: recovery ? recovery.finish(receipt) : receipt }

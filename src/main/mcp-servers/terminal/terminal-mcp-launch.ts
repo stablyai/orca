@@ -1,18 +1,18 @@
 // The host list's servers for an agent's terminal, added at spawn on the host that runs it. For a
 // launch that starts no agent of a known CLI afresh, nothing changes.
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
-import { unwrapAgentCommandSlice } from '../../../shared/agent-launch/startup/agent-executable-args'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { unwrapAgentCommandSlice } from '#shared/agent-launch/startup/agent-executable-args'
 import {
   tokenizeStartupCommand,
   type AgentStartupShell
-} from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
+} from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import {
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
   CLAUDE_USER_CONFIG_DIR_ENV
-} from '../../../shared/agent-accounts/claude/claude-profile-routing'
-import { MCP_TOKEN_ENV } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import { mcpServerWorkspaceKeyOf } from '../../../shared/mcp-servers/mcp-servers'
-import { addWslEnvKeys } from '../../../shared/shell/wsl/wsl-env'
+} from '#shared/agent-accounts/claude/claude-profile-routing'
+import { MCP_TOKEN_ENV } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { mcpServerWorkspaceKeyOf } from '#shared/mcp-servers/mcp-servers'
+import { addWslEnvKeys } from '#shared/shell/wsl/wsl-env'
 import { botToolRelay, type BotToolRelay } from '../../bots/tool-relay/bot-tool-relay'
 import {
   terminalMcpFingerprint,
@@ -25,6 +25,7 @@ import type { McpHostListRead } from '../mcp-host-list-launch'
 import { mcpHostListFolder } from '../mcp-host-list-folder'
 import { agentOwnMcpConfig } from '../agent-own-mcp-server-names'
 import { codexArgsMcpServerNames } from '../../codex/structured/launch/codex-structured-launch-args'
+import { museArgsMcpServerNames } from './terminal-mcp-muse-adapter'
 import { SessionMcpTools, withSessionMcpToolsEnv } from '../session-mcp-tools'
 import { noteTerminalMcpDelivery } from '../mcp-agent-problems'
 import {
@@ -230,14 +231,19 @@ export async function withTerminalMcpServers(
   const ownConfig = !wsl
     ? await agentOwnMcpConfig(adapter.agent, ownEnv, resolvedCwd.cwd ?? null)
     : null
-  // Codex also takes servers from `-c mcp_servers.*` on the user's own command line.
+  // Codex and Muse also take servers from `-c mcp_servers.*` on the user's own command line.
   const parsed =
-    adapter.agent === 'codex'
+    adapter.agent === 'codex' || adapter.agent === 'muse'
       ? tokenizeStartupCommand(command.slice(commandSlice.start, commandSlice.end), input.shell)
       : null
+  const inlineArgNames = parsed?.ok
+    ? adapter.agent === 'codex'
+      ? codexArgsMcpServerNames(parsed.tokens)
+      : museArgsMcpServerNames(parsed.tokens)
+    : []
   const { tools, skipped: shadowed } = offered.tools.beside([
     ...(ownConfig ? [...ownConfig.names, ...ownConfig.bridged] : []),
-    ...(parsed?.ok ? codexArgsMcpServerNames(parsed.tokens) : [])
+    ...inlineArgNames
   ])
   if (shadowed.length > 0) {
     console.warn(

@@ -1,5 +1,4 @@
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useAppStore } from '@/store/index'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
@@ -19,10 +18,7 @@ import {
   runtimeFailureCode,
   runtimeFailureFallbackCode
 } from './active-agent-note-send-diagnostics'
-import {
-  sendPromptWithGuardedPasteAndEnter,
-  sendPromptWithLegacyCombinedSend
-} from './active-agent-note-send-delivery'
+import { sendPromptWithGuardedPasteAndEnter } from './active-agent-note-send-delivery'
 
 const ACTIVE_AGENT_SEND_TIMEOUT_MS = 8000
 
@@ -92,14 +88,12 @@ async function sendNotesToActiveAgentSessionInternal({
   }
   if (explicitNoteTarget) {
     return reportNoteSendFailure(
-      await sendPromptToExplicitAgentTarget(runtimeTarget, terminal, trimmedPrompt, submit),
+      await sendPromptWithGuardedPasteAndEnter(runtimeTarget, terminal, trimmedPrompt, { submit }),
       noteTarget
     )
   }
   const effectiveTimeoutMs = timeoutMs ?? ACTIVE_AGENT_SEND_TIMEOUT_MS
-  const initialAgentStatus = await getTerminalAgentSendReadiness(runtimeTarget, terminal.handle, {
-    allowLegacyFallback: true
-  })
+  const initialAgentStatus = await getTerminalAgentSendReadiness(runtimeTarget, terminal.handle)
   if (initialAgentStatus.status !== 'sendable') {
     return reportNoteSendFailure(
       {
@@ -149,9 +143,7 @@ async function sendNotesToActiveAgentSessionInternal({
     }
     throw error
   }
-  const finalAgentStatus = await getTerminalAgentSendReadiness(runtimeTarget, terminal.handle, {
-    allowLegacyFallback: true
-  })
+  const finalAgentStatus = await getTerminalAgentSendReadiness(runtimeTarget, terminal.handle)
   if (finalAgentStatus.status !== 'sendable') {
     return reportNoteSendFailure(
       {
@@ -162,30 +154,8 @@ async function sendNotesToActiveAgentSessionInternal({
     )
   }
 
-  if (finalAgentStatus.supportsGuardedSend) {
-    return reportNoteSendFailure(
-      await sendPromptWithGuardedPasteAndEnter(runtimeTarget, terminal, trimmedPrompt, {
-        allowLegacyFallback: false,
-        submit
-      }),
-      noteTarget
-    )
-  }
-
   return reportNoteSendFailure(
-    await sendPromptWithLegacyCombinedSend(runtimeTarget, terminal.handle, trimmedPrompt, submit),
+    await sendPromptWithGuardedPasteAndEnter(runtimeTarget, terminal, trimmedPrompt, { submit }),
     noteTarget
   )
-}
-
-async function sendPromptToExplicitAgentTarget(
-  runtimeTarget: RuntimeClientTarget,
-  terminal: Parameters<typeof sendPromptWithGuardedPasteAndEnter>[1],
-  prompt: string,
-  submit: boolean
-): Promise<ActiveAgentNotesSendResult> {
-  return await sendPromptWithGuardedPasteAndEnter(runtimeTarget, terminal, prompt, {
-    allowLegacyFallback: false,
-    submit
-  })
 }

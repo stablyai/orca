@@ -1,4 +1,5 @@
 import { endWindowDrag } from '@/lib/workspace/ownership/window-drag-log'
+import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import {
   matchesDragPointerEnd,
   matchesDragPointerMove,
@@ -43,10 +44,13 @@ export function attachDragPointerWindowListeners<
     args.onEnd(event.type === 'pointerup', event)
   }
   const onKeyDown = (event: KeyboardEvent): void => {
-    if (event.key === 'Escape') {
-      endWindowDrag('escape')
-      args.onCancel()
+    if (event.key !== 'Escape' || !args.getSession()) {
+      return
     }
+    event.preventDefault()
+    event.stopPropagation()
+    endWindowDrag('escape')
+    args.onCancel()
   }
   const onBlur = (): void => {
     endWindowDrag('blur')
@@ -57,7 +61,7 @@ export function attachDragPointerWindowListeners<
   window.addEventListener('pointermove', onPointerMove)
   window.addEventListener('pointerup', onPointerEnd)
   window.addEventListener('pointercancel', onPointerEnd)
-  window.addEventListener('keydown', onKeyDown)
+  addAppKeyListener('keydown', onKeyDown)
   window.addEventListener('blur', onBlur)
   return () => {
     release.stop()
@@ -65,7 +69,7 @@ export function attachDragPointerWindowListeners<
     window.removeEventListener('pointermove', onPointerMove)
     window.removeEventListener('pointerup', onPointerEnd)
     window.removeEventListener('pointercancel', onPointerEnd)
-    window.removeEventListener('keydown', onKeyDown)
+    removeAppKeyListener('keydown', onKeyDown)
     window.removeEventListener('blur', onBlur)
   }
 }

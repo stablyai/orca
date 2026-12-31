@@ -15,7 +15,7 @@ import {
   TerminalSleep,
   TerminalStop,
   TerminalStopExact
-} from '../../../../../shared/rpc-contract/terminal/terminal-unary-params'
+} from '#shared/rpc-contract/terminal/terminal-unary-params'
 
 /** The terminals a caller's workspace-wide act takes (`callerListIn`). */
 async function callerTerminalList(
@@ -26,8 +26,8 @@ async function callerTerminalList(
   if (scope?.kind !== 'bot-share') {
     return 'host'
   }
-  const worktree = await runtime.showManagedWorktree(worktreeSelector)
-  return callerListIn(runtime.bots.list(), worktree.id, scope)
+  const worktree = await runtime.parts.catalog.showManagedWorktree(worktreeSelector)
+  return callerListIn(runtime.parts.bots.records.list(), worktree.id, scope)
 }
 
 /** Stopping every terminal of a workspace; closing and sleeping them wait in its lifecycle queue. */
@@ -39,7 +39,7 @@ export const TERMINAL_WORKSPACE_STOP_METHODS = [
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalStop,
     handler: async (params, { runtime, callerScope }) =>
-      runtime.stopTerminalsForWorktree(params.worktree, {
+      runtime.parts.stops.stopTerminalsForWorktree(params.worktree, {
         list: await callerTerminalList(runtime, params.worktree, callerScope)
       })
   }),
@@ -56,7 +56,7 @@ export const TERMINAL_WORKSPACE_STOP_METHODS = [
         params.worktree,
         {
           kind: 'close',
-          run: () => runtime.closeTerminalsForWorktree(params.worktree, { list }),
+          run: () => runtime.parts.stops.closeTerminalsForWorktree(params.worktree, { list }),
           outcome: closeOutcome,
           lostContact: terminalLostContact,
           observe: observeTerminals(runtime, params.worktree)
@@ -78,7 +78,7 @@ export const TERMINAL_WORKSPACE_STOP_METHODS = [
         params.worktree,
         {
           kind: 'sleep',
-          run: () => runtime.sleepTerminalsForWorktree(params.worktree, { list }),
+          run: () => runtime.parts.stops.sleepTerminalsForWorktree(params.worktree, { list }),
           outcome: sleepOutcome,
           lostContact: terminalLostContact,
           observe: observeTerminals(runtime, params.worktree)
@@ -94,7 +94,7 @@ export const TERMINAL_WORKSPACE_STOP_METHODS = [
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalStopExact,
     handler: async (params, { runtime }) =>
-      runtime.stopExactTerminalsForWorktree(params.worktree, params.expectedPtyIds, {
+      runtime.parts.stops.stopExactTerminalsForWorktree(params.worktree, params.expectedPtyIds, {
         keepHistory: params.keepHistory,
         targetOnly: params.targetOnly
       })

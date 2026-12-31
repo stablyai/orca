@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { makeTestBot } from '../core/bot.test-fixture'
-import { botHome, type BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
+import { botHome, type BotHomeOf } from '#shared/bots/chats/bot-home-of'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -9,7 +9,7 @@ import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestrati
 import { BotShareNameChanges } from '../sharing/bot-share-name-changes'
 import { retitleTeammateHomes } from '../core/bot-view-change-publication'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import type { BotAccountShare } from '../../../shared/bots/sharing/bot-team-shares'
+import type { BotAccountShare } from '#shared/bots/sharing/bot-team-shares'
 import {
   createQueuedMessageTestRig,
   QUEUED_RIG_CALLER,
@@ -25,9 +25,9 @@ import { newHomeChatOf } from '../../runtime/rpc/methods/bots/chats/caller-home'
 import { botChatSessions } from './bot-chat-session'
 import { saveBotHomeChange, type BotStore } from '../core/bot-controller-store'
 import { localBotHomeFilesystem } from '../workspaces/bot-home'
-import { applyBotUpdates } from '../../../shared/rpc-contract/bots-params'
+import { applyBotUpdates } from '#shared/rpc-contract/bots-params'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
-import { withInMemorySessions } from '../../runtime/construction/test-context/in-memory-session-store-fixture'
+import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 
 const ALICE = { accountId: 'acct-alice' }
 const BO = { accountId: 'acct-bo' }
@@ -147,7 +147,7 @@ describe('a Home Chat for each person', () => {
     }
     const root = mkdtempSync(join(tmpdir(), 'orca-bot-chat-session-'))
     botsRoot = root
-    const botStore: BotStore = {
+    const botStore: BotStore = partialRuntimeStore({
       getBots: () => [bot],
       saveBot: (next) => save(next),
       removeBot: () => false,
@@ -157,9 +157,8 @@ describe('a Home Chat for each person', () => {
       },
       getFolderWorkspaces: () => [],
       updateFolderWorkspace: () => null,
-      flushPendingOrThrowAsync: async () => {},
-      parts: withInMemorySessions({}).parts
-    }
+      flushPendingOrThrowAsync: async () => {}
+    })
     const chats = botChatSessions({
       bots: {
         list: () => [bot],
