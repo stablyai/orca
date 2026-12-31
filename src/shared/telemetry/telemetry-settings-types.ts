@@ -3,6 +3,7 @@ import type { BrowserExtensionsBannerAssignment } from '../browser/extensions/br
 import type { AgentDashboardSurface } from './schemas/telemetry-agent-dashboard-event-schemas'
 import type { MilestoneInstallCohort } from './schemas/telemetry-protected-milestone-schemas'
 import type { AgentKind } from './schemas/telemetry-property-schemas'
+import type { FeatureInteractionId } from '../feature-education/interactions/feature-interaction-catalog'
 
 export const TELEMETRY_INSTALL_ID_MAX_LENGTH = 64
 
@@ -96,6 +97,20 @@ export type TelemetrySettings = {
   >
   /** Last claimed UTC day index for daily automation runs outcomes; persisted before capture. */
   automationRunsOutcomesDay?: number
+  /** Last claimed UTC day index for daily usage summary; persisted before capture. */
+  usageDailyDay?: number
+  /** Bounded checkpoint of today/yesterday usage counters for the active install identity. */
+  usageDailyPending?: {
+    installId: string
+    days: {
+      day: number
+      agentStartsByKind?: Partial<Record<AgentKind, number>>
+      nativeChatMessages?: number
+      workspacesCreated?: number
+      mobileSessionsOpened?: number
+      featureInteractions?: Partial<Record<FeatureInteractionId, number>>
+    }[]
+  }
   /** Desktop launch id whose app_opened send already succeeded, so backend restarts do not repeat it. */
   appOpenedLastLaunchId?: string
 }

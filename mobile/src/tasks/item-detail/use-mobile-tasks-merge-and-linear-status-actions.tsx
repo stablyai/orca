@@ -4,12 +4,14 @@ import { requireGitHubTaskTarget, taskItemResultKey } from './github-task-identi
 import { taskReference } from '../task-list/task-row-lines'
 import type { HostedCommentReviewActionsModel } from './use-mobile-tasks-hosted-comment-review-actions'
 import { useCallback, useState } from 'react'
+import { GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS } from '#shared/git/commands/git-write-rpc-timeout'
 import {
   githubPullRequestMerge,
   gitlabMergeRequestMerge
 } from './mobile-task-item-state-operations'
 import type { HostedReviewMergeMethod, TaskItem } from '../mobile-tasks-project-workspace-types'
 import { isGitHubPrMergeBlocked } from './mobile-tasks-item-comments'
+import { withHostedItemState } from './mobile-tasks-item-mapping'
 import {
   useLinearStatusChange,
   type LinearStatusChangeModel
@@ -77,7 +79,7 @@ export function useMobileTasksMergeAndLinearStatusActions<
                     method,
                     expectedHeadSha
                   },
-                  { timeoutMs: 60_000 }
+                  { timeoutMs: 60_000, responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
                 )
               )
             : gitlabMergeRequestMerge.interpret(
@@ -125,7 +127,9 @@ export function useMobileTasksMergeAndLinearStatusActions<
           err instanceof Error
             ? err.message
             : translate('tasks.itemActions.mergeFailed', 'Failed to merge'),
-          item
+          item,
+          undefined,
+          withHostedItemState(item, 'merged').status
         )
       } finally {
         setMergingItemKey(null)

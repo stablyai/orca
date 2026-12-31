@@ -37,16 +37,17 @@ describe('connectorDeliveryUnits', () => {
       text,
       asker: { userId: 'U1', role: 'owner', place: { kind, id: 'D1' }, text, context: [] }
     })
-    const shape = (kind: string) =>
+    const shape = (kind: string, command = ' !NEW ') =>
       connectorDeliveryUnits(
         [
           send('a', 1, asker('hello', kind)),
-          send('n', 2, asker(' !NEW ', kind)),
+          send('n', 2, asker(command, kind)),
           send('b', 3, asker('fix the login', kind))
         ],
         () => false
       ).map((unit) => ('batch' in unit ? unit.batch.length : 'alone'))
     expect(shape('direct_message')).toEqual([1, 'alone', 1])
     expect(shape('channel')).toEqual([3])
+    expect(shape('channel', '!compact')).toEqual([1, 'alone', 1])
   })
 })

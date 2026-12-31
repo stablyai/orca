@@ -30,6 +30,7 @@ it.each<[source: string, math: string[]]>([
   ['The storm caused $70 billion in damage, and the radio cost $300 at retail.', []],
   ['It costs $5 and $x = 2$', ['x = 2']],
   ['$HOME and $PATH', []],
+  ['Use cp "$SRC" "$DST" on $USER@$HOST:$PORT for ~$n$ files.', ['n']],
   // CJK text runs into the next variable or price without a space.
   ['把$name改成$title，再检查“$user”和“$pass”。変数${name}を${title}に。$user와$pass를 확인', []],
   ['每月100$到200$左右。', []],
