@@ -8,6 +8,7 @@ import { SnoozeWakeTime } from '../snooze/SnoozeWakeTime'
 import type { SidebarThread } from '../thread-record'
 import { OpenThreadMenuItems } from './OpenThreadMenuItems'
 import { RowHoverControls } from './RowHoverControls'
+import { useThreadChatNaming } from './use-thread-chat-naming'
 import { useThreadRunning } from './use-thread-running'
 import { placeholderTabId } from './thread-archive-rule'
 import { threadCornerMark, type ThreadMark } from './thread-mark'
@@ -110,7 +111,8 @@ export function UnifiedThreadRow({
     shown,
     archived,
     namesHomeHosts,
-    snoozed ? 'snoozed' : woke ? 'woke' : undefined
+    snoozed ? 'snoozed' : woke ? 'woke' : undefined,
+    useThreadChatNaming(thread)
   )
   const isThread = archived || pane !== undefined || thread.saved !== undefined
   const hasMenu = isThread || !!thread.waitingWorkers
