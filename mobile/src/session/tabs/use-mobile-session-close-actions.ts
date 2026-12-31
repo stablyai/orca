@@ -1,5 +1,4 @@
 import { SESSION_TAB_CLOSE_PINNED_ERROR } from '../../../../src/shared/workspace-layout/client-views/session-tab-close'
-import { Keyboard } from 'react-native'
 import type { RpcFailure } from '../../transport/rpc/rpc-wire-types'
 import type { MobileSessionCloseActionsScope } from './mobile-session-close-actions-scope'
 import {
@@ -12,8 +11,8 @@ import { sessionTabClose } from './mobile-session-tab-write-operations'
 import { createClosingTerminalTab } from './closing-terminal-tab-handles'
 import { sessionTerminalClose } from '../../terminal/session/mobile-session-terminal-operations'
 import type { MobileSessionTab } from './mobile-session-tabs'
+import { asksAboutUnsavedNote } from './unsaved-note-question'
 import type { TerminalRecord as Terminal } from '../../terminal/session/inventory/mobile-terminal-records'
-import { withoutMarkdownEdits } from '../../files/session-documents/mobile-session-document-read-settlement'
 import { mobileNativeChatScopeKey } from '../native-chat/conversation/mobile-native-chat-scope-key'
 import { giveUpSavedMobileNativeChatDraft } from '../native-chat/composer/drafts/mobile-native-chat-draft-persistence'
 import { closeMobileNativeChatTabDraft } from '../native-chat/composer/drafts/mobile-native-chat-draft-store'
@@ -77,14 +76,7 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
     activeSessionTabIdRef,
     selectedSessionTabIdRef
   } = scope.tabState
-  const {
-    markdownDocsRef,
-    setFileDocs,
-    setMarkdownDocs,
-    setDiscardMarkdownTarget,
-    setUnsavedNotes
-  } = scope.documents
-  const { orphanedMarkdownTabIdsRef } = scope.tabApplication
+  const { setFileDocs, setMarkdownDocs } = scope.documents
   const { forgetLastSessionTab, fetchSessionTabs } = scope.tabReconciliation
   const { renameTarget, setRenameTarget } = scope.sheets
   const { terminalRefs } = scope.streams
@@ -202,32 +194,12 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
     }
   }
 
-  /** Asks about a note whose words are only on this phone, and closes it once they are saved or given
-   *  up. False when the tab holds none. */
-  function askAboutUnsavedNote(tab: MobileSessionTab): boolean {
-    if (tab.type !== 'markdown') {
-      return false
-    }
-    // An orphaned markdown draft tab no longer exists on the host; confirm discard instead of a doomed close RPC.
-    if (orphanedMarkdownTabIdsRef?.current.has(tab.id)) {
-      setDiscardMarkdownTarget?.(tab)
-      return true
-    }
-    const doc = markdownDocsRef.current.get(tab.id)
-    if (doc?.status !== 'ready' || !doc.isDirty) {
-      return false
-    }
-    Keyboard.dismiss()
-    setUnsavedNotes({
-      drafts: [{ tabId: tab.id, title: tab.title, content: doc.localContent }],
-      proceed: () => {
-        // Words given up go first, or the closed note would come back as a draft.
-        setMarkdownDocs((prev) => withoutMarkdownEdits(prev, tab.id))
-        void handleCloseSessionTab(tab, undefined, { ignoreMissing: true, unsavedAnswered: true })
-      }
-    })
-    return true
-  }
+  const askAboutUnsavedNote = (tab: MobileSessionTab): boolean =>
+    asksAboutUnsavedNote(
+      scope,
+      tab,
+      () => void handleCloseSessionTab(tab, undefined, { ignoreMissing: true, noteSettled: true })
+    )
 
   /** True once the host closed the tab. `closingTogether` names every tab going with this one (a
    *  split's panes), so the landing is outside them. `expectedTerminal` refuses a pane now running
@@ -238,10 +210,10 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
     options: {
       expectedTerminal?: string
       ignoreMissing?: boolean
-      unsavedAnswered?: boolean
+      noteSettled?: boolean
     } = {}
   ): Promise<boolean> {
-    if (!options.unsavedAnswered && askAboutUnsavedNote(tab)) {
+    if (!options.noteSettled && askAboutUnsavedNote(tab)) {
       return false
     }
     if (!client) {
