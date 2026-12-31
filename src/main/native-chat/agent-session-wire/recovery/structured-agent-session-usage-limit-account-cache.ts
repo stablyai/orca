@@ -193,7 +193,7 @@ export function isMoveSchedulable(
   return (
     Number.isFinite(resetsAt) &&
     resetsAt >= moved.at &&
-    now - resetsAt <= NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS
+    now - Math.max(cut.resetsAt, resetsAt) <= NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS
   )
 }
 

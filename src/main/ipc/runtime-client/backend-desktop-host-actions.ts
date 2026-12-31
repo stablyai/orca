@@ -15,7 +15,7 @@ import {
   publishPairingNotification,
   publishUnpairedDeviceAuthFailure
 } from '../register-lazy-mobile-handlers'
-import { publishDesktopRelayStatus } from '../../startup/cloud-startup/main-process-relay-status'
+import { publishDesktopRelayStatusDetail } from '../../startup/cloud-startup/main-process-relay-status'
 import {
   requestBackgroundWindowOpen,
   requestMobilePairingUiOpen
@@ -169,7 +169,7 @@ function handleMobileHostAction(
   const { action } = parsed
   switch (action.kind) {
     case 'status':
-      return publishDesktopRelayStatus(action.status, action.cellUrl, action.clockOffsetMs)
+      return publishDesktopRelayStatusDetail(action)
     case 'pairing':
       return publishPairingNotification(action.notification)
     case 'refused':
@@ -341,6 +341,13 @@ export async function handleDesktopHostAction(
   }
   if (parsed.op === 'appMetrics') {
     return readDesktopMetrics()
+  }
+  if (parsed.op === 'restartToFinishMove') {
+    const { restartToFinishMove } = await import('../wsl/restart-to-finish-move')
+    if (!signal?.aborted) {
+      restartToFinishMove(undefined, parsed.reason)
+    }
+    return null
   }
   if (parsed.op === 'desktopNotice') {
     return getRuntimeDesktopSurface().showNotification(parsed.notice)

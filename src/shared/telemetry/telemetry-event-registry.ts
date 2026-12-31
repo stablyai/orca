@@ -19,6 +19,7 @@ import {
 } from './schemas/telemetry-agent-dashboard-event-schemas'
 import {
   agentErrorSchema,
+  terminalAccountRefusedSchema,
   agentPromptSentSchema,
   agentStartedSchema,
   terminalAgentWakeOutcomeSchema,
@@ -134,7 +135,10 @@ import {
 } from './schemas/telemetry-protected-milestone-schemas'
 import { sshRemoteRuntimeResolvedSchema } from './schemas/telemetry-ssh-runtime-event-schemas'
 import { wslHookInstallSchema } from './schemas/telemetry-wsl-hook-install-schema'
-import { wslUsageSnapshotSchema } from './schemas/telemetry-wsl-usage-event-schemas'
+import {
+  wslAccountDeliverySchema,
+  wslUsageSnapshotSchema
+} from './schemas/telemetry-wsl-usage-event-schemas'
 import {
   sidebarChoiceSnapshotSchema,
   worktreeCardsIntroActionSchema,
@@ -185,6 +189,7 @@ export const eventSchemas = {
   agent_started: agentStartedSchema,
   agent_prompt_sent: agentPromptSentSchema,
   agent_error: agentErrorSchema,
+  terminal_account_refused: terminalAccountRefusedSchema,
   terminal_agent_wake_outcome: terminalAgentWakeOutcomeSchema,
   ...agentHookEventSchemas,
   ...agentHookControlsEventSchemas,
@@ -293,6 +298,7 @@ export const eventSchemas = {
   wsl_move_host_health: wslMoveHostHealthSchema,
 
   wsl_hook_install: wslHookInstallSchema,
+  wsl_account_delivery: wslAccountDeliverySchema,
   wsl_usage_snapshot: wslUsageSnapshotSchema,
 
   codex_legacy_history_import: codexLegacyHistoryImportSchema,
