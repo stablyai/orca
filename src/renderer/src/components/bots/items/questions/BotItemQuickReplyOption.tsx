@@ -42,7 +42,7 @@ export function BotItemQuickReplyOption({
       aria-keyshortcuts={multi && position <= 9 ? String(position) : undefined}
       className={cn(
         QUICK_REPLY_ROW,
-        'items-start py-[7.5px] outline-none disabled:pointer-events-none disabled:opacity-50',
+        'py-[7.5px] outline-none disabled:pointer-events-none disabled:opacity-50',
         multi
           ? [
               MULTI_REPLY_ROW,

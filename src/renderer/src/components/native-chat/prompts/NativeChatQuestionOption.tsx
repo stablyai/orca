@@ -95,7 +95,7 @@ export function NativeChatQuestionOption({
         }}
         data-native-chat-question-option
         aria-pressed={selected}
-        className="flex w-full items-start gap-3 rounded-md px-2 py-2.5 text-start focus-visible:outline-none disabled:pointer-events-none"
+        className="flex w-full items-center gap-3 rounded-md px-2 py-2.5 text-start focus-visible:outline-none disabled:pointer-events-none"
       >
         {/* Round to pick one, square to pick several. */}
         <span
