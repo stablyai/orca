@@ -39,12 +39,16 @@ export function createBotWriterLines(runtime: OrcaRuntimeService): BotWriterLine
   const readTurn = async (sessionId: string, opening?: AgentJournalMessageItem) => {
     const { readBotWriteTurn } = await import('../../runtime/rpc/methods/bots/access/write-turn')
     const read = await readBotWriteTurn(runtime, sessionId, undefined, opening)
-    return read && read.turn.rootItemId !== null ? read : null
+    // Mail nobody is known for says nothing of who writes.
+    return read?.turn.wrote?.length && !(opening && read.turn.nobodysMail) ? read : null
   }
 
   function writersOf(botId: string, turns: readonly BotWriteTurn[]): Writers {
     const { shareRoles } = records
-    const wrote = turns.flatMap(({ turn }) => [...turn.askedBy, ...(turn.carried ?? [])])
+    const wrote = turns.flatMap(({ turn }) => turn.wrote ?? [])
+    const unnamed =
+      turns.some(({ turn }) => turn.typedByUnnamed) ||
+      wrote.some((asker) => asker.kind === 'unknown' && asker.notOwner)
     const team = wrote.flatMap((asker): { person: [string, string]; member: boolean }[] => {
       const { accountId, name } = teammateOf(asker) ?? {}
       if (!accountId) {
@@ -63,7 +67,7 @@ export function createBotWriterLines(runtime: OrcaRuntimeService): BotWriterLine
       return { kind: 'member', people: of(true) }
     }
     const members = shareRoles.teamOf(botId)?.people.some(({ role }) => role === 'member')
-    if (members && turns.some(({ turn }) => turn.typedByUnnamed)) {
+    if (members && unnamed) {
       return { kind: 'unsure', people: [] }
     }
     if (of(false).length > 0) {
@@ -77,8 +81,7 @@ export function createBotWriterLines(runtime: OrcaRuntimeService): BotWriterLine
         ? [[accountId, name ?? '']]
         : []
     })
-    const known = people.length === others.length && !turns.some(({ turn }) => turn.typedByUnnamed)
-    return people.length > 0 && known
+    return people.length > 0 && people.length === others.length && !unnamed
       ? { kind: 'byHand', people: [...new Map(people)] }
       : { kind: 'anyone', people: [] }
   }
@@ -95,7 +98,6 @@ export function createBotWriterLines(runtime: OrcaRuntimeService): BotWriterLine
       const opened = orcas ? null : await readTurn(sessionId, message)
       const running = joins || orcas || before === undefined ? await readTurn(sessionId) : null
       const turns = [opened, joins || orcas ? running : null].filter((turn) => turn !== null)
-      // Nobody wrote a worker's report.
       if (turns.length === 0 || (!orcas && !opened)) {
         return null
       }
@@ -108,7 +110,7 @@ export function createBotWriterLines(runtime: OrcaRuntimeService): BotWriterLine
           return null
         }
         // Somebody Orca can't name lifts nothing.
-        if (turns.some(({ turn }) => turn.typedByUnnamed)) {
+        if (turns.some(({ turn }) => turn.typedByUnnamed || turn.sentByAgentCli)) {
           return null
         }
       }
@@ -134,7 +136,7 @@ export function createBotWriterLines(runtime: OrcaRuntimeService): BotWriterLine
           who: quoted(writers.people.map(([, name]) => name)).join(' and ') || 'whoever wrote this',
           owner: quoted([owner])[0] ?? 'your owner',
           admins: admins.join(' or ') || 'your owner or an Admin',
-          now: turns.every(({ turn }) => actsForOwner(turn.askedBy))
+          now: turns.every(({ turn }) => actsForOwner(turn.wrote ?? []))
             ? 'your owner'
             : 'somebody else'
         }),
