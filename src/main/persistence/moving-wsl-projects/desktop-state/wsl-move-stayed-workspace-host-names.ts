@@ -1,13 +1,13 @@
 /** What a workspace that stayed is called on its host: its paths there, and the name the user gave it. */
 import type { Store } from '../../loading-store/store'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { toWindowsWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { toWindowsWslUncPath } from '#shared/file-access/wsl-paths'
+import type { WslMoveCutover } from '#shared/wsl-move/wsl-move-cutover'
 import { worktreeDisplayName } from '../../../workspaces/catalog/worktree-metadata-merge'
 import type { OrcadMigrationPathRewriter } from '../../migrating-orcad-catalog/path-rewrite/orcad-migration-path-rewrite'
 import { createUncToLinuxPathRewriter } from '../manifest-scope/wsl-move-path-rewriter'
 
-const DRIVE_LETTERS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ']
+const DRIVE_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')
 
 export function stayedPathRewriter({
   manifest,

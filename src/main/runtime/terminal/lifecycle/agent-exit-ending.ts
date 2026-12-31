@@ -1,7 +1,7 @@
 import {
   describeTerminalExitCause,
   OPERATOR_CLOSE_EXIT_CAUSE
-} from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+} from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 
 export const CLOSED_WORKER_GONE = { reason: 'lost', cause: 'it was closed in Orca' } as const
 

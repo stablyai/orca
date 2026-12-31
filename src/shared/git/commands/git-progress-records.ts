@@ -1,5 +1,5 @@
 /** One `Title: NN% (x/y)` record from git's stderr progress meter. */
-export type GitProgressRecord = {
+type GitProgressRecord = {
   percent: number
   completed: number
   total: number

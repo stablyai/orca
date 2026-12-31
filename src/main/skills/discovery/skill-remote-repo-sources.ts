@@ -1,12 +1,9 @@
 import { basename } from 'node:path'
-import type { SkillDiscoverySource } from '../../../shared/skills/discovery/skills'
-import type { Repo } from '../../../shared/repository/repo-types'
-import {
-  getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+import type { SkillDiscoverySource } from '#shared/skills/discovery/skills'
+import type { Repo } from '#shared/repository/repo-types'
+import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { stablePathId } from './skill-discovery-classification'
-import { skillSourceLabel } from '../../../shared/host-copy/host-copy'
+import { skillSourceLabel } from '#shared/host-copy/host-copy'
 
 /** SSH repos this host cannot read, reported so the gap is visible instead of silent (#11466). */
 export function buildRemoteRepoSkillSources(repos: readonly Repo[]): SkillDiscoverySource[] {

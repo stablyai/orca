@@ -1,4 +1,4 @@
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { isBackgroundRefreshSuspended } from '../../power/system-power-lifecycle'
 import type { ActiveReadings } from './active-readings'
 import type { AntigravityUsage } from './antigravity-usage'

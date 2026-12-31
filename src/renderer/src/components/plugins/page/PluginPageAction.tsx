@@ -147,7 +147,7 @@ export function usePluginPageAction({
           </Button>
           <Button
             size="sm"
-            className="w-36"
+            className="min-w-36"
             disabled={busy}
             aria-label={`${enableLabel}: ${name}`}
             onClick={() => decide('approve')}
@@ -221,7 +221,7 @@ export function usePluginPageAction({
       header: (
         <Button
           size="sm"
-          className="w-36"
+          className="min-w-36"
           disabled={installing || model.disarmed}
           aria-label={t(
             'auto.components.settings.PluginManagerRows.installName',
@@ -250,7 +250,7 @@ export function usePluginPageAction({
     header: (
       <Button
         size="sm"
-        className="w-36"
+        className="min-w-36"
         disabled={!armed || installing}
         aria-label={`${installLabel}: ${name}`}
         onClick={() => {

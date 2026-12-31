@@ -4,20 +4,20 @@ import type {
   StructuredAgentSessionRestartCut,
   StructuredAgentSessionRestartResume
 } from './structured-agent-session-restart-resume-contract'
-import { restartActivityWaitsOnPerson } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-activity'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { restartActivityWaitsOnPerson } from '#shared/agent-session/lifecycle/stopping/agent-session-restart-activity'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type {
   AgentSessionResumeMarker,
   AgentSessionResumeTrigger
-} from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
-import type { AgentSessionRecoveryCapsule } from '../../../runtime/agent-session/records/agent-session-recovery-capsule'
+} from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
+import type { AgentSessionRecoveryCapsule } from '../../../runtime/agent-session/records/recovery/agent-session-recovery-capsule'
 import { structuredAgentSessionWorkingAtStop } from '../termination/structured-agent-session-working-at-teardown'
 import { crashCutResumeMarker } from './structured-agent-session-crash-cut-marker'
 
 type WorkingAtStopInput = Parameters<typeof structuredAgentSessionWorkingAtStop>[0]
 
-export type StructuredAgentSessionRestartWitnesses = {
+type StructuredAgentSessionRestartWitnesses = {
   begin: (trigger: AgentSessionResumeTrigger) => void
   beforeStop: (sessionId: string) => void
   stopped: (sessionId: string) => void
@@ -29,7 +29,7 @@ export type StructuredAgentSessionRestartWitnesses = {
   ) => Promise<number>
   /** Ends a launch's automatic turn; what still waits is left to a person from then on. */
   passOverAutomatic: (recordedBy: number) => Promise<void>
-  cuts: Pick<StructuredAgentSessionRestartResume, 'offeredCuts' | 'cutOf'>
+  cuts: Pick<StructuredAgentSessionRestartResume, 'offeredCuts' | 'cutOf' | 'stoppedTurn'>
   /** Explicit actions supersede unwritten witnesses only for readable agents in their audience. */
   clear: (audience?: (agent: string) => boolean) => void
 }
@@ -160,6 +160,29 @@ export function createStructuredAgentSessionRestartWitnesses(deps: {
     },
     cuts: {
       offeredCuts,
+      stoppedTurn: async (sessionId) => {
+        const journal = deps.sessions.get(sessionId)?.journal
+        const stop = await journal?.stopMarks.latest()
+        if (!journal || stop?.event.reason !== 'host-stop' || !stop.event.turnId) {
+          return
+        }
+        const turn = await journal.reads.newestTurn()
+        if (turn?.turnId !== stop.event.turnId || (turn.outcome ?? turn.state) !== 'interrupted') {
+          return
+        }
+        if (
+          (await journal.reads.pendingSubmissions()).some(
+            (send) => (send.submittedSequence ?? Infinity) > stop.sequence
+          )
+        ) {
+          return
+        }
+        const accepted = await journal.reads.input({ kind: 'latest-accepted-handover' })
+        return accepted.sequence <= stop.sequence &&
+          (await journal.stopMarks.latest())?.sequence === stop.sequence
+          ? turn.turnId
+          : undefined
+      },
       cutOf: async (sessionId, offered) => {
         const offer = (offered ?? (await offeredCuts())).get(sessionId)
         if (offer) {

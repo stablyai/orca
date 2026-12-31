@@ -75,6 +75,7 @@ export function useTabGroupCreationCommands({
           throw new Error(browserAvailability.reason)
         }
         if (
+          !source.docLocation &&
           browserAvailability.provider === 'paired-runtime' &&
           browserWorkspaceHasRemoteOwner(state, source.id, runtimeEnvironmentId)
         ) {
@@ -99,7 +100,10 @@ export function useTabGroupCreationCommands({
         // Why no targetGroupId: a source-following duplicate joins the source's live group.
         createBrowserTab(worktreeId, source.url, {
           ...buildDuplicatedBrowserTabOptions(source),
-          ...(runtimeEnvironmentId ? { browserRuntimeEnvironmentId: null } : {}),
+          ...(source.docLocation ? { docLocation: source.docLocation } : {}),
+          ...(source.docLocation || runtimeEnvironmentId
+            ? { browserRuntimeEnvironmentId: null }
+            : {}),
           afterTabId: sourceUnifiedTabId
         })
       })().catch((error) => {

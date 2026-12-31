@@ -6,10 +6,10 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { fixtureCos } from '@/component-fixtures/fixture-bot-panel'
 import { botRefKey } from '@/lib/bot-hosts'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import type { RuntimeRpcFailure } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { makeTestBotItem } from '../../../../../shared/bots/items/bot-item.test-fixture'
-import type { BotItem, BotItemEvent } from '../../../../../shared/bots/items/bot-items'
-import { groupBotsItems } from '../../../../../shared/bots/bot-item-groups'
+import type { RuntimeRpcFailure } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { makeTestBotItem } from '#shared/bots/items/bot-item.test-fixture'
+import type { BotItem, BotItemEvent } from '#shared/bots/items/bot-items'
+import { groupBotsItems } from '#shared/bots/bot-item-groups'
 import { BotItemPane } from './BotItemPane'
 import {
   loadedBotItemWalkList,
@@ -20,7 +20,7 @@ import {
 type Page = { item: BotItem; events: BotItemEvent[]; earlierCursor: string | null }
 
 const showBotItem = vi.hoisted(() => vi.fn<() => Promise<Page>>())
-vi.mock('./use-bot-items', async (importOriginal) => ({
+vi.mock('./list/use-bot-items', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   showBotItem
 }))
@@ -28,10 +28,10 @@ vi.mock('./use-bot-items', async (importOriginal) => ({
 vi.mock('./BotItemHeader', () => ({
   BotItemHeader: ({ item }: { item: BotItem }) => <div data-testid="item-title">{item.title}</div>
 }))
-vi.mock('./BotItemCommentBox', () => ({
+vi.mock('./comments/BotItemCommentBox', () => ({
   BotItemCommentBox: () => <div data-testid="comment-box" />
 }))
-vi.mock('./BotItemActivityList', () => ({
+vi.mock('./activity/BotItemActivityList', () => ({
   BotItemActivityList: () => <div data-testid="activity-list" />
 }))
 
@@ -159,7 +159,7 @@ describe('BotItemPane cold restore', () => {
       const checkCommit = (): void => {
         commits++
         expect(document.querySelector('[role="alert"]')).toBeNull()
-        expect(document.body.textContent).not.toMatch(/This item was deleted|Couldn't read items\./)
+        expect(document.body.textContent).not.toMatch(/This item was deleted|Couldn't read/)
       }
       render(host(botKey, undefined, checkCommit))
       expect(await screen.findByTestId('home-list')).toBeTruthy()

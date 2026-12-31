@@ -1,21 +1,22 @@
-import type { TextGenerationFailureFields } from '../../shared/text-generation/text-generation-failure-copy'
-import type { BranchNameWorkContext } from '../../shared/source-control/ai/naming/branch-name-from-work'
-import type { ConversationNameContext } from '../../shared/source-control/ai/generation/conversation-name-generation'
-import type { CommitMessageDraftContext } from '../../shared/source-control/ai/generation/commit-message-generation'
-import { LOCAL_COMMIT_MESSAGE_HOST_KEY } from '../../shared/source-control/ai/generation/commit-message-host-key'
+import { homedir } from 'node:os'
+import type { TextGenerationFailureFields } from '#shared/text-generation/text-generation-failure-copy'
+import type { BranchNameWorkContext } from '#shared/source-control/ai/naming/branch-name-from-work'
+import type { ConversationNameContext } from '#shared/source-control/ai/generation/conversation-name-generation'
+import type { CommitMessageDraftContext } from '#shared/source-control/ai/generation/commit-message-generation'
+import { LOCAL_COMMIT_MESSAGE_HOST_KEY } from '#shared/source-control/ai/generation/commit-message-host-key'
 
 import type {
   GeneratedPullRequestFields,
   PullRequestDraftContext
-} from '../../shared/source-control/ai/generation/pull-request-generation'
-import type { Repo } from '../../shared/repository/repo-types'
+} from '#shared/source-control/ai/generation/pull-request-generation'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   resolveSourceControlAiForOperation,
   type ResolvedSourceControlAiGenerationParams
-} from '../../shared/source-control/ai/source-control-ai-operation-resolution'
-import type { AiTextOperation } from '../../shared/source-control/ai/settings/source-control-ai-settings-types'
-import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
-import { errorMessage } from '../../shared/errors/error-message'
+} from '#shared/source-control/ai/source-control-ai-operation-resolution'
+import type { AiTextOperation } from '#shared/source-control/ai/settings/source-control-ai-settings-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   discoverModelsLocal,
   type CommitMessageModelDiscoveryLocalOptions
@@ -80,12 +81,16 @@ export async function discoverCommitMessageModelsLocal(
   }
   // Pickers list models on open, which is not a start: a stopped distro keeps its seed list.
   const refusal = async () => (wslDistro ? wslDiscoveryRefusal(wslDistro) : null)
-  const readsOmpScope = agentId === 'omp' && cwd !== undefined && !(await refusal())
+  // Without a workspace, OMP's scope is the user's own, as read from their home folder.
+  const scopeCwd = cwd ?? (wslDistro ? undefined : homedir())
+  const readsOmpScope = agentId === 'omp' && scopeCwd !== undefined && !(await refusal())
   const listing = discoverModelsWithHostCache(
     { agentId, agentCommandOverride, env, options },
     async () => (await refusal()) ?? discoverModelsLocal({ agentId, options, ...probe })
   )
-  return readsOmpScope ? hideModelsOutsideOmpScope(listing, { cwd, wslDistro, ...probe }) : listing
+  return readsOmpScope
+    ? hideModelsOutsideOmpScope(listing, { cwd: scopeCwd, wslDistro, ...probe })
+    : listing
 }
 
 async function wslDiscoveryRefusal(

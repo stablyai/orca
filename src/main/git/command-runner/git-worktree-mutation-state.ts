@@ -3,10 +3,10 @@ import { resolve } from 'node:path'
 import {
   classifyGitCommand,
   findGitSubcommandIndex
-} from '../../../shared/git/commands/git-command-classification'
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
-import { resolveWorktreeHostPath } from '../../../shared/git/metadata/git-metadata-path'
-import { resolveGitFetchHeadCommand } from '../../../shared/git/fetch/git-fetch-head-lock'
+} from '#shared/git/commands/git-command-classification'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { resolveWorktreeHostPath } from '#shared/git/metadata/git-metadata-path'
+import { resolveGitFetchHeadCommand } from '#shared/git/fetch/git-fetch-head-lock'
 import { resolveGitDir } from '../source-control/resolve-git-dir'
 import type { GitRuntimeOptions } from './git-runtime-options'
 
@@ -25,9 +25,10 @@ const pending = new Set<{ path: string; gitDir?: string; wslDistro?: string }>()
 
 export function trackGitWorktreeMutation(
   args: readonly string[],
-  options: GitRuntimeOptions & { cwd: string }
+  options: GitRuntimeOptions & { cwd: string; privateIndexOnly?: boolean }
 ): () => void {
   if (
+    options.privateIndexOnly ||
     classifyGitCommand(args) === 'read' ||
     WORKTREE_NEUTRAL_SUBCOMMANDS.has(args[findGitSubcommandIndex(args)] ?? '')
   ) {

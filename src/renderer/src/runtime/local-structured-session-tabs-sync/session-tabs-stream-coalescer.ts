@@ -1,11 +1,11 @@
-import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 
-export type CoalescedSessionTabsFrame = RuntimeMobileSessionTabsResult & { removed?: true }
+type CoalescedSessionTabsFrame = RuntimeMobileSessionTabsResult & { removed?: true }
 
 export const RENDERER_SESSION_TABS_COALESCE_INTERVAL_MS = 16
-export const MAX_QUEUED_SESSION_TABS_FRAMES = 256
+const MAX_QUEUED_SESSION_TABS_FRAMES = 256
 
-export type SessionTabsStreamBatchCoalescer<TFrame extends CoalescedSessionTabsFrame> = {
+type SessionTabsStreamBatchCoalescer<TFrame extends CoalescedSessionTabsFrame> = {
   push: (frame: TFrame) => void
   flush: () => void
   cancel: () => void

@@ -31,7 +31,6 @@ import type { LocalChatTabs } from './local-chat-tabs'
 import type { ModelCatalogWorkspaceFolder } from './model-catalog-workspace-folder'
 import { structuredConversationTabNamer } from './structured-conversation-tab-namer'
 import { retitleConversationsAndForks } from './structured-conversation-tab-title'
-import type { StructuredSessionCliWriterGuard } from './structured-session-cli-writer-guard'
 import type { StructuredSessionStartup } from './structured-session-startup'
 import {
   capturedStructuredSessionSavedTabChanges,
@@ -76,10 +75,7 @@ export class ChatTabsPart implements ChatTabs {
     this.modelCatalogWorkspaceFolder = launches.modelCatalogWorkspaceFolder
     this.conversationInOtherTerminal = launches.conversationInOtherTerminal
     this.mobileChatForks = launches.mobileChatForks
-    this.chatAvailability = new LazyStructuredAgentAvailability(
-      () => deps.host.store,
-      deps.host.service
-    )
+    this.chatAvailability = new LazyStructuredAgentAvailability(() => deps.host.store, deps.host)
   }
 
   /** Whom a chat's tab is for, where a person must be named (a close, a status): a worker no one
@@ -123,7 +119,10 @@ export class ChatTabsPart implements ChatTabs {
 
   /** A workspace's chat tabs, from the tab state alone: no PTY inventory, which only terminal tabs need.
    *  Bot reads (chats tree, Activity, Look around) ask this for a bot home, which has no terminals. */
-  async listChatSessionTabs(worktreeId: string): Promise<{ sessionId: string; title: string }[]> {
+  async listChatSessionTabs(
+    worktreeId: string,
+    groupId?: string
+  ): Promise<{ sessionId: string; title: string }[]> {
     const { tabs } = this.deps
     tabs.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId, {
       allowAttachedWindow: true,
@@ -133,8 +132,21 @@ export class ChatTabsPart implements ChatTabs {
     const snapshot = await tabs.getMobileSessionTabsForWorktree(worktreeId, undefined, {
       includeAgentSenders: false
     })
+    const group = groupId ? snapshot.tabGroups?.find((g) => g.id === groupId) : undefined
+    if (groupId && !group) {
+      // An empty split lives only in memory. A stale id keeps workspace-wide reuse.
+      const hostId = this.deps.sessions.findSessionHostId(worktreeId)
+      const held =
+        hostId && this.deps.host.store?.getHeldLayouts?.(hostId)?.[worktreeId]?.emptyGroups
+      if (held?.some((g) => g.groupId === groupId)) {
+        return []
+      }
+    }
+    const ids = group && new Set(group.tabOrder)
     return snapshot.tabs.flatMap((tab) =>
-      tab.type === 'agent-session' ? [{ sessionId: tab.sessionId, title: tab.title }] : []
+      tab.type === 'agent-session' && (!ids || ids.has(tab.id))
+        ? [{ sessionId: tab.sessionId, title: tab.title }]
+        : []
     )
   }
 
@@ -162,7 +174,7 @@ export class ChatTabsPart implements ChatTabs {
     const { host, tabs } = this.deps
     return captureStructuredSessionPresentation(sessionId, {
       raw: this.currentLocalStructuredSessionPresentation(sessionId),
-      saved: host.store?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)?.unifiedTabs ?? {},
+      saved: host.store?.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID).unifiedTabs ?? {},
       pending: tabs.queueChatTabChanges.pendingOpens()
     })
   }
@@ -227,7 +239,7 @@ export class ChatTabsPart implements ChatTabs {
     const { window, catalog } = this.deps
     const tabId = structuredAgentSessionHostTabId(sessionId)
     const notifier = window.windowNotifierFor(worktreeId)
-    notifier?.focusEditorTab?.(tabId, worktreeId, options)
+    notifier?.focusEditorTab(tabId, worktreeId, options)
     if (notifier && 'userInitiated' in options) {
       window.windowOwnership.focusSecondaryTabOwner(
         catalog.resolveWorkspaceIdentity(worktreeId),
@@ -287,19 +299,13 @@ export class ChatTabsPart implements ChatTabs {
     return this.conversationInOtherTerminal.mayRun(session, ownPaneKey)
   }
 
-  assertStructuredAdoptionTerminalWritersExited(
-    ...args: Parameters<StructuredSessionCliWriterGuard['assertAdoptionWritersExited']>
-  ): Promise<void> {
-    return this.deps.chatHost.cliWriterGuard.assertAdoptionWritersExited(...args)
-  }
-
   /** Subscribe from first use; returns the release function. */
   subscribeStructuredAgentAvailability(read: StructuredAgentAvailabilityReader): () => void {
     return this.chatAvailability.subscribe(read)
   }
 
   private bots(): readonly Bot[] {
-    return this.deps.host.store?.getBots?.() ?? []
+    return this.deps.host.store?.getBots() ?? []
   }
 
   private retitleConversations(workspaceId: string, ids: ReadonlySet<string>): void {

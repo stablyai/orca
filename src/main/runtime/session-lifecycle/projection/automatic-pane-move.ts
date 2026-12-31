@@ -1,8 +1,11 @@
+import type { TerminalHoldReason } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
+import type { AgentPaneRestartRefusal } from './restart-agent-pane-types'
 import type { PaneRestartWorker } from '../../terminal/lifecycle/pane-restart-worker'
-import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
-import { awaitWithinDeadline } from '../../../../shared/concurrency/promise-timeout-fallback'
-import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
+import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import { awaitWithinDeadline } from '#shared/concurrency/promise-timeout-fallback'
+import type { AgentPhase } from '#shared/agent-status/lifecycle/agent-transitions'
 import type {
+  ForegroundRefusal,
   AutomaticSwitchProvider,
   AutomaticSwitchTerminalAdapter,
   AutomaticSwitchTerminalPane
@@ -13,13 +16,16 @@ import { AutomaticPaneHolderStore } from './automatic-pane-holders'
 import { startSpan } from '../../../observability/tracer'
 
 export type AutomaticPaneMoveDeps = {
+  readTypedInputRevision?: (ptyId: string) => number
   paneRestartDispatchId?: (paneKey: string) => string | null | undefined
   capturePaneRestartWorker?: (pane: AutomaticSwitchTerminalPane) => PaneRestartWorker
-  isSwitchingEnabled: () => boolean
-  continuesAfterUsageLimit?: () => boolean
+  isSwitchingEnabled: (provider: Provider) => boolean
+  continuesAfterUsageLimit?: (provider: Provider) => boolean
   phaseOf: (paneKey: string) => AgentPhase
   /** `UNSENT_INPUT` when the restart would discard text in the prompt. */
-  restartRefusalBeforeStop: (pty: RuntimePtyWorktreeRecord) => string | null
+  restartRefusalBeforeStop: (
+    pty: RuntimePtyWorktreeRecord
+  ) => AgentPaneRestartRefusal | typeof UNSENT_INPUT | null
   /** Whether the prompt holds unsent text once its screen has caught up; null, which still moves, when unreadable. */
   readUnsentText?: (ptyId: string) => Promise<boolean | null>
   onHeldForUnsentText?: (
@@ -31,11 +37,17 @@ export type AutomaticPaneMoveDeps = {
   ) => ReturnType<PaneRestarts['restartAgentPaneInPlace']>
 }
 
+type Refusal = AgentPaneRestartRefusal | ForegroundRefusal | typeof UNSENT_INPUT
 export type AutomaticPaneMoveResult =
   | { moved: true; ptyId?: string; followupAccepted?: Promise<boolean> }
-  | { moved: false; reason: string }
+  | {
+      moved: false
+      reason: Refusal | 'disabled' | 'cannot_follow' | 'not_eligible' | 'kept_old_account' | 'error'
+    }
 
 type MoveOptions = {
+  onHold?: (reason: TerminalHoldReason) => void
+  onRecovered?: () => void
   selected?: boolean
   worker?: PaneRestartWorker
   target?: string | null
@@ -43,6 +55,7 @@ type MoveOptions = {
   now?: () => number
   isCurrent?: () => boolean
   canContinue?: () => boolean
+  beforeFollowup?: (ptyId: string) => void
 }
 
 export function isAgentPaneIdlePhase(phase: AgentPhase): boolean {
@@ -107,17 +120,22 @@ export class AutomaticPaneMover {
     options?: MoveOptions
   ): Promise<AutomaticPaneMoveResult> {
     const deadline = options?.deadline
+    const { incarnationId, launchToken } = pane.pty
+    const inputRevision = this.deps.readTypedInputRevision?.(pane.pty.ptyId)
     try {
       const target = options?.target !== undefined ? options.target : terminal.hostAccount()
       if (options?.isCurrent && !options.isCurrent()) {
         return { moved: false, reason: 'superseded' }
       }
-      const enabled = () => options?.selected || this.deps.isSwitchingEnabled()
+      const enabled = () => options?.selected || this.deps.isSwitchingEnabled(provider)
       if (!enabled()) {
         this.holders.clear(provider)
         return { moved: false, reason: 'disabled' }
       }
       if (!terminal.resumes || pane.cannotFollow || (options?.selected && !pane.session?.id)) {
+        options?.onHold?.(
+          pane.cannotFollowReason ?? (pane.session?.id ? 'restart_unavailable' : 'missing_session')
+        )
         return { moved: false, reason: 'cannot_follow' }
       }
       const account = terminal.paneAccount(pane)
@@ -138,14 +156,14 @@ export class AutomaticPaneMover {
             outcome
           }
         }).end()
-      const refuse = (reason: string): AutomaticPaneMoveResult => {
+      const refuse = (reason: Refusal): AutomaticPaneMoveResult => {
         if (reason === UNSENT_INPUT) {
           trace(reason)
           this.deps.onHeldForUnsentText?.(provider, pane)
         }
         return { moved: false, reason }
       }
-      let refusal = this.deps.restartRefusalBeforeStop(pane.pty)
+      let refusal: Refusal | null = this.deps.restartRefusalBeforeStop(pane.pty)
       if (refusal !== null) {
         return refuse(refusal)
       }
@@ -155,6 +173,8 @@ export class AutomaticPaneMover {
       const revision = terminal.accountRevision?.()
       const sameAccount = () =>
         terminal.accountRevision?.() === revision && terminal.hostAccount() === target
+      const sameLaunch = (current: RuntimePtyWorktreeRecord) =>
+        current.incarnationId === incarnationId && current.launchToken === launchToken
       const canMoveNow = () =>
         enabled() &&
         terminal.resumes &&
@@ -163,7 +183,7 @@ export class AutomaticPaneMover {
         (deadline === undefined || now() < deadline) &&
         isAgentPaneIdlePhase(this.deps.phaseOf(pane.paneKey))
       const followupPrompt =
-        options?.selected || this.deps.continuesAfterUsageLimit?.() === true
+        options?.selected || this.deps.continuesAfterUsageLimit?.(provider) === true
           ? NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
           : undefined
       if (!canMoveNow()) {
@@ -178,34 +198,58 @@ export class AutomaticPaneMover {
           alreadyAtRest: true,
           useSelectedAccount: true,
           sameAccount,
+          onHold: options?.onHold,
           ...(followupPrompt && {
             followupPrompt,
             assertBeforeFollowup: () => {
-              if (
-                (!worker?.dispatched && deadline !== undefined && now() >= deadline) ||
-                options?.canContinue?.() === false ||
-                !enabled() ||
-                !sameAccount()
-              ) {
+              const expired = !worker?.dispatched && deadline !== undefined && now() >= deadline
+              if (expired || options?.canContinue?.() === false || !enabled() || !sameAccount()) {
+                options?.onHold?.(expired ? 'followup_timeout' : 'superseded')
                 throw new Error('startup_followup_expired')
               }
             },
-            ...(terminal.continueBeforePaste && {
-              followupBeforePaste: (ptyId) => terminal.continueBeforePaste!(pane, ptyId)
-            })
+            followupBeforePaste: async (ptyId) => {
+              options?.beforeFollowup?.(ptyId)
+              return terminal.continueBeforePaste?.(pane, ptyId)
+            }
           })
         },
         async () => {
           if (!canMoveNow()) {
+            options?.onHold?.('superseded')
             return false
           }
-          const check = Promise.resolve(terminal.paneStillMoves?.(pane) ?? true)
-          const result =
-            deadline === undefined
-              ? { ok: true, value: await check }
-              : await awaitWithinDeadline(check, deadline, now)
-          if (!result.ok || !result.value) {
-            return false
+          for (const mode of ['initial', 'retry'] as const) {
+            const check = Promise.resolve(terminal.paneStillMoves?.(pane, mode) ?? true)
+            const result =
+              deadline === undefined
+                ? { ok: true, value: await check }
+                : await awaitWithinDeadline(check, deadline, now)
+            if (!result.ok || result.value === false) {
+              options?.onHold?.(result.ok ? 'superseded' : 'move_timeout')
+              return false
+            }
+            if (result.value === true) {
+              if (mode === 'retry') {
+                options?.onRecovered?.()
+              }
+              break
+            }
+            // A short-lived member can exit while the process group is being read.
+            if (
+              result.value !== 'foreground_unknown' ||
+              mode === 'retry' ||
+              deadline === undefined ||
+              now() + 100 >= deadline
+            ) {
+              refusal = result.value
+              return false
+            }
+            await new Promise((resolve) => setTimeout(resolve, 100))
+            if (!canMoveNow()) {
+              options?.onHold?.('superseded')
+              return false
+            }
           }
           if (await this.deps.readUnsentText?.(pane.pty.ptyId)) {
             refusal = UNSENT_INPUT
@@ -215,7 +259,17 @@ export class AutomaticPaneMover {
         },
         (current) => {
           refusal = this.deps.restartRefusalBeforeStop(current)
-          return refusal === null && canMoveNow()
+          if (refusal === null && sameLaunch(current)) {
+            if (this.deps.readTypedInputRevision?.(current.ptyId) !== inputRevision) {
+              options?.onHold?.('new_input')
+              return false
+            }
+            if (canMoveNow()) {
+              return true
+            }
+          }
+          options?.onHold?.('superseded')
+          return false
         }
       )
       if (!result.ok) {

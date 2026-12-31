@@ -1,6 +1,6 @@
 import { translate } from '@/i18n/i18n'
-import type { AutomationBotTarget } from '../../../../../shared/automations/automation-definition'
-import { missingBotResultsPlace } from '../../../../../shared/automations/bot-automation-target-edit'
+import type { AutomationBotTarget } from '#shared/automations/automation-definition'
+import { missingBotResultsPlace } from '#shared/automations/bot-automation-target-edit'
 import type { AutomationSaveContext } from './automation-save-context'
 
 /** Why the target cannot be saved yet, or null when it can. */

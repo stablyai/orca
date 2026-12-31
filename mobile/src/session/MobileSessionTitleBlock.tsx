@@ -1,6 +1,8 @@
 import type { ReactNode, Ref } from 'react'
 import { Pressable, Text, View, type HostInstance } from 'react-native'
 import Animated from 'react-native-reanimated'
+import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
+import type { MobileBotAvatarSource } from '../bots/host-bot-row-facts'
 import { TailClippedText } from '../components/list/TailClippedText'
 import { StatusDot } from '../components/feedback/StatusDot'
 import type { ConnectionState } from '../transport/connection/connection-state'
@@ -17,12 +19,25 @@ import {
 } from './tabs/mobile-session-tab-rows'
 import type { MobileSessionTabSwipe } from './tabs/use-mobile-session-tab-swipe'
 
+/** Keep this header choice off the shared row. Its botAvatar also protects Home from closing. */
+export function sessionTitleTabMark(
+  row: MobileSessionTabSummary,
+  botAvatar?: MobileBotAvatarSource
+) {
+  return botAvatar && row.tab.type === 'agent-session' ? (
+    <MobileBotAvatar avatar={botAvatar} size={16} />
+  ) : (
+    <MobileSessionTabMark row={row} size={16} />
+  )
+}
+
 /** The top bar's title: the open tab with its mark, and the workspace (or what's wrong with the connection) under it. */
 export function MobileSessionTitleBlock({
   ref,
   title,
   forked = false,
   leading,
+  swipeBotAvatar,
   subtitle,
   status,
   accessibilityLabel,
@@ -37,6 +52,7 @@ export function MobileSessionTitleBlock({
   forked?: boolean
   /** Before the title: the tab's mark, or a bot's avatar. */
   leading?: ReactNode
+  swipeBotAvatar?: MobileBotAvatarSource
   subtitle: string
   /** The connection's dot, shown only while something is wrong with it. */
   status: { state: ConnectionState; verdict?: ConnectionVerdict } | null
@@ -52,7 +68,12 @@ export function MobileSessionTitleBlock({
   const subtitleRow = (
     <>
       {status ? <StatusDot state={status.state} verdict={status.verdict} /> : null}
-      <Text style={styles.subtitle} numberOfLines={1}>
+      {/* An outage is said here only, so here it is read out. */}
+      <Text
+        style={styles.subtitle}
+        numberOfLines={1}
+        accessibilityLiveRegion={status ? 'polite' : 'none'}
+      >
         {subtitle}
       </Text>
     </>
@@ -61,9 +82,10 @@ export function MobileSessionTitleBlock({
     row && {
       title: row.title,
       forked: isForkedChatTab(row.tab),
-      leading: <MobileSessionTabMark row={row} size={16} />
+      leading: sessionTitleTabMark(row, swipeBotAvatar)
     }
   const layers = [side(swipe?.previous), { title, forked, leading }, side(swipe?.next)]
+  // A button's label replaces the text in it, so whichever holds the outage names it too.
   // Reconnect is a sibling of the title action: screen readers drop a control nested in another.
   return (
     <View ref={ref} style={styles.block}>
@@ -76,7 +98,9 @@ export function MobileSessionTitleBlock({
         onPress={onPress}
         disabled={!onPress}
         accessibilityRole={onPress ? 'button' : 'header'}
-        accessibilityLabel={accessibilityLabel}
+        accessibilityLabel={
+          status && !showConnectionRetry ? `${accessibilityLabel}, ${subtitle}` : accessibilityLabel
+        }
         accessibilityHint={
           onPress ? t('session.tabBar.actionsHint', 'Shows actions for this tab') : undefined
         }
@@ -112,10 +136,10 @@ export function MobileSessionTitleBlock({
       </Pressable>
       {showConnectionRetry ? (
         <Pressable
-          style={({ pressed }) => [styles.subtitleRow, pressed && pressedStyle]}
+          style={({ pressed }) => [styles.subtitleRow, styles.retryRow, pressed && pressedStyle]}
           onPress={onRetry}
           accessibilityRole="button"
-          accessibilityLabel={t('session.header.reconnectToDesktop', 'Reconnect to desktop')}
+          accessibilityLabel={`${t('common.offline.reconnect', 'Reconnect')}, ${subtitle}`}
         >
           {subtitleRow}
         </Pressable>
@@ -151,12 +175,16 @@ const stylesSheet = themedStyleSheet((colors) => ({
     color: colors.textPrimary
   },
   pathTitle: { flexShrink: 1, minWidth: 0 },
+  // Keeps its line while blank, so the title never moves when the place arrives.
   subtitleRow: {
+    minHeight: type.navSubtitle.lineHeight,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
     minWidth: 0,
     maxWidth: '100%'
   },
+  // A finger's height around the one line, without moving it.
+  retryRow: { paddingTop: 6, marginTop: -6, paddingBottom: 14, marginBottom: -14 },
   subtitle: { ...type.navSubtitle, flexShrink: 1, color: colors.textSecondary }
 }))

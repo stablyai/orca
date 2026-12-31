@@ -1,4 +1,4 @@
-import { isDesktopBrowserBridgeMethod } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
+import { isDesktopBrowserBridgeMethod } from '#shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import { randomUUID } from 'node:crypto'
 import { captureRemoteCliBrowserRevocation } from '../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'

@@ -1,7 +1,11 @@
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
 import { commandExecFileAsync } from '../../git/command-runner/process-capture/command-exec-file'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
-import { resolveWithSshG } from '../../ssh/config/ssh-g-config-resolution'
+import {
+  parseSshGOutput,
+  resolveWithSshG,
+  type SshResolvedConfig
+} from '../../ssh/config/ssh-g-config-resolution'
 import {
   gitHubSshConfigHostAlias,
   parseGitHubOwnerRepo,
@@ -25,11 +29,13 @@ export type SshConfigResolutionContext = {
   wslDistro?: string
 }
 
-type SshHostnameCacheEntry = {
+type SshHostnameResolution = {
   hostname: string | null
   resolved: boolean
-  expiresAt: number
+  port?: number
 }
+
+type SshHostnameCacheEntry = SshHostnameResolution & { startedAt: number; expiresAt: number }
 
 const sshHostnameCache = new Map<string, SshHostnameCacheEntry>()
 const sshHostnameInFlight = new Map<string, Promise<SshHostnameCacheEntry>>()
@@ -57,27 +63,17 @@ function sshRuntimeCacheKey(context: SshConfigResolutionContext): string {
   return `local:${distro?.toLowerCase() ?? 'host'}`
 }
 
-function parseSshGHostname(stdout: string): string | null {
-  for (const line of stdout.split(/\r?\n/)) {
-    const match = line.match(/^hostname\s+(.+)$/i)
-    if (match?.[1].trim()) {
-      return match[1].trim()
-    }
-  }
-  return null
-}
-
-async function resolveSshHostnameInRuntime(
+async function resolveSshConfigInRuntime(
   host: string,
   context: SshConfigResolutionContext
-): Promise<string | null> {
+): Promise<SshResolvedConfig | null> {
   if (context.connectionId) {
     return null
   }
 
   const wslDistro = context.wslDistro ?? parseWslPath(context.repoPath)?.distro
   if (!wslDistro) {
-    return (await resolveWithSshG(host))?.hostname?.trim() || null
+    return resolveWithSshG(host)
   }
   try {
     const { stdout } = await commandExecFileAsync('ssh', ['-G', '--', host], {
@@ -85,38 +81,40 @@ async function resolveSshHostnameInRuntime(
       timeout: SSH_G_TIMEOUT_MS,
       wslDistro
     })
-    return parseSshGHostname(stdout)
+    return parseSshGOutput(stdout)
   } catch {
     return null
   }
 }
 
-/** Resolve OpenSSH Host → HostName in the repository runtime. */
+/** Resolve OpenSSH Host → HostName and Port in the repository runtime. */
 export async function resolveSshConfigHostname(
   host: string,
-  context: SshConfigResolutionContext = { repoPath: '' }
-): Promise<{
-  hostname: string | null
-  resolved: boolean
-}> {
+  context: SshConfigResolutionContext = { repoPath: '' },
+  notBefore = 0
+): Promise<SshHostnameResolution> {
   const cacheKey = `${sshRuntimeCacheKey(context)}\0${host}`
   const now = Date.now()
+  const since = Math.min(now, notBefore)
   pruneSshHostnameCache(now)
   const cached = sshHostnameCache.get(cacheKey)
-  if (cached && cached.expiresAt > now) {
-    return { hostname: cached.hostname, resolved: cached.resolved }
+  if (cached && cached.expiresAt > now && cached.startedAt >= since) {
+    return cached
   }
   const inFlight = sshHostnameInFlight.get(cacheKey)
   if (inFlight) {
     const entry = await inFlight
-    return { hostname: entry.hostname, resolved: entry.resolved }
+    return entry.startedAt >= since ? entry : resolveSshConfigHostname(host, context, since)
   }
   const probe = (async (): Promise<SshHostnameCacheEntry> => {
-    const hostname = await resolveSshHostnameInRuntime(host, context)
-    const resolved = hostname != null && hostname.length > 0
+    const config = await resolveSshConfigInRuntime(host, context)
+    const hostname = config?.hostname.trim() || null
+    const resolved = hostname !== null
     const entry: SshHostnameCacheEntry = {
-      hostname: resolved ? hostname : null,
+      hostname,
       resolved,
+      port: config?.port,
+      startedAt: now,
       expiresAt:
         Date.now() + (resolved ? SSH_HOSTNAME_CACHE_TTL_MS : SSH_HOSTNAME_FAILURE_CACHE_TTL_MS)
     }
@@ -126,8 +124,7 @@ export async function resolveSshConfigHostname(
   })()
   sshHostnameInFlight.set(cacheKey, probe)
   try {
-    const entry = await probe
-    return { hostname: entry.hostname, resolved: entry.resolved }
+    return await probe
   } finally {
     if (sshHostnameInFlight.get(cacheKey) === probe) {
       sshHostnameInFlight.delete(cacheKey)

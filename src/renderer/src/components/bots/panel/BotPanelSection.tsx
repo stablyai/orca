@@ -1,6 +1,7 @@
 // One section of a bot's right panel: the left sidebar's header anatomy (inline chevron after title,
 // the whole header folds it) over flush rows. Idle header actions show on hover or keyboard focus; live ones always show.
 import { useId } from 'react'
+import { Collapse } from '@/components/ui/collapse'
 import { cn } from '@/lib/class-names'
 import { SidebarSectionFoldChevron } from '../../sidebar/sidebar-section-fold'
 import type { BotPanelFold } from '@/lib/bots/panel/use-bot-panel-fold'
@@ -106,7 +107,7 @@ export function BotPanelSection({
   const bodyId = useId()
   const open = fold?.open ?? true
   return (
-    <section ref={ref} className="flex flex-col gap-0.5">
+    <section ref={ref} className="flex flex-col">
       <BotPanelSectionHeader
         title={title}
         fold={fold}
@@ -116,12 +117,13 @@ export function BotPanelSection({
         actionsShown={actionsShown}
         live={live}
       />
-      {open ? (
-        <div id={bodyId} className="flex flex-col">
-          {children}
-        </div>
-      ) : folded ? (
-        <div className="flex flex-col">{folded}</div>
+      <Collapse open={open} id={bodyId}>
+        <div className="flex flex-col pt-0.5">{children}</div>
+      </Collapse>
+      {folded ? (
+        <Collapse open={!open}>
+          <div className="flex flex-col pt-0.5">{folded}</div>
+        </Collapse>
       ) : null}
     </section>
   )

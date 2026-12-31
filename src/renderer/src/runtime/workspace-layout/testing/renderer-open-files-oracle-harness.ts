@@ -15,7 +15,7 @@ import {
   EMPTY_WORKSPACE_LAYOUT_CACHE,
   type WorkspaceLayoutCache
 } from '@/store/workspace-layout/workspace-layout-cache'
-import type { WorkspaceLayoutChangeFrame } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import type { WorkspaceLayoutChangeFrame } from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import {
   diffJsonValues,
   diffStringSets,
@@ -23,7 +23,7 @@ import {
   LAYOUT_CACHE_ORACLE_ENV,
   LayoutCacheOracleError,
   MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
-} from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
+} from '#shared/workspace-layout/layout-cache-oracle-diff'
 
 /** Active only in e2e/test builds when explicitly enabled. */
 export function isRendererLayoutCacheOracleEnabled(): boolean {
@@ -57,7 +57,7 @@ export function verifyOpenFilesLazyScan(
   keys: readonly string[],
   actualFiles: readonly AppState['openFiles'][number][],
   pendingEntities: ReadonlySet<string>,
-  isShownInAnotherWindow: (key: string) => boolean
+  leftThisWindow: (file: AppState['openFiles'][number]) => boolean
 ): void {
   if (
     !isRendererLayoutCacheOracleEnabled() ||
@@ -98,7 +98,7 @@ export function verifyOpenFilesLazyScan(
         (!shown.has(file.id) &&
           (built.groupsByWorktree[file.worktreeId] === undefined ||
             unseenMovedText(file, state.editorDrafts) === undefined ||
-            isShownInAnotherWindow(file.worktreeId)))
+            leftThisWindow(file)))
     ),
     ...built.openFiles.filter((file) => !heldFileIds.has(file.id))
   ]

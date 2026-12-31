@@ -1,23 +1,23 @@
 /** Unknown failures, including older hosts without census support, stay unverifiable and never mean zero live terminals. */
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   ORCAD_MANAGED_STOP_FENCE_RUNTIME_CAPABILITY,
   ORCAD_TERMINAL_CENSUS_RUNTIME_CAPABILITY
-} from '../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
-import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
-import type { PairedRuntimeConnection } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
+} from '#shared/remote-runtime/protocol/orcad-runtime-capabilities'
+import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '#shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
+import type { PairedRuntimeConnection } from '#shared/remote-runtime/pairing/paired-runtime-connection'
 import {
   getPreferredPairedRuntimeConnection,
   type KnownRuntimeEnvironment
-} from '../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
 import {
   ORCAD_TERMINAL_CENSUS_METHOD,
   OrcadTerminalCensusSchema,
   type OrcadTerminalCensus,
   UNVERIFIABLE_ORCAD_TERMINAL_CENSUS
-} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
-import { sendRemoteRuntimeRequestOnSocket } from '../../../shared/remote-runtime/requests/remote-runtime-request-socket'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+import { sendRemoteRuntimeRequestOnSocket } from '#shared/remote-runtime/requests/remote-runtime-request-socket'
 import type { OrcadActivationRecord } from '../activation/orcad-activation-record'
 import { ensureOrcadManagedTunnel } from './orcad-managed-tunnel'
 import { verifyOrcadManagedServing } from './orcad-managed-serving-verify'
@@ -25,6 +25,7 @@ import { verifyOrcadManagedServing } from './orcad-managed-serving-verify'
 export type OrcadTerminalCensusRequestOptions = {
   releaseFinishedAutomationTerminals?: boolean
   assessChatRestart?: boolean
+  keepRunningTurns?: boolean
   pauseChatSends?: boolean
   /** Close the server's terminal admission this long before counting; 0 reopens it. */
   closeAdmissionForMs?: number
@@ -85,6 +86,7 @@ export async function requestOrcadTerminalCensus(
           ? { releaseFinishedAutomationTerminals: true }
           : {}),
         ...(options.assessChatRestart ? { assessChatRestart: true } : {}),
+        ...(options.keepRunningTurns ? { keepRunningTurns: true } : {}),
         ...(options.pauseChatSends ? { pauseChatSends: true } : {}),
         // Older servers safely omit both unsupported admission request and reply fields.
         ...(options.closeAdmissionForMs === undefined

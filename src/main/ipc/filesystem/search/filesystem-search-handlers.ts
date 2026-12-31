@@ -1,11 +1,11 @@
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
-import { listQuickOpenFiles } from './filesystem-list-files'
-import { searchQuickOpenFilePaths } from './filesystem-search-file-paths'
+import { listQuickOpenFiles } from '../../../filesystem/search/filesystem-list-files'
+import { searchQuickOpenFilePaths } from '../../../filesystem/search/filesystem-search-file-paths'
 import {
   isFileNameFilterQueryTooLarge,
   splitFileNameFilterTokens
-} from '../../../../shared/file-listing/file-name-filter-tokens'
-import { QUICK_OPEN_RESULT_LIMIT } from '../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/file-listing/file-name-filter-tokens'
+import { QUICK_OPEN_RESULT_LIMIT } from '#shared/quick-open/quick-open-path-search'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 
 export function registerFilesystemSearchHandlers(

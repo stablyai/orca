@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { useAppStore } from '@/store/index'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
-import { keybindingMatchesAction } from '../../../../shared/keybindings/matching'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import {
   hasVisibleOverlay,
@@ -11,7 +11,6 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
 const NON_PAGE_FOCUS = [
   OVERLAY_LAYER_SELECTOR,
-  '[inert]',
   '[data-right-sidebar-open]',
   '[data-native-chat-root]',
   '[data-native-chat-rail-panel]',
@@ -40,7 +39,7 @@ function isSearchControlVisible(control: HTMLInputElement | HTMLButtonElement | 
   )
 }
 
-export type RailPageSearchShortcutContext = {
+type RailPageSearchShortcutContext = {
   target: EventTarget | null
   root: HTMLElement | null
   input: HTMLInputElement | null
@@ -51,7 +50,7 @@ export type RailPageSearchShortcutContext = {
 }
 
 /** Whether a matched ⌘F should focus this page's search. Pure so the rules are testable. */
-export function shouldFocusRailPageSearch({
+function shouldFocusRailPageSearch({
   target,
   root,
   input,
@@ -74,6 +73,11 @@ export function shouldFocusRailPageSearch({
   }
   if (element.closest(NON_PAGE_FOCUS)) {
     return false
+  }
+  // Why: a control in a closing section of this page keeps focus until the next frame.
+  const inertSection = element.closest('[inert]')
+  if (inertSection) {
+    return root.contains(inertSection)
   }
   // A text field other than the search keeps every key, as Tasks' own handler did.
   if (element !== input && isTextEntry(element)) {

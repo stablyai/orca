@@ -11,7 +11,9 @@ import type { MobileTerminals } from '../../terminal/launch/mobile-terminals-con
 import type { TerminalLaunches } from '../../terminal/launch/terminal-launches-contract'
 import type { PtyHost } from '../../terminal/lifecycle/pty-host-contract'
 import type { TerminalRecords } from '../../terminal/records/terminal-records-contract'
+import type { MainSurfaces } from '../../terminal/surface/main-surfaces-contract'
 import type { RuntimeWindow } from '../../window-ownership/runtime-window-contract'
+import type { WorkspaceLayouts } from '../../workspace-layout/workspace-layouts-contract'
 import type { WorkspaceLookups } from '../../workspaces/catalog/workspace-lookups-contract'
 import type { SavedSessions } from '../../workspaces/session-hosts/saved-sessions-contract'
 import type { PersonChatTabs } from '../person/person-chat-tabs'
@@ -41,6 +43,7 @@ export type ChatTabs = {
 }
 
 export type ChatTabsDeps = {
+  mainSurfaces: MainSurfaces
   window: RuntimeWindow
   host: RuntimeHost
   records: TerminalRecords
@@ -56,39 +59,5 @@ export type ChatTabsDeps = {
   mobileTerminals: Late<MobileTerminals, 'createRuntimeOwnedMobileSessionTerminal'>
   commands: Late<RuntimeCommands, 'aiVault' | 'resolveRuntimeFileTarget' | 'runtimeFileTargets'>
   recovery: Late<WorkerRecovery, 'continueAfterStartupRestoration'>
+  layout: Late<WorkspaceLayouts, 'applyLayoutCommand'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const CHAT_TABS_API = [
-  'assertStructuredAdoptionTerminalWritersExited',
-  'beginStructuredAgentSessionStartupOpen',
-  'captureStructuredAgentSessionPresentation',
-  'chatTabPeople',
-  'chatTabPerson',
-  'chatTabPersonOf',
-  'currentLocalStructuredSessionPresentation',
-  'focusLaunchedChatInHostWindow',
-  'hasPublishedStructuredAgentSessionTab',
-  'holdChatTabPlace',
-  'isActiveStructuredAgentSessionTab',
-  'listChatSessionTabs',
-  'mayRunInAnotherTerminal',
-  'modelCatalogWorkspaceFolder',
-  'prepareStructuredAgentSessionRevealWorkspace',
-  'prepareStructuredAgentSessionStartupRestoration',
-  'projectStructuredAgentSessionTab',
-  'projectVisibleStructuredAgentSessionTabs',
-  'publishStructuredAgentSessionTab',
-  'refreshStructuredConversationTabTitle',
-  'removeCapturedStructuredSessionSavedTabs',
-  'resolveLocalStructuredSessionSnapshotDestination',
-  'resolveLocalStructuredSessionSnapshotWorktreeId',
-  'restoreStructuredAgentSessionTabs',
-  'retireStructuredAgentSessionTabFromSnapshot',
-  'structuredAgentSessionLaunchContinuation',
-  'subscribeStructuredAgentAvailability',
-  'teammateChatList',
-  'teammateChatTabSessionIds',
-  'teammateListsChat',
-  'workspaceChatRecords'
-] as const

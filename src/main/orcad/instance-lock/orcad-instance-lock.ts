@@ -21,11 +21,12 @@ import {
 import { isProcessAlive } from '../../daemon/endpoint/identity/daemon-process-inspection'
 import { profileStateAccessMachineIdentity } from '../../persistence/profile-state/access/profile-state-access-identity'
 import { orcadDataRootIsOnLocalDisk } from './orcad-data-root-locality'
-import type { OrcadReclaimHintRuntime } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stale-lock-reclaim'
+import type { OrcadReclaimHintRuntime } from '#shared/remote-runtime/orcad-lifecycle/orcad-stale-lock-reclaim'
 import { reclaimedUnexpectedExit } from '../host-lifecycle/orcad-unexpected-exit'
-import type { OrcadUnexpectedExit } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-unexpected-exit'
-import { errorMessage } from '../../../shared/errors/error-message'
+import type { OrcadUnexpectedExit } from '#shared/remote-runtime/orcad-lifecycle/orcad-unexpected-exit'
+import { errorMessage } from '#shared/errors/error-message'
 import {
+  isSameBootForeignLinuxPidNamespace,
   orcadLockHolderLocality,
   orcadLockHolderUnverifiableError
 } from './orcad-lock-holder-locality'
@@ -52,7 +53,7 @@ import {
   pathIsOnRootDevice,
   type OrcadEndedPidNamespaceHooks
 } from './orcad-lock-ended-pid-namespace'
-import { hasErrorCode } from '../../../shared/errors/errno-code'
+import { hasErrorCode } from '#shared/errors/errno-code'
 
 export const ORCAD_LOCK_FILE_NAME = 'orcad.lock'
 // Allow old torn writes time to complete before treating garbled records as abandoned.
@@ -257,7 +258,10 @@ export function acquireOrcadInstanceLock(
     )
   }
   const holder = orcadLockPeer(existing, lockPath)
-  if (namespaceEnded(existing, 'holder')) {
+  // A confirmed holder in another namespace is proven dead already; its PID means nothing in this one.
+  const provenDead =
+    isSameBootForeignLinuxPidNamespace(holder, self, platform) && judgedHere(existing, 'holder')
+  if (provenDead || namespaceEnded(existing, 'holder')) {
     reclaimAndPublish(lockPath, dataRoot, existingContents, publish, recoveryOwner)
     return lockFor(
       reclaimedUnexpectedExit(existing, record, self.bootStartedAtMs),

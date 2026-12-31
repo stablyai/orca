@@ -6,7 +6,7 @@ import type { TidyUpReads } from './bot-tidy-up-slots'
 
 export async function readTidyUpHome(
   reads: TidyUpReads,
-  deps: Pick<BotTidyUpRunnerDeps, 'fs' | 'memoryFiles' | 'ownerNames'>,
+  deps: Pick<BotTidyUpRunnerDeps, 'fs' | 'memoryFiles' | 'ownSkills' | 'ownerNames'>,
   folder: string
 ) {
   const memory = (await reads.read(deps.fs.readText(join(folder, 'MEMORY.md')))) ?? ''
@@ -18,5 +18,7 @@ export async function readTidyUpHome(
   const names = pilot
     ? await reads.read(deps.ownerNames?.().catch(() => []) ?? Promise.resolve([]))
     : []
-  return { memory, files, pilot, names }
+  // Ops add no lines, so only the whole-file prompt shows skills; a failed read never fails the run.
+  const skills = pilot ? '' : await reads.read(deps.ownSkills(folder).catch(() => ''))
+  return { memory, files, skills, pilot, names }
 }

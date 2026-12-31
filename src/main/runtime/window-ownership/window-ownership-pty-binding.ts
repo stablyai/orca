@@ -1,13 +1,10 @@
 // Which window holds each bound PTY: its workspace's owner, or for a split workspace its tab's group's.
 
-import {
-  MAIN_WINDOW_KEY,
-  type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
+import { MAIN_WINDOW_KEY, type WorkspaceIdentity } from '#shared/window-ownership/window-claims'
 import {
   settleHeldPtyInput,
   type MainHeldPtyInputSegment
-} from '../../ipc/pty/delivery/pty-window-holder-bridge'
+} from '../terminal/pty/pty-window-holder-bridge'
 import { ownerOfTab, ptyTabResolver } from './window-group-ownership'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'

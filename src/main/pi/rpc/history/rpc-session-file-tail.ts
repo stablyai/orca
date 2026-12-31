@@ -1,6 +1,6 @@
 import { open } from 'node:fs/promises'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { parseJsonObject } from '../../../ai-vault/parsing/session-json-object'
 import { HISTORY_CATCH_UP_MAX_IMPORT_ROWS } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batches'
 import { piBranchSince, piEntrySchema, type PiSessionEntry } from './rpc-history-import'

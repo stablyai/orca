@@ -8,7 +8,7 @@ import type { TerminalDocumentDisposable } from '../document-terminal-shape'
 
 // Track taps independently so cancelling long press cannot discard a valid short, jittery tap.
 
-export function checkEviction(scope: TerminalDocumentScope) {
+function checkEviction(scope: TerminalDocumentScope) {
   if (scope.selMode !== 'select' || !scope.sel) {
     return
   }
@@ -20,10 +20,7 @@ export function checkEviction(scope: TerminalDocumentScope) {
 }
 
 // Stored rows count from the oldest row kept, so they shift when the terminal drops rows.
-function shiftForDroppedRows(scope: TerminalDocumentScope, count: number, links: boolean) {
-  if (links) {
-    scope.initialOscLinkRowOffset += count
-  }
+function shiftForDroppedRows(scope: TerminalDocumentScope, count: number) {
   if (scope.selMode === 'select' && scope.sel) {
     scope.sel.anchor.row -= count
     scope.sel.focus.row -= count
@@ -31,27 +28,8 @@ function shiftForDroppedRows(scope: TerminalDocumentScope, count: number, links:
   }
 }
 
-// Links are sorted by row, so only the tail moves; links on rows deleted above `from` go with them.
-function shiftOscLinksFrom(scope: TerminalDocumentScope, from: number, count: number) {
-  const links = scope.initialOscLinks
-  const offset = scope.initialOscLinkRowOffset
-  let end = links.length
-  while (end > 0 && links[end - 1].row - offset >= from) {
-    end--
-    links[end].row += count
-  }
-  let start = end
-  while (start > 0 && links[start - 1].row - offset >= from + count) {
-    start--
-  }
-  links.splice(start, end - start)
-}
-
 // Moves the stored rows at or below `from` by `count`; returns whether a selection end moved.
-function shiftRowsFrom(scope: TerminalDocumentScope, from: number, count: number, links: boolean) {
-  if (links) {
-    shiftOscLinksFrom(scope, from, count)
-  }
+function shiftRowsFrom(scope: TerminalDocumentScope, from: number, count: number) {
   if (scope.selMode !== 'select' || !scope.sel) {
     return false
   }
@@ -73,28 +51,23 @@ export function observeRowMoves(
 ): TerminalDocumentDisposable {
   const buffers = scope.term?._core?.buffers
   const tracked =
-    <T>(shift: (rows: T, links: boolean) => void) =>
+    <T>(shift: (rows: T) => void) =>
     (rows: T) => {
       if (!scope.rewrappingRows) {
-        shift(
-          rows,
-          scope.initialOscLinkEvictionReady && scope.term?.buffer.active.type === 'normal'
-        )
+        shift(rows)
       }
     }
-  const moveRows = (from: number, count: number, links: boolean) => {
-    if (shiftRowsFrom(scope, from, count, links)) {
+  const moveRows = (from: number, count: number) => {
+    if (shiftRowsFrom(scope, from, count)) {
       onSelectionMoved()
     }
   }
   const observe = () => {
     const lines = buffers?.active.lines
     return [
-      lines?.onTrim(tracked((count: number, links) => shiftForDroppedRows(scope, count, links))),
-      lines?.onInsert(tracked(({ index, amount }, links) => moveRows(index, amount, links))),
-      lines?.onDelete(
-        tracked(({ index, amount }, links) => moveRows(index + amount, -amount, links))
-      )
+      lines?.onTrim(tracked((count: number) => shiftForDroppedRows(scope, count))),
+      lines?.onInsert(tracked(({ index, amount }) => moveRows(index, amount))),
+      lines?.onDelete(tracked(({ index, amount }) => moveRows(index + amount, -amount)))
     ]
   }
   let rowChanges = observe()

@@ -9,14 +9,15 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Published desktop release to build for (e.g. v1.4.322). Empty means the newest three.
+        description: Published desktop release to build for (e.g. v1.4.322). Empty means the newest three. An adhoc build of a main commit (e.g. v1.4.325-adhoc.20261228004214) is signed and checked, never published.
         required: false
         type: string
 
 permissions: {}
 
 concurrency:
-  group: publish-mac-daemon-jit-runtime
+  # Apart, because a waiting adhoc run would otherwise cancel a waiting release run.
+  group: publish-mac-daemon-jit-runtime${{ contains(inputs.tag, '-adhoc.') && '-adhoc' || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -44,7 +45,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: refs/tags/${{ matrix.tag }}
+          ref: ${{ matrix.sha || format('refs/tags/{0}', matrix.tag) }}
           persist-credentials: false
       - uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b # v2
         with:
@@ -111,12 +112,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ matrix.tag }}
+          APP_REPO: ${{ matrix.sha && 'stablyai/orca-adhoc' || github.repository }}
           SUFFIX: ${{ matrix.arch == 'arm64' && '-arm64-mac.zip' || '-mac.zip' }}
         run: |
           set -euo pipefail
           ZIP="Orca-${TAG#v}$SUFFIX"
           mkdir -p .build/release
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$ZIP" --dir .build
+          gh release download "$TAG" --repo "$APP_REPO" --pattern "$ZIP" --dir .build
           ditto -x -k ".build/$ZIP" .build/release
           codesign --verify --deep --strict \
             -R "=identifier \"com.stablyai.orca\" and anchor apple generic and certificate leaf[subject.OU] = \"$TEAM_ID\" and notarized" \
@@ -212,12 +214,12 @@ jobs:
           path: .build/asset/orca-daemon-runtime-darwin-${{ matrix.arch }}.zst*
           compression-level: 0
           if-no-files-found: error
-          retention-days: 1
+          retention-days: ${{ matrix.sha && 7 || 1 }}
 
   # Runs no repository code and holds no signing secrets.
   publish:
     needs: [plan, check]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.builds != '[]' }}
+    if: ${{ !cancelled() && !contains(inputs.tag, '-adhoc.') && needs.plan.result == 'success' && needs.plan.outputs.builds != '[]' }}
     strategy:
       fail-fast: false
       matrix:

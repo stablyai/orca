@@ -6,7 +6,7 @@ import {
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { AiVaultPanelWorkspace } from '../scope/ai-vault-panel-workspace'
 
-export type AgentSessionHistoryModalRequest = {
+type AgentSessionHistoryModalRequest = {
   workspace: AiVaultPanelWorkspace
   /** The chat `/resume` was typed in, which a picked conversation replaces. */
   chatTabId: string

@@ -4,7 +4,7 @@ import { appendFile, mkdir } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import type { CodexSessionBackfillSummary } from '../backfill/codex-session-backfill-types'
 import type { LedgerRange } from './codex-session-ledger-cache'
-import { isFileMissing } from '../../../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 const LEDGER_READ_CHUNK_BYTES = 64 * 1024
 

@@ -13,9 +13,9 @@ import {
   botGoogleDefault,
   botMayUseGoogleAccount,
   googleAccountNotAllowed
-} from '../../../shared/google/google-bot-accounts'
+} from '#shared/google/google-bot-accounts'
 import { InvalidArgumentError, type RpcContext } from './core'
-import { readBotWriteTurn } from './methods/bot-write-turn'
+import { readBotWriteTurn } from './methods/bots/access/write-turn'
 
 type GoogleCaller = { botToken?: string; callerSessionId?: string }
 
@@ -99,7 +99,7 @@ async function readGoogleWriteTurn(
   if (
     bot.kind !== 'bot' ||
     !sessionId ||
-    botOfSession(context.runtime.bots, sessionId)?.id !== bot.bot.id
+    botOfSession(context.runtime.parts.bots.records, sessionId)?.id !== bot.bot.id
   ) {
     return null
   }

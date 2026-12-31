@@ -3,7 +3,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { LazyAddConnectorDialog } from '../create/lazy-bot-dialogs'
 import { useConnectorSetup } from './ConnectorSetupDialogs'
 import { takeConnectorSetup, useConnectorSetupWaiting } from './connector-setup-handoff'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 
 /** Add a connector: `trigger` opens the connector list, and a pick continues in its setup dialog. */
 export function AddConnectorButton({
@@ -34,9 +34,9 @@ export function AddConnectorButton({
           bot={bot}
           open={open}
           onOpenChange={setOpen}
-          onAdd={(connector) => {
+          onAdd={(connector, options) => {
             setOpen(false)
-            setup.start(connector)
+            setup.start(connector, options)
           }}
         />
       ) : null}

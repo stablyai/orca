@@ -3,9 +3,9 @@ import { join } from 'node:path'
 import {
   repoCreateFailure,
   type RepoCreateFailure
-} from '../../../shared/repository/creation/repo-create-failure-copy'
-import { errorMessage } from '../../../shared/errors/error-message'
-import { isFileMissing } from '../../../shared/errors/errno-code'
+} from '#shared/repository/creation/repo-create-failure-copy'
+import { errorMessage } from '#shared/errors/error-message'
+import { isFileMissing } from '#shared/errors/errno-code'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 
 export async function initializeCreatedGitRepo(

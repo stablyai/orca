@@ -3,7 +3,7 @@ import type { JournalReplacementItem } from '../context-epochs/journal-epoch-rep
 import type { JournalPayloadLimits } from '../item-lifecycle/journal-payload-bounds'
 import { createNewestItemWindow } from './journal-newest-item-window'
 import { replacementItem } from './journal-replacement-items'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** A Hermes conversation's newest history from the profile's state.db, the adopted transcript
  *  path; Hermes row ids are stable, so they are the journal's record ids. */

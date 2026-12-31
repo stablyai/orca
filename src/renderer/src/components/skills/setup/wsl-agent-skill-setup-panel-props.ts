@@ -4,8 +4,6 @@ import type { ComponentProps, ReactNode } from 'react'
 import type { Button } from '../../ui/button'
 import type { LocalAgentRuntime } from '../../../lib/skills/runtime/skill-runtime-command'
 
-type SkillPrerequisiteStatus = Awaited<ReturnType<typeof window.api.cli.getInstallStatus>>
-
 export type WslAgentSkillSetupPanelProps = {
   title: string
   description: ReactNode
@@ -18,7 +16,6 @@ export type WslAgentSkillSetupPanelProps = {
   loading: boolean
   error: string | null
   installDisabled?: boolean
-  terminalHeightPx?: number
   terminalShellOverride?: string
   terminalRuntime?: LocalAgentRuntime
   leading?: ReactNode
@@ -26,17 +23,12 @@ export type WslAgentSkillSetupPanelProps = {
   variant?: AgentSkillSetupPanelVariant
   className?: string
   hideHeader?: boolean
-  preInstallNotice?: ReactNode
-  getPrerequisiteStatus?: () => Promise<SkillPrerequisiteStatus>
-  isPrerequisiteAvailable?: (status: SkillPrerequisiteStatus) => boolean
   onBeforeOpenTerminal?: () => void | Promise<void>
   showInstallWhenInstalled?: boolean
   showRecheckWhenInstalled?: boolean
   installLabel?: string
-  installedInstallLabel?: string
   installVariant?: ComponentProps<typeof Button>['variant']
   actionHint?: ReactNode
-  openingHint?: ReactNode
   footer?: ReactNode
   onRecheck: () => void | Promise<unknown>
   // Freshness inventory is local-host-only.

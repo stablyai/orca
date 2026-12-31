@@ -4,7 +4,11 @@ import type { ImportSkipReason } from '../../../../../shared/file-import/filesys
 type FailureCopy = { key: string; fallback: string }
 type DropRejection = { status?: 'skipped' | 'failed'; reason?: string }
 
-const SKIP_REASON_COPY: Record<ImportSkipReason, FailureCopy> = {
+const SKIP_REASON_COPY: Record<ImportSkipReason | 'folder', FailureCopy> = {
+  folder: {
+    key: 'auto.lib.dropSkipReason.folder',
+    fallback: 'Folders cannot be uploaded. Attach the files in them instead.'
+  },
   missing: {
     key: 'auto.lib.dropSkipReason.missing',
     fallback: 'No longer at its original path.'
@@ -35,7 +39,7 @@ export function describeDropSkipReason(reason: string): string | undefined {
 // Why: string equality rejects long host prose by length; hashing it (hasOwn, Set) scans all of it.
 const SKIP_REASONS: readonly string[] = Object.keys(SKIP_REASON_COPY)
 
-function isImportSkipReason(reason: string): reason is ImportSkipReason {
+function isImportSkipReason(reason: string): reason is keyof typeof SKIP_REASON_COPY {
   return SKIP_REASONS.includes(reason)
 }
 

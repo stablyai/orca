@@ -1,9 +1,9 @@
 /** Moves carry automations disabled, which every server version accepts; re-enable those that ran here once the move commits. */
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import type { Automation } from '../../../../shared/automations/automation-definition'
-import { isRetainedOrcadMigrationSourceCutover } from '../../../../shared/orcad-migration/orcad-migration-source-cutover'
-import { parsePairingCode } from '../../../../shared/remote-runtime/pairing/pairing'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { Automation } from '#shared/automations/automation-definition'
+import { isRetainedOrcadMigrationSourceCutover } from '#shared/orcad-migration/orcad-migration-source-cutover'
+import { parsePairingCode } from '#shared/remote-runtime/pairing/pairing'
 import {
   ORCAD_MIGRATION_DESTINATION_UNSUPPORTED,
   migrationRequestsToAnsweringServer,

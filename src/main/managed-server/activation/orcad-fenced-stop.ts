@@ -3,7 +3,7 @@ import {
   ORCAD_UPDATE_ADMISSION_STOP_BY_MS,
   type OrcadTerminalCensus,
   UNVERIFIABLE_ORCAD_TERMINAL_CENSUS
-} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import type { OrcadTerminalCensusRequestOptions } from '../lifecycle/orcad-terminal-census-client'
 
 /** Only the final count closes terminal admission: the initial update census may precede a long upload. */
@@ -31,7 +31,7 @@ export function updateTerminalCounts(
   }
 }
 
-export type FencedStop<Stopped, Refused> = {
+type FencedStop<Stopped, Refused> = {
   /** Present when the serving slot understands instance-bound admission proof. */
   admissionFenceId?: string
   /** Counts again, closing admission; called under the host lock, so no peer's fence is touched. */

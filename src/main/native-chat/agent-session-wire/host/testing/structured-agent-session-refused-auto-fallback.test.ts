@@ -9,7 +9,7 @@ import { createTestParams } from './structured-agent-session-create.test-fixture
 import { AgentSessionAcquisitionRefusal } from '../../providers/structured-agent-session-adapter-errors'
 import { AgentSessionStartFailure } from '../../startup/structured-agent-session-start-failure'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
-import { acpAutoVersionFallbackAllowed } from '../../../../acp/launch/acp-launch-registry'
+import { acpAutoVersionFallbackAllowed } from '../../../../agent-acp/acp-launch-registry'
 
 const WORKER = 'session-worker'
 

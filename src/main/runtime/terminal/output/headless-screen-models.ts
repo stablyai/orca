@@ -1,3 +1,4 @@
+import { resolveTerminalInlineImagesEnabled } from '#shared/terminal/images/terminal-inline-images-settings'
 import type { RuntimeHeadlessTerminal } from '../records/runtime-terminal-state-records'
 import type { HeadlessScreensDeps } from './headless-screens-contract'
 import { HeadlessTerminalLiveOutput } from './headless-terminal-live-output'
@@ -13,6 +14,7 @@ export type HeadlessScreenState = {
   readonly live: Map<string, RuntimeHeadlessTerminal>
   /** PTYs whose model holds only part of the terminal, so the provider's own copy counts. */
   readonly providerPreferred: Set<string>
+  prefersProvider(ptyId: string): boolean
   /** One hydration per PTY: `pending` queues live writes behind it, `done` includes skipped ones. */
   readonly hydration: Map<string, 'pending' | 'done'>
 }
@@ -34,6 +36,7 @@ export function createHeadlessScreenModels(deps: HeadlessScreensDeps, state: Hea
     isCurrentGeneration,
     adoptModeTracker: (ptyId, tracker) => output.adoptModeTracker(ptyId, tracker),
     translateSequence: (ptyId, value) => output.outputSequences.translateSnapshot(ptyId, { value }),
+    getOutputSequence,
     preferTrackedLastTitle: (ptyId, snapshot) =>
       records.terminalTitles.preferForSnapshot(ptyId, snapshot)
   })
@@ -41,7 +44,7 @@ export function createHeadlessScreenModels(deps: HeadlessScreensDeps, state: Hea
   const terminalScreens = new TerminalScreens(
     {
       getModel: (ptyId) => state.live.get(ptyId),
-      prefersProvider: (ptyId) => state.providerPreferred.has(ptyId),
+      prefersProvider: state.prefersProvider,
       isHydrating: (ptyId) => state.hydration.get(ptyId) === 'pending',
       getTrackedMode: (ptyId) => output.modeTrackerOf(ptyId),
       getLifecycleGeneration,
@@ -64,6 +67,8 @@ export function createHeadlessScreenModels(deps: HeadlessScreensDeps, state: Hea
       getWslDistro: (ptyId) => ptyHost.wslDistroOf(ptyId),
       getController,
       getScrollbackRows: () => host.inputs.headlessTerminalScrollbackRows,
+      rendersInlineImages: () =>
+        resolveTerminalInlineImagesEnabled(host.store?.getSettings().terminalInlineImages),
       getSize,
       getLifecycleGeneration,
       forwardsQueryReply: (ptyId, reply) => views().shouldForwardTerminalQueryReply(ptyId, reply),
@@ -103,8 +108,10 @@ export function createHeadlessScreenModels(deps: HeadlessScreensDeps, state: Hea
     refreshForegroundAgent: (ptyId) => agents().ptyForegroundAgent.refresh(ptyId),
     readLaunchedAgentForeground: (ptyId, agent) =>
       agents().readLaunchedAgentForeground(ptyId, agent),
-    getEmulator: (ptyId) =>
-      records.ptysById.has(ptyId) ? state.live.get(ptyId)?.emulator : undefined,
+    getEmulator: (ptyId) => {
+      const emulator = records.ptysById.has(ptyId) ? state.live.get(ptyId)?.emulator : undefined
+      return emulator?.hasWriteGap ? undefined : emulator
+    },
     readStatus: (ptyId) => {
       const pty = getPty(ptyId)
       return pty ? agents().readPtyAgentStatusRow(ptyId, pty) : undefined

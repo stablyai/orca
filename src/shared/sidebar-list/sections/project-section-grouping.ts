@@ -109,6 +109,8 @@ export function buildProjectSections<
   pendingRepoIds?: Iterable<string>
   repoOrder: ReadonlyMap<string, number> | undefined
   projectOrderBy: ProjectOrderBy
+  /** Ranks a section's recency without becoming one of its rows. */
+  activityOnlyItems?: readonly Item[]
 }): [string, ProjectSectionEntry<Item, R>][] {
   const { repoMap, projectIndex } = args
   const sections = new Map<string, ProjectSectionEntry<Item, R>>()
@@ -138,8 +140,12 @@ export function buildProjectSections<
       ensureProjectSectionForRepo(sections, repoId, repoMap, projectIndex)
     }
   }
-  if (anyRehomed) {
-    const ownership = buildProjectOwnershipIndex(args)
+  const activityOnlyItems = args.activityOnlyItems ?? []
+  if (anyRehomed || activityOnlyItems.length > 0) {
+    const ownership = buildProjectOwnershipIndex({
+      ...args,
+      items: [...args.items, ...activityOnlyItems]
+    })
     for (const [key, section] of sections) {
       section.activityItems = ownership.get(key)?.items ?? []
     }
