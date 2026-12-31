@@ -9,7 +9,7 @@ import {
 } from './config-toml-line-scan'
 
 // Managed account homes store credentials in auth.json; system keyring/workspace pins must not shadow or log them out.
-export const CODEX_MANAGED_AUTH_STORE_MARKER = '# orca: managed account home owns auth.json'
+const CODEX_MANAGED_AUTH_STORE_MARKER = '# orca: managed account home owns auth.json'
 const MANAGED_AUTH_STORE_LINE = `cli_auth_credentials_store = "file" ${CODEX_MANAGED_AUTH_STORE_MARKER}`
 const MANAGED_HOME_STRIPPED_AUTH_KEYS = new Set([
   'cli_auth_credentials_store',
