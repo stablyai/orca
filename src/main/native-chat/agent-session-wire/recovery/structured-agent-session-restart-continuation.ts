@@ -42,6 +42,7 @@ export type StructuredAgentSessionContinuationOutcome = {
   sessionId: string
   outcome: 'continued' | 'pending' | 'unknown' | 'refused'
   transientStart?: true
+  rejectedMessageId?: string
   reason?: string
   /** Startup refusal; reason then carries its code. */
   refusal?: AgentSessionRefusalReference
@@ -51,7 +52,10 @@ export type StructuredAgentSessionContinuationHost = Pick<
   StructuredAgentSessionRestartResumeSurfaces,
   'awaitSendSettlement' | 'awaitSendHandedOver' | 'awaitSendDispatched'
 > & {
-  sessions: ReadonlyMap<string, { journal: AgentSessionJournal }>
+  sessions: ReadonlyMap<
+    string,
+    { journal: AgentSessionJournal; startFailureSavedFor?: readonly string[] }
+  >
   /** Record fence, even for closed conversations; null means no record. */
   conversationFence: (sessionId: string) => number | null
   send: StructuredAgentSessionRestartResumeSurfaces['send']
@@ -69,6 +73,8 @@ export function continuationDeps(
 ): StructuredAgentSessionContinuationDeps {
   return {
     deferRefusedNote: options?.deferRefusedNote,
+    startFailureSaved: (sessionId, clientMessageId) =>
+      host.sessions.get(sessionId)?.startFailureSavedFor?.includes(clientMessageId) === true,
     currentFence: host.conversationFence,
     send: (input) =>
       host.send({
@@ -143,6 +149,8 @@ export class RestartContinuationSupersededError extends AgentSessionPreDispatchE
 
 export type StructuredAgentSessionContinuationDeps = {
   deferRefusedNote?: () => boolean
+  /** Whether the start this message asked for saved its own failure row. */
+  startFailureSaved: (sessionId: string, clientMessageId: string) => boolean
   currentFence: (sessionId: string) => number | null
   send: (input: {
     envelope: AgentSessionMutationEnvelope

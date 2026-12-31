@@ -309,6 +309,7 @@
       "keyRow": "Tastenleiste",
       "leaveAppFooter": "Wann Terminals wieder die Größe deines Computers annehmen. Bei „Nie“ bleibt die Smartphone-Größe.",
       "leaveAppSaveFailed": "Deine Auswahl für {{name}} wurde nicht gespeichert. Versuche es erneut.",
+      "leaveAppNeedsNewerOrca": "Um dies zu ändern, ist eine neuere Version erforderlich.",
       "noComputers": "Noch keine Computer gekoppelt.",
       "pinchFooter": "In einem Terminal mit zwei Fingern auf- oder zuziehen, um die Größe zu ändern.",
       "reorderKeys": "Tasten neu anordnen",
@@ -1952,7 +1953,8 @@
       "denied": "Dein Computer hat Orca dafür keine Berechtigung gegeben.",
       "exists": "Etwas mit diesem Namen ist bereits vorhanden.",
       "missing": "Das befindet sich nicht mehr auf deinem Computer.",
-      "diskFull": "Die Festplatte deines Computers ist voll."
+      "diskFull": "Die Festplatte deines Computers ist voll.",
+      "needsUpdate": "Aktualisiere Orca auf deinem Computer, um dies zu nutzen."
     },
     "offline": {
       "waitingFor": "Warten auf {{host}}",
@@ -3789,6 +3791,7 @@
     "sent": {
       "ready": "Bereit",
       "unconfirmed": "Arbeitsbereich konnte nicht bestätigt werden",
+      "unconfirmedStart": "Start konnte nicht bestätigt werden",
       "title": "Neue Arbeitsbereiche",
       "creatingSeveral_one": "{{count}} Arbeitsbereich wird erstellt…",
       "creatingSeveral_other": "{{count}} Arbeitsbereiche werden erstellt…",
@@ -6335,7 +6338,7 @@
     "filterPickers": {
       "allTeams": "Alle Teams",
       "changeStatus": "Status ändern",
-      "statesFailed": "Status konnten nicht geladen werden. Zum erneuten Versuch noch einmal öffnen.",
+      "statesFailed": "Status konnten nicht geladen werden.",
       "loadingStates": "Statusoptionen werden geladen…",
       "noStates": "Keine Statusoptionen verfügbar",
       "switchWorkspaceFailed": "Arbeitsbereich konnte nicht gewechselt werden.",
@@ -10346,7 +10349,6 @@
       "backToBots": "Zurück zu den Bots",
       "newChat": "Neuer Chat",
       "yourChats": "Deine Chats",
-      "backLabel": "Bots",
       "reconnecting": "Verbindung zum Computer von {{owner}} wird wiederhergestellt…"
     },
     "newAgentChatUnavailable": "Nicht verfügbar",

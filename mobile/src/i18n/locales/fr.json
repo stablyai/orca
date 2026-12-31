@@ -316,6 +316,7 @@
       "keyRow": "Rangée de touches",
       "leaveAppFooter": "Quand les terminaux reprennent la taille de votre ordinateur. Avec « Jamais », la taille du téléphone reste.",
       "leaveAppSaveFailed": "Votre choix pour {{name}} n’a pas été enregistré. Réessayez.",
+      "leaveAppNeedsNewerOrca": "Modifier ce réglage nécessite une version plus récente.",
       "noComputers": "Aucun ordinateur appairé pour l’instant.",
       "pinchFooter": "Pincez dans un terminal pour changer la taille.",
       "reorderKeys": "Réordonner les touches",
@@ -2008,7 +2009,8 @@
       "denied": "Votre ordinateur n’a pas donné à Orca l’autorisation nécessaire.",
       "exists": "Un élément portant ce nom existe déjà.",
       "missing": "Cet élément n’est plus sur votre ordinateur.",
-      "diskFull": "Le disque de votre ordinateur est plein."
+      "diskFull": "Le disque de votre ordinateur est plein.",
+      "needsUpdate": "Mettez Orca à jour sur votre ordinateur pour utiliser cette fonction."
     },
     "offline": {
       "waitingFor": "En attente de {{host}}",
@@ -3877,6 +3879,7 @@
     "sent": {
       "ready": "Prêt",
       "unconfirmed": "Impossible de confirmer l'espace de travail",
+      "unconfirmedStart": "Impossible de confirmer le démarrage",
       "title": "Nouveaux espaces de travail",
       "creatingSeveral_one": "Création de {{count}} espace de travail…",
       "creatingSeveral_other": "Création de {{count}} espaces de travail…",
@@ -6492,7 +6495,7 @@
     "filterPickers": {
       "allTeams": "Toutes les équipes",
       "changeStatus": "Changer le statut",
-      "statesFailed": "Impossible de charger les statuts. Rouvrez pour réessayer.",
+      "statesFailed": "Impossible de charger les statuts.",
       "loadingStates": "Chargement des statuts…",
       "noStates": "Aucun statut disponible",
       "switchWorkspaceFailed": "Impossible de changer d'espace de travail",
@@ -10554,7 +10557,6 @@
       "backToBots": "Retour aux bots",
       "newChat": "Nouveau chat",
       "yourChats": "Vos chats",
-      "backLabel": "Bots",
       "reconnecting": "Reconnexion à l’ordinateur de {{owner}}…"
     },
     "newAgentChatUnavailable": "Indisponible",

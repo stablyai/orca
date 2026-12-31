@@ -1,9 +1,18 @@
 import { isPlainRecord } from '#shared/validation/plain-record'
 
-/** `opencode-go` is a /connect Go key; `opencode` is the OpenCode Console sign-in, scoped by org. */
+/** The OpenCode Console sign-in, scoped by org, or a saved key that names none. */
+export type OpenCodeConsoleLogin = { key: string; orgId?: string }
+
+/** `opencode-go` is a /connect Go key, with the Console sign-in saved beside it; `opencode` is that
+ *  sign-in alone. */
 export type OpenCodeGoStoredCredential =
-  | { status: 'found'; integration: 'opencode-go'; key: string }
-  | { status: 'found'; integration: 'opencode'; key: string; orgId: string }
+  | {
+      status: 'found'
+      integration: 'opencode-go'
+      key: string
+      consoleLogin?: OpenCodeConsoleLogin
+    }
+  | ({ status: 'found'; integration: 'opencode' } & OpenCodeConsoleLogin)
   | { status: 'missing' }
 
 export type OpenCodeGoStoredCredentialRead = OpenCodeGoStoredCredential | { status: 'unreadable' }
@@ -21,6 +30,19 @@ function isValidToken(value: unknown): value is string {
   )
 }
 
+function parseConsoleLogin(value: unknown): OpenCodeConsoleLogin | null {
+  if (!isPlainRecord(value) || !isValidToken(value.key)) {
+    return null
+  }
+  const { key, orgId } = value
+  if (orgId === undefined) {
+    return { key }
+  }
+  return typeof orgId === 'string' && orgId.length <= 256 && ORG_ID_RE.test(orgId)
+    ? { key, orgId }
+    : null
+}
+
 // Validate structured-clone replies at the worker boundary; values become HTTP header text.
 export function parseOpenCodeGoStoredCredential(value: unknown): OpenCodeGoStoredCredential | null {
   if (!isPlainRecord(value)) {
@@ -29,24 +51,18 @@ export function parseOpenCodeGoStoredCredential(value: unknown): OpenCodeGoStore
   if (value.status === 'missing') {
     return { status: 'missing' }
   }
-  if (value.status === 'found' && isValidToken(value.key)) {
-    if (value.integration === 'opencode-go') {
-      return { status: 'found', integration: 'opencode-go', key: value.key }
-    }
-    if (
-      value.integration === 'opencode' &&
-      typeof value.orgId === 'string' &&
-      value.orgId.length >= 1 &&
-      value.orgId.length <= 256 &&
-      ORG_ID_RE.test(value.orgId)
-    ) {
-      return {
-        status: 'found',
-        integration: 'opencode',
-        key: value.key,
-        orgId: value.orgId
-      }
+  if (value.status !== 'found') {
+    return null
+  }
+  if (value.integration === 'opencode-go' && isValidToken(value.key)) {
+    const consoleLogin = parseConsoleLogin(value.consoleLogin)
+    return {
+      status: 'found',
+      integration: 'opencode-go',
+      key: value.key,
+      ...(consoleLogin && { consoleLogin })
     }
   }
-  return null
+  const login = value.integration === 'opencode' ? parseConsoleLogin(value) : null
+  return login && { status: 'found', integration: 'opencode', ...login }
 }

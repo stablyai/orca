@@ -7,6 +7,7 @@ import type {
   SourceControlCommitAreaPrimaryActionDecision,
   SourceControlRemoteOpKind
 } from '#shared/source-control/decisions/source-control-primary-action-decision-types'
+import { displayedPushLease } from '#shared/git/remotes/git-upstream-status'
 import { resolveSourceControlCommitAreaPrimaryActionDecision } from '#shared/source-control/decisions/source-control-primary-action-decision'
 
 import {
@@ -311,7 +312,12 @@ async function runMobilePrimaryAction(
     case 'push': {
       const params = {
         pushTarget,
-        ...(decision.requiresForceWithLease ? { forceWithLease: true } : {})
+        ...(decision.requiresForceWithLease
+          ? {
+              forceWithLease: true,
+              pushLease: displayedPushLease(args.heldUpstreamStatus ?? args.status?.upstreamStatus)
+            }
+          : {})
       }
       await handlers.runActionSheetGitSequence(
         decision.requiresForceWithLease ? 'force-push' : 'push',

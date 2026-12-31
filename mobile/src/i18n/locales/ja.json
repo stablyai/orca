@@ -309,6 +309,7 @@
       "keyRow": "キー列",
       "leaveAppFooter": "ターミナルをコンピュータのサイズに戻すまでの時間です。「戻さない」ではスマートフォンのサイズのままです。",
       "leaveAppSaveFailed": "{{name}} の選択を保存できませんでした。もう一度お試しください。",
+      "leaveAppNeedsNewerOrca": "この設定を変更するには新しいバージョンが必要です。",
       "noComputers": "ペアリングされたコンピュータはまだありません。",
       "pinchFooter": "ターミナルでピンチ操作すると、サイズを変更できます。",
       "reorderKeys": "キーを並べ替え",
@@ -1946,7 +1947,8 @@
       "denied": "コンピュータが Orca にこの操作を許可していません。",
       "exists": "同じ名前の項目がすでにあります。",
       "missing": "これはコンピュータにもうありません。",
-      "diskFull": "コンピュータのディスクがいっぱいです。"
+      "diskFull": "コンピュータのディスクがいっぱいです。",
+      "needsUpdate": "この機能を使うには、コンピュータの Orca をアップデートしてください。"
     },
     "offline": {
       "waitingFor": "{{host}} の接続待ち",
@@ -3782,6 +3784,7 @@
     "sent": {
       "ready": "準備完了",
       "unconfirmed": "ワークスペースを確認できませんでした",
+      "unconfirmedStart": "開始を確認できませんでした",
       "title": "新規ワークスペース",
       "creatingSeveral_one": "{{count}} 個のワークスペースを作成中…",
       "creatingSeveral_other": "{{count}} 個のワークスペースを作成中…",
@@ -6221,7 +6224,7 @@
     "filterPickers": {
       "allTeams": "全チーム",
       "changeStatus": "ステータスを変更",
-      "statesFailed": "ステータスを読み込めませんでした。開き直して再試行してください。",
+      "statesFailed": "ステータスを読み込めませんでした。",
       "loadingStates": "ステータスを読み込み中…",
       "noStates": "利用可能なステータスがありません。",
       "switchWorkspaceFailed": "ワークスペースの切り替えに失敗しました",
@@ -10336,7 +10339,6 @@
       "backToBots": "ボット一覧に戻る",
       "newChat": "新しいチャット",
       "yourChats": "自分のチャット",
-      "backLabel": "ボット",
       "reconnecting": "{{owner}} さんのコンピューターに再接続中…"
     },
     "newAgentChatUnavailable": "利用不可",
