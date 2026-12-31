@@ -1,5 +1,6 @@
 // Detect in-turn wakeups after a visible reply for ACP dialects whose wire events
-// distinguish a completed words-only step from pre-tool narration (agy acp, omp acp).
+// distinguish a completed words-only step from pre-tool narration (agy acp, omp acp),
+// or whose Stop hook reports that it sent the agent back to work (devin acp).
 
 import { agentSessionReplyBoundaryBody } from '../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import type {
@@ -18,7 +19,12 @@ type StepState = {
 export class AcpTurnStepBoundaries {
   private readonly turns = new Map<string, StepState>()
 
-  constructor(private readonly dialect: Pick<AcpDialect, 'usageEndsModelStep' | 'planEndsReply'>) {}
+  constructor(
+    private readonly dialect: Pick<
+      AcpDialect,
+      'usageEndsModelStep' | 'planEndsReply' | 'stopHookSendBack'
+    >
+  ) {}
 
   /** Emit a stream close and reply-boundary marker when a new model step begins after a completed
    *  visible reply with no following tool call. Usage closes the reply itself: it proves the end. */
@@ -66,7 +72,8 @@ export class AcpTurnStepBoundaries {
   /** Returns the 1-based boundary ordinal when a new model step begins after a completed visible
    *  reply with no following tool call; null otherwise. */
   advance(turn: string, update: SessionUpdate, isProviderRetry: boolean): number | null {
-    if ((!this.dialect.usageEndsModelStep && !this.dialect.planEndsReply) || isProviderRetry) {
+    const detectsSteps = this.dialect.usageEndsModelStep || this.dialect.planEndsReply
+    if ((!detectsSteps && !this.dialect.stopHookSendBack) || isProviderRetry) {
       return null
     }
     let state = this.turns.get(turn)
@@ -77,7 +84,7 @@ export class AcpTurnStepBoundaries {
     const ended = state.phase === 'reply-ended' || state.phase === 'wakeup-after-reply'
     if (update.sessionUpdate === 'user_message_chunk') {
       // A wakeup user/system message ends the prior reply step, so any following tool call opens a new step.
-      if (state.phase === 'replying' || state.phase === 'reply-ended') {
+      if (detectsSteps && (state.phase === 'replying' || state.phase === 'reply-ended')) {
         state.phase = 'wakeup-after-reply'
       }
       return null
@@ -89,7 +96,8 @@ export class AcpTurnStepBoundaries {
       return null
     }
     if (update.sessionUpdate === 'tool_call') {
-      if (state.phase === 'wakeup-after-reply') {
+      const sentBack = state.phase === 'replying' && this.dialect.stopHookSendBack?.(update)
+      if (sentBack || state.phase === 'wakeup-after-reply') {
         return this.bound(state, 'idle')
       }
       // Tool calls directly after usage_update or prose belong to that same step (pre-tool narration).

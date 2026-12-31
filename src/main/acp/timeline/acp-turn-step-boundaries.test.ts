@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { isAgentSessionReplyBoundaryFrame } from '#shared/agent-session/journal/agent-session-reply-boundary'
 import { ANTIGRAVITY_ACP_DIALECT } from '../acp-dialects/antigravity-dialect'
 import { GENERIC_ACP_DIALECT } from '../acp-dialects/acp-dialect'
+import { DEVIN_ACP_DIALECT } from '../acp-dialects/devin-dialect'
 import { AcpTimelineTranslator } from './acp-timeline-translator'
 
 const SESSION = 'agy-session-1'
@@ -58,5 +59,51 @@ describe('AcpTurnStepBoundaries (Antigravity in-turn wakeups)', () => {
     })
     generic.openPrompt('send-1', 1)
     expect(boundaryItems(run(generic, frames))).toHaveLength(0)
+  })
+})
+
+describe('AcpTurnStepBoundaries (Devin Stop hook)', () => {
+  const blocked = {
+    'cognition.ai/eventType': 'hook_execution',
+    'cognition.ai/phase': 'stop',
+    'cognition.ai/decision': 'block'
+  }
+  const toolCall = (meta: Record<string, string>, status = 'completed') =>
+    update({
+      sessionUpdate: 'tool_call',
+      toolCallId: 'hook-1',
+      title: 'Hook block (stop)',
+      status,
+      _meta: meta
+    })
+  const devinEvents = (frames: readonly unknown[]) => {
+    const translator = new AcpTimelineTranslator({
+      sessionId: SESSION,
+      dialect: DEVIN_ACP_DIALECT,
+      numbersMessages: true
+    })
+    translator.openPrompt('send-1', 1)
+    return run(translator, frames)
+  }
+
+  it('ends the reply right before a blocking Stop hook receipt', () => {
+    const events = devinEvents([text('Answer.'), usage(1), usage(1), toolCall(blocked), text('OK')])
+    const boundaries = boundaryItems(events)
+    expect(boundaries).toHaveLength(1)
+    const hook = events.findIndex((event) => 'body' in event && event.body.kind === 'tool-call')
+    expect(events.indexOf(boundaries[0]!)).toBe(hook - 1)
+  })
+
+  it.each([
+    ['another hook phase', toolCall({ ...blocked, 'cognition.ai/phase': 'pre_tool' })],
+    ['a hook that lets the agent stop', toolCall({ ...blocked, 'cognition.ai/decision': 'allow' })],
+    ['another event', toolCall({ ...blocked, 'cognition.ai/eventType': 'tool_execution' })],
+    ['an unfinished hook', toolCall(blocked, 'in_progress')],
+    [
+      'a user message',
+      update({ sessionUpdate: 'user_message_chunk', content: { type: 'text', text: 'Hi' } })
+    ]
+  ])('leaves the reply open for %s', (_name, frame) => {
+    expect(boundaryItems(devinEvents([text('Checking.'), frame, text('Done.')]))).toHaveLength(0)
   })
 })

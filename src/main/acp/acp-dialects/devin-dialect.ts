@@ -23,6 +23,17 @@ const readToolMetaSchema = lazyZodSchema(() =>
   })
 )
 
+const stopHookSendBackSchema = lazyZodSchema(() =>
+  z.looseObject({
+    status: z.literal('completed'),
+    _meta: z.looseObject({
+      'cognition.ai/eventType': z.literal('hook_execution'),
+      'cognition.ai/phase': z.literal('stop'),
+      'cognition.ai/decision': z.literal('block')
+    })
+  })
+)
+
 // Only ask_user_question gets a card: /cloud-setup forms may ask for secrets that the transcript keeps.
 function askUserQuestionPresentation(params: unknown): AcpRequestPresentation {
   const parsed = askUserQuestionSchema.safeParse(params)
@@ -45,6 +56,7 @@ export const DEVIN_ACP_DIALECT: AcpDialect = {
   // Devin titles a read `Read file`; its metadata names the tool.
   toolName: (update) =>
     readToolMetaSchema.safeParse(update).data?._meta['cognition.ai/inferenceToolName'],
+  stopHookSendBack: (update) => stopHookSendBackSchema.safeParse(update).success,
   request: (method, params) =>
     method === ACP_FORM_ELICITATION_METHOD && !isAcpUrlElicitation(params)
       ? askUserQuestionPresentation(params)
