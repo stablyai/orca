@@ -143,6 +143,16 @@ export class WebRuntimeConnectionTransport {
         this.handleSocketClosed(socket)
       }
     }
+    const goLive = (): void => {
+      this.timers.clear('handshake')
+      this.reconnectAttempt = 0
+      this.setState('connected')
+    }
+    const goLiveIfWaiting = (): void => {
+      if (this.ws === socket && this.state === 'migrating') {
+        goLive()
+      }
+    }
     if (
       socket &&
       (this.auth.checkLatchedHostIfPlanned({ begin, call, reconnect: reconnect(false) }) ||
@@ -151,14 +161,15 @@ export class WebRuntimeConnectionTransport {
             handshake,
             beginMigration: begin,
             call,
-            reconnect: reconnect(true)
+            reconnect: reconnect(true),
+            goLive: goLiveIfWaiting,
+            // Replaces the handshake deadline, which would close this socket.
+            goLiveAfter: (delayMs) => this.timers.arm('handshake', delayMs, goLiveIfWaiting)
           })))
     ) {
       return
     }
-    this.timers.clear('handshake')
-    this.reconnectAttempt = 0
-    this.setState('connected')
+    goLive()
   }
 
   private handleAuthRejected(

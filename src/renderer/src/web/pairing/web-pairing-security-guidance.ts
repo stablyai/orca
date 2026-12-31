@@ -4,7 +4,7 @@ import type { WebDeviceKeySupport } from '../runtime/security/web-device-key'
 import type { StoredWebRuntimeEnvironment } from './web-runtime-environment'
 import { MIGRATED_DEVICE_TOKEN_PREFIX } from '../runtime/security/web-runtime-credential-source'
 
-// Plain HTTP retains reusable pairing codes for LAN/Tailscale access; guidance applies only to tab-limited secure browsers.
+// Plain HTTP trades the pairing code for a token of its own; guidance applies only to tab-limited secure browsers.
 function needsGuidance(support: WebDeviceKeySupport | null): support is 'session-no-ed25519' {
   return support === 'session-no-ed25519'
 }

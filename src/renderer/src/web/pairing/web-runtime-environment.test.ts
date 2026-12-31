@@ -5,6 +5,8 @@ import {
   readStoredWebRuntimeEnvironment as read,
   updateStoredEnvironmentRuntimeId as update,
   replaceStoredTokenWithDeviceKey as migrated,
+  readStoredLinkExchange as exchange,
+  saveStoredLinkExchange as exchanged,
   type StoredWebRuntimeEnvironment
 } from './web-runtime-environment'
 
@@ -62,6 +64,21 @@ it('keeps the new pairing when the old tab finishes device key migration', () =>
   save(env('current'))
   migrated(old, 'old-device')
   expect(read()?.id).toBe('current')
+})
+
+// The host already retired the link, so signing in with it again would lock this browser out.
+it('keeps the token traded for a link when an old tab saves late', () => {
+  const paired = env('paired')
+  save(paired)
+  exchanged(paired, { deviceToken: 'own', accepted: true })
+  save(paired)
+  update(paired, 'late')
+  expect(read()?.endpoints[0]?.deviceToken).toBe('own')
+  expect(exchange(paired)).toEqual({ deviceToken: 'own', accepted: true })
+  const rePaired = { ...paired, pairingRevision: 2 }
+  save(rePaired)
+  expect(read()?.endpoints[0]?.deviceToken).toBe('fixture')
+  expect(exchange(rePaired)).toBeNull()
 })
 
 it('does not resurrect a forgotten pairing on a late reply', () => {

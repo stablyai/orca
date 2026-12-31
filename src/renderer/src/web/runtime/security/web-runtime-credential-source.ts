@@ -19,7 +19,8 @@ export const MIGRATED_DEVICE_TOKEN_PREFIX = 'migrated:'
 
 /** How the next socket authenticates. */
 export type WebRuntimeAuthPlan =
-  | { kind: 'legacy-token'; deviceToken: string }
+  // With `replacement`, the socket first asks the host to take that token instead of a link's.
+  | { kind: 'legacy-token'; deviceToken: string; replacement?: string }
   // A v2 token session whose only job is to register `key`, then reconnect with it.
   | {
       kind: 'migrate'
@@ -39,6 +40,8 @@ export type WebRuntimeCredentialSource = {
   migrationUnavailable(): void
   /** A sealed device_revoked naming `deviceId`: delete the key only if it is ours. */
   deviceRevoked(deviceId: string): Promise<boolean>
+  /** The host will take `replacement`; true once it is stored, so signing in with it is safe. */
+  linkExchanged?(replacement: string): boolean
   /** Send the token over v2 to hosts that take it (falling back for older hosts); keyed pages use keys instead. */
   tryV2Token?: boolean
 }
@@ -192,12 +195,12 @@ export function createWebRuntimeCredentialSource(args: {
   }
 }
 
-// Why: the host refuses any request token on a socket that authenticated with a key.
-export function withoutTokenOnKeyedSocket(
-  plan: WebRuntimeAuthPlan | null,
-  message: unknown
-): unknown {
-  if (plan?.kind !== 'device-key' || !message || typeof message !== 'object') {
+// Why: the host refuses a request token other than the one its socket authenticated with.
+export function withoutMismatchedToken(plan: WebRuntimeAuthPlan | null, message: unknown): unknown {
+  if (!plan || !message || typeof message !== 'object' || !('deviceToken' in message)) {
+    return message
+  }
+  if (plan.kind !== 'device-key' && plan.deviceToken === message.deviceToken) {
     return message
   }
   return Object.fromEntries(Object.entries(message).filter(([key]) => key !== 'deviceToken'))

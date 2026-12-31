@@ -4,15 +4,10 @@ import {
   EXCHANGE_PAIRING_TICKET_METHOD,
   PAIRING_TICKET_EXCHANGE_RUNTIME_CAPABILITY
 } from './ticket-exchange-capability'
+import { createExchangeDeviceToken } from './exchange-device-token'
 import { sendRemoteRuntimeRequestOnSocket } from '../requests/remote-runtime-request-socket'
 
 const EXCHANGE_TIMEOUT_MS = 10_000
-
-function randomHexToken(): string {
-  const bytes = new Uint8Array(24)
-  globalThis.crypto.getRandomValues(bytes)
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
-}
 
 /**
  * Swap an already saved access link's pairing token for one generated here, returning what
@@ -31,7 +26,7 @@ export async function exchangeRemotePairingTicket<TSaved>(args: {
   if (!args.hostCapabilities?.includes(PAIRING_TICKET_EXCHANGE_RUNTIME_CAPABILITY)) {
     return null
   }
-  const deviceToken = randomHexToken()
+  const deviceToken = createExchangeDeviceToken()
   const send = args.send ?? sendRemoteRuntimeRequestOnSocket
   let saved: TSaved
   try {
