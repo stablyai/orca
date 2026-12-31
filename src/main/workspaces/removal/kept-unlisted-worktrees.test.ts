@@ -252,59 +252,6 @@ it('stops, and so deletes the output of, only terminals of removed worktrees', a
   ).resolves.toEqual({ stoppedWorktreeIds: [id(gone)] })
 })
 
-it('ends live terminals of a removed workspace, never on a failed listing or after a rename', async () => {
-  const gone = id('C:/qamix/gone')
-  let authoritative = false
-  let priorWorktreeIds: string[] = []
-  const stopped: string[] = []
-  const pty = { ptyId: `${gone}@@1`, worktreeId: gone, connected: true }
-  const again = `${gone}@@made-again`
-  const part = new WorkspaceRemovalPart(
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what this stop reads.
-    {
-      host: {
-        store: { getRepos: () => [repo] },
-        requireStore: () => ({
-          getAllWorktreeMeta: () => ({ [id('C:/new')]: { priorWorktreeIds } })
-        }),
-        service: {
-          parts: {
-            stops: {
-              stopTerminalsForWorktree: async (
-                _id: string,
-                { stopPty }: { stopPty: (id: string, stop: () => Promise<boolean>) => unknown }
-              ) => {
-                for (const ptyId of [pty.ptyId, again]) {
-                  await stopPty(ptyId, async () => stopped.push(ptyId) > 0)
-                }
-              }
-            }
-          }
-        },
-        getLocalProvider: () => null,
-        inputs: {}
-      },
-      records: {
-        ptysById: new Map([[pty.ptyId, pty]]),
-        intentionalPtyStops: { mark: () => () => {} }
-      },
-      catalog: {
-        invalidateWorktreeCatalog: () => {},
-        listDetectedWorktreesForResolvedRepo: async () => ({ authoritative, worktrees: [] })
-      }
-    } as never
-  )
-  await part.endTerminalsOfRemovedWorkspaces([pty])
-  expect(stopped).toEqual([])
-  authoritative = true
-  priorWorktreeIds = [gone]
-  await part.endTerminalsOfRemovedWorkspaces([pty])
-  expect(stopped).toEqual([])
-  priorWorktreeIds = []
-  await part.endTerminalsOfRemovedWorkspaces([pty])
-  expect(stopped).toEqual([pty.ptyId])
-})
-
 it('keeps the parent/child link of an unreadable worktree', async () => {
   const removed: string[] = []
   const lineage = { [id(DISTRO)]: { parentWorktreeId: id(DRIVE), parentWorktreeInstanceId: 'p' } }

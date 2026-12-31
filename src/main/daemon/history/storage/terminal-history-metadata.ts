@@ -1,6 +1,7 @@
 import { existsSync, promises as fsPromises, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isFileMissing } from '#shared/errors/errno-code'
+import type { CheckoutEntry } from '../../../git/worktrees/checkout-entry'
 import type { MovedFolders } from '#shared/wsl-move/moved-folder-path'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
@@ -30,6 +31,8 @@ export type SessionMeta = {
   lastProbedCwd?: string
   /** The workspace moved since the last checkpoint, so every folder recorded before is an old one. */
   movedFolders?: MovedFolders
+  /** The linked checkout this process started in; absent from terminals older than the field. */
+  checkout?: CheckoutEntry & { incarnationId: string }
 }
 
 export type SessionMetaRead =
@@ -160,6 +163,15 @@ export function updateTerminalHistoryProbedCwd(dir: string, cwd: string | null):
       }
       return { ...meta, lastProbedCwd: cwd }
     })
+  )
+}
+
+export function recordTerminalHistoryCheckout(
+  dir: string,
+  checkout: NonNullable<SessionMeta['checkout']>
+): Promise<void> {
+  return runSerializedMetaOp(dir, () =>
+    applySerializedMetaMutation(dir, (meta) => ({ ...meta, checkout }))
   )
 }
 

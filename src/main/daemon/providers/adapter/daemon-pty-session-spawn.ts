@@ -25,6 +25,9 @@ import type { DaemonPtySpawnResult } from './daemon-pty-spawn-result'
 import type { ColdRestoreInfo } from '../../history/restoration/terminal-history-cold-restore-info'
 import type { HistoryReader } from '../../history/restoration/history-reader'
 import type { HistoryManager } from '../../history/storage/history-manager'
+import { readCheckoutEntry } from '../../../git/worktrees/checkout-entry'
+import { parsePtySessionId } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
+import { splitWorktreeId } from '#shared/worktree/id'
 import { mintPtySessionId } from '../../sessions/pty-session-id'
 import { resolveDaemonPtyStartupBarrier } from './daemon-pty-startup-barrier-request'
 import {
@@ -330,6 +333,19 @@ export class DaemonPtySessionSpawn {
         daemonIdentity: this.parts.client.getDaemonIdentity()
       })
     }
-    return this.parts.results.finishSpawn(context, result)
+    const spawned = await this.parts.results.finishSpawn(context, result)
+    if (result.isNew) {
+      void this.recordCheckout(spawned)
+    }
+    return spawned
+  }
+
+  private async recordCheckout({ id, incarnationId }: PtySpawnResult): Promise<void> {
+    const startedIn = splitWorktreeId(parsePtySessionId(id).worktreeId ?? '')
+    const entry =
+      incarnationId && startedIn ? await readCheckoutEntry(startedIn.worktreePath) : null
+    if (entry && incarnationId) {
+      await this.parts.historyManager?.recordCheckout(id, { ...entry, incarnationId })
+    }
   }
 }
