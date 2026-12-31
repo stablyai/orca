@@ -195,10 +195,11 @@ export function projectQueuedMessageCards(
     const isMail = resumeEligible && from !== undefined && message.body.command === undefined
     const rawOwner = message.itemOwner ?? message.body.itemOwner
     const itemOwner = rawOwner ? normalizeBotItemOwner(rawOwner.botId, rawOwner.name) : null
+    const orcaText = orcaSendText(message.body)
     const { switching, switchesTo, heldSwitch } = readSwitch(
       message,
       resumeEligible,
-      !isMail && !itemOwner
+      !isMail && !itemOwner && orcaText === undefined
     )
     const hold: QueuedMessageCardHold =
       message.state === 'returned'
@@ -210,7 +211,6 @@ export function projectQueuedMessageCards(
             : 'turn'
     const taskWait = hold === 'turn' && heldSwitch
     const typist = from ? undefined : personTypistOf(message.body.typedBy)
-    const orcaText = orcaSendText(message.body)
     const content = queuedMessageCardContent(message.body, session.chatAgent)
     return {
       messageId: message.messageId,
