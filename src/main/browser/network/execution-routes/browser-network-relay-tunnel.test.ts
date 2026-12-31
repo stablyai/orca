@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import {
   BrowserNetworkTunnelStreamFrameDecoder,
   BrowserNetworkTunnelStreamFrameWriter
-} from '../../../../shared/browser/network/tunnels/browser-network-tunnel-stream-framing'
+} from '#shared/browser/network/tunnels/browser-network-tunnel-stream-framing'
 import { BrowserNetworkTunnelSession } from '../tunnels/browser-network-tunnel-session'
 import {
   BROWSER_NETWORK_RELAY_FLOW_CONTROL,

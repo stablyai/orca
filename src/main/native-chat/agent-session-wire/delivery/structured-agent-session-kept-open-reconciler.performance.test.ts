@@ -2,7 +2,7 @@
 // one 5 min cadence, and no timer is left once no chat waits (per-start or per-chat timers, per-start
 // cadences, or a timer kept after the last close fail it).
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   beginProviderRelayRunAsk,
   noteProviderRelayRunVerdict

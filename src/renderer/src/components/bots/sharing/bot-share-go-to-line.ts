@@ -5,9 +5,9 @@ import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client
 import { useAppStore } from '@/store'
 import { openLinkedFileInEditor } from '@/components/terminal-pane/links/files/terminal-file-link-editor-open'
 import { selectFolderWorkspaceOnHost } from '@/store/workspaces/catalog/folder-workspace-record-index'
-import { resolveRuntimePath } from '../../../../../shared/file-access/cross-platform-path'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import type { Bot } from '../../../../../shared/bot-types'
+import { resolveRuntimePath } from '#shared/file-access/cross-platform-path'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { Bot } from '#shared/bot-types'
 
 /** False when the bot's home can't open here. */
 export function openBotHomeFileAtLine(bot: Bot, homePath: string, line: number): boolean {

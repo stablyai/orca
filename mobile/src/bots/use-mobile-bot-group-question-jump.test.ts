@@ -5,7 +5,7 @@ import { expect, it, vi } from 'vitest'
 import {
   earlierBotGroupPage,
   type BotGroupTranscript
-} from '../../../src/shared/bots/groups/bot-group-transcript'
+} from '#shared/bots/groups/bot-group-transcript'
 import {
   useMobileBotGroupQuestionJump,
   type LoadEarlier

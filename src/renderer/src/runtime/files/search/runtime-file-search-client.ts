@@ -1,17 +1,14 @@
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../../../shared/concurrency/abort-signal-reason'
-import type {
-  SearchOptions,
-  SearchResult
-} from '../../../../../shared/file-search/code-search-types'
+} from '#shared/concurrency/abort-signal-reason'
+import type { SearchOptions, SearchResult } from '#shared/file-search/code-search-types'
 import {
   buildExcludePathPrefixes,
   shouldExcludeQuickOpenRelPath
-} from '../../../../../shared/quick-open/quick-open-filter'
+} from '#shared/quick-open/quick-open-filter'
 import type { RuntimeFileOperationArgs } from '../runtime-file-client-types'
 import {
   createEmptyRuntimeFileSearchResult,

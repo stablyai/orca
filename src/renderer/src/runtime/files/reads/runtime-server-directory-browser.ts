@@ -1,5 +1,5 @@
-import type { RuntimeServerDirectoryListing } from '../../../../../shared/rpc-contract/filesystem/file-rpc-results'
-import { sortDirEntries } from '../../../../../shared/file-listing/file-name-sort'
+import type { RuntimeServerDirectoryListing } from '#shared/rpc-contract/filesystem/file-rpc-results'
+import { sortDirEntries } from '#shared/file-listing/file-name-sort'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 
 export async function browseRuntimeServerDirectory(

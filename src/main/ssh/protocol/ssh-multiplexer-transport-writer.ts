@@ -1,12 +1,9 @@
-import {
-  HEADER_LENGTH,
-  MAX_MESSAGE_SIZE
-} from '../../../shared/remote-runtime/relay/relay-frame-decoder'
+import { HEADER_LENGTH, MAX_MESSAGE_SIZE } from '#shared/remote-runtime/relay/relay-frame-decoder'
 import { SshMultiplexerWriterLaneScheduler } from './ssh-multiplexer-writer-lane-scheduler'
 import type {
   WriteAmbiguityReason,
   WriteRefusalReason
-} from '../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+} from '#shared/terminal/pty/lifecycle/pty-write-settlement'
 
 export type MultiplexerTransportWriteResult = { ok: true } | { ok: false; error: Error }
 
@@ -50,8 +47,8 @@ type WriterEntry = {
   settled: boolean
 }
 
-export const MULTIPLEXER_ORDINARY_QUEUE_MAX_BYTES = 2 * 1024 * 1024
-export const MULTIPLEXER_CONTROL_RESERVE_BYTES = MAX_MESSAGE_SIZE + HEADER_LENGTH
+const MULTIPLEXER_ORDINARY_QUEUE_MAX_BYTES = 2 * 1024 * 1024
+const MULTIPLEXER_CONTROL_RESERVE_BYTES = MAX_MESSAGE_SIZE + HEADER_LENGTH
 const ORDINARY_QUEUE_MAX_FRAMES = 2048
 const CONTROL_QUEUE_MAX_FRAMES = 512
 

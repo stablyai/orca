@@ -19,16 +19,17 @@ import { automationBotPausedLabel } from './automation-next-run-label'
 import type { MobileAutomationRow } from './automation-reply-schema'
 
 export function AutomationList(props: {
-  /** Opened on one automation: no rows, just whether it's gone. Offline, the notes above say why
-   *  it can't load, so no spinner waits on it. */
-  focused?: { missing: boolean; offline: boolean }
+  /** Opened on one automation: no rows, just whether it's gone. */
+  focused?: { missing: boolean }
   rows: MobileAutomationRow[]
   loaded: boolean
   search: AutomationListSearch
   disabled: boolean
+  connected: boolean
   projectName: (automation: MobileAutomationRow['automation']) => string | undefined
   onCreate: () => void
   onOpen: (row: MobileAutomationRow) => void
+  enabledOf: (row: MobileAutomationRow) => boolean
   onToggle: (row: MobileAutomationRow, enabled: boolean) => void
 }) {
   const colors = useMobileColors()
@@ -48,7 +49,7 @@ export function AutomationList(props: {
   )
   const matches = useMemo(() => searchAutomations(index, query), [index, query])
   if (!props.loaded) {
-    return props.focused?.offline ? null : (
+    return (
       <MobileStateView
         loading
         title={t('automations.mobile.loadingAutomations', 'Loading automations…')}
@@ -122,9 +123,9 @@ export function AutomationList(props: {
                   'Run {{name}} on schedule',
                   { name: automation.name }
                 )}
-                value={automation.enabled}
+                value={props.enabledOf(row)}
                 onValueChange={(enabled) => props.onToggle(row, enabled)}
-                disabled={props.disabled}
+                disabled={!props.connected}
               />
             }
           />

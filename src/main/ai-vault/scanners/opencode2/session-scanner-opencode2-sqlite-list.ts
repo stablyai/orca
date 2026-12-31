@@ -1,10 +1,10 @@
-import type { AiVaultScanIssue } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultScanIssue } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   buildOpenCodeSqliteCandidatePath,
   splitOpenCodeSqliteCandidate
-} from '../../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
+} from '#shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
 import type { SessionFileCandidate } from '../../session-scanner-types'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import SyncDatabase from '../../../sqlite/sync-database'
 import { columnExists, tableExists } from '../../../sqlite/sqlite-schema-probes'
 import { scopedSessionRows } from '../session-scanner-sqlite-scope-rows'

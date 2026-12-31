@@ -14,6 +14,9 @@ use std::time::{Duration, Instant};
 pub(crate) const FILE_LIST_DIRECTORY: u32 = 0x0001;
 const FILE_SHARE_ALL: u32 = 0x0000_0007;
 const OPEN_EXISTING: u32 = 3;
+const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
+const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+const INVALID_FILE_ATTRIBUTES: u32 = u32::MAX;
 const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
 const FILE_FLAG_OVERLAPPED: u32 = 0x4000_0000;
 const INVALID_HANDLE_VALUE: *mut c_void = -1isize as *mut c_void;
@@ -69,6 +72,7 @@ struct ByHandleFileInformation {
 
 #[link(name = "kernel32")]
 extern "system" {
+    fn GetFileAttributesW(lp_file_name: *const u16) -> u32;
     fn CreateFileW(
         lp_file_name: *const u16,
         dw_desired_access: u32,
@@ -941,6 +945,18 @@ fn handle_win_read_error(
     true
 }
 
+// Classifying a save's temporary file should not open a handle on it. Reparse points
+// still need the distinction between the link itself and its target for directory crawls.
+fn plain_directory_flag(path: &Path) -> Option<bool> {
+    let wide = to_wide_nul(path);
+    // SAFETY: wide is NUL-terminated UTF-16 and lives through the call.
+    let attrs = unsafe { GetFileAttributesW(wide.as_ptr()) };
+    if attrs == INVALID_FILE_ATTRIBUTES || attrs & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+        return None;
+    }
+    Some(attrs & FILE_ATTRIBUTE_DIRECTORY != 0)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn dispatch_win_event(
     action: u32,
@@ -1008,7 +1024,10 @@ fn dispatch_win_event(
     let mut pub_is_dir = false;
     if kind != "delete" && (include_dir_meta || kind == "update" || (kind == "create" && !filter.is_shallow())) {
         let native_p = filter.to_native_path(path);
-        if let Ok(lmeta) = std::fs::symlink_metadata(&native_p) {
+        if let Some(directory) = plain_directory_flag(&native_p) {
+            is_real_dir = directory;
+            pub_is_dir = directory;
+        } else if let Ok(lmeta) = std::fs::symlink_metadata(&native_p) {
             is_real_dir = lmeta.is_dir();
             pub_is_dir = if include_dir_meta && lmeta.file_type().is_symlink() {
                 std::fs::metadata(&native_p).is_ok_and(|m| m.is_dir())

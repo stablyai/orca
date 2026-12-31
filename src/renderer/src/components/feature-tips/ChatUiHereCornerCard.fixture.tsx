@@ -1,5 +1,5 @@
 import { i18n, loadRendererUiLanguage } from '@/i18n/i18n'
-import { createGlobalSettingsFixture } from '../../../../shared/settings/global-settings-test-fixture'
+import { createGlobalSettingsFixture } from '#shared/settings/global-settings-test-fixture'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { ChatUiHereCornerCard } from './ChatUiHereCornerCard'
 

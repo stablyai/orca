@@ -1,4 +1,4 @@
-import { moveMarkdownPreviewOwner } from '../../../../../../shared/workspace-layout/editor-tabs/markdown-preview-file-id'
+import { moveMarkdownPreviewOwner } from '#shared/workspace-layout/editor-tabs/markdown-preview-file-id'
 import type { AppState } from '../../../types'
 import type { OpenFilePathRekey } from '../types/open-file-path-rekey'
 import { buildOwnedEditorFileId } from './editor-file-ids'

@@ -1,4 +1,4 @@
-import { isProvenProcessExit } from '../../../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import { isProvenProcessExit } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { isPtyDataHandlerShutdownPending } from '../shutdown/pty-shutdown-data-suspension'
 import { deferPtyShutdownExit } from '../shutdown/pty-shutdown-exit-deferral'
 import {

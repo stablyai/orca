@@ -5,7 +5,7 @@ const REFILL_WINDOW_MS = 60_000
 const MAX_TRACKED_IPS = 10_000
 const UNKNOWN_CLIENT_IP = 'unknown'
 
-export type ClientIpRateLimiterOptions = {
+type ClientIpRateLimiterOptions = {
   capacity?: number
   windowMs?: number
   maxTrackedIps?: number
@@ -72,7 +72,7 @@ export class ClientIpRateLimiter {
   }
 }
 
-export type ClientIpRateLimitOptions = {
+type ClientIpRateLimitOptions = {
   trustedProxyHops?: number
   onLimited?: () => void
 }

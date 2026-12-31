@@ -5,7 +5,7 @@ import type { Translate } from '@/i18n/use-translate'
 import type {
   WslWorktreeRepairBlockedRecord,
   WslWorktreeRepairResult
-} from '../../../../shared/wsl-move/wsl-worktree-repair-types'
+} from '#shared/wsl-move/wsl-worktree-repair-types'
 
 /** True when the caller should check again: the links may have changed. */
 export function reportWslWorktreeRepair(
@@ -160,7 +160,7 @@ function notRepairedMessage(
  * Why Repair touched nothing, naming each record. The way out is removing that one worktree with
  * the Git that made it, never a blanket prune, which drops live worktrees' records too.
  */
-export function wslWorktreeRepairBlockedMessage(
+function wslWorktreeRepairBlockedMessage(
   result: Extract<WslWorktreeRepairResult, { outcome: 'blocked' }>,
   t: Translate = translate
 ): string {

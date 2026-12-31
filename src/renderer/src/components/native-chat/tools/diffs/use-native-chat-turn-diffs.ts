@@ -1,12 +1,12 @@
 import { useMemo } from 'react'
-import type { NativeChatSubagentRow } from '../../../../../../shared/native-chat/transcript/native-chat-transcript-projection'
+import type { NativeChatSubagentRow } from '#shared/native-chat/transcript/native-chat-transcript-projection'
 import { nativeChatRowsInTranscriptOrder } from '../../subagents/native-chat-subagent-scope'
 import {
   nativeChatTurnDiffs,
   type NativeChatTurnDiff
-} from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
+} from '#shared/native-chat/tools/native-chat-turn-diffs'
 import type { NativeChatTurnRows } from '../../conversation/slots/use-native-chat-turn-membership'
-import { createNativeChatFileHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
+import { createNativeChatFileHref } from '#shared/native-chat/file-access/native-chat-href-routing'
 import { useNativeChatFileOpen } from '../../links/actions/native-chat-link-click-context'
 
 const NO_TURN_DIFFS: ReadonlyMap<string, NativeChatTurnDiff> = new Map()

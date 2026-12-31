@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Pressable, Text } from 'react-native'
 import { Search } from 'lucide-react-native'
-import type { SessionOptionDescriptor } from '../../../../src/shared/native-chat/input/native-chat-session-options'
+import type { SessionOptionDescriptor } from '#shared/native-chat/input/native-chat-session-options'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import {
   LIST_LEADING_INSET,
