@@ -3,6 +3,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { Alert } from 'react-native'
 import { ActionSheetModal, type ActionSheetAction } from '../components/sheets/ActionSheetModal'
 import { useTransientToast } from '../components/feedback/TransientToast'
+import { isOpeningUnasked } from '../navigation/open-beside'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../platform/clipboard/clipboard'
 import { useOpenMobileSession } from '../session/use-open-mobile-session'
@@ -92,7 +93,7 @@ export function useAgentListRowActions(
           return
         }
         // Like desktop opening a pane; a refusal here isn't worth interrupting the open.
-        if (row.unread || row.thread?.state === 'woke') {
+        if (!isOpeningUnasked() && (row.unread || row.thread?.state === 'woke')) {
           void applyActivity([row], { unread: false })
         }
         opened(row)

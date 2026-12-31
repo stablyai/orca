@@ -4,6 +4,7 @@ import type {
   SleepingAgentLaunchConfig,
   SleepingAgentSessionRecord
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { customAgentIdOfLaunch } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import { recordLaunchConfigForStatus } from '#shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
 import { sameAgentIdentity } from '../../../../shared/agent-status/title/agent-title-owner'
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
@@ -13,7 +14,12 @@ import type { DaemonLaunchNote } from '../../../daemon/protocol/daemon-launch-no
  *  identity fences an async check; never persisted, so a main restart starts unknown. */
 export type LaunchEvidence =
   | { readonly kind: 'unknown'; readonly token?: string; readonly handedOver?: boolean }
-  | { readonly kind: 'gone'; readonly incarnationId: PtyIncarnationId | null }
+  | {
+      readonly kind: 'gone'
+      readonly incarnationId: PtyIncarnationId | null
+      /** The launch command's own exit status; absent when main can't tell. */
+      readonly exitCode?: number
+    }
   | {
       readonly kind: 'held'
       readonly incarnationId: PtyIncarnationId | null
@@ -33,7 +39,8 @@ export type PtyLaunchFacts = {
 type HeldLaunch = { agent: TuiAgent; token: string; config: SleepingAgentLaunchConfig }
 
 /** The recipe of the Orca launch running in this PTY's process as `agent`; a typed agent gets none.
- *  A wrapper launch (Claude agent teams) reports its wrapped agent, which is still that launch. */
+ *  A wrapper launch (Claude agent teams) reports its wrapped agent, and a resumed custom agent
+ *  launches as Claude but reports its own id; both are still that launch. */
 export function heldLaunchConfig(
   pty: PtyLaunchFacts | null | undefined,
   agent: string | null | undefined
@@ -43,7 +50,7 @@ export function heldLaunchConfig(
     // A launch recorded before its process id was known belongs to the process until a replacement.
     (evidence.incarnationId === null || evidence.incarnationId === pty?.incarnationId) &&
     agent &&
-    sameAgentIdentity(evidence.agent, agent)
+    (sameAgentIdentity(evidence.agent, agent) || customAgentIdOfLaunch(evidence.config) === agent)
     ? evidence.config
     : undefined
 }
@@ -129,6 +136,42 @@ export function retireLaunch(
 ): void {
   pty.launchEvidence = { kind: 'gone', incarnationId }
   pty.launchConfig = null
+}
+
+/** A job the shell reports as stopped (Ctrl-Z): 128 plus a stop signal, numbered 17-22 on macOS and Linux. */
+function isStoppedJobStatus(exitCode: number): boolean {
+  return exitCode >= 145 && exitCode <= 150
+}
+
+/** After a command mark retired the launch: the mark that ended a held launch has its status, and
+ *  later marks are other commands'. */
+export function recordLaunchExitCode(
+  pty: PtyLaunchFacts & { launchHasMoreSteps?: boolean },
+  before: LaunchEvidence | undefined,
+  exitCode: number | null,
+  commandStartSeen: boolean
+): void {
+  const gone = pty.launchEvidence
+  if (
+    gone?.kind !== 'gone' ||
+    !gone.incarnationId ||
+    !before ||
+    before.kind === 'unknown' ||
+    before.incarnationId !== gone.incarnationId
+  ) {
+    return
+  }
+  if (before.kind === 'gone') {
+    pty.launchEvidence = { ...gone, exitCode: before.exitCode }
+  } else if (
+    // A mark with no command before it is a first prompt's.
+    commandStartSeen &&
+    !pty.launchHasMoreSteps &&
+    exitCode !== null &&
+    !isStoppedJobStatus(exitCode)
+  ) {
+    pty.launchEvidence = { ...gone, exitCode }
+  }
 }
 
 /** Main saw this process's launch end; a reattach's own copy of the launch must not bring it back. */

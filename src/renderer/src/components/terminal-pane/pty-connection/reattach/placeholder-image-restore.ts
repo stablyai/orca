@@ -1,5 +1,6 @@
 import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { resolveTerminalInlineImagesEnabled } from '#shared/terminal/images/terminal-inline-images-settings'
+import type { TerminalBufferKind } from '#shared/terminal/predictive-echo/contracts'
 import { splitAtAlternateScreenEntry } from '#shared/terminal/protocol/escape/terminal-alternate-screen-split'
 import { terminalHasStoredInlineImages } from '@/lib/pane-manager/terminal-rendering/pane-inline-images'
 import { primeTerminalImageAddon } from '@/lib/pane-manager/terminal-rendering/terminal-image-addon-loader'
@@ -16,7 +17,7 @@ type NamedPlaceholderImages = {
   normalAnsi: string
   normalIds: number[]
   laterAnsi: string
-  /** Images only the later text names. */
+  /** Repeats ids of the normal text: each screen has its own placements. */
   laterIds: number[]
 }
 
@@ -38,23 +39,22 @@ function namePlaceholderImages(
   // Why apart: the addon wipes images added on the alternate screen when a program leaves it.
   const normalAnsi = splitAtAlternateScreenEntry(ansi)?.normalAnsi ?? ''
   const laterAnsi = ansi.slice(normalAnsi.length)
-  const normalIds = readPlaceholderImageIds(normalAnsi)
-  const laterIds = readPlaceholderImageIds(laterAnsi)
   return {
     normalAnsi,
-    normalIds: [...normalIds],
+    normalIds: [...readPlaceholderImageIds(normalAnsi)],
     laterAnsi,
-    laterIds: [...laterIds].filter((id) => !normalIds.has(id))
+    laterIds: [...readPlaceholderImageIds(laterAnsi)]
   }
 }
 
 async function writePlaceholderImages(
   session: ImageReplaySession,
   ctx: ReattachPayloadContext,
-  imageIds: number[]
+  imageIds: number[],
+  screen: TerminalBufferKind
 ): Promise<void> {
   const commands = await window.api.pty
-    .getPlaceholderImages(ctx.ptyId, imageIds)
+    .getPlaceholderImages(ctx.ptyId, imageIds, screen)
     .catch((): string[] => [])
   if (commands.length > 0) {
     // A reloaded window replays before its image decoder has loaded.
@@ -87,7 +87,7 @@ export function createPlaceholderImageReplay(
       return null
     }
     session.writeReplayData(images.normalAnsi)
-    return writePlaceholderImages(session, ctx, images.normalIds).then(() => {
+    return writePlaceholderImages(session, ctx, images.normalIds, 'normal').then(() => {
       if (!ctx.isCurrentReattachPayload()) {
         return false
       }
@@ -108,7 +108,8 @@ export function createPlaceholderImageReplay(
     if (laterIds.length === 0) {
       return
     }
-    await writePlaceholderImages(session, ctx, laterIds)
+    // The replay may have entered the alternate screen earlier, or already left it.
+    await writePlaceholderImages(session, ctx, laterIds, session.pane.terminal.buffer.active.type)
     if (heldEscapeTail && ctx.isCurrentReattachPayload()) {
       session.writeReplayData(heldEscapeTail)
     }

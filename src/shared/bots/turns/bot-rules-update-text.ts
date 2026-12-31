@@ -12,6 +12,10 @@ const BOT_RULES_UPDATE_COPY =
 export const formatBotRulesText = ({ block, name }: { block: string; name: string }): string =>
   `${botNameLine(name)}\n\n${block}`
 
+/** Sent instead of the block when a compaction just put the current one back into the opening. */
+export const BOT_RULES_IN_OPENING =
+  '[Orca: Your name and the Orca instructions in the system prompt are current. They supersede all earlier Orca rules updates in this chat.]'
+
 /** Turn-text prefix production sends when a running chat's rules block or name changes. */
 export const formatBotRulesUpdate = (rules: { block: string; name: string }): string =>
   `${BOT_RULES_UPDATE_COPY}\n\n${formatBotRulesText(rules)}`

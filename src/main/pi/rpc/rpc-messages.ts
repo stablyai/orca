@@ -10,6 +10,9 @@ import {
   journalPayload,
   journalToolPayload
 } from '../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
+import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '#shared/agent-session/journal/agent-session-turn-notice'
+import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
+import type { JsonlRpcRecord } from '../../jsonl-rpc/peer'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { replacementPatch } from '../../native-chat/agent-session-timeline/provider-timeline-replacement-patch'
 import { displayedCustomMessageBlocks } from '../../native-chat/transcript-decoding/transcript-line-decoders-omp'
@@ -77,6 +80,32 @@ export function piRpcSkippedEventNotice(turn: string): ProviderTimelineEvent {
       kind: 'status',
       tone: 'warning',
       text: 'Pi sent an update too large to show, so part of this turn is missing here.'
+    }
+  }
+}
+
+const EXTENSION_ERROR_ITEM_PREFIX = 'extension-error:'
+
+export function isPiRpcExtensionErrorNotice(event: ProviderTimelineEvent): boolean {
+  return event.type === 'item.close' && event.item.startsWith(EXTENSION_ERROR_ITEM_PREFIX)
+}
+
+/** One row per turn for each handler that throws, so an error on every update cannot fill the chat. */
+export function piRpcExtensionErrorNotice(
+  turn: string,
+  { extensionPath, event, error }: JsonlRpcRecord
+): ProviderTimelineEvent {
+  return {
+    type: 'item.close',
+    item: `${EXTENSION_ERROR_ITEM_PREFIX}${turn}:${String(extensionPath)}:${String(event)}`,
+    body: {
+      kind: 'status',
+      tone: 'warning',
+      // Without it, the row folds away once the turn ends.
+      presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION,
+      text: stripAnsiEscapeSequences(
+        `Extension "${String(extensionPath)}" error: ${String(error)}`
+      ).slice(0, 1024)
     }
   }
 }

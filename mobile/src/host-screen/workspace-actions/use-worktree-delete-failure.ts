@@ -1,4 +1,8 @@
 import { useCallback, useState } from 'react'
+import {
+  ARCHIVE_HOOK_CHANGED_REMOVAL_ERROR,
+  ARCHIVE_HOOK_UNREADABLE_REMOVAL_ERROR
+} from '#shared/worktree/removal/archive-hook-removal-gate'
 import { translate } from '../../i18n/mobile-i18n'
 import { lostWriteText } from '../../query/offline-refusal'
 import { isMobileMethodUnavailableError } from '../../transport/rpc/mobile-method-unavailable'
@@ -19,6 +23,24 @@ export type WorktreeDeleteFailure = {
 
 type DeleteFailureCause = Error | { code?: string; message: string } | undefined
 
+/** The host's refusal of a changed or unreadable archive script, in the app's language. */
+function refusalText(message: string): string {
+  if (message.startsWith(ARCHIVE_HOOK_UNREADABLE_REMOVAL_ERROR)) {
+    return (
+      translate(
+        'hostScreen.worktreeDelete.archiveUnreadable',
+        "Archive script didn't run: orca.yaml can't be read. The workspace was kept. Fix the file, or delete again to delete without the script."
+      ) + message.slice(ARCHIVE_HOOK_UNREADABLE_REMOVAL_ERROR.length)
+    )
+  }
+  return message.startsWith(ARCHIVE_HOOK_CHANGED_REMOVAL_ERROR)
+    ? translate(
+        'hostScreen.worktreeDelete.archiveScriptChanged',
+        "Archive script didn't run: orca.yaml changed after you approved it. The workspace was kept. Delete it again to review the new script."
+      ) + message.slice(ARCHIVE_HOOK_CHANGED_REMOVAL_ERROR.length)
+    : message
+}
+
 /** Why a delete left the row in place, or that the host is too old for this delete from a phone. */
 function deleteFailureReason(
   cause: DeleteFailureCause
@@ -29,7 +51,7 @@ function deleteFailureReason(
   const code = cause instanceof Error ? undefined : cause.code
   return isMobileMethodUnavailableError(code, cause.message)
     ? { hostUpdate: true, message: '' }
-    : { hostUpdate: false, message: cause.message }
+    : { hostUpdate: false, message: refusalText(cause.message) }
 }
 
 function keptMessage(kept: WorktreeKeptCertainty): string {
