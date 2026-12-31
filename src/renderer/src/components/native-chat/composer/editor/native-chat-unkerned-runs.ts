@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import { isHighSurrogate, isLowSurrogate } from '#shared/text/surrogate-safe-text-slice'
 
 // Why: Chromium reshapes a kerned run with no break opportunity at every wrap, quadratic in its
 // length (1 MiB of "x": 19 s); past this length kerning goes, which keeps 1 MiB of such runs near 0.2 s.
@@ -23,9 +24,6 @@ export function nativeChatBreaksUnkernedRun(code: number): boolean {
     (code >= 0xff00 && code <= 0xffef)
   )
 }
-
-export const isHighSurrogate = (code: number) => code >= 0xd800 && code <= 0xdbff
-export const isLowSurrogate = (code: number) => code >= 0xdc00 && code <= 0xdfff
 
 /** `[start, end)` of every run with no break opportunity too long to lay out kerned; one linear pass. */
 export function nativeChatUnkernedRuns(text: string, limit = Infinity): [number, number][] {

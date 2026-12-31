@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   TERMINAL_INPUT_CHUNK_MAX_BYTES,
   TERMINAL_INPUT_MAX_BYTES
-} from '../../../../shared/terminal/input/terminal-input'
+} from '#shared/terminal/input/terminal-input'
 import { setPtyHostBindings } from '../../../runtime/terminal/pty/pty-host-bindings'
 import { installPtyKillIpcHandler } from '../ipc/renderer-kill'
 import { attachPaneView } from '../ipc/attach-pane'
@@ -385,7 +385,8 @@ describe('PTY per-window holder, delivery, input, and view-state invariants', ()
             consumed: false,
             start: null
           }))
-        }
+        },
+        window: { windowOwnership: undefined }
       }
     } as unknown as OrcaRuntimeService
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: attachPaneView only reads runtime, ptyWindowHolders, and getLocalPtyStartupPromise before holder rejection.

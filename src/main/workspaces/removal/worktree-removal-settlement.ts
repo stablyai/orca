@@ -1,8 +1,8 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import type { RemoveWorktreeResult } from '../../../shared/worktree/create-types'
+} from '#shared/execution-host/execution-host'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
 import type { WorktreeRemovalRecord } from './worktree-removal-records'
 import { pendingWorktreeRemovals } from './worktree-removal-table'
 
@@ -62,7 +62,7 @@ export function waitForPendingWorktreeRemoval(
   return settlementsByWorktreeId.get(worktreeId)?.result
 }
 
-export function assertAcceptedBranchChoice(
+function assertAcceptedBranchChoice(
   record: WorktreeRemovalRecord | undefined,
   deleteBranch: boolean | undefined
 ): void {

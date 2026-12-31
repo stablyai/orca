@@ -5,7 +5,7 @@ import {
   isTerminalLeafId,
   makePaneKey,
   parsePaneKey
-} from '../../../shared/workspace-layout/stable-pane-id'
+} from '#shared/workspace-layout/stable-pane-id'
 import {
   hasValidMobileTerminalTabIdentity,
   warnInvalidMobileTerminalTab
@@ -13,7 +13,7 @@ import {
 import type {
   RuntimeMobileSessionTabsSnapshot,
   RuntimeSyncWindowGraph
-} from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { isTabWide } from '../session-tabs/layout/main-session-tab-rows'
 import type {
   MainRowStatusMembersCollector,
@@ -22,12 +22,12 @@ import type {
 import type { RendererStatusMember } from './renderer-status-replica'
 import type { WindowStatusReplicaPool } from './window-status-replica-pool'
 
-export type AcceptedMobileSnapshotStamp = {
+type AcceptedMobileSnapshotStamp = {
   publicationEpoch: string
   rendererVersion: number
 }
 
-export type WindowStatusMembershipHost = {
+type WindowStatusMembershipHost = {
   pool: WindowStatusReplicaPool
   windowId: number
   isAuthoritative: boolean
@@ -46,7 +46,7 @@ export type WindowStatusMembershipHost = {
   boundWorktrees?: ReadonlySet<string>
 }
 
-export function collectWindowGraphWorktrees(
+function collectWindowGraphWorktrees(
   graph: RuntimeSyncWindowGraph,
   getLeafWorktreeId: (tabId: string, leafId: string) => string | undefined
 ): Set<string> {

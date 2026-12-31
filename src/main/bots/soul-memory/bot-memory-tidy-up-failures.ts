@@ -5,12 +5,12 @@ import type { Bot } from '#shared/bot-types'
 import {
   failedLooksInARow,
   LOOK_FAILURES_TO_TURN_OFF,
-  lookFailureIsQuiet
+  nightlyRunFailureIsQuiet
 } from '../look-around/bot-look-around-failures'
 import type { BotTidyUpState } from './bot-memory-tidy-up'
 
 /** Its runs since the owner last turned it on: a streak of failures from before never counts. */
-export function tidyUpRunsSinceOn(state: BotTidyUpState, bot: Pick<Bot, 'tidyUp'>): BotTidyUpState {
+function tidyUpRunsSinceOn(state: BotTidyUpState, bot: Pick<Bot, 'tidyUp'>): BotTidyUpState {
   const since = botTidyUp(bot).since ?? 0
   return { ...state, runs: state.runs.filter((run) => run.startedAt >= since) }
 }
@@ -30,11 +30,12 @@ export function tidyUpTurnedOff(state: BotTidyUpState, bot: Pick<Bot, 'tidyUp'>)
     : null
 }
 
-/** A failed run the owner needn't hear of: its streak since Tidy-up was turned on already alerted. */
+/** A failed run the owner needn't hear of, by its runs since Tidy-up was turned on. */
 export function tidyUpFailureIsQuiet(
   state: BotTidyUpState,
   bot: Pick<Bot, 'tidyUp'>,
-  sessionId: string
+  sessionId: string,
+  usageLimited: boolean
 ): boolean {
-  return lookFailureIsQuiet(tidyUpRunsSinceOn(state, bot), sessionId)
+  return nightlyRunFailureIsQuiet(tidyUpRunsSinceOn(state, bot), sessionId, usageLimited)
 }

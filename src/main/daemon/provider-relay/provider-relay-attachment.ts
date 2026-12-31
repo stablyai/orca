@@ -8,12 +8,12 @@ import {
   encodeBinaryRelayLineFrame,
   type DaemonStreamFraming
 } from '../transport/framing/daemon-stream-binary-framing'
-import { isHighSurrogate } from './provider-relay-input'
+import { isHighSurrogate } from '#shared/text/surrogate-safe-text-slice'
 
 /** Keeps each event frame well under the stream's line cap even after JSON escaping. */
 const EVENT_PIECE_CHARS = 1024 * 1024
 /** A paused relay asks its client again after this, backing off to the max until it resumes. */
-export const RELAY_ACK_NUDGE_MS = 2_000
+const RELAY_ACK_NUDGE_MS = 2_000
 const RELAY_ACK_NUDGE_MAX_MS = 30_000
 /** A client that leaves one seq unanswered this many times stops being asked until progress or resume. */
 const RELAY_ACK_UNCHANGED_ASKS = 6
@@ -37,7 +37,7 @@ function pieceEnd(line: string, offset: number): number {
 /** The client's event stream; its close detaches the relay, as a closing stream detaches a PTY. */
 export type ProviderRelayStream = {
   socket: {
-    write(chunk: string | Uint8Array): unknown
+    write(chunk: string | Uint8Array, flushed?: () => void): unknown
     once(event: 'close' | 'drain', listener: () => void): unknown
     off(event: 'close' | 'drain', listener: () => void): unknown
     readonly destroyed: boolean
@@ -48,13 +48,19 @@ export type ProviderRelayStream = {
   attachmentId?: string
 }
 
-export type ProviderRelayLineEvent = 'relayData' | 'relayPending' | 'relayInitialize' | 'relayKept'
+type ProviderRelayLineEvent = 'relayData' | 'relayPending' | 'relayInitialize' | 'relayKept'
+
+/** Terminals share the stream, so a relay waits on it only after sending this much itself. */
+const RELAY_CHARS_PER_DRAIN = 32 * 1024
 
 /** One client's hold on a relay. Once released (detach or takeover) it sends nothing and waits on nothing. */
 export class ProviderRelayAttachment {
   /** Drain waits in flight; release settles them so a client that stops reading holds nothing. */
   private readonly waits = new Set<() => void>()
   private released = false
+  private charsSinceDrain = 0
+  /** Own pieces the socket has not passed on yet. */
+  private unsentPieces = 0
 
   constructor(
     readonly clientId: string,
@@ -83,6 +89,10 @@ export class ProviderRelayAttachment {
     this.released = true
     this.whilePaused(false, () => null)
     this.stream.socket.off('close', this.onClose)
+    this.endWaits()
+  }
+
+  private endWaits(): void {
     for (const settle of this.waits) {
       settle()
     }
@@ -244,6 +254,8 @@ export class ProviderRelayAttachment {
     if (this.released || socket.destroyed) {
       return
     }
+    this.charsSinceDrain += piece.length
+    this.unsentPieces++
     const payload = {
       seq,
       ...(more ? { more: true as const } : {}),
@@ -260,15 +272,26 @@ export class ProviderRelayAttachment {
           event,
           sessionId: this.relayId,
           payload: { ...payload, line: piece }
-        })
+        }),
+      () => {
+        // Terminals can keep the stream from ever draining; a wait also ends once our own data has left.
+        if (--this.unsentPieces === 0) {
+          this.endWaits()
+        }
+      }
     )
   }
 
   drained(): Promise<void> {
     const { socket } = this.stream
     if (this.released || !socket.writableNeedDrain || socket.destroyed) {
+      this.charsSinceDrain = 0
       return Promise.resolve()
     }
+    if (this.charsSinceDrain < RELAY_CHARS_PER_DRAIN || this.unsentPieces === 0) {
+      return Promise.resolve()
+    }
+    this.charsSinceDrain = 0
     return new Promise((resolve) => {
       const done = (): void => {
         socket.off('drain', done)

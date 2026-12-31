@@ -198,7 +198,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     let waiting = hosts.length
     let live = true
     for (const host of hosts) {
-      void callBotRpc<{ item: BotItem }>(host, 'bots.items.owner.show', {
+      void callBotRpc<'bots.items.owner.show', { item: object }>(host, 'bots.items.owner.show', {
         item: openUid,
         newest: true
       })
@@ -348,6 +348,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
                 placed
               }}
               groups={merged.list.groups}
+              listKey={`${walkKey}:${shownScope}`}
               seenEventId=""
               closedTotal={merged.list.closedTotal}
               onMoreClosed={isHeld ? null : merged.list.loadMoreClosed}

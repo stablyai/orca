@@ -1,9 +1,9 @@
-import type { KnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import type { KnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import {
   getOrcadSshDeployment,
   getPreferredPairingOffer
-} from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { encodePairingOffer } from '../../../../shared/remote-runtime/pairing/pairing'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { encodePairingOffer } from '#shared/remote-runtime/pairing/pairing'
 import {
   hasPendingInitialOrcadMigrationForTarget,
   hasPendingMovedOrcadAutomationsForTarget
@@ -14,7 +14,7 @@ import {
 } from '../../../persistence/migrating-orcad-catalog/retained-source/orcad-migration-moved-automations'
 import type { OrcadManagedServing } from '../../../managed-server/lifecycle/orcad-managed-serving'
 
-export type ManagedOrcadMigrationRecoveryHost = {
+type ManagedOrcadMigrationRecoveryHost = {
   hasLegacyRelayBridgedLeases: (targetId: string) => boolean
   isLegacyRelayBridgeRunning: (targetId: string) => boolean
   startLegacyRelayBridge: (targetId: string) => Promise<void>

@@ -11,8 +11,13 @@ import { wslDriveProjectBlockerMessage } from './wsl-drive-project-copy'
 
 export function worktreeMoveBlockerMessage(
   blocker: DistroWorktreeMoveBlocker,
+  isOffline: boolean,
   t: Translate
 ): string {
+  // Offline, Remove from Orca leaves Git's record, so it wouldn't help; WslDriveOfflineGitHint says what does.
+  const next = isOffline
+    ? ''
+    : t('wslDriveWorktreeMove.offlineGit.removeToGoOn', 'Remove this workspace to go on.')
   switch (blocker.kind) {
     case 'uncommitted-changes':
       return t(
@@ -46,7 +51,7 @@ export function worktreeMoveBlockerMessage(
     case 'worktree-inside':
       return t(
         'wslDriveWorktreeMove.blocker.worktreeInside',
-        'Another workspace is inside its folder: {{path}}.',
+        'Another workspace is inside its folder: {{path}}. Move it out with git worktree move first.',
         { path: blocker.path }
       )
     case 'folder-missing':
@@ -61,28 +66,33 @@ export function worktreeMoveBlockerMessage(
     case 'submodules':
       return t(
         'wslDriveWorktreeMove.blocker.submodules',
-        'Uses submodules, which Orca can’t move yet. Remove this workspace to go on.'
-      )
+        'Uses submodules, which Orca can’t move yet. {{next}}',
+        { next }
+      ).trim()
     case 'lfs':
       return t(
         'wslDriveWorktreeMove.blocker.lfs',
-        'Uses Git LFS, which Orca can’t move yet. Remove this workspace to go on.'
-      )
+        'Uses Git LFS, which Orca can’t move yet. {{next}}',
+        { next }
+      ).trim()
     case 'content-filter':
       return t(
         'wslDriveWorktreeMove.blocker.contentFilter',
-        'Uses a Git content filter, which Orca can’t move yet. Remove this workspace to go on.'
-      )
+        'Uses a Git content filter, which Orca can’t move yet. {{next}}',
+        { next }
+      ).trim()
     case 'sparse-checkout':
       return t(
         'wslDriveWorktreeMove.blocker.sparseCheckout',
-        'Uses sparse checkout, which Orca can’t move yet. Remove this workspace to go on.'
-      )
+        'Uses sparse checkout, which Orca can’t move yet. {{next}}',
+        { next }
+      ).trim()
     case 'worktree-config':
       return t(
         'wslDriveWorktreeMove.blocker.worktreeConfig',
-        'Has its own Git settings, which Orca can’t move yet. Remove this workspace to go on.'
-      )
+        'Has its own Git settings, which Orca can’t move yet. {{next}}',
+        { next }
+      ).trim()
     case 'name-not-allowed':
       return t(
         'wslDriveWorktreeMove.blocker.nameNotAllowed',
@@ -124,6 +134,13 @@ export function worktreeMoveBlockerMessage(
         'Orca found no free folder name for it.'
       )
     case 'check-failed':
+      if (blocker.gitMessage) {
+        return t(
+          'wslDriveWorktreeMove.blocker.checkFailedGit',
+          'Orca couldn’t finish checking it. Git’s message: {{detail}}',
+          { detail: blocker.gitMessage }
+        )
+      }
       return t('wslDriveWorktreeMove.blocker.checkFailed', 'Orca couldn’t finish checking it.')
   }
 }
@@ -165,6 +182,7 @@ function agentsInTheWay(
 export function worktreeMoveProblem(
   result: DistroWorktreeMoveResult,
   runsWindowsGit: boolean,
+  isOffline: boolean,
   t: Translate
 ): string[] | null {
   switch (result.outcome) {
@@ -214,7 +232,7 @@ export function worktreeMoveProblem(
       return result.worktrees.flatMap((row) => {
         if (row.outcome === 'changed' && !row.check.canMove) {
           return [
-            `${row.path}: ${worktreeMoveBlockerMessage(row.check.blocker, t)}`,
+            `${row.path}: ${worktreeMoveBlockerMessage(row.check.blocker, isOffline, t)}`,
             wentBack(runsWindowsGit, t)
           ]
         }
@@ -222,7 +240,10 @@ export function worktreeMoveProblem(
           return [changedSinceCheck(row.path, t), wentBack(runsWindowsGit, t)]
         }
         if (row.outcome === 'left') {
-          return leftWorktreeLines(row, runsWindowsGit, t)
+          return [
+            ...(row.detail ? [gitRefusal(row.path, row.detail, t)] : []),
+            ...leftWorktreeLines(row, runsWindowsGit, t)
+          ]
         }
         return row.outcome === 'put-back' && row.detail
           ? [gitRefusal(row.path, row.detail, t), wentBack(runsWindowsGit, t)]
@@ -255,19 +276,26 @@ export const driveBlockedReason = (
             ? 'folder-missing'
             : 'folder-unreadable'
     },
+    false,
     t
   )
 })
 
 /** Both folders of a workspace whose branch Orca couldn't give back, and how to go on by hand. */
 export function leftWorktreeLines(
-  { path, targetPath, branch: ref, hasNewFolder }: LeftDistroWorktree,
+  { path, targetPath, branch: ref, hasNewFolder, branchIsBack }: LeftDistroWorktree,
   runsWindowsGit: boolean,
   t: Translate
 ): string[] {
   const branch = ref?.replace(/^refs\/heads\//, '')
   return [
-    tookBack(path, branch, runsWindowsGit, t),
+    branchIsBack
+      ? t(
+          'wslDriveWorktreeMove.left.keptNewFolder',
+          'Orca took the move of {{path}} back, but kept the new folder because files in it were added, changed or in use.',
+          { path }
+        )
+      : tookBack(path, branch, runsWindowsGit, t),
     ...(hasNewFolder
       ? [
           t(
@@ -281,7 +309,7 @@ export function leftWorktreeLines(
             path: targetPath
           })
         ]),
-    ...(branch
+    ...(branch && !branchIsBack
       ? [
           t(
             'wslDriveWorktreeMove.left.switchBack',

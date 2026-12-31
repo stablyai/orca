@@ -6,15 +6,20 @@ import type { AgentJournalCursor } from '../../agent-session/journal/agent-sessi
 import type { AgentChildWorkRecord } from './agent-status-child-work'
 import { isLiveChildWork } from './agent-status-child-work-liveness'
 
-/** `newestStart` is the journal position the newest blocking work was first seen at; absent when any is unknown, as for a restarted run or a start not saved yet. */
+/** `launch` is the tool call that started the work, when known. `start` is the journal position it was first seen at; absent when unknown, as for a restarted run or a start not saved yet. */
+type BlockingWork = { launch: string; start?: AgentJournalCursor }
 export type LiveBackgroundWorkSummary = BackgroundTaskAnswers & {
   count: number
   blocking: boolean
-  newestStart?: AgentJournalCursor
+  blockers: readonly BlockingWork[]
 }
 type FirstSeen = ReadonlyMap<string, AgentJournalCursor>
 export type LiveBackgroundWorkListener = (id: string, summary: LiveBackgroundWorkSummary) => void
-export const EMPTY_LIVE_BACKGROUND_WORK: LiveBackgroundWorkSummary = { count: 0, blocking: false }
+const EMPTY_LIVE_BACKGROUND_WORK: LiveBackgroundWorkSummary = {
+  count: 0,
+  blocking: false,
+  blockers: []
+}
 
 export function summarizeLiveBackgroundWork(
   records: readonly AgentChildWorkRecord[] | undefined,
@@ -22,17 +27,11 @@ export function summarizeLiveBackgroundWork(
   answers?: BackgroundTaskAnswers
 ): LiveBackgroundWorkSummary {
   let count = 0
-  let blocking = false
-  let newestStart: AgentJournalCursor | undefined
+  const blockers: BlockingWork[] = []
   const block = (r: AgentChildWorkRecord): void => {
     const start =
       r.startUnsaved || r.previousInvocations?.length ? undefined : firstSeen?.get(r.childWorkId)
-    if (!blocking || !start || newestStart?.epoch !== start.epoch) {
-      newestStart = blocking ? undefined : start
-    } else if (start.sequence > newestStart.sequence) {
-      newestStart = start
-    }
-    blocking = true
+    blockers.push({ launch: r.invocation.invocationId, start })
   }
   for (const r of records ?? []) {
     if (
@@ -64,18 +63,28 @@ export function summarizeLiveBackgroundWork(
       count += 1
     }
   }
-  return { count, blocking, newestStart, ...answers }
+  return { count, blocking: blockers.length > 0, blockers, ...answers }
 }
 
-/** Whether work that may have started since `opened` is still live; an unknown position on either side counts. */
+/** Whether work that may have started since `opened` is still live; an unknown position on either side counts, a launch in `except` never does. */
 export function hasBackgroundWorkSince(
   work: LiveBackgroundWorkSummary | undefined,
-  opened: AgentJournalCursor | undefined
+  opened: AgentJournalCursor | undefined,
+  except?: ReadonlySet<string>
 ): boolean {
-  const start = work?.newestStart
   return (
-    work?.blocking === true &&
-    (!start || !opened || start.epoch !== opened.epoch || start.sequence >= opened.sequence)
+    work?.blockers.some(
+      ({ launch, start }) =>
+        !except?.has(launch) &&
+        (!start || !opened || start.epoch !== opened.epoch || start.sequence >= opened.sequence)
+    ) === true
+  )
+}
+
+function sameBlockers(a: readonly BlockingWork[], b: readonly BlockingWork[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every(({ launch, start }, i) => launch === b[i]?.launch && start === b[i]?.start)
   )
 }
 
@@ -141,8 +150,7 @@ export class LiveBackgroundWorkSignal {
     }
     if (
       prev.count === next.count &&
-      prev.blocking === next.blocking &&
-      prev.newestStart === next.newestStart &&
+      sameBlockers(prev.blockers, next.blockers) &&
       prev.owedTo === next.owedTo &&
       prev.interruptedFor === next.interruptedFor
     ) {

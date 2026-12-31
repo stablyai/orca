@@ -15,10 +15,10 @@ import { MotionView } from '../../components/motion/css-transition'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Plus } from 'lucide-react-native'
 import { pressFeedbackStyle } from '../../components/controls/press-feedback'
+import { DIM_FADE } from '../../components/motion/dim-fade'
 import { StatusDot } from '../../components/feedback/StatusDot'
 import { useNow } from '../../hooks/use-now'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { triggerSelection } from '../../platform/haptics/haptics'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -88,7 +88,7 @@ export function MobileSessionSidebar({
   const now = useNow(60_000)
   const { hostId, worktreeId } = controller.route
   const { worktreeName } = controller.workspace
-  const { client, connState } = controller.connection
+  const { client, presentedConnState } = controller.connection
   const { activeSessionTabId } = controller.tabState
   const { switchSessionTab } = controller.tabSwitching
   const { handleCloseSessionTab } = controller.closeActions
@@ -102,8 +102,6 @@ export function MobileSessionSidebar({
   const pick = (tab: MobileSessionTabSummary['tab']) => {
     const pending = controller.selection.pendingSelectionRef.current
     if (tab.id !== activeSessionTabId) {
-      // The one tab switch that buzzes: the user picked it. Landing tabs, splits and links stay quiet.
-      triggerSelection()
       switchSessionTab(tab, { wakeWslDistro: true })
     } else if (
       (tab.type === 'terminal' || tab.type === 'agent-session') &&
@@ -131,7 +129,7 @@ export function MobileSessionSidebar({
   )
   const keepsRunningOnClose = useMobileSessionKeepRunningOnClose(client, tabs)
   const onStopTabs = useCallback((stop: MobileSessionTabStop) => latest.current.ask(stop), [])
-  const createDisabled = createTabBusy || connState !== 'connected'
+  const createDisabled = createTabBusy || presentedConnState !== 'connected'
   const pillBottom = insets.bottom + spacing.md
   const reduceMotion = useReduceMotion()
   // Opening on a long list shows the current tab: scrolled to a third of the way down, once.
@@ -314,6 +312,6 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
     shadowOffset: { width: 0, height: 5 },
     elevation: 6
   },
-  pillDisabled: { opacity: feedback.disabledOpacity },
+  pillDisabled: { opacity: feedback.disabledOpacity, ...DIM_FADE },
   pillText: { ...type.button, color: colors.onCreateActionFill }
 }))

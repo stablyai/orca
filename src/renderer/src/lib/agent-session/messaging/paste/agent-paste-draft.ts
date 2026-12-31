@@ -1,9 +1,10 @@
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
-import type { TerminalInputKind } from '../../../../../../shared/terminal/input/terminal-input-kind'
-import { TUI_AGENT_CONFIG } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
-import { resolveDraftPasteReadyTimeoutMs } from '../../../../../../shared/agent-launch/startup/readiness/draft-paste-ready-timeout'
-import { resolvePasteReadySignal } from '../../../../../../shared/agent-launch/startup/readiness/draft-paste-ready-scanner'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-kind'
+import { TUI_AGENT_CONFIG } from '#shared/agent-launch/catalog/tui-agent-config'
+import { resolveDraftPasteReadyTimeoutMs } from '#shared/agent-launch/startup/readiness/draft-paste-ready-timeout'
+import { resolvePasteReadySignal } from '#shared/agent-launch/startup/readiness/draft-paste-ready-scanner'
 import { sendRuntimePtyInputVerified } from '@/runtime/hosted-terminals/input/runtime-terminal-verified-input'
+import { readRuntimePtySubmitInput } from '@/runtime/hosted-terminals/input/runtime-terminal-submit-input'
 import { runTerminalPtyInputTransaction } from '@/lib/terminal/input/terminal-pty-input-transaction'
 import { waitForAgentReady } from './agent-ready-wait'
 import { sendAgentDraftPasteContentNow } from './agent-draft-paste-content'
@@ -192,14 +193,17 @@ async function sendBracketedPasteToAgent(args: {
         return pasted
       }
 
+      const pendingSubmitInput = readRuntimePtySubmitInput(ptyId, owner)
       await waitForAgentPasteEnterDelay(
         resolvePasteIngestHostPlatform(remotePtyOwnerMachineForPtyId(ptyId)),
         pastedBytes
       )
+      // Before the check below: an agent that exits during this wait must not leave Enter to its shell.
+      const submitInput = await pendingSubmitInput
       if (evaluated.confirmSubmit && !(await evaluated.confirmSubmit())) {
         return pasted
       }
-      const submitted = await write('\r')
+      const submitted = await write(submitInput)
 
       if (submitRetryDelayMs !== undefined) {
         // Some composers render before accepting Enter; retry best-effort without downgrading the first submission verdict.
@@ -208,7 +212,7 @@ async function sendBracketedPasteToAgent(args: {
           return submitted
         }
         try {
-          await write('\r')
+          await write(submitInput)
         } catch {
           // Why: a rejected retry leaves the first Enter's verdict untouched.
         }

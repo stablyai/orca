@@ -199,7 +199,7 @@ export function noteStreamedTextProjection<T extends object>(
 }
 
 /** The function a stage builds its list with; one per stage and chat. */
-export type StreamedTextStage = (...args: never[]) => unknown
+type StreamedTextStage = (...args: never[]) => unknown
 
 const lastDerivation = new WeakMap<
   StreamedTextStage,

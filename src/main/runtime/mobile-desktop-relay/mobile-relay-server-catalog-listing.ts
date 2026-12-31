@@ -1,5 +1,5 @@
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { environmentStoreWriteCount } from '../../../shared/remote-runtime/host-store/runtime-environment-store-worker-client'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { environmentStoreWriteCount } from '#shared/remote-runtime/host-store/runtime-environment-store-worker-client'
 import type { MobileDesktopRelayHostWatch } from './mobile-desktop-relay-hosts'
 import {
   describeRelayHostListing,
@@ -22,7 +22,7 @@ type ServerWatch = {
   ready: boolean
 }
 
-export type HostTrackerCallbacks = {
+type HostTrackerCallbacks = {
   onServerReturned: (environmentId: string) => void
   onEnvironmentRetired: (environmentId: string) => void
   onFencesPruned: (fences: ReadonlyMap<string, string>) => void

@@ -1,6 +1,6 @@
 import { performance } from 'node:perf_hooks'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
 
 export const RELAY_REGIONS = ['us-central1', 'asia-east2'] as const
@@ -12,7 +12,7 @@ const PROBE_SAMPLES = 3
 const SPREAD_FLOOR_MS = 150
 
 export const RelayRegionSchema = lazyZodSchema(() => z.enum(RELAY_REGIONS))
-export const RelayProbeOriginSchema = lazyZodSchema(() =>
+const RelayProbeOriginSchema = lazyZodSchema(() =>
   z.string().max(2_048).refine(isCanonicalHttpsOrigin)
 )
 export const RelayRegionCatalogSchema = lazyZodSchema(() =>
@@ -58,7 +58,7 @@ export const RelayRegionCatalogSchema = lazyZodSchema(() =>
 )
 
 export type RelayRegionCatalog = z.infer<typeof RelayRegionCatalogSchema>
-export type RelayRegionCatalogEntry = RelayRegionCatalog['regions'][number]
+type RelayRegionCatalogEntry = RelayRegionCatalog['regions'][number]
 export type RegionMeasurement = { region: RelayRegion; latencyMs: number }
 export type RelayProbe = (origin: string) => Promise<number | null>
 
@@ -94,7 +94,7 @@ type LatencySamples = {
   keptMs: number[]
 }
 
-export type RelayRegionProbeVerdict = 'measured' | 'rejected-spread' | 'unreachable'
+type RelayRegionProbeVerdict = 'measured' | 'rejected-spread' | 'unreachable'
 
 export type RelayRegionProbeReport = {
   region: RelayRegion

@@ -6,11 +6,11 @@ import {
   WSL_HOST_STATUS_CHANNEL,
   type WslHostCapability,
   type WslHostStatus
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { onWslHostsNewWorkChanged } from '../../wsl/host-lifecycle/wsl-host-gate'
 import { onWslMoveAutoMoveChanged } from '../../wsl/host-lifecycle/wsl-move-auto-move-policy'
 import { onWslBridgeBackOnline } from '../../wsl/host-lifecycle/wsl-bridge-back-online'
-import type { WslOrcadConnectionStatus } from '../../wsl/orcad/wsl-orcad-connection-status'
+import type { WslOrcadConnectionStatus } from '../../wsl/orcad/connection/wsl-orcad-connection-status'
 import { wslHostAddProgress } from '../../wsl/host-lifecycle/wsl-host-connection-record'
 
 function broadcast(channel: string, payload: unknown): void {

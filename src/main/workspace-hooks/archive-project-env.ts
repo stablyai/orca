@@ -3,9 +3,9 @@ import { join } from 'node:path'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../shared/execution-host/execution-host'
-import { resolveHookCommandSourcePolicy } from '../../shared/workspace-setup/hooks/hook-command-source-policy'
-import type { WorkspaceHookOwner } from '../../shared/workspace-setup/hooks/workspace-hook-owner'
+} from '#shared/execution-host/execution-host'
+import { resolveHookCommandSourcePolicy } from '#shared/workspace-setup/hooks/hook-command-source-policy'
+import type { WorkspaceHookOwner } from '#shared/workspace-setup/hooks/workspace-hook-owner'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 
 export type ArchiveProjectStore = Pick<

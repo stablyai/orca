@@ -16,12 +16,12 @@ import {
   bestEffortFsyncDirectorySync,
   hardenExistingSecureFile,
   writeSecureFile
-} from '../../../shared/secure-storage/secure-file'
-import { restrictWindowsFile } from '../../../shared/secure-storage/secure-path-windows-acl'
+} from '#shared/secure-storage/secure-file'
+import { restrictWindowsFile } from '#shared/secure-storage/secure-path-windows-acl'
 import { ORCAD_MASTER_KEY_BYTES } from './orcad-secret-sealing'
 import { isProcessAlive } from '../../daemon/endpoint/identity/daemon-process-inspection'
-import { errorMessage } from '../../../shared/errors/error-message'
-import { hasErrorCode, isFileMissing } from '../../../shared/errors/errno-code'
+import { errorMessage } from '#shared/errors/error-message'
+import { hasErrorCode, isFileMissing } from '#shared/errors/errno-code'
 
 // Read legacy keyring records only for migration.
 export type StoredKeyState =

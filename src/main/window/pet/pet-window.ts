@@ -9,10 +9,7 @@ import {
   type Size,
   type WebContents
 } from 'electron'
-import {
-  PET_WINDOW_BOB_PX,
-  type PetWindowPresentation
-} from '../../../shared/pets/pet-window-types'
+import { PET_WINDOW_BOB_PX, type PetWindowPresentation } from '#shared/pets/pet-window-types'
 import { resolveMainBundleDir } from '../../worker-threads/worker-thread-entry-path'
 import { isWindowlessLaunch } from '../activation/foreground-activation-policy'
 import { desktopRendererHtmlPath } from '../desktop-bundle-paths'
@@ -27,7 +24,7 @@ import {
 const MAX_CRASHES = 3
 const CRASH_WINDOW_MS = 60_000
 
-export type PetWindowOptions = {
+type PetWindowOptions = {
   readAnchor: () => PetWindowAnchor | null
   saveAnchor: (anchor: PetWindowAnchor) => void
   /** The page keeps failing; the caller should put the pet back inside Orca. */

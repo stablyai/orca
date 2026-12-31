@@ -1,18 +1,19 @@
-import { dirname } from 'node:path'
+import { realpath } from 'node:fs/promises'
+import { dirname, isAbsolute, sep } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { isBunAotExecutable } from '#shared/runtime/bun-compiled-executable'
-import { nodeModeEnv } from '../../../../shared/runtime/install-sibling-require'
+import { nodeModeEnv } from '#shared/runtime/install-sibling-require'
 import { buildOrcaInternalChildArgs } from '#shared/runtime/orcad-internal-child'
 import {
   pickAllowedEnv,
   RUNTIME_ENV_ALLOWLIST
 } from '../../../ai-vault/scan-service/session-scanner-service-env'
 
-export const ADOPTED_DIRECTORY_PROBE_TIMEOUT_MS = 5_000
-export const ADOPTED_DIRECTORY_PROBE_MAX_OUTPUT_BYTES = 4_096
+const ADOPTED_DIRECTORY_PROBE_TIMEOUT_MS = 5_000
+const ADOPTED_DIRECTORY_PROBE_MAX_OUTPUT_BYTES = 4_096
 
 // Static source travels in both host bundles; paths stay stdin data, never executable text.
-export const ADOPTED_DIRECTORY_PROBE_SOURCE = String.raw`
+const ADOPTED_DIRECTORY_PROBE_SOURCE = String.raw`
 const {realpath} = require('node:fs/promises');
 const {isAbsolute, dirname, sep} = require('node:path');
 // Match normalizeRuntimePathForComparison; never resolve or normalize source dot segments.
@@ -73,7 +74,7 @@ main().catch(() => { process.exitCode = 1; });
 `
 
 /** Logical requests finish independently; process-host retains each child until its close callback. */
-export class AdoptedDirectoryProbes {
+class AdoptedDirectoryProbes {
   private readonly owned = new Set<object>()
 
   get ownedCount(): number {
@@ -130,6 +131,101 @@ export class AdoptedDirectoryProbes {
     } catch {
       throw new Error('The conversation directory could not be verified. Try Resume again.')
     }
+  }
+}
+
+function comparisonPath(raw: string): string {
+  const value = raw.normalize('NFC')
+  const windows =
+    /^[A-Za-z]:[\\/]/.test(value) || value.startsWith('\\\\') || value.startsWith('//')
+  let path = windows ? value.replace(/\\/g, '/') : value
+  path = path.replace(/\/+/g, '/')
+  if (windows && (value.startsWith('\\\\') || value.startsWith('//'))) {
+    path = `/${path}`
+  }
+  if (path !== '/' && !/^[A-Za-z]:\/$/.test(path)) {
+    path = path.replace(/\/+$/, '')
+  }
+  const wsl = path.match(/^\/\/(?:wsl\.localhost|wsl\$)\/([^/]+)(\/[\s\S]*)?$/i)
+  if (wsl) {
+    return `//wsl/${wsl[1].toLowerCase()}${wsl[2] || ''}`
+  }
+  return windows ? path.toLowerCase() : path
+}
+
+/** Direct AOT entrypoint matching `ADOPTED_DIRECTORY_PROBE_SOURCE`, avoiding `new Function`. */
+export async function runAdoptedDirectoryProbe(): Promise<void> {
+  try {
+    process.stdin.setEncoding('utf8')
+    let input = ''
+    for await (const chunk of process.stdin) {
+      input += chunk
+    }
+    const request: unknown = JSON.parse(input)
+    if (
+      typeof request !== 'object' ||
+      request === null ||
+      !('version' in request) ||
+      request.version !== 1 ||
+      !('workspaceCwd' in request) ||
+      typeof request.workspaceCwd !== 'string' ||
+      !('sourceCwd' in request) ||
+      typeof request.sourceCwd !== 'string' ||
+      !isAbsolute(request.workspaceCwd) ||
+      /^[/\\]{2}wsl(?:\.localhost|\$)[/\\]/i.test(request.workspaceCwd)
+    ) {
+      throw new Error('invalid request')
+    }
+    const workspace = request.workspaceCwd
+    const source = comparisonPath(request.sourceCwd.trim())
+    let prefix = workspace
+    let unavailable = false
+    for (;;) {
+      const resolved = await realpath(prefix).catch(() => {
+        unavailable = true
+        return null
+      })
+      const suffix = workspace.slice(prefix.length)
+      const candidate =
+        resolved &&
+        (suffix
+          ? (resolved.endsWith(sep) ? resolved.slice(0, -1) : resolved) +
+            (suffix.startsWith(sep) || (sep === '\\' && suffix.startsWith('/')) ? '' : sep) +
+            suffix
+          : resolved)
+      const compared = candidate && comparisonPath(candidate)
+      if (compared === source) {
+        process.stdout.write(JSON.stringify({ version: 1, matched: true }))
+        return
+      }
+      if (
+        compared &&
+        source.startsWith(/^(?:[a-z]:)?\/$/.test(compared) ? compared : `${compared}/`)
+      ) {
+        const depth = compared.split('/').filter(Boolean).length
+        const raw = request.sourceCwd.trim()
+        const windows =
+          /^[A-Za-z]:[\\/]/.test(raw) || raw.startsWith('\\\\') || raw.startsWith('//')
+        const inside = raw
+          .split(windows ? /[\\/]+/ : /\/+/)
+          .filter(Boolean)
+          .slice(depth)
+          .join('/')
+        process.stdout.write(JSON.stringify({ version: 1, matched: true, inside }))
+        return
+      }
+      const parent = dirname(prefix)
+      if (parent === prefix) {
+        break
+      }
+      prefix = parent
+    }
+    if (unavailable) {
+      throw new Error('unavailable directory verification')
+    }
+    process.stdout.write(JSON.stringify({ version: 1, matched: false }))
+  } catch {
+    process.exitCode = 1
   }
 }
 

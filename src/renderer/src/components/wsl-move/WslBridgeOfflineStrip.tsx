@@ -4,24 +4,43 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { openWslHostsSetting } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { selectWorkspaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import type { Repo } from '#shared/repository/repo-types'
 import { useOfflineWorkspaceWayOut } from '../wsl-drive-project/use-offline-workspace-way-out'
-import { useWslHostAddProgressText } from '@/runtime/hosts/wsl/use-wsl-host-add-progress-text'
 import type { WslBridgeOfflineProject } from './OfflineWslProject'
+import { useWslBridgeHostSetup } from './wsl-bridge-host-setup'
 import { useWslBridgeOfflineStep } from './use-wsl-bridge-offline-step'
+import { useWslBridgeWayBack } from './use-wsl-bridge-way-back'
 import { useWslBridgeOfflineActions } from './wsl-bridge-offline-actions'
+import type { WslBridgeOfflineNextStep } from './wsl-bridge-offline'
 import { WslBridgeOfflineMenu, wslBridgeOfflineTitle } from './WslBridgeOfflineIndicator'
+import { useOfflineWorkspaceHostWayOut } from './use-offline-workspace-host-way-out'
 import { useNoteWslBridgeOfflineStrip } from './wsl-bridge-offline-strip-shown'
+import { useWorkspaceRunsTerminal } from './use-workspace-runs-terminal'
+
+/** Steps the user may not be able to take; an untried move doesn't need the way back yet. */
+const MAY_NOT_WORK: ReadonlySet<WslBridgeOfflineNextStep> = new Set([
+  'convert',
+  'drivePath',
+  'noDrivePath',
+  'cannotMove',
+  'none'
+])
 
 function StripFrame({
+  worktreeId,
   title,
   children,
   actions
 }: {
+  worktreeId: string
   title: string
   children: React.ReactNode
   actions: React.ReactNode
 }): React.JSX.Element {
+  const t = useTranslate()
+  const runsTerminal = useWorkspaceRunsTerminal(worktreeId)
   return (
     <div
       role="status"
@@ -33,6 +52,14 @@ function StripFrame({
         <div className="min-w-0 wrap-anywhere">
           <p className="font-medium text-foreground">{title}</p>
           {children}
+          {runsTerminal ? (
+            <p>
+              {t(
+                'wslMove.offline.terminalsKeepWorking',
+                'Terminals that are still running keep working until you close them.'
+              )}
+            </p>
+          ) : null}
         </div>
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-1.5">{actions}</div>
@@ -51,19 +78,34 @@ export function WslBridgeOfflineStrip({
   const t = useTranslate()
   const { step, why, moveStatus } = useWslBridgeOfflineStep(project)
   const actions = useWslBridgeOfflineActions(step, project)
-  const [busy, setBusy] = useState(false)
-  const progress = useWslHostAddProgressText(busy ? project.distro : null)
+  const wayBack = useWslBridgeWayBack()
+  const [acting, setActing] = useState(false)
+  const setup = useWslBridgeHostSetup(
+    project.distro,
+    useAppStoreFields(
+      [
+        'activeView',
+        'activeWorktreeId',
+        'activePendingCreationId',
+        'pendingWorktreeCreations',
+        'startPages'
+      ],
+      (state) => selectWorkspaceShown(state, worktreeId)
+    )
+  )
+  const busy = acting || setup.busy
   useNoteWslBridgeOfflineStrip(worktreeId, project.distro)
   const title = wslBridgeOfflineTitle(project, t)
   const run = (action: (typeof actions)[number]): void => {
-    setBusy(true)
+    setActing(true)
     void runWithFinally(
       async () => action.run(),
-      () => setBusy(false)
+      () => setActing(false)
     )
   }
   return (
     <StripFrame
+      worktreeId={worktreeId}
       title={title}
       actions={
         <>
@@ -77,9 +119,7 @@ export function WslBridgeOfflineStrip({
               disabled={busy}
               onClick={() => run(action)}
             >
-              {busy && action.id === 'move'
-                ? t('auto.components.sidebar.AddWslHostFormPanel.adding', 'Setting up…')
-                : action.label}
+              {action.label}
             </Button>
           ))}
           {step === 'none' || step === 'finishRemoval' ? (
@@ -87,7 +127,7 @@ export function WslBridgeOfflineStrip({
               {t('wslMove.offline.openSettings', 'Open WSL hosts settings')}
             </Button>
           ) : null}
-          {step === 'noDrivePath' ? (
+          {step === 'noDrivePath' || step === 'notInstalled' ? (
             <Button type="button" size="xs" variant="outline" onClick={project.onRemove}>
               {t('wslMove.offline.remove', 'Remove from Orca…')}
             </Button>
@@ -102,7 +142,8 @@ export function WslBridgeOfflineStrip({
     >
       <p>{why}</p>
       {moveStatus ? <p>{moveStatus}</p> : null}
-      {progress ? <p>{progress}</p> : null}
+      {MAY_NOT_WORK.has(step) || moveStatus ? <p>{wayBack}</p> : null}
+      {setup.progress ? <p>{setup.progress}</p> : null}
     </StripFrame>
   )
 }
@@ -111,19 +152,23 @@ export function WslBridgeOfflineStrip({
 export function WslBridgeOfflineDriveProjectStrip({
   worktreeId,
   repo,
+  path,
   distro,
   onRemove
 }: {
   worktreeId: string
   repo: Pick<Repo, 'id'>
+  path: string
   distro: string
   onRemove: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const { why, openMove } = useOfflineWorkspaceWayOut(repo)
+  const { why, openMove } = useOfflineWorkspaceWayOut(repo, distro)
+  const { wayOutHint, wayOutActions, wayBack } = useOfflineWorkspaceHostWayOut(distro, path)
   useNoteWslBridgeOfflineStrip(worktreeId, distro)
   return (
     <StripFrame
+      worktreeId={worktreeId}
       title={t('wslMove.offline.workspaceTitle', 'Offline: inside {{distro}}', { distro })}
       actions={
         <>
@@ -132,6 +177,18 @@ export function WslBridgeOfflineDriveProjectStrip({
               {t('wslMove.offline.moveToDrive', 'Move to your Windows drive…')}
             </Button>
           ) : null}
+          {wayOutActions.map((action, index) => (
+            <Button
+              key={action.id}
+              type="button"
+              size="xs"
+              variant={!openMove && index === 0 ? 'default' : 'outline'}
+              className="h-auto min-h-6 max-w-full whitespace-normal wrap-anywhere"
+              onClick={() => void action.run()}
+            >
+              {action.label}
+            </Button>
+          ))}
           <Button type="button" size="xs" variant="outline" onClick={onRemove}>
             {t('wslMove.offline.remove', 'Remove from Orca…')}
           </Button>
@@ -139,6 +196,8 @@ export function WslBridgeOfflineDriveProjectStrip({
       }
     >
       <p>{why}</p>
+      {wayOutHint ? <p>{wayOutHint}</p> : null}
+      {wayBack ? <p>{wayBack}</p> : null}
     </StripFrame>
   )
 }

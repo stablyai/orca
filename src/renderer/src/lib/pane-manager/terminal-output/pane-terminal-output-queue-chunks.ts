@@ -1,5 +1,5 @@
-import { flattenRetainedSlice } from '../../../../../shared/text/flatten-retained-slice'
-import { resolveSynchronizedOutputSafeSplit } from '../../../../../shared/terminal/protocol/escape/terminal-synchronized-output-scan'
+import { flattenRetainedSlice } from '#shared/text/flatten-retained-slice'
+import { resolveSynchronizedOutputSafeSplit } from '#shared/terminal/protocol/escape/terminal-synchronized-output-scan'
 import type {
   QueueEntry,
   QueuedWrite,
@@ -156,7 +156,7 @@ export function takeQueuedChunk(entry: QueueEntry, limit: number): QueuedWrite |
     : null
 }
 
-export function compactConsumedChunks(entry: QueueEntry): void {
+function compactConsumedChunks(entry: QueueEntry): void {
   if (entry.chunkIndex === 0) {
     return
   }

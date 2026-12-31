@@ -24,7 +24,7 @@ export type WindowTabStartArgs = [
   opts: WindowTabCreateOptions & WindowTabStartInputs
 ]
 
-export type WindowTabStartsHost = {
+type WindowTabStartsHost = {
   getStore(): WindowTabStartHost['store']
   getNotifier(): Pick<RuntimeNotifier, 'startupDraftNotPasted'> | null
   getSessionHostIdsForTab(worktreeId: string, tabId: string): readonly WorkspaceSessionPartitionId[]
@@ -59,7 +59,7 @@ export class WindowTabStarts {
     const draftNotPasted = (draft: { agent: TuiAgent }): void =>
       this.host
         .getNotifier()
-        ?.startupDraftNotPasted?.({ worktreeId, tabId: pane.tabId, agent: draft.agent })
+        ?.startupDraftNotPasted({ worktreeId, tabId: pane.tabId, agent: draft.agent })
     const run = (): Promise<RuntimeTerminalCreate> =>
       startWindowTabWithInputs(
         {

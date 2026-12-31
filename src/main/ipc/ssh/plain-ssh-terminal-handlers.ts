@@ -4,7 +4,7 @@ import { ipcMain, type WebContents } from 'electron'
 import {
   PLAIN_SSH_TERMINAL_CHANNELS,
   type PlainSshTerminalEvent
-} from '../../../shared/terminal/runtime/plain-ssh-terminal'
+} from '#shared/terminal/runtime/plain-ssh-terminal'
 import type { PlainSshTerminalDeps } from '../../ssh/plain-ssh-terminal/plain-ssh-terminal-sessions'
 import type * as PlainSshTerminalSessions from '../../ssh/plain-ssh-terminal/plain-ssh-terminal-sessions'
 
@@ -22,7 +22,7 @@ function loadPlainSshTerminalRuntime(): Promise<PlainSshTerminalRuntime> {
   }
   runtimeLoadPromise ??= Promise.all([
     import('../../ssh/plain-ssh-terminal/plain-ssh-terminal-sessions'),
-    import('../../../shared/remote-runtime/ssh/ssh-host-move-blocked'),
+    import('#shared/remote-runtime/ssh/ssh-host-move-blocked'),
     import('../../ssh/config/ssh-config-alias-claim'),
     import('../../ssh/host-server/ssh-host-server-status'),
     import('../../ssh/targets/ssh-target-registry'),

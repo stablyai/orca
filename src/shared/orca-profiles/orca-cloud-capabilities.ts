@@ -1,6 +1,6 @@
 import type { OrcaCloudTeamPolicy } from './orca-cloud-team-policy'
 
-export type OrcaCloudCapabilityFlags = Record<string, boolean>
+type OrcaCloudCapabilityFlags = Record<string, boolean>
 
 export type OrcaCloudCapabilities = {
   flags: OrcaCloudCapabilityFlags

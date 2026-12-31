@@ -1,7 +1,7 @@
 // Runs the real Worker in workerd against stand-ins for Apple, Google and the gateway.
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import {
   createServer,
   request as httpRequest,
@@ -77,7 +77,16 @@ async function listen(
   return { server, origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}` }
 }
 
-export type Delivery = { phone: string; seq: number; at: number; kind: string; endedAt: number }
+export type Delivery = {
+  phone: string
+  seq: number
+  at: number
+  kind: string
+  endedAt: number
+  // All that the provider was sent.
+  sent: string
+  collapseId: string
+}
 type Reply = { status: number; body?: string; ms?: number }
 
 export class EdgeHarness {
@@ -119,7 +128,9 @@ export class EdgeHarness {
             seq,
             at,
             kind: message.orca?.kind ?? 'alert',
-            endedAt: Date.now()
+            endedAt: Date.now(),
+            sent: body,
+            collapseId: String(request.headers['apns-collapse-id'])
           })
         }
         response.writeHead(reply.status).end(reply.body ?? '{}')
@@ -202,6 +213,14 @@ export class EdgeHarness {
     }
   }
 
+  // Every byte the Worker has on disk, write-ahead logs included.
+  stored(): string {
+    return readdirSync(this.data, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => readFileSync(join(entry.parentPath, entry.name), 'latin1'))
+      .join('\n')
+  }
+
   async stop(): Promise<void> {
     await this.kill()
     for (const server of this.servers) {
@@ -242,7 +261,7 @@ export class EdgeHarness {
   }
 }
 
-export class EdgeHost {
+class EdgeHost {
   constructor(
     private readonly origin: string,
     readonly fingerprint: string,

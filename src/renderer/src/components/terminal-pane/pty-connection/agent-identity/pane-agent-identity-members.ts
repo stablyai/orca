@@ -1,7 +1,7 @@
 import type { AppState } from '@/store/types'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { PaneForegroundAgentTracker } from './foreground-process/pane-foreground-agent-tracker-contract'
-import type { TerminalAgent } from '../../../../../../shared/agent-status/identity/terminal-agent'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 import type { createTerminalCommandLifecycle } from '../../emulation/commands/terminal-command-lifecycle'
 
 export type PaneAgentIdentity = {

@@ -1,4 +1,4 @@
-import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
 
 type PtyStart = { workspaceId: string; ended: Promise<void> }
 

@@ -1,9 +1,14 @@
 import type { AgentWorkingMode } from '../../../../src/shared/agent-status/contracts/agent-status-types'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
-import type { RuntimeWorktreeAgentRow } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
+import type {
+  RuntimeWorktreeAgentRow,
+  RuntimeWorktreePsSummary
+} from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import type { WorkspaceLineage } from '../../../../src/shared/worktree/lineage-types'
 import { translate, type Translate } from '../../i18n/mobile-i18n'
+import { withoutEmptyChatRows } from '../row-presentation/worktree-host-row-identity'
+import type { MobileLineageStores } from '../agent-lineage/mobile-workspace-lineage'
 import type { Worktree } from '../workspace-list/workspace-list-types'
 import type { WorktreeCatalogSnapshot } from './worktree-catalog-snapshot-client'
 
@@ -17,10 +22,12 @@ export type HomeWorktreeSummary = {
   hasHostSidebarActivity?: boolean
   unread?: boolean
   isArchived?: boolean
+  idleCompanion?: true
   isActive?: boolean
   lastOutputAt?: number
   sidebarStatus?: string
   workingMode?: AgentWorkingMode
+  linkedPR?: RuntimeWorktreePsSummary['linkedPR']
   agents?: RuntimeWorktreeAgentRow[]
 }
 
@@ -31,6 +38,8 @@ export type HomeAgentEntry = Readonly<{
   repo: string
   branch: string
   agent: RuntimeWorktreeAgentRow
+  /** The workspace's pull request; absent on a bot's chat, and when the host names none. */
+  pullRequest?: Readonly<{ number: number; state: string }>
   /** Set when the agent is a bot's chat in its home: the row names and pictures the bot. */
   bot?: HomeAgentBot
   /** Set when the agent runs on a host the desktop relays to (its WSL host or a paired server), not on the desktop. */
@@ -53,12 +62,16 @@ export type HostWorktreeInfo = {
   agents?: readonly HomeAgentEntry[]
   /** This connection's rows and folder records from its latest list read, for its bots' workers. */
   rows?: readonly Worktree[]
+  writesSeen?: number
   botHomeWorktreeIds?: readonly string[]
+  lineageStores?: MobileLineageStores
   wslWorkspaces?: readonly {
     hostId: MobileRelayHost['hostId']
-    installationId?: string
+    writesSeen?: number
     rows: readonly Worktree[]
   }[]
+  /** The hosts listed here through it whose threads it passes changes on to. */
+  threadHosts?: readonly NonNullable<HomeAgentEntry['executionHost']>[]
   workspaceLineage?: Readonly<Record<string, WorkspaceLineage>>
   /** This connection's unread rows, by worktree id. */
   unreadWorktreeIds?: readonly string[]
@@ -71,12 +84,20 @@ export type HostWorktreeInfo = {
   staleCounts?: boolean
   // Epoch ms of the last proven counts.
   countsProvenAt?: number
+  catalogRuntimeId?: string
 }
 
 type AgentWorkspace = Pick<
   HomeWorktreeSummary,
-  'worktreeId' | 'displayName' | 'repo' | 'branch' | 'agents'
+  'worktreeId' | 'displayName' | 'repo' | 'branch' | 'linkedPR' | 'agents'
 >
+
+// Only what a row draws: check results change far more often and would redraw it.
+function rowPullRequest({ linkedPR }: AgentWorkspace): HomeAgentEntry['pullRequest'] {
+  return typeof linkedPR?.number === 'number' && typeof linkedPR.state === 'string'
+    ? { number: linkedPR.number, state: linkedPR.state }
+    : undefined
+}
 
 export function appendHomeAgentEntries(
   entries: HomeAgentEntry[],
@@ -87,6 +108,7 @@ export function appendHomeAgentEntries(
   if (!Array.isArray(agents)) {
     return
   }
+  const pullRequest = bot ? undefined : rowPullRequest(worktree)
   for (let i = 0; i < agents.length; i++) {
     if (!(i in agents)) {
       continue
@@ -98,6 +120,7 @@ export function appendHomeAgentEntries(
       repo: worktree.repo,
       branch: worktree.branch,
       agent,
+      ...(pullRequest ? { pullRequest } : {}),
       ...(bot ? { bot } : {})
     })
   }
@@ -120,6 +143,7 @@ export type HomeWorktreeRead = {
     | {
         totalWorktrees: number
         activeCount: number
+        writesSeen?: number
         agents: readonly HomeAgentEntry[]
         unreadWorktreeIds?: readonly string[]
         botHomeWorktreeIds?: readonly string[]
@@ -151,7 +175,8 @@ export function homeWorktreeInfo(
       ? { hostId, totalWorktrees: 0, activeCount: 0, catalogUnavailable: true }
       : undefined
   }
-  const live = isLive(hostId, read.dataUpdatedAt)
+  // A stored copy keeps counts alone, so even one written on this connection lists no agents.
+  const live = isLive(hostId, read.dataUpdatedAt) ? data.catalog : undefined
   const agents = data.agents.length > 0 ? data.agents : undefined
   return {
     hostId,
@@ -159,9 +184,10 @@ export function homeWorktreeInfo(
     activeCount: data.activeCount,
     ...(live ? { agents: data.agents } : agents ? { lastSeenAgents: agents } : {}),
     ...(live && data.unreadWorktreeIds ? { unreadWorktreeIds: data.unreadWorktreeIds } : {}),
-    ...(live && data.catalog
+    ...(live
       ? {
-          rows: data.catalog.worktrees,
+          rows: failed ? withoutEmptyChatRows(live.worktrees) : live.worktrees,
+          writesSeen: data.writesSeen,
           botHomeWorktreeIds: data.botHomeWorktreeIds
         }
       : {}),
@@ -169,6 +195,7 @@ export function homeWorktreeInfo(
       ? { workspaceLineage: data.folderRecords.records }
       : {}),
     ...(failed ? { catalogUnavailable: true, staleCounts: true } : {}),
+    ...(data.catalog?.runtimeId ? { catalogRuntimeId: data.catalog.runtimeId } : {}),
     countsProvenAt: read.dataUpdatedAt
   }
 }
@@ -178,7 +205,12 @@ export function listedWorkspaces(info: HostWorktreeInfo): Worktree[] {
   const botHomes = new Set(info.botHomeWorktreeIds)
   const listed: Worktree[] = []
   for (const row of info.rows ?? []) {
-    if (row.isArchived === true || row.botHome === true || botHomes.has(row.worktreeId)) {
+    if (
+      row.isArchived === true ||
+      row.idleCompanion ||
+      row.botHome === true ||
+      botHomes.has(row.worktreeId)
+    ) {
       continue
     }
     // Home accepts sparse catalog rows. The list searches and renders these fields as strings.

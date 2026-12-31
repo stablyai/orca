@@ -2,19 +2,19 @@ import {
   withGitHubRepoExecution,
   type LocalGitExecOptions
 } from '../../repositories/github-repository-identity'
-import type { IssueSourcePreference } from '../../../../shared/repository/repo-types'
+import type { IssueSourcePreference } from '#shared/repository/repo-types'
 import {
   GITHUB_PREVIEW_REFUSED,
   type GitHubPreviewRefused
-} from '../../../../shared/github/work-items/work-item-preview-refusal'
+} from '#shared/github/work-items/work-item-preview-refusal'
 import { acquire, release, hasSpareSlot } from '../../execution/github-operation-slots'
 import { classifyGhError } from '../../api/gh-error-classification'
 import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
 
 import { resolveIssueGitHubApiRepositorySource } from '../../repositories/github-api-repository'
 import { resolveGitHubWorkItemLinkRepository } from '../../repositories/github-work-item-link-repository'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
+import { errorMessage } from '#shared/errors/error-message'
 import type { MainWorkItem } from './../map/work-item-field-coercion'
 import {
   getIssueDetailsViaGraphQL,

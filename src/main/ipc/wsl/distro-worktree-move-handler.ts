@@ -23,7 +23,6 @@ import {
   wslAutomountRootFor
 } from '../../wsl/filesystem/wsl-automount-roots'
 import {
-  alignWslDriveProjectLineEndings,
   previewWslDriveProjectWindowsGit,
   type WslDriveProjectDeps
 } from '../../wsl/filesystem/wsl-drive-project-windows-git'
@@ -71,7 +70,6 @@ export function registerDistroWorktreeMoveHandler(
             plan,
             previewProject: (projectId) => previewWslDriveProjectWindowsGit(driveDeps, projectId),
             planDriveLinks: plan.planDriveLinks,
-            alignLineEndings: (projectId) => alignWslDriveProjectLineEndings(driveDeps, projectId),
             inDistro: async (name, windowsPath) => {
               distro = name
               const mounted = windowsDrivePathToLinux(windowsPath)

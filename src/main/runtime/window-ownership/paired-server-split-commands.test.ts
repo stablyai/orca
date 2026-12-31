@@ -2,22 +2,22 @@ import { afterEach, expect, it } from 'vitest'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import type { RuntimeHostStatusSnapshot } from '../../../shared/remote-runtime/host-status/runtime-host-status'
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
-import { composeWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
+} from '#shared/execution-host/execution-host'
+import type { RuntimeHostStatusSnapshot } from '#shared/remote-runtime/host-status/runtime-host-status'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import {
   LAYOUT_INTENTS_RUNTIME_CAPABILITY,
   LAYOUT_REMOTE_CLIENT_CAPABILITY
-} from '../../../shared/workspace-layout/published-layout/layout-intents-capability'
-import { publishWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import { toWebTerminalSurfaceTabId } from '../../../shared/workspace-layout/terminal-surface-id'
+} from '#shared/workspace-layout/published-layout/layout-intents-capability'
+import { publishWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import { toWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-surface-id'
 import {
   build,
   testContext
-} from '../../../shared/workspace-layout/commands/workspace-layout-command.test-fixture'
-import { applyLayoutCommand } from '../../../shared/workspace-layout/workspace-layout-commands'
-import type { LayoutCommand } from '../../../shared/workspace-layout/workspace-layout-command-types'
+} from '#shared/workspace-layout/commands/workspace-layout-command.test-fixture'
+import { applyLayoutCommand } from '#shared/workspace-layout/workspace-layout-commands'
+import type { LayoutCommand } from '#shared/workspace-layout/workspace-layout-command-types'
 import { OrcaRuntimeService } from '../orca-runtime'
 import type { RemoteLayoutUpstreamCallbacks } from '../workspace-layout/remote-server-layout-client'
 import { createNoopWindowOwnershipPorts } from './window-ownership-validation'
@@ -54,7 +54,7 @@ afterEach(() => dispose())
 async function twoWindowsOnOneServerWorkspace() {
   const runtime = new OrcaRuntimeService(null)
   const live = new Set([MAIN_WINDOW_KEY])
-  runtime.windowOwnership.setPorts({
+  runtime.parts.window.windowOwnership.setPorts({
     windows: {
       ...createNoopWindowOwnershipPorts().windows,
       isLive: (key) => live.has(key),
@@ -110,7 +110,7 @@ async function twoWindowsOnOneServerWorkspace() {
   await Promise.resolve()
 
   const [mainTab, tabA, tabB] = serverTabs.map(toWebTerminalSurfaceTabId)
-  const { groups } = runtime.windowOwnership
+  const { groups } = runtime.parts.window.windowOwnership
   const item = { kind: 'tab', hostId: HOST, workspaceKey: WS } as const
   const cause = { cause: 'user' } as const
   const opened = await groups.claimTab({ ...item, tabId: tabA! }, 'new-window', cause)

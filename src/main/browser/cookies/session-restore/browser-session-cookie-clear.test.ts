@@ -221,7 +221,11 @@ describe('session cookie snapshot after a cookie clear', () => {
   it('a relaunch right after a partial clear restores only what it kept', async () => {
     const { jar, target, clear } = await signedIn()
     await jar.cookies.remove('https://google.com/', 'SID')
-    await clear.persistBrowserCookieClear(target, (cookie) => cookie.domain === 'google.com')
+    await clear.clearCookiesDurably(
+      target,
+      (cookie) => cookie.domain === 'google.com',
+      async () => undefined
+    )
 
     expect((await launch()).jar.names()).toEqual(['sid'])
   })
@@ -342,7 +346,7 @@ describe('session cookie clear and quit ordering', () => {
     const { jar, target, clear, restore } = await launch()
     await jar.cookies.remove('https://google.com/', 'SID')
     const releaseFlush = jar.holdFlush()
-    const clearing = clear.persistBrowserCookieClear(target, isGoogle)
+    const clearing = clear.clearCookiesDurably(target, isGoogle, async () => undefined)
     await settle()
     let quitDone = false
     const quit = restore.flushBrowserSessionCookiesOnQuit().then(() => (quitDone = true))
@@ -351,7 +355,7 @@ describe('session cookie clear and quit ordering', () => {
 
     expect(quitDone).toBe(false)
     releaseFlush()
-    expect(await clearing).toBe(true)
+    expect((await clearing).persisted).toBe(true)
     await quit
     expect((await launch()).jar.names()).toEqual(['sid'])
   })

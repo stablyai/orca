@@ -10,7 +10,7 @@ import type {
   BitbucketConnectArgs,
   BitbucketConnectResult,
   BitbucketConnectionStatus
-} from '../../../../../shared/bitbucket/bitbucket-credentials'
+} from '#shared/bitbucket/bitbucket-credentials'
 import type { HostIntegrationAdapter } from '../task-trackers/use-host-integration-connection'
 
 const failedResult = (error: string) => ({ ok: false as const, error })
@@ -28,7 +28,7 @@ export const PREFLIGHT_ADAPTER: HostIntegrationAdapter<
   notConnected: null,
   readStatus: async (target, signal, fresh = false) =>
     target.kind === 'environment'
-      ? callRuntimeRpc<PreflightStatus>(
+      ? callRuntimeRpc(
           target,
           'preflight.check',
           { force: fresh },

@@ -1,4 +1,5 @@
 // What `orca bot reply` prints for each thing it did.
+import type { ConnectorReplyAnswer } from '#shared/rpc-contract/connectors/connector-rpc-results'
 import type { ActionResult } from '../slack/slack-action-format'
 
 // Each says what was true and what to do instead; a Home chat or automation run is the common case.
@@ -12,16 +13,7 @@ export const REPLY_REFUSALS: Readonly<Record<string, string>> = {
   reply_not_saved: 'Nothing was posted: the reply could not be saved.'
 }
 
-// notices: why the reply can't wake an Orca bot it mentions.
-// local: queued on this host for a Telegram, Feishu / Lark or iMessage chat.
-export type ConnectorReply = {
-  status: 'posted' | 'queued'
-  place?: string
-  local?: true
-  notices?: string[]
-}
-
-export type BotReplyCardResult = {
+type BotReplyCardResult = {
   status: 'posted' | 'queued'
   place: string
   url?: string
@@ -31,7 +23,7 @@ export type BotReplyCardResult = {
 
 export type BotReplyResult = {
   reacted?: string
-  reply?: ConnectorReply
+  reply?: ConnectorReplyAnswer
   attached?: ActionResult & { files: number; posts: number; place?: string; unconfirmed?: true }
   offered?: ActionResult & { choices: number; place?: string; unconfirmed?: true }
   card?: BotReplyCardResult
@@ -62,7 +54,7 @@ export function formatOffered(offered: NonNullable<BotReplyResult['offered']>): 
   ].join('\n')
 }
 
-export function formatReply(reply: ConnectorReply): string {
+export function formatReply(reply: ConnectorReplyAnswer): string {
   const place = reply.place ?? 'the thread'
   return [
     reply.status === 'posted'

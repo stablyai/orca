@@ -45,6 +45,12 @@ export const CLAUDE_APPLY_FLAG_SETTINGS_CONTROL: ClaudeCliFlag = {
   firstVersion: '2.1.50'
 }
 
+/** Before this, Ultracode always ran at xhigh whatever level was sent with it. */
+export const CLAUDE_ULTRACODE_ANY_LEVEL: ClaudeCliFlag = {
+  option: 'ultracode',
+  firstVersion: '2.1.284'
+}
+
 /** Suggestions need the first CLI with a pause control, though through 2.1.346 a pause stops nothing. */
 export const CLAUDE_PROMPT_SUGGESTIONS_PAUSE_CONTROL: ClaudeCliFlag = {
   option: 'set_prompt_suggestions_paused',

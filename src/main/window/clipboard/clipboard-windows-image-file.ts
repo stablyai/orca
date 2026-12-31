@@ -5,8 +5,8 @@ import type { NativeImage } from 'electron'
 import {
   assertClipboardImageByteLengthWithinLimit,
   assertClipboardImageDimensionsWithinLimit
-} from '../../../shared/clipboard/clipboard-image'
-import { readRasterImageDimensions } from '../../../shared/file-preview/raster-image-dimensions'
+} from '#shared/clipboard/clipboard-image'
+import { readRasterImageDimensions } from '#shared/file-preview/raster-image-dimensions'
 import { encodeClipboardNativeImagePng } from './clipboard-image-png-encode'
 
 type ClipboardImageFileHandle = Pick<FileHandle, 'close' | 'read' | 'stat'>
