@@ -2,13 +2,13 @@ import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { publishBots, setBotHostListing, stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { SharedBotHostView } from '../../../../../shared/bots/shared-with-me/shared-bot-hosts'
+import type { Bot } from '#shared/bot-types'
+import type { SharedBotHostView } from '#shared/bots/shared-with-me/shared-bot-hosts'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import { BotHoverDetails, useBotRowDetails } from '../sidebar/rows/BotHoverDetails'
 import { BotRow } from '../sidebar/rows/BotRow'

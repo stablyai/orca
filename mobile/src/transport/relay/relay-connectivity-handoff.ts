@@ -7,10 +7,10 @@ import {
 } from '../../platform/timer-scheduler'
 
 /** A host redials for at most one connectivity handoff per window; later ones wait for its end. */
-export const RELAY_HANDOFF_REDIAL_WINDOW_MS = 10_000
+const RELAY_HANDOFF_REDIAL_WINDOW_MS = 10_000
 
 /** The controller's clock and timers. */
-export type RelayHandoffClock = {
+type RelayHandoffClock = {
   now: () => number
   setTimer: ScheduleTimer
   clearTimer: typeof clearTimeout

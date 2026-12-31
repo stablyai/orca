@@ -1,13 +1,14 @@
-import { SETUP_WAIT_GATE_MAX_MS } from '../../../../../../../../shared/agent-launch/startup/setup-wait-output-gate'
+import { SETUP_WAIT_GATE_MAX_MS } from '#shared/agent-launch/startup/setup-wait-output-gate'
 import {
   readTerminalStartFailure,
   terminalExitError
-} from '../../../../../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
+} from '#shared/terminal/pty/lifecycle/terminal-start-failure'
 import type {
   RuntimeTerminalWait,
   RuntimeTerminalWaitBlockedReason
-} from '../../../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
+} from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
+import type { TerminalRecordsPart } from '../../../../../../terminal/records/terminal-records-part'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import {
   reportBlockedWorkerStart,
@@ -63,13 +64,13 @@ export function readinessStillPending(
 
 /** The PTY behind a waiting worker's pane: the one its launch created, else whatever backs the handle now. */
 export function workerPanePtyId(
-  runtime: Pick<OrcaRuntimeService, 'getTerminalPtyIdForHandle'>,
+  runtime: { parts: { records: Pick<TerminalRecordsPart, 'getTerminalPtyIdForHandle'> } },
   handle: string,
   readiness: WorkerReadinessWaitArgs
 ): string | null {
   return (
     (!readiness.reusesTerminal && freshLaunchPtyId(handle, readiness.creation)) ||
-    runtime.getTerminalPtyIdForHandle(handle)
+    runtime.parts.records.getTerminalPtyIdForHandle(handle)
   )
 }
 
@@ -290,7 +291,7 @@ async function watch(
 /** Ten minutes on, the start fails once with what its screen shows; the terminal stays for a look. */
 async function failNeverReady(start: AwaitingWorkerStart): Promise<void> {
   const { runtime, db, dispatchId, terminalHandle } = start
-  const screen = await readWorkerStartScreen(runtime, terminalHandle)
+  const screen = await readWorkerStartScreen(runtime.parts.queries, terminalHandle)
   if (!isAwaitingAgent(db, dispatchId)) {
     return
   }
@@ -306,6 +307,6 @@ async function failNeverReady(start: AwaitingWorkerStart): Promise<void> {
     `Its agent wasn't ready within ${deadlineText()}, so Orca never typed its brief.`
   )
   reportNeverReadyWorkerStart(db, failed, screen, (handle, type) =>
-    runtime.notifyMessageArrived(handle, type)
+    runtime.parts.mail.notifyMessageArrived(handle, type)
   )
 }

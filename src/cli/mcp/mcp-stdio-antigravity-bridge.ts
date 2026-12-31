@@ -8,8 +8,8 @@ import {
   retireSampledRpcIds,
   takeMatchedResponseIds,
   toolsListRequestIds
-} from '../../shared/mcp-servers/mcp-tools-list-jsonrpc'
-import { isPlainRecord } from '../../shared/validation/plain-record'
+} from '#shared/mcp-servers/mcp-tools-list-jsonrpc'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const MAX_SERVER_LINE_BYTES = 16 * 1024 * 1024
 /** Client `tools/list` and `notifications/cancelled` lines are tiny; skip buffering larger calls. */
@@ -256,7 +256,7 @@ function transformServerLine(
   return Buffer.from(`${JSON.stringify(normalized)}${suffix}`, 'utf8')
 }
 
-export type StdioBridgeStreams = {
+type StdioBridgeStreams = {
   clientIn: Readable
   clientOut: Writable
   childIn: Writable

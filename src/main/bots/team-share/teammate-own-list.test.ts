@@ -131,7 +131,7 @@ describe('teammate view tabs', () => {
 
   it('refuses the list of someone who declined the share', async () => {
     const r = await rig()
-    const bot = r.runtime.bots.list()[0]!
+    const bot = r.runtime.parts.bots.records.list()[0]!
     r.profile.saveBot({
       ...bot,
       shares: bot.shares?.map((share) =>
@@ -286,7 +286,7 @@ describe('teammate home first', () => {
     )
     let unstick = (): void => {}
     const stuck = new Promise<void>((resolve) => (unstick = resolve))
-    const assertEnabled = vi.spyOn(r.runtime.bots, 'assertEnabled')
+    const assertEnabled = vi.spyOn(r.runtime.parts.bots.records, 'assertEnabled')
     vi.spyOn(r.runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockImplementationOnce(
       async () => {
         await stuck
@@ -416,11 +416,12 @@ describe('teammate browser tabs', () => {
 
     it('has no current page, never the owner’s, when their list cannot be found', async () => {
       const { r, answer, owners, before } = await homeWithEngine(1)
-      vi.spyOn(r.runtime.parts.host.store!, 'getBots').mockReturnValue([])
+      const getBots = vi.spyOn(r.runtime.parts.host.store!, 'getBots').mockReturnValue([])
       const current = await answer('mate-desk', 'browser.tabCurrent', {})
       expect(current).not.toContain('owner-engine')
       expect(current).toBe('browser_no_tab')
-      vi.restoreAllMocks()
+      // Only this one: the rig's own mocks keep its runtime off the agent programs on PATH.
+      getBots.mockRestore()
       expect(await owners()).toBe(before)
     })
   })
@@ -681,7 +682,7 @@ describe('teammate window boundary', () => {
       expect(() => notifier.createTerminal(K, {})).toThrow(/window_relay_refused: createTerminal/)
       expect(() => notifier.renameTerminal('tab-a', 'x', K)).toThrow(/window_relay_refused/)
       // A fact the window mirrors is dropped, not thrown.
-      notifier.workspaceSleepChanged?.({ worktreeId: K, phase: 'started' })
+      notifier.workspaceSleepChanged({ worktreeId: K, phase: 'started' })
       const desktop = getRuntimeDesktopSurface()
       expect(() =>
         desktop.sendToWindow(1, 'terminal:requestTabMount', { worktreeId: K, tabId: 'tab-a' })
@@ -690,7 +691,7 @@ describe('teammate window boundary', () => {
 
       notifier.createTerminal(r.home, {})
       notifier.renameTerminal('owner-tab', 'x', r.home)
-      notifier.workspaceSleepChanged?.({ worktreeId: r.home, phase: 'started' })
+      notifier.workspaceSleepChanged({ worktreeId: r.home, phase: 'started' })
       desktop.sendToWindow(1, 'terminal:requestTabMount', {
         worktreeId: r.home,
         tabId: 'owner-tab'
@@ -709,7 +710,7 @@ describe('teammate window boundary', () => {
   it("keeps a teammate's live tabs, files included, through the owner's window graph", async () => {
     const { r, K, probe } = await besideOwnerWindow()
     try {
-      await r.runtime.listMobileSessionTabs(`id:${K}`)
+      await r.runtime.parts.tabs.listMobileSessionTabs(`id:${K}`)
       const live = r.runtime.parts.tabs.mobileSessionTabsByWorktree.get(K)
       expect(live?.tabs.some((tab) => tab.type !== 'terminal')).toBe(true)
 

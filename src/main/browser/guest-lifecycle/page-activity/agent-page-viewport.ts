@@ -3,7 +3,7 @@ import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
 import type { RemoteCliBrowserController } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import { isFiniteNumber } from '#shared/validation/finite-number'
 
-export type PageViewportSize = { width: number; height: number }
+type PageViewportSize = { width: number; height: number }
 
 export type PageActivity = {
   /** Agent commands queued or running; the tab stays marked while any remain. */

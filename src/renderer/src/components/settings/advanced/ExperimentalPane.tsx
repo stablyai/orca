@@ -1,11 +1,10 @@
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { matchesSettingsSearch } from '../search/settings-search'
 import {
   bunAotRuntimeSettingAvailable,
   getExperimentalSearchEntry,
-  macTerminalHostIdentitySettingAvailable,
   sharedCodexServersSettingAvailable,
   type OptInOnlyExperimentVisibility
 } from './experimental-search'
@@ -16,9 +15,10 @@ import { EphemeralVmsExperimentalSetting } from '../virtual-machines/recipes/Eph
 import { BunAotRuntimeExperimentalSetting } from './BunAotRuntimeExperimentalSetting'
 import { AgentHibernationExperimentalSetting } from './AgentHibernationExperimentalSetting'
 import { PetExperimentalSetting } from './PetExperimentalSetting'
+import { NewAgentLoaderExperimentalSetting } from './NewAgentLoaderExperimentalSetting'
+import { UnifiedSidebarExperimentalSetting } from './UnifiedSidebarExperimentalSetting'
 import { SharedCodexServersExperimentalSetting } from './SharedCodexServersExperimentalSetting'
 import { HostExperimentalSetting } from './HostExperimentalSetting'
-import { MacTerminalHostIdentitySetting } from './MacTerminalHostIdentitySetting'
 import { ActivityCenterExperimentalSetting } from '../../activity/settings/ActivityCenterExperimentalSetting'
 import {
   LOCAL_SETTINGS_HOST_SCOPE,
@@ -46,6 +46,12 @@ export function ExperimentalPane({
   const t = useTranslate()
   const searchQuery = useAppStoreKey('settingsSearchQuery')
   const showPet = matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().pet])
+  const showUnifiedSidebar = matchesSettingsSearch(searchQuery, [
+    getExperimentalSearchEntry().unifiedSidebar
+  ])
+  const showNewAgentLoader = matchesSettingsSearch(searchQuery, [
+    getExperimentalSearchEntry().newAgentLoader
+  ])
   const showAgentDashboard =
     optInOnlyExperimentRows.agentDashboard &&
     matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().agentDashboard])
@@ -58,15 +64,20 @@ export function ExperimentalPane({
   const showActivityCenter = matchesSettingsSearch(searchQuery, [
     getExperimentalSearchEntry().activityCenter
   ])
-  const showMacTerminalHostIdentity =
-    macTerminalHostIdentitySettingAvailable() &&
-    matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().macTerminalHostIdentity])
 
   return (
     <div className="space-y-10">
       <SettingsGroup>
         {showAgentDashboard ? (
           <AgentDashboardExperimentalSetting settings={settings} updateSettings={updateSettings} />
+        ) : null}
+
+        {showUnifiedSidebar ? (
+          <UnifiedSidebarExperimentalSetting settings={settings} updateSettings={updateSettings} />
+        ) : null}
+
+        {showNewAgentLoader ? (
+          <NewAgentLoaderExperimentalSetting settings={settings} updateSettings={updateSettings} />
         ) : null}
 
         {showPet ? (
@@ -96,19 +107,6 @@ export function ExperimentalPane({
         {bunAotRuntimeSettingAvailable() ? (
           <BunAotRuntimeExperimentalSetting settings={settings} updateSettings={updateSettings} />
         ) : null}
-
-        {showMacTerminalHostIdentity ? (
-          <MacTerminalHostIdentitySetting settings={settings} updateSettings={updateSettings} />
-        ) : null}
-
-        <HostExperimentalSetting
-          id="experimental-slack-question-cards"
-          settingKey="experimentalSlackQuestionCards"
-          entry={getExperimentalSearchEntry(t).slackQuestionCards}
-          hostScope={hostScope}
-          settings={settings}
-          updateSettings={updateSettings}
-        />
 
         <HostExperimentalSetting
           id="experimental-shallow-clone-repack"

@@ -2,7 +2,7 @@
 
 import { useCallback, useSyncExternalStore } from 'react'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 /** Marks the pane's subagent sheet, the one dialog whose Esc goes back a level. */
 export const NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE = 'data-native-chat-subagent-sheet'
@@ -13,6 +13,8 @@ export const NATIVE_CHAT_SUBAGENT_SHEET_CLOSE_ATTRIBUTE = 'data-native-chat-suba
 export type NativeChatSubagentView = {
   agentId: string | null
   open: (agentId: string | null) => void
+  /** The reader opened it in the chat they were looking at, rather than came back to it. */
+  opened?: boolean
   /** The open view names the subagent that spawned it, which the header and Esc return to. */
   noteParent?: (parentId: string | null) => void
   /** Its rows are not read yet, so how it ended is not known. */
@@ -38,7 +40,7 @@ export type NativeChatSubagentSheetControls = {
 }
 
 /** The open subagent and, once its view has read its spawn chain, its parent (null: the main agent). */
-export type NativeChatOpenSubagent = { agentId: string; parentId: string | null }
+type NativeChatOpenSubagent = { agentId: string; parentId: string | null }
 
 const openByPane = new Map<string, NativeChatOpenSubagent>()
 // What had focus when the sheet opened, to hand it back on close; 'prompt': the pane's waiting prompt. Held weakly:
@@ -131,7 +133,7 @@ export function noteNativeChatSubagentParent(
 }
 
 /** Back from a subagent: to the subagent that spawned it, else to the main agent. */
-export function backFromNativeChatSubagent(paneKey: string): void {
+function backFromNativeChatSubagent(paneKey: string): void {
   openNativeChatSubagent(paneKey, openByPane.get(paneKey)?.parentId ?? null)
 }
 

@@ -6,6 +6,7 @@ import {
 import { randomBytes } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
@@ -30,7 +31,7 @@ const agent = lazyZodSchema(() =>
 const location = lazyZodSchema(() => z.object({ directory: z.string() }))
 const agentResponse = lazyZodSchema(() => z.object({ location, data: z.unknown().array() }))
 
-export type OpenCodeLaunchModelContext = {
+type OpenCodeLaunchModelContext = {
   primaryAgent: string
 }
 
@@ -40,7 +41,12 @@ function parseAgentReply(
   reply: unknown
 ): OpenCodeLaunchModelContext | 'pending' | null {
   const agents = agentResponse.safeParse(reply)
-  if (!agents.success || agents.data.location.directory !== directory) {
+  // OpenCode echoes the directory without its trailing slash.
+  if (
+    !agents.success ||
+    normalizeRuntimePathForComparison(agents.data.location.directory) !==
+      normalizeRuntimePathForComparison(directory)
+  ) {
     return null
   }
   const primary = agents.data.data

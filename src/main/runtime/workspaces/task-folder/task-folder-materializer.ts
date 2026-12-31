@@ -6,14 +6,14 @@ import type {
   TaskFolderMemberCheckout,
   TaskFolderMemberInput,
   TaskFolderRecord
-} from '../../../../shared/project/task-folder/task-folder-types'
-import { REMOVAL_STAT_ARGS } from '../../../git/worktrees/removal/worktree-removal-preflight'
-import { planTaskFolderLayout } from '../../../../shared/project/task-folder/task-folder-layout-plan'
+} from '#shared/project/task-folder/task-folder-types'
+import { UNFORCED_WORKTREE_REMOVE_ARGS } from '../../../git/worktrees/removal/worktree-removal-preflight'
+import { planTaskFolderLayout } from '#shared/project/task-folder/task-folder-layout-plan'
 import { copyWorktreeIncludedFiles } from './task-folder-include-copy'
 import { removeSymlinkOrJunction } from './task-folder-symlink'
 import { isTaskFolderGitDirty, runTaskFolderGit, taskFolderBranchExists } from './task-folder-git'
 
-export type CreateTaskFolderOptions = {
+type CreateTaskFolderOptions = {
   id?: string
   projectId: string
   taskRootPath: string
@@ -274,7 +274,7 @@ export async function detachTaskFolderMember(
     }
     const removeArgs = options.force
       ? ['worktree', 'remove', '--force', member.checkoutPath]
-      : [...REMOVAL_STAT_ARGS, 'worktree', 'remove', member.checkoutPath]
+      : [...UNFORCED_WORKTREE_REMOVE_ARGS, member.checkoutPath]
     await runTaskFolderGit(member.sourcePath, removeArgs)
   } else if (member.checkoutPath !== member.sourcePath) {
     try {

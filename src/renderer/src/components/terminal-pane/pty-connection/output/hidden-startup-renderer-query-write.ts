@@ -1,5 +1,5 @@
 import { retainsHiddenGraphics } from './hidden-graphics-delivery'
-import { parseTerminalOscColorQuery } from '../../../../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
+import { parseTerminalOscColorQuery } from '#shared/terminal/protocol/queries/terminal-osc-color-reply'
 import {
   HIDDEN_STARTUP_RENDERER_QUERY_PENDING_CHARS,
   extractHiddenStartupRendererQueryData,
@@ -8,7 +8,7 @@ import {
   isStatefulRendererReplyCsiQuery,
   isStatelessRendererReplyCsiQuery,
   containsStatefulRendererQuery
-} from '../../../../../../shared/terminal/protocol/queries/terminal-reply-query-extraction'
+} from '#shared/terminal/protocol/queries/terminal-reply-query-extraction'
 import type { PtyDataMeta } from '../../pty-transport/delivery/pty-dispatcher'
 import {
   DEFAULT_DA1_RESPONSE,

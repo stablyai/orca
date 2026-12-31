@@ -1,7 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import { readGitCommandFailureMessage } from '../commit/git-command-failure-message'
-import type { GitCommitCompareResult } from '../../../../../../shared/git/diff/git-diff-compare-types'
-import type { GitHistoryItem } from '../../../../../../shared/git/history/git-history-types'
+import type { GitCommitCompareResult } from '#shared/git/diff/git-diff-compare-types'
+import type { GitHistoryItem } from '#shared/git/history/git-history-types'
 
 type PendingCommitCompare = { read: Promise<GitCommitCompareResult>; startedAt: number }
 
@@ -11,7 +11,7 @@ export type CommitCompareReads = {
 }
 
 // The owner RPC gives up after 15s; a read older than that is presumed stuck and is not joined.
-export const COMMIT_COMPARE_JOIN_WINDOW_MS = 15_000
+const COMMIT_COMPARE_JOIN_WINDOW_MS = 15_000
 
 export function commitDiffErrorMessage(error?: unknown): string {
   return (

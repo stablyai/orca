@@ -1,15 +1,15 @@
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentJournalItemBody,
   AgentJournalRowAttribution,
   AgentJournalStatusItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   CODEX_MODEL_REROUTE_FRAME_KIND,
   readCodexModelReroute
-} from '../../../../shared/native-chat/transcript/notices/codex-model-reroute'
-import { CODEX_PLAN_UPDATED_FRAME_KIND } from '../../../../shared/native-chat/transcript/notices/native-chat-provider-frame-summary'
+} from '#shared/native-chat/transcript/notices/codex-model-reroute'
+import { CODEX_PLAN_UPDATED_FRAME_KIND } from '#shared/native-chat/transcript/notices/native-chat-provider-frame-summary'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import { estimateStructuredAgentSessionItemBytes } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink-estimate'
 import {
@@ -22,6 +22,7 @@ import {
  *  is missing (a person's Stop dropped it). */
 export type CodexFrameRow = {
   body: AgentJournalStatusItem
+  identity?: AgentJournalItemIdentity
   observedAt?: number
   ifAbsent?: true
 }
@@ -79,6 +80,17 @@ function appendRow(
     : (sink.appendItem(identity, body, options), CODEX_JOURNAL_ADMITTED)
 }
 
+/** A refused opener has no message. Its notice is the evidence if completion replays alone. */
+export function codexRefusedPromptIdentity(
+  threadId: string,
+  turnId: string
+): AgentJournalItemIdentity {
+  return {
+    provider: 'orca',
+    clientMessageId: `refused-prompt:codex:${JSON.stringify([threadId, turnId])}`
+  }
+}
+
 /** Codex's own terminal error row for a turn of a thread. */
 export function codexTerminalRowIdentity(
   threadId: string,
@@ -121,12 +133,12 @@ export function writeCodexFailureRow(
 export function writeCodexFrameRow(
   sink: StructuredAgentSessionEventSink,
   attribution: AgentJournalRowAttribution,
-  { body, observedAt, ifAbsent }: CodexFrameRow,
+  { body, observedAt, ifAbsent, identity: named }: CodexFrameRow,
   place: CodexFrameRowPlace
 ): CodexJournalTranslationAdmission {
   const terminalTurnId = codexTerminalTurnId(body, place.frameTurnId)
   if (!terminalTurnId) {
-    const identity = {
+    const identity = named ?? {
       provider: 'orca' as const,
       clientMessageId: `provider-frame:codex:${place.fallbackKey}`
     }

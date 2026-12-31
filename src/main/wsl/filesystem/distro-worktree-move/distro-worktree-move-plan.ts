@@ -33,6 +33,7 @@ import type { WslDistroRunningState } from '../../discovery/wsl-background-distr
 import { formerDriveWorktree, type AskDistroFolder } from '../wsl-drive-project-worktree-repair'
 import { windowsGitAvailable, type WslDriveProjectDeps } from '../wsl-drive-project-windows-git'
 import { checkDistroWorktree, type DistroWorktreeCheckDeps } from './distro-worktree-move-check'
+import { distroGitMessage } from './distro-worktree-read-git'
 import { openChatIds, savedCheckouts, type SavedWorktreeState } from './distro-worktree-saved-state'
 
 export type DistroWorktreeMovePlanDeps = Pick<
@@ -259,7 +260,12 @@ async function checkRepo(
       if (stoppedMeanwhile) {
         return stoppedMeanwhile
       }
-      check = { path, canMove: false, blocker: { kind: 'check-failed' } }
+      const gitMessage = distroGitMessage(error)
+      check = {
+        path,
+        canMove: false,
+        blocker: { kind: 'check-failed', ...(gitMessage && { gitMessage }) }
+      }
     }
     worktrees.push({ repoIds, repoPath: repo.path, entry, check })
   }

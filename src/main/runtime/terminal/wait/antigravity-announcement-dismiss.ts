@@ -1,27 +1,26 @@
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { RuntimeTerminalWait } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { RuntimeTerminalWait } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import type { PaneAgentsPart } from '../../agent-session/status/pane-agents-part'
 import type { TerminalInputPart } from '../input/terminal-input-part'
 import type { TerminalOutputPart } from '../output/terminal-output-part'
+import type { TerminalQueriesPart } from '../query/terminal-queries-part'
+import type { TerminalRecordsPart } from '../records/terminal-records-part'
 import { hasAntigravityAnnouncementBanner } from './antigravity-readiness-screen'
-import type { LaunchedAgentForeground } from './launched-agent-foreground-verdict'
 
 export const MAX_ANNOUNCEMENT_DISMISS_ATTEMPTS = 5
 export const ANNOUNCEMENT_DISMISS_KEY = '\x1b'
 const POST_ESC_OUTPUT_WAIT_MS = 750
 const POST_ESC_REPAINT_SETTLE_MS = 150
 
-export type LaunchTuiIdleRuntime = Pick<OrcaRuntimeService, 'readTerminal'> &
-  Partial<Pick<OrcaRuntimeService, 'getTerminalPtyIdForHandle'>> & {
-    parts: {
-      input: Pick<TerminalInputPart, 'waitForTerminal' | 'sendTerminal'>
-      output: Pick<TerminalOutputPart, 'subscribeToTerminalData'>
-    }
-    readLaunchedAgentForeground?: (
-      ptyId: string,
-      agent: 'antigravity'
-    ) => Promise<LaunchedAgentForeground>
+export type LaunchTuiIdleRuntime = {
+  parts: {
+    agents: Pick<PaneAgentsPart, 'readLaunchedAgentForeground'>
+    input: Pick<TerminalInputPart, 'waitForTerminal' | 'sendTerminal'>
+    output: Pick<TerminalOutputPart, 'subscribeToTerminalData'>
+    queries: Pick<TerminalQueriesPart, 'readTerminal'>
+    records: Pick<TerminalRecordsPart, 'getTerminalPtyIdForHandle'>
   }
+}
 
 /** Wait for fresh worker TUI readiness; if Antigravity stops on a dismissible startup announcement card, dismiss it with Esc and re-verify readiness. */
 export async function waitForLaunchTuiIdle(
@@ -50,7 +49,7 @@ export async function waitForLaunchTuiIdle(
   return dismissAntigravityAnnouncementBanners({
     runtime,
     handle,
-    ptyId: runtime.getTerminalPtyIdForHandle?.(handle) ?? null,
+    ptyId: runtime.parts.records.getTerminalPtyIdForHandle(handle),
     initialResult: result,
     deadline,
     signal,
@@ -75,16 +74,16 @@ export async function dismissAntigravityAnnouncementBanners(args: {
       return result
     }
     const screen = await Promise.resolve()
-      .then(() => runtime.readTerminal(handle, { screen: true }))
+      .then(() => runtime.parts.queries.readTerminal(handle, { screen: true }))
       .catch(() => null)
     if (!screen || screen.draft || !hasAntigravityAnnouncementBanner(screen.tail)) {
       return result
     }
     if (
       ptyId &&
-      runtime.readLaunchedAgentForeground &&
-      (await runtime.readLaunchedAgentForeground(ptyId, 'antigravity').catch(() => null)) ===
-        'shell'
+      (await runtime.parts.agents
+        .readLaunchedAgentForeground(ptyId, 'antigravity')
+        .catch(() => null)) === 'shell'
     ) {
       return result
     }

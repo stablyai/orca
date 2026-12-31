@@ -4,6 +4,7 @@ import {
   BOT_TOOL_NAME_PATTERN,
   BotToolServerSchema,
   botToolNameFrom,
+  botToolNameFromCommand,
   type BotToolServer
 } from '../bot-tools'
 
@@ -67,7 +68,7 @@ function stringList(value: unknown): string[] | null {
 }
 
 /** Orca's server names are narrower than agents' keys (`my.server`, `My Server`). */
-export function mcpServerNameFromConfigName(configName: string, fallbackDetail: string): string {
+function mcpServerNameFromConfigName(configName: string, fields: ServerFields): string {
   if (BOT_TOOL_NAME_PATTERN.test(configName)) {
     return configName
   }
@@ -76,7 +77,12 @@ export function mcpServerNameFromConfigName(configName: string, fallbackDetail: 
     .replace(/^[^A-Za-z0-9]+/, '')
     .replace(/-+$/, '')
     .slice(0, 64)
-  return BOT_TOOL_NAME_PATTERN.test(cleaned) ? cleaned : botToolNameFrom(fallbackDetail)
+  if (BOT_TOOL_NAME_PATTERN.test(cleaned)) {
+    return cleaned
+  }
+  return 'url' in fields
+    ? botToolNameFrom(fields.url)
+    : botToolNameFromCommand([fields.command, ...fields.args])
 }
 
 type ServerFields =
@@ -291,9 +297,8 @@ export function agentMcpConfigEntry(
   if (!entry || !fields || fieldsSubstitute(fields, dialect)) {
     return null
   }
-  const detail = 'url' in fields ? fields.url : [fields.command, ...fields.args].join(' ')
   const parsed = BotToolServerSchema.safeParse({
-    name: mcpServerNameFromConfigName(configName, detail),
+    name: mcpServerNameFromConfigName(configName, fields),
     ...fields
   })
   return parsed.success

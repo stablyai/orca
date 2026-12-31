@@ -18,7 +18,7 @@ import type { SkillProviderRootOverrides } from '../providers/skill-provider-des
 
 type StagedSkillBundle = { archivePath: string; cleanup(): Promise<void> }
 
-export type SkillBundleInstallRequestDependencies = {
+type SkillBundleInstallRequestDependencies = {
   authority: SkillInstallDestinationAuthority
   stateDirectory: string
   allowedDownloadOrigins: readonly string[]
@@ -105,6 +105,7 @@ async function executeParsedSkillBundleInstallRequest(
       conflictDecisions: new Map(
         request.conflictDecisions.map((decision) => [decision.skillId, decision.resolution])
       ),
+      knownDigests: request.knownDigests,
       scope: destination.scope,
       homeDirectory: destination.homeDirectory,
       workspaceDirectory: destination.workspaceDirectory,

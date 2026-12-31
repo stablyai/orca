@@ -28,30 +28,23 @@ export type ComposerCardSourceProps = Pick<ComposerGroups['composerTargetStore']
     | 'parentWorktreeId'
     | 'smartNameMode'
     | 'reuseSelectedBranch'
-    | 'detectedAgentIds'
     | 'baseBranch'
     | 'startFromResetHint'
     | 'forkPushWarning'
   > &
   Pick<
     ComposerGroups['asyncComposerState'],
-    | 'createMultiple'
-    | 'advancedOpen'
-    | 'setupChoiceRevealRequest'
-    | 'creating'
-    | 'setupDecision'
-    | 'createError'
-    | 'sparseSelectedPresetId'
+    'createMultiple' | 'advancedOpen' | 'setupChoiceRevealRequest' | 'creating' | 'createError'
   > &
   Pick<
-    ComposerGroups['derivedComposerState'],
+    ComposerGroups['setupScript'],
     | 'setupConfig'
     | 'requiresExplicitSetupChoice'
     | 'shouldWaitForSetupCheck'
     | 'resolvedSetupDecision'
-    | 'sparsePresets'
   > &
-  Pick<ComposerGroups['hostRuntimeEffects'], 'onConnectSelectedRepo'> &
+  Pick<ComposerGroups, 'detectedAgentIds'> &
+  Pick<ComposerGroups['sshConnectActions'], 'onConnectSelectedRepo'> &
   Pick<ComposerGroups['issueSourceActions'], 'smartNameSelection'>
 
 export type ComposerCardActionProps = {
@@ -91,11 +84,15 @@ export type ComposerCardActionProps = {
   onBaseBranchChange: ComposerGroups['branchStartPointActions']['handleBaseBranchChange']
   branchesEnabled?: boolean
   setupControlsEnabled?: boolean
-  defaultSetupDecision?: 'run' | 'skip' | null
-  onSetupDecisionChange: ComposerGroups['asyncComposerState']['setSetupDecision']
+  setupDecision: ComposerGroups['setupScript']['decision']
+  defaultSetupDecision?: ComposerGroups['setupScript']['defaultDecision']
+  onSetupDecisionChange: ComposerGroups['setupScript']['setDecision']
   setupAgentStartupPolicy: ComposerGroups['setupAgentStartupPolicy']['policy']
   onSetupAgentStartupPolicyChange: ComposerGroups['setupAgentStartupPolicy']['changePolicy']
   canUseSparseCheckout: boolean
-  onSparseSelectPreset: ComposerGroups['branchStartPointActions']['handleSparseSelectPreset']
+  sparsePresets: ComposerGroups['sparseCheckout']['presets']
+  sparseSelectedPresetId: ComposerGroups['sparseCheckout']['selectedPresetId']
+  sparseSelectedPresetName: ComposerGroups['sparseCheckout']['selectedPresetName']
+  onSparseSelectPreset: ComposerGroups['sparseCheckout']['select']
   sparseControlsEnabled?: boolean
 }

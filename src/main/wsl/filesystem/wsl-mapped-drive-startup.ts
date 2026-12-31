@@ -1,7 +1,8 @@
-import { splitWorktreeId } from '../../../shared/worktree/id'
+import { setWslMovedChatCatalog } from '../host-lifecycle/wsl-moved-chat-scope'
+import { splitWorktreeId } from '#shared/worktree/id'
 import type { WslBridgeHoldCatalog } from '../host-lifecycle/wsl-bridge-hold-project-roots'
 import type { MainWslBridgeOfflineLaunch } from '../host-lifecycle/wsl-bridge-offline-main-resolve'
-import type { WslHostsSetting } from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+import type { WslHostsSetting } from '#shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import {
   setWslBridgeOfflineProjectRoots,
   wslBridgeOfflineProjectRoots,
@@ -73,7 +74,10 @@ type WslMainLaunchStore = WslMappedDriveLaunchStore &
  */
 export async function loadWslMappedDriveStartup(
   userDataPath: string,
-  main?: Omit<MainWslBridgeOfflineLaunch, 'hostSetupFailed'>
+  main?: Omit<MainWslBridgeOfflineLaunch, 'hostSetupFailed'> & {
+    /** Holds for moves an older build stopped, which it kept no hold for. */
+    noteStoppedMoves: () => Promise<void>
+  }
 ): Promise<(store: WslMainLaunchStore) => Promise<void>> {
   if (process.platform !== 'win32') {
     return async () => undefined
@@ -92,16 +96,23 @@ export async function loadWslMappedDriveStartup(
   return async (store) => {
     // This install's offline answer first, before any project is covered.
     if (main && store.getSettings) {
-      const hostSetupFailed = loadWslHostSetupFailures(userDataPath, () =>
-        wslBridgeHoldProjectRoots(store)
+      const holdBridge = loadWslHostSetupFailures(userDataPath, (except) =>
+        wslBridgeHoldProjectRoots(store, except)
       )
       await resolveMainWslBridgeOffline(
         { getSettings: () => store.getSettings?.() ?? {} },
-        { ...main, hostSetupFailed }
+        {
+          ...main,
+          hostSetupFailed: async () => {
+            await main.noteStoppedMoves()
+            return await holdBridge()
+          }
+        }
       )
     }
     // The same saved rows bound the bridge's offline state, in main and in a backend core alike.
     setWslBridgeOfflineProjectRoots(() => wslBridgeOfflineProjectRoots(store))
+    setWslMovedChatCatalog(store)
     setFolderUpgradeBridgeOfflineCheck((path) => wslBridgeOfflineDistroOfPath(path) !== null)
     const { projects, others } = wslMappedDriveLaunchPaths(store)
     await classifyProjectDriveLetters(projects, others)

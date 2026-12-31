@@ -11,6 +11,7 @@ import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-
 import type { RuntimeMobileSessionSnapshotTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import { normalizeMobileSessionTabSelection } from '../layout/mobile-session-tab-selection'
 import { holderOfTabList, tabListOfPty } from './person-workspace-target'
+import type { RuntimeKey } from '../../construction/runtime-key'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
 
 type Stamped = Parameters<typeof tabListOfPty>[0]
@@ -19,7 +20,7 @@ type Stamped = Parameters<typeof tabListOfPty>[0]
 export function withOwnSurfacesOnly(
   snapshot: RuntimeMobileSessionTabsSnapshot,
   ptys: ReadonlyMap<string, Stamped>,
-  runtime: WeakKey
+  runtime: RuntimeKey
 ): RuntimeMobileSessionTabsSnapshot {
   const elsewhere = (record: Stamped | undefined) =>
     record !== undefined && tabListOfPty(record) !== snapshot.worktree
@@ -69,7 +70,7 @@ export class HeldPageStarts {
 }
 
 /** The teammate a saved page belongs to: the one whose own workspace saved it before a restart. */
-export function savedPageHolder(
+function savedPageHolder(
   saved: WorkspaceSessionState | undefined,
   browserPageId: string
 ): TeammateTabListKey | undefined {

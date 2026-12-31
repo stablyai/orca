@@ -1,5 +1,5 @@
 // Project picker errors quote a long GitHub Enterprise host with no hyphens to break at.
-import type { GhAuthDiagnostic } from '../../../../../shared/github/accounts/auth-types'
+import type { GhAuthDiagnostic } from '#shared/github/accounts/auth-types'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { ProjectPickerError } from './ProjectPickerPanels'
 

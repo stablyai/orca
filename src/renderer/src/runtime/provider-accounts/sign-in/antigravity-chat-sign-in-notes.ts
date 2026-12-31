@@ -2,7 +2,7 @@ import type {
   AntigravityChatSignInIntent,
   AntigravityChatSignInState,
   AntigravityChatSignInStatus
-} from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
+} from '#shared/agent-accounts/antigravity/antigravity-account-types'
 
 export type SignInHostStatus = AntigravityChatSignInStatus & { runtimeId?: string }
 

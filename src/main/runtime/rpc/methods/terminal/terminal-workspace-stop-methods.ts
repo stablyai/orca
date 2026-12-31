@@ -15,7 +15,7 @@ import {
   TerminalSleep,
   TerminalStop,
   TerminalStopExact
-} from '../../../../../shared/rpc-contract/terminal/terminal-unary-params'
+} from '#shared/rpc-contract/terminal/terminal-unary-params'
 
 /** The terminals a caller's workspace-wide act takes (`callerListIn`). */
 async function callerTerminalList(
@@ -26,8 +26,8 @@ async function callerTerminalList(
   if (scope?.kind !== 'bot-share') {
     return 'host'
   }
-  const worktree = await runtime.showManagedWorktree(worktreeSelector)
-  return callerListIn(runtime.bots.list(), worktree.id, scope)
+  const worktree = await runtime.parts.catalog.showManagedWorktree(worktreeSelector)
+  return callerListIn(runtime.parts.bots.records.list(), worktree.id, scope)
 }
 
 /** Stopping every terminal of a workspace; closing and sleeping them wait in its lifecycle queue. */

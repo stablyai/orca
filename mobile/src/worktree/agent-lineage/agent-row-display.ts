@@ -1,9 +1,9 @@
-import type { RuntimeWorktreeAgentRow } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
-import { isAgentStatusFresh } from '../../../../src/shared/agent-status/contracts/agent-status-freshness'
-import { agentVerdictDisplayMark } from '../../../../src/shared/agent-status/lifecycle/agent-main-agent-verdict'
-import { resolveDecayedAgentRowState } from '../../../../src/shared/agent-status/presentation/agent-row-decay-state'
-import { getAgentRowPrimaryText } from '../../../../src/shared/agent-status/presentation/agent-row-primary-text'
-import type { AgentListStatus } from '../../../../src/shared/agent-status/presentation/agent-list-status'
+import type { RuntimeWorktreeAgentRow } from '#shared/worktree/catalog/runtime-worktree-contracts'
+import { isAgentStatusFresh } from '#shared/agent-status/contracts/agent-status-freshness'
+import { agentVerdictDisplayMark } from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
+import { resolveDecayedAgentRowState } from '#shared/agent-status/presentation/agent-row-decay-state'
+import { getAgentRowPrimaryText } from '#shared/agent-status/presentation/agent-row-primary-text'
+import type { AgentListStatus } from '#shared/agent-status/presentation/agent-list-status'
 import type { Translate } from '../../i18n/mobile-i18n'
 
 // Desktop AgentStateDot's vocabulary.

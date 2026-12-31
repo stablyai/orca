@@ -1,7 +1,7 @@
 import { VideoTabSendMenu, type VideoTabSendProps } from './video/VideoTabSendMenu'
 import { ArrowLeft, Check, X } from 'lucide-react'
 import { toast } from 'sonner'
-import { hasCustomTitleBar, hasMacTrafficLights } from '@/app-shell/chrome/app-window-chrome'
+import { hasMacTrafficLights } from '@/app-shell/chrome/app-window-chrome'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -40,13 +40,13 @@ export function NativeChatMediaViewerTopBar({
   return (
     <div
       className={cn(
-        'pointer-events-none absolute inset-x-0 top-0 z-20 flex h-11 items-center gap-2 pr-3',
+        'pointer-events-none absolute inset-x-0 top-[var(--window-controls-height,0px)] z-20 flex h-11 items-center gap-2 pr-3',
         reserveMacTrafficLights ? 'pl-0' : 'pl-4'
       )}
     >
       {reserveMacTrafficLights ? <div className="titlebar-traffic-light-pad" aria-hidden /> : null}
       <div
-        className="pointer-events-auto min-w-0 truncate text-xs font-medium text-media-canvas-foreground/80"
+        className="pointer-events-auto min-w-0 truncate rounded-md bg-media-surface px-2 py-1 text-xs font-medium text-media-paper-foreground"
         title={title}
       >
         {title}
@@ -116,7 +116,6 @@ export function NativeChatMediaViewerTopBar({
           <X className="size-3.5" />
         </Button>
       )}
-      {hasCustomTitleBar ? <div className="window-controls-titlebar-spacer" aria-hidden /> : null}
     </div>
   )
 }

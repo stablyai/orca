@@ -13,11 +13,13 @@ import {
   matchHtmlSuperscriptLinkSource,
   type HtmlSuperscriptLinkSource
 } from '../citations/rich-markdown-html-superscript-link-source'
+import { cutColumns } from '../lists/rich-markdown-ordered-item-dedent'
+import { createListContentColumnReader } from './markdown-list-content-column'
 import {
   hasBacktick,
   hasClosingFenceSuffix,
   skipMarkdownLineBreak
-} from '../../../../../../shared/markdown/markdown-fence-scanner'
+} from '#shared/markdown/markdown-fence-scanner'
 
 function isEscaped(content: string, index: number): boolean {
   let backslashCount = 0
@@ -202,11 +204,18 @@ function encodeMarkdownSource(
   let lineEnd = -1
   // Paragraph end past which each failed run length is known to have no closer.
   const unclosedRunParagraphEnds = new Map<number, number>()
+  const readListContentColumn = createListContentColumnReader()
+  let listContentColumn = 0
 
   while (index < source.length) {
     const isLineStart = index === 0 || source[index - 1] === '\n'
     let isFenceLine = false
     if (isLineStart) {
+      if (activeFence === null) {
+        listContentColumn = readListContentColumn(
+          source.slice(index, findLineContentEnd(source, index))
+        )
+      }
       // Reuse the lookahead across blank lines; only the line holding the fence toggles state.
       if (index > fenceProbe) {
         nonWhitespace.lastIndex = index
@@ -325,7 +334,10 @@ function encodeMarkdownSource(
 
       const blockHtml = matchBlockHtml(source, index)
       if (blockHtml) {
-        result += transport.create('block-html', blockHtml)
+        // An unindented envelope would end the list item, so the item's indentation stays outside it.
+        result +=
+          ' '.repeat(listContentColumn) +
+          transport.create('block-html', cutColumns(blockHtml, listContentColumn).rest)
         index += blockHtml.length
         envelopeEnds?.push({ encoded: result.length, source: index })
         continue

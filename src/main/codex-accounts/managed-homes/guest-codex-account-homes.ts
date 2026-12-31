@@ -33,7 +33,7 @@ function guestCodexHomeOwnershipOptions(candidate: string | undefined, home: str
   }
 }
 
-export function resolveGuestCodexAccountHome(
+function resolveGuestCodexAccountHome(
   candidate: string | undefined,
   home: string = homedir()
 ): string | null {

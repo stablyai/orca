@@ -14,7 +14,7 @@ const name = process.argv[2]
 const pattern = name ? `COMPAT(${name}` : 'COMPAT('
 let out = ''
 try {
-  out = execFileSync('git', ['grep', '-n', '-F', pattern, '--', '.', ...NOT_TAGS], {
+  out = execFileSync('git', ['grep', '--no-color', '-n', '-F', pattern, '--', '.', ...NOT_TAGS], {
     encoding: 'utf8',
     maxBuffer: 1 << 26
   })

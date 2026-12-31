@@ -8,9 +8,9 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import type {
   WslMoveProgressEvent,
   WslMoveProgressStep
-} from '../../../../shared/wsl-move/wsl-move-driver-types'
-import { joinSentences } from '../../../../shared/text/sentence-joining'
-import { formatBytes } from '../../../../shared/text/format-bytes'
+} from '#shared/wsl-move/wsl-move-driver-types'
+import { joinSentences } from '#shared/text/sentence-joining'
+import { formatBytes } from '#shared/text/format-bytes'
 import { wslMoveStepLabel } from './wsl-move-copy'
 
 // 'finishing' is the tail of the switch on this desktop; the stepper shows it under Switching.
@@ -27,7 +27,7 @@ function stepIndex(step: WslMoveProgressStep): number {
 }
 
 /** Main honours a cancel only until it asks the host to commit, which follows copying. */
-export function wslMoveCancellable(progress: WslMoveProgressEvent | null): boolean {
+function wslMoveCancellable(progress: WslMoveProgressEvent | null): boolean {
   return progress === null || stepIndex(progress.step) < STEPS.indexOf('switching')
 }
 

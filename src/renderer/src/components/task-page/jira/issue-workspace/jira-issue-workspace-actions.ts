@@ -8,7 +8,10 @@ import type {
   JiraIssueUpdate,
   JiraMutationResult
 } from '../../../../../../shared/jira/jira-types'
-import { applyJiraIssueKeyCasing } from '../../../../../../shared/workspace/naming/workspace-name'
+import {
+  applyJiraIssueKeyCasing,
+  removeIntraWordApostrophes
+} from '../../../../../../shared/workspace/naming/workspace-name'
 import type { WorkspaceSeedNameOptions } from '../../../../../../shared/workspace/naming/workspace-name'
 import { foldLatinAccents } from '../../../../../../shared/text/latin-accent-folding'
 import { getJiraIssueKeyCasingSeedOptions } from '@/lib/work-items/jira/jira-issue-key-casing'
@@ -96,11 +99,11 @@ export function useJiraIssueWorkspaceActions({
   return { handleSaveTitle, handleSaveLabels, actionItems }
 }
 
-export function buildJiraBranchName(
+function buildJiraBranchName(
   issue: Pick<JiraIssue, 'key' | 'title'>,
   options: WorkspaceSeedNameOptions = {}
 ): string {
-  const slug = foldLatinAccents(issue.title)
+  const slug = removeIntraWordApostrophes(foldLatinAccents(issue.title))
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
@@ -127,7 +130,7 @@ export async function copyJiraTextToClipboard(
   }
 }
 
-export function getJiraIssueWorkspaceActions(
+function getJiraIssueWorkspaceActions(
   issue: JiraIssue,
   t: Translate = translate
 ): JiraIssueWorkspaceAction[] {

@@ -1,6 +1,6 @@
 import { terminalDisplayWidth } from '#shared/terminal/display-width/terminal-display-width'
-import { parseJsonWithoutByteOrderMark } from '../../../../../shared/text/byte-order-mark'
-import { isPlainRecord } from '../../../../../shared/validation/plain-record'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type IpynbCellKind = 'code' | 'markdown' | 'raw'
 
@@ -15,6 +15,8 @@ export type IpynbOutputItem = {
   /** CSS pixels the output's metadata asks an image to draw at, e.g. half the pixels of a 2x figure. */
   width?: number
   height?: number
+  /** The background a transparent image was drawn for: `light` has dark text. */
+  needsBackground?: 'light' | 'dark'
 }
 
 export type IpynbCell = {
@@ -133,7 +135,7 @@ export function collapseCarriageReturns(text: string): string {
   return text.replace(/(?<!\r)\r+\n/g, '\n').replace(/(?<![^\n])[^\n]*\r(?=[^\r\n])/g, '')
 }
 
-export function isVisibleIpynbCell(
+function isVisibleIpynbCell(
   value: unknown
 ): value is Record<string, unknown> & { cell_type: IpynbCellKind } {
   return (
@@ -157,7 +159,7 @@ function concatIpynbMultilineString(value: unknown, mode: 'text' | 'traceback' =
   return String(value ?? '').replace(/\r\n/g, '\n')
 }
 
-export function translateKernelLanguageToMonaco(language: string | null | undefined): string {
+function translateKernelLanguageToMonaco(language: string | null | undefined): string {
   const normalized = (language ?? 'python').toLowerCase()
   if (normalized.length === 2 && normalized.endsWith('#')) {
     return `${normalized.slice(0, 1)}sharp`
@@ -200,6 +202,8 @@ function parseDisplayItems(data: unknown, metadata: unknown): IpynbOutputItem[] 
   if (!isPlainRecord(data)) {
     return []
   }
+  const background = isPlainRecord(metadata) ? metadata.needs_background : undefined
+  const needsBackground = background === 'light' || background === 'dark' ? background : undefined
   return Object.entries(data)
     .map(([mime, value]): IpynbOutputItem => {
       const size = isPlainRecord(metadata) && mime.startsWith('image/') ? metadata[mime] : null
@@ -207,10 +211,11 @@ function parseDisplayItems(data: unknown, metadata: unknown): IpynbOutputItem[] 
         ? {
             mime,
             value,
+            needsBackground,
             width: imageDisplaySize(size.width),
             height: imageDisplaySize(size.height)
           }
-        : { mime, value }
+        : { mime, value, needsBackground }
     })
     .sort((a, b) => {
       const aIndex = DISPLAY_MIME_ORDER.indexOf(a.mime as (typeof DISPLAY_MIME_ORDER)[number])

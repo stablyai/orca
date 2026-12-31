@@ -10,7 +10,10 @@ import { wslHostAddProgressMessage } from '@/runtime/hosts/wsl/add-wsl-host-prog
 type HostSetup = { progress: WslHostAddProgress | null }
 
 // Outside the components: a setup outlives the strip, which remounts on every workspace switch.
-const useHostSetups = create<Record<string, HostSetup | undefined>>(() => ({}))
+// A Map: a distro may be called "constructor".
+const useHostSetups = create<{ byDistro: ReadonlyMap<string, HostSetup> }>(() => ({
+  byDistro: new Map()
+}))
 
 /** Strips and cards on screen per distro. */
 const surfaces = new Map<string, number>()
@@ -34,7 +37,7 @@ function setupToastText(progress: WslHostAddProgress | null): string {
 /** A distro being set up has exactly one toast while no strip or card shows it, else none. */
 function syncToast(key: string): void {
   const id = `wsl-bridge-host-setup:${key}`
-  const setup = useHostSetups.getState()[key]
+  const setup = useHostSetups.getState().byDistro.get(key)
   const current = toasts.get(key)
   if (!setup || surfaces.has(key)) {
     toasts.delete(key)
@@ -65,12 +68,18 @@ function countSurface(key: string, by: 1 | -1): void {
 }
 
 function setHostSetup(key: string, setup: HostSetup | undefined): void {
-  useHostSetups.setState({ [key]: setup })
+  const byDistro = new Map(useHostSetups.getState().byDistro)
+  if (setup) {
+    byDistro.set(key, setup)
+  } else {
+    byDistro.delete(key)
+  }
+  useHostSetups.setState({ byDistro })
   syncToast(key)
 }
 
 export function isWslBridgeHostSetupRunning(distro: string): boolean {
-  return useHostSetups.getState()[distro.toLowerCase()] !== undefined
+  return useHostSetups.getState().byDistro.has(distro.toLowerCase())
 }
 
 /** Runs a distro's host setup so that its strips, cards and menus, or else a toast, show it. */
@@ -96,7 +105,7 @@ export async function trackWslBridgeHostSetup<T>(
 
 /** Whether this window is setting up the distro's host. */
 export function useWslBridgeHostSetupRunning(distro: string): boolean {
-  return useHostSetups((state) => state[distro.toLowerCase()] !== undefined)
+  return useHostSetups((state) => state.byDistro.has(distro.toLowerCase()))
 }
 
 /** The same with what it waits for now, for a strip or card that shows both while `onScreen`. */
@@ -105,7 +114,7 @@ export function useWslBridgeHostSetup(
   onScreen: boolean
 ): { busy: boolean; progress: string | null } {
   const key = distro.toLowerCase()
-  const setup = useHostSetups((state) => state[key])
+  const setup = useHostSetups((state) => state.byDistro.get(key))
   useEffect(() => {
     if (!onScreen) {
       return

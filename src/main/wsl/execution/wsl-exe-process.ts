@@ -26,16 +26,22 @@ export function setWslListRunner(runner: WslListRunner): void {
 /** Only for `--list`: any `-d` call starts its distro, so a late or repeated one could undo the user's stop. */
 export async function runWslListProbe(
   probe: WslProbe,
-  startAllowanceMs?: number
+  startAllowanceMs?: number,
+  onStart?: (at: number) => void
 ): Promise<ProcessResult> {
-  const result = await askWslList(probe, startAllowanceMs)
+  const result = await askWslList(probe, startAllowanceMs, onStart)
   const isLate = startAllowanceMs !== undefined && (result.sinceStartMs ?? 0) > LATE_ANSWER_MS
   // The second answer counts even when late: where wsl.exe is always slow, none would.
-  return isLate ? askWslList(probe, startAllowanceMs) : result
+  return isLate ? askWslList(probe, startAllowanceMs, onStart) : result
 }
 
-async function askWslList(probe: WslProbe, startAllowanceMs?: number): Promise<WslListResult> {
+async function askWslList(
+  probe: WslProbe,
+  startAllowanceMs?: number,
+  onStart?: (at: number) => void
+): Promise<WslListResult> {
   const askedAt = performance.now()
+  onStart?.(askedAt)
   const result = await (runList ? runList(probe, startAllowanceMs) : runProcess(probe))
   const maxAgeMs = startAllowanceMs === undefined ? Infinity : startAllowanceMs + probe.timeoutMs
   // Exit 0 can come after the deadline, or before a blocked thread's timer notices it: too old to trust.

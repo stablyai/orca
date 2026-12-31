@@ -1,7 +1,7 @@
 import { basename } from '@/lib/path'
 import { isNativeChatKeptPastePath } from './native-chat-image-paste'
-import { isNativeChatPastedImagePath } from '../../../../../shared/native-chat/attachments/native-chat-image-label'
-import { isAgentSessionAttachmentStorePath } from '../../../../../shared/agent-session/agent-session-attachments'
+import { isNativeChatPastedImagePath } from '#shared/native-chat/attachments/native-chat-image-label'
+import { isAgentSessionAttachmentStorePath } from '#shared/agent-session/agent-session-attachments'
 import type { DraftRecord } from './native-chat-composer-draft-memory'
 import type {
   NativeChatComposerDraftImage,
@@ -24,7 +24,7 @@ export function isKeptLocalPaste(image: NativeChatComposerDraftImage): boolean {
 
 /** Omit launch seeds; retain durable local/server pastes, reduce other pastes to unavailable names, and drop empty records. */
 export function savedForm(record: DraftRecord): StoredNativeChatComposerDraft | null {
-  const { unsavedText, skillOrigin, ...saved } = record
+  const { unsavedText, skillOrigin, document, pastedTextFiles, ...saved } = record
   const images = saved.images.map((image) =>
     isNativeChatPastedImagePath(image.path) &&
     !isKeptLocalPaste(image) &&
@@ -36,5 +36,12 @@ export function savedForm(record: DraftRecord): StoredNativeChatComposerDraft | 
   if (text === '' && images.length === 0 && !saved.targetSelection) {
     return null
   }
-  return { ...saved, ...(text !== '' && skillOrigin ? { skillOrigin } : {}), text, images }
+  return {
+    ...saved,
+    ...(text !== '' && document ? { document } : {}),
+    ...(text !== '' && pastedTextFiles ? { pastedTextFiles } : {}),
+    ...(text !== '' && skillOrigin ? { skillOrigin } : {}),
+    text,
+    images
+  }
 }
