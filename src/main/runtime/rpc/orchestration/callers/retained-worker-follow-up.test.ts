@@ -19,7 +19,14 @@ import {
   WORKSPACE_X
 } from './session.test-fixture'
 
+import { UNVERIFIED_FOLLOW_UP_LINE } from '#shared/orchestration/mailbox/sender-verification'
+import { ORCHESTRATION_WORKER_START_TASK_SPEC_MAX_BYTES } from '#shared/orchestration/workers/orchestration-worker-start-prompt-budget'
+
 const hostRef = vi.hoisted((): { current: object | null } => ({ current: null }))
+const senderProof = vi.hoisted(() => ({ unverified: false }))
+vi.mock('../../methods/orchestration/messaging/sender-proof', () => ({
+  isCallerUnverified: () => senderProof.unverified
+}))
 vi.mock(
   '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry',
   () => ({
@@ -210,6 +217,7 @@ describe('follow-up custody for retained worker chats', () => {
   })
 
   afterEach(async () => {
+    senderProof.unverified = false
     // The bot observer reads committed Dispatch rows in a microtask.
     await Promise.resolve()
     h.close()
@@ -246,6 +254,27 @@ describe('follow-up custody for retained worker chats', () => {
       assignee_orca_session_id: SESSION_Y,
       creator_orca_session_id: SESSION_X
     })
+  })
+
+  // The proof itself is mocked: a chat coordinator is always known, and only it can start work here.
+  it.each([
+    { caller: 'a sender Orca worked out', unverified: false, first: 'Continue here' },
+    { caller: 'an unknown sender', unverified: true, first: UNVERIFIED_FOLLOW_UP_LINE }
+  ])('heads the Task from a message by $caller accordingly', async ({ unverified, first }) => {
+    senderProof.unverified = unverified
+    visible.add(SESSION_Y)
+    const receipt = resultOf(await send())
+    expect(h.db.tasks.getTask(String(receipt.taskId))?.spec.split('\n')[0]).toBe(first)
+  })
+
+  it('starts a follow-up from an unknown sender whose message is at the Task size limit', async () => {
+    senderProof.unverified = true
+    visible.add(SESSION_Y)
+    const body = 'a'.repeat(ORCHESTRATION_WORKER_START_TASK_SPEC_MAX_BYTES)
+    const receipt = resultOf(await send(body))
+    expect(h.db.tasks.getTask(String(receipt.taskId))?.spec).toBe(
+      `${UNVERIFIED_FOLLOW_UP_LINE}\n\n${body}`
+    )
   })
 
   it('records the settings an open chat runs on now, not the ones its worker started with', async () => {

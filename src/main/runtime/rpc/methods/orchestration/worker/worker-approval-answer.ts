@@ -40,6 +40,7 @@ import {
 import type { AgentMailPart } from '../../../../orchestration/mailbox/agent-mail-part'
 import type { AgentWorkersPart } from '../../../../orchestration/workers/agent-workers-part'
 import type { RpcContext } from '../../../core'
+import { isCallerUnverified } from '../messaging/sender-proof'
 import { workerApprovalAccess, type WorkerApprovalAccess } from '../access/worker-approval-access'
 import {
   formatOrcaSessionAddress,
@@ -74,13 +75,14 @@ export const ORCHESTRATION_WORKER_APPROVAL_METHODS = [
   })
 ]
 
-type ApprovalAnswerRuntime = CoordinatorLivenessRuntime & {
-  parts: {
-    orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'>
-    mail: Pick<AgentMailPart, 'notifyMessageArrived'>
-    workers: Pick<AgentWorkersPart, 'terminalWorkerApprovals'>
+type ApprovalAnswerRuntime = CoordinatorLivenessRuntime &
+  Parameters<typeof isCallerUnverified>[0] & {
+    parts: {
+      orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'>
+      mail: Pick<AgentMailPart, 'notifyMessageArrived'>
+      workers: Pick<AgentWorkersPart, 'terminalWorkerApprovals'>
+    }
   }
-}
 
 /** Answers a worker's open approval as Orca, and closes the card at once when the prompt is already
  *  gone; the access check decided who may answer and with what reason. */
@@ -89,6 +91,7 @@ export async function answerWorkerApproval(
   ctx: {
     runtime: ApprovalAnswerRuntime
     orchestrationCaller?: RpcContext['orchestrationCaller']
+    orchestrationCompatibilityEvidence?: RpcContext['orchestrationCompatibilityEvidence']
   },
   access: WorkerApprovalAccess
 ): Promise<WorkerApprovalAnswerReceipt> {
@@ -248,15 +251,14 @@ function mailApprovalReason(
   params: z.infer<typeof ApprovalAnswerParams>,
   {
     runtime,
-    orchestrationCaller
+    orchestrationCaller,
+    orchestrationCompatibilityEvidence
   }: {
-    runtime: {
-      parts: {
-        orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'>
-        mail: Pick<AgentMailPart, 'notifyMessageArrived'>
-      }
+    runtime: Parameters<typeof isCallerUnverified>[0] & {
+      parts: { mail: Pick<AgentMailPart, 'notifyMessageArrived'> }
     }
     orchestrationCaller?: RpcContext['orchestrationCaller']
+    orchestrationCompatibilityEvidence?: RpcContext['orchestrationCompatibilityEvidence']
   },
   access: WorkerApprovalAccess,
   dispatch: DispatchContextRow,
@@ -274,15 +276,25 @@ function mailApprovalReason(
   const id = allowed
     ? allowReasonMailId(dispatch.id, params.prompt)
     : stopReportId(dispatch.id, `approval:${params.prompt}:reason`)
+  const from =
+    params.from ??
+    (orchestrationCaller?.orcaSessionId
+      ? formatOrcaSessionAddress(orchestrationCaller.orcaSessionId)
+      : `run:${dispatch.run_id}`)
   const message =
     db.inbox.getMessageById(id) ??
     db.messages.insertMessage({
       id,
-      from:
-        params.from ??
-        (orchestrationCaller?.orcaSessionId
-          ? formatOrcaSessionAddress(orchestrationCaller.orcaSessionId)
-          : `run:${dispatch.run_id}`),
+      from,
+      senderUnverified: isCallerUnverified(
+        runtime,
+        from,
+        runtime.parts.records.getTerminalPaneKey(from),
+        {
+          orchestrationCaller,
+          orchestrationCompatibilityEvidence
+        }
+      ),
       to: `dispatch:${dispatch.id}`,
       subject: `${allowed ? 'Allowed' : 'Denied'}: ${replaceWrappedDispatchCapabilities(title).value}`,
       body: access.reason,

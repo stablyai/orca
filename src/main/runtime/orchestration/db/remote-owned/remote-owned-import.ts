@@ -33,6 +33,7 @@ import {
   type RemoteRunLinkRow,
   type RemoteServerPin
 } from './remote-run-links'
+import { isPairedSenderUnverified } from '#shared/orchestration/mailbox/sender-verification'
 
 export type PulledRemoteOwnedItem = {
   conversationId: string
@@ -210,6 +211,7 @@ function importWorkerMail(
   db.messages.insertMessage({
     id: mail.id,
     from: presented.from,
+    senderUnverified: isPairedSenderUnverified(mail.message.senderKnown, mail.message.from),
     to,
     subject: mail.message.subject,
     body: signIn ? `${signIn}\n${presented.body}` : presented.body,

@@ -19,6 +19,11 @@ import type { OrchestrationAskResult } from '#shared/orchestration/mailbox/orche
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { withReceiptNext } from '../receipt-next-text'
 import { askView } from './ask-agent-view'
+import {
+  isSenderUnverified,
+  SENDER_NOT_VERIFIED
+} from '#shared/orchestration/mailbox/sender-verification'
+import { escapeTerminalControlCharacters } from '#shared/terminal/output/terminal-control-character-escape'
 import { printOrchestrationResult } from '../agent-view'
 import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
 import {
@@ -111,7 +116,9 @@ export const ORCHESTRATION_QUESTION_HANDLER: Record<string, CommandHandler> = {
       console.log(`Question ${result.result.messageId} committed.`)
       console.log(`Resume with: ${result.result.legacyCompatibility.resumeCommand}`)
     } else if (result.result.answer !== null) {
-      console.log(result.result.answer)
+      const mark = isSenderUnverified(result.result) ? `[${SENDER_NOT_VERIFIED}]\n` : ''
+      const answer = result.result.answer.replaceAll('\r\n', '\n')
+      console.log(`${mark}${escapeTerminalControlCharacters(answer)}`)
     } else if (result.result.notice) {
       console.log(result.result.notice)
     }

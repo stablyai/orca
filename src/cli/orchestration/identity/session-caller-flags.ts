@@ -1,5 +1,9 @@
 // Fence caller flags before dispatch: older hosts would let a session act as another caller.
 
+import {
+  isReservedSenderName,
+  RESERVED_SENDER_NAME_ERROR
+} from '#shared/orchestration/mailbox/sender-verification'
 import type { CommandSpec, IdentityFlag } from '../../discovery/command-spec'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import {
@@ -38,6 +42,21 @@ export function refuseConflictingSessionCallerFlags(
 }
 
 const IDENTITY_FLAGS: readonly IdentityFlag[] = ['from', 'terminal']
+
+/** Orca writes its own mail itself, so no command names one of its senders. */
+export function refuseReservedSenderName(
+  spec: CommandSpec | undefined,
+  flags: ReadonlyMap<string, string | boolean>
+): void {
+  const declared = flags.get('from')
+  if (
+    spec?.path[0] === 'orchestration' &&
+    typeof declared === 'string' &&
+    isReservedSenderName(declared)
+  ) {
+    throw new RuntimeClientError('invalid_argument', RESERVED_SENDER_NAME_ERROR)
+  }
+}
 
 /** A session's own background job waking it; the host admits it only for the session's own mailboxes. */
 function isSendAsBackgroundWake(

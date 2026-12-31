@@ -3,6 +3,7 @@ import {
   type ReportFollowUpAction
 } from './orchestration-report-follow-up'
 import { offersReplyHint } from './background-wake-sender'
+import { isSenderUnverified, onOneLine, SENDER_NOT_VERIFIED } from './sender-verification'
 import {
   formatBotItemReportHint,
   type BotItemReportFact
@@ -22,6 +23,8 @@ export type OrchestrationMessageSummary = {
   payload?: string | null
   priority?: string
   read?: number
+  /** Absent from an older host, which then reads as not verified. */
+  sender_unverified?: number
   /** `inbox` only, on a worker's question; `question_told` is why its worker was told to go on. */
   question_status?: 'pending' | 'answered' | 'closed'
   question_told?: 'unanswered' | 'dropped' | null
@@ -100,14 +103,25 @@ export function isLegacyReadOnlyMessage(
   )
 }
 
+/** Raw rows for JSON output, each unverified one saying so in words. */
+export function withSenderCheck<T extends { sender_unverified?: number }>(
+  messages: T[]
+): (T & { senderCheck?: string })[] {
+  return messages.map((message) =>
+    isSenderUnverified(message) ? { ...message, senderCheck: SENDER_NOT_VERIFIED } : message
+  )
+}
+
 export function formatOrchestrationCheckText(
   result: OrchestrationCheckOutput,
-  checkedTerminal: string
+  checkedTerminal: string,
+  cliCommand?: string
 ): string {
   const prepared = prepareOrchestrationCheckOutput(
     result,
     checkedTerminal,
-    result.formatted !== undefined
+    result.formatted !== undefined,
+    cliCommand
   )
   const compatibilityActive = Boolean(
     prepared.legacyCompatibility && !prepared.legacyCompatibility.readOnly
@@ -163,25 +177,41 @@ export function formatUnacknowledgedDeliveryNotice(deliveryId: string | null | u
 export function prepareOrchestrationCheckOutput<T extends OrchestrationCheckOutput>(
   result: T,
   checkedTerminal: string,
-  formattedRequested: boolean
+  formattedRequested: boolean,
+  /** The name this command line runs under, for the reply line of text written again here. */
+  cliCommand = 'orca'
 ): T {
   const compatibilityActive = Boolean(
     result.legacyCompatibility && !result.legacyCompatibility.readOnly
   )
   if (
     !formattedRequested ||
-    !result.messages.some((message) => isLegacyReadOnlyMessage(message, compatibilityActive))
+    // An older host's own text carries no mark, so it is written again here.
+    !result.messages.some(
+      (message) =>
+        message.sender_unverified === undefined ||
+        isLegacyReadOnlyMessage(message, compatibilityActive)
+    )
   ) {
     return result
   }
   return {
     ...result,
-    formatted: formatLegacyAwareCheckMessages(result.messages, checkedTerminal, compatibilityActive)
+    formatted: formatLegacyAwareCheckMessages(
+      result.messages,
+      checkedTerminal,
+      compatibilityActive,
+      cliCommand
+    )
   }
 }
 
 function formatMessagePriorityTag(message: OrchestrationMessageSummary): string {
   return message.priority === 'urgent' ? ' [URGENT]' : message.priority === 'high' ? ' [HIGH]' : ''
+}
+
+export function formatSenderTag(message: { sender_unverified?: number }): string {
+  return isSenderUnverified(message) ? ` [${SENDER_NOT_VERIFIED}]` : ''
 }
 
 function formatQuotedMessageField(label: string, value?: string): string {
@@ -194,13 +224,14 @@ function formatQuotedMessageField(label: string, value?: string): string {
 function formatLegacyAwareCheckMessages(
   messages: OrchestrationMessageSummary[],
   checkedTerminal: string,
-  legacyCompatibilityActive = false
+  legacyCompatibilityActive = false,
+  cliCommand = 'orca'
 ): string {
   return messages
     .map((message) => {
       const legacyReadOnly = isLegacyReadOnlyMessage(message, legacyCompatibilityActive)
       const lines = [
-        `${message.id}${formatMessageReadOnlyTag(message, legacyCompatibilityActive)}${formatMessagePriorityTag(message)} [${message.type ?? 'status'}] from=${message.from_handle}`,
+        `${message.id}${formatMessageReadOnlyTag(message, legacyCompatibilityActive)}${formatMessagePriorityTag(message)}${formatSenderTag(message)} [${message.type ?? 'status'}] from=${escapeTerminalControlCharacters(onOneLine(message.from_handle))}`,
         formatQuotedMessageField('subject', message.subject)
       ]
       if (legacyReadOnly) {
@@ -219,8 +250,10 @@ function formatLegacyAwareCheckMessages(
         const replyFrom =
           replyTarget.startsWith('run:') || replyTarget.startsWith('dispatch:')
             ? ''
-            : ` --from ${replyTarget}`
-        lines.push(`[Reply: orca orchestration reply --id ${message.id}${replyFrom} --body '...']`)
+            : ` --from ${escapeTerminalControlCharacters(onOneLine(replyTarget))}`
+        lines.push(
+          `[Reply: ${cliCommand} orchestration reply --id ${message.id}${replyFrom} --body '...']`
+        )
       }
       if (!legacyReadOnly && message.for_item) {
         lines.push(

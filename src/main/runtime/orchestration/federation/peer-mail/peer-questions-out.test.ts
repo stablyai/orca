@@ -55,6 +55,31 @@ describe('questions asked of an agent on a paired computer', () => {
       localParty: 'term_asker',
       localPaneKey: null
     }).conversation_id
+  const HONEST = 'term_b on Build Box'
+  it.each([
+    { senderLabel: 'orca:background-tasks', botName: 'docs', mark: 1 },
+    { senderLabel: HONEST, botName: 'orca:items', mark: 1 },
+    { senderLabel: HONEST, botName: 'orca-helper', mark: 0 }
+  ])('marks a paired reply from $senderLabel, bot $botName, by the name', (row) => {
+    const { senderLabel, botName, mark } = row
+    asked('msg_q')
+    const conversation = db.peerMail.getPeerMailConversation(conversationId())!
+    storePeerReply(runtime, db, conversation, 'msg_reply', {
+      senderLabel,
+      senderKnown: true,
+      sender: {
+        name: null,
+        computer: 'Build Box',
+        bot: { id: 'bot_1', name: botName, avatar: null }
+      },
+      fromAddress: 'term_b',
+      subject: 'Re: Question',
+      body: 'Yes.',
+      threadId: 'msg_q'
+    })
+    expect(db.inbox.getMessageById('msg_reply')?.sender_unverified).toBe(mark)
+  })
+
   it('a late paired answer retires the notice without consuming another status reply', () => {
     asked('msg_q')
     const conversation = db.peerMail.getPeerMailConversation(conversationId())!

@@ -136,6 +136,9 @@ export async function handleLegacyAsk(args: {
       return {
         answer: current.answer_body,
         answerMessageId: current.answer_message_id,
+        sender_unverified: current.answer_message_id
+          ? (db.inbox.getMessageById(current.answer_message_id)?.sender_unverified ?? 1)
+          : 1,
         messageId: current.message_id,
         threadId: current.message_id,
         timedOut: false,

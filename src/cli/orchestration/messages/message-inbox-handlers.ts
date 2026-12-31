@@ -6,7 +6,13 @@ import {
   getRequiredStringFlag
 } from '../../arguments/flags'
 import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
-import { formatMessageReadOnlyTag } from '../../../shared/orchestration/mailbox/orchestration-check-output'
+import {
+  formatMessageReadOnlyTag,
+  formatSenderTag,
+  withSenderCheck
+} from '../../../shared/orchestration/mailbox/orchestration-check-output'
+import { onOneLine } from '#shared/orchestration/mailbox/sender-verification'
+import { escapeTerminalControlCharacters } from '#shared/terminal/output/terminal-control-character-escape'
 import { readTextOrFileFlag } from '../../arguments/command-body-input'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
@@ -111,23 +117,30 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
       })
       return
     }
-    printResult(result, json, (value) => {
+    const marked = {
+      ...result,
+      result: { ...result.result, messages: withSenderCheck(result.result.messages) }
+    }
+    printResult(marked, json, (value) => {
       if (value.count === 0) {
         return 'No messages.'
       }
       return value.messages
         .map((message) => {
           const status = message.question_status ? ` [${message.question_status}]` : ''
-          const head = `${message.id}${formatMessageReadOnlyTag(message)}${status} ${message.from_handle} -> ${message.to_handle ?? '?'}: "${message.subject}"`
+          const head = `${message.id}${formatMessageReadOnlyTag(message)}${formatSenderTag(message)}${status} ${escapeTerminalControlCharacters(onOneLine(message.from_handle))} -> ${escapeTerminalControlCharacters(onOneLine(message.to_handle ?? '?'))}: "${escapeTerminalControlCharacters(onOneLine(message.subject ?? ''))}"`
           if (!full) {
             return head
           }
           const parts = [head]
           if (message.body && message.body.length > 0) {
-            parts.push(message.body)
+            // A CRLF stays a line break; a lone carriage return would write over the line.
+            parts.push(escapeTerminalControlCharacters(message.body.replaceAll('\r\n', '\n')))
           }
           if (message.payload) {
-            parts.push(`[payload] ${message.payload}`)
+            parts.push(
+              `[payload] ${escapeTerminalControlCharacters(message.payload.replaceAll('\r\n', '\n'))}`
+            )
           }
           return parts.join('\n')
         })

@@ -17,6 +17,7 @@ import {
   resolveWorkerLineage
 } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
+import { UNVERIFIED_FOLLOW_UP_LINE } from '#shared/orchestration/mailbox/sender-verification'
 import type {
   DispatchContextRow,
   MessageType
@@ -77,6 +78,8 @@ export async function startWorkerFollowUp(args: {
   plan: Extract<WorkerFollowUpPlan, { kind: 'start' }>
   from: string
   message: { subject: string; body?: string | undefined; payload?: string }
+  /** `message` is a caller's mail whose sender Orca did not work out. */
+  senderUnverified?: boolean
   /** The Dispatch whose unread mail this follow-up's Task tells it to check. */
   takesMailOf?: string
   /** The Dispatch whose answered question starts this follow-up, checked again in the claim. */
@@ -94,6 +97,7 @@ export async function startWorkerFollowUp(args: {
   const { subject, body, payload } = args.message
   const spec = body || subject
   const cleanPayload = payload && callerMailProvenance({ from: args.from, payload })
+  const task = cleanPayload ? `${spec}\n[Payload: ${cleanPayload}]` : spec
   let delivery: WorkerFollowUpDelivery = 'follow_up'
   let reopening = false
   let freshInstead = false
@@ -104,7 +108,7 @@ export async function startWorkerFollowUp(args: {
       {
         from: args.from,
         run: latest.run_id,
-        spec: cleanPayload ? `${spec}\n[Payload: ${cleanPayload}]` : spec,
+        spec: args.senderUnverified ? `${UNVERIFIED_FOLLOW_UP_LINE}\n\n${task}` : task,
         taskTitle: subject,
         ...(args.forItem !== undefined
           ? { origin: `${BOT_ITEM_ORIGIN_PREFIX}${args.forItem}` }

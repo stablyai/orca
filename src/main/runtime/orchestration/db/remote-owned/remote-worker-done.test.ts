@@ -193,6 +193,22 @@ describe('worker_done from a worker on a paired server', () => {
     expect(server.inbox.getMessageById(sent.id)?.read).toBe(1)
   })
 
+  it.each([
+    { from: 'orca:background-tasks', mark: 1 },
+    { from: 'term_worker', mark: 0 }
+  ])('marks mail the server queued from $from by the name', ({ from, mark }) => {
+    startOnServer(TASK, 'term_worker')
+    const sent = server.messages.insertMessage({
+      from,
+      senderUnverified: false,
+      to: `run:${peerRunId}`,
+      subject: 'note',
+      runId: peerRunId
+    })
+    importQueuedHome()
+    expect(home.inbox.getMessageById(sent.id)?.sender_unverified).toBe(mark)
+  })
+
   it('still rejects a report naming a Dispatch or Task this Orca does not know', () => {
     const dispatchId = startOnServer(TASK, 'term_worker')
     recordRemoteStart(home, {

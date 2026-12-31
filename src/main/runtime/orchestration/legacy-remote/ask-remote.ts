@@ -21,6 +21,7 @@ export async function askRemoteRunHome(args: {
   dispatchId: string
   taskId: string
   workerState: WorkerDispatchState
+  senderUnverified: boolean
   /** Re-read at admission; for a restart-reissued handle it comes from the recovered incarnation. */
   processIncarnation: () => string | null
   /** A restart-recovered asker, re-proved before a wait takes its answer. */
@@ -61,6 +62,7 @@ export async function askRemoteRunHome(args: {
       kind: 'question',
       payload: JSON.stringify({
         from: args.from,
+        ...(args.senderUnverified ? {} : { senderKnown: true }),
         subject: 'Question',
         body: args.params.question as string,
         type: 'question',

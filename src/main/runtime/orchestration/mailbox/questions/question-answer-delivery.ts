@@ -124,6 +124,11 @@ export async function waitForQuestionAnswer(args: {
         answer: current.answer_body,
         messageId: questionId,
         answerMessageId: current.answer_message_id,
+        sender_unverified: current.answer_message_id
+          ? (args.runtime.parts.orchestration
+              .getOrchestrationDb()
+              .inbox.getMessageById(current.answer_message_id)?.sender_unverified ?? 1)
+          : 1,
         threadId: questionId,
         timedOut: false,
         cancelled: false,

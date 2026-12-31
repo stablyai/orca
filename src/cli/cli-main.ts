@@ -31,7 +31,10 @@ import type { RpcSendParamsExcept } from '#shared/rpc-contract/rpc-send-params'
 import type { RuntimeClient } from './runtime/client'
 import { COMMAND_SPECS } from './specs'
 import { resolveOrchestrationCliExecutable } from './orchestration/recovery/orchestration-recovery-command'
-import { refuseConflictingSessionCallerFlags } from './orchestration/identity/session-caller-flags'
+import {
+  refuseConflictingSessionCallerFlags,
+  refuseReservedSenderName
+} from './orchestration/identity/session-caller-flags'
 import { dropBorrowedPaneIdentity } from './runtime/claude-background-caller'
 import {
   adoptSessionToolCaller,
@@ -149,6 +152,7 @@ export async function runCliMain(
       fence.dropForeignTerminalHandle(process.env)
     }
     await dropBorrowedPaneIdentity(process.env, loadLocalRuntimeClient)
+    refuseReservedSenderName(commandSpec, parsed.flags)
     refuseConflictingSessionCallerFlags(commandSpec, parsed.flags)
     await refuseLocalManagementSelector(parsed.commandPath, parsed.flags)
     const RuntimeClientClass = await loadRuntimeClientClass()

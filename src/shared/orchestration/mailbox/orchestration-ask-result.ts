@@ -9,6 +9,8 @@ export type OrchestrationAskResult = {
   cancelled?: boolean
   connectionLost?: boolean
   answerMessageId?: string | null
+  /** The answer's sender; absent from an older host, which then reads as not verified. */
+  sender_unverified?: number
   pending?: boolean
   /** Why no answer came: the question went unanswered, and what to do now. */
   told?: 'unanswered' | 'dropped'

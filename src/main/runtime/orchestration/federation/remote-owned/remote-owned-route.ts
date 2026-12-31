@@ -20,6 +20,7 @@ import {
   recordRemoteAskMail
 } from '../../db/remote-owned/remote-dispatch-records'
 import { isPersonCaller } from '../../../rpc/methods/orchestration/access/worker-approval-access'
+import { isCallerUnverified } from '../../../rpc/methods/orchestration/messaging/sender-proof'
 import { adoptRemoteAttempt } from '../../db/remote-owned/remote-placements'
 import {
   getOpenRemoteRunLink,
@@ -132,7 +133,16 @@ export async function routeRemoteOwnedCall(
     }
   }
   const person = request.method === 'orchestration.approvalAnswer' && isPersonCaller(ctx)
-  const res = await forwardToLink(runtime, subject, request.method, access, values, forward, person)
+  const from = access.caller ? (stringField(values, access.caller) ?? '') : ''
+  const res = await forwardToLink(runtime, subject, request.method, access, values, forward, {
+    asPerson: person,
+    callerKnown: !isCallerUnverified(
+      runtime,
+      from,
+      runtime.parts.records.getTerminalPaneKey(from),
+      ctx
+    )
+  })
   // Neither a reply nor a send runs this Orca's own method, so what it does to a question is recorded here.
   const isReply = request.method === 'orchestration.reply'
   const isMail = request.method === 'orchestration.send' && values.type !== 'question'
@@ -290,7 +300,7 @@ async function forwardToLink(
   access: OrchestrationMethodAccessDeclaration,
   values: Values,
   forward?: RemoteForwardKey,
-  asPerson = false
+  { asPerson, callerKnown }: { asPerson?: boolean; callerKnown?: boolean } = {}
 ): Promise<unknown> {
   const { link, dispatchId } = subject
   const db = runtime.parts.orchestration.getOrchestrationDb()
@@ -303,6 +313,7 @@ async function forwardToLink(
       timeoutMs: isOrchestrationMutation(method, params) ? FORWARD_TIMEOUT_MS : READ_TIMEOUT_MS,
       ...(forward ? { requestId: forward.key } : {}),
       ...(asPerson ? { asPerson: true } : {}),
+      callerKnown,
       whileLink: ['open']
     })
     seedNamedDispatches(db, subject, answer)

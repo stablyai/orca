@@ -88,6 +88,25 @@ describe('federation acknowledgment integrity', () => {
     ).toHaveLength(1)
   })
 
+  it.each([
+    { name: 'orca:background-tasks', mark: 1 },
+    { name: 'Orca planner', mark: 0 }
+  ])('marks a paired answer by the name its server shows: $name', ({ name, mark }) => {
+    const current = createReadyAttachment(3)
+    enqueueQuestion(current.db, current.dispatchId, 'question_named')
+
+    current.db.remoteQuestions.answerRemoteQuestion({
+      messageId: 'question_named',
+      dispatchId: current.dispatchId,
+      answerMessageId: 'answer_named',
+      body: 'Yes',
+      senderKnown: true,
+      answerSenderReport: { version: 1, name }
+    })
+
+    expect(current.db.inbox.getMessageById('answer_named')?.sender_unverified).toBe(mark)
+  })
+
   it('accepts an identical remote answer replay and rejects a conflicting replay', () => {
     const current = createReadyAttachment(3)
     enqueueQuestion(current.db, current.dispatchId, 'question_replay')
@@ -104,5 +123,25 @@ describe('federation acknowledgment integrity', () => {
     expect(() =>
       current.db.remoteQuestions.answerRemoteQuestion({ ...answer, body: 'No' })
     ).toThrowError(expect.objectContaining({ code: 'answer_conflict' }))
+  })
+
+  it('keeps one queued report when a retry has proof the first did not, and the first’s', () => {
+    const current = createReadyAttachment(4)
+    const report = (senderKnown: boolean) =>
+      current.db.relayQueue.enqueueFederationRelay({
+        dispatchId: current.dispatchId,
+        direction: 'to_home',
+        kind: 'worker_done',
+        payload: JSON.stringify({
+          from: 'term_w',
+          ...(senderKnown ? { senderKnown } : {}),
+          body: 'b'
+        })
+      })
+
+    const first = report(false)
+
+    expect(report(true)).toEqual(first)
+    expect(first.payload).not.toContain('senderKnown')
   })
 })

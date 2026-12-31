@@ -291,7 +291,15 @@ export async function alertBotSideChatFailure(
         'Look at the chat or send a message to retry.'
       ].join('\n')
       const to = formatOrcaSessionAddress(homeSessionId)
-      db.messages.insertMessage({ id, from, to, type: 'status', subject, body })
+      db.messages.insertMessage({
+        id,
+        from,
+        to,
+        type: 'status',
+        subject,
+        body,
+        senderUnverified: false
+      })
       return to
     }
     const { runtimeBotChats } = await import('../chats/bot-chat-session')

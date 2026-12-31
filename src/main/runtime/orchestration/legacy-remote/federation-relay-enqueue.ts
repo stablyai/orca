@@ -96,6 +96,7 @@ export class FederationRelayQueueStore extends OrchestrationStore {
         messageId: message.id,
         payload: encodeFederatedControlMessage({
           from: message.from_handle,
+          ...(message.sender_unverified === 0 ? { senderKnown: true as const } : {}),
           subject: message.subject,
           body: message.body,
           type: message.type,
@@ -114,6 +115,7 @@ export class FederationRelayQueueStore extends OrchestrationStore {
       payload: JSON.stringify({
         questionId: question.message_id,
         answerMessageId: message.id,
+        ...(message.sender_unverified === 0 ? { senderKnown: true } : {}),
         body: message.body
       })
     })
@@ -183,11 +185,13 @@ export class FederationRelayQueueStore extends OrchestrationStore {
         }
       }
       if (params.kind === 'worker_done') {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * from federation_relay_items is exactly its row type.
         const identicalReport = this.db
           .prepare(
             `SELECT * FROM federation_relay_items
            WHERE dispatch_id = ? AND direction = ? AND kind = 'worker_done'
-             AND payload = ? AND acked_at IS NULL
+             AND json_remove(payload, '$.senderKnown') = json_remove(?, '$.senderKnown')
+             AND acked_at IS NULL
            ORDER BY sequence DESC LIMIT 1`
           )
           .get(params.dispatchId, params.direction, params.payload) as

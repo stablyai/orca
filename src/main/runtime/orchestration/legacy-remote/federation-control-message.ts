@@ -6,11 +6,14 @@ import {
 } from '../db/messages/message-orca-provenance'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { OrchestrationError } from '../orchestration-error'
+import { isPairedSenderUnverified } from '#shared/orchestration/mailbox/sender-verification'
 
 const MESSAGE_TYPE_SET = new Set<MessageType>(MESSAGE_TYPES)
 
 export type FederatedControlMessage = {
   from: string
+  /** Its Orca worked the sender out; absent from an older one. */
+  senderKnown?: true
   subject: string
   body: string
   type: MessageType
@@ -45,6 +48,7 @@ export function parseFederatedControlMessage(payload: string): FederatedControlM
   }
   return {
     from: message.from,
+    ...(message.senderKnown === true ? { senderKnown: true as const } : {}),
     subject: message.subject,
     body: message.body,
     type: message.type as MessageType,
@@ -107,6 +111,7 @@ export function importFederatedControlMessage(
     id: params.messageId,
     runId: attachment.home_run_id,
     from: message.from,
+    senderUnverified: isPairedSenderUnverified(message.senderKnown, parsed.from),
     to: recipient,
     subject: message.subject,
     body: message.body,

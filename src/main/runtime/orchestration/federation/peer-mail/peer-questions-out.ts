@@ -132,6 +132,7 @@ export function tellUnpairedPeerQuestions(
         db.botRequestOutcomes.recordBotRequestOutcome(id, 'dropped')
       }
       return db.messages.insertMessage({
+        senderUnverified: false,
         from: serverName,
         to: recipient.ok ? recipient.to : handle,
         subject: 'Re: Question',

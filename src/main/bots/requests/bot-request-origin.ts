@@ -17,6 +17,8 @@ export function botRequestOriginLabel(origin: AutomationTriggeredBy): string {
 export type BotRequestCommandOrigin = {
   /** Sent by a local command with no Orca session, under a name it gave itself. */
   fromLocalCommand?: true
+  /** Orca worked out the sender; without it the sender is not verified. */
+  senderKnown?: true
 }
 
 export function commandOriginLine(record: BotRequestCommandOrigin): Record<string, string> {

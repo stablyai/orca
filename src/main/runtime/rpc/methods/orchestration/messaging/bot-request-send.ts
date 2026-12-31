@@ -1,5 +1,6 @@
 /** Stores mail to a bot with Orca's record of the request beside it, after the checks pass. */
 
+import { isReservedSenderName } from '#shared/orchestration/mailbox/sender-verification'
 import type {
   OrchestrationSendResult,
   OrchestrationUnsentResult
@@ -89,7 +90,11 @@ export async function sendToBot(
   if (!acting) {
     return null
   }
-  const note = await statusNoteInstead(context, mail, acting, receiving)
+  // A bot under a name Orca keeps for itself is never shown as a sender Orca worked out.
+  const sent = isReservedSenderName(acting.bot?.name ?? '')
+    ? { ...mail, senderUnverified: true }
+    : mail
+  const note = await statusNoteInstead(context, sent, acting, receiving)
   if (note) {
     return note
   }
@@ -97,7 +102,7 @@ export async function sendToBot(
   const receipt = await sendBotRequest({
     runtime,
     db,
-    ...mail,
+    ...sent,
     receiving,
     acting,
     senderRunId: mail.routing.run?.id,
@@ -272,6 +277,7 @@ async function admitBotRequestMail(
     const mail = {
       id: messageId,
       from: args.from,
+      senderUnverified: args.senderUnverified,
       ...handoffMailbox(recipient, address),
       subject: params.subject,
       body: params.body,

@@ -21,6 +21,7 @@ export function sendFederatedControlMail(args: {
   runtime: OrcaRuntimeService
   db: OrchestrationDb
   from: string
+  senderUnverified: boolean
   to: string
   messageRunId: string | undefined
   revalidateLegacyCoordinator: (() => string) | undefined
@@ -88,6 +89,7 @@ export function sendFederatedControlMail(args: {
     kind: 'control_message',
     payload: encodeFederatedControlMessage({
       from,
+      ...(args.senderUnverified ? {} : { senderKnown: true }),
       subject: params.subject,
       body: params.body ?? '',
       type: (params.type ?? 'status') as MessageType,

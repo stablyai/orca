@@ -11,6 +11,12 @@ import { ORCHESTRATION_LEGACY_RUN_ID } from '../../../../../shared/orchestration
 import type { OrchestrationCliCommand } from '../../workers/launch/orchestration-cli-command'
 import type { OrchestrationMailContent } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import { offersReplyHint } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
+import {
+  isSenderUnverified,
+  onOneLine,
+  SENDER_NOT_VERIFIED
+} from '#shared/orchestration/mailbox/sender-verification'
+import { escapeTerminalControlCharacters } from '#shared/terminal/output/terminal-control-character-escape'
 import { isTerminalHandle } from '../../../../../shared/terminal/terminal-handle-prefix'
 import {
   formatReportFollowUpLine,
@@ -133,6 +139,32 @@ function appendLegacyGuidance(
   }
 }
 
+// An agent reads this in its terminal. Line breaks and tabs stay, and a CRLF keeps both
+// characters, so ordinary mail arrives as it was written.
+export function withoutControlCharacters(value: string): string {
+  return value
+    .split('\r\n')
+    .map((line) => escapeTerminalControlCharacters(line))
+    .join('\r\n')
+}
+
+/** A JSON payload must still parse, so DEL and the codes after it, which JSON leaves as they are,
+ *  are written the way JSON writes a character. */
+export function payloadWithoutControlCharacters(payload: string): string {
+  try {
+    JSON.parse(payload)
+  } catch {
+    return withoutControlCharacters(payload)
+  }
+  // Parsed, so a carriage return can only stand between the parts, where a line feed says the same.
+  return withoutControlCharacters(
+    payload.replace(/\r(?!\n)/g, '\n').replace(/\p{Cc}/gu, (character) => {
+      const code = character.charCodeAt(0)
+      return code < 0x7f ? character : `\\u${code.toString(16).padStart(4, '0')}`
+    })
+  )
+}
+
 export function formatMessageBanner(msg: MessageRow, options: MessageFormattingOptions): string
 export function formatMessageBanner(msg: MessageRow): string
 export function formatMessageBanner(
@@ -165,7 +197,10 @@ export function formatMessageBannerWithContent(
       ? msg.from_handle
       : `${msg.from_handle.toUpperCase()} (${msg.from_handle})`)
 
-  const header = `──── From: ${from}${priorityTag}${authorityTag} (${msg.type}) ────`
+  // Orca's own words, ahead of the name, so neither a name nor a subject can stand in for them.
+  const header = isSenderUnverified(msg)
+    ? `──── [${SENDER_NOT_VERIFIED}] From: ${withoutControlCharacters(onOneLine(from))}${priorityTag}${authorityTag} (${msg.type}) ────`
+    : `──── From: ${withoutControlCharacters(from)}${priorityTag}${authorityTag} (${msg.type}) ────`
 
   const lines: string[] = [header]
   const appendField = (value: string, prefix = '', suffix = ''): readonly [number, number] => {
@@ -173,13 +208,15 @@ export function formatMessageBannerWithContent(
     lines.push(prefix + value + suffix)
     return [start, start + value.length]
   }
-  const subject = appendField(msg.subject, 'Subject: ')
+  const subject = appendField(withoutControlCharacters(msg.subject), 'Subject: ')
   if (authority !== 'current') {
     appendLegacyGuidance(lines, authority, options.supportedActionHints ?? [])
   }
 
-  const body = msg.body ? appendField(msg.body) : undefined
-  const payload = msg.payload ? appendField(msg.payload, '[Payload: ', ']') : undefined
+  const body = msg.body ? appendField(withoutControlCharacters(msg.body)) : undefined
+  const payload = msg.payload
+    ? appendField(payloadWithoutControlCharacters(msg.payload), '[Payload: ', ']')
+    : undefined
 
   if (authority === 'current' && options.followUp) {
     lines.push(`[${formatReportFollowUpLine(options.followUp, options.cliCommand ?? 'orca')}]`)
@@ -187,7 +224,7 @@ export function formatMessageBannerWithContent(
     const explicitFrom =
       msg.to_handle.startsWith('run:') || msg.to_handle.startsWith('dispatch:')
         ? ''
-        : ` --from ${msg.to_handle}`
+        : ` --from ${withoutControlCharacters(onOneLine(msg.to_handle))}`
     lines.push(
       `[Reply: ${options.cliCommand ?? 'orca'} orchestration reply --id ${msg.id}${explicitFrom} --body '...']`
     )

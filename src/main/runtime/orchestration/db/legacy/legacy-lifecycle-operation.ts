@@ -124,6 +124,7 @@ export class LegacyLifecycleStore extends OrchestrationStore {
         }
       } else {
         message = this.orchestration.messages.insertMessage({
+          senderUnverified: false,
           from: principal.terminal_handle,
           to: delivery.to,
           subject: params.message.subject,

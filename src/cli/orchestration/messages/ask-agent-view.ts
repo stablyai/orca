@@ -1,3 +1,8 @@
+import {
+  isSenderUnverified,
+  SENDER_NOT_VERIFIED
+} from '#shared/orchestration/mailbox/sender-verification'
+import { escapeTerminalControlCharacters } from '#shared/terminal/output/terminal-control-character-escape'
 import { renderCommand } from '../recovery/orchestration-mutation-recovery'
 import { resolveOrchestrationCliExecutable } from '../recovery/orchestration-recovery-command'
 import type { OrchestrationAskResult } from '#shared/orchestration/mailbox/orchestration-ask-result'
@@ -6,6 +11,7 @@ import { withReceiptNext } from '../receipt-next-text'
 
 type AskFields = {
   answer?: string
+  senderCheck?: string
   messageId: string | null
   threadId?: string
   pending?: true
@@ -45,6 +51,8 @@ export function askView(args: {
       const resume = resumeCommand(value)
       return {
         answer: value.answer ?? undefined,
+        senderCheck:
+          value.answer !== null && isSenderUnverified(value) ? SENDER_NOT_VERIFIED : undefined,
         messageId: value.messageId,
         threadId: value.threadId && value.threadId !== value.messageId ? value.threadId : undefined,
         pending: value.pending ? true : undefined,
@@ -61,10 +69,17 @@ export function askView(args: {
             : value.next
       }
     },
-    text: (fields, value) =>
-      fields.answer ??
-      fields.notice ??
-      withReceiptNext(askStatusLine(value, waitedMs(value)), fields),
+    text: (fields, value) => {
+      const answer =
+        fields.answer === undefined
+          ? undefined
+          : escapeTerminalControlCharacters(fields.answer.replaceAll('\r\n', '\n'))
+      return (
+        (fields.senderCheck ? `[${fields.senderCheck}]\n${answer}` : answer) ??
+        fields.notice ??
+        withReceiptNext(askStatusLine(value, waitedMs(value)), fields)
+      )
+    },
     failure: (value) => {
       if (value.legacyCompatibility?.resumeRequired) {
         return {

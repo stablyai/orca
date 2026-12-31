@@ -166,6 +166,7 @@ export const ORCHESTRATION_FEDERATION_RELAY_METHODS = [
               dispatchId: params.dispatchId,
               answerMessageId: reply.answerMessageId,
               body: reply.body,
+              senderKnown: reply.senderKnown,
               answerSenderReport: item.answerSenderReport
             })
             notify = () =>
@@ -238,6 +239,7 @@ function parseFederatedReply(payload: string): {
   questionId: string
   answerMessageId: string
   body: string
+  senderKnown: boolean
 } {
   let parsed: unknown
   try {
@@ -257,6 +259,7 @@ function parseFederatedReply(payload: string): {
   return {
     questionId: reply.questionId,
     answerMessageId: reply.answerMessageId,
-    body: reply.body
+    body: reply.body,
+    senderKnown: reply.senderKnown === true
   }
 }

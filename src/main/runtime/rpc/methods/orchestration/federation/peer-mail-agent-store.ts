@@ -8,6 +8,7 @@ import { resolveBareOrchestrationRecipient } from '../messaging/recipient-routin
 import { prepareSessionRecipient } from '../messaging/session-recipient'
 import { refuseLegacyAttachedRecipient } from '../messaging/legacy-attachment-recipient-refusal'
 import { admitQueuedTerminalDelivery } from '../messaging/send-delivery-admission'
+import { isPairedSenderUnverified } from '#shared/orchestration/mailbox/sender-verification'
 
 const NOTHING_DELIVERED = { effectsApplied: false } as const
 
@@ -21,6 +22,8 @@ export async function storePeerMailForAgent<R>(
     | 'conversationId'
     | 'messageId'
     | 'senderLabel'
+    | 'senderKnown'
+    | 'sender'
     | 'subject'
     | 'type'
     | 'priority'
@@ -117,6 +120,11 @@ export async function storePeerMailForAgent<R>(
     message: {
       id: params.messageId,
       from: params.senderLabel,
+      senderUnverified: isPairedSenderUnverified(
+        params.senderKnown,
+        params.senderLabel,
+        params.sender
+      ),
       to: mailbox.to,
       subject: params.subject,
       body: params.body,

@@ -5,7 +5,10 @@ import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import type { RpcContext } from '../../../core'
 import { BOT_REQUEST_OUTCOME_METHOD } from '../../bots/requests/request-outcome'
 import type * as RecipientRouting from './recipient-routing'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
+import { sendItemRequest } from '../../bots/items/items-add'
 import {
+  caller,
   DOCS_CHAT,
   memoryBotItemsRemote,
   RANGER_CHAT,
@@ -84,6 +87,49 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
   const messageCount = () => mail.db.db.prepare('SELECT COUNT(*) AS n FROM messages').get()
   const comments = (uid: string) =>
     items.events(uid, 0, 50).filter((event) => event.kind === 'commented')
+
+  it('marks the comment for a status from a caller Orca did not work out', async () => {
+    const { uid } = addItem('Fix the install docs')
+    const run = mail.db.runs.createRun({
+      objective: 'o',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: testOrcaSessionId(RANGER_THREAD)
+    })
+    const task = mail.db.tasks.createTask({ runId: run.id, spec: 's' })
+    mail.db.dispatches.createDispatchContext({
+      taskId: task.id,
+      assigneeHandle: 'term_worker',
+      creator: { kind: 'session', orcaSessionId: testOrcaSessionId(RANGER_THREAD) },
+      maxDepth: Number.MAX_SAFE_INTEGER
+    })
+    await harness.call(
+      'orchestration.send',
+      { from: 'term_worker', to: 'bot:Docs', type: 'status', subject: 'done' },
+      { runtime: mail.runtime }
+    )
+    expect(comments(uid)).toMatchObject([
+      { data: { text: '[sender not verified] Status from Ranger for Docs: done' } }
+    ])
+  })
+
+  it('stores an item request a bot’s own chat sends as from a known sender', async () => {
+    await sendItemRequest(
+      { runtime: mail.runtime, orchestrationCaller: caller(RANGER_THREAD) },
+      { type: 'handoff', to: 'bot:Docs', messageId: 'msg_item', subject: 's', body: 'b' }
+    )
+    expect(mail.db.inbox.getMessageById('msg_item')?.sender_unverified).toBe(0)
+  })
+
+  it('marks an item request from a bot named as Orca names its own senders', async () => {
+    mail.bots[0]!.name = 'orca:items'
+    await sendItemRequest(
+      { runtime: mail.runtime, orchestrationCaller: caller(RANGER_THREAD) },
+      { type: 'handoff', to: 'bot:Docs', messageId: 'msg_item', subject: 's', body: 'b' }
+    )
+    expect(mail.db.inbox.getMessageById('msg_item')?.sender_unverified).toBe(1)
+    expect(mail.db.botRequests.getBotRequest('msg_item')?.record).not.toContain('senderKnown')
+  })
 
   it('requires a reply to an accepted question from a sibling chat and wakes that asker once', async () => {
     const { uid } = addItem('Fix the install docs')

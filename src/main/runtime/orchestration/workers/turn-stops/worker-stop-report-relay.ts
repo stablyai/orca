@@ -55,6 +55,7 @@ export function relayWorkerMail(
     onInserted: mail.onInserted,
     payload: stringifyRedactedPayload({
       from: mail.from,
+      senderKnown: true,
       subject: mail.subject,
       body: mail.body,
       type: mail.notice ? 'status' : 'escalation',

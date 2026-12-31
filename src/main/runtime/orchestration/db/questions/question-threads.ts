@@ -101,6 +101,7 @@ export class QuestionStore extends OrchestrationStore {
     options?: string[]
     /** The asker's report mailbox; the Run when omitted. */
     to?: string
+    senderUnverified?: boolean
     /** `to` is a chat outside the Run. Its mail names no Run: a former coordinator's
      *  would be routed back to the Run it left. */
     outsideRun?: boolean
@@ -134,6 +135,7 @@ export class QuestionStore extends OrchestrationStore {
             options: params.options ?? []
           }),
           senderDispatchId: dispatch.id,
+          senderUnverified: params.senderUnverified,
           runId: params.outsideRun ? undefined : params.runId
         })
         this.db
@@ -172,6 +174,7 @@ export class QuestionStore extends OrchestrationStore {
       runId: string
       body: string
       captureSender?: () => string | undefined
+      senderUnverified?: boolean
       /** Runs in the same write as an answer it takes, never for a repeated one. */
       onAccepted?: (question: QuestionRow, mailbox: string) => void
     } & (
@@ -282,6 +285,7 @@ export class QuestionStore extends OrchestrationStore {
           to: asker?.to ?? `dispatch:${question.dispatch_id}`,
           subject: 'Re: Question',
           answerSenderSnapshot: params.captureSender?.(),
+          senderUnverified: params.senderUnverified,
           body: params.body,
           threadId: question.message_id,
           replyTo: question.message_id,

@@ -3,6 +3,7 @@
 // admitted after the acknowledgment; one from any other server (unset or switch off) waits behind
 // that server's prompt; one for no active agent is declined.
 import { z } from 'zod'
+import { isReservedSenderName } from '#shared/orchestration/mailbox/sender-verification'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RuntimeHostPart } from '../../../construction/runtime-host-part'
 import type { RuntimeOrchestrationPart } from '../../runtime-orchestration-part'
@@ -75,7 +76,14 @@ function declineBody(machine: string, to: string, reason: PairedServerDeclineRea
 function declinePairedServerAsk(
   runtime: { parts: { host: Pick<RuntimeHostPart, 'readMachineName'> } },
   db: OrchestrationDb,
-  ask: { conversationId: string; messageId: string; to: string; subject: string },
+  ask: {
+    conversationId: string
+    messageId: string
+    to: string
+    subject: string
+    /** The notice repeats the ask's address and subject, so it is only as known as their sender. */
+    senderKnown?: boolean
+  },
   reason: PairedServerDeclineReason = { kind: 'declined' }
 ): void {
   const noticeId =
@@ -86,6 +94,8 @@ function declinePairedServerAsk(
   const machine = runtime.parts.host.readMachineName()
   queuePeerMailReply(db, ask.conversationId, noticeId, {
     senderLabel: `${ask.to} on ${machine}`,
+    // Nor when that address is a name Orca keeps for itself.
+    ...(ask.senderKnown && !isReservedSenderName(ask.to) ? { senderKnown: true } : {}),
     fromAddress: ask.to,
     subject: replySubject(ask.subject),
     body: declineBody(machine, ask.to, reason),
@@ -117,7 +127,8 @@ export function declineHeldPairedServerAsk(
         conversationId: row.conversation_id,
         messageId: row.message_id,
         to: ask.success ? ask.data.to : `bot:${row.bot_id}`,
-        subject: ask.success ? ask.data.subject : 'Message'
+        subject: ask.success ? ask.data.subject : 'Message',
+        senderKnown: ask.success ? ask.data.senderKnown : undefined
       },
       reason
     )
@@ -213,7 +224,8 @@ function decideAsk(
         conversationId: item.conversationId,
         messageId: item.messageId,
         to: ask.to,
-        subject: ask.subject
+        subject: ask.subject,
+        senderKnown: ask.senderKnown
       },
       reason
     )
@@ -276,6 +288,7 @@ export async function importPairedServerItem(
           conversationId: item.conversationId,
           messageId: item.messageId,
           ...mail,
+          sender,
           threadId: threadId ?? undefined,
           peerFingerprint: asks.pairing,
           environmentId: asks.environmentId,

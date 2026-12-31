@@ -12,6 +12,7 @@ import type { BotRequestPerson } from '#shared/bots/access/bot-acts-for'
 import { botShareAskerOf } from '#shared/bots/chats/bot-home-of'
 import { botHomeOfChat } from '../../../../../bots/access/bot-conversation-acts-for'
 import { agentMessageSenderName } from '../../../../../../shared/agent-session/journal/agent-session-message-source'
+import { isPairedSenderUnverified } from '#shared/orchestration/mailbox/sender-verification'
 
 // Deliveries being admitted on this Orca, by message id.
 const admitting = new Set<string>()
@@ -111,6 +112,11 @@ export async function deliverPeerMailToBot(
         homeOnceClosed: params.homeOnceClosed,
         attachments: params.attachments,
         from: params.senderLabel,
+        senderUnverified: isPairedSenderUnverified(
+          params.senderKnown,
+          params.senderLabel,
+          params.sender
+        ),
         to: params.to,
         sender,
         routing: { run: undefined },

@@ -13,6 +13,7 @@ import type {
 } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   formatOrchestrationCheckText,
+  withSenderCheck,
   prepareOrchestrationCheckOutput,
   type OrchestrationCheckResult
 } from '#shared/orchestration/mailbox/orchestration-check-output'
@@ -90,11 +91,25 @@ export const ORCHESTRATION_CHECK_HANDLER: Record<string, CommandHandler> = {
     }
     result = {
       ...result,
-      result: prepareOrchestrationCheckOutput(result.result, callerLabel, flags.has('format'))
+      result: prepareOrchestrationCheckOutput(
+        result.result,
+        callerLabel,
+        flags.has('format'),
+        resolveCompatibilityCliCommand()
+      )
     }
     if (flags.has('full')) {
-      printResult(result, json, (value) =>
-        withReceiptNext(formatOrchestrationCheckText(value, callerLabel), value)
+      printResult(
+        {
+          ...result,
+          result: { ...result.result, messages: withSenderCheck(result.result.messages) }
+        },
+        json,
+        (value) =>
+          withReceiptNext(
+            formatOrchestrationCheckText(value, callerLabel, resolveCompatibilityCliCommand()),
+            value
+          )
       )
     } else {
       printOrchestrationResult(result, json, checkView(callerLabel))

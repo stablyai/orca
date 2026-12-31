@@ -42,6 +42,7 @@ import { recordWorkerStatusNoteIfOwnCoordinator } from './worker-status-note'
 import { sentSessionRequestRouting } from './sent-session-request-journal'
 import { prepareGroupMailBinding } from '../../../../../bots/groups/bot-group-peer-mail-binding'
 import { withRecipientWarnings, type SendRecipientWarning } from './send-recipient-warning'
+import { isCallerUnverified } from './sender-proof'
 
 function nestedQuestionSender(
   params: { from?: string; to?: string; type?: string },
@@ -95,6 +96,7 @@ export const ORCHESTRATION_SEND_METHODS = [
         paneKey: reporter.paneKey
       })
       const senderPaneKey = sender.paneKey ?? undefined
+      const senderUnverified = isCallerUnverified(runtime, from, reporter.paneKey, context)
       // Why: a session caller was already bound to its own identity at the dispatch entry.
       if (isDispatchMutationMessageType(params.type) && !orchestrationCaller) {
         assertLifecycleCallerIsNotAnotherParty(runtime, {
@@ -112,6 +114,7 @@ export const ORCHESTRATION_SEND_METHODS = [
           runtime,
           db,
           from,
+          senderUnverified,
           senderPaneKey,
           remoteAttachment,
           processIncarnation: processIncarnation(),
@@ -153,7 +156,14 @@ export const ORCHESTRATION_SEND_METHODS = [
       // `--to dispatch:<id> --item <n>`: new work for that item, which only a follow-up can take.
       const { forItem, params: forParams } = splitForItem(to, params)
       params = forParams
-      const botRoute = await routeBotMail(context, { params, from, to, sender, routing })
+      const botRoute = await routeBotMail(context, {
+        params,
+        from,
+        senderUnverified,
+        to,
+        sender,
+        routing
+      })
       if ('receipt' in botRoute) {
         return botRoute.receipt
       }
@@ -235,6 +245,7 @@ export const ORCHESTRATION_SEND_METHODS = [
             db,
             addressedDispatchId,
             from,
+            senderUnverified,
             params,
             forItem,
             planFollowUp: params.delivery === 'immediate' ? () => undefined : planFollowUp
@@ -275,6 +286,7 @@ export const ORCHESTRATION_SEND_METHODS = [
           runtime,
           db,
           from,
+          senderUnverified,
           to,
           messageRunId,
           revalidateLegacyCoordinator,
@@ -313,6 +325,7 @@ export const ORCHESTRATION_SEND_METHODS = [
           runtime,
           db,
           from,
+          senderUnverified,
           to,
           dispatchId: routing.dispatchId,
           redirectedDispatchId,
@@ -337,6 +350,7 @@ export const ORCHESTRATION_SEND_METHODS = [
         runtime,
         db,
         from,
+        senderUnverified,
         groupAddress: to,
         sender,
         senderPaneKey,
