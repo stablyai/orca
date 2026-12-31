@@ -24,6 +24,8 @@ type Line = {
   last?: { seq: number; text: string }
   /** The backend refused a key; nothing follows it while the journal's resend is due. */
   held: boolean
+  /** A key was refused, and not everything is confirmed since. */
+  refused: boolean
   endsLine: boolean
   /** Text waited through a lost connection, until it is confirmed or dropped. */
   interrupted: boolean
@@ -64,8 +66,14 @@ export class PtyInputJournals {
     }
   }
 
-  /** Text that must reach the terminal before anything newer. */
-  isWaiting(id: string): boolean {
+  /** Text a verified write must not overtake, also while it is on its way again. */
+  mustGoFirst(id: string): boolean {
+    const line = this.lines.get(id)
+    return !!line && (line.interrupted || line.refused || this.isWaiting(id))
+  }
+
+  /** Text this window still has to send. */
+  private isWaiting(id: string): boolean {
     const line = this.lines.get(id)
     return !!line && (!this.isOpen() || line.held) && line.journal.hasUnacknowledgedInput()
   }
@@ -84,6 +92,7 @@ export class PtyInputJournals {
       sentThrough: 0,
       confirmed: 0,
       held: false,
+      refused: false,
       endsLine: false,
       interrupted: false,
       progress: []
@@ -163,12 +172,14 @@ export class PtyInputJournals {
     line.journal.acknowledge(ack.applied, 'applied')
     if (!line.journal.hasUnacknowledgedInput()) {
       line.last = undefined
+      line.refused = false
       this.settle(line, 'delivered')
       if (!this.shells.has(id)) {
         this.forget(id)
       }
     } else if (refused) {
       line.held = true
+      line.refused = true
       line.journal.acknowledge(ack.applied, 'resend')
     } else if (progressed) {
       line.journal.resume(line.target.stream, line.target.endpoint)

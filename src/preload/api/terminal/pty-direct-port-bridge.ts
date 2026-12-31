@@ -128,12 +128,14 @@ function hasPtyId(payload: unknown): payload is { id: string } {
   )
 }
 
+/** A plain close answers false when the terminal stays, a fenced one "refused". */
 function isRefused(outcome: unknown): boolean {
   return (
-    !!outcome &&
-    typeof outcome === 'object' &&
-    'outcome' in outcome &&
-    outcome.outcome === 'refused'
+    outcome === false ||
+    (!!outcome &&
+      typeof outcome === 'object' &&
+      'outcome' in outcome &&
+      outcome.outcome === 'refused')
   )
 }
 
@@ -288,7 +290,7 @@ const writeAccepted: PtyApi['writeAccepted'] = async (id, data, inputKind, optio
   }
   if (
     (options?.requireWriteSettlement || options?.requireStartupDialog) &&
-    journals.isWaiting(id)
+    journals.mustGoFirst(id)
   ) {
     return false
   }
@@ -328,12 +330,12 @@ export function invokePty<T>(channel: string, payload: unknown): Promise<T> {
   if (!direct) {
     return ipcRenderer.invoke(channel, payload)
   }
-  const fenced = channel === 'pty:killFenced'
-  const id = (fenced || channel === 'pty:kill') && hasPtyId(payload) ? payload.id : undefined
+  const closes = channel === 'pty:kill' || channel === 'pty:killFenced'
+  const id = closes && hasPtyId(payload) ? payload.id : undefined
   // Closed while the backend is away: the stop reaches the shell late, and waiting text must not run first.
   const dropped = id && journals.forgetWaiting(id, false)
-  // The rest of the line is refused from here on. Only a refused close announces the loss.
-  const unannounced = id && dropped && fenced && interruptLine(id, dropped.endsLine)
+  // The rest of the line is refused from here on. Only a refused or failed close announces the loss.
+  const unannounced = id && dropped && interruptLine(id, dropped.endsLine)
   const reply = invokeDirect(channel, payload)
   if (unannounced) {
     void reply

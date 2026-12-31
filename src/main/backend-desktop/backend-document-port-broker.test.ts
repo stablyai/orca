@@ -450,6 +450,10 @@ it('delivers typing once and in order through two lost connections, or none of w
       ['\r', true],
       ['d', undefined]
     ])
+    // Newer text that skips the kept input must not overtake it.
+    const verified = () =>
+      ptyApi.writeAccepted('t', 'v', 'driving', { requireWriteSettlement: true })
+    expect(await verified()).toBe(false)
     const { stream } = third[0].p
     third.splice(0).forEach(() => {
       settle(last, { stream, shell: 'shell-1', applied: 0, reason: 'not-ready' })
@@ -460,7 +464,7 @@ it('delivers typing once and in order through two lost connections, or none of w
     expect(third).toEqual([])
     await vi.advanceTimersByTimeAsync(100)
     third.splice(0).forEach((frame) => apply(frame, (ack) => settle(last, ack)))
-    await flush()
+    await vi.advanceTimersByTimeAsync(2000)
     expect(shell).toBe('bc\rde')
     // A confirmation overtakes the resend of a late refusal; the next key must not wait for either.
     ptyApi.write('t', 'f', 'driving')
@@ -471,6 +475,7 @@ it('delivers typing once and in order through two lost connections, or none of w
     settle(last, { stream, shell: 'shell-1', applied: 6 })
     await flush()
     expect(third.at(-1)?.p).toMatchObject({ data: 'g', resumed: true })
+    expect(await verified()).toBe(false)
     ptyApi.write('t', 'h', 'driving')
     await flush()
     third.splice(0).forEach((frame) => apply(frame, () => {}))
