@@ -108,11 +108,12 @@ export function classifyGitRemoteOutcomeError(op: GitOp, st: GitSt, err: unknown
   }
   const fp = op === 'force_push'
   const blocked: Extract<GitP, { result: 'blocked' }>['reason'] | null =
+    // First: a hook's own output can hold any of the wordings below.
+    (st === 'push' && pushHookFailureSummary(raw) !== null && 'push_hook') ||
     (re.FRESH_MERGE_CONFLICT_ERROR_PATTERN.test(raw) && 'merge_conflict') ||
     (re.UNCONCLUDED_MERGE_ERROR_PATTERN.test(raw) && 'unresolved_merge') ||
     (fp && raw === re.FORCE_PUSH_DESTINATION_UNVERIFIED_MESSAGE && 'no_upstream') ||
     (fp && raw === re.FORCE_PUSH_DESTINATION_CHANGED_MESSAGE && 'lease_rejected') ||
-    (st === 'push' && pushHookFailureSummary(raw) !== null && 'push_hook') ||
     (st === 'push' && fp && re.FORCE_PUSH_REJECTED_PATTERN.test(raw) && 'lease_rejected') ||
     (st === 'push' && re.PUSH_REJECTED_PATTERN.test(raw) && 'non_fast_forward') ||
     (re.LOCAL_CHANGES_BLOCKED_PATTERN.test(raw) && 'local_changes') ||
