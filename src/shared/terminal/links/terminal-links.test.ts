@@ -355,6 +355,57 @@ describe('terminal path helpers', () => {
   )
 
   it.each([
+    [
+      'SyntaxError: /home/u/app/src/a.js: /home/u/app/package.json: Expected double-quoted property name in JSON at position 122 (line 8 column 1)',
+      40,
+      '/home/u/app/package.json',
+      8,
+      1
+    ],
+    [
+      "Failed to load '/home/u/app/pyproject.toml': Invalid statement (at line 9, column 1)",
+      20,
+      '/home/u/app/pyproject.toml',
+      9,
+      1
+    ],
+    [
+      'package.json: Failed to json decode (Expecting value: line 8 column 1 (char 122))',
+      3,
+      'package.json',
+      8,
+      1
+    ],
+    [
+      'Invalid TOML file /home/u/app/pyproject.toml: Empty key at line 9 col 0',
+      20,
+      '/home/u/app/pyproject.toml',
+      9,
+      1
+    ],
+    [
+      'SyntaxError: /home/u/app/src/a.js: /home/u/app/package.json: Expected double-quoted property name in JSON at position 122 (line 8 column 1)',
+      20,
+      '/home/u/app/src/a.js',
+      null,
+      null
+    ],
+    [
+      'SyntaxError: /home/u/app/src/a.js: package.json: Expected double-quoted property name in JSON at position 122 (line 8 column 1)',
+      20,
+      '/home/u/app/src/a.js',
+      null,
+      null
+    ],
+    ['see docs/a.md: the table (line 3, column 2)', 8, 'docs/a.md', null, null]
+  ])(
+    'reads the location a JSON or TOML parser prints for the file it names in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
+
+  it.each([
     '\\\\attacker.example\\share\\file.txt',
     '//attacker.example/share/file.txt',
     '\\\\?\\UNC\\attacker.example\\share\\file.txt',
