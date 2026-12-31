@@ -141,11 +141,23 @@ export async function settleWorkItemDetailsFetch(
     result = null
   }
   if (error || result === null) {
+    const loaded = prev.details?.item
+    // Offline looks the same as gone here, so a loaded item stays shown.
+    if (
+      targetError &&
+      loaded &&
+      (!args.target || matchesGitHubWorkItemTarget(loaded, args.target))
+    ) {
+      targetError = false
+      error = undefined
+    }
     // An ordinary unavailable response keeps existing detail without introducing an error.
     touchWorkItemDetailsCache(detailsCacheKey, {
       ...prev,
       pending: undefined,
-      ...(targetError ? { details: null, fetchedAt: 0 } : {}),
+      // The next open reads again.
+      fetchedAt: 0,
+      ...(targetError ? { details: null } : {}),
       ...(args.userAction
         ? {}
         : error
