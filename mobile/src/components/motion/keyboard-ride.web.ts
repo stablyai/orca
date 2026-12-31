@@ -226,7 +226,9 @@ function createKeyboardRide(
     const scrollerFrom = drawn - transcriptTop() - from
     const scrollerTo = way - lift
     if (Math.abs(scrollerFrom) >= 0.5 || Math.abs(scrollerTo) >= 0.5) {
-      body.style.overflow = scroller === body ? '' : 'hidden'
+      // A chat under glass runs on past its box, where this clip would cut it at the composer.
+      const inside = scroller !== body && scroller.offsetHeight <= body.offsetHeight
+      body.style.overflow = inside ? 'hidden' : ''
       slide(scroller, scrollerFrom, scrollerTo, timing)
     }
     slide(column, from, lift, timing)
