@@ -31,6 +31,7 @@ import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/acp/antigravity-acp-l
 import { dispatchClaudeTurn } from '../../claude/structured/dispatch/claude-structured-dispatch'
 import { claudeDispatchMessageContent } from '../../claude/structured/dispatch/claude-structured-dispatch-content'
 import { dispatchPiRpcMessage } from '../../pi/rpc/rpc-message-dispatch'
+import { dispatchZcodeTurn } from '../../zcode/structured/turns/zcode-structured-turn-dispatch'
 import { beginSubmissionHandover } from './delivery/structured-agent-session-handover'
 import { dispatchedBody } from './delivery/structured-agent-session-handover-dispatch'
 import { createClaudeJournalTranslator } from '../../claude/structured/journal/claude-structured-journal-translation'
@@ -416,6 +417,15 @@ const REFUSALS: [string, NativeChatImageRefBlock, Dispatch][] = [
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: refused before any other member is read.
       const session = { shrinksImages: true } as never
       return dispatchPiRpcMessage(session, input, { warn: () => {}, error: () => {} }, () => true)
+    }
+  ],
+  [
+    'zcode',
+    missing,
+    (dispatch) => {
+      const lane = { openTurnId: null, translator: { forgetSend: () => {} } }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: refused before any other member is read.
+      return dispatchZcodeTurn({ dispatch, lane } as never)
     }
   ],
   [
