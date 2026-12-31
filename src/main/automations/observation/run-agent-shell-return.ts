@@ -64,5 +64,9 @@ export async function readRunAgentShellReturn(
   ) {
     return null
   }
-  return exitCode === null || isUserQuitExitStatus(exitCode) ? 'quit' : 'failed'
+  if (exitCode === null || isUserQuitExitStatus(exitCode)) {
+    return 'quit'
+  }
+  // With no process on record, an agent stopped by Ctrl-Z or under a nested shell looks like a crash.
+  return (await agents.confirmTerminalShellAlone(ptyId)) ? 'failed' : null
 }
