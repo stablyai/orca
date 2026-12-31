@@ -10,7 +10,7 @@ const PLACEHOLDER = /^\uE000ORCA_VISUAL_(\d+)\uE000$/
 const CARD_PREFIX = '\uE000ORCA_CARD_'
 const CARD_PLACEHOLDER = /^\uE000ORCA_CARD_(\d+)\uE000$/
 
-export type MobileMarkdownVisualLines = {
+type MobileMarkdownVisualLines = {
   /** The content with each recognized directive line replaced by a placeholder line. */
   text: string
   directives: NativeChatVisualDirective[]

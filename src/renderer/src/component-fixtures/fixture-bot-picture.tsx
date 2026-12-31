@@ -1,12 +1,12 @@
 // The bot picture picker as fixtures frame it: a sample bot, upload and image-agent stubs, New bot and
 // Settings around the picker, and the steps that open its description field.
 import { stubBots } from './fixture-bots'
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import type {
   AvatarGenerationApi,
   AvatarGenerationCapability,
   AvatarImageAgent
-} from '../../../shared/avatar-generation/avatar-generation-contract'
+} from '#shared/avatar-generation/avatar-generation-contract'
 import { useAppStore } from '@/store'
 import { useBotPictureSetting } from '@/components/settings/bots/use-bot-picture-setting'
 import { BotPictureButton } from '@/components/bots/avatars/BotPictureButton'

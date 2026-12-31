@@ -1,3 +1,4 @@
+import { notifyPtyDeliveryChanged } from '../../../pty/pane/delivery-changed'
 import {
   getPtyHostBindings,
   type PtyIpcEvent,
@@ -66,6 +67,7 @@ export class PtyWindowHolderRegistry {
         this.holderByPtyId.delete(ptyId)
       }
     }
+    notifyPtyDeliveryChanged({ defaultWindowId: slot.webContentsId })
     return slot
   }
 
@@ -213,6 +215,7 @@ export class PtyWindowHolderRegistry {
     }
     // 3. Detach previous holder state after the new holder is live and bound.
     onDetachedFromPrevious(ptyId, previousSlot, nextSlot)
+    notifyPtyDeliveryChanged({ ptyIds: [ptyId] })
     return true
   }
 
@@ -224,11 +227,14 @@ export class PtyWindowHolderRegistry {
     if (this.defaultSlot === slot) {
       this.defaultSlot = null
     }
+    const ptyIds: string[] = []
     for (const [ptyId, holder] of this.holderByPtyId) {
       if (holder === slot) {
         this.holderByPtyId.delete(ptyId)
+        ptyIds.push(ptyId)
       }
     }
+    notifyPtyDeliveryChanged({ ptyIds })
   }
 
   dispose(): void {

@@ -17,13 +17,13 @@ import {
   probeWorktreeLock,
   refreshRemovalRegistration
 } from './worktree-removal-lock'
-import type { OrcaHooks } from '../../../shared/workspace-setup/orca-yaml-hook-types'
-import type { ArchiveHookOverride } from '../../../shared/worktree/removal/archive-hook-removal-gate'
+import type { OrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
+import type { ArchiveHookOverride } from '#shared/worktree/removal/archive-hook-removal-gate'
 import type { ArchiveProjectStore } from '../../workspace-hooks/archive-project-env'
 import { readFinderCleanupRootId } from '../../filesystem/host-tree-removal'
 import { runHook } from '../../workspace-hooks/hooks'
 import { gateWorktreeRemovalOnArchiveHook } from './worktree-archive-hook-gate'
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   createLockedWorktreeRemovalError,
   differentCheckoutAtPathError,
@@ -31,8 +31,8 @@ import {
   PreflightWorktreeLockError,
   SUBMODULE_REMOVAL_REFUSAL,
   CheckoutIdentityRefusal
-} from '../../../shared/worktree/removal/removal'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
+} from '#shared/worktree/removal/removal'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import {
   assertRegisteredLocalWorktreePreflight,
   readRegisteredWorktreeForRemoval,
@@ -347,7 +347,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
 }
 
 /** Unlink shared links only while the exact accepted `.git` marker file still proves checkout ownership. */
-export async function removeVerifiedWorktreeLinkedPaths(
+async function removeVerifiedWorktreeLinkedPaths(
   canonicalWorktreePath: string,
   linkedPaths: readonly string[],
   guard: AcceptedCheckoutGuard,

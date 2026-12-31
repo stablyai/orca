@@ -8,8 +8,8 @@ import { forgetHostModelCatalogSnapshots } from '@/runtime/native-chat/model-cat
 import { useAppStore } from '@/store/index'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { isAgentCliUpdateAgent } from '../../../../../../../shared/agent-launch/installation/agent-cli-update'
-import { isRemoteServerOlderThanClientVersion } from '../../../../../../../shared/remote-runtime/host-updates/remote-server-version-skew'
+import { isAgentCliUpdateAgent } from '#shared/agent-launch/installation/agent-cli-update'
+import { isRemoteServerOlderThanClientVersion } from '#shared/remote-runtime/host-updates/remote-server-version-skew'
 import {
   AgentLaunchPickerDropdown,
   type AgentLaunchPickerDropdownPick
@@ -17,19 +17,19 @@ import {
 import { retryAgentPickerCatalog } from '../../../../agent/agent-launch-picker-acquisition'
 import { useAgentPickerDraftScope } from '../../../../agent/agent-launch-picker-drafts'
 import { agentLaunchSetupShownChoices } from '../../../../agent/agent-launch-setup-state'
-import { agentPickerOpeningAgent } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
-import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
+import { agentPickerOpeningAgent } from '#shared/agent-launch/picker/agent-launch-picker-listing'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   codexChatPickDefaults,
   codexLiveSwitchDefaults,
   type AgentPickerEntry
-} from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
-import { agentPickerEffectiveChoices } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-effective-choices'
+} from '#shared/agent-launch/picker/agent-launch-picker'
+import { agentPickerEffectiveChoices } from '#shared/agent-launch/picker/agent-launch-picker-effective-choices'
 import type {
   SessionOptionDescriptor,
   SessionOptionsCliUpdate,
   SessionOptionValue
-} from '../../../../../../../shared/native-chat/input/native-chat-session-options'
+} from '#shared/native-chat/input/native-chat-session-options'
 import {
   sessionOptionsCliUpdateFromView,
   useNativeChatCliUpdate
@@ -38,11 +38,14 @@ import type { NativeChatHarnessSwitchControl } from '../structured/use-native-ch
 import { HarnessPendingSwitchNotice } from './HarnessPendingSwitchNotice'
 import { NativeChatModelCliUpdatePrompt } from './NativeChatModelCliUpdatePrompt'
 import { resolveModelCliUpdatePrompt } from '#shared/native-chat/input/session-options/native-chat-model-cli-update'
-import { useHarnessSwitcherEntries } from './use-harness-switcher-entries'
+import { useHarnessSwitcherEntries, type HarnessChatRow } from './use-harness-switcher-entries'
+import { customChatChoice } from '@/components/agent/custom-chat-picker'
 import {
   buildHarnessSwitcherChatEntries,
   harnessSwitcherValue,
   liveHarnessPick,
+  mergeLiveActiveCatalog,
+  modelRowStillLoading,
   switchModelLabel,
   switchOptionsFromChoices
 } from './native-chat-harness-switcher-options'
@@ -134,8 +137,20 @@ function ClaudeUpdateSettingsButton({
   )
 }
 
+// The picker closes only once the pick it took is saved, so a refused one stays in view.
+function useCloseAfterSwitch(onClose: () => void) {
+  const lastSwitch = useRef(Promise.resolve(true))
+  const close = () => void lastSwitch.current.then((saved) => saved && onClose())
+  const track = (pick: Promise<boolean>) => {
+    lastSwitch.current = pick
+  }
+  return { close, track }
+}
+
 function HarnessSwitcherBody({
   entries,
+  customChats,
+  customModels,
   harnessSwitch,
   model,
   options,
@@ -150,6 +165,8 @@ function HarnessSwitcherBody({
   loadingAgents
 }: NativeChatHarnessSwitcherPopoverProps & {
   entries: AgentPickerEntry[]
+  customChats?: HarnessChatRow[]
+  customModels?: ReadonlyMap<string, AgentPickerEntry['catalog']>
   loadingAgents?: number
   paneAgent: Agent | undefined
   onPaneChange: (agent: Agent) => void
@@ -206,25 +223,21 @@ function HarnessSwitcherBody({
   )
   const live = useMemo(() => [model, ...options], [model, options])
   const effort = options.find((row) => row.id === 'effort')
-  const effortLevel =
-    effort?.kind.type === 'select' && effort.valueSource !== 'unknown'
-      ? effort.kind.currentValue
-      : undefined
   const chatEntries = useMemo(
     () =>
       buildHarnessSwitcherChatEntries(
         entries,
         activeAgent,
         selectedAgent,
-        effortLevel,
+        effort?.kind.type === 'select' && effort.valueSource !== 'unknown'
+          ? effort.kind.currentValue
+          : undefined,
         model,
         options
       ),
-    [entries, activeAgent, selectedAgent, effortLevel, model, options]
+    [entries, activeAgent, selectedAgent, effort, model, options]
   )
-  // The picker closes only once the pick it took is saved, so a refused one stays in view.
-  const lastSwitch = useRef(Promise.resolve(true))
-  const close = () => void lastSwitch.current.then((saved) => saved && onClose())
+  const { close, track } = useCloseAfterSwitch(onClose)
   const openingAgent = agentPickerOpeningAgent(
     chatEntries,
     isTuiAgent(selectedAgent) ? selectedAgent : null,
@@ -285,6 +298,30 @@ function HarnessSwitcherBody({
   // A pick resolves as a chat, never as the agent's preferred Terminal setup.
   // A live write in flight holds further picks, rail ones too, which it would drop.
   const writing = live.some((row) => pendingIds.has(row.id))
+  const applyActive = (
+    picked: Record<string, string> | undefined,
+    entry?: AgentPickerEntry,
+    modelPicked?: boolean
+  ) => {
+    const writes = liveHarnessPick(picked, live, entry, modelPicked)
+    const apply = () => writes.forEach(([row, next]) => onSetOption(row, next))
+    const switched = harnessSwitch.switchTo(activeAgent)
+    // Nothing staged: apply now, even before the chat can switch agents; the host clear still runs.
+    if (!harnessSwitch.pickedTargetSelection && !harnessSwitch.clearingPick) {
+      apply()
+      track(Promise.resolve(true))
+      return
+    }
+    // Applied once the pick is saved, so a refused one changes nothing.
+    track(
+      switched.then((saved) => {
+        if (saved) {
+          apply()
+        }
+        return saved
+      })
+    )
+  }
   const pick: AgentLaunchPickerDropdownPick = (
     agent,
     draft,
@@ -323,7 +360,7 @@ function HarnessSwitcherBody({
         ? switchOptionsFromChoices({ ...choices, options: { ...defaults, ...shownOptions } })
         : undefined
       const label = entry && choices ? switchModelLabel(entry, choices) : undefined
-      lastSwitch.current = harnessSwitch.switchTo(agent, picked, label)
+      track(harnessSwitch.switchTo(agent, picked, label))
       return
     }
     const choices = chat && entry ? agentPickerEffectiveChoices(entry, chat) : chat?.choices
@@ -331,26 +368,69 @@ function HarnessSwitcherBody({
     const picked = choices
       ? switchOptionsFromChoices({ ...choices, options: { ...defaults, ...choices.options } })
       : undefined
-    const writes = liveHarnessPick(picked, live, entry, modelPicked)
-    const apply = () => writes.forEach(([row, next]) => onSetOption(row, next))
-    const switched = harnessSwitch.switchTo(agent)
-    // Nothing staged: apply now, even before the chat can switch agents; the host clear still runs.
-    if (!harnessSwitch.pickedTargetSelection && !harnessSwitch.clearingPick) {
-      apply()
-      lastSwitch.current = Promise.resolve(true)
-      return
-    }
-    // Applied once the pick is saved, so a refused one changes nothing.
-    lastSwitch.current = switched.then((saved) => {
-      if (saved) {
-        apply()
-      }
-      return saved
-    })
+    applyActive(picked, entry, modelPicked)
   }
   return (
     <AgentLaunchPickerDropdown
       entries={chatEntries}
+      choices={customChats?.map((row) => {
+        const label = row.displayName ?? row.agent
+        const active = row.agent === activeAgent
+        const takePick = () => {
+          if (writing || harnessSwitch.switching || unavailable) {
+            return false
+          }
+          onNotePick()
+          return true
+        }
+        const staged =
+          pickedTargetSelection?.agent === row.agent ? pickedTargetSelection.options : undefined
+        const saved = customModels?.get(row.agent) ?? { origin: 'unknown' as const }
+        const catalog = active
+          ? mergeLiveActiveCatalog({ agent: row.agent, catalog: saved }, model, options).catalog
+          : saved
+        return customChatChoice({
+          agent: row.agent,
+          label,
+          executionHostId: row.executionHostId,
+          checked: selectedAgent === row.agent,
+          catalog,
+          model:
+            active && model.kind.type === 'select'
+              ? (model.fallbackModel ?? model.kind.currentValue)
+              : staged?.model,
+          effort: active ? undefined : staged?.effort,
+          modelDisabled: active && !model.settable && !modelRowStillLoading(model),
+          live: active
+            ? {
+                effort,
+                onEffort: (effort) => {
+                  if (takePick()) {
+                    applyActive({ effort })
+                  }
+                }
+              }
+            : undefined,
+          onPick: (picked, effort) => {
+            if (!takePick()) {
+              return
+            }
+            if (active) {
+              applyActive({ model: picked.id }, undefined, true)
+            } else {
+              const options = { model: picked.id, ...(effort ? { effort } : {}) }
+              track(harnessSwitch.switchTo(row.agent, options, picked.label))
+            }
+          },
+          onSelect: () => {
+            if (!takePick()) {
+              return
+            }
+            track(harnessSwitch.switchTo(row.agent, undefined, label))
+            close()
+          }
+        })
+      })}
       agent={isTuiAgent(selectedAgent) ? selectedAgent : null}
       keptAgent={isTuiAgent(activeAgent) ? activeAgent : undefined}
       value={value}
@@ -404,8 +484,8 @@ function ObservedHarnessSwitcherBody(
     onPaneChange: (agent: Agent) => void
   }
 ): React.JSX.Element {
-  const { entries, loadingAgents } = useHarnessSwitcherEntries(props.harnessSwitch, props.paneAgent)
-  return <HarnessSwitcherBody {...props} entries={entries} loadingAgents={loadingAgents} />
+  const inventory = useHarnessSwitcherEntries(props.harnessSwitch, props.paneAgent)
+  return <HarnessSwitcherBody {...props} {...inventory} />
 }
 
 /** The launch picker as the composer's agent and model pick; mounted only while open. */

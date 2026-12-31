@@ -4,12 +4,12 @@
  * Automatic starts also stop when ORCA_WSL_MOVE_AUTO=0; explicit user actions still run.
  */
 import { app, ipcMain, type WebContents } from 'electron'
-import { wslMoveJournalKey } from '../../../shared/wsl-move/wsl-move-cutover'
+import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
 import {
   WSL_MOVE_ORCHESTRATOR_STATUS_CHANNEL,
   type WslMoveOrchestratorRecord,
   type WslMoveOrchestratorUserAction
-} from '../../../shared/wsl-move/wsl-move-orchestrator-types'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
 import type { Store } from '../../persistence/loading-store/store'
 import { readWslMoveChainSummary } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal'
 import {
@@ -63,7 +63,11 @@ import {
 import { withScheduledChatContinues } from './wsl-move-blocking-chats'
 import { wslHostRemovalPending, type WslMoveHostConnectMode } from './wsl-move-host-connect'
 import { isWslMoveHostReady, prepareWslMoveOrchestratorHost } from './wsl-move-orchestrator-host'
-import { noteWslMoveFinished } from '../../wsl/host-lifecycle/wsl-host-setup-failures'
+import {
+  noteWslMoveFinished,
+  wslBridgeProjectsLeft
+} from '../../wsl/host-lifecycle/wsl-host-setup-failures'
+import { wslMoveLeavesProjects } from './wsl-move-leaves-projects'
 import { notingGivenBack, notingLeftBehind } from './wsl-move-left-behind-hold'
 import { notingUsersPreview, notingUsersStart } from './wsl-move-user-failed-hold'
 import { holdOnlineForStoppedMoves } from './wsl-move-stopped-hold-online'
@@ -118,6 +122,7 @@ function createOrchestrator(
     // Stage 2: the code's rollout for this install, unless a cached policy decides it.
     autoMovesBridgeProjects: () => wslMoveAutoMovesBridgeProjectsFor(store),
     prepareHost: (...request) => prepareWslMoveOrchestratorHost(userDataPath, ...request),
+    leavesProjects: wslMoveLeavesProjects,
     isDistroInUse: async (distro, check) =>
       await isDistroInUse(store, userDataPath, distro, () =>
         wslMoveDistroMappedDrivesLastKnown(store, distro, check)
@@ -126,7 +131,7 @@ function createOrchestrator(
       hasUnmovedWslProject(store, distro, wslMoveDistroKnownMappedDrives(store, distro).mapped),
     mayHaveWork: async (distro) => {
       const mayHaveWork = await mayHaveLocalWslMoveWork(store, userDataPath, distro)
-      if (!mayHaveWork) {
+      if (!mayHaveWork && !wslBridgeProjectsLeft(distro, [])) {
         void noteWslMoveFinished(distro)
       }
       return mayHaveWork

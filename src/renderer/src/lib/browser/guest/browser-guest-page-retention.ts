@@ -1,7 +1,7 @@
 import {
   BROWSER_GUEST_UNLOAD_TIMEOUT_MS,
   type BrowserGuestIdleDiscardToken
-} from '../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
+} from '#shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import { browserGuestActivity, reportBrowserGuestVisibility } from './browser-guest-activity'
 
 /** Native destruction can arrive before the IPC reply, or survive a lost reply. */

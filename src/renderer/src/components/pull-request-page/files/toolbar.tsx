@@ -15,9 +15,9 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { isPRFileViewed } from '@/components/github/pr-file-content-size'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { shouldIgnoreTrimWhitespace } from '../../../../../shared/source-control/diff/diff-whitespace'
+import { shouldIgnoreTrimWhitespace } from '#shared/source-control/diff/diff-whitespace'
 import { useTranslate } from '@/i18n/use-translate'
-import type { GitHubPRFile } from '../../../../../shared/github/pull-requests/pull-request-types'
+import type { GitHubPRFile } from '#shared/github/pull-requests/pull-request-types'
 import { appStoreActions } from '@/store/actions'
 
 type DiffLayout = 'unified' | 'split'

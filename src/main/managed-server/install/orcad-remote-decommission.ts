@@ -22,12 +22,12 @@ import {
 } from '../lifecycle/orcad-managed-remote-stop'
 import { settleOrcadDecommissionStop } from '../lifecycle/orcad-decommission-stop'
 import type { OrcadSlotOptions } from '../activation/orcad-recovery-slot'
-import type { OrcadDecommissionResult } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-decommission'
+import type { OrcadDecommissionResult } from '#shared/remote-runtime/orcad-lifecycle/orcad-decommission'
 import {
   describeOrcadLiveWork,
   ORCAD_UPDATE_ADMISSION_FENCE_MS,
   type OrcadTerminalCensus
-} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import type { OrcadTerminalCensusRequestOptions } from '../lifecycle/orcad-terminal-census-client'
 
 type OrcadDecommissionOptions = OrcadSlotOptions & {

@@ -14,7 +14,7 @@ import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-c
 import type { ReattachedAgentStatus } from '../output/reattached-agent-status'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 
-export type LaunchedAgentForegroundsHost = {
+type LaunchedAgentForegroundsHost = {
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   getPtyController(): RuntimePtyController | null
   getOutputSequence(ptyId: string): number

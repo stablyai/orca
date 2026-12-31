@@ -13,7 +13,7 @@ import {
   loadTaskPageJiraProjectStatusOrder
 } from '@/components/task-page/jira/listing/task-page-jira-status-order'
 import { createTaskPageJiraLoadFailureState } from '@/components/task-page/jira/listing/task-page-jira-load-state'
-import { isBareJiraIssueNumber } from '../../../../../../shared/jira/jira-search-input-jql'
+import { isBareJiraIssueNumber } from '#shared/jira/jira-search-input-jql'
 import { useTaskSearchDebouncedApply } from '../../use-task-search-debounced-apply'
 import { loadTaskPageJiraIssues } from './task-page-jira-list-request'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'

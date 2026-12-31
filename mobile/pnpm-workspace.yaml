@@ -25,10 +25,13 @@ overrides:
 patchedDependencies:
   # Native Sitemap lacks a browser location and mounts outside the layout that hides the splash.
   expo-router@58.1.0: patches/expo-router@58.1.0.patch
+  # iOS push completion can free a request while the app delegate is still starting it.
+  expo-task-manager@58.0.15: patches/expo-task-manager@58.0.15.patch
   '@xterm/addon-webgl@0.20.0-beta.333': patches/@xterm__addon-webgl@0.20.0-beta.333.patch
   react-native-webview@14.0.1: patches/react-native-webview@14.0.1.patch
   react-native@0.88.2: patches/react-native@0.88.2.patch
   react-native-libsodium@1.7.0: patches/react-native-libsodium@1.7.0.patch
   react-native-gesture-handler@3.4.0: patches/react-native-gesture-handler@3.4.0.patch
   micromark-core-commonmark@2.0.4: patches/micromark-core-commonmark@2.0.4.patch
+  react-native-web@0.21.4: patches/react-native-web@0.21.4.patch
   '@xterm/xterm@6.1.0-beta.340': patches/@xterm__xterm@6.1.0-beta.340.patch

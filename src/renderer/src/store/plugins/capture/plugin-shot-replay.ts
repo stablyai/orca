@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { PluginDeclarativeNode } from '../../../../../shared/plugins/declarative/plugin-declarative-catalog'
+import type { PluginDeclarativeNode } from '#shared/plugins/declarative/plugin-declarative-catalog'
 
 /** `orca plugin shot --scenario`: a tree drawn detached from any plugin, for one capture. */
 export type PluginShotReplayPreview = {

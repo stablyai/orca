@@ -2,12 +2,13 @@ import {
   decodeTerminalStreamFrame,
   decodeTerminalStreamJson,
   TerminalStreamOpcode
-} from '../../../../../../shared/terminal/stream/terminal-stream-protocol'
+} from '#shared/terminal/stream/terminal-stream-protocol'
 import { AGENT_SESSION_HOST_AUTHORITY_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { SAVED_RESUME_ORIGIN_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/protocol-version'
 import { TERMINAL_SPAWN_INTENT_RUNTIME_CAPABILITY } from '#shared/terminal/runtime-policy/terminal-runtime-capabilities'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
-import { toRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import {
   createRemoteRuntimeTransportMocks,
   readyHostSessionInventoryResponse
@@ -223,6 +224,76 @@ it('keeps a live split open when separate stale host listings show only its sibl
 
   expect(onError.mock.calls).toEqual([])
   expect(transport.getPtyId()).toBe(toRemoteRuntimePtyId('terminal-1', wsl))
+})
+
+it('keeps keys typed in an outage when a late answer had named the terminal this one replaced', async () => {
+  const { transport } = await createPane(wsl, true, 'web-terminal-host-tab-1')
+  onTestFinished(() => transport.destroy?.())
+  const { queueAcceptedWebSessionTerminalSnapshot: publish } =
+    await import('@/runtime/web-session-tabs-sync/terminal-handles/web-session-terminal-handle-events')
+  const listed = (terminal: string): RuntimeMobileSessionTabsResult => ({
+    worktree: 'wt-1',
+    publicationEpoch: 'epoch-1',
+    snapshotVersion: 1,
+    activeGroupId: null,
+    activeTabId: 'host-tab-1::pane:1',
+    activeTabType: 'terminal',
+    tabs: [
+      {
+        type: 'terminal',
+        id: 'host-tab-1::pane:1',
+        parentTabId: 'host-tab-1',
+        leafId: 'pane:1',
+        title: 'Terminal',
+        isActive: true,
+        status: 'ready',
+        terminal,
+        incarnationId: `${terminal}-run`
+      }
+    ]
+  })
+  let current = 'terminal-1'
+  let answerLate: (() => void) | null = null
+  let holdsNextActivation = false
+  bridge.runtimeCall.mockImplementation(async (request) => {
+    const result = listed(current)
+    if (request.method === 'session.tabs.activate' && holdsNextActivation) {
+      holdsNextActivation = false
+      await new Promise<void>((resolve) => (answerLate = resolve))
+    }
+    return request.method.startsWith('session.tabs.')
+      ? { ok: true, result }
+      : { ok: true, result: {} }
+  })
+  const subscribed = async (count: number): Promise<void> => {
+    await vi.waitFor(() => expect(bridge.subscribeFrameCount()).toBe(count), 5_000)
+    const { streamId } = bridge.latestSubscribePayload()
+    callbacks?.onResponse({ ok: true, result: { type: 'subscribed', streamId, capabilities: {} } })
+    bridge.emitSnapshot(streamId, 'prompt$ ')
+    await vi.waitFor(() => expect(transport.getRecoveryState?.().phase).toBe('connected'))
+  }
+  transport.attach({ existingPtyId: toRemoteRuntimePtyId('terminal-1', wsl), callbacks: {} })
+  await subscribed(1)
+
+  holdsNextActivation = true
+  callbacks?.onClose?.()
+  await vi.waitFor(() => expect(answerLate).not.toBeNull())
+  current = 'terminal-2'
+  publish(listed(current), wsl)
+  await vi.waitFor(() => expect(transport.getPtyId()).toBe(toRemoteRuntimePtyId(current, wsl)))
+  answerLate!()
+  await new Promise((resolve) => setTimeout(resolve))
+  await subscribed(2)
+
+  callbacks?.onClose?.()
+  transport.sendInput('typed in the outage', 'driving')
+  await subscribed(3)
+  const sent = () =>
+    bridge.subscriptionSendBinary.mock.calls
+      .map(([bytes]) => decodeTerminalStreamFrame(bytes))
+      .filter((frame) => frame?.opcode === TerminalStreamOpcode.Input)
+      .map((frame) => new TextDecoder().decode(frame!.payload))
+  await vi.waitFor(() => expect(sent()).toEqual(['typed in the outage']))
 })
 
 it('marks an exit check it repeats after the pane is live again as its own', async () => {
