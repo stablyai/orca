@@ -17,6 +17,7 @@ import {
   type TerminalMultiplexConnection
 } from './terminal-multiplex-connection'
 import type { TerminalMultiplexStream } from './terminal-stream-types'
+import { answerQueriesHeldByPause } from './terminal-multiplex-output-pause'
 import { continueBehindImage } from './terminal-multiplex-recovery-image'
 import {
   discardPendingMultiplexOutput,
@@ -151,6 +152,7 @@ export async function publishMultiplexInitialSnapshot(
   stream.lastResizeCols = serialized?.cols ?? size?.cols
   stream.buffering = false
   const pendingOutput = stream.pendingOutput.splice(0)
+  answerQueriesHeldByPause(state, stream)
   if (stream.readsCoveredOutput && typeof snapshotOutputSeq === 'number') {
     // The daemon's screen can be ahead of the output that has reached this process.
     continueBehindImage(state, stream, {
