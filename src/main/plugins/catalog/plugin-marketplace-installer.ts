@@ -86,12 +86,15 @@ export class PluginMarketplaceInstaller {
       inspectPreviewFiles(listing, this.hostVersion, this.imageCache)
     )
     const authorRepository = releaseAuthorRepository(listing.release)
+    // An old list can only say "not checked"; whether Orca could look just now says more.
+    const known = listing.blockedByKillList
     const blocked =
-      listing.blockedByKillList ??
-      (await (listIsFresh ? chatAppApprovalNotice : latestChatAppApprovalNotice)({
-        ...files,
-        pluginKey
-      }))
+      known && (listIsFresh || !known.unchecked)
+        ? known
+        : await (listIsFresh ? chatAppApprovalNotice : latestChatAppApprovalNotice)({
+            ...files,
+            pluginKey
+          })
     // Why every preview, not only updates: an install link to an installed plugin replaces it too.
     const moved = marketplaceInstallMoved(await this.readLockEntry(pluginKey), listing.source)
     return {
