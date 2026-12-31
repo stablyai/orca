@@ -42,11 +42,11 @@ export async function settleTerminalServiceForRemoval<
   }
   const asked = worktreeHostIdentity(store, args.worktreeId, hostId)
   await settleTerminalServiceStart(runtime, asked.hostId)
-  const { identityKey } = worktreeHostIdentity(store, args.worktreeId, hostId)
+  const { identityKey } = worktreeHostIdentity(store, args.worktreeId, asked.hostId)
   if (asked.identityKey && identityKey && identityKey !== asked.identityKey) {
     throw differentCheckoutAtPathError(worktreePath)
   }
-  return hostId ? { ...args, hostId } : args
+  return asked.hostId ? { ...args, hostId: asked.hostId } : args
 }
 
 export async function stopPtysForDestructiveWorktreeRemoval(
