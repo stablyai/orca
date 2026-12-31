@@ -8707,7 +8707,8 @@
       "valueSaved": "Saved",
       "hostMcpServers": "Your MCP servers",
       "signInNeedsNewerOrca": "Signing in to apps needs a newer version.",
-      "lostLogin": "Saved sign-in or key is missing"
+      "lostLogin": "Saved sign-in or key is missing",
+      "hostMcpAllOff": "All host servers are turned off"
     },
     "handToBot": {
       "title": "Hand {{name}} to a bot",

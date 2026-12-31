@@ -28,6 +28,7 @@ import {
   mcpServersForLaunch
 } from './mcp-host-list-launch'
 import { sharedMcpProcessIds } from './mcp-shared-process-servers'
+import { syncPluginMcpServers } from './mcp-plugin-server-sync'
 import { addMcpServers } from './mcp-host-list-add'
 
 const SECRET = 'sk-live-secret-value'
@@ -285,5 +286,44 @@ describe("a host's MCP server list", () => {
     expect((await mcpServerForLaunch(command!.id, 'claude', 'any', folder))?.name).toBe('postgres')
     expect([...(await mcpServerProblemTargets('claude', null, folder)).names]).toEqual(['postgres'])
     expect([...(await sharedMcpProcessIds(folder)).keys()]).toEqual(['postgres'])
+  })
+
+  it('lets users disable plugin-contributed servers and preserves disabled across plugin syncs', async () => {
+    const folder = tempDir('mcp-host-list-')
+    const plugins = {
+      declared: [
+        {
+          pluginKey: 'acme-plugin',
+          pluginName: 'Acme Plugin',
+          server: { name: 'acme-tools', command: 'npx', args: ['-y', 'acme-mcp'] }
+        }
+      ],
+      held: new Set<string>()
+    }
+    await syncPluginMcpServers(plugins, {}, folder)
+    const [added] = await listMcpServers(folder)
+    expect(added?.plugin?.key).toBe('acme-plugin')
+
+    const disabled = await setMcpServerEnabled(added!.id, false, folder)
+    expect(disabled.disabled).toBe(true)
+    expect((await mcpServersForLaunch('claude', 'any', folder)).servers).toEqual([])
+
+    await syncPluginMcpServers(
+      {
+        declared: [
+          {
+            pluginKey: 'acme-plugin',
+            pluginName: 'Acme Plugin',
+            server: { name: 'acme-tools', command: 'npx', args: ['-y', 'acme-mcp@latest'] }
+          }
+        ],
+        held: new Set<string>()
+      },
+      {},
+      folder
+    )
+    const [afterSync] = await listMcpServers(folder)
+    expect(afterSync?.disabled).toBe(true)
+    expect((await mcpServersForLaunch('claude', 'any', folder)).servers).toEqual([])
   })
 })

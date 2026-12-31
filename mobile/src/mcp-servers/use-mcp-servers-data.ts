@@ -321,9 +321,9 @@ function useMcpServerProblems(
     signature: string
     problems: Readonly<Record<string, BotToolProblem>>
   }>({ signature: '', problems: {} })
-  // Checked again when a server comes, goes, or changes connection details (not on switches).
+  // Checked again when an enabled server comes, goes, toggles on/off, or changes connection details.
   const signature = servers
-    ?.filter((server) => !server.signIn)
+    ?.filter((server) => !server.signIn && !server.disabled)
     .map((server) => `${server.id}\u0001${server.transport}\u0001${server.detail}`)
     .join('\0')
   const runKey = signature ? `${signature}\u0002${refreshCount}` : ''

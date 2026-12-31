@@ -73,8 +73,17 @@ export function McpServersPane({
   const confirm = useConfirmationDialog()
   const target = useStableMcpTarget(given)
   const mountedRef = useMountedRef()
-  const { list, discovered, problems, error, refreshing, checkingProblems, refresh } =
-    useMcpServers(target, true)
+  const {
+    list,
+    discovered,
+    problems,
+    error,
+    refreshing,
+    checkingProblems,
+    refresh,
+    checkProblems,
+    forgetProblem
+  } = useMcpServers(target, true)
   const agents = useMcpServerAgents(target)
   const { workspaces } = useMcpHostWorkspaces(target, list?.projectBoundBotHomeKeys)
   const [adding, setAdding] = useState(false)
@@ -118,14 +127,16 @@ export function McpServersPane({
     const title = mcpServerTitle(server.name)
     setTogglingIds((current) => new Set([...current, server.id]))
     void setMcpServerEnabled(target, server.id, enabled)
-      .then(() =>
-        showMcpServerChangeToast(
+      .then(() => {
+        forgetProblem(server.id)
+        void checkProblems()
+        return showMcpServerChangeToast(
           target,
           enabled
             ? t('settings.mcpServers.toast.enabled', '{{name}} turned on', { name: title })
             : t('settings.mcpServers.toast.disabled', '{{name}} turned off', { name: title })
         )
-      )
+      })
       .catch((caught: unknown) => {
         if (isMcpMethodMissing(caught)) {
           toast.error(
