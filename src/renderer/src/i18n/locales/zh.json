@@ -24672,6 +24672,7 @@
         "removed": "账户已移除",
         "sendWith": "使用 {{account}} 发送",
         "signInOnHost": "请在 {{host}} 上登录 {{account}}。",
+        "signedOutOnHost": "{{account}} 已在 {{host}} 上退出登录。",
         "continueWith": "使用 {{account}} 继续"
       }
     },
@@ -28901,7 +28902,7 @@
         "notMovedOther": "另有 {{count}} 个会话未移动",
         "review": "查看",
         "restartCount_other": "重启 {{count}} 个会话",
-        "reviewBody_other": "无法确认 {{count}} 个 Claude 会话是否已切换至 {{next}}。",
+        "reviewBody_other": "{{count}} 个 Claude 会话可能未切换至 {{next}}。",
         "body_other": "{{count}} 个 Claude 会话仍在 {{previous}} 上运行。重启后，各对话将在 {{next}} 上继续。忙碌的会话会中断当前工作并立即重启",
         "reasonSharedSession": "在另一个窗格中也已打开",
         "strandedOne": "1 个 Claude 会话可能仍在 {{previous}} 上。请手动重启以切换",
@@ -28918,7 +28919,7 @@
         "restartNowOne": "立即重启",
         "restartNowOther": "重启 {{count}} 个",
         "reasonHooksOff": "Claude 状态钩子已关闭",
-        "reviewBody_one": "无法确认 {{count}} 个 Claude 会话是否已切换至 {{next}}。",
+        "reviewBody_one": "{{count}} 个 Claude 会话可能未切换至 {{next}}。",
         "body_one": "{{count}} 个 Claude 会话仍在使用 {{previous}} 运行。重启后将在 {{next}} 上继续对话。忙碌中的会话会停止当前工作并立即重启。",
         "restartCount_one": "重启 {{count}} 个会话"
       },

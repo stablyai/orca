@@ -27031,6 +27031,7 @@
         "removed": "Аккаунт удалён",
         "sendWith": "Отправить через {{account}}",
         "signInOnHost": "Войдите в {{account}} на {{host}}.",
+        "signedOutOnHost": "На {{host}} выполнен выход из {{account}}.",
         "continueWith": "Продолжить через {{account}}"
       }
     },
@@ -30222,10 +30223,10 @@
         "restartCount_other": "Перезапустить {{count}} сессии",
         "restartCount_few": "Перезапустить {{count}} сессии",
         "restartCount_many": "Перезапустить {{count}} сессий",
-        "reviewBody_one": "Не удалось подтвердить перенос сеансов Claude на {{next}} ({{count}}).",
-        "reviewBody_other": "Не удалось подтвердить перенос сеансов Claude на {{next}} ({{count}}).",
-        "reviewBody_few": "Не удалось подтвердить перенос сеансов Claude на {{next}} ({{count}}).",
-        "reviewBody_many": "Не удалось подтвердить перенос сеансов Claude на {{next}} ({{count}}).",
+        "reviewBody_one": "Возможно, {{count}} сеанс Claude не перенесён на {{next}}.",
+        "reviewBody_other": "Возможно, {{count}} сеанса Claude не перенесены на {{next}}.",
+        "reviewBody_few": "Возможно, {{count}} сеанса Claude не перенесены на {{next}}.",
+        "reviewBody_many": "Возможно, {{count}} сеансов Claude не перенесены на {{next}}.",
         "body_one": "{{count}} сессия Claude всё ещё работает на {{previous}}. Перезапуск продолжит разговор на {{next}}. Занятые сессии прерывают текущую работу и перезапускаются сразу.",
         "body_other": "{{count}} сессии Claude всё ещё работает на {{previous}}. Перезапуск продолжит каждый разговор на {{next}}. Занятые сессии прерывают текущую работу и перезапускаются сразу.",
         "body_few": "{{count}} сессии Claude всё ещё работают на {{previous}}. Перезапуск продолжит каждый разговор на {{next}}. Занятые сессии прерывают текущую работу и перезапускаются сразу.",

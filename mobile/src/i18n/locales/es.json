@@ -2004,7 +2004,7 @@
       "continueWith": "Continuar con {{account}}",
       "removed": "Cuenta eliminada",
       "sendWith": "Enviar con {{account}}",
-      "signInOnHost": "Inicia sesión en {{account}} en {{host}}.",
+      "signedOutOnHost": "{{account}} tiene la sesión cerrada en {{host}}.",
       "signedOut": "{{account}} tiene la sesión cerrada."
     }
   },

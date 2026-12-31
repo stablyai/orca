@@ -23,6 +23,7 @@ type Offer = {
   keys: Map<string, string>
   left: number
   turns: Map<string, string>
+  warned: boolean
   sleeping: Awaited<ReturnType<typeof sleepingPanes>>
   running?: Batch['running']
 }
@@ -193,7 +194,7 @@ async function execute(
 async function inspect(receipt: Receipt, previous?: Offer, admitted?: Tracking) {
   const { pick, sessions, queue } = receipt
   const { runtime } = pick
-  const batch: Batch = { rows: new Map(), asked: previous?.turns }
+  const batch: Batch = { rows: new Map(), asked: previous?.turns, warned: previous?.warned }
   try {
     const pending = queue.movesFinished
     if (!admitted && pending) {
@@ -218,7 +219,7 @@ async function inspect(receipt: Receipt, previous?: Offer, admitted?: Tracking) 
     }
     const keys = new Map<string, string>()
     const turns = new Map<string, string>()
-    let liveCount = 0
+    let [liveCount, workingCount] = [0, 0]
     let left = previous?.left ?? batch.unavailable ?? 0
     let unread = 0
     for (const [id, check] of batch.rows) {
@@ -235,6 +236,7 @@ async function inspect(receipt: Receipt, previous?: Offer, admitted?: Tracking) 
           turns.set(id, row.turn)
         }
         liveCount += Number(row.live)
+        workingCount += Number(!!row.working)
       }
     }
     if (unread && pick.current()) {
@@ -256,11 +258,13 @@ async function inspect(receipt: Receipt, previous?: Offer, admitted?: Tracking) 
       id: offerId,
       keys,
       turns,
+      warned: workingCount > 0,
       running: liveCount ? undefined : batch.running
     }
     receipt.timer.refresh()
     receipt.expires = Date.now() + 300_000
-    const counts = { count: keys.size + sleeping.size, liveCount, ...batch.counts?.(keys) }
+    const live = { liveCount, workingCount }
+    const counts = { count: keys.size + sleeping.size, ...live, ...batch.counts?.(keys) }
     return { action: 'offer', offerId, accountLabel: pick.accountLabel, ...counts } as const
   } finally {
     batch.release?.()
