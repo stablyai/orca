@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react'
 import { Dimensions, Keyboard, type KeyboardEvent, type KeyboardMetrics } from 'react-native'
-import { remainingKeyboardMotionMs } from '../../../modules/orca-mobile-web-shell/src/keyboard-motion'
+import {
+  lastKeyboardMove,
+  type KeyboardMove
+} from '../../../modules/orca-mobile-web-shell/src/keyboard-motion'
 import { subscribeKeyboardInset } from '../../layout/reserved-regions'
 import { hostOs } from '../host-os'
 
 const IOS_KEYBOARD_MOTION_MS = 250
-let androidMotionMs = 0
+let androidMove: KeyboardMove | null = null
 
 // iOS frames are window-relative, and a resized iPad window can leave some or all of the keyboard outside it.
 function keyboardWindowOverlap({ screenX, screenY, width, height }: KeyboardMetrics): number {
@@ -24,8 +27,8 @@ function motionMsOf(event: KeyboardEvent): number {
   if (hostOs() === 'ios') {
     return event.duration
   }
-  androidMotionMs = remainingKeyboardMotionMs()
-  return androidMotionMs
+  androidMove = lastKeyboardMove()
+  return keyboardMotionMs()
 }
 
 // Use iOS will-events to animate with the keyboard, Android did-events where will-events do not exist.
@@ -160,7 +163,26 @@ export function measuredSoftKeyboardHeight(): number | null {
   return Keyboard.metrics()?.height ?? 0
 }
 
-/** How long the keyboard takes to reach the height last reported. */
+/** How long the keyboard still takes to reach the height last reported. */
 export function keyboardMotionMs(): number {
-  return hostOs() === 'ios' ? IOS_KEYBOARD_MOTION_MS : androidMotionMs
+  return hostOs() === 'ios'
+    ? IOS_KEYBOARD_MOTION_MS
+    : androidMove === null
+      ? 0
+      : Math.max(0, androidMove.startedAt + androidMove.ms - Date.now())
+}
+
+/** What the app draws starts with the keys; only the page can be told late, and joins them part-way. */
+export function keyboardMotion(): { ms: number; passedMs: number } {
+  return { ms: keyboardMotionMs(), passedMs: 0 }
+}
+
+/** The move to the height last reported, for the page to join it where it is; undefined on iOS. */
+export function keyboardMove(): KeyboardMove | undefined {
+  return androidMove ?? undefined
+}
+
+/** The app hears its own keyboard close; the page's sibling moves ahead of the news. */
+export function dismissKeyboard(): void {
+  Keyboard.dismiss()
 }

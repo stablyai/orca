@@ -1,0 +1,40 @@
+import type { ReactNode, RefObject } from 'react'
+import { StyleSheet, useWindowDimensions, View, type HostInstance } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useOwnKeyboardOcclusion } from '../../platform/keyboard/own-keyboard'
+import { hostOs } from '../../platform/host-os'
+import { useSystemTextScale } from '../../theme/use-system-text-scale'
+import { navBarHeightAt } from './NavBar'
+
+/** A chat's box with its buttons, or a terminal's keys over its last lines. */
+const LEAST_ROOM = 100
+
+/** Folds a screen's header away while a phone on its side has no room between it and the keyboard for what is typed. */
+export function KeyboardYieldingHeader({
+  column,
+  keeps = 0,
+  children
+}: {
+  /** What is under the header, with the field that is typed into. */
+  column: RefObject<HostInstance | null>
+  /** Height that stays, such as the header's own room under the status bar. */
+  keeps?: number
+  children: ReactNode
+}): React.JSX.Element {
+  const { height } = useWindowDimensions()
+  const insets = useSafeAreaInsets()
+  const header = insets.top + navBarHeightAt(useSystemTextScale())
+  const keyboard = useOwnKeyboardOcclusion(column)
+  // Android's keyboard is measured from over the navigation bar.
+  const below = hostOs() === 'android' ? insets.bottom : 0
+  const folded = keyboard > 0 && height - header - keyboard - below < LEAST_ROOM
+  return (
+    <View style={folded && [styles.folded, { height: keeps }]} aria-hidden={folded}>
+      {children}
+    </View>
+  )
+}
+
+const styles = StyleSheet.create({
+  folded: { overflow: 'hidden' }
+})

@@ -16,6 +16,7 @@ import { X } from 'lucide-react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { hexToRgb } from '#shared/color/rgba-contrast'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { useKeyboardLeaving } from '../../platform/keyboard/keyboard-leaving'
 import { useWindowBottomKeyboardHeight } from '../../platform/keyboard/use-window-bottom-keyboard-height'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
@@ -157,7 +158,9 @@ export function BottomSearchBar({
   const fadeId = `bottom-search-bar-fade-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
   const fadeColor = inSheet ? colors.sheetSurface : grouped ? colors.groupedPage : colors.bgBase
   const searchInputRef = useRef<TextInputInstance>(null)
-  const [focused, setFocused] = useState(false)
+  const [holdsFocus, setFocused] = useState(false)
+  const keyboardLeaving = useKeyboardLeaving()
+  const focused = holdsFocus && !keyboardLeaving
   const [barHeight, setBarHeight] = useState(0)
   const [shown, setShown] = useState(true)
   const coveredHeight = barHeight + lift
@@ -167,11 +170,11 @@ export function BottomSearchBar({
     }
   }, [barHeight, coveredHeight, onCoveredHeightChange])
   useEffect(() => {
-    if (hidden && focused) {
+    if (hidden && holdsFocus) {
       searchInputRef.current?.blur()
       setFocused(false)
     }
-  }, [hidden, focused])
+  }, [hidden, holdsFocus])
   useMobileDictationClearance(hidden || !shown ? 0 : coveredHeight)
   const searching = focused || keyboardUp || (hasSearch ?? value.trim() !== '')
   // Close stays until the bar has come down: iOS's late click at the tapped spot would otherwise hit the primary action that replaced it.

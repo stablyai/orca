@@ -1,5 +1,6 @@
 import { Keyboard } from 'react-native'
 import { hostOs } from '../host-os.web'
+import { setKeyboardLeaving } from './keyboard-leaving.web'
 import { subscribeSoftKeyboard } from './keyboard-occlusion.web'
 import { isTextField } from './keyboard-persisting-taps'
 
@@ -107,6 +108,7 @@ export function startBlurringOnKeyboardClose(): () => void {
     if (pendingBlur !== null) {
       clearTimeout(pendingBlur.timer)
       pendingBlur = null
+      setKeyboardLeaving(false)
     }
     blurAfterOutsidePress = false
     clearOutsidePointer()
@@ -267,6 +269,8 @@ export function startBlurringOnKeyboardClose(): () => void {
         }
         if (downOutside !== null) {
           trackOutsidePointer(downOutside)
+        } else if (!isHardwareTypingSince(closedAt)) {
+          setKeyboardLeaving(true)
         }
       }
     }

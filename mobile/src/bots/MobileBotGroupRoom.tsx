@@ -19,6 +19,7 @@ import { useHostProtocolGates } from '../components/host-connection/host-protoco
 import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { ItemsIcon } from '../components/icons/ItemsIcons'
+import { KeyboardYieldingHeader } from '../components/nav-bar/KeyboardYieldingHeader'
 import { NavBar } from '../components/nav-bar/NavBar'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import {
@@ -260,42 +261,44 @@ export function MobileBotGroupRoom({
           connected={connected}
         />
       ))}
-      <NavBar
-        leading={
-          <NavBarButton
-            icon={ChevronLeft}
-            accessibilityLabel={t('bots.groups.back', 'Back')}
-            onPress={dictation.back}
-          />
-        }
-        title={anyRoomGroup?.name ?? t('bots.groups.group', 'Group')}
-        {...botGroupNavFaces(faces, workingCount, t)}
-        trailing={
-          <>
-            {itemsOnPhone ? (
-              <NavBarButton
-                icon={ItemsIcon}
-                active={itemsOpen}
-                accessibilityLabel={t('session.header.items', 'Items')}
-                onPress={() => setItemsOpen(true)}
-              />
-            ) : null}
+      <KeyboardYieldingHeader column={columnRef}>
+        <NavBar
+          leading={
             <NavBarButton
-              icon={Ellipsis}
-              accessibilityLabel={t('bots.groups.groupActions', 'Group actions')}
-              onPress={() => setMenu('actions')}
+              icon={ChevronLeft}
+              accessibilityLabel={t('bots.groups.back', 'Back')}
+              onPress={dictation.back}
             />
-          </>
-        }
-      />
-      {anyRoomGroup?.threads?.length || threads.threadId ? (
-        <MobileBotGroupRoomBar
-          group={anyRoomGroup ?? { name: '', threads: [] }}
-          threads={threads}
-          createDisabled={!connected || startingThread}
-          onNewThread={() => void startThread()}
+          }
+          title={anyRoomGroup?.name ?? t('bots.groups.group', 'Group')}
+          {...botGroupNavFaces(faces, workingCount, t)}
+          trailing={
+            <>
+              {itemsOnPhone ? (
+                <NavBarButton
+                  icon={ItemsIcon}
+                  active={itemsOpen}
+                  accessibilityLabel={t('session.header.items', 'Items')}
+                  onPress={() => setItemsOpen(true)}
+                />
+              ) : null}
+              <NavBarButton
+                icon={Ellipsis}
+                accessibilityLabel={t('bots.groups.groupActions', 'Group actions')}
+                onPress={() => setMenu('actions')}
+              />
+            </>
+          }
         />
-      ) : null}
+        {anyRoomGroup?.threads?.length || threads.threadId ? (
+          <MobileBotGroupRoomBar
+            group={anyRoomGroup ?? { name: '', threads: [] }}
+            threads={threads}
+            createDisabled={!connected || startingThread}
+            onNewThread={() => void startThread()}
+          />
+        ) : null}
+      </KeyboardYieldingHeader>
       <MobileNativeChatRidingColumn
         columnRef={columnRef}
         keyboardLift={keyboardLift}
