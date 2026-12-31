@@ -25,6 +25,9 @@ const group: Pick<BotGroup, 'members' | 'replyMode'> = {
 
 it.each([
   ['@[Alice](https://example.org) added a label', 'bot-bob', false],
+  ['@[Alice](https://example.org "Profile") added a label', 'bot-bob', false],
+  ["@[Alice](http://example.org 'Profile') added a label", 'bot-bob', false],
+  ['@[Bob](https://example.org/a(b) (Profile)) ask @Alice', 'bot-alice', true],
   ['@[Bob](https://example.org/a(b)) ask @Alice', 'bot-alice', true]
 ])('treats an @ before a Markdown profile link as prose: %j', (text, recipient, addressed) => {
   expect(botGroupDraftAudience(text, group, bots)).toEqual({ ids: [recipient], addressed })

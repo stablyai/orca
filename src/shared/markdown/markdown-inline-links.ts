@@ -18,6 +18,14 @@ const LINK_OPEN_RE = new RegExp(String.raw`${LINK_OPEN}+)\]\(`, 'g')
 const ANY_LINK_OPEN_RE = new RegExp(String.raw`${LINK_OPEN}*)\]\(`, 'g')
 // Code spans (\uE000 placeholders) or whitespace end a bare destination.
 const DESTINATION_STOP_RE = /[\s\uE000]/g
+// Group prose can already have a quoted title masked to spaces. Match only a complete suffix.
+const LINK_TITLE = /\s+(?:(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^()\\])*\))\s*)?\)/y
+
+function titleClose(text: string, from: number): number | undefined {
+  LINK_TITLE.lastIndex = from
+  return LINK_TITLE.test(text) ? LINK_TITLE.lastIndex - 1 : undefined
+}
+
 // Angle-bracket destinations allow spaces and unbalanced parens, stopping on `<`, `>`, line breaks, or code spans.
 const ANGLE_STOP_RE = /[<>\r\n\uE000]/g
 const PAREN_OR_ESCAPE_RE = /\\[^]|[()]/g
@@ -59,15 +67,14 @@ function matchParens(text: string) {
   return { closes, routeSeparators, unmatchedOpen: opens[0] }
 }
 
-/** Finds the closing `)` of a CommonMark `<...>` destination; scans each char at most once because `<` stops it. */
-function findAngleDestinationClose(text: string, destStart: number): number | undefined {
+/** Finds the offset after `>` of a CommonMark `<...>` destination; scans each char at most once because `<` stops it. */
+function findAngleDestinationEnd(text: string, destStart: number): number | undefined {
   ANGLE_STOP_RE.lastIndex = destStart + 1
   const match = ANGLE_STOP_RE.exec(text)
   if (!match || match[0] !== '>' || match.index === destStart + 1) {
     return undefined
   }
-  const close = match.index + 1
-  return text.charCodeAt(close) === 41 ? close : undefined
+  return match.index + 1
 }
 
 function findSpacedFileDestinationClose(text: string, destStart: number): number | undefined {
@@ -108,6 +115,7 @@ export function replaceInlineLinks(
   options?: {
     includeImages?: boolean
     allowEmptyLabel?: boolean
+    allowTitles?: boolean
     allowSpacedFileDestinations?: boolean
   }
 ): string {
@@ -120,6 +128,7 @@ export function replaceInlineLinks(
   const parts: string[] = []
   let last = 0
   let stop = -1
+  let titledClose: number | undefined
   const openRe = options?.allowEmptyLabel ? ANY_LINK_OPEN_RE : LINK_OPEN_RE
   for (const match of text.matchAll(openRe)) {
     const destStart = match.index + match[0].length
@@ -127,9 +136,14 @@ export function replaceInlineLinks(
       continue
     }
     // Why: a malformed `<...>` falls back to bare parsing, as before, so local paths still unwrap.
-    const angleClose =
-      text.charCodeAt(destStart) === 60 ? findAngleDestinationClose(text, destStart) : undefined
+    const angleEnd =
+      text.charCodeAt(destStart) === 60 ? findAngleDestinationEnd(text, destStart) : undefined
+    let angleClose = angleEnd
+    if (angleEnd !== undefined && text[angleEnd] !== ')') {
+      angleClose = options?.allowTitles ? titleClose(text, angleEnd) : undefined
+    }
     const isAngle = angleClose !== undefined
+    let urlEnd = isAngle ? angleEnd : undefined
     let isSpaced = false
     let close = angleClose ?? closes.get(destStart - 1)
     if (!isAngle) {
@@ -137,8 +151,11 @@ export function replaceInlineLinks(
       if (stop < destStart) {
         DESTINATION_STOP_RE.lastIndex = destStart
         stop = DESTINATION_STOP_RE.exec(text)?.index ?? text.length
+        titledClose = options?.allowTitles ? titleClose(text, stop) : undefined
       }
-      if (close === undefined || stop < close) {
+      if (titledClose !== undefined && titledClose === close && stop > destStart) {
+        urlEnd = stop
+      } else if (close === undefined || stop < close) {
         if (
           !options?.allowSpacedFileDestinations ||
           (stop < text.length && (text[stop] !== ' ' || text[stop + 1] === "'"))
@@ -172,7 +189,8 @@ export function replaceInlineLinks(
       options?.includeImages && hasUnescapedBangBefore(text, match.index, last)
     )
     const start = isImage ? match.index - 1 : match.index
-    const rawUrl = isAngle ? text.slice(destStart + 1, close - 1) : text.slice(destStart, close)
+    const end = urlEnd ?? close
+    const rawUrl = isAngle ? text.slice(destStart + 1, end - 1) : text.slice(destStart, end)
     const url =
       isSpaced && /^[A-Za-z]:[\\/]/.test(rawUrl)
         ? isWindowsRouteDestination(rawUrl)

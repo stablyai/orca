@@ -32,12 +32,16 @@ function profileLinkPrefixes(text: string): Set<number> | undefined {
     return undefined
   }
   const prefixes = new Set<number>()
-  replaceInlineLinks(text, (_label, url, _raw, _image, start) => {
-    if (text[start - 1] === '@' && /^https?:\/\/[^\s/?#]/iu.test(url)) {
-      prefixes.add(start - 1)
-    }
-    return ''
-  })
+  replaceInlineLinks(
+    text,
+    (_label, url, _raw, _image, start) => {
+      if (text[start - 1] === '@' && /^https?:\/\/[^\s/?#]/iu.test(url)) {
+        prefixes.add(start - 1)
+      }
+      return ''
+    },
+    { allowTitles: true }
+  )
   return prefixes
 }
 
