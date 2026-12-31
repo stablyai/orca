@@ -2,7 +2,6 @@
 
 import { validateRasterImageDataUri } from '../../file-preview/image-data-uri'
 import { NATIVE_CHAT_VISUAL_IMAGE_MAX_BYTES } from './native-chat-visual-image-source'
-import { isNativeChatVisualImagePlaceholder } from './native-chat-visual-images'
 
 const NATIVE_CHAT_VISUAL_OPEN_IMAGE_TYPE = 'orca-visual-open-image'
 
@@ -12,7 +11,7 @@ const MAX_IMAGE_ALT_LENGTH = 200
 
 // iOS sends a tap on a plain element only when it looks clickable; :where lets the visual's own CSS win.
 const OPEN_IMAGE_CSS =
-  ':where(img:is([src^="data:image/" i],[src^="blob:" i],[srcset^="data:image/" i])){cursor:pointer;-webkit-tap-highlight-color:rgba(0,0,0,0)}:where(a,button,label,summary,[role=button],[role=link]) :where(img){-webkit-tap-highlight-color:inherit}'
+  ':where(img:is([src^="data:image/" i],[srcset^="data:image/" i])){cursor:pointer;-webkit-tap-highlight-color:rgba(0,0,0,0)}:where(a,button,label,summary,[role=button],[role=link]) :where(img){-webkit-tap-highlight-color:inherit}'
 
 /**
  * Runs before the visual's own scripts and alone holds `key`, so a message carrying it proves a real tap.
@@ -64,16 +63,6 @@ window.addEventListener('click', function (event) {
   if (held >= LONG_PRESS_MS || event.button !== 0 || !image || image.tagName !== 'IMG' || hasOwnTap(image)) return
   // Read it now, because the visual may swap the source as it handles the tap.
   picture = describe(image)
-  if (/^blob:/i.test(picture.src)) {
-    // The page cannot load this opaque origin's blob: URLs, so redraw them.
-    try {
-      var canvas = document.createElement('canvas')
-      canvas.width = image.naturalWidth
-      canvas.height = image.naturalHeight
-      canvas.getContext('2d').drawImage(image, 0, 0)
-      picture.src = canvas.toDataURL('image/png')
-    } catch (_) { return }
-  }
   if (!/^data:image\\//i.test(picture.src)) return
   tapped = event
   if (changes) changes.disconnect()
@@ -121,8 +110,7 @@ export function readNativeChatVisualOpenImage(
     !('src' in data) ||
     typeof data.src !== 'string' ||
     data.src.length > MAX_IMAGE_LENGTH ||
-    !/^data:image\//i.test(data.src) ||
-    isNativeChatVisualImagePlaceholder(data.src)
+    !/^data:image\//i.test(data.src)
   ) {
     return null
   }
