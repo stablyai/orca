@@ -34,7 +34,7 @@ function sanitizeRendererBreadcrumbData(value: unknown): CrashReportBreadcrumbDa
   return Object.keys(sanitized).length > 0 ? sanitized : undefined
 }
 
-export type RendererBreadcrumbSenderMeta = {
+type RendererBreadcrumbSenderMeta = {
   readonly origin?: string
   readonly webContentsId?: number
   readonly windowKey?: string
