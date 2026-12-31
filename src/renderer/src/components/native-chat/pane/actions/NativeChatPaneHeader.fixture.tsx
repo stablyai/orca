@@ -17,7 +17,7 @@ import { NativeChatPaneHeader } from './NativeChatPaneHeader'
 
 const noop = (): void => {}
 
-function splitScene(width: number, height: number) {
+function splitScene(width: number, height: number, focusedLabel: 'Split Right' | 'Split Down') {
   return defineFixture({
     width: width + 48,
     render: () => (
@@ -39,13 +39,14 @@ function splitScene(width: number, height: number) {
       </div>
     ),
     interact: (frame) => {
-      frame.querySelector<HTMLButtonElement>('button[aria-label^="Split "]')?.focus()
+      frame.querySelector<HTMLButtonElement>(`button[aria-label="${focusedLabel}"]`)?.focus()
     }
   })
 }
 
-export const splitShortcut = splitScene(420, 240)
-export const splitShortcutTall = splitScene(320, 440)
+export const splitShortcut = splitScene(420, 240, 'Split Right')
+export const splitShortcutTall = splitScene(320, 440, 'Split Down')
+export const splitShortcutNarrow = splitScene(140, 240, 'Split Down')
 
 export const settings = defineFixture({
   ...splitShortcut,
