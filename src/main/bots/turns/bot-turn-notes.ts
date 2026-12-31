@@ -1,7 +1,10 @@
 // The notes Orca adds to a bot chat's turns, each scoped by whom the chat is for (botTurnScope): a
 // turn lists only its own person's items, the owner's other chats, workers and questions go only
 // where the owner may hear them, and a teammate's turn is told who is asking.
-import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
+import {
+  type AgentMessageSource,
+  orchestrationMailNotice
+} from '#shared/agent-session/journal/agent-session-message-source'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { type BotActiveWorkSection, NOTHING_LIVE_KEY } from '../chats/bot-active-work'
 import { botIdleItemsNote, type BotTurnNoteRead } from '../items/bot-idle-items-note'
@@ -48,7 +51,7 @@ type BotTurnNoteSources = {
     items: NonNullable<BotActiveWorkSection['idle']>
   ) => Parameters<typeof botIdleItemsNote>[3] | undefined
   /** Of these items, the ones mail is about (`itemUidsInMail`). */
-  itemUidsInMail?: (
+  itemUidsInMail: (
     from: AgentMessageSource | undefined,
     items: NonNullable<BotActiveWorkSection['idle']>
   ) => Promise<readonly string[]>
@@ -61,14 +64,20 @@ export type BotTurnNotes = {
    *  turn's person. */
   recentChats: (botId: string, sessionId: string) => Promise<BotTurnLists | null>
   /** Who is asking, when it isn't the owner; the every-fifth-turn note on questions the owner left
-   *  unanswered; and the notes on an owner chat's own Needs you items and on items with
-   *  nothing behind them (each once per chat until it changes). */
+   *  unanswered; and the notes on an owner chat's own Needs you items (once per chat until
+   *  they change) and, in a turn Orca started, on one item with nothing behind it. */
   turnNote: BotTurnNoteRead
 }
 
 /** Whose items a turn lists: only its own person's, the owner's turns included (his choice). */
 const turnItems = (audience: BotTurnAudience): BotItemAccess =>
   botItemsOfPeople(botItemPeopleOfAudience(audience))
+
+/** A report, a wait, mail or an automation opened the turn. The owner's words on an item come as mail. */
+const startedByOrca = (message: Parameters<BotTurnNoteRead>[2]): boolean =>
+  message?.from
+    ? !orchestrationMailNotice(message.from)?.messages.some((mail) => mail.ownerSourced)
+    : Boolean(message?.automationRun || message?.memorySource)
 
 export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
   // A slow or failed read keeps what the chat last got (undefined).
@@ -145,33 +154,24 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
         botMessageTypist(sources.bot(botId), message?.typedBy),
         agent
       )
-      const items = work?.idle
+      const items = work?.idle ?? []
       const lookItems = clientMessageId && work?.idleLookItems?.length ? work.idleLookItems : null
       let idle: ReturnType<typeof botIdleItemsNote> = null
       try {
         if (work) {
-          // No idle items still routes, so the chat lineages drop what they watched.
           const inMail =
-            items?.length && sources.itemUidsInMail
+            startedByOrca(message) && items.length > 0
               ? await withTimeout(
                   sources.itemUidsInMail(message?.from, items),
                   BOT_WORK_NOTE_TIMEOUT_MS,
-                  undefined
-                )
-              : []
-          const route = sources.routeIdleItems(botId, sessionId, items ?? [])
-          idle =
-            route && inMail
-              ? botIdleItemsNote(
-                  idleSaid,
-                  sessionId,
-                  items ?? [],
-                  route,
-                  recorded?.idleItems,
-                  cliCommand,
-                  inMail
+                  null
                 )
               : null
+          // No idle items still routes, so the chat lineages drop what they watched.
+          const route = sources.routeIdleItems(botId, sessionId, items)
+          idle = route
+            ? botIdleItemsNote(idleSaid, sessionId, work, route, recorded?.idleItems, inMail)
+            : null
         }
       } catch {
         idle = null
@@ -196,7 +196,7 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
         },
         unsay: () => {
           needsYou?.unsay?.()
-          idle?.unsay?.()
+          return idle?.unsay?.()
         }
       }
     }

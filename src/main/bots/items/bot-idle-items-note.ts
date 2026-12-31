@@ -1,10 +1,9 @@
-// The notes a bot chat's turn carries beside its files, and the one on items with nothing behind them.
+// The notes a bot chat's turn carries beside its files, and the one on an item with nothing behind it.
 import { createHash } from 'node:crypto'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
-import type { BotIdleItemInChat } from '../chats/bot-active-work'
+import type { BotActiveWorkSection } from '../chats/bot-active-work'
 
 const IDLE_MEMO_MAX = 500
-const NAMED_MAX = 5
 const PRINT_CHARS = 4
 /** What the chat's record keeps in one key. */
 const SAVED_CHARS_MAX = 128
@@ -15,15 +14,18 @@ export type BotTurnNote = {
   idleKey?: string
   turns?: string
   given: () => void
-  /** The turn it was given to never ran. */
-  unsay?: () => void
+  /** The turn it was given to never ran; returns the `idleKey` that leaves, if it had one. */
+  unsay?: () => string | undefined
 }
 
 /** A chat's notes for the turn starting now; `message` the person's message that opens it, if any. */
 export type BotTurnNoteRead = (
   sessionId: string,
   botId: string,
-  message?: Pick<AgentJournalMessageItem, 'typedBy' | 'automationRun' | 'from' | 'command'>,
+  message?: Pick<
+    AgentJournalMessageItem,
+    'typedBy' | 'automationRun' | 'memorySource' | 'from' | 'command'
+  >,
   clientMessageId?: string,
   recorded?: { idleItems?: string | null; personTurns?: string | null }
 ) => Promise<BotTurnNote | null>
@@ -39,26 +41,31 @@ export function withNoteGiven<A extends unknown[]>(
   }
 }
 
-const printOf = (item: BotIdleItemInChat): string =>
-  createHash('sha256').update(item.key).digest('base64url').slice(0, PRINT_CHARS)
+const printOf = (key: string): string =>
+  createHash('sha256').update(key).digest('base64url').slice(0, PRINT_CHARS)
+
+/** An empty key would read as damaged. */
+const savedKey = (prints: readonly string[]): string =>
+  prints.slice(0, SAVED_CHARS_MAX / PRINT_CHARS).join('') || '[]'
 
 const savedPrints = (saved: string | null | undefined): Set<string> =>
   new Set(saved?.match(new RegExp(`.{${PRINT_CHARS}}`, 'g')) ?? [])
 
-/** The note on this chat's items with nothing behind them, each said once per stop; null when none is
- *  new. `memo` holds, per chat, a print of each stop said, recorded only once the note is delivered. */
+/** The note on this chat's item with nothing behind it, the longest stopped not yet said: each stop is
+ *  said once, one a turn. `memo` holds, per chat, a print of each stop said, recorded only once the
+ *  note is delivered. */
 export function botIdleItemsNote(
   memo: Map<string, Set<string>>,
   sessionId: string,
-  idle: readonly BotIdleItemInChat[],
+  { idle = [], moving = [] }: Pick<BotActiveWorkSection, 'idle' | 'moving'>,
   sessionForChat: (chatId: string) => string | null,
   recordedIdle: string | null | undefined,
-  cliCommand: string,
-  /** Items this turn's mail is about: a turn that acts on one hasn't forgotten it. */
-  inMail: readonly string[] = []
+  /** Items this turn's mail is about: a turn that acts on one hasn't forgotten it. Null in a turn
+   *  Orca didn't start, where the line would be lost under a person's words. */
+  inMail: readonly string[] | null
 ): BotTurnNote | null {
-  const own = idle.filter((item) => sessionForChat(item.chatId) === sessionId)
-  const said = memo.get(sessionId) ?? savedPrints(recordedIdle)
+  const said = new Set(memo.get(sessionId) ?? savedPrints(recordedIdle))
+  moving.forEach((key) => said.delete(printOf(key)))
   const remember = (prints: Set<string>): void => {
     memo.delete(sessionId)
     memo.set(sessionId, prints)
@@ -66,34 +73,28 @@ export function botIdleItemsNote(
       memo.delete(memo.keys().next().value ?? '')
     }
   }
-  // One with something behind it again is dropped, so its next stop is said.
-  const standing = own.map(printOf).filter((print) => said.has(print))
-  remember(new Set(standing))
-  const fresh = own.filter((item) => !said.has(printOf(item)) && !inMail.includes(item.uid))
-  const [first] = fresh
-  if (!first) {
+  remember(said)
+  const next =
+    inMail &&
+    idle.find(
+      (item) =>
+        sessionForChat(item.chatId) === sessionId &&
+        !said.has(printOf(item.key)) &&
+        !inMail.includes(item.uid)
+    )
+  if (!next) {
     return null
   }
-  const state = (item: BotIdleItemInChat) => (item.status === 'waiting' ? 'Waiting' : 'In progress')
-  const more = fresh.length - NAMED_MAX
-  const named = fresh
-    .slice(0, NAMED_MAX)
-    .map((item) => `${item.number} ${item.title} (${state(item)})`)
-  const text =
-    fresh.length === 1
-      ? `[Orca: Item ${first.number} ${first.title} is ${state(first)} with no live worker or wake-up linked.]`
-      : `[Orca: ${fresh.length} items have no live worker or wake-up linked: ${named.join(', ')}${more > 0 ? ` and ${more} more (\`${cliCommand} bot item list\`)` : ''}.]`
-  const freshPrints = fresh.map(printOf)
-  const next = new Set([...freshPrints, ...standing])
+  const print = printOf(next.key)
+  const state = next.status === 'waiting' ? 'Waiting' : 'In progress'
   return {
-    text,
-    idleKey: [...next].slice(0, SAVED_CHARS_MAX / PRINT_CHARS).join(''),
-    given: () => remember(next),
+    text: `[Orca: Item ${next.number} ${next.title} is ${state} with no live worker or wake-up linked.]`,
+    idleKey: savedKey([print, ...said]),
+    given: () => remember(new Set([print, ...said])),
     unsay: () => {
-      const now = memo.get(sessionId)
-      if (now) {
-        memo.set(sessionId, new Set([...now].filter((print) => !freshPrints.includes(print))))
-      }
+      const left = [...(memo.get(sessionId) ?? said)].filter((one) => one !== print)
+      remember(new Set(left))
+      return savedKey(left)
     }
   }
 }
