@@ -31,6 +31,15 @@ function keep<V>(map: Map<string, V>, key: string, value: V): void {
 export function noteLarkTurn(externalId: string, at: number, requests: readonly string[]): void {
   // None for a turn that no message opened, such as one typed in Orca.
   if (requests.length > 0) {
+    // Messages that begin a turn of their own joined no other.
+    turnsOf(externalId)
+      .filter(([, ids]) => ids.length <= MAX_REQUESTS && !requests.includes(ids[0]!))
+      .forEach(([key, ids]) =>
+        turns.set(
+          key,
+          ids.filter((id) => !requests.includes(id))
+        )
+      )
     // Told again under another date, it still has those that joined it.
     const known = turnsOf(externalId).findLast(([, ids]) => ids[0] === requests[0])?.[1] ?? []
     keep(turns, `${externalId}\0${at}`, [...new Set([...requests, ...known])])
@@ -60,8 +69,12 @@ const turnsOf = (externalId: string) =>
 
 /** A message the chat took may join the running turn, whose words are then no one person's alone. */
 export function noteLarkRequest(externalId: string, id: string): void {
+  const known = turnsOf(externalId)
+  if (known.some(([, ids]) => ids[0] === id)) {
+    return
+  }
   // Past the limit nobody is credited, so a longer list is left as it is.
-  turnsOf(externalId)
+  known
     .filter(([, ids]) => ids.length <= MAX_REQUESTS)
     .forEach(([key, ids]) => turns.set(key, [...new Set([...ids, id])]))
 }

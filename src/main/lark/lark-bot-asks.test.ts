@@ -5,6 +5,16 @@ import { installLocalThreadMute } from '../local-connectors/admission'
 import { MAX_BOT_ASKS_IN_A_ROW } from '../local-connectors/bot-asks'
 import { larkReplyAccount } from './lark-message-text'
 import {
+  asLarkAsker,
+  larkRequests,
+  noteLarkReport,
+  noteLarkRequest,
+  noteLarkTurn,
+  sendOwnLarkAnswer
+} from './lark-own-answers'
+import type { LarkInboundMessageEvent } from './lark-ws-events'
+import type { LarkListedMessage } from './lark-rest-client'
+import {
   APP_PIP,
   APP_SCOUT,
   cleanupTopicHarness,
@@ -233,5 +243,54 @@ describe('another bot asking on Feishu/Lark', () => {
     expect(cards).toHaveLength(1)
     await ask(h, { id: cards[0]!.messageId, threadId: 'omt_pip', rootId: 'om_first' })
     await personAsks(h, 2)
+  })
+})
+
+describe('whom a background report on Feishu/Lark tags another assistant for', () => {
+  type Step = (chat: string) => void
+  const turn =
+    (at: number, ...ids: string[]): Step =>
+    (chat) =>
+      noteLarkTurn(chat, at, ids)
+  const taken =
+    (id: string): Step =>
+    (chat) =>
+      noteLarkRequest(chat, id)
+  const report: Step = (externalId) =>
+    noteLarkReport({
+      conversation: { source: 'lark', externalId },
+      turnId: 7,
+      answerDeliveryId: 'ada'
+    })
+
+  // Crediting Ada with Sam's words would let Sam reach an assistant he may not ask.
+  it.each<[string, Step[], string | undefined]>([
+    ['Ada, alone in the chat', [turn(1, 'ada'), report], 'ada'],
+    [
+      'Ada, past a separate question',
+      [turn(1, 'ada'), taken('sam'), turn(2, 'sam'), report],
+      'ada'
+    ],
+    ['Ada, past one told late', [turn(1, 'ada'), report, turn(8, 'sam'), taken('sam')], 'ada'],
+    ['nobody, a message not yet placed', [turn(1, 'ada'), report, taken('sam')], undefined],
+    ['nobody, Sam joined the turn', [turn(1, 'ada'), taken('sam'), report], undefined],
+    ['nobody, Sam was carried into it', [turn(1, 'ada', 'sam'), report], undefined],
+    [
+      'nobody, Sam joined, told late',
+      [turn(1, 'ada'), turn(2, 'ada'), report, taken('sam')],
+      undefined
+    ]
+  ])('%s', async (chat, steps, person) => {
+    steps.forEach((step) => step(chat))
+    const fill = { answerDeliveryId: 'report:7', turnStartedAt: 7 }
+    const requests = larkRequests({ conversation: { source: 'lark', externalId: chat }, fill }, [
+      'report:7'
+    ])
+    await sendOwnLarkAnswer({ appId: APP_SCOUT, botName: 'Scout', requests }, async () => chat)
+    const heard = await asLarkAsker(
+      { messageId: chat, chatType: 'group', senderType: 'bot' } as LarkInboundMessageEvent,
+      { getMessage: async (id) => [{ senderType: 'user', senderId: id } as LarkListedMessage] }
+    )
+    expect(heard.writtenFor?.openId).toBe(person)
   })
 })
