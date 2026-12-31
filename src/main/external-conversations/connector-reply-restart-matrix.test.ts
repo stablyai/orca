@@ -171,10 +171,10 @@ describe('a restart cut, continued at launch', () => {
   it('tells a sender the continuation does not name when it is refused, never the one it may still name', async () => {
     const lost = { dispatchState: 'unknown', recovered: true } as const
     const p = start({ continuationsSettled: Promise.resolve() })
-    admit(p.db, 'm1', asked('d1'))
+    admit(p.db, 'm1', asked('d1', ['d1b']))
     p.show([p.message('m1')], [submissionOf('m1', lost)])
     await p.recovery.boot()
-    expect(p.outcomes()).toEqual({ d1: { outcome: null } })
+    expect(p.outcomes()).toEqual({ d1: { outcome: null }, d1b: { outcome: null } })
     admit(p.db, 'm2', asked('d2'))
     p.show([...p.items(), p.message('m2')], [submissionOf('m1', lost), submissionOf('m2', lost)])
     const connectorClaim = await p.recovery.claimFor('chat-1', { turnId: 'm2', kind: 'restart' })
@@ -191,11 +191,12 @@ describe('a restart cut, continued at launch', () => {
       [...sent, submissionOf('c1', { dispatchState: 'pending' })]
     )
     await p.publish()
-    expect(p.outcomes()).toEqual({ d1: { outcome: null }, d2: { outcome: null } })
+    expect(p.outcomes()).toMatchObject({ d1: { outcome: null }, d2: { outcome: null } })
     p.show(p.items(), [...sent, submissionOf('c1', { dispatchState: 'rejected' })])
     await p.publish()
     expect(p.outcomes()).toMatchObject({
-      d1: { outcome: 'interrupted', category: 'unconfirmed' },
+      d1: { outcome: 'interrupted', category: 'unconfirmed', head: 'd1' },
+      d1b: { outcome: 'interrupted', category: 'unconfirmed', head: 'd1' },
       d2: { outcome: 'failed' }
     })
   })

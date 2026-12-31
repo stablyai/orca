@@ -103,6 +103,11 @@ export async function readReplyEvidence(
         (item.body.connectorDelivery.deliveryId === row.deliveryId ||
           item.body.connectorDelivery.carried?.includes(row.deliveryId) === true)
     )
+  // Messages sent together are one submission: its own delivery keys their one notice.
+  const headOf = (row: Unfilled): string => {
+    const body = messageOf(row)?.body
+    return (body?.kind === 'message' && body.connectorDelivery?.deliveryId) || row.deliveryId
+  }
   const claimMessageOf = ({ claimMessageId: claim }: Unfilled) =>
     claim === undefined
       ? undefined
@@ -216,6 +221,7 @@ export async function readReplyEvidence(
   return {
     snapshot,
     messageOf,
+    headOf,
     submissionOf,
     inCut,
     passedOver,
