@@ -18,7 +18,8 @@ import { HistoryReader } from '../../history/restoration/history-reader'
 const busy: DurableHistoryFoldSession = {
   base: numberedLines(1, 800),
   log: [{ kind: 'output', data: numberedLines(801, 1400) }],
-  pending: [{ kind: 'output', data: numberedLines(1401, 1800) }]
+  pending: [{ kind: 'output', data: numberedLines(1401, 1800) }],
+  shellId: 'shell'
 }
 
 describe('durable history fold replay work', () => {
@@ -48,6 +49,7 @@ describe('durable history fold replay work', () => {
       pendingRecords: busy.pending,
       isFirstTake: false,
       requiredPreviousPendingOutputSeq: FOLD_LOG_SEQ,
+      shellId: 'shell',
       ...overrides
     })
     return {

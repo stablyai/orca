@@ -23,6 +23,7 @@ export type DurableHistoryFoldSession = {
   /** Still queued in the daemon when the fold runs. */
   pending: PendingOutputRecord[]
   resizeModel?: string
+  shellId?: string
 }
 
 function applyRecords(emulator: HeadlessEmulator, records: readonly PendingOutputRecord[]): void {
@@ -64,6 +65,7 @@ export function writeDurableHistoryFoldSession(
       ...snapshot,
       generation: 1,
       pendingOutputSeq: FOLD_LOG_SEQ - 1,
+      ...(session.shellId ? { shellId: session.shellId } : {}),
       checkpointedAt: '2026-04-15T11:00:00Z'
     }
     const meta: SessionMeta = {
