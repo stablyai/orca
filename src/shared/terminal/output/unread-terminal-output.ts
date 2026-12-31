@@ -6,6 +6,8 @@ const MAX_CHARS = 320 * 1024
 const BLOCK_CHARS = 32
 const MAX_CHARS_READ_AHEAD = 32 * 1024
 const SHORT_CHARS = 8 * 1024
+// oxlint-disable-next-line no-control-regex -- terminal control characters
+const C1 = /[\x80-\x9f]/
 const NONE_CHECKED = { blocks: 0, chars: 0 }
 
 /** How far a viewer has the output, or at least its signals. */
@@ -86,6 +88,20 @@ export class UnreadTerminalOutput {
     const scan = new UnreadOutputScan(this.blocks)
     scan.readTo(reader.settledSeq)
     return scan
+  }
+
+  /** The unfinished escape that the output up to `seq` ends in, read from the last block that starts outside of one. */
+  openEscapeAt(seq: number): string {
+    const { blocks } = this
+    // The blocks do not note what an 8-bit control opens.
+    const needsAll =
+      blocks[0]?.read?.scan.isInSequence === true || blocks.some(({ data }) => C1.test(data))
+    const from = blocks.findLastIndex(
+      ({ startSeq, startsInEscape }) => startSeq <= seq && !startsInEscape
+    )
+    const scan = new UnreadOutputScan(needsAll ? blocks : blocks.slice(Math.max(from, 0)))
+    scan.readTo(seq)
+    return scan.openEscape
   }
 
   /** So little that reading it takes no notable time. */

@@ -227,9 +227,8 @@ function takeEscapeBefore(
     return null
   }
   stream.openEscape = undefined
-  const scan = unreadOutput.output.readFor(unreadOutput.reader)
-  scan.readTo(seq - displayLength)
-  const escape = scan.openEscape
+  const { output, reader } = unreadOutput
+  const escape = output.openEscapeAt(Math.max(reader.settledSeq, seq - displayLength))
   if (escape === openEscape) {
     return null
   }

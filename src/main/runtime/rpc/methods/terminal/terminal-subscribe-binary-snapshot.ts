@@ -85,10 +85,9 @@ export function pushLiveOutput(
     if (!rest) {
       return
     }
-    const scan = output.readFor(reader)
-    scan.readTo(image.seq)
-    if (scan.openEscape !== image.openEscape) {
-      state.outputBatcher.push(CANCEL + scan.openEscape)
+    const escape = output.openEscapeAt(Math.max(reader.settledSeq, image.seq))
+    if (escape !== image.openEscape) {
+      state.outputBatcher.push(CANCEL + escape)
     }
     chunk = rest
   }
