@@ -42,7 +42,11 @@ export const MobileHomeFeedAskRow = memo(function MobileHomeFeedAskRow(props: {
   const list = useThemedStyles(homeListStylesSheet)
   const { agent, handlers } = props
   const computer = useHostDisplay(props.computer).title
-  const place = [props.detail, props.computer && computer].filter(Boolean).join(' · ')
+  const place = props.computer ? null : props.detail
+  // The computer leads, so a long project can't push it out.
+  const ask = props.computer
+    ? [computer, props.detail, props.ask].filter(Boolean).join(' · ')
+    : props.ask
   const more = props.more > 0 ? `+${props.more}` : null
   const swipe = agent && handlers ? agentRowSwipeActions(agent, handlers, colors, t) : {}
   const longPress =
@@ -74,7 +78,7 @@ export const MobileHomeFeedAskRow = memo(function MobileHomeFeedAskRow(props: {
             props.title,
             unread ? t('agents.list.unread', 'Unread') : null,
             place,
-            props.ask,
+            ask,
             more,
             props.age
           ]
@@ -114,7 +118,7 @@ export const MobileHomeFeedAskRow = memo(function MobileHomeFeedAskRow(props: {
                     </Text>
                   ) : null}
                   <Text style={styles.ask} numberOfLines={1}>
-                    {place ? `· ${props.ask}` : props.ask}
+                    {place ? `· ${ask}` : ask}
                   </Text>
                   {more ? <Text style={styles.more}>{more}</Text> : null}
                   <Text style={styles.age}>{props.age}</Text>
