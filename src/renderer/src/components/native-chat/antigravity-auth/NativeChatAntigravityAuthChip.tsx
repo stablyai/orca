@@ -13,7 +13,7 @@ import {
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
 import { antigravityChatAuthMethodLabel } from '@/components/provider-accounts/AntigravityChatAuthMethodItems'
-import type { AntigravityChatAuthConfig } from '../../../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import type { AntigravityChatAuthConfig } from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { useNativeChatAntigravityAuth } from './native-chat-antigravity-auth'
 import { antigravityChatAuthMenuItems } from './antigravity-chat-auth-choices'
 import { antigravityProgramLabel } from './antigravity-auth-words'

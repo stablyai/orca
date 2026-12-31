@@ -1,5 +1,5 @@
 import { withAgentSessionCreatePhase } from '../../../observability/agent-session-instrumentation'
-import { agentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { agentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { CLAUDE_STRUCTURED_AGENT } from '../claude-structured-agent-definition'
 import { keptClaudeAgentRelay } from '../../relay/claude-kept-agent-connection'
 import { randomUUID } from 'node:crypto'
@@ -8,8 +8,9 @@ import type {
   AgentSessionAcquisition,
   StructuredAgentSessionAcquireInput
 } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import { claudeBackgroundUsageRecorder } from '../../../usage/background-run-usage'
 import { claudeProviderHandleLink } from '../lifecycle/claude-structured-owner-identity'
-import { claudeProviderHandleLeafUuid } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { claudeProviderHandleLeafUuid } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type { ClaudePromptRegistry } from '../permissions/claude-prompt-registry'
 import type { ClaudeJournalTranslator } from '../journal/claude-journal-translator-contract'
 import type {
@@ -206,7 +207,9 @@ export function createClaudeSessionPublication(input: {
         )
       ),
       fastModeAtStart: false,
-      ...(input.launch.readOnly ? { readOnly: true } : {}),
+      ...(input.launch.readOnly
+        ? { readOnly: true, recordUsage: claudeBackgroundUsageRecorder(input.launch.cwd) }
+        : {}),
       translator: input.translator,
       delivery: input.delivery,
       events: input.request.events,

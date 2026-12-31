@@ -35,6 +35,7 @@ let root = ''
 let repoPath = ''
 let linkedWorktreePath = ''
 let plainFolderPath = ''
+let nestedFolderPath = ''
 
 const SCHEDULE = {
   timezone: 'UTC',
@@ -62,7 +63,8 @@ function initGitRepoWithWorktree(): void {
   repoPath = join(root, 'repo')
   linkedWorktreePath = join(root, 'linked-wt')
   plainFolderPath = join(root, 'plain-folder')
-  mkdirSync(repoPath, { recursive: true })
+  nestedFolderPath = join(repoPath, 'app')
+  mkdirSync(nestedFolderPath, { recursive: true })
   mkdirSync(plainFolderPath, { recursive: true })
   execFileSync('git', ['init', '--quiet'], { cwd: repoPath })
   execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: repoPath })
@@ -138,7 +140,7 @@ afterEach(async () => {
 })
 
 describe('existing-mode persistent git index.lock guard (#18690)', () => {
-  it('skips persistent index.lock in main repo and linked worktree without deleting it, dispatches after removal, and allows non-git folders', async () => {
+  it('skips persistent index.lock in a main checkout, a folder inside it and a linked worktree without deleting it, dispatches after removal, and allows non-git folders', async () => {
     const store = await createStore()
     store.addRepo({
       id: 'r1',
@@ -154,6 +156,23 @@ describe('existing-mode persistent git index.lock guard (#18690)', () => {
       badgeColor: '#fff',
       addedAt: 1,
       kind: 'folder'
+    })
+    store.addRepo({
+      id: 'r-nested',
+      path: nestedFolderPath,
+      displayName: 'nested',
+      badgeColor: '#fff',
+      addedAt: 1,
+      kind: 'folder'
+    })
+    const nestedAuto = store.createAutomation({
+      name: 'Folder inside the checkout',
+      prompt: 'Check',
+      agentId: 'claude',
+      projectId: 'r-nested',
+      workspaceMode: 'existing',
+      workspaceId: `r-nested::${nestedFolderPath}`,
+      ...SCHEDULE
     })
     const mainAuto = store.createAutomation({
       name: 'Main repo',
@@ -195,6 +214,9 @@ describe('existing-mode persistent git index.lock guard (#18690)', () => {
     const mainRefused = await waitForSettledRun(store, await service.runNow(mainAuto.id))
     expect(mainRefused?.status).toBe('skipped_unavailable')
     expect(mainRefused?.errorCode).toBe('gitIndexLocked')
+    expect((await waitForSettledRun(store, await service.runNow(nestedAuto.id)))?.errorCode).toBe(
+      'gitIndexLocked'
+    )
     expect(existsSync(mainLock)).toBe(true)
     rmSync(mainLock)
     expect((await waitForSettledRun(store, await service.runNow(mainAuto.id)))?.status).toBe(

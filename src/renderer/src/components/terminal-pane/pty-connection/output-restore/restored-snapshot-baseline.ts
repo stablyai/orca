@@ -9,8 +9,9 @@ type Baseline = {
   ptyId: string
   seq: number
   expectedStartSeq: number
-  // In-order once-only delivery limits backlog dedup to (pending window start, snapshot seq].
-  deliveryWindowStartSeq: number | null
+  // Main had already sent everything up to here; only pieces still on their way end at or before it.
+  sentThroughSeq: number | null
+  nothingPending: boolean
 }
 
 /**
@@ -19,6 +20,15 @@ type Baseline = {
  */
 export class RestoredSnapshotBaseline {
   private baseline: Baseline | null = null
+  private lastArrival: { ptyId: string; seq: number } | null = null
+  private wentBackSinceAsk = false
+  private arrivedBeforeAsk = true
+
+  /** Call before requesting a snapshot: a stream that restarts before the answer outdates its numbering. */
+  noteAsked(ptyId: string): void {
+    this.wentBackSinceAsk = false
+    this.arrivedBeforeAsk = this.lastArrival?.ptyId === ptyId
+  }
 
   set(
     ptyId: string,
@@ -26,26 +36,23 @@ export class RestoredSnapshotBaseline {
     paintsContent: boolean
   ): void {
     this.baseline = null
-    if (typeof snapshot.seq !== 'number') {
+    if (typeof snapshot.seq !== 'number' || this.wentBackSinceAsk) {
       return
     }
     // Only painted cell content can back a seq baseline that permanently suppresses redelivery; blank images cannot (STA-5179).
     if (snapshot.seq > 0 && !paintsContent) {
       return
     }
-    const deliveryWindowStartSeq =
+    const sentThroughSeq =
       typeof snapshot.pendingDeliveryStartSeq === 'number'
         ? Math.min(snapshot.pendingDeliveryStartSeq, snapshot.seq)
         : null
-    // An empty pending backlog cannot redeliver earlier seqs; arming a baseline would drop new output from restarted/foreign counters.
-    if (deliveryWindowStartSeq !== null && deliveryWindowStartSeq >= snapshot.seq) {
-      return
-    }
     this.baseline = {
       ptyId,
       seq: snapshot.seq,
       expectedStartSeq: snapshot.seq,
-      deliveryWindowStartSeq
+      sentThroughSeq,
+      nothingPending: sentThroughSeq === snapshot.seq
     }
   }
 
@@ -58,7 +65,13 @@ export class RestoredSnapshotBaseline {
   }
 
   covers(ptyId: string, seq: number): boolean {
-    return this.baseline !== null && this.baseline.ptyId === ptyId && seq <= this.baseline.seq
+    const { baseline } = this
+    return (
+      baseline !== null &&
+      !baseline.nothingPending &&
+      baseline.ptyId === ptyId &&
+      seq <= baseline.seq
+    )
   }
 
   /** Output up to `seq` reached xterm another way, so the next live chunk is not misread as following a gap. */
@@ -76,6 +89,7 @@ export class RestoredSnapshotBaseline {
     answerCoveredQueries: (snapshotSeq: number) => void
   ): RestoredSnapshotReconciliation {
     const { baseline } = this
+    const arrivedThroughSeq = this.noteArrival(ptyId, meta)
     if (baseline === null) {
       return { action: 'write', data, meta }
     }
@@ -87,13 +101,27 @@ export class RestoredSnapshotBaseline {
       // Why: seq-less chunks (no runtime metering) can't be reconciled; pass them through.
       return { action: 'write', data, meta }
     }
-    if (baseline.deliveryWindowStartSeq !== null && meta.seq <= baseline.deliveryWindowStartSeq) {
-      // Why: all still-deliverable bytes started after this seq and delivery is in-order, so this can't be a backlog dup — it's a new seq domain; retire the baseline and write.
+    const rawLength = meta.rawLength ?? data.length
+    const startSeq = meta.seq - rawLength
+    const { sentThroughSeq, nothingPending } = baseline
+    if (nothingPending && startSeq >= baseline.seq) {
+      // The snapshot's numbering may be foreign to the live stream, so its end proves no gap.
       this.clear()
       return { action: 'write', data, meta }
     }
-    const rawLength = meta.rawLength ?? data.length
-    const startSeq = meta.seq - rawLength
+    if (sentThroughSeq !== null && (nothingPending || meta.seq <= sentThroughSeq)) {
+      // The snapshot answer can overtake output sent before it; delivery is in order, so only a new stream goes back.
+      // Without output from before the request, a restart since then can't be ruled out.
+      if (!this.arrivedBeforeAsk || arrivedThroughSeq === null || startSeq < arrivedThroughSeq) {
+        this.clear()
+        return { action: 'write', data, meta }
+      }
+      if (startSeq !== arrivedThroughSeq) {
+        // Neither provably late nor provably new: a newer snapshot shows it, and decides about what follows.
+        this.clear()
+        return { action: 'force-fresh-restore' }
+      }
+    }
     const { expectedStartSeq } = baseline
     this.advanceTo(meta.seq)
     if (startSeq > expectedStartSeq) {
@@ -119,5 +147,17 @@ export class RestoredSnapshotBaseline {
       // Why: keep seq metadata consistent with the sliced payload so a later queue drain slices against accurate offsets.
       meta: { ...meta, rawLength: sliced.length }
     }
+  }
+
+  /** Returns how far this PTY's output had arrived before this chunk; null when unknown. */
+  private noteArrival(ptyId: string | null, meta: PtyDataMeta | undefined): number | null {
+    const previous = this.lastArrival?.ptyId === ptyId ? this.lastArrival.seq : null
+    if (ptyId !== null && typeof meta?.seq === 'number') {
+      if (previous !== null && meta.seq - (meta.rawLength ?? 0) < previous) {
+        this.wentBackSinceAsk = true
+      }
+      this.lastArrival = { ptyId, seq: meta.seq }
+    }
+    return previous
   }
 }

@@ -3,6 +3,7 @@ import type { AutomationsChangedPayload } from '#shared/remote-runtime/session-g
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '#shared/sidebar-list/feed/sidebar-inputs-switch'
 import type { WorkspaceCleanupRunFinishedEvent } from '#shared/workspace-cleanup/workspace-cleanup-run'
 import type { WorkspaceMetadataSet } from '#shared/worktree/metadata/workspace-metadata-set'
+import { ownsHostReadMarks } from '../../bots/team-share/teammate-rules'
 import type { PullRequestChange } from '../../github/pull-requests/refresh/pull-request-changed-events'
 import { noteMcpHostListChanged } from '../../mcp-servers/mcp-host-list-changes'
 import { activityMarkRegistryForStore } from '../client/activity-marks/activity-mark-registry'
@@ -35,8 +36,8 @@ export class RuntimeEventsPart implements RuntimeEvents {
     new RuntimeWorktreeLifecycleEvents<RuntimeWorktreeLifecycleEvent>()
   readonly subscriptions = new RuntimeSubscriptionRegistry()
   readonly mobileNotifications = new RuntimeMobileNotificationController()
-  readonly promptSettlements = new StructuredPromptSettlements((state) =>
-    this.mobileNotifications.reconcileStructuredPromptAttention(state)
+  readonly promptSettlements = new StructuredPromptSettlements(
+    this.mobileNotifications.reconcileStructuredPromptAttention.bind(this.mobileNotifications)
   )
   readonly agentList = new AgentListVerdictMirror((paneKeys) => this.emitAgentListChanged(paneKeys))
   readonly workspaceNavigation = new RuntimeWorkspaceNavigation({
@@ -135,11 +136,21 @@ export class RuntimeEventsPart implements RuntimeEvents {
     this.emitClientEvent({ type: 'pullRequestChanged', ...change })
   }
 
+  acknowledgeOwnerAttention(
+    ...[acknowledgement, reader]: Parameters<RuntimeEvents['acknowledgeOwnerAttention']>
+  ): void {
+    if (!ownsHostReadMarks(reader)) {
+      return
+    }
+    this.mobileNotifications.acknowledgeAttention(acknowledgement)
+    this.emitClientEvent({ type: 'notificationAttentionAcknowledged', acknowledgement })
+  }
+
   notifyMcpServersChanged(meta?: { displayOnly?: boolean }): void {
     if (!meta?.displayOnly) {
       noteMcpHostListChanged()
     }
-    this.deps.window.notifier?.mcpServersChanged?.()
+    this.deps.window.notifier?.mcpServersChanged()
     this.emitClientEvent({ type: 'mcpServersChanged' })
   }
 

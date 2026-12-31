@@ -1,9 +1,9 @@
 // Keep RightDrawer width resolution RN-free for Node tests.
 
 // Why: cap the panel on wide canvases so it doesn't stretch across a tablet.
-export const WIDE_PANEL_MAX_WIDTH = 420
+const WIDE_PANEL_MAX_WIDTH = 420
 // Why: on a phone the panel leaves a thin gutter so the backdrop stays tappable.
-export const NARROW_BACKDROP_GUTTER = 48
+const NARROW_BACKDROP_GUTTER = 48
 
 export function resolveRightDrawerPanelWidth(
   windowWidth: number,

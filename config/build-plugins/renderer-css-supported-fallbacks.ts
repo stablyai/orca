@@ -173,12 +173,15 @@ export function createRendererCssSupportedFallbacksPlugin(): Plugin {
   return {
     name: 'orca-renderer-css-supported-fallbacks',
     apply: 'build',
-    transform(code, id) {
-      if (!PLAIN_CSS_ID_RE.test(id) || !SUPPORTS_MARKER_RE.test(code)) {
-        return null
+    transform: {
+      filter: { id: PLAIN_CSS_ID_RE },
+      handler(code, id) {
+        if (!PLAIN_CSS_ID_RE.test(id) || !SUPPORTS_MARKER_RE.test(code)) {
+          return null
+        }
+        // Empty mappings mark rewritten CSS so sourcemaps never carry stale pre-transform line offsets.
+        return { code: unwrapSupportedCssFallbacks(code, id), map: { mappings: '' } }
       }
-      // Empty mappings mark rewritten CSS so sourcemaps never carry stale pre-transform line offsets.
-      return { code: unwrapSupportedCssFallbacks(code, id), map: { mappings: '' } }
     }
   }
 }

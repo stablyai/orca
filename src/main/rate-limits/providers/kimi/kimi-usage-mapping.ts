@@ -1,9 +1,9 @@
 import type {
   ProviderRateLimits,
   RateLimitWindow
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { parseUsageNumber } from '../usage-number'
-import { formatUsageLimitResetClock } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
+import { formatUsageLimitResetClock } from '#shared/agent-session/failures/agent-session-usage-limit'
 
 const SESSION_WINDOW_MINUTES = 300
 const WEEKLY_WINDOW_MINUTES = 10080

@@ -1,13 +1,11 @@
-import type {
-  InstallReadiness,
-  QuitAndInstallAdmission
-} from '../../../shared/updater/update-status-types'
+import type { InstallReadiness, QuitAndInstallAdmission } from '#shared/updater/update-status-types'
 import type { UpdateCheckRun } from '../checks/update-check-run'
 import type { AvailableUpdate } from '../lifecycle/available-update'
 import type { TeamUpdateRules } from '../lifecycle/team-update-rules'
 import type { UpdateStatusPublisher } from '../lifecycle/update-status-publisher'
 import type { UpdaterSettings } from '../lifecycle/updater-settings'
 import type { UpdateInstallTrigger } from '../lifecycle/updater-state'
+import { chatMoveInstallHeld } from '../lifecycle/chat-move-install-hold'
 import { wslMoveInstallHold } from '../lifecycle/updater-wsl-move-install-hold'
 import {
   getLinuxPackageType,
@@ -49,7 +47,7 @@ export class InstallRequests {
   ): QuitAndInstallAdmission {
     const { feed, available, check, status, teamRules, handoff, preparation, quitTimeInstall } =
       this.updater
-    if (feed.isSelectingBuild) {
+    if (feed.isSelectingBuild || (trigger === 'manual' && chatMoveInstallHeld())) {
       return { accepted: false, reason: 'busy' }
     }
     // The earlier admitted install owns the restart; refusing would abort its renderer preparation.
@@ -113,7 +111,7 @@ export class InstallRequests {
   /** Previews a manual restart without holding, aborting, or publishing status. */
   getInstallReadiness(expectedVersion?: string): InstallReadiness {
     const { feed, status, teamRules, handoff } = this.updater
-    if (feed.isSelectingBuild || handoff.isAdmitted) {
+    if (feed.isSelectingBuild || handoff.isAdmitted || chatMoveInstallHeld()) {
       return { ok: false, reason: 'busy' }
     }
     const version = status.pendingInstallVersion()

@@ -1,5 +1,8 @@
 import { checkAgentLaunchModelPreferences } from '../../../../shared/agent-launch/choices/agent-launch-model-preferences'
-import { antigravityListedEfforts } from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
+import {
+  ANTIGRAVITY_EFFORT_LEVELS,
+  antigravityListedEfforts
+} from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { savedChatAuthIsPersonal } from '../../../antigravity/chat/antigravity-chat-auth-method'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RuntimeRepoSelector } from '../../workspaces/catalog/runtime-repo-selector'
@@ -7,13 +10,12 @@ import type { RuntimeRepoSelector } from '../../workspaces/catalog/runtime-repo-
 /** Usually already listed; a cold `agy models` takes a few seconds. */
 const LISTING_WAIT_MS = 10_000
 
-/** The efforts this host's Antigravity listing offers the requested model. Undefined leaves the
- *  built-in list in charge: another host runs the agent, or no settled listing arrived in time. */
+/** A timeout (null) and an inapplicable listing (undefined) both leave the built-in list in charge. */
 export async function readAntigravityListedEfforts(
   runtime: OrcaRuntimeService,
   params: { agent?: string; model?: string; effort?: string; terminal?: string },
   resolveTarget: () => Promise<{ repo?: RuntimeRepoSelector; worktree?: string }>
-): Promise<readonly string[] | undefined> {
+): Promise<readonly string[] | null | undefined> {
   const { agent, model, effort } = params
   if (agent !== 'antigravity' || !model || !effort || params.terminal) {
     return undefined
@@ -21,20 +23,27 @@ export async function readAntigravityListedEfforts(
   try {
     // Any other saved method lists a chat's own account, while a terminal runs agy's login.
     if (
-      !savedChatAuthIsPersonal(runtime.requireStore().getSettings().antigravityChatAuth) ||
-      !(await runtime.startsOrchestrationAgentOnNativeHost(agent, await resolveTarget()))
+      !savedChatAuthIsPersonal(
+        runtime.parts.host.requireStore().getSettings().antigravityChatAuth
+      ) ||
+      !(await runtime.parts.workers.startsOrchestrationAgentOnNativeHost(
+        agent,
+        await resolveTarget()
+      ))
     ) {
       return undefined
     }
-    const catalog = await runtime.structuredAgentModelCatalog()
+    const catalog = await runtime.parts.chatHost.structuredAgentModelCatalog()
     const waiting = { waitForListing: true, deadline: Date.now() + LISTING_WAIT_MS }
     const read = async (options: { savedOnly?: true; relist?: true } | typeof waiting) => {
       const listing = await catalog?.read({ agent, progress: false, ...options })
+      if (listing?.waitExpired) {
+        return ANTIGRAVITY_EFFORT_LEVELS.some((level) => level === effort) ? null : undefined
+      }
       return !listing ||
         listing.origin === 'unknown' ||
         listing.unavailable ||
-        listing.listingInProgress ||
-        listing.waitExpired
+        listing.listingInProgress
         ? undefined
         : antigravityListedEfforts(listing.models, model)
     }

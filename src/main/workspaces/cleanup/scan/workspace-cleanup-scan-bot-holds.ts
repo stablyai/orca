@@ -17,6 +17,8 @@ import type { RuntimeWorktreePsSummary } from '#shared/worktree/catalog/runtime-
 import type { CrossStoreWorkspaceLineage } from '#shared/worktree/lineage-types'
 import type { Worktree } from '#shared/worktree/types'
 import { loadedBotGroupHomeFolderIds } from '../../../bots/groups/bot-group-runtime-registry'
+import type { RuntimeBotsPart } from '../../../runtime/agent-session/runtime-bots-part'
+import type { HostPRCacheRuntime } from '../../../github/pull-requests/refresh/host-pr-cache-backfill'
 import { getCanonicalUserDataPath } from '../../../persistence/loading-store/user-data-path'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import {
@@ -40,16 +42,17 @@ import {
   collectWorktreePrItemRefs,
   toWorktreeReviewView
 } from './workspace-cleanup-bot-review-holds'
-import {
-  readWorkspaceCleanupPRVerifiedAt,
-  type WorkspaceCleanupPRBackfillRuntime
-} from './workspace-cleanup-pr-backfill'
+import { readWorkspaceCleanupPRVerifiedAt } from './workspace-cleanup-pr-backfill'
 import { throwIfWorkspaceCleanupScanAborted } from './workspace-cleanup-scan-primitives'
+import type { RuntimeHostPart } from '../../../runtime/construction/runtime-host-part'
+import type { RuntimeOrchestrationPart } from '../../../runtime/orchestration/runtime-orchestration-part'
 
-export type WorkspaceCleanupBotHoldsRuntime = WorkspaceCleanupPRBackfillRuntime & {
-  botItems?: OrcaRuntimeService['botItems']
-  readStoreInstallationId?: OrcaRuntimeService['readStoreInstallationId']
-  getExistingOrchestrationDb?: OrcaRuntimeService['getExistingOrchestrationDb']
+export type WorkspaceCleanupBotHoldsRuntime = HostPRCacheRuntime & {
+  parts: {
+    bots: { botItems?: RuntimeBotsPart['botItems'] }
+    host: Pick<RuntimeHostPart, 'readStoreInstallationId'>
+    orchestration: Pick<RuntimeOrchestrationPart, 'getExistingOrchestrationDb'>
+  }
 }
 
 export type ManualScanBotHoldsSnapshot = {
@@ -73,7 +76,7 @@ export function readManualScanBotHomeKeys(
   runtime: WorkspaceCleanupBotHoldsRuntime
 ): ReadonlySet<string> {
   const keys = new Set<string>()
-  for (const bot of store.getBots?.() ?? []) {
+  for (const bot of store.getBots()) {
     keys.add(folderWorkspaceKey(bot.folderWorkspaceId))
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: loadedBotGroupHomeFolderIds only performs a WeakMap lookup by runtime identity.
@@ -118,7 +121,7 @@ export async function readManualScanOwnInstallationId(
 ): Promise<string | undefined> {
   return (
     knownHostInstallationId(getCanonicalUserDataPath()) ??
-    (await runtime.readStoreInstallationId?.().catch(() => undefined)) ??
+    (await runtime.parts.host.readStoreInstallationId().catch(() => undefined)) ??
     (await readExistingHostInstallationId(getCanonicalUserDataPath()).catch(() => undefined))
   )
 }
@@ -154,7 +157,7 @@ export async function collectManualScanBotHoldsSnapshot(args: {
     (() => (localBotHomeKeys ??= readManualScanBotHomeKeys(store, runtime)))
   const orchestrationSnapshot = await readBotOrchestrationSnapshotOffThread({
     getOrchestrationDb:
-      args.getOrchestrationDb ?? (() => runtime.getExistingOrchestrationDb?.() ?? null),
+      args.getOrchestrationDb ?? (() => runtime.parts.orchestration.getExistingOrchestrationDb()),
     worktreeIds: localEntries.map(({ worktree }) => worktree.id),
     readBots: readBotHomeKeys,
     signal
@@ -163,8 +166,7 @@ export async function collectManualScanBotHoldsSnapshot(args: {
 
   const botHomeKeys = readBotHomeKeys()
   const automationIndex = shared?.automationIndex ?? buildBotAutomationIndex(store)
-  const crossStoreLineage =
-    shared?.crossStoreLineage ?? store.getAllCrossStoreWorkspaceLineage?.() ?? {}
+  const crossStoreLineage = shared?.crossStoreLineage ?? store.getAllCrossStoreWorkspaceLineage()
   const ownInstallationId = await (shared?.readOwnInstallationId() ??
     readManualScanOwnInstallationId(runtime))
   throwIfWorkspaceCleanupScanAborted(signal)
@@ -186,7 +188,7 @@ export async function collectManualScanBotHoldsSnapshot(args: {
   const queriedPrsLower = new Set(initialQuery.prs.map((pr) => pr.toLowerCase()))
   const existingStore = shared
     ? shared.readExistingBotItemsStore
-    : runtime.botItems && (() => runtime.botItems!.existingStore(false))
+    : runtime.parts.bots.botItems && (() => runtime.parts.bots.botItems!.existingStore(false))
   const botItemsHolds = await readBotItemsCleanupHolds({ ...initialQuery, existingStore })
   throwIfWorkspaceCleanupScanAborted(signal)
   const heldPrsLower = new Set(botItemsHolds.status === 'ok' ? botItemsHolds.prsLower : [])
@@ -214,7 +216,7 @@ export async function collectManualScanBotHoldsSnapshot(args: {
       return sharedHolds
     }
     const meta =
-      store.peekWorktreeMetaForHost?.(summary.worktreeId, LOCAL_EXECUTION_HOST_ID) ??
+      store.peekWorktreeMetaForHost(summary.worktreeId, LOCAL_EXECUTION_HOST_ID) ??
       store.getWorktreeMeta(summary.worktreeId)
     const livePrs = collectWorktreePrItemRefs(
       toWorktreeReviewView(summary.branch, meta),

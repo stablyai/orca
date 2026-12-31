@@ -39,7 +39,7 @@ export function allowsStartRetry(
 
 type StartAttempt = Pick<AutomationRun, 'createdAt' | 'startedAt' | 'dispatchedAt' | 'launchedAt'>
 
-export type StartRetryBackoff<Run> =
+type StartRetryBackoff<Run> =
   | { kind: 'none' }
   | { kind: 'exhausted' }
   | { kind: 'waiting'; nextAt: number }

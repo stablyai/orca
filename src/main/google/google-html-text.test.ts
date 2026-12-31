@@ -2,6 +2,22 @@ import { describe, expect, it } from 'vitest'
 import { htmlToText } from './google-html-text'
 
 describe('htmlToText tag boundaries', () => {
+  it('keeps blank lines between functions in pre and collapses them outside it', () => {
+    expect(
+      htmlToText(
+        'Example\n\n\n<pre><code>def first():\n    pass\n\n\n<span>def second():</span>\n    pass</code></pre>\n\n\nDone'
+      )
+    ).toBe('Example\n\ndef first():\n    pass\n\n\ndef second():\n    pass\n\nDone')
+  })
+
+  it('ends the text before a block, so a code or link does not run into the next line', () => {
+    expect(htmlToText('Code: 4821<div>2 days left</div>')).toBe('Code: 4821\n2 days left')
+    expect(htmlToText('See https://example.com/a<p>Thanks</p>')).toBe(
+      'See https://example.com/a\nThanks'
+    )
+    expect(htmlToText('<table><tr><td>a</td><td><div>b</div></td></tr></table>')).toBe('a b')
+  })
+
   it('reads a quoted > as part of the attribute value, not the end of the tag', () => {
     expect(htmlToText('<p title="x > y">Visible</p>')).toBe('Visible')
     expect(htmlToText("<ul><li title='a > b'>Item</li></ul>")).toBe('- Item')

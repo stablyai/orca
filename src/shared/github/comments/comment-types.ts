@@ -44,6 +44,8 @@ export type PRComment = {
   line?: number
   /** Start line of the review annotation range (1-based). Absent for single-line comments. */
   startLine?: number
+  /** Removed lines the range covers directly above `startLine`; absent when none and from older hosts. */
+  removedLinesBeforeStart?: number
   /** A thread root's last diff lines, ending on `line`; absent from older hosts and non-GitHub sources. */
   diffHunk?: string
   /** Separate so older phones cannot number an old-file hunk as new-file code. */

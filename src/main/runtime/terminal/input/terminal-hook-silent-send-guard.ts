@@ -1,11 +1,11 @@
 import { selectLatestAgentStatusRow } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
-import { hookSilentPaneSendState } from '../../../../shared/agent-status/approval/hook-silent-approval-agents'
-import { recognizeAgentProcess } from '../../../../shared/agent-status/process/agent-process-recognition'
-import { resolveTerminalTitleAgentType } from '../../../../shared/agent-status/title/terminal-title-agent-type'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
+import { hookSilentPaneSendState } from '#shared/agent-status/approval/hook-silent-approval-agents'
+import { recognizeAgentProcess } from '#shared/agent-status/process/agent-process-recognition'
+import { resolveTerminalTitleAgentType } from '#shared/agent-status/title/terminal-title-agent-type'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 
-export type HookSilentSendGuardHost = {
+type HookSilentSendGuardHost = {
   getPtyId(handle: string): string
   getForegroundProcess(ptyId: string): Promise<string | null | undefined>
   getPaneKey(handle: string): string | null

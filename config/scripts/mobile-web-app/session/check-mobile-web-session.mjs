@@ -2,9 +2,9 @@
 // stops painting, hits an unmocked RPC, or crashes on re-render.
 // Only the built page runs React Compiler's output, so source tests cannot see what it breaks.
 import { EventEmitter, once } from 'node:events'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
-import { extname, join } from 'node:path'
+import { extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { brotliDecompressSync } from 'node:zlib'
 import * as esbuild from 'esbuild'
@@ -15,6 +15,8 @@ import {
   mobileWebBundleBrotliPath
 } from '../../build/mobile-web-app/mobile-web-bundle-manifest.mjs'
 import { MOBILE_WEB_PAGE_ROUTES } from '../../build/mobile-web-app/mobile-web-page-routes.mjs'
+import { createNativeVerbAnswers } from './mock-shell-native-verbs.mjs'
+import { appPageFacts } from './mobile-web-app-page-scenarios.mjs'
 import {
   MOBILE_WEB_SESSION_SCENARIOS,
   assertRouteCoverageCompleteness
@@ -23,10 +25,12 @@ import {
 const projectDir = fileURLToPath(new URL('../../../..', import.meta.url))
 const SCENARIO_TIMEOUT_MS = 60_000
 const ACTION_TIMEOUT_MS = 15_000
+// A full-screen scenario waits seven round trips plus setup and three gestures.
+const MAX_SCROLL_RTT_MS = 5_000
 
 function parseCliArgs(argv) {
   const options = {
-    bundleDir: join(projectDir, 'out', 'mobile-web'),
+    bundleDir: null,
     scenarios: null,
     artifactsDir: process.env.ORCA_MOBILE_WEB_CHECK_ARTIFACTS_DIR ?? null,
     browser: process.env.ORCA_MOBILE_WEB_CHECK_BROWSER ?? 'webkit',
@@ -34,7 +38,15 @@ function parseCliArgs(argv) {
   }
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
-    if (arg === '--scenarios' && argv[i + 1]) {
+    if (arg === '--measure-scroll') {
+      const value = argv[++i]?.trim() ?? ''
+      if (!/^\d+$/.test(value) || Number(value) > MAX_SCROLL_RTT_MS) {
+        throw new Error(
+          `--measure-scroll requires a whole number from 0 to ${MAX_SCROLL_RTT_MS} ms`
+        )
+      }
+      options.scrollRttMs = Number(value)
+    } else if (arg === '--scenarios' && argv[i + 1]) {
       options.scenarios = argv[++i]
         .split(',')
         .map((id) => id.trim())
@@ -61,6 +73,14 @@ async function buildMockHostUrl() {
           BRIDGE_NATIVE_GRANTS,
           createBridgeInitFrame
         } from './mobile/src/mobile-web-shell/bridge/protocol/bridge-init-frame'
+        export {
+          BRIDGE_APP_PAGE_GRANT,
+          BRIDGE_APP_VERB
+        } from './mobile/src/mobile-web-shell/bridge/app-page/bridge-app-page-names'
+        export {
+          readComputerFrame,
+          tagComputerFrame
+        } from './mobile/src/mobile-web-shell/bridge/app-page/computer-frames'
       `,
       resolveDir: projectDir
     },
@@ -70,36 +90,38 @@ async function buildMockHostUrl() {
     platform: 'node',
     logLevel: 'warning'
   })
-  const source = Buffer.from(outputFiles[0].contents).toString('base64')
+  const { buffer, byteOffset, byteLength } = outputFiles[0].contents
+  const source = Buffer.from(buffer, byteOffset, byteLength).toString('base64')
   return `data:text/javascript;base64,${source}`
+}
+
+async function loadAsset(bundleDir, asset) {
+  // WebKit does not decode the shipped .br copies over plain HTTP.
+  const bytes =
+    asset.brotliByteLength === undefined
+      ? await readFile(join(bundleDir, asset.path))
+      : brotliDecompressSync(await readFile(join(bundleDir, mobileWebBundleBrotliPath(asset.path))))
+  return { bytes, contentType: contentTypeForExtension(extname(asset.path).slice(1)) }
 }
 
 async function servePage(bundleDir) {
   const manifest = JSON.parse(await readFile(join(bundleDir, 'manifest.json'), 'utf8'))
-  const assets = new Map(manifest.assets.map((asset) => [`/${asset.path}`, asset]))
-  // Cache decompressed assets across fresh browser contexts.
-  const served = new Map()
+  const assets = new Map()
+  for (const asset of [...manifest.assets, ...(manifest.app?.assets ?? [])]) {
+    assets.set(`/${asset.path}`, { asset, pending: null })
+  }
   const server = createServer(async (request, response) => {
     const pathname = (request.url ?? '/').split('?')[0]
     const key = pathname === '/' ? `/${MOBILE_WEB_BUNDLE_ENTRYPOINT}` : pathname
-    const asset = assets.get(key)
-    if (!asset) {
+    const entry = assets.get(key)
+    if (!entry) {
       response.writeHead(404).end()
       return
     }
-    let cached = served.get(key)
-    if (!cached) {
-      // Shipped scripts keep only their .br copy, which WebKit does not decode over plain http.
-      const bytes =
-        asset.brotliByteLength === undefined
-          ? await readFile(join(bundleDir, asset.path))
-          : brotliDecompressSync(
-              await readFile(join(bundleDir, mobileWebBundleBrotliPath(asset.path)))
-            )
-      cached = { bytes, contentType: contentTypeForExtension(extname(asset.path).slice(1)) }
-      served.set(key, cached)
-    }
-    response.writeHead(200, { 'content-type': cached.contentType }).end(cached.bytes)
+    // Two fresh contexts can request the same script before its first read completes.
+    entry.pending ??= loadAsset(bundleDir, entry.asset)
+    const { bytes, contentType } = await entry.pending
+    response.writeHead(200, { 'content-type': contentType }).end(bytes)
   })
   await once(server.listen(0, '127.0.0.1'), 'listening')
   return {
@@ -152,9 +174,43 @@ async function saveFailureArtifacts(artifactsDir, scenarioId, page, pageLog, rpc
     .catch(() => undefined)
 }
 
+/** The document's first frame and, on one of the app's own pages, the one for its computer. */
+function createInitFrames(scenario, connection, mockHost) {
+  const { BRIDGE_NATIVE_GRANTS, createBridgeInitFrame } = mockHost
+  const { pathname } = scenario.initialRoute
+  const host = { id: 'mock-host', name: 'Mock Mac', endpoint: 'ws://mock-host', lastConnected: 1 }
+  const fields = {
+    sessionId: `mock-${scenario.id}`,
+    buildId: 'mock-build',
+    connection,
+    granted: BRIDGE_NATIVE_GRANTS,
+    storage: scenario.initialStorage ?? {},
+    uiLocale: 'en',
+    ownsHostArea: true
+  }
+  const computerInit = createBridgeInitFrame({
+    ...fields,
+    route: pathname.startsWith('/h/') ? scenario.initialRoute : { pathname: '/h/mock-host' },
+    pageRoutes: MOBILE_WEB_PAGE_ROUTES.map((route) => route.pathname),
+    host
+  })
+  if (pathname.startsWith('/h/')) {
+    return { init: computerInit }
+  }
+  return {
+    init: createBridgeInitFrame({
+      ...fields,
+      granted: [...BRIDGE_NATIVE_GRANTS, mockHost.BRIDGE_APP_PAGE_GRANT, mockHost.BRIDGE_APP_VERB],
+      route: scenario.initialRoute,
+      pageRoutes: [pathname],
+      app: appPageFacts(host)
+    }),
+    computerInit
+  }
+}
+
 async function runScenario({ scenario, browser, origin, mockHost, artifactsDir }) {
-  const { BRIDGE_NATIVE_GRANTS, createBridgeInitFrame, handleRequest, resetMockHostState } =
-    mockHost
+  const { handleRequest, readComputerFrame, resetMockHostState, tagComputerFrame } = mockHost
   resetMockHostState()
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } })
   context.setDefaultTimeout(ACTION_TIMEOUT_MS)
@@ -178,30 +234,20 @@ async function runScenario({ scenario, browser, origin, mockHost, artifactsDir }
     lastInboundAt: 1,
     generation
   }
-  const init = createBridgeInitFrame({
-    sessionId: `mock-${scenario.id}`,
-    buildId: 'mock-build',
-    connection,
-    route: scenario.initialRoute,
-    pageRoutes: MOBILE_WEB_PAGE_ROUTES.map((route) => route.pathname),
-    granted: BRIDGE_NATIVE_GRANTS,
-    host: { id: 'mock-host', name: 'Mock Mac', endpoint: 'ws://mock-host', lastConnected: 1 },
-    storage: scenario.initialStorage ?? {},
-    uiLocale: 'en',
-    ownsHostArea: true
-  })
+  const { init, computerInit } = createInitFrames(scenario, connection, mockHost)
 
   let lastActivity = Date.now()
   const touch = () => {
     lastActivity = Date.now()
   }
 
-  function post(frame) {
+  function post(frame, hostId) {
     touch()
+    const json = JSON.stringify({ v: init.v, ...frame })
     return page
       .evaluate(
         (data) => globalThis.orcaBridge.onmessage({ data }),
-        JSON.stringify({ v: init.v, ...frame })
+        hostId ? tagComputerFrame(hostId, json) : json
       )
       .then((value) => {
         touch()
@@ -214,7 +260,7 @@ async function runScenario({ scenario, browser, origin, mockHost, artifactsDir }
   const mockSocket = createMockSocket()
   // Intentional capability probes that fall back cleanly when an older desktop returns method_not_found.
   const allowedUnknown = new Set(['rpc.callInParts', ...(scenario.allowedUnknownMethods ?? [])])
-  const deviceStore = new Map()
+  const answerNativeVerb = createNativeVerbAnswers()
   const mockOptions = {
     nativeChat: { enabled: false },
     forkedChats: false,
@@ -229,66 +275,21 @@ async function runScenario({ scenario, browser, origin, mockHost, artifactsDir }
     )
   }
 
-  function answerNativeVerb(frame) {
-    if (frame.method === 'native.store.rows') {
-      const params = frame.params ?? {}
-      const table = params.table ?? 'cache'
-      if (params.action === 'read') {
-        const keys = Array.isArray(params.keys) ? params.keys : []
-        const values = keys.map((key) => deviceStore.get(`${table}:${key}`) ?? null)
-        return { values, deferred: [] }
-      }
-      if (params.action === 'write') {
-        for (const op of params.ops ?? []) {
-          const storeKey = `${table}:${op.key}`
-          if (op.value === null) {
-            deviceStore.delete(storeKey)
-          } else {
-            deviceStore.set(storeKey, op.value)
-          }
-        }
-        return { written: true }
-      }
-    }
-    if (frame.method === 'native.storage.read') {
-      return { value: null }
-    }
-    if (frame.method === 'native.pairings.installations') {
-      return { installationIds: [] }
-    }
-    if (frame.method === 'native.clipboard.write') {
-      return { ok: true }
-    }
-    if (frame.method === 'native.clipboard.read') {
-      return { text: '' }
-    }
-    if (frame.method === 'native.speech.act') {
-      return { status: 'unsupported' }
-    }
-    if (frame.method === 'native.a11y.announce') {
-      return { ok: true }
-    }
-    return undefined
-  }
-
-  function answer(frame) {
+  function answer(frame, hostId) {
     let seq = 0
     touch()
     rpcLog.push(`-> ${frame.type} ${frame.method}`)
     if (frame.type === 'request' && frame.method.startsWith('native.')) {
       const nativeResult = answerNativeVerb(frame)
       if (nativeResult !== undefined) {
-        post({
+        const payload = {
           id: frame.id,
-          type: 'reply',
-          payload: {
-            id: frame.id,
-            ok: true,
-            result: nativeResult,
-            _meta: { runtimeId: 'mock-shell' }
-          }
-        }).then(
-          () => calls.emit(frame.method),
+          ok: true,
+          result: nativeResult,
+          _meta: { runtimeId: 'mock-shell' }
+        }
+        post({ id: frame.id, type: 'reply', payload }, hostId).then(
+          () => calls.emit(frame.method, frame.params),
           () => undefined
         )
         return
@@ -333,8 +334,8 @@ async function runScenario({ scenario, browser, origin, mockHost, artifactsDir }
           }
         }
         // A stream's last events can land after the scenario closes the page.
-        post({ id: frame.id, ...reply }).then(
-          () => calls.emit(frame.method),
+        post({ id: frame.id, ...reply }, hostId).then(
+          () => calls.emit(frame.method, frame.params),
           () => undefined
         )
       },
@@ -344,22 +345,28 @@ async function runScenario({ scenario, browser, origin, mockHost, artifactsDir }
   }
 
   await page.exposeBinding('postToMockShell', (_source, json) => {
-    const frame = JSON.parse(json)
+    const { hostId, frame: body } = readComputerFrame(json) ?? { frame: json }
+    const frame = JSON.parse(body)
     if (frame.type === 'ready') {
-      return post(init)
+      return post(hostId ? computerInit : init, hostId)
     }
     if (frame.type === 'request' || frame.type === 'subscribe') {
-      answer(frame)
+      answer(frame, hostId)
     } else if (frame.type === 'notify' && frame.name === 'fault') {
       fault.reject(new Error(`${frame.error.category}: ${frame.error.message}`))
+    } else if (frame.type === 'notify') {
+      calls.emit(`notify.${frame.name}`, frame)
     }
   })
-  await page.addInitScript(() => {
+  await page.addInitScript((domTerminal) => {
+    if (domTerminal) {
+      globalThis.__orcaTerminalWebgl = false
+    }
     globalThis.orcaBridge = {
       postMessage: (json) => globalThis.postToMockShell(json),
       onmessage: null
     }
-  })
+  }, scenario.domTerminal)
 
   const timer = setTimeout(
     () =>
@@ -373,6 +380,7 @@ async function runScenario({ scenario, browser, origin, mockHost, artifactsDir }
         await page.goto(origin)
         await scenario.run({
           page,
+          init,
           post,
           calls,
           subscriptions,
@@ -417,6 +425,9 @@ async function runScenario({ scenario, browser, origin, mockHost, artifactsDir }
 
 assertRouteCoverageCompleteness()
 const options = parseCliArgs(process.argv.slice(2))
+if (options.scrollRttMs !== undefined && options.scenarios) {
+  throw new Error('Choose either --measure-scroll or --scenarios')
+}
 
 let selectedIds
 if (options.scenarios) {
@@ -436,20 +447,93 @@ if (options.scenarios) {
   selectedIds = MOBILE_WEB_SESSION_SCENARIOS.map((s) => s.id)
 }
 
-const scenariosToRun = MOBILE_WEB_SESSION_SCENARIOS.filter((s) => selectedIds.includes(s.id))
+const scenariosToRun =
+  options.scrollRttMs === undefined
+    ? MOBILE_WEB_SESSION_SCENARIOS.filter((s) => selectedIds.includes(s.id))
+    : (await import('./mobile-web-scroll-benchmark.mjs')).scrollBenchmarks(options.scrollRttMs)
 const mockHostUrl = await buildMockHostUrl()
-const { origin } = await servePage(options.bundleDir)
+const { origin } = await servePage(options.bundleDir ?? join(projectDir, 'out', 'mobile-web'))
 const browser = await launchBrowser(options.browser, options.executablePath)
 
 const suiteStartedAt = Date.now()
 const pending = scenariosToRun.values()
-const concurrency = process.env.CI === 'true' ? Math.min(2, scenariosToRun.length) : 1
+const concurrency =
+  process.env.CI === 'true' && options.scrollRttMs === undefined
+    ? Math.min(2, scenariosToRun.length)
+    : 1
+const failedIds = []
 
 async function runScenarios(worker) {
   // Separate module instances keep one worker's reset from clearing the other's RPC state.
   const mockHost = await import(`${mockHostUrl}#${worker}`)
   for (const scenario of pending) {
-    await runScenario({ scenario, browser, origin, mockHost, artifactsDir: options.artifactsDir })
+    try {
+      await runScenario({
+        scenario,
+        browser,
+        origin,
+        mockHost: scenario.wrapHost?.(mockHost) ?? mockHost,
+        artifactsDir: options.artifactsDir
+      })
+    } catch (error) {
+      failedIds.push(scenario.id)
+      throw error
+    }
+  }
+}
+
+async function reportReproduction() {
+  if (!failedIds.length || !failedIds.every((id) => /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(id))) {
+    return
+  }
+  const bundle = options.bundleDir && resolve(options.bundleDir)
+  const executable = options.executablePath && resolve(options.executablePath)
+  // Keep each command on one line. PowerShell also treats smart quotes as delimiters.
+  if (
+    [bundle, executable].some((path) => path && /[\p{Cc}\p{Zl}\p{Zp}\u2018-\u201b]/u.test(path))
+  ) {
+    return
+  }
+  const windows = process.platform === 'win32'
+  const quote = (path) => `'${path.replaceAll("'", windows ? "''" : "'\\''")}'`
+  const check = [
+    'node config/scripts/mobile-web-app/session/check-mobile-web-session.mjs',
+    bundle && quote(bundle),
+    `--browser ${options.browser}`,
+    executable && `--executable-path ${quote(executable)}`
+  ]
+    .filter(Boolean)
+    .join(' ')
+  // Local runs stop at the first failure. Make each scenario independently runnable.
+  const reruns =
+    options.scrollRttMs === undefined
+      ? failedIds.sort().map((id) => `${check} --scenarios ${id}`)
+      : [`${check} --measure-scroll ${options.scrollRttMs}`]
+  if (!bundle) {
+    reruns.unshift('node config/scripts/build/mobile-web-app/build-mobile-web-app-bundle.mjs')
+  }
+  const commands = reruns.join('\n')
+  const shell = windows ? 'PowerShell' : 'Bash'
+  console.error(
+    `Reproduce the failed mobile scenarios from the repository root in ${shell}\n${commands}`
+  )
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    const summary = [
+      '### Reproduce failed mobile web scenarios',
+      '',
+      'Install root and mobile dependencies. Run each scenario separately from the repository root.',
+      executable
+        ? ''
+        : `If needed, install the browser with \`pnpm exec playwright install ${options.browser}\`.`,
+      '',
+      windows ? '```powershell' : '```bash',
+      commands,
+      '```',
+      ''
+    ].join('\n')
+    await appendFile(process.env.GITHUB_STEP_SUMMARY, summary).catch((error) => {
+      console.warn(`Could not write mobile scenario summary: ${error.message}`)
+    })
   }
 }
 
@@ -459,6 +543,7 @@ try {
   )
   const failed = results.find((result) => result.status === 'rejected')
   if (failed) {
+    await reportReproduction()
     throw failed.reason
   }
   const totalSec = ((Date.now() - suiteStartedAt) / 1000).toFixed(1)

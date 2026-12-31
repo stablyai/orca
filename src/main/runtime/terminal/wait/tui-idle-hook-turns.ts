@@ -1,8 +1,8 @@
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { RuntimeTerminalWaitBlockedReason } from '#shared/terminal/runtime/runtime-terminal-contracts'
-import type { RuntimeTerminalAgentStatusSnapshot } from '../query/runtime-terminal-agent-status-query'
-import { resolveAuthoritativeWaitPermission } from './terminal-wait-detection'
+import type { RuntimeTerminalBlockedSnapshot } from '../query/runtime-terminal-agent-status-query'
+import { rankWaitPermission } from './terminal-wait-detection'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { hasExplicitIdleTitle } from './tui-idle-evidence'
 import { readTuiIdleHookTurn, retainedTailIncludes } from './tui-idle-hook-lane'
@@ -10,13 +10,13 @@ import type { TuiIdleHookTurn } from './tui-idle-hook-lane'
 import type { PtyHookRows } from '../query/pty-hook-rows'
 import type { AgentPromptLifecycle } from '../input/agent-prompt-lifecycles'
 
-export type TuiIdleHookTurnsHost = {
+type TuiIdleHookTurnsHost = {
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   getHandle(ptyId: string): string | undefined
   getRespawnedAt(ptyId: string): number | undefined
   getLastInputAt(ptyId: string): number | null
   getLifecycle(ptyId: string): AgentPromptLifecycle | undefined
-  getStatusSnapshot(handle: string, ptyId: string): RuntimeTerminalAgentStatusSnapshot
+  getBlockedSnapshot(handle: string, ptyId: string, agent: TuiAgent): RuntimeTerminalBlockedSnapshot
 }
 
 /** The turn each pane's main agent reported to the hook server, for tui-idle's hook lane. */
@@ -44,12 +44,14 @@ export class TuiIdleHookTurns {
       respawnedAt: this.host.getRespawnedAt(ptyId),
       lastInputAt: this.host.getLastInputAt(ptyId),
       tailIncludes: (text) => retainedTailIncludes(pty.tailBuffer, pty.tailPartialLine, text),
-      resolveBlockedText: (state, row) => this.resolveBlockedText(ptyId, join.handles, state, row)
+      resolveBlockedText: (state, row) =>
+        this.resolveBlockedText(ptyId, agent, join.handles, state, row)
     })
   }
 
   private resolveBlockedText(
     ptyId: string,
+    agent: TuiAgent,
     handles: readonly string[],
     state: 'done' | 'working' | 'permission',
     row: AgentStatusIpcPayload
@@ -59,8 +61,10 @@ export class TuiIdleHookTurns {
       return null
     }
     try {
-      return resolveAuthoritativeWaitPermission(
-        this.host.getStatusSnapshot(handle, ptyId),
+      const terminal = this.host.getBlockedSnapshot(handle, ptyId, agent)
+      return rankWaitPermission(
+        terminal.blockedReason,
+        terminal,
         { status: state === 'done' ? 'idle' : state, updatedAt: row.receivedAt },
         this.host.getLifecycle(ptyId)
       )

@@ -1,12 +1,12 @@
-import { fetchDespiteSubmoduleFailure } from '../../../shared/git/fetch/git-fetch-submodule-failure'
-import type { GitPushTarget } from '../../../shared/worktree/types'
+import { fetchDespiteSubmoduleFailure } from '#shared/git/fetch/git-fetch-submodule-failure'
+import type { GitPushTarget } from '#shared/worktree/types'
 import {
   findGitRemoteNameByFetchUrl,
   parseGitRemoteFetchUrls
-} from '../../../shared/git/remotes/git-remote-url-index'
+} from '#shared/git/remotes/git-remote-url-index'
 import { resolveConfiguredRemoteBranchName } from '../refs/snapshot/branch-ref-snapshot-data'
-import { getGitCurrentBranchName } from '../../../shared/git/refs/git-current-branch'
-import { canonicalHostedReviewBranchIdentity } from '../../../shared/worktree/hosted-review/hosted-review-links'
+import { getGitCurrentBranchName } from '#shared/git/refs/git-current-branch'
+import { canonicalHostedReviewBranchIdentity } from '#shared/worktree/hosted-review/hosted-review-links'
 import { probeExactRefs, probeExactRefsViaForEachRef } from '../refs/resolution/exact-ref-probe'
 import {
   remoteHasOrcaProvenance,
@@ -271,11 +271,9 @@ export async function configureCreatedWorktreePushTargetWithExec(
   branchName: string,
   target: GitPushTarget
 ): Promise<GitPushTarget> {
+  const ref = `refs/remotes/${target.remoteName}/${target.branchName}`
   try {
-    await execGit(
-      ['branch', `--set-upstream-to=${target.remoteName}/${target.branchName}`, '--', branchName],
-      worktreePath
-    )
+    await execGit(['branch', `--set-upstream-to=${ref}`, '--', branchName], worktreePath)
   } catch (error) {
     if (target.remoteUrl) {
       // Git refuses an upstream the user's own '^' refspec excludes; fetch and push already name the branch.
@@ -288,7 +286,6 @@ export async function configureCreatedWorktreePushTargetWithExec(
     }
     // A pull head can exist without a local tracking ref. Push and pull already use the explicit
     // target, and the first push sets the upstream with --set-upstream.
-    const ref = `refs/remotes/${target.remoteName}/${target.branchName}`
     const { absentRefs } = await probeExactRefs((args) => execGit(args, worktreePath), [ref])
     if (absentRefs.length === 0) {
       throw error

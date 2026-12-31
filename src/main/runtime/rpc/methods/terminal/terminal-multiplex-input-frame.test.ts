@@ -6,7 +6,7 @@ import {
   encodeTerminalStreamFrame,
   encodeTerminalStreamJson,
   encodeTerminalStreamText
-} from '../../../../../shared/terminal/stream/terminal-stream-protocol'
+} from '#shared/terminal/stream/terminal-stream-protocol'
 import { RuntimeTerminalWriter } from '../../../terminal/input/runtime-terminal-writer'
 import { TerminalInputSequenceLedger } from './terminal-input-sequence-ledger'
 import type { TerminalMultiplexConnection } from './terminal-multiplex-connection'
@@ -60,13 +60,17 @@ describe('handleMultiplexInputFrame', () => {
     })
     const send = unsequencedInputSender(
       {
-        sendTerminal: async (
-          _handle: string,
-          action: { text: string },
-          options: Parameters<RuntimeTerminalWriter['writeAction']>[3]
-        ) => {
-          await writer.writeAction('pty-1', action, action.text, options)
-          return { handle: 'terminal-1', accepted: true, bytesWritten: 0 }
+        parts: {
+          input: {
+            sendTerminal: async (
+              _handle: string,
+              action: { text: string },
+              options: Parameters<RuntimeTerminalWriter['writeAction']>[3]
+            ) => {
+              await writer.writeAction('pty-1', action, action.text, options)
+              return { handle: 'terminal-1', accepted: true, bytesWritten: 0 }
+            }
+          }
         }
       },
       'terminal-1'
@@ -96,13 +100,17 @@ describe('handleMultiplexInputFrame', () => {
     let finishFirst = (): void => {}
     const send = unsequencedInputSender(
       {
-        getDriver: () => ({ kind: driverKind }),
-        sendTerminal: async (_handle: string, action: { text: string }) => {
-          sent.push(action.text)
-          if (action.text === 'first') {
-            await new Promise<void>((resolve) => (finishFirst = resolve))
+        parts: {
+          views: { getDriver: () => ({ kind: driverKind }) },
+          input: {
+            sendTerminal: async (_handle: string, action: { text: string }) => {
+              sent.push(action.text)
+              if (action.text === 'first') {
+                await new Promise<void>((resolve) => (finishFirst = resolve))
+              }
+              return { handle: 'terminal-1', accepted: true, bytesWritten: 0 }
+            }
           }
-          return { handle: 'terminal-1', accepted: true, bytesWritten: 0 }
         }
       },
       'terminal-1',
@@ -149,10 +157,14 @@ describe('handleMultiplexInputFrame', () => {
 
     const sent: string[] = []
     const runtime = {
-      isHostPaneTerminalQueryOwner: () => true,
-      sendTerminal: async (_handle: string, action: { text: string }) => {
-        sent.push(action.text)
-        return { handle: 'terminal-1', accepted: true, bytesWritten: action.text.length }
+      parts: {
+        views: { isHostPaneTerminalQueryOwner: () => true },
+        input: {
+          sendTerminal: async (_handle: string, action: { text: string }) => {
+            sent.push(action.text)
+            return { handle: 'terminal-1', accepted: true, bytesWritten: action.text.length }
+          }
+        }
       }
     }
     const acks: { seq: number; kind: string }[] = []
@@ -204,11 +216,17 @@ describe('handleMultiplexInputFrame', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: claims, input and unsubscribe touch only these members.
     const state = {
       runtime: {
-        getDriver: () => ({ kind: 'idle' }),
-        updateRemoteDesktopViewer: async () => true,
-        sendTerminal: async (_handle: string, action: { text: string }) => {
-          written.push(action.text)
-          return { handle: 'terminal-1', accepted: true, bytesWritten: action.text.length }
+        parts: {
+          views: {
+            getDriver: () => ({ kind: 'idle' }),
+            updateRemoteDesktopViewer: async () => true
+          },
+          input: {
+            sendTerminal: async (_handle: string, action: { text: string }) => {
+              written.push(action.text)
+              return { handle: 'terminal-1', accepted: true, bytesWritten: action.text.length }
+            }
+          }
         }
       },
       streams,

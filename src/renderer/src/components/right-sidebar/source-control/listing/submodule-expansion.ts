@@ -7,13 +7,10 @@ import {
   type SourceControlTreeNode
 } from '../../../../../../shared/source-control/listing/source-control-tree'
 
-export type SubmoduleSectionTreeNode = SourceControlTreeNode<
-  GitStatusEntry,
-  SourceControlSectionArea
->
+type SubmoduleSectionTreeNode = SourceControlTreeNode<GitStatusEntry, SourceControlSectionArea>
 
 /** Keep loading/empty/error placeholders distinct from real nodes so they cannot enter selection or bulk path collection. */
-export type SubmodulePlaceholderNode = {
+type SubmodulePlaceholderNode = {
   type: 'submodule-placeholder'
   key: string
   submodulePath: string
@@ -29,8 +26,10 @@ export type SubmoduleStatusState =
   | { status: 'loaded'; entries: GitStatusEntry[]; didHitLimit?: boolean }
   | { status: 'error'; error: string }
 
-export function getSubmoduleExpansionKey(entry: Pick<GitStatusEntry, 'area' | 'path'>): string {
-  return `${entry.area}::${entry.path}`
+export function getSubmoduleExpansionKey(
+  entry: Pick<GitStatusEntry, 'area' | 'path' | 'stagedInSubmodule'>
+): string {
+  return `${entry.stagedInSubmodule ? 'submodule-index' : entry.area}::${entry.path}`
 }
 
 export function parseSubmoduleExpansionKey(
@@ -69,11 +68,12 @@ export function buildSubmoduleChildEntry(
     path: `${submodulePath}/${innerEntry.path}`,
     ...(innerEntry.oldPath ? { oldPath: `${submodulePath}/${innerEntry.oldPath}` } : {}),
     area,
-    submoduleRoot: submodulePath
+    submoduleRoot: submodulePath,
+    ...(parentArea !== 'staged' && innerEntry.area === 'staged' ? { stagedInSubmodule: true } : {})
   }
 }
 
-export function buildSubmoduleChildNodes(
+function buildSubmoduleChildNodes(
   parent: SubmoduleSectionTreeNode & { type: 'file' },
   innerEntries: GitStatusEntry[]
 ): SubmoduleSectionTreeNode[] {
@@ -98,7 +98,7 @@ export function buildSubmoduleChildNodes(
     const childEntry = buildSubmoduleChildEntry(submodulePath, node.entry, area)
     return {
       type: 'file',
-      key: `${childEntry.area}::${childEntry.path}`,
+      key: getSubmoduleExpansionKey(childEntry),
       name: node.name,
       path: childEntry.path,
       entry: childEntry,

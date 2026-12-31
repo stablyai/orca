@@ -1,15 +1,16 @@
-import { workerSelection } from '../../../../../../../../shared/orchestration/workers/worker-settings'
+import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
+import { workerSelection } from '#shared/orchestration/workers/worker-settings'
 import {
   AGENT_PROMPT_EFFECT_TIMEOUT_MS,
   ORCHESTRATION_WORKER_START_CLIENT_GRACE_MS
-} from '../../../../../../../../shared/orchestration/orchestration-timing-budgets'
+} from '#shared/orchestration/orchestration-timing-budgets'
 import { agentSessionSendSubmission } from '#shared/agent-session/agent-session-wire'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import type { AgentPromptExpectedBinding } from '../../../../../../terminal/input/agent-prompt-write-options'
 import type { RunRow, TaskRow } from '../../../../../../orchestration/db/orchestration-records'
-import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
-import type { RuntimeTerminalPromptDelivery } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
+import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '#shared/agent-launch/contracts/agent-launch-intent'
+import type { RuntimeTerminalPromptDelivery } from '#shared/terminal/runtime/runtime-terminal-send-contract'
 import {
   agentStartCeilingText,
   deliverWorkerDispatchPreamble
@@ -37,8 +38,8 @@ import {
   type WorkerEffect,
   type WorkerSetupReceipt
 } from '../placement/worker-placement-topology'
-import { agentChatPermissionModeCopy } from '../../../../../../../../shared/agent-session/options/permissions/structured-agent-session-permission-option'
-import { tuiAgentDisplayName } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-display-names'
+import { agentChatPermissionModeCopy } from '#shared/agent-session/options/permissions/structured-agent-session-permission-option'
+import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import { STRUCTURED_AGENT_SESSION_STARTUP_CEILING_MS } from '../../../../../../../native-chat/agent-session-wire/startup/structured-agent-session-startup-attempt-contract'
 import { firstStartFellBackToAsk } from '../../../../../../../native-chat/agent-session-wire/startup/structured-agent-session-refused-auto-fallback'
 
@@ -81,7 +82,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   terminalRevealWarning: string | undefined
   /** Keeps the caller's failure receipt naming the stage that actually failed. */
   onStage: (stage: 'dispatch_input' | 'turn_observation') => void
-}): Promise<unknown> {
+}): Promise<WorkerStartReceipt> {
   const { runtime, db, run, task, structuredSession, terminalHandle, effects } = args
 
   args.onStage('dispatch_input')
@@ -212,7 +213,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
       effects
     )
     // The coordinator may end its turn on this receipt; a start that never begins must still reach it.
-    void runtime
+    void runtime.parts.workers
       .reportUnconfirmedWorkerStart(args.dispatchId, {
         readyAt: deliveryStartedAt,
         prompt: deliveredPrompt

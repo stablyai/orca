@@ -1,23 +1,20 @@
 // The desktop bot panels' English wording, for the phone's bot header and sheet.
 import { isHostNotConnectedError } from '../../query/host-query-errors'
-import type { AgentType } from '../../../../src/shared/agent-status/contracts/agent-status-types'
-import { formatAgentTypeLabel } from '../../../../src/shared/agent-status/presentation/agent-type-label'
-import { formatAutomationSchedule } from '../../../../src/shared/automations/scheduling/automation-schedules'
-import { botAutomationWhenParts } from '../../../../src/shared/bots/automations/bot-automation-when'
-import {
-  foldBotStatus,
-  type BotRowStatus
-} from '../../../../src/shared/bots/sidebar/bot-row-status'
-import { rollUpBotStatus } from '../../../../src/shared/bots/sidebar/bot-sidebar-workspaces'
-import type { WorktreeStatus } from '../../../../src/shared/worktree/row-display/worktree-status-rollup'
-import { isConnectorSource } from '../../../../src/shared/automation-event-triggers'
-import { automationUnheardSources } from '../../../../src/shared/bot-event-sources'
-import { CONNECTOR_SOURCE_NAMES } from '../../../../src/shared/connectors/external-conversation-link'
-import { joinSentences } from '../../../../src/shared/text/sentence-joining'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
+import { formatAutomationSchedule } from '#shared/automations/scheduling/automation-schedules'
+import { botAutomationWhenParts } from '#shared/bots/automations/bot-automation-when'
+import { foldBotStatus, type BotRowStatus } from '#shared/bots/sidebar/bot-row-status'
+import { rollUpBotStatus } from '#shared/bots/sidebar/bot-sidebar-workspaces'
+import type { WorktreeStatus } from '#shared/worktree/row-display/worktree-status-rollup'
+import { isConnectorSource } from '#shared/automation-event-triggers'
+import { automationUnheardSources } from '#shared/bot-event-sources'
+import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
+import { joinSentences } from '#shared/text/sentence-joining'
 import { translate, type Translate } from '../../i18n/mobile-i18n'
 import { formatList } from '../../i18n/list-format'
 import type { AgentDotState } from '../../worktree/agent-lineage/agent-row-display'
-import type { BotAutomationView } from '../../../../src/shared/bots/work/bot-activity-schema'
+import type { BotAutomationView } from '#shared/bots/work/bot-activity-schema'
 
 export function botAgentLabel(agent: AgentType): string {
   return agent === 'claude' ? 'Claude Code' : formatAgentTypeLabel(agent)
@@ -58,6 +55,16 @@ const EVENT_LABELS: Partial<Record<string, Partial<Record<string, (t: Translate)
     mentioned: (t) => t('bots.events.linear.mentioned', 'When mentioned in Linear'),
     issue_created: (t) => t('bots.events.linear.issueCreated', 'When a Linear issue is created'),
     issue_moved: (t) => t('bots.events.linear.issueMoved', 'When a Linear issue moves')
+  },
+  lark: {
+    message: (t) => t('bots.events.lark.message', 'On a Feishu / Lark message')
+  },
+  telegram: {
+    message: (t) => t('bots.events.telegram.message', 'On a Telegram message')
+  },
+  teams: {
+    mentioned: (t) => t('bots.events.teams.mentioned', 'When you’re mentioned in Microsoft Teams'),
+    message: (t) => t('bots.events.teams.message', 'On a Microsoft Teams message')
   }
 }
 

@@ -1,13 +1,13 @@
-import { formatTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
-import { getPtyIpc } from '../pty-host-bindings'
+import { formatTerminalStartFailure } from '#shared/terminal/pty/lifecycle/terminal-start-failure'
+import { getPtyIpc } from '../../../runtime/terminal/pty/pty-host-bindings'
 import { resolvePersistedStablePaneOwner } from '../pane/stable-owner'
 import { resolveEarlyPaneKey } from './spawn-begin'
 import { runPtyIpcSpawn } from './spawn-run'
-import type { PtySpawnIpcArgs, PtySpawnIpcDeps } from './spawn-types'
+import type { PtySpawnIpcArgs, PtySpawnIpcDeps } from '../spawn/spawn-types'
 import {
   getConnectionExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { attachOnlyViewOf, attachViewAfterHiddenStart } from '../pane/attach-only-view'
 import { normalizePtySpawnSessionId } from '../spawn/spawn-operation'
 import { attachPaneView, mayAttachPty } from './attach-pane'

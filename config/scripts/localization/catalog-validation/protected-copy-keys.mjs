@@ -1,7 +1,7 @@
 // Generates the translation keys no plugin language pack may replace, from markers in source.
 // Usage: node config/scripts/localization/catalog-validation/protected-copy-keys.mjs [--fix]
 import fs from 'node:fs/promises'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
@@ -59,6 +59,7 @@ export const PINNED_PROTECTED_COPY = [
       'components.native-chat.composer.permissionAppliesNextMessage',
       'components.native-chat.composer.permissionAsk',
       'components.native-chat.composer.permissionAskDescription',
+      'components.native-chat.composer.permissionAskMiniMaxDescription',
       'components.native-chat.composer.permissionAskSharedDescription',
       'components.native-chat.composer.permissionAuto',
       'components.native-chat.composer.permissionAutoDescription',
@@ -131,7 +132,10 @@ function siblingImports(filePath, sourceText) {
 
 /** Keys and dynamic key prefixes referenced by marked files and their sibling imports. */
 export function collectProtectedCopyKeys(sources, englishPaths) {
-  const marked = [...sources.keys()].filter((file) => protectedCopyMarker(sources.get(file)))
+  const marked = [...sources.keys()].filter((file) => {
+    const text = sources.get(file)
+    return text !== null && protectedCopyMarker(text)
+  })
   const files = new Set(marked)
   for (const file of marked) {
     if (PROTECTED_COPY_FILE_SCOPE_RE.test(sources.get(file))) {
@@ -145,7 +149,7 @@ export function collectProtectedCopyKeys(sources, englishPaths) {
   }
   const evidence = { literals: new Set(), dynamicPrefixes: new Set() }
   for (const file of files) {
-    collectKeyLiterals(sources.get(file), evidence)
+    collectKeyLiterals(sourceTextFor(sources, file), evidence)
   }
   const keys = new Set()
   for (const literal of evidence.literals) {
@@ -176,7 +180,7 @@ export function findPinViolations(sources, englishLeaves, generated, root) {
     }
     const evidence = { literals: new Set(), dynamicPrefixes: new Set() }
     for (const file of pin.files) {
-      const sourceText = sources.get(path.join(root, file))
+      const sourceText = sourceTextFor(sources, path.join(root, file))
       // Why fail: a moved pinned file would otherwise be scanned as empty and never flag a new key.
       if (sourceText === undefined) {
         violations.push(`pinned file ${file} not found; update its path in PINNED_PROTECTED_COPY`)
@@ -195,20 +199,30 @@ export function findPinViolations(sources, englishLeaves, generated, root) {
   return [...new Set(violations)].sort()
 }
 
+// Keep unmarked paths eligible for sibling imports and pins without retaining all their text.
+export function recordProtectedCopySource(sources, file, text) {
+  sources.set(file, protectedCopyMarker(text) ? text : null)
+}
+
+function sourceTextFor(sources, file) {
+  const text = sources.get(file)
+  return text === null ? readFileSync(file, 'utf8') : text
+}
+
 async function readSources(root) {
   const sources = new Map()
   for (const sourceRoot of LOCALIZATION_SOURCE_ROOTS) {
     for (const file of await collectSourceFiles(root, path.join(root, sourceRoot))) {
-      sources.set(file, await fs.readFile(file, 'utf8'))
+      recordProtectedCopySource(sources, file, readFileSync(file, 'utf8'))
     }
   }
   return sources
 }
 
-export async function main(root = process.cwd(), args = process.argv.slice(2)) {
+export async function main(root = process.cwd(), args = process.argv.slice(2), sharedSources) {
   const english = JSON.parse(await fs.readFile(path.join(root, EN_CATALOG_PATH), 'utf8'))
   const englishPaths = flattenCatalog(english)
-  const sources = await readSources(root)
+  const sources = sharedSources ?? (await readSources(root))
   const generated = collectProtectedCopyKeys(sources, englishPaths)
   const expected = `${JSON.stringify(generated, null, 2)}\n`
   const outputPath = path.join(root, PROTECTED_COPY_KEYS_PATH)

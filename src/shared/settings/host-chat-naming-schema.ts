@@ -13,7 +13,7 @@ import type { SourceControlAiModelChoice } from '../source-control/ai/settings/s
 export const MAX_RECIPE_TEMPLATE_LENGTH = 32_768
 export const MAX_AGENT_ARGS_LENGTH = 4_096
 export const MAX_CUSTOM_COMMAND_LENGTH = 4_096
-export const MAX_RECORD_KEY_LENGTH = 256
+const MAX_RECORD_KEY_LENGTH = 256
 export const MAX_MODEL_ID_LENGTH = 256
 export const MAX_DISCOVERED_MODELS_PER_AGENT = 2_000
 export const MAX_THINKING_LEVELS_PER_MODEL = 32

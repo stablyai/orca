@@ -76,6 +76,9 @@ export const AUTOMATION_RUN_FAILURE_COPY = {
   botPaused: '{{bot}} is paused, so Orca skipped this run.',
   earlierRunQueued:
     'An earlier scheduled run was still waiting to start, so Orca skipped this one.',
+  mailSenderNotConfirmed:
+    "A new email matched this rule, but Orca could not confirm its sender from Gmail's checks, so it was skipped.",
+  chatMoveInProgress: 'This chat is being moved. No message was sent.',
   sessionBusy: 'Session busy',
   gitIndexLocked:
     'Git is busy in this workspace (.git/index.lock is held). Wait for the other Git operation to finish and try again.',

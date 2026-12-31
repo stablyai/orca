@@ -11,7 +11,7 @@ import { isAgentSessionPreSpawnError } from '../agent-session-wire/providers/str
 // Probes and Command lookups establish chat unavailability; live listings cannot replace it.
 
 export const AGENT_MODEL_CATALOG_FAILURE_TTL_MS = 30_000
-export const AGENT_MODEL_CATALOG_MAX_FAILURE_TTL_MS = 15 * 60_000
+const AGENT_MODEL_CATALOG_MAX_FAILURE_TTL_MS = 15 * 60_000
 const MAX_TRACKED_FAILURE_BACKOFFS = 256
 
 /** A chat here would be refused the same way, so a read says why instead of listing nothing. */
@@ -19,6 +19,13 @@ export function agentModelCatalogCommandRefusal(error: unknown): AgentSessionUna
   return isAgentSessionPreSpawnError(error) && error.reason === 'agentCommandNotRunnable'
     ? { reason: error.reason }
     : null
+}
+
+function probeExecutableMissing(error: unknown): boolean {
+  return (
+    providerExecutableMissing(error) ||
+    (error instanceof AgentModelCatalogProbeError && error.executableMissing)
+  )
 }
 
 export function agentModelCatalogProbeUnavailability(
@@ -31,13 +38,7 @@ export function agentModelCatalogProbeUnavailability(
   if (refusal) {
     return refusal
   }
-  if (
-    providerExecutableMissing(error) ||
-    (error instanceof AgentModelCatalogProbeError && error.executableMissing)
-  ) {
-    return { reason: 'cliMissing' }
-  }
-  return null
+  return probeExecutableMissing(error) ? { reason: 'cliMissing' } : null
 }
 
 /** Cancelled or folderless probes establish nothing about account health and are not cached. */
@@ -186,7 +187,8 @@ export class AgentModelCatalogFailures {
   probeFailed(fingerprint: string, agent: string, error: unknown): void {
     const unavailable = agentModelCatalogProbeUnavailability(error)
     let holdMs = AGENT_MODEL_CATALOG_FAILURE_TTL_MS
-    if (unavailable) {
+    // Each recheck of a missing CLI spawns a login shell; an install changes its inputs, ending the hold.
+    if (unavailable && !probeExecutableMissing(error)) {
       this.consecutiveFailures.delete(fingerprint)
     } else {
       const count = (this.consecutiveFailures.get(fingerprint)?.count ?? 0) + 1

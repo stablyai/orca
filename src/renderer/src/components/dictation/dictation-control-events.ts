@@ -7,3 +7,13 @@ export function dispatchDictationControl(action: DictationControlAction): void {
     new CustomEvent<DictationControlAction>(DICTATION_CONTROL_EVENT, { detail: action })
   )
 }
+
+export function listenForDictationSetup(start: () => void): () => void {
+  const handle = (event: Event): void => {
+    if (event instanceof CustomEvent && (event.detail === 'start' || event.detail === 'toggle')) {
+      start()
+    }
+  }
+  document.addEventListener(DICTATION_CONTROL_EVENT, handle)
+  return () => document.removeEventListener(DICTATION_CONTROL_EVENT, handle)
+}

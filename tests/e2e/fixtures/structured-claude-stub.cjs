@@ -240,7 +240,9 @@ function startTurn(frame) {
   }
   const slow = prompt.includes('slow')
   const pluginUi = prompt.includes('plugin-ui')
-  const replyText = prompt.includes('long-reply') ? longReply() : 'Stub reply.'
+  // A line `reply: <markdown>` is answered with that text.
+  const asked = promptText(frame.message).match(/^reply: (.+)$/m)?.[1]
+  const replyText = asked ?? (prompt.includes('long-reply') ? longReply() : 'Stub reply.')
   if (prompt.includes('plugin-focus')) {
     write({
       type: 'system',
