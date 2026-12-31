@@ -142,21 +142,17 @@ export function frameIdOfSession(webContents: WebContents, sessionId: string): s
   )
 }
 
-export async function frameIdOfClientSession(
+/** Remembers the frame of a session that the agent's client opened. */
+export function noteClientFrameSession(
   webContents: WebContents,
-  send: GuestSessionCdpSender,
-  sessionId: string
-): Promise<string | null> {
-  const known = frameIdOfSession(webContents, sessionId)
-  if (known) {
-    return known
-  }
-  const info = await send('Target.getTargetInfo', {}, sessionId)
-  const frameId = readString(readRecord(info, 'targetInfo'), 'targetId')
-  if (frameId) {
+  method: string,
+  params: Record<string, unknown> | undefined
+): void {
+  const sessionId = readString(params ?? null, 'sessionId')
+  const frameId = readString(readRecord(params, 'targetInfo'), 'targetId')
+  if (method === 'Target.attachedToTarget' && sessionId && frameId) {
     frameSessionsFor(webContents).frameIdByClientSession.set(sessionId, frameId)
   }
-  return frameId
 }
 
 /** After a debugger detach, which ends every session it opened. */

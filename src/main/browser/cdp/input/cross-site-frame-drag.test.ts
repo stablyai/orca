@@ -4,6 +4,7 @@ import { expect, it, vi } from 'vitest'
 import { acquireElectronDebugger } from '../debugger/electron-debugger-lease'
 import { commitGuestMouseEvent, sendGuestCdpCommand } from '../debugger/guest-cdp-command'
 import { runWithRemoteCliPageAdmission } from '../../routing/input-ownership/remote-cli-page-admission'
+import { noteClientFrameSession } from './guest-frame-input-sessions'
 import { releaseHeldPageInput } from './held-page-input-release'
 import { sendOffscreenPagePointerInput } from './offscreen-frame-pointer-route'
 
@@ -52,8 +53,6 @@ function desktopTabWithCrossSiteFrame({ hasDraggable = false } = {}) {
           `${sessionId ? 'frame' : 'page'} ${String(params.type)} ${String(params.x)},${String(params.y)}`
         )
         return {}
-      case 'Target.getTargetInfo':
-        return { targetInfo: { targetId: 'embed' } }
       case 'Target.getTargets':
         return {
           targetInfos: removed ? [] : [{ targetId: 'embed', type: 'iframe', parentFrameId: 'main' }]
@@ -140,6 +139,10 @@ it('keeps a held drag in its cross-site frame when each event attaches the debug
 it('delivers a drag that a client starts on the session of a cross-site frame', async () => {
   const { guest, mouseEvents } = desktopTabWithCrossSiteFrame({ hasDraggable: true })
   const lease = acquireElectronDebugger(guest)
+  noteClientFrameSession(guest, 'Target.attachedToTarget', {
+    sessionId: 'frame-1',
+    targetInfo: { targetId: 'embed' }
+  })
   for (const event of [
     { type: 'mousePressed', x: 10, y: 20, buttons: 1 },
     { type: 'mouseMoved', x: 50, y: 20, buttons: 1 },

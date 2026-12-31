@@ -1,7 +1,7 @@
 import type { WebContents } from 'electron'
 import { forgetFrameDrag, sendFrameDragInput } from './cross-site-frame-html-drag'
 import { endWithFrameSession } from './cross-site-frame-session-end'
-import { frameIdOfClientSession, type GuestSessionCdpSender } from './guest-frame-input-sessions'
+import { frameIdOfSession, type GuestSessionCdpSender } from './guest-frame-input-sessions'
 import type { FrameMapping } from './cross-site-frame-geometry'
 import { capturingRoute, sendCapturingInput } from './pressed-pointer-route'
 
@@ -46,7 +46,7 @@ export async function sendFrameSessionMouseInput(
       return isDrag ? {} : await deliver()
     })
   }
-  const frameId = await frameIdOfClientSession(webContents, send, sessionId)
+  const frameId = frameIdOfSession(webContents, sessionId)
   if (!frameId) {
     return await deliver()
   }
