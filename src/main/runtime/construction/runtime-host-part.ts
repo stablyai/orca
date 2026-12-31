@@ -30,7 +30,7 @@ import {
   MACHINE_NAME_PUBLISH_WAIT_MS,
   RuntimeMachineName
 } from '../hosts/platform-probe/runtime-machine-name'
-import { providerForRemoval } from '../workspaces/removal/provider-for-removal'
+import { settleTerminalServiceStart } from '../workspaces/removal/terminal-service-start'
 import type { OrcaRuntimeService } from '../orca-runtime'
 import type { RuntimeInputs } from '../parts/runtime-inputs'
 import type { PairedDeviceAccountLookup } from '../rpc/server/pairing/device-entry'
@@ -51,9 +51,8 @@ export class RuntimeHostPart implements RuntimeHost {
   readonly accounts = new RuntimeAccountController(
     (change) => this.deps.usageLimits().onClaudeAccountSelected(change),
     async (accountId) => {
-      const starting = { parts: { ptyHost: this.deps.ptyHost() } }
-      const provider = await providerForRemoval(starting, () => this.getLocalProvider())
-      await checkOpenCodeTerminals(provider, accountId, (id) => {
+      await settleTerminalServiceStart({ parts: { ptyHost: this.deps.ptyHost() } })
+      await checkOpenCodeTerminals(this.getLocalProvider(), accountId, (id) => {
         const { leaves, windowTabs } = this.deps.records()
         const leaf = Array.from(leaves.values()).find((entry) => entry.ptyId === id)
         return (

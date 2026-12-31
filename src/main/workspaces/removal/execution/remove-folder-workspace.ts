@@ -6,7 +6,6 @@ import {
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
-import { providerForRemoval } from '../../../runtime/workspaces/removal/provider-for-removal'
 import { killAllProcessesForWorktree } from '../../../runtime/workspaces/removal/lazy-worktree-teardown'
 import { withWorktreeRemoveStageSpan } from '../../../observability/instrumentation'
 import { preservedBranchCleanupScopeKey } from '#shared/git/branches/preserved-branch-cleanup'
@@ -98,7 +97,7 @@ export async function removeFolderWorkspace(
         ...(ownerHost?.kind === 'runtime'
           ? { resolvedRuntimeEnvironmentId: ownerHost.environmentId }
           : {}),
-        localProvider: await providerForRemoval(!externalHost && runtime, getLocalPtyProvider),
+        localProvider: getLocalPtyProvider(),
         onPtyStopped: clearProviderPtyState,
         // PTY inventories cannot see structured sessions; close them before forgetting the workspace.
         closeStructuredSessions: teardownStops('folder-removal', 'structured-chat'),

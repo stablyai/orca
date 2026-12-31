@@ -211,7 +211,7 @@ export type RuntimePtyController = {
   hasPty?(ptyId: string): boolean | null
   getPtyAvailability?(ptyId: string): boolean | null
   /** Wait for local persistent PTY provider initialization to settle before treating local persistence as absent. */
-  awaitLocalPtyProviderStartup?(): Promise<void> | undefined
+  awaitLocalPtyProviderStartup?(): Promise<void>
   /** Omitting the host lists every registered host. */
   listProcesses?(
     hostId?: ExecutionHostId,

@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { trackRunningNotebookKernel } from '../../../notebook/running-notebook-kernels'
 import type { RuntimePtyController } from '../../terminal/lifecycle/runtime-pty-controller-contract'
+import { teardownFolderWorkspacePtys } from './folder-workspace-pty-teardown'
 import { WorktreeTerminalStops } from '../../terminal/stop/worktree-terminal-stop'
 import { ABANDONED_SWEEP_GRACE_MS } from './forced-sweep-settlement'
 import {
@@ -228,13 +229,17 @@ it('stops a surviving shell on the provider installed during deletion', async ()
   const restored = new LocalPtyProvider()
   let live = true
   restored.listProcesses = async () =>
-    live ? [{ id: 'repo::/checkout@@survivor', cwd: '/checkout', title: 'agent' }] : []
+    live ? [{ id: 'folder:home@@survivor', cwd: '/checkout', title: 'agent' }] : []
   restored.shutdown = async () => {
     live = false
   }
   try {
     installPtyIpc({ runtime, options: { awaitLocalPtyProviderStartup: () => gate.promise } })
-    const removal = runtime.parts.stops.removalPtys.stop('repo::/checkout')
+    const removal = teardownFolderWorkspacePtys(
+      { runtime, getLocalProvider: getLocalPtyProvider, onPtyStopped: null },
+      'folder:home',
+      null
+    )
     setLocalPtyProvider(restored)
     gate.resolve()
     await removal

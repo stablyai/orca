@@ -1,5 +1,5 @@
 import { killAllProcessesForWorktree, type WorktreeTeardownRuntime } from './lazy-worktree-teardown'
-import { providerForRemoval } from './provider-for-removal'
+import { settleTerminalServiceStart } from './terminal-service-start'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { teardownStops } from './owned-session-teardown-policy'
 
@@ -15,7 +15,10 @@ export async function teardownFolderWorkspacePtys(
   worktreeId: string,
   connectionId: string | null
 ): Promise<void> {
-  const ptyProvider = await providerForRemoval(!connectionId && deps.runtime, deps.getLocalProvider)
+  if (!connectionId) {
+    await settleTerminalServiceStart(deps.runtime)
+  }
+  const ptyProvider = deps.getLocalProvider()
   if (!ptyProvider) {
     return
   }

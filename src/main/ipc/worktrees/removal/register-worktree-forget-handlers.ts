@@ -17,7 +17,6 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { getLocalPtyProvider } from '../../../providers/pty/registry'
 import { clearProviderPtyState } from '../../pty/provider/state-cleanup'
-import { providerForRemoval } from '../../../runtime/workspaces/removal/provider-for-removal'
 import { killAllProcessesForWorktree } from '../../../runtime/workspaces/removal/lazy-worktree-teardown'
 import { invalidateAuthorizedRootsCache } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import { preservedBranchCleanupScopeKey } from '../../../../shared/git/branches/preserved-branch-cleanup'
@@ -39,7 +38,8 @@ import { getWorktreeRemovalInFlightKey } from '../../../workspaces/removal/execu
 import { getFolderWorkspaceRootId } from '../../../workspaces/catalog/folder-workspace-model'
 import {
   removeWorktreeMetadataAndTransientState,
-  resolveWorktreeRemovalOwnerHostId
+  resolveWorktreeRemovalOwnerHostId,
+  settleTerminalServiceForRemoval
 } from '../../../workspaces/removal/execution/worktree-removal-ownership'
 import { resolveRepoForExecutionHost } from '../../../workspaces/removal/repo-host-ownership'
 import {
@@ -117,6 +117,7 @@ export function registerWorktreeForgetHandlers(
           repo,
           args.hostId
         )
+        await settleTerminalServiceForRemoval(context, args.worktreeId, ownerHostId)
         const ownerHost = parseExecutionHostId(ownerHostId)
         const externalHost = ownerHost?.kind === 'ssh' || ownerHost?.kind === 'runtime'
         // Off-host teardown must never include same-ID local inventory.
@@ -127,7 +128,7 @@ export function registerWorktreeForgetHandlers(
           ...(ownerHost?.kind === 'runtime'
             ? { resolvedRuntimeEnvironmentId: ownerHost.environmentId }
             : {}),
-          localProvider: await providerForRemoval(!externalHost && runtime, getLocalPtyProvider),
+          localProvider: getLocalPtyProvider(),
           onPtyStopped: clearProviderPtyState,
           // Metadata removal must retire structured chats even when no provider child is attached.
           closeStructuredSessions: teardownStops('worktree-removal', 'structured-chat'),
