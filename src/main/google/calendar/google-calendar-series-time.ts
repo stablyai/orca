@@ -7,7 +7,8 @@ import { addDays, addZonedDays, zonedDate } from './google-time-zone'
 // A rule that names its own days (BYDAY) would contradict a first occurrence moved off them.
 const NAMES_DAYS = /[;:]BY(?:DAY|MONTH|YEARDAY|WEEKNO)/i
 
-/** The given times moved from the occurrence's day to the series' first one, on the same clock. */
+/** The given times moved to the series' first day, on the same clock. They count from the first day or
+ *  the occurrence's, whichever is nearer; under a rule that names days, a start changes only the time. */
 export function timesOnFirstOccurrence({
   series,
   occurrence,
@@ -23,17 +24,20 @@ export function timesOnFirstOccurrence({
   /** The zone the series is stored in, and the one the new times are in. */
   zones: { series: string; given: string }
 }): { start: EventTime | null; end: EventTime | null } {
-  const dayOf = (event: CalendarEvent) =>
-    event.start.date ?? zonedDate(Date.parse(event.start.dateTime ?? ''), zones.series)
-  const first = dayOf(series)
-  let from = dayOf(occurrence)
-  if (start) {
-    const given = start.kind === 'day' ? start.date : zonedDate(start.ms, zones.given)
-    if (given === first || series.recurrence?.some((rule) => NAMES_DAYS.test(rule))) {
-      from = given
-    }
+  const anchor = start ?? end
+  if (!anchor) {
+    return { start, end }
   }
-  const days = (Date.parse(first) - Date.parse(from)) / 86_400_000
+  const dayOf = (event: CalendarEvent) =>
+    Date.parse(event.start.date ?? zonedDate(Date.parse(event.start.dateTime ?? ''), zones.series))
+  const first = dayOf(series)
+  const named = dayOf(occurrence)
+  const given = Date.parse(anchor.kind === 'day' ? anchor.date : zonedDate(anchor.ms, zones.given))
+  let from = Math.abs(given - first) <= Math.abs(given - named) ? first : named
+  if (start && series.recurrence?.some((rule) => NAMES_DAYS.test(rule))) {
+    from = given
+  }
+  const days = (first - from) / 86_400_000
   const shift = (time: EventTime | null): EventTime | null =>
     time?.kind === 'day'
       ? { kind: 'day', date: addDays(time.date, days) }

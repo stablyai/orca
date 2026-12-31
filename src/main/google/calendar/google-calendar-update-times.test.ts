@@ -200,3 +200,14 @@ it.each([
 
   expect(writes[0].json).toMatchObject({ start: { dateTime: start } })
 })
+
+it.each([
+  ['start', { start: '2026-10-13T22:00' }, '2026-10-14T02:00:00.000Z', '2026-10-14T03:00:00.000Z'],
+  ['end', { end: '2026-10-06T23:30' }, '2026-10-07T02:00:00.000Z', '2026-10-07T03:30:00.000Z']
+])("a new %s near the series' first day is not moved back", async (_field, fields, start, end) => {
+  const { writes, update } = storedEvent({ ...tuesdays, rule: 'RRULE:FREQ=WEEKLY' })
+
+  await update({ ref: 'meeting_1', series: true, ...fields })
+
+  expect(writes[0].json).toMatchObject({ start: { dateTime: start }, end: { dateTime: end } })
+})
