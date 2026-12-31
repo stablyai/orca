@@ -22,7 +22,7 @@ const LOCAL_LEAF_ID = 'leaf-local'
 const REMOTE_LEAF_ID = 'leaf-remote'
 const REMOTE_HOST_ID = 'ssh:build-host'
 
-export type ProfileStateCutoverFixture = PersistedState & {
+type ProfileStateCutoverFixture = PersistedState & {
   futureTopLevelExtension: {
     keep: string
     nullable: null
