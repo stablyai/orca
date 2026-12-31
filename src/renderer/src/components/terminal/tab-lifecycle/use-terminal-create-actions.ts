@@ -173,14 +173,14 @@ export function useTerminalCreateActions(controller: TerminalColdActivationContr
         browserWorkspaceHasRemoteOwner(state, source.id, runtimeEnvironmentId)
       ) {
         void readDuplicatedRemoteBrowserPage(state, source, activeWorktreeId, runtimeEnvironmentId)
-          .then((shown) =>
-            createWebRuntimeSessionBrowserTab({
+          .then(async (shown) => {
+            await createWebRuntimeSessionBrowserTab({
               worktreeId: activeWorktreeId,
               environmentId: runtimeEnvironmentId,
               ...shown,
               clientAfterTabId: sourceUnifiedTabId
             })
-          )
+          })
           .catch(showClientCreationActionError)
         return
       }
