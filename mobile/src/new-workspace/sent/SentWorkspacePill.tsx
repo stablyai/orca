@@ -13,7 +13,8 @@ import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { ShimmerText } from '../../components/text/ShimmerText'
 import {
   createdWorkspaceWarning,
-  hostNewWorktreeSessionRoute
+  hostNewWorktreeSessionRoute,
+  startedThreadSessionRoute
 } from '../../host-new-worktree-session-route'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -128,19 +129,26 @@ export function useSentWorkspaceSheet(
   }
 }
 
-function readyHref({ hostId, executionHost, state }: SentWorkspace): string | null {
+function readyHref({ hostId, executionHost, state, thread }: SentWorkspace): string | null {
   return state.kind === 'ready'
     ? workspaceRouteHref(
-        hostNewWorktreeSessionRoute(
-          hostId,
-          state.worktreeId,
-          state.name,
-          createdWorkspaceWarning(state.warning)
-        ),
+        thread
+          ? startedThreadSessionRoute(hostId, state)
+          : hostNewWorktreeSessionRoute(
+              hostId,
+              state.worktreeId,
+              state.name,
+              createdWorkspaceWarning(state.warning)
+            ),
         executionHost
       )
     : null
 }
+
+const creatingWords = (t: Translate, { thread }: SentWorkspace) =>
+  thread
+    ? t('bots.groups.starting', 'Starting…')
+    : t('hostScreen.hostPendingCreationRow.creatingWorkspace', 'Creating workspace…')
 
 /** What was sent leads, so the row is known by it until the workspace has its name. */
 function rowWords(t: Translate, sent: SentWorkspace): { title: string; detail: string } {
@@ -149,7 +157,7 @@ function rowWords(t: Translate, sent: SentWorkspace): { title: string; detail: s
   const place = joined(sent.project, sent.computer)
   const task = sent.task?.trim().split('\n')[0]
   if (state.kind === 'creating') {
-    const creating = t('hostScreen.hostPendingCreationRow.creatingWorkspace', 'Creating workspace…')
+    const creating = creatingWords(t, sent)
     return task
       ? { title: task, detail: joined(creating, place) }
       : { title: creating, detail: place }
@@ -160,7 +168,7 @@ function rowWords(t: Translate, sent: SentWorkspace): { title: string; detail: s
       detail: state.warning || joined(t('newWorkspace.sent.ready', 'Ready'), place)
     }
   }
-  const failed = failedWords(t, state.uncertain)
+  const failed = failedWords(t, sent, state.uncertain)
   const why =
     state.message &&
     (newerHostFeature(state.message, t) ?? describeCreateError(state.message, t).message)
@@ -170,10 +178,14 @@ function rowWords(t: Translate, sent: SentWorkspace): { title: string; detail: s
     : { title: failed, detail: joined(why, place) }
 }
 
-const failedWords = (t: Translate, uncertain: boolean) =>
-  uncertain
-    ? t('newWorkspace.sent.unconfirmed', 'Couldn’t confirm the workspace')
-    : t('tasks.worktreeCreateRetry.createFailed', 'Failed to create workspace')
+const failedWords = (t: Translate, { thread }: SentWorkspace, uncertain: boolean) =>
+  thread
+    ? uncertain
+      ? t('newWorkspace.sent.unconfirmedStart', 'Couldn’t confirm it started')
+      : t('bots.chatStartFailed', 'Couldn’t start the chat')
+    : uncertain
+      ? t('newWorkspace.sent.unconfirmed', 'Couldn’t confirm the workspace')
+      : t('tasks.worktreeCreateRetry.createFailed', 'Failed to create workspace')
 
 /** One line for them all: what needs you first, then what is still being made. */
 function pillWords(
@@ -188,8 +200,8 @@ function pillWords(
       state.kind === 'ready'
         ? state.name
         : state.kind === 'failed'
-          ? failedWords(t, state.uncertain)
-          : t('hostScreen.hostPendingCreationRow.creatingWorkspace', 'Creating workspace…')
+          ? failedWords(t, only, state.uncertain)
+          : creatingWords(t, only)
     return { kind: state.kind, label, spoken: `${title}. ${detail}` }
   }
   // Several from here on, so only what needs attention can be one.

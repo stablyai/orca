@@ -3,7 +3,7 @@ import { View, type HostInstance } from 'react-native'
 import { translate } from '../../i18n/mobile-i18n'
 import type { TerminalWebViewHandle, TerminalWebViewProps } from './terminal-webview-contract'
 import { TerminalWebViewEngineErrorOverlay } from './terminal-webview-engine-error-state'
-import { TERMINAL_WEBVIEW_FRAME_STYLES } from './terminal-webview-frame-styles'
+import { terminalFrameStyle } from './terminal-webview-frame-styles'
 import type { TerminalWebViewCommand } from './terminal-webview-messages'
 import type { TerminalWebDocument } from '../document/terminal-web-document-mount'
 import { useTerminalWebViewController } from './use-terminal-webview-controller'
@@ -131,15 +131,11 @@ export const TerminalWebView = forwardRef<TerminalWebViewHandle, Props>(
       setGeneration((previous) => previous + 1)
     }, [clearEngineError, resetReadiness])
 
+    const frame = terminalFrameStyle(props.terminalTheme)
     return (
-      <View style={[TERMINAL_WEBVIEW_FRAME_STYLES.container, props.style]}>
+      <View style={[frame, props.style]}>
         {/* onLayout makes react-native-web observe the box the document sizes to. */}
-        <View
-          key={generation}
-          ref={hostRef}
-          style={TERMINAL_WEBVIEW_FRAME_STYLES.webview}
-          onLayout={handleHostLayout}
-        />
+        <View key={generation} ref={hostRef} style={frame} onLayout={handleHostLayout} />
         {engineError ? (
           <TerminalWebViewEngineErrorOverlay message={engineError} onReload={handleReload} />
         ) : null}
