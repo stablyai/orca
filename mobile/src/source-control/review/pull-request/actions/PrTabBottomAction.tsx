@@ -5,13 +5,13 @@ import { MobilePendingButton } from '../../../../components/controls/MobilePendi
 import { spacing } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { resolveGitHubPRMergeMethods } from '../../../../../../src/shared/github/pull-requests/merge/pull-request-merge-methods'
-import { resolveGitHubPRMergeState } from '../../../../../../src/shared/github/pull-requests/merge/pull-request-merge-state'
-import { resolveGitLabMRMergeState } from '../../../../../../src/shared/gitlab/gitlab-mr-merge-state'
+import { resolveGitHubPRMergeMethods } from '#shared/github/pull-requests/merge/pull-request-merge-methods'
+import { resolveGitHubPRMergeState } from '#shared/github/pull-requests/merge/pull-request-merge-state'
+import { resolveGitLabMRMergeState } from '#shared/gitlab/gitlab-mr-merge-state'
 import {
   GITLAB_READY_FOR_REVIEW_RUNTIME_CAPABILITY,
   MOBILE_GITHUB_MARK_PR_READY_RUNTIME_CAPABILITY
-} from '../../../../../../src/shared/source-control/runtime/source-control-runtime-capabilities'
+} from '#shared/source-control/runtime/source-control-runtime-capabilities'
 import { useRouteCapability } from '../../../../worktree/execution-hosts/use-workspace-client'
 import { buildResolveConflictsPrompt } from '../../agent-launch/pr-ai-triage-prompt'
 import { useMobileLaunchAgentLabel } from '../../../../session/agent-launch/use-mobile-launch-agent-label'

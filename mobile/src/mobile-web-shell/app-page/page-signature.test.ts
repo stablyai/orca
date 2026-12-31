@@ -1,8 +1,8 @@
 import { createPrivateKey, sign } from 'node:crypto'
 import { expect, test } from 'vitest'
 import { newPageKey } from '../../../../config/scripts/build/mobile-web-app/sign-mobile-web-bundle.mjs'
-import { computeMobileWebBundleId } from '../../../../src/shared/mobile-web-bundle/manifest-contract'
-import { mobileWebPageStatement } from '../../../../src/shared/mobile-web-bundle/page-statement'
+import { computeMobileWebBundleId } from '#shared/mobile-web-bundle/manifest-contract'
+import { mobileWebPageStatement } from '#shared/mobile-web-bundle/page-statement'
 import { MobileWebBundleManifestReadSchema } from '../../transport/web-bundle/mobile-web-bundle-reply-schemas'
 import { isPageSigned, validSignatures } from './page-signature'
 

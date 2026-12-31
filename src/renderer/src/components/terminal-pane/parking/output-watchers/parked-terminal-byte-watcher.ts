@@ -1,11 +1,11 @@
 /** Keep mounted-pane bell/title/completion/PR-link policy active while parking unmounts TerminalPane. */
 import { resolveTerminalNotificationOwner } from '@/attention/notification-subject-owner'
-import type { NotificationWorkspaceOwner } from '../../../../../../shared/notifications/notification-source'
-import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import type { NotificationWorkspaceOwner } from '#shared/notifications/notification-source'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { useAppStore } from '@/store/index'
-import { createTerminalGitHubPRLinkDetector } from '../../../../../../shared/terminal/links/terminal-github-pr-link-detector'
-import { createCommandCodeOutputStatusDetector } from '../../../../../../shared/agent-status/output/command-code-output-status'
-import { createOsc133CommandFinishedScanner } from '../../../../../../shared/terminal/output/terminal-osc133-command-finished'
+import { createTerminalGitHubPRLinkDetector } from '#shared/terminal/links/terminal-github-pr-link-detector'
+import { createCommandCodeOutputStatusDetector } from '#shared/agent-status/output/command-code-output-status'
+import { createOsc133CommandFinishedScanner } from '#shared/terminal/output/terminal-osc133-command-finished'
 import {
   createParkedTerminalCommandStatusPolicy,
   readInFlightCommandCodeTurn,
@@ -19,7 +19,7 @@ import {
   registerTerminalSideEffectFactConsumer
 } from '../../pty-transport/output/terminal-side-effect-facts-handler'
 import { acquireHiddenRendererPtyDeliveryClaim } from '../../pty-transport/delivery/pty-renderer-delivery-claims'
-import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import {
   registerParkedByteWatcherOwner,
   type ActiveParkedByteWatcherCycle

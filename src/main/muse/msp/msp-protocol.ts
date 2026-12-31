@@ -180,7 +180,8 @@ export const mspSessionResumeResultSchema = lazyZodSchema(() =>
     history: z
       .looseObject({
         mode: z.string().optional(),
-        items: z.array(z.unknown()).optional(),
+        // Muse sends null here whenever it leaves the items out, as `excludeItems` asks.
+        items: z.array(z.unknown()).nullish(),
         events: z.array(z.unknown()).optional()
       })
       .optional()

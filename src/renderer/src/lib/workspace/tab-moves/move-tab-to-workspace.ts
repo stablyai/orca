@@ -19,7 +19,10 @@ import { sendLayoutCommandToOwner } from '@/runtime/workspace-layout/commands/la
 import { layoutFrameWorkspace } from '@/runtime/workspace-layout/frames/layout-frame-workspaces'
 import { drawWorkspaceFromNextFrame } from '@/runtime/workspace-layout/frames/workspace-layout-frame-drawn-workspaces'
 import { serverLayoutApplyRoute } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
-import { selectRevealedTabInWorktree } from '@/lib/workspace/ownership/select-revealed-tab'
+import {
+  isWorkspaceSelectedForReveal,
+  selectRevealedTabInWorktree
+} from '@/lib/workspace/ownership/select-revealed-tab'
 import { captureWorkspaceEmptiedReaction } from '@/lib/workspace/tabs/close/workspace-emptied-reaction'
 import { useAppStore } from '@/store/index'
 import { selectStartPageShown, shownStartPage } from '@/store/slices/ui/start-page-state'
@@ -132,7 +135,7 @@ export async function moveTabToWorkspace(
     notifyBlockedFolderWorkspacePath(blocked.status, blocked.folderPath)
     return false
   }
-  const isStillHere = watchForLeaving(state, spot.workspaceKey)
+  const isStillHere = watchForLeaving(state, workspace)
   drawWorkspaceFromNextFrame(workspace)
   const moved =
     tab.contentType === 'editor'
@@ -157,15 +160,15 @@ export async function moveTabToWorkspace(
 }
 
 /** False once the user went anywhere but the workspace the tab goes to. */
-function watchForLeaving(before: AppState, targetKey: string): () => boolean {
+function watchForLeaving(before: AppState, workspace: WindowWorkspaceRef): () => boolean {
   const selection = captureWorkspaceSelection(before)
   const page = shownStartPage(before.startPages)?.id
   return () => {
     const now = useAppStore.getState()
     return (
-      (now.activeWorktreeId === targetKey &&
-        now.activeView === 'terminal' &&
-        !selectStartPageShown(now)) ||
+      (now.activeView === 'terminal' &&
+        !selectStartPageShown(now) &&
+        isWorkspaceSelectedForReveal(now, workspace)) ||
       (isWorkspaceSelected(now, selection) &&
         now.activeView === before.activeView &&
         shownStartPage(now.startPages)?.id === page)
@@ -195,7 +198,7 @@ function showMovedTab(
   })
   if (opened) {
     // A workspace this window never opened, as on an SSH host, draws the tab only from here on.
-    selectRevealedTabInWorktree(workspaceKey, tabId)
+    selectRevealedTabInWorktree(workspaceKey, tabId, undefined, hostId)
   }
 }
 

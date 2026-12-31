@@ -121,7 +121,7 @@ function deriveForkMarkerGroup(
 }
 
 /** Presentation only: internal rewind/input readers never observe the synthetic row. */
-export function projectForkMarker(
+function projectForkMarker(
   snapshot: AgentJournalSnapshot,
   marker: ForkMarker | undefined
 ): AgentJournalSnapshot {

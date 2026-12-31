@@ -1,4 +1,4 @@
-import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import {
   getTabEntryCannotOpenDirectoryMessage,
   getTabEntryFileNotFoundMessage
@@ -8,10 +8,10 @@ import { hostAbsentRefusal } from '@/lib/files/open/host-file-refusal'
 import { hostSavesGrantedFiles } from '@/runtime/files/grants/runtime-terminal-artifact-grant'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
-import { toWorktreeRelativePath } from '../../../../../shared/terminal/links/terminal-links'
+import { toWorktreeRelativePath } from '#shared/terminal/links/terminal-links'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
-import { isUncHostAccessCancelledError } from '../../../../../shared/file-access/local-file-access'
+import { isUncHostAccessCancelledError } from '#shared/file-access/local-file-access'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import {
   validateNewTabEntryAbsolutePath,

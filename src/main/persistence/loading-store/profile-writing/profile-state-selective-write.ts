@@ -11,14 +11,14 @@ import type { ProfileStateDomainPatch } from '../../profile-state/documents/prof
 import type { WorkspaceSessionSaveCandidate } from './workspace-session-save-baseline'
 import type { CapturedAutomationRunsWrite } from '../automation-state/automation-runs-change-tracker'
 
-export type SelectiveProfileStateWriteResult = {
+type SelectiveProfileStateWriteResult = {
   handled: boolean
   aborted: boolean
   replacedAutomationRuns?: readonly AutomationRun[]
   protectedSecretUpdates: ProtectedSecretRetentionUpdate[]
 }
 
-export type PreparedSelectiveProfileStateWrite = {
+type PreparedSelectiveProfileStateWrite = {
   replacements: ProfileStateDomainReplacement[]
   patches: ProfileStateDomainPatch[]
   sessionCandidates: WorkspaceSessionSaveCandidate[]

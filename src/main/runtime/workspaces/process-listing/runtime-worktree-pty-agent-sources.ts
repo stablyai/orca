@@ -100,6 +100,7 @@ export function collectRuntimeWorktreePtyAgentSources(args: {
         : undefined)
     rowSources.set(entry.paneKey, {
       paneKey: entry.paneKey,
+      status: entry,
       ptyId,
       terminalHandle,
       tabId: entry.tabId,

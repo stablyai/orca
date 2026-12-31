@@ -140,7 +140,8 @@ export const SshStatusSegment = React.memo(function SshStatusSegment(): React.JS
                     blockedReason,
                     registryHost?.compatibility,
                     repairRoute,
-                    t
+                    t,
+                    registryHost?.label || environment.name
                   ),
                   recovery: runtimeHostBlockedRecovery(blockedReason, repairRoute)
                 }

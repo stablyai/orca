@@ -124,7 +124,7 @@ async function readRunTurn(
   const observed = await observeStructuredSend(
     host,
     send,
-    { withoutToolOutput: true, withJoinedPositions: waitForBackground },
+    { caller: 'automation-watch', withoutToolOutput: true, withJoinedPositions: waitForBackground },
     { signal }
   )
   const { items, cursor } = observed.journal

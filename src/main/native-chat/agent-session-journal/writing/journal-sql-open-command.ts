@@ -1,5 +1,5 @@
 import type Database from '../../../sqlite/sync-database'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalWriterCommand } from './journal-writer-command'
 import { applyJournalSqlEditLeaseCommand } from '../queued-messages/journal-sql-edit-lease-command'
 import { applyJournalDomainInputRecovery } from '../input-order/journal-domain-input-recovery'
@@ -11,7 +11,7 @@ import { journalSqlFailure, type JournalSqlFailure } from '../journal-sql-failur
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalRenderItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import { staleSubagentRosterRevisions } from '../item-lifecycle/journal-subagent-liveness'
 import { applyJournalDomainLifecycle } from '../item-lifecycle/journal-domain-lifecycle'
 import { withdrawOpeningDerivedQueue } from '../queued-messages/journal-open-queue-withdrawal'

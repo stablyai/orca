@@ -142,6 +142,7 @@ function handleRuntimeClientEventResponse(
     if (
       Array.isArray(message.keys) &&
       (message.keys.includes('automaticAccountSwitching') ||
+        message.keys.includes('automaticAccountSwitchingByProvider') ||
         message.keys.includes('pausedAccounts'))
     ) {
       automaticAccountSwitchChanged.emit(toRuntimeExecutionHostId(environmentId))
@@ -189,10 +190,18 @@ function isRuntimeClientEvent(
     message.type === 'activityMarksChanged' ||
     message.type === 'peerMailReturned' ||
     message.type === 'mcpServersChanged' ||
+    message.type === 'threadsChanged' ||
     message.type === 'codexHistorySizeChanged' ||
     message.type === 'workspaceCleanupRunFinished' ||
     // A host's agent finished or needs input: a hidden window resumes that host's parked mirror.
     (message.type === 'terminalAgentAttention' && typeof message.worktreeId === 'string') ||
+    (message.type === 'gitStatusChanged' &&
+      typeof message.repoId === 'string' &&
+      (message.worktreeIds === undefined || Array.isArray(message.worktreeIds))) ||
+    (message.type === 'agentHeldForUnsentText' &&
+      typeof message.noticeId === 'string' &&
+      typeof message.agent === 'string' &&
+      typeof message.worktreeId === 'string') ||
     // A paired machine's relay host list changed: its WSL hosts are read again.
     message.type === 'relayHostsChanged' ||
     (message.type === 'agentCliUpdateFinished' && typeof message.agent === 'string')

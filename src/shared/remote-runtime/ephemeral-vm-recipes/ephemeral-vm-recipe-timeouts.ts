@@ -47,7 +47,7 @@ export function formatEphemeralVmRecipeTimeout(seconds: number): string {
   return parts.filter((part): part is string => part !== null).join(' ')
 }
 
-export type EphemeralVmRecipeTimeoutParse =
+type EphemeralVmRecipeTimeoutParse =
   | { ok: true; timeoutSeconds?: OrcaVmRecipeTimeoutSeconds }
   | { ok: false; message: string }
 

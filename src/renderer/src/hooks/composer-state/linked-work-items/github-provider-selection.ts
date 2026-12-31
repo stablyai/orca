@@ -1,20 +1,21 @@
 import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import { resolveGitHubWorkItemIdentity } from '../../../../../shared/new-workspace/github-work-item-identity'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import { resolveGitHubWorkItemIdentity } from '#shared/new-workspace/github-work-item-identity'
 import {
   buildGitHubWorkspaceSource as toGitHubLinkedWorkItem,
   shouldApplyWorkspaceSourceAutoName
-} from '../../../../../shared/new-workspace/workspace-source'
+} from '#shared/new-workspace/workspace-source'
 import { getLinkedItemDisplayName } from '@/lib/workspace/creation/folder/folder-workspace-source-selection'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { resolveGitHubPrStartPointForRepo } from '@/lib/source-control/review/github-pr-start-point'
-import { getForkPushWarning } from '../../../../../shared/new-workspace/fork-push-warning'
+import { getForkPushWarning } from '#shared/new-workspace/fork-push-warning'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { SmartGitHubPrStartPointSelection } from './source-selection-decisions'
+import type { SmartWorkspaceNameFieldProps } from '@/lib/workspace/creation/smart-workspace-name-field-model'
 
 export function useGitHubProviderSelection(
   groups: Pick<
@@ -56,8 +57,10 @@ export function useGitHubProviderSelection(
   const { applyLinkedWorkItem } = groups.githubSourceApplication
   const { handleBaseBranchPrSelect } = groups.branchStartPointActions
 
-  const handleSmartGitHubItemSelect = useCallback(
-    (item: GitHubWorkItem): void => {
+  const handleSmartGitHubItemSelect = useCallback<
+    SmartWorkspaceNameFieldProps['onGitHubItemSelect']
+  >(
+    (item, switchedTarget) => {
       smartSourceSelectionRef.current = null
       const identity = resolveGitHubWorkItemIdentity(item)
       const normalizedItem: GitHubWorkItem = {
@@ -93,8 +96,11 @@ export function useGitHubProviderSelection(
       setForkPushWarning(null)
       branchAutoNameRef.current = ''
       // Resolve checkout refs against the run repo while preserving provider metadata from its possibly different source host.
-      const runRepo = selectedRepo ?? eligibleRepos.find((repo) => repo.id === item.repoId)
-      applyLinkedWorkItem(normalizedItem)
+      const runRepo =
+        switchedTarget?.repo ??
+        selectedRepo ??
+        eligibleRepos.find((repo) => repo.id === item.repoId)
+      applyLinkedWorkItem(normalizedItem, switchedTarget?.sourceContext)
       if (identity.type !== 'pr' || !runRepo) {
         if (identity.type === 'pr' || baseBranchNamesWorkspace) {
           setBaseBranch(undefined)

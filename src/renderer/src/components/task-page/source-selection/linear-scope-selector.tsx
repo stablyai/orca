@@ -4,12 +4,13 @@ import type {
   LinearTeam,
   LinearWorkspace,
   LinearWorkspaceSelection
-} from '../../../../../shared/linear/workspace-types'
-import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
+} from '#shared/linear/workspace-types'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
-} from '../../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import { Command, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -62,13 +63,13 @@ export function filterLinearScopeTeams(
   if (!trimmed) {
     return teams
   }
-  const searchQuery = toComposedSearchQuery(trimmed)
+  const searchQuery = toComposedSearchQuery(foldSearchText(trimmed))
   return teams.filter((team) => {
     const workspaceName =
       team.workspaceName ??
       (team.workspaceId ? workspaceById.get(team.workspaceId)?.organizationName : '')
     return [team.name, team.key, workspaceName ?? ''].some((value) =>
-      includesComposedSearchText(value.toLowerCase(), searchQuery)
+      includesComposedSearchText(foldSearchText(value), searchQuery)
     )
   })
 }

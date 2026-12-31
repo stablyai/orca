@@ -13,7 +13,7 @@ import {
   WorkspaceCleanupMetadataChip,
   WorkspaceCleanupMetadataText
 } from '@/components/workspace-cleanup/candidate-list/workspace-cleanup-metadata-chip'
-import type { WorkspaceCleanupRuleReason } from '../../../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
+import type { WorkspaceCleanupRuleReason } from '#shared/workspace-cleanup/workspace-cleanup-evaluation'
 import { formatCleanupRuleReasonBadge } from './workspace-cleanup-run-labels'
 
 const REASON_ICONS: Record<WorkspaceCleanupRuleReason, LucideIcon> = {

@@ -1,5 +1,6 @@
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import { formatUsd } from '@/lib/usd-format'
 
 const TOKEN_UNITS_BELOW_BILLION = [
   { divisor: 1_000, suffix: 'k' },
@@ -21,11 +22,11 @@ export function formatTokens(value: number, intlLocale: string = getIntlLocale()
   return `${(billionTenths / 10).toFixed(1)}B`
 }
 
-export function formatCost(value: number | null): string {
+export function formatCost(value: number | null, intlLocale: string): string {
   if (value === null) {
     return 'n/a'
   }
-  return value < 0.01 ? `$${value.toFixed(4)}` : `$${value.toFixed(2)}`
+  return formatUsd(value, value < 0.01 ? 4 : 2, intlLocale)
 }
 
 export function formatUpdatedAt(
@@ -41,7 +42,7 @@ export function formatUpdatedAt(
   })
 }
 
-export function formatUnknownLocationLabel(label: string): string {
+function formatUnknownLocationLabel(label: string): string {
   if (label === 'Unknown location') {
     return translate('auto.components.stats.usageFormatters.unknownLocation', 'Unknown location')
   }

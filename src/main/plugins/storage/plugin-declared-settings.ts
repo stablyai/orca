@@ -1,9 +1,9 @@
-import type { PluginJsonValue } from '../../../shared/plugins/workers/plugin-host-api-storage-schemas'
-import { pluginSettingValueIssue } from '../../../shared/plugins/contributions/plugin-settings-contribution'
+import type { PluginJsonValue } from '#shared/plugins/workers/plugin-host-api-storage-schemas'
+import { pluginSettingValueIssue } from '#shared/plugins/contributions/plugin-settings-contribution'
 import {
   pluginSettingDefaults,
   type PluginDeclaredSettingsSnapshot
-} from '../../../shared/plugins/contributions/plugin-settings-values'
+} from '#shared/plugins/contributions/plugin-settings-values'
 import { getPluginsDataDir, type ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import { PluginKvStore } from './plugin-storage-store'
 

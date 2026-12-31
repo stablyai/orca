@@ -1,3 +1,4 @@
+import { terminalDisplayWidth } from '../display-width/terminal-display-width'
 import { detectDshComposerDraft } from './dsh-composer-draft'
 import { isStockPlaceholder } from './terminal-composer-stock-placeholder'
 
@@ -88,10 +89,39 @@ function isCodexPrompt(
   )
 }
 
+function findComposerBottomFrame(context: TerminalCursorContext): number {
+  const plain = context.rowsBelow.findIndex((row) => COMPOSER_FRAME_LINE.test(row))
+  if (plain !== -1) {
+    return plain
+  }
+  // Claude's /buddy can share the rule's row and continue beside the status line.
+  const decorated = context.rowsBelow.findLastIndex((row, index) => {
+    const rule = /^\u2500{8,}(?= {2,}\S)/.exec(row)
+    if (
+      !rule ||
+      context.rowsBelowWrapped?.[index] !== false ||
+      context.rowsBelowWrapped[index + 1] !== false
+    ) {
+      return false
+    }
+    const status = (context.rowsBelow[index + 1] ?? '').trimEnd()
+    const gap = status.lastIndexOf('  ')
+    return gap !== -1 && terminalDisplayWidth(status.slice(0, gap + 2)) >= rule[0].length
+  })
+  if (decorated === -1) {
+    return -1
+  }
+  const prompt = context.rows.findLast(
+    (row, index) => !context.rowsWrapped?.[index] && COMPOSER_PROMPT_PREFIX.test(row)
+  )
+  return prompt && /^(?:\s*\u276F|!\u00a0)/.test(prompt) ? decorated : -1
+}
+
 function composerContinuationRows(
   context: TerminalCursorContext,
   afterCursor: string,
   codexFooterIndex: number,
+  bottomFrame: number,
   typedOnly: boolean
 ): { text: string; wrapped: boolean }[] {
   if (!afterCursor.trim() && !context.typedRowsBelow.some((row) => row.trim())) {
@@ -101,8 +131,7 @@ function composerContinuationRows(
   const hasTypedContinuationAfter = context.rowsBelow.map(() => false)
   let hasFollowingTyped = false
   for (let index = context.rowsBelow.length - 1; index >= 0; index -= 1) {
-    const raw = context.rowsBelow[index] ?? ''
-    if (COMPOSER_FRAME_LINE.test(raw) || index === codexFooterIndex) {
+    if (index === bottomFrame || index === codexFooterIndex) {
       hasFollowingTyped = false
       continue
     }
@@ -113,7 +142,7 @@ function composerContinuationRows(
   }
   for (let index = 0; index < context.rowsBelow.length; index += 1) {
     const raw = context.rowsBelow[index] ?? ''
-    if (COMPOSER_FRAME_LINE.test(raw) || index === codexFooterIndex) {
+    if (index === bottomFrame || index === codexFooterIndex) {
       break
     }
     const typed = context.typedRowsBelow[index] ?? ''
@@ -166,12 +195,17 @@ function findCodexFooterIndex(context: TerminalCursorContext): number {
 }
 
 // Why: a program that asked for focus reports stops painting its caret while unfocused. Text only right
-// of that cursor may be a suggestion, which a light theme doesn't dim, so it proves nothing.
-function isUnfocusedComposer(context: TerminalCursorContext, cursorOnPromptRow: boolean): boolean {
+// of that cursor may be a suggestion, which a light theme doesn't dim, so it proves nothing. Typed reads
+// drop dim text, so for them a dim suggestion alone still leaves the box empty.
+function isUnfocusedComposer(
+  context: TerminalCursorContext,
+  cursorOnPromptRow: boolean,
+  typedOnly: boolean
+): boolean {
   return (
     context.focusReporting === true &&
     (!cursorOnPromptRow ||
-      !context.rawAfterCursor.trim() ||
+      !(typedOnly ? context.afterCursor : context.rawAfterCursor).trim() ||
       Boolean(context.beforeCursor.replace(COMPOSER_PROMPT_PREFIX, '').trim()))
   )
 }
@@ -182,14 +216,15 @@ function isUnfocusedComposer(context: TerminalCursorContext, cursorOnPromptRow: 
 function isHiddenComposerCaret(
   context: TerminalCursorContext,
   cursorOnPromptRow: boolean,
-  closedByFrame: boolean
+  closedByFrame: boolean,
+  typedOnly: boolean
 ): boolean {
   return (
     closedByFrame &&
     (!cursorOnPromptRow || /^\s*\u276F/.test(context.beforeCursor)) &&
     (context.activeBuffer === 'normal' ||
       context.cursorInverse === true ||
-      isUnfocusedComposer(context, cursorOnPromptRow))
+      isUnfocusedComposer(context, cursorOnPromptRow, typedOnly))
   )
 }
 
@@ -237,7 +272,14 @@ function detectTerminalComposer(
   const codexFooterIndex = findCodexFooterIndex(context)
   const typedAfter = isCaretOverDimSuggestion(context) ? '' : context.afterCursor
   let afterCursor = typedOnly ? typedAfter : typedAfter || context.rawAfterCursor
-  let continuationRows = composerContinuationRows(context, afterCursor, codexFooterIndex, typedOnly)
+  const bottomFrame = findComposerBottomFrame(context)
+  let continuationRows = composerContinuationRows(
+    context,
+    afterCursor,
+    codexFooterIndex,
+    bottomFrame,
+    typedOnly
+  )
   // Why: the continuation walk stops at the row that would close the frame; typed-only walks also
   // stop at dim suggestion rows, which still sit inside the frame.
   let frameIndex = continuationRows.length
@@ -245,11 +287,11 @@ function detectTerminalComposer(
     typedOnly &&
     (context.rowsBelow[frameIndex] ?? '').trim() &&
     !(context.typedRowsBelow[frameIndex] ?? '').trim() &&
-    !COMPOSER_FRAME_LINE.test(context.rowsBelow[frameIndex] ?? '')
+    frameIndex !== bottomFrame
   ) {
     frameIndex += 1
   }
-  const closedByFrame = COMPOSER_FRAME_LINE.test(context.rowsBelow[frameIndex] ?? '')
+  const closedByFrame = frameIndex === bottomFrame
   for (let index = cursorIndex; index >= 0; index -= 1) {
     const row = context.rows[index] ?? ''
     const shell = shellPromptGlyph(context, index, closedByFrame)
@@ -263,7 +305,7 @@ function detectTerminalComposer(
             (!COMPOSER_TOP_FRAME_PREFIX.test(top.trimStart()) || !closedByFrame)) ||
           (context.cursorHidden &&
             !shell &&
-            !isHiddenComposerCaret(context, index === cursorIndex, closedByFrame))
+            !isHiddenComposerCaret(context, index === cursorIndex, closedByFrame, typedOnly))
         ) {
           return null
         }

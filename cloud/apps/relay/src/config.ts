@@ -335,6 +335,14 @@ export function loadRelayConfig(env: NodeJS.ProcessEnv = process.env): RelayConf
     initiallyEnabled: true
   }
   if (
+    parsed.ORCA_RELAY_ROLE === 'combined' &&
+    (ownCell.connectionHardCap !== undefined || ownCell.connectionUnobservedBound !== undefined)
+  ) {
+    throw new Error(
+      'connection hard cap and unobserved bound are not supported in combined mode because combined relays do not send cell heartbeats'
+    )
+  }
+  if (
     (ownCell.connectionHardCap === undefined) !==
     (ownCell.connectionUnobservedBound === undefined)
   ) {

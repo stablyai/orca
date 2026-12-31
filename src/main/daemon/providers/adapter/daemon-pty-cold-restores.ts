@@ -4,11 +4,15 @@ import type { CheckpointNeeds } from '../checkpointing/daemon-checkpoint-needs'
 import { sleptScreenOf } from '../checkpointing/daemon-slept-screen-fold'
 import { takeHistoryRecoveryFreeze } from '../checkpointing/daemon-history-recovery-freeze'
 import {
+  coldRestorePayloadFromInfo,
   ColdRestorePayloadCache,
+  coldRestoreWithShellPosition,
   type ColdRestorePayload
 } from '../../history/restoration/cold-restore-payload-cache'
+import type { ColdRestoreInfo } from '../../history/restoration/terminal-history-cold-restore-info'
 import { markMemorySeededForCheckpoint } from '../../history/seed-transfer/terminal-history-seed-segments'
 import type { HistoryManager } from '../../history/storage/history-manager'
+import type { HistoryRecoveryFreeze } from '../../history/storage/terminal-history-recovery-quarantine'
 import type { DaemonCreateOrAttachResult as CreateOrAttachResult } from '../../protocol/daemon-create-or-attach-result'
 
 type ColdRestoresParts = {
@@ -17,6 +21,8 @@ type ColdRestoresParts = {
   needs: CheckpointNeeds
   markSessionDirty: (sessionId: string) => void
 }
+
+type SessionSize = { cwd: string; cols: number; rows: number }
 
 /** Recovered screens kept until their panes have painted them. */
 export class DaemonPtyColdRestores {
@@ -36,7 +42,7 @@ export class DaemonPtyColdRestores {
     sessionId: string,
     result: CreateOrAttachResult,
     historyRecovery: HistoryRecoveryContext,
-    size: { cwd: string; cols: number; rows: number }
+    size: SessionSize
   ) {
     const cached = this.cache.resolveSpawn(
       sessionId,
@@ -50,26 +56,17 @@ export class DaemonPtyColdRestores {
     if (this.parts.historyManager && !historyRecovery.identityChanged) {
       const recoveryFreeze = takeHistoryRecoveryFreeze(historyRecovery, sessionId)
       if (
-        historyRecovery.unreadableSessionId === sessionId &&
-        result.isNew &&
-        historyRecovery.damaged &&
-        recoveryFreeze &&
-        // A save without the old screen would replace the old text with new output only.
-        result.historySeeded === true &&
-        cached.kind === 'cold'
+        cached.kind === 'cold' &&
+        this.saveOnDamagedFiles(
+          sessionId,
+          result,
+          historyRecovery,
+          recoveryFreeze,
+          cached.payload,
+          size
+        )
       ) {
-        // Without this the new shell's output would never be saved.
-        this.parts.historyManager.replaceDamagedSession(sessionId, recoveryFreeze, size)
-        if (this.parts.historyManager.hasWriter(sessionId)) {
-          this.parts.needs.sleptScreens.set(sessionId, sleptScreenOf(cached.payload))
-          // Saved even if the shell stays silent: only the window still has the old screen.
-          markMemorySeededForCheckpoint(
-            sessionId,
-            this.parts.needs.full,
-            this.parts.needs.lastFullAt,
-            this.parts.markSessionDirty
-          )
-        }
+        // Its first full save replaces the damaged files.
       } else if (historyRecovery.unreadableSessionId === sessionId) {
         this.parts.historyManager.suspendSession(sessionId, recoveryFreeze)
       } else {
@@ -82,6 +79,59 @@ export class DaemonPtyColdRestores {
       }
     }
     return cached
+  }
+
+  /** Saves a shell on its old screen (null: nothing readable); false when the shell or the files don't allow it. */
+  saveOnDamagedFiles(
+    sessionId: string,
+    result: Pick<CreateOrAttachResult, 'historySeeded'>,
+    historyRecovery: HistoryRecoveryContext,
+    recoveryFreeze: HistoryRecoveryFreeze | undefined,
+    screen: ColdRestorePayload | null,
+    size: SessionSize
+  ): boolean {
+    const { historyManager, needs, markSessionDirty } = this.parts
+    if (
+      !historyManager ||
+      historyRecovery.unreadableSessionId !== sessionId ||
+      !historyRecovery.damaged ||
+      !recoveryFreeze ||
+      // A save without the old screen would replace the old text with new output only.
+      result.historySeeded !== true
+    ) {
+      return false
+    }
+    historyManager.replaceDamagedSession(sessionId, recoveryFreeze, size)
+    if (historyManager.hasWriter(sessionId)) {
+      // An earlier app's take makes this save's take number too high: rows may repeat then, none get lost.
+      needs.sleptScreens.set(sessionId, sleptScreenOf(screen ?? { ...size, scrollback: '' }))
+      // Saved even if the shell stays silent: only the window still has the old screen.
+      markMemorySeededForCheckpoint(sessionId, needs.full, needs.lastFullAt, markSessionDirty)
+    }
+    return true
+  }
+
+  /** An app that died before the first save left this shell unsaved on its damaged files. */
+  saveRunningShell(
+    sessionId: string,
+    result: Pick<CreateOrAttachResult, 'historySeeded' | 'historySeedShellPosition'>,
+    historyRecovery: HistoryRecoveryContext,
+    old: ColdRestoreInfo | null,
+    size: Omit<SessionSize, 'cwd'> & { cwd: string | undefined }
+  ): void {
+    const recoveryFreeze = takeHistoryRecoveryFreeze(historyRecovery, sessionId)
+    const recovered = old && coldRestorePayloadFromInfo(old)
+    const screen =
+      recovered && coldRestoreWithShellPosition(recovered, result.historySeedShellPosition)
+    if (
+      !this.saveOnDamagedFiles(sessionId, result, historyRecovery, recoveryFreeze, screen, {
+        ...size,
+        cwd: old?.cwd ?? size.cwd ?? ''
+      })
+    ) {
+      // The daemon retains seed failure across adapters; do not promote a fresh-only snapshot after restart.
+      this.parts.historyManager?.suspendSession(sessionId, recoveryFreeze)
+    }
   }
 
   keep(sessionId: string, payload: ColdRestorePayload): void {
