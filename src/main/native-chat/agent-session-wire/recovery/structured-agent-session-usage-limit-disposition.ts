@@ -46,12 +46,10 @@ export function cutPredatesProviderSwitch(
   )
 }
 
-type ModelState = Pick<AgentSessionRecord, 'options' | 'lastModelPick'>
-
 /** True once a person moved the chat off the model that hit the limit. A one-off message model, a
- *  reported default or an agent's own change leaves no pick, so the limit still holds. */
+ *  reported default or an agent's own change leaves no pick, so mail still waits. */
 export function cutPredatesModelSwitch(
-  record: ModelState | null | undefined,
+  record: Pick<AgentSessionRecord, 'options' | 'lastModelPick'> | null | undefined,
   cut: Pick<HostUsageLimitCut, 'model' | 'turnStartedAt' | 'turnEndedAt'> | null | undefined
 ): boolean {
   const model = record?.options?.model
@@ -66,14 +64,12 @@ export function cutPredatesModelSwitch(
   )
 }
 
-/** Filters out cuts superseded by an in-chat harness or model switch. */
+/** Filters out cuts superseded by an in-chat harness switch. */
 export function activeUsageLimitCut(
-  record: (ModelState & { providerSwitchedAtFence?: number }) | null | undefined,
+  record: { providerSwitchedAtFence?: number } | null | undefined,
   read: HostUsageLimitCut | null
 ): HostUsageLimitCut | null {
-  return read && !cutPredatesProviderSwitch(record, read) && !cutPredatesModelSwitch(record, read)
-    ? read
-    : null
+  return read && !cutPredatesProviderSwitch(record, read) ? read : null
 }
 
 /** True when a cut still blocks the chat (no reset time yet, unknown reset, or reset in the future). */
@@ -156,7 +152,6 @@ export function usageLimitCutContinuable(
     // Imported turns have no local owner. Only a new limit here can restart a moved chat.
     !(cut.fence === 0 && 'movedFrom' in record) &&
     !cutPredatesProviderSwitch(record, cut) &&
-    !cutPredatesModelSwitch(record, cut) &&
     record.location.executionHostId === host.store.hostId &&
     !usageLimitAsleep(host.usageLimitAutoContinue, record) &&
     host.usageLimitAutoContinue?.isSupersededRun?.(id, cut.turnEndedAt) !== true &&

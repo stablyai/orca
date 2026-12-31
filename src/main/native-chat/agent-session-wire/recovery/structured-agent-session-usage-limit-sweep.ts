@@ -175,16 +175,9 @@ export async function runUsageLimitContinueSweep(args: {
     }
     args.noteLimitedCut(id, read?.signedOut || read?.switchOnly ? null : read)
     const cut = read && holds.withSwitchReset(id, read)
-    const mailCut =
-      cut ??
-      (rawRead && disp.cutPredatesModelSwitch(deps.host.store.getRecord(id), rawRead)
-        ? holds.withSwitchReset(id, rawRead)
-        : null)
     // A pending targeted send temporarily hides its cut until the journal settles it.
     const prior = attempts.get(id)
-    // Leaving the model retires the limit, but cannot settle a send already in flight.
-    const attemptCut = prior?.unconfirmed ? mailCut : cut
-    if (attemptCut ? prior?.identity !== attemptIdentity(attemptCut) : !prior?.targeted) {
+    if (cut ? prior?.identity !== attemptIdentity(cut) : !prior?.targeted) {
       attempts.delete(id)
     }
     const attempt = attempts.get(id)
@@ -227,8 +220,8 @@ export async function runUsageLimitContinueSweep(args: {
       }
       continue
     }
-    if (mailCut && rawRead && !mailCut.signedOut && !mailCut.switchOnly) {
-      const mailWake = deps.updateMailHold?.(id, rawRead, mailCut, holds, attempts)
+    if (cut && rawRead && !cut.signedOut && !cut.switchOnly) {
+      const mailWake = deps.updateMailHold?.(id, rawRead, cut, holds, attempts)
       if (mailWake) {
         due.push({
           kind: 'mail',

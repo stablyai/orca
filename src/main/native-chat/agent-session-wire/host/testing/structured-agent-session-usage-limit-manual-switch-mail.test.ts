@@ -1,29 +1,21 @@
-import { expect, it, onTestFinished, vi } from 'vitest'
-import { join } from 'node:path'
-import { tmpdir } from 'node:os'
+import { expect, it, vi } from 'vitest'
 import {
   agentJournalItemKey,
   agentJournalSubmissionKey
 } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
-import type { AgentSessionUsageLimitWindow } from '#shared/agent-session/failures/agent-session-usage-limit'
 import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { AutomaticSwitchAdapter } from '../../../../providers/accounts/automatic-switch-adapter'
 import type { UsageLimitSweepDeps } from '../../recovery/structured-agent-session-host-background'
-import { usageLimitAccountSources } from '../../../../runtime/agent-session/installation/usage-limit-account-usage'
 import { usageLimitRefusal } from '../../delivery/structured-agent-session-queued-gate'
 import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION,
   hostTestMessage
 } from './structured-agent-session-host-test-data.test-fixture'
-import { createQueuedMessageTestRig } from './structured-agent-session-queued-message-rig.test-fixture'
-import {
-  eventually,
-  type RigSendOptions
-} from './structured-agent-session-queued-message-rig-provider.test-fixture'
+import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import {
   appendRunningTurn,
   appendUsageLimitedTurn
@@ -31,177 +23,17 @@ import {
 import {
   LIMITED,
   completeTurn,
-  pickComposerModel,
   flushModelDivider,
-  seedUsageLimitedChat,
   switchUsageLimitedChatModel,
   publishedQueue,
   queueActions,
   reading
 } from './structured-agent-session-usage-limit-relaunched-chat.test-fixture'
-
-function mailNotice(): RigSendOptions {
-  return {
-    internal: true,
-    from: {
-      kind: 'agent',
-      senders: [],
-      orchestration: { message: 'mail-notice', mailbox: 'fixture', dispatchId: null, messages: [] }
-    }
-  }
-}
-
-function taskBrief(dispatchId = 'dispatch'): RigSendOptions {
-  return {
-    internal: true,
-    from: {
-      kind: 'agent',
-      senders: [],
-      orchestration: { message: 'task', runId: 'run', taskId: 'task', dispatchId }
-    }
-  }
-}
-
-async function manualPickChat({
-  sessionId = SESSION,
-  reset = NOW + 3_600_000,
-  switchingOn = false,
-  read = false,
-  continueOn = true,
-  endUnknown = false,
-  model,
-  window
-}: {
-  window?: AgentSessionUsageLimitWindow
-  continueOn?: boolean
-  endUnknown?: boolean
-  /** The chat's own account has usage readings from the start. */
-  read?: boolean
-  sessionId?: string
-  reset?: number | null
-  switchingOn?: boolean
-  model?: string | null
-} = {}) {
-  let clock = NOW
-  let selected = 'a'
-  let floor = 0
-  const waits: { asleep: boolean; otherBackAt?: number; adapter?: AutomaticSwitchAdapter } = {
-    asleep: false
-  }
-  let autoSwitch = switchingOn
-  let homePath = join(tmpdir(), 'orca-manual-pick-fixture', 'a')
-  const nextHome = join(tmpdir(), 'orca-manual-pick-fixture', 'b')
-  let readingSource: { home: string; provenance: string } | null = read
-    ? { home: homePath, provenance: 'fixture' }
-    : null
-  let settings = {}
-  let limits: ProviderRateLimits | null = null
-  const accountHome = () => ({ variable: 'CODEX_HOME' as const, path: homePath })
-  const sources = usageLimitAccountSources({
-    rateLimits: () => ({
-      usageReadingAccount: () => (limits ? readingSource : null),
-      usageReading: () => limits,
-      requestUsageReading: () => true
-    }),
-    settings: () => settings,
-    shellEnvironment: async () => ({}),
-    shellEnvironmentRevision: () => 1,
-    claudeLaunchEnv: () => ({}),
-    processEnvironment: {}
-  })
-  const current = await createQueuedMessageTestRig({
-    sessionId,
-    now: () => clock,
-    restartable: true,
-    accountKey: () => selected,
-    acquiredAccountHome: accountHome,
-    attach: { accountHome: accountHome() },
-    hostDeps: { launchAccountHome: async () => accountHome() },
-    usageLimitAutoContinue: {
-      isEnabled: () => continueOn,
-      isAutomaticAccountSwitchingOn: () => autoSwitch,
-      isAccountSwitchingEnabled: () => autoSwitch,
-      launchAccountId: () => selected,
-      manualSwitchAt: () => floor,
-      isWorkspaceAsleep: () => waits.asleep,
-      subscribe: () => () => {},
-      ...sources,
-      earliestSwitchResetAt: () => waits.otherBackAt,
-      get automaticSwitchAdapters() {
-        return waits.adapter && new Map([[waits.adapter.provider, waits.adapter]])
-      }
-    }
-  })
-  onTestFinished(() => current.dispose())
-  const ready = () =>
-    eventually(() =>
-      expect(current.host.collaboratorsForTests().sessions.get(sessionId)?.child?.phase).toBe(
-        'ready'
-      )
-    )
-  await ready()
-  await current.store.setSessionTabVisibility(sessionId, true)
-  const journal = () => current.host.conversation(sessionId).then((s) => s.journal)
-  const fence = () => current.store.getRecord(sessionId)!.lease.runtimeFence
-  await seedUsageLimitedChat(current, sessionId, { model, reset, endUnknown, window })
-
-  const queueAgent = async (text: string, options: RigSendOptions): Promise<string> => {
-    const sent = await current.send(text, 'queue-if-active', { ...options, sessionId }).result
-    if (!sent.ok || !('queued' in sent.value)) {
-      throw new Error(`Expected ${text} to queue behind the limited turn`)
-    }
-    return sent.value.queued.messageId
-  }
-
-  const rest = () => {
-    const { lifetime } = current.host.collaboratorsForTests()
-    return current.host.serialize(sessionId, () =>
-      lifetime.stopAgent(sessionId, { cause: 'evict', resting: true })
-    )
-  }
-
-  const hostContinues = async () =>
-    ((await (await journal()).reads.pendingSubmissions()) ?? []).filter(
-      ({ origin, queuedMessageId }) => origin === 'host' && !queuedMessageId
-    )
-
-  return {
-    current,
-    host: current.host,
-    fence,
-    journal,
-    queueAgent,
-    ready,
-    rest,
-    hostContinues,
-    waits,
-    pickB: async (offset: number, manual = true, keepAgent = false) => {
-      selected = 'b'
-      homePath = nextHome
-      floor = manual ? NOW + offset : 0
-      readingSource = { home: nextHome, provenance: 'fixture' }
-      settings = {}
-      if (!keepAgent) {
-        await rest()
-      }
-    },
-    setSwitchingOn: (next: boolean) => {
-      autoSwitch = next
-      settings = {}
-    },
-    pass: async (offset: number, next: ProviderRateLimits | null) => {
-      clock = NOW + offset
-      limits = next
-      await current.host.usageLimitContinue.tick()
-      return hostContinues()
-    },
-    switchModel: async (nextModel: string, offset: number, composer = false) => {
-      clock = NOW + offset
-      const pick = composer ? pickComposerModel : switchUsageLimitedChatModel
-      await pick(current, sessionId, nextModel, clock)
-    }
-  }
-}
+import {
+  mailNotice,
+  manualPickChat,
+  taskBrief
+} from './structured-agent-session-usage-limit-manual-pick-chat.test-fixture'
 
 it('releases held mail and task briefs after a manual pick only when automatic switching is off', async () => {
   const {
@@ -467,7 +299,7 @@ it.each([
   ['bot-group-member-composer-reported', null, 'reported', true],
   ['bot-group-member-composer-unknown', null, undefined, true]
 ] as const)(
-  'releases the limit hold and its mail once the chat switches models (%s)',
+  'releases mail but keeps the scheduled continue once the chat switches models (%s)',
   async (sessionId, model, reported, composer) => {
     const chat = await manualPickChat({ sessionId, read: true, model })
     if (reported) {
@@ -484,7 +316,9 @@ it.each([
     if (reported) {
       await chat.switchModel('other-model', 5_000, composer)
       await flushModelDivider(chat.current, sessionId, NOW + 5_001)
-      expect(await chat.host.readUsageLimitContinue(sessionId)).toBeUndefined()
+      expect(await chat.host.readUsageLimitContinue(sessionId)).toMatchObject({
+        state: 'scheduled'
+      })
       await chat.switchModel(reported, 10_000, composer)
       await flushModelDivider(chat.current, sessionId, NOW + 10_001)
       expect(await chat.host.readUsageLimitContinue(sessionId)).toMatchObject({
@@ -492,19 +326,53 @@ it.each([
       })
     }
     const mail = await chat.queueAgent('run on the new model', mailNotice())
+    await chat.pass(15_000, null)
+    expect((await chat.journal()).queuedMessages.releasedMailTurn).toBeUndefined()
+    expect(await chat.current.handoff(mail)).toBeUndefined()
 
     await chat.switchModel('new-model', 20_000, composer)
     const record = chat.current.store.getRecord(sessionId)
     const change = composer ? record?.lastModelPick : record?.pendingModelChange
     expect(change?.fromModel).toBe(reported ?? model ?? undefined)
     expect(change?.toModel).toBe('new-model')
-    expect(await chat.current.host.readUsageLimitContinue(sessionId)).toBeUndefined()
+    expect(await chat.host.readUsageLimitContinue(sessionId)).toMatchObject({ state: 'scheduled' })
     expect(await chat.pass(30_000, null)).toEqual([])
     await eventually(async () => {
       await chat.pass(30_000, null)
       expect((await chat.current.handoff(mail))?.handedOverAt).toBeDefined()
     })
     expect(await chat.hostContinues()).toEqual([])
+  }
+)
+
+it.each([false, true])(
+  'continues once at the reset after a model pick unless released mail already ran (mail: %s)',
+  async (withMail) => {
+    const chat = await manualPickChat({ reset: NOW + 60_000, read: true, model: 'old-model' })
+    const mail = withMail ? await chat.queueAgent('run on the new model', mailNotice()) : undefined
+    await chat.switchModel('new-model', 5_000, true)
+    expect(await chat.host.readUsageLimitContinue(SESSION)).toMatchObject({ state: 'scheduled' })
+    if (mail) {
+      await eventually(async () => {
+        await chat.pass(10_000, null)
+        expect((await chat.current.handoff(mail))?.handedOverAt).toBeDefined()
+      })
+      const id = await chat.current.handoffId(mail)
+      await completeTurn(chat.current, await chat.journal(), chat.fence, id, NOW + 10_001, 'mail')
+    }
+    expect(await chat.pass(50_000, null)).toEqual([])
+    const deps: UsageLimitSweepDeps = Reflect.get(chat.host.usageLimitContinue, 'deps')
+    const send = vi.spyOn(deps, 'send')
+    if (!mail) {
+      await eventually(async () => {
+        await chat.pass(100_000, reading(0, NOW + 100_000))
+        expect(send).toHaveBeenCalledTimes(1)
+      })
+    }
+    for (const offset of [110_000, 200_000, 400_000]) {
+      await chat.pass(offset, reading(0, NOW + offset))
+    }
+    expect(send).toHaveBeenCalledTimes(mail ? 0 : 1)
   }
 )
 

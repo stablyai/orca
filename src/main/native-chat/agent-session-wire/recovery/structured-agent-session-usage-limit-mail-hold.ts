@@ -43,7 +43,7 @@ export function createUsageLimitMailHold(
         !usageLimitAsleep(auto, record)
       const guardsClear = () =>
         sessionClear() && usageLimitAttributionBindingHolds(id, context.deps, binding)
-      // The person left the limited model: mail gets its try on the new one.
+      // The person left the limited model: mail gets its try on the new one, the limit stays.
       if (cutPredatesModelSwitch(record, cut) && sessionClear()) {
         return true
       }
