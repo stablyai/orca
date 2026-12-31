@@ -2,7 +2,55 @@
 
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { NativeChatCatchUp } from './native-chat-catch-up'
-import { NATIVE_CHAT_FOLLOW_REARM_PX } from '../scroll/native-chat-autoscroll'
+import {
+  NATIVE_CHAT_FOLLOW_REARM_PX,
+  readerGestureDirection,
+  type ReaderGesture
+} from '../scroll/native-chat-autoscroll'
+
+export function handleNativeChatOlderHistoryGesture(
+  gesture: ReaderGesture | undefined,
+  homeRestManual: boolean,
+  showOlderHistory: boolean,
+  readerLeavesEnd: () => void,
+  askForOlder: () => void
+): void {
+  if (!gesture || readerGestureDirection(gesture) === 1) {
+    return
+  }
+  if (
+    homeRestManual &&
+    showOlderHistory &&
+    (gesture.kind === 'touch-drag' || readerGestureDirection(gesture) < 0)
+  ) {
+    readerLeavesEnd()
+  }
+  askForOlder()
+}
+
+export function isNativeChatExposedBotHomeAtRest(
+  botHome: { bot: { chatSessionId: string | null } | null; firstScreen: unknown } | undefined,
+  session: { sessionId: string | null; readPhase: string; returnToLive?: unknown },
+  scope: { agentId: string | null; inSheet: boolean; pagesHistory: boolean },
+  isVisible: boolean,
+  hasDrawnSlots: boolean,
+  browsing: boolean
+): boolean {
+  const botChatSessionId = botHome?.bot?.chatSessionId
+  return (
+    isVisible &&
+    !botHome?.firstScreen &&
+    session.readPhase === 'ready' &&
+    hasDrawnSlots &&
+    !browsing &&
+    scope.agentId === null &&
+    !scope.inSheet &&
+    scope.pagesHistory &&
+    session.returnToLive === undefined &&
+    botChatSessionId != null &&
+    botChatSessionId === session.sessionId
+  )
+}
 import { NATIVE_CHAT_MAX_FILL_PAGES } from '#shared/native-chat/transcript/folding/native-chat-fill-page-limit'
 import type { ChatFillOutcome } from '#shared/telemetry/schemas/telemetry-open-performance-schemas'
 import type { NativeChatOlderPageResult } from '@/runtime/native-chat/session-read/native-chat-pagination'
@@ -28,6 +76,7 @@ export function useNativeChatOlderHistoryAutoload({
   isVisible,
   hasMore,
   autoLoad = true,
+  manualAtRest = false,
   pausesFill = false,
   catchUp = null,
   onManualLoad,
@@ -40,6 +89,8 @@ export function useNativeChatOlderHistoryAutoload({
   isVisible: boolean
   hasMore: boolean
   autoLoad?: boolean
+  /** Exposed retained Home page at rest: stop automatic reads until explicit intent. */
+  manualAtRest?: boolean
   /** Nothing fills in above text the reader has selected on a short page. */
   pausesFill?: boolean
   /** Auto-load waits for the newest rows so older ones never draw first; once that fails, the row offers a manual load. */
@@ -72,7 +123,11 @@ export function useNativeChatOlderHistoryAutoload({
   const canObserve = typeof IntersectionObserver !== 'undefined'
   const isFillStopped = !autoLoad && fillStoppedHistoryKey === historyKey
   const isAutoLoadEnabled =
-    canObserve && manualHistoryKey !== historyKey && !isFillStopped && catchUp !== 'failed'
+    canObserve &&
+    !manualAtRest &&
+    manualHistoryKey !== historyKey &&
+    !isFillStopped &&
+    catchUp !== 'failed'
   const shouldObserve =
     (autoLoad || !pausesFill) &&
     isAutoLoadEnabled &&

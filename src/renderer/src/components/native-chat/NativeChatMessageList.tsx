@@ -51,7 +51,11 @@ import {
   useNativeChatSideChatForkPointReport
 } from './messages/actions/use-native-chat-side-chat'
 import { useNativeChatTranscriptScroll } from './viewport/scroll/use-native-chat-transcript-scroll'
-import { useNativeChatOlderHistoryAutoload } from './viewport/history/use-native-chat-older-history-autoload'
+import {
+  handleNativeChatOlderHistoryGesture,
+  isNativeChatExposedBotHomeAtRest,
+  useNativeChatOlderHistoryAutoload
+} from './viewport/history/use-native-chat-older-history-autoload'
 import { NativeChatOlderHistoryRow } from './viewport/history/NativeChatOlderHistoryRow'
 import { useNativeChatSelectionHoldsPlace } from './viewport/history/use-native-chat-selection-holds-place'
 import { useNativeChatEndStanding } from './viewport/history/use-native-chat-end-standing'
@@ -62,10 +66,7 @@ import {
   useNativeChatNavigation,
   useNativeChatNavigationRequest
 } from './viewport/navigation/use-native-chat-transcript-navigation'
-import {
-  readerGestureDirection,
-  type ReaderGesture
-} from './viewport/scroll/native-chat-autoscroll'
+import type { ReaderGesture } from './viewport/scroll/native-chat-autoscroll'
 import { useNativeChatReaderScrollInput } from './viewport/scroll/native-chat-reader-scroll-input'
 import { useNativeChatMessageListHandle } from './messages/actions/use-native-chat-reveal-latest'
 
@@ -202,9 +203,8 @@ export function NativeChatMessageList({
   })
   const { measureContent, typography } = useNativeChatRowTypography(contentRef, isVisible)
   const transcript = useNativeChatTranscriptSlots({
-    agentName: session.agent,
+    session,
     transcriptKey,
-    readCurrent: session.readCurrent,
     journalItems,
     hostClockOffsetMs: hostWork?.hostClockOffsetMs,
     timedRows,
@@ -214,6 +214,9 @@ export function NativeChatMessageList({
     unresolvedRowIds: turnRows.unresolvedRowIds,
     turnKeys,
     partialTurnKey: turnRows.partialTurnKey,
+    isVisible,
+    botHome,
+    loadedMessageIds,
     liveTurnKey,
     receipts,
     turnStatuses: tail.turnBars,
@@ -295,12 +298,21 @@ export function NativeChatMessageList({
     { slots, journalItems, committedRowSizes: transcriptWindow.committedRowSizes, readerAtEnd }
   )
   const toolRunScroll = useToolRunScroll(scrollRef, isVisible, transcriptWindow, transcriptScroll)
+  const homeRestManual = isNativeChatExposedBotHomeAtRest(
+    botHome,
+    session,
+    scope,
+    isVisible,
+    slots.length > 0,
+    historyRetention.browsing
+  )
   const olderHistory = useNativeChatOlderHistoryAutoload({
     scrollRef,
     historyKey: `${transcriptKey}:${session.olderHistoryGeneration}`,
     isVisible,
     hasMore: showOlderHistory,
     autoLoad: historyRetention.autoLoadHistory,
+    manualAtRest: homeRestManual,
     pausesFill: historyRetention.selecting,
     catchUp: historyRetention.autoLoadCatchUp,
     onManualLoad: readerLeavesEnd,
@@ -354,11 +366,15 @@ export function NativeChatMessageList({
     (gesture?: ReaderGesture) => {
       navigation.beginNavigation()
       transcriptScroll.recordReaderScroll()
-      if (gesture && readerGestureDirection(gesture) !== 1) {
-        askForOlder()
-      }
+      handleNativeChatOlderHistoryGesture(
+        gesture,
+        homeRestManual,
+        showOlderHistory,
+        readerLeavesEnd,
+        askForOlder
+      )
     },
-    [navigation, transcriptScroll, askForOlder]
+    [navigation, transcriptScroll, askForOlder, homeRestManual, showOlderHistory, readerLeavesEnd]
   )
   const readerInput = useNativeChatReaderScrollInput(scrollRef, {
     onReaderScroll,

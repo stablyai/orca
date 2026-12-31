@@ -9,6 +9,8 @@ import { applyJournalDomainSubmission } from '../journal-domain-submission-admis
 import { applyJournalDomainDispatch } from '../dispatch/journal-domain-dispatch'
 import { applyJournalDomainItem } from '../items/journal-domain-item'
 import { readJournalDomainOperationWindow } from '../operation-window/journal-domain-operation-window'
+import { readJournalDomainHistoryPage } from './journal-domain-history-page'
+import { AGENT_SESSION_INITIAL_HISTORY_LIMIT } from '#shared/agent-session/agent-session-wire'
 import { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 import { codexTurnLifecycleIdentity } from '../../../codex/structured/journal/codex-structured-journal-translation-turns'
 import { codexProviderHandle } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
@@ -232,5 +234,96 @@ describe('bounded initial history window, outline index, and indexed earlier-ope
     } finally {
       db.close()
     }
+  })
+
+  it('keeps initial client tail sizing and SQLite operation counts constant across 300, 3,000, and 30,000 rows', () => {
+    const counts: {
+      rows: number
+      returned: number
+      turns: number
+      boundaryPresent: boolean
+      sqlCalls: number
+      rowsScanned: number
+    }[] = []
+    for (const totalRows of [300, 3_000, 30_000]) {
+      // 10 rows per turn (user + turn + 7 tools + reply) -> 30 / 300 / 3,000 turns.
+      const db = buildToolHeavyJournal(totalRows / 10, 7, 32)
+      try {
+        let sqlCalls = 0
+        let rowsScanned = 0
+        const origPrepare = db.prepare.bind(db)
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test spy wraps prepare with identical signature.
+        db.prepare = ((sql: string) => {
+          const stmt = origPrepare(sql)
+          const origAll = stmt.all.bind(stmt)
+          const origGet = stmt.get.bind(stmt)
+          const origIterate = stmt.iterate.bind(stmt)
+          stmt.all = (...args: Parameters<typeof origAll>) => {
+            sqlCalls += 1
+            const out = origAll(...args)
+            rowsScanned += out.length
+            return out
+          }
+          stmt.get = (...args: Parameters<typeof origGet>) => {
+            sqlCalls += 1
+            const out = origGet(...args)
+            if (out !== undefined) {
+              rowsScanned += 1
+            }
+            return out
+          }
+          stmt.iterate = function* (...args: Parameters<typeof origIterate>) {
+            sqlCalls += 1
+            for (const row of origIterate(...args)) {
+              rowsScanned += 1
+              yield row
+            }
+          }
+          return stmt
+        }) as typeof db.prepare
+        const res = readJournalDomainHistoryPage(db, {
+          sessionId: 'chat',
+          direction: 'tail',
+          limit: AGENT_SESSION_INITIAL_HISTORY_LIMIT
+        })
+        expect(res.ok).toBe(true)
+        if (!res.ok) {
+          continue
+        }
+        const turns = res.page.items.filter((item) => item.body.kind === 'turn').length
+        const oldest = res.page.items[0]
+        const oldestTurnId =
+          oldest?.turnScope?.kind === 'turn' ? oldest.turnScope.turnItemId : undefined
+        counts.push({
+          rows: totalRows,
+          returned: res.page.items.length,
+          turns,
+          boundaryPresent:
+            oldestTurnId === undefined ||
+            res.page.items.some((item) => item.itemId === oldestTurnId),
+          sqlCalls,
+          rowsScanned
+        })
+      } finally {
+        db.close()
+      }
+    }
+    expect(
+      counts.map(({ rows, returned, turns, boundaryPresent }) => ({
+        rows,
+        returned,
+        turns,
+        boundaryPresent
+      }))
+    ).toEqual([
+      { rows: 300, returned: 99, turns: 10, boundaryPresent: true },
+      { rows: 3_000, returned: 99, turns: 10, boundaryPresent: true },
+      { rows: 30_000, returned: 99, turns: 10, boundaryPresent: true }
+    ])
+    // Identical O(1) SQL calls and rows scanned across 10x and 100x history growth.
+    expect(counts[1]!.sqlCalls).toBe(counts[0]!.sqlCalls)
+    expect(counts[2]!.sqlCalls).toBe(counts[0]!.sqlCalls)
+    expect(counts[1]!.rowsScanned).toBe(counts[0]!.rowsScanned)
+    expect(counts[2]!.rowsScanned).toBe(counts[0]!.rowsScanned)
   })
 })

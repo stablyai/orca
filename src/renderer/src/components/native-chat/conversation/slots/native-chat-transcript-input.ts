@@ -25,6 +25,13 @@ export type NativeChatTranscriptSlotsInput = {
   turnKeys: readonly (string | undefined)[]
   /** The turn with only its tail loaded, so its rows cannot prove it quiet. */
   partialTurnKey?: string
+  /** Partial turn key already painted on this visit's first exposed commit; keep it visible on prepend. */
+  paintedPartialTurnKey?: string
+  /** Oldest sequence of this visit's first exposed suffix; older prepends stay separate from it. */
+  frozenFoldBoundarySeq?: number
+  /** Opening tail position while catching up; newer additions start a separate run. */
+  openingTailSeq?: number
+  openingTailIndex?: number
   /** The current turn owns the running clock and live rows; undefined before a turn opens. */
   liveTurnKey: string | undefined
   receipts: ReadonlyMap<string, NativeChatResolvedPrompt>
@@ -76,4 +83,110 @@ export type NativeChatTranscriptSlotsInput = {
 
 export function parentQueueSendsNext(subagentId: string | null, queueSendsNext?: boolean): boolean {
   return subagentId === null && Boolean(queueSendsNext)
+}
+
+type PaintedSuffixAnchor =
+  | { visitKey: string; generation: number; cleared: true }
+  | {
+      visitKey: string
+      generation: number
+      cleared?: false
+      frozenFoldBoundarySeq: number
+      firstMemberId: string
+      paintedPartialTurnKey: string | undefined
+      openingTailSeq: number | undefined
+      openingTailIndex: number | undefined
+    }
+
+type PaintedCut = {
+  frozenFoldBoundarySeq: number | undefined
+  paintedPartialTurnKey: string | undefined
+  openingTailSeq: number | undefined
+  openingTailIndex: number | undefined
+}
+
+const NO_PAINTED_CUT: PaintedCut = {
+  frozenFoldBoundarySeq: undefined,
+  paintedPartialTurnKey: undefined,
+  openingTailSeq: undefined,
+  openingTailIndex: undefined
+}
+
+export function createPaintedSuffixCut() {
+  let anchor: PaintedSuffixAnchor | null = null
+  return {
+    read(visitKey: string, generation: number, loadedMessageIds?: ReadonlySet<string>): PaintedCut {
+      if (
+        !anchor ||
+        anchor.cleared ||
+        anchor.visitKey !== visitKey ||
+        anchor.generation !== generation ||
+        (loadedMessageIds && !loadedMessageIds.has(anchor.firstMemberId))
+      ) {
+        return NO_PAINTED_CUT
+      }
+      return {
+        frozenFoldBoundarySeq: anchor.frozenFoldBoundarySeq,
+        paintedPartialTurnKey: anchor.paintedPartialTurnKey,
+        openingTailSeq: anchor.openingTailSeq,
+        openingTailIndex: anchor.openingTailIndex
+      }
+    },
+    commit(args: {
+      visitKey: string
+      generation: number
+      readCurrent: boolean | undefined
+      isExposed: boolean
+      hasDrawnSlots: boolean
+      loadedMessageIds?: ReadonlySet<string>
+      structureRows: readonly NativeChatMessage[]
+      partialTurnKey: string | undefined
+    }): void {
+      if (anchor && anchor.visitKey !== args.visitKey) {
+        anchor = null
+      }
+      if (anchor) {
+        if (
+          !anchor.cleared &&
+          args.loadedMessageIds &&
+          !args.loadedMessageIds.has(anchor.firstMemberId)
+        ) {
+          anchor = { visitKey: args.visitKey, generation: args.generation, cleared: true }
+        }
+        return
+      }
+      if (!args.isExposed || !args.hasDrawnSlots) {
+        return
+      }
+      const firstMember = args.structureRows.find(
+        (row) =>
+          row.journalPosition !== undefined &&
+          (!args.loadedMessageIds || args.loadedMessageIds.has(row.id))
+      )
+      if (!firstMember?.journalPosition) {
+        return
+      }
+      let openingTailSeq: number | undefined
+      let openingTailIndex: number | undefined
+      if (args.readCurrent === false) {
+        for (let i = args.structureRows.length - 1; i >= 0; i -= 1) {
+          const pos = args.structureRows[i]!.journalPosition
+          if (pos) {
+            openingTailSeq = pos.sequence
+            openingTailIndex = pos.index
+            break
+          }
+        }
+      }
+      anchor = {
+        visitKey: args.visitKey,
+        generation: args.generation,
+        frozenFoldBoundarySeq: firstMember.journalPosition.sequence,
+        firstMemberId: firstMember.id,
+        paintedPartialTurnKey: args.partialTurnKey,
+        openingTailSeq,
+        openingTailIndex
+      }
+    }
+  }
 }

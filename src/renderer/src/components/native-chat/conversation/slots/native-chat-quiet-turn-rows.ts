@@ -16,7 +16,11 @@ import {
 import type { NativeChatLiveLine } from '#shared/native-chat/transcript/row-content/native-chat-live-line'
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
 import type { NativeChatTranscriptSlot } from './native-chat-transcript-slots'
-import { isHiddenBotRequestMail, nativeChatBotTimedAnchors } from './native-chat-bot-chat-folds'
+import {
+  isHiddenBotRequestMail,
+  nativeChatBotTimedAnchors,
+  nativeChatCutZone
+} from './native-chat-bot-chat-folds'
 import { nativeChatBotChatRowKind } from '#shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 
 type QuietTurns = ReturnType<typeof quietTurns>
@@ -39,6 +43,7 @@ function nativeChatQuietTurns(
     NativeChatTranscriptSlotsInput,
     | 'turnKeys'
     | 'partialTurnKey'
+    | 'paintedPartialTurnKey'
     | 'turnDiffs'
     | 'openedPullRequests'
     | 'turnStatuses'
@@ -49,12 +54,24 @@ function nativeChatQuietTurns(
   >,
   rows: readonly NativeChatMessage[]
 ): { quiet: QuietTurns; leaving: LeavingTurns } {
-  const { turnKeys, partialTurnKey, turnDiffs, openedPullRequests, turnStatuses, botChat } = input
+  const {
+    turnKeys,
+    partialTurnKey,
+    paintedPartialTurnKey,
+    turnDiffs,
+    openedPullRequests,
+    turnStatuses,
+    botChat
+  } = input
   const all = quietTurns(
     rows,
     turnKeys,
     turnStatuses.completedByTurn,
-    (key) => key === partialTurnKey || turnDiffs.has(key) || openedPullRequests?.has(key) === true,
+    (key) =>
+      key === partialTurnKey ||
+      key === paintedPartialTurnKey ||
+      turnDiffs.has(key) ||
+      openedPullRequests?.has(key) === true,
     { botChat, botAnswers: input.botAnswers }
   )
   const { leavingTurns = NO_LEAVING_TURNS } = input
@@ -150,13 +167,77 @@ export function placeNativeChatLeavingLines(
   }
 }
 
+function planEventsAcrossCut(
+  rows: readonly NativeChatMessage[],
+  input: NativeChatTranscriptSlotsInput,
+  quiet: QuietTurns,
+  separatesEvents: ((message: NativeChatMessage) => boolean) | undefined
+): readonly NativeChatMessage[] {
+  const { turnKeys, turnDiffs, openedPullRequests, workers = [] } = input
+  const turnEndsDrawing = (key: string) =>
+    turnDiffs.has(key) || openedPullRequests?.has(key) === true
+  const segments: [number, number][] = []
+  if (input.frozenFoldBoundarySeq !== undefined || input.openingTailSeq !== undefined) {
+    let activeZone: -1 | 0 | 1 | undefined
+    let start = 0
+    for (let index = 0; index < rows.length; index += 1) {
+      const zone = nativeChatCutZone(rows[index]!.journalPosition, input)
+      if (zone !== undefined) {
+        if (activeZone !== undefined && zone !== activeZone) {
+          segments.push([start, index])
+          start = index
+        }
+        activeZone = zone
+      }
+    }
+    if (segments.length > 0) {
+      segments.push([start, rows.length])
+    }
+  }
+  if (segments.length === 0) {
+    return nativeChatEventPlan(rows, { turnKeys, workers, quiet, separatesEvents, turnEndsDrawing })
+  }
+  const lastIndexByTurn = new Map<string, number>()
+  turnKeys.forEach((turnKey, index) => {
+    if (turnKey !== undefined) {
+      lastIndexByTurn.set(turnKey, index)
+    }
+  })
+  const seenTurns = new Set<string>()
+  return segments.flatMap(([segStart, segEnd]) => {
+    const segQuietRows = new Set<number>()
+    for (const index of quiet.rows) {
+      if (index >= segStart && index < segEnd) {
+        segQuietRows.add(index - segStart)
+      }
+    }
+    const planned = nativeChatEventPlan(rows.slice(segStart, segEnd), {
+      turnKeys: turnKeys.slice(segStart, segEnd),
+      workers,
+      quiet: {
+        rows: segQuietRows,
+        turns: seenTurns.size === 0 ? quiet.turns : new Set([...quiet.turns, ...seenTurns])
+      },
+      separatesEvents,
+      turnEndsDrawing: (key) => (lastIndexByTurn.get(key) ?? -1) < segEnd && turnEndsDrawing(key)
+    })
+    for (let index = segStart; index < segEnd; index += 1) {
+      const turnKey = turnKeys[index]
+      if (turnKey !== undefined) {
+        seenTurns.add(turnKey)
+      }
+    }
+    return planned
+  })
+}
+
 /** Fold item notes, answer generated images, then merge consecutive status rows past quiet turns. */
 export function nativeChatShownRows(
   input: NativeChatTranscriptSlotsInput,
   settledTurnKeys: ReadonlySet<string>,
   imageSources: NativeChatMarkdownImageSources
 ): { quiet: QuietTurns; leaving: LeavingTurns; messages: readonly NativeChatMessage[] } {
-  const { turnKeys, turnDiffs, openedPullRequests, workers = [] } = input
+  const { turnKeys } = input
   const notes = foldBotItemNotes(
     input.messages,
     turnKeys,
@@ -165,19 +246,18 @@ export function nativeChatShownRows(
   const rows = nativeChatGeneratedImageAnswers(notes, turnKeys, settledTurnKeys, imageSources)
   const { quiet, leaving } = nativeChatQuietTurns(input, rows)
   const timedAnchors = input.botChat ? nativeChatBotTimedAnchors(rows, input.timedRows) : undefined
-  const messages = nativeChatEventPlan(rows, {
-    turnKeys,
-    workers,
+  const messages = planEventsAcrossCut(
+    rows,
+    input,
     quiet,
-    separatesEvents: timedAnchors
+    timedAnchors
       ? (message) =>
           input.unfoldBotUpdates === true ||
           timedAnchors.has(message.id) ||
           isHiddenBotRequestMail(message, input.foldedRequestMail) ||
           (message.from !== undefined && nativeChatBotChatRowKind(message) === 'kept')
-      : undefined,
-    turnEndsDrawing: (key) => turnDiffs.has(key) || openedPullRequests?.has(key) === true
-  })
+      : undefined
+  )
   const stood =
     leaving.turns.size > 0 &&
     input.lastDrawn &&

@@ -134,14 +134,24 @@ function holdOlderReads(live: number): () => void {
 }
 
 /** The transcript's own history hooks over a real read owner. */
-function showTranscript(owner: Owner) {
+function showTranscript(owner: Owner, options?: { manualAtRest?: boolean; sourceKey?: string }) {
   const root = document.createElement('div')
   Object.defineProperty(root, 'clientHeight', { value: 900 })
   Object.defineProperty(root, 'scrollHeight', { value: 900 })
   const sentinel = document.createElement('div')
   const work = { commits: 0 }
+  const initialProps: { isVisible: boolean; sourceKey?: string } = {
+    isVisible: true,
+    sourceKey: options?.sourceKey ?? 'chat'
+  }
   const { result, rerender } = renderHook(
-    ({ isVisible }) => {
+    ({
+      isVisible,
+      sourceKey = options?.sourceKey ?? 'chat'
+    }: {
+      isVisible: boolean
+      sourceKey?: string
+    }) => {
       const scrollRef = useRef<HTMLElement | null>(root)
       const { state, ...snapshot } = useSyncExternalStore(owner.subscribe, owner.getSnapshot)
       const catchUp = nativeChatCatchUp({
@@ -151,7 +161,7 @@ function showTranscript(owner: Owner) {
       })
       const retention = useNativeChatHistoryRetention({
         root: scrollRef,
-        sourceKey: 'chat',
+        sourceKey,
         isVisible,
         catchUp,
         retainHistory: owner.retainHistory,
@@ -160,17 +170,19 @@ function showTranscript(owner: Owner) {
       })
       const history = useNativeChatOlderHistoryAutoload({
         scrollRef,
-        historyKey: `chat:${snapshot.olderHistoryGeneration}`,
+        historyKey: `${sourceKey}:${snapshot.olderHistoryGeneration}`,
         isVisible,
         hasMore: state.hasOlder,
         autoLoad: retention.autoLoadHistory,
+        manualAtRest: Boolean(options?.manualAtRest && !retention.browsing),
         catchUp: retention.autoLoadCatchUp,
+        onManualLoad: retention.leaveEnd,
         loadingEarlier: snapshot.loadingOlder,
         loadEarlier: owner.loadOlder
       })
       const jump = useNativeChatHistoryJump({
         step: () => (state.items.some(({ itemId }) => itemId === JUMP_ROW) ? 'landed' : 'page'),
-        sessionKey: 'chat',
+        sessionKey: sourceKey,
         readCurrent: snapshot.current,
         catchUp,
         oldestSequence: state.items[0]?.sequence,
@@ -185,7 +197,7 @@ function showTranscript(owner: Owner) {
       })
       return { history, jump, retention }
     },
-    { initialProps: { isVisible: true } }
+    { initialProps }
   )
   return { result, rerender, work }
 }
@@ -418,4 +430,41 @@ describe('older history on return to a chat', () => {
       }
     }
   )
+
+  it('latches automatic before reads off at rest on an exposed retained Home page across 300/3k/30k rows, while explicit intent still pages', async () => {
+    for (const totalRows of [300, 3_000, 30_000]) {
+      const oldest = totalRows - 9
+      const { owner, leave } = await keptChat(oldest, totalRows)
+      leave()
+      host.history.mockClear()
+      const answerOlderReads = holdOlderReads(totalRows + 1)
+      const { result, rerender } = showTranscript(owner, { manualAtRest: true })
+      owner.activate(EFFECTS)
+      stream().deliver(missedRows(totalRows + 1, totalRows + 1))
+      await settle(2000)
+
+      // Zero automatic before RPCs at rest, manual affordance offered, source-matched browsing is false.
+      expect(host.history).not.toHaveBeenCalled()
+      expect(result.current.retention.browsing).toBe(false)
+      expect(result.current.history.isAutoLoadEnabled).toBe(false)
+
+      // Explicit upward browsing (leaveEnd) releases the rest-latch and pages older history.
+      act(() => result.current.retention.leaveEnd())
+      await settle(0)
+      expect(result.current.retention.browsing).toBe(true)
+      expect(result.current.history.isAutoLoadEnabled).toBe(true)
+      expect(host.history).toHaveBeenCalledTimes(1)
+      answerOlderReads()
+      await settle(0)
+      expect(oldestRow(owner)).toBeLessThan(oldest)
+
+      // Switching sourceKey resets source-matched browsing back to false.
+      rerender({ isVisible: true, sourceKey: 'other-chat' })
+      expect(result.current.retention.browsing).toBe(false)
+      expect(result.current.history.isAutoLoadEnabled).toBe(false)
+
+      cleanup()
+      resetStructuredAgentSessionReadOwnersForTests()
+    }
+  })
 })

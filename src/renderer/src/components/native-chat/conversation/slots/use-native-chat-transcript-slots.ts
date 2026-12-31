@@ -3,7 +3,8 @@ import {
   nativeChatMarkdownImageSources,
   nativeChatVisualMarkdownImageSources
 } from '../../markdown/native-chat-markdown-image-sources'
-import { useContext, useDeferredValue, useMemo, useState } from 'react'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useContext, useDeferredValue, useLayoutEffect, useMemo, useState } from 'react'
 import type { AgentSessionTurnRetryActivity } from '#shared/agent-session/agent-session-wire'
 import { nativeChatPauseReasoning } from '#shared/native-chat/transcript/row-content/native-chat-reasoning-row'
 import {
@@ -20,7 +21,10 @@ import {
 } from '#shared/native-chat/tools/native-chat-live-step'
 import { isNativeChatRowInLiveWorkingTurn } from '#shared/native-chat/transcript/turns/native-chat-live-turn-membership'
 import { useNativeChatLiveStep } from './native-chat-transcript-tail-row'
-import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
+import {
+  createPaintedSuffixCut,
+  type NativeChatTranscriptSlotsInput
+} from './native-chat-transcript-input'
 import { createNativeChatStreamedTranscript } from './native-chat-transcript-streamed-slots'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { useNativeChatWorkers } from '../../native-chat-workers-context'
@@ -58,11 +62,28 @@ const ALWAYS_DRAW_USAGE_LIMIT = (): boolean => true
 export function useNativeChatTranscriptSlots(
   input: Omit<
     NativeChatTranscriptSlotsInput & Parameters<typeof useNativeChatLiveStep>[1],
-    'liveThoughtIds' | 'workers' | 'usageLimitNoticeDraws' | 'heldUp' | 'showsMcpApp'
+    | 'liveThoughtIds'
+    | 'workers'
+    | 'usageLimitNoticeDraws'
+    | 'heldUp'
+    | 'showsMcpApp'
+    | 'paintedPartialTurnKey'
+    | 'frozenFoldBoundarySeq'
+    | 'openingTailSeq'
+    | 'openingTailIndex'
   > & {
     /** `messages` as of their last change other than a streaming reply's text, row for row. */
     structureMessages?: readonly NativeChatMessage[]
-    agentName?: string
+    session: {
+      agent: string
+      readPhase: string
+      readCurrent?: boolean
+      transcriptIdentity?: string
+      olderHistoryGeneration: number
+    }
+    isVisible?: boolean
+    botHome?: { firstScreen: unknown }
+    loadedMessageIds?: ReadonlySet<string>
     /** The live turn is over, and only drawn as working until it folds. */
     turnEnded: boolean
     line: {
@@ -76,7 +97,11 @@ export function useNativeChatTranscriptSlots(
     }
   }
 ) {
-  const { line, structureMessages, agentName } = input
+  const { line, structureMessages, session, isVisible = true, botHome } = input
+  const agentName = session.agent
+  const visitKey = `${input.transcriptKey}:${session.transcriptIdentity ?? ''}:${session.olderHistoryGeneration}`
+  const olderHistoryGeneration = session.olderHistoryGeneration
+  const isExposed = isVisible && !botHome?.firstScreen && session.readPhase === 'ready'
   const visualOwner = useContext(NativeChatVisualOwnerContext)
   const inSubagentSheet = useContext(NativeChatInSubagentSheet)
   const antigravityAuth = useNativeChatAntigravityAuth()
@@ -163,6 +188,7 @@ export function useNativeChatTranscriptSlots(
     typography,
     turnKeys,
     partialTurnKey,
+    loadedMessageIds,
     liveTurnKey,
     receipts,
     turnStatuses,
@@ -180,6 +206,16 @@ export function useNativeChatTranscriptSlots(
   const working = isWorking || lifecycleWorking
   // Which rows are in the live turn is structure: found once per save, not per streamed frame.
   const structureRows = structureMessages?.length === messages.length ? structureMessages : messages
+  const [paintedSuffix] = useState(createPaintedSuffixCut)
+  const paintedCut = useMemo(
+    () =>
+      recomputeOn([structureRows], () =>
+        paintedSuffix.read(visitKey, olderHistoryGeneration, loadedMessageIds)
+      ),
+    [paintedSuffix, visitKey, olderHistoryGeneration, structureRows, loadedMessageIds]
+  )
+  const { frozenFoldBoundarySeq, paintedPartialTurnKey, openingTailSeq, openingTailIndex } =
+    paintedCut
   const foldedRequestMail = useBotRequestFoldedMail(botChat ? structureRows : undefined)
   const resolvedAskMessageIds = useResolvedAskMessageIds(botChat, chatBot, structureRows)
   const liveTail = useMemo(() => {
@@ -203,7 +239,7 @@ export function useNativeChatTranscriptSlots(
       retry !== null ||
       (Boolean(activityText) && !isNativeChatThoughtHeadline(thinking, activityText)),
     openThoughtId: thinking ? structureRows[newest]!.id : undefined,
-    readCurrent: input.readCurrent
+    readCurrent: session.readCurrent
   })
   const { shownPauses } = liveStep
   const startedAt = liveStep.previousPauseStart ?? liveStep.startedAt
@@ -264,6 +300,10 @@ export function useNativeChatTranscriptSlots(
       typography,
       turnKeys,
       partialTurnKey,
+      paintedPartialTurnKey,
+      frozenFoldBoundarySeq,
+      openingTailSeq,
+      openingTailIndex,
       liveTurnKey,
       receipts,
       turnStatuses,
@@ -314,6 +354,10 @@ export function useNativeChatTranscriptSlots(
       liveTurnKey,
       openedPullRequests,
       partialTurnKey,
+      paintedPartialTurnKey,
+      frozenFoldBoundarySeq,
+      openingTailSeq,
+      openingTailIndex,
       receipts,
       subagentHeads,
       turnDiffs,
@@ -328,6 +372,29 @@ export function useNativeChatTranscriptSlots(
     () => streamedTranscript(buildInput, structureRows, messages),
     [streamedTranscript, buildInput, structureRows, messages]
   )
+  const hasDrawnSlots = slots.length > 0
+  useLayoutEffect(() => {
+    paintedSuffix.commit({
+      visitKey,
+      generation: olderHistoryGeneration,
+      readCurrent: session.readCurrent,
+      isExposed,
+      hasDrawnSlots,
+      loadedMessageIds,
+      structureRows,
+      partialTurnKey
+    })
+  }, [
+    paintedSuffix,
+    visitKey,
+    olderHistoryGeneration,
+    session.readCurrent,
+    isExposed,
+    hasDrawnSlots,
+    loadedMessageIds,
+    structureRows,
+    partialTurnKey
+  ])
   const keepsLineSpace = tailRow === 'activity' && owesLineSpace
   const standing = stepLine ?? (keepsLineSpace ? NATIVE_CHAT_LIVE_LINE_SPACE : null)
   const lastLine = !input.turnEnded ? standing : held && held.key === liveTurnKey ? held.line : null
