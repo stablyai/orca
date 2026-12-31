@@ -344,7 +344,7 @@ export function RichMarkdownEditorSurface({
           />
         ) : null}
         <RichMarkdownAnnotationOverlay
-          target={annotationTarget}
+          target={linkBubble ? null : annotationTarget}
           popover={annotationPopover}
           onBodyChange={onAnnotationBodyChange}
           markdownSourceLineOffset={markdownSourceLineOffset}

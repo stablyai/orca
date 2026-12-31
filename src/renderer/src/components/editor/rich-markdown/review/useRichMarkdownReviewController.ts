@@ -11,7 +11,8 @@ import {
   clampRichMarkdownAnnotationTarget,
   getRichMarkdownAnnotationTarget,
   hasRichMarkdownCommentForRange,
-  type RichMarkdownAnnotationTarget
+  type RichMarkdownAnnotationTarget,
+  type RichMarkdownSelectionPointerAnchor
 } from './rich-markdown-review-annotations'
 import { useUnmountedRichMarkdownNote } from './rich-markdown-unmounted-notes'
 import { shouldExpandRichMarkdownReviewRail } from './rich-markdown-review-note-layout'
@@ -41,6 +42,150 @@ type UseRichMarkdownReviewControllerOptions = {
   worktreeRoot: string | null
 }
 
+function useRichMarkdownAnnotationTargetSync({
+  annotationPopoverRef,
+  canAnnotateRichMarkdownRef,
+  markdownCommentsRef,
+  markdownSourceLineOffsetRef,
+  rootRef,
+  scrollContainerRef
+}: {
+  annotationPopoverRef: MutableRefObject<RichMarkdownAnnotationTarget | null>
+  canAnnotateRichMarkdownRef: MutableRefObject<boolean>
+  markdownCommentsRef: MutableRefObject<DiffComment[]>
+  markdownSourceLineOffsetRef: MutableRefObject<number>
+  rootRef: MutableRefObject<HTMLDivElement | null>
+  scrollContainerRef: MutableRefObject<HTMLDivElement | null>
+}) {
+  const [annotationTarget, setAnnotationTarget] = useState<RichMarkdownAnnotationTarget | null>(
+    null
+  )
+  const annotationTargetFrameRef = useRef<number | null>(null)
+  const pointerSelectingRef = useRef(false)
+  const pointerAnchorRef = useRef<RichMarkdownSelectionPointerAnchor | null>(null)
+  const pointerSettleTimerRef = useRef<number | null>(null)
+
+  const clearAnnotationTarget = useCallback((): void => {
+    cancelFrame(annotationTargetFrameRef)
+    clearTimer(pointerSettleTimerRef)
+    pointerSelectingRef.current = false
+    pointerAnchorRef.current = null
+    setAnnotationTarget(null)
+  }, [])
+
+  const syncAnnotationTarget = useCallback(
+    (editor: Editor): void => {
+      if (pointerSelectingRef.current || pointerSettleTimerRef.current !== null) {
+        return
+      }
+      cancelFrame(annotationTargetFrameRef)
+      annotationTargetFrameRef.current = window.requestAnimationFrame(() => {
+        annotationTargetFrameRef.current = null
+        if (pointerSelectingRef.current || pointerSettleTimerRef.current !== null) {
+          return
+        }
+        const root = rootRef.current
+        if (!root || annotationPopoverRef.current || !canAnnotateRichMarkdownRef.current) {
+          setAnnotationTarget(null)
+          return
+        }
+        const target = getRichMarkdownAnnotationTarget(
+          editor,
+          root,
+          scrollContainerRef.current,
+          pointerAnchorRef.current
+        )
+        const hasExistingComment =
+          target &&
+          hasRichMarkdownCommentForRange(
+            markdownCommentsRef.current,
+            target,
+            markdownSourceLineOffsetRef.current
+          )
+        setAnnotationTarget(hasExistingComment ? null : target)
+      })
+    },
+    [
+      annotationPopoverRef,
+      canAnnotateRichMarkdownRef,
+      markdownCommentsRef,
+      markdownSourceLineOffsetRef,
+      rootRef,
+      scrollContainerRef
+    ]
+  )
+
+  const beginPointerSelection = useCallback((): void => {
+    pointerSelectingRef.current = true
+    pointerAnchorRef.current = null
+    clearTimer(pointerSettleTimerRef)
+    cancelFrame(annotationTargetFrameRef)
+    setAnnotationTarget(null)
+  }, [])
+
+  const finishPointerSelection = useCallback(
+    (
+      editor: Editor,
+      anchor: RichMarkdownSelectionPointerAnchor | null,
+      settleDelayMs = 0
+    ): void => {
+      if (!pointerSelectingRef.current) {
+        return
+      }
+      pointerSelectingRef.current = false
+      pointerAnchorRef.current = anchor
+      clearTimer(pointerSettleTimerRef)
+      if (settleDelayMs > 0) {
+        pointerSettleTimerRef.current = window.setTimeout(() => {
+          pointerSettleTimerRef.current = null
+          syncAnnotationTarget(editor)
+        }, settleDelayMs)
+        return
+      }
+      syncAnnotationTarget(editor)
+    },
+    [syncAnnotationTarget]
+  )
+
+  useEffect(
+    () => () => {
+      cancelFrame(annotationTargetFrameRef)
+      clearTimer(pointerSettleTimerRef)
+    },
+    []
+  )
+
+  const resetPointerAnchor = useCallback((): void => {
+    pointerSelectingRef.current = false
+    pointerAnchorRef.current = null
+    clearTimer(pointerSettleTimerRef)
+  }, [])
+
+  const readLiveTarget = useCallback(
+    (editor: Editor | null, root: HTMLElement | null): RichMarkdownAnnotationTarget | null =>
+      editor && root
+        ? getRichMarkdownAnnotationTarget(
+            editor,
+            root,
+            scrollContainerRef.current,
+            pointerAnchorRef.current
+          )
+        : null,
+    [scrollContainerRef]
+  )
+
+  return {
+    annotationTarget,
+    beginPointerSelection,
+    clearAnnotationTarget,
+    finishPointerSelection,
+    readLiveTarget,
+    resetPointerAnchor,
+    setAnnotationTarget,
+    syncAnnotationTarget
+  }
+}
+
 export function useRichMarkdownReviewController({
   addDiffComment,
   allDiffComments,
@@ -58,16 +203,29 @@ export function useRichMarkdownReviewController({
   worktreeId,
   worktreeRoot
 }: UseRichMarkdownReviewControllerOptions) {
-  const [annotationTarget, setAnnotationTarget] = useState<RichMarkdownAnnotationTarget | null>(
-    null
-  )
   const [annotationPopover, setAnnotationPopover, annotationOwnerRef] =
     useOwnedDiffCommentTarget<RichMarkdownAnnotationTarget>(worktreeId, noteSource)
   const annotationPopoverRef = useRef<RichMarkdownAnnotationTarget | null>(null)
   const canAnnotateRichMarkdownRef = useRef(false)
   const markdownCommentsRef = useRef<DiffComment[]>([])
   const markdownSourceLineOffsetRef = useRef(markdownSourceLineOffset)
-  const annotationTargetFrameRef = useRef<number | null>(null)
+  const {
+    annotationTarget,
+    beginPointerSelection,
+    clearAnnotationTarget,
+    finishPointerSelection,
+    readLiveTarget,
+    resetPointerAnchor,
+    setAnnotationTarget,
+    syncAnnotationTarget
+  } = useRichMarkdownAnnotationTargetSync({
+    annotationPopoverRef,
+    canAnnotateRichMarkdownRef,
+    markdownCommentsRef,
+    markdownSourceLineOffsetRef,
+    rootRef,
+    scrollContainerRef
+  })
   const {
     canAnnotateRichMarkdown,
     markdownComments,
@@ -129,8 +287,6 @@ export function useRichMarkdownReviewController({
     editor?.view.dispatch(editor.state.tr.setMeta(richMarkdownAnnotationHighlightPluginKey, null))
   }, [editorRef])
 
-  const clearAnnotationTarget = useCallback((): void => setAnnotationTarget(null), [])
-
   const showAnnotationPopover = useCallback(
     (editor: Editor | null, target: RichMarkdownAnnotationTarget): void => {
       highlightActiveAnnotation(editor, target)
@@ -141,7 +297,7 @@ export function useRichMarkdownReviewController({
       setAnnotationPopover(target)
       setAnnotationTarget(null)
     },
-    [setAnnotationPopover, setReviewRailOpen]
+    [setAnnotationPopover, setAnnotationTarget, setReviewRailOpen]
   )
   const { onBodyChange, reopen, setSaving } = useUnmountedRichMarkdownNote({
     viewKey,
@@ -155,38 +311,15 @@ export function useRichMarkdownReviewController({
     clearAttentionTimers()
     clearReviewCopyTimers()
     clearAllAnnotationHighlights()
-    cancelFrame(annotationTargetFrameRef)
+    clearAnnotationTarget()
     cancelNotePositionFrame()
   }, [
     cancelNotePositionFrame,
     clearAllAnnotationHighlights,
+    clearAnnotationTarget,
     clearAttentionTimers,
     clearReviewCopyTimers
   ])
-
-  const syncAnnotationTarget = useCallback(
-    (editor: Editor): void => {
-      cancelFrame(annotationTargetFrameRef)
-      annotationTargetFrameRef.current = window.requestAnimationFrame(() => {
-        annotationTargetFrameRef.current = null
-        const root = rootRef.current
-        if (!root || annotationPopoverRef.current || !canAnnotateRichMarkdownRef.current) {
-          setAnnotationTarget(null)
-          return
-        }
-        const target = getRichMarkdownAnnotationTarget(editor, root)
-        const hasExistingComment =
-          target &&
-          hasRichMarkdownCommentForRange(
-            markdownCommentsRef.current,
-            target,
-            markdownSourceLineOffsetRef.current
-          )
-        setAnnotationTarget(hasExistingComment ? null : target)
-      })
-    },
-    [rootRef]
-  )
 
   const submitAnnotation = useCallback(
     async (body: string): Promise<void> => {
@@ -270,7 +403,7 @@ export function useRichMarkdownReviewController({
         flushPendingProseMirrorSelection(editor)
       }
       // Keyboard actions need live targets; mouse buttons may use the target their render exposed.
-      const liveTarget = editor && root ? getRichMarkdownAnnotationTarget(editor, root) : null
+      const liveTarget = readLiveTarget(editor, root)
       const baseTarget = liveTarget ?? (requireLiveSelection ? null : annotationTarget)
       if (!baseTarget) {
         return false
@@ -294,7 +427,9 @@ export function useRichMarkdownReviewController({
       markdownComments,
       markdownSourceLineOffset,
       onBodyChange,
+      readLiveTarget,
       rootRef,
+      setAnnotationTarget,
       showAnnotationPopover
     ]
   )
@@ -304,29 +439,36 @@ export function useRichMarkdownReviewController({
       return
     }
     // Remove transient highlights/popovers immediately when annotations become unavailable.
-    // oxlint-disable-next-line react-doctor/no-adjust-state-on-prop-change
-    setAnnotationTarget(null)
+    clearAnnotationTarget()
     // oxlint-disable-next-line react-doctor/no-adjust-state-on-prop-change
     setAnnotationPopover(null)
     clearAllAnnotationHighlights()
-  }, [canAnnotateRichMarkdown, clearAllAnnotationHighlights, setAnnotationPopover])
+  }, [
+    canAnnotateRichMarkdown,
+    clearAllAnnotationHighlights,
+    clearAnnotationTarget,
+    setAnnotationPopover
+  ])
 
   return {
     ...copyFeedback,
     ...rail,
     annotationPopover,
     annotationTarget,
+    beginPointerSelection,
     canAnnotateRichMarkdown,
     clearAnnotationHighlight,
     clearAnnotationTarget,
     clearAllAnnotationHighlights,
     clearTransientReviewState,
+    finishPointerSelection,
     markdownComments,
     markdownCommentsRef,
     markdownSourceLineOffsetRef,
     onAnnotationBodyChange: onBodyChange,
     openAnnotationPopover,
     reopenKeptAnnotation: reopen,
+    resetPointerAnchor,
     reviewRailExpanded,
     setAnnotationPopover,
     submitAnnotation,
@@ -349,6 +491,13 @@ function highlightActiveAnnotation(
 function cancelFrame(ref: MutableRefObject<number | null>): void {
   if (ref.current !== null) {
     window.cancelAnimationFrame(ref.current)
+    ref.current = null
+  }
+}
+
+function clearTimer(ref: MutableRefObject<number | null>): void {
+  if (ref.current !== null) {
+    window.clearTimeout(ref.current)
     ref.current = null
   }
 }
