@@ -8,10 +8,7 @@ import {
 import { botOfHomeWorkspace } from '../../../../shared/bots/workspaces/bot-homes'
 import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { normalizeSourceControlAiSettings } from '../../../../shared/source-control/ai/settings/source-control-ai-settings'
-import {
-  isCustomAgentId,
-  resolveCommitMessageAgentChoice
-} from '#shared/source-control/ai/generation/commit-message-agent-spec'
+import { resolveSourceControlAiForOperation } from '#shared/source-control/ai/source-control-ai-operation-resolution'
 import { resolveSourceControlActionRecipe } from '../../../../shared/source-control/ai/source-control-ai-operation-policy'
 import { normalizeSourceControlActionRecipe } from '../../../../shared/source-control/ai/recipes/source-control-ai-actions'
 import {
@@ -73,13 +70,11 @@ function canRegenerateConversationName(
       !canChatAgentGenerateName(record.provider, current)
     )
   }
-  const source = normalizeSourceControlAiSettings(current.sourceControlAi, current.commitMessageAi)
-  const agentChoice = resolveCommitMessageAgentChoice(
-    recipe.agentId ?? source.agentId,
-    current.defaultTuiAgent,
-    current.disabledTuiAgents
-  )
-  return !(isCustomAgentId(agentChoice) && !source.customAgentCommand.trim())
+  return resolveSourceControlAiForOperation({
+    settings: current,
+    operation: 'conversationName',
+    discoveryHostKey: LOCAL_COMMIT_MESSAGE_HOST_KEY
+  }).ok
 }
 
 export function structuredChatNamingDeps(

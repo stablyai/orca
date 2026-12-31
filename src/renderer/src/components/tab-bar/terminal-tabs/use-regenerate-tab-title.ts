@@ -22,11 +22,10 @@ export function useRegenerateTabTitle(args: {
   closable: boolean
   tabId: string
   worktreeId: string
-  customTitle: string | null | undefined
   executionHostId: string | undefined
   sessionId: string | undefined
 }): RegenerateTabTitleState | null {
-  const { open, closable, tabId, worktreeId, customTitle, executionHostId, sessionId } = args
+  const { open, closable, tabId, worktreeId, executionHostId, sessionId } = args
   const t = useTranslate()
   const active = open && closable && sessionId !== undefined
   const target = useMemo(
@@ -72,6 +71,9 @@ export function useRegenerateTabTitle(args: {
     if (!target || !sessionId || support !== 'supported' || regenerating || empty) {
       return
     }
+    const storedCustomLabel =
+      useAppStore.getState().unifiedTabsByWorktree[worktreeId]?.find((entry) => entry.id === tabId)
+        ?.customLabel ?? null
     const failedMessage = t(
       'components.tab.bar.SortableTabContextMenu.regenerateTitleFailed',
       "Couldn't regenerate tab title"
@@ -81,17 +83,17 @@ export function useRegenerateTabTitle(args: {
         toast.error(failedMessage)
         return
       }
-      if (customTitle) {
+      if (storedCustomLabel) {
         void clearLegacyStructuredChatCustomLabel(
           useAppStore.getState,
           worktreeId,
           tabId,
-          customTitle,
+          storedCustomLabel,
           target
         )
       }
     })
-  }, [customTitle, empty, regenerating, sessionId, support, t, tabId, target, worktreeId])
+  }, [empty, regenerating, sessionId, support, t, tabId, target, worktreeId])
 
   if (!active || !target || support !== 'supported') {
     return null

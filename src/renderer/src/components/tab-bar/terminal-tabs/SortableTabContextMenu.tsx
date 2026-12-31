@@ -20,7 +20,7 @@ import { CloseSplitPaneMenuItem } from '../pane-actions/CloseSplitPaneMenuItem'
 import { TabColorPickerRow } from './TabColorPickerRow'
 
 type SortableTabContextMenuProps = {
-  tab: Pick<TerminalTab, 'id' | 'worktreeId' | 'color' | 'customTitle'>
+  tab: Pick<TerminalTab, 'id' | 'worktreeId' | 'color'>
   executionHostId?: string
   unifiedTabId: string
   groupId: string
@@ -107,7 +107,6 @@ export function SortableTabContextMenu({
     closable,
     tabId: tab.id,
     worktreeId: tab.worktreeId,
-    customTitle: tab.customTitle,
     executionHostId,
     sessionId: nativeChat?.sessionId
   })

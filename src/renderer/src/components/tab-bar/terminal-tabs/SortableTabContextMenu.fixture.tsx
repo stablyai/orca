@@ -56,7 +56,7 @@ function makeMenuFixture(
           </ContextMenuTrigger>
           <SortableTabContextMenu
             open
-            tab={{ id: 'tab-1', worktreeId: 'wt-1', color, customTitle: null }}
+            tab={{ id: 'tab-1', worktreeId: 'wt-1', color }}
             executionHostId={isNativeChat ? 'local' : undefined}
             unifiedTabId="tab-1"
             groupId="group-1"
