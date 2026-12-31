@@ -28401,7 +28401,8 @@
       "switchFailedIn": "Couldn't switch branches in {{workspace}}",
       "switchedIn": "In {{workspace}}",
       "thisComputer": "this computer",
-      "updateHost": "Update Orca on {{host}} to switch branches from here."
+      "updateHost": "Update Orca on {{host}} to switch branches from here.",
+      "statusTruncated": "Orca found too many changes to check them all. Commit or stash some changes before switching branches."
     },
     "multiRepo": {
       "heading": "Workspace repositories ({{count}})",

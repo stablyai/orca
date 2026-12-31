@@ -23,21 +23,35 @@ function assertValidBranchName(branch: string): void {
   }
 }
 
+export type CheckoutGuards = {
+  leaveSubmodules?: boolean
+  requireDefaultStat?: boolean
+}
+
+const SWITCH_ARGS = ['checkout', '--no-overwrite-ignore']
+
+export async function checkoutUsesMinimalStat(
+  worktreePath: string,
+  options: GitRuntimeOptions
+): Promise<boolean> {
+  await pendingWslDriveCheckoutGitRouting(SWITCH_ARGS, gitOptionsForWorktree(worktreePath, options))
+  return runsMinimalStat(SWITCH_ARGS, worktreePath, options)
+}
+
 /** Leave conflicting changes to Git; trailing -- disambiguates the branch from pathspecs. */
 export async function checkoutBranch(
   worktreePath: string,
   branch: string,
-  options: GitRuntimeOptions & { detached?: boolean; leaveSubmodules?: boolean } = {},
+  options: GitRuntimeOptions & CheckoutGuards & { detached?: boolean } = {},
   creation?: BranchSwitchCreation
 ): Promise<{ skippedPaths: string[] }> {
   assertValidBranchName(branch)
   const gitOptions = gitOptionsForWorktree(worktreePath, options)
   // Status never lists ignored files.
-  const switchArgs = ['checkout', '--no-overwrite-ignore']
+  const switchArgs = [...SWITCH_ARGS]
   if (creation?.kind !== 'new') {
-    await pendingWslDriveCheckoutGitRouting(switchArgs, gitOptions)
     // A full check re-reads a whole WSL drive checkout; status already rechecks watched edits there.
-    if (!runsMinimalStat(switchArgs, worktreePath, options)) {
+    if (options.requireDefaultStat || !(await checkoutUsesMinimalStat(worktreePath, options))) {
       switchArgs.unshift('-c', 'core.checkStat=default', '-c', 'core.trustctime=true')
     }
     if (options.leaveSubmodules) {

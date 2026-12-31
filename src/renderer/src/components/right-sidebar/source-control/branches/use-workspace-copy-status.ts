@@ -16,6 +16,7 @@ const NO_ENTRIES: GitStatusEntry[] = []
 
 type WorkspaceCopyStatus = {
   statusKnown: boolean
+  statusTruncated: boolean
   statusReadError: string | undefined
   conflictOperation: GitConflictOperation
   entries: GitStatusEntry[]
@@ -45,6 +46,7 @@ export function useWorkspaceCopyStatus({
   const owner = useAppStateValue((state) => active && copyOwnsStatusSlot(state, worktreeId, hostId))
   const slot = owner ? worktreeId : null
   const head = useAppStoreEntry('gitStatusHeadByWorktree', slot)
+  const slotHuge = useAppStoreEntry('gitStatusHugeByWorktree', slot)
   const slotReadError = useAppStoreEntry('gitStatusReadErrorByWorktree', slot)
   const slotConflict = useAppStoreEntry('gitConflictOperationByWorktree', slot)
   const slotEntries = useAppStoreEntry('gitStatusByWorktree', slot)
@@ -108,6 +110,7 @@ export function useWorkspaceCopyStatus({
   if (slotTrusted) {
     return {
       statusKnown: head !== undefined,
+      statusTruncated: slotHuge !== undefined,
       statusReadError: slotReadError,
       conflictOperation: slotConflict ?? 'unknown',
       entries: slotEntries ?? NO_ENTRIES
@@ -116,6 +119,7 @@ export function useWorkspaceCopyStatus({
   const own = read?.key === key ? read : null
   return {
     statusKnown: own?.status !== undefined,
+    statusTruncated: own?.status?.didHitLimit === true,
     // A failed status can come back as a result carrying readError rather than a rejection.
     statusReadError: own?.error ?? own?.status?.readError,
     conflictOperation: own?.status?.conflictOperation ?? 'unknown',

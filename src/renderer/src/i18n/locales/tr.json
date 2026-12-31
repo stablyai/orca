@@ -28384,7 +28384,8 @@
       "switchFailedIn": "{{workspace}} içinde branch değiştirilemedi",
       "switchedIn": "{{workspace}} içinde",
       "thisComputer": "bu bilgisayar",
-      "updateHost": "Buradan branch değiştirmek için {{host}} üzerindeki Orca'yı güncelleyin."
+      "updateHost": "Buradan branch değiştirmek için {{host}} üzerindeki Orca'yı güncelleyin.",
+      "statusTruncated": "Orca tümünü denetleyemeyecek kadar çok değişiklik buldu. Branch değiştirmeden önce bazı değişiklikleri commit edin veya stash’leyin."
     },
     "projectSecrets": {
       "checkFailedTitle": "Bu ana makinedeki gerekli gizli bilgiler kontrol edilemedi",

@@ -28383,7 +28383,8 @@
       "switchFailedIn": "無法在 {{workspace}} 中切換分支",
       "switchedIn": "在 {{workspace}} 中",
       "thisComputer": "這台電腦",
-      "updateHost": "請在 {{host}} 上更新 Orca，以便從這裡切換分支。"
+      "updateHost": "請在 {{host}} 上更新 Orca，以便從這裡切換分支。",
+      "statusTruncated": "變更過多，Orca 無法全部檢查。請先提交或貯存部分變更，再切換分支。"
     },
     "projectSecrets": {
       "checkFailedTitle": "無法在此主機上檢查必要機密",

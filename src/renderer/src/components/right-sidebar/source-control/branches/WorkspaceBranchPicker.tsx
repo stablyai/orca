@@ -11,6 +11,7 @@ import { worktreeGitCopyHostId } from '@/lib/workspace/ownership/worktree-git-co
 import { getExecutionHostLabel, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { selectWorktreeAgentActivitySummary } from '@/store/slices/agent-status/projection/worktree-agent-activity-summary'
+import { blocksBranchSwitch } from '#shared/git/branch-switch-target'
 import { BranchPicker } from './BranchPicker'
 import { useWorkspaceCopyStatus } from './use-workspace-copy-status'
 
@@ -63,13 +64,14 @@ export function WorkspaceBranchPicker({
 }: WorkspaceBranchPickerProps) {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
-  const { statusKnown, statusReadError, conflictOperation, entries } = useWorkspaceCopyStatus({
-    worktreeId,
-    worktreePath,
-    hostId,
-    open,
-    refreshOnOpen
-  })
+  const { statusKnown, statusTruncated, statusReadError, conflictOperation, entries } =
+    useWorkspaceCopyStatus({
+      worktreeId,
+      worktreePath,
+      hostId,
+      open,
+      refreshOnOpen
+    })
   const environmentId = target.kind === 'environment' ? target.environmentId : null
   const selectEnvironmentName = useMemo(
     () => createEnvironmentNameSelector(environmentId),
@@ -80,12 +82,15 @@ export function WorkspaceBranchPicker({
     (state) => selectWorktreeAgentActivitySummary(state, worktreeId).hasLiveWorking
   )
   const agentWorking = workspaceAgentWorking || agentNotice !== undefined
-  const showDirtyBlocker =
-    statusKnown && !statusReadError && conflictOperation === 'unknown' && entries.length > 0
+  const canCheckChanges = statusKnown && !statusReadError && conflictOperation === 'unknown'
   const changedCount = useMemo(
-    () => (showDirtyBlocker ? new Set(entries.map((entry) => entry.path)).size : 0),
-    [entries, showDirtyBlocker]
+    () =>
+      canCheckChanges && !statusTruncated
+        ? new Set(entries.filter(blocksBranchSwitch).map((entry) => entry.path)).size
+        : 0,
+    [canCheckChanges, statusTruncated, entries]
   )
+  const showDirtyBlocker = canCheckChanges && (statusTruncated || changedCount > 0)
   const hostLabel = environmentName ?? getExecutionHostLabel(hostId)
   // Worktree ids repeat across hosts, so a remote copy is named with its host.
   const workspaceLabel =
@@ -132,17 +137,22 @@ export function WorkspaceBranchPicker({
               'Finish or abort the {{operation}} before switching branches.',
               { operation: conflictOperation }
             )
-          : entries.length
+          : statusTruncated
             ? t(
-                'sourceControl.branchPicker.dirty',
-                'Commit or discard {{count}} changed files before switching branches.',
-                {
-                  count: changedCount,
-                  defaultValue_one:
-                    'Commit or discard {{count}} changed file before switching branches.'
-                }
+                'sourceControl.branchPicker.statusTruncated',
+                'Orca found too many changes to check them all. Commit or stash some changes before switching branches.'
               )
-            : null
+            : changedCount > 0
+              ? t(
+                  'sourceControl.branchPicker.dirty',
+                  'Commit or discard {{count}} changed files before switching branches.',
+                  {
+                    count: changedCount,
+                    defaultValue_one:
+                      'Commit or discard {{count}} changed file before switching branches.'
+                  }
+                )
+              : null
   return (
     <BranchPicker
       key={`${hostId}:${worktreeId}`}

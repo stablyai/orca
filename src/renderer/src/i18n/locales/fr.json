@@ -28867,7 +28867,8 @@
       "switchFailedIn": "Impossible de changer de branche dans {{workspace}}",
       "switchedIn": "Dans {{workspace}}",
       "thisComputer": "cet ordinateur",
-      "updateHost": "Mettez à jour Orca sur {{host}} pour changer de branche d’ici."
+      "updateHost": "Mettez à jour Orca sur {{host}} pour changer de branche d’ici.",
+      "statusTruncated": "Orca a détecté trop de modifications pour toutes les vérifier. Commitez ou remisez une partie des modifications avant de changer de branche."
     },
     "projectSecrets": {
       "checkFailedTitle": "Impossible de vérifier les secrets requis sur cet hôte",
