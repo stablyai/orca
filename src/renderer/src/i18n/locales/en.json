@@ -1277,6 +1277,16 @@
         "insert": "Insert",
         "codeBlock": "Code block",
         "math": "Math"
+      },
+      "page": {
+        "titlePlaceholder": "Untitled page",
+        "starterTodo": "To-do list",
+        "starterTracker": "Project tracker",
+        "starterWeekly": "Weekly update",
+        "starterFeedback": "Feedback tracker",
+        "moreTemplates": "More templates",
+        "templateReadError": "Couldn't read template.",
+        "templatesDescription": "Choose a Markdown template to insert."
       }
     },
     "markdownPreview": {
@@ -19571,6 +19581,14 @@
           "pairedDescription": "It can’t connect until you pair it again.",
           "removed": "Phone removed",
           "notRemoved": "Couldn’t remove the phone"
+        },
+        "relayUnavailableReason": {
+          "network": "Orca couldn’t connect to Relay. Check your network connection or DNS, or use LAN.",
+          "timeout": "The Relay service didn’t respond in time. Check your network connection, or use LAN.",
+          "proxy": "Orca couldn’t apply your proxy settings, so it didn’t connect to Relay. Check your proxy settings, or use LAN.",
+          "serverError": "The Relay service returned an error (HTTP {{status}}). Try again later, or use LAN.",
+          "connectionClosed": "Orca’s connection to the Relay service closed. Try again later, or use LAN.",
+          "unknown": "Orca Relay isn’t connected right now. Try again later, or use LAN."
         }
       },
       "gitlab": {

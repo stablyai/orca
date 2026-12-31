@@ -18235,6 +18235,14 @@
           "pairedDescription": "다시 페어링할 때까지 연결할 수 없습니다.",
           "removed": "휴대폰 제거됨",
           "notRemoved": "휴대폰을 제거하지 못했습니다"
+        },
+        "relayUnavailableReason": {
+          "network": "Orca가 Relay 서비스에 연결할 수 없습니다. 네트워크 연결 또는 DNS를 확인하거나 LAN을 사용하세요.",
+          "timeout": "Relay 서비스가 제시간에 응답하지 않았습니다. 네트워크 연결을 확인하거나 LAN을 사용하세요.",
+          "proxy": "Orca가 프록시 설정을 적용할 수 없어 Relay에 연결하지 않았습니다. 프록시 설정을 확인하거나 LAN을 사용하세요.",
+          "serverError": "Relay 서비스에서 오류를 반환했습니다(HTTP {{status}}). 나중에 다시 시도하거나 LAN을 사용하세요.",
+          "connectionClosed": "Orca와 Relay 서비스의 연결이 닫혔습니다. 나중에 다시 시도하거나 LAN을 사용하세요.",
+          "unknown": "현재 Orca Relay가 연결되어 있지 않습니다. 나중에 다시 시도하거나 LAN을 사용하세요."
         }
       },
       "gitlab": {
