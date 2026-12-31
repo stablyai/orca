@@ -42,7 +42,7 @@ type DocumentSymbolItem = SymbolDefinitionSite & {
   rangeEndColumn: number
 }
 
-const MAX_DOCUMENT_SYMBOLS = 500
+const MAX_DOCUMENT_SYMBOLS = 10_000
 export const MAX_REFERENCES_PER_FILE = 200
 
 const COMMENT_OR_STRING_NODE =
