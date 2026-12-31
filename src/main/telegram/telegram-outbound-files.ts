@@ -6,11 +6,11 @@ import type {
   OutboundFileRefusalReason,
   OutboundFileSendResult
 } from '../local-connectors/outbound-files'
-import { parseTelegramConversationExternalId } from './telegram-addressing'
+import { parseTelegramConversationExternalId, telegramReplyAccount } from './telegram-addressing'
+import type { TelegramBridgeDeps } from './telegram-bridge'
 import { TelegramApiError, type TelegramMessage } from './telegram-api-types'
 import { TELEGRAM_UPLOAD_TIMEOUT_MS, type TelegramBotApiClient } from './telegram-bot-api'
 import { isTelegramFileRefusedError } from './telegram-bridge-delivery'
-import type { TelegramStateStore } from './telegram-state-store'
 
 const PHOTO_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp'])
 const PHOTO_FALLBACK = new Set<OutboundFileRefusalReason>([
@@ -66,10 +66,13 @@ function classify(err: unknown): OutboundFileRefusalReason {
     : 'unknown_outcome'
 }
 
-function fileFailure(err: unknown): TelegramFileFailure {
+function fileFailure(err: unknown, caption?: string): TelegramFileFailure {
   const failed = classify(err)
   if (!(err instanceof TelegramApiError)) {
     return { failed }
+  }
+  if (caption && err.httpStatus === 400 && err.kind === 'entity_parse') {
+    return { failed: 'send_separately' }
   }
   // A limit Orca itself applied carries no code, so a code marks Telegram's own answer.
   const code = err.errorCode === undefined ? '' : `${err.errorCode} `
@@ -78,7 +81,7 @@ function fileFailure(err: unknown): TelegramFileFailure {
 
 type TelegramFilePlace = Pick<
   Parameters<TelegramBotApiClient['sendDocument']>[0],
-  'messageThreadId' | 'replyToMessageId' | 'explicitReply'
+  'messageThreadId' | 'replyToMessageId' | 'explicitReply' | 'caption' | 'parseMode'
 > & { chatId: number }
 
 /** Sends one file, an image as a photo unless Telegram refuses that. Never repeats one that may have
@@ -111,7 +114,7 @@ export async function sendTelegramFile(
         return post(await openFile(file.path, mime))
       })
     } catch (err: unknown) {
-      return fileFailure(err)
+      return fileFailure(err, at.caption)
     }
   }
   const asPhoto = file.isImage && (!file.imageMimeType || PHOTO_MIMES.has(file.imageMimeType))
@@ -123,10 +126,11 @@ export async function sendTelegramFile(
 }
 
 export async function sendTelegramFiles(
-  deps: { stateStore: TelegramStateStore; getClient: (id: string) => TelegramBotApiClient | null },
+  deps: Pick<TelegramBridgeDeps, 'stateStore' | 'getClient' | 'replyJournal'>,
   drainReplies: (botId: string) => Promise<void>,
   externalId: string,
-  files: readonly OutboundFileItem[]
+  files: readonly OutboundFileItem[],
+  caption?: string
 ): Promise<OutboundFileSendResult> {
   const target = parseTelegramConversationExternalId(externalId)
   const client = target ? deps.getClient(target.telegramBotId) : null
@@ -134,7 +138,17 @@ export async function sendTelegramFiles(
     return { sent: 0, failed: 'unreachable' }
   }
   await drainReplies(target.telegramBotId)
+  if (caption) {
+    // A scheduled retry can leave an earlier answer owed even after the drain returns.
+    const account = telegramReplyAccount(target.telegramBotId)
+    const journal = deps.replyJournal?.()
+    const owed = await journal?.readOwed(account, null, 1).catch(() => null)
+    if (owed?.length !== 0) {
+      return { sent: 0, failed: 'send_separately' }
+    }
+  }
   let place: TelegramFilePlace = {
+    ...(caption ? { caption, parseMode: 'HTML' } : {}),
     chatId: target.chatId,
     messageThreadId: target.threadId,
     replyToMessageId: target.kind === 'chain' ? target.rootMessageId : undefined

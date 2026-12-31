@@ -47,13 +47,12 @@ describe('Telegram outbound files (RPC -> shared owner -> Telegram Bot API)', ()
   let stateStore: TelegramStateStore
   let bridge: TelegramBridge
   let journal: ConnectorReplyJournal
-  let replySeq: number
+  let replySeq = 0
 
   beforeEach(async () => {
     dir = mkdtempSync(join(tmpdir(), 'orca-tg-outbound-files-'))
     db = new Database(join(dir, 'journal.db'))
     migrateJournalDomainSchema(db)
-    replySeq = 0
     journal = {
       read: async () => readJournalConnectorReplies(db),
       readOwed: async (account, after, limit) =>
@@ -124,11 +123,11 @@ describe('Telegram outbound files (RPC -> shared owner -> Telegram Bot API)', ()
         }
       }
     }
-    return async (input: { text?: string; files: string[] }) => {
+    return async (input: { text?: string; files: string[]; replyId?: string }) => {
       replySeq += 1
       const params = {
         sessionId: SESSION_ID,
-        replyId: `tg-reply-${replySeq}`,
+        replyId: input.replyId ?? `tg-reply-${replySeq}`,
         ...(input.text ? { text: input.text } : {}),
         files: input.files.map((p) => ({ path: p, name: basename(p) }))
       }
@@ -145,6 +144,194 @@ describe('Telegram outbound files (RPC -> shared owner -> Telegram Bot API)', ()
       }
     }
   }
+
+  describe('file captions', () => {
+    const externalId = telegramConversationExternalId({
+      telegramBotId: TG_BOT_ID,
+      chatId: -100123,
+      kind: 'chain',
+      rootMessageId: 12
+    })
+    const file = () => join(dir, 'one.zip')
+    const sends = () =>
+      server.recordedCalls.map(({ method, body }) => ({
+        method,
+        body:
+          typeof body.caption === 'string'
+            ? { ...body, caption: body.caption.replaceAll('\r\n', '\n') }
+            : body
+      }))
+    const text = '@receiver_test_bot **read this**'
+    const caption = '@receiver_test_bot <b>read this</b>\n\n<i>Kestrel</i>'
+
+    beforeEach(() => writeFileSync(file(), 'fixture'))
+
+    it('keeps the mention with the single file across concurrent and repeated replies', async () => {
+      const reply = makeRpc(externalId)
+      const args = { replyId: 'one-caption', text, files: [file()] }
+      const results = await Promise.all([reply(args), reply(args)])
+      expect(results.some((r) => r.ok)).toBe(true)
+      await reply(args)
+      await bridge.drainReplies()
+      expect(sends()).toMatchObject([
+        { method: 'sendDocument', body: { caption, parse_mode: 'HTML' } }
+      ])
+    })
+
+    it('keeps the caption on a refused photo and a group move', async () => {
+      const photo = join(dir, 'chart.png')
+      writeFileSync(photo, PNG_BYTES)
+      server.injectNextError(FAKE_TOKEN, 'sendPhoto', {
+        status: 400,
+        errorCode: 400,
+        description: 'Bad Request: PHOTO_INVALID_DIMENSIONS'
+      })
+      server.injectNextError(FAKE_TOKEN, 'sendDocument', {
+        status: 400,
+        errorCode: 400,
+        description: 'Group moved',
+        migrateToChatId: -100999
+      })
+      expect((await makeRpc(externalId)({ text, files: [photo] })).ok).toBe(true)
+      expect(sends()).toMatchObject([
+        { method: 'sendPhoto', body: { caption } },
+        { method: 'sendDocument', body: { caption } },
+        { method: 'sendDocument', body: { caption, chat_id: '-100999' } }
+      ])
+      expect(sends()[2]!.body).not.toHaveProperty('reply_parameters')
+    })
+
+    it('queues the words once after a definite refusal', async () => {
+      server.injectNextError(FAKE_TOKEN, 'sendDocument', {
+        status: 403,
+        errorCode: 403,
+        description: 'Forbidden'
+      })
+      expect(await makeRpc(externalId)({ text, files: [file()] })).toMatchObject({
+        ok: false,
+        error: { code: 'connector_refused' }
+      })
+      await bridge.drainReplies()
+      expect(sends()).toMatchObject([
+        { method: 'sendDocument', body: { caption } },
+        { method: 'sendMessage', body: { text: caption } }
+      ])
+    })
+
+    it('falls back to separate delivery when Telegram refuses the caption markup', async () => {
+      server.injectNextError(FAKE_TOKEN, 'sendDocument', {
+        status: 400,
+        errorCode: 400,
+        description: "Bad Request: can't parse entities"
+      })
+      expect((await makeRpc(externalId)({ text, files: [file()] })).ok).toBe(true)
+      expect(sends()).toMatchObject([
+        { method: 'sendDocument', body: { caption } },
+        { method: 'sendMessage', body: { text: caption } },
+        { method: 'sendDocument' }
+      ])
+      expect(sends()[2]!.body).not.toHaveProperty('caption')
+    })
+
+    it('sends the file separately and queues the words once when an earlier reply is rate-limited', async () => {
+      await journal.enqueueFilled!({
+        account: `telegram:${TG_BOT_ID}`,
+        deliveryId: 'earlier',
+        sessionId: SESSION_ID,
+        conversation: { source: 'telegram', externalId },
+        prose: 'Earlier',
+        filledAt: 1
+      })
+      server.injectNextError(FAKE_TOKEN, 'sendMessage', {
+        status: 429,
+        errorCode: 429,
+        description: 'Too many requests',
+        retryAfterSec: 60
+      })
+      expect((await makeRpc(externalId)({ text, files: [file()] })).ok).toBe(true)
+      expect(sends()).toMatchObject([
+        { method: 'sendMessage', body: { text: 'Earlier\n\n<i>Kestrel</i>' } },
+        { method: 'sendDocument' }
+      ])
+      expect(sends()[1]!.body).not.toHaveProperty('caption')
+      const owed = await journal.readOwed(`telegram:${TG_BOT_ID}`, null, 3)
+      expect(owed).toHaveLength(2)
+      expect(owed).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ fill: expect.objectContaining({ prose: 'Earlier' }) }),
+          expect.objectContaining({ fill: expect.objectContaining({ prose: text }) })
+        ])
+      )
+    })
+
+    it('never resends either part after a lost response', async () => {
+      server.injectNextError(FAKE_TOKEN, 'sendDocument', {
+        status: 0,
+        errorCode: 0,
+        description: 'drop',
+        drop: true
+      })
+      const reply = makeRpc(externalId)
+      const args = { replyId: 'unknown-caption', text, files: [file()] }
+      const result = await reply(args)
+      expect(result).toMatchObject({ ok: false, error: { code: 'connector_post_unknown' } })
+      if (!result.ok) {
+        expect(result.error.message).toMatch(/one\.zip.*text.*may have been sent.*Check the chat/)
+      }
+      expect((await reply(args)).ok).toBe(false)
+      await bridge.drainReplies()
+      expect(sends()).toMatchObject([{ method: 'sendDocument', body: { caption } }])
+    })
+
+    it('retries a refused multi-file reply without repeating its words', async () => {
+      const reply = makeRpc(externalId)
+      const args = { replyId: 'separate-files', text, files: [file(), file()] }
+      server.injectNextError(FAKE_TOKEN, 'sendDocument', {
+        status: 403,
+        errorCode: 403,
+        description: 'Forbidden'
+      })
+      expect((await reply(args)).ok).toBe(false)
+      expect((await reply(args)).ok).toBe(true)
+      expect(sends().map(({ method }) => method)).toEqual([
+        'sendMessage',
+        'sendDocument',
+        'sendDocument',
+        'sendDocument'
+      ])
+    })
+
+    it('sends older owed words first and keeps oversized and multi-file replies separate', async () => {
+      const reply = makeRpc(externalId)
+      await journal.enqueueFilled!({
+        account: `telegram:${TG_BOT_ID}`,
+        deliveryId: 'earlier',
+        sessionId: SESSION_ID,
+        conversation: { source: 'telegram', externalId },
+        prose: 'Earlier',
+        filledAt: 1
+      })
+      const limit = `**${'x'.repeat(1014)}&**`
+      await reply({ text: limit, files: [file()] })
+      await reply({ text: `${'x'.repeat(1014)}😀`, files: [file()] })
+      await reply({ text, files: [file(), file()] })
+      expect(sends()).toMatchObject([
+        { method: 'sendMessage', body: { text: 'Earlier\n\n<i>Kestrel</i>' } },
+        {
+          method: 'sendDocument',
+          body: { caption: `<b>${'x'.repeat(1014)}&amp;</b>\n\n<i>Kestrel</i>` }
+        },
+        { method: 'sendMessage' },
+        { method: 'sendDocument' },
+        { method: 'sendMessage', body: { text: caption } },
+        { method: 'sendDocument' },
+        { method: 'sendDocument' }
+      ])
+      for (const index of [3, 5, 6]) {
+        expect(sends()[index]!.body).not.toHaveProperty('caption')
+      }
+    })
+  })
 
   it('bounds the refusal reason to one short line without the bot token', async () => {
     const extId = telegramConversationExternalId({

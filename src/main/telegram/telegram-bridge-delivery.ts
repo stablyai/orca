@@ -236,7 +236,7 @@ export function isTelegramFileRefusedError(error: unknown): error is TelegramApi
   )
 }
 
-export async function deliverTelegramAnswer(p: {
+type TelegramAnswer = {
   client: TelegramBotApiClient
   stateStore: TelegramStateStore
   externalId: string
@@ -248,7 +248,11 @@ export async function deliverTelegramAnswer(p: {
   /** Chunks a failed earlier try already posted; they are not sent again. */
   fromChunk?: number
   onChunkSent?: () => void | Promise<void>
-}): Promise<TelegramMessage[]> {
+}
+
+export function formatTelegramAnswer(
+  p: Pick<TelegramAnswer, 'target' | 'markdown' | 'botName' | 'durationSec'>
+) {
   const dur = p.durationSec !== undefined ? ` · ${formatNativeChatDuration(p.durationSec)}` : ''
   const footer = isPrivateTelegramChatId(p.target.chatId)
     ? ''
@@ -258,7 +262,12 @@ export async function deliverTelegramAnswer(p: {
   const formatted = markdownToTelegramHtml(p.markdown)
   // Why: Markdown can format to nothing (a bare `>`), and a reply never sent must not count as sent.
   const body = stripTelegramHtml(formatted).trim() ? formatted : escapeTelegramHtml(p.markdown)
-  const chunks = chunkTelegramHtml(`${body}${footer}`, TELEGRAM_MAX_MESSAGE_CHARS)
+  return { footer, html: `${body}${footer}` }
+}
+
+export async function deliverTelegramAnswer(p: TelegramAnswer): Promise<TelegramMessage[]> {
+  const { footer, html } = formatTelegramAnswer(p)
+  const chunks = chunkTelegramHtml(html, TELEGRAM_MAX_MESSAGE_CHARS)
   const messageThreadId = p.target.threadId
   let chatId = p.target.chatId
   let replyId =

@@ -41,6 +41,7 @@ export type OutboundFileRefusalReason =
   | 'unreadable'
   | 'unreachable'
   | 'unknown_outcome'
+  | 'send_separately'
   | 'too_slow'
   | WordsRefusal
 /** The words before the files did not arrive, or nobody knows, so no file went after them. */
@@ -56,10 +57,12 @@ export type OutboundFileSendResult = {
 
 type SenderHost = {
   bridge: {
+    captionFor?(externalId: string, text: string): string | undefined
     sendFiles(
       externalId: string,
       replyId: string,
-      files: readonly OutboundFileItem[]
+      files: readonly OutboundFileItem[],
+      caption?: string
     ): Promise<OutboundFileSendResult>
   }
 }
@@ -109,7 +112,7 @@ export function outboundFileRefusal(
   s: string,
   name: string,
   reason: OutboundFileRefusalReason,
-  textState: 'none' | 'queued' | 'posted',
+  textState: 'none' | 'queued' | 'posted' | 'unknown',
   postedFiles: readonly string[],
   detail?: string,
   rest: readonly string[] = []
@@ -142,7 +145,7 @@ export function outboundFileRefusal(
         : reason === 'unknown_outcome'
           ? [
               'connector_post_unknown',
-              `${s} didn't finish answering while sending ${name}, so it may have been sent. Check the chat before trying again.`
+              `${s} didn't finish answering while sending ${name}${textState === 'unknown' ? ' with the text' : ''}, so it may have been sent. Check the chat before trying again.`
             ]
           : reason === 'too_slow'
             ? ['connector_unavailable', `Sending to ${s} took too long, so ${name} was not sent.`]
@@ -220,12 +223,13 @@ async function prepareFile(
   }
 }
 
+const telegramUploads = new Set<string>()
 type SendInput = Parameters<typeof sendLocalFiles>[0]
 
 async function senderOf(
   source: ConnectorSource,
-  { runtime, replyId, target }: SendInput
-): Promise<((files: readonly OutboundFileItem[]) => Promise<OutboundFileSendResult>) | null> {
+  { runtime }: SendInput
+): Promise<SenderHost['bridge'] | null> {
   const { bots } = runtime.parts
   const [liveHost, lifecycle] =
     source === 'lark'
@@ -236,7 +240,7 @@ async function senderOf(
           ? [bots.imessageHost, null]
           : [null, null]
   const host = liveHost ?? (await lifecycle?.startIfConfigured().catch(() => null))
-  return host ? (files) => host.bridge.sendFiles(target.key.externalId, replyId, files) : null
+  return host?.bridge ?? null
 }
 
 /** Validates files, drains earlier queued words via the connector, and sends files synchronously. */
@@ -293,17 +297,41 @@ export async function sendLocalFiles(input: {
   }
   const text = input.text?.trim()
   const reply = { id: localReplyDeliveryId({ paneKey, replyId, turnId }), hasWords: Boolean(text) }
-  const send = plugin
-    ? (files: readonly OutboundFileItem[]) => plugin.send(files, reply)
-    : await senderOf(source, input)
-  if (!send) {
+  const bridge = plugin ? null : await senderOf(source, input)
+  if (!plugin && !bridge) {
     throw outboundFileRefusal(app, prepared[0]!.name, 'unreachable', 'none', [])
   }
-  if (text) {
+  let caption = text && prepared.length === 1 ? bridge?.captionFor?.(externalId, text) : undefined
+  const upload = `${paneKey}\0${replyId}`
+  const uploads = caption ? telegramUploads : undefined
+  if (uploads && (uploads.has(upload) || connectorPostAttempts.tried(paneKey, replyId))) {
+    const message = 'This reply was already tried. Check the chat before trying again.'
+    throw new ConnectorActError('connector_post_unknown', message)
+  }
+  const queueWords = async () => {
     await queueLocalReply(journal, { paneKey, replyId, key, text: input.text!, turnId })
     wakeReplyDrainers(runtime)
   }
-  const { sent, failed, failedDetail, textArrived } = await send(prepared)
+  let result: OutboundFileSendResult
+  uploads?.add(upload)
+  try {
+    if (text && !caption) {
+      await queueWords()
+    }
+    result = plugin
+      ? await plugin.send(prepared, reply)
+      : await bridge!.sendFiles(externalId, replyId, prepared, caption)
+    if (caption && result.failed && result.failed !== 'unknown_outcome') {
+      await queueWords()
+      if (result.failed === 'send_separately') {
+        caption = undefined
+        result = await bridge!.sendFiles(externalId, replyId, prepared)
+      }
+    }
+  } finally {
+    uploads?.delete(upload)
+  }
+  const { sent, failed, failedDetail, textArrived } = result
   if (sent > 0 || failed === 'unknown_outcome') {
     connectorPostAttempts.attempted(paneKey, replyId, externalId)
   }
@@ -316,7 +344,8 @@ export async function sendLocalFiles(input: {
     }
     const isWaiting = failed === 'unreachable' || failed === 'too_slow'
     const isQueued = sent === 0 && isWaiting && !textArrived
-    const textState = !text ? 'none' : isQueued ? 'queued' : 'posted'
+    const state = !text ? 'none' : isQueued || caption ? 'queued' : 'posted'
+    const textState = caption && failed === 'unknown_outcome' ? 'unknown' : state
     const posted = names.slice(0, sent)
     throw outboundFileRefusal(
       app,

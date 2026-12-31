@@ -20,6 +20,7 @@ import {
 } from './telegram-addressing'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import {
+  formatTelegramAnswer,
   handleTelegramPromptSeamEvent,
   putTelegramItemCard,
   resolveTelegramCallback,
@@ -42,6 +43,9 @@ import { asLocalBridge } from '../external-conversations/external-conversation-w
 import { turnStatusText } from '../local-connectors/plan-steps'
 import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { sendTelegramFiles } from './telegram-outbound-files'
+import { stripTelegramHtml, TELEGRAM_MAX_CAPTION_CHARS } from './telegram-format'
+import { unwrapLocalLinks } from '#shared/markdown/unwrap-local-links'
+import { redactPostText } from '#shared/connectors/connector-post-redaction'
 import { answerTelegramByTyping } from './telegram-typed-answer'
 
 export type TelegramBridgeDeps = {
@@ -250,8 +254,20 @@ export class TelegramBridge {
       (onlyBotId ? [onlyBotId] : this.deps.listConnectedBotIds()).map((id) => this.drainBot(id))
     ).then(() => undefined)
 
-  sendFiles = (externalId: string, _replyId: string, files: readonly OutboundFileItem[]) =>
-    sendTelegramFiles(this.deps, (id) => this.drainReplies(id), externalId, files)
+  captionFor(externalId: string, text: string): string | undefined {
+    const target = parseTelegramConversationExternalId(externalId)
+    if (!target) {
+      return undefined
+    }
+    const markdown = redactPostText(unwrapLocalLinks(text))
+    const botName = this.deps.getBotForTelegramId(target.telegramBotId)?.name ?? 'Orca'
+    const { html } = formatTelegramAnswer({ target, markdown, botName })
+    const size = stripTelegramHtml(html).length
+    return size <= TELEGRAM_MAX_CAPTION_CHARS ? html : undefined
+  }
+
+  sendFiles = (id: string, _reply: string, files: readonly OutboundFileItem[], caption?: string) =>
+    sendTelegramFiles(this.deps, this.drainReplies, id, files, caption)
 
   private drainBot(id: string): Promise<void> {
     const running = this.draining.get(id)
