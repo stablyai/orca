@@ -1,5 +1,6 @@
-import type { BotLinkOpenTarget } from '../../../shared/bots/links/bot-link-open-target'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { BotLinkOpenTarget } from '#shared/bots/links/bot-link-open-target'
+import type { RuntimeBotsPart } from '../../runtime/agent-session/runtime-bots-part'
+import type { RuntimeOrchestrationPart } from '../../runtime/orchestration/runtime-orchestration-part'
 import { InvalidArgumentError } from '../../runtime/rpc/core'
 import {
   readAgentSessionRecordStore,
@@ -7,13 +8,15 @@ import {
 } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { resolveStructuredWorkerForDispatch } from '../../runtime/rpc/methods/orchestration/structured-workers/orchestration-structured-worker-lifecycle'
 import { chatAssigneeSessionId } from '../../runtime/orchestration/workers/lifecycle/chat-assignee'
-import { readWorkerTerminalHostScope } from '../../../shared/orchestration/workers/worker-terminal-host-scope'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import { readWorkerTerminalHostScope } from '#shared/orchestration/workers/worker-terminal-host-scope'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 
-type AuthorityRuntime = Pick<
-  OrcaRuntimeService,
-  'bots' | 'getExternalConversationSeam' | 'getOrchestrationDb'
->
+type AuthorityRuntime = {
+  parts: {
+    bots: Pick<RuntimeBotsPart, 'records' | 'getExternalConversationSeam'>
+    orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'>
+  }
+}
 
 /** Run without an await immediately before publishing/selecting the caller's exact chat. */
 export function assertBotLinkOpenAuthority(
@@ -27,11 +30,13 @@ export function assertBotLinkOpenAuthority(
   if (
     actual.sessionId !== guard.sessionId ||
     actual.worktreeId !== guard.worktreeId ||
-    !runtime.bots.list().some((bot) => bot.id === guard.botId)
+    !runtime.parts.bots.records.list().some((bot) => bot.id === guard.botId)
   ) {
     return refuse()
   }
-  const linked = runtime.getExternalConversationSeam()?.linkedChat(guard.conversation, guard.botId)
+  const linked = runtime.parts.bots
+    .getExternalConversationSeam()
+    ?.linkedChat(guard.conversation, guard.botId)
   const record = readAgentSessionRecordStore()?.getRecord(guard.sessionId)
   if (
     !linked ||
@@ -52,7 +57,7 @@ export function assertBotLinkOpenAuthority(
   if (!guard.workerDispatchId) {
     return refuse()
   }
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const dispatch = db.dispatches.getDispatchContextById(guard.workerDispatchId)
   const row = db.terminalListing.listWorkerTerminalResources({
     dispatchIds: [guard.workerDispatchId]

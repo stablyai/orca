@@ -15,7 +15,7 @@ function withBackgroundWait(wait: AgentBackgroundWait | null): {
 }
 
 /** Why a row could not be tied to a terminal. No catch-all member: a new gap needs a name. */
-export type FleetEvidenceBindingGap =
+type FleetEvidenceBindingGap =
   /** The pane no longer resolves to a terminal on this runtime. */
   | 'pane_not_bound'
   /** Without a known incarnation, replay after restart cannot bind to the pane’s replacement terminal. */
@@ -37,10 +37,10 @@ export type FleetEvidenceBinding =
   | { kind: 'unresolved'; reason: FleetEvidenceBindingGap }
 
 /** Use delivery only when the host explicitly lacks an observation clock; missing producer stamps cannot silently fall back. */
-export type FleetEvidenceClock = { kind: 'observed'; at: number } | { kind: 'delivery'; at: number }
+type FleetEvidenceClock = { kind: 'observed'; at: number } | { kind: 'delivery'; at: number }
 
 /** What the fleet projection reads about the agent itself. Carries no identity and no clock. */
-export type FleetAgentActivity = {
+type FleetAgentActivity = {
   paneKey: string
   connectionId: string | null
   state: AgentStatusState
@@ -59,6 +59,8 @@ export type FleetAgentStatusEvidence = {
   /** Replay restamps delivery past transient-clear watermarks: use it for order, never staleness. */
   deliveredAt: number
   activity: FleetAgentActivity
+  /** When this read's host last found the process behind a stale finished turn still running. */
+  processConfirmedAt?: number
 }
 
 /** Explicit unidentifiable workers prevent missing handles from matching every row. */

@@ -113,7 +113,7 @@ function matchesTruncatedPlaceholder(normalizedRow: string, canonical: string): 
 }
 
 /** Whether 1..5 composer rows match an official Antigravity mode placeholder (single-row, wrapped, or ellipsized). */
-export function isOfficialAntigravityModePlaceholder(rows: readonly string[]): boolean {
+function isOfficialAntigravityModePlaceholder(rows: readonly string[]): boolean {
   if (rows.length === 0 || rows.length > MAX_MODE_HINT_ROWS) {
     return false
   }

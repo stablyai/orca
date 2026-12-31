@@ -1,20 +1,22 @@
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { FolderHostGroupIndex } from '../../../../shared/folder-workspaces/folder-host-group-index'
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { FolderHostGroupIndex } from '#shared/folder-workspaces/folder-host-group-index'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import {
   resolveQualifiedFolderWorkspaceResult,
   type QualifiedFolderHostState,
   type QualifiedFolderWorkspaceSelection
-} from '../../../../shared/folder-workspaces/folder-workspace-execution-host'
-import {
-  folderIdOfSelector,
-  folderWorkspaceKey
-} from '../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/folder-workspaces/folder-workspace-execution-host'
+import { folderIdOfSelector, folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { runtimePathsEqual, type ResolvedWorktree } from './runtime-worktree-path-identity'
-import { storedNameMatcher } from '../../../../shared/text/typed-name-normalization'
+import { storedNameMatcher } from '#shared/text/typed-name-normalization'
 
-/** The error a selector naming no workspace throws; callers match it to tell absence from failure. */
+/** The error a selector naming no workspace throws; RPC clients receive it as the error code. */
 export const WORKSPACE_SELECTOR_NOT_FOUND = 'selector_not_found'
+
+/** Tells absence from failure. False for an error that only carries the code beside its own message. */
+export function isWorkspaceSelectorNotFound(error: unknown): boolean {
+  return error instanceof Error && error.message === WORKSPACE_SELECTOR_NOT_FOUND
+}
 
 /** A selector's match: a repo-backed row, or a folder workspace with its derived host (null when underivable). */
 export type WorkspaceSelectorCandidate =

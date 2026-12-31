@@ -1,5 +1,5 @@
 /** When a launch connect that did not settle its host tries again (#49559, #78581). */
-import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
+import type { WslHostDeploymentRecord } from '#shared/remote-runtime/host-store/wsl-host-deployment-store'
 import { deferUntilWslDistroRunning } from '../discovery/wsl-background-distro-gate'
 import type { WslHostLaunchPort } from './wsl-host-launch-connect'
 

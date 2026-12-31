@@ -8,6 +8,7 @@ import {
   consumeBrowserFindQuery,
   saveBrowserFindQuery
 } from '@/lib/browser/navigation/browser-find-session'
+import { requestBrowserFocus } from '@/lib/browser/navigation/browser-focus'
 import { useGuestEscape } from '../../host-guest/input/use-guest-escape'
 import type { BrowserFindResultEvent, BrowserFindTarget } from './browser-find-target'
 import { resetBrowserPinchZoom } from '../../host-guest/viewport/browser-pinch-zoom'
@@ -200,6 +201,12 @@ export default function BrowserFind({
     setResult(null)
   }
 
+  const closeBar = useCallback((): void => {
+    // Before the bar unmounts its focused control, which would drop focus on <body>.
+    requestBrowserFocus({ pageId: browserPageId, target: 'webview' })
+    onClose()
+  }, [browserPageId, onClose])
+
   // Like Chrome, Escape typed in the page closes the bar.
   useGuestEscape(browserPageId, isOpen, onClose)
 
@@ -208,10 +215,10 @@ export default function BrowserFind({
       e.stopPropagation()
 
       if (e.key === 'Escape') {
-        onClose()
+        closeBar()
       }
     },
-    [onClose]
+    [closeBar]
   )
 
   // Why: stepping only from the input leaves Enter on a focused bar button to its native click.
@@ -292,7 +299,7 @@ export default function BrowserFind({
         type="button"
         variant="ghost"
         size="icon-xs"
-        onClick={onClose}
+        onClick={closeBar}
         className="shrink-0"
         title={t('auto.components.browser.pane.BrowserFind.c9d5f63fdc', 'Close')}
       >

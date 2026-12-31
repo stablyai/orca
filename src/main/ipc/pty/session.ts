@@ -1,21 +1,21 @@
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { Store } from '../../persistence/loading-store/store'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { IPtyProvider } from '../../providers/pty/provider-contract'
-import type { PtyModelRestoreReason } from '../../../shared/terminal/replay/pty-model-restore-marker'
+import type { PtyModelRestoreReason } from '#shared/terminal/replay/pty-model-restore-marker'
 import type {
   PtyDeliveryWriteOff,
   PtyRendererDeliveryStateReport
-} from '../../../shared/terminal/pty/diagnostics/pty-renderer-delivery-health'
+} from '#shared/terminal/pty/diagnostics/pty-renderer-delivery-health'
 import type { PtyRendererDeliveryDebugSnapshot } from './delivery/debug'
 import { PtyProducerFlowController } from './delivery/pty-producer-flow-control'
 import { PtyPendingDataDrainQueue } from './delivery/pty-pending-data-drain-queue'
-import type { HiddenRendererPtyReveal } from './delivery/pty-hidden-delivery-window-scope'
 import type { PendingPtyData } from './delivery/pty-pending-data-drain-contract'
 import { activeRendererPtys } from './delivery/visibility-state'
 import {
   isHiddenPtyDeliveryGateEnabled,
-  shouldDropHiddenRendererPtyData
+  shouldDropHiddenRendererPtyData,
+  type HiddenRendererPtyReveal
 } from './delivery/pty-hidden-delivery-gate'
 import { tryGetProviderForPty } from '../../providers/pty/registry'
 import {
@@ -23,18 +23,16 @@ import {
   type MovePtyToWindowOptions,
   type PtyWindowDeliverySlot
 } from './delivery/pty-window-holder'
-import type { PtyWritePayload } from './ipc/write-input'
 import type {
-  PtyDataPayload,
-  PtyIpcSessionOptions,
   PtyRendererDelivery,
-  SerializeResult
-} from './session-types'
+  PtyWebContents
+} from '../../runtime/terminal/pty/pty-host-bindings'
+import type { PtyWritePayload } from './delivery/write-input'
+import type { PtyDataPayload, PtyIpcSessionOptions, SerializeResult } from './session-types'
 
 export type {
   PtyDataPayload,
   PtyIpcSessionOptions,
-  PtyRendererDelivery,
   RendererPtyDeliveryAccounting,
   SerializeResult
 } from './session-types'
@@ -74,7 +72,7 @@ export type PtyIpcSession = {
   announcedSpawnedIncarnationByPty: Map<
     string,
     {
-      webContents: PtyRendererDelivery['webContents']
+      webContents: PtyWebContents
       lifecycleResetCount: number
       incarnationId: string
     }
@@ -89,7 +87,7 @@ export type PtyIpcSession = {
     {
       resolve: (result: SerializeResult) => void
       timeout: NodeJS.Timeout
-      expectedWebContents: PtyRendererDelivery['webContents']
+      expectedWebContents: PtyWebContents
     }
   >
   canSendPtyDataToRenderer: (
@@ -136,6 +134,7 @@ export type PtyIpcSession = {
     code: number
     incarnationId?: string
     hostLost?: true
+    hostStopping?: true
   }) => void
   sendPtySpawnedToRenderer: (id: string) => void
   requestSerializedBuffer: (

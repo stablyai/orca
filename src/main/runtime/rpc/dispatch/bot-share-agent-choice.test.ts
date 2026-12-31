@@ -24,10 +24,10 @@ let dispatcher: RpcDispatcher
 
 beforeEach(() => {
   const runtime = new OrcaRuntimeService()
-  vi.spyOn(runtime.bots, 'list').mockReturnValue([
+  vi.spyOn(runtime.parts.bots.records, 'list').mockReturnValue([
     makeTestBot({ id: 'bot-shared', agent: 'claude' })
   ])
-  vi.spyOn(runtime.bots, 'assertEnabled').mockImplementation(() => {})
+  vi.spyOn(runtime.parts.bots.records, 'assertEnabled').mockImplementation(() => {})
   vi.spyOn(runtime.parts.host, 'requireStore').mockReturnValue(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the agent menu reads only the disabled agents.
     {

@@ -1,5 +1,5 @@
-import { githubRepoIdentityKey } from '../../../../shared/github/repositories/repository-identity-key'
-import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../../shared/github/repositories/repository-identity'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
+import type { GitHubRepositoryIdentity as OwnerRepo } from '#shared/github/repositories/repository-identity'
 import {
   getGitHubApiRepositoryForRemoteUrl,
   getGitHubApiRepositoryForRemote

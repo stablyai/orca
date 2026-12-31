@@ -1,14 +1,15 @@
 import { gitExecFileAsyncBuffer } from '../../git/command-runner/git-exec-file'
 import { routeLocalGitOptions } from '../../git/command-runner/host-routing/local-git-runtime-route'
+import { distroWorktreeWorkMayStart } from '../../git/worktrees/catalog/worktree-list-from-records'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
 import {
   WORKTREE_REMOVAL_REGISTRATION_TIMEOUT_MS,
   type GitWorktreeExecOptions
 } from '../../git/worktrees/worktree-operation-options'
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
-import { parseWorktreeList } from '../../../shared/git/worktrees/git-worktree-porcelain-parser'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { parseWorktreeList } from '#shared/git/worktrees/git-worktree-porcelain-parser'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import { checkoutIdentityVerdict } from './worktree-removal-path-identity'
 
 const WORKTREE_HEADER = 'worktree '
@@ -97,6 +98,10 @@ async function readCertifiedWorktreeGraph(
     !isHostNativeAbsolutePath(record.repoPath) ||
     !isHostNativeAbsolutePath(record.worktreePath)
   ) {
+    return null
+  }
+  // Listing could start that distro, and its WSL path would settle unknown anyway.
+  if (await distroWorktreeWorkMayStart(record.repoPath)) {
     return null
   }
   // Ambient repository overrides would make Git list some other repository.

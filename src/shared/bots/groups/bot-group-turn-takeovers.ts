@@ -19,11 +19,17 @@ export const botGroupSendOperation = (
 export function isBotGroupPersonPost(
   message: Pick<
     BotGroupMessage,
-    'author' | 'automationRun' | 'memorySource' | 'fromItems' | 'fromReports' | 'mailFollowUp'
+    | 'author'
+    | 'answersPerson'
+    | 'automationRun'
+    | 'memorySource'
+    | 'fromItems'
+    | 'fromReports'
+    | 'mailFollowUp'
   >
 ): boolean {
   return (
-    message.author.kind === 'owner' &&
+    (message.author.kind === 'owner' || message.answersPerson === true) &&
     message.automationRun === undefined &&
     message.memorySource === undefined &&
     message.fromItems !== true &&
@@ -119,7 +125,7 @@ function keepBeforeContinuation({ body }: AgentJournalRenderItem): boolean {
 }
 
 /** A cut answer carried on in Orca's own later turn. Only the final turn keeps its end or failure. */
-export function carriedOnStretch(
+function carriedOnStretch(
   cut: BotGroupTurnStretch,
   rows: readonly AgentJournalRenderItem[],
   earlier: readonly (readonly AgentJournalRenderItem[])[] = []

@@ -6,7 +6,7 @@ import type { WindowGraphLifecycle } from './window-graph-lifecycle'
 import { settleInstalledWindowGraphLeaves } from './window-graph-stale-leaves'
 
 /** What an install found out, which the rest of the runtime must hear. */
-export type GraphInstallOutcome = {
+type GraphInstallOutcome = {
   /** Lists the window must send again. */
   mobileSessionResyncWorktrees: Set<string>
   absorbedMobileAliases: Map<string, string[]>

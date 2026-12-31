@@ -4,8 +4,8 @@ import { NativeChatQueuedMessageList } from './NativeChatQueuedMessageList'
 import { NativeChatDock } from '../pane/dock/NativeChatDock'
 import { NativeChatComposer } from '../composer/NativeChatComposer'
 import type { StructuredAgentSessionQueuedMessagesController } from './use-structured-agent-session-queued-messages'
-import type { QueuedMessageCard } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
-import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
+import type { QueuedMessageCard } from '#shared/agent-session/view/structured-agent-session-queued-cards'
+import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '#shared/agent-session/requests/agent-session-queued-message-wire'
 
 // Every row keeps its own Steer at rest; Edit and Delete wait for hover or keyboard focus.
 const CARDS: QueuedMessageCard[] = [

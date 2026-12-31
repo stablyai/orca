@@ -1,9 +1,9 @@
-import { getPtyPower } from '../pty-host-bindings'
+import { getPtyPower } from '../../../runtime/terminal/pty/pty-host-bindings'
 import {
   type PtyMainDeliveryDiagnostics,
   EMPTY_PTY_MAIN_DELIVERY_DIAGNOSTICS,
   createPtyDeliveryBreadcrumbRing
-} from '../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
+} from '#shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
 
 export type PtyRendererDeliveryDebugSnapshot = {
   pendingPtyCount: number

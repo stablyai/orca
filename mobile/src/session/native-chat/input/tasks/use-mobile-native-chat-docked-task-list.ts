@@ -1,12 +1,12 @@
 import { useMemo } from 'react'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   nativeChatDockedTaskList,
   nativeChatDockedTaskListBeforeTurns
-} from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-state'
-import type { NativeChatTaskList } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list'
-import type { NativeChatTurnJournal } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-membership'
-import { nativeChatRowsInDrawOrder } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-grouping'
+} from '#shared/native-chat/input/task-lists/native-chat-task-list-state'
+import type { NativeChatTaskList } from '#shared/native-chat/input/task-lists/native-chat-task-list'
+import type { NativeChatTurnJournal } from '#shared/native-chat/transcript/turns/native-chat-turn-membership'
+import { nativeChatRowsInDrawOrder } from '#shared/native-chat/transcript/turns/native-chat-turn-grouping'
 import { useMobileNativeChatTurnLookup } from '../../transcript/turn-state/use-mobile-native-chat-turn-lookup'
 
 /** The plan above the composer; the journal's turns tell a steer the agent took in from a new turn. */

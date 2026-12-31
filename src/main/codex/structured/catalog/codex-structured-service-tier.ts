@@ -1,13 +1,13 @@
 import {
   normalizeCodexMessageOptions,
   type CodexMessageCompilerInputs
-} from '../../../../shared/agent-session/options/codex-message-compiler'
+} from '#shared/agent-session/options/codex-message-compiler'
 import type {
   AgentSessionFastModeSupport,
   AgentSessionOptionChoice
-} from '../../../../shared/agent-session/agent-session-wire'
-import { agentSessionEffortLevels } from '../../../../shared/agent-session/options/model-catalog/agent-session-effort-levels'
-import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+} from '#shared/agent-session/agent-session-wire'
+import { agentSessionEffortLevels } from '#shared/agent-session/options/model-catalog/agent-session-effort-levels'
+import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
 import { readRecord } from '../../app-server/codex-item-field-readers'
 import type { CodexOpenedThread } from '../threads/codex-structured-thread-open'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
@@ -15,7 +15,7 @@ import {
   codexAcquireCatalogListing,
   codexSessionCapabilities
 } from './codex-structured-catalog-entry'
-import { isFastServiceTier } from '../../../../shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
+import { isFastServiceTier } from '#shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
 
 export const CODEX_DEFAULT_SERVICE_TIER = 'default'
 

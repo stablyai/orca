@@ -1,9 +1,9 @@
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 
 /** Asks `orca-terminal-host` to become the process macOS holds responsible for its terminals. */
-export const OWN_TERMINAL_IDENTITY_ARG = '--own-terminal-identity'
+const OWN_TERMINAL_IDENTITY_ARG = '--own-terminal-identity'
 const CHOICE_ON = 'on'
 
 // A file, not the daemon's environment: daemons outlive the app, and a host they start later must follow the setting.

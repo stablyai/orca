@@ -1,6 +1,6 @@
 import { statSync, watch, type BigIntStats, type FSWatcher } from 'node:fs'
 import { stat } from 'node:fs/promises'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 // macOS file watches avoid recursive FSEvents churn, but bind an inode; refresh after events/sweeps to follow atomic replacement or creation.
 
@@ -8,6 +8,8 @@ export type RebindingFileWatch = {
   /** Re-stats the path, rebinding and reporting a change if it differs from the last look. */
   refresh: () => Promise<void>
   isBound: () => boolean
+  /** Whether the last readable look found no file; an unreadable stat keeps the previous answer. */
+  isMissing: () => boolean
   close: () => Promise<void>
 }
 
@@ -45,7 +47,7 @@ function fileSnapshot(entry: BigIntStats): FileSnapshot {
   }
 }
 
-export type RebindingFileChangeType = 'create' | 'update' | 'delete'
+type RebindingFileChangeType = 'create' | 'update' | 'delete'
 
 export function watchFileAcrossReplacement(
   path: string,
@@ -191,6 +193,7 @@ export function watchFileAcrossReplacement(
   return {
     refresh,
     isBound: () => watcher !== null,
+    isMissing: () => lastSeen === null,
     close: async () => {
       closed = true
       clearTimeout(coalesceTimer)

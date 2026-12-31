@@ -1,10 +1,11 @@
 import { useCallback, useState } from 'react'
 import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
-import type { AiVaultSession } from '../../../src/shared/ai-vault/contracts/ai-vault-types'
-import type { AgentSessionContinuationContextMode } from '../../../src/shared/agent-session/conversation-context/agent-session-continuation'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import type { AgentSessionContinuationContextMode } from '#shared/agent-session/conversation-context/agent-session-continuation'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
+import type { MobileResumeOperationOwnership } from './use-mobile-resume-operation-ownership'
 import { interpretOrThrowRefusalMessage } from '../transport/rpc/rpc-refusal-message'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { triggerError, triggerSelection } from '../platform/haptics/haptics'
@@ -23,7 +24,7 @@ import {
   supportsMobileHistoryHandoff,
   type MobileHistoryHandoff
 } from './mobile-history-session-handoff'
-import { requestsCwdOutsideWorkspaceRootForWorkspace } from '../../../src/shared/shell/launch/terminal-startup-cwd'
+import { requestsCwdOutsideWorkspaceRootForWorkspace } from '#shared/shell/launch/terminal-startup-cwd'
 
 type HandoffTarget = {
   session: AiVaultSession
@@ -46,14 +47,16 @@ export function useAgentHistoryHandoff(args: {
   client: RpcClient | null
   connState: ConnectionState
   worktrees: readonly Worktree[]
-  claimOwnership: () => () => void
+  claimOwnership: () => MobileResumeOperationOwnership
   /** Another resume or hand-off is running; this one waits for it. */
   isBusy: () => boolean
   setBusySessionId: (sessionId: string | null) => void
   showMessage: (message: string | null) => void
+  showToast: (message: string) => void
 }) {
   const t = useMobileTranslation()
-  const { client, connState, isBusy, claimOwnership, setBusySessionId, showMessage } = args
+  const { client, connState, isBusy, claimOwnership, setBusySessionId, showMessage, showToast } =
+    args
   // The session already open below gets the pane rather than a second copy of itself.
   const openLaunchedAgent = useOpenLaunchedAgent()
   // A computer too old to start an agent from a phone says so as the shared update line.
@@ -70,6 +73,10 @@ export function useAgentHistoryHandoff(args: {
     },
     [showMessage]
   )
+  const unreachable = useCallback(() => {
+    triggerError()
+    showToast(t('common.loadError.unreachable', "Couldn't reach your computer. Try again."))
+  }, [showToast, t])
 
   const open = useCallback(
     async (session: AiVaultSession): Promise<void> => {
@@ -77,10 +84,10 @@ export function useAgentHistoryHandoff(args: {
         return
       }
       if (!client || connState !== 'connected') {
-        fail(t('agentHistory.panel.waitingForHost', 'Waiting for host...'))
+        unreachable()
         return
       }
-      const assertCurrentOwner = claimOwnership()
+      const { assertCurrentOwner } = claimOwnership()
       setBusySessionId(session.id)
       showMessage(null)
       setNotice(null)
@@ -122,7 +129,7 @@ export function useAgentHistoryHandoff(args: {
           fail(
             t(
               'agentHistory.handoff.noContext',
-              'No session context is available to continue in a new session.'
+              'No thread context is available to continue in a new thread.'
             )
           )
           return
@@ -139,7 +146,7 @@ export function useAgentHistoryHandoff(args: {
         fail(
           error instanceof Error
             ? error.message
-            : t('agentHistory.handoff.launchFailed', 'Could not start a new session.')
+            : t('agentHistory.handoff.launchFailed', 'Could not start a new thread.')
         )
       } finally {
         setBusySessionId(null)
@@ -156,6 +163,7 @@ export function useAgentHistoryHandoff(args: {
       fail,
       setBusySessionId,
       showMessage,
+      unreachable,
       t
     ]
   )
@@ -168,10 +176,10 @@ export function useAgentHistoryHandoff(args: {
       }
       setTarget(null)
       if (!client) {
-        fail(t('agentHistory.panel.waitingForHost', 'Waiting for host...'))
+        unreachable()
         return
       }
-      const assertCurrentOwner = claimOwnership()
+      const { assertCurrentOwner } = claimOwnership()
       setBusySessionId(picked.session.id)
       triggerSelection()
       try {
@@ -222,7 +230,7 @@ export function useAgentHistoryHandoff(args: {
       openLaunchedAgent,
       setBusySessionId,
       showMessage,
-      t,
+      unreachable,
       target
     ]
   )

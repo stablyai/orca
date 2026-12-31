@@ -50,6 +50,7 @@ export function terminalLayoutEqual(
     sameStringRecord(a?.ptyIdsByLeafId, b.ptyIdsByLeafId) &&
     sameStringRecord(a?.buffersByLeafId, b.buffersByLeafId) &&
     sameStringRecord(a?.scrollbackRefsByLeafId, b.scrollbackRefsByLeafId) &&
-    sameStringRecord(a?.titlesByLeafId, b.titlesByLeafId)
+    sameStringRecord(a?.titlesByLeafId, b.titlesByLeafId) &&
+    sameStringRecord(a?.movedPtyIdsByLeafId, b.movedPtyIdsByLeafId)
   )
 }

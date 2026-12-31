@@ -1,16 +1,16 @@
-import { findGitSubcommandIndex } from '../../../../shared/git/commands/git-command-classification'
-import { GIT_MERGE_PREVIEW_TIMEOUT_MS } from '../../../../shared/git/commands/git-command-timeout'
+import { findGitSubcommandIndex } from '#shared/git/commands/git-command-classification'
+import { GIT_MERGE_PREVIEW_TIMEOUT_MS } from '#shared/git/commands/git-command-timeout'
 import {
   branchHasNoUnmergedChangesOnAnyTarget,
   branchHasNoUnmergedChangesWithLazyTargetRefresh,
   getBranchCleanupTargetRefs,
   isLocalTargetRef,
   type GitBranchCleanupExecOptions
-} from '../../../../shared/git/branches/git-branch-cleanup'
+} from '#shared/git/branches/git-branch-cleanup'
 import {
   createUnlandedProofMemo,
   UnlandedBranchProofs
-} from '../../../../shared/git/branches/git-branch-unlanded-memo'
+} from '#shared/git/branches/git-branch-unlanded-memo'
 import { readCommitPairScope } from '../../source-control/comparisons/commit-pair-cache'
 import { withLocalGitCapabilityCacheForExecution } from '../../command-runner/host-routing/git-capability-state'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'

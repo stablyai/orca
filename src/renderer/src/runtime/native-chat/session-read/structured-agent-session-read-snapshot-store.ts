@@ -1,14 +1,14 @@
-import { STRUCTURED_AGENT_SESSION_CLIENT_COALESCE_MS } from '../../../../../shared/agent-session/view/live-read/structured-agent-session-coalescer'
+import { STRUCTURED_AGENT_SESSION_CLIENT_COALESCE_MS } from '#shared/agent-session/view/live-read/structured-agent-session-coalescer'
 import { runChatReadListener } from './chat-read-listener-guard'
 import { markDocumentHeldDrawn } from './document-viewer-visibility'
-import type { AgentProviderSessionMetadata } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { agentProviderSessionsEqual } from '../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import type { AgentProviderSessionMetadata } from '#shared/agent-session/lifecycle/agent-session-resume'
+import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import {
   EMPTY_STRUCTURED_AGENT_SESSION,
   reduceStructuredAgentSession,
   type StructuredAgentSessionAction,
   type StructuredAgentSessionState
-} from '../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
+} from '#shared/agent-session/view/live-read/structured-agent-session-reducer'
 import type { StructuredAgentSessionReadSnapshot } from './structured-agent-session-read-owner-contract'
 
 /** Owns the mutable read snapshot and reduction transitions for one structured session read owner. */
@@ -75,12 +75,18 @@ export function createStructuredAgentSessionReadSnapshotStore({
         action.event.type !== 'end' &&
         !(action.event.type === 'batch' && action.event.hasNewer))
     if (state !== snapshot.state || current !== snapshot.current) {
-      setSnapshot({ ...snapshot, state, current })
+      setSnapshot({
+        ...snapshot,
+        state,
+        current,
+        catchUpFailed: snapshot.catchUpFailed && !current
+      })
     }
   }
-  const markStale = (): void => {
-    if (snapshot.current) {
-      setSnapshot({ ...snapshot, current: false })
+  const markStale = (contactLost: boolean): void => {
+    const catchUpFailed = contactLost && !snapshot.current
+    if (snapshot.current || catchUpFailed !== (snapshot.catchUpFailed ?? false)) {
+      setSnapshot({ ...snapshot, current: false, catchUpFailed })
     }
   }
   const setProviderSession = (providerSession: AgentProviderSessionMetadata | undefined): void => {

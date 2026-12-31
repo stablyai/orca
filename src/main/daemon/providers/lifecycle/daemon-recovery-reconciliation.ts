@@ -1,4 +1,4 @@
-import type { DaemonReplaceReason } from '../../../../shared/telemetry/daemon-lifecycle-telemetry'
+import type { DaemonReplaceReason } from '#shared/telemetry/daemon-lifecycle-telemetry'
 import { getDaemonExitClassification, takeLastDaemonExit } from '../../launch/daemon-exit-record'
 import { trackDaemonReplaced } from '../../observability/daemon-lifecycle-event'
 import type { DaemonPidOwner } from '../../endpoint/identity/daemon-endpoint-incarnation'

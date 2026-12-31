@@ -8,6 +8,8 @@ import { BROWSER_TAB_SPLIT_DIRECTIONS } from '../../browser/workspaces/browser-t
 export const BrowserTabCreateParams = lazyZodSchema(() =>
   z.object({
     url: OptionalString,
+    // A directly paired phone requests the host's home page. Older hosts keep the supplied blank URL.
+    useHomePage: z.boolean().optional(),
     worktree: OptionalString,
     page: OptionalString,
     profileId: OptionalString,

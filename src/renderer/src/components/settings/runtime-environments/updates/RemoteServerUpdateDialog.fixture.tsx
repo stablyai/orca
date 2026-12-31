@@ -1,5 +1,5 @@
-import type { RemoteServerUpdateEntry } from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
-import type { RemoteServerUpdateSupport } from '../../../../../../shared/remote-runtime/host-catalog/remote-server-update'
+import type { RemoteServerUpdateEntry } from '#shared/remote-runtime/host-updates/remote-server-update-coordinator'
+import type { RemoteServerUpdateSupport } from '#shared/remote-runtime/host-catalog/remote-server-update'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { RemoteServerUpdateDialog } from './RemoteServerUpdateDialog'
 

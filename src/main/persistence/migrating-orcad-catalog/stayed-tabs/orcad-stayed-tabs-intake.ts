@@ -2,17 +2,17 @@
 import {
   assertOrcadMigrationDormantWorkspaceSessionReferences,
   parseOrcadMigrationDormantWorkspaceSession
-} from '../../../../shared/orcad-migration/orcad-migration-dormant-session-validation'
-import { serializeOrcadMigrationValue } from '../../../../shared/orcad-migration/orcad-migration-manifest'
-import type { OrcadStayedTabNotTaken } from '../../../../shared/orcad-migration/orcad-stayed-tabs-import'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
-import { editorTabShowsFile } from '../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
-import type { TerminalLayoutSnapshot } from '../../../../shared/workspace-layout/terminal-tab-types'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import { filterWorkspaceSessionTabs } from '../../../../shared/workspace-session/workspace-session-tab-filter'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
+} from '#shared/orcad-migration/orcad-migration-dormant-session-validation'
+import { serializeOrcadMigrationValue } from '#shared/orcad-migration/orcad-migration-manifest'
+import type { OrcadStayedTabNotTaken } from '#shared/orcad-migration/orcad-stayed-tabs-import'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { editorTabShowsFile } from '#shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import { filterWorkspaceSessionTabs } from '#shared/workspace-session/workspace-session-tab-filter'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { extractSessionOwnersForTransfer } from '../../../orca-profiles/project-transfer/profile-session-owner-transfer'
 import {
   withoutDesktopFocus,
@@ -28,7 +28,7 @@ import { withoutOrcadMigrationDrafts } from '../source/worktrees/orcad-source-dr
 import { withFreeGroupIds } from './orcad-stayed-tab-group-ids'
 import { hasTabs } from './orcad-stayed-tabs-merge'
 
-export type StayedTabsIntake = {
+type StayedTabsIntake = {
   session: WorkspaceSessionState
   notTaken: OrcadStayedTabNotTaken[]
 }

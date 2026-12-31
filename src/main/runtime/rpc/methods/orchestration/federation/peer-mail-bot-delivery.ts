@@ -27,7 +27,7 @@ export async function deliverPeerMailToBot(
    *  `alsoOnAdmitted` commits with the request's admission. */
   pulled?: { environmentId: string; serverName: string; alsoOnAdmitted: () => void }
 ): Promise<'delivered' | { to: string; body?: string }> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   // The label is no party here, so the request reads as the owner's own.
   const sender = {
     address: params.senderLabel,
@@ -61,7 +61,7 @@ export async function deliverPeerMailToBot(
   if (admitting.has(params.messageId)) {
     throw new OrchestrationError(
       'delivery_in_progress',
-      `This mail is still being delivered on ${runtime.readMachineName()}; nothing more was applied.`,
+      `This mail is still being delivered on ${runtime.parts.host.readMachineName()}; nothing more was applied.`,
       { effectsApplied: false, retryable: true }
     )
   }
@@ -95,6 +95,7 @@ export async function deliverPeerMailToBot(
         messageId: params.messageId,
         senderSnapshot,
         carriedAskers: readPeerMailAskers(params.askers ?? []),
+        carriedIsFor: readPeerMailAskers(params.isFor ?? []),
         ...(teammate ? { teammate: { accountId: teammate.accountId } } : {}),
         // Who it is from, either side of the pairing: a server this computer pulls from by this
         // computer's catalog name for it, a client by its Orca's name for itself. It grants nothing here.
@@ -138,7 +139,7 @@ async function requireSharedBot(
   if (reached?.bot.id !== botId) {
     throw new OrchestrationError(
       'bot_not_shared',
-      `Only the agent shared with you on ${runtime.readMachineName()} takes mail from your agents, and ${to} is not it. Nothing was delivered.`,
+      `Only the agent shared with you on ${runtime.parts.host.readMachineName()} takes mail from your agents, and ${to} is not it. Nothing was delivered.`,
       { effectsApplied: false }
     )
   }

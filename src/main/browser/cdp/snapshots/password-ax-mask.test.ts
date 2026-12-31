@@ -9,7 +9,7 @@ import {
   type MockWebContents
 } from '../transport/cdp-ws-proxy-test-harness'
 import { maskPasswordAxTreeResult } from './password-ax-mask'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 vi.mock('electron', () => ({
   webContents: { fromId: vi.fn() }

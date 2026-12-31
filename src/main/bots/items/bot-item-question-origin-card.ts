@@ -1,30 +1,17 @@
 // Pure gating, legacy choice postId parsing, and exact Slack origin-thread matching for item asks.
 import { createHash } from 'node:crypto'
-import type { ConnectorChoiceRef } from '../../../shared/connectors/connector-cloud-contract'
-import type { ExternalConversationLink } from '../../../shared/connectors/external-conversation-link'
-import type { SlackPlace } from '../../../shared/connectors/slack-mirror-state'
+import {
+  CONNECTOR_ITEM_ASK_CARD_FEATURE,
+  CONNECTOR_ITEM_ASK_CARDS_OFF_FEATURE
+} from '#shared/connector-cloud-features'
+import type { ConnectorChoiceRef } from '#shared/connectors/connector-cloud-contract'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
+import type { SlackPlace } from '#shared/connectors/slack-mirror-state'
 
-// Default off until the host opts in via Settings -> Experimental (`experimentalSlackQuestionCards`).
-export const BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED = false
-
-let readHostSlackQuestionCards: () => boolean = () => BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED
-
-/** Binds the live host setting reader (`experimentalSlackQuestionCards`); defaults to off. */
-export function installBotItemSlackQuestionCardsReader(read: () => boolean): void {
-  readHostSlackQuestionCards = read
-}
-
-export function botItemSlackQuestionCardsEnabled(): boolean {
-  return readHostSlackQuestionCards()
-}
-
-export function botItemQuestionOriginEnabled(deps: {
-  enabled?: boolean | (() => boolean)
-}): boolean {
-  return typeof deps.enabled === 'function'
-    ? deps.enabled()
-    : (deps.enabled ?? botItemSlackQuestionCardsEnabled())
-}
+/** Whether the cloud posts new question cards now. */
+export const slackQuestionCardsOffered = (features: ReadonlySet<string>): boolean =>
+  features.has(CONNECTOR_ITEM_ASK_CARD_FEATURE) &&
+  !features.has(CONNECTOR_ITEM_ASK_CARDS_OFF_FEATURE)
 
 // `post-${postId}` must fit connector ref messageId's 128-char cap.
 const MAX_POST_ID_CHARS = 123

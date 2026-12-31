@@ -1,13 +1,13 @@
-import { isWorktreePaletteQueryTooLarge } from '../../../../../../shared/palette-match/worktree-palette-query-bounds'
+import { isWorktreePaletteQueryTooLarge } from '#shared/palette-match/worktree-palette-query-bounds'
 import { searchWorktreeDocuments } from '@/lib/workspace/search/worktrees/worktree-palette-search'
 import { buildWorktreePaletteDocuments } from '@/lib/workspace/search/worktrees/worktree-palette-document'
-import type { PaletteDocument } from '../../../../../../shared/palette-match/palette-document'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { WorkspaceStatus, Worktree } from '../../../../../../shared/worktree/types'
+import type { PaletteDocument } from '#shared/palette-match/palette-document'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorkspaceStatus, Worktree } from '#shared/worktree/types'
 import {
   composeWorktreeHostIdentity,
   getWorktreeHostIdentity
-} from '../../../../../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
 
 export type WorkspaceKanbanLaneView = {
   items: readonly Worktree[]

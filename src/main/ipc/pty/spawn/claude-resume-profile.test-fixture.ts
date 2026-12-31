@@ -1,3 +1,10 @@
+import {
+  continueKeptPane,
+  keptPaneAccount
+} from '../../../runtime/rpc/methods/accounts/kept-pane-account'
+import { resumeAccountErrors } from '#shared/terminal/pty/lifecycle/pane-attach-only-view'
+import type { assemblePtySpawnLaunchOptions } from './spawn-options-assembly'
+import type { createClaudeAccountRouting } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-claude-account-routing.test-fixture'
 import { claudeTerminalPaneAccount } from '../../../runtime/session-lifecycle/projection/claude-terminal-pane-account'
 import { prepareClaudeTerminal } from './claude-kept-resume'
 import { createRuntimePtySpawnState } from '../runtime/spawn-state'
@@ -8,7 +15,7 @@ import type { AgentProviderSessionMetadata } from '#shared/agent-session/lifecyc
 import { execFileSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect } from 'vitest'
+import { expect, vi } from 'vitest'
 import { getDaemonBashShellReadyRcfileContent } from '../../../daemon/shell-readiness/daemon-bash-shell-ready-rcfile'
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
 export function checkProfile(root: string, options: PtySpawnOptions, a: string, b: string) {
@@ -85,8 +92,8 @@ export async function checkRows(
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only status rows and the terminal identity reader are used in preflight.
   deps.runtime = {
-    getAgentRowsForProviderSession: () => rows,
     parts: {
+      agents: { getAgentRowsForProviderSession: () => rows },
       usageLimits: {
         getAutomaticSwitchRuntime: () => ({ adapters: new Map([['claude', { terminal }]]) })
       }
@@ -125,4 +132,72 @@ export async function checkRows(
   expect(await check({ connectionId: 'ssh' })).toBeUndefined()
   expect(await check({}, true)).toBeUndefined()
   expect(await check({ assertManualResume: () => {} })).toBeUndefined()
+}
+
+export async function checkNamedPane(
+  accounts: ReturnType<ReturnType<typeof createClaudeAccountRouting>['install']>,
+  providerSession: { id: string; transcriptPath: string },
+  pick: (by: 'person' | 'automatic', keep?: boolean) => void,
+  stubPlatform: (platform: NodeJS.Platform) => void,
+  resume: (pane: string) => ReturnType<typeof assemblePtySpawnLaunchOptions>
+) {
+  const originalPlatform = process.platform
+  const { id, transcriptPath: original } = providerSession
+  const home = accounts.homeA.path
+  // One press names this pane, this conversation and b; anything else by then starts nothing.
+  const paneKey = `tab:${id}`
+  const press = { worktreeId: 'w', paneKey, conversationId: id, sessionId: id }
+  const started = vi.fn(async () => null)
+  const paneWith = (mainAgent?: object) =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the pane's row, saved record and start status are all these calls read.
+    ({
+      parts: {
+        agents: {
+          getAgentStatusRowsForPane: () => [
+            { agentType: 'claude', providerSession, paneKey, stateStartedAt: 2, mainAgent }
+          ],
+          getAgentRowsForProviderSession: () => []
+        },
+        host: { requireStore: () => ({ getSettings: () => accounts.settings }) },
+        records: {
+          paneStarts: {
+            startStatuses: {
+              peek: () =>
+                mainAgent ? null : { status: 'failed', reason: resumeAccountErrors.removed }
+            }
+          }
+        },
+        restoredPanes: { ensureRestoredPaneStarted: started }
+      }
+    }) as unknown as OrcaRuntimeService
+  pick('automatic')
+  await expect(continueKeptPane(paneWith(), { ...press, accountId: 'b' }, false)).rejects.toThrow()
+  await expect(continueKeptPane(paneWith(), { ...press, accountId: null }, false)).rejects.toThrow()
+  pick('person', true)
+  await expect(continueKeptPane(paneWith(), { ...press, accountId: 'a' }, false)).rejects.toThrow()
+  expect(started).not.toHaveBeenCalled()
+  const pinned = async () => {
+    const { spawnOptions, applyTeamRules } = await resume(paneKey)
+    expect(spawnOptions.env?.ORCA_CLAUDE_RESUME_HOME).toBe(accounts.homeB.path)
+    pick('automatic')
+    expect(() => applyTeamRules(spawnOptions)).toThrow('could not verify')
+    return null
+  }
+  started.mockImplementationOnce(pinned)
+  await continueKeptPane(paneWith(), { ...press, accountId: 'b' }, false)
+  pick('person', true)
+  // A gateway's 401 on b's own terminal is no sign-out of b.
+  providerSession.transcriptPath = original.replace(home, accounts.homeB.path)
+  const gateway401 = {
+    outcome: 'failure',
+    failure: { error: 'authentication_failed', message: 'API Error: 401 bad gateway' }
+  }
+  expect(await keptPaneAccount(paneWith(gateway401), paneKey)).toBeNull()
+  // Named without its credentials, b is not back, so a refused terminal does not start by itself.
+  stubPlatform('linux')
+  expect(await keptPaneAccount(paneWith(), paneKey)).toBeNull()
+  writeFileSync(join(accounts.homeB.path, '.credentials.json'), '{}')
+  expect(await keptPaneAccount(paneWith(), paneKey)).toMatchObject({ state: 'signed_in' })
+  stubPlatform(originalPlatform)
+  providerSession.transcriptPath = original
 }

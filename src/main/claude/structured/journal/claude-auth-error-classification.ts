@@ -1,3 +1,8 @@
+import type { AgentTurnFailure } from '#shared/agent-status/lifecycle/main-agent-status'
+import {
+  isClaudeTerminalSignOut,
+  normalizeClaudeTerminalError
+} from '#shared/program-status/claude-refused-report'
 import { claudeRecord, claudeText } from './claude-structured-item-translation'
 
 const CLAUDE_API_ERROR_STATUS_PATTERNS = [
@@ -108,7 +113,7 @@ function readEmbeddedErrorCode(text: string): string | null {
   }
 }
 
-export function isUpstreamNonAuthErrorText(text: string): boolean {
+function isUpstreamNonAuthErrorText(text: string): boolean {
   if (!text) {
     return false
   }
@@ -153,6 +158,32 @@ export function claudeAuthFailureKind(
     return 'providerResponseFailed'
   }
   return 'notSignedIn'
+}
+
+const CLAUDE_TERMINAL_POLICY_DENIAL =
+  /^your organization has disabled api key authentication(?:\s\u00b7\s|$)/
+
+/** Claude's own tag for a working login whose account has no plan Claude Code may use. */
+export const CLAUDE_NO_SUBSCRIPTION_ERROR = 'oauth_org_not_allowed'
+
+export function classifyClaudeTerminalAuthFailure(failure: AgentTurnFailure | undefined) {
+  if (failure?.error === CLAUDE_NO_SUBSCRIPTION_ERROR) {
+    return 'noSubscription'
+  }
+  if (failure?.error !== 'authentication_failed') {
+    return null
+  }
+  const raw = failure.message ?? ''
+  const norm = normalizeClaudeTerminalError(raw)
+  if (isClaudeTerminalSignOut(norm)) {
+    return 'signedOut'
+  }
+  if (isUpstreamNonAuthErrorText(raw)) {
+    return 'upstream_error'
+  }
+  return claudeMessageHttpStatus({}, raw) === 403 || CLAUDE_TERMINAL_POLICY_DENIAL.test(norm)
+    ? 'request_refused'
+    : 'auth_unconfirmed'
 }
 
 export function claudeAssistantText(message: Record<string, unknown>): string {
