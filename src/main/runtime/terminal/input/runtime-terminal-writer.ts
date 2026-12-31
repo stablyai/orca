@@ -99,13 +99,14 @@ export class RuntimeTerminalWriter {
     payload: string,
     options: RuntimeTerminalWriteOptions
   ): Promise<WriteSettlement | undefined> {
+    const typing = options.finishOnceTyping ? { ...options, signal: undefined } : options
     if (!action.interrupt || !(action.text || action.enter)) {
-      return this.writeActionWithinLimit(ptyId, action, payload, options)
+      return this.writeActionWithinLimit(ptyId, action, payload, typing)
     }
     const generation = this.foreground.generationOf(ptyId)
     // The terminal can restart during a wait; the input was not meant for the new process.
-    const assertCurrent = (): void => {
-      if (options.signal?.aborted) {
+    const assertCurrent = (signal = typing.signal): void => {
+      if (signal?.aborted) {
         throw new Error('request_aborted')
       }
       if (this.foreground.generationOf(ptyId) !== generation) {
@@ -115,19 +116,19 @@ export class RuntimeTerminalWriter {
     // An idle agent such as Codex quits on Ctrl+C and its shell would run the text, so an unproven
     // foreground keeps the interrupt last.
     const interruptsFirst = await this.foreground.provesNoAgent(ptyId)
-    assertCurrent()
+    assertCurrent(options.signal)
     if (!interruptsFirst) {
-      return this.writeActionWithinLimit(ptyId, action, payload, options)
+      return this.writeActionWithinLimit(ptyId, action, payload, typing)
     }
-    const settlement = await this.writeChunks(ptyId, '\x03', options)
+    const settlement = await this.writeChunks(ptyId, '\x03', typing)
     if (settlement && settlement.outcome !== 'accepted') {
       return settlement
     }
-    await waitForTerminalWriteDelay(INTERRUPT_SETTLE_MS, options.signal)
+    await waitForTerminalWriteDelay(INTERRUPT_SETTLE_MS, typing.signal)
     assertCurrent()
     const text = (await options.prepareTextAfterInterrupt?.()) ?? action.text
     assertCurrent()
-    return this.writeActionWithinLimit(ptyId, { text, enter: action.enter }, payload, options)
+    return this.writeActionWithinLimit(ptyId, { text, enter: action.enter }, payload, typing)
   }
 
   private async writeActionWithinLimit(

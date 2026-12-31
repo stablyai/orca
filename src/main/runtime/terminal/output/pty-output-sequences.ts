@@ -28,8 +28,8 @@ export class PtyOutputSequences {
   private readonly endpointLosses = new Map<string, EndpointLoss[]>()
   /** The daemon's output count when main reattached to a running process, in the daemon's numbering. */
   private readonly reattachedSequences = new Map<string, number>()
-  /** PTYs whose current process printed output main never received. */
-  private readonly gappedPtys = new Set<string>()
+  /** Where main last missed output the current process printed. */
+  private readonly gapSequences = new Map<string, number>()
 
   of(ptyId: string): number {
     return this.sequences.get(ptyId) ?? 0
@@ -47,15 +47,12 @@ export class PtyOutputSequences {
   }
 
   noteGap(ptyId: string, droppedChars: number): void {
-    this.gappedPtys.add(ptyId)
-    if (droppedChars > 0) {
-      // The daemon's snapshot counts the bytes it dropped, so skipping them would repeat live chunks.
-      this.advance(ptyId, droppedChars)
-    }
+    // The daemon's snapshot counts the bytes it dropped, so skipping them would repeat live chunks.
+    this.gapSequences.set(ptyId, this.advance(ptyId, Math.max(0, droppedChars)))
   }
 
   hasGap(ptyId: string): boolean {
-    return this.gappedPtys.has(ptyId)
+    return this.gapSequences.has(ptyId)
   }
 
   /** The provider's output count when main reattached to a process already running. */
@@ -179,7 +176,10 @@ export class PtyOutputSequences {
       this.reattachedSequences.set(ptyId, baseline)
     } else if (providerSequence.generation === 'reset') {
       this.reattachedSequences.delete(ptyId)
-      this.gappedPtys.delete(ptyId)
+      // The new process can already have lost output before its spawn reply arrives.
+      if ((this.gapSequences.get(ptyId) ?? 0) <= sequenceAtSpawnStart) {
+        this.gapSequences.delete(ptyId)
+      }
     }
     this.reconciledPtys.add(ptyId)
     this.providerOffsets.set(ptyId, providerOffset)
@@ -203,6 +203,6 @@ export class PtyOutputSequences {
     this.providerOffsets.delete(ptyId)
     this.endpointLosses.delete(ptyId)
     this.reattachedSequences.delete(ptyId)
-    this.gappedPtys.delete(ptyId)
+    this.gapSequences.delete(ptyId)
   }
 }
