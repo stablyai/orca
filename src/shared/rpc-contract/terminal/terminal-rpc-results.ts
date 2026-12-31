@@ -22,6 +22,7 @@ import type {
   RuntimeWorktreeTerminalCloseResult
 } from '../../terminal/runtime/runtime-terminal-contracts'
 import type { RuntimeTerminalSend } from '../../terminal/runtime/runtime-terminal-send-contract'
+import type { CustomCliLaunchPublicTerminal } from '../../agent-launch/custom-cli-agents'
 import type { RuntimeTerminalReveal } from '../../workspace-layout/terminal-surfaces/terminal-pane-reveal'
 import type { WindowTabCreateReply } from './window-tab-start-params'
 import type { WithRunLocation } from '../../execution-host/host-run-location'
@@ -38,6 +39,14 @@ type WithRunLocationRows<T extends { terminals: unknown[] }> = Omit<T, 'terminal
 }
 
 export type TerminalRpcResults = {
+  'customCliAgent.launch': {
+    terminal: CustomCliLaunchPublicTerminal
+    frameSeq?: number
+    customAgentId: string
+    customAgentName: string
+    promptDelivered?: boolean
+    warning?: string
+  }
   'terminal.agentId': { orcaSessionId: OrcaSessionAddress | null }
   'terminal.agentStatus': { agentStatus: RuntimeTerminalAgentStatus }
   'terminal.close': { close: RuntimeTerminalClose }

@@ -9,7 +9,7 @@ import type {
   ReviewScreenState
 } from '../diff-state/mobile-diff-review-screen-model'
 import type { ReviewSheet, ReviewSheetIntents } from './mobile-diff-review-sheets'
-import type { MobileReviewTerminalTab } from '../terminal-delivery/review-terminal-reply-schema'
+import type { MobileReviewNotesTarget } from '../terminal-delivery/review-terminal-reply-schema'
 import type { MobileDiffReviewNoteDraft } from '../review-notes/use-mobile-diff-review-note-draft'
 import { sourceFileDiffOpenRun } from '../../../files/session-documents/mobile-source-file-open-operations'
 import { selectOpenedSessionFileTab } from '../diff-state/select-opened-session-file-tab'
@@ -130,6 +130,7 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
     worktreeId,
     screenState,
     currentItem,
+    sheet,
     readLatestDiff,
     composerBody,
     saveReviewNotes
@@ -150,10 +151,10 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
     clearSentNotes,
     copyNotes,
     createTerminalAndSend,
-    loadTerminals,
+    loadTargets,
     openSendSheet,
     sendNoteNow,
-    sendPromptToTerminal
+    sendNotes
   } = useMobileDiffReviewSendActions({
     client,
     connState,
@@ -246,12 +247,12 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
     discardFile,
     unstageItem: (item: MobileDiffReviewQueueItem) => moveItem(item, 'unstaged'),
     saveComposer,
-    sendPromptToTerminal,
-    loadTerminals,
-    // `terminals` are the ones the sheet already listed; the draft clears once the note is saved.
+    sendNotes,
+    loadTargets,
+    // `targets` are the ones the sheet already listed; the draft clears once the note is saved.
     sendRange: async (
       sheet: Extract<ReviewSheet, { kind: 'range' }>,
-      terminals?: readonly MobileReviewTerminalTab[]
+      targets?: readonly MobileReviewNotesTarget[]
     ): Promise<{ ok: true } | { ok: false; error: string | null; unansweredId?: string }> => {
       const saved = await saveRangeNote(sheet)
       if (!('comment' in saved)) {
@@ -259,7 +260,10 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
       }
       clearSavedNote(composerBody)
       sheets.closeSheet('range', sheet)
-      await sendNoteNow(saved.comment, terminals)
+      // Closed while it was saved: the note stays on its line, unsent.
+      if (!saved.closed) {
+        await sendNoteNow(saved.comment, targets)
+      }
       return { ok: true }
     },
     // Staging drops the file from the uncommitted queue; land on the file after it, wrapping from the last.

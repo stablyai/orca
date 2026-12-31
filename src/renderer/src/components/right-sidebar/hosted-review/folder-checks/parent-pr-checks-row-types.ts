@@ -55,7 +55,7 @@ export type ParentPrChecksGroupKey =
 export type ParentPrChecksRow = {
   /** The workspace's host identity; ids repeat across hosts. */
   id: string
-  refreshIdentity: string
+  checkDetailsContextKey: string
   worktree: Worktree
   repo: Repo | null
   branch: string | null

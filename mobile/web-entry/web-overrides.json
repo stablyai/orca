@@ -163,7 +163,7 @@
     },
     {
       "file": "src/platform/speech/on-device-speech-locale.web.ts",
-      "reason": "The language the phone's recognizer is asked about. The native file reads the device's language list through expo-localization, which the page does not load; the WebView's navigator.languages is that same list, so the shell's Voice settings and the session page ask about one locale."
+      "reason": "The language the phone's recognizer is asked about. The native file reads the device's language list through expo-localization, which the page does not load; this one reads the WebView's navigator.languages, whose region can differ, so the shell uses its own locale and only older shells use the one the page sends."
     },
     {
       "file": "src/platform/document-viewing/document-opener.web.ts",

@@ -1277,6 +1277,16 @@
         "insert": "Insert",
         "codeBlock": "Code block",
         "math": "Math"
+      },
+      "page": {
+        "titlePlaceholder": "Untitled page",
+        "starterTodo": "To-do list",
+        "starterTracker": "Project tracker",
+        "starterWeekly": "Weekly update",
+        "starterFeedback": "Feedback tracker",
+        "moreTemplates": "More templates",
+        "templateReadError": "Couldn't read template.",
+        "templatesDescription": "Choose a Markdown template to insert."
       }
     },
     "markdownPreview": {
@@ -11106,9 +11116,6 @@
           "codexConfigSyncBlankSource": "Codex is still using the settings it last synced because {{value0}} is empty. That is expected while a synced folder finishes downloading.",
           "codexConfigSyncManagedHomeUnavailable": "Orca could not read this account’s Codex files just now, so settings may not be syncing. This usually clears on its own — antivirus or a backup tool briefly locks them.",
           "codexConfigSyncUnreadableSource": "Codex is still using the settings it last synced because {{value0}} could not be read. Check that file's permissions.",
-          "codexLoginLinkPending": "Open this link in the browser or profile you want to use to sign in to Codex.",
-          "codexLoginLinkCopy": "Copy link",
-          "codexLoginLinkOpen": "Open",
           "7c5d8a4e1b": "MiniMax API key was not saved.",
           "4d2c7b9e83": "MiniMax API key saved.",
           "f8a4b9d210": "MiniMax endpoint",
@@ -19577,6 +19584,14 @@
           "pairedDescription": "It can’t connect until you pair it again.",
           "removed": "Phone removed",
           "notRemoved": "Couldn’t remove the phone"
+        },
+        "relayUnavailableReason": {
+          "network": "Orca couldn’t connect to Relay. Check your network connection or DNS, or use LAN.",
+          "timeout": "The Relay service didn’t respond in time. Check your network connection, or use LAN.",
+          "proxy": "Orca couldn’t apply your proxy settings, so it didn’t connect to Relay. Check your proxy settings, or use LAN.",
+          "serverError": "The Relay service returned an error (HTTP {{status}}). Try again later, or use LAN.",
+          "connectionClosed": "Orca’s connection to the Relay service closed. Try again later, or use LAN.",
+          "unknown": "Orca Relay isn’t connected right now. Try again later, or use LAN."
         }
       },
       "gitlab": {
@@ -24169,7 +24184,6 @@
         "uploadWslOffline": "Can't attach {{name}}: Orca no longer opens its project in {{distro}} from Windows. Copy the file to a Windows folder first.",
         "uploadOldHost": "{{host}} can't receive files. Update Orca on it.",
         "uploadMoreNotAttached": "{{count}} more files weren't attached",
-        "uploadingLabel": "Uploading",
         "waitingForUpload": "Waiting for upload to finish…",
         "pasteSaving": "Saving pasted text…",
         "preparingDrop": "Preparing dropped files…",
@@ -26159,6 +26173,7 @@
         "continuesOn": "Continues on {{computer}}",
         "connect": "Connect",
         "tryAgain": "Try again",
+        "continueInCopy": "Continue in a copy",
         "keepHere": "Keep it here",
         "notThere": "The chat isn’t on {{computer}}.",
         "cannotReach": "Can’t reach {{computer}}. The chat may already be there.",
@@ -27094,7 +27109,7 @@
           "gitUnknown": "Couldn't read Git status",
           "wslStopped": "WSL distro isn't running",
           "archiveUnavailable": "Archive not available",
-          "archiveScript": "Has an archive script",
+          "archiveScript": "May have an archive script",
           "removing": "Already being removed",
           "folderWorkspaceSibling": "Another repository in this workspace is still in use",
           "waiting": "Waiting",
@@ -28768,6 +28783,12 @@
     },
     "errors": {
       "runtimeHostsUnavailable": "Runtime hosts are unavailable."
+    },
+    "oldFolder": {
+      "title": "Resume in the original folder?",
+      "description": "This chat ran in {{folder}}. Its workspace may have moved to a Windows drive since. If it has, an agent started there changes files you don’t see in your workspace.",
+      "handOff": "To go on in your workspace, use “{{action}}”.",
+      "confirm": "Resume in the original folder"
     }
   },
   "common": {
@@ -28788,6 +28809,13 @@
     "remove": "Remove"
   },
   "terminal": {
+    "accountRefusal": {
+      "removed": "{{agent}} account removed",
+      "removedDetail": "This terminal's conversation was deleted with it.",
+      "unreadable": "Couldn't read the {{agent}} account",
+      "tryAgain": "Try again",
+      "trying": "Trying again…"
+    },
     "codexRestart": {
       "sharedWindowsHistory": "Orca can’t safely restart Codex on the selected account. Try Restart again, or open a new Codex pane.",
       "title": "Codex account switched",
@@ -32622,7 +32650,7 @@
         "slackRefusedReason": "Slack refused to set up the app: {{reason}}",
         "unknownBot": "Orca Cloud has not seen this bot yet. Try again in a minute.",
         "wrongWorkspace": "This bot’s Slack app is in another workspace. Remove it from Slack first.",
-        "workspaceLimit": "This bot is already in {{count}} Slack workspaces, the most it can be in. Remove it from one, then try again.",
+        "workspaceLimit": "This bot has reached the limit of {{count}} Slack workspaces, including any where it isn’t installed yet. Remove it from one workspace at a time, trying again after each.",
         "notInstalled": "Add this bot to Slack first.",
         "signedOut": "Sign in to Orca Cloud to connect Slack.",
         "unreachable": "Orca Cloud could not be reached. Check your connection and try again.",
@@ -32863,6 +32891,7 @@
       "emptySubtitle": "Ask {{name}} anything. It remembers what matters across chats.",
       "nothingToReport": "Nothing to report",
       "mentionPaused": "Paused",
+      "mentionNameOnHost": "{{name}} on {{host}}",
       "mentionUnreachable": "Unreachable",
       "mentionPlaceholder": "Ask anything, @ or /",
       "mentionLabel": "Mentioned bot: {{name}}",

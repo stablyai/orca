@@ -727,6 +727,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'credentialGateway.csr': CALLERS_0,
   'credentialGateway.reset': CALLERS_0,
   'credentialGateway.toolConfig': CALLERS_0,
+  'customCliAgent.launch': CALLERS_0,
   'desktop.openMobilePairing': CALLERS_0,
   'desktop.openWindowInBackground': CALLERS_0,
   'desktopBrowserBridge.attach': CALLERS_0,

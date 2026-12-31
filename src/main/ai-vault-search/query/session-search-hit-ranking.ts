@@ -18,6 +18,7 @@ export type SessionRow = {
   title: string
   cwd: string | null
   branch: string | null
+  created_at: string | null
   updated_at: string | null
   subagent_source?: 'codex' | 'orca' | null
   message_count: number

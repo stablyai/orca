@@ -194,6 +194,7 @@ import {
 } from './agent-conversation-params'
 import { AgentLaunch, AgentLaunchReplay } from './agent-launch/agent-launch-params'
 import { AgentLaunchSettingsMutation } from './agent-launch/agent-launch-settings-params'
+import { CustomCliAgentLaunch } from './agent-launch/custom-cli-agent-launch-params'
 import {
   AiVaultDeleteSessionParams,
   AiVaultListSessionsParams,
@@ -2094,6 +2095,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'credentialGateway.csr': GatewayClientCsrParams,
   'credentialGateway.reset': GatewayClientCsrParams,
   'credentialGateway.toolConfig': GatewayClientCsrParams,
+  'customCliAgent.launch': CustomCliAgentLaunch,
   'desktop.openMobilePairing': DesktopOpenMobilePairingParamsSchema,
   'desktop.openWindowInBackground': null,
   'desktopBrowserBridge.attach': DesktopBrowserBridgeAttachParams,

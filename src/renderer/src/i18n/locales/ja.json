@@ -6002,8 +6002,8 @@
             "copyTerminalId": "ターミナル ID をコピー",
             "2cf85a6a55": "ペイン ID をコピー",
             "06c2b0f043": "ペインのサイズを均等にする",
-            "98bccf4fa2": "ターミナルを下に分割",
-            "20e565d865": "ターミナルを右に分割",
+            "98bccf4fa2": "ペインを下に分割",
+            "20e565d865": "ペインを右に分割",
             "8a7ddb8b8a": "Agent セッションをフォーク…",
             "0a82b0608c": "クイックコマンドを追加…",
             "9528a65ef8": "クイックコマンドはありません",
@@ -6413,8 +6413,8 @@
             "20baa43c05": "なし",
             "60f958ec75": "タブを固定する",
             "417722e9c2": "タブの固定を解除する",
-            "splitTerminalRight": "ターミナルを右に分割",
-            "splitTerminalDown": "ターミナルを下に分割"
+            "splitTerminalRight": "ペインを右に分割",
+            "splitTerminalDown": "ペインを下に分割"
           },
           "TabBar": {
             "b1a132357f": "新規タブ",
@@ -9753,9 +9753,6 @@
           "codexConfigSyncUnreadableSource": "{{value0}} を読み取れなかったため、Codex は最後に同期した設定を使い続けています。そのファイルの権限を確認してください。",
           "62ab430f94": "ブラウザの DevTools → ネットワーク → 任意の opencode.ai リクエストから、__Host-console_session を含む完全な Cookie ヘッダーを貼り付けます (例:",
           "0335bd31d5": "レート制限を取得するために、__Host-console_session を含む完全な opencode.ai Cookie ヘッダーを貼り付けます。",
-          "codexLoginLinkPending": "Codex へのサインインに使用するブラウザまたはプロファイルでこのリンクを開いてください。",
-          "codexLoginLinkCopy": "リンクをコピー",
-          "codexLoginLinkOpen": "オープン",
           "7c5d8a4e1b": "MiniMax API キーが保存されませんでした。",
           "4d2c7b9e83": "MiniMax API キーが保存されました。",
           "f8a4b9d210": "MiniMax エンドポイント",
@@ -18239,6 +18236,14 @@
           "pairedDescription": "もう一度ペアリングするまで接続できません。",
           "removed": "スマートフォンを削除しました",
           "notRemoved": "スマートフォンを削除できませんでした"
+        },
+        "relayUnavailableReason": {
+          "network": "Orca は Relay サービスに接続できませんでした。ネットワーク接続または DNS を確認するか、LAN を使用してください。",
+          "timeout": "Relay サービスから時間内に応答がありませんでした。ネットワーク接続を確認するか、LAN を使用してください。",
+          "proxy": "Orca はプロキシ設定を適用できなかったため、Relay に接続しませんでした。プロキシ設定を確認するか、LAN を使用してください。",
+          "serverError": "Relay サービスがエラーを返しました (HTTP {{status}})。後でもう一度試すか、LAN を使用してください。",
+          "connectionClosed": "Orca と Relay サービスの接続が閉じられました。後でもう一度試すか、LAN を使用してください。",
+          "unknown": "Orca Relay は現在接続されていません。後でもう一度試すか、LAN を使用してください。"
         }
       },
       "gitlab": {
@@ -18477,8 +18482,8 @@
           "WorkbenchAnimatedVisual": {
             "633a91e358": "思考中…",
             "932c4b3a97": ">",
-            "ca2cfbf188": "ターミナルを下に分割",
-            "e370fa8c2b": "ターミナルを右に分割",
+            "ca2cfbf188": "ペインを下に分割",
+            "e370fa8c2b": "ペインを右に分割",
             "b85eab49dd": "src/auth/session.ts",
             "99f5224f1e": "編集",
             "0d93c298a7": "throw src/auth",
@@ -22703,7 +22708,6 @@
         "codeLanguagePick": "コードブロックの言語",
         "retryUpload": "アップロードを再試行",
         "uploadFailed": "アップロードに失敗しました",
-        "uploadingLabel": "アップロード中",
         "waitingForUpload": "アップロードの完了を待機中…",
         "pasteSaving": "貼り付けたテキストを保存中…",
         "preparingDrop": "ドロップされたファイルを準備しています…",
@@ -24793,6 +24797,7 @@
         "continuesOn": "{{computer}} で続いています",
         "connect": "接続",
         "tryAgain": "再試行",
+        "continueInCopy": "コピーで続ける",
         "keepHere": "ここに残す",
         "notThere": "チャットは {{computer}} にありません。",
         "cannotReach": "{{computer}} に接続できません。チャットはすでにそちらにある可能性があります。",
@@ -25708,7 +25713,7 @@
           "folderWorkspaceSibling": "このワークスペースの別のリポジトリが使用中",
           "activeWorkspace": "現在開いています",
           "agentRunning": "Agent が実行中",
-          "archiveScript": "アーカイブスクリプトあり",
+          "archiveScript": "アーカイブスクリプトがある可能性あり",
           "archiveUnavailable": "アーカイブを利用できません",
           "gitUnknown": "Git の状態を読み取れませんでした",
           "wslStopped": "WSL ディストリビューションが実行されていません",
@@ -27744,6 +27749,16 @@
         "insert": "挿入",
         "codeBlock": "コードブロック",
         "math": "数式"
+      },
+      "page": {
+        "titlePlaceholder": "無題のページ",
+        "starterTodo": "ToDo リスト",
+        "starterTracker": "プロジェクト管理表",
+        "starterWeekly": "週次報告",
+        "starterFeedback": "フィードバック管理表",
+        "moreTemplates": "その他のテンプレート",
+        "templateReadError": "テンプレートを読み取れませんでした。",
+        "templatesDescription": "挿入する Markdown テンプレートを選択してください。"
       }
     },
     "fileLoad": {
@@ -28562,6 +28577,12 @@
     "sessionAccountUnknown": "不明",
     "errors": {
       "runtimeHostsUnavailable": "ランタイムホストが利用できません。"
+    },
+    "oldFolder": {
+      "title": "元のフォルダーで再開しますか？",
+      "description": "このチャットは {{folder}} で実行されていました。その後、ワークスペースが Windows ドライブに移動した可能性があります。移動している場合、そこで開始した Agent は、ワークスペースに表示されないファイルを変更します。",
+      "handOff": "ワークスペースで続けるには、「{{action}}」を使用してください。",
+      "confirm": "元のフォルダーで再開"
     }
   },
   "common": {
@@ -29112,6 +29133,13 @@
     "failed": "ファイルを開けませんでした。"
   },
   "terminal": {
+    "accountRefusal": {
+      "removed": "{{agent}} アカウントは削除されました",
+      "removedDetail": "このターミナルの会話も一緒に削除されました。",
+      "unreadable": "{{agent}} アカウントを読み取れませんでした",
+      "tryAgain": "もう一度試す",
+      "trying": "再試行中…"
+    },
     "codexRestart": {
       "sharedWindowsHistory": "選択中のアカウントで Codex を安全に再起動できません。もう一度「再起動」を選ぶか、新しい Codex ペインを開いてください。",
       "title": "Codex アカウントを切り替えました",
@@ -30293,8 +30321,8 @@
       "terminalToggleNativeChat": "チャット UI とターミナルを切り替え",
       "terminalClosePane": "アクティブなペインを閉じる",
       "terminalCopySessionId": "セッション ID をコピー",
-      "terminalSplitRight": "ターミナルを右に分割",
-      "terminalSplitDown": "ターミナルを下に分割",
+      "terminalSplitRight": "ペインを右に分割",
+      "terminalSplitDown": "ペインを下に分割",
       "terminalSwitchInputSource": "入力ソース / 言語を切り替え（ネイティブ）",
       "newAgentTab": "新規 {{agent}} タブ",
       "tabNewBrowserSplitRight": "右の分割ペインに新規ブラウザタブ",
@@ -32304,6 +32332,7 @@
       "emptySubtitle": "{{name}} に何でも聞いてください。大切なことはチャットをまたいで覚えています。",
       "nothingToReport": "報告することはありません",
       "mentionPaused": "一時停止中",
+      "mentionNameOnHost": "{{host}} の {{name}}",
       "mentionUnreachable": "送信不可",
       "mentionPlaceholder": "何でも聞いてください（@ または /）",
       "mentionLabel": "メンションされたボット: {{name}}",
@@ -34172,7 +34201,7 @@
         "slackRefusedReason": "Slack がアプリのセットアップを拒否しました: {{reason}}",
         "unknownBot": "Orca Cloud はまだこのボットを認識していません。1 分ほどしてから、もう一度お試しください。",
         "wrongWorkspace": "このボットの Slack アプリは別のワークスペースにあります。先に Slack から削除してください。",
-        "workspaceLimit": "このボットはすでに上限の {{count}} 件の Slack ワークスペースに追加されています。いずれかのワークスペースから削除してから、もう一度お試しください。",
+        "workspaceLimit": "このボットは、まだインストールされていないものも含めて、Slack ワークスペースの上限 {{count}} 件に達しています。ワークスペースから 1 つずつ削除し、そのたびにもう一度お試しください。",
         "notInstalled": "先にこのボットを Slack に追加してください。",
         "signedOut": "Slack に接続するには Orca Cloud にサインインしてください。",
         "unreachable": "Orca Cloud に接続できませんでした。接続を確認して、もう一度お試しください。",

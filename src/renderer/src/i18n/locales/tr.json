@@ -1261,6 +1261,16 @@
         "codeBlock": "Kod bloğu",
         "math": "Matematik"
       },
+      "page": {
+        "titlePlaceholder": "Adsız sayfa",
+        "starterTodo": "Yapılacaklar listesi",
+        "starterTracker": "Proje takibi",
+        "starterWeekly": "Haftalık durum raporu",
+        "starterFeedback": "Geri bildirim takibi",
+        "moreTemplates": "Diğer şablonlar",
+        "templateReadError": "Şablon okunamadı.",
+        "templatesDescription": "Eklenecek Markdown şablonunu seçin."
+      },
       "tableCellCheckbox": {
         "label": "Onay kutusunu değiştir"
       }
@@ -4902,7 +4912,7 @@
       "activateAiVaultStructuredSession": {
         "gone": "Bu sohbet artık bu sunucuda değil, bu yüzden burada yeniden açılamıyor.",
         "hostCannotOpen": "Orca güncellenene kadar bu sohbet yeniden açılamaz.",
-        "worktreeDeleted": "Çalışma ağacı silindi.",
+        "worktreeDeleted": "Worktree silindi.",
         "projectRemoved": "Proje Orca’dan kaldırıldı.",
         "folderWorkspaceRemoved": "Klasör çalışma alanı kaldırıldı.",
         "notLocatedNamed": "Orca, {{agent}} ajanının nerede çalıştığını bulamadığı için ajanı açamıyor.",
@@ -9582,7 +9592,7 @@
           "moreLoadedPaths": "ve yüklenmiş {{value0}} dosya yolu daha"
         },
         "ImportedWorktreesVisibilityLine": {
-          "b7a87dc32f": "Çalışma ağacını göster",
+          "b7a87dc32f": "Worktree'yi göster",
           "ad99f4eea9": "Gizli tut",
           "9f4f14e821": "Bunu daha sonra proje menüsünden değiştirebilirsiniz.",
           "b47ba1a9d2": "{{value0}} önizlemesi",
@@ -10547,7 +10557,7 @@
           "a4c2d8f1b0": "Harici worktree'ler gizlensin mi?",
           "6e91b3c4d2": "Harici worktree'ler, daha sonra oluşturulanlar da dahil olmak üzere {{value0}} için artık kenar çubuğunda veya bu listede gösterilmeyecek.",
           "1f8a5d9e73": "Bunu daha sonra proje ayarlarından tekrar açabilirsiniz.",
-          "8c0b2e7a41": "Çalışma ağacı ayarları",
+          "8c0b2e7a41": "Worktree ayarları",
           "5d1c9f0a82": "İptal",
           "3b7e4a1c96": "Harici worktree'leri gizle"
         },
@@ -11095,9 +11105,6 @@
           "codexConfigSyncBlankSource": "{{value0}} boş olduğu için Codex hâlâ son senkronize ettiği ayarları kullanıyor. Senkronize edilen bir klasörün indirmesi tamamlanana kadar bu beklenen bir durumdur.",
           "codexConfigSyncManagedHomeUnavailable": "Orca, bu hesabın Codex dosyalarını şu anda okuyamadı, bu yüzden ayarlar senkronize olmuyor olabilir. Bu genellikle kendiliğinden düzelir, bir antivirüs veya yedekleme aracı dosyaları kısa süreliğine kilitliyor olabilir.",
           "codexConfigSyncUnreadableSource": "{{value0}} okunamadığı için Codex hâlâ son senkronize ettiği ayarları kullanıyor. O dosyanın izinlerini kontrol edin.",
-          "codexLoginLinkPending": "Bu bağlantıyı Codex’te oturum açmak için kullanmak istediğiniz tarayıcıda veya profilde açın.",
-          "codexLoginLinkCopy": "Bağlantıyı kopyala",
-          "codexLoginLinkOpen": "Aç",
           "7c5d8a4e1b": "MiniMax API anahtarı kaydedilmedi.",
           "4d2c7b9e83": "MiniMax API anahtarı kaydedildi.",
           "f8a4b9d210": "MiniMax uç noktası",
@@ -19563,6 +19570,14 @@
           "pairedDescription": "Yeniden eşleştirene kadar bağlanamaz.",
           "removed": "Telefon kaldırıldı",
           "notRemoved": "Telefon kaldırılamadı"
+        },
+        "relayUnavailableReason": {
+          "network": "Orca, Relay hizmetine bağlanamadı. Ağ bağlantınızı veya DNS'i kontrol edin ya da LAN kullanın.",
+          "timeout": "Relay hizmeti zamanında yanıt vermedi. Ağ bağlantınızı kontrol edin veya LAN kullanın.",
+          "proxy": "Orca proxy ayarlarınızı uygulayamadığı için Relay'e bağlanmadı. Proxy ayarlarınızı kontrol edin veya LAN kullanın.",
+          "serverError": "Relay hizmeti bir hata döndürdü (HTTP {{status}}). Daha sonra yeniden deneyin veya LAN kullanın.",
+          "connectionClosed": "Orca'nın Relay hizmetiyle bağlantısı kapandı. Daha sonra yeniden deneyin veya LAN kullanın.",
+          "unknown": "Orca Relay şu anda bağlı değil. Daha sonra yeniden deneyin veya LAN kullanın."
         }
       },
       "gitlab": {
@@ -22462,8 +22477,8 @@
           "tooManyRequests": "Çok fazla istek."
         },
         "FolderWorkspaceSourceControl": {
-          "openWorktree": "Bu çalışma ağacını aç",
-          "reconnect": "Bu çalışma ağacının değişikliklerini görmek için yeniden bağlanın.",
+          "openWorktree": "Bu worktree'yi aç",
+          "reconnect": "Bu worktree'nin değişikliklerini görmek için yeniden bağlanın.",
           "changeCount_one": "{{count}} değişiklik",
           "changeCount_other": "{{count}} değişiklik"
         },
@@ -24129,7 +24144,6 @@
         "codeLanguagePick": "Kod bloğu dili",
         "retryUpload": "Yüklemeyi yeniden dene",
         "uploadFailed": "Yüklenemedi",
-        "uploadingLabel": "Yükleniyor",
         "waitingForUpload": "Yüklemenin bitmesi bekleniyor…",
         "pasteSaving": "Yapıştırılan metin kaydediliyor…",
         "preparingDrop": "Bırakılan dosyalar hazırlanıyor…",
@@ -26115,6 +26129,7 @@
         "continuesOn": "{{computer}} üzerinde devam ediyor",
         "connect": "Bağlan",
         "tryAgain": "Tekrar dene",
+        "continueInCopy": "Kopyada devam et",
         "keepHere": "Burada tut",
         "notThere": "Sohbet {{computer}} üzerinde değil.",
         "cannotReach": "{{computer}} bilgisayarına ulaşılamıyor. Sohbet zaten orada olabilir.",
@@ -27020,7 +27035,7 @@
           "gitUnknown": "Git durumu okunamadı",
           "wslStopped": "WSL dağıtımı çalışmıyor",
           "archiveUnavailable": "Arşivleme kullanılamıyor",
-          "archiveScript": "Arşivleme betiği var",
+          "archiveScript": "Arşivleme betiği olabilir",
           "removing": "Kaldırma işlemi zaten sürüyor",
           "folderWorkspaceSibling": "Bu çalışma alanındaki başka bir repository hâlâ kullanımda",
           "waiting": "Bekliyor",
@@ -28644,6 +28659,12 @@
     "antigravityChatToCli": "Sohbet → CLI",
     "errors": {
       "runtimeHostsUnavailable": "Çalışma zamanı ana makineleri kullanılamıyor."
+    },
+    "oldFolder": {
+      "title": "Özgün klasörde sürdürülsün mü?",
+      "description": "Bu sohbet {{folder}} içinde çalıştı. Çalışma alanı o zamandan beri bir Windows sürücüsüne taşınmış olabilir. Taşındıysa orada başlatılan bir ajan, çalışma alanınızda görmediğiniz dosyaları değiştirir.",
+      "handOff": "Çalışma alanınızda devam etmek için “{{action}}” seçeneğini kullanın.",
+      "confirm": "Özgün klasörde sürdür"
     }
   },
   "common": {
@@ -28664,6 +28685,13 @@
     "remove": "Kaldır"
   },
   "terminal": {
+    "accountRefusal": {
+      "removed": "{{agent}} hesabı kaldırıldı",
+      "removedDetail": "Bu terminalin konuşması da onunla birlikte silindi.",
+      "unreadable": "{{agent}} hesabı okunamadı",
+      "tryAgain": "Tekrar dene",
+      "trying": "Tekrar deneniyor…"
+    },
     "codexRestart": {
       "sharedWindowsHistory": "Orca, seçili hesapla Codex'i güvenli şekilde yeniden başlatamıyor. “Yeniden Başlat” seçeneğini tekrar deneyin veya yeni bir Codex bölmesi açın.",
       "title": "Codex hesabı değiştirildi",
@@ -29684,7 +29712,7 @@
       "branches": "Branch'ler"
     },
     "branchChoice": {
-      "title": "Bu çalışma ağacı için branch",
+      "title": "Bu worktree için branch",
       "existing": "Mevcut branch",
       "existingHint": "Yeni commitler bu branch'e eklenir.",
       "new": "Yeni branch",
@@ -34606,7 +34634,7 @@
         "slackRefusedReason": "Slack uygulamanın kurulmasına izin vermedi: {{reason}}",
         "unknownBot": "Bu bot henüz Orca Cloud’da görünmüyor. Bir dakika sonra yeniden deneyin.",
         "wrongWorkspace": "Bu botun Slack uygulaması başka bir çalışma alanında. Önce uygulamayı Slack’ten kaldırın.",
-        "workspaceLimit": "Bu bot zaten {{count}} Slack çalışma alanında; bir bot en fazla bu kadar çalışma alanında olabilir. Birinden kaldırıp tekrar deneyin.",
+        "workspaceLimit": "Bu bot, henüz kurulu olmadığı çalışma alanları da dahil, {{count}} Slack çalışma alanı sınırına ulaştı. Botu çalışma alanlarından teker teker kaldırın ve her seferinde yeniden deneyin.",
         "notInstalled": "Önce bu botu Slack’e ekleyin.",
         "signedOut": "Slack’i bağlamak için Orca Cloud’da oturum açın.",
         "unreachable": "Orca Cloud’a ulaşılamadı. Bağlantınızı kontrol edip yeniden deneyin.",
@@ -34791,6 +34819,7 @@
       "emptySubtitle": "{{name}} botuna istediğinizi sorun. Önemli bilgileri sonraki sohbetlerde de hatırlar.",
       "nothingToReport": "Bildirilecek bir şey yok",
       "mentionPaused": "Duraklatıldı",
+      "mentionNameOnHost": "{{host}} üzerindeki {{name}}",
       "mentionUnreachable": "Ulaşılamaz",
       "mentionPlaceholder": "Sorunuzu yazın, @ veya /",
       "mentionLabel": "Bahsedilen bot: {{name}}",

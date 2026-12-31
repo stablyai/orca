@@ -9,7 +9,6 @@ import type {
   NativeChatComposerDraftImage
 } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import type { StartPageDraft } from '@/store/slices/ui/start-page-state'
-import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { Worktree } from '#shared/worktree/types'
 import {
   asksForNewWorkspace,
@@ -67,7 +66,7 @@ type StartPageArgs = {
   /** Opened as a chat without a project, by nobody's draft. */
   opensChat: boolean
   hostUpdate: StartPageHostUpdate | null
-  agent: TuiAgent | null
+  agent: string | null
   readAgentPick: () => ComposerAgentPick | undefined
   choice: AgentLaunchChoice | undefined
   readPickerInputs: StartPagePlacementArgs['readPickerInputs']
@@ -496,6 +495,7 @@ export function useStartPage(args: StartPageArgs) {
       ? contacts.startDisabled
       : placement.startDisabled || noProject.blockedReason !== null,
     terminalCommand,
+    chatModel: chat.chatModel,
     /** For an event: the form as it is now. */
     readResume,
     /** Keeps the draft until the workspace is there; a plain terminal is never told the task. */

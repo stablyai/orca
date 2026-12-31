@@ -21,6 +21,7 @@ export function startRestingQuestionReconciler(
       botDeleted: () => false,
       ...reads
     },
+    readable: () => true,
     notices,
     holds,
     sessionParty: (sessionId) => `session:${sessionId}`,
