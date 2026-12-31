@@ -40,14 +40,14 @@ const withCommandSettingArgs = (spec: AcpLaunchSpec, resolved: StructuredAgentCo
     ? { ...resolved, prefixArgs: spec.commandSettingArgs(resolved.prefixArgs) }
     : resolved
 
-const acpSearchPath = (
+const acpSearchPath = async (
   spec: AcpLaunchSpec,
   env: Readonly<Record<string, string>>,
   homePath: string
-): string =>
+): Promise<string> =>
   [
     readWindowsDiscoveryPath(env) ?? env.PATH ?? env.Path,
-    ...spec.installDirectories({ env, homePath })
+    ...(await spec.installDirectories({ env, homePath }))
   ]
     .filter((entry): entry is string => Boolean(entry))
     .join(delimiter)
@@ -65,7 +65,7 @@ export async function resolveAcpLaunchCommand(
   }
 ): Promise<StructuredAgentCommand & { version?: string }> {
   const homePath = env.HOME ?? env.USERPROFILE ?? options.homePath ?? homedir()
-  const pathEnv = acpSearchPath(spec, env, homePath)
+  const pathEnv = await acpSearchPath(spec, env, homePath)
   const settings = spec.ignoreAgentCommandSetting ? {} : (options.commandSettings ?? {})
   // Launch tests inject a synchronous lookup; the walk awaits either kind.
   const { resolveCommand } = options
@@ -260,7 +260,7 @@ export async function acpHostBackendInput(
     const found = await findHostProgram(
       command,
       env,
-      backend.spec.installDirectories({ env, homePath })
+      await backend.spec.installDirectories({ env, homePath })
     )
     resolvedCommand = found ?? command
   }

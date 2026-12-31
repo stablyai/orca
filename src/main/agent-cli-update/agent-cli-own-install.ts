@@ -138,7 +138,7 @@ export async function findOwnAgentCli(
   const command = spec?.command ?? agent
   const pathEnv = [
     readWindowsDiscoveryPath(env) ?? env.PATH ?? env.Path,
-    ...(spec?.installDirectories({ env, homePath: homePath ?? homedir() }) ?? [])
+    ...((await spec?.installDirectories({ env, homePath: homePath ?? homedir() })) ?? [])
   ]
     .filter(Boolean)
     .join(delimiter)
