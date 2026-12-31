@@ -235,7 +235,11 @@ export function MobileBotAddConnector(props: {
       <>
         <SheetHeader
           title={t('bots.apps.filter', 'Filter')}
-          trailing={{ label: t('common.done', 'Done'), onPress: () => setFiltering(false) }}
+          trailing={{
+            label: t('common.done', 'Done'),
+            symbol: 'check',
+            onPress: () => setFiltering(false)
+          }}
         />
         <SettingsSection first radioGroup>
           {choice(null, t('bots.apps.all', 'All apps'))}
