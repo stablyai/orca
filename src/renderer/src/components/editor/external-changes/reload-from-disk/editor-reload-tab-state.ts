@@ -35,7 +35,7 @@ export type EditorReloadOutcome =
 export type EditorReloadDeps = {
   /** The panel's explicit reload, used for a tab that is showing a load error (its own Retry). */
   retryFailedLoad?: (file: OpenFile) => void
-  /** The silent paused-root check: only compare-and-reload text with a baseline; never re-read anything else. */
+  /** The silent paused-root check: reloads text that differs from its baseline, and in a terminal's folder a viewer whose file changed. */
   background?: boolean
   /** True once a newer explicit reload of this file started; this run's read is then stale. */
   isSuperseded?: () => boolean

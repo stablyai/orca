@@ -11,6 +11,8 @@ import {
   isWorktreeConnectionResolved
 } from '@/lib/workspace/ownership/connection-context'
 import { useAppStore } from '@/store/index'
+import { isStandaloneTerminalWorkspace } from '@/lib/workspace/standalone-terminal-workspace'
+import { statRuntimeReadTarget } from '@/runtime/files/reads/runtime-file-range-client'
 import { getRuntimeFileReadScope } from '@/runtime/files/runtime-file-routing'
 import { keepShownCsvPreview, readEditorCsvFileContent } from '../csv/preview/csv-file-content'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -234,9 +236,14 @@ export function useEditorPanelFileContentLoader({
         }
         const readPathKey = `${readScope ?? ''}::${filePath}`
         const key = `${readPathKey}::${JSON.stringify(acquisition?.provenance)}::${access?.kind ?? ''}${allowPagedPreview ? '' : '::editable'}${options?.wakeWslDistro ? '::wake' : ''}${readArgs.notebookLimit ? '::notebook' : ''}`
+        // Started first: a change during the read must differ from this, not hide in it.
+        const snapshotRead = isStandaloneTerminalWorkspace(useAppStore.getState(), worktreeId)
+          ? statRuntimeReadTarget(readArgs).catch(() => undefined)
+          : undefined
         const result = await readEditorPanelFileContent(key, options, () =>
           readEditorCsvFileContent(readArgs, allowPagedPreview)
         )
+        const snapshot = result.isBinary ? await snapshotRead : undefined
         if (!requestCurrent()) {
           return
         }
@@ -271,6 +278,7 @@ export function useEditorPanelFileContentLoader({
         const loaded = {
           ...result,
           ...(byteSource ? { byteSource } : {}),
+          ...(snapshot ? { snapshot } : {}),
           // Why: a read for no tab stamps no save baseline, so a tab opened on this text must read again.
           ...(liveTab ? {} : { isStale: true })
         }

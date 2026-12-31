@@ -166,6 +166,7 @@ export function normalizeFolderWorkspaces(
         ? { workspaceStatus: raw.workspaceStatus }
         : {}),
       ...(isTuiAgent(raw.createdWithAgent) ? { createdWithAgent: raw.createdWithAgent } : {}),
+      ...(raw.standaloneTerminal === true ? { standaloneTerminal: true as const } : {}),
       ...(typeof raw.pendingFirstAgentMessageRename === 'boolean'
         ? { pendingFirstAgentMessageRename: raw.pendingFirstAgentMessageRename }
         : {}),

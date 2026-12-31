@@ -3,6 +3,7 @@ import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { EditorPanelContentLoadOptions } from '../external-changes/useEditorPanelExternalContentEvents'
 import type { GitDiffResult } from '#shared/git/diff/git-diff-compare-types'
 import type { CsvFilePreview } from '../csv/preview/csv-file-content'
+import type { RuntimeFileSnapshot } from '@/runtime/files/reads/runtime-file-range-client'
 import type { RuntimeFileReadArgs } from '@/runtime/files/runtime-file-client-types'
 
 /** Transient owner hydration/connection failure; retry instead of reading remote paths locally and latching access errors. */
@@ -58,6 +59,8 @@ export type FileContent = {
   isStale?: boolean
   /** How the loader reached the file, so a binary custom editor can page its bytes from the same host. */
   byteSource?: RuntimeFileReadArgs
+  /** The binary file as it was read, kept where its host may leave the folder unwatched. */
+  snapshot?: RuntimeFileSnapshot
 }
 
 export type DiffContent = GitDiffResult & {

@@ -61,7 +61,10 @@ export function OpenTerminalMenu({
         </Tooltip>
         {open ? (
           <React.Suspense fallback={null}>
-            <LazyOpenTerminalMenuContent onChooseFolder={() => setChoosingFolder(true)} />
+            <LazyOpenTerminalMenuContent
+              openerRef={triggerRef}
+              onChooseFolder={() => setChoosingFolder(true)}
+            />
           </React.Suspense>
         ) : null}
       </DropdownMenu>

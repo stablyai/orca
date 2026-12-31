@@ -49,6 +49,8 @@ export type FolderWorkspace = {
   workspaceStatus?: WorkspaceStatus
   createdWithAgent?: TuiAgent
   pendingFirstAgentMessageRename?: boolean
+  /** A terminal in a folder the user already had. Its path can't tell: it may end like the old shared one. */
+  standaloneTerminal?: true
   firstAgentMessageRenameError?: string | null
   lastActivityAt: number
   smartTier?: SmartTier

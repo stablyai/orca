@@ -283,7 +283,12 @@ export function RemoteFileBrowser({
   const showPreviewLoading = isPreviewActive && preview!.loading
 
   // Disable Select while previewing another path so visible and selected directories cannot disagree.
-  const selectDisabled = loading || !resolvedPath || (isPreviewActive && filter !== '')
+  const selectDisabled =
+    loading ||
+    !resolvedPath ||
+    // Windows lists its drives here; no folder has this path.
+    (pathFlavor === 'win32' && resolvedPath === '/') ||
+    (isPreviewActive && filter !== '')
 
   return (
     <div ref={setBrowserRootRef} className="flex flex-col gap-2 min-w-0 w-full">

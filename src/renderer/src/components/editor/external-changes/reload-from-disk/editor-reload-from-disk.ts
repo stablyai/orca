@@ -3,6 +3,9 @@ import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
 import type { FileContent } from '../../loading/editor-panel-content-types'
 import { isEditorModelDirty } from '../../save/queue/editor-save-disk-precondition'
+import { isStandaloneTerminalWorkspace } from '@/lib/workspace/standalone-terminal-workspace'
+import { statRuntimeReadTarget } from '@/runtime/files/reads/runtime-file-range-client'
+import { isSameFileSnapshot } from '../../csv/preview/csv-file-content'
 import { flushEditorFrames } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { isPathSpecificMissingFileError } from '../editor-deleted-file-reload'
 import { reconcileDirtyModel, reconcileDirtyModelWithDisk } from './editor-reload-dirty-model'
@@ -53,6 +56,35 @@ export async function reloadEditorFileFromDisk(
   return reconcileAfterFlush(flushed, liveDecider, shown, deps)
 }
 
+/** An image or paged CSV has no text to compare, and re-reading one that is unchanged would reset its viewer. */
+async function reloadChangedViewer(
+  file: OpenFile,
+  shown: FileContent | undefined,
+  deps: EditorReloadDeps
+): Promise<EditorReloadOutcome> {
+  const before = shown?.csvPreview?.snapshot ?? shown?.snapshot
+  const source = shown?.csvPreview?.readArgs ?? shown?.byteSource
+  if (
+    !before ||
+    !source ||
+    shown?.isStale ||
+    !isStandaloneTerminalWorkspace(useAppStore.getState(), file.worktreeId)
+  ) {
+    return { kind: 'skipped' }
+  }
+  const changed = await statRuntimeReadTarget({ ...source, wakeWslDistro: false }).then(
+    (now) => !isSameFileSnapshot(before, now),
+    (error: unknown) => isPathSpecificMissingFileError(error, file.filePath)
+  )
+  const live = changed && !deps.isSuperseded?.() ? stillSameTab(file) : null
+  const state = useAppStore.getState()
+  if (!live || isEditorModelDirty(state, decisionTab(state, live))) {
+    return { kind: 'skipped' }
+  }
+  reloadEditorFileThroughWatcherPath(live)
+  return { kind: 'reloaded' }
+}
+
 async function reconcileAfterFlush(
   file: OpenFile,
   decider: OpenFile,
@@ -71,7 +103,7 @@ async function reconcileAfterFlush(
     !shown.csvPreview &&
     modelBaseline(state, decider) !== undefined
   if (deps.background && !comparable) {
-    return { kind: 'skipped' }
+    return reloadChangedViewer(file, shown, deps)
   }
   if (shown?.loadError && deps.retryFailedLoad) {
     deps.retryFailedLoad(file)

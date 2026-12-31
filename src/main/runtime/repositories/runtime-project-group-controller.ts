@@ -233,6 +233,7 @@ export class RuntimeProjectGroupController {
           ...thread,
           name: input.name ?? UNNAMED_THREAD_HOME,
           pendingFirstAgentMessageRename: requestedPath === undefined,
+          ...(requestedPath === undefined ? {} : { standaloneTerminal: true as const }),
           agentLaunchMode: 'structured',
           setupDecision: 'skip',
           creatorProvenance: input.creatorProvenance
@@ -246,7 +247,7 @@ export class RuntimeProjectGroupController {
 
   private async createInGroup(
     store: RuntimeStore,
-    input: RuntimeGroupFolderCreateInput & { workspaceId?: string }
+    input: RuntimeGroupFolderCreateInput & { workspaceId?: string; standaloneTerminal?: true }
   ): Promise<FolderWorkspaceCreateResult> {
     const projectGroups = store.getProjectGroups()
     const group = projectGroups.find((entry) => entry.id === input.projectGroupId)

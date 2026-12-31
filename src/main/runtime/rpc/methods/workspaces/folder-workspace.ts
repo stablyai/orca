@@ -5,7 +5,7 @@ import {
   isThreadHomeRequestOrGroup,
   THREAD_HOME_REQUEST
 } from '../../../../../shared/folder-workspaces/thread-home'
-import { isSharedThreadHomePath } from '#shared/folder-workspaces/thread-home-worktree'
+import { isThreadFolder } from '../../../repositories/thread-home'
 import { isPersonCaller } from '../orchestration/access/worker-approval-access'
 import { resolveWorkspaceStatusInput } from '#shared/workspace/status/workspace-status-warning'
 import { defineMethod, type RpcContext } from '../../core'
@@ -35,7 +35,8 @@ function assertMobileCanChangeFolder({ runtime, clientKind }: RpcContext, id: st
     !workspace ||
     // Older threads share one folder, which a phone can't tell from a thread of its own.
     (isThreadHomeRequestOrGroup(workspace.projectGroupId) &&
-      isSharedThreadHomePath(workspace.folderPath))
+      !workspace.standaloneTerminal &&
+      !isThreadFolder(workspace.id, workspace.folderPath))
   ) {
     throw new Error('folder_workspace_not_found')
   }

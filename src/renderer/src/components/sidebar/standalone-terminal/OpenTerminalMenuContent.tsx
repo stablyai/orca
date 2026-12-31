@@ -5,6 +5,7 @@ import { HostListSearchField } from '@/components/host-picker/HostListSearchFiel
 import { HostRowIcon } from '@/components/host-picker/host-row-icon'
 import { useBoundedHostRows } from '@/components/host-picker/use-bounded-host-rows'
 import { connectRunTargetHost } from '@/components/new-workspace/composer/connect-run-target-host'
+import { returnFocusFromBody } from '@/components/languages/focus-return'
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -71,8 +72,10 @@ function HostItem({
 }
 
 export function OpenTerminalMenuContent({
+  openerRef,
   onChooseFolder
 }: {
+  openerRef: React.RefObject<HTMLButtonElement | null>
   onChooseFolder: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -92,7 +95,9 @@ export function OpenTerminalMenuContent({
     if (hasOtherHost) {
       onChooseFolder()
     } else {
-      void openTerminalInPickedLocalFolder()
+      void openTerminalInPickedLocalFolder({
+        onCancel: () => returnFocusFromBody(openerRef.current)
+      })
     }
   }
 

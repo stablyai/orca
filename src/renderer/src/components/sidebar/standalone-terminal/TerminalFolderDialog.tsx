@@ -103,7 +103,7 @@ export function TerminalFolderDialog({
             <Button
               variant="outline"
               className="self-start"
-              onClick={() => void openTerminalInPickedLocalFolder(closeForTerminal)}
+              onClick={() => void openTerminalInPickedLocalFolder({ onPicked: closeForTerminal })}
             >
               <FolderOpen />
               {t('standaloneTerminal.chooseFolder', 'Choose folder…')}

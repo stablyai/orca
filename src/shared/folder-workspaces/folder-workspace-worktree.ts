@@ -140,6 +140,7 @@ export function folderWorkspaceToWorktree(folderWorkspace: FolderWorkspace): Wor
       : {}),
     createdAt: folderWorkspace.createdAt,
     createdWithAgent: folderWorkspace.createdWithAgent,
+    ...(folderWorkspace.standaloneTerminal ? { standaloneTerminal: true as const } : {}),
     pendingFirstAgentMessageRename: folderWorkspace.pendingFirstAgentMessageRename,
     firstAgentMessageRenameError: folderWorkspace.firstAgentMessageRenameError,
     workspaceStatus: folderWorkspace.workspaceStatus,

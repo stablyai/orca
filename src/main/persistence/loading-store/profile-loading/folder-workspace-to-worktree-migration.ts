@@ -50,6 +50,7 @@ export function migrateFolderWorkspaceToWorktreeMeta(args: {
     linkedTask,
     updatedAt: _updatedAt,
     orcadRetained: _orcadRetained,
+    standaloneTerminal: _standaloneTerminal,
     // First-message rename state is folder-title state; project instance ids have no title-rename path.
     pendingFirstAgentMessageRename: _pendingFirstAgentMessageRename,
     firstAgentMessageRenameError: _firstAgentMessageRenameError,

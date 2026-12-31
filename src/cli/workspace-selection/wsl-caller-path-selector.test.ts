@@ -143,6 +143,7 @@ it("picks a terminal without a project only for that terminal's own commands", a
         id,
         projectGroupId: 'thread-home-1',
         folderPath: home,
+        standaloneTerminal: true,
         connectionId: null
       })),
       groups: [{ id: 'thread-home-1', parentPath: home, connectionId: null }],

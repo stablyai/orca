@@ -51,10 +51,18 @@ export async function openStandaloneTerminal(
   }
 }
 
-export async function openTerminalInPickedLocalFolder(onPicked?: () => void): Promise<void> {
+export async function openTerminalInPickedLocalFolder({
+  onPicked,
+  onCancel
+}: {
+  onPicked?: () => void
+  onCancel?: () => void
+}): Promise<void> {
   const folderPath = await window.api.repos.pickDirectory()
   if (folderPath) {
     onPicked?.()
     await openStandaloneTerminal(LOCAL_EXECUTION_HOST_ID, folderPath)
+  } else {
+    onCancel?.()
   }
 }

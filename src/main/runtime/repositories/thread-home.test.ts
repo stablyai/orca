@@ -86,10 +86,13 @@ it('opens the home folder on this host whatever SSH projects share its path', as
   expect(await readdir(state.root)).toEqual([])
 })
 
-it('never offers to remove the folder older threads share, even once renamed', async () => {
+it('never offers to remove the folder older threads share, but does one that only ends like it', async () => {
   const { create } = setup()
-  const terminal = await create({ folderPath: folder, name: 'Terminal' })
-  const shared = { ...terminal, folderPath: join(state.root, 'threads', 'home'), name: 'Renamed' }
+  const chosen = join(folder, 'threads', 'home')
+  await mkdir(chosen, { recursive: true })
+  const terminal = await create({ folderPath: chosen, name: 'Terminal' })
+  const { standaloneTerminal: _none, ...older } = terminal
+  const shared = { ...older, folderPath: join(state.root, 'threads', 'home'), name: 'Renamed' }
   expect(isStandaloneTerminalWorktree(getFolderWorkspaceWorktree(terminal))).toBe(true)
   expect(isStandaloneTerminalWorktree(getFolderWorkspaceWorktree(shared))).toBe(false)
 })
