@@ -1,5 +1,6 @@
 import { Pressable, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { usePressOnce } from '../../components/bottom-drawer/second-tap-guard'
 import { MobilePendingButton } from '../../components/controls/MobilePendingButton'
 import { feedback, spacing, type } from '../../theme/mobile-theme'
 import { sheetPrimaryButtonStylesSheet } from '../../components/sheets/SheetPrimaryButton'
@@ -28,6 +29,7 @@ export function MobileMarkdownNoteBar({ reason, quiet, primary }: MobileMarkdown
   const styles = useThemedStyles(stylesSheet)
   const primaryStyles = useThemedStyles(sheetPrimaryButtonStylesSheet)
   const insets = useSafeAreaInsets()
+  const once = usePressOnce(primary?.label)
   const ink = primary?.secondary ? colors.textPrimary : colors.onAccent
   // With no quiet action, the reason takes the leading slot beside the button.
   const inlineReason = reason && !quiet && primary ? reason : null
@@ -59,7 +61,7 @@ export function MobileMarkdownNoteBar({ reason, quiet, primary }: MobileMarkdown
               accessibilityRole="button"
               accessibilityState={{ disabled: quiet.disabled === true }}
               disabled={quiet.disabled}
-              onPress={quiet.onPress}
+              onPress={once(quiet.onPress)}
               style={({ pressed }) => [
                 styles.quiet,
                 pressed && styles.pressed,
@@ -75,7 +77,7 @@ export function MobileMarkdownNoteBar({ reason, quiet, primary }: MobileMarkdown
               label={primary.label}
               pending={primary.pending}
               disabled={primary.disabled}
-              onPress={primary.onPress}
+              onPress={once(primary.onPress)}
               style={[
                 primaryStyles.button,
                 styles.button,

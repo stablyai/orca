@@ -1,4 +1,5 @@
 import { Pressable, Text, View } from 'react-native'
+import { usePressOnce } from '../components/bottom-drawer/second-tap-guard'
 import { MotionView } from '../components/motion/css-transition'
 import { useFadePresence } from '../components/motion/use-fade-presence'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
@@ -116,6 +117,7 @@ export function DocumentFloatingBar({
   primary: DocumentFloatingBarAction
 }) {
   const styles = useThemedStyles(mobileSessionReviewCommentStylesSheet)
+  const once = usePressOnce(primary.label)
   // Fades in over the editor rather than landing on it.
   const { motion } = useFadePresence(true)
   return (
@@ -138,7 +140,7 @@ export function DocumentFloatingBar({
             pressed && pressedStyle,
             quiet.disabled && DISABLED
           ]}
-          onPress={quiet.onPress}
+          onPress={once(quiet.onPress)}
           disabled={quiet.disabled}
           accessibilityRole="button"
           accessibilityState={{ disabled: quiet.disabled === true }}
@@ -152,7 +154,7 @@ export function DocumentFloatingBar({
             pressed && pressedStyle,
             primary.disabled && DISABLED
           ]}
-          onPress={primary.onPress}
+          onPress={once(primary.onPress)}
           disabled={primary.disabled}
           accessibilityRole="button"
           accessibilityState={{ disabled: primary.disabled === true }}

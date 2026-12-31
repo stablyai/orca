@@ -103,7 +103,9 @@ export function PrTabBottomAction({ tab, bottomInset }: { tab: MobilePrTab; bott
       <View style={footerStyle}>
         {errorLine}
         {canMarkReady ? (
+          // Keyed, so a double tap is not carried on by the Merge when ready that takes its place.
           <ActionButton
+            key="ready"
             tone="secondary"
             label={t('pullRequest.prActionsSection.markReadyButton', 'Ready for review')}
             onPress={actions.markReadyForReview}
