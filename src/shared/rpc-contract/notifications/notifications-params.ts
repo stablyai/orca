@@ -121,8 +121,11 @@ export const NotificationSetThreadSnoozeParams = lazyZodSchema(() =>
 
 export type SetThreadSnoozeRequest = z.infer<typeof NotificationSetThreadSnoozeParams>
 
+/** A refusal names the choice that won and its age; older hosts name neither. */
+export type SetThreadSnoozeResult = { applied: boolean; revision?: number; ageMs?: number }
+
 export type NotificationRpcResults = {
-  'notifications.setThreadSnooze': { applied: boolean }
+  'notifications.setThreadSnooze': SetThreadSnoozeResult
 }
 
 export const NOTIFICATION_PUSH_COVERAGE_MAX_DIGESTS = 64

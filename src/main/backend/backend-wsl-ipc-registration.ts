@@ -67,7 +67,6 @@ export function registerBackendWslHosts(
       registrar: { handle: (channel, listener) => handlers.set(channel, listener) },
       hostInitialization,
       broadcast: (channel, payload) => void sendBackendHostPush(hostSend, null, channel, [payload]),
-      hasWindow: () => !disposed,
       afterPaint: (task) =>
         void painted.promise.then(() => {
           if (!disposed) {

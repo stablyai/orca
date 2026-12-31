@@ -23,7 +23,7 @@ import {
 /** How long an attach waits for its preamble's stream events after the reply. */
 const PREAMBLE_WAIT_MS = 10_000
 
-export type RelayedProviderChildOptions = {
+type RelayedProviderChildOptions = {
   channel: ProviderRelayChannel
   relayId: string
   pid: number
@@ -226,6 +226,10 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     this.killed = true
     void this.close(signal === 'SIGKILL' ? 'brief' : undefined)
     return true
+  }
+
+  async captureBeforeDelete(): Promise<void> {
+    await this.options.channel.captureBeforeDelete(this.relayId)
   }
 
   async close(grace?: 'brief'): Promise<void> {

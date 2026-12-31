@@ -16,12 +16,6 @@ export type MainChunkGraphSets = {
   rawMainStaticIds: Set<string>
   mainPreReadyLeafStaticIds: Set<string>
   mainBackendReadyStaticIds: Set<string>
-  browserHostIds: Set<string>
-  browserCommandIds: Set<string>
-  browserIds: Set<string>
-  actionIds: Set<string>
-  toolIds: Set<string>
-  mainBackendAfterPaintStaticIds: Set<string>
   mainBootStaticIds: Set<string>
   mainDeferredStartupStaticIds: Set<string>
   mainPluginStartupStaticIds: Set<string>
@@ -38,6 +32,7 @@ export type MainChunkGraphSets = {
   sttWorkerIds: Set<string>
   sessionScannerIds: Set<string>
   zodFreeWorkerIds: Set<string>
+  codexTrustWorkerIds: Set<string>
   zodLightWorkerIds: Set<string>
   zodIsolatedWorkerIds: Set<string>
   zodIsolatedStaticIds: Set<string>
@@ -48,8 +43,6 @@ export type MainChunkGraphSets = {
   unpackedWorkerIds: Set<string>
   packedWorkerIds: Set<string>
   backendIds: Set<string>
-  backendCoreStartupIds: Set<string>
-  backendFirstChatIds: Set<string>
   backendStaticIds: Set<string>
   backendUsageIds: Set<string>
 }
@@ -76,43 +69,6 @@ function isDesktopStartupStatic(id: string, sets: MainChunkGraphSets): boolean {
   )
 }
 
-function classifyBackendDesktopModule(
-  id: string,
-  sets: MainChunkGraphSets,
-  packed: boolean
-): string | undefined {
-  const prefix = packed ? 'packed-backend-' : `${PACKED_LAZY_CHUNK_PREFIX}backend-`
-  const afterPaint = sets.mainBackendAfterPaintStaticIds.has(id)
-  const browserCommand = sets.browserCommandIds.has(id)
-  const action = sets.actionIds.has(id)
-  const tool = sets.toolIds.has(id)
-  if (sets.mainBackendReadyStaticIds.has(id)) {
-    return `${prefix}ready`
-  }
-  if (afterPaint) {
-    return `${prefix}after-paint`
-  }
-  const browser = sets.browserIds.has(id)
-  if (browser || sets.browserHostIds.has(id)) {
-    // Other desktop handlers and startup maintenance must not load the browser hub.
-    if (action || tool || isDesktopStartupStatic(id, sets)) {
-      return `${prefix}browser-shared`
-    }
-    return browser ? `${prefix}browser` : `${prefix}browser-host`
-  }
-  // Normal startup shares these dependencies but must not pull in the handlers.
-  if (packed && (action || tool || browserCommand) && sets.mainBootStaticIds.has(id)) {
-    return action ? 'packed-backend-action-shared' : 'packed-backend-tool-shared'
-  }
-  if (action) {
-    return `${prefix}actions`
-  }
-  if (tool) {
-    return `${prefix}tools`
-  }
-  return browserCommand ? `${prefix}browser-commands` : undefined
-}
-
 export function classifyMainBuildModule(
   id: string,
   sharedCount: number,
@@ -123,6 +79,8 @@ export function classifyMainBuildModule(
   const normalizedId = normalizeModulePath(id)
   if (
     sets.workerCoreIds.has(id) ||
+    // The page metadata worker needs only this leaf; in worker-watchdog it loads the redaction code too.
+    normalizedId.endsWith('/src/shared/text/surrogate-safe-text-slice.ts') ||
     normalizedId.endsWith('/src/main/diagnostics/main-blocking-call-slot.ts') ||
     normalizedId.endsWith('/src/main/diagnostics/main-sync-calls.ts') ||
     normalizedId.endsWith('/src/shared/remote-runtime/wsl-hosts/wsl-host-internal-gate.ts')
@@ -138,6 +96,13 @@ export function classifyMainBuildModule(
   // The Warp theme worker and CLI both use YAML. Keep it out of shared worker startup.
   if (normalizedId.includes('/node_modules/yaml/')) {
     return `${UNPACKED_CHUNK_PREFIX}yaml`
+  }
+  // Warp theme parser shares these tiny leaves with backend startup; keep daemon/WSL chunks out of the worker.
+  if (
+    normalizedId.endsWith('/src/shared/terminal-themes/terminal-custom-themes.ts') ||
+    normalizedId.endsWith('/src/shared/color/color-validation.ts')
+  ) {
+    return `${UNPACKED_CHUNK_PREFIX}worker-watchdog`
   }
   if (
     sets.watchdogWorkerIds.has(id) &&
@@ -165,8 +130,11 @@ export function classifyMainBuildModule(
       sets.zodLightWorkerIds.has(id) ||
       sets.zodIsolatedWorkerIds.has(id))
   ) {
-    // Keeps login-shell code out of the journal workers, which load worker-shared near their size limit.
-    return normalizedId.includes('/src/main/shell-environment/')
+    // Keeps login-shell and Windows PATH code out of workers that load worker-shared near their size limit.
+    return normalizedId.includes('/src/main/shell-environment/') ||
+      /\/src\/main\/pty\/environment\/windows-(environment-path|path-registry-(fallback|reader))\.ts$/.test(
+        normalizedId
+      )
       ? `${UNPACKED_CHUNK_PREFIX}worker-login-shell`
       : `${UNPACKED_CHUNK_PREFIX}worker-shared`
   }
@@ -196,16 +164,26 @@ export function classifyMainBuildModule(
     return `${UNPACKED_CHUNK_PREFIX}daemon-zodfree-shared`
   }
   if (sets.zodFreeWorkerIds.has(id) && (sets.cliIds.has(id) || sets.unpackedWorkerIds.has(id))) {
-    return `${UNPACKED_CHUNK_PREFIX}worker-zodfree`
+    // The Zod workers (journal, bots, SQLite reader) need few of these and would load the whole chunk for them.
+    if (sets.zodIsolatedWorkerIds.has(id) || sets.zodLightWorkerIds.has(id)) {
+      return `${UNPACKED_CHUNK_PREFIX}worker-zodfree-shared`
+    }
+    // Main and the Codex trust worker load worker-zodfree, so code neither needs (mostly orchestration reads) stays out.
+    return isMainStatic || sets.codexTrustWorkerIds.has(id)
+      ? `${UNPACKED_CHUNK_PREFIX}worker-zodfree`
+      : `${UNPACKED_CHUNK_PREFIX}worker-zodfree-lazy`
   }
+  if (sets.cliIds.has(id) && sets.zodLightWorkerIds.has(id)) {
+    return `${UNPACKED_CHUNK_PREFIX}cli-zod-light`
+  }
+  // The backend already loads daemon-startup. Keep its instance lock out of journal readers.
   if (
     sets.cliIds.has(id) &&
-    (sets.zodLightWorkerIds.has(id) ||
-      (sets.backendStaticIds.has(id) &&
-        !sets.daemonIds.has(id) &&
-        !sets.zodIsolatedWorkerIds.has(id)))
+    sets.backendStaticIds.has(id) &&
+    !sets.daemonIds.has(id) &&
+    !sets.zodIsolatedWorkerIds.has(id)
   ) {
-    return `${UNPACKED_CHUNK_PREFIX}cli-zod-light`
+    return `${UNPACKED_CHUNK_PREFIX}daemon-startup`
   }
   if (sets.zodLightWorkerIds.has(id)) {
     return isMainStatic || sets.zodIsolatedStaticIds.has(id)
@@ -281,6 +259,10 @@ export function classifyMainBuildModule(
       : `${UNPACKED_CHUNK_PREFIX}workers`
   }
   if (sets.lightweightWorkerIds.has(id)) {
+    // Keep the extension JSON parser out of unrelated workers' startup paths.
+    if (normalizedId.includes('/src/main/browser/extensions/')) {
+      return 'packed-worker-extensions'
+    }
     return 'packed-worker-light'
   }
   if (sets.watchdogWorkerIds.has(id)) {
@@ -311,9 +293,8 @@ export function classifyMainBuildModule(
     if (isMainStatic) {
       return 'packed-backend-startup'
     }
-    const desktop = classifyBackendDesktopModule(id, sets, true)
-    if (desktop) {
-      return desktop
+    if (sets.mainBackendReadyStaticIds.has(id)) {
+      return 'packed-backend-ready'
     }
     if (sets.mainBootStaticIds.has(id)) {
       return 'packed-backend'
@@ -340,20 +321,7 @@ export function classifyMainBuildModule(
     if (sets.workspaceCleanupRunnerIds.has(id)) {
       return PACKED_BACKEND_WORKSPACE_CLEANUP_CHUNK
     }
-    if (sharedCount === 1) {
-      return 'packed-backend-runtime'
-    }
-    if (sets.backendCoreStartupIds.has(id)) {
-      return 'packed-backend-core-startup'
-    }
-    const domain = classifyPackedBackendLazyChunk(id)
-    if (
-      sets.backendFirstChatIds.has(id) &&
-      /^packed-backend-lazy-(misc|workspace|integrations)$/.test(domain)
-    ) {
-      return 'packed-backend-first-chat'
-    }
-    return domain
+    return sharedCount === 1 ? 'packed-backend-runtime' : classifyPackedBackendLazyChunk(id)
   }
   if (isMainStatic) {
     return 'main-startup'
@@ -361,9 +329,8 @@ export function classifyMainBuildModule(
   if (sets.mainPreReadyLeafStaticIds.has(id)) {
     return `${PACKED_LAZY_CHUNK_PREFIX}pre-ready`
   }
-  const desktop = classifyBackendDesktopModule(id, sets, false)
-  if (desktop) {
-    return desktop
+  if (sets.mainBackendReadyStaticIds.has(id)) {
+    return `${PACKED_LAZY_CHUNK_PREFIX}backend-ready`
   }
   if (sets.mainBootStaticIds.has(id)) {
     return `${PACKED_LAZY_CHUNK_PREFIX}boot`

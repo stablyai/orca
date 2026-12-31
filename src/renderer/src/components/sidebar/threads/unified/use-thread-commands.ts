@@ -17,6 +17,8 @@ import { hasNewMessage, type SnoozeFields } from '../snooze/snooze-history'
 import type { SavedThread, SidebarThread } from '../thread-record'
 import type { useThreadsEngine } from '../use-threads-engine'
 import { prepareArchiveClose } from './close-archived-pane'
+import { readTerminalBell } from './read-terminal-bell'
+import { placeholderTabId } from './thread-archive-rule'
 import { shownThreadTitle } from './thread-list-title'
 import {
   openThreadIndex,
@@ -98,6 +100,26 @@ export function useThreadCommands(owner: Owner) {
   // Apply notifications after history writes from the same render, including provider-key changes.
   useEffect(() => commands.flush(), [commands, owner])
   return commands.actions
+}
+
+/** A snoozed row shows no unread, so its workspace and the Dock must not either. */
+function readSnoozed({ paneKey, unread, worktree, tab }: SidebarThread) {
+  const { terminalLayoutsByTabId, unreadTerminalTabs } = useAppStore.getState()
+  // The tab's bell in a split may be another pane's.
+  const rang =
+    !!unreadTerminalTabs[tab.id] && terminalLayoutsByTabId[tab.id]?.root?.type !== 'split'
+  if (unread) {
+    appStoreActions.acknowledgeAgents([paneKey], undefined, 'explicit')
+  }
+  if (unread || rang) {
+    appStoreActions.readOnScreenAttention(
+      {
+        workspaceIds: [worktree.id],
+        targets: rang ? [{ worktreeId: worktree.id, tabId: tab.id }] : []
+      },
+      { screenArrived: false, markersRead: true }
+    )
+  }
 }
 
 function threadCommands(profile: Owner['profile']) {
@@ -200,7 +222,14 @@ function threadCommands(profile: Owner['profile']) {
     }
     const matches = (row: SidebarThread) => row.paneKey === paneKey
     const thread = threads.find(matches) ?? terminals.find(matches) ?? doneThreads.find(matches)
-    const close = thread && !record.tabOnly ? prepareArchiveClose(thread, record) : undefined
+    const close =
+      thread && !record.tabOnly && !placeholderTabId(record.pane)
+        ? prepareArchiveClose(thread, record)
+        : undefined
+    // A done row shows no unread. Read now, not after the save, which could clear a later bell.
+    if (thread?.plainTerminal && thread.unread) {
+      readTerminalBell(thread)
+    }
     const request: PendingArchive = { restore: false }
     pending.set(record.key, request)
     try {
@@ -273,17 +302,21 @@ function threadCommands(profile: Owner['profile']) {
     },
     remove: (thread) => void current()?.deleteThread(thread),
     restore: (paneKey) => void restore(paneKey),
-    snooze(thread, until) {
+    async snooze(thread, until) {
       const owner = current()
       if (!owner) {
-        return Promise.resolve(false)
+        return false
       }
       const { paneKey } = thread
       const live = owner.present(openThreadIndex(owner.history.threads).get(paneKey) ?? thread)
-      return changeSnooze(paneKey, {
+      const asleep = await changeSnooze(paneKey, {
         snoozedUntil: until,
         ...snoozeBaseline({ ...live, waitingWorkerRequests: owner.waiting?.get(paneKey)?.requests })
       })
+      if (asleep) {
+        readSnoozed(live)
+      }
+      return asleep
     },
     wake: (paneKey) => void changeSnooze(paneKey, {}),
     workerParent: (pane, dispatch, workspace) => current()?.workerParent(pane, dispatch, workspace),

@@ -16,11 +16,7 @@ import {
   toRuntimeWorktreeRelativePath,
   type DocPreviewGrant
 } from './doc-preview-grant-registry'
-import {
-  previewPairingRevision,
-  takeDocPreviewReadIntent,
-  type DocPreviewReadIntent
-} from './doc-preview-read-intent'
+import { takeDocPreviewReadIntent, type DocPreviewReadIntent } from './doc-preview-read-intent'
 import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
 import {
   readDocPreviewGrantedFile,
@@ -42,7 +38,6 @@ import {
 import type { RuntimeDocPreviewReadParams } from './doc-preview-runtime-read-contract'
 import { REMOTE_PREVIEW_UPDATE_REQUIRED_MESSAGE } from '../../media/remote-file-preview-reader'
 import { translateMain } from '../../i18n/main-i18n'
-import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 
 const DOC_PREVIEW_READ_TIMEOUT_MS = 15_000
 
@@ -50,9 +45,6 @@ const UNSERVABLE_ASSET_PREVIEW_MESSAGE = 'This workspace cannot send this file t
 
 // Reject clamped text rather than rendering a partial document.
 const TRUNCATED_PREVIEW_MESSAGE = 'This document is too large for the server to send in full.'
-
-const RUNTIME_DOC_PREVIEW_UPDATE_REQUIRED_MESSAGE =
-  'Secure document previews require a newer Orca on the paired machine. Update it and try again.'
 
 function isTooLargeReadError(error: unknown): boolean {
   return error instanceof Error && error.message === RUNTIME_TOO_LARGE_ERROR
@@ -153,17 +145,12 @@ async function readRuntimeDocPreviewFile(
     'files.readDocPreview',
     params,
     DOC_PREVIEW_READ_TIMEOUT_MS,
-    intent.revision,
+    undefined,
     undefined,
     intent
   )
   if (!response.ok) {
-    // Old hosts lack scoped reads; report the required update instead of method_not_found.
-    throw new Error(
-      isMethodMissing(response.error, HOSTS_BEFORE.v1_4_191)
-        ? RUNTIME_DOC_PREVIEW_UPDATE_REQUIRED_MESSAGE
-        : response.error.message
-    )
+    throw new Error(response.error.message)
   }
   const preview = response.result as RuntimeFilePreviewResult
   return {
@@ -230,12 +217,8 @@ export async function readDocPreviewFile(
   const contentType = docPreviewContentType(relativePath)
   const media = isDocPreviewMediaPath(relativePath)
   const streamHtml = relativePath === grant.entryRelativePath && isDocPreviewHtmlPath(relativePath)
-  const intent = takeDocPreviewReadIntent(grant, relativePath)
+  const intent = takeDocPreviewReadIntent(grant, relativePath, mediaRequest.signal)
   try {
-    if (desktopServerCalls) {
-      intent.revision = await previewPairingRevision(grant, mediaRequest.signal)
-      mediaRequest.signal.throwIfAborted()
-    }
     const runtimeOwner = grant.owner
     const terminalRead =
       runtimeOwner.fileAccess === 'terminal-artifact'

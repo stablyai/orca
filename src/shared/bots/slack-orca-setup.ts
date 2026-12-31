@@ -1,5 +1,5 @@
 // Setting up a bot in Slack where one approval of Orca serves the whole workspace (the cloud's `viaOrca`):
-// what the desktop and the phone do next. Without such a workspace, all of it says today's way.
+// what the desktop and the phone do next. Without such a workspace, the bot needs its own approval in Slack.
 import {
   slackTeamState,
   type BotSlackResult,
@@ -18,7 +18,7 @@ type SlackOrcaWorkspace = NonNullable<ConnectorBotSlackStateResponse['viaOrca']>
  * - declined: it ended without an approval.
  * - unopened: Slack's page is still to open for any other reason, or nothing here says it was opened.
  */
-export type SlackOrcaScreen = 'first' | 'already' | 'waiting' | 'declined' | 'unopened'
+type SlackOrcaScreen = 'first' | 'already' | 'waiting' | 'declined' | 'unopened'
 
 /** Slack asks about Orca, once for the workspace. */
 export type SlackOrcaStep = {
@@ -35,7 +35,7 @@ export type SlackOrcaStep = {
 export type SlackAddingStep = { kind: 'adding'; teamId: string }
 /** Slack's answer to adding the bot got lost: the person looks in Slack, then Orca tries again. */
 type LostStep = { kind: 'uncertain'; teamId: string }
-/** Orca is allowed there, yet Slack wants this bot approved by itself, as today. */
+/** Orca is allowed there, yet Slack wants this bot approved by itself. */
 type OwnApprovalStep = { kind: 'prepare'; teamId: string; update: false; ownApproval: true }
 /** Orca is allowed there, and Slack lets it ask the admin for this bot, or did. */
 export type SlackAdminStep = {
@@ -111,7 +111,7 @@ export function inAnySlackWorkspace(
     : listed
 }
 
-/** Where a setup opened now begins; null: today's way. */
+/** Where a setup opened now begins; null: no Orca step to resume there, so the caller goes by the bot's own state in Slack. */
 export function slackOrcaStart(
   state: ConnectorBotSlackStateResponse,
   teamId: string

@@ -5,8 +5,9 @@ import {
 } from '../../providers/accounts/desktop-account-inputs'
 import { createDesktopCodexSessionMigration } from '../../codex/history/backfill/desktop-codex-session-migration'
 import { KeybindingService } from '../../keybindings/keybinding-service'
-import { getUnavailableKeybindingActionIds } from '../../../shared/keybindings/keybinding-feature-gates'
-import { hiddenKeybindingActionIds } from '../../../shared/keybindings/hidden-actions'
+import { getUnavailableKeybindingActionIds } from '#shared/keybindings/keybinding-feature-gates'
+import { hiddenKeybindingActionIds } from '#shared/keybindings/hidden-actions'
+import { resolveHostAgentBaseEnvironment } from '../../runtime/agent-session/environment/structured-agent-shell-environment'
 import { createProviderAccountServices } from '../../providers/accounts/provider-account-services'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { setAgentBrowserUseEnabledResolver } from '../../browser/browser-team-policy'
@@ -14,7 +15,7 @@ import { setGiteaApiBaseUrlResolver } from '../../gitea/auth-config'
 import { whenBrowserHubLoaded } from '../../browser/hub/browser-hub-loader'
 import type { DesktopCore } from '../../core-desktop/desktop-core'
 import type { Store } from '../../persistence/loading-store/store'
-import { areFloatingWorkspaceShortcutsActive } from '../../../shared/settings/floating-workspace-cohort'
+import { areFloatingWorkspaceShortcutsActive } from '#shared/settings/floating-workspace-cohort'
 import { createDesktopOrcaAccountService } from '../desktop-orca-account-service'
 import { installOrcaServerSignIn } from '../../orca-profiles/orca-server-sign-in-slot'
 import { installGoogleConnect } from '../../google/google-connect-slot'
@@ -41,6 +42,7 @@ export async function initializeMainProcessAccountServices(
     isQuitting
   )
   const services = createProviderAccountServices(store, {
+    resolveBaseEnvironment: () => resolveHostAgentBaseEnvironment(store.getSettings()),
     ...desktopAccountOptions(core.codexSessionMigration),
     setClaudeStatusLineListener: (listener) =>
       agentHookServer.setClaudeStatusLineListener(listener),

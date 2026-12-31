@@ -16,7 +16,7 @@ import {
 import { rebuildSystemTrayMenu } from '../tray/system-tray'
 import { resolveSenderWindow } from '../window/app-window-routing'
 import { setWindowMaterialSuppressed } from '../window/presentation/window-material-suppression'
-import { readCommandStdout } from './keyboard/macos-keyboard-input-source'
+import { readCommandStdout } from '../keyboard/macos-keyboard-input-source'
 import { registerMacKeyboardLayoutChangeNotifications } from './keyboard/macos-keyboard-layout-change-notifications'
 import { registerMacSymbolicHotkeysProbeHandler } from './keyboard/macos-symbolic-hotkeys-probe'
 import { handleAppQuitRequest } from './renderer-requests/app-quit-request'
@@ -126,7 +126,7 @@ export function registerNativeAppHandlers(
     }
     try {
       // Focus-in probes must not block the main loop.
-      const { readKeyboardInputSourceId } = await import('./keyboard/macos-keyboard-input-source')
+      const { readKeyboardInputSourceId } = await import('../keyboard/macos-keyboard-input-source')
       const trimmed = (await readKeyboardInputSourceId())?.trim() ?? ''
       return trimmed.length > 0 ? trimmed : null
     } catch {
@@ -135,7 +135,7 @@ export function registerNativeAppHandlers(
     }
   })
   ipcMain.handle('app:getKeyboardLayoutSnapshot', async () =>
-    (await import('./keyboard/macos-keyboard-layout-snapshot')).readMacKeyboardLayoutSnapshot()
+    (await import('../keyboard/macos-keyboard-layout-snapshot')).readMacKeyboardLayoutSnapshot()
   )
   ipcMain.handle('app:setWindowMaterialSuppressed', (event, suppressed: unknown) => {
     const window = isFullTrustUIRenderer(event.sender) ? resolveSenderWindow(event.sender) : null

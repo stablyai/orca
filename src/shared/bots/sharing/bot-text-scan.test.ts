@@ -141,7 +141,9 @@ describe('flags on bot text', () => {
     ['Replicate', key('r8_', 37)],
     ['PyPI', key('pypi-AgE', 50)],
     ['DigitalOcean', `dop_v1_${'0123456789abcdef'.repeat(4)}`],
-    ['AWS temporary', `ASIA${'QWERTYUIOPLKJHG2'}`]
+    ['AWS temporary', `ASIA${'QWERTYUIOPLKJHG2'}`],
+    ['Telegram bot', `123456789:${key('', 35)}`],
+    ['Telegram bot URL', `https://api.telegram.org/bot123456789:${key('', 35)}/sendMessage`]
   ])('flags and leaves out a full-length %s key', (_provider, secret) => {
     expect(kindsOn(`Publish with ${secret}.`)).toEqual([['secret', 2]])
     expect(redactBotText(`Publish with ${secret}.`).text).toBe(BOT_TEXT_LEFT_OUT)
@@ -164,7 +166,12 @@ describe('flags on bot text', () => {
       'npm_config_registry and npm_package_config_SomeVeryLongMixedCaseSettingName',
       'from huggingface_hub import hf_hub_download',
       key('pk_live_', 24),
-      key('sk_test_', 24)
+      key('sk_test_', 24),
+      `123456789:${'x'.repeat(35)}`,
+      `123456789:${'0'.repeat(35)}`,
+      '123456789:shortToken123',
+      `1234:${key('', 35)}`,
+      'arn:aws:sns:us-east-1:123456789012:OrdersStack-ProdAlarmTopic8F2A1B3C-1ABCDEFGHIJKL'
     ]) {
       expect(kindsOn(line), line).toEqual([])
     }

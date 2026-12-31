@@ -1,6 +1,6 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { EVENT_ONLY_SCHEDULE } from '../../../../../shared/automation-event-triggers'
-import type { Automation } from '../../../../../shared/automations/automation-definition'
+import { EVENT_ONLY_SCHEDULE } from '#shared/automation-event-triggers'
+import type { Automation } from '#shared/automations/automation-definition'
 import { makeAutomation } from '../automations-page-fixtures'
 import { AutomationDetailHealth } from './AutomationDetailHealth'
 

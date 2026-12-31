@@ -1,4 +1,4 @@
-import { bindPluginSnapshot } from '../plugins/plugin-snapshot-sender'
+import { bindPluginSnapshot } from './backend-plugin-snapshot-sender'
 import { networkInterfaces } from 'node:os'
 import { dirname } from 'node:path'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
@@ -148,7 +148,12 @@ export async function startBackendPlugins(
   return core
 }
 
-const profileWrites = new Set(['plugins:consent', 'plugins:setEnabled', 'plugins:remove'])
+const profileWrites = new Set([
+  'plugins:consent',
+  'plugins:setEnabled',
+  'plugins:remove',
+  'plugins:installMarketplacePlugin'
+])
 
 export function registerBackendPluginHandlers(
   core: BackendPlugins,

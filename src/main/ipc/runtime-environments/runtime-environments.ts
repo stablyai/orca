@@ -74,7 +74,6 @@ function registerDesktopServerCalls(store: Store): void {
       throw error
     })
   })
-
   registerLazyIpcHandleGroup(
     [
       'runtimeEnvironments:prepareBrowserClientHostPlacement',

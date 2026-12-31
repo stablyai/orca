@@ -1,5 +1,9 @@
 import { useMemo } from 'react'
-import type { ExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import {
   buildNewWorkspaceProjectOptions,
@@ -36,5 +40,8 @@ export function useNewWorkspaceProjectChoices(args: {
   const shownRunTarget = group
     ? groupRunTarget(group, t, hostPlatform, hostLabelById)
     : selectedRunTarget
-  return { projectPickerItems, selectedProject, runTargetPickerItems, shownRunTarget }
+  // From every checkout: the picker's list keeps one per project, maybe a remote one.
+  const localRepo =
+    repos.find((repo) => getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID) ?? null
+  return { projectPickerItems, selectedProject, runTargetPickerItems, shownRunTarget, localRepo }
 }

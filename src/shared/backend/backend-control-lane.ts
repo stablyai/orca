@@ -1,8 +1,4 @@
 import { BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL } from './backend-wsl-ipc-channels'
-import {
-  BACKEND_TELEMETRY_PROFILE_OWNER_NOTIFY_CHANNEL,
-  BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL
-} from './backend-telemetry-ipc-channels'
 import { NOTIFICATION_PHONE } from './backend-notifications'
 import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
@@ -30,7 +26,6 @@ export const BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL = 'system:resume' as const
 
 export const BACKEND_RUNTIME_CONTROL_NOTIFY_CHANNELS = [
   ...BACKEND_RENDERER_NOTIFY_CHANNELS,
-  'app:publishStructuredAgentSessionsHeld',
   NOTIFICATION_PHONE,
   'window:visibility',
   'wsl:desktopState',
@@ -40,9 +35,7 @@ export const BACKEND_RUNTIME_CONTROL_NOTIFY_CHANNELS = [
   BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL,
   BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL,
   BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL,
-  BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL,
   BACKEND_SYSTEM_UNLOCK_NOTIFY_CHANNEL,
-  BACKEND_TELEMETRY_PROFILE_OWNER_NOTIFY_CHANNEL,
   ...BACKEND_WINDOW_GRAPH_IPC_NOTIFY_CHANNELS
 ] as const
 

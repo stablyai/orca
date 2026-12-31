@@ -4,7 +4,7 @@ import type { Translate } from '@/i18n/use-translate'
 import type {
   WslMoveNewHostFailure,
   WslMoveOrchestratorRecord
-} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
 import { wslMovePausedNextStep, wslMovePausedReason } from './wsl-move-paused-copy'
 import { wslFailureWithoutCommand } from './wsl-failure-reason'
 import { isWslMoveFailingRepeatedly, wslMoveFailureReason } from './wsl-move-failing-tries'

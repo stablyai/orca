@@ -50,7 +50,7 @@ export function findModuleQualifier(
   // A local variable or parameter that shares the module's name hides it, unless the import sits further in.
   return importScope &&
     (isPython || namespaceSpecifier) &&
-    !findNameBindings(sourceText, name, qualifier).some((node) => isInScope(importScope, node))
+    !findNameBindings(sourceText, name, qualifier).some(({ node }) => isInScope(importScope, node))
     ? {
         name,
         importStatementsText: imports.map((statement) => statement.text).join('\n'),
@@ -63,8 +63,9 @@ function findNamespaceName(statement: Node): string | undefined {
   return statement.descendantsOfType('namespace_import')[0]?.firstNamedChild?.text
 }
 
+/** `import a.b` binds `a`, and `import a.b as c` binds `c`. */
 function bindsPythonName(statement: Node, name: string): boolean {
   return statement
     .childrenForFieldName('name')
-    .some((bound) => (bound?.childForFieldName('alias') ?? bound)?.text === name)
+    .some((bound) => (bound?.childForFieldName('alias') ?? bound?.firstChild)?.text === name)
 }

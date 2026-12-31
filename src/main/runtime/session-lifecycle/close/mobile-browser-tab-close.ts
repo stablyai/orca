@@ -11,7 +11,7 @@ import type {
 } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { toWireWorkspaceId, windowOwns } from '../../session-tabs/person/person-workspace-target'
 
-export type MobileBrowserTabCloseHost = {
+type MobileBrowserTabCloseHost = {
   getClientPage(pageId: string): RuntimeBrowserClientPage | undefined
   closeEngineTab(worktreeId: string, pageId: string | null | undefined): Promise<boolean>
   getAgentBridge(): Pick<AgentBrowserBridge, 'getRegisteredTabs' | 'closePopupPage'> | null
@@ -68,7 +68,7 @@ export class MobileBrowserTabClose {
       return true
     }
     const notifier = this.host.getNotifier()
-    if (!windowOwns(worktreeId) || !notifier?.closeSessionTab) {
+    if (!windowOwns(worktreeId) || !notifier) {
       if (options.reason !== undefined && options.reason !== 'user') {
         return false
       }

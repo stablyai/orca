@@ -1,4 +1,4 @@
-import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import { fullAppWindows, onAppWindowsChanged } from '../window/app-window-registry'
 import { setUnreadDockBadgeCount } from './unread-badge'
 
@@ -7,7 +7,7 @@ export type UnreadDockBadgeWindowRef = {
   readonly webContentsId: number
 }
 
-export type UnreadDockBadgeCoordinatorPorts = {
+type UnreadDockBadgeCoordinatorPorts = {
   readonly getLiveFullWindows: () => readonly UnreadDockBadgeWindowRef[]
   readonly applyCount: (count: number) => void
 }

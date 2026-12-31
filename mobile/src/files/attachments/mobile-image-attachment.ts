@@ -1,5 +1,5 @@
-import { agentImagePasteWrites } from '../../../../src/shared/native-chat/input/composer/agent-image-paste'
-import { errorMessage } from '../../../../src/shared/errors/error-message'
+import { agentImagePasteWrites } from '#shared/native-chat/input/composer/agent-image-paste'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   buildMobileTerminalImagePastePayload,
   saveMobileClipboardImageAsTempFile
@@ -16,7 +16,7 @@ type PickedMobileImages =
   | AsyncIterable<PickedMobileImage>
   | Promise<Iterable<PickedMobileImage> | AsyncIterable<PickedMobileImage>>
 
-export type AttachMobileImageDeps = {
+type AttachMobileImageDeps = {
   readonly agent?: string | null
   readonly client: MobileClipboardImageRpcSender
   readonly terminal: string

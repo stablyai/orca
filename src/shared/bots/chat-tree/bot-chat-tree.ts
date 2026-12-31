@@ -115,6 +115,8 @@ export type BotChatTreeRead = {
   workspaceChatsByHost?: Record<string, string>
   /** What each existing workspace's worker was asked to do, by the same host-qualified key; absent from older hosts. */
   workspaceTasks?: Record<string, BotWorkspaceTask>
+  /** The host could not open its saved chats, so `chats` holds only what is known without them; absent from older hosts. */
+  chatsUnread?: boolean
 }
 
 export type BotWorkspaceTask = {

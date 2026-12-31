@@ -1,4 +1,4 @@
-import type { PredictiveEchoStyle } from '../../../../../shared/terminal/predictive-echo/contracts'
+import type { PredictiveEchoStyle } from '#shared/terminal/predictive-echo/contracts'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { searchKeywords } from '../search/settings-search-keywords'

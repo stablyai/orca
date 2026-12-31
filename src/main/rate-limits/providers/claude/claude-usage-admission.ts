@@ -22,7 +22,7 @@ export type ClaudeDispatchHooks = {
 type Out = H.ClaudeUsageAdmissionOutcome
 type Res =
   | { kind: 'aborted' }
-  | { kind: 'failed'; outcome: Out; error: unknown; retryAtMs?: number }
+  | { kind: 'failed'; outcome: Out; error: unknown; retryAtMs?: number; refusedAt?: number }
   | { kind: 'ok'; outcome: Out; value: Base }
 type DRes = { kind: 'aborted' } | { kind: 'ok'; value: Base; cacheable: boolean }
 type ReadArgs = { k: string; d: string; exp: boolean } & {
@@ -171,7 +171,7 @@ export async function admitClaudeRead(a: ReadArgs): Promise<Res> {
           return res
         }
         if (res.cacheable && !sig.aborted && live.get(fk) === f) {
-          H.clearClaudeBadRequestHold(k, d)
+          H.clearClaudeRetriedHold(k, d)
           const [t, s] = [Date.now(), getSlot(k, Date.now())]
           const okS = (!s.last || s.last === d) && (s.b?.id ?? 0) <= f.id
           void (okS && (s.b = { d, id: f.id, at: t, value: res.value }))

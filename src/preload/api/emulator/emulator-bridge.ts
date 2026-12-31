@@ -3,7 +3,7 @@ import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '#shared/backend/desktop-core
 import { coreIpc, subscribeCore } from '../core-ipc'
 import { backendUsageTransport, onPortOpen } from '../../usage/backend-port-client'
 import { subscribeToIpc } from '../subscribe-to-ipc'
-import type { EmulatorTabSplit } from '../../../shared/emulator/emulator-tab-contracts'
+import type { EmulatorTabSplit } from '#shared/emulator/emulator-tab-contracts'
 import type { PreloadApi } from '../../api-types'
 
 type Stream = { streamId: string }

@@ -1,3 +1,4 @@
+import type { BotRequestAsker } from './bots/access/bot-acts-for'
 import type { BotAgentSetup } from './bots/settings/bot-agent-setup'
 
 /** 'new': a new conversation in the bot's folder each run; 'chat': continue the bot's Chat, or the
@@ -48,4 +49,7 @@ export type AutomationBotTarget = {
   /** Whose Home Chat its "chat" runs and results use, and whom its runs act for: a teammate's account
    *  id; absent is the owner. Host-set only. Older hosts drop it. */
   home?: string
+  /** Whom its runs read and start work for, when a turn for someone who may only ask made it; its posts
+   *  and results stay the owner's. Host-set only. Older hosts drop it. */
+  isFor?: BotRequestAsker
 }

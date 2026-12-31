@@ -7,8 +7,7 @@ import {
 import { assertIsolatedLazyChunks } from './main-chunk-lazy-root-guard'
 import {
   assertDeferredPluginAndBackendReadyIsolation,
-  collectChunkClosure,
-  describeImport
+  collectChunkClosure
 } from './main-chunk-isolation-guard'
 import {
   LIGHTWEIGHT_WORKER_ENTRY_NAMES,
@@ -84,9 +83,9 @@ const LIGHTWEIGHT_WORKER_CLOSURE_BUDGETS: Readonly<
   'utility-worker-host-entry': 64 * 1024,
   'worker-thread-child-process-entry': 128 * 1024,
   'workspace-space-scan-worker-entry': 264 * 1024,
-  'worktree-stat-worker-entry': 256 * 1024,
   'page-metadata-worker-entry': 256 * 1024,
   'port-scan-command-worker-entry': 256 * 1024,
+  'browser-extension-manifest-worker-entry': 256 * 1024,
   'cdp-screenshot-stitch-worker-entry': 256 * 1024
 }
 
@@ -135,65 +134,14 @@ const ZOD_ISOLATED_CLOSURE_BUDGETS: Readonly<
     number
   >
 > = {
-  'runtime-environment-store-worker-entry': 1650 * 1024,
-  'bots-db-worker-entry': 1700 * 1024,
-  'foreign-sqlite-reader-entry': 1900 * 1024,
-  'journal-sql-worker-entry': 2850 * 1024,
-  // Main was 350 bytes under the limit; profile reopen and ZCode history import add shared code.
-  'journal-sql-reader-entry': 2750 * 1024,
+  // About 180 KB of room each: less than node-worker-zodfree, so an import that brings that chunk back fails.
+  'runtime-environment-store-worker-entry': 1250 * 1024,
+  'bots-db-worker-entry': 1350 * 1024,
+  'foreign-sqlite-reader-entry': 1600 * 1024,
+  'journal-sql-worker-entry': 2650 * 1024,
+  'journal-sql-reader-entry': 2600 * 1024,
   // Own node-cli-profile-startup chunk keeps unrelated CLI startup code out (~2,170 KiB closure).
   'orca-profiles/profile-index-store': 2400 * 1024
-}
-
-const CORE_STARTUP_GROUPS = [
-  'packed-backend-runtime',
-  'packed-backend-core-startup',
-  'packed-backend-first-chat'
-]
-const MAIN_STARTUP_GROUPS = [
-  'main-lazy-backend-ready',
-  'packed-backend-ready',
-  'main-lazy-backend-after-paint',
-  'packed-backend-after-paint'
-]
-const CORE_STARTUP_HINT =
-  'Defer the import with import() until first use or add the required helper to BACKEND_CORE_STARTUP_ROOT_SUFFIXES in main-chunk-classification-rules.ts.'
-
-// The host opens the chat journal and bot services before ready. Restoring tabs starts the rest.
-const CORE_STARTUP_CHUNKS = [
-  'electron-backend-entry',
-  ...CORE_STARTUP_GROUPS,
-  'packed-backend-lazy-chat-startup',
-  'packed-backend-lazy-bots',
-  'packed-backend-lazy-terminal-rpc',
-  'packed-backend-plugin-startup',
-  'packed-backend-lazy-plugin-catalog',
-  'packed-backend-lazy-agent-cli-update'
-]
-
-function assertCoreStartupIsolated(
-  chunks: OutputChunk[],
-  byFileName: Map<string, OutputChunk>,
-  getModuleInfo: (id: string) => Rollup.ModuleInfo | null
-): void {
-  for (const name of CORE_STARTUP_CHUNKS) {
-    const root = chunks.find((chunk) => chunk.name === name)
-    if (!root) {
-      throw new Error(
-        `[main-chunk-budget-guard] missing core startup chunk "${name}". Check its imports in main-chunk-classification-rules.ts or update CORE_STARTUP_CHUNKS after a rename.`
-      )
-    }
-    for (const dep of collectChunkClosure(root, byFileName, false)) {
-      if (
-        dep.name === 'packed-workers-pdf' ||
-        /^packed-backend-lazy-(misc|workspace|remote|vault-usage|wsl-ipc)$/.test(dep.name)
-      ) {
-        throw new Error(
-          `[main-chunk-budget-guard] Core startup statically imports ${describeImport(root, dep, byFileName, getModuleInfo)} before first use. ${CORE_STARTUP_HINT}`
-        )
-      }
-    }
-  }
 }
 
 const PACKED_WORKER_CLOSURE_BUDGETS: Readonly<Record<string, number>> = {
@@ -202,43 +150,6 @@ const PACKED_WORKER_CLOSURE_BUDGETS: Readonly<Record<string, number>> = {
   'codex-account-copies-worker-entry': 5 * 1024 * 1024,
   'claude-conversation-fork-worker-entry': 5 * 1024 * 1024,
   'claude-profile-setup-worker-entry': 5 * 1024 * 1024
-}
-
-function closureBytes(chunks: Iterable<OutputChunk>): number {
-  let bytes = 0
-  for (const chunk of chunks) {
-    bytes += Buffer.byteLength(chunk.code, 'utf8')
-  }
-  return bytes
-}
-
-function assertStartupGroupBudget(
-  startup: Iterable<OutputChunk>,
-  names: string[],
-  budget: number,
-  getModuleInfo: (id: string) => Rollup.ModuleInfo | null,
-  hint: string
-): void {
-  const groups = [...startup].filter((chunk) => names.includes(chunk.name))
-  const bytes = closureBytes(groups)
-  if (bytes <= budget) {
-    return
-  }
-  const files = groups.map((chunk) => chunk.fileName).join(', ')
-  const modules = new Map(groups.flatMap((chunk) => Object.entries(chunk.modules)))
-  const imports: string[] = []
-  for (const [id] of [...modules].sort((a, b) => b[1].renderedLength - a[1].renderedLength)) {
-    const caller = getModuleInfo(id)?.importers.find((parent) => modules.has(parent))
-    if (caller) {
-      imports.push(`${caller.split('/src/').pop()} imports ${id.split('/src/').pop()}`)
-      if (imports.length === 3) {
-        break
-      }
-    }
-  }
-  throw new Error(
-    `[main-chunk-budget-guard] ${files} total ${bytes} bytes (budget ${budget}). Largest static imports: ${imports.join(', ')}. ${hint}`
-  )
 }
 
 /**
@@ -308,13 +219,12 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
       const guardedEntries = ['index', 'backend-entry']
         .map((name) => entryByName.get(name))
         .filter((entry): entry is OutputChunk => entry !== undefined)
-      const { backendStartup, browserStartup } = assertDeferredPluginAndBackendReadyIsolation(
+      assertDeferredPluginAndBackendReadyIsolation(
         allMainChunks,
         byFileName,
         (id) => this.getModuleInfo(id),
         guardedEntries
       )
-      assertCoreStartupIsolated(chunks, byFileName, (id) => this.getModuleInfo(id))
       assertIsolatedLazyChunks(allMainChunks, byFileName)
       assertIntegrationsChunkIsolated(allMainChunks, byFileName)
       assertBrowserHubInLazyBrowserChunk(byFileName)
@@ -396,32 +306,6 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
       }
 
       if (options.minify !== 'dce-only') {
-        assertStartupGroupBudget(
-          chunks,
-          CORE_STARTUP_GROUPS,
-          1_500_000,
-          (id) => this.getModuleInfo(id),
-          CORE_STARTUP_HINT
-        )
-        assertStartupGroupBudget(
-          backendStartup,
-          MAIN_STARTUP_GROUPS,
-          3_600_000,
-          (id) => this.getModuleInfo(id),
-          'Defer the import with import() until first use or update BACKEND_READY_BOOT_ROOT_SUFFIXES or BACKEND_AFTER_PAINT_ROOT_SUFFIXES in main-chunk-classification-rules.ts.'
-        )
-        assertStartupGroupBudget(
-          browserStartup,
-          [
-            'main-lazy-backend-browser',
-            'packed-backend-browser',
-            'main-lazy-backend-browser-shared',
-            'packed-backend-browser-shared'
-          ],
-          2_300_000,
-          (id) => this.getModuleInfo(id),
-          'Defer the import until first use or update BACKEND_BROWSER_ROOT_SUFFIXES in main-chunk-classification-rules.ts.'
-        )
         for (const [workerName, budgetBytes] of [
           ...Object.entries(LIGHTWEIGHT_WORKER_CLOSURE_BUDGETS),
           ...Object.entries(WATCHDOG_WORKER_CLOSURE_BUDGETS),
@@ -433,7 +317,10 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
           if (!workerEntry) {
             continue
           }
-          const workerBytes = closureBytes(collectChunkClosure(workerEntry, byFileName, false))
+          const workerBytes = collectChunkClosure(workerEntry, byFileName, false).reduce(
+            (sum, chunk) => sum + Buffer.byteLength(chunk.code, 'utf8'),
+            0
+          )
           if (workerBytes > budgetBytes) {
             throw new Error(
               `[main-chunk-budget-guard] worker "${workerName}" static closure is ` +

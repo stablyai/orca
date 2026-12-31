@@ -1,9 +1,9 @@
 import { join } from 'node:path'
 
-export const RUNTIME_RESTART_MARKER_FILE = 'orca-runtime-restarting.json'
+const RUNTIME_RESTART_MARKER_FILE = 'orca-runtime-restarting.json'
 
 // A relaunch or install serves again well inside this; past it, a crashed restart must not look busy.
-export const RUNTIME_RESTART_MARKER_TTL_MS = 90_000
+const RUNTIME_RESTART_MARKER_TTL_MS = 90_000
 
 // A normal restart is back by now: the 20 s forced-quit watchdog plus a launch. Past it, Orca may be down.
 export const RUNTIME_RESTART_OVERDUE_MS = 45_000

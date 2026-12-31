@@ -13,14 +13,14 @@ import type { RuntimeClient } from '../runtime/client'
 import { getOptionalWorktreeSelector } from './workspace-selector'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
 
-export type FolderWorkspaceRepoChoice = {
+type FolderWorkspaceRepoChoice = {
   repo: string
   name: string
   path: string
 }
 
 /** The folder workspace whose terminal runs this command, from the env Orca sets on its terminals. */
-export function getCallerFolderWorkspaceKey(): WorkspaceKey | undefined {
+function getCallerFolderWorkspaceKey(): WorkspaceKey | undefined {
   return [process.env.ORCA_WORKSPACE_ID, process.env.ORCA_WORKTREE_ID]
     .map((id) => id?.trim())
     .find((id): id is WorkspaceKey => !!id && parseWorkspaceKey(id)?.type === 'folder')

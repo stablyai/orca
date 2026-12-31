@@ -1,7 +1,7 @@
-import type { RuntimeSystemAppearancePort } from '../host/runtime-desktop-host-ports'
 import { resumeSyntheticTitleSpinnerTimer } from '../startup/main-window/synthetic-title-runtime'
-import { broadcastToAllWindows } from '../host/full-window-broadcast-port'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { RuntimeSystemAppearancePort } from '../host/runtime-desktop-host-ports'
+import { broadcastToAllWindows } from '../host/full-window-broadcast-port'
 import type { BackendDocumentDirect } from './backend-document-peers'
 import type { IPtyProvider } from '../providers/pty/provider-contract'
 import type { PtyIpcSession } from '../ipc/pty/session'
@@ -114,8 +114,8 @@ export function createBackendTerminalIpcHost(
       documents?.resolveFullTrustWindowOfSender(sender) ?? null
   })
   setRuntimeDesktopSurface({
-    ...notices,
     sendToRenderers: broadcastToAllWindows,
+    ...notices,
     hasWindow: (id) => windowSurface?.hasWindow?.(id) ?? false,
     hasLiveRenderer: (id) => windowSurface?.hasLiveRenderer?.(id) ?? false,
     sendToWindow: (id, ch, payload) => windowSurface?.sendToWindow?.(id, ch, payload) ?? false,
@@ -168,10 +168,12 @@ export function createBackendTerminalIpcHost(
       sendingBell = ptyId
       try {
         emit()
-        return sendingBell === undefined
-      } finally {
-        sendingBell = undefined
+      } catch {
+        // The legacy pty:data copy can throw after the tracker already reported delivery.
       }
+      const delivered = sendingBell === undefined
+      sendingBell = undefined
+      return delivered
     },
     isVisible(window) {
       const key = documents?.windowKeyOfSender(window.webContents)

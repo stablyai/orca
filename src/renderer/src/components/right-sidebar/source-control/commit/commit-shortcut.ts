@@ -11,6 +11,10 @@ export function handleSourceControlCommitShortcut(
     return
   }
   // Scope the shortcut to Source Control so editor/terminal/other sidebar keystrokes cannot commit.
+  // Why: React portals (the AI Fix prompt) bubble through the panel while rendered outside its DOM.
+  if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) {
+    return
+  }
   event.preventDefault()
   event.stopPropagation()
   onCommit()

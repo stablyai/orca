@@ -1,10 +1,12 @@
-import type { TerminalDocumentScope } from '../document-scope'
+import type { TerminalDocumentScope, TerminalDocumentSelection } from '../document-scope'
 import { notify } from '../host-bridge/host-notify'
 import { cancelSelect } from './selection-mode'
 import { repositionOverlay } from './selection-overlay'
 import { applyXtermSelection, selectionColumnsChanged } from './selection-range'
 
 export function startSelectionMenuButtons(scope: TerminalDocumentScope) {
+  // Drags replace an end; moved rows edit it in place. Same two objects: still Select all.
+  let selectAllEnds: Pick<TerminalDocumentSelection, 'anchor' | 'focus'> | null = null
   scope.btnCopy!.addEventListener('click', function (e) {
     e.preventDefault()
     e.stopPropagation()
@@ -16,7 +18,19 @@ export function startSelectionMenuButtons(scope: TerminalDocumentScope) {
       applyXtermSelection(scope)
       repositionOverlay(scope)
     }
-    const text = scope.term.getSelection ? scope.term.getSelection() : ''
+    let text = scope.term.getSelection ? scope.term.getSelection() : ''
+    if (
+      selectAllEnds &&
+      scope.sel?.anchor === selectAllEnds.anchor &&
+      scope.sel.focus === selectAllEnds.focus
+    ) {
+      // xterm adds a line break for every empty row below the output.
+      let end = text.length
+      while (text[end - 1] === '\n') {
+        end -= text[end - 2] === '\r' ? 2 : 1
+      }
+      text = text.slice(0, end)
+    }
     if (text && text.length > 0) {
       notify(scope, { type: 'selection', text })
     } else {
@@ -37,6 +51,7 @@ export function startSelectionMenuButtons(scope: TerminalDocumentScope) {
         focus: { col: scope.term.cols - 1, row: b.length - 1 },
         activeHandle: null
       }
+      selectAllEnds = { anchor: scope.sel.anchor, focus: scope.sel.focus }
       repositionOverlay(scope)
     } catch {}
   })

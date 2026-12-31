@@ -21,7 +21,7 @@ import { appWindowList } from '../window-list/app-window-list-coordinator'
 import { installWindowTitleCoordinator } from '../window-title-status'
 import type { DesktopWindowHost } from './desktop-window-host'
 
-export type BackendWindowMenuSourceDeps = {
+type BackendWindowMenuSourceDeps = {
   readonly reader: WindowOwnershipSnapshotReader
   readonly host: DesktopWindowHost
   readonly invoke: (call: BackendWindowHostCoreCall) => Promise<unknown>

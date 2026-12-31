@@ -1,4 +1,3 @@
-import { resolveRemoteCliBrowserScopeSelector } from '../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import { BACKEND_BROWSER_HOST } from '#shared/backend/backend-runtime-contract'
 import { mainWindow, fullAppWindows } from '../window/app-window-registry'
 import { browserHostUnavailable } from '../backend/backend-browser-commands'
@@ -32,15 +31,13 @@ function ask<K extends BrowserHostQuestion['name']>(
 }
 
 function resolve(name: 'resolveBrowserWorkspace' | 'resolveWorkspaceSelector', selector: string) {
-  const scoped = resolveRemoteCliBrowserScopeSelector(selector)
-  if (scoped) {
-    return scoped
-  }
   const { workspace } = current().snapshot
   if (workspace?.selector !== selector) {
     browserHostUnavailable()
   }
-  return workspace.lookup === name ? Promise.resolve(workspace.value) : ask(name, selector)
+  return workspace.lookup === name && workspace.value
+    ? Promise.resolve(workspace.value)
+    : ask(name, selector)
 }
 
 function availableWindowId() {

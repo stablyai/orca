@@ -2,13 +2,13 @@ import React, { Suspense, useEffect, useRef } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { getWslMoveDialog, useWslMoveDialogStore } from './wsl-move-dialog-store'
+import { useWslMoveDialogStore } from './wsl-move-dialog-store'
 import { collectWslMoveSleptPaneBindings } from './wsl-move-slept-pane-bindings'
 import { followWslMoveOrchestratorStatus } from './wsl-move-orchestrator-status'
 import { takeRecentWorkspaceSwitchWake } from '@/lib/workspace/activation/workspace-switch-user-act'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
 import { findFolderWorkspaceOwner } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { getWslDistroFromPath } from '@/runtime/hosts/preflight/local-preflight-context'
 import { adoptWslMoveProgress } from './wsl-move-run-adoption'
 import { restoreWslMoveFocus } from './wsl-move-focus-restore'
@@ -68,37 +68,23 @@ export default function WslMoveDialogController(): React.JSX.Element | null {
       noteWslBridgeProjectOpened(activePath)
     }
   }, [activePath])
-  // An automatic move needs this window's slept-pane bindings, as the dialog's start does.
+  // An automatic move needs this window's slept-pane bindings, as the dialog's start does. Until the
+  // saved terminals are back, or if that failed, the page has none to name: main waits, then gives up.
+  const isRestored = useAppStoreKey('hydrationSucceeded')
   useEffect(() => {
-    const subscribe = () =>
-      window.api.wslMove.onOrchestratorSleptPanesRequest((requestId) => {
-        void window.api.wslMove.answerOrchestratorSleptPanes(
-          requestId,
-          collectWslMoveSleptPaneBindings(useAppStore.getState())
-        )
-      })
-    let stop = subscribe()
-    const unsubscribe = window.api.agentStatus.onBackendReady?.(() => {
-      stop()
-      stop = subscribe()
-      const last = reported.current
-      if (last) {
-        last.byUser = false
-        void window.api.wslMove.orchestratorProjectOpened(last.distro, false).catch(() => {})
-      }
-      const dialog = getWslMoveDialog()
-      if (dialog.stage === 'running' && dialog.adopted && dialog.progress) {
-        adoptWslMoveProgress({
-          ...dialog.progress,
-          result: { outcome: 'refused', code: 'wsl_move_unavailable', detail: 'start-failed' }
-        })
-      }
-    })
-    return () => {
-      stop()
-      unsubscribe?.()
+    if (!isRestored) {
+      return
     }
-  }, [])
+    return window.api.wslMove.onOrchestratorSleptPanesRequest((requestId) => {
+      let sleptPanes: ReturnType<typeof collectWslMoveSleptPaneBindings> | null = null
+      try {
+        sleptPanes = collectWslMoveSleptPaneBindings(useAppStore.getState())
+      } catch (error) {
+        console.error('[wsl-move] Could not collect the sleeping terminals', error)
+      }
+      void window.api.wslMove.answerOrchestratorSleptPanes(requestId, sleptPanes)
+    })
+  }, [isRestored])
   return open ? (
     <RecoverableRenderErrorBoundary boundaryId="modal.wsl-move" surface="modal" compact>
       <Suspense fallback={null}>

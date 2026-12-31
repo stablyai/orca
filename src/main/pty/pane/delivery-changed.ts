@@ -1,4 +1,8 @@
-export type DeliveryChange = 'visible' | 'holder' | { paneKey: string }
+export type DeliveryChange =
+  | 'visible'
+  | { paneKey: string }
+  | { ptyIds: string[] }
+  | { defaultWindowId: number }
 type Listener = (change: DeliveryChange) => void
 const listeners = new Set<Listener>()
 

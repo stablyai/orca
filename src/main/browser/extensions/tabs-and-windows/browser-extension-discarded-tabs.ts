@@ -5,11 +5,11 @@ import {
   normalizeExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import type { WorkspaceSessionWriteListener } from '../../../persistence/loading-store/workspace-sessions/workspace-session-write-listeners'
 import type {
   BrowserPage,
   BrowserWorkspace
 } from '../../../../shared/browser/workspaces/browser-workspace-types'
+import { FIRST_DISCARDED_BROWSER_TAB_ID } from '#shared/browser/extensions/browser-extension-channels'
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import { emitBrowserExtensionEvent } from '../api-runtime/browser-extension-api-host'
 import {
@@ -33,6 +33,8 @@ type SavedPage = Pick<BrowserPage, 'id' | 'url' | 'title'> & {
   remoteBrowserPageClientHosted?: boolean
 }
 
+type SavedWrite = WorkspaceSessionPartitionId | null | ExecutionHostId[]
+
 /** Saved-session reads the core answers for main's extension tab listing. */
 export type SavedBrowserTabsSource = {
   getWorkspaceSessionHostIds(): ExecutionHostId[]
@@ -40,7 +42,7 @@ export type SavedBrowserTabsSource = {
     browserTabsByWorktree?: Record<string, SavedTab[]>
     browserPagesByWorkspace?: Record<string, SavedPage[]>
   }
-  onWorkspaceSessionWritten(listener: WorkspaceSessionWriteListener): () => void
+  onWorkspaceSessionWritten(listener: (written: SavedWrite) => void): () => void
 }
 
 export type DiscardedBrowserTab = {
@@ -50,9 +52,6 @@ export type DiscardedBrowserTab = {
   title: string
   session: Electron.Session
 }
-
-/** Far past webContents ids (they count up from 1), still a 32-bit int like Chrome's tab ids. */
-export const FIRST_DISCARDED_BROWSER_TAB_ID = 1_000_000_000
 
 type PartitionResolver = (profileId: string | null | undefined) => string | null
 
@@ -168,21 +167,16 @@ export function noteWindowSessionSaveUnchanged(hostId: string | null | undefined
   }
 }
 
-function reconcileSavedBrowserPages(
-  next: SavedBrowserTabsSource,
-  hostId: WorkspaceSessionPartitionId | null
-): void {
+function reconcileSavedBrowserPages(next: SavedBrowserTabsSource, hostId: SavedWrite): void {
   if (unloadedPageIds.size === 0 && assignedByPageId.size === 0) {
     return
   }
   const allHostIds = next.getWorkspaceSessionHostIds()
   const anywhere = savedPageIdsIn(allHostIds)
   if (unloadedPageIds.size > 0) {
-    // Why reuse: a write to every host, or to the only one, saves exactly `anywhere`.
+    const ids = typeof hostId === 'string' ? [hostId] : hostId
     const written =
-      !hostId || (allHostIds.length === 1 && allHostIds[0] === hostId)
-        ? anywhere
-        : savedPageIdsIn([hostId])
+      !ids || (allHostIds.length === 1 && allHostIds[0] === ids[0]) ? anywhere : savedPageIdsIn(ids)
     for (const pageId of unloadedPageIds) {
       if (written.has(pageId) || !anywhere.has(pageId)) {
         unloadedPageIds.delete(pageId)

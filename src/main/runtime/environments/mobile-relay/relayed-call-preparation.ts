@@ -1,6 +1,6 @@
 /** How a phone's, or a paired client's, request prepares the server it is relayed to. */
-import type { RelayedClientAudience } from '../../../../shared/remote-runtime/relay/relayed-client-audience'
-import { RECIPE_VM_PHONE_OPEN_HOLD_MS } from '../../../../shared/remote-runtime/recipe-vm-wake'
+import type { RelayedClientAudience } from '#shared/remote-runtime/relay/relayed-client-audience'
+import { RECIPE_VM_PHONE_OPEN_HOLD_MS } from '#shared/remote-runtime/recipe-vm-wake'
 import type { ManagedRuntimeCallPreparation } from '../managed-orcad/runtime-environment-managed-tunnel'
 
 // Why: a WSL host is this desktop's own distro; a phone reaches it only while it already runs.

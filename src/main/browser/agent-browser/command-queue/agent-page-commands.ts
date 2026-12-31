@@ -89,8 +89,7 @@ export class AgentPageCommands {
     const assertNotRevoked = captureRemoteCliBrowserRevocation()
     const origin = captureRemoteCliBrowserScope()
     const lifetime = browserCallLifetime()
-    const revocation =
-      lifetime && !origin.bridged ? { revoked: lifetime, hostRevoked: lifetime } : origin
+    const revocation = lifetime ? { revoked: lifetime, hostRevoked: lifetime } : origin
     assertNotRevoked()
     const { browserPageId: pageId, webContentsId } = this.host.targets.resolveCommandTarget(
       worktreeId,

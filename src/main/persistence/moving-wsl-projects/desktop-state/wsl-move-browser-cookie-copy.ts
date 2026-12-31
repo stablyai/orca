@@ -31,21 +31,16 @@ export type WslMoveBrowserCookieCopyDependencies = {
    * window exists, so destroying the copy's hidden windows never closes the last one.
    */
   sessionsReady: () => boolean | Promise<boolean>
-  orcaProfileId: () => string | null | Promise<string | null>
+  orcaProfileId: () => string | null
   listEnvironments: () =>
     | readonly KnownRuntimeEnvironment[]
     | Promise<readonly KnownRuntimeEnvironment[]>
-  listBrowserProfiles: () =>
-    | readonly { id: string; partition: string }[]
-    | Promise<readonly { id: string; partition: string }[]>
+  listBrowserProfiles: () => readonly { id: string; partition: string }[]
   resolveHostStorage: (
     orcaProfileId: string,
     environment: KnownRuntimeEnvironment
-  ) => WslHostBrowserRouteStorageResult | Promise<WslHostBrowserRouteStorageResult>
-  bindHostPartition: (
-    storage: WslHostBrowserRouteStorage,
-    browserProfileId: string
-  ) => string | Promise<string>
+  ) => WslHostBrowserRouteStorageResult
+  bindHostPartition: (storage: WslHostBrowserRouteStorage, browserProfileId: string) => string
   copyCookies: (
     sourcePartition: string,
     destinationPartition: string
@@ -58,15 +53,15 @@ export type WslMoveBrowserCookieCopyPreview =
   | { kind: 'fresh-partition'; reason: WslMoveBrowserCookieFreshPartitionReason }
 
 /** What a move into `environment` would do with the logins; the move preview shows the reason. */
-export async function previewWslMoveBrowserCookieCopy(
+export function previewWslMoveBrowserCookieCopy(
   dependencies: Pick<WslMoveBrowserCookieCopyDependencies, 'resolveHostStorage'>,
   orcaProfileId: string,
   environment: KnownRuntimeEnvironment | undefined
-): Promise<WslMoveBrowserCookieCopyPreview> {
+): WslMoveBrowserCookieCopyPreview {
   if (!environment) {
     return { kind: 'fresh-partition', reason: 'destination-environment-missing' }
   }
-  const storage = await dependencies.resolveHostStorage(orcaProfileId, environment)
+  const storage = dependencies.resolveHostStorage(orcaProfileId, environment)
   return storage.kind === 'stable'
     ? { kind: 'copy' }
     : { kind: 'fresh-partition', reason: storage.reason }
@@ -80,22 +75,22 @@ export async function previewWslMoveBrowserCookieCopy(
 export async function ensureWslMoveDestinationBrowserLogins(dependencies: {
   resolveEnvironment: () => KnownRuntimeEnvironment | Promise<KnownRuntimeEnvironment>
   resaveConnection: () => void | Promise<void>
-  orcaProfileId: WslMoveBrowserCookieCopyDependencies['orcaProfileId']
+  orcaProfileId: () => string | null
   resolveHostStorage: WslMoveBrowserCookieCopyDependencies['resolveHostStorage']
 }): Promise<{
   environment: KnownRuntimeEnvironment
   notCarried?: WslMoveBrowserCookieFreshPartitionReason
 }> {
-  const orcaProfileId = await dependencies.orcaProfileId()
   let environment = await dependencies.resolveEnvironment()
   if (!environment.orcadDeployment) {
     await dependencies.resaveConnection()
     environment = await dependencies.resolveEnvironment()
   }
+  const orcaProfileId = dependencies.orcaProfileId()
   if (!orcaProfileId) {
     return { environment }
   }
-  const preview = await previewWslMoveBrowserCookieCopy(dependencies, orcaProfileId, environment)
+  const preview = previewWslMoveBrowserCookieCopy(dependencies, orcaProfileId, environment)
   return preview.kind === 'copy' ? { environment } : { environment, notCarried: preview.reason }
 }
 
@@ -112,7 +107,7 @@ export async function runWslMoveBrowserCookieCopy(
     // No ledger entry: the pass after the first window shows retries it.
     throw new Error('wsl_move_browser_sessions_not_ready')
   }
-  const orcaProfileId = await dependencies.orcaProfileId()
+  const orcaProfileId = dependencies.orcaProfileId()
   if (!orcaProfileId) {
     throw new Error('wsl_move_browser_sessions_not_ready')
   }
@@ -127,7 +122,7 @@ export async function runWslMoveBrowserCookieCopy(
     })
     return []
   }
-  const storage = await dependencies.resolveHostStorage(orcaProfileId, environment)
+  const storage = dependencies.resolveHostStorage(orcaProfileId, environment)
   if (storage.kind !== 'stable') {
     recordOutcome(dependencies.userDataPath, cutover.migrationId, {
       outcome: 'fresh-partition',
@@ -135,14 +130,13 @@ export async function runWslMoveBrowserCookieCopy(
     })
     return []
   }
-  const profiles = await dependencies.listBrowserProfiles()
+  const profiles = dependencies.listBrowserProfiles()
   let destinations: string[]
   try {
     // Every binding before any copy, so a conflict copies nothing; bindings match what a page makes.
-    destinations = []
-    for (const profile of profiles) {
-      destinations.push(await dependencies.bindHostPartition(storage.storage, profile.id))
-    }
+    destinations = profiles.map((profile) =>
+      dependencies.bindHostPartition(storage.storage, profile.id)
+    )
   } catch (error) {
     if (error instanceof Error && error.message === 'browser_route_partition_binding_conflict') {
       recordOutcome(dependencies.userDataPath, cutover.migrationId, {

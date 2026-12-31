@@ -1,7 +1,7 @@
-import { applySidebarIntroUpdate } from '../../../../../shared/settings/sidebar-sections-intro'
+import { applySidebarIntroUpdate } from '#shared/settings/sidebar-sections-intro'
 import { FolderClosed, MessagesSquare } from 'lucide-react'
 import { BotFaceIcon } from '@/components/icons/BotFaceIcon'
-import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -11,7 +11,7 @@ import { SidebarSectionsIntroCard } from './SidebarSectionsIntroCard'
 const noop = (): void => {}
 const row = { checked: true, disabled: false, onChange: noop }
 const rows = [
-  { ...row, id: 'projects', icon: FolderClosed, label: 'Projects' },
+  { ...row, id: 'projects', icon: FolderClosed, label: 'Workspaces' },
   { ...row, id: 'bots', icon: BotFaceIcon, label: 'Bots' },
   {
     ...row,

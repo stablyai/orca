@@ -17,6 +17,8 @@ import {
   resolveBunAotTarget
 } from '../bun-runtime/bun-aot-runtime-download'
 import { writeBunAotDisabledAfterFailureMarker } from '../bun-runtime/bun-aot-runtime-boot'
+import { selectDaemonJitForOptIn } from '../bun-runtime/bun-aot-staged-rollout'
+import { deliverDaemonJitNow } from '../bun-runtime/daemon-jit-delivery'
 import {
   createInitialEarlyBunAotSafetyState,
   disableBunAotForFutureSpawns,
@@ -246,6 +248,15 @@ export async function startBunAotRuntimeLifecycle(store: Store): Promise<BunAotR
       policyChannel,
       isEnabled,
       isExplicitOptOut,
+      onOptedIn: async () => {
+        await selectDaemonJitForOptIn({
+          userDataPath,
+          appVersion,
+          isPackaged: app.isPackaged(),
+          isOptedOut: isExplicitOptOut
+        })
+        await deliverDaemonJitNow()
+      },
       hydrateCachedPolicy,
       syncMarker
     })
@@ -284,11 +295,7 @@ export async function startBunAotRuntimeLifecycle(store: Store): Promise<BunAotR
 export function registerBunAotRuntimeHandlers(
   store: Store,
   ipc: IpcHandleRegistrar,
-  broadcast: (
-    channel: typeof BUN_AOT_RUNTIME_PROGRESS_CHANNEL,
-    status: BunAotRuntimeStatus
-  ) => void,
-  options?: { broadcastInitialStatus: boolean }
+  broadcast: (channel: typeof BUN_AOT_RUNTIME_PROGRESS_CHANNEL, status: BunAotRuntimeStatus) => void
 ): void {
   const app = getAppEnvironment()
   const state = getOrCreateBootState(store)
@@ -312,11 +319,4 @@ export function registerBunAotRuntimeHandlers(
   ipc.handle('app:bunAotRuntime:install', actions.install)
   ipc.handle('app:bunAotRuntime:cancel', actions.cancel)
   ipc.handle('app:bunAotRuntime:remove', actions.remove)
-  // Settings can outlive the core.
-  if (options?.broadcastInitialStatus) {
-    void actions
-      .getStatus()
-      .then(publish)
-      .catch((error) => console.warn('[runtime] Could not report initial status', error))
-  }
 }

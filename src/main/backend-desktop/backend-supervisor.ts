@@ -4,18 +4,15 @@ import { DesktopRuntimeSenderLifecycle } from '../window/desktop-runtime-sender-
 import { BACKEND_DOCUMENT_OPEN } from '#shared/backend/backend-service-constants'
 import { BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD } from '#shared/backend/backend-runtime-contract'
 import { app, ipcMain, type IpcMainEvent, type UtilityProcess, type WebContents } from 'electron'
-import type {
-  BackendPortRpc,
-  BackendPortRpcCallOptions
-} from '../../shared/backend/backend-port-rpc'
+import type { BackendPortRpc, BackendPortRpcCallOptions } from '#shared/backend/backend-port-rpc'
 import {
   BACKEND_PORT_REQUEST,
   BACKEND_STALL_REPORT,
   type AutomationUsageClient,
   type BackendConnectionState,
   type BackendSupervisorRole
-} from '../../shared/backend/backend-service-contract'
-import { isDesktopCoreOwnerBackend } from '../../shared/backend/desktop-core-owner-switch'
+} from '#shared/backend/backend-service-contract'
+import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
 import { ManagedOrcadEventWindow } from '../managed-server/lifecycle/orcad-managed-event-window'
 import { ORCAD_SHUTDOWN_DEADLINE_MS } from '../orcad/host-lifecycle/managed-stop/orcad-stop-deadlines'
 import {
@@ -49,7 +46,6 @@ export class BackendSupervisor {
   private disposeFailedStartup?: () => boolean
   private desiredRunning = true
   private firstStart = true
-  private coreReadyAt?: number
   private startsWithoutReady = 0
   private readonly waitingReads = new Set<(retry: boolean) => void>()
   private stopChild:
@@ -426,7 +422,6 @@ export class BackendSupervisor {
     this.firstStart = false
     return spawnBackendChild({
       windowRestoresTerminals,
-      coreReadyAt: this.coreReadyAt,
       role: this.role,
       store: this.store,
       options: this.options,
@@ -443,9 +438,6 @@ export class BackendSupervisor {
       },
       onReady: (candidate, incarnation) => {
         if (this.child === candidate) {
-          if (this.role === 'runtime') {
-            this.coreReadyAt ??= Date.now()
-          }
           this.startsWithoutReady = 0
           this.incarnation = incarnation
           this.connectionTracker.update(

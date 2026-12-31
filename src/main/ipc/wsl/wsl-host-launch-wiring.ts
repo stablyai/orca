@@ -1,6 +1,7 @@
 /** #49559: the launch connect's schedule and the per-host "Connect on launch" switch's IPC. */
 import type { IpcMain } from 'electron'
 import { setWslHostConnectOnLaunch } from '#shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
+import { hasLiveFullWindowOrFallback } from '../../host/full-window-broadcast-port'
 import { readWslHostRecordsQuietly } from '../../wsl/host-lifecycle/wsl-host-connection-record'
 import type { WslHostService } from '../../wsl/host-lifecycle/wsl-host-service'
 import { readFakeWslHostsConfig } from '../../wsl/host-lifecycle/wsl-host-e2e-fake-connector'
@@ -14,7 +15,6 @@ import {
 /** Adopts the holders, then connects at launch off the startup path, once the first window painted. */
 export function startWslHostServiceThenLaunchConnect(
   service: WslHostService,
-  hasWindow: () => boolean,
   afterPaint: (task: () => void) => void,
   onFocus?: (recheck: () => Promise<void>) => void
 ): void {
@@ -39,7 +39,7 @@ export function startWslHostServiceThenLaunchConnect(
           .catch((error: unknown) => {
             console.warn('[wsl-hosts] Could not connect WSL hosts at launch:', error)
           })
-          .finally(() => hasWindow() && checkEveryWslMoveDistro())
+          .finally(() => hasLiveFullWindowOrFallback(null) && checkEveryWslMoveDistro())
       })
     )
 }

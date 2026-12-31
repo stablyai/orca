@@ -13,6 +13,7 @@ import {
 } from '#shared/notifications/notification-burst-cooldown'
 import {
   structuredPromptNoLongerPending,
+  structuredPromptWasSettled,
   type StructuredAttentionState
 } from '../../../../shared/agent-session/view/agent-session-attention'
 import type {
@@ -34,8 +35,14 @@ import type {
   MobileNotificationDispatchEvent,
   MobileNotificationEvent
 } from '#shared/notifications/mobile-notification-events'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { unscopeSharedFolderWorkspaceKey } from '../../../../shared/workspace/identity/shared-folder-workspace-id'
 import { StructuredQuestionRecovery as Recovery } from './structured-question-recovery'
+
+/** The Machines switch covers this desktop's banners only; phones still get the notice. */
+function mutesThisComputer(settings: NotificationSettings | undefined): boolean {
+  return settings?.mutedNotificationSourceIds.includes(LOCAL_EXECUTION_HOST_ID) === true
+}
 
 /** The desktop push service, once it exists; absent on hosts that never started one. */
 export type MobilePushRegistrar = {
@@ -197,9 +204,24 @@ export class RuntimeMobileNotificationController {
       return
     }
     if (this.presence) {
-      if (recorded.type === 'dismiss' && !this.replay.dismissWhileHeld(recorded)) {
-        this.presence.abort()
-        this.releasePresence(undefined)
+      if (recorded.type === 'dismiss') {
+        if (!this.replay.dismissWhileHeld(recorded)) {
+          this.presence.abort()
+          this.releasePresence(undefined)
+          this.publish(recorded)
+        } else {
+          // Send the dismissal fence without advancing the socket cursor past held alerts.
+          const { notificationId, notificationEpoch, notificationSeq } = recorded
+          this.publish({
+            type: 'dismiss',
+            notificationId,
+            dismissedDelivery: recorded.dismissedDelivery ?? {
+              notificationId,
+              notificationEpoch,
+              notificationSeq
+            }
+          })
+        }
       }
       return
     }
@@ -282,16 +304,20 @@ export class RuntimeMobileNotificationController {
     }
   }
 
-  reconcileStructuredPromptAttention(state: StructuredAttentionState): void {
+  reconcileStructuredPromptAttention(
+    state: StructuredAttentionState,
+    source?: 'desktop-queue'
+  ): void {
+    // A desktop answer can wait across reconnect while the same chat raises another prompt.
+    const settled =
+      source === 'desktop-queue' ? structuredPromptWasSettled : structuredPromptNoLongerPending
     const workspaceId = unscopeSharedFolderWorkspaceKey(state.scope.workspaceId)
     const next =
       workspaceId === state.scope.workspaceId
         ? state
         : { ...state, scope: { ...state.scope, workspaceId } }
     for (const delivery of this.liveDeliveries()) {
-      if (
-        structuredPromptNoLongerPending(delivery.structuredOrigin, delivery.executionHost, next)
-      ) {
+      if (settled(delivery.structuredOrigin, delivery.executionHost, next)) {
         this.retireDelivery(delivery)
       }
     }
@@ -299,16 +325,16 @@ export class RuntimeMobileNotificationController {
 
   reconcileStructuredQuestionAttention = this.pending.reconcile
 
-  async dispatchPlugin(input: {
-    pluginId: string
-    title: string
-    body?: string
-  }): Promise<{ delivered: boolean }> {
+  async dispatchPlugin(
+    input: { pluginId: string; title: string; body?: string },
+    settings: NotificationSettings | undefined
+  ): Promise<{ delivered: boolean }> {
     const title = `${input.pluginId}: ${input.title}`
     const body = input.body ?? ''
     let delivered = false
     try {
-      delivered = getRuntimeDesktopSurface().showNotification({ title, body })
+      delivered =
+        !mutesThisComputer(settings) && getRuntimeDesktopSurface().showNotification({ title, body })
     } catch {
       // Headless runtimes still relay the notification to mobile clients.
     }
@@ -329,7 +355,7 @@ export class RuntimeMobileNotificationController {
       return
     }
     const { id, title, body, worktreeId, paneKey } = notice
-    if (notice.desktop !== false) {
+    if (notice.desktop !== false && !mutesThisComputer(settings)) {
       const sound = settings && {
         id: getEffectiveNotificationSoundId(settings),
         volume: settings.customSoundVolume

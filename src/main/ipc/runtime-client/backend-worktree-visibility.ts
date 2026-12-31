@@ -1,9 +1,9 @@
 import { powerMonitor, type BrowserWindow, type WebContents } from 'electron'
-import { BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD } from '../../../shared/backend/backend-control-lane'
+import { BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD } from '#shared/backend/backend-control-lane'
 import type {
   BackendWindowTableRow,
   BackendWindowVisibilityState
-} from '../../../shared/backend/backend-window-host-contract'
+} from '#shared/backend/backend-window-host-contract'
 import { mainI18n, translateMain } from '../../i18n/main-i18n'
 import {
   appWindowFocusRank,
@@ -20,13 +20,11 @@ import type { WindowListUIStore } from '../../window/window-list/window-list-met
 import { isAnyWindowStatusBarVisible } from '../../window/window-list/window-status-bar-visibility'
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 
-// A new window has no previous URL, so the document reload tracker does not see its first load.
-const firstLoads = new WeakSet<WebContents>()
-
 export function windowTableRowOf(
   entry: AppWindowEntry | null,
   isLoading?: (windowId: number) => boolean,
-  options?: { readonly focused?: boolean }
+  shown?: boolean,
+  focused = false
 ): BackendWindowTableRow | undefined {
   if (!entry || !isFullAppWindowKind(entry.kind)) {
     return undefined
@@ -41,18 +39,16 @@ export function windowTableRowOf(
     windowId,
     crashed: isAppWindowRendererCrashed(entry),
     focusRank: appWindowFocusRank(entry),
-    focused:
-      !destroyed &&
-      (options?.focused === true ||
-        (typeof entry.window.isFocused === 'function' ? entry.window.isFocused() : false)),
-    visible:
-      !destroyed &&
-      (typeof entry.window.isVisible === 'function' ? entry.window.isVisible() : false),
+    // A minimized window is not visible; both are sent because hide and minimize are different events.
+    visible: shown && !destroyed && isMainWindowVisible(entry.window),
     minimized:
       !destroyed &&
       (typeof entry.window.isMinimized === 'function' ? entry.window.isMinimized() : false),
-    loading: isLoading?.(windowId) ?? false,
-    firstLoad: firstLoads.has(entry.window.webContents)
+    focused:
+      !destroyed &&
+      (focused ||
+        (typeof entry.window.isFocused === 'function' ? entry.window.isFocused() : false)),
+    loading: isLoading?.(windowId) ?? false
   }
 }
 
@@ -95,7 +91,7 @@ function serializeVisibilityState(state: BackendWindowVisibilityState): string {
   const rows = state.windows
     .map(
       (r) =>
-        `${r.windowKey}\0${r.kind}\0${r.rendererId}\0${r.windowId}\0${+r.crashed}\0${+r.focused}\0${r.focusRank}\0${+(r.visible ?? false)}\0${+(r.minimized ?? false)}\0${+r.loading}\0${+(r.firstLoad ?? false)}`
+        `${r.windowKey}\0${r.kind}\0${r.rendererId}\0${r.windowId}\0${+r.crashed}\0${+r.focused}\0${r.focusRank}\0${Number(r.visible)}\0${+(r.minimized ?? false)}\0${+r.loading}`
     )
     .join('|')
   const labels = [
@@ -125,10 +121,9 @@ export function installBackendWorktreeVisibility(
       return
     }
     const allFull = fullAppWindows()
-    const liveWindows = allFull.filter((e) => !isAppWindowRendererCrashed(e))
     const rows = allFull
       .map((entry) =>
-        windowTableRowOf(entry, isLoading, { focused: entry.window === focusedWindow })
+        windowTableRowOf(entry, isLoading, shown.has(entry.window), entry.window === focusedWindow)
       )
       .filter((row): row is BackendWindowTableRow => row !== undefined)
       .sort((a, b) => a.windowKey.localeCompare(b.windowKey))
@@ -137,8 +132,8 @@ export function installBackendWorktreeVisibility(
       battery = powerMonitor.isOnBatteryPower()
     } catch {}
     const state: BackendWindowVisibilityState = {
-      live: liveWindows.length > 0,
-      visible: liveWindows.some(({ window }) => shown.has(window) && isMainWindowVisible(window)),
+      live: rows.some((row) => !row.crashed),
+      visible: rows.some((row) => !row.crashed && row.visible),
       focused: focusedWindow !== null || rows.some((row) => row.focused),
       battery,
       ...(reconnected ? { reconnected: true } : {}),
@@ -165,6 +160,7 @@ export function installBackendWorktreeVisibility(
       return
     }
     const seq = ++publishSeq
+    const { signal } = connection
     lastSerialized = serialized
     void backend
       .callRuntimeControl(
@@ -175,11 +171,14 @@ export function installBackendWorktreeVisibility(
           args: [state]
         },
         undefined,
-        { windowVisibility: true, waitSignal: connection.signal }
+        { windowVisibility: true, waitSignal: signal }
       )
       .catch(() => {
         if (publishSeq === seq) {
           lastSerialized = null
+        } else if (reconnected && !signal.aborted) {
+          // A newer state took its place in the queue: say again that this is a new core.
+          publish(null, true)
         }
       })
   }
@@ -192,11 +191,7 @@ export function installBackendWorktreeVisibility(
     shown.add(this)
     publish(this)
   }
-  function loaded(this: WebContents) {
-    firstLoads.delete(this)
-    refresh()
-  }
-  function watch(window: BrowserWindow, firstLoad: boolean) {
+  function watch(window: BrowserWindow) {
     window.on('show', reveal)
     window.on('restore', reveal)
     window.on('hide', refresh)
@@ -205,10 +200,7 @@ export function installBackendWorktreeVisibility(
     window.on('blur', refresh)
     contents.set(window, window.webContents)
     window.webContents.on('render-process-gone', refresh)
-    if (firstLoad) {
-      firstLoads.add(window.webContents)
-    }
-    window.webContents.on('did-finish-load', loaded)
+    window.webContents.on('did-finish-load', refresh)
   }
   function unwatch(window: BrowserWindow) {
     window.off('show', reveal)
@@ -218,17 +210,17 @@ export function installBackendWorktreeVisibility(
     window.off('focus', focus)
     window.off('blur', refresh)
     contents.get(window)?.off('render-process-gone', refresh)
-    contents.get(window)?.off('did-finish-load', loaded)
+    contents.get(window)?.off('did-finish-load', refresh)
   }
   for (const { window } of fullAppWindows()) {
-    watch(window, !window.webContents.getURL() || window.webContents.isLoadingMainFrame())
+    watch(window)
   }
   const unsubscribe = onAppWindowsChanged(({ type, entry }) => {
     if (entry.trust !== 'full') {
       return
     }
     if (type === 'registered') {
-      watch(entry.window, true)
+      watch(entry.window)
     } else {
       unwatch(entry.window)
     }

@@ -29,7 +29,8 @@ import { reportAutomationScheduleDrift } from './dispatch/schedule-drift-report'
 import {
   canDispatchTo,
   describeAdmissionRefusal,
-  recordRefusedAutomationRun
+  recordRefusedAutomationRun,
+  SCHEDULER_TICK_MS
 } from './dispatch/dispatch-refusal'
 import type { RunTerminalRetention } from './terminal-retention/run-terminal-retention'
 import { AutomationWakeGate } from './dispatch/automation-wake-settle'
@@ -46,14 +47,15 @@ import { manualRunOccurrence } from './automation-rerun'
 import { runDueAutomations } from './automation-due-runs'
 import type { AutomationServiceOptions } from './automation-service-options'
 
-const DEFAULT_TICK_MS = 60 * 1000
-
 export class AutomationService {
   private readonly tickMs: number
   private timer: ReturnType<typeof setInterval> | null = null
   private readonly duePasses = createCoalescingKeyedRunner<void>()
   private stopped = false
-  private runsAwaitingWindow: readonly AutomationRun[] | null = null
+  private runsAwaitingWindow: {
+    reconciled: readonly AutomationRun[]
+    manual: (() => void)[]
+  } | null = null
   private dispatchGeneration = 0
   private readonly allowRemoteHostScheduling: boolean
   /** Settled by the first admitted pass: held rows rerun within Grace, stranded owners hear of it. */
@@ -77,7 +79,7 @@ export class AutomationService {
     private readonly store: Store,
     private readonly opts: AutomationServiceOptions = {}
   ) {
-    this.tickMs = opts.tickMs ?? DEFAULT_TICK_MS
+    this.tickMs = opts.tickMs ?? SCHEDULER_TICK_MS
     this.allowRemoteHostScheduling = opts.allowRemoteHostScheduling ?? false
     this.runs = createAutomationRunWriter(store, opts.onAutomationsChanged ?? null)
     this.completionWatcher = opts.terminalObserver
@@ -114,7 +116,7 @@ export class AutomationService {
     const { reconciled, catchUp } = holdRestartCatchUp(this.store, Boolean(this.completionWatcher))
     this.restartCatchUp = catchUp
     if (options?.waitForWindow) {
-      this.runsAwaitingWindow = reconciled
+      this.runsAwaitingWindow = { reconciled, manual: [] }
     } else {
       this.reconcileStartupRuns(reconciled)
     }
@@ -132,9 +134,12 @@ export class AutomationService {
   /** Drain the held startup pass once, even when several windows publish together. */
   onWindowGraphReady(): void {
     if (this.runsAwaitingWindow && !this.stopped && this.availableLauncher()) {
-      const runs = this.runsAwaitingWindow
+      const { reconciled, manual } = this.runsAwaitingWindow
       this.runsAwaitingWindow = null
-      this.reconcileStartupRuns(runs)
+      this.reconcileStartupRuns(reconciled)
+      for (const launch of manual) {
+        launch()
+      }
     }
   }
 
@@ -172,7 +177,17 @@ export class AutomationService {
       ...manualRunOccurrence(this.store, automation, startedBy, rerunRunId)
     )
     // The saved pending row is the acknowledgement; the lane owns execution behind earlier launches.
-    this.launchInLane(automation, run, target, generation)
+    const launch = () => this.launchInLane(automation, run, target, generation)
+    if (
+      this.runsAwaitingWindow &&
+      generation === this.dispatchGeneration &&
+      target.ok &&
+      'repo' in target
+    ) {
+      this.runsAwaitingWindow.manual.push(launch)
+    } else {
+      launch()
+    }
     return run
   }
 

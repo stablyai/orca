@@ -1,15 +1,12 @@
-import type { BackendRpcDispatch } from '#shared/backend/backend-port-rpc-limits'
-import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { EventEmitter } from 'node:events'
-import { lookupWindowRelayChannel } from '../../shared/backend/backend-window-relay-channels'
-import { BACKEND_NATIVE_CHAT_HOST_SEND_CHANNELS } from '../../shared/backend/backend-native-chat-ipc-channels'
-import { BACKEND_NOTEBOOK_HOST_SEND_CHANNELS } from '../../shared/backend/backend-notebook-ipc-channels'
+import { BACKEND_NATIVE_CHAT_HOST_SEND_CHANNELS } from '#shared/backend/backend-native-chat-ipc-channels'
+import { BACKEND_NOTEBOOK_HOST_SEND_CHANNELS } from '#shared/backend/backend-notebook-ipc-channels'
 import {
   BACKEND_CONTROL_IPC_INVOKE_CHANNELS,
   BACKEND_CORE_IPC_NOTIFY_CHANNELS,
   type BackendRuntimeCoreIpcInvokeParams,
   type BackendRuntimeCoreIpcNotifyParams
-} from '../../shared/backend/backend-runtime-contract'
+} from '#shared/backend/backend-runtime-contract'
 import type { IpcHandleListener } from '../ipc/lazy-ipc-group'
 import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
 import type { AgentStatusNotifyListener } from '../ipc/agent-hooks/agent-pane-authority-ipc'
@@ -28,12 +25,7 @@ type SyntheticSenderEntry = {
   serialHead: number
   serialDraining: boolean
 }
-type SenderSendHandler = (
-  senderId: number,
-  channel: string,
-  args: unknown[],
-  dispatch?: BackendRpcDispatch
-) => unknown
+type SenderSendHandler = (senderId: number, channel: string, args: unknown[]) => unknown
 
 const SERIAL_HOST_SEND_CHANNELS = new Set<string>([
   'plugins:panelPush',
@@ -43,12 +35,8 @@ const SERIAL_HOST_SEND_CHANNELS = new Set<string>([
 const SENDER_CREATING_NOTIFY_CHANNELS = new Set<string>(['nativeChat:subscribe'])
 
 export type BackendSyntheticSenderRegistry = {
-  get(
-    senderId: number,
-    lifecycle?: Pick<SyntheticSender, 'isCrashed' | 'isLoadingMainFrame'>
-  ): SyntheticSender
+  get(senderId: number): SyntheticSender
   getExistingOrEphemeral(senderId: number): SyntheticSender
-  emit(senderId: number, event: string, ...args: unknown[]): void
   cleanup(senderId: number): void
   has(senderId: number): boolean
   count(): number
@@ -120,10 +108,7 @@ export function createBackendSyntheticSenderRegistry(options?: {
   }
 
   return {
-    get(
-      senderId: number,
-      lifecycle?: Pick<SyntheticSender, 'isCrashed' | 'isLoadingMainFrame'>
-    ): SyntheticSender {
+    get(senderId: number): SyntheticSender {
       const existing = entries.get(senderId)
       if (existing && !existing.destroyed) {
         return existing.sender
@@ -137,7 +122,6 @@ export function createBackendSyntheticSenderRegistry(options?: {
         serialDraining: false,
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Backend IPC handlers only read sender.id, isDestroyed(), send(), and EventEmitter hooks.
         sender: {
-          ...lifecycle,
           id: senderId,
           isDestroyed: () => entry.destroyed,
           send: (channel: string, ...args: unknown[]) => {
@@ -168,9 +152,6 @@ export function createBackendSyntheticSenderRegistry(options?: {
       const existing = entries.get(senderId)
       return existing && !existing.destroyed ? existing.sender : createEphemeral(senderId)
     },
-    emit: (id, event, ...args) => {
-      entries.get(id)?.emitter.emit(event, ...args)
-    },
     cleanup,
     has(senderId: number): boolean {
       const existing = entries.get(senderId)
@@ -191,53 +172,17 @@ const ALLOWED_CORE_IPC_NOTIFY_CHANNELS = new Set<string>(BACKEND_CORE_IPC_NOTIFY
 export type BackendCoreIpcHost = {
   readonly registrar: AgentHookIpcRegistrar & RendererReplySource
   windowSenders: BackendSyntheticSenderRegistry
-  reportMissingHandlers(): void
   invoke(
     params: BackendRuntimeCoreIpcInvokeParams,
     signal: AbortSignal,
-    owner?: SyntheticSender
+    owner?: SyntheticSender,
+    ports?: Electron.MessagePortMain[]
   ): Promise<unknown>
   notify(params: BackendRuntimeCoreIpcNotifyParams): void
   cleanupSender(senderId: number): void
   hasLiveSender(senderId: number): boolean
   syntheticSenderCount(): number
   dispose(): void
-}
-
-async function invokeProvision(
-  event: CoreIpcInvokeEvent,
-  handler: IpcHandleListener,
-  args: unknown[],
-  signal: AbortSignal,
-  send: SenderSendHandler
-): Promise<unknown> {
-  const sender = event.sender
-  const dispatch: BackendRpcDispatch = {}
-  const outputSender = Object.assign({}, sender, {
-    send(channel: string, ...payload: unknown[]) {
-      if (!sender.isDestroyed()) {
-        void send(sender.id, channel, payload, dispatch)
-      }
-    }
-  })
-  try {
-    return await handler({ ...event, sender: outputSender }, ...args)
-  } finally {
-    // The reply bypasses the FIFO. Wait only for this create's last queued chunk to leave it.
-    if (dispatch.waiting && !sender.isDestroyed()) {
-      const gone = new AbortController()
-      const stop = () => gone.abort()
-      sender.once('destroyed', stop)
-      try {
-        await waitForPromiseWithSignal(
-          dispatch.waiting.promise,
-          AbortSignal.any([signal, gone.signal])
-        ).catch(() => {})
-      } finally {
-        sender.removeListener('destroyed', stop)
-      }
-    }
-  }
 }
 
 /** Captures Row 7a IPC handlers behind an `IpcHandleRegistrar` in the desktop backend. */
@@ -254,9 +199,12 @@ export function createBackendCoreIpcHost(options?: {
   const windowSenders = createBackendSyntheticSenderRegistry({ send: options?.sendToRenderer })
   const activeCancellations = new Set<() => void>()
   let disposed = false
-  const createEvent = (sender: SyntheticSender): CoreIpcInvokeEvent =>
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Backend core IPC handlers only read event.sender.
-    ({ sender }) as unknown as CoreIpcInvokeEvent
+  const createEvent = (
+    sender: SyntheticSender,
+    ports?: Electron.MessagePortMain[]
+  ): CoreIpcInvokeEvent =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Backend core IPC handlers read the synthetic sender and optional transferred ports.
+    ({ sender, ports }) as unknown as CoreIpcInvokeEvent
 
   return {
     registrar: {
@@ -290,23 +238,7 @@ export function createBackendCoreIpcHost(options?: {
       }
     },
     windowSenders,
-    reportMissingHandlers() {
-      if (process.env.ORCA_E2E_CHECK_BACKEND_IPC !== '1' || !process.versions.electron) {
-        return
-      }
-      for (const [allowed, registered] of [
-        [ALLOWED_CORE_IPC_CHANNELS, handlers],
-        [ALLOWED_CORE_IPC_NOTIFY_CHANNELS, onListeners]
-      ] as const) {
-        for (const channel of allowed) {
-          // Window replies register listeners only while a renderer request is pending.
-          if (!registered.has(channel) && lookupWindowRelayChannel(channel)?.kind !== 'notify') {
-            console.error(`Backend core IPC handler is not registered: ${channel}`)
-          }
-        }
-      }
-    },
-    async invoke(params, signal, owner): Promise<unknown> {
+    async invoke(params, signal, owner, ports): Promise<unknown> {
       if (disposed) {
         throw new Error('Backend core IPC host is disposed.')
       }
@@ -355,16 +287,7 @@ export function createBackendCoreIpcHost(options?: {
         if (params.senderWindow) {
           senderWindows.set(sender, params.senderWindow)
         }
-        if (params.channel === 'ephemeralVm:provision' && options?.sendToRenderer) {
-          return await invokeProvision(
-            createEvent(sender),
-            handler,
-            params.args,
-            signal,
-            options.sendToRenderer
-          )
-        }
-        return await handler(createEvent(sender), ...params.args)
+        return await handler(createEvent(sender, ports), ...params.args)
       } finally {
         if (onAbort) {
           signal.removeEventListener('abort', onAbort)
@@ -381,12 +304,9 @@ export function createBackendCoreIpcHost(options?: {
         return
       }
       const sender =
-        params.channel === 'ui:wslMoveTypingLockResponse' ||
-        params.channel === 'ui:projectMovePauseResponse'
-          ? windowSenders.getExistingOrEphemeral(params.senderId)
-          : params.senderId !== 0 && SENDER_CREATING_NOTIFY_CHANNELS.has(params.channel)
-            ? senders.get(params.senderId)
-            : senders.getExistingOrEphemeral(params.senderId)
+        params.senderId !== 0 && SENDER_CREATING_NOTIFY_CHANNELS.has(params.channel)
+          ? senders.get(params.senderId)
+          : senders.getExistingOrEphemeral(params.senderId)
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: notify listeners only read event.sender, which the synthetic event provides.
       const event = createEvent(sender) as unknown as Parameters<AgentStatusNotifyListener>[0]
       listeners.slice().forEach((listener) => listener(event, ...params.args))

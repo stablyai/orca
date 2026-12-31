@@ -1,4 +1,3 @@
-import type { BrowserRouteProxyEndpoint } from '../sessions/browser-route-session-policy'
 import type { Duplex } from 'node:stream'
 import type { BrowserNetworkExecutionRouteResolver } from '../../network/execution-routes/browser-network-execution-route-contract'
 import type { BrowserNetworkTunnelOpen } from '#shared/browser/network/tunnels/browser-network-tunnel-protocol'
@@ -47,11 +46,11 @@ export class LocalSshBrowserRoute {
     })
   }
 
-  listen(port = 0): Promise<{ host: string; port: number }> {
+  listen(): Promise<{ host: string; port: number }> {
     if (this.closed) {
       return Promise.reject(new Error('browser_local_route_closed'))
     }
-    this.listenPromise ??= this.socks.listen(port)
+    this.listenPromise ??= this.socks.listen()
     return this.listenPromise
   }
 
@@ -142,27 +141,9 @@ export class LocalSshBrowserRoute {
   }
 }
 
-export type HostedSshBrowserRoute = Pick<LocalSshBrowserRoute, 'close' | 'probeForwarding'> & {
-  listen(): Promise<BrowserRouteProxyEndpoint>
-  resume(signal?: AbortSignal): Promise<void>
-}
+const routesByTargetId = new Map<string, LocalSshBrowserRoute>()
 
-let createHostedRoute: ((id: string) => HostedSshBrowserRoute) | undefined
-export function setHostedSshBrowserRouteFactory(factory: typeof createHostedRoute): void {
-  createHostedRoute = factory
-}
-
-const routesByTargetId = new Map<string, LocalSshBrowserRoute | HostedSshBrowserRoute>()
-
-export function resumeLocalSshBrowserRoute(
-  targetId: string,
-  signal?: AbortSignal
-): Promise<void> | undefined {
-  const route = routesByTargetId.get(targetId)
-  return route && 'resume' in route ? route.resume(signal) : undefined
-}
-
-export async function localSshBrowserRouteDependencies(): Promise<LocalSshBrowserRouteDependencies> {
+async function defaultDependencies(): Promise<LocalSshBrowserRouteDependencies> {
   const [{ resolveBrowserNetworkExecutionRoute }, authority] = await Promise.all([
     import('../../network/execution-routes/browser-network-execution-route-dispatch'),
     import('../../../ssh/connection/authority/ssh-provider-authority')
@@ -176,16 +157,11 @@ export async function localSshBrowserRouteDependencies(): Promise<LocalSshBrowse
 export async function retainLocalSshBrowserRoute(
   targetId: string,
   dependencies?: LocalSshBrowserRouteDependencies
-): Promise<BrowserRouteProxyEndpoint> {
+): Promise<{ host: '127.0.0.1'; port: number }> {
   let route = routesByTargetId.get(targetId)
   if (!route) {
-    route =
-      createHostedRoute?.(targetId) ??
-      new LocalSshBrowserRoute(targetId, dependencies ?? (await localSshBrowserRouteDependencies()))
+    route = new LocalSshBrowserRoute(targetId, dependencies ?? (await defaultDependencies()))
     routesByTargetId.set(targetId, route)
-  }
-  if ('resume' in route) {
-    return route.listen()
   }
   try {
     const address = await route.listen()

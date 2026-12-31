@@ -47,8 +47,13 @@ export function parkedMayStart(
   state: Parked,
   newBuild: boolean,
   /** False once the distro spent its automatic attempts: no build re-arms them, only the user. */
-  attemptsLeft: boolean
+  attemptsLeft: boolean,
+  oneMoreTryUsed: boolean
 ): boolean {
+  // Given up by a build that could not sleep every workspace: one more try, once.
+  if (state.reason === 'attempts-exhausted') {
+    return !oneMoreTryUsed
+  }
   switch (parkedRearm(state.reason)) {
     case 'new-build':
       return newBuild
@@ -85,6 +90,9 @@ export function withNewBuildRetrySpent(
   next: WslMoveOrchestratorRecord,
   appVersion: string
 ): WslMoveOrchestratorRecord {
+  if (record.state.kind === 'parked' && record.state.reason === 'attempts-exhausted') {
+    return next === record ? record : { ...next, appVersion, oneMoreTryUsed: true }
+  }
   if (record.state.kind !== 'parked' || record.appVersion === appVersion) {
     return next
   }
