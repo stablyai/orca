@@ -5,6 +5,7 @@ import {
   BACKGROUND_WORKTREE_FS_PRIORITY,
   withBackgroundWorktreeFsSlot
 } from '../lib/worktree-background-fs-semaphore'
+import { forgetMissingGitPath } from '../workspaces/watchers/stat-worker/worktree-stat-client'
 
 export function isUnavailablePathError(error: unknown): boolean {
   const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
@@ -76,6 +77,7 @@ async function probe(entry: PendingPath): Promise<void> {
       for (const request of entry.requests) {
         if (request.accepts(stats)) {
           removeRequest(entry, request)
+          void forgetMissingGitPath(entry.path)
           request.ready()
         }
       }

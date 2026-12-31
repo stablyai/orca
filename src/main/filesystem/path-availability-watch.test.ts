@@ -1,18 +1,25 @@
 import type * as FsPromises from 'node:fs/promises'
+import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import {
   BACKGROUND_WORKTREE_FS_PRIORITY,
   withBackgroundWorktreeFsSlot
 } from '../lib/worktree-background-fs-semaphore'
+import { readWorktreeStats } from '../workspaces/watchers/stat-worker/worktree-stat-client'
 import { watchForPathAvailability } from './path-availability-watch'
 
 const looks = vi.hoisted((): Record<'took' | 'startedAt', number[]> => ({
   took: [],
   startedAt: []
 }))
+const drive = vi.hoisted(() => ({ connected: false }))
 vi.mock('node:fs/promises', async (original) => ({
   ...(await original<typeof FsPromises>()),
+  realpath: async (path: string) => path.replace('link', 'project'),
   stat: async () => {
+    if (drive.connected) {
+      return { isDirectory: () => true }
+    }
     looks.startedAt.push(Date.now())
     vi.setSystemTime(Date.now() + (looks.took.shift() ?? 0))
     throw Object.assign(new Error('missing'), { code: 'ENOENT' })
@@ -21,6 +28,7 @@ vi.mock('node:fs/promises', async (original) => ({
 
 afterEach(() => {
   vi.useRealTimers()
+  drive.connected = false
   looks.startedAt = []
 })
 
@@ -86,4 +94,37 @@ it('lets a Git scan go before looks that already wait, but never keeps the looks
   await Promise.all(scans)
   expect(looksWhileScanning).toBeGreaterThanOrEqual(5)
   expect(looksWhileScanning).toBeLessThanOrEqual(7)
+})
+
+// Git status missed a returned folder for over half a minute when it had left again between two Git looks.
+it('starts the Git waits again when a folder was back between two Git looks', async () => {
+  vi.useFakeTimers({ now: 2_000_000 })
+  const gitDir = join('/mnt/project', '.git')
+  const lookAtGit = () =>
+    readWorktreeStats({
+      type: 'git-primary',
+      owner: 1,
+      commonDirPath: gitDir,
+      statusRefPaths: [],
+      includePrimary: true
+    })
+  const seesGit = async (): Promise<boolean> => {
+    await lookAtGit()
+    const folder = await readWorktreeStats({ type: 'directory', path: join(gitDir, 'worktrees') })
+    return folder.type === 'directory' && folder.exists
+  }
+  await lookAtGit()
+  await vi.advanceTimersByTimeAsync(5_000)
+  await lookAtGit()
+
+  const back = vi.fn()
+  watchForPathAvailability('/mnt/link', back)
+  drive.connected = true
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(back).toHaveBeenCalledOnce()
+  drive.connected = false
+  await lookAtGit()
+  drive.connected = true
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(await seesGit()).toBe(true)
 })

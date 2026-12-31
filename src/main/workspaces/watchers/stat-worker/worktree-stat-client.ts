@@ -1,3 +1,4 @@
+import { realpath } from 'node:fs/promises'
 import { memoizeSuccessfulLoad } from '#shared/concurrency/memoize-successful-load'
 import type { WorktreeStatQuery, WorktreeStatResult } from './worktree-stat-protocol'
 
@@ -15,6 +16,13 @@ export function createWorktreeStatOwner(): { owner: number; forget: () => void }
     void loadQueries.peek()?.then((q) => q.forget(owner))
   }
   return { owner, forget }
+}
+
+/** A folder that returned and leaves again before the next Git look must not count as missing all along. */
+export async function forgetMissingGitPath(path: string): Promise<void> {
+  const queries = await loadQueries.peek()?.catch(() => null)
+  // Git looks use the real path; the caller may have a link.
+  queries?.forgetMissing(await realpath(path).catch(() => path))
 }
 
 export async function readWorktreeStats(
