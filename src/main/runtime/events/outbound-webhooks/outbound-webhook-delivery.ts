@@ -1,8 +1,9 @@
-import http from 'node:http'
-import https from 'node:https'
-import type { LookupFunction } from 'node:net'
-import { isIP } from 'node:net'
 import type { PinnedEndpoint } from '../../../host/pinned-address-fetch'
+import {
+  defaultPinnedWebhookPost,
+  type WebhookDeliveryAttemptResult,
+  type WebhookPostFn
+} from './outbound-webhook-http-client'
 import { signWebhookPayload } from './outbound-webhook-signer'
 import {
   resolveAndValidateWebhookTarget,
@@ -10,162 +11,104 @@ import {
   type WebhookDestinationPolicy
 } from './outbound-webhook-url-guard'
 
+export { defaultPinnedWebhookPost, type WebhookDeliveryAttemptResult, type WebhookPostFn }
+
 const MAX_QUEUE_PER_SUBSCRIPTION = 100
 const MAX_ATTEMPTS = 5
 const ATTEMPT_TIMEOUT_MS = 10_000
 const BASE_BACKOFF_MS = 1_000
 const MAX_RETRY_AFTER_MS = 60_000
-
-export type WebhookDeliveryAttemptResult = {
-  ok: boolean
-  status: number | null
-  error: string | null
-  retryable: boolean
-  retryAfterMs?: number
-}
-
-export type WebhookPostFn = (args: {
-  url: URL
-  endpoints: PinnedEndpoint[]
-  rawBody: string
-  headers: Record<string, string>
-  signal: AbortSignal
-}) => Promise<WebhookDeliveryAttemptResult>
-
-function pinnedLookup(endpoints: PinnedEndpoint[]): LookupFunction {
-  const addresses = endpoints.map(({ address }) => ({
-    address,
-    family: isIP(address.split('%')[0]) === 6 ? 6 : 4
-  }))
-  return (_hostname, options, callback) =>
-    process.nextTick(() =>
-      options.all
-        ? callback(null, addresses)
-        : callback(null, addresses[0].address, addresses[0].family)
-    )
-}
-
-function parseRetryAfterMs(header: string | string[] | undefined): number | undefined {
-  const raw = Array.isArray(header) ? header[0] : header
-  if (!raw) {
-    return undefined
-  }
-  const seconds = Number(raw.trim())
-  if (Number.isFinite(seconds) && seconds >= 0) {
-    return Math.min(seconds * 1000, MAX_RETRY_AFTER_MS)
-  }
-  const dateMs = Date.parse(raw)
-  if (Number.isFinite(dateMs)) {
-    return Math.min(Math.max(0, dateMs - Date.now()), MAX_RETRY_AFTER_MS)
-  }
-  return undefined
-}
-
-function isRetryableStatus(status: number): boolean {
-  return status === 408 || status === 429 || (status >= 500 && status <= 599)
-}
-
-export const defaultPinnedWebhookPost: WebhookPostFn = ({
-  url,
-  endpoints,
-  rawBody,
-  headers,
-  signal
-}) => {
-  if (signal.aborted) {
-    return Promise.resolve({ ok: false, status: null, error: 'aborted', retryable: false })
-  }
-  const client = url.protocol === 'https:' ? https : http
-  const bodyBytes = Buffer.byteLength(rawBody, 'utf8')
-  return new Promise((resolve) => {
-    let settled = false
-    const finish = (result: WebhookDeliveryAttemptResult): void => {
-      if (settled) {
-        return
-      }
-      settled = true
-      clearTimeout(timer)
-      signal.removeEventListener('abort', onAbort)
-      resolve(result)
-    }
-
-    const request = client.request(
-      url,
-      {
-        method: 'POST',
-        agent: false,
-        lookup: pinnedLookup(endpoints),
-        headers: {
-          ...headers,
-          'Content-Length': String(bodyBytes),
-          'User-Agent': 'Orca-Outbound-Webhooks/1'
-        }
-      },
-      (response) => {
-        const status = response.statusCode ?? 0
-        const retryAfterMs = parseRetryAfterMs(response.headers['retry-after'])
-        // Destroy immediately after reading headers so slow or stalled remote bodies never leak sockets.
-        response.destroy()
-        if (status >= 200 && status < 300) {
-          finish({ ok: true, status, error: null, retryable: false })
-          return
-        }
-        if (status >= 300 && status < 400) {
-          finish({ ok: false, status, error: 'redirect_refused', retryable: false })
-          return
-        }
-        finish({
-          ok: false,
-          status,
-          error: `http_${status}`,
-          retryable: isRetryableStatus(status),
-          retryAfterMs
-        })
-      }
-    )
-
-    const onAbort = (): void => {
-      request.destroy()
-      finish({ ok: false, status: null, error: 'aborted', retryable: false })
-    }
-    signal.addEventListener('abort', onAbort, { once: true })
-
-    const timer = setTimeout(() => {
-      request.destroy()
-      finish({ ok: false, status: null, error: 'timeout', retryable: true })
-    }, ATTEMPT_TIMEOUT_MS)
-    timer.unref?.()
-
-    request.on('error', (error: NodeJS.ErrnoException) => {
-      const code = error?.code
-      const sanitized =
-        code === 'ECONNREFUSED'
-          ? 'connection_refused'
-          : code === 'ETIMEDOUT'
-            ? 'timeout'
-            : code === 'ENOTFOUND' || code === 'EAI_AGAIN'
-              ? 'dns_failed'
-              : typeof code === 'string' && /TLS|CERT|SSL/i.test(code)
-                ? 'tls_error'
-                : 'network_error'
-      finish({ ok: false, status: null, error: sanitized, retryable: sanitized !== 'tls_error' })
-    })
-
-    request.end(rawBody)
-  })
-}
+const MAX_EVENT_AGE_MS = 5 * 60_000
+const MAX_CONCURRENT_DELIVERIES = 16
+const MAX_CONCURRENT_TESTS = 4
 
 export type DeliveryTarget = {
-  id: string
   generation: number
   url: string
   secret: string
+  createdByDeviceId: string | null
+}
+
+export type DeliveryDeviceAuthOutcome = 'authorized' | 'revoked' | 'indeterminate'
+
+class ConcurrencyGate {
+  private active = 0
+  private readonly waiters: { grant: () => void; cancel: () => void }[] = []
+
+  constructor(private readonly max: number) {}
+
+  async acquire(signal: AbortSignal): Promise<boolean> {
+    if (signal.aborted) {
+      return false
+    }
+    if (this.active < this.max) {
+      this.active += 1
+      return true
+    }
+    return await new Promise<boolean>((resolve) => {
+      let settled = false
+      const waiter = {
+        grant: () => {
+          if (settled) {
+            return
+          }
+          settled = true
+          signal.removeEventListener('abort', onAbort)
+          this.active += 1
+          resolve(true)
+        },
+        cancel: () => {
+          if (settled) {
+            return
+          }
+          settled = true
+          signal.removeEventListener('abort', onAbort)
+          resolve(false)
+        }
+      }
+      const onAbort = (): void => {
+        const idx = this.waiters.indexOf(waiter)
+        if (idx !== -1) {
+          this.waiters.splice(idx, 1)
+        }
+        waiter.cancel()
+      }
+      signal.addEventListener('abort', onAbort, { once: true })
+      this.waiters.push(waiter)
+    })
+  }
+
+  release(): void {
+    this.active = Math.max(0, this.active - 1)
+    this.waiters.shift()?.grant()
+  }
+}
+
+function raceWithAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) {
+    return Promise.reject(new Error('aborted'))
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => reject(new Error('aborted'))
+    signal.addEventListener('abort', onAbort, { once: true })
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(value)
+      },
+      (error) => {
+        signal.removeEventListener('abort', onAbort)
+        reject(error)
+      }
+    )
+  })
 }
 
 type QueuedItem = {
   eventId: string
   rawBody: string
   generation: number
+  enqueuedAt: number
   attempts: number
 }
 
@@ -177,7 +120,14 @@ type SubscriptionLane = {
 }
 
 export type DeliveryHooks = {
-  resolveTarget: (subscriptionId: string, expectedGeneration: number) => DeliveryTarget | null
+  /** Synchronous lookup of the latest committed deliverable target (or null if disabled/deleted/revoked/stale generation). */
+  resolveTarget: (
+    subscriptionId: string,
+    expectedGeneration: number,
+    options?: { allowManuallyDisabled?: boolean }
+  ) => DeliveryTarget | null
+  /** Coalesced async device authorization check (only called when createdByDeviceId is non-null). */
+  authorizeDevice: (deviceId: string) => Promise<DeliveryDeviceAuthOutcome>
   onAttemptComplete: (
     subscriptionId: string,
     generation: number,
@@ -188,13 +138,17 @@ export type DeliveryHooks = {
 
 export class OutboundWebhookDeliveryEngine {
   private readonly lanes = new Map<string, SubscriptionLane>()
+  private readonly activeTests = new Set<AbortController>()
+  private readonly deliveryGate = new ConcurrencyGate(MAX_CONCURRENT_DELIVERIES)
+  private readonly testGate = new ConcurrencyGate(MAX_CONCURRENT_TESTS)
   private disposed = false
 
   constructor(
     private readonly policy: () => WebhookDestinationPolicy,
     private readonly hooks: DeliveryHooks,
     private readonly postFn: WebhookPostFn = defaultPinnedWebhookPost,
-    private readonly now: () => number = Date.now
+    private readonly now: () => number = Date.now,
+    private readonly attemptTimeoutMs: number = ATTEMPT_TIMEOUT_MS
   ) {}
 
   enqueue(subscriptionId: string, generation: number, eventId: string, rawBody: string): void {
@@ -207,10 +161,10 @@ export class OutboundWebhookDeliveryEngine {
       this.lanes.set(subscriptionId, lane)
     }
     if (lane.queue.length >= MAX_QUEUE_PER_SUBSCRIPTION) {
-      this.hooks.onQueueDropped(subscriptionId, generation)
+      this.safeCall(() => this.hooks.onQueueDropped(subscriptionId, generation))
       return
     }
-    lane.queue.push({ eventId, rawBody, generation, attempts: 0 })
+    lane.queue.push({ eventId, rawBody, generation, enqueuedAt: this.now(), attempts: 0 })
     if (!lane.running && !lane.retryTimer) {
       void this.pump(subscriptionId, lane)
     }
@@ -228,57 +182,36 @@ export class OutboundWebhookDeliveryEngine {
       lane.retryTimer = null
     }
     if (lane.activeAbort) {
-      lane.activeAbort.abort()
+      lane.activeAbort.abort('subscription_cancelled')
       lane.activeAbort = null
     }
     this.lanes.delete(subscriptionId)
   }
 
-  async deliverOnce(args: {
-    url: string
-    secret: string
+  /** Unified one-shot delivery for synthetic test events; honors revocation, generation, DNS/IP guard and disposal. */
+  async deliverTest(args: {
+    subscriptionId: string
+    expectedGeneration: number
     eventId: string
     rawBody: string
-    signal?: AbortSignal
   }): Promise<WebhookDeliveryAttemptResult> {
-    if (args.signal?.aborted) {
+    if (this.disposed) {
       return { ok: false, status: null, error: 'aborted', retryable: false }
     }
-    let resolved: { url: URL; endpoints: PinnedEndpoint[] }
-    try {
-      resolved = await resolveAndValidateWebhookTarget(args.url, this.policy())
-    } catch (error) {
-      const reason = error instanceof WebhookDestinationError ? error.reason : 'destination_invalid'
-      return {
-        ok: false,
-        status: null,
-        error: reason,
-        retryable: reason === 'dns_failed'
-      }
-    }
-    // Recheck cancellation after async DNS resolution so cancelled/deleted subscriptions never POST.
-    if (args.signal?.aborted) {
-      return { ok: false, status: null, error: 'aborted', retryable: false }
-    }
-    const headers = signWebhookPayload({
-      secret: args.secret,
-      eventId: args.eventId,
-      timestampSec: Math.floor(this.now() / 1000),
-      rawBody: args.rawBody
-    })
     const controller = new AbortController()
-    const onExternalAbort = (): void => controller.abort()
-    args.signal?.addEventListener('abort', onExternalAbort, { once: true })
+    this.activeTests.add(controller)
     try {
-      return await this.postFn({
-        url: resolved.url,
-        endpoints: resolved.endpoints,
+      return await this.executeAttempt({
+        subscriptionId: args.subscriptionId,
+        expectedGeneration: args.expectedGeneration,
+        eventId: args.eventId,
         rawBody: args.rawBody,
-        headers,
-        signal: controller.signal
+        allowManuallyDisabled: true,
+        gate: this.testGate,
+        externalSignal: controller.signal
       })
     } finally {
-      args.signal?.removeEventListener('abort', onExternalAbort)
+      this.activeTests.delete(controller)
     }
   }
 
@@ -286,6 +219,139 @@ export class OutboundWebhookDeliveryEngine {
     this.disposed = true
     for (const id of this.lanes.keys()) {
       this.cancelSubscription(id)
+    }
+    for (const controller of this.activeTests) {
+      controller.abort('disposed')
+    }
+    this.activeTests.clear()
+  }
+
+  /** Single network pipeline shared by queued deliveries and synthetic tests with one end-to-end deadline. */
+  private async executeAttempt(args: {
+    subscriptionId: string
+    expectedGeneration: number
+    eventId: string
+    rawBody: string
+    allowManuallyDisabled: boolean
+    gate: ConcurrencyGate
+    externalSignal: AbortSignal
+  }): Promise<WebhookDeliveryAttemptResult> {
+    const initialTarget = this.hooks.resolveTarget(args.subscriptionId, args.expectedGeneration, {
+      allowManuallyDisabled: args.allowManuallyDisabled
+    })
+    if (!initialTarget || args.externalSignal.aborted) {
+      return { ok: false, status: null, error: 'aborted', retryable: false }
+    }
+
+    const attemptAbort = new AbortController()
+    const startedAt = this.now()
+    const onExternalAbort = (): void => attemptAbort.abort(args.externalSignal.reason ?? 'aborted')
+    args.externalSignal.addEventListener('abort', onExternalAbort, { once: true })
+    const deadlineTimer = setTimeout(
+      () => attemptAbort.abort('attempt_timeout'),
+      this.attemptTimeoutMs
+    )
+    deadlineTimer.unref?.()
+
+    let acquired = false
+    try {
+      acquired = await args.gate.acquire(attemptAbort.signal)
+      if (!acquired || this.disposed || attemptAbort.signal.aborted) {
+        return this.abortResult(attemptAbort.signal)
+      }
+
+      if (initialTarget.createdByDeviceId) {
+        let authOutcome: DeliveryDeviceAuthOutcome
+        try {
+          authOutcome = await raceWithAbort(
+            this.hooks.authorizeDevice(initialTarget.createdByDeviceId),
+            attemptAbort.signal
+          )
+        } catch {
+          return this.abortResult(attemptAbort.signal)
+        }
+        if (authOutcome === 'revoked') {
+          return { ok: false, status: null, error: 'device_revoked', retryable: false }
+        }
+        if (authOutcome === 'indeterminate') {
+          return { ok: false, status: null, error: 'auth_unavailable', retryable: false }
+        }
+      }
+
+      const remainingMs = Math.max(1, this.attemptTimeoutMs - (this.now() - startedAt))
+      let resolved: { url: URL; endpoints: PinnedEndpoint[] }
+      try {
+        resolved = await resolveAndValidateWebhookTarget(initialTarget.url, this.policy(), {
+          signal: attemptAbort.signal,
+          timeoutMs: remainingMs
+        })
+      } catch (error) {
+        if (attemptAbort.signal.aborted) {
+          return this.abortResult(attemptAbort.signal)
+        }
+        const reason =
+          error instanceof WebhookDestinationError ? error.reason : 'destination_invalid'
+        return {
+          ok: false,
+          status: null,
+          error: reason,
+          retryable: reason === 'dns_failed' || reason === 'timeout'
+        }
+      }
+
+      // Final synchronous committed-target & generation check right before dialing (zero await gap).
+      if (this.disposed || attemptAbort.signal.aborted) {
+        return this.abortResult(attemptAbort.signal)
+      }
+      const liveTarget = this.hooks.resolveTarget(args.subscriptionId, args.expectedGeneration, {
+        allowManuallyDisabled: args.allowManuallyDisabled
+      })
+      if (!liveTarget || liveTarget.url !== initialTarget.url) {
+        return { ok: false, status: null, error: 'aborted', retryable: false }
+      }
+
+      let headers: Record<string, string>
+      try {
+        headers = signWebhookPayload({
+          secret: liveTarget.secret,
+          eventId: args.eventId,
+          timestampSec: Math.floor(this.now() / 1000),
+          rawBody: args.rawBody
+        })
+      } catch {
+        return { ok: false, status: null, error: 'signing_failed', retryable: false }
+      }
+
+      try {
+        return await this.postFn({
+          url: resolved.url,
+          endpoints: resolved.endpoints,
+          rawBody: args.rawBody,
+          headers,
+          signal: attemptAbort.signal
+        })
+      } catch {
+        if (attemptAbort.signal.aborted) {
+          return this.abortResult(attemptAbort.signal)
+        }
+        return { ok: false, status: null, error: 'network_error', retryable: true }
+      }
+    } finally {
+      clearTimeout(deadlineTimer)
+      args.externalSignal.removeEventListener('abort', onExternalAbort)
+      if (acquired) {
+        args.gate.release()
+      }
+    }
+  }
+
+  private abortResult(signal: AbortSignal): WebhookDeliveryAttemptResult {
+    const timedOut = signal.reason === 'attempt_timeout'
+    return {
+      ok: false,
+      status: null,
+      error: timedOut ? 'timeout' : 'aborted',
+      retryable: timedOut
     }
   }
 
@@ -295,30 +361,54 @@ export class OutboundWebhookDeliveryEngine {
     }
     lane.running = true
     try {
-      while (!this.disposed && lane.queue.length > 0) {
+      while (!this.disposed && lane.queue.length > 0 && this.lanes.get(subscriptionId) === lane) {
         const item = lane.queue[0]
-        const target = this.hooks.resolveTarget(subscriptionId, item.generation)
-        if (!target) {
+        if (this.now() - item.enqueuedAt > MAX_EVENT_AGE_MS) {
+          lane.queue.shift()
+          this.safeCall(() => this.hooks.onQueueDropped(subscriptionId, item.generation))
+          continue
+        }
+        if (!this.hooks.resolveTarget(subscriptionId, item.generation)) {
           lane.queue.shift()
           continue
         }
         item.attempts += 1
         const abort = new AbortController()
         lane.activeAbort = abort
-        const result = await this.deliverOnce({
-          url: target.url,
-          secret: target.secret,
-          eventId: item.eventId,
-          rawBody: item.rawBody,
-          signal: abort.signal
-        })
+        let result: WebhookDeliveryAttemptResult
+        try {
+          result = await this.executeAttempt({
+            subscriptionId,
+            expectedGeneration: item.generation,
+            eventId: item.eventId,
+            rawBody: item.rawBody,
+            allowManuallyDisabled: false,
+            gate: this.deliveryGate,
+            externalSignal: abort.signal
+          })
+        } catch {
+          result = { ok: false, status: null, error: 'network_error', retryable: false }
+        }
         if (lane.activeAbort === abort) {
           lane.activeAbort = null
         }
-        if (this.disposed || abort.signal.aborted) {
+        if (
+          this.disposed ||
+          abort.signal.aborted ||
+          this.lanes.get(subscriptionId) !== lane ||
+          lane.queue[0] !== item
+        ) {
           return
         }
-        this.hooks.onAttemptComplete(subscriptionId, item.generation, result)
+        if (!this.hooks.resolveTarget(subscriptionId, item.generation)) {
+          lane.queue.shift()
+          continue
+        }
+        if (result.error === 'device_revoked') {
+          lane.queue.shift()
+          continue
+        }
+        this.safeCall(() => this.hooks.onAttemptComplete(subscriptionId, item.generation, result))
         if (result.ok || !result.retryable || item.attempts >= MAX_ATTEMPTS) {
           lane.queue.shift()
           continue
@@ -331,13 +421,28 @@ export class OutboundWebhookDeliveryEngine {
         const delayMs = result.retryAfterMs ?? Math.round(backoff)
         lane.retryTimer = setTimeout(() => {
           lane.retryTimer = null
-          void this.pump(subscriptionId, lane)
+          if (!this.disposed && this.lanes.get(subscriptionId) === lane) {
+            void this.pump(subscriptionId, lane)
+          }
         }, delayMs)
         lane.retryTimer.unref?.()
         return
       }
+      if (lane.queue.length === 0 && !lane.retryTimer && this.lanes.get(subscriptionId) === lane) {
+        this.lanes.delete(subscriptionId)
+      }
+    } catch (error) {
+      console.warn('[outbound-webhooks] Unexpected delivery lane error:', error)
     } finally {
       lane.running = false
+    }
+  }
+
+  private safeCall(fn: () => void): void {
+    try {
+      fn()
+    } catch (error) {
+      console.warn('[outbound-webhooks] Delivery hook failed:', error)
     }
   }
 }

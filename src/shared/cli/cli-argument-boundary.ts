@@ -3,6 +3,7 @@ export const CLI_GLOBAL_FLAGS: readonly string[] = ['help', 'json', ...CLI_GLOBA
 
 export const CLI_BOOLEAN_FLAGS = new Set([
   'accept-changed-state',
+  'active-only',
   'activate',
   'agent-wait',
   'all',
@@ -13,6 +14,8 @@ export const CLI_BOOLEAN_FLAGS = new Set([
   'attachments',
   'check',
   'children',
+  'clear-filters',
+  'clear-name',
   'comments',
   'compact',
   'connect',
@@ -71,8 +74,10 @@ export const CLI_BOOLEAN_FLAGS = new Set([
   'restore-window',
   'return-preamble',
   'rotate',
+  'rotate-secret',
   'run-hooks',
   'run-setup',
+  'secret-stdin',
   'show-profile',
   'staged',
   'supervise',

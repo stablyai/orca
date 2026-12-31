@@ -23,6 +23,7 @@ for (const [network, prefix] of [
   NOT_PUBLIC.addSubnet(network, prefix, 'ipv4')
 }
 for (const [network, prefix] of [
+  ['::1', 128],
   ['64:ff9b:1::', 48],
   ['100::', 64],
   ['2001:2::', 48],
@@ -76,6 +77,30 @@ function ipv6Groups(ipv6: string): number[] {
   return [...left, ...gap, ...right].map((group) => Number.parseInt(group, 16))
 }
 
+/** Extracts embedded IPv4 addresses from IPv6 translation/mapping ranges; excludes `::1` loopback. */
+export function extractEmbeddedIpv4Addresses(address: string): string[] {
+  const bare = address.split('%')[0]
+  if (isIP(bare) !== 6) {
+    return []
+  }
+  const groups = ipv6Groups(bare)
+  // IPv6 loopback (::1) lives inside ::/96 but is loopback, not embedded 0.0.0.1.
+  if (
+    groups[0] === 0 &&
+    groups[1] === 0 &&
+    groups[2] === 0 &&
+    groups[3] === 0 &&
+    groups[4] === 0 &&
+    groups[5] === 0 &&
+    groups[6] === 0 &&
+    groups[7] === 1
+  ) {
+    return []
+  }
+  const carrier = IPV4_CARRIERS.find(({ range }) => range.check(bare, 'ipv6'))
+  return carrier ? carrier.carried(groups) : []
+}
+
 /** Whether `address` is a public IP address; anything that isn't an IP address is not. */
 export function isPublicIpAddress(address: string): boolean {
   const bare = address.split('%')[0]
@@ -86,6 +111,5 @@ export function isPublicIpAddress(address: string): boolean {
   if (version !== 6 || NOT_PUBLIC.check(bare, 'ipv6')) {
     return false
   }
-  const carrier = IPV4_CARRIERS.find(({ range }) => range.check(bare, 'ipv6'))
-  return !carrier || carrier.carried(ipv6Groups(bare)).every(isPublicIpAddress)
+  return extractEmbeddedIpv4Addresses(bare).every(isPublicIpAddress)
 }

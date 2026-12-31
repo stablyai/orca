@@ -6,7 +6,7 @@ import { NULL_BODY_STATUSES } from '../network/readable-web-body'
 
 export type PinnedEndpoint = { address: string }
 
-function pinnedLookup(endpoints: PinnedEndpoint[]): LookupFunction {
+export function createPinnedLookup(endpoints: PinnedEndpoint[]): LookupFunction {
   const addresses = endpoints.map(({ address }) => ({
     address,
     family: isIP(address.split('%')[0]) === 6 ? 6 : 4
@@ -36,7 +36,7 @@ export function fetchWithPinnedAddresses(
   return new Promise((resolve, reject) => {
     const request = client.get(
       target,
-      { agent: false, lookup: pinnedLookup(endpoints), ...(signal ? { signal } : {}) },
+      { agent: false, lookup: createPinnedLookup(endpoints), ...(signal ? { signal } : {}) },
       (response) => {
         try {
           resolve(toResponse(response, request))

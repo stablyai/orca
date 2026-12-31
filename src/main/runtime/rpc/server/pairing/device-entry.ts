@@ -203,6 +203,10 @@ export function isStillAuthenticated(
 }
 
 // Forks and delegated phones lose authority with any ancestor pairing.
+export function hasPairedAncestors(device: DeviceEntry, devices: readonly DeviceEntry[]): boolean {
+  return withPairedParent(device, devices) !== null
+}
+
 function withPairedParent(
   device: DeviceEntry,
   devices: readonly DeviceEntry[],

@@ -51,9 +51,9 @@ export const OUTBOUND_WEBHOOK_METHODS = [
     params: OutboundWebhookDeleteParams,
     handler: async (
       { id },
-      { runtime }
+      { runtime, pairedDeviceId }
     ): Promise<RpcResultByMethod['outboundWebhooks.delete']> => ({
-      deleted: await runtime.parts.events.outboundWebhooks.delete(id)
+      deleted: await runtime.parts.events.outboundWebhooks.delete(id, pairedDeviceId ?? null)
     })
   }),
   defineMethod({
@@ -62,7 +62,10 @@ export const OUTBOUND_WEBHOOK_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: OutboundWebhookTestParams,
-    handler: async ({ id }, { runtime }): Promise<RpcResultByMethod['outboundWebhooks.test']> =>
-      runtime.parts.events.outboundWebhooks.test(id)
+    handler: async (
+      { id },
+      { runtime, pairedDeviceId }
+    ): Promise<RpcResultByMethod['outboundWebhooks.test']> =>
+      runtime.parts.events.outboundWebhooks.test(id, pairedDeviceId ?? null)
   })
 ]

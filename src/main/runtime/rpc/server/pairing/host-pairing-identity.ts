@@ -10,6 +10,7 @@ import type { RuntimeBotsPart } from '../../../agent-session/runtime-bots-part'
 import type { RuntimeHostPart } from '../../../construction/runtime-host-part'
 import type { RuntimeBrowserPart } from '../../../browser/runtime-browser-part'
 import type { RuntimeEventsPart } from '../../../events/runtime-events-part'
+import type { WebhookAuthSnapshotCheck } from '../../../events/outbound-webhooks/outbound-webhook-service'
 import {
   DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE,
   E2EE_KEY_UNAVAILABLE_GUIDANCE,
@@ -46,6 +47,9 @@ export class HostPairingIdentity {
   private keypair: E2EEKeypair | null = null
   private failure: PairingOfferUnavailable | null = null
   private descriptor: RuntimeHostDescriptor | null = null
+  private identityGeneration = 0
+  private authRevision = 0
+  private pendingWebhookAuth: Promise<WebhookAuthSnapshotCheck> | null = null
 
   constructor(private readonly deps: HostPairingIdentityDeps) {}
 
@@ -94,36 +98,62 @@ export class HostPairingIdentity {
   /** Reads the pairing identity and serves it (or its failure) from here on. */
   load(): PairingIdentityInitialization {
     const identity = this.initialize()
+    const loadIdentityGeneration = ++this.identityGeneration
+    const loadAuthRevision = ++this.authRevision
+    this.pendingWebhookAuth = null
     this.registry = identity.ok ? identity.deviceRegistry : null
     this.shareDevices = identity.ok ? identity.botShareDevices : null
     this.keypair = identity.ok ? identity.e2eeKeypair : null
     setThisComputerKey(this.publicKeyB64)
     this.failure = identity.ok ? null : identity.failure
-    const isWebhookDeviceAuthorized = (deviceId: string): boolean => {
-      const registry = this.registry
-      if (!registry || !registry.isReadable()) {
-        return false
+
+    const readWebhookAuthSnapshot = (): Promise<WebhookAuthSnapshotCheck> => {
+      if (this.pendingWebhookAuth) {
+        return this.pendingWebhookAuth
       }
-      const device = registry
-        .listDevices({ fresh: true })
-        .find((entry) => entry.deviceId === deviceId)
-      return Boolean(device && device.grants?.includes('outbound-webhooks'))
+      const capturedIdentityGeneration = this.identityGeneration
+      const capturedRegistry = this.registry
+      const run = (async (): Promise<WebhookAuthSnapshotCheck> => {
+        if (!capturedRegistry || !capturedRegistry.isReadable()) {
+          return { generation: this.authRevision, statusFor: () => 'indeterminate' }
+        }
+        const snapshot = await capturedRegistry.readWebhookAuthSnapshotAsync()
+        if (
+          this.identityGeneration !== capturedIdentityGeneration ||
+          this.registry !== capturedRegistry
+        ) {
+          return { generation: this.authRevision, statusFor: () => 'indeterminate' }
+        }
+        return { generation: this.authRevision, statusFor: snapshot.statusFor }
+      })().finally(() => {
+        if (this.pendingWebhookAuth === run) {
+          this.pendingWebhookAuth = null
+        }
+      })
+      this.pendingWebhookAuth = run
+      return run
     }
-    // Always install fail-closed runtime authorization, but persist revocation reconciliation
-    // only when the pairing registry is loaded AND readable (never on transient read failures).
-    this.deps.runtime.parts.events.outboundWebhooks.setDeviceAuthorizer(isWebhookDeviceAuthorized)
-    if (this.registry?.isReadable()) {
-      void this.deps.runtime.parts.events.outboundWebhooks.reconcileDeviceAccess(
-        isWebhookDeviceAuthorized
-      )
+
+    // Install coalesced async fail-closed authorization; reconciliation persists revocations only on proven absence.
+    this.deps.runtime.parts.events.outboundWebhooks.setDeviceAuthorizer(readWebhookAuthSnapshot)
+    if (this.registry?.isReadable() && this.identityGeneration === loadIdentityGeneration) {
+      void this.deps.runtime.parts.events.outboundWebhooks
+        .reconcileDeviceAccess(loadAuthRevision)
+        .catch((error) => {
+          console.warn('[outbound-webhooks] Startup device reconciliation failed:', error)
+        })
     }
     this.registry?.setOnPairedDevicesChanged((change) => {
       if (!change.labelOnly) {
+        const nextRevision = ++this.authRevision
+        this.pendingWebhookAuth = null
         this.deps.runtime.parts.browser.republishClientHostedBrowserRows()
         if (this.registry?.isReadable()) {
-          void this.deps.runtime.parts.events.outboundWebhooks.reconcileDeviceAccess(
-            isWebhookDeviceAuthorized
-          )
+          void this.deps.runtime.parts.events.outboundWebhooks
+            .reconcileDeviceAccess(nextRevision)
+            .catch((error) => {
+              console.warn('[outbound-webhooks] Device change reconciliation failed:', error)
+            })
         }
       }
       this.deps.pairedDevicesChanged(change)

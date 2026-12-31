@@ -22,14 +22,18 @@ export const OUTBOUND_AGENT_EVENT_SUMMARIES: Readonly<Record<OutboundAgentEventT
 
 export type OutboundAgentEventSource = 'terminal' | 'chat'
 
-/** Minimal, provider-independent agent lifecycle envelope. Never carries prompts, transcripts, terminal output or raw error text. */
+/** Minimal, provider-independent agent lifecycle envelope. Never carries prompts, transcripts, terminal output, filesystem paths, or raw error text. */
 export type OutboundAgentEvent = {
   schemaVersion: 1
   eventId: string
   timestamp: string
   type: OutboundAgentEventType
   source: OutboundAgentEventSource
+  /** Publishing Orca runtime instance identifier. */
   hostId: string
+  /** Execution host where the agent ran (e.g. 'local', 'ssh:...', 'runtime:...'), when known. */
+  executionHostId?: string
+  /** Opaque workspace reference ('wt2:...' or 'folder:...'); never a raw filesystem path. */
   workspaceId?: string
   sessionId?: string
   terminalHandle?: string
@@ -66,6 +70,7 @@ export type OutboundWebhookView = {
   urlDisplay: string
   events: OutboundAgentEventType[]
   filters: OutboundWebhookFilters
+  /** Effective delivery status: true only when user-enabled and not paused. */
   enabled: boolean
   pausedReason: OutboundWebhookPausedReason | null
   createdByDeviceId: string | null

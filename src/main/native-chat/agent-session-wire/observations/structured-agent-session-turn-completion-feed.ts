@@ -202,6 +202,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
           isCurrent: () => this.baselines.get(sessionId) === next,
           readSettled: () => next.settled,
           readPrompts: () => next.prompts,
+          readPromptKind: (promptId) => next.latestState.pendingPromptKinds?.[promptId],
           readAsksOnlyQuestions: () => next.asksOnlyQuestions,
           readLatestState: () => next.latestState,
           readTurnHold: (latest) =>

@@ -3,7 +3,10 @@
 import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionExecutionLocation } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionAttentionEdge } from '#shared/agent-session/view/agent-session-attention'
-import type { AgentSessionTurnCompletion } from '#shared/agent-session/view/agent-session-turn-completion-wire'
+import type {
+  AgentSessionPromptKind,
+  AgentSessionTurnCompletion
+} from '#shared/agent-session/view/agent-session-turn-completion-wire'
 import type { StructuredAgentSessionStatusState } from './structured-agent-session-status-journal-projection'
 
 // Claude cancels a tool request a user PermissionRequest hook allowed within ~2-350 ms.
@@ -32,6 +35,7 @@ export type PromptHoldCallbacks = {
   isCurrent: () => boolean
   readSettled: () => PromptHoldRequestMark | null
   readPrompts: () => ReadonlySet<string>
+  readPromptKind?: (promptId: string) => AgentSessionPromptKind | undefined
   readAsksOnlyQuestions: () => boolean
   readLatestState: () => StructuredAgentSessionStatusState
   readTurnHold: (state: StructuredAgentSessionStatusState) => 'switch' | 'goal' | 'workers' | null
@@ -125,10 +129,18 @@ export class SessionPromptHolds {
         if (announced !== undefined) {
           this.owed = null
           const asks = onlyQuestions(this.callbacks.readAsksOnlyQuestions())
-          const edge = (promptId: string): AgentSessionAttentionEdge => ({
-            type: 'prompt',
-            prompt: { ...prompt, promptId, ...asks }
-          })
+          const edge = (promptId: string): AgentSessionAttentionEdge => {
+            const promptKind = this.callbacks.readPromptKind?.(promptId)
+            return {
+              type: 'prompt',
+              prompt: {
+                ...prompt,
+                promptId,
+                ...(promptKind ? { promptKind } : {}),
+                ...asks
+              }
+            }
+          }
           this.callbacks.broadcastPromptAware(edge(announced))
           for (const promptId of raisedTogether) {
             this.callbacks.broadcastRaisedTogether(edge(promptId))

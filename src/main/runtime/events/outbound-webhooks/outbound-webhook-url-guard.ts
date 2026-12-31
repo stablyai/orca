@@ -1,7 +1,10 @@
 import { lookup as dnsLookup } from 'node:dns/promises'
 import { BlockList, isIP } from 'node:net'
 import type { PinnedEndpoint } from '../../../host/pinned-address-fetch'
-import { isPublicIpAddress } from '../../../network/public-ip-address'
+import { extractEmbeddedIpv4Addresses, isPublicIpAddress } from '../../../network/public-ip-address'
+
+const MAX_CONCURRENT_DNS_LOOKUPS = 16
+const DEFAULT_DNS_TIMEOUT_MS = 10_000
 
 // Ranges refused even when private/loopback destinations are explicitly enabled
 // (cloud metadata including AWS IMDSv2 IPv6 and Alibaba, link-local, unspecified, multicast).
@@ -24,46 +27,11 @@ for (const [network, prefix] of [
   ALWAYS_BLOCKED.addSubnet(network, prefix, 'ipv6')
 }
 
-type Groups = readonly number[]
-const ipv4FromWords = (high: number, low: number): string =>
-  [high >> 8, high & 0xff, low >> 8, low & 0xff].join('.')
-const lastIpv4 = (groups: Groups): string[] => [ipv4FromWords(groups[6], groups[7])]
-
-// IPv6 prefixes that embed an IPv4 address (NAT64, mapped, compatible, 6to4, Teredo).
-const IPV4_CARRIERS = (
-  [
-    ['::', 96, lastIpv4],
-    ['::ffff:0:0', 96, lastIpv4],
-    ['::ffff:0:0:0', 96, lastIpv4],
-    ['64:ff9b::', 96, lastIpv4],
-    ['2002::', 16, (groups: Groups) => [ipv4FromWords(groups[1], groups[2])]],
-    [
-      '2001::',
-      32,
-      (groups: Groups) => [
-        ipv4FromWords(groups[2], groups[3]),
-        ipv4FromWords(groups[6] ^ 0xffff, groups[7] ^ 0xffff)
-      ]
-    ]
-  ] as const
-).map(([network, prefix, carried]) => {
-  const range = new BlockList()
-  range.addSubnet(network, prefix, 'ipv6')
-  return { range, carried }
-})
-
-function ipv6Groups(ipv6: string): number[] {
-  const hex = ipv6.replace(
-    /(\d+)\.(\d+)\.(\d+)\.(\d+)$/,
-    (_match, a: string, b: string, c: string, d: string) =>
-      `${((Number(a) << 8) | Number(b)).toString(16)}:${((Number(c) << 8) | Number(d)).toString(16)}`
-  )
-  const [head, tail] = hex.split('::')
-  const left = head ? head.split(':') : []
-  const right = tail ? tail.split(':') : []
-  const gap = tail === undefined ? [] : Array<string>(8 - left.length - right.length).fill('0')
-  return [...left, ...gap, ...right].map((group) => Number.parseInt(group, 16))
-}
+let activeDnsLookups = 0
+const dnsSlotWaiters: {
+  grant: () => void
+  cancel: (reason: WebhookDestinationError) => void
+}[] = []
 
 function isAlwaysBlockedIp(address: string): boolean {
   const bare = address.split('%')[0]
@@ -75,29 +43,49 @@ function isAlwaysBlockedIp(address: string): boolean {
     if (ALWAYS_BLOCKED.check(bare, 'ipv6')) {
       return true
     }
-    const carrier = IPV4_CARRIERS.find(({ range }) => range.check(bare, 'ipv6'))
-    return Boolean(carrier && carrier.carried(ipv6Groups(bare)).some((v4) => isAlwaysBlockedIp(v4)))
+    return extractEmbeddedIpv4Addresses(bare).some((v4) => isAlwaysBlockedIp(v4))
   }
   return true
+}
+
+function normalizeOrigin(raw: string): string | null {
+  try {
+    const parsed = new URL(raw)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return null
+    }
+    return parsed.origin
+  } catch {
+    return null
+  }
 }
 
 export type WebhookDestinationPolicy = {
   allowPrivateNetworks?: boolean
   allowedOrigins?: ReadonlySet<string>
   lookup?: (hostname: string) => Promise<readonly { address: string }[]>
+  dnsTimeoutMs?: number
 }
 
 export function readHostWebhookDestinationPolicy(): WebhookDestinationPolicy {
   const allowPrivateNetworks = process.env.ORCA_OUTBOUND_WEBHOOK_ALLOW_PRIVATE === '1'
   const rawOrigins = process.env.ORCA_OUTBOUND_WEBHOOK_ALLOW_ORIGINS?.trim()
-  const allowedOrigins = rawOrigins
-    ? new Set(
-        rawOrigins
-          .split(',')
-          .map((item) => item.trim())
-          .filter(Boolean)
-      )
-    : undefined
+  let allowedOrigins: Set<string> | undefined
+  if (rawOrigins) {
+    allowedOrigins = new Set<string>()
+    for (const item of rawOrigins.split(',')) {
+      const trimmed = item.trim()
+      if (!trimmed) {
+        continue
+      }
+      const normalized = normalizeOrigin(trimmed)
+      if (normalized) {
+        allowedOrigins.add(normalized)
+      } else {
+        console.warn(`[outbound-webhooks] Ignoring invalid allowlisted origin entry: ${trimmed}`)
+      }
+    }
+  }
   return { allowPrivateNetworks, allowedOrigins }
 }
 
@@ -142,7 +130,19 @@ export function parseWebhookUrl(
       'Webhook URL must not contain credentials, fragments or port 0'
     )
   }
-  const explicitOriginAllowed = policy.allowedOrigins?.has(url.origin) === true
+  let explicitOriginAllowed = false
+  if (policy.allowedOrigins) {
+    if (policy.allowedOrigins.has(url.origin)) {
+      explicitOriginAllowed = true
+    } else {
+      for (const candidate of policy.allowedOrigins) {
+        if (normalizeOrigin(candidate) === url.origin) {
+          explicitOriginAllowed = true
+          break
+        }
+      }
+    }
+  }
   const allowsPrivate = policy.allowPrivateNetworks === true || explicitOriginAllowed
   if (url.protocol !== 'https:' && !(allowsPrivate && url.protocol === 'http:')) {
     throw new WebhookDestinationError(
@@ -185,10 +185,147 @@ function assertAddressPermitted(
   }
 }
 
-/** Validates URL syntax, resolves DNS and verifies every returned IP so callers can dial pinned endpoints only. */
+async function acquireDnsSlot(signal?: AbortSignal, timeoutMs?: number): Promise<void> {
+  if (signal?.aborted) {
+    throw new WebhookDestinationError('aborted', 'Webhook destination resolution aborted')
+  }
+  if (activeDnsLookups < MAX_CONCURRENT_DNS_LOOKUPS) {
+    activeDnsLookups += 1
+    return
+  }
+  await new Promise<void>((resolve, reject) => {
+    let settled = false
+    const cleanup = (): void => {
+      if (timer) {
+        clearTimeout(timer)
+      }
+      signal?.removeEventListener('abort', onAbort)
+    }
+    const waiter = {
+      grant: () => {
+        if (settled) {
+          return
+        }
+        settled = true
+        cleanup()
+        activeDnsLookups += 1
+        resolve()
+      },
+      cancel: (reason: WebhookDestinationError) => {
+        if (settled) {
+          return
+        }
+        settled = true
+        cleanup()
+        reject(reason)
+      }
+    }
+    const removeWaiter = (): void => {
+      const idx = dnsSlotWaiters.indexOf(waiter)
+      if (idx !== -1) {
+        dnsSlotWaiters.splice(idx, 1)
+      }
+    }
+    const onAbort = (): void => {
+      removeWaiter()
+      waiter.cancel(
+        new WebhookDestinationError('aborted', 'Webhook destination resolution aborted')
+      )
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
+    const timer =
+      timeoutMs !== undefined && timeoutMs > 0
+        ? setTimeout(() => {
+            removeWaiter()
+            waiter.cancel(
+              new WebhookDestinationError('timeout', 'Webhook destination resolution timed out')
+            )
+          }, timeoutMs)
+        : null
+    timer?.unref?.()
+    dnsSlotWaiters.push(waiter)
+  })
+}
+
+function releaseDnsSlot(): void {
+  activeDnsLookups = Math.max(0, activeDnsLookups - 1)
+  const next = dnsSlotWaiters.shift()
+  if (next) {
+    next.grant()
+  }
+}
+
+async function runBoundedLookup(
+  resolveHost: (hostname: string) => Promise<readonly { address: string }[]>,
+  host: string,
+  signal?: AbortSignal,
+  timeoutMs = DEFAULT_DNS_TIMEOUT_MS
+): Promise<readonly { address: string }[]> {
+  await acquireDnsSlot(signal, timeoutMs)
+  let released = false
+  const releaseOnce = (): void => {
+    if (!released) {
+      released = true
+      releaseDnsSlot()
+    }
+  }
+  const lookupPromise = Promise.resolve()
+    .then(() => resolveHost(host))
+    .finally(releaseOnce)
+  // Swallow late rejections if caller timed out or aborted before the OS lookup settled.
+  lookupPromise.catch(() => {})
+
+  return await new Promise<readonly { address: string }[]>((resolve, reject) => {
+    let settled = false
+    const done = (fn: () => void): void => {
+      if (settled) {
+        return
+      }
+      settled = true
+      if (timer) {
+        clearTimeout(timer)
+      }
+      signal?.removeEventListener('abort', onAbort)
+      fn()
+    }
+    const onAbort = (): void => {
+      done(() =>
+        reject(new WebhookDestinationError('aborted', 'Webhook destination resolution aborted'))
+      )
+    }
+    if (signal?.aborted) {
+      onAbort()
+      return
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
+    const timer =
+      timeoutMs > 0
+        ? setTimeout(() => {
+            done(() =>
+              reject(
+                new WebhookDestinationError('timeout', 'Webhook destination resolution timed out')
+              )
+            )
+          }, timeoutMs)
+        : null
+    timer?.unref?.()
+    lookupPromise.then(
+      (result) => done(() => resolve(result)),
+      () =>
+        done(() =>
+          reject(
+            new WebhookDestinationError('dns_failed', 'Could not resolve webhook destination host')
+          )
+        )
+    )
+  })
+}
+
+/** Validates URL syntax, resolves DNS within bounded concurrency/deadline and verifies every returned IP so callers dial pinned endpoints only. */
 export async function resolveAndValidateWebhookTarget(
   raw: string,
-  policy: WebhookDestinationPolicy
+  policy: WebhookDestinationPolicy,
+  options: { signal?: AbortSignal; timeoutMs?: number } = {}
 ): Promise<{ url: URL; endpoints: PinnedEndpoint[] }> {
   const { url, host, allowsPrivate, explicitOriginAllowed } = parseWebhookUrl(raw, policy)
   if (isIP(host) !== 0) {
@@ -198,12 +335,12 @@ export async function resolveAndValidateWebhookTarget(
   const resolveHost =
     policy.lookup ??
     (async (hostname: string) => dnsLookup(hostname, { all: true, verbatim: true }))
-  let resolved: readonly { address: string }[]
-  try {
-    resolved = await resolveHost(host)
-  } catch {
-    throw new WebhookDestinationError('dns_failed', 'Could not resolve webhook destination host')
-  }
+  const resolved = await runBoundedLookup(
+    resolveHost,
+    host,
+    options.signal,
+    options.timeoutMs ?? policy.dnsTimeoutMs ?? DEFAULT_DNS_TIMEOUT_MS
+  )
   if (resolved.length === 0) {
     throw new WebhookDestinationError(
       'dns_failed',

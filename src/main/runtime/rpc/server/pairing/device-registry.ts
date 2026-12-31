@@ -24,6 +24,7 @@ import {
 } from './delegated-mobile-devices'
 import { sameOrcaAccount } from './paired-device-typist'
 import {
+  hasPairedAncestors,
   mobilePairingConnectionModeOf,
   findPrincipalDevice,
   findTokenDevice,
@@ -34,6 +35,12 @@ import {
   type DeviceKeyLookup,
   withPushRegistration
 } from './device-entry'
+import { readDeviceRegistryFileAsync } from './device-registry-file-read'
+
+export type WebhookDeviceAuthStatus = 'authorized' | 'revoked' | 'indeterminate'
+export type WebhookDeviceAuthSnapshot = {
+  statusFor: (deviceId: string) => WebhookDeviceAuthStatus
+}
 import type { MobilePushRegistration } from '../../../../../shared/notifications/mobile-push-contract'
 
 type Store = DeviceRegistryStore
@@ -65,7 +72,43 @@ export class DeviceRegistry {
   }
 
   isReadable: Store['isReadable'] = (...args) => this.store.isReadable(...args)
+  provesAbsence: Store['provesAbsence'] = (...args) => this.store.provesAbsence(...args)
   getDevice: Store['getDevice'] = (...args) => this.store.getDevice(...args)
+
+  /** Async, fail-closed webhook authorization snapshot that observes disk removals, grant reductions and hot corruption without blocking the event loop. */
+  async readWebhookAuthSnapshotAsync(): Promise<WebhookDeviceAuthSnapshot> {
+    if (!this.store.isReadable()) {
+      return { statusFor: () => 'indeterminate' }
+    }
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const versionBefore = this.store.getMutationVersion()
+      const disk = await readDeviceRegistryFileAsync(this.store.getPath())
+      if (disk.unreadable || disk.corruptFilePending || disk.lostRows) {
+        return { statusFor: () => 'indeterminate' }
+      }
+      if (this.store.getMutationVersion() !== versionBefore) {
+        continue
+      }
+      this.store.adoptExternalDiskRead(disk)
+      const provesAbsence = this.store.provesAbsence() && !disk.doubtful
+      const devices = [...this.store.devices]
+      return {
+        statusFor: (deviceId: string): WebhookDeviceAuthStatus => {
+          const device = devices.find((entry) => entry.deviceId === deviceId) ?? null
+          if (
+            device &&
+            device.scope === 'runtime' &&
+            device.grants?.includes('outbound-webhooks') &&
+            hasPairedAncestors(device, devices)
+          ) {
+            return 'authorized'
+          }
+          return provesAbsence ? 'revoked' : 'indeterminate'
+        }
+      }
+    }
+    return { statusFor: () => 'indeterminate' }
+  }
 
   /** Fires when a save, label refresh, or adopted external edit changes a listed phone or runtime grant. */
   setOnPairedDevicesChanged(listener: ((change: PairedDevicesChange) => void) | null): void {

@@ -1,95 +1,111 @@
 import { randomUUID } from 'node:crypto'
 import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
+import { agentSessionAttentionNews } from '#shared/agent-session/view/agent-session-attention'
 import type { AgentSessionTurnCompletionEvent } from '#shared/agent-session/view/agent-session-turn-completion-wire'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { agentMainAgentVerdict } from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
+import { isAgentTurnOutcome } from '#shared/agent-status/lifecycle/agent-turn-outcome'
 import {
-  isRestoredLineage,
-  type AgentStatusOrchestrationContext
-} from '#shared/agent-status/contracts/agent-status-types'
+  classifyTerminalPendingPrompt,
+  type TerminalPendingPromptKind
+} from '#shared/notifications/agent-turn-notification-fields'
 import {
   OUTBOUND_AGENT_EVENT_SUMMARIES,
   type OutboundAgentEvent,
   type OutboundAgentEventType
 } from '#shared/outbound-webhooks/outbound-webhook-types'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { ActiveOrchestrationCorrelation } from '../../orchestration/workers/chat-worker-dispatches'
 import { notifyRuntimeListeners } from '../runtime-listener-delivery'
-
-const MAX_RECENT_DEDUP_KEYS = 2_000
 
 export type AgentLifecycleEventListener = (event: OutboundAgentEvent) => void
 
 export type TerminalLifecycleInput = {
   hostId: string
-  paneKey: string
+  executionHostId?: string
   workspaceId?: string
   terminalHandle?: string
   row: AgentStatusIpcPayload
-  orchestration?: AgentStatusOrchestrationContext
+  orchestration?: ActiveOrchestrationCorrelation
 }
 
 export type StructuredTurnLifecycleInput = {
   hostId: string
+  executionHostId?: string
   event: AgentSessionTurnCompletionEvent
   summary: AgentSessionStatusSummary | null
   workspaceId?: string
-  orchestration?: AgentStatusOrchestrationContext
+  orchestration?: ActiveOrchestrationCorrelation
 }
 
-function classifyTerminalAttention(row: AgentStatusIpcPayload): OutboundAgentEventType {
-  // Real producer signals: AskUserQuestion marks a question; interactivePrompt marks a permission/approval prompt.
-  // Do not classify every `blocked` row as approval because authentication blocks also use `blocked`.
-  if (row.toolName === 'AskUserQuestion') {
-    return 'agent.question'
+/** Keeps only opaque workspace references (`wt2:...` or `folder:...`); never leaks raw filesystem paths. */
+export function sanitizeOutboundWorkspaceId(
+  candidate: string | undefined,
+  stableIdentityKey?: string
+): string | undefined {
+  if (stableIdentityKey?.startsWith('wt2:')) {
+    return stableIdentityKey
   }
-  if (row.interactivePrompt) {
-    return 'agent.approval_required'
+  if (!candidate) {
+    return undefined
   }
-  return 'agent.attention_required'
+  if (candidate.startsWith('wt2:')) {
+    return candidate
+  }
+  const parsed = parseWorkspaceKey(candidate)
+  return parsed?.type === 'folder' ? candidate : undefined
 }
 
-function mapTerminalEventType(row: AgentStatusIpcPayload): {
+function attentionEventForPromptKind(kind: TerminalPendingPromptKind): OutboundAgentEventType {
+  switch (kind) {
+    case 'question':
+      return 'agent.question'
+    case 'approval':
+      return 'agent.approval_required'
+    case 'attention':
+      return 'agent.attention_required'
+  }
+}
+
+function mapTerminalEvent(row: AgentStatusIpcPayload): {
   type: OutboundAgentEventType
   state: string
   outcome?: string
-  isAttention: boolean
 } | null {
-  // Check aggregate waiting/blocked state first: a child agent requesting input can coexist with a working or done lead.
-  if (row.state === 'waiting' || row.state === 'blocked') {
-    return {
-      type: classifyTerminalAttention(row),
-      state: row.state,
-      isAttention: true
-    }
+  // Check aggregate wait first: a child requesting input can coexist with a working or finished lead.
+  const aggregatePrompt = classifyTerminalPendingPrompt(row)
+  if (aggregatePrompt) {
+    return { type: attentionEventForPromptKind(aggregatePrompt), state: row.state }
   }
   const mainState = row.mainAgent?.state ?? row.state
   if (mainState === 'waiting' || mainState === 'blocked') {
-    return {
-      type: classifyTerminalAttention(row),
-      state: mainState,
-      isAttention: true
-    }
+    const mainPrompt = classifyTerminalPendingPrompt({ ...row, state: mainState }) ?? 'attention'
+    return { type: attentionEventForPromptKind(mainPrompt), state: mainState }
   }
-  if (mainState === 'done') {
-    const outcome = row.mainAgent?.outcome
-    if (outcome === 'success') {
-      return { type: 'agent.completed', state: 'done', outcome, isAttention: false }
-    }
-    if (outcome === 'failure' || outcome === 'interruption') {
-      return { type: 'agent.failed', state: 'done', outcome, isAttention: false }
-    }
-    if (outcome === 'cancellation') {
-      return { type: 'agent.cancelled', state: 'done', outcome, isAttention: false }
-    }
-    if (outcome === 'superseded' || outcome === 'unconfirmed') {
+  if (mainState !== 'done') {
+    return null
+  }
+  const rawOutcome = row.mainAgent?.outcome
+  // Suppress unrecognized future-host outcomes instead of guessing completion.
+  if (rawOutcome !== undefined && !isAgentTurnOutcome(rawOutcome)) {
+    return null
+  }
+  const verdict = agentMainAgentVerdict(row)
+  switch (verdict) {
+    case 'success':
+      return { type: 'agent.completed', state: 'done', outcome: 'success' }
+    case 'failure':
+    case 'interruption':
+      return { type: 'agent.failed', state: 'done', outcome: verdict }
+    case 'cancellation':
+      return { type: 'agent.cancelled', state: 'done', outcome: 'cancellation' }
+    case 'superseded':
+    case 'unconfirmed':
       return null
-    }
-    // TerminalAgentTurnNews already filtered out non-turn rests; a plain `done` row without a
-    // provider outcome (e.g. Kimi Stop) is a finished turn, unless marked interrupted (user cancellation).
-    if (row.interrupted) {
-      return { type: 'agent.cancelled', state: 'done', outcome: 'cancellation', isAttention: false }
-    }
-    return { type: 'agent.completed', state: 'done', isAttention: false }
+    case null:
+      // TerminalAgentTurnNews already filtered rests; a plain `done` without provider outcome is a finished turn.
+      return row.state === 'done' ? { type: 'agent.completed', state: 'done' } : null
   }
-  return null
 }
 
 function mapStructuredEvent(
@@ -99,7 +115,6 @@ function mapStructuredEvent(
   type: OutboundAgentEventType
   state: string
   outcome?: string
-  dedupKey: string
   sessionId: string
 } | null {
   if (event.type === 'end') {
@@ -107,65 +122,65 @@ function mapStructuredEvent(
   }
   if (event.type === 'prompt') {
     const { prompt } = event
-    // Orca's turn completion feed sets asksOnlyQuestions when every pending prompt is a question;
-    // a sole/live non-question prompt edge represents an approval request.
-    const type: OutboundAgentEventType = prompt.asksOnlyQuestions
-      ? 'agent.question'
-      : 'agent.approval_required'
+    const type: OutboundAgentEventType =
+      prompt.promptKind === 'question'
+        ? 'agent.question'
+        : prompt.promptKind === 'approval'
+          ? 'agent.approval_required'
+          : prompt.asksOnlyQuestions
+            ? 'agent.question'
+            : 'agent.attention_required'
     return {
       type,
       state: summary?.status ?? 'attention',
-      dedupKey: `chat:prompt:${prompt.scope.executionHostId}:${prompt.sessionId}:${prompt.promptId}`,
       sessionId: prompt.sessionId
     }
   }
+  const news = agentSessionAttentionNews(event)
+  if (!news) {
+    return null
+  }
   const { completion } = event
-  if (completion.awaitingUser) {
-    const type: OutboundAgentEventType = completion.asksOnlyQuestions
-      ? 'agent.question'
-      : 'agent.approval_required'
+  // Shared attention rules keep failures and cancellations as terminal events even when a prompt waits.
+  if (news.agentState === 'blocked') {
     return {
-      type,
+      type: completion.asksOnlyQuestions ? 'agent.question' : 'agent.attention_required',
       state: summary?.status ?? 'attention',
-      dedupKey: `chat:await:${completion.scope.executionHostId}:${completion.sessionId}:${completion.turnId}`,
       sessionId: completion.sessionId
     }
   }
-  if (completion.outcome === 'success') {
-    return {
-      type: 'agent.completed',
-      state: 'done',
-      outcome: 'success',
-      dedupKey: `chat:turn:${completion.scope.executionHostId}:${completion.sessionId}:${completion.turnId}:success`,
-      sessionId: completion.sessionId
-    }
+  switch (news.outcome) {
+    case 'success':
+      return {
+        type: 'agent.completed',
+        state: 'done',
+        outcome: 'success',
+        sessionId: completion.sessionId
+      }
+    case 'failure':
+      return {
+        type: 'agent.failed',
+        state: 'done',
+        outcome: 'failure',
+        sessionId: completion.sessionId
+      }
+    case 'cancellation':
+      return {
+        type: 'agent.cancelled',
+        state: 'done',
+        outcome: 'cancellation',
+        sessionId: completion.sessionId
+      }
+    case 'superseded':
+    case undefined:
+      return null
   }
-  if (completion.outcome === 'failure') {
-    return {
-      type: 'agent.failed',
-      state: 'done',
-      outcome: completion.outcome,
-      dedupKey: `chat:turn:${completion.scope.executionHostId}:${completion.sessionId}:${completion.turnId}:${completion.outcome}`,
-      sessionId: completion.sessionId
-    }
-  }
-  if (completion.outcome === 'cancellation') {
-    return {
-      type: 'agent.cancelled',
-      state: 'done',
-      outcome: 'cancellation',
-      dedupKey: `chat:turn:${completion.scope.executionHostId}:${completion.sessionId}:${completion.turnId}:cancellation`,
-      sessionId: completion.sessionId
-    }
-  }
-  // Suppress superseded or unrecognized outcomes.
-  return null
 }
 
-/** Unified, deduplicated publisher for provider-independent agent lifecycle events across terminal and structured chat surfaces. */
+/** Provider-independent publisher for agent lifecycle events across terminal and structured chat surfaces.
+ *  Turn/prompt deduplication stays with the upstream feeds so re-run requests are never swallowed. */
 export class AgentLifecyclePublisher {
   private readonly listeners = new Set<AgentLifecycleEventListener>()
-  private readonly seenKeys = new Set<string>()
   private readonly now: () => number
 
   constructor(now: () => number = Date.now) {
@@ -180,26 +195,16 @@ export class AgentLifecyclePublisher {
   }
 
   publishTerminalNews(input: TerminalLifecycleInput): OutboundAgentEvent | null {
-    const mapped = mapTerminalEventType(input.row)
+    const mapped = mapTerminalEvent(input.row)
     if (!mapped) {
-      return null
-    }
-    // Attention rows (e.g. Kimi) stamp `row.stateStartedAt` without `mainAgent` or `turnCompletedAt`.
-    const boundary = mapped.isAttention
-      ? (input.row.stateStartedAt ?? input.row.mainAgent?.stateStartedAt ?? 0)
-      : (input.row.mainAgent?.stateStartedAt ??
-        input.row.turnCompletedAt ??
-        input.row.stateStartedAt ??
-        0)
-    const dedupKey = `terminal:${input.hostId}:${input.paneKey}:${mapped.type}:${boundary}`
-    if (!this.claimDedupKey(dedupKey)) {
       return null
     }
     const event = this.buildEvent({
       type: mapped.type,
       source: 'terminal',
       hostId: input.hostId,
-      workspaceId: input.workspaceId,
+      executionHostId: input.executionHostId,
+      workspaceId: sanitizeOutboundWorkspaceId(input.workspaceId),
       terminalHandle: input.terminalHandle,
       agent: input.row.agentType ?? undefined,
       state: mapped.state,
@@ -215,14 +220,12 @@ export class AgentLifecyclePublisher {
     if (!mapped) {
       return null
     }
-    if (!this.claimDedupKey(mapped.dedupKey)) {
-      return null
-    }
     const event = this.buildEvent({
       type: mapped.type,
       source: 'chat',
       hostId: input.hostId,
-      workspaceId: input.workspaceId,
+      executionHostId: input.executionHostId,
+      workspaceId: sanitizeOutboundWorkspaceId(input.workspaceId),
       sessionId: mapped.sessionId,
       agent: input.summary?.agent ?? undefined,
       state: mapped.state,
@@ -237,16 +240,15 @@ export class AgentLifecyclePublisher {
     type: OutboundAgentEventType
     source: 'terminal' | 'chat'
     hostId: string
+    executionHostId?: string
     workspaceId?: string
     sessionId?: string
     terminalHandle?: string
     agent?: string
     state: string
     outcome?: string
-    orchestration?: AgentStatusOrchestrationContext
+    orchestration?: ActiveOrchestrationCorrelation
   }): OutboundAgentEvent {
-    const orch =
-      args.orchestration && !isRestoredLineage(args.orchestration) ? args.orchestration : undefined
     return {
       schemaVersion: 1,
       eventId: `evt_${randomUUID().replace(/-/g, '')}`,
@@ -254,31 +256,18 @@ export class AgentLifecyclePublisher {
       type: args.type,
       source: args.source,
       hostId: args.hostId,
+      ...(args.executionHostId ? { executionHostId: args.executionHostId } : {}),
       ...(args.workspaceId ? { workspaceId: args.workspaceId } : {}),
       ...(args.sessionId ? { sessionId: args.sessionId } : {}),
       ...(args.terminalHandle ? { terminalHandle: args.terminalHandle } : {}),
       ...(args.agent ? { agent: args.agent } : {}),
       state: args.state,
       ...(args.outcome ? { outcome: args.outcome } : {}),
-      ...(orch?.orchestrationRunId ? { runId: orch.orchestrationRunId } : {}),
-      ...(orch?.taskId ? { taskId: orch.taskId } : {}),
-      ...(orch?.dispatchId ? { dispatchId: orch.dispatchId } : {}),
+      ...(args.orchestration?.runId ? { runId: args.orchestration.runId } : {}),
+      ...(args.orchestration?.taskId ? { taskId: args.orchestration.taskId } : {}),
+      ...(args.orchestration?.dispatchId ? { dispatchId: args.orchestration.dispatchId } : {}),
       summary: OUTBOUND_AGENT_EVENT_SUMMARIES[args.type]
     }
-  }
-
-  private claimDedupKey(key: string): boolean {
-    if (this.seenKeys.has(key)) {
-      return false
-    }
-    this.seenKeys.add(key)
-    if (this.seenKeys.size > MAX_RECENT_DEDUP_KEYS) {
-      const oldest = this.seenKeys.values().next().value
-      if (oldest !== undefined) {
-        this.seenKeys.delete(oldest)
-      }
-    }
-    return true
   }
 
   private emit(event: OutboundAgentEvent): void {

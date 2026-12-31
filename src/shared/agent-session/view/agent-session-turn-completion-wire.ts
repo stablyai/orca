@@ -33,6 +33,8 @@ export type AgentSessionTurnCompletion = {
   quiet?: true
 }
 
+export type AgentSessionPromptKind = 'question' | 'approval'
+
 /** Emit one host-commit edge per newly pending prompt, usually mid-turn; pending revisions retain identity and emit nothing. */
 export type AgentSessionPromptAttention = {
   journalCursor?: AgentJournalCursor
@@ -42,6 +44,8 @@ export type AgentSessionPromptAttention = {
   promptId: string
   /** Execution host's clock at journal commit. */
   raisedAt: number
+  /** Per-prompt category from the same projection when known; older hosts omit it. */
+  promptKind?: AgentSessionPromptKind
   /** Every prompt pending at this commit is a question, none an approval. Older hosts omit it. */
   asksOnlyQuestions?: true
 }

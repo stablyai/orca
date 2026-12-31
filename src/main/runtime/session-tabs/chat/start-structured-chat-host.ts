@@ -1,6 +1,8 @@
+import { worktreeMetaIdentityKey } from '#shared/worktree/identity'
 import { backfillInstalledBotBackgroundChats } from '../../../bots/runs/bot-background-chat-backfill'
 import { isOwnerWork, workPersonOfSession } from '../../../bots/team-share/work-person'
-import { resolveStructuredWorkerIdentityForSession } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
+import { sanitizeOutboundWorkspaceId } from '../../events/outbound-webhooks/agent-lifecycle-publisher'
+import { getActiveChatOrchestrationCorrelation } from '../../orchestration/workers/chat-worker-dispatches'
 import type { RuntimeStructuredAgentSessionHostBootstrapContext as ChatHostBootstrap } from '../../agent-session/installation/runtime-structured-agent-session-bootstrap'
 import type { StructuredAgentSessionHostRequest } from '../../agent-session/installation/structured-agent-session-runtime'
 import type { ChatWorkerRuntimeEvents } from '../../orchestration/workers/turn-stops/chat-worker-runtime-events'
@@ -121,27 +123,37 @@ function sessionEventDeps(
     dispatchMobileNotification: (event, retry) => events.mobileNotifications.dispatch(event, retry),
     settleStructuredPrompts: (state) => events.promptSettlements.settle(state),
     onStructuredTurnLifecycle: (event, summary) => {
-      if (event.type === 'end') {
+      if (event.type === 'end' || !events.outboundWebhooks.hasPotentialRecipients()) {
         return
       }
-      const scope = event.type === 'prompt' ? event.prompt.scope : event.completion.scope
-      const sessionId =
-        event.type === 'prompt' ? event.prompt.sessionId : event.completion.sessionId
-      if (!isOwnerWork(workPersonOfSession(host.service, sessionId))) {
-        return
+      try {
+        const scope = event.type === 'prompt' ? event.prompt.scope : event.completion.scope
+        const sessionId =
+          event.type === 'prompt' ? event.prompt.sessionId : event.completion.sessionId
+        if (!isOwnerWork(workPersonOfSession(host.service, sessionId))) {
+          return
+        }
+        const meta =
+          host.store?.getWorktreeMetaForHost?.(scope.workspaceId, scope.executionHostId) ??
+          host.store?.getWorktreeMeta?.(scope.workspaceId)
+        const workspaceId = sanitizeOutboundWorkspaceId(
+          scope.workspaceId,
+          worktreeMetaIdentityKey(scope.workspaceId, meta)
+        )
+        events.agentLifecycle.publishStructuredTurnEvent({
+          hostId: host.runtimeId,
+          executionHostId: scope.executionHostId,
+          event,
+          summary,
+          workspaceId,
+          orchestration: getActiveChatOrchestrationCorrelation(orchestration.openedDb, sessionId)
+        })
+      } catch (error) {
+        console.warn(
+          '[outbound-webhooks] Failed to publish structured turn lifecycle event:',
+          error
+        )
       }
-      const db = orchestration.openedDb
-      const worker = db ? resolveStructuredWorkerIdentityForSession(sessionId, db) : null
-      const orchestrationContext = worker
-        ? host.service.parts.agents.getAgentStatusOrchestrationContextForPaneKey(worker.paneKey)
-        : undefined
-      events.agentLifecycle.publishStructuredTurnEvent({
-        hostId: host.runtimeId,
-        event,
-        summary,
-        workspaceId: scope.workspaceId,
-        orchestration: orchestrationContext
-      })
     }
   } satisfies Partial<ChatHostBootstrap>
 }

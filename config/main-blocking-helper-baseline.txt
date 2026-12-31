@@ -1010,6 +1010,7 @@
 1 src/main/runtime/environments/managed-orcad/runtime-environment-recipe-vm-wake.ts
 1 src/main/runtime/environments/mobile-relay/runtime-environment-mobile-relay-hosts.ts
 1 src/main/runtime/environments/saved-runtime-environments.ts
+1 src/main/runtime/events/outbound-webhooks/outbound-webhook-store.ts # per webhook config or coalesced diagnostics commit writeSecureFileAsync keeps only its guarded renameSync (and Windows ACL write), as bot-share-device-store does
 1 src/main/runtime/files/paths/runtime-kitty-file-reader.ts
 1 src/main/runtime/files/staged-file-saves.ts
 16 src/main/runtime/host-instance-identity.ts

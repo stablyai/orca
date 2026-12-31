@@ -3,6 +3,7 @@ import { getOptionalStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
+import { OUTBOUND_WEBHOOKS_RUNTIME_CAPABILITY } from '../../shared/outbound-webhooks/outbound-webhook-types'
 import { PAIRING_OFFER_CREATOR_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/pairing/pairing-offer-creator-capability'
 import {
   PAIRING_CREATE_OFFER_METHOD,
@@ -102,12 +103,22 @@ export const PAIR_HANDLERS: Record<string, CommandHandler> = {
       )
     }
     requirePairingOwner(client)
+    const grantWebhooks = flags.get('grant-webhooks') === true
+    if (grantWebhooks) {
+      const status = await client.call('status.get')
+      if (!status.result.capabilities?.includes(OUTBOUND_WEBHOOKS_RUNTIME_CAPABILITY)) {
+        throw new RuntimeClientError(
+          'unsupported',
+          'This Orca host does not support outbound webhooks (--grant-webhooks); update Orca on the host and try again.'
+        )
+      }
+    }
     const params: PairingCreateOfferParams = {
       scope: mobile ? 'mobile' : 'runtime',
       address: getOptionalStringFlag(flags, 'address'),
       relay: flags.get('relay') === true,
       grantDesktopControl: flags.get('grant-desktop-control') === true,
-      ...(flags.get('grant-webhooks') === true ? { grantWebhooks: true } : {}),
+      ...(grantWebhooks ? { grantWebhooks: true } : {}),
       rotate: flags.get('rotate') === true,
       ...(await callerTerminal(client))
     }

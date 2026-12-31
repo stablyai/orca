@@ -3,14 +3,19 @@ import type {
   AgentStatusState,
   AgentType
 } from '../agent-status/contracts/agent-status-types'
+import type { ProgramStatusFacet } from '../program-status/facet'
 import {
   agentMainAgentVerdict,
   type AgentMainAgentVerdictSource
 } from '../agent-status/lifecycle/agent-main-agent-verdict'
+import { isAskUserQuestionTool } from '../agent-status/lifecycle/agent-question-answered-intent'
+import { isTransientAuthBlockStatus } from '../agent-status/lifecycle/agent-transitions'
 import { parseAskFromStatus } from '../native-chat/input/native-chat-ask'
 import { parseNativeChatApprovalEnvelope } from '../native-chat/input/approvals/native-chat-approval-envelope'
 import type { AgentSessionStatusSummary } from '../agent-session/agent-session-wire'
 import type { NotificationDispatchRequest } from './notification-settings-types'
+
+export type TerminalPendingPromptKind = 'question' | 'approval' | 'attention'
 
 type AgentTurnRow = AgentMainAgentVerdictSource &
   Partial<
@@ -27,7 +32,7 @@ type AgentTurnRow = AgentMainAgentVerdictSource &
       | 'lastAssistantMessage'
       | 'lastAssistantMessageIsToolOutput'
     >
-  > & { turnCompletedAt?: number }
+  > & { turnCompletedAt?: number; programStatus?: ProgramStatusFacet | null }
 
 /** A terminal agent completion's agent fields, from the turn state attention decided on (`withApprovalTitle`). */
 export function agentTurnNotificationFields(
@@ -74,6 +79,30 @@ export function agentTurnNotificationFields(
     ...(pendingPrompt ? { agentPendingPrompt: pendingPrompt } : {}),
     ...(lastMessage ? { agentLastAssistantMessage: lastMessage } : {})
   }
+}
+
+/** Pure, content-free classification of a waiting/blocked terminal row: question, proven approval, or general attention. */
+export function classifyTerminalPendingPrompt(
+  row: Pick<AgentTurnRow, 'state' | 'toolName' | 'interactivePrompt' | 'programStatus'>
+): TerminalPendingPromptKind | null {
+  if (row.state !== 'blocked' && row.state !== 'waiting') {
+    return null
+  }
+  if (isTransientAuthBlockStatus(row)) {
+    return 'attention'
+  }
+  if (
+    isAskUserQuestionTool(row.toolName) ||
+    parseAskFromStatus(row.interactivePrompt, row.toolName)?.questions.some(
+      (ask) => ask.question.trim().length > 0
+    )
+  ) {
+    return 'question'
+  }
+  if (parseNativeChatApprovalEnvelope(row.interactivePrompt) !== null) {
+    return 'approval'
+  }
+  return 'attention'
 }
 
 // The row's own wait only: an approval title over a settled row would name its finished tool.

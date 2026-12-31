@@ -1,11 +1,5 @@
-import {
-  formatOrcaSessionAddress,
-  isOrcaSessionId
-} from '../../../../../shared/agent-session/identity/orca-session-address'
 import type { StructuredAgentSessionRequestFailure } from '../../../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
 import { AgentSessionJournalError } from '../../../../native-chat/agent-session-journal/writing/journal-write-guards'
-import { resolveStructuredWorkerIdentityForSession } from '../../terminal-authority/structured-sessions/structured-worker-authority'
-import { canonicalOrcaSessionId } from '../../addressing/session-lineage/canonical-orca-session-id'
 import {
   buildChatWorkerRequestError,
   chatWorkerErrorEscalationId,
@@ -18,7 +12,6 @@ import {
   unrecordedChatRequestError
 } from './chat-request-error-read'
 import type { OrchestrationDb } from '../../db/orchestration-db'
-import type { DispatchContextRow } from '../../db/orchestration-records'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
 import { observeWorker } from './worker-presence-report'
 import { redactFailure } from './worker-turn-stop-wording'
@@ -42,27 +35,8 @@ import {
 import { readChatWorkerUsageLimitAfterSwitch } from './chat-worker-usage-limit-read'
 import { observeWorkerEnd } from '../lifecycle/worker-exit-observation'
 
-type ChatWorkerDispatch = { dispatch: DispatchContextRow; from: string }
-
-/** The open Dispatch this session works, as a chat assignee or as a structured worker. */
-export function chatWorkerDispatches(sessionId: string, db: OrchestrationDb): ChatWorkerDispatch[] {
-  const found: ChatWorkerDispatch[] = []
-  if (isOrcaSessionId(sessionId)) {
-    // A `/clear` successor keeps its root's address, so the Dispatch names the root.
-    const address = formatOrcaSessionAddress(canonicalOrcaSessionId(sessionId))
-    const dispatch = db.dispatchLookup.getActiveDispatchForTerminal(address)
-    if (dispatch) {
-      found.push({ dispatch, from: address })
-    }
-  }
-  const worker = resolveStructuredWorkerIdentityForSession(sessionId, db)
-  const dispatch =
-    worker && db.dispatchLookup.getActiveDispatchForTerminal(worker.handle, worker.paneKey)
-  if (worker && dispatch && !found.some((entry) => entry.dispatch.id === dispatch.id)) {
-    found.push({ dispatch, from: worker.handle })
-  }
-  return found
-}
+import { chatWorkerDispatches } from '../chat-worker-dispatches'
+export { chatWorkerDispatches }
 
 const REQUEST_FENCE = 'request:'
 

@@ -3,7 +3,8 @@ import { removeStaleDurableWriteTempFiles } from '../../../../filesystem/durable
 import { DEVICE_REGISTRY_FILENAME } from './mobile-pairing-files'
 import { withoutEphemeralRows } from './ephemeral-device-rows'
 import { DeviceRegistryWriter, mergeDeviceRegistrySave } from './device-registry-disk-merge'
-import type { DeviceEntry } from './device-entry'
+import { sameGrants, type DeviceEntry } from './device-entry'
+import type { DeviceRegistryFileRead } from './device-registry-file-read'
 import type { DeviceSessionTokens } from './device-session-tokens'
 import { hasPlaintextTokens } from './device-token-hash'
 import type { PairedDeviceNotices } from './paired-device-notices'
@@ -24,6 +25,7 @@ export class DeviceRegistryStore {
   /** This launch's read lost rows, so its list misses devices that still exist. */
   private registryLostRows = false
   private corruptFilePending = false
+  private mutationVersion = 0
   private readonly writer: DeviceRegistryWriter
 
   constructor(
@@ -46,6 +48,14 @@ export class DeviceRegistryStore {
 
   get devices(): DeviceEntry[] {
     return this.rows
+  }
+
+  getPath(): string {
+    return this.registryPath
+  }
+
+  getMutationVersion(): number {
+    return this.mutationVersion
   }
 
   /** False when this launch's read failed or lost rows: the list is not the paired devices.
@@ -87,12 +97,28 @@ export class DeviceRegistryStore {
     if (!this.registryUnreadable) {
       const adopted = this.writer.adoptExternalEdits(this.rows, options)
       if (adopted) {
-        this.rows = adopted
-        this.unsaved.invalidateBatches()
-        this.sessionTokens.dropAllExcept(adopted)
-        this.notices.publish(adopted)
+        this.applyAdoptedRows(adopted)
       }
     }
+  }
+
+  /** Adopts an already-read healthy disk snapshot without synchronous filesystem I/O. */
+  adoptExternalDiskRead(disk: DeviceRegistryFileRead): void {
+    if (this.registryUnreadable || disk.unreadable || disk.corruptFilePending || disk.lostRows) {
+      return
+    }
+    const adopted = mergeDeviceRegistrySave(this.rows, this.rows, disk, this.writer.getRemovedIds())
+    if (!sameAdoptedRows(this.rows, adopted)) {
+      this.applyAdoptedRows(adopted)
+    }
+  }
+
+  private applyAdoptedRows(adopted: DeviceEntry[]): void {
+    this.rows = adopted
+    this.mutationVersion += 1
+    this.unsaved.invalidateBatches()
+    this.sessionTokens.dropAllExcept(adopted)
+    this.notices.publish(adopted)
   }
 
   private load(): void {
@@ -158,6 +184,7 @@ export class DeviceRegistryStore {
       this.unsaved.saved(savedGeneration, written)
       // Memory takes the write before listeners run, so a listener reads the devices it was told of.
       this.rows = written
+      this.mutationVersion += 1
       this.notices.publish(written)
     }
     const written = this.writer.write(before, devices, {
@@ -201,10 +228,38 @@ export class DeviceRegistryStore {
           this.writer.getRemovedIds()
         )
         this.rows = merged
+        this.mutationVersion += 1
         this.sessionTokens.dropAllExcept(merged)
         this.unsaved.flushed(batch, persisted)
         this.notices.publish(merged)
       }
     })
   }
+}
+
+function sameAdoptedRows(a: readonly DeviceEntry[], b: readonly DeviceEntry[]): boolean {
+  if (a.length !== b.length) {
+    return false
+  }
+  for (let i = 0; i < a.length; i += 1) {
+    const left = a[i]
+    const right = b[i]
+    if (
+      left.deviceId !== right.deviceId ||
+      left.scope !== right.scope ||
+      left.name !== right.name ||
+      left.lastSeenAt !== right.lastSeenAt ||
+      left.tokenHash !== right.tokenHash ||
+      left.devicePublicKeyB64 !== right.devicePublicKeyB64 ||
+      left.credentialRevision !== right.credentialRevision ||
+      left.parentDeviceId !== right.parentDeviceId ||
+      left.forkedFrom !== right.forkedFrom ||
+      left.ticket !== right.ticket ||
+      left.bearerRetired !== right.bearerRetired ||
+      !sameGrants(left, right.grants ?? [])
+    ) {
+      return false
+    }
+  }
+  return true
 }

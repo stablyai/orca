@@ -36,15 +36,37 @@ export function mergeDeviceRegistrySave(
   removed: ReadonlySet<string> = new Set()
 ): DeviceEntry[] {
   const known = new Set([...before.map((device) => device.deviceId), ...removed])
-  const onDisk = new Set(disk.devices.map((device) => device.deviceId))
+  const diskById = new Map(disk.devices.map((device) => [device.deviceId, device]))
   const saving = new Set(next.map((device) => device.deviceId))
-  const diskLastSeen = new Map(disk.devices.map((device) => [device.deviceId, device.lastSeenAt]))
   return [
     ...next
-      .filter((device) => onDisk.has(device.deviceId) || !known.has(device.deviceId))
-      .map((device) => withLatestSighting(device, diskLastSeen.get(device.deviceId))),
+      .filter((device) => diskById.has(device.deviceId) || !known.has(device.deviceId))
+      .map((device) => {
+        const diskRow = diskById.get(device.deviceId)
+        if (!diskRow) {
+          return device
+        }
+        return withReducedGrants(withLatestSighting(device, diskRow.lastSeenAt), diskRow)
+      }),
     ...disk.devices.filter((device) => !known.has(device.deviceId) && !saving.has(device.deviceId))
   ]
+}
+
+// External disk edits may reduce grants on an existing row, never add privileges to it.
+function withReducedGrants(device: DeviceEntry, diskRow: DeviceEntry): DeviceEntry {
+  if (!device.grants || device.grants.length === 0) {
+    return device
+  }
+  const diskGrants = diskRow.grants ?? []
+  const kept = device.grants.filter((grant) => diskGrants.includes(grant))
+  if (kept.length === device.grants.length) {
+    return device
+  }
+  if (kept.length === 0) {
+    const { grants: _dropped, ...rest } = device
+    return rest
+  }
+  return { ...device, grants: kept }
 }
 
 function withLatestSighting(device: DeviceEntry, diskLastSeenAt: number | undefined): DeviceEntry {

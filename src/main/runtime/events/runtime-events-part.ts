@@ -17,7 +17,6 @@ import { WorkspaceChangeNotices } from '../workspaces/catalog/workspace-change-n
 import { RuntimeWorktreeLifecycleEvents } from '../workspaces/lifecycle/runtime-worktree-lifecycle-events'
 import type { RuntimeWorktreeLifecycleEvent } from '../workspaces/lifecycle/worktree-lifecycle-event'
 import { RuntimeWorkspaceNavigation } from '../workspaces/startup/runtime-workspace-navigation'
-import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { onHostShutdown } from '../../host/host-shutdown-state'
 import type { RuntimeEvents, RuntimeEventsDeps } from './runtime-events-contract'
 import { StructuredPromptSettlements } from './structured-prompt-settlements'
@@ -57,8 +56,9 @@ export class RuntimeEventsPart implements RuntimeEvents {
     : new WorktreeRowsChanges((event) => this.emitClientEvent(event))
 
   constructor(private readonly deps: RuntimeEventsDeps) {
+    const profileDirectory = deps.host.store?.getProfileStorageDirectory?.() ?? ''
     this.outboundWebhooks = new OutboundWebhookService({
-      userDataPath: getProfileUserDataPath(),
+      profileDirectory,
       hostId: () => deps.host.runtimeId
     })
     this.agentLifecycle.subscribe((event) => this.outboundWebhooks.dispatchEvent(event))

@@ -21,7 +21,8 @@ export type RuntimeClientRelayAdmission =
 // Granted for this computer only, so a relayed call never carries them to a host.
 const PERMISSIONS_NEVER_RELAYED: ReadonlySet<RpcMethodPermission> = new Set([
   'pairing-admin',
-  'desktop-control'
+  'desktop-control',
+  'outbound-webhooks'
 ])
 // Pairing and the relay itself are this computer's own business, whatever their permission.
 const METHOD_PREFIXES_NEVER_RELAYED = ['pairing.', 'mobileRelay.']

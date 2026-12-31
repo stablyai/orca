@@ -5,7 +5,10 @@ import {
   hardenExistingSecureFile,
   isUnreadableError
 } from '../../../../../shared/secure-storage/secure-file'
-import { corruptRegistryCopyExists } from './device-registry-corruption'
+import {
+  corruptRegistryCopyExists,
+  corruptRegistryCopyExistsAsync
+} from './device-registry-corruption'
 import { isPairedRemoteClientDevice, type DeviceEntry } from './device-entry'
 import { withoutEphemeralRows } from './ephemeral-device-rows'
 import { normalizeLoadedDeviceRow } from './device-registry-row-validation'
@@ -58,6 +61,48 @@ export function readDeviceRegistryFile(registryPath: string): DeviceRegistryFile
     // Permission failure is not emptiness; saving here could erase every paired credential.
     const unreadable = isUnreadableError(error)
     // Corruption cannot prove revocation to a keyed client.
+    return {
+      devices: [],
+      unreadable,
+      doubtful: true,
+      lostRows: true,
+      corruptFilePending: !unreadable
+    }
+  }
+}
+
+/** Async counterpart of `readDeviceRegistryFile` without sync filesystem calls on hot event paths. */
+export async function readDeviceRegistryFileAsync(
+  registryPath: string
+): Promise<DeviceRegistryFileRead> {
+  const doubtful = await corruptRegistryCopyExistsAsync(registryPath)
+  try {
+    const parsed: unknown = JSON.parse(await readFile(registryPath, 'utf-8'))
+    if (!Array.isArray(parsed)) {
+      throw new Error('Device registry is not an array')
+    }
+    const devices = parsed
+      .map(normalizeLoadedDeviceRow)
+      .filter((device): device is DeviceEntry => device !== null)
+    const droppedRows = devices.length !== parsed.length
+    return {
+      devices,
+      unreadable: false,
+      doubtful: doubtful || droppedRows,
+      lostRows: droppedRows,
+      corruptFilePending: droppedRows
+    }
+  } catch (error) {
+    if (isFileMissing(error)) {
+      return {
+        devices: [],
+        unreadable: false,
+        doubtful,
+        lostRows: false,
+        corruptFilePending: false
+      }
+    }
+    const unreadable = isUnreadableError(error)
     return {
       devices: [],
       unreadable,

@@ -162,5 +162,9 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
     '--grant-webhooks       Allow the paired runtime client to register, list, update, test and delete outbound webhooks',
   events: '--events <csv>         Comma-separated agent lifecycle event types',
   'active-only': '--active-only          Show only active enabled webhooks',
-  'rotate-secret': '--rotate-secret        Generate and save a new signing secret'
+  'rotate-secret': '--rotate-secret        Generate and save a new signing secret',
+  'secret-stdin': '--secret-stdin         Read custom whsec_ signing secret from stdin',
+  'operation-id': '--operation-id <id>    Caller-scoped idempotency key for webhook registration',
+  'clear-filters': '--clear-filters        Explicitly clear all event filters on the webhook',
+  'clear-name': '--clear-name           Clear the webhook display name'
 }

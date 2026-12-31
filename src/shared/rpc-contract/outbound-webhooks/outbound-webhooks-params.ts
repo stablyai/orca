@@ -4,7 +4,20 @@ import { OUTBOUND_AGENT_EVENT_TYPES } from '../../outbound-webhooks/outbound-web
 
 const eventTypeSchema = () => z.enum(OUTBOUND_AGENT_EVENT_TYPES)
 
+// oxlint-disable-next-line no-control-regex -- reject ASCII/C1 control chars in remote-supplied labels.
+const CONTROL_CHAR_RE = /[\u0000-\u001f\u007f-\u009f]/
+
 const idString = () => z.string().trim().min(1).max(512)
+
+const safeNameSchema = () =>
+  z
+    .string()
+    .trim()
+    .min(1)
+    .max(128)
+    .refine((value) => !CONTROL_CHAR_RE.test(value), {
+      message: 'Name must not contain control characters or newlines'
+    })
 
 const secretSchema = () =>
   z
@@ -29,7 +42,7 @@ export const OutboundWebhookRegisterParams = lazyZodSchema(() =>
       url: z.string().trim().min(1).max(4096),
       events: z.array(eventTypeSchema()).min(1).max(OUTBOUND_AGENT_EVENT_TYPES.length),
       filters: filtersSchema().optional(),
-      name: z.string().trim().min(1).max(128).optional(),
+      name: safeNameSchema().optional(),
       secret: secretSchema().optional(),
       enabled: z.boolean().optional(),
       operationId: z.string().trim().min(1).max(128).optional()
@@ -50,7 +63,7 @@ export const OutboundWebhookUpdateParams = lazyZodSchema(() =>
   z
     .object({
       id: idString(),
-      name: z.string().trim().min(1).max(128).nullable().optional(),
+      name: safeNameSchema().nullable().optional(),
       events: z.array(eventTypeSchema()).min(1).max(OUTBOUND_AGENT_EVENT_TYPES.length).optional(),
       filters: filtersSchema().optional(),
       enabled: z.boolean().optional(),
@@ -61,6 +74,18 @@ export const OutboundWebhookUpdateParams = lazyZodSchema(() =>
     .refine((value) => !(value.secret && value.rotateSecret), {
       message: 'Provide either secret or rotateSecret, not both'
     })
+    .refine(
+      (value) =>
+        value.name !== undefined ||
+        value.events !== undefined ||
+        value.filters !== undefined ||
+        value.enabled !== undefined ||
+        value.secret !== undefined ||
+        value.rotateSecret === true,
+      {
+        message: 'Provide at least one field to update'
+      }
+    )
 )
 
 export const OutboundWebhookDeleteParams = lazyZodSchema(() =>

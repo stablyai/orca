@@ -1,4 +1,5 @@
 import { copyFileSync, readdirSync } from 'node:fs'
+import { readdir } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { isFileMissing } from '#shared/errors/errno-code'
 
@@ -11,6 +12,16 @@ export function corruptRegistryCopyExists(registryPath: string): boolean {
   try {
     const prefix = corruptCopyPrefix(registryPath)
     return readdirSync(dirname(registryPath)).some((name) => name.startsWith(prefix))
+  } catch {
+    return false
+  }
+}
+
+export async function corruptRegistryCopyExistsAsync(registryPath: string): Promise<boolean> {
+  try {
+    const prefix = corruptCopyPrefix(registryPath)
+    const names = await readdir(dirname(registryPath))
+    return names.some((name) => name.startsWith(prefix))
   } catch {
     return false
   }
