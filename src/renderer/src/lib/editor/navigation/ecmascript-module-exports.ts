@@ -1,5 +1,5 @@
 import type { Node, Tree } from '@vscode/tree-sitter-wasm'
-import { stripScriptComments } from '../../../../../shared/text/script-comment-stripping'
+import { stripScriptComments } from '#shared/text/script-comment-stripping'
 import type { TreeSitterGrammarId } from './language-grammar-registry'
 import { NAMED_REEXPORT_PATTERN, parseNamedReexportItem } from './named-reexport-specifiers'
 import {

@@ -2,7 +2,7 @@ import type { Readable } from 'node:stream'
 import {
   createIncrementalNdjsonFramer,
   type NdjsonRejectedRecord
-} from '../../shared/json-stream/main-process-ndjson-framer'
+} from '#shared/json-stream/main-process-ndjson-framer'
 import {
   countedRelayRecords,
   type ProviderRelayRecordTaking
@@ -19,7 +19,7 @@ type RecordReaderStream = Pick<Readable, 'on' | 'pause' | 'resume' | 'setEncodin
   relayRecords?: ProviderRelayRecordTaking
 }
 
-export type ProviderRecordReader = {
+type ProviderRecordReader = {
   pause: () => void
   resume: () => void
 }

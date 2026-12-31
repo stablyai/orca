@@ -69,7 +69,7 @@ async function quickOutput(
 }
 
 /** `codex features list` prints one `name  stage  enabled` row per feature. */
-export function codexImageGenerationEnabled(featureList: string): boolean {
+function codexImageGenerationEnabled(featureList: string): boolean {
   return /^image_generation\s+.*\btrue\s*$/m.test(featureList)
 }
 

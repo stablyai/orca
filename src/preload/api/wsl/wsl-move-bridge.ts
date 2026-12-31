@@ -83,7 +83,8 @@ export type WslMoveApi = {
   onOrchestratorSleptPanesRequest: (listener: (requestId: string) => void) => () => void
   answerOrchestratorSleptPanes: (
     requestId: string,
-    sleptPanes: NonNullable<WslMoveRequest['sleptPanes']>
+    /** Null when the window could not collect them. */
+    sleptPanes: NonNullable<WslMoveRequest['sleptPanes']> | null
   ) => Promise<void>
 }
 

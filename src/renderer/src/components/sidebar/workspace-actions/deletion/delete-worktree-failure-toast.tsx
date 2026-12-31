@@ -13,11 +13,11 @@ import {
 import { isSameWorktreeInstance } from './worktree-delete-request'
 import { useTranslate } from '@/i18n/use-translate'
 import { WorktreeForceDeleteButton } from './WorktreeForceDeleteButton'
-import { isNestedWorktreeRemovalError } from '../../../../../../shared/worktree/removal/nested-removal'
+import { isNestedWorktreeRemovalError } from '#shared/worktree/removal/nested-removal'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { findIndexedWorktrees } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
@@ -27,7 +27,7 @@ import {
   SUBMODULE_DIRTY_REMOVAL_DETAIL,
   type WorktreeForceDeleteReason,
   type WorktreeRemovalTarget
-} from '../../../../../../shared/worktree/removal/removal'
+} from '#shared/worktree/removal/removal'
 
 const LazyDeleteNestedWorktreesDialog = lazyWithRetry(
   () =>

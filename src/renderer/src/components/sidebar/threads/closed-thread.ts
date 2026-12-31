@@ -1,5 +1,5 @@
 import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import type { ActivityThreadSnapshot } from '../../activity/threads/activity-thread-projection'
 import type { SavedThread, SidebarThread } from './thread-record'
 

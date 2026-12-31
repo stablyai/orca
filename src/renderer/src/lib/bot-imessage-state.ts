@@ -1,4 +1,4 @@
-import type { IMessageCard } from '../../../shared/connector-imessage-contract'
+import type { IMessageCard } from '#shared/connector-imessage-contract'
 import { connectorHostCall } from './bot-connector-host-calls'
 import { createConnectorHostState } from './connector-host-state'
 

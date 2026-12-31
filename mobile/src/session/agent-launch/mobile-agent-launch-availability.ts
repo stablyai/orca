@@ -7,7 +7,7 @@ export type MobileAgentLaunchAvailability =
   | 'update-required'
   | 'unverified'
 
-export type MobileAgentLaunchHostStatus = {
+type MobileAgentLaunchHostStatus = {
   hostCapabilities: readonly string[]
   statusPending: boolean
   statusReadable: boolean

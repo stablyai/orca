@@ -4,15 +4,12 @@
  * only while the distro runs.
  */
 import { wslHostFailureReason } from '../../../wsl/host-lifecycle/wsl-host-failure-reason'
-import type {
-  WslMoveRefusal,
-  WslMoveResult
-} from '../../../../shared/wsl-move/wsl-move-driver-types'
+import type { WslMoveRefusal, WslMoveResult } from '#shared/wsl-move/wsl-move-driver-types'
 import type {
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorState,
   WslMoveOrchestratorTrigger
-} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
 import type {
   WslMoveHostReadiness,
   WslMoveOrchestratorPorts,
@@ -42,7 +39,7 @@ import {
   withHostSetupWaitEnded
 } from './wsl-move-orchestrator-host-setup-wait'
 
-export type WslMoveSettleStep = Pick<
+type WslMoveSettleStep = Pick<
   WslMoveOrchestratorStepContext,
   'ports' | 'record' | 'changedUnder' | 'commit'
 > & {
@@ -210,7 +207,7 @@ async function settleInDoubtMove(
   }
   const waitedForThis = waitedForSettling(record)
   if (!refused) {
-    const met = withoutWslMoveFailedTries(record, ports.now())
+    const met = withoutWslMoveFailedTries(record, ports.now(), 'answer')
     const lost = settledLostMove(step, met, distro)
     if (lost) {
       return lost

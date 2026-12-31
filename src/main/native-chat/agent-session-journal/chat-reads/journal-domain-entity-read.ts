@@ -17,7 +17,7 @@ import { parseAgentSessionLaunchedAccountJson } from '#shared/agent-session/life
 import { boundedStoredJson, boundedStoredJsonSql } from '../output/journal-stored-json-bounds'
 import { readJournalDomainWaitingCardCount } from '../queued-messages/journal-domain-queue-revision'
 
-export type JournalDomainEntityRead = Extract<
+type JournalDomainEntityRead = Extract<
   JournalSqlPointRead['operation'],
   {
     kind:

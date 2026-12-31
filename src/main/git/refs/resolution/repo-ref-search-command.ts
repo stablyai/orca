@@ -40,7 +40,7 @@ function getRemoteHeadExcludes(remoteNames: readonly string[] | undefined): stri
 }
 
 /** Build the bounded `for-each-ref` argv shared by local and remote searches. */
-export function buildSearchBaseRefsArgv(
+function buildSearchBaseRefsArgv(
   normalizedQuery: string,
   limit: number,
   options: {

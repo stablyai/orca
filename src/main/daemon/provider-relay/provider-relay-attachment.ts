@@ -13,7 +13,7 @@ import { isHighSurrogate } from '#shared/text/surrogate-safe-text-slice'
 /** Keeps each event frame well under the stream's line cap even after JSON escaping. */
 const EVENT_PIECE_CHARS = 1024 * 1024
 /** A paused relay asks its client again after this, backing off to the max until it resumes. */
-export const RELAY_ACK_NUDGE_MS = 2_000
+const RELAY_ACK_NUDGE_MS = 2_000
 const RELAY_ACK_NUDGE_MAX_MS = 30_000
 /** A client that leaves one seq unanswered this many times stops being asked until progress or resume. */
 const RELAY_ACK_UNCHANGED_ASKS = 6
@@ -48,7 +48,7 @@ export type ProviderRelayStream = {
   attachmentId?: string
 }
 
-export type ProviderRelayLineEvent = 'relayData' | 'relayPending' | 'relayInitialize' | 'relayKept'
+type ProviderRelayLineEvent = 'relayData' | 'relayPending' | 'relayInitialize' | 'relayKept'
 
 /** Terminals share the stream, so a relay waits on it only after sending this much itself. */
 const RELAY_CHARS_PER_DRAIN = 32 * 1024

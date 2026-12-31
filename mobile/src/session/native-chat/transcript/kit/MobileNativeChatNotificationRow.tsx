@@ -22,7 +22,7 @@ export const MobileNativeChatListedTimeContext = createContext<{
   failed: boolean
 } | null>(null)
 
-export type MobileNativeChatNotificationRowProps = {
+type MobileNativeChatNotificationRowProps = {
   /** A logo, a face or a glyph at NOTIFICATION_MARK size, in the glyph slot. */
   leading: ReactNode
   /** How many messages the row stands for ("12 messages"), after a one-line preview. A list leaves it out. */

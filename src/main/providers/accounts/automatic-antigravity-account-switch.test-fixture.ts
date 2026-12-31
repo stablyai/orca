@@ -1,8 +1,12 @@
+import {
+  captureLoginShellEnvironment,
+  loginShellEnvironmentRevision
+} from '../../shell-environment/login-shell-environment'
 import type { AutomaticSwitchStop } from './automatic-switch-adapter'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect } from 'vitest'
-import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { antigravityHostAccountHome } from '../../antigravity/acp/antigravity-host-acp'
 import { credential } from '../../antigravity/accounts/native-account-test-fixtures'
 import { createAntigravityFileCredentialBackend } from '../../antigravity/credentials/native-file-credentials'
@@ -67,6 +71,7 @@ export async function createAgyHarness(
     failWrite?: boolean
     conflictAfterBeforeWrite?: boolean
     keychainReadbackTimeout?: boolean
+    launchEnvironment?: () => Promise<Record<string, string>>
     onVaultRead?: () => void | Promise<void>
     onSaveState?: () => void
     readError?: () => Error | undefined
@@ -209,7 +214,7 @@ export async function createAgyHarness(
         settings = { ...settings, ...patch }
       },
       flushState: async () => options.onFlushState?.(),
-      launchEnvironment: async () => ({ HOME: root }),
+      launchEnvironment: options.launchEnvironment ?? (async () => ({ HOME: root })),
       now: options.now ?? (() => now),
       service
     })
@@ -250,5 +255,30 @@ export async function createAgyHarness(
     },
     vault: () => vault,
     tokenContents: () => readFile(path, 'utf8')
+  }
+}
+
+export async function switchDuringShellRefresh(root: string, path: string) {
+  const capture = (env: Record<string, string>) =>
+    captureLoginShellEnvironment({
+      shellOverride: root,
+      env: {},
+      startedAfter: Infinity,
+      spawner: async () => env
+    })
+  await capture({ HOME: root, PATH: '/bin' })
+  const revision = loginShellEnvironmentRevision()
+  const h = await createAgyHarness(root, {
+    launchEnvironment: async () => {
+      const env = { PATH: path, HOME: root }
+      await capture(env)
+      return env
+    }
+  })
+  await h.runSwitch([await h.makeCut('shell-refresh', 'a', 'gemini-4-neon-high')])
+  return {
+    selected: h.vault().selectedAccountId,
+    stops: h.stops,
+    delta: loginShellEnvironmentRevision() - revision
   }
 }

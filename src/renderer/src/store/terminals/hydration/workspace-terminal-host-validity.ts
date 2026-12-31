@@ -3,16 +3,13 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import {
-  parseWorkspaceKey,
-  worktreeWorkspaceKey
-} from '../../../../../shared/workspace/identity/workspace-scope'
-import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
-import type { DetectedWorktreeListResult, Worktree } from '../../../../../shared/worktree/types'
+} from '#shared/execution-host/execution-host'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { parseWorkspaceKey, worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import type { DetectedWorktreeListResult, Worktree } from '#shared/worktree/types'
 import {
   currentWindowBotClaims,
   currentWindowWorkspaceRef,
@@ -29,7 +26,7 @@ import {
   worktreeMatchesHost
 } from '../../slices/worktrees/listing/worktree-host-ownership'
 
-export type HydratedWorkspaceHostValidityContext = {
+type HydratedWorkspaceHostValidityContext = {
   readonly repos: readonly Repo[]
   readonly catalogWorktreesByRepo: Readonly<Record<string, readonly Worktree[]>>
   readonly hydratedWorktreesByRepo: Readonly<Record<string, readonly Worktree[]>>
@@ -48,7 +45,7 @@ export type HydratedWorkspaceHostValidityContext = {
  * Bare `validWorktreeIds` merges rows and placeholders across hosts, so a paired twin or
  * placeholder can mask a removed local worktree unless host rows and scan authority are checked.
  */
-export function isHydratedWorkspaceValidForHost(
+function isHydratedWorkspaceValidForHost(
   worktreeId: string,
   hostId: ExecutionHostId,
   context: HydratedWorkspaceHostValidityContext
