@@ -1,3 +1,4 @@
+import { pairedLabelParts } from '#shared/orchestration/mailbox/sender-address-name'
 import {
   formatOrchestrationCheckText,
   formatUnacknowledgedDeliveryNotice,
@@ -171,7 +172,8 @@ type CheckFields = {
 }
 
 export function checkView(
-  checkedTerminal: string
+  checkedTerminal: string,
+  localComputer?: string
 ): OrchestrationAgentView<CheckAgentResult, CheckFields> {
   return {
     fields: (value) => {
@@ -201,9 +203,16 @@ export function checkView(
         return withReceiptNext(formatOrchestrationCheckText(value, checkedTerminal), fields)
       }
       const messages = fields.messages
-        .map((view, index) =>
-          formatMessageViewText(view, actionLineFor(value.messages[index], view, checkedTerminal))
-        )
+        .map((view, index) => {
+          const from =
+            localComputer && !pairedLabelParts(view.from).suffix
+              ? `${view.from} on ${localComputer}`
+              : view.from
+          return formatMessageViewText(
+            { ...view, from: escapeTerminalControlCharacters(from, true) },
+            actionLineFor(value.messages[index], view, checkedTerminal)
+          )
+        })
         .join('\n\n')
       return withReceiptNext(
         messages + formatUnacknowledgedDeliveryNotice(fields.deliveryId),

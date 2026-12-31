@@ -1,3 +1,4 @@
+import { hostname } from 'node:os'
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { refuseAgentServerRoute } from '../identity/agent-server-route'
 import { printResult } from '../../output/command-result-output'
@@ -97,7 +98,11 @@ export const ORCHESTRATION_CHECK_HANDLER: Record<string, CommandHandler> = {
         withReceiptNext(formatOrchestrationCheckText(value, callerLabel), value)
       )
     } else {
-      printOrchestrationResult(result, json, checkView(callerLabel))
+      printOrchestrationResult(
+        result,
+        json,
+        checkView(callerLabel, json || client.isRemote ? undefined : hostname())
+      )
     }
     const compatibilityAck = result.result.legacyCompatibility?.ackMessageIds
     if (compatibilityAck && compatibilityAck.length > 0) {
