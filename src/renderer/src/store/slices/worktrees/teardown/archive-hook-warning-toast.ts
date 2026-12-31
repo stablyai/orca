@@ -10,6 +10,7 @@ import {
   showOrcaYamlReviewInspectionError,
   type HookTrustApproval
 } from '@/runtime/repo-hooks/hook-script-confirmation'
+import { refuseUnreadableArchiveOnce } from '@/runtime/repo-hooks/unreadable-archive-refusal'
 import type { AppState } from '@/store/types'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -249,7 +250,9 @@ export async function prepareWorktreeArchiveHookRemoval(
   repoId: string,
   hostId: ExecutionHostId | undefined,
   forgetLocalOnly: boolean,
-  runtimeEnvironmentId?: string | null
+  runtimeEnvironmentId?: string | null,
+  /** Omitted when no script would run, or "Delete anyway" waived it. */
+  refusalKey?: string
 ): Promise<{
   skipArchive: boolean
   approvedArchiveHash: string | undefined
@@ -258,6 +261,9 @@ export async function prepareWorktreeArchiveHookRemoval(
   const archiveApproval: HookTrustApproval = forgetLocalOnly
     ? { decision: 'skip' }
     : await ensureHooksApproved(get, repoId, 'archive', hostId, runtimeEnvironmentId)
+  if (archiveApproval.unreadable && refusalKey) {
+    refuseUnreadableArchiveOnce(refusalKey)
+  }
   return {
     skipArchive: archiveApproval.decision === 'skip',
     approvedArchiveHash: approvedArchiveHashFor(archiveApproval),

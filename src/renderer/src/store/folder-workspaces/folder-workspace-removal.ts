@@ -40,6 +40,10 @@ import {
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { resolveFolderSetupSupported } from '@/lib/workspace/creation/setup/folder-setup-support'
 import { ensureHooksApproved } from '@/runtime/repo-hooks/ensure-hooks-confirmed'
+import {
+  refuseUnreadableArchiveOnce,
+  rememberHostUnreadableRefusal
+} from '@/runtime/repo-hooks/unreadable-archive-refusal'
 import { checkRuntimeGroupHooks } from '@/runtime/repo-hooks/runtime-hooks-client'
 import type { HookTrustApproval } from '@/runtime/repo-hooks/hook-script-confirmation'
 import {
@@ -244,6 +248,16 @@ type FolderWorkspaceOwnerRemovalOutcome = {
   deferredUnsupportedSharedCheck?: { hostId: ExecutionHostId; groupId: string }
 }
 
+function refuseUnreadableFolder(
+  approval: HookTrustApproval,
+  refusalKey: string,
+  options?: FolderWorkspaceDeleteOptions
+): void {
+  if (approval.unreadable && !options?.automatic && !options?.allowFailedArchiveHook) {
+    refuseUnreadableArchiveOnce(refusalKey)
+  }
+}
+
 /** Ordinary folder delete: ask about the group's Archive script when it has one, then remove on the owner host. */
 async function deleteFolderWorkspaceOnOwner(
   state: AppState,
@@ -268,6 +282,10 @@ async function deleteFolderWorkspaceOnOwner(
   const archiveApproval: HookTrustApproval = supported
     ? await ensureHooksApproved(get, owner!.id, 'archive', ownerHostId)
     : { decision: 'skip' }
+  // Folders of one group share its orca.yaml, so a group delete is refused once per file.
+  const fileId = options?.deletingGroupId ? owner?.id : folderWorkspaceId
+  const refusalKey = `${ownerHostId}|${fileId}`
+  refuseUnreadableFolder(archiveApproval, refusalKey, options)
   const runHooks = supported && archiveApproval.decision === 'run'
   const thread = options?.threadDelete
   const proof =
@@ -305,10 +323,10 @@ async function deleteFolderWorkspaceOnOwner(
   if (thread && target.kind === 'local') {
     markDeleting()
   }
-  const rawReply =
+  const rawReply = await (
     target.kind === 'local'
-      ? await window.api.folderWorkspaces.delete(request)
-      : await callRuntimeRpc(target, 'folderWorkspace.delete', request, {
+      ? window.api.folderWorkspaces.delete(request)
+      : callRuntimeRpc(target, 'folderWorkspace.delete', request, {
           ...(proof && thread
             ? {
                 expectedEnvironmentRuntimeId: proof.runtimeId,
@@ -323,6 +341,10 @@ async function deleteFolderWorkspaceOnOwner(
             : {}),
           timeoutMs: supported ? worktreeRemovalReplyTimeoutMs(runHooks) : 15_000
         })
+  ).catch((error: unknown) => {
+    rememberHostUnreadableRefusal(refusalKey, error)
+    throw error
+  })
   const reply: FolderWorkspaceDeleteResult =
     typeof rawReply === 'boolean' ? { deleted: rawReply } : rawReply
   const needsDeferredUnsupportedSharedCheck =

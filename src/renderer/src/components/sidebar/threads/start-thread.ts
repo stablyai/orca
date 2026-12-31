@@ -398,7 +398,10 @@ async function discardUnusedThread(allocated: FolderWorkspace, hostId: Execution
   ) {
     return
   }
-  await appStoreActions.deleteFolderWorkspace(allocated.id, { executionHostId: hostId })
+  await appStoreActions.deleteFolderWorkspace(allocated.id, {
+    executionHostId: hostId,
+    automatic: true
+  })
 }
 
 async function openProjectlessTab(
