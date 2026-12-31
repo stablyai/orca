@@ -15,7 +15,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect } from 'vitest'
-import type { SkillInstallProviderId } from '../../../../shared/skills/installation/skill-install-providers'
+import type { SkillInstallProviderId } from '#shared/skills/installation/skill-install-providers'
 import type { BundledSkillSource } from '../bundled-skill-sources'
 import type { BundledSkillFilesystem } from '../bundled-skill-filesystem'
 import {

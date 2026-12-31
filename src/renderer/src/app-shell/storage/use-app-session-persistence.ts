@@ -30,7 +30,7 @@ import {
 import { showShutdownCheckpointFailureToast } from '../shutdown/shutdown-checkpoint-failure-toast'
 import { isPairedWebClientWindow } from '../chrome/desktop-window-chrome'
 import { createShutdownCheckpointPersist } from '../shutdown/shutdown-checkpoint-persist'
-import { filesWithUnsavedEdits } from '@/store/slices/editor/closing/edits-dropped-on-close'
+import { filesToAskAboutOnClose } from '@/store/slices/editor/closing/files-to-ask-about-on-close'
 import { shutdownBufferCaptures } from '@/store/terminals/sleep/shutdown-buffer-captures'
 import {
   dispatchWindowCloseRequest,
@@ -39,12 +39,12 @@ import {
 import {
   ORCA_APP_RESTART_ABORTED_EVENT,
   ORCA_UPDATER_QUIT_AND_INSTALL_ABORTED_EVENT
-} from '../../../../shared/updater/updater-renderer-events'
+} from '#shared/updater/updater-renderer-events'
 import {
   ORCA_NATIVE_UNLOAD_FAILED_EVENT,
   ORCA_RENDERER_SHUTDOWN_CHECKPOINT_ABORTED_EVENT,
   ORCA_RENDERER_UNLOAD_PREVENTED_EVENT
-} from '../../../../shared/app-lifecycle/shutdown/renderer-shutdown-events'
+} from '#shared/app-lifecycle/shutdown/renderer-shutdown-events'
 
 // Capture unchanged-skipping resume records each minute to bound hard-kill loss.
 const SLEEPING_AGENT_RESUME_CAPTURE_INTERVAL_MS = 60_000
@@ -61,6 +61,7 @@ export function useAppSessionPersistence(): void {
     forgetWindowLayoutCopies()
 
     let flushPendingSessionWrite: () => Promise<void> = () => Promise.resolve()
+    let flushSessionWriteOrThrow: () => Promise<void> = () => Promise.resolve()
     let resumeAfterHold: () => void = () => {}
     let runHydration: (apply: () => void) => void = (apply) => apply()
     const moveInRehydrator = createWindowOwnershipMoveInRehydrator({
@@ -96,7 +97,8 @@ export function useAppSessionPersistence(): void {
       onPersistError: (error) => console.warn('[session] Session patch failed:', error),
       onReady: (controls) => {
         flushPendingSessionWrite = controls.flushNow
-        registerSessionWriteFlush(controls.flushNowOrThrow)
+        flushSessionWriteOrThrow = controls.flushNowOrThrow
+        registerSessionWriteFlush(controls.flushNowOrThrow, controls.resendUnkept)
         resumeAfterHold = controls.resumeAfterHold
         runHydration = controls.runHydration
         registerSessionWriteBaselineRunner({
@@ -106,7 +108,8 @@ export function useAppSessionPersistence(): void {
       }
     })
     const unsubscribeRelease = installWindowOwnershipReleaseListener({
-      flushPendingSessionWrite: () => flushPendingSessionWrite()
+      flushPendingSessionWrite: () => flushPendingSessionWrite(),
+      flushSessionWriteOrThrow: () => flushSessionWriteOrThrow()
     })
     const stopDroppingDeparted = dropDepartedWslMovedFolderChats(useAppStore.getState)
     return () => {
@@ -145,7 +148,8 @@ export function useAppSessionPersistence(): void {
         return snapshots
       },
       buildUiPatch: () => buildActiveViewUnloadPatch(useAppStore.getState()),
-      hasDirtyOpenFiles: () => filesWithUnsavedEdits(useAppStore.getState()).length > 0,
+      // A text the saved session holds survives the fallback, and nothing can save it to its file.
+      hasDirtyOpenFiles: () => filesToAskAboutOnClose(useAppStore.getState()).length > 0,
       // Allow quit fallback too; SIGKILL to escape a blocked quit loses more state (#15352).
       isDegradableShutdownInProgress: () =>
         isIntentionalAppRestartInProgress() || isWindowCloseCheckpointInProgress(),

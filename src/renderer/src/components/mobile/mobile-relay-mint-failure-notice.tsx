@@ -3,7 +3,7 @@ import { CircleAlert, Loader2 } from 'lucide-react'
 import { CopyActionButton } from '@/components/clipboard/CopyActionButton'
 import { Button } from '../ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import type { MobileRelayMintFailure } from '../../../../shared/remote-runtime/relay/mobile-relay-mint-failure'
+import type { MobileRelayMintFailure } from '#shared/remote-runtime/relay/mobile-relay-mint-failure'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import { OrcaSignInButton, OrcaSignInWaitNotice } from '../orca-profiles/OrcaSignInProgress'
@@ -169,7 +169,7 @@ export function MobileRelayMintFailureNotice({
               variant="outline"
               onClick={onRetry}
               disabled={busy}
-              className="w-28"
+              className="min-w-28"
             >
               {visibleBusy ? <Loader2 className="animate-spin" /> : null}
               {visibleBusy

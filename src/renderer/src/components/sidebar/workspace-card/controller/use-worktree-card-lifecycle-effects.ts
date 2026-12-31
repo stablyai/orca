@@ -1,18 +1,15 @@
 import { consumeLinearIssueRead } from '@/store/slices/linear/linear-issue-read-lifecycle'
 import { useEffect, useMemo } from 'react'
-import {
-  getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   getPRAutoRefreshCadenceForHost,
   scaleReviewRefreshInterval,
   subscribePRAutoRefreshCadence
-} from '../../../../../../shared/source-control/hosted-review/review-refresh-policy'
+} from '#shared/source-control/hosted-review/review-refresh-policy'
 import {
   getGitHubIssueUrlRepository,
   getWorktreeGitHubIssueUrl
-} from '../../../../../../shared/worktree/github-issue-repository'
+} from '#shared/worktree/github-issue-repository'
 
 import { isMacAppDataPath } from '@/app-shell/platform/passive-macos-app-data-access'
 import { isWindowVisible } from '@/lib/window-activity/window-visibility-interval'
@@ -146,6 +143,7 @@ export function useWorktreeCardLifecycleEffects({
       run: () =>
         fetchIssue(repo.path, issueNumber, {
           repoId: repo.id,
+          repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
           ownerRepo: issueRepository,
           background: true
         }).then(() => undefined),
@@ -179,6 +177,7 @@ export function useWorktreeCardLifecycleEffects({
     }
     void fetchIssue(repo.path, worktree.linkedIssue, {
       repoId: repo.id,
+      repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
       ownerRepo: issueRepository
     })
   }, [

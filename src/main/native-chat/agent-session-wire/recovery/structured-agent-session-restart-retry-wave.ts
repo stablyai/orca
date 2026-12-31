@@ -1,8 +1,8 @@
-import type { AgentSessionRefusalReference } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import type { AgentSessionRefusalReference } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import {
   classifyDispatchRejection,
   mailRejectionRetry
-} from '../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
+} from '#shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import type { ContinuationSubmission } from './structured-agent-session-continuation-verdict'
 
 const actionRequired = new Set([

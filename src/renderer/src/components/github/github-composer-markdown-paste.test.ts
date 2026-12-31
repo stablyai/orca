@@ -4,12 +4,12 @@ import { Editor } from '@tiptap/core'
 import { expect, it } from 'vitest'
 import { encodeRawMarkdownHtmlForRichEditor } from '@/components/editor/rich-markdown/raw-source/raw-markdown-html'
 import { createRichMarkdownEditorCodec } from '@/components/editor/rich-markdown/document/rich-markdown-source-transport'
+import { useRichMarkdownSourcePaste } from '@/components/editor/rich-markdown/clipboard/rich-markdown-source-paste'
 import { createGitHubComposerExtensions } from './github-composer-extensions'
-import { useGitHubMarkdownPaste } from './github-composer-markdown-paste'
 
 function pasteText(text: string, plain: boolean, value = '', selectFrom = 0): string {
   const codec = createRichMarkdownEditorCodec()
-  const { result, unmount } = renderHook(() => useGitHubMarkdownPaste(codec, { current: null }))
+  const { result, unmount } = renderHook(() => useRichMarkdownSourcePaste(codec, { current: null }))
   const editor: Editor = new Editor({
     extensions: createGitHubComposerExtensions(codec),
     content: encodeRawMarkdownHtmlForRichEditor(value, codec),
@@ -61,9 +61,9 @@ it('keeps pasted Markdown, and shows it as typed when pasted as plain text', () 
 
 it.each([
   [
-    'a list item the editor cannot hold',
+    'a list item that starts with a code block',
     '- a\n- ```\n  x\n  ```',
-    '\\- a\n\n\\- ```\n\n  x\n\n  \\`\\`\\`'
+    '- a\n- \n  ```\n  x\n  ```'
   ],
   [
     'lines that read as link definitions',
@@ -99,7 +99,7 @@ it.each([
   [
     'a heading right after a table with a pipe in code',
     '| Field | Type |\n| --- | --- |\n| a | `string | null` |\n## Next section',
-    '| Field | Type |\n\n| --- | --- |\n\n| a | `string | null` |\n\n\\## Next section'
+    '\n| Field | Type             |\n| ----- | ---------------- |\n| a     | `string \\| null` |\n\n\n## Next section'
   ],
   [
     'the ++ of C++ and of code',
@@ -128,5 +128,19 @@ it('keeps a pasted table when the selection runs from a table cell to the text b
   const firstCell = 4
   expect(pasteText(`intro\n\n${table}\n\nend`, false, `${table}\n\nold text`, firstCell)).toContain(
     'intro<br>\\| A \\| B \\|<br>\\| --- \\| --- \\|<br>\\| 1 \\| 2 \\|<br>end'
+  )
+})
+
+it('keeps the tick of the first task pasted from a task to the text below', () => {
+  const secondTask = 9
+  expect(pasteText('- [x] c\n- [ ] d', false, '- [ ] aa\n- [ ] bb\n\nend', secondTask)).toBe(
+    '- [ ] aa\n- [x] c\n- [ ] d'
+  )
+})
+
+it('keeps the ticks of tasks pasted over the second paragraph of a task', () => {
+  const secondParagraph = 7
+  expect(pasteText('1. [x] pp\n2. [ ] qq', false, '- [x] aa\n\n  more', secondParagraph)).toBe(
+    '- [x] aa\n  1. [x] pp\n  2. [ ] qq'
   )
 })

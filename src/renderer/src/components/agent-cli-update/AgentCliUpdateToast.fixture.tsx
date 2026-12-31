@@ -3,7 +3,7 @@ import {
   AGENT_CLI_UPDATE_AGENTS,
   type AgentCliManualUpdate,
   type AgentCliUpdateAgent
-} from '../../../../shared/agent-launch/installation/agent-cli-update'
+} from '#shared/agent-launch/installation/agent-cli-update'
 import { AgentCliUpdateToast, type AgentCliUpdateToastView } from './AgentCliUpdateToast'
 import type { AgentCliUpdateToastItem } from './AgentCliUpdateToastList'
 

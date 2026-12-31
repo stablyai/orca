@@ -3,9 +3,11 @@ import { Loader2 } from 'lucide-react'
 import { Popover, PopoverContent } from '@/components/ui/popover'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
+import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ResourcePtyEndAllConfirmation } from './pty/ResourcePtyPanel'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
+import { isUsageOptionsMenuTarget } from '../usage/status-bar-menu-handoff'
 import { useResourceUsageStatusController } from './use-resource-usage-status-controller'
 import { renderResourceUsageStatusTrigger } from './popover/resource-usage-status-trigger'
 
@@ -84,7 +86,12 @@ export const ResourceUsageStatusSegment = React.memo(
           align="end"
           sideOffset={8}
           {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
-          className="flex h-[min(40rem,var(--radix-popover-content-available-height))] w-[26rem] max-w-[calc(100vw-2rem)] flex-col"
+          className={cn(
+            'flex w-[26rem] max-w-[calc(100vw-2rem)] flex-col',
+            // A short machine list would leave most of the full height empty.
+            !controller.machineListShown &&
+              'h-[min(40rem,var(--radix-popover-content-available-height))]'
+          )}
           onOpenAutoFocus={(event) => event.preventDefault()}
           onCloseAutoFocus={(event) => {
             if (takeChatOpenedClose()) {
@@ -94,7 +101,7 @@ export const ResourceUsageStatusSegment = React.memo(
           // Why: activating a tab focuses xterm's DOM node; Radix would read that as focus-outside and close. Outside-click and Escape still close.
           onFocusOutside={(event) => event.preventDefault()}
           onInteractOutside={(event) => {
-            if (killConfirm || endAllConfirmation) {
+            if (killConfirm || endAllConfirmation || isUsageOptionsMenuTarget(event.target)) {
               event.preventDefault()
             }
           }}
@@ -115,7 +122,7 @@ export const ResourceUsageStatusSegment = React.memo(
                     <div className="h-5 w-12 rounded bg-muted/40" />
                     <div className="h-5 w-14 rounded bg-muted/40" />
                   </div>
-                  <div className="flex flex-1 items-center justify-center text-muted-foreground">
+                  <div className="flex flex-1 items-center justify-center py-6 text-muted-foreground">
                     <Loader2 className="size-4 animate-spin" />
                   </div>
                 </div>

@@ -2,15 +2,18 @@ import {
   isHiddenPtyTailReplayEnabled,
   recordHiddenRendererPtyDataDrop,
   shouldDropHiddenRendererPtyData
-} from './pty-hidden-delivery-gate'
+} from '../../../pty/delivery/pty-hidden-delivery-gate'
 import {
   rendererVisibilityKnownPtys,
   visibleRendererPtys,
   activeRendererPtys
-} from './visibility-state'
-import { INTERACTIVE_REDRAW_MAX_CHARS, PTY_BATCH_INTERVAL_MS } from './constants'
+} from '../../../pty/delivery/visibility-state'
+import {
+  INTERACTIVE_REDRAW_MAX_CHARS,
+  PTY_BATCH_INTERVAL_MS
+} from '../../../pty/delivery/constants'
 import { appendPendingPtyData, makeDroppedOutputPayload, toDroppedOutputSentinel } from './pending'
-import { pendingPtyDataLength, pendingPtyDataText } from './pending-pty-chunks'
+import { pendingPtyDataLength, pendingPtyDataText } from '../../../pty/delivery/pending-pty-chunks'
 import {
   sendModelRestoreNeededMarker,
   sendPtyDataToRenderer,
@@ -21,10 +24,16 @@ import { requestDeliveryResyncForGatedPty } from './accounting'
 import { warnIfDroppingHiddenBytesForVisiblePty } from './debug-snapshot'
 import { clearFlushTimerIfIdle } from './flush'
 import { invalidateHiddenRendererPtyTail } from './hidden-transition'
-import { advancePtyEscapeBoundary, escapeBoundaryFields } from './pty-escape-boundary'
-import { hasInlineImageOutput, pendingDrewInlineImage } from './pty-inline-image-output'
+import {
+  advancePtyEscapeBoundary,
+  escapeBoundaryFields
+} from '../../../pty/delivery/pty-escape-boundary'
+import {
+  hasInlineImageOutput,
+  pendingDrewInlineImage
+} from '../../../pty/delivery/pty-inline-image-output'
 import type { PtyIpcSession } from '../session'
-import type { PendingPtyData } from './pty-pending-data-drain-contract'
+import type { PendingPtyData } from '../../../pty/delivery/pty-pending-data-drain-contract'
 import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
 
 export function rendererPtyIsKnownHidden(id: string): boolean {
@@ -85,7 +94,7 @@ export function acceptPtyDataForRenderer(
     : advancePtyEscapeBoundary(
         payload.id,
         payload.data,
-        session.runtime?.consumeLastPtyEscapeBoundary?.(payload.id, payload.data)
+        session.runtime?.parts.output.consumeLastPtyEscapeBoundary(payload.id, payload.data)
       )
   const slot = session.ptyWindowHolders.resolveLiveSlot(payload.id)
   if (!slot) {

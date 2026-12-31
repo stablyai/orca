@@ -1,5 +1,6 @@
 import { agentProviderSessionsEqual } from '../../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import type { AgentSessionStatusSummary } from '../../../../../../shared/agent-session/agent-session-wire'
+import { chatPromptIds } from '#shared/notifications/thread-snooze'
 import {
   agentChildWorkProjectionCandidateFromBackgroundTask,
   projectAgentChildWorkLegacySubagents
@@ -27,6 +28,7 @@ import {
 } from '../../../../../../shared/agent-session/view/structured-agent-session-status-started-at'
 import { agentMainAgentVerdict } from '../../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import type { AgentStatusBatchTransaction } from '@/store/slices/agent-status/contracts/agent-status-contract'
+import { shallow } from '@/store/shallow'
 import type { StructuredTab } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { AgentMainAgentStatus } from '../../../../../../shared/agent-status/lifecycle/main-agent-status'
@@ -34,6 +36,10 @@ import type {
   AgentStatusEntry,
   AgentType
 } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 
 /** Copy modern child views verbatim; convert legacy host task lists and retain the legacy live-agent roster. */
 function childWorkFor(summary: AgentSessionStatusSummary): {
@@ -62,6 +68,7 @@ function projectFailedStart(
 ): void {
   const store = transaction.getState()
   const current = store.agentStatusByPaneKey.get(paneKey)
+  const mirroredFromHostId = rowMirroredFromHostId(tab)
   if (
     current?.state === 'done' &&
     agentMainAgentVerdict(current) === 'failure' &&
@@ -70,7 +77,8 @@ function projectFailedStart(
     current.agentType === tab.agentSessionAgent &&
     current.terminalTitle === tab.label &&
     current.tabId === tab.id &&
-    current.worktreeId === tab.worktreeId
+    current.worktreeId === tab.worktreeId &&
+    current.mirroredFromHostId === mirroredFromHostId
   ) {
     return
   }
@@ -91,9 +99,18 @@ function projectFailedStart(
     terminalTitle: tab.label,
     // Keep failure dating across restart, replacing even newer pane rows without refreshing its age.
     timing: { updatedAt: failedAt, allowOlderTimestamp: true, stateStartedAt: failedAt },
-    routing: { tabId: tab.id, worktreeId: tab.worktreeId },
+    routing: {
+      tabId: tab.id,
+      worktreeId: tab.worktreeId,
+      mirroredFromHostId: mirroredFromHostId ?? null
+    },
     metadata: { terminalResumeEligible: false }
   })
+}
+
+/** A bot's tabless chat has no tab in the store to name its paired server, so its row does. */
+function rowMirroredFromHostId({ executionHostId }: StructuredTab): ExecutionHostId | undefined {
+  return executionHostId === LOCAL_EXECUTION_HOST_ID ? undefined : executionHostId
 }
 
 /** Match host continuity: monitoring/working labels are distinct states and must restart their own clocks.
@@ -141,6 +158,11 @@ export function projectStructuredSessionSummaryFields(
     summary.updatedAt
   )
   const effectiveAgent = summary.agent || fallbackAgent
+  const pendingPromptIds = chatPromptIds(summary)
+  const fault =
+    summary.turnOutcome === 'failure' ||
+    summary.turnOutcome === 'unconfirmed' ||
+    summary.turnOutcome === 'interruption'
   return {
     state: agentStatus.state,
     ...(agentStatus.workingMode ? { workingMode: agentStatus.workingMode } : {}),
@@ -149,12 +171,23 @@ export function projectStructuredSessionSummaryFields(
     // Derived from `mainAgent`, so the equality below needs no second check of it.
     interrupted: mainAgentTurnInterrupted(mainAgent),
     prompt: summary.latestPrompt,
+    ...(summary.personSentAt !== undefined ? { personSentAt: summary.personSentAt } : {}),
+    ...(pendingPromptIds && { pendingPromptIds }),
+    ...(fault && {
+      turnFaultId:
+        summary.turnOutcome === 'interruption'
+          ? (summary.interruptedTurnKey ?? summary.statusStartedAt ?? mainAgent.stateStartedAt)
+          : (summary.statusStartedAt ?? summary.updatedAt)
+    }),
     agentType: effectiveAgent,
     // Project host journal model, live tool and settled reply fields as hook rows do.
     ...(summary.model ? { model: summary.model } : {}),
     ...(summary.toolName ? { toolName: summary.toolName } : {}),
     ...(summary.toolInput ? { toolInput: summary.toolInput } : {}),
     ...(summary.lastAssistantMessage ? { lastAssistantMessage: summary.lastAssistantMessage } : {}),
+    ...(agentStatus.state === 'done' && summary.attentionTurnAt !== undefined
+      ? { attentionTurnAt: summary.attentionTurnAt }
+      : {}),
     ...(subagents ? { subagents } : {}),
     ...(children ? { children } : {}),
     ...(subagents || children ? { subagentObservation: observation } : {}),
@@ -182,6 +215,7 @@ export function projectStatus(
     return
   }
   const current = store.agentStatusByPaneKey.get(paneKey)
+  const mirroredFromHostId = rowMirroredFromHostId(tab)
   const desired = projectStructuredSessionSummaryFields(
     summary,
     tab.agentSessionAgent,
@@ -195,12 +229,16 @@ export function projectStatus(
     current.commandOnly === desired.commandOnly &&
     mainAgentStatusEqual(current.mainAgent, desired.mainAgent) &&
     current.prompt === desired.prompt &&
+    current.personSentAt === summary.personSentAt &&
+    shallow(current.pendingPromptIds, desired.pendingPromptIds) &&
+    current.turnFaultId === desired.turnFaultId &&
     current.agentType === desired.agentType &&
     // A row keeps the last model it was told about, so only a reported one can differ.
     (summary.model === undefined || current.model === summary.model) &&
     current.toolName === summary.toolName &&
     current.toolInput === summary.toolInput &&
     current.lastAssistantMessage === summary.lastAssistantMessage &&
+    current.attentionTurnAt === desired.attentionTurnAt &&
     agentSubagentsEqual(current.subagents, subagents) &&
     agentChildWorkViewsEqual(current.children, children) &&
     current.subagentObservation === desired.subagentObservation &&
@@ -211,6 +249,7 @@ export function projectStatus(
     current.worktreeId === tab.worktreeId &&
     current.terminalResumeEligible === false &&
     current.structuredHostOwned === summary.hostExecutionOwned &&
+    current.mirroredFromHostId === mirroredFromHostId &&
     agentProviderSessionsEqual(effectiveAgent, current.providerSession, summary.providerSession)
   ) {
     return
@@ -230,7 +269,11 @@ export function projectStatus(
       // Child-only work outlives the lead’s journal clock; date its evidence by local observation, as host ingest does.
       evidenceObservedAt: isAgentStatusHeldOpenByChildWork(desired) ? Date.now() : summary.updatedAt
     },
-    routing: { tabId: tab.id, worktreeId: tab.worktreeId },
+    routing: {
+      tabId: tab.id,
+      worktreeId: tab.worktreeId,
+      mirroredFromHostId: mirroredFromHostId ?? null
+    },
     metadata: {
       ...(summary.providerSession ? { providerSession: summary.providerSession } : {}),
       terminalResumeEligible: false,

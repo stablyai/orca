@@ -1,5 +1,5 @@
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
-import { botFailureMessage, botFailureOutdatedPeer } from './core/bot-failure-message'
+import { botErrorText, botFailureOutdatedPeer } from './core/bot-failure-message'
 import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useState } from 'react'
@@ -28,6 +28,7 @@ import {
   botGroupUnchanged
 } from '../../../src/shared/bots/groups/bot-group-pick'
 import { sliceAtCodeUnitLimit } from '../../../src/shared/text/surrogate-safe-text-slice'
+import { pressedStyle } from '../theme/mobile-theme'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../theme/themed-styles'
 
@@ -58,6 +59,18 @@ export function MobileBotGroupMembers({
     () => group?.members.map((member) => member.botId) ?? []
   )
   const [name, setName] = useState(group?.name ?? '')
+  // A group that changes meanwhile keeps what was changed here, on top of how it is now.
+  const [base, setBase] = useState(group)
+  if (group && base && group.revision !== base.revision) {
+    const before = base.members.map((member) => member.botId)
+    const now = group.members.map((member) => member.botId)
+    setBase(group)
+    setName((current) => (current === base.name ? group.name : current))
+    setSelected((current) => [
+      ...now.filter((id) => current.includes(id) || !before.includes(id)),
+      ...current.filter((id) => !before.includes(id) && !now.includes(id))
+    ])
+  }
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [outdatedPeer, setOutdatedPeer] = useState<string | null>(null)
@@ -93,6 +106,14 @@ export function MobileBotGroupMembers({
       name,
       picked.map((bot) => bot.id)
     )
+  // By id, since `picked` is empty until the bot list has loaded.
+  const hasUnsavedDraft = group
+    ? !botGroupUnchanged(
+        { name: group.name, botIds: savedIds },
+        name,
+        botGroupPickOrder(savedIds, selected)
+      )
+    : name.trim() !== '' || selected.length > 0
   const defaultId = group?.replyMode.kind === 'bot' ? group.replyMode.botId : null
   const toggle = (id: string) => {
     setSelected((current) =>
@@ -122,13 +143,13 @@ export function MobileBotGroupMembers({
           )
       onSaved(result.group)
     } catch (error) {
-      setError(botFailureMessage(error) ?? String(error))
+      setError(botErrorText(error))
       setOutdatedPeer(botFailureOutdatedPeer(error))
       setBusy(false)
     }
   }
   return (
-    <BottomDrawer visible dismissible={!busy} onClose={onClose}>
+    <BottomDrawer visible dismissible={!busy && !hasUnsavedDraft} onClose={onClose}>
       <SheetHeader
         title={
           group
@@ -137,11 +158,13 @@ export function MobileBotGroupMembers({
         }
         leading={{
           label: t('bots.groups.cancel', 'Cancel'),
+          symbol: 'close',
           onPress: onClose,
           disabled: busy
         }}
         trailing={{
           label: group ? t('bots.groups.save', 'Save') : t('bots.groups.create', 'Create'),
+          symbol: 'check',
           onPress: () => void save(),
           disabled: missing !== null || unchanged,
           busy
@@ -172,11 +195,17 @@ export function MobileBotGroupMembers({
         <TextField
           value={name}
           onChangeText={setName}
+          editable={!busy}
           placeholder={t('bots.groups.namePlaceholder', 'Name your group')}
           maxLength={BOT_GROUP_NAME_MAX_LENGTH}
         />
         {suggestion ? (
-          <Pressable accessibilityRole="button" onPress={() => setName(suggestion)}>
+          <Pressable
+            accessibilityRole="button"
+            disabled={busy}
+            onPress={() => setName(suggestion)}
+            style={({ pressed }) => pressed && pressedStyle}
+          >
             <Text style={[styles.label, styles.centered, styles.suggestion]}>
               {t('bots.groups.useSuggestion', 'Use “{{name}}”', { name: suggestion })}
             </Text>

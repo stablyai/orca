@@ -1,4 +1,4 @@
-import type { AiVaultSearchRequest } from '../../../shared/ai-vault/search/ai-vault-search-types'
+import type { AiVaultSearchRequest } from '#shared/ai-vault/search/ai-vault-search-types'
 import type { SessionSearchHostScope } from '../session-search-service'
 import { SessionSearchWorkerClient } from './session-search-worker-client'
 import type { SearchWorkerCommand, SearchWorkerResponse } from './session-search-worker-protocol'

@@ -3,7 +3,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
-import { getDefaultWorkspaceSession } from '../../../../../shared/orca-profiles/constants'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import { ensureWebRuntimeWorktreeTerminalAfterWake } from '../../hosted-terminals/restoration/web-runtime-worktree-terminal-after-wake'
 import { createWebRuntimeSessionTerminal } from '../../hosted-terminals/creation/web-runtime-terminal-creation'
 import { createWebWorkspaceSessionApi } from '../../../web/preload-api/workspaces/web-workspace-session-api'

@@ -1,3 +1,5 @@
+import type { CodeHostFailure } from '../../source-control/code-host-failure-copy'
+import type { GitHubRepositoryIdentity } from '../repositories/repository-identity'
 import type { GitLabProjectRef } from '../../gitlab/gitlab-types'
 
 export type PRCheckDetail = {
@@ -75,4 +77,11 @@ export type PRCheckRunDetails = {
   jobs: PRCheckJob[]
 }
 
-export type GitHubRerunPRChecksResult = { ok: true; count: number } | { ok: false; error: string }
+export type GitHubRerunPRCheckInput = {
+  checkRunId?: number
+  workflowRunId?: number
+  url?: string | null
+  prRepo?: GitHubRepositoryIdentity | null
+}
+
+export type GitHubRerunPRChecksResult = { ok: true; count: number } | CodeHostFailure

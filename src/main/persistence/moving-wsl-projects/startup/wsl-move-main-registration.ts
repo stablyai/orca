@@ -1,6 +1,6 @@
 /** Main's on-demand move registration without pulling startup recovery modules. */
 import { BrowserWindow } from 'electron'
-import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import type { WslMoveBrowserCookieCopyDependencies } from '../desktop-state/wsl-move-browser-cookie-copy'
 import type { Store } from '../../loading-store/store'
 import { ensureWslMoveStartupRegistered } from './wsl-move-registration'
@@ -33,7 +33,7 @@ export function productionWslMoveBrowserCookieCopyDependencies(
       await hub.whenBrowserRoutePartitionsReady()
       return hasWindow()
     },
-    orcaProfileId: () => sessions().activeBrowserRoutePartitionOrcaProfileId(),
+    orcaProfileId: async () => (await loadBrowserHub()).activeBrowserRoutePartitionOrcaProfileId(),
     listEnvironments: async () => await listEnvironments(userDataPath),
     listBrowserProfiles: () => sessions().browserSessionRegistry.listProfiles(),
     resolveHostStorage: (...args) => sessions().wslHostBrowserRouteStorage(...args),
@@ -49,10 +49,11 @@ export function productionWslMoveBrowserCookieCopyDependencies(
   }
 }
 
-export function ensureWslMoveStartupRegisteredInMain(userDataPath: string, store: Store): void {
-  ensureWslMoveStartupRegistered(
-    userDataPath,
-    store,
-    productionWslMoveBrowserCookieCopyDependencies(userDataPath)
-  )
+export function ensureWslMoveStartupRegisteredInMain(
+  userDataPath: string,
+  store: Store
+): WslMoveBrowserCookieCopyDependencies {
+  const browser = productionWslMoveBrowserCookieCopyDependencies(userDataPath)
+  ensureWslMoveStartupRegistered(userDataPath, store, browser)
+  return browser
 }

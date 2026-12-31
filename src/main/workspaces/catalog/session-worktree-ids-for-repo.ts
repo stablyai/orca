@@ -1,5 +1,5 @@
 import type { Store } from '../../persistence/loading-store/store'
-import { WORKTREE_ID_SEPARATOR } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import { WORKTREE_ID_SEPARATOR } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 
 type SessionStore = { getWorkspaceSession?: Store['getWorkspaceSession'] }
 

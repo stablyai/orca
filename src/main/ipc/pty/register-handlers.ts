@@ -1,11 +1,11 @@
 import { createLocalPtyStartupPromises } from './provider/local-startup-promises'
 
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { Store } from '../../persistence/loading-store/store'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { LocalPtyProvider } from '../../providers/local-pty/local-pty-provider'
-import type { TerminalStartupCwdMissingDirFallback } from '../../../shared/shell/launch/terminal-startup-cwd'
+import type { TerminalStartupCwdMissingDirFallback } from '#shared/shell/launch/terminal-startup-cwd'
 import { inProcessProvider } from './provider/in-process'
 import { finishPtyShutdown } from './provider/liveness'
 import type { GetSelectedCodexHomePath, PrepareClaudeAuth } from '../../pty/host-env/types'
@@ -33,7 +33,7 @@ import {
 import {
   setInvalidatePendingPtyDrainPolicy,
   setInvalidatePendingPtyDrainPriority
-} from './delivery/visibility-state'
+} from '../../pty/delivery/visibility-state'
 import { setRebindProviderListeners } from '../../providers/pty/local-provider-listeners'
 import { setDidFinishLoadHandler } from './provider/listener-lifecycle'
 import { clearDidFinishLoadHandler } from './delivery/lifecycle-reset'
@@ -41,20 +41,16 @@ import {
   disposeActivePtyWindowHolders,
   isPtyRendererWindowLive
 } from './delivery/pty-window-holder'
-import {
-  createPtyIpcSession,
-  type PtyIpcSession,
-  type PtyIpcSessionOptions,
-  type PtyRendererDelivery
-} from './session'
+import { createPtyIpcSession, type PtyIpcSession, type PtyIpcSessionOptions } from './session'
 import { sendAdoptedPtySpawnedToRenderer } from './delivery/exit'
 import { wirePtyIpcSession } from './delivery/wire-session'
 import { configureLocalPtyProvider } from './provider/local-configure'
 import { bindProviderListeners } from './provider/bind-listeners'
-import { installPtySerializeBufferIpc, settleSerializeRequest } from './ipc/serialize-buffer'
+import { settleSerializeRequest } from './delivery/serialize-requests'
+import { installPtySerializeBufferIpc } from './ipc/serialize-buffer'
 import { installPtyResizeVisibilityIpc } from './ipc/resize-visibility'
 import { adoptStablePane } from './pane/adopt-stable'
-import { getPtyIpc } from './pty-host-bindings'
+import { getPtyIpc, type PtyRendererDelivery } from '../../runtime/terminal/pty/pty-host-bindings'
 import {
   noCodexResumeLaunch,
   prepareCodexResumeHome,
@@ -234,7 +230,7 @@ export function installPtyIpc(args: InstallPtyIpcArgs = {}): PtyIpcSession {
   installPtyResizeVisibilityIpc(session)
   installPtyInspectIpcHandlers({
     getLocalPtyProviderStartupPromise,
-    ptyRecordOf: (ptyId) => runtime?.ptyRecordOf(ptyId)
+    ptyRecordOf: (ptyId) => runtime?.parts.records.ptyRecordOf(ptyId)
   })
   installPtyCodexSharedServerIpcHandler({ getLocalPtyProviderStartupPromise })
   installPtyClaudeOldTerminalIpcHandler({ getLocalPtyProviderStartupPromise })

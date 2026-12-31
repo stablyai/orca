@@ -44,6 +44,7 @@ export async function discardChanges(
     if (tracked && !intentToAdd) {
       const beforeStart = guardTrackedRestore(
         worktreePath,
+        trackedEntries.paths,
         trackedEntries.nonGitlinkPaths,
         { requestedPaths: [filePath], untrackedPaths: [] },
         options
@@ -88,7 +89,19 @@ async function cleanUntrackedPaths(
   options: GitRuntimeOptions = {}
 ): Promise<void> {
   // Git pathspecs avoid recursive deletion through symlinked parents; empty chunks must never invoke clean.
-  const commands = bulkPathspecCommands(['clean', '-ffdx', '--'], filePaths, worktreePath, options)
+  // A file row can become a folder at any time before Git runs, so exclude its descendants in Git itself.
+  const commands = bulkPathspecCommands(
+    ['clean', '-ffdx', '--'],
+    filePaths,
+    worktreePath,
+    options,
+    (filePath) => {
+      const spec = literalPathspec(filePath, worktreePath, options)
+      return filePath.endsWith('/')
+        ? spec
+        : [spec, `:(exclude,literal)${gitReportedPath(filePath, worktreePath, options)}/`]
+    }
+  )
   for (const args of commands) {
     await gitExecFileAsync(args, { ...gitOptionsForWorktree(worktreePath, options) })
   }
@@ -135,7 +148,8 @@ export async function bulkDiscardChanges(
     )
     const beforeStart = guardTrackedRestore(
       worktreePath,
-      [...trackedEntries.nonGitlinkPaths].filter((file) => !intentToAddGitPaths.has(file)),
+      trackedEntries.paths.filter((file) => !intentToAddGitPaths.has(file)),
+      trackedEntries.nonGitlinkPaths,
       { requestedPaths: filePaths, untrackedPaths },
       options
     )
@@ -192,7 +206,7 @@ export function assertPathsWithinWorktree(
   }
 }
 
-export function isWithinWorktree(
+function isWithinWorktree(
   pathApi: Pick<typeof path, 'isAbsolute' | 'relative' | 'sep'>,
   resolvedWorktree: string,
   resolvedTarget: string

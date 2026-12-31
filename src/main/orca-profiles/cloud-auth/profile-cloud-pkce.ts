@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { englishTranslate } from '../../../shared/i18n/english-translate'
+import { englishTranslate } from '#shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 import type { OrcaCloudAuthConfig } from './profile-cloud-auth-config'
 import { getActiveManagedPolicy } from '../managed-policy/managed-policy-state'

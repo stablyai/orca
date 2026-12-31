@@ -3,14 +3,14 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { BOT_AVATAR_FILE, isBotAvatarImage } from '../../../shared/bot-avatar'
+import { BOT_AVATAR_FILE, isBotAvatarImage } from '#shared/bot-avatar'
 import {
   BOT_PACKAGE_MANIFEST_PATH,
   botPackagePartOf,
   botPackageRole,
   parseBotPackage,
   type BotPackageV1
-} from '../../../shared/bots/sharing/bot-package'
+} from '#shared/bots/sharing/bot-package'
 import {
   extractFile,
   readJsonEntry,
@@ -26,13 +26,13 @@ import {
 import {
   BOT_TRANSPORT_MANIFEST_PATH,
   botPackageDigest,
-  compareCodeUnits,
   parseBotTransportManifest,
   skillFrontmatterName,
   type BotTransportFile,
   type BotTransportManifest
 } from './bot-package-transport'
 import { renameWithWindowsRetry } from '../../filesystem/windows-rename-retry'
+import { compareCodeUnits } from '#shared/text/compare-code-units'
 
 /** The extracted files are exactly the inventory, each with the identity the digest was taken over;
  *  the avatar is a real avatar image, and each skill's SKILL.md names its folder. */
@@ -186,7 +186,7 @@ export async function readBotPackageArchive(input: {
   }
 }
 
-export type WrittenBotPackage = {
+type WrittenBotPackage = {
   transport: BotTransportManifest
   archivePath: string
   archiveSha256: string

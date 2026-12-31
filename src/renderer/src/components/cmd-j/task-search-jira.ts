@@ -4,18 +4,15 @@ import {
   jiraStatusForTarget
 } from '@/runtime/jira/runtime-jira-project-client'
 import { getJiraAccountLabel } from '@/lib/work-items/jira/jira-account-label'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   normalizeTaskSourceContext,
   type TaskSourceContext
-} from '../../../../shared/work-items/task-source-context'
-import { searchJiraIssuesByKeyOrText } from '../../../../shared/jira/jira-issue-input-search'
-import {
-  buildJiraTextMatchJql,
-  isBareJiraIssueNumber
-} from '../../../../shared/jira/jira-search-input-jql'
-import type { JiraIssue } from '../../../../shared/jira/jira-types'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+} from '#shared/work-items/task-source-context'
+import { searchJiraIssuesByKeyOrText } from '#shared/jira/jira-issue-input-search'
+import { buildJiraTextMatchJql, isBareJiraIssueNumber } from '#shared/jira/jira-search-input-jql'
+import type { JiraIssue } from '#shared/jira/jira-types'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { searchScopedTaskPageJiraIssues } from '../task-page/jira/listing/task-page-jira-scoped-search'
 import { bindTaskPageJiraItemSourceContext } from '../task-page/jira/task-page-jira-item-source-context'
 import { makeCmdJTaskSearchResult, type CmdJTaskSearchResult } from './task-search-results'

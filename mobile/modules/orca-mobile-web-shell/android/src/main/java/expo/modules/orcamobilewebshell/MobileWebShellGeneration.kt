@@ -8,7 +8,7 @@ private const val MOBILE_WEB_SHELL_MANIFEST_NAME = "manifest.json"
 private const val MOBILE_WEB_SHELL_MANIFEST_CONTENT_TYPE = "application/json"
 private const val MOBILE_WEB_SHELL_SCHEMA_VERSION = 1
 private const val MOBILE_WEB_SHELL_ENTRYPOINT = "index.html"
-private const val MOBILE_WEB_SHELL_MAX_ASSETS = 256
+private const val MOBILE_WEB_SHELL_MAX_ASSETS = 1024
 private const val MOBILE_WEB_SHELL_MAX_ASSET_PATH_LENGTH = 255
 private const val MOBILE_WEB_SHELL_MAX_CONTENT_TYPE_LENGTH = 128
 
@@ -35,11 +35,15 @@ internal class MobileWebShellGeneration private constructor(
       if (root.opt("entrypoint") != MOBILE_WEB_SHELL_ENTRYPOINT) return null
       val assets = root.opt("assets")
       if (assets !is JSONArray) return null
-      if (assets.length() == 0 || assets.length() > MOBILE_WEB_SHELL_MAX_ASSETS) return null
+      if (assets.length() == 0) return null
+      // The app's own screens list the files only they load apart from the rest.
+      val appAssets = root.optJSONObject("app")?.optJSONArray("assets") ?: JSONArray()
+      if (assets.length() + appAssets.length() > MOBILE_WEB_SHELL_MAX_ASSETS) return null
 
       val entries = mutableMapOf<String, MobileWebShellAsset>()
-      for (index in 0 until assets.length()) {
-        val asset = assets.opt(index)
+      for (index in 0 until assets.length() + appAssets.length()) {
+        val asset =
+          if (index < assets.length()) assets.opt(index) else appAssets.opt(index - assets.length())
         if (asset !is JSONObject) return null
         val path = asset.opt("path")
         val contentType = asset.opt("contentType")

@@ -24,7 +24,7 @@ import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-s
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { rowShareRef } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
 
-export type TerminalSurfaceRetirementsHost = {
+type TerminalSurfaceRetirementsHost = {
   getStore(): RuntimeStore | null
   getSessionHostId(worktreeId: string): WorkspaceSessionPartitionId | null
   getTerminalHandle(ptyId: string): string | undefined
@@ -41,6 +41,7 @@ export class TerminalSurfaceRetirements {
 
   /** Retire in the owning host partition; local writes strand SSH ghosts and alter foreign epochs. accepted=held surface, unpersisted=absent/refused partition, kept=main-retained exited pane. Remove closedPane in the same write. */
   private stage(
+    equalize: boolean,
     retiredSurfaces: readonly RetiredTerminalSurface[],
     exit?: ExitedSplitPaneFacts,
     closedPane?: ClosedPaneOfExit
@@ -76,7 +77,7 @@ export class TerminalSurfaceRetirements {
         continue
       }
       const retire = (session: WorkspaceSessionState): WorkspaceSessionState => {
-        const retired = retireTerminalSurfaceFromPersistence(session, surface)
+        const retired = retireTerminalSurfaceFromPersistence(session, surface, equalize)
         return retired !== session &&
           closedPane?.paneKey === `${surface.parentTabId}:${surface.leafId}`
           ? forgetClosedPaneOfExit(retired, closedPane)
@@ -165,7 +166,8 @@ export class TerminalSurfaceRetirements {
     if (retiredSurfaces.length === 0) {
       return undefined
     }
-    const staged = this.stage(retiredSurfaces, exit, closedPane)
+    const equalize = this.host.getStore()?.getSettings().terminalEqualizeSplits !== false
+    const staged = this.stage(equalize, retiredSurfaces, exit, closedPane)
     for (const surface of staged.unpersisted) {
       const repoId = getRepoIdFromWorktreeId(surface.worktreeId)
       this.host
@@ -205,6 +207,7 @@ export class TerminalSurfaceRetirements {
           ? retireTerminalSurfacesFromSnapshot({
               snapshot,
               ptyId,
+              equalize,
               exactSurfaces: removableSurfaces,
               // Discover broadly by PTY id but publish removals only for retired session surfaces.
               exactOnly: true,

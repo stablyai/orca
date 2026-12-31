@@ -1,10 +1,10 @@
 // The old SSH session of a host whose projects moved, once an older Orca changed it: windows read only the
 // projects no move took. The server's windows show the moved ones, and get the texts typed in the older Orca,
 // also when it changed nothing else.
-import { toSshExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { OrcadMigrationSourceCutover } from '../../../../shared/orcad-migration/orcad-migration-source-cutover'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { filterWorkspaceRows } from '../../../../shared/workspace-session/workspace-session-stranded-partition-adoption'
+import { toSshExecutionHostId } from '#shared/execution-host/execution-host'
+import type { OrcadMigrationSourceCutover } from '#shared/orcad-migration/orcad-migration-source-cutover'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { filterWorkspaceRows } from '#shared/workspace-session/workspace-session-stranded-partition-adoption'
 import type { RemoteServerDesktopOverlayStore } from '../../../runtime/workspace-layout/remote-server-desktop-overlay-store'
 import type { Store } from '../../loading-store/store'
 import { appUserDataPath } from '../source/catalog/orcad-source-visibility'

@@ -7,6 +7,7 @@ import { spawnInAdmittedPane, withdrawRuntimePane } from './runtime-pane-admissi
 import { recordPtySurface } from '../surface/pty-recorded-surface-topology'
 import { resolveLaunchCommandPaneAgent } from './runtime-agent-launch-resolution'
 import { recordFreshLaunch } from './launch-evidence'
+import { customCliAgentIdFromEnv } from '#shared/agent-launch/custom-cli-agents'
 import { awaitTerminalLaunchPaint } from '../input/terminal-command-paint-record'
 import { windowOwns } from '../../session-tabs/person/person-workspace-target'
 import { ownerSurfacing } from './terminal-presentation'
@@ -30,6 +31,7 @@ const REJECTED_SPLIT_PTY_STOP_TIMEOUT_MS = 2_000
 
 export type TerminalSplitOptions = Pick<TerminalCreateOptions, 'terminalImageViewerSupported'> & {
   direction?: 'horizontal' | 'vertical'
+  equalize?: boolean
   command?: string
   env?: Record<string, string>
   envToDelete?: string[]
@@ -44,7 +46,7 @@ export type TerminalSplitOptions = Pick<TerminalCreateOptions, 'terminalImageVie
   preAllocatedHandle?: string
 }
 
-export type PtyTerminalSplitsHost = {
+type PtyTerminalSplitsHost = {
   getPtyController(): RuntimePtyController | null
   getStore(): RuntimeStore | null
   getNotifier(): Pick<RuntimeNotifier, 'revealTerminalSession'> | null
@@ -128,6 +130,8 @@ export class PtyTerminalSplits {
       leafId,
       persistHostSessionBinding: true,
       ...teammateTerminalStart(list),
+      equalize: opts.equalize,
+      ...(opts.equalize ? { splitRollback: {} } : {}),
       placement: runtimeSplitPlacement(parsedPaneKey.leafId, direction),
       // Views mounting the pane from main's frame attach, never spawn.
       ...this.starts.paneStarts.spawnArgs({}),
@@ -152,6 +156,7 @@ export class PtyTerminalSplits {
     if (!controller?.spawn) {
       throw new Error('runtime_unavailable')
     }
+    const launchStart = this.starts.launchRecords.startNow()
     const result = await spawnInAdmittedPane(this.host.getStore(), controller, splitArgs)
     this.starts.spawned.bind(result, preAllocatedHandle, list, workspace.connectionId)
     const createdPty = this.starts.spawned.record(result.id)
@@ -161,6 +166,11 @@ export class PtyTerminalSplits {
       createdPty.launchCommandAgent = resolveLaunchCommandPaneAgent(opts.command)
       if (!result.isReattach) {
         recordFreshLaunch(createdPty)
+        this.starts.launchRecords.recordCustomCli(
+          createdPty,
+          customCliAgentIdFromEnv(opts.env),
+          launchStart
+        )
         awaitTerminalLaunchPaint(createdPty, opts.command)
       }
       this.host.watchLaunchComposer(result.id, createdPty.launchCommandAgent)
@@ -176,7 +186,7 @@ export class PtyTerminalSplits {
       if (!windowShowsSource) {
         return
       }
-      await this.host.getNotifier()?.revealTerminalSession?.(workspace.id, {
+      await this.host.getNotifier()?.revealTerminalSession(workspace.id, {
         ptyId: result.id,
         title: null,
         activate: opts.activate !== false,
@@ -186,6 +196,7 @@ export class PtyTerminalSplits {
         leafId,
         splitFromLeafId: parsedPaneKey.leafId,
         splitDirection: direction,
+        equalizeSplit: opts.equalize,
         splitTelemetrySource: opts.telemetrySource
       })
     }
@@ -220,7 +231,7 @@ export class PtyTerminalSplits {
           leafId,
           title: null,
           activate: opts.activate !== false,
-          split: { splitFromLeafId: parsedPaneKey.leafId, direction }
+          split: { splitFromLeafId: parsedPaneKey.leafId, direction, equalize: opts.equalize }
         })
       }
     } catch (error) {

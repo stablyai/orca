@@ -1,10 +1,10 @@
 // Times title-only agent finishes and bells as a window's terminal pane does, so a windowless host tells its phones the same news.
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { TerminalSideEffectFact } from '../../../../shared/terminal/output/terminal-side-effect-facts'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { TerminalSideEffectFact } from '#shared/terminal/output/terminal-side-effect-facts'
 import {
   AGENT_TASK_COMPLETE_NOTIFICATION_GRACE_MS,
   AGENT_TASK_COMPLETE_NOTIFICATION_MAX_WAIT_MS
-} from '../../../../shared/notifications/terminal-notification-timing'
+} from '#shared/notifications/terminal-notification-timing'
 
 type Timer = { cancel: () => void }
 
@@ -15,7 +15,7 @@ export type TerminalHooklessNewsItem = {
   terminalTitle?: string
 }
 
-export type TerminalHooklessNewsDeps = {
+type TerminalHooklessNewsDeps = {
   hasHookRow: (paneKey: string) => boolean
   /** A hook finish the hook lane is still waiting out. */
   hasPendingHookFinish: (paneKey: string) => boolean

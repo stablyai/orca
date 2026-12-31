@@ -2,6 +2,7 @@ import {
   readTerminalComposerTypedText,
   type TerminalCursorContext
 } from '#shared/terminal/input/terminal-composer-draft'
+import type { TerminalBufferKind } from '#shared/terminal/predictive-echo/contracts'
 import type { TerminalColorState } from '#shared/terminal/protocol/queries/terminal-view-attributes'
 import type {
   RuntimeHeadlessTerminal,
@@ -27,7 +28,8 @@ import { AUTHORITATIVE_TERMINAL_SNAPSHOT_TIMEOUT_MS } from './provider-snapshot-
 import type { ProviderTerminalBuffers } from './provider-terminal-buffers'
 import {
   applyRestoredTerminalTailSeedToTargets,
-  buildRestoredTerminalTailSeed
+  buildRestoredTerminalTailSeed,
+  restoredTerminalTailSeedAllowed
 } from './tail/terminal-tail-restore-seed'
 import type { TerminalBufferSelection } from './terminal-buffer-selection'
 import type { TerminalScreens } from './terminal-screens'
@@ -58,6 +60,7 @@ export class HeadlessScreensPart implements HeadlessScreens {
     const state = {
       live: this.headlessTerminals,
       providerPreferred: this.providerSnapshotPreferredPtys,
+      prefersProvider: (ptyId: string) => this.prefersProviderSnapshot(ptyId),
       hydration: this.headlessHydrationState
     }
     const models = createHeadlessScreenModels(deps, state)
@@ -89,7 +92,10 @@ export class HeadlessScreensPart implements HeadlessScreens {
   }
 
   prefersProviderSnapshot(ptyId: string): boolean {
-    return this.providerSnapshotPreferredPtys.has(ptyId)
+    return (
+      this.providerSnapshotPreferredPtys.has(ptyId) ||
+      this.headlessTerminals.get(ptyId)?.emulator.hasWriteGap === true
+    )
   }
 
   forgetSnapshotPreference(ptyId: string): void {
@@ -219,6 +225,15 @@ export class HeadlessScreensPart implements HeadlessScreens {
   }
 
   private seedRestoredTail(ptyId: string, text: string): void {
+    // Adoption can seed twice, with a new leaf joining in between.
+    const existing = this.deps.records.ptysById.get(ptyId)
+    if (
+      existing &&
+      !restoredTerminalTailSeedAllowed(existing) &&
+      !this.deps.records.getLeavesForPty(ptyId).some(restoredTerminalTailSeedAllowed)
+    ) {
+      return
+    }
     const seed = buildRestoredTerminalTailSeed(text)
     if (!seed) {
       return
@@ -247,8 +262,12 @@ export class HeadlessScreensPart implements HeadlessScreens {
     return this.headlessSnapshots.readColorState(ptyId, parsedThroughSeq)
   }
 
-  readPlaceholderImageCommands(ptyId: string, imageIds: ReadonlySet<number>): string[] {
-    return this.headlessSnapshots.readPlaceholderImageCommands(ptyId, imageIds)
+  readPlaceholderImageCommands(
+    ptyId: string,
+    imageIds: ReadonlySet<number>,
+    screen: TerminalBufferKind
+  ): string[] {
+    return this.headlessSnapshots.readPlaceholderImageCommands(ptyId, imageIds, screen)
   }
 
   readCaughtUpCursor(ptyId: string, rows?: number): TerminalCursorContext | null {

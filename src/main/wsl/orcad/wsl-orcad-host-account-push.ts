@@ -1,8 +1,8 @@
 /** Push selected distro account homes on connect/selection changes so host-initiated CLI, automation, chat and text-generation launches use the same account. */
-import type { HostAccountLaunchEnv } from '../../../shared/agent-launch/startup/host-account-launch-env'
-import { HOST_ACCOUNT_LAUNCH_ENV_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { HostAccountLaunchEnv } from '#shared/agent-launch/startup/host-account-launch-env'
+import { HOST_ACCOUNT_LAUNCH_ENV_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/orcad-runtime-capabilities'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { deferUntilWslDistroRunning } from '../discovery/wsl-background-distro-gate'
 import { outsideWslUserAct } from '../discovery/wsl-user-act-scope'
 import {
@@ -31,7 +31,7 @@ export type WslOrcadHostAccountPush = {
 }
 
 /** The settings whose change can move a distro's selected Claude or Codex account. */
-export const WSL_HOST_ACCOUNT_SETTING_KEYS = [
+const WSL_HOST_ACCOUNT_SETTING_KEYS = [
   'activeClaudeManagedAccountId',
   'activeClaudeManagedAccountIdsByRuntime',
   'claudeManagedAccounts',
@@ -44,7 +44,7 @@ export function changesWslHostAccounts(updates: Partial<GlobalSettings>): boolea
   return WSL_HOST_ACCOUNT_SETTING_KEYS.some((key) => key in updates)
 }
 
-export async function prepareWslOrcadHostLaunchEnv(
+async function prepareWslOrcadHostLaunchEnv(
   distro: string,
   dependencies: WslOrcadAccountEnvDependencies
 ): Promise<HostAccountLaunchEnv> {

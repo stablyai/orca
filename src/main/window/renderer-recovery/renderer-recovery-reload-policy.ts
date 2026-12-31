@@ -1,5 +1,6 @@
 import type { WebContents } from 'electron'
 
+import { DEFAULT_RENDERER_RECOVERY_MAX_RECOVERIES } from '../../crash-reporting/recovery/renderer-recovery-circuit-breaker'
 import type {
   RecoveryReload,
   RecoveryReloadMilestone,
@@ -10,8 +11,8 @@ import type {
 const RENDERER_RECOVERY_LOAD_ATTEMPTS = 2
 // Windows reported launch failure up to 187 ms after loadFile rejected.
 export const WINDOWS_LAUNCH_FAILURE_GRACE_MS = 200
-// On Windows and Linux the exit can trail a committed failure by hundreds of milliseconds.
-export const COMMITTED_EXIT_WAIT_MS = 450
+// On Windows and Linux the exit can trail a load failure by hundreds of milliseconds.
+export const RENDERER_EXIT_WAIT_MS = 450
 export const RENDERER_EXIT_GRACE_MS = 50
 // The normal recovery timer fires in 250 ms. Recheck if it was cancelled without a new load.
 export const RECOVERY_RECHECK_MS = 500
@@ -47,10 +48,20 @@ export function shouldWaitForRendererExit(
   contents: WebContents
 ): boolean {
   const mac = process.platform === 'darwin'
+  // A blank load can fail just before the next renderer exit schedules its own recovery.
+  const linuxCrash = process.platform === 'linux' && reload.details.reason === 'crashed'
+  // Only defer while another automatic recovery is available. A prompt's count can be stale.
+  const windowsKill =
+    process.platform === 'win32' &&
+    reload.trigger === 'automatic' &&
+    reload.details.reason === 'killed' &&
+    reload.details.exitCode === 1 &&
+    reload.recentRecoveryCount < DEFAULT_RENDERER_RECOVERY_MAX_RECOVERIES
+  const waitForBlank = (mac || linuxCrash || windowsKill) && canRetryBlank(reload)
   return (
     (!reload.exitRecovery || (!mac && reload.exitRecovery === 'followup')) &&
     !isWindowsLaunch(reload) &&
-    (reload.milestone === 'committed' || (mac && canRetryBlank(reload))) &&
+    (reload.milestone === 'committed' || waitForBlank) &&
     errorCode === 'ERR_FAILED' &&
     !contents.isDestroyed() &&
     contents.getOSProcessId() === 0
@@ -71,10 +82,10 @@ export function adoptNavigation(reload: RecoveryReload): void {
 }
 
 // Resume can renew a load's budget, but the same veto only gets one wait.
-export function remainingMacVetoTime(reload: RecoveryReload, timeoutMs: number): number {
+export function remainingRetryVetoTime(reload: RecoveryReload, timeoutMs: number): number {
   const now = performance.now()
-  reload.macVetoUntil ??= now + timeoutMs
-  return reload.macVetoUntil - now
+  reload.retryVetoUntil ??= now + timeoutMs
+  return reload.retryVetoUntil - now
 }
 
 // A blank retry or its replacement must not consume the grace for a committed failure.
@@ -90,11 +101,4 @@ export function inheritCommittedWait(
   ) {
     reload.exitRecovery = 'followup'
   }
-}
-
-export function exitWaitState(reload: RecoveryReload): NonNullable<RecoveryReload['exitRecovery']> {
-  if (reload.exitRecovery === 'followup') {
-    return 'waiting'
-  }
-  return reload.exitRecovery ?? (canRetryBlank(reload) ? 'retry' : 'waiting')
 }

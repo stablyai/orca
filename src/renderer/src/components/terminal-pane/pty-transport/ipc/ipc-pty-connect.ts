@@ -1,12 +1,12 @@
 import { markFreshPtyDuringShutdown } from '../shutdown/pty-shutdown-data-suspension'
 import { admitTerminalNoticeLifetime } from '@/store/terminals/retirement/terminal-notice-lifetime'
-import { terminalLaunchFacts } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { readTerminalSpawnDeferral } from '../../../../../../shared/terminal/pty/admission/spawn-admission-contract'
-import { isRuntimeOwnedSshTargetId } from '../../../../../../shared/execution-host/execution-host'
-import { getHostShellForProjectRuntime } from '../../../../../../shared/shell/launch/local-windows-terminal-runtime'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import { terminalLaunchFacts } from '#shared/agent-session/lifecycle/agent-session-resume'
+import { readTerminalSpawnDeferral } from '#shared/terminal/pty/admission/spawn-admission-contract'
+import { isRuntimeOwnedSshTargetId } from '#shared/execution-host/execution-host'
+import { getHostShellForProjectRuntime } from '#shared/shell/launch/local-windows-terminal-runtime'
+import { errorMessage } from '#shared/errors/error-message'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import { wslBridgeOfflineRefusal } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { wslBridgeOfflineRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { ensurePtyDispatcher } from '../delivery/pty-dispatcher'
 import {
   clearConsumedPreHandlerPtyExit,

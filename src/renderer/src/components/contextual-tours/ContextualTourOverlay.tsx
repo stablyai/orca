@@ -1,7 +1,7 @@
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX } from 'react'
-import { hasUndoneContextualTourAction } from '../../../../shared/feature-education/contextual-tours/contextual-tour-action-steps'
+import { hasUndoneContextualTourAction } from '#shared/feature-education/contextual-tours/contextual-tour-action-steps'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { runActiveNativeChatSplit } from '@/components/native-chat/pane/routing/native-chat-layout-actions'
@@ -9,8 +9,8 @@ import {
   getContextualTour,
   type ContextualTourId,
   type ContextualTourStepAction
-} from '../../../../shared/feature-education/contextual-tours/contextual-tours'
-import type { ContextualTourOutcome } from '../../../../shared/feature-education/feature-education-telemetry'
+} from '#shared/feature-education/contextual-tours/contextual-tours'
+import type { ContextualTourOutcome } from '#shared/feature-education/feature-education-telemetry'
 import {
   trackContextualTourOutcome,
   trackContextualTourShown
@@ -33,9 +33,10 @@ import { requestActiveTerminalPaneSplit } from '@/components/tab-bar/pane-action
 import { performContextualTourStepAction } from './contextual-tour-step-actions'
 import { useContextualTourFocus } from './use-contextual-tour-focus'
 import { openWorkspaceCreationComposerWithTourHandoff } from './workspace-creation-tour-handoff'
+import { useTourHeldByStartPage } from './start-page-tour-gate'
 import { BROWSER_CLIENT_HOSTED_REMOTE_SETTINGS_TARGET_ID } from '@/components/settings/navigation/settings-navigation-types'
 import { useBrowserExtensionsBanner } from './browser-extensions-banner-look'
-import { CHROME_WEB_STORE_HOME_URL } from '../../../../shared/browser/extensions/browser-extension-webstore'
+import { CHROME_WEB_STORE_HOME_URL } from '#shared/browser/extensions/browser-extension-webstore'
 import { appStoreActions } from '@/store/actions'
 
 export function ContextualTourOverlay(): JSX.Element | null {
@@ -47,6 +48,7 @@ export function ContextualTourOverlay(): JSX.Element | null {
     'activeContextualTourWasFeaturePreviouslyInteracted'
   )
   const activeModal = useAppStoreKey('activeModal')
+  const heldByStartPage = useTourHeldByStartPage(activeTourId, activeTourSource)
   const onboardingVisible = useAppStoreKey('contextualToursOnboardingVisible')
   const blockingSurfaceVisible = useAppStoreKey('contextualToursBlockingSurfaceVisible')
   const activeTourSuppressed = useAppStoreKey('activeContextualTourSuppressed')
@@ -141,6 +143,7 @@ export function ContextualTourOverlay(): JSX.Element | null {
       onboardingVisible ||
       blockingSurfaceVisible ||
       activeTourSuppressed ||
+      heldByStartPage ||
       !isContextualTourAllowedForModal(activeTour, activeModal)
     ) {
       emitContextualTourOutcome('cancelled')
@@ -154,6 +157,7 @@ export function ContextualTourOverlay(): JSX.Element | null {
     blockingSurfaceVisible,
     cancelContextualTour,
     emitContextualTourOutcome,
+    heldByStartPage,
     onboardingVisible
   ])
 

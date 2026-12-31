@@ -1,7 +1,7 @@
 import type {
   NativeChatMessage,
   NativeChatTurnLifecycle
-} from '../../../shared/native-chat/native-chat-types'
+} from '#shared/native-chat/native-chat-types'
 import {
   nativeChatDecodedMessages,
   type NativeChatDecodedLine,

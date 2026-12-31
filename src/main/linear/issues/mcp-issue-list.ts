@@ -1,7 +1,8 @@
+import { LINEAR_ISSUE_API_PAGE_SIZE_MAX } from '#shared/linear/issue-read-limits'
 import type {
   LinearMcpIssueListRequest,
   LinearMcpIssueListResult
-} from '../../../shared/linear/mcp-issue-list'
+} from '#shared/linear/mcp-issue-list'
 import {
   getClients,
   getStatus,
@@ -22,7 +23,6 @@ import { buildIssueFilter } from './mcp-issue-list-filter'
 import { linearUncappedReadDeadline } from '../requests/linear-read-budget'
 
 // Without --limit, page until completion or safety bounds; return truncation before the CLI RPC deadline.
-const LIST_ISSUES_PAGE_SIZE = 250
 const LIST_ISSUES_MAX_PAGES = 200
 
 type RawListIssuesResponse = {
@@ -178,12 +178,13 @@ async function readIssueListWorkspace(
   let hasMore = false
   let nextCursor: string | undefined
   for (let page = 0; page < LIST_ISSUES_MAX_PAGES; page += 1) {
+    // ISSUE_FIELDS includes labels(first: 50), multiplying the complexity of each issue page.
     const first =
       limit === null
-        ? LIST_ISSUES_PAGE_SIZE
-        : Math.min(limit - issues.length, LIST_ISSUES_PAGE_SIZE)
+        ? LINEAR_ISSUE_API_PAGE_SIZE_MAX
+        : Math.min(limit - issues.length, LINEAR_ISSUE_API_PAGE_SIZE_MAX)
     // Each page takes its own concurrency slot so a long walk cannot starve other reads.
-    const connection = await withLinearRead(entry, async () => {
+    const connection = await withLinearRead(async () => {
       const raw = await entry.client.client.rawRequest<
         RawListIssuesResponse,
         Record<string, unknown>

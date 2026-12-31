@@ -1,3 +1,8 @@
+import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '#shared/backend/desktop-core-owner-switch'
+import {
+  BACKEND_CONNECTION_CHANGED,
+  type BackendConnectionStatus
+} from '#shared/backend/backend-service-constants'
 import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
 import type {
@@ -13,15 +18,26 @@ import type {
   PortForwardEntry,
   UnrestoredPortForward,
   EnrichedDetectedPort
-} from '../../../shared/remote-runtime/ssh/ssh-types'
+} from '#shared/remote-runtime/ssh/ssh-types'
 import {
   admitSshConnectionStateForAuthorityReconciliation,
   admitSshDetectedPorts
-} from '../../../shared/remote-runtime/ssh/ssh-retained-payload-admission'
-import type { FilesystemPathFlavor } from '../../../shared/file-access/filesystem-path-flavor'
+} from '#shared/remote-runtime/ssh/ssh-retained-payload-admission'
+import type { FilesystemPathFlavor } from '#shared/file-access/filesystem-path-flavor'
 import type { PreloadApi } from '../../api-types'
 
 export const sshApi = {
+  ...(ORCA_DESKTOP_CORE_OWNER_IS_BACKEND
+    ? {
+        onBackendConnectionChanged: (callback: (connected: boolean) => void) =>
+          subscribeToIpc(
+            BACKEND_CONNECTION_CHANGED,
+            (_event: Electron.IpcRendererEvent, state: BackendConnectionStatus) => {
+              callback(state.connected)
+            }
+          )
+      }
+    : {}),
   listTargets: (): Promise<SshTarget[]> => ipcRenderer.invoke('ssh:listTargets'),
 
   listRemovedTargetLabels: (): Promise<Record<string, string>> =>

@@ -8,7 +8,7 @@ const HISTORY_LIMIT = 50
 // The page store refuses a longer value, which would stop History saving; one long message may not crowd out the rest.
 const MAX_ENTRY_CHARS = PAGE_STORAGE_MAX_VALUE_CHARS / 4
 
-export type TerminalInputHistorySource = 'dictation' | 'chat'
+type TerminalInputHistorySource = 'dictation' | 'chat'
 
 export type TerminalInputHistoryEntry = {
   id: string
@@ -41,11 +41,11 @@ function parseStoredHistory(raw: string | null): TerminalInputHistoryEntry[] {
   }
 }
 
-export function loadTerminalInputHistory(): Promise<TerminalInputHistoryEntry[]> {
+function loadTerminalInputHistory(): Promise<TerminalInputHistoryEntry[]> {
   return AsyncStorage.getItem(TERMINAL_INPUT_HISTORY_STORAGE_KEY).then(parseStoredHistory, () => [])
 }
 
-export function subscribeTerminalInputHistory(
+function subscribeTerminalInputHistory(
   listener: (entries: TerminalInputHistoryEntry[]) => void
 ): () => void {
   return subscribeMirroredKey(TERMINAL_INPUT_HISTORY_STORAGE_KEY, (raw) =>

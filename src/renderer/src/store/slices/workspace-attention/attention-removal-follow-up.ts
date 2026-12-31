@@ -1,8 +1,5 @@
-import {
-  isTerminalLeafId,
-  makePaneKey
-} from '../../../../../shared/workspace-layout/stable-pane-id'
-import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import { isTerminalLeafId, makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
 import { settleWorkspaceUnreadFlag } from './workspace-unread-flag'
 import { markerTabAddressId, paneKeyTabId, workspaceMarkerTabs } from './workspace-live-markers'
@@ -10,7 +7,7 @@ import {
   CHAT_PANE_ADDRESS_PREFIX,
   chatPaneKey,
   chatPaneKeySessionId
-} from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+} from '#shared/agent-session/view/structured-agent-session-projection'
 
 /** The state a marker removal is diffed against; any earlier `get()` satisfies it. */
 export type AttentionRemovalSnapshot = Pick<
