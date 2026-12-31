@@ -9,7 +9,11 @@ import { toast } from 'sonner'
 import { requireGitOwnerTarget } from '../sync/worktree-git-owner-target'
 import { translate } from '@/i18n/i18n'
 import { sourceControlConnectionId, useSourceControlScope } from '../panel/worktree-scope'
-import { failureToastText, readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import {
+  failureToastText,
+  outcomeUnknownText,
+  readIpcErrorDetail
+} from '@/runtime/errors/ipc-error'
 import {
   commitRuntimeGit,
   completeRuntimeGitMerge
@@ -133,12 +137,15 @@ export function useSourceControlCommitAction({
                   message
                 )
             if (!commitResult.success) {
+              const commitMayBeDone = commitResult.errorCode === BACKEND_OUTCOME_UNKNOWN_CODE
               operationStore.setState({
-                commitError: hostCopyCodedText(
-                  commitResult.errorCode,
-                  commitResult.error ?? 'Commit failed'
-                ),
-                commitMayBeDone: commitResult.errorCode === BACKEND_OUTCOME_UNKNOWN_CODE
+                commitError: commitMayBeDone
+                  ? outcomeUnknownText()
+                  : hostCopyCodedText(
+                      commitResult.errorCode,
+                      commitResult.error ?? 'Commit failed'
+                    ),
+                commitMayBeDone
               })
               return false
             }
