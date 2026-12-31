@@ -7,11 +7,14 @@ import { getDiffCommentExcerpt } from './diff-comment-excerpt'
 import { installDiffCommentZoneMouseDownStopper } from './diff-comment-zone-mouse-events'
 import { wasNoteBoxLeftInUse } from './note-edit-focus'
 
+/** `laidOutLine` is the line Monaco last placed the note under; `afterLineNumber` can move on from it. */
+export type NoteZoneDelegate = monacoEditor.IViewZone & { laidOutLine?: number }
+
 export type ZoneEntry = {
   zoneId: string
   domNode: HTMLElement
   // Retain the delegate because Monaco re-reads its mutated heightInPx on layoutZone.
-  delegate: monacoEditor.IViewZone
+  delegate: NoteZoneDelegate
   root: Root
   disposeMouseDownStopper: () => void
   lastRenderSignature: string
@@ -55,14 +58,13 @@ export const NOTE_ZONE_ORDINAL = 0
 type ResizableZoneEntry = {
   zoneId: string
   domNode: HTMLElement
-  delegate: monacoEditor.IViewZone
+  delegate: NoteZoneDelegate
 }
 
 // Resize through the delegate; Monaco re-reads its height and line during layoutZone.
 export function resizeDiffCommentZone(
   editor: monacoEditor.ICodeEditor,
-  entry: ResizableZoneEntry,
-  afterLineNumber = entry.delegate.afterLineNumber
+  entry: ResizableZoneEntry
 ): void {
   const child = entry.domNode.firstElementChild
   const wrapperStyle = window.getComputedStyle(entry.domNode)
@@ -75,13 +77,10 @@ export function resizeDiffCommentZone(
     return
   }
   const measured = Math.ceil(childHeight + verticalPadding)
-  if (
-    entry.delegate.heightInPx === measured &&
-    entry.delegate.afterLineNumber === afterLineNumber
-  ) {
+  const { afterLineNumber, heightInPx, laidOutLine = afterLineNumber } = entry.delegate
+  if (heightInPx === measured && laidOutLine === afterLineNumber) {
     return
   }
-  entry.delegate.afterLineNumber = afterLineNumber
   entry.delegate.heightInPx = measured
   editor.changeViewZones((acc) => {
     acc.layoutZone(entry.zoneId)

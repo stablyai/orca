@@ -35,6 +35,8 @@ type LineIndex = {
   firstLineWithText: ReadonlyMap<string, number>
   /** For each line number, the next line with the same text, or 0. */
   nextLineWithSameText: Int32Array
+  /** Monaco asks for a note's line several times per layout. */
+  noteLines: WeakMap<DiffComment, number>
 }
 
 // Many notes and their resizes look in the same text, so it is read once per version.
@@ -54,16 +56,20 @@ function getLineIndex(model: NotedModel): LineIndex {
     nextLineWithSameText[line] = firstLineWithText.get(text) ?? 0
     firstLineWithText.set(text, line)
   }
-  const lineIndex = { versionId, lines, firstLineWithText, nextLineWithSameText }
+  const lineIndex: LineIndex = {
+    versionId,
+    lines,
+    firstLineWithText,
+    nextLineWithSameText,
+    noteLines: new WeakMap()
+  }
   lineIndexes.set(model, lineIndex)
   return lineIndex
 }
 
 /** The line to show a saved note under: its own, unless its code is now in exactly one other place. */
-export function findDiffCommentLine(
-  model: NotedModel,
-  { source, selectedText, startLine, lineNumber }: DiffComment
-): number {
+export function findDiffCommentLine(model: NotedModel, note: DiffComment): number {
+  const { source, selectedText, startLine, lineNumber } = note
   if (source !== 'diff' || !selectedText) {
     return lineNumber
   }
@@ -91,17 +97,24 @@ export function findDiffCommentLine(
   ) {
     return lineNumber
   }
-  const { lines, firstLineWithText, nextLineWithSameText } = getLineIndex(model)
+  const { lines, firstLineWithText, nextLineWithSameText, noteLines } = getLineIndex(model)
+  const known = noteLines.get(note)
+  if (known !== undefined) {
+    return known
+  }
   let found: number | undefined
   let start = firstLineWithText.get(savedLines[0].trimEnd()) ?? 0
   for (; start > 0; start = nextLineWithSameText[start]) {
     const end = start + height - 1
     if (end <= lineCount && isAt(start, (line) => lines[line - 1])) {
       if (found !== undefined) {
-        return lineNumber
+        found = lineNumber
+        break
       }
       found = end
     }
   }
-  return found ?? lineNumber
+  const noteLine = found ?? lineNumber
+  noteLines.set(note, noteLine)
+  return noteLine
 }

@@ -28,6 +28,7 @@ import {
   ZONE_LINE_PX,
   ZONE_MIN_PX,
   type DraftZoneEntry,
+  type NoteZoneDelegate,
   type ZoneEntry
 } from './diff-comment-view-zone-entry'
 import type { DiffCommentLineRange, DiffCommentLineTarget } from './diff-comment-line-range'
@@ -293,12 +294,9 @@ export function useDiffCommentDecorator({
 
     const resizeZone = (commentId: string): void => {
       const entry = zones.get(commentId)
-      const comment = relevantMap.get(commentId)
-      if (!entry || !comment) {
-        return
+      if (entry) {
+        resizeDiffCommentZone(editor, entry)
       }
-      // Monaco reads the line again on a resize, and the code may have moved since the card was made.
-      resizeDiffCommentZone(editor, entry, findNoteLine(comment))
     }
 
     // Center on the line/card pair with includeZones=true; defer past DiffViewer’s restore frame so cached scroll cannot override this request.
@@ -369,13 +367,18 @@ export function useDiffCommentDecorator({
 
         // Let card DOM receive mouse events instead of routing them to Monaco.
         const commentId = c.id
-        const line = findNoteLine(c)
-        const delegate: monacoEditor.IViewZone = {
-          afterLineNumber: line,
+        const delegate: NoteZoneDelegate = {
+          // Monaco reads this again when wrapping or folding changes, and the code may have moved.
+          get afterLineNumber() {
+            return findNoteLine(c)
+          },
           ordinal: NOTE_ZONE_ORDINAL,
           heightInPx,
           domNode: dom,
           suppressMouseDown: false,
+          onComputedHeight: () => {
+            delegate.laidOutLine = delegate.afterLineNumber
+          },
           // The first layout callback resolves waiting scroll requests without polling.
           onDomNodeTop: () => {
             const entry = zones.get(commentId)
@@ -399,7 +402,7 @@ export function useDiffCommentDecorator({
           lastRenderSignature: getRenderSignature(c, formatCommentPrompt),
           laidOut: false
         })
-        renderCard(root, c, line)
+        renderCard(root, c, delegate.afterLineNumber)
       }
 
       for (const c of relevantComments) {
