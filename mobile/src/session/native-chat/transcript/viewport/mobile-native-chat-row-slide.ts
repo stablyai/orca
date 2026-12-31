@@ -268,11 +268,11 @@ function createMobileNativeChatRowSlide(deps: {
       // A sent message took over.
       glide.stop()
     }
-    glide.layout(scroller, marks, !slid && following)
     const slides = motions.some(({ playState }) => playState === 'running')
-    lineGlide.play(!slides && !busy && !following, () =>
-      scroller ? getComputedStyle(scroller).backgroundColor : ''
-    )
+    // Both glides colour the line, so one waits for the other and gives way before it.
+    const eases = !slides && !busy && !following && glide.running().length === 0
+    lineGlide.play(eases, () => (scroller ? getComputedStyle(scroller).backgroundColor : ''))
+    glide.layout(scroller, marks, !slid && following)
   }
 
   return {
