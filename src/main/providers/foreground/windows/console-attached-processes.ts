@@ -35,9 +35,13 @@ type WindowsConsoleAttachedProcessDeps = {
   timeoutMs?: number
 }
 
-const requireFromForeground = installSiblingRequire(__filename)
+let requireFromForeground: NodeRequire | undefined
 
 function resolveNodePtyConsoleListAgent(): string {
+  if (process.platform !== 'win32') {
+    throw new Error('Windows console list agent is only available on win32')
+  }
+  requireFromForeground ??= installSiblingRequire(__filename)
   return requireFromForeground.resolve('node-pty/lib/conpty_console_list_agent.js')
 }
 
@@ -47,6 +51,9 @@ export function readWindowsConsoleAttachedProcessIds(
   memberPid: number,
   deps: WindowsConsoleAttachedProcessDeps = {}
 ): Promise<ReadonlySet<number> | null> {
+  if (process.platform !== 'win32' && !deps.forkProcess && !deps.resolveAgentPath) {
+    return Promise.resolve(null)
+  }
   if (!Number.isSafeInteger(memberPid) || memberPid <= 0) {
     return Promise.resolve(null)
   }

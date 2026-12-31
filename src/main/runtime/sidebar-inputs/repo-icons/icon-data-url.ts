@@ -4,7 +4,7 @@ import type { FetchedRepoIcon } from './repo-icon-remote-fetch'
 
 export type IconPngEncoder = NonNullable<RuntimeDesktopSurface['encodeRepoIconPng']>
 
-export type IconDataUrlLimits = {
+type IconDataUrlLimits = {
   maxDataUrlLength: number
   /** Largest source edge decoded; bigger images are refused as decode bombs. */
   maxDecodeEdgePx: number

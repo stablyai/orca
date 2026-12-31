@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useAgentLaunchPickerInventorySource } from '../../agent/use-agent-launch-picker-inventory'
-import type { AgentPickerEntry } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
+import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
 import type { WindowsTerminalCapabilities } from '@/runtime/hosts/capabilities/windows-terminal-capabilities'
 import { useTabAgentMenuLaunch } from '../../agent/launch-menu/use-tab-agent-menu-launch'
 import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
@@ -13,7 +13,7 @@ import {
   buildWindowsShellMenuEntries,
   windowsShellMenuEntriesFor
 } from './tab-bar-windows-shell-options'
-import type { BuiltInWindowsTerminalShell } from '../../../../../shared/shell/launch/windows-terminal-shell'
+import type { BuiltInWindowsTerminalShell } from '#shared/shell/launch/windows-terminal-shell'
 import type {
   getProjectRuntimeShellMenuMode,
   resolveWindowsPowerShellImplementationSetting

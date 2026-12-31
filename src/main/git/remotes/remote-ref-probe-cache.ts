@@ -15,7 +15,7 @@ export type RemoteRefLocalGitOptions = {
   admissionTier?: GitAdmissionTier
 }
 
-export type RemoteRefProbeCache<Ref> = {
+type RemoteRefProbeCache<Ref> = {
   get(
     repoPath: string,
     remoteName: string,

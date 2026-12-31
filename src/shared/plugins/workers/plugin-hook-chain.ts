@@ -9,7 +9,7 @@ export type PluginHookChainOutcome =
   | { kind: 'continue'; payload: unknown }
   | { kind: 'deny'; pluginKey: string; reason: string }
 
-export type PluginHookChainInput = {
+type PluginHookChainInput = {
   event: PluginHookName
   payload: unknown
   /** Plugins whose manifest lists the hook, in the order they run. */

@@ -1,13 +1,13 @@
-import type { AgentSessionModelCatalogResult } from '../../../../shared/agent-session/agent-session-wire'
-import { getAgentSessionOptionCatalog } from '../../../../shared/agent-session/options/agent-session-option-catalog'
-import { optionCatalogAgent } from '../../../../shared/agent-session/options/option-catalog-agent'
-import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
-import { agentPickerModelFromCatalogModel } from '../../../../shared/agent-launch/picker/agent-launch-picker-catalog'
+import type { AgentSessionModelCatalogResult } from '#shared/agent-session/agent-session-wire'
+import { getAgentSessionOptionCatalog } from '#shared/agent-session/options/agent-session-option-catalog'
+import { optionCatalogAgent } from '#shared/agent-session/options/option-catalog-agent'
+import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
+import { agentPickerModelFromCatalogModel } from '#shared/agent-launch/picker/agent-launch-picker-catalog'
 import {
   catalogModelsFromModelDiscovery,
   mergeDiscoveredCatalogModels
-} from '../../../../shared/native-chat/input/session-options/native-chat-discovered-catalog-models'
-import { isNativeChatAgent } from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
+} from '#shared/native-chat/input/session-options/native-chat-discovered-catalog-models'
+import { isNativeChatAgent } from '#shared/agent-launch/permissions/agent-chat-permission-support'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 import { discoverRuntimeCommitMessageModels } from '@/runtime/source-control/git/runtime-git-model-discovery'
 

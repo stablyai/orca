@@ -39,13 +39,12 @@ export function structuredAgentSettingGates(
     nativeChatBackgroundCompaction: () => getSettings().nativeChatBackgroundCompaction === true,
     piExtensionPolicy: () => {
       if (pendingAgentHookBirthProof()) {
-        return { managed: false, rosterFallback: true }
+        return { managed: false }
       }
       const settings = getSettings()
       const phase = readAgentHookAdmissionPhase(settings)
       return {
-        managed: phase !== 'waiting' && isAgentStatusHooksEnabledForAgent(settings, 'pi'),
-        rosterFallback: phase !== null
+        managed: phase !== 'waiting' && isAgentStatusHooksEnabledForAgent(settings, 'pi')
       }
     },
     nativeChatPromptSuggestions: () => nativeChatShowsPromptSuggestions(getSettings()),

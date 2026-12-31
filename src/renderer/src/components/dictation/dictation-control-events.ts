@@ -14,10 +14,6 @@ export function listenForDictationSetup(start: () => void): () => void {
       start()
     }
   }
-  const unsubscribe = window.api.ui.onDictationKeyDown(start)
   document.addEventListener(DICTATION_CONTROL_EVENT, handle)
-  return () => {
-    unsubscribe()
-    document.removeEventListener(DICTATION_CONTROL_EVENT, handle)
-  }
+  return () => document.removeEventListener(DICTATION_CONTROL_EVENT, handle)
 }

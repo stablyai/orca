@@ -3,11 +3,11 @@
 // process becomes the server (execve), or on Windows starts it and stays as its wrapper, so the
 // values never sit in the agent's config, its command line or its own environment.
 import { spawnProcess } from '@orca/process-host'
-import { encodeMcpEnvPairs } from '../../shared/mcp-servers/mcp-env-pairs'
+import { encodeMcpEnvPairs } from '#shared/mcp-servers/mcp-env-pairs'
 import {
   readInjectedAgentSessionId,
   readInjectedBotToken
-} from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+} from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { McpCommandNotFoundError, prepareMcpCommandLaunch } from './mcp-command-launch'
 import { getPresentNonBlankStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'

@@ -13,6 +13,8 @@ import type { StartPageComposerProps } from '@/lib/workspace/creation/start-page
 export function StartPageNotices({
   host,
   projectErrorId,
+  onAddProject,
+  botMentionBlocked,
   disabledReason,
   disabledReasonId,
   startsThread,
@@ -37,9 +39,10 @@ export function StartPageNotices({
   | 'onOpenSelectedBranchWorkspace'
   | 'createError'
 > &
-  Pick<StartPageComposerProps, 'startsThread' | 'noProject' | 'contact'> & {
+  Pick<StartPageComposerProps, 'startsThread' | 'noProject' | 'contact' | 'botMentionBlocked'> & {
     host: ComposerPageSections['host']
     projectErrorId: string
+    onAddProject: () => void
     disabledReason: string | undefined
     disabledReasonId: string
   }): React.JSX.Element {
@@ -47,6 +50,14 @@ export function StartPageNotices({
   const projectless = contact !== null || props.noProject?.selected === true
   return (
     <div className="flex min-w-0 flex-col gap-1.5 empty:hidden [&>[role=alert]]:px-3.5 [&>p]:px-3.75">
+      {botMentionBlocked ? (
+        <Hint status>
+          {t(
+            'startPage.botMentionBlocked',
+            'Switch back to chat on the original computer or remove the bot mentions to send.'
+          )}
+        </Hint>
+      ) : null}
       {contact?.unavailable ? (
         <Hint status>
           {t('startPage.contactAway', "{{name}} can't chat right now.", { name: contact.name })}
@@ -60,7 +71,11 @@ export function StartPageNotices({
           {props.projectError}
         </Hint>
       ) : !projectless && props.projectOptions?.length === 0 ? (
-        <Hint id={projectErrorId}>
+        <Hint
+          id={projectErrorId}
+          action={t('auto.components.new.workspace.ProjectCombobox.addProject', 'Add project')}
+          onAction={onAddProject}
+        >
           {props.emptyProjectMessage ??
             t(
               'auto.components.NewWorkspaceComposerCard.addProjectBeforeWorkspace',

@@ -1,7 +1,7 @@
 import type { AppState } from '@/store/types'
 import { parentDirForWatchPath } from '@/lib/files/explorer/file-explorer-watch-path'
 import { isVirtualEditorFile } from '@/store/slices/editor/tabs/editor-tab-content-type'
-import { relativePathInsideRoot } from '../../../../../../shared/file-access/cross-platform-path'
+import { relativePathInsideRoot } from '#shared/file-access/cross-platform-path'
 import {
   getEditorExternalWatchTargetKey,
   getOpenFileRuntimeOwner,

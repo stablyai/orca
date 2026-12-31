@@ -42,6 +42,15 @@ export function getMountedWorktreeOptionsById(
   return result
 }
 
+/** The card that opens with the row; a thread's row can hold one for each tab. */
+function primaryCardSurface(option: HTMLElement): HTMLElement | null {
+  return (
+    option.querySelector<HTMLElement>('[data-option-press-target]') ??
+    option.querySelector<HTMLElement>('[data-front-tab-card] [data-worktree-card-surface]') ??
+    option.querySelector<HTMLElement>('[data-worktree-card-surface]')
+  )
+}
+
 export function markSidebarWorktreeActiveImmediately(
   worktreeId: string,
   primaryRowKey?: string
@@ -77,6 +86,9 @@ export function markSidebarWorktreeActiveImmediately(
       }
     })
   for (const option of nextOptions) {
+    if (option.querySelector('[data-shared-home-thread]')) {
+      continue
+    }
     const activeSurfaceVariant =
       primaryRowKey !== undefined
         ? option.dataset.worktreeRowKey === primaryRowKey
@@ -87,7 +99,7 @@ export function markSidebarWorktreeActiveImmediately(
           : 'secondary'
     const surface = option.matches('[data-worktree-card-surface]')
       ? option
-      : option.querySelector<HTMLElement>('[data-worktree-card-surface]')
+      : primaryCardSurface(option)
     surface?.setAttribute('data-worktree-card-active', activeSurfaceVariant)
   }
 }
@@ -98,7 +110,7 @@ export function forwardOptionPressToCardSurface(event: React.MouseEvent<HTMLElem
     return
   }
   const { altKey, ctrlKey, metaKey, shiftKey } = event
-  event.currentTarget.querySelector<HTMLElement>('[data-worktree-card-surface]')?.dispatchEvent(
+  primaryCardSurface(event.currentTarget)?.dispatchEvent(
     new MouseEvent('click', {
       bubbles: true,
       cancelable: true,

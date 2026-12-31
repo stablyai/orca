@@ -1,13 +1,14 @@
-import { automationLegacyArguments } from '../../../../../shared/automations/launch/automation-legacy-arguments'
-import { automationCanonicalLaunchSetup } from '../../../../../shared/automations/launch/automation-canonical-launch-setup'
-import { hasModernAutomationLaunchSetup } from '../../../../../shared/automations/launch/automation-launch-setup'
+import { automationLegacyArguments } from '#shared/automations/launch/automation-legacy-arguments'
+import { automationCanonicalLaunchSetup } from '#shared/automations/launch/automation-canonical-launch-setup'
+import { hasModernAutomationLaunchSetup } from '#shared/automations/launch/automation-launch-setup'
 import {
   foldAutomationSourceEdit,
   type AutomationLaunchEdit
-} from '../../../../../shared/automations/launch/automation-launch-source-edits'
-import { parseExtraAgentArgs } from '../../../../../shared/agent-launch/startup/automation-extra-agent-args'
-import type { AgentPickerDraft } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+} from '#shared/automations/launch/automation-launch-source-edits'
+import { parseExtraAgentArgs } from '#shared/agent-launch/startup/automation-extra-agent-args'
+import type { AgentPickerDraft } from '#shared/agent-launch/picker/agent-launch-picker'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { AutomationDraft } from './AutomationEditorDialog'
 
 export function editsSupplementalArguments(draft: AutomationDraft, modern: boolean): boolean {
@@ -16,6 +17,7 @@ export function editsSupplementalArguments(draft: AutomationDraft, modern: boole
     modern &&
     !(
       input?.kind === 'legacy' &&
+      isTuiAgent(draft.agentId) &&
       !parseExtraAgentArgs({ agent: draft.agentId, extraAgentArgs: input.value }).ok
     )
   )
@@ -47,7 +49,9 @@ export function pickAutomationLaunch(
       ? current.extraAgentArgs
       : current.launchArgumentsInput?.kind === 'legacy'
         ? current.launchArgumentsInput.value
-        : automationLegacyArguments(current.agentId, current)
+        : isTuiAgent(current.agentId)
+          ? automationLegacyArguments(current.agentId, current)
+          : undefined
     setup = { surface: pickedSurface ?? surface, ...(extraAgentArgs ? { extraAgentArgs } : {}) }
     patch =
       modern || hasModernAutomationLaunchSetup(current) || current.launchSetupPatch?.copy
@@ -98,6 +102,9 @@ export function editAutomationLegacyDraft(
   value: string,
   modern: boolean
 ): AutomationDraft {
+  if (!isTuiAgent(current.agentId)) {
+    return current
+  }
   const kind = modern ? 'supplemental' : 'legacy'
   const { setup, patch } = foldAutomationSourceEdit(
     current.agentId,

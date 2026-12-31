@@ -4,8 +4,10 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { currentStartPage, findStartPage } from '@/store/slices/ui/start-page-state'
+import { getSelectedNewWorkspaceProjectOptionId } from '@/lib/workspace/creation/new-workspace-project-options'
 import type { WorkspaceCreateErrorDisplay } from '@/lib/workspace/creation/workspace-create-error-format'
 import { CONTEXTUAL_TOUR_ENABLE_AUTO_WORKSPACE_NAME_EVENT } from '@/lib/contextual-tours/contextual-tour-composer-events'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useAppStateViewActive } from '@/store/retained-views/app-state-view'
 import {
   getRepoExecutionHostId,
@@ -39,8 +41,15 @@ export function useComposerAsyncState(
     isSubmissionCancelled
   } = groups.composerTargetStore
   const { selectedProjectGroup } = groups.initialTargetState
-  const { repoId, selectedRepo, selectedRepoExecutionHostId } = groups.runtimeTargetSelection
-  const { initialLinkedWorkItemSeed, name, note, setName } = groups.sourceContextState
+  const {
+    projectOptions,
+    repoId,
+    selectedProjectHostSetupId,
+    selectedProjectId,
+    selectedRepo,
+    selectedRepoExecutionHostId
+  } = groups.runtimeTargetSelection
+  const { initialLinkedWorkItemSeed, name, note, setName, setNote } = groups.sourceContextState
 
   const [creating, setCreating] = useState(false)
 
@@ -63,6 +72,15 @@ export function useComposerAsyncState(
           repoId
         ]
   )
+  const readSelectedTarget = useLatestHandler(() => target)
+  const targetOptionId = getSelectedNewWorkspaceProjectOptionId(
+    projectOptions,
+    selectedProjectId,
+    selectedProjectHostSetupId,
+    selectedRepoExecutionHostId
+  )
+  const targetName =
+    projectOptions.find(({ id }) => id === targetOptionId)?.displayName ?? selectedRepo?.displayName
   // Create can ask late: a hidden page waits until it shows, and another target drops the question.
   const isShown = useAppStateViewActive()
   const [revealTarget, setRevealTarget] = useState<string | null>(null)
@@ -74,12 +92,24 @@ export function useComposerAsyncState(
       setSetupChoiceRevealRequest(setupChoiceRevealRequest + 1)
     }
   }
-  /** Create stops here for want of a Run/Skip choice; a hidden form says so, unless something else does. */
+  /** Create stops here for want of a Run/Skip choice; a form that can't show it says so, unless something else does. */
   const stopForSetupChoice = useCallback(
     (isHandedOff = false): void => {
       setRevealTarget(target)
       setHasStoppedForSetup(true)
-      if (isHandedOff || isInFront?.() !== false || isSubmissionCancelled()) {
+      if (isHandedOff || isSubmissionCancelled()) {
+        return
+      }
+      if (isInFront?.() !== false) {
+        if (readSelectedTarget() !== target) {
+          toast.message(
+            translate(
+              'auto.lib.composerCreateHandoff.needsSetupChoice',
+              'No workspace was made for {{project}}. Pick it again and choose whether to run its setup.',
+              { project: targetName }
+            )
+          )
+        }
         return
       }
       const page = draftScopeKey && findStartPage(useAppStore.getState().startPages, draftScopeKey)
@@ -93,7 +123,15 @@ export function useComposerAsyncState(
         )
       }
     },
-    [draftScopeKey, isInFront, isSubmissionCancelled, selectedProjectGroup, target]
+    [
+      draftScopeKey,
+      isInFront,
+      isSubmissionCancelled,
+      readSelectedTarget,
+      selectedProjectGroup,
+      target,
+      targetName
+    ]
   )
   const clearSetupChoiceReveal = useCallback(() => setSetupChoiceRevealRequest(0), [])
 
@@ -124,6 +162,16 @@ export function useComposerAsyncState(
     nameRef.current = name
     noteRef.current = note
   }, [name, note])
+
+  /** The refs keep the old text, so a source picked in the same tick can still replace it. */
+  const clearAutoFilledText = useCallback((): void => {
+    if (nameRef.current === lastAutoNameRef.current) {
+      setName('')
+    }
+    if (noteRef.current === lastAutoNoteRef.current) {
+      setNote('')
+    }
+  }, [setName, setNote])
 
   // Retain PR checkout intent while async refs resolve; lazy state accepts null without repeatedly seeding during render.
   const [initialSmartGitHubPrStartPointSelection] =
@@ -173,6 +221,7 @@ export function useComposerAsyncState(
     stopForSetupChoice,
     hasStoppedForSetup,
     clearSetupChoiceReveal,
+    clearAutoFilledText,
     lastAutoNameRef,
     branchAutoNameRef,
     lastAutoNoteRef,

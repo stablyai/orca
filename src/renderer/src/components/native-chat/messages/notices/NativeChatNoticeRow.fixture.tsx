@@ -1,31 +1,31 @@
 import { useMemo } from 'react'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { i18n } from '../../../../i18n/i18n'
-import { agentSessionFailureFact } from '../../../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../../../shared/agent-session/failures/agent-session-failure-words'
-import type { NativeChatTextBlock } from '../../../../../../shared/native-chat/native-chat-types'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import type { NativeChatTextBlock } from '#shared/native-chat/native-chat-types'
 import { NativeChatNoticeRow } from './NativeChatNoticeRow'
 import {
   lookAroundOffNoteBody,
   tidyUpOffNoteBody,
   type LookAroundOffNote
-} from '../../../../../../shared/bots/look-around/bot-look-around-off-note'
+} from '#shared/bots/look-around/bot-look-around-off-note'
 import { CODEX_AUTO_REVIEW_COMPLETED_FRAME } from '#shared/agent-session/requests/approvals/codex-auto-review-denial'
 import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
 import { NativeChatVisualOwnerContext } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { NativeChatHostSetupContext } from '../../host-access/native-chat-host-setup'
-import { AGENT_SESSION_HOST_STATUS_COPY } from '../../../../../../shared/agent-session/view/agent-session-host-status-rows'
-import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../../../../shared/agent-session/journal/agent-session-turn-notice'
+import { AGENT_SESSION_HOST_STATUS_COPY } from '#shared/agent-session/view/agent-session-host-status-rows'
+import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '#shared/agent-session/journal/agent-session-turn-notice'
 import {
   AGENT_ACCOUNT_SWITCH_FRAME_KIND,
   agentAccountSwitchText,
   type AgentAccountSwitchNotice
-} from '../../../../../../shared/native-chat/transcript/notices/agent-account-switch-notice'
+} from '#shared/native-chat/transcript/notices/agent-account-switch-notice'
 import {
   AGENT_PERMISSION_NEXT_MESSAGE_FRAME_KIND,
   agentPermissionNextMessageText
-} from '../../../../../../shared/native-chat/transcript/notices/agent-permission-next-message-notice'
+} from '#shared/native-chat/transcript/notices/agent-permission-next-message-notice'
 import {
   BOT_OFFLINE_SKILLS_FRAME_KIND,
   botOfflineSkillsText
@@ -33,14 +33,14 @@ import {
 import {
   CODEX_MODEL_REROUTE_FRAME_KIND,
   codexModelRerouteText
-} from '../../../../../../shared/native-chat/transcript/notices/codex-model-reroute'
+} from '#shared/native-chat/transcript/notices/codex-model-reroute'
 import {
   PI_GOAL_EVENT_FRAME_KIND,
   PI_GOAL_EVENT_FRAME_PROVIDER,
   PI_GOAL_EVENT_PRESENTATION,
   piGoalEventSummaryText,
   type PiGoalEventDetails
-} from '../../../../../../shared/native-chat/transcript/notices/pi-goal-event'
+} from '#shared/native-chat/transcript/notices/pi-goal-event'
 
 export const codexFailures = defineFixture({
   width: 440,

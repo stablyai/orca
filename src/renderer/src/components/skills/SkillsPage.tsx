@@ -3,16 +3,13 @@ import { Share2, Trash2 } from 'lucide-react'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { discoverSkillsForRuntimeTarget } from '@/runtime/skills/configuration/runtime-skills-client'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { useActiveSkillDiscoveryRuntimeTarget } from '@/hooks/skills/discovery/use-active-skill-discovery-runtime-target'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import { UNRESOLVED_OWNER_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import type {
-  DiscoveredSkill,
-  SkillDiscoveryResult
-} from '../../../../shared/skills/discovery/skills'
-import { MAX_SKILL_DELETE_BATCH } from '../../../../shared/skills/deletion/skill-delete-contract'
+import { UNRESOLVED_OWNER_HOST_ID } from '#shared/execution-host/execution-host'
+import type { DiscoveredSkill, SkillDiscoveryResult } from '#shared/skills/discovery/skills'
+import { MAX_SKILL_DELETE_BATCH } from '#shared/skills/deletion/skill-delete-contract'
 import { SkillsList } from './catalog/SkillsList'
 import { SkillsPageHeader } from './catalog/SkillsPageHeader'
 import { SkillsFilterToolbar } from './catalog/SkillsFilterToolbar'
@@ -147,23 +144,32 @@ export default function SkillsPage(): React.JSX.Element {
     [mountedRef, runtimeTarget]
   )
 
+  // Skill ids come only from the path, so a tick could move to the same path on another machine.
+  useEffect(() => setSelectedSkillIds(new Set()), [runtimeTarget])
+
   useEffect(() => {
     void loadSkills()
   }, [loadSkills])
 
   useEffect(() => {
-    const refresh = (): void => void loadSkills()
+    const refresh = (): void => void loadSkills(true)
     window.addEventListener(INSTALLED_AGENT_SKILLS_CHANGED_EVENT, refresh)
     return () => window.removeEventListener(INSTALLED_AGENT_SKILLS_CHANGED_EVENT, refresh)
   }, [loadSkills])
 
+  const exitSelection = useCallback((): void => {
+    setSelectionMode(null)
+    setSelectedSkillIds(new Set())
+  }, [])
+
   useEffect(() => {
     if (pendingSkillsSharedView) {
+      exitSelection()
       setView('shared')
       setFilters(NO_FILTERS)
       clearPendingSkillsSharedView()
     }
-  }, [clearPendingSkillsSharedView, pendingSkillsSharedView])
+  }, [clearPendingSkillsSharedView, exitSelection, pendingSkillsSharedView])
 
   useEffect(() => {
     if (!pendingSkillShareId) {
@@ -173,11 +179,6 @@ export default function SkillsPage(): React.JSX.Element {
     setInstallOpen(true)
     clearPendingSkillShare()
   }, [clearPendingSkillShare, pendingSkillShareId])
-
-  const exitSelection = useCallback((): void => {
-    setSelectionMode(null)
-    setSelectedSkillIds(new Set())
-  }, [])
 
   const deleteFlow = useSkillDeleteFlow(runtimeTarget, hostLabel, () => {
     exitSelection()
@@ -193,9 +194,10 @@ export default function SkillsPage(): React.JSX.Element {
   }, [])
 
   const openSharedLinks = useCallback((): void => {
+    exitSelection()
     setView('shared')
     setFilters((current) => ({ ...NO_FILTERS, sourceKind: current.sourceKind }))
-  }, [])
+  }, [exitSelection])
 
   useSkillsPageKeyboardNavigation({
     closeSkillsPage,
@@ -219,7 +221,7 @@ export default function SkillsPage(): React.JSX.Element {
   const eligibleCount =
     selectionMode === 'delete'
       ? eligibleDeleteSkillCount(visibleSkills)
-      : eligibleShareSkillCount(visibleSkills, local)
+      : eligibleShareSkillCount(visibleSkills, skills, selectedSkillIds, local)
   const deleting = selectionMode === 'delete'
   const addSelected = (
     current: ReadonlySet<string>,
@@ -252,11 +254,14 @@ export default function SkillsPage(): React.JSX.Element {
       : null
   const refreshing = view === 'shared' ? ownedShares.loading : loading
   const refreshSkills = (): void => {
-    deleteFlow.reprobe()
-    void loadSkills()
+    // After a failed scan, join the walk a slow host may still be running instead of starting another.
+    void loadSkills(!scanError)
   }
   const refresh = view === 'shared' ? ownedShares.refresh : refreshSkills
   const startSelection = (mode: 'share' | 'delete'): void => {
+    if (view === 'shared') {
+      exitSharedLinks()
+    }
     setSelectionMode(mode)
     setSelectedSkillIds(new Set())
   }

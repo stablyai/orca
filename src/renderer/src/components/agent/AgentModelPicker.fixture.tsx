@@ -50,8 +50,10 @@ function entry(
     label,
     rows: [
       surfaces.includes('chat')
-        ? { kind: 'chat', agent }
-        : { kind: noChat ? 'cli' : 'terminal', agent },
+        ? ({ kind: 'chat', agent } as const)
+        : noChat
+          ? ({ kind: 'cli', agent } as const)
+          : ({ kind: 'terminal', agent } as const),
       ...(noChat ? [{ kind: 'chat-unavailable' as const, agent, reason: noChat }] : [])
     ],
     surfaces,
@@ -76,7 +78,7 @@ const CLAUDE = models(
     ['claude-fable-5-1', 'Fable 5.1']
   ],
   LEVELS,
-  { supportsFastMode: true, chatEfforts: ULTRACODE }
+  { supportsFastMode: true, chatEfforts: ULTRACODE, ultracodeAtAnyLevel: true }
 )
 const CODEX = models(
   [
@@ -186,6 +188,7 @@ function Picker({
       label: name,
       icon: <Bot className="size-4" />,
       searchDetail: 'Bot',
+      bot: { runsOn: index % 2 ? 'GPT-6.1-Sol' : 'Opus 5.6' },
       leading: index < 2,
       searchOnly: index >= 2 && pick.bot !== name,
       checked: pick.bot === name,
@@ -207,8 +210,7 @@ function Picker({
             refresh: async () => []
           }
         }}
-        inline="chip"
-        variant="switcher"
+        chip
         entries={entries}
         agent={pick.agent}
         value={pick.draft}
@@ -252,26 +254,21 @@ export const noMatch = defineFixture({
   render: () => <Picker />,
   interact: () => open('zzzz')
 })
-export const inTerminal = defineFixture({
-  width: 960,
-  render: () => <Picker surface="terminal" />,
-  interact: () => open()
-})
 export const terminalOnly = defineFixture({
   width: 960,
   render: () => <Picker agent="antigravity" />,
-  interact: () => open()
+  interact: () => openOn('Gemini 3.5 Flash')
 })
 const OVER_SSH = { surfaces: ['terminal' as const], noChat: 'ssh' as const }
 export const chatRefused = defineFixture({
   width: 960,
   render: () => <Picker claude={OVER_SSH} />,
-  interact: () => open()
+  interact: () => openOn('Fable 5.2')
 })
 export const chatOnly = defineFixture({
   width: 960,
   render: () => <Picker agent="codex" />,
-  interact: () => open()
+  interact: () => openOn('GPT-6.1-Terra')
 })
 export const noEffort = defineFixture({
   width: 960,
@@ -283,6 +280,17 @@ async function clickRow(label: string): Promise<void> {
     item.textContent?.startsWith(label)
   )
   row?.click()
+  await settle()
+}
+async function openOn(label: string): Promise<void> {
+  await open()
+  const row = [...document.querySelectorAll('[cmdk-item]')].find((item) =>
+    item.textContent?.startsWith(label)
+  )
+  if (!row) {
+    throw new Error(`Missing model picker row: ${label}`)
+  }
+  row.dispatchEvent(new PointerEvent('pointermove', { bubbles: true }))
   await settle()
 }
 async function hoverRow(label: string, within?: string): Promise<void> {
@@ -307,6 +315,26 @@ export const hovered = defineFixture({
     await hoverRow('Sonnet 5.6')
   }
 })
+export const inTerminal = defineFixture({
+  width: 960,
+  render: () => <Picker surface="terminal" />,
+  interact: () => openOn('Fable 5.2')
+})
+export const inChat = defineFixture({
+  width: 960,
+  render: () => <Picker surface="terminal" />,
+  interact: async () => {
+    await openOn('Fable 5.2')
+    const chat = document.querySelector<HTMLButtonElement>(
+      '[data-agent-model-setup] [data-surface="chat"]'
+    )
+    if (!chat || chat.disabled) {
+      throw new Error('Chat is unavailable in the model picker fixture')
+    }
+    chat.click()
+    await settle()
+  }
+})
 export const agentName = defineFixture({
   width: 960,
   render: () => <Picker listed={PROVIDERS} />,
@@ -320,7 +348,8 @@ export const moreModels = defineFixture({
   render: () => <Picker />,
   interact: async () => {
     await open()
-    await clickRow('More models')
+    document.querySelector<HTMLElement>('[data-jump="more:claude"]')?.click()
+    await settle()
   }
 })
 export const picked = defineFixture({

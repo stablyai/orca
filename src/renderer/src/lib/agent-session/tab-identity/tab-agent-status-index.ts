@@ -1,5 +1,5 @@
 import type { AcceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
-import type { TerminalAgent } from '../../../../../shared/agent-status/identity/terminal-agent'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 export type TabAgentPane = { readonly leafId: string; readonly agent: TerminalAgent }
 
 export function selectLiveTabAgentPanes(

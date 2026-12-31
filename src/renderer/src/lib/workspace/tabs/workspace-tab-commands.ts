@@ -238,11 +238,12 @@ export function dispatchWorkspaceTabCommand(command: WorkspaceTabCommand): boole
       command.bulk || command.skipEmptyCheck
         ? undefined
         : captureWorkspaceEmptiedReaction(target.worktreeId)
-    const close = () =>
+    const close = (pinConfirmed = false) =>
       commands.closeItem(tab.id, {
         whenEmptied,
         skipRunningProcessConfirm: command.bulk,
-        beforeClose: command.beforeClose
+        beforeClose: command.beforeClose,
+        pinConfirmed
       })
     if (tab.contentType === 'terminal' || command.bulk) {
       close()
@@ -250,7 +251,7 @@ export function dispatchWorkspaceTabCommand(command: WorkspaceTabCommand): boole
       guardPinnedTabClose({
         isPinned: tab.isPinned === true,
         tabLabel: resolvePinnedTabLabel(state, target.worktreeId, tab.id),
-        onClose: close,
+        onClose: () => close(tab.isPinned === true),
         unsentNotes
       })
     }

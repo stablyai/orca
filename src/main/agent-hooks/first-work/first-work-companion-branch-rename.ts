@@ -1,6 +1,5 @@
 import path from 'node:path'
 import type { TaskFolderMemberCheckout } from '#shared/project/task-folder/task-folder-types'
-import { withCheckoutLock } from '../../git/worktrees/checkout/branch-switch'
 import {
   assertRealTaskFolderRoot,
   patchRealManifestFile
@@ -10,7 +9,7 @@ import type {
   FirstWorkTaskFolder
 } from './first-work-branch-rename-deps'
 import type { FirstWorkAttempt } from './first-work-rename-attempts'
-import { renameCheckedOutBranch } from './first-work-rename-recheck'
+import { renameCheckedOutBranch, withRepoRenameLock } from './first-work-rename-recheck'
 import { reportingVerdictBuilders } from './first-work-rename-verdicts'
 
 /** Task Folder Git companions Orca created on the anchor's generated branch. */
@@ -39,7 +38,7 @@ export async function renameCompanionBranches(
   const renamedRepoIds = new Set<string>()
   await Promise.all(
     companions.map((member) =>
-      withCheckoutLock(member.checkoutPath, async () => {
+      withRepoRenameLock(member.checkoutPath, async () => {
         try {
           const blocked = await renameCheckedOutBranch(
             worktreeId,

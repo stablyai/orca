@@ -6,7 +6,7 @@ import {
   WorkspaceCleanupReleaseCodexHistoryDiskUsageParams,
   WorkspaceCleanupReportUnsavedEditorsParams,
   WorkspaceCleanupRunNowParams
-} from '../../../../../shared/rpc-contract/workspace-cleanup/workspace-cleanup-runner-params'
+} from '#shared/rpc-contract/workspace-cleanup/workspace-cleanup-runner-params'
 import { ensureWorkspaceCleanupRunner } from '../../../../workspaces/cleanup/workspace-cleanup-runner-registry'
 import { reportClientUnsavedEditors } from '../../../../workspaces/cleanup/workspace-cleanup-client-unsaved-editors'
 import {

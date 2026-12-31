@@ -1,12 +1,12 @@
 import {
   ANSI_INTRODUCER_PATTERN,
   stripAnsiEscapeSequences
-} from '../../../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
+} from '#shared/terminal/protocol/escape/ansi-escape-sequences'
 
 /** 0-15 index the themed ANSI palette; strings are explicit CSS colors. */
 export type AnsiColor = number | string
 
-export type AnsiStyle = {
+type AnsiStyle = {
   fg?: AnsiColor
   bg?: AnsiColor
   bold?: boolean

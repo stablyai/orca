@@ -5,10 +5,10 @@ import { BotToolLogo } from '../apps/BotToolLogo'
 import { BotConnectorRowFrame, ConnectorStatus } from '@/components/bots/connectors/BotConnectorRow'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { ComposioCatalog } from './ComposioCatalog'
 import { ComposioKeyControl } from './ComposioKeyControl'
-import { COMPOSIO_PAGES } from '../../../../../shared/composio/composio-apps'
+import { COMPOSIO_PAGES } from '#shared/composio/composio-apps'
 import { Button } from '@/components/ui/button'
 import {
   checkComposioLimit,

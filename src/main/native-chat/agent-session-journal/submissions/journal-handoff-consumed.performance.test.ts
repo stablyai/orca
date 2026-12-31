@@ -61,19 +61,17 @@ function insertAcceptedSubmission(
     options.handoverFence,
     options.body
   )
-  if (current === 0) {
-    db.prepare(
-      `INSERT INTO journal_items(
+  db.prepare(
+    `INSERT INTO journal_items(
         session_id, epoch, item_id, ordinal, revision, sequence, sequence_index, owner_fence, payload_json
       ) VALUES('chat', 'epoch', ?, ?, 1, ?, 0, ?, ?)`
-    ).run(
-      itemId,
-      index,
-      index,
-      options.dispatchFence,
-      JSON.stringify({ body: JSON.parse(options.body) })
-    )
-  }
+  ).run(
+    itemId,
+    index,
+    index,
+    options.dispatchFence,
+    JSON.stringify({ body: JSON.parse(options.body) })
+  )
   return itemId
 }
 

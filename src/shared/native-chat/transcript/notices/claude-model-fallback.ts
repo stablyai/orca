@@ -5,7 +5,7 @@ import type { NativeChatTextBlock } from '../../native-chat-types'
 export const CLAUDE_MODEL_FALLBACK_FRAME_KIND = 'message:assistant:content:fallback'
 export const CLAUDE_MODEL_FALLBACK_COPY = 'Claude switched models: {{from}} → {{to}}.'
 
-export type ClaudeModelFallback = { from: string; to: string }
+type ClaudeModelFallback = { from: string; to: string }
 
 function modelOf(value: unknown): string | null {
   if (typeof value !== 'object' || value === null || !('model' in value)) {

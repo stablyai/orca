@@ -6,7 +6,7 @@ import {
   usesCachedWorktreeIdentity
 } from './worktree-catalog-absence'
 import type { AppState, AppStoreSet } from '../../../types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import { routeListingBranchSwitchesThroughGitIdentity } from './worktree-listing-branch-switch'
 import {
   areDetectedWorktreeResultsEqual,
@@ -35,11 +35,11 @@ import {
   strandMissingWorkspaceTexts
 } from '../teardown/missing-workspace-unsaved-texts'
 import { withoutTextsOfRemovedWorkspaces } from '@/lib/workspace/persistence/stranded-editor-drafts'
-import { buildWorktreePurgeState } from '../teardown/worktree-purge-state'
+import { buildWorktreePurgeState } from '../teardown/purge/worktree-purge-state'
 import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
 import { preserveLocalSharedUnread } from '../../workspace-attention/shared-workspace-unread'
 import { flushPurgedWorkspaceEdits } from '../teardown/removed-workspace-unsaved-files'
-import { hostWorktreeTarget } from '../../../../../../shared/worktree/host-qualified-identity'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import {
   forgetAuthoritativelyRemovedWorktrees,
   forgetPersistedWorktreeMetaForRemovals,
@@ -241,7 +241,7 @@ export function mergeFetchedWorktrees(
     // Why: applied outside the updater so a repeated updater call cannot double-apply the removal memory.
     forgetAuthoritativelyRemovedWorktrees(args.hostId, authoritativelySeenIds)
     rememberAuthoritativelyRemovedWorktrees(args.hostId, authoritativelyRemovedIds)
-    // Retire metadata only on real scans; legacy session-fallback claims authority but truncates/filter rows, so omissions prove no deletion.
+    // Retire metadata only on real scans: a fallback's omissions prove no deletion.
     forgetPersistedWorktreeMetaForRemovals(
       args.repoId,
       args.hostId,

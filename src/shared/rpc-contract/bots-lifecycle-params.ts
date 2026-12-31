@@ -5,7 +5,7 @@ import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { BOT_IMPORT_REPLY_MAX, BotImportFromSchema } from '../bots/create/bot-import'
 import { AGENT_CHAT_PERMISSION_MODES } from '../agent-launch/permissions/agent-chat-permission-mode'
 import {
-  BOT_AGENTS,
+  BotAgentSchema,
   BOT_MAX_CONNECTOR_WORKSPACES,
   BOT_MAX_DISCORD_SERVERS,
   BOT_MAX_SKILL_PROJECTS,
@@ -64,7 +64,7 @@ export const BotCreate = lazyZodSchema(() =>
   z.object({
     clientWriteId: ClientWriteId.optional(),
     name: NewBotNameSchema,
-    agent: z.enum(BOT_AGENTS).optional(),
+    agent: BotAgentSchema.optional(),
     /** The model and options picked for `agent`; absent, its chats start on the native chat defaults. */
     launch: BotLaunchSchema.optional(),
     /** Absent, its chats follow the native chat permission default. */
@@ -168,7 +168,7 @@ const BotSetupEditChoice = lazyZodSchema(() =>
 export const BotSetupEditSchema = lazyZodSchema(() =>
   z
     .object({
-      agent: z.enum(BOT_AGENTS).optional(),
+      agent: BotAgentSchema.optional(),
       model: BotSetupEditChoice.nullable().optional(),
       effort: BotSetupEditChoice.nullable().optional()
     })
@@ -188,7 +188,7 @@ export const BotUpdate = lazyZodSchema(() =>
     updates: z
       .object({
         name: BotNameSchema.optional(),
-        agent: z.enum(BOT_AGENTS).optional(),
+        agent: BotAgentSchema.optional(),
         /** Transient partial agent/launch edit resolved atomically on the host; never persisted. */
         setupEdit: BotSetupEditSchema.optional(),
         avatar: SettableBotAvatar.optional(),
@@ -209,7 +209,7 @@ export const BotUpdate = lazyZodSchema(() =>
         members: z.array(BotMemberSchema).max(BOT_MAX_MEMBERS).optional(),
         /** Takes one person off Who can ask, on the host, so a concurrent edit is kept. */
         removeMember: BotMemberKeySchema.optional(),
-        /** Several people off at once, as removeMember does each (Keep only me). */
+        /** Several people off at once, as removeMember does each. */
         removeMembers: z.array(BotMemberKeySchema).max(BOT_MAX_MEMBERS).optional(),
         /** People added on the host to whoever can ask now, so a concurrent removal isn't undone. */
         addMembers: z.array(BotMemberSchema).max(BOT_MAX_MEMBERS).optional(),
