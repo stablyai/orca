@@ -417,11 +417,13 @@ it.each([true, false])(
         getForegroundProcess: async (id) => (id === 'exited' ? 'bash' : 'claude')
       })
       for (const id of ['untracked', 'draft', 'exited', 'target']) {
-        const pty = { ...makePty(id), launchAgent: provider, incarnationId: id }
+        const pty = makePty(id)
+        pty.launchAgent = provider
+        const launched = { ...pty, incarnationId: id }
         panes.push({
           agent: provider,
           paneKey: id,
-          pty,
+          pty: launched,
           session: null,
           cannotFollowReason: 'missing_session'
         })
