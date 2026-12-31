@@ -162,6 +162,7 @@ export async function dispatchLocalConnectorAction(
     { verb: input.verb, ref: input.ref, args },
     {
       bot: input.bot,
+      sessionId: input.sessionId,
       runtime,
       wakingTarget: target,
       readIsFor: async () => {

@@ -23,6 +23,7 @@ import {
 import { useAppStore } from '@/store'
 import type { DirectHosts, SavedThread } from '../thread-record'
 import { notificationIdentity } from './notification-identity'
+import { rereadHostThreads, threadKeeper } from '../host-sync/host-threads'
 import { holdWake, pendingWakes, type PendingWake } from './pending-thread-wakes'
 
 type Write = {
@@ -33,6 +34,8 @@ type Write = {
   stopRetry?: () => void
 }
 const pending = new Map<string, Write>()
+/** When the last write of a pane was over. */
+const writtenAt = new Map<string, number>()
 /** What a choice's revision became on a host that held a later one from a computer with a faster clock. */
 const raisedRevisions = new Map<string, { from: number; to: number }>()
 /** When a wake still being saved was chosen, by pane; its sync starts only once it is saved. */
@@ -47,6 +50,24 @@ const retryable = new Set([
   'runtime_environment_changed',
   'invalid_runtime_response'
 ])
+
+const writeKey = (
+  profile: string | null,
+  host: SavedThread['host'],
+  pane: string,
+  directHosts?: DirectHosts
+) => JSON.stringify([profile, directHosts?.get(host) ?? host, pane])
+
+/** Whether what a host said when asked then can lack this window's last word on the snooze. */
+export function hostMissesSnooze(
+  profile: string | null,
+  record: SavedThread,
+  askedAt: number,
+  directHosts?: DirectHosts
+): boolean {
+  const key = writeKey(profile, record.host, hostPane(record), directHosts)
+  return pending.has(key) || (writtenAt.get(key) ?? 0) >= askedAt
+}
 
 function hostPane(record: SavedThread): string {
   return record.chat ? record.pane : toHostSessionPaneKey(record.boundPane ?? record.pane)
@@ -70,6 +91,21 @@ export function noteWakeChosen(record: SavedThread, directHosts?: DirectHosts): 
   return () => chosenWakes.delete(key)
 }
 
+/** Snoozes that ended on their host; telling it so would only blur when and why. */
+const endedOnHost = new Set<string>()
+const snoozeKey = (record: SavedThread, directHosts?: DirectHosts) =>
+  JSON.stringify([phonePaneKey(record, directHosts), snoozeRevision(record)])
+
+export function noteHostSnooze(
+  before: SavedThread,
+  after: SavedThread,
+  directHosts?: DirectHosts
+): void {
+  if (before.snoozedUntil !== undefined && after.snoozedUntil !== before.snoozedUntil) {
+    endedOnHost.add(snoozeKey(before, directHosts))
+  }
+}
+
 export function syncPhoneSnooze(
   profile: string | null,
   record: SavedThread,
@@ -77,7 +113,8 @@ export function syncPhoneSnooze(
   directHosts?: DirectHosts
 ): void {
   const { host, snoozedUntil: until } = record
-  if (!until) {
+  const isHosts = active ? record.snoozeFromHost : endedOnHost.has(snoozeKey(record, directHosts))
+  if (!until || isHosts) {
     return
   }
   const revision = snoozeRevision(record) ?? until
@@ -126,7 +163,7 @@ function queue(
     return
   }
   const lifetime = id ? runtimeEnvironmentLifetime(id).signal : undefined
-  const key = JSON.stringify([profile, directHosts?.get(host) ?? host, pane])
+  const key = writeKey(profile, host, pane, directHosts)
   const version = change.pairing ?? (id ? getRuntimeEnvironmentRevision(id) : undefined)
   if (change.environment !== undefined && change.environment !== id) {
     return
@@ -244,6 +281,8 @@ function queue(
     const remaining = until - Date.now()
     if (done || !current() || remaining <= 0) {
       pending.delete(key)
+      writtenAt.set(key, Date.now())
+      rereadHostThreads(threadKeeper(directHosts?.get(host) ?? host))
       if ((done && currentProfile()) || lifetime?.aborted || remaining <= 0) {
         release?.()
       }

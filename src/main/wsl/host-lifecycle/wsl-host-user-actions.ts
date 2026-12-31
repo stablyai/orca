@@ -4,7 +4,7 @@
  * only the user's sidebar and Settings paths reach; Adds by the user's IPC, since the move
  * orchestrator adds hosts through the same service.
  */
-export type WslHostUserAction = { kind: 'added' | 'removed'; distro: string }
+type WslHostUserAction = { kind: 'added' | 'removed'; distro: string }
 
 const listeners = new Set<(action: WslHostUserAction) => void>()
 
