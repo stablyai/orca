@@ -15,10 +15,12 @@ import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
 import { hostBotsKey } from '../bots/core/host-bots-read'
 import { RowBoundary } from '../components/feedback/RowBoundary'
+import { LitRow } from '../components/list/LitRow'
 import { PressWash } from '../components/list/PressWash'
 import { SwipeFullActions } from '../components/list/SwipeFullActions'
 import { SwipeRowActions } from '../components/list/SwipeRowActions'
 import { HOME_ROW_TEXT_INSET, homeListStylesSheet } from '../home/home-list-styles'
+import { useIsBeside } from '../navigation/open-beside'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { triggerMediumImpact } from '../platform/haptics/haptics'
 import { spacing, type } from '../theme/mobile-theme'
@@ -227,6 +229,7 @@ function AgentListRowContent(props: AgentListRowProps) {
   }
   const actionsLabel = t('agents.list.actions', 'Actions for {{title}}', { title: spokenTitle })
   const unread = row.unread === true
+  const beside = useIsBeside(props.host?.id, row.entry.worktreeId, agent.paneKey)
   const computer = props.nameDesktop ? desktop : null
   // A Simple row with nothing under its name centres it; the state dot follows.
   const lines = props.simple
@@ -381,6 +384,7 @@ function AgentListRowContent(props: AgentListRowProps) {
             accessibilityState={
               props.workersOpen === undefined ? undefined : { expanded: props.workersOpen }
             }
+            aria-current={beside || undefined}
             accessibilityActions={[
               { name: 'longpress', label: actionsLabel },
               ...(workersAction ? [workersAction] : [])
@@ -403,6 +407,7 @@ function AgentListRowContent(props: AgentListRowProps) {
           >
             {({ pressed }) => (
               <>
+                {beside ? <LitRow onGroup={!props.simple} /> : null}
                 {pressed && !dragged ? <PressWash /> : null}
                 {rowContent}
               </>

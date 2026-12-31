@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { applyBotMemoryChange } from '#shared/bot-memory-lines'
 import { TIDY_UP_FAILURES } from './bot-memory-tidy-up'
@@ -41,7 +42,7 @@ async function tidy(
     reply,
     today: '2026-11-22'
   })
-  return { outcome, file }
+  return { outcome, file, files }
 }
 
 describe('nightly memory tidy-up over the line cap', () => {
@@ -92,4 +93,29 @@ it.each([
   const { outcome, file } = await tidy(memory, '', reply)
   expect(outcome).toEqual({ learned: [], replaced: [], filed: [], moved: 0, merged: 0 })
   expect(file).toBe(memory)
+})
+
+it.each([
+  ['**BEGIN MEMORY.md**', '**END MEMORY.md**'],
+  ['`BEGIN MEMORY.md`', '`END MEMORY.md`'],
+  ['_BEGIN MEMORY.md_', '_END MEMORY.md_'],
+  ['BEGIN `MEMORY.md`', 'END `MEMORY.md`'],
+  ['**BEGIN** **MEMORY.md**', 'END MEMORY.md']
+])('reads a draft between the decorated markers %j and %j', async (begin, end) => {
+  const fact = '- 2026-11-22 Owner prefers pnpm\n'
+  const { outcome, file } = await tidy('', '', `${begin}\n${fact}${end}`)
+  expect(outcome).toMatchObject({ learned: ['Owner prefers pnpm'] })
+  expect(file).toBe(fact)
+})
+
+it('files the lines of a topic block whose name is decorated', async () => {
+  const step = '- 2026-01-01 Tag before publishing\n'
+  const pointer = '- 2026-11-22 Release steps: memory/release.md\n'
+  const { outcome, files } = await tidy(
+    step,
+    '',
+    `BEGIN MEMORY.md\n${pointer}END MEMORY.md\nBEGIN \`memory/release.md\`\n${step}END \`memory/release.md\``
+  )
+  expect(outcome).toMatchObject({ filed: [{ topic: 'release', count: 1 }], moved: 0 })
+  expect([...files]).toEqual([[join('/home', 'memory', 'release.md'), `# release\n${step}`]])
 })

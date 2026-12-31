@@ -298,11 +298,21 @@ export function nativeChatTurnAnswerRows(
   const previousDrawn = new Map<string, number>()
   const lastThought = new Map<string, number>()
   const beforeMarker = new Map<number, number>()
+  /** A bot's last real words, which stay when its turn closes on an undrawn marker. */
+  const lastBotWords = new Map<string, number>()
+  /** Turns whose earlier step left words on screen, so a silent wakeup's progress folds. */
+  const answeredBeforeWakeup = new Set<string>()
   const retainReply = (index: number) => {
     answers.add(index)
-    const report = reportBeforeMarker(rows, beforeMarker, index)
-    if (report !== undefined) {
-      answers.add(report)
+    const { quietMarker, turnKey } = rows[index]!
+    if (!quietMarker || turnKey === undefined) {
+      return
+    }
+    const said =
+      reportBeforeMarker(rows, beforeMarker, index) ??
+      (answeredBeforeWakeup.has(turnKey) ? undefined : lastBotWords.get(turnKey))
+    if (said !== undefined) {
+      answers.add(said)
     }
   }
   const retainAnswer = (turnKey: string, index: number) => {
@@ -339,6 +349,14 @@ export function nativeChatTurnAnswerRows(
       retainAnswer(row.turnKey, answer)
       latest.delete(row.turnKey)
     }
+    if (row.replyBoundary) {
+      if (lastBotWords.delete(row.turnKey)) {
+        answeredBeforeWakeup.add(row.turnKey)
+      }
+    } else if (row.endsAnswer) {
+      lastBotWords.delete(row.turnKey)
+      answeredBeforeWakeup.delete(row.turnKey)
+    }
     if (row.steersTurn) {
       awaitingSteerReply.add(row.turnKey)
     } else if (row.replyEnd && awaitingSteerReply.delete(row.turnKey)) {
@@ -365,6 +383,9 @@ export function nativeChatTurnAnswerRows(
         }
       }
       previousDrawn.set(row.turnKey, index)
+    }
+    if (row.botReply && !row.quietMarker) {
+      lastBotWords.set(row.turnKey, index)
     }
     if (isAnswerCandidate(row)) {
       const said = latest.get(row.turnKey)
