@@ -5,7 +5,8 @@ import {
   keyTokenFromInput,
   shouldUseNonLatinShortcutPhysicalFallback
 } from './input'
-import { keybindingMatchesAction, keybindingMatchesInput } from './matching'
+import { findKeybindingConflicts } from './formatting'
+import { digitFromInput, keybindingMatchesAction, keybindingMatchesInput } from './matching'
 import { setMacShortcutLayout } from './mac-shortcut-layout'
 import type { KeybindingInput } from './types'
 import { resolveWindowShortcutAction } from './window-shortcut-policy'
@@ -201,13 +202,17 @@ describe('macOS Option shortcut recording and dispatch', () => {
     const event = { code: 'KeyZ', key: 'ђ', alt: true }
     expect(keybindingFromInput(event, 'darwin')).toEqual({ ok: true, value: 'Alt+Z' })
     expect(keybindingMatchesAction('editor.toggleWordWrap', event, 'darwin')).toBe(true)
+
+    // Thai labels its 2 key with a slash.
+    useLayoutKey('Digit2', '/', '๑')
+    expect(digitFromInput({ code: 'Digit2', key: '÷', alt: true }, 'darwin')).toBe('2')
   })
 
   it('resolves the Greek Command layer independently of its typing layer', () => {
     useLayoutKey('KeyQ', ';', ':', 'q', 'Q')
     const option = { code: 'KeyQ', key: '·', alt: true }
     const commandOption = { ...option, key: 'œ', meta: true }
-    expect(keybindingFromInput(option, 'darwin')).toEqual({ ok: true, value: 'Alt+Semicolon' })
+    expect(keybindingFromInput(option, 'darwin')).toEqual({ ok: true, value: 'Alt+Q' })
     expect(keybindingFromInput(commandOption, 'darwin')).toEqual({ ok: true, value: 'Mod+Alt+Q' })
     expect(keybindingMatchesInput('Mod+Alt+Semicolon', commandOption, 'darwin')).toBe(false)
   })
@@ -227,7 +232,10 @@ describe('macOS Option shortcut recording and dispatch', () => {
     expect(keybindingFromInput(usShifted, 'darwin')).toEqual({ ok: true, value: 'Alt+Shift+Equal' })
     expect(keybindingMatchesInput('Alt+Shift+Plus', usShifted, 'darwin')).toBe(false)
 
-    useLayoutKey('Equal', '´', '`')
+    setMacShortcutLayout({
+      Equal: { unmodified: '´', shifted: '`', command: '´', commandShifted: '`' },
+      Minus: { unmodified: '=', shifted: '+', command: '=', commandShifted: '+' }
+    })
     const deadBase = { code: 'Equal', key: 'Dead', alt: true, shift: true }
     expect(keybindingFromInput(deadBase, 'darwin')).toEqual({
       ok: true,
@@ -246,14 +254,24 @@ describe('macOS Option shortcut recording and dispatch', () => {
     })
     const plus = { code: 'BracketRight', key: '±', alt: true, meta: true }
     expect(keybindingMatchesInput('Mod+Alt+BracketRight', plus, 'darwin')).toBe(true)
-    expect(keybindingFromInput(plus, 'darwin')).toEqual({ ok: true, value: 'Mod+Alt+Plus' })
+    expect(keybindingFromInput(plus, 'darwin')).toEqual({
+      ok: true,
+      value: 'Mod+Alt+BracketRight'
+    })
+    expect(
+      findKeybindingConflicts('darwin', { 'tab.close': ['Mod+Alt+BracketRight'] })
+    ).toContainEqual(
+      expect.objectContaining({
+        actionIds: expect.arrayContaining(['tab.close', 'tab.nextSameType'])
+      })
+    )
     const umlaut = { code: 'BracketLeft', key: '•', alt: true, meta: true }
     expect(keybindingMatchesInput('Mod+Alt+BracketLeft', umlaut, 'darwin')).toBe(true)
 
     const optionSharpS = { code: 'Minus', key: '¿', alt: true }
     expect(keybindingFromInput({ code: 'Slash', key: '–', alt: true }, 'darwin')).toEqual({
       ok: true,
-      value: 'Alt+Minus'
+      value: 'Alt+Slash'
     })
     expect(keybindingMatchesInput('Alt+Minus', optionSharpS, 'darwin')).toBe(false)
     expect(keybindingFromInput(optionSharpS, 'darwin').ok).toBe(false)

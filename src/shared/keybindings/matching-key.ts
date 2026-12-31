@@ -7,8 +7,8 @@ import {
 import { hasModifier, parseKeybinding } from './parser'
 import {
   accentedLetterFromInput,
-  macLayoutHasKeyToken,
   macOptionLayoutKeyToken,
+  macOptionPositionKeyToken,
   canFallBackToPhysicalCode,
   logicalKeyTokenFromInput,
   physicalCodeKeyTokenFromInput,
@@ -171,9 +171,8 @@ export function keyMatches(
     // Why: no German key is labelled ], so the + key in its position keeps the ] shortcuts.
     return (
       layoutKey === parsedKey ||
-      (isPunctuationKeyToken(layoutKey) &&
-        physicalCodeKeyTokenFromInput(input) === parsedKey &&
-        !macLayoutHasKeyToken(parsedKey, input))
+      (physicalCodeKeyTokenFromInput(input) === parsedKey &&
+        macOptionPositionKeyToken(input, layoutKey) !== null)
     )
   }
   if (parsedKey.length === 1 && parsedKey >= 'A' && parsedKey <= 'Z') {

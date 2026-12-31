@@ -233,7 +233,7 @@ function layoutKeyToken(
 }
 
 /** Whether any key on the active macOS layout is labelled with the token, on the layer the chord uses. */
-export function macLayoutHasKeyToken(token: string, input: KeybindingInput): boolean {
+function macLayoutHasKeyToken(token: string, input: KeybindingInput): boolean {
   const command = hasModifier(input, 'meta')
   const shift = hasModifier(input, 'shift')
   return Object.values(getMacShortcutLayout() ?? {}).some(
@@ -273,6 +273,15 @@ export function macOptionLayoutKeyToken(
   }
   const physical = physicalCodeKeyTokenFromInput(input)
   return physical !== null && macLayoutHasKeyToken(physical, input) ? null : undefined
+}
+
+/** The US position an Option chord keeps when its key is labelled with punctuation and no key carries the position's label. */
+export function macOptionPositionKeyToken(
+  input: KeybindingInput,
+  layoutKey: string | null
+): string | null {
+  const physical = isPunctuationKeyToken(layoutKey) ? physicalCodeKeyTokenFromInput(input) : null
+  return physical !== null && !macLayoutHasKeyToken(physical, input) ? physical : null
 }
 
 // Kept apart from logicalKeyTokenFromInput: Option and AltGr compose these letters as text (Option+A -> å).
@@ -315,7 +324,8 @@ export function keyTokenFromInput(
 ): string | null {
   const layoutKey = macOptionLayoutKeyToken(input, platform)
   if (layoutKey !== undefined) {
-    return layoutKey
+    // Why: the recorded name must conflict with the shortcuts this key also triggers by position.
+    return macOptionPositionKeyToken(input, layoutKey) ?? layoutKey
   }
   const numpadKey = numpadCodeKeyTokenFromInput(input)
   if (numpadKey) {
