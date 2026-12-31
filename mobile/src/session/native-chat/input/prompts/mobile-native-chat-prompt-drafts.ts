@@ -202,13 +202,13 @@ const savedAnswersSchema = z.object({
   step: z.number().optional()
 })
 
-/** A structured question's drafts, which also outlive the page. `restored` turns true when an answer
- *  comes back from the device: a card already open mounts again to show it. */
+/** A structured question's drafts, which also outlive the page. The card waits for `ready`: a pick or a
+ *  cancel made before the device has answered would be up against the saved answer. */
 export function useMobileStructuredAskDrafts(
   key: string | undefined,
   questions: readonly AgentJournalQuestion[]
-): { drafts: MobileNativeChatAskDrafts | undefined; restored: boolean } {
-  const [restoredKey, setRestoredKey] = useState<string>()
+): { drafts: MobileNativeChatAskDrafts | undefined; ready: boolean } {
+  const [readyKey, setReadyKey] = useState<string>()
   // Picks are positions, so they come back only to the very same questions.
   const prefix = `${key}\0${fingerprintString(canonicalJson(questions))}\0`
   useEffect(() => {
@@ -218,16 +218,17 @@ export function useMobileStructuredAskDrafts(
     const row = promptRowOf(key)
     let current = true
     void loadDurableDraftFields(row).then(() => {
-      const { answers } = readDurableDraftFields(row)
-      // What was picked or typed before the read landed wins.
-      if (!current || drafts.has(key) || !answers?.startsWith(prefix)) {
+      if (!current) {
         return
       }
-      const saved = savedAnswersSchema.safeParse(parseJsonOrNull(answers.slice(prefix.length)))
-      if (saved.success) {
-        save(key, saved.data)
-        setRestoredKey(key)
+      const { answers } = readDurableDraftFields(row)
+      if (!drafts.has(key) && answers?.startsWith(prefix)) {
+        const saved = savedAnswersSchema.safeParse(parseJsonOrNull(answers.slice(prefix.length)))
+        if (saved.success) {
+          save(key, saved.data)
+        }
       }
+      setReadyKey(key)
     })
     return () => {
       current = false
@@ -235,14 +236,14 @@ export function useMobileStructuredAskDrafts(
   }, [key, prefix])
   const keep = (draftKey: string): void => {
     const { saved = {}, step } = drafts.get(draftKey) ?? {}
-    const answered = Object.values(saved).some(({ picks, other }) => picks.length > 0 || other)
+    const begun = step || Object.values(saved).some(({ picks, other }) => picks.length > 0 || other)
     updateDurableDraftField(promptRowOf(draftKey), 'answers', (kept) =>
-      answered ? prefix + JSON.stringify({ saved, step }) : kept.startsWith(prefix) ? '' : kept
+      begun ? prefix + JSON.stringify({ saved, step }) : kept.startsWith(prefix) ? '' : kept
     )
   }
   return {
     drafts: mobileNativeChatAskDrafts(key, null, keep),
-    restored: key !== undefined && restoredKey === key
+    ready: key === undefined || readyKey === key
   }
 }
 

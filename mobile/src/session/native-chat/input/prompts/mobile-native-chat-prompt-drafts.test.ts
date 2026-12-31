@@ -85,11 +85,14 @@ it('brings a half-made answer back on a new page, only to the question it was ma
     })
     return {
       saved: () => card.drafts?.saved,
-      restored: () => card.restored,
+      step: () => card.drafts?.step,
+      goTo: (step: number) => act(async () => card.drafts?.onStep(step)),
       answer: () => act(async () => card.drafts?.onChange(answer, '0')),
       accept: () => act(async () => page.dropMobileNativeChatPromptDraft(key)),
       close: async () => {
-        await vi.waitFor(() => expect(device.size).toBe(card.drafts?.saved ? 1 : 0))
+        await vi.waitFor(() =>
+          expect(device.size).toBe(card.drafts?.saved || card.drafts?.step ? 1 : 0)
+        )
         act(() => rendered.unmount())
       }
     }
@@ -97,17 +100,19 @@ it('brings a half-made answer back on a new page, only to the question it was ma
 
   const first = await openCard(question(['Before', 'After']))
   await first.answer()
-  expect(first.restored()).toBe(false)
   await first.close()
 
   const changed = await openCard(question(['After', 'Before']))
   expect(changed.saved()).toBeUndefined()
 
   const again = await openCard(question(['Before', 'After']))
-  expect(again.restored()).toBe(true)
   expect(again.saved()).toEqual(answer)
   await again.accept()
   await again.close()
 
-  expect((await openCard(question(['Before', 'After']))).saved()).toBeUndefined()
+  const answered = await openCard(question(['Before', 'After']))
+  expect(answered.saved()).toBeUndefined()
+  await answered.goTo(1)
+  await answered.close()
+  expect((await openCard(question(['Before', 'After']))).step()).toBe(1)
 })

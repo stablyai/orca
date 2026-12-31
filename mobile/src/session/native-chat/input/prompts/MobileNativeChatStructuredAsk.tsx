@@ -34,8 +34,11 @@ export function MobileNativeChatStructuredAsk({
   onStepChange?: (index: number) => void
   /** Where the unsent answer is kept while the card is away or the app is closed. */
   draftKey?: string
-}): React.JSX.Element {
-  const { drafts, restored } = useMobileStructuredAskDrafts(draftKey, questions)
+}): React.JSX.Element | null {
+  const { drafts, ready } = useMobileStructuredAskDrafts(draftKey, questions)
+  if (!ready) {
+    return null
+  }
   const settle = async (request: Promise<boolean>): Promise<boolean> => {
     const accepted = await request
     if (accepted) {
@@ -45,7 +48,6 @@ export function MobileNativeChatStructuredAsk({
   }
   return (
     <MobileNativeChatAsk
-      key={String(restored)}
       {...structuredQuestionCard(questions)}
       questionKeys={questions.map((_, index) => String(index))}
       drafts={drafts}
