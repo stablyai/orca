@@ -27,7 +27,7 @@ function workerMail(sessionId: string, body: AgentJournalMessageItem) {
     if (!content || ownerSourced) {
       return null
     }
-    const type = /\((\w+)\) ─+\n[^\n]*$/.exec(block.text.slice(0, content.subject[0]))?.[1]
+    const type = /\((\w+)\) \u2500+\n[^\n]*$/.exec(block.text.slice(0, content.subject[0]))?.[1]
     const outcome =
       content.payload && /"outcome":"(\w+)"/.exec(block.text.slice(...content.payload))?.[1]
     const kind = [type ?? 'mail', outcome].filter(Boolean).join(' ')
