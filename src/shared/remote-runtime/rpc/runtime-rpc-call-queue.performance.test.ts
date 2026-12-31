@@ -262,17 +262,13 @@ it('starts downloads at once behind stalled chat pictures and never gives pictur
   ])
 })
 
-it('starts bots.chat.open and bots.list behind 8 held ordinary calls in the bot-open read budget without delaying bot items, terminal attach, or history', async () => {
+it('starts bots.chat.open and bots.list behind 8 held ordinary calls while capping bots.list refreshes to half the bot-open lane', async () => {
   const pool = new RuntimeRpcCallQueuePool()
   const ordinaryGates = Array.from({ length: 8 }, deferred)
-  const extraBotListGates = Array.from({ length: 6 }, deferred)
+  const botListGates = Array.from({ length: 8 }, deferred)
   const historyGates = Array.from({ length: 6 }, deferred)
-  const chatOpenGate = deferred()
-  const botsListGate = deferred()
   const releaseAll = () => {
-    chatOpenGate.resolve()
-    botsListGate.resolve()
-    for (const gate of [...ordinaryGates, ...extraBotListGates, ...historyGates]) {
+    for (const gate of [...ordinaryGates, ...botListGates, ...historyGates]) {
       gate.resolve()
     }
   }
@@ -284,42 +280,34 @@ it('starts bots.chat.open and bots.list behind 8 held ordinary calls in the bot-
     ordinary9Started = true
   })
 
-  let chatOpenStarted = false
-  let botsListStarted = false
-  const chatOpen = pool.enqueue('env-1', 'bots.chat.open', () => {
-    chatOpenStarted = true
-    return chatOpenGate.promise
-  })
-  const botsList = pool.enqueue('env-1', 'bots.list', () => {
-    botsListStarted = true
-    return botsListGate.promise
-  })
+  // 8 refreshing windows start 4 bots.list calls behind 8 held ordinary calls and queue the rest FIFO.
+  const listStarted = Array.from({ length: 8 }, () => false)
+  const botLists = botListGates.map((gate, index) =>
+    pool.enqueue('env-1', 'bots.list', () => {
+      listStarted[index] = true
+      return gate.promise
+    })
+  )
 
   try {
-    expect({ ordinary9Started, chatOpenStarted, botsListStarted }).toEqual({
-      ordinary9Started: false,
-      chatOpenStarted: true,
-      botsListStarted: true
-    })
+    expect(ordinary9Started).toBe(false)
+    expect(listStarted).toEqual([true, true, true, true, false, false, false, false])
 
-    // Up to 3 refreshing windows + 1 chat open fill the 4-slot read budget; further refreshes queue FIFO.
-    const extraStarted = [false, false, false, false, false, false]
-    const extraBotLists = extraBotListGates.map((gate, index) =>
-      pool.enqueue('env-1', 'bots.list', () => {
-        extraStarted[index] = true
-        return gate.promise
-      })
-    )
-    expect(extraStarted).toEqual([true, true, false, false, false, false])
-
-    // Half the 8-slot bot-open lane stays free, so opening a bot item starts at once behind 7 refreshes + 1 chat.
+    // Half the 8-slot bot-open lane stays free, so both bots.chat.open and bots.items.owner.show start at once.
+    let chatOpenStarted = false
     let botShowStarted = false
+    const chatOpen = pool.enqueue('env-1', 'bots.chat.open', async () => {
+      chatOpenStarted = true
+    })
     const botShow = pool.enqueue('env-1', 'bots.items.owner.show', async () => {
       botShowStarted = true
     })
-    expect(botShowStarted).toBe(true)
+    expect({ chatOpenStarted, botShowStarted }).toEqual({
+      chatOpenStarted: true,
+      botShowStarted: true
+    })
 
-    // With bot-open saturated and 6 histories in flight, terminal attach and history start at once.
+    // With bot-open refreshes saturated and 6 histories in flight, terminal attach and history start at once.
     const historyCalls = historyGates.map((gate) =>
       pool.enqueue('env-1', 'agentSession.history', () => gate.promise)
     )
@@ -336,9 +324,9 @@ it('starts bots.chat.open and bots.list behind 8 held ordinary calls in the bot-
       history7Started: true
     })
 
-    chatOpenGate.resolve()
-    await chatOpen
-    expect(extraStarted[2]).toBe(true)
+    botListGates[0].resolve()
+    await botLists[0]
+    expect(listStarted[4]).toBe(true)
 
     ordinaryGates[0].resolve()
     await ordinaryCalls[0]
@@ -348,8 +336,8 @@ it('starts bots.chat.open and bots.list behind 8 held ordinary calls in the bot-
     await Promise.all([
       ...ordinaryCalls.slice(1),
       ordinary9,
-      botsList,
-      ...extraBotLists,
+      ...botLists.slice(1),
+      chatOpen,
       botShow,
       ...historyCalls,
       terminalResolve,

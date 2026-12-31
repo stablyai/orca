@@ -35,7 +35,6 @@ export function limitedRead(method: string): LimitedRead {
     case 'bots.discord.state':
     case 'bots.linear.state':
       return 'cloud'
-    case 'bots.chat.open':
     case 'bots.list':
       return 'bot'
     case 'files.readPreview':
