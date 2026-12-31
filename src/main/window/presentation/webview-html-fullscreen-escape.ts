@@ -47,7 +47,7 @@ function isPlainEscapeKeyDown(input: Input): boolean {
 /**
  * Chromium only exits a <webview>'s HTML fullscreen on Escape while that guest has focus, and
  * leaving window fullscreen (F11 / Toggle Full Screen) leaves HTML fullscreen stuck on the page.
- * Attach Escape and leave-full-screen hooks only while a guest in this window is in HTML fullscreen.
+ * Attach Escape hooks only while a guest in this window is in HTML fullscreen.
  */
 export function installWebviewHtmlFullscreenEscape(window: BrowserWindow): void {
   const host = window.webContents
@@ -55,7 +55,6 @@ export function installWebviewHtmlFullscreenEscape(window: BrowserWindow): void 
   const fullscreenGuests = new Set<WebContents>()
   const pendingExitGuests = new Set<WebContents>()
   const escapeListeners = new Map<WebContents, BeforeInputListener>()
-  let leaveFullScreenAttached = false
   let guestExitFallbackTimer: ReturnType<typeof setTimeout> | null = null
   let leaveFullScreenCheck: ReturnType<typeof setImmediate> | null = null
 
@@ -75,8 +74,8 @@ export function installWebviewHtmlFullscreenEscape(window: BrowserWindow): void 
     leaveFullScreenCheck = null
   }
 
-  // Only used when a fullscreen guest has crashed or been destroyed; exiting the host <webview>
-  // while the guest is alive leaves Chromium swallowing subsequent guest Escape keys.
+  // Only used when the fullscreen guest has crashed, been destroyed or already left; exiting the host
+  // <webview> before a live guest leaves Chromium swallowing subsequent guest Escape keys.
   const exitHostWebviewFullscreen = (): void => {
     if (window.isDestroyed() || host.isDestroyed()) {
       return
@@ -204,7 +203,12 @@ export function installWebviewHtmlFullscreenEscape(window: BrowserWindow): void 
   }
 
   const onLeaveFullScreen = (): void => {
-    if (leaveFullScreenCheck !== null || fullscreenGuests.size === 0) {
+    if (fullscreenGuests.size === 0) {
+      // On macOS, a page that leaves while the window still animates in leaves the host document behind.
+      exitHostWebviewFullscreen()
+      return
+    }
+    if (leaveFullScreenCheck !== null) {
       return
     }
     // leave-full-screen can arrive before leave-html-full-screen during a normal guest exit.
@@ -225,20 +229,10 @@ export function installWebviewHtmlFullscreenEscape(window: BrowserWindow): void 
     if (fullscreenGuests.size === 0 || window.isDestroyed() || host.isDestroyed()) {
       clearLeaveFullScreenCheck()
       detachAllEscapeListeners()
-      if (leaveFullScreenAttached) {
-        leaveFullScreenAttached = false
-        if (!window.isDestroyed()) {
-          window.removeListener('leave-full-screen', onLeaveFullScreen)
-        }
-      }
       return
     }
 
     attachEscapeListener(host, false)
-    if (!leaveFullScreenAttached) {
-      leaveFullScreenAttached = true
-      window.on('leave-full-screen', onLeaveFullScreen)
-    }
     for (const guest of attachedGuests) {
       if (fullscreenGuests.has(guest)) {
         detachEscapeListener(guest)
@@ -321,6 +315,7 @@ export function installWebviewHtmlFullscreenEscape(window: BrowserWindow): void 
     syncEscapeHooks()
   }
 
+  window.on('leave-full-screen', onLeaveFullScreen)
   host.on('did-attach-webview', onDidAttachWebview)
   host.on('render-process-gone', onHostRenderProcessGone)
   window.once('closed', () => {
