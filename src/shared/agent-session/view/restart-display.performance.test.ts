@@ -1,7 +1,19 @@
-import { expect, it } from 'vitest'
-import type { AgentJournalRenderItem } from '../journal/agent-session-journal-types'
+import { expect, it, vi } from 'vitest'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalSubmission
+} from '../journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '../journal/agent-session-journal-item-key'
+import * as startFailureRowKey from '../failures/structured-agent-session-start-failure-row-key'
 import { projectStructuredItemsToNativeChat } from './structured-agent-session-projection'
 import { createStructuredAgentSessionMessageProjection } from './structured-agent-session-message-stream'
+import { projectStructuredAgentSessionMessageRows } from './structured-agent-session-message-projection'
+import {
+  latestNativeChatOrcaStopCut,
+  latestNativeChatTurnSinceRequest
+} from '../../native-chat/transcript/continuation/native-chat-orca-stop-cut'
+import { withJoinedRestartRows } from '../../native-chat/transcript/continuation/native-chat-joined-restart-rows'
+import type { NativeChatMessage } from '../../native-chat/native-chat-types'
 import { noteRevisedInPlace } from './revised-in-place-lists'
 
 // #70533 reverted restart display because each update revisited the history.
@@ -42,4 +54,76 @@ it('projects only the appended reply and its revisions after a restart', () => {
     stream(edited, stable, stable)
     expect(visited).toBe(2)
   }
+})
+
+it('does 0 extra submission visits in Orca-stop cut, 0 unrelated start-key builds, and bounded revisedJoin at N=300 and N=3000', () => {
+  const mk = (i: number, over?: Partial<AgentJournalSubmission>): AgentJournalSubmission =>
+    Object.assign(
+      {
+        clientMessageId: `c-${i}`,
+        fence: 1,
+        payloadFingerprint: `fp-${i}`,
+        dispatchState: 'accepted' as const,
+        providerItemId: null,
+        reason: null,
+        submittedAt: i,
+        resolvedAt: i,
+        origin: 'client' as const,
+        answeredInTurn: null
+      },
+      over
+    )
+  const [cut, turn] = [latestNativeChatOrcaStopCut, latestNativeChatTurnSinceRequest]
+  for (const size of [300, 3000]) {
+    const subs = Array.from({ length: size }, (_, i) => mk(i))
+    const items: AgentJournalRenderItem[] = subs.map((s, i) => ({
+      itemId: agentJournalSubmissionKey(s.clientMessageId),
+      sequence: i + 1,
+      observedAt: i + 1,
+      revision: 1,
+      turnScope: { kind: 'thread' },
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: s.clientMessageId }] }
+    }))
+    const reads = (fn: (p: readonly AgentJournalSubmission[]) => void) => {
+      let n = 0
+      const get: ProxyHandler<AgentJournalSubmission[]>['get'] = (t, p, r) => (
+        typeof p === 'string' && /^\d+$/.test(p) && (n += 1),
+        Reflect.get(t, p, r)
+      )
+      fn(new Proxy(subs, { get }))
+      return n
+    }
+    expect(reads((p) => cut(items, p)) - reads((p) => turn(items, p))).toBe(0)
+    const spy = vi.spyOn(startFailureRowKey, 'structuredAgentSessionStartFailureRowIdentity')
+    try {
+      const rej = [mk(0, { dispatchState: 'rejected', reason: 'err' }), ...subs.slice(1)]
+      projectStructuredAgentSessionMessageRows(items, [], rej, projectStructuredItemsToNativeChat)
+      expect(spy).toHaveBeenCalledTimes(0)
+    } finally {
+      spy.mockRestore()
+    }
+  }
+  const row = (id: string, role: NativeChatMessage['role'], text: string, turnItemId?: string) => {
+    const orcaStop = turnItemId ? { cause: 'quit' as const, turnItemId } : undefined
+    return {
+      id,
+      role,
+      blocks: [{ type: 'text' as const, text, ...(orcaStop && { orcaStop }) }],
+      timestamp: 1,
+      source: 'transcript' as const
+    }
+  }
+  const note = 'Orca asked this agent to continue after a restart. Your own prompt was not re-sent.'
+  const pairs = Array.from({ length: 50 }, (_, i) => [
+    row(`s-${i}`, 'system', 'stop', `t-${i}`),
+    row(`n-${i}`, 'system', note)
+  ]).flat()
+  const msgs = [...pairs, row('tail', 'assistant', 'a')]
+  const turnKeys = msgs.map(() => undefined)
+  const j1 = withJoinedRestartRows({ messages: msgs, turnKeys })
+  const msgs2 = msgs.with(-1, { ...msgs.at(-1)!, blocks: [{ type: 'text', text: 'ab' }] })
+  noteRevisedInPlace(msgs2, msgs, [msgs2.length - 1])
+  const j2 = withJoinedRestartRows({ messages: msgs2, turnKeys })
+  expect([j1.messages.length, j2.messages[0] === j1.messages[0]]).toEqual([51, true])
+  expect(j2.messages[50]?.blocks[0]).toMatchObject({ text: 'ab' })
 })

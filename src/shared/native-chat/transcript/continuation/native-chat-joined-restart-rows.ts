@@ -3,8 +3,15 @@ import {
   noteRevisedInPlace,
   revisedInPlace
 } from '#shared/agent-session/view/revised-in-place-lists'
-import { AGENT_SESSION_RESTART_CONTINUATION_NOTE } from '#shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
+import {
+  AGENT_SESSION_RESTART_CONTINUATION_NOTE,
+  AGENT_SESSION_RESTART_CONTINUATION_REFUSED_NOTE as REFUSED,
+  AGENT_SESSION_RESTART_NOT_CONNECTED_NOTE as NOT_CONNECTED
+} from '#shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '#shared/agent-session/journal/agent-session-turn-notice'
+import { isStructuredAgentSessionStartFailureRow as isStartFail } from '../../../agent-session/failures/structured-agent-session-start-failure-row-key'
+import { readWholeAgentSessionFailureFact as readFact } from '../../../agent-session/failures/agent-session-failure'
+import { isJoinableStartFailureFact as isJoinable } from '../../../agent-session/failures/agent-session-start-notice-words'
 
 type Rows = {
   messages: readonly NativeChatMessage[]
@@ -15,6 +22,9 @@ type Rows = {
 export function isContinuedStop(block: NativeChatTextBlock): boolean {
   return 'restartContinued' in block
 }
+
+export const joinedRestartFailure = (b: NativeChatTextBlock) =>
+  'restartFailure' in b ? readFact(b.restartFailure) : undefined
 
 function soleSystemBlock(message: NativeChatMessage | undefined) {
   const block =
@@ -41,21 +51,48 @@ function isContinuedNote(message: NativeChatMessage | undefined): boolean {
   )
 }
 
-// One joined row per stop, so its drawn row keeps its identity across transcript updates.
-const joinedStops = new WeakMap<NativeChatMessage, NativeChatMessage>()
+const isRefused = (m?: NativeChatMessage) => {
+  const b = soleSystemBlock(m)
+  return Boolean(b && !b.failure && !b.orcaStop && (b.text === REFUSED || b.text === NOT_CONNECTED))
+}
 
-function joinedStop(message: NativeChatMessage): NativeChatMessage {
+const isFailure = (m?: NativeChatMessage) => {
+  const b = soleSystemBlock(m)
+  const f = b && !b.orcaStop ? readFact(b.failure) : undefined
+  return Boolean(
+    f && !m?.answersUnsent && m?.answersRestartContinuation && isStartFail(m.id) && isJoinable(f)
+  )
+}
+
+// One joined row per stop, so its drawn row keeps its identity across transcript updates.
+const joinedStops = new WeakMap<
+  NativeChatMessage,
+  { out: true | NativeChatTextBlock; row: NativeChatMessage }
+>()
+
+function joinedStop(
+  message: NativeChatMessage,
+  out: true | NativeChatTextBlock = true
+): NativeChatMessage {
   const known = joinedStops.get(message)
-  if (known) {
-    return known
+  if (known?.out === out) {
+    return known.row
   }
   const joined: NativeChatMessage = {
     ...message,
     blocks: message.blocks.map((block) =>
-      block.type === 'text' && block.orcaStop ? { ...block, restartContinued: true } : block
+      block.type === 'text' && block.orcaStop
+        ? out === true
+          ? { ...block, restartContinued: true }
+          : {
+              ...block,
+              restartFailure: out.failure,
+              providerFrame: block.providerFrame ?? out.providerFrame
+            }
+        : block
     )
   }
-  joinedStops.set(message, joined)
+  joinedStops.set(message, { out, row: joined })
   return joined
 }
 
@@ -75,7 +112,7 @@ function revisedJoin(rows: Rows): Rows | null {
     prior.turnKeys !== rows.turnKeys ||
     revision.at.some((index) =>
       [revision.from[index], rows.messages[index]].some(
-        (row) => isStop(row) || isContinuedNote(row)
+        (row) => isStop(row) || isContinuedNote(row) || isFailure(row) || isRefused(row)
       )
     )
   ) {
@@ -86,8 +123,22 @@ function revisedJoin(rows: Rows): Rows | null {
     return rows
   }
   const messages = prior.joined.messages.slice()
+  const d = prior.dropped
   const positions = revision.at.map((index) => {
-    const position = index - prior.dropped.filter((dropped) => dropped < index).length
+    let lo = 0
+    let hi = d.length
+    if (index <= d[hi - 1]!) {
+      while (lo < hi) {
+        const m = (lo + hi) >>> 1
+        if (d[m]! < index) {
+          lo = m + 1
+        } else {
+          hi = m
+        }
+      }
+      hi = lo
+    }
+    const position = index - hi
     messages[position] = rows.messages[index]!
     return position
   })
@@ -103,24 +154,53 @@ export function withJoinedRestartRows(rows: Rows): Rows {
   if (revised) {
     return revised
   }
+  const { messages: ms, turnKeys: tk } = rows
   const dropped: number[] = []
-  rows.messages.forEach((message, index) => {
-    if (!isContinuedNote(message) || !isStop(rows.messages[index - 1])) {
-      return
+  const out = new Map<number, true | NativeChatTextBlock>()
+  const ok = (i: number, j: number) => {
+    const m = ms[j]
+    const s = soleSystemBlock(ms[i])?.orcaStop?.turnItemId ?? ms[i]!.turnItemId
+    return Boolean(
+      m && (!tk[i] || !tk[j] || tk[i] === tk[j]) && !(s && m.turnItemId && m.turnItemId !== s)
+    )
+  }
+  for (let i = 0; i < ms.length; i += 1) {
+    const a = isStop(ms[i]) && ok(i, i + 1) ? ms[i + 1] : undefined
+    if (!a) {
+      continue
     }
-    const stopTurn = rows.turnKeys[index - 1]
-    const noteTurn = rows.turnKeys[index]
-    if (!stopTurn || !noteTurn || stopTurn === noteTurn) {
-      dropped.push(index)
+    if (isContinuedNote(a)) {
+      dropped.push(i + 1)
+      out.set(i, true)
+      i += 1
+      continue
     }
-  })
+    const b = ok(i, i + 2) ? ms[i + 2] : undefined
+    const f1 = isFailure(a)
+    const k = a.answersRestartContinuation
+    const tri =
+      Boolean(k && b?.answersRestartContinuation === k) &&
+      ((f1 && isRefused(b)) || (isRefused(a) && isFailure(b)))
+    const c = ms[i + 3]
+    if (tri && !isFailure(c) && !isRefused(c) && !isContinuedNote(c)) {
+      dropped.push(i + 1, i + 2)
+      out.set(i, soleSystemBlock(f1 ? a : b)!)
+      i += 2
+    } else if (!tri && f1 && !isContinuedNote(ms[i + 2]) && !isFailure(ms[i + 2])) {
+      dropped.push(i + 1)
+      out.set(i, soleSystemBlock(a)!)
+      i += 1
+    }
+  }
   const notes = new Set(dropped)
   const joined =
     dropped.length === 0
       ? rows
       : {
           messages: rows.messages.flatMap((message, index) =>
-            notes.has(index) ? [] : [notes.has(index + 1) ? joinedStop(message) : message]
+            notes.has(index)
+              ? []
+              : [out.has(index) ? joinedStop(message, out.get(index)!) : message]
           ),
           turnKeys: rows.turnKeys.filter((_, index) => !notes.has(index))
         }

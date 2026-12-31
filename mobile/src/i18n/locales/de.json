@@ -755,7 +755,11 @@
       "rebootUnnamed": "Der entfernte Server wurde während dieser Antwort neu gestartet.",
       "remote": "Die App auf {{machine}} wurde während dieser Antwort gestoppt.",
       "unnamedServer": "dem entfernten Server",
-      "update": "Die App auf {{machine}} wurde während dieser Antwort für ein Update neu gestartet."
+      "update": "Die App auf {{machine}} wurde während dieser Antwort für ein Update neu gestartet.",
+      "titleInterrupted": "Antwort unterbrochen",
+      "detailClosed": "Die App wurde auf {{machine}} geschlossen.",
+      "detailStopped": "Die App wurde auf {{machine}} gestoppt.",
+      "detailRestarted": "Die App wurde auf {{machine}} neu gestartet."
     },
     "interruptedContinue": {
       "failed": "Dieser Chat konnte nicht fortgesetzt werden. Erneut versuchen oder eine Nachricht senden.",

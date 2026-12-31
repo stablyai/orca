@@ -764,7 +764,11 @@
       "rebootUnnamed": "Le serveur distant a redémarré pendant cette réponse.",
       "remote": "L’application sur {{machine}} s’est arrêtée pendant que cette réponse était en cours.",
       "unnamedServer": "le serveur distant",
-      "update": "L’application sur {{machine}} a redémarré pour une mise à jour pendant que cette réponse était en cours."
+      "update": "L’application sur {{machine}} a redémarré pour une mise à jour pendant que cette réponse était en cours.",
+      "titleInterrupted": "Réponse interrompue",
+      "detailClosed": "L’application a été fermée sur {{machine}}.",
+      "detailStopped": "L’application s’est arrêtée sur {{machine}}.",
+      "detailRestarted": "L’application a redémarré sur {{machine}}."
     },
     "interruptedContinue": {
       "failed": "Impossible de poursuivre cette conversation. Réessayez ou envoyez un message.",

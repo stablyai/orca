@@ -9,7 +9,7 @@ import {
   NativeChatOrcaStopContext,
   type NativeChatOrcaStopView
 } from './native-chat-orca-stop-context'
-import { withJoinedRestartRows } from '../../conversation/slots/native-chat-joined-restart-rows'
+import { withJoinedRestartRows } from '#shared/native-chat/transcript/continuation/native-chat-joined-restart-rows'
 import { nativeChatNoticeBlock } from '#shared/native-chat/transcript/notices/native-chat-notice'
 import { NativeChatNoticeRow } from './NativeChatNoticeRow'
 

@@ -4558,7 +4558,11 @@
       "rebootUnnamed": "The remote server restarted while this response was in progress.",
       "remote": "The app on {{machine}} stopped while this response was in progress.",
       "canContinue": "You can continue in this conversation.",
-      "unnamedServer": "the remote server"
+      "unnamedServer": "the remote server",
+      "titleInterrupted": "Response interrupted",
+      "detailClosed": "The app was closed on {{machine}}.",
+      "detailStopped": "The app stopped on {{machine}}.",
+      "detailRestarted": "The app restarted on {{machine}}."
     },
     "interruptedContinue": {
       "failed": "Couldn't continue this chat. Try again, or send a message.",

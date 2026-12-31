@@ -33,6 +33,11 @@ import {
 import { projectStructuredItemsToNativeChat } from './structured-agent-session-projection'
 import { deliveredAgentMailRow } from './structured-agent-session-echo-rows'
 import { isStructuredAgentSessionStopNote } from './structured-agent-session-stop-note-identity'
+import { isStructuredAgentSessionStartFailureRow } from '../failures/structured-agent-session-start-failure-row-key'
+import {
+  AGENT_SESSION_RESTART_CONTINUATION_REFUSED_NOTE,
+  AGENT_SESSION_RESTART_NOT_CONNECTED_NOTE
+} from '../lifecycle/stopping/agent-session-restart-continuation'
 import {
   projectStructuredAgentSessionMessageRows,
   type StructuredAgentSessionItemProjector,
@@ -43,7 +48,11 @@ import {
 // Streamed commits mostly revise or append rows; re-deriving only those keeps a long chat's commit cost off its history.
 
 /** Whether a revision or append of this item can change only its own row. */
-function drawsOnlyItsOwnRow(item: AgentJournalRenderItem, hasUnreadSteers: boolean): boolean {
+function drawsOnlyItsOwnRow(
+  item: AgentJournalRenderItem,
+  hasUnreadSteers: boolean,
+  hasRejectedSubmissions: boolean
+): boolean {
   return (
     isQuestionNeutralAgentJournalItem(item) &&
     !isAgentSessionContextClear(item.body) &&
@@ -53,6 +62,13 @@ function drawsOnlyItsOwnRow(item: AgentJournalRenderItem, hasUnreadSteers: boole
       hasUnreadSteers &&
       item.body.kind === 'status' &&
       isStructuredAgentSessionStopNote(item.itemId)
+    ) &&
+    !(
+      hasRejectedSubmissions &&
+      item.body.kind === 'status' &&
+      (isStructuredAgentSessionStartFailureRow(item.itemId) ||
+        item.body.text === AGENT_SESSION_RESTART_CONTINUATION_REFUSED_NOTE ||
+        item.body.text === AGENT_SESSION_RESTART_NOT_CONNECTED_NOTE)
     )
   )
 }
@@ -135,8 +151,8 @@ function reuseMessages(
       return null
     }
     if (
-      !drawsOnlyItsOwnRow(before, previous.hasUnreadSteers) ||
-      !drawsOnlyItsOwnRow(item, previous.hasUnreadSteers) ||
+      !drawsOnlyItsOwnRow(before, previous.hasUnreadSteers, previous.hasRejectedSubmissions) ||
+      !drawsOnlyItsOwnRow(item, previous.hasUnreadSteers, previous.hasRejectedSubmissions) ||
       !sameQuestionTurnBoundary(before, item) ||
       compareAgentJournalItems(before, item) !== 0
     ) {
@@ -193,7 +209,7 @@ function reuseMessages(
   if (
     appended.some(
       (item) =>
-        !drawsOnlyItsOwnRow(item, previous.hasUnreadSteers) ||
+        !drawsOnlyItsOwnRow(item, previous.hasUnreadSteers, previous.hasRejectedSubmissions) ||
         previous.submissionIds.has(item.itemId) ||
         previous.optimisticIds.has(item.itemId)
     )

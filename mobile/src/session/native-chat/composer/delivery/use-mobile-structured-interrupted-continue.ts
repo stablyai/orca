@@ -5,6 +5,7 @@ import type {
 } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionLatestTurn } from '#shared/agent-session/agent-session-wire'
 import { latestNativeChatOrcaStopCut } from '#shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
+import { rowsBesideStreamedText } from '#shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import {
   failNativeChatInterruptedContinue,
   nativeChatInterruptedContinueState,
@@ -52,21 +53,23 @@ export function useMobileStructuredInterruptedContinue(
   const relayed = useRouteRelaysCapability(
     AGENT_SESSION_PHONE_CONTINUE_INTERRUPTED_RUNTIME_CAPABILITY
   )
+  const structureRows = rowsBesideStreamedText(items)
   const cut = useMemo(
-    () => latestNativeChatOrcaStopCut(items, submissions, undefined, latestTurn),
-    [items, submissions, latestTurn]
+    () => latestNativeChatOrcaStopCut(structureRows, submissions, undefined, latestTurn),
+    [structureRows, submissions, latestTurn]
   )
-  const { continueAvailable, offeredTurnItemId, failed } = nativeChatInterruptedContinueState({
-    capability: !input.hostSupport
-      ? 'unknown'
-      : input.hostSupport.continueInterrupted && relayed
-        ? 'supported'
-        : 'unsupported',
-    cut,
-    isWorking,
-    resuming: false,
-    attempt
-  })
+  const { continueAvailable, offeredTurnItemId, offeredKey, failed } =
+    nativeChatInterruptedContinueState({
+      capability: !input.hostSupport
+        ? 'unknown'
+        : input.hostSupport.continueInterrupted && relayed
+          ? 'supported'
+          : 'unsupported',
+      cut,
+      isWorking,
+      resuming: false,
+      attempt
+    })
   // Late answers only touch the session they were asked for.
   const updateAttempt = useCallback(
     (
@@ -78,11 +81,12 @@ export function useMobileStructuredInterruptedContinue(
     [sessionKey]
   )
   const continueNow = useCallback(() => {
-    if (offeredTurnItemId === null || !client || !sessionId) {
+    if (offeredTurnItemId === null || offeredKey === null || !client || !sessionId) {
       return
     }
     const turnItemId = offeredTurnItemId
-    setHeld({ sessionKey, attempt: { asked: turnItemId, failedOn: null } })
+    const askKey = offeredKey
+    setHeld({ sessionKey, attempt: { asked: askKey, failedOn: null } })
     void nativeChatInterruptedContinueAccepted(
       callAgentSession(client, 'agentSession.continueInterrupted', {
         sessionId,
@@ -90,10 +94,10 @@ export function useMobileStructuredInterruptedContinue(
       })
     ).then((accepted) => {
       if (!accepted) {
-        updateAttempt((current) => failNativeChatInterruptedContinue(current, turnItemId))
+        updateAttempt((current) => failNativeChatInterruptedContinue(current, askKey))
       }
     })
-  }, [offeredTurnItemId, client, sessionId, sessionKey, updateAttempt])
+  }, [offeredTurnItemId, offeredKey, client, sessionId, sessionKey, updateAttempt])
   const dismissFailure = useCallback(
     () => updateAttempt((current) => ({ ...current, failedOn: null })),
     [updateAttempt]

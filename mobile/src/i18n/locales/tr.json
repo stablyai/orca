@@ -708,7 +708,11 @@
       "rebootUnnamed": "Bu yanıt sürerken uzak sunucu yeniden başlatıldı.",
       "remote": "Bu yanıt hazırlanırken {{machine}} üzerindeki uygulama durdu.",
       "unnamedServer": "uzak sunucu",
-      "update": "Bu yanıt hazırlanırken {{machine}} üzerindeki uygulama bir güncelleme için yeniden başlatıldı."
+      "update": "Bu yanıt hazırlanırken {{machine}} üzerindeki uygulama bir güncelleme için yeniden başlatıldı.",
+      "titleInterrupted": "Yanıt kesintiye uğradı",
+      "detailClosed": "Uygulama {{machine}} üzerinde kapatıldı.",
+      "detailStopped": "Uygulama {{machine}} üzerinde durdu.",
+      "detailRestarted": "Uygulama {{machine}} üzerinde yeniden başlatıldı."
     },
     "interruptedContinue": {
       "failed": "Bu sohbete devam edilemedi. Yeniden deneyin veya bir mesaj gönderin.",

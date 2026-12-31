@@ -24,6 +24,20 @@ import { compareNativeChatTranscriptMessages } from '../../native-chat/transcrip
 import type { NativeChatMessage } from '../../native-chat/native-chat-types'
 import { dispatchWasWithdrawn } from '../requests/structured-agent-session-dispatch-rejection'
 import { isStructuredAgentSessionStartFailureRow } from '../failures/structured-agent-session-start-failure-row-key'
+import {
+  inRestartScope,
+  matchesRestartStartFailure
+} from '../../native-chat/transcript/continuation/native-chat-orca-stop-cut'
+import { readAgentSessionOrcaStop } from '../lifecycle/stopping/agent-session-orca-stop'
+import {
+  AGENT_SESSION_RESTART_CONTINUATION_NOTE,
+  AGENT_SESSION_RESTART_CONTINUATION_REFUSED_NOTE,
+  AGENT_SESSION_RESTART_CONTINUATION_UNCONFIRMED_NOTE,
+  AGENT_SESSION_RESTART_NOT_CONNECTED_NOTE
+} from '../lifecycle/stopping/agent-session-restart-continuation'
+import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../journal/agent-session-turn-notice'
+import { readAgentJournalTurn } from '../lifecycle/records/agent-session-turn-record'
+import { isCrossProviderHarnessSwitchStatus } from '../lifecycle/provider-switch/agent-session-provider-switch'
 import { isRootAgentJournalItem } from '../journal/agent-session-journal-producer'
 import { projectStructuredItemsToNativeChat } from './structured-agent-session-projection'
 import {
@@ -134,6 +148,121 @@ function startFailureRowsAfter(
   return rows
 }
 
+type RestartTrackState = {
+  stopTurnId?: string
+  attempt?: {
+    itemId: string
+    sub: AgentJournalSubmission
+    failureId?: string
+    noteId?: string
+    ambiguous?: boolean
+  }
+  matches?: Map<string, string>
+  superseded?: Set<string>
+}
+
+const isRestartRefusedStatus = (
+  body: Extract<AgentJournalRenderItem['body'], { kind: 'status' }>
+) =>
+  (body.text === AGENT_SESSION_RESTART_CONTINUATION_REFUSED_NOTE ||
+    body.text === AGENT_SESSION_RESTART_NOT_CONNECTED_NOTE) &&
+  !body.failure &&
+  !body.orcaStop &&
+  !body.providerFrame &&
+  (!body.tone || body.tone === 'error' || body.tone === 'warning') &&
+  (!body.presentation || body.presentation === AGENT_SESSION_TURN_NOTICE_PRESENTATION)
+
+const isHostRestartAttempt = (
+  body: Extract<AgentJournalRenderItem['body'], { kind: 'message' }>,
+  sub: AgentJournalSubmission | undefined
+): sub is AgentJournalSubmission =>
+  body.origin === 'restart-continuation' &&
+  !body.command &&
+  sub?.origin === 'host' &&
+  !dispatchWasWithdrawn(sub) &&
+  !agentJournalSubmissionReturnedToCard(sub)
+
+function trackRestartAttemptItem(
+  state: RestartTrackState,
+  item: AgentJournalRenderItem | null,
+  byId: ReadonlyMap<string, AgentJournalSubmission>,
+  replaced: ReadonlySet<string> | ReadonlyMap<string, string>
+): void {
+  const commit = (clearStop = false, supersede = false) => {
+    const a = state.attempt
+    if (a && !a.ambiguous && a.failureId !== undefined) {
+      if (supersede) {
+        const s = (state.superseded ??= new Set()).add(a.itemId).add(a.failureId)
+        if (a.noteId !== undefined) {
+          s.add(a.noteId)
+        }
+      } else if (!replaced.has(a.failureId)) {
+        const m = (state.matches ??= new Map()).set(a.failureId, a.itemId)
+        if (a.noteId !== undefined) {
+          m.set(a.noteId, a.itemId)
+        }
+      }
+    }
+    state.attempt = undefined
+    if (clearStop) {
+      state.stopTurnId = undefined
+    }
+  }
+  if (!item) {
+    return commit()
+  }
+  const { body } = item
+  const root = isRootAgentJournalItem(item)
+  if (
+    isAgentSessionContextClear(body) ||
+    isCrossProviderHarnessSwitchStatus(body) ||
+    (root && readAgentJournalTurn(body))
+  ) {
+    return commit(true)
+  }
+  if (body.kind === 'status') {
+    const stop = readAgentSessionOrcaStop(body.orcaStop)
+    if (stop) {
+      commit()
+      state.stopTurnId =
+        stop.cause !== 'move' && item.turnScope?.kind === 'turn'
+          ? item.turnScope.turnItemId
+          : undefined
+    } else if (
+      body.text === AGENT_SESSION_RESTART_CONTINUATION_NOTE ||
+      body.text === AGENT_SESSION_RESTART_CONTINUATION_UNCONFIRMED_NOTE
+    ) {
+      commit(true)
+    } else if (state.stopTurnId && state.attempt && !state.attempt.ambiguous) {
+      const a = state.attempt
+      if (isRestartRefusedStatus(body) && inRestartScope(item.turnScope, state.stopTurnId)) {
+        a.ambiguous ||= a.noteId !== undefined
+        a.noteId ??= item.itemId
+      } else if (
+        isStructuredAgentSessionStartFailureRow(item.itemId) &&
+        matchesRestartStartFailure(item, body, state.stopTurnId, a.sub, byId)
+      ) {
+        a.ambiguous ||= a.failureId !== undefined
+        a.failureId ??= item.itemId
+      }
+    }
+  } else if (root && body.kind === 'message' && body.role === 'user') {
+    const sub = byId.get(item.itemId)
+    const sameStop =
+      state.stopTurnId !== undefined &&
+      inRestartScope(item.turnScope, state.stopTurnId) &&
+      isHostRestartAttempt(body, sub)
+    const eligible = sameStop && sub.dispatchState === 'rejected' && !sub.answeredInTurn
+    commit(!eligible, sameStop)
+    state.attempt = eligible ? { itemId: item.itemId, sub } : undefined
+  } else if (
+    root &&
+    !(item.turnScope?.kind === 'turn' && item.turnScope.turnItemId === state.stopTurnId)
+  ) {
+    commit(true)
+  }
+}
+
 /** Start-failure rows hidden because a later resend replaced the rejected send they answered. */
 export function structuredAgentSessionReplacedStartFailureRowIds(
   items: readonly AgentJournalRenderItem[],
@@ -147,7 +276,21 @@ export function structuredAgentSessionReplacedStartFailureRowIds(
     structuredAgentSessionCommandItemIds(items),
     items.filter((item) => isAgentSessionContextClear(item.body)).map((item) => item.sequence)
   )
-  return resent.size > 0 ? new Set(startFailureRowsAfter(items, resent).keys()) : resent
+  const replaced = resent.size > 0 ? new Set(startFailureRowsAfter(items, resent).keys()) : resent
+  if (submissions.some((s) => s.origin === 'host' && s.dispatchState === 'rejected')) {
+    const byId = new Map(submissions.map((s) => [agentJournalSubmissionKey(s.clientMessageId), s]))
+    const state: RestartTrackState = {}
+    for (const item of items) {
+      trackRestartAttemptItem(state, item, byId, replaced)
+    }
+    trackRestartAttemptItem(state, null, byId, replaced)
+    for (const id of state.superseded ?? []) {
+      if (isStructuredAgentSessionStartFailureRow(id)) {
+        replaced.add(id)
+      }
+    }
+  }
+  return replaced
 }
 
 export function projectStructuredAgentSessionMessages(
@@ -170,6 +313,7 @@ export type StructuredAgentSessionMessageRows = {
   conversationEnd: number
   hasStoppedSends: boolean
   hasUnreadSteers: boolean
+  hasRejectedSubmissions: boolean
 }
 
 export function projectStructuredAgentSessionMessageRows(
@@ -212,9 +356,19 @@ export function projectStructuredAgentSessionMessageRows(
     .filter((itemId) => inPlace.has(itemId))
   const unsentFailures =
     unsentByPerson.length > 0 ? startFailureRowsAfter(items, new Set(unsentByPerson)) : undefined
-  const visibleItems: AgentJournalRenderItem[] = []
-  const unsentItems: AgentJournalRenderItem[] = []
+  const submissionsByItemId = new Map(
+    submissions.map((submission) => [
+      agentJournalSubmissionKey(submission.clientMessageId),
+      submission
+    ])
+  )
+  let visibleItems: AgentJournalRenderItem[] = []
+  let unsentItems: AgentJournalRenderItem[] = []
   let pairDshResults = false
+  const restartState: RestartTrackState = {}
+  const trackRestarts = submissions.some(
+    (s) => s.origin === 'host' && s.dispatchState === 'rejected'
+  )
   for (const item of items) {
     if (inPlace.has(item.itemId)) {
       unsentItems.push(item)
@@ -222,18 +376,24 @@ export function projectStructuredAgentSessionMessageRows(
       visibleItems.push(item)
       pairDshResults ||= needsDshResultPairing(item)
     }
+    if (trackRestarts) {
+      trackRestartAttemptItem(restartState, item, submissionsByItemId, replacedFailures)
+    }
   }
+  if (trackRestarts) {
+    trackRestartAttemptItem(restartState, null, submissionsByItemId, replacedFailures)
+  }
+  const superseded = restartState.superseded
+  if (superseded?.size) {
+    visibleItems = visibleItems.filter((item) => !superseded.has(item.itemId))
+    unsentItems = unsentItems.filter((item) => !superseded.has(item.itemId))
+  }
+  const restartFailures = restartState.matches
   if (pairDshResults) {
     reconcileDshTaskFailures(visibleItems)
   }
   const journalled = new Set(
     optimistic.length > 0 ? visibleItems.map((item) => item.itemId) : undefined
-  )
-  const submissionsByItemId = new Map(
-    submissions.map((submission) => [
-      agentJournalSubmissionKey(submission.clientMessageId),
-      submission
-    ])
   )
   const unreadSteers = structuredAgentSessionUnreadSteers(visibleItems, submissions)
   const clearedNotes = clearedAutomationResultIds(visibleItems)
@@ -253,9 +413,7 @@ export function projectStructuredAgentSessionMessageRows(
           }
         : submission?.queuedMessageId && row.from
           ? deliveredAgentMailRow(row, submission.queuedMessageId)
-          : unsentFailures?.has(row.id)
-            ? { ...row, answersUnsent: unsentFailures.get(row.id) }
-            : withNotAnswered(row, submission)
+          : withFailureOrStopMark(row, submission, unsentFailures, restartFailures)
     // Until handover, queued sends have no conversation position.
     if (
       submission &&
@@ -306,7 +464,8 @@ export function projectStructuredAgentSessionMessageRows(
     output,
     conversationEnd: placed.length,
     hasStoppedSends: stoppedBeforeStart.size > 0,
-    hasUnreadSteers: unreadSteers.size > 0
+    hasUnreadSteers: unreadSteers.size > 0,
+    hasRejectedSubmissions: rejected.size > 0
   }
 }
 
@@ -349,11 +508,21 @@ export function pendingStructuredSessionPrompts({
   )
 }
 
-/** A steer a Stop or a close cut off before the agent read it; other marker values are ignored. */
-function withNotAnswered(
+/** Annotate a failed-start row with the send it answered, or mark an unanswered steer. */
+function withFailureOrStopMark(
   row: NativeChatMessage,
-  submission: AgentJournalSubmission | undefined
+  submission: AgentJournalSubmission | undefined,
+  unsentFailures: ReadonlyMap<string, string> | undefined,
+  restartFailures: ReadonlyMap<string, string> | undefined
 ): NativeChatMessage {
+  const answersUnsent = unsentFailures?.get(row.id)
+  if (answersUnsent !== undefined) {
+    return { ...row, answersUnsent }
+  }
+  const answersRestartContinuation = restartFailures?.get(row.id)
+  if (answersRestartContinuation !== undefined) {
+    return { ...row, answersRestartContinuation }
+  }
   const notAnswered = submission?.dispatchState === 'accepted' ? submission.notAnswered : undefined
   return notAnswered === 'stop' || notAnswered === 'close' ? { ...row, notAnswered } : row
 }

@@ -402,8 +402,9 @@ export function MobileNativeChatNoticeRow({
               accessibilityHint: signIn.hint
             }
           : (verify?.action ?? null)
+      const lineTone = notice.orcaStop && startCard ? 'error' : look.tone
       const details = detail || payload ? diagnosticString : null
-      if (!look.tone && !action && !details && !signedIn) {
+      if (!lineTone && !action && !details && !signedIn) {
         return <MobileNativeChatQuietNotice {...quiet}>{shownText}</MobileNativeChatQuietNotice>
       }
       return (
@@ -411,13 +412,13 @@ export function MobileNativeChatNoticeRow({
           icon={
             signedIn
               ? CircleCheck
-              : look.tone === 'warning'
+              : lineTone === 'warning'
                 ? AlertTriangle
-                : look.tone === 'error'
+                : lineTone === 'error'
                   ? AlertCircle
                   : Info
           }
-          tone={look.tone === 'error' ? 'red' : look.tone === 'warning' ? 'amber' : 'neutral'}
+          tone={lineTone === 'error' ? 'red' : lineTone === 'warning' ? 'amber' : 'neutral'}
           muted={muted}
           text={shownText}
           action={action}

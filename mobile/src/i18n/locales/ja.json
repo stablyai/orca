@@ -754,7 +754,11 @@
       "rebootUnnamed": "この応答の処理中にリモートサーバーが再起動しました。",
       "remote": "この応答の途中で、{{machine}} のアプリが停止しました。",
       "unnamedServer": "リモートサーバー",
-      "update": "この応答の途中で、{{machine}} のアプリがアップデートのため再起動しました。"
+      "update": "この応答の途中で、{{machine}} のアプリがアップデートのため再起動しました。",
+      "titleInterrupted": "応答が中断されました",
+      "detailClosed": "{{machine}} でアプリが閉じられました。",
+      "detailStopped": "{{machine}} でアプリが停止しました。",
+      "detailRestarted": "{{machine}} でアプリが再起動しました。"
     },
     "interruptedContinue": {
       "failed": "このチャットを続行できませんでした。もう一度試すか、メッセージを送信してください。",

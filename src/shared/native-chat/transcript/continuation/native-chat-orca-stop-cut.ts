@@ -9,15 +9,22 @@ import type { AgentSessionLatestTurn } from '../../../agent-session/agent-sessio
 import { isRootAgentJournalItem } from '../../../agent-session/journal/agent-session-journal-producer'
 import { readWholeAgentSessionFailureFact } from '../../../agent-session/failures/agent-session-failure'
 import type {
+  AgentJournalItemBody,
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../../../agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnLifecycle } from '../../../agent-session/journal/agent-journal-turn-lifecycle'
 import {
   agentJournalCardReturnedItemIds,
+  agentJournalSubmissionProvenUnwritten,
   type AgentJournalCardSubmission
 } from '../../../agent-session/requests/agent-session-queued-submission'
-import { agentJournalSubmissionKey } from '../../../agent-session/journal/agent-session-journal-item-key'
+import {
+  agentJournalItemKey,
+  agentJournalSubmissionKey,
+  parseAgentJournalItemKey
+} from '../../../agent-session/journal/agent-session-journal-item-key'
+import { structuredAgentSessionStartFailureRowIdentity } from '../../../agent-session/failures/structured-agent-session-start-failure-row-key'
 import { STALE_SESSION_ROW_PREFIX } from '../../../agent-session/lifecycle/stopping/agent-session-stop-row-identity'
 import { isStructuredAgentSessionCommandTurnId } from '../../../agent-session/view/structured-agent-session-command-turn-identity'
 import {
@@ -60,6 +67,8 @@ export function orcaStopCauseOfRow(item: AgentJournalRenderItem): AgentSessionOr
 export type NativeChatOrcaStopCut = {
   turnItemId: string
   cause: AgentSessionOrcaStopCause
+  /** Latest proven-unwritten refused restart continuation after this cut, if any. */
+  refusedContinuationId?: string
 }
 
 export function refusedUsageLimitContinue(
@@ -76,6 +85,59 @@ export function refusedUsageLimitContinue(
     failure.refusal?.code === 'agent_session_operation_invalid' &&
     failure.refusal.details?.reason === 'continuationSuperseded'
   )
+}
+
+/** Only a host restart continuation proven unwritten before delivery can leave the Orca-stop cut open. */
+export function refusedRestartContinuation(
+  send: Pick<
+    AgentJournalSubmission,
+    | 'origin'
+    | 'dispatchState'
+    | 'handoverRecorded'
+    | 'handedOverAt'
+    | 'rejection'
+    | 'answeredInTurn'
+  >,
+  body: AgentJournalItemBody | null | undefined
+): boolean {
+  return (
+    send.origin === 'host' &&
+    send.dispatchState === 'rejected' &&
+    !send.answeredInTurn &&
+    agentJournalSubmissionProvenUnwritten(send) &&
+    body?.kind === 'message' &&
+    body.role === 'user' &&
+    body.origin === 'restart-continuation'
+  )
+}
+
+function classifyTurnSinceRequestSubmissions(
+  submissions: readonly (AgentJournalCardSubmission & Pick<AgentJournalSubmission, 'origin'>)[],
+  ignoreUnconfirmedPending: boolean,
+  collectRefusedRestarts: boolean
+) {
+  const ignoredSubmissionIds = agentJournalCardReturnedItemIds(submissions)
+  let refusedRestartCandidates: Map<string, AgentJournalCardSubmission> | undefined
+  for (const submission of submissions) {
+    if (
+      refusedUsageLimitContinue(submission) ||
+      (ignoreUnconfirmedPending &&
+        (submission.dispatchState === 'pending' || submission.dispatchState === 'unknown'))
+    ) {
+      ignoredSubmissionIds.add(agentJournalSubmissionKey(submission.clientMessageId))
+    } else if (
+      collectRefusedRestarts &&
+      submission.origin === 'host' &&
+      submission.dispatchState === 'rejected'
+    ) {
+      refusedRestartCandidates ??= new Map()
+      refusedRestartCandidates.set(
+        agentJournalSubmissionKey(submission.clientMessageId),
+        submission
+      )
+    }
+  }
+  return { ignoredSubmissionIds, refusedRestartCandidates }
 }
 
 /** Latest root turn only if no later request or in-flight send exists; steers, conversation commands and sends a queued card took back do not count as new requests.
@@ -97,6 +159,8 @@ export function latestNativeChatTurnSinceRequest(
     countCommandTurns?: boolean
     /** The host's newest turn record: a long turn's own row can predate the loaded tail. */
     latestTurn?: AgentSessionLatestTurn | null
+    /** Opt-in for Orca-stop cut: skips proven-unwritten refused restart continuations, invoked newest-first. */
+    onRefusedRestartContinuation?: (clientMessageId: string) => void
   }
 ): { turnItem: AgentJournalRenderItem; verdict: AgentTurnOutcome | null } | null {
   const ignoreUnconfirmedPending = options?.ignoreUnconfirmedPending === true
@@ -106,17 +170,13 @@ export function latestNativeChatTurnSinceRequest(
   ) {
     return null
   }
+  const onRefusedRestart = options?.onRefusedRestartContinuation
   const commandTurns = options?.countCommandTurns ? null : commandTurnsOf(items, bodyOf)
-  const ignoredSubmissionIds = agentJournalCardReturnedItemIds(submissions)
-  for (const submission of submissions) {
-    if (
-      refusedUsageLimitContinue(submission) ||
-      (ignoreUnconfirmedPending &&
-        (submission.dispatchState === 'pending' || submission.dispatchState === 'unknown'))
-    ) {
-      ignoredSubmissionIds.add(agentJournalSubmissionKey(submission.clientMessageId))
-    }
-  }
+  const { ignoredSubmissionIds, refusedRestartCandidates } = classifyTurnSinceRequestSubmissions(
+    submissions,
+    ignoreUnconfirmedPending,
+    onRefusedRestart !== undefined
+  )
   let skipReports: boolean | undefined
   let workedTurns: ReturnType<typeof workedTurnsAfter> | undefined
   for (let index = items.length - 1; index >= 0; index -= 1) {
@@ -135,6 +195,11 @@ export function latestNativeChatTurnSinceRequest(
       continue
     }
     if (item.body.kind === 'message' && item.body.role === 'user') {
+      const refused = refusedRestartCandidates?.get(item.itemId)
+      if (refused && refusedRestartContinuation(refused, item.body)) {
+        onRefusedRestart?.(refused.clientMessageId)
+        continue
+      }
       return null
     }
     const turn = readAgentJournalTurn(item.body)
@@ -255,6 +320,7 @@ export function latestNativeChatOrcaStopCut(
 ): NativeChatOrcaStopCut | null {
   // A turn's rows follow its turn row, so the one scan that finds the turn passes its stop row.
   const causes = new Map<string, AgentSessionOrcaStopCause>()
+  let refusedContinuationId: string | undefined
   const latest = latestNativeChatTurnSinceRequest(
     items,
     submissions,
@@ -266,14 +332,21 @@ export function latestNativeChatOrcaStopCut(
         causes.set(item.turnScope.turnItemId, cause)
       }
     },
-    { latestTurn }
+    {
+      latestTurn,
+      onRefusedRestartContinuation: (id) => {
+        refusedContinuationId ??= id
+      }
+    }
   )
   if (!latest || latest.verdict !== 'interruption') {
     return null
   }
   const turnItemId = latest.turnItem.itemId
   const cause = causes.get(turnItemId)
-  return cause ? { turnItemId, cause } : null
+  return cause
+    ? { turnItemId, cause, ...(refusedContinuationId ? { refusedContinuationId } : {}) }
+    : null
 }
 
 /** Intentional shutdown is cancellation in status; retain raw cut verdicts for Continue. */
@@ -302,4 +375,46 @@ export function nativeChatStatusRequestOutcome(
   return verdict === 'interruption' && stop && !isUnplannedAgentSessionOrcaStop(stop.cause)
     ? 'cancellation'
     : verdict
+}
+
+const canonicalJson = (v: unknown): string =>
+  JSON.stringify(v, (_k, x: unknown) =>
+    x && typeof x === 'object' && !Array.isArray(x)
+      ? Object.fromEntries(
+          Object.keys(x)
+            .sort()
+            .map((k) => [k, Reflect.get(x, k)])
+        )
+      : x
+  )
+
+export const inRestartScope = (scope: AgentJournalRenderItem['turnScope'], stopTurnId: string) =>
+  scope?.kind === 'thread' || (scope?.kind === 'turn' && scope.turnItemId === stopTurnId)
+
+export function matchesRestartStartFailure(
+  item: AgentJournalRenderItem,
+  body: Extract<AgentJournalRenderItem['body'], { kind: 'status' }>,
+  stopTurnId: string,
+  sub: AgentJournalSubmission,
+  byId: ReadonlyMap<string, AgentJournalSubmission>
+): boolean {
+  const id = parseAgentJournalItemKey(item.itemId)
+  const key =
+    id?.provider === 'orca' && id.clientMessageId.startsWith('start-failure:')
+      ? id.clientMessageId.slice('start-failure:'.length)
+      : undefined
+  if (!key || !inRestartScope(item.turnScope, stopTurnId)) {
+    return false
+  }
+  const exact =
+    item.itemId ===
+    agentJournalItemKey(structuredAgentSessionStartFailureRowIdentity(sub.clientMessageId))
+  if (!exact && byId.has(agentJournalSubmissionKey(key))) {
+    return false
+  }
+  const rowFact = readWholeAgentSessionFailureFact(body.failure)
+  const subFact = readWholeAgentSessionFailureFact(sub.rejection)
+  const same = Boolean(rowFact && subFact && canonicalJson(rowFact) === canonicalJson(subFact))
+  // Generation fallback requires positive fact evidence from both the row and the submission.
+  return exact ? !rowFact || !subFact || same : same
 }

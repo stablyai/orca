@@ -1,5 +1,8 @@
 import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
-import { refusedUsageLimitContinue } from '../../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
+import {
+  refusedRestartContinuation,
+  refusedUsageLimitContinue
+} from '../../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
 import { isStructuredAgentSessionNonRequestRow } from '../../../../shared/agent-session/requests/structured-agent-session-latest-request'
 import { agentJournalSubmissionReturnedToCard } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import { isJournalSqlSkippedWakeTurn } from '../status/journal-sql-wake-turn'
@@ -13,7 +16,8 @@ export function isJournalSqlSkippedRequestRow(
   item: JournalStatusItem['item'],
   commands: Pick<ReadonlySet<string>, 'has'>,
   skipReports: () => boolean = () => true,
-  onRefused?: (send: AgentJournalSubmission) => void
+  onRefused?: (send: AgentJournalSubmission) => void,
+  skipRefusedRestartContinuation = false
 ): boolean {
   if (isStructuredAgentSessionNonRequestRow(item, commands)) {
     return true
@@ -24,6 +28,9 @@ export function isJournalSqlSkippedRequestRow(
   const send = state.inputForItem(item.itemId)
   if (send && refusedUsageLimitContinue(send)) {
     onRefused?.(send)
+    return true
+  }
+  if (skipRefusedRestartContinuation && send && refusedRestartContinuation(send, item.body)) {
     return true
   }
   return (
