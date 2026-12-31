@@ -2103,7 +2103,7 @@
       },
       "cliUpdateCheck": {
         "title": "Agent CLI updates",
-        "description": "Update supported local CLIs between sessions",
+        "description": "Auto-update native Claude Code on macOS and Linux. Verified local OpenCode 2 installs, macOS Claude Code app bundles and Codex via npm on Apple silicon Macs require explicit opt-in. Update other installs manually.",
         "keywordCli": "cli",
         "keywordUpdate": "update",
         "keywordUpdates": "updates",
@@ -36807,7 +36807,7 @@
     "unconfirmed": "Unconfirmed",
     "loading": "Loading…",
     "choose": "Choose…",
-    "automaticHelp": "Update supported CLIs between sessions",
+    "automaticHelp": "On macOS and Linux, native Claude Code can update between sessions. Select Auto-update explicitly to include verified local installs of OpenCode 2, macOS Claude Code app bundles and Codex via npm on Apple silicon Macs. Update other installs manually.",
     "automaticOnceChosen": "Select {{mode}} again in Settings to update automatically: {{clis}}",
     "veto": "Auto-update unavailable on {{host}}",
     "saved": "Saved",

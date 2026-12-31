@@ -413,7 +413,10 @@ export function AgentCliUpdateCheckSetting({
   ) : mode === 'off' ? (
     t('agentCliUpdate.offHelp', 'Orca won’t check for CLI updates')
   ) : mode === 'auto' && !paired ? (
-    t('agentCliUpdate.automaticHelp', 'Update supported CLIs between sessions')
+    t(
+      'agentCliUpdate.automaticHelp',
+      'On macOS and Linux, native Claude Code can update between sessions. Select Auto-update explicitly to include verified local installs of OpenCode 2, macOS Claude Code app bundles and Codex via npm on Apple silicon Macs. Update other installs manually.'
+    )
   ) : (
     t('agentCliUpdate.remindHelp', 'Show update reminders')
   )
