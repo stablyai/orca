@@ -146,7 +146,11 @@ export function SourceControlPanelContent({
         repositoryHuge={repositoryHuge}
         statusReadError={statusReadError}
         worktreeId={currentWorktreeId}
-        retryScopeKey={`${activeWorktree.hostId ?? LOCAL_EXECUTION_HOST_ID}:${currentWorktreeId}`}
+        retryScopeKey={[
+          activeWorktree.hostId ?? LOCAL_EXECUTION_HOST_ID,
+          activeWorktree.runtimeOwnerEnvironmentId,
+          currentWorktreeId
+        ].join(':')}
         onRetryStatus={refreshActiveGitStatus}
         onStageAllChanges={handleStageWorktreeChanges}
         isExecutingBulk={isExecutingBulk}
