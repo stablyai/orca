@@ -132,7 +132,8 @@ describe('report turn continuation keeps its connector thread link', () => {
         readLoadedCut: async () => cut,
         host: {
           adapter: {
-            usageLimitWork: () => (provider === 'antigravity' ? 'schedule-or-workflow' : undefined)
+            usageLimitWork: () =>
+              provider === 'antigravity' ? { command: false, schedule: true } : undefined
           },
           store: {
             hostId: 'local',
