@@ -121,18 +121,19 @@ export function hasSlackMentionMarkup(text: string): boolean {
 
 /** An agent's own words with the Slack mentions in them as plain names, for a notification or a
  *  preview. Only what carries a Slack id is read; any other `<…>` is the agent's text. */
-export function slackMentionsPlainText(text: string, people?: SlackPeople | null): string {
+export function slackMentionsPlainText(text: string): string {
   return text.includes('<')
-    ? text.replace(SLACK_ID_TOKEN, (raw, body: string) => slackTokenSegment(raw, body, people).text)
+    ? text.replace(SLACK_ID_TOKEN, (raw, body: string) => slackTokenSegment(raw, body).text)
     : text
 }
 
 /** Run `transform` while shielding resolved Slack mention text from syntax stripping (e.g. Markdown). */
 export function transformWithPlainSlackMentions(
   text: string,
-  transform: (masked: string) => string
+  transform: (masked: string) => string,
+  tokens = SLACK_ID_TOKEN
 ): string {
-  if (!hasSlackMentionMarkup(text)) {
+  if (!text.includes('<')) {
     return transform(text)
   }
   let tag = '\uE000'
@@ -148,8 +149,11 @@ export function transformWithPlainSlackMentions(
     tag = cp <= 0xf8ff ? String.fromCharCode(cp) : '\uE000\uE002'
   }
   const mentions: string[] = []
-  const masked = text.replace(SLACK_ID_TOKEN, (raw, body: string) => {
-    mentions.push(slackTokenSegment(raw, body).text)
+  const masked = text.replace(tokens, (raw) => {
+    if (!raw.startsWith('<')) {
+      return raw
+    }
+    mentions.push(slackTokenSegment(raw, raw.slice(1, -1)).text)
     return `${tag}${mentions.length - 1}\uE001`
   })
   return unmaskMentions(transform(masked), tag, mentions)

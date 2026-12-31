@@ -317,7 +317,7 @@ function historyPage(
     fence: request.fence,
     subagentRoster: readJournalDomainHistoryRoster(db, prefix, items),
     // An older page keeps the names its first page brought.
-    askers: cursor ? undefined : readJournalDomainHistoryAskers(db, prefix)
+    askers: cursor ? undefined : readJournalDomainHistoryAskers(db, where, prefix)
   })
 }
 

@@ -5,7 +5,7 @@ import {
 import type { NativeChatStructuredComposerTransport } from '../composer/submit/native-chat-structured-composer-transport'
 import { NativeChatWaitingAgentMailRowsContext } from '../queue/NativeChatWaitingAgentMailActions'
 import type { AgentSessionHistoryPage } from '#shared/agent-session/agent-session-wire'
-import { slackPeopleOf } from '#shared/connectors/slack-mention-tokens'
+import { chatPeopleSeed, slackPeopleOf } from '#shared/connectors/slack-mention-tokens'
 import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react'
 import {
   projectionBesideStreamedText,
@@ -161,11 +161,8 @@ export function NativeChatSubagentTranscripts({
         : { ...props.session, messages: mainMessages },
     [mainMessages, props.session]
   )
-  const inBotChat = Boolean(props.turnBot)
-  const slackPeople = useMemo(
-    () => slackPeopleOf(mainMessages, askers, inBotChat),
-    [askers, inBotChat, mainMessages]
-  )
+  const seed = useMemo(() => chatPeopleSeed(askers), [askers])
+  const slackPeople = useMemo(() => slackPeopleOf(mainMessages, seed), [mainMessages, seed])
   const mainRef = useRef<HTMLDivElement>(null)
   const sheetView = useCallback(
     () =>

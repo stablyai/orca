@@ -1,27 +1,27 @@
 import type Database from '../../../sqlite/sync-database'
 import type { AgentSessionHistoryPage } from '#shared/agent-session/agent-session-wire'
-import { readConnectorMessageAsker } from '#shared/connector-message-asker'
+import { connectorTaggedId } from '#shared/connectors/slack-mention-tokens'
 
-/** Who asked in the chat through a chat app, so a page can name people whose messages it leaves out. */
+/** The latest people who asked through a chat app, in the page's own scope (`where`). */
 export function readJournalDomainHistoryAskers(
   db: Database.Database,
+  where: string,
   prefix: readonly [string, string]
 ): AgentSessionHistoryPage['askers'] {
-  // One row per person: SQLite takes `asker` from their newest named row.
-  const askers = db
-    .prepare(`SELECT asker, MAX(ordinal) FROM (SELECT ordinal,
-        CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.body.asker') END AS asker
-        FROM journal_items INDEXED BY journal_items_user_message
-        WHERE session_id=? AND epoch=? AND hidden=0 AND kind='message' AND message_role='user'
-        ORDER BY ordinal DESC LIMIT 500)
-      WHERE json_extract(asker,'$.name') IS NOT NULL
-      GROUP BY json_extract(asker,'$.source'), json_extract(asker,'$.userId')`)
+  // `name` comes from a person's newest named row; a row without a plain id is skipped.
+  return db
+    .prepare(`SELECT source, id, name, MAX(iif(name IS NULL, -1, ordinal)) AS latest FROM (
+        SELECT ordinal, asker->>'source' AS source,
+          iif(json_type(asker,'$.userId')='text', asker->>'userId', NULL) AS id,
+          iif(json_type(asker,'$.name')='text' AND length(asker->>'name')<=200, nullif(trim(asker->>'name'),''), NULL) AS name
+        FROM (SELECT ordinal, iif(json_valid(payload_json), payload_json->'$.body.asker', NULL) AS asker
+          FROM journal_items INDEXED BY journal_items_user_message
+          WHERE ${where} AND kind='message' AND message_role='user' ORDER BY ordinal DESC LIMIT 500))
+      WHERE source IN ('slack','lark','discord','teams','plugin') AND length(id) BETWEEN 1 AND 128
+      GROUP BY source, id ORDER BY latest DESC LIMIT 50`)
     .all(...prefix)
-    .flatMap((row) => {
-      const asker = readConnectorMessageAsker(JSON.parse(String(row.asker)))
-      return asker?.name
-        ? [{ asker: { source: asker.source, userId: asker.userId, name: asker.name } }]
-        : []
-    })
-  return askers.length > 0 ? askers : undefined
+    .map(({ source, id, name }) => ({
+      id: connectorTaggedId(String(source), String(id)),
+      ...(name === null ? {} : { name: String(name) })
+    }))
 }
