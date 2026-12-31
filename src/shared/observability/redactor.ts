@@ -66,7 +66,7 @@ const PROVIDER_PATTERNS: ProviderPattern[] = [
 const URL_USERINFO = /(https?:\/\/)(?:[^\s/?#"<>]+|[^\s/@:?#"<>]*:[^\s/@]+)@/gi
 
 // Only a closed quote, an explicit separator or a prior environment pass can delimit log fields.
-const MARKED_FIELD = String.raw`(?:(?<quote>["'])\[redacted:labeled-kv\]\k<quote>|\[redacted:env-value\])(?=(?:[ \t]+[a-z][\w-]*=[\w.-]+)+[ \t]*$)`
+const MARKED_FIELD = String.raw`(?:(?<quote>\\?["'])\[redacted:labeled-kv\]\k<quote>|\[redacted:env-value\])(?=(?:[ \t]+[a-z][\w-]*=[\w.-]+)+[ \t]*$)`
 // Match whole multiline .env values, including Bearer tails, but skip empty values.
 const ENV_LINE = new RegExp(
   String.raw`^${HORIZONTAL_SPACE}([A-Z_][A-Z0-9_]*)${HORIZONTAL_SPACE}=${HORIZONTAL_SPACE}(?:${MARKED_FIELD}|${QUOTED_LINE_VALUE}${HORIZONTAL_SPACE}|\S.*)`,

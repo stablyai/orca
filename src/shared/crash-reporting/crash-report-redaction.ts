@@ -6,8 +6,9 @@ import {
   UNQUOTED_FORWARD_SLASH_WSL_PATH_SOURCE
 } from '../observability/server-path-redaction'
 import {
+  AUTH_SCHEME,
   NEXT_DIAGNOSTIC,
-  QUOTED_LINE_VALUE,
+  quotedCredentialSpan,
   wrappedValueStart
 } from '../observability/credential-assignment-redaction'
 import { replaceSecretKeys } from '../observability/secret-key-shapes'
@@ -24,22 +25,25 @@ const MAX_STRING_DETAIL_LENGTH = 240
 const MAX_STACK_DETAIL_LENGTH = 4_000
 
 const SECRET_KEY_END = String.raw`(?:\\?["'])?\s*[:=]`
-// An escaped quote never carries a value past the next assignment, which keeps its own redaction.
 const NEXT_SECRET = String.raw`[\s,;&{]{0,8}\\?["']?\b${SECRET_KEY}${SECRET_KEY_END}`
-const BEFORE_NEXT_SECRET = String.raw`(?!${NEXT_SECRET})`
-const BEFORE_NEXT_QUOTED_SECRET = String.raw`(?!${NEXT_SECRET}[ \t]*")`
-// Unclosed quotes cut at EOL/EOF still redact through line end without eating the newline.
-const QUOTED_VALUE_END = String.raw`(?=\r|\n|$)`
-const NEXT_LABEL = new RegExp(String.raw`^${SECRET_KEY}[ \t]*[:=]`, 'i')
-const independentSecretLabel = (label: string) => NEXT_LABEL.test(label)
+const SECRET_NAME = new RegExp(`^${SECRET_KEY}$`, 'i')
+const protectsName = (name: string) => SECRET_NAME.test(name)
+const independentSecretLabel = (label: string, name: string) =>
+  /^\w/.test(label) && protectsName(name)
 const SECRET_LABEL = new RegExp(
-  String.raw`\b(?:(${SECRET_KEY})${SECRET_KEY_END}(?!${NEXT_DIAGNOSTIC})|authorization${SECRET_KEY_END}(?=\s*(?:Basic|Bearer|Token)[ \t]+))\s*`,
+  String.raw`\b(?:(${SECRET_KEY})${SECRET_KEY_END}(?!${NEXT_DIAGNOSTIC})|authorization${SECRET_KEY_END}(?=\s*${AUTH_SCHEME}\s))\s*`,
   'gi'
 )
-const SECRET_VALUE = new RegExp(
-  String.raw`(?:${QUOTED_LINE_VALUE}|\\"(?:${BEFORE_NEXT_SECRET}(?:\\[^"\r\n]|[^"\\\r\n]))*(?:\\"|\\?${QUOTED_VALUE_END}|(?=${NEXT_SECRET}))|"(?:${BEFORE_NEXT_QUOTED_SECRET}(?:\\.|[^"\\\r\n]))*"|"(?:${BEFORE_NEXT_SECRET}(?:\\.|[^"\\\r\n]))*(?:\\?${QUOTED_VALUE_END}|(?=${NEXT_SECRET}))|'[^'\r\n]*(?:'|${QUOTED_VALUE_END})|(?!${NEXT_SECRET}\s*[^=,;&\s])[^&\s,;]+)`,
-  'iy'
-)
+const BARE_SECRET_VALUE = new RegExp(String.raw`(?!${NEXT_SECRET}\s*[^=,;&\s])[^&\s,;]+`, 'iy')
+
+function secretValueEnd(input: string, start: number): number | undefined {
+  const quoted = quotedCredentialSpan(input, start, protectsName)
+  if (quoted) {
+    return quoted.end
+  }
+  BARE_SECRET_VALUE.lastIndex = start
+  return BARE_SECRET_VALUE.test(input) ? BARE_SECRET_VALUE.lastIndex : undefined
+}
 
 // Steps aside after a quote, where the quoted rules take the whole path with its spaces.
 const SPACED_PROFILE_PATH = new RegExp(String.raw`(?<!["'\x60])${SPACED_PROFILE_PATH_SOURCE}`, 'gu')
@@ -80,12 +84,12 @@ function redactSecretAssignments(input: string): string {
   SECRET_LABEL.lastIndex = 0
   for (let match = SECRET_LABEL.exec(input); match; match = SECRET_LABEL.exec(input)) {
     const start = SECRET_LABEL.lastIndex
-    const valueStart = wrappedValueStart(input, start, independentSecretLabel)
+    const valueStart = wrappedValueStart(input, start, independentSecretLabel, !match[1])
     if (valueStart === undefined) {
       continue
     }
-    SECRET_VALUE.lastIndex = valueStart
-    if (!SECRET_VALUE.test(input)) {
+    const end = secretValueEnd(input, valueStart)
+    if (end === undefined) {
       // Every label already scanned leads to the same rejected value.
       SECRET_LABEL.lastIndex = valueStart
       continue
@@ -99,8 +103,8 @@ function redactSecretAssignments(input: string): string {
       !match[1] ? match[0] : keep ? input.slice(match.index, valueStart) : `${match[1]}=`,
       match[1] ? '[redacted]' : '[redacted-secret]'
     )
-    copiedThrough = SECRET_VALUE.lastIndex
-    SECRET_LABEL.lastIndex = copiedThrough
+    copiedThrough = end
+    SECRET_LABEL.lastIndex = end
   }
   parts.push(input.slice(copiedThrough))
   return parts.join('')

@@ -89,6 +89,17 @@ describe('redactor — labeled key-value', () => {
     ['token:\n  db_passwd: "my secret words"', 'token:\n  db_passwd: "[redacted:labeled-kv]"'],
     ['token:\nBearer "my private words"', '[redacted:labeled-kv]'],
     ['token:\nBearer password="my private words"', '[redacted:labeled-kv]'],
+    ['Authorization: Basic\nQUJDREU=\nError: failed', '[redacted:labeled-kv]\nError: failed'],
+    ['Authorization: Bearer\nshort-key\nnext detail', '[redacted:labeled-kv]\nnext detail'],
+    [
+      'token:\nCLIENT_SECRET=\\"first private\nsecond private\\" status=401',
+      'token:\nCLIENT_SECRET=[redacted:env-value] status=401'
+    ],
+    ['token:\nCLIENT_SECRET="private_TOKEN="', 'token:\nCLIENT_SECRET=[redacted:env-value]'],
+    [
+      'token:\npassword="first private, token="second private" status=401',
+      'token:\npassword="[redacted:labeled-kv]", [redacted:labeled-kv] status=401'
+    ],
     ['token:\nToken ="my private words"', 'token:\n[redacted:labeled-kv]'],
     ['token:\nBearer : "my private words"', 'token:\n[redacted:labeled-kv]'],
     ['token:\nBEARER =first second=private', 'token:\nBEARER=[redacted:env-value]'],

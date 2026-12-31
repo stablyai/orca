@@ -39,8 +39,38 @@ it.each([
     'Authorization: Basic QUJDREU=\nError: failed',
     'Authorization: [redacted-secret]\nError: failed'
   ],
+  [
+    'Authorization:\nBearer\nshort-key\nnext detail',
+    'Authorization:\n[redacted-secret]\nnext detail'
+  ],
+  [
+    'Authorization:\r\nBasic\r\nQUJDREU=\r\nError: failed',
+    'Authorization:\r\n[redacted-secret]\r\nError: failed'
+  ],
+  ['Authorization: Token\nshort-key status=401', 'Authorization: [redacted-secret] status=401'],
   ['token:\nBearer "my private words"', 'token=[redacted]'],
   ['token:\nBearer password="my private words"', 'token=[redacted]'],
+  [
+    String.raw`token:
+CLIENT_SECRET='my \'quoted\' private phrase' status=401`,
+    'token:\nCLIENT_SECRET=[redacted] status=401'
+  ],
+  [
+    String.raw`token:
+CLIENT_SECRET=\'my private phrase\' status=401`,
+    'token:\nCLIENT_SECRET=[redacted] status=401'
+  ],
+  [
+    String.raw`token:
+\"secret\": \"my \\\"quoted\\\" private phrase\", \"status\":401`,
+    String.raw`token:
+\"secret\": [redacted], \"status\":401`
+  ],
+  [
+    'token:\nCLIENT_SECRET=\\"first private\nsecond private\\" status=401',
+    'token:\nCLIENT_SECRET=[redacted] status=401'
+  ],
+  ['token:\nCLIENT_SECRET="private_TOKEN="', 'token:\nCLIENT_SECRET=[redacted]'],
   ['token:\nToken ="my private words"', 'token:\nToken=[redacted]'],
   ['token:\nBearer : "my private words"', 'token=[redacted]'],
   ['token:\nconfig: Bearer\nprivateCredential42', 'token=[redacted]'],

@@ -17,10 +17,11 @@ const LINE_START_MARKER = new RegExp(
   String.raw`${START_OF_LINE}(["']?)\[redacted:[\w-]+\]\1${END_OF_LINE}`,
   'y'
 )
-// Only a quote closing at the end of a line may span newlines.
 const ENV_QUOTED_VALUE = String.raw`"[^"\\]*(?:\\[\s\S][^"\\]*)*"|'[^'\\]*(?:\\[\s\S][^'\\]*)*'`
 export const QUOTED_LINE_VALUE = String.raw`(?:${ENV_QUOTED_VALUE})${END_OF_LINE}`
-const QUOTED_LINE = new RegExp(QUOTED_LINE_VALUE, 'y')
+const FIELD_END = new RegExp(String.raw`${END_OF_LINE}|(?=[ \t]*[,;}\]]|[ \t]+[\w-]+[ \t]*=)`, 'y')
+// A truncated field can run into the opening quote of the next credential.
+const TRAILING_LABEL = /(?:^|[\s,;&{]{1,8})([\w-]+)[ \t]*[:=][ \t]*(?:\\?["'])?$/
 const CREDENTIAL_NAME =
   /(?:apikey|token|secret|password|bearer|authorization|privkey|privatekey|secretkey)$/i
 const BARE_CREDENTIAL_NAME = /^(?:api[-_]?key|token|secret|password|bearer|authorization)$/i
@@ -28,7 +29,7 @@ const BARE_CREDENTIAL_NAME = /^(?:api[-_]?key|token|secret|password|bearer|autho
 const SHORT_PASSWORD_NAME = /_(?:PASS|PWD|PASSWD|passwd)$/
 const SHORT_PASSWORD_LABEL = /_(?:PASS|PWD|passwd)/
 const ENV_LABEL = /^[A-Z_][A-Z0-9_]*\s*=/
-const AUTH_SCHEME = '(?:Basic|Bearer|Token)'
+export const AUTH_SCHEME = '(?:Basic|Bearer|Token)'
 const WRAPPED_SCHEME = new RegExp(String.raw`${AUTH_SCHEME}${NEXT_LINE}`, 'iy')
 const VALUE_PREFIX = new RegExp(
   String.raw`${FOLLOWING_LABEL}|${AUTH_SCHEME}(?!${NEXT_DIAGNOSTIC})\s+(?=[^\s=:])|=+${HORIZONTAL_SPACE}(?=\\?["'])`,
@@ -40,39 +41,68 @@ export const isCredentialName = (name: string): boolean =>
 
 export const isShortPasswordName = (name: string): boolean => SHORT_PASSWORD_NAME.test(name)
 
-function credentialValueSpan(
+function quoteEnd(input: string, start: number, quote: string, escaped: boolean) {
+  let at = input.indexOf(quote, start)
+  while (at !== -1) {
+    let from = at
+    while (from > start && input[from - 1] === '\\') {
+      from--
+    }
+    const slashes = at - from
+    if (escaped ? slashes % 4 === 1 : slashes % 2 === 0) {
+      break
+    }
+    at = input.indexOf(quote, at + 1)
+  }
+  // Only cross a line break if the closing quote ends a field.
+  const end = at === -1 ? input.length : at + 1
+  FIELD_END.lastIndex = end
+  if (at === -1 || !FIELD_END.test(input)) {
+    const lineEnd = input.slice(start, end).search(LINE_END)
+    if (lineEnd !== -1) {
+      return { end: start + lineEnd, closed: false }
+    }
+  }
+  return { end, closed: at !== -1 }
+}
+
+export function quotedCredentialSpan(
   input: string,
-  start: number
-): { end: number; quoteSize: number; closed: boolean } {
+  start: number,
+  protects: (name: string) => boolean
+) {
   const escaped = input[start] === '\\' && /["']/.test(input[start + 1] ?? '')
   const quote = input[start + (escaped ? 1 : 0)]
   if (quote !== '"' && quote !== "'") {
-    let end = start
-    while (end < input.length && !/\s/.test(input[end]!)) {
-      end++
-    }
-    return { end, quoteSize: 0, closed: false }
+    return undefined
   }
   const quoteSize = escaped ? 2 : 1
-  QUOTED_LINE.lastIndex = start
-  if (!escaped && QUOTED_LINE.test(input)) {
-    return { end: QUOTED_LINE.lastIndex, quoteSize, closed: true }
-  }
-  let end = start + quoteSize
-  while (end < input.length && !LINE_END.test(input[end]!)) {
-    let slashes = 0
-    while (input[end] === '\\') {
-      slashes++
-      end++
-    }
-    if (input[end] === quote && (escaped ? slashes % 4 === 1 : slashes % 2 === 0)) {
-      return { end: end + 1, quoteSize, closed: true }
-    }
-    if (end < input.length && !LINE_END.test(input[end]!)) {
-      end++
+  const content = start + quoteSize
+  const { end, closed } = quoteEnd(input, content, quote, escaped)
+  if (end < input.length && !/[ \t,;}\]&]/.test(input[end]!)) {
+    const next = TRAILING_LABEL.exec(input.slice(content, end))
+    // At a line break a padded value can look like a label. Require a separate field.
+    if (
+      next &&
+      protects(next[1]!) &&
+      (!LINE_END.test(input[end]!) || /[,;&{]/.test(next[0]) || (!closed && next.index > 0))
+    ) {
+      return { end: content + next.index, quoteSize, closed: true }
     }
   }
-  return { end, quoteSize, closed: false }
+  return { end, quoteSize, closed }
+}
+
+function credentialValueSpan(input: string, start: number) {
+  const quoted = quotedCredentialSpan(input, start, isCredentialName)
+  if (quoted) {
+    return quoted
+  }
+  let end = start
+  while (end < input.length && !/\s/.test(input[end]!)) {
+    end++
+  }
+  return { end, quoteSize: 0, closed: false }
 }
 
 const independentLabel = (label: string, name: string) =>
@@ -84,7 +114,8 @@ const independentLabel = (label: string, name: string) =>
 export function wrappedValueStart(
   input: string,
   start: number,
-  independent: (label: string, name: string) => boolean
+  independent: (label: string, name: string) => boolean,
+  authorization: boolean
 ): number | undefined {
   LINE_START.lastIndex = start
   const wrapped = LINE_START.test(input)
@@ -98,7 +129,7 @@ export function wrappedValueStart(
     const name = next[2]
     if (at === start) {
       // A lone scheme on a direct assignment can precede unrelated prose on the next line.
-      if (!name && !wrapped && LINE_END.test(next[0])) {
+      if (!name && !wrapped && !authorization && LINE_END.test(next[0])) {
         return at
       }
       if (name && wrapped && independent(next[0], name)) {
@@ -144,7 +175,12 @@ export function redactCredentialAssignments(
     if (LINE_START_MARKER.test(input)) {
       continue
     }
-    const valueStart = wrappedValueStart(input, start, independentLabel)
+    const valueStart = wrappedValueStart(
+      input,
+      start,
+      independentLabel,
+      /authorization$/i.test(match[1]!)
+    )
     if (valueStart === undefined) {
       nextLabelAt = start
       continue
