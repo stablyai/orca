@@ -1,4 +1,9 @@
 import type { BuiltInWindowsTerminalShell } from '#shared/shell/launch/windows-terminal-shell'
+import {
+  getRuntimePathBasename,
+  isWindowsAbsolutePathLike
+} from '#shared/file-access/cross-platform-path'
+import { isWslShellName } from '#shared/shell/launch/local-windows-terminal-runtime'
 import { WINDOWS_GIT_BASH_SHELL } from '#shared/shell/launch/windows-terminal-shell'
 import { listWindowsTerminalShellChoices } from '#shared/shell/launch/windows-terminal-shell-choices'
 import { translate } from '@/i18n/i18n'
@@ -7,7 +12,8 @@ import type { getProjectRuntimeShellMenuMode } from '../model/use-tab-bar-runtim
 
 export type WindowsShellMenuEntry = {
   label: string
-  shell: BuiltInWindowsTerminalShell
+  /** Omit the override to run the saved default through the same action as Ctrl+T. */
+  shell?: BuiltInWindowsTerminalShell
 }
 
 export function buildWindowsShellMenuEntries(
@@ -31,7 +37,7 @@ export function buildWindowsShellMenuEntries(
   if (!showWindowsShellMenu || !hasShellLauncher) {
     return undefined
   }
-  return windowsShellMenuEntriesFor(
+  const entries = windowsShellMenuEntriesFor(
     listWindowsTerminalShellChoices({
       defaultWindowsShell,
       gitBashAvailable,
@@ -41,6 +47,19 @@ export function buildWindowsShellMenuEntries(
     }),
     t
   )
+  if (
+    entries &&
+    projectRuntimeShellMenuMode !== 'wsl' &&
+    isWindowsAbsolutePathLike(defaultWindowsShell) &&
+    /\.exe$/i.test(defaultWindowsShell) &&
+    !isWslShellName(defaultWindowsShell)
+  ) {
+    const label = getRuntimePathBasename(defaultWindowsShell, 'windows').slice(0, -4)
+    if (label) {
+      entries.unshift({ label })
+    }
+  }
+  return entries
 }
 
 /** Menu entries for `shells`, default first; undefined for none, so the menu keeps New Terminal. */

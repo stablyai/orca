@@ -1,4 +1,5 @@
 import { shallow, useShallow } from '@/store/shallow'
+import { BUILT_IN_WINDOWS_TERMINAL_SHELLS } from '#shared/shell/launch/windows-terminal-shell'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '../../../store/index'
@@ -284,7 +285,12 @@ export function useTabBarRuntimeModel({
     unifiedTabs,
     pinTab,
     unpinTab,
-    defaultWindowsShell,
+    // An executable path from this desktop's settings never describes a remote host.
+    defaultWindowsShell:
+      isWindows && !isWebClient && needsLocalProjectRuntime
+        ? defaultWindowsShell
+        : (BUILT_IN_WINDOWS_TERMINAL_SHELLS.find((shell) => shell === defaultWindowsShell) ??
+          'powershell.exe'),
     defaultWindowsPowerShellImplementation,
     windowsTerminalCapabilities,
     showWindowsShellMenu,
