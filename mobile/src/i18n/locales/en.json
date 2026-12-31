@@ -1695,7 +1695,6 @@
       "discardMessage": "Discard changes to \"{{filePath}}\"? This cannot be undone.",
       "discard": "Discard",
       "sendNotes": "Send Notes",
-      "terminalLabel": "{{title}} ({{id}})",
       "terminal": "Terminal",
       "newAgentSession": "New Agent Thread",
       "statusUnreadable": "Could not read this host's status. Retrying…",
