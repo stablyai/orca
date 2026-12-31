@@ -397,6 +397,7 @@ function NativeChatMarkdownImagePreview({
       dialogProps={{
         fallback: <NativeChatImageUnavailable />,
         canCopy: Boolean(copySrc),
+        canDownload: false,
         onCloseAutoFocus: (event) => {
           if (handingOff.current) {
             event.preventDefault()
