@@ -5237,7 +5237,8 @@
         "gitlabSearchIssues": "GitLab の Issue または #123 を検索",
         "gitlabSearchMrs": "GitLab の MR を検索",
         "blockedBadge": "ブロック中",
-        "blockedByOpenIssues_other": "{{count}} 件のオープンな Issue によりブロック中"
+        "blockedByOpenIssues_other": "{{count}} 件のオープンな Issue によりブロック中",
+        "blockedByOpenIssues_one": "{{count}} 件のオープンな Issue によりブロック中"
       },
       "Terminal": {
         "73768427cf": "閉じる",
@@ -6535,6 +6536,7 @@
             "cannotOpenInCli": "このセッションは CLI で開けません。",
             "queuedPromptsTitle": "キュー内のプロンプトはターミナルに移動しません",
             "queuedPromptsDescription_other": "このチャットのキューには {{count}} 件のプロンプトがあります。ターミナルセッションは Orca のプロンプトキューを引き継げません。プロンプトはチャットに残り、そこで実行される場合があります。",
+            "queuedPromptsDescription_one": "このチャットのキューには {{count}} 件のプロンプトがあります。ターミナルセッションは Orca のプロンプトキューを引き継げません。プロンプトはチャットに残り、そこで実行される場合があります。",
             "queuedPromptsUnknownDescription": "このチャットのキューにプロンプトがあるかどうかを確認できませんでした。ターミナルセッションは Orca のプロンプトキューを引き継げません。キュー内のプロンプトはチャットに残り、そこで実行される場合があります。"
           },
           "tabCreateEntry": {
@@ -27064,8 +27066,10 @@
       "closeBrowserFirst": "{{browser}} が完全に終了していることを確認してください",
       "cookiesAppBound": "{{count}} 件の Cookie はアプリバインド暗号化を使用しているため復号できませんでした。",
       "cookiesAppBound_other": "{{count}} 件の Cookie はアプリバインド暗号化を使用しているため復号できませんでした。",
+      "cookiesAppBound_one": "{{count}} 件の Cookie はアプリバインド暗号化を使用しているため復号できませんでした。",
       "cookiesKeyringUnavailable": "システムのキーリングが利用できないため、{{count}} 件の Cookie を復号できませんでした。",
       "cookiesKeyringUnavailable_other": "システムのキーリングが利用できないため、{{count}} 件の Cookie を復号できませんでした。",
+      "cookiesKeyringUnavailable_one": "システムのキーリングが利用できないため、{{count}} 件の Cookie を復号できませんでした。",
       "cookiesPartitionSkipped": "{{count}} 件の Cookie はサイトパーティションを読み取れなかったためスキップされました。",
       "cookiesPartitionSkipped_other": "{{count}} 件の Cookie はサイトパーティションを読み取れなかったためスキップされました。",
       "cookiesUndecryptable": "{{count}} 件の Cookie を復号できませんでした。ブラウザが完全に終了していることを確認してください。",
@@ -27651,6 +27655,7 @@
       "showWindow": "ウィンドウを表示",
       "mainWindow": "メインウィンドウ",
       "andMore_other": "ほか {{count}} 件",
+      "andMore_one": "ほか {{count}} 件",
       "moveBackToMainWindow": "メインウィンドウに移動",
       "moveAllBackToMainWindow": "{{count}} 件すべてをメインウィンドウに移動",
       "moveCountBackToMainWindow": "{{count}} 件をメインウィンドウに移動",
@@ -28563,6 +28568,7 @@
       "invalidResultsSkipped_one": "無効な Agent セッション履歴の結果エントリを {{count}} 件スキップしました。"
     },
     "childSessions_other": "{{count}} 件の子セッション",
+    "childSessions_one": "{{count}} 件の子セッション",
     "currentWorkspaceHint": "(現在)",
     "taskAssigned": "タスクが割り当てられました",
     "prompt": "プロンプト",
@@ -36422,6 +36428,7 @@
       "items_other": "{{count}} 件",
       "items_one": "{{count}} 件",
       "size_other": "ボット {{count}} 件",
+      "size_one": "ボット {{count}} 件",
       "options": "{{name}} のオプション",
       "newChat": "新規グループチャット",
       "createMenu": "新規ボット、グループチャット、フォルダー",
@@ -37615,6 +37622,7 @@
       "menu": "スヌーズ",
       "pick": "時刻を選択…",
       "forHours_other": "{{count}} 時間",
+      "forHours_one": "{{count}} 時間",
       "tomorrow": "明日",
       "nextWeek": "来週",
       "now": "今",
