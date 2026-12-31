@@ -276,9 +276,10 @@ async function admitEvent(
           run.event?.subject === event.subject &&
           !isFinalAutomationRunStatus(run.status)
       )
+    // An unreadable chat may be waiting with its prompt already sent, so it takes no new event.
     if (
       active &&
-      !(active.status === 'dispatched' && (await eventNeedsOwnRun(active).catch(() => false)))
+      !(active.status === 'dispatched' && (await eventNeedsOwnRun(active).catch(() => true)))
     ) {
       folded = await ctx.runs.foldEvent(automationId, active.id, event)
     }

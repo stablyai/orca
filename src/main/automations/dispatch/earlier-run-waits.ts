@@ -10,34 +10,40 @@ import {
   queuePauseHolding
 } from '../../native-chat/agent-session-journal/queued-messages/queued-message-pause'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  readUsageLimitCandidateSessions,
+  USAGE_LIMIT_CONTINUE_CHAIN_LIMIT
+} from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import type { Store } from '../../persistence/loading-store/store'
 import { resolveLineageRunningSession } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { automationRunOperationId } from '../launch/automation-run-operation'
 import { resolveChatAutomationRun } from '../observation/automation-chat-run-observation'
 import type { AutomationRunTargetResult } from '../ownership/run-target-resolution'
 
-/** Whether this open run stopped at a usage limit that Orca will continue. */
-async function runWaitsAtLimit(run: Pick<AutomationRun, 'chatSessionId'>): Promise<boolean> {
+type ChatHost = NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>
+
+/** The turn a chat stopped at for a usage limit Orca will continue: the cut the 10 second pass reads
+ *  (also behind an account that signed out), judged as the run's own follower judges it. */
+async function turnWaitingAtLimit(chat: string): Promise<string | null> {
   const host = getStructuredAgentSessionHost()
-  if (!host || !run.chatSessionId) {
-    return false
+  if (!host) {
+    throw new Error('Chat session unavailable')
   }
-  const cut = await (await host.journalReads(run.chatSessionId)).usageLimitCut()
-  return (
-    cut !== null &&
-    (await host.usageLimitContinue.disposition(run.chatSessionId, cut.turnItemId)) === 'pending'
-  )
+  const cut = await (await host.journalReads(chat)).usageLimitSweepCut()
+  const waits = cut && (await host.usageLimitContinue.disposition(chat, cut.turnItemId))
+  return waits === 'pending' ? cut!.turnItemId : null
 }
 
-/** Whether a later event needs its own run: this one waits at a limit, or in a closed chat. */
+/** Whether a later event needs its own run: this one waits at a limit, or in a closed chat. Throws
+ *  when its chat can't be read. */
 export async function eventNeedsOwnRun(open: AutomationRun): Promise<boolean> {
-  if (await runWaitsAtLimit(open)) {
-    return true
-  }
   const host = getStructuredAgentSessionHost()
   const chat = open.chatSessionId
-  if (!host || !chat) {
+  if (!chat) {
     return false
+  }
+  if (!host || (await turnWaitingAtLimit(chat))) {
+    return true
   }
   const { queuedMessages } = (await host.conversation(chat)).journal
   const ids = (['run-message', 'reuse-send'] as const).map((sentAs) =>
@@ -52,7 +58,22 @@ export async function eventNeedsOwnRun(open: AutomationRun): Promise<boolean> {
   )
 }
 
-/** Whether the last scheduled run still waits at a usage limit, or in its chat for a card or a
+/** Whether a shared chat's limit wait is one of these runs' own, back through its continues. */
+async function chatWaitsForRun(host: ChatHost, chat: string, open: AutomationRun[]) {
+  const reads = await host.journalReads(chat)
+  let turn = open.length ? await turnWaitingAtLimit(chat) : null
+  for (let hop = 0; turn && hop <= USAGE_LIMIT_CONTINUE_CHAIN_LIMIT; hop++) {
+    const { opener, messages } = await reads.turnAttribution(turn, Number.MAX_SAFE_INTEGER)
+    const sentBy = messages?.map(({ body }) => body.kind === 'message' && body.automationRun?.runId)
+    if (open.some((run) => sentBy?.includes(run.id))) {
+      return true
+    }
+    turn = (opener && (await reads.acceptedSendOfRow(opener.itemId))?.continuesTurnItemId) ?? null
+  }
+  return false
+}
+
+/** Whether an open scheduled run waits at a usage limit, or the last one in its chat for a card or a
  *  turn. Never for a queue a failed turn or Stop holds: only the next run gets that going. A chat
  *  that can't be read counts as not waiting. */
 export async function earlierRunWaitsInChat(
@@ -65,11 +86,17 @@ export async function earlierRunWaitsInChat(
     return false
   }
   try {
+    const runs = store.listAutomationRuns(id).filter((run) => run.trigger === 'scheduled')
+    const open = runs.filter((run) => run.status === 'dispatched' && run.chatSessionId !== null)
     if (bot?.runsIn !== 'chat') {
-      const open = store
-        .listAutomationRuns(id)
-        .find((run) => run.trigger === 'scheduled' && run.chatSessionId !== null)
-      return open?.status === 'dispatched' && (await runWaitsAtLimit(open))
+      const chats = [...new Set(open.map((run) => run.chatSessionId!))]
+      const limited = readUsageLimitCandidateSessions(host.deps.journalDatabase, chats)
+      for (const chat of (await limited.catch(() => null)) ?? chats) {
+        if (await turnWaitingAtLimit(chat).catch(() => null)) {
+          return true
+        }
+      }
+      return false
     }
     const chat =
       bot.chat?.sessionId ??
@@ -80,9 +107,12 @@ export async function earlierRunWaitsInChat(
       return false
     }
     const { sessionId } = goesTo
-    const last = store
-      .listAutomationRuns(id)
-      .find((run) => run.trigger === 'scheduled' && run.chatSessionId === sessionId)
+    const openHere = open.filter((run) => run.chatSessionId === sessionId)
+    // A failed limit read must not skip the waiting-card check below.
+    if (await chatWaitsForRun(host, sessionId, openHere).catch(() => false)) {
+      return true
+    }
+    const last = runs.find((run) => run.chatSessionId === sessionId)
     if (!last || last.status === 'completed') {
       return false
     }
@@ -105,9 +135,11 @@ export async function earlierRunWaitsInChat(
     if (!turnId) {
       return false
     }
+    // A prompt that joined another message's turn as its start is not among that turn's messages.
+    const owed = host.usageLimitContinue.disposition
     if (
       last.status === 'dispatched' &&
-      (await host.usageLimitContinue.disposition(sessionId, turnId)) === 'pending'
+      (await owed(sessionId, turnId).catch(() => null)) === 'pending'
     ) {
       return true
     }
