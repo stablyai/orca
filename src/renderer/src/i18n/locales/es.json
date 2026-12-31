@@ -24368,7 +24368,7 @@
         "linear": "Linear",
         "webhook": "Webhook",
         "gmail": "Gmail",
-        "calendar": "Calendar",
+        "calendar": "Calendario",
         "instructions": "Instrucciones",
         "event": "Evento",
         "startError": "Error",
@@ -36174,7 +36174,7 @@
       "openAgain": "Volver a abrir",
       "choice": {
         "gmail": "Gmail",
-        "calendar": "Calendar",
+        "calendar": "Calendario",
         "files": "Drive, Docs y Sheets",
         "gmailDescription": "Busca y lee correo, escribe borradores y envía cuando tú lo digas",
         "calendarDescription": "Ve, crea y mueve eventos",
