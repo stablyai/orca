@@ -21,6 +21,7 @@ import {
   isRetryableRejectedSend,
   type RetryRejectedSendResult
 } from '#shared/native-chat/transcript/continuation/native-chat-rejected-send-retry'
+import { START_FAILURE_RETRY_REASONS } from '#shared/telemetry/schemas/telemetry-native-feature-event-schemas'
 import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 import { track } from '../../../telemetry/client'
 import { withdrawMoveCard } from '../host/structured-agent-session-account-move-queue'
@@ -32,22 +33,14 @@ type RetryHost = Pick<
   StructuredAgentSessionHost,
   'conversation' | 'currentWork' | 'waitForSendSettlement'
 > & { deps: Pick<StructuredAgentSessionHost['deps'], 'store'> }
-type SendParams = Parameters<StructuredAgentSessionHost['send']>[1]
+type Send = (
+  params: Parameters<StructuredAgentSessionHost['send']>[1]
+) => ReturnType<StructuredAgentSessionHost['send']>
+type SentAgain = Omit<RetryRejectedSendResult, 'sessionId'> & { sentAs?: string }
 type Journal = Awaited<ReturnType<StructuredAgentSessionHost['conversation']>>['journal']
 type Outcome = Pick<EventProps<'native_chat_start_failure_retry'>, 'outcome' | 'reason'>
 
 const SAMPLE_RATE = 0.01
-
-const FAILURE_REASONS: Partial<Record<string, Outcome['reason']>> = {
-  providerStartFailed: 'provider_start_failed',
-  startFailed: 'start_failed',
-  restartFailed: 'start_failed',
-  launchPreparationFailed: 'start_failed',
-  hostStopped: 'host_stopped',
-  providerExited: 'provider_exited',
-  providerRejected: 'provider_rejected',
-  notSignedIn: 'not_signed_in'
-}
 
 /** Another agent took the chat over since, or is picked to; the message was written for the first. */
 function targetChanged(record: AgentSessionRecord, send: AgentJournalSubmission): boolean {
@@ -114,70 +107,55 @@ async function imageMissing(
   if (location?.executionHostId !== store.hostId || location.wslDistro !== null) {
     return false
   }
-  const found = await Promise.all(
-    body.blocks.map(async (block) =>
-      block.type === 'image-ref' && block.path && isAbsolute(block.path)
-        ? stat(block.path).then(
-            (file) => file.isFile(),
-            () => false
-          )
-        : true
-    )
+  const paths = body.blocks.flatMap((block) =>
+    block.type === 'image-ref' && block.path && isAbsolute(block.path) ? [block.path] : []
   )
-  return found.includes(false)
+  const files = await Promise.all(paths.map((path) => stat(path).catch(() => null)))
+  return files.some((file) => !file?.isFile())
 }
 
-function report(host: RetryHost, sessionId: string, outcome: Outcome): void {
-  const provider = host.deps.store.getRecord(sessionId)?.provider
-  track('native_chat_start_failure_retry', {
-    agent_kind: isTuiAgent(provider) ? tuiAgentToAgentKind(provider) : 'other',
-    ...outcome,
-    sample_rate: SAMPLE_RATE
-  })
-}
-
-async function providerOutcome(
+async function reportOutcome(
   host: RetryHost,
   sessionId: string,
-  clientMessageId: string
-): Promise<Outcome> {
-  const settled = await host
-    .waitForSendSettlement(sessionId, clientMessageId, {
-      until: 'dispatched',
-      budgetMs: STRUCTURED_AGENT_SESSION_STARTUP_CEILING_MS
-    })
-    .catch(() => undefined)
-  const send = agentSessionSendSubmission(settled?.value)
-  if (send?.dispatchState === 'rejected') {
-    const kind = readAgentSessionFailureFact(send.rejection)?.kind
-    return { outcome: 'failed', reason: FAILURE_REASONS[kind ?? ''] ?? 'other' }
+  { outcome, refusal, sentAs }: SentAgain | { outcome: 'unknown'; refusal?: never; sentAs?: never }
+): Promise<void> {
+  let props: Outcome = { outcome: outcome === 'superseded' ? outcome : 'unknown' }
+  if (outcome === 'refused') {
+    const gone = refusal?.details?.reason === 'attachmentExpired'
+    props = { outcome: 'failed', reason: gone ? 'attachmentMissing' : 'refused' }
+  } else if (sentAs) {
+    const settled = await host
+      .waitForSendSettlement(sessionId, sentAs, {
+        until: 'dispatched',
+        budgetMs: STRUCTURED_AGENT_SESSION_STARTUP_CEILING_MS
+      })
+      .catch(() => undefined)
+    const send = agentSessionSendSubmission(settled?.value)
+    if (send?.dispatchState === 'rejected') {
+      const kind = readAgentSessionFailureFact(send.rejection)?.kind
+      const reason = START_FAILURE_RETRY_REASONS.find((known) => known === kind) ?? 'other'
+      props = { outcome: 'failed', reason }
+    } else if (send?.dispatchState === 'accepted') {
+      props = { outcome: 'accepted' }
+    }
   }
-  return { outcome: send?.dispatchState === 'accepted' ? 'accepted' : 'unknown' }
+  const provider = host.deps.store.getRecord(sessionId)?.provider
+  const agent_kind = isTuiAgent(provider) ? tuiAgentToAgentKind(provider) : 'other'
+  track('native_chat_start_failure_retry', { agent_kind, ...props, sample_rate: SAMPLE_RATE })
 }
 
-export async function retryRejectedStructuredAgentSessionSend(
+async function sendAgain(
   host: RetryHost,
-  /** The caller's ordinary personal Send. */
-  send: (params: SendParams) => ReturnType<StructuredAgentSessionHost['send']>,
-  { sessionId, clientMessageId }: { sessionId: string; clientMessageId: string }
-): Promise<RetryRejectedSendResult> {
-  const sampled = Math.random() < SAMPLE_RATE
-  const answer = (
-    result: Omit<RetryRejectedSendResult, 'sessionId'>,
-    outcome: Outcome
-  ): RetryRejectedSendResult => {
-    if (sampled) {
-      report(host, sessionId, outcome)
-    }
-    return { sessionId, ...result }
-  }
-  const superseded = () => answer({ outcome: 'superseded' }, { outcome: 'superseded' })
+  send: Send,
+  sessionId: string,
+  clientMessageId: string
+): Promise<SentAgain> {
   const { journal } = await host.conversation(sessionId)
   const { epoch } = await journal.reads.cursor()
   const proven = await provenRetry(host, journal, sessionId, clientMessageId)
   const record = host.deps.store.getRecord(sessionId)
   if (!proven || !record) {
-    return superseded()
+    return { outcome: 'superseded' }
   }
   if (await imageMissing(host.deps.store, sessionId, proven.body)) {
     const refusal = refuse(
@@ -185,10 +163,7 @@ export async function retryRejectedStructuredAgentSessionSend(
       { reason: 'attachmentExpired' },
       'An image in this message is no longer on the host, so it was not sent.'
     )
-    return answer(
-      { outcome: 'refused', refusal },
-      { outcome: 'failed', reason: 'attachment_missing' }
-    )
+    return { outcome: 'refused', refusal }
   }
   const { options, targetSelection } = proven.send
   const mutation = structuredAgentSessionMessageSendMutation({
@@ -198,41 +173,49 @@ export async function retryRejectedStructuredAgentSessionSend(
     body: proven.body,
     ...(targetSelection ? { targetSelection } : options ? { options } : {})
   })
-  const id = mutation.envelope.clientOperationId
-  try {
-    const sent = await send({
-      ...mutation,
-      userSend: true,
-      expectedEpoch: epoch,
-      beforeRun: async () => {
-        if (!(await provenRetry(host, journal, sessionId, clientMessageId))) {
-          throw new RestartContinuationSupersededError()
-        }
+  const sent = await send({
+    ...mutation,
+    userSend: true,
+    expectedEpoch: epoch,
+    beforeRun: async () => {
+      if (!(await provenRetry(host, journal, sessionId, clientMessageId))) {
+        throw new RestartContinuationSupersededError()
       }
-    })
-    if (!sent.ok) {
-      return sent.refusal.details?.reason === 'continuationSuperseded'
-        ? superseded()
-        : answer(
-            { outcome: 'refused', refusal: sent.refusal },
-            { outcome: 'failed', reason: 'refused' }
-          )
     }
-    // Work that arrived with the admission would leave a card; this press only sends now or not at all.
-    if ('queued' in sent.value && (await withdrawMoveCard(journal, id))) {
-      return superseded()
-    }
-  } catch (error) {
-    if (error instanceof RestartContinuationSupersededError) {
-      return superseded()
-    }
-    if (sampled) {
-      report(host, sessionId, { outcome: 'unknown' })
-    }
-    throw error
+  })
+  if (!sent.ok) {
+    return sent.refusal.details?.reason === 'continuationSuperseded'
+      ? { outcome: 'superseded' }
+      : { outcome: 'refused', refusal: sent.refusal }
   }
-  if (sampled) {
-    void providerOutcome(host, sessionId, id).then((outcome) => report(host, sessionId, outcome))
+  const sentAs = mutation.envelope.clientOperationId
+  // Work that arrived with the admission would leave a card; a press sends now or not at all.
+  return 'queued' in sent.value && (await withdrawMoveCard(journal, sentAs))
+    ? { outcome: 'superseded' }
+    : { outcome: 'pending', sentAs }
+}
+
+export async function retryRejectedStructuredAgentSessionSend(
+  host: RetryHost,
+  /** The caller's ordinary personal Send. */
+  send: Send,
+  { sessionId, clientMessageId }: { sessionId: string; clientMessageId: string }
+): Promise<RetryRejectedSendResult> {
+  const report = (answer: Parameters<typeof reportOutcome>[2]): void => {
+    if (Math.random() < SAMPLE_RATE) {
+      void reportOutcome(host, sessionId, answer)
+    }
   }
-  return { sessionId, outcome: 'pending' }
+  const answer = await sendAgain(host, send, sessionId, clientMessageId).catch(
+    (error: unknown): SentAgain => {
+      if (error instanceof RestartContinuationSupersededError) {
+        return { outcome: 'superseded' }
+      }
+      report({ outcome: 'unknown' })
+      throw error
+    }
+  )
+  report(answer)
+  const { outcome, refusal } = answer
+  return { sessionId, outcome, ...(refusal ? { refusal } : {}) }
 }

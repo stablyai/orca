@@ -58,11 +58,8 @@ export function isRetryableRejectedSend(
 /** The item key of the send a failed start's row names; one keyed by its agent's run names none. */
 function startFailureRowSendKey(rowId: string): string | undefined {
   const identity = parseAgentJournalItemKey(rowId)
-  const { clientMessageId = '' } = identity?.provider === 'orca' ? identity : {}
-  const named = clientMessageId.startsWith('start-failure:')
-    ? clientMessageId.slice('start-failure:'.length)
-    : undefined
-  return named && agentJournalSubmissionKey(named)
+  const named = identity?.provider === 'orca' && identity.clientMessageId.split('start-failure:')[1]
+  return named ? agentJournalSubmissionKey(named) : undefined
 }
 
 /** Start-failure rows answering these sends, each with its send: the one a row names, else the one it
@@ -140,10 +137,7 @@ export function latestRejectedSendRetry(
       saved = item
     } else if (isStructuredAgentSessionStartFailureRow(item.itemId)) {
       // Before the message, only a row that names it is its own.
-      if (saved && startFailureRowSendKey(item.itemId) !== sendKey) {
-        return null
-      }
-      if (card) {
+      if (card || (saved && startFailureRowSendKey(item.itemId) !== sendKey)) {
         return null
       }
       card = item

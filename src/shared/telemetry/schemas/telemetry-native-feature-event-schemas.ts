@@ -83,15 +83,17 @@ const nativeChatSwitchOutcomeSchema = lazyZodSchema(() =>
     })
     .strict()
 )
-const START_FAILURE_RETRY_REASONS = [
-  'attachment_missing',
+/** Why a Retry was not sent, or the failure kind that turned it away; any other kind is `other`. */
+export const START_FAILURE_RETRY_REASONS = [
+  'attachmentMissing',
   'refused',
-  'provider_start_failed',
-  'start_failed',
-  'host_stopped',
-  'provider_exited',
-  'provider_rejected',
-  'not_signed_in',
+  'providerStartFailed',
+  'startFailed',
+  'restartFailed',
+  'hostStopped',
+  'providerExited',
+  'providerRejected',
+  'notSignedIn',
   'other'
 ] as const
 /** One host outcome per Retry on a message whose agent never started; 1% of presses. */

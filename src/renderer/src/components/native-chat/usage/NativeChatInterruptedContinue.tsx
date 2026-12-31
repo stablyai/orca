@@ -63,10 +63,7 @@ export type NativeChatInterruptedContinuation = {
 
 /** Retry on the newest message's failed start. A host that already moved on sends nothing. */
 function useRejectedSendRetry(
-  input: Pick<
-    Parameters<typeof useNativeChatInterruptedContinuation>[0],
-    'target' | 'sessionId' | 'submissions' | 'isWorking' | 'reportComposerError' | 'focusComposer'
-  >,
+  input: Parameters<typeof useNativeChatInterruptedContinuation>[0],
   rows: readonly AgentJournalRenderItem[]
 ): NonNullable<NativeChatOrcaStopView['rejectedSendRetry']> | null {
   const { target, sessionId, submissions, isWorking, reportComposerError, focusComposer } = input
@@ -104,11 +101,8 @@ function useRejectedSendRetry(
           setAsked({ clientMessageId, superseded: true })
         } else if (failure) {
           setAsked((current) => (current?.clientMessageId === clientMessageId ? null : current))
-          reportComposerError(
-            agentSessionWriteNoticeText(
-              agentSessionWriteNoticeParts(failure, 'send', { retryControl: true })
-            )
-          )
+          const parts = agentSessionWriteNoticeParts(failure, 'send', { retryControl: true })
+          reportComposerError(agentSessionWriteNoticeText(parts))
         } else if (hadFocus) {
           focusComposer()
         }

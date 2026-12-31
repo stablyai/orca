@@ -42,21 +42,13 @@ export type MobileStructuredInterruptedContinue = {
 
 /** Desktop's Retry on the newest message's failed start; the host proves it again before it sends. */
 function useMobileRejectedSendRetry(
-  {
-    client,
-    sessionId,
-    sessionKey,
-    hostSupport,
-    submissions
-  }: Pick<
-    Parameters<typeof useMobileStructuredInterruptedContinue>[0],
-    'client' | 'sessionId' | 'sessionKey' | 'hostSupport' | 'submissions'
-  >,
+  input: Parameters<typeof useMobileStructuredInterruptedContinue>[0],
   rows: readonly AgentJournalRenderItem[],
   isWorking: boolean
 ): MobileStructuredInterruptedContinue['rejectedSendRetry'] {
+  const { client, sessionId, sessionKey, submissions } = input
   const relayed = useRouteRelaysCapability(AGENT_SESSION_RETRY_REJECTED_SEND_RUNTIME_CAPABILITY)
-  const supported = relayed && hostSupport?.retryRejectedSend === true
+  const supported = relayed && input.hostSupport?.retryRejectedSend === true
   const offered = useMemo(
     () => (supported && !isWorking ? latestRejectedSendRetry(rows, submissions) : null),
     [supported, isWorking, rows, submissions]
@@ -166,15 +158,9 @@ export function useMobileStructuredInterruptedContinue(
     () => updateAttempt((current) => ({ ...current, failedOn: null })),
     [updateAttempt]
   )
-  return useMemo(
-    () => ({
-      continueAvailable,
-      offeredTurnItemId,
-      continueNow,
-      failed,
-      dismissFailure,
-      rejectedSendRetry
-    }),
-    [continueAvailable, offeredTurnItemId, continueNow, failed, dismissFailure, rejectedSendRetry]
+  const continuation = useMemo(
+    () => ({ continueAvailable, offeredTurnItemId, continueNow, failed, dismissFailure }),
+    [continueAvailable, offeredTurnItemId, continueNow, failed, dismissFailure]
   )
+  return useMemo(() => ({ ...continuation, rejectedSendRetry }), [continuation, rejectedSendRetry])
 }

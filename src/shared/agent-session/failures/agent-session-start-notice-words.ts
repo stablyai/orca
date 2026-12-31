@@ -224,12 +224,8 @@ export function agentSessionStartNotice(
   const { agentName, hostName, unsentMessage, command, retry } = context
   if (retry && earlierRunStillOpen(fact)) {
     const named = agent(say, { agentName })
-    return {
-      text: joinSentences([
-        say('previousExitUnverifiable', named),
-        sayNotice('mayStillBeClosing', named)
-      ])
-    }
+    const step = sayNotice('mayStillBeClosing', named)
+    return { text: joinSentences([say('previousExitUnverifiable', named), step]) }
   }
   const card = startCardOf(fact, say)
   if (!card) {
@@ -239,9 +235,7 @@ export function agentSessionStartNotice(
   const words = [say('couldNotStart', agent(say, { agentName }))]
   if (unsentMessage === 'unsaid' && !command && (plain || card === 'tookTooLong')) {
     words.push(sayNotice(plain ? 'notSent' : 'tookTooLongNotSent'))
-    if (!retry) {
-      words.push(sayNotice('sendItAgain'))
-    }
+    words.push(...(retry ? [] : [sayNotice('sendItAgain')]))
   } else {
     if (!plain) {
       words.push(sayNotice(card, { host: hostName }))
