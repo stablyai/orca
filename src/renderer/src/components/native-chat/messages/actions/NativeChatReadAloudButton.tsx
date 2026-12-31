@@ -5,7 +5,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   detectSpeechLanguage,
   pickVoiceForLanguage,
-  prepareReadAloudText
+  prepareReadAloudText,
+  type SpeechLanguage
 } from './native-chat-read-aloud'
 
 type ReadAloudState = 'idle' | 'speaking' | 'paused'
@@ -28,7 +29,7 @@ function stopActiveReadAloud(): void {
 function speechSynthesisSupported(): boolean {
   return (
     typeof window !== 'undefined' &&
-    typeof window.speechSynthesis !== 'undefined' &&
+    window.speechSynthesis !== undefined &&
     typeof SpeechSynthesisUtterance !== 'undefined'
   )
 }
@@ -43,8 +44,38 @@ export function NativeChatReadAloudButton({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const [state, setState] = useState<ReadAloudState>('idle')
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([])
+  const [prepared, setPrepared] = useState<{ text: string; language: SpeechLanguage } | null>(null)
   const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null)
-  const speechText = useMemo(() => prepareReadAloudText(text), [text])
+  // Only on-device voices are used, so text never leaves the machine through a remote voice.
+  const voice = useMemo(
+    () => (prepared ? pickVoiceForLanguage(voices, prepared.language) : undefined),
+    [voices, prepared]
+  )
+
+  // Markdown cleanup is deferred out of render: most replies are never read aloud, so mounting
+  // chat history must not pay for speech preparation synchronously.
+  useEffect(() => {
+    if (!speechSynthesisSupported()) {
+      setPrepared(null)
+      return
+    }
+    const speechText = prepareReadAloudText(text)
+    setPrepared(
+      speechText ? { text: speechText, language: detectSpeechLanguage(speechText) } : null
+    )
+  }, [text])
+
+  useEffect(() => {
+    if (!speechSynthesisSupported()) {
+      return
+    }
+    const synth = window.speechSynthesis
+    const update = (): void => setVoices(synth.getVoices())
+    update()
+    synth.addEventListener('voiceschanged', update)
+    return () => synth.removeEventListener('voiceschanged', update)
+  }, [])
 
   const reset = useCallback(() => setState('idle'), [])
 
@@ -61,17 +92,22 @@ export function NativeChatReadAloudButton({
   }, [])
 
   const play = useCallback(() => {
-    if (!speechText) {
+    if (!prepared) {
+      return
+    }
+    // Re-read the voice list at click time: voices can finish loading after the first render.
+    const current = window.speechSynthesis.getVoices()
+    const selected = pickVoiceForLanguage(current, prepared.language)
+    if (!selected) {
+      setVoices(current)
       return
     }
     stopActiveReadAloud()
-    const utterance = new SpeechSynthesisUtterance(speechText)
-    const language = detectSpeechLanguage(speechText)
-    utterance.lang = language
-    const voice = pickVoiceForLanguage(window.speechSynthesis.getVoices(), language)
-    if (voice) {
-      utterance.voice = voice
-    }
+    // cancel() keeps the shared synthesizer paused, so clear that before speaking a new reply.
+    window.speechSynthesis.resume()
+    const utterance = new SpeechSynthesisUtterance(prepared.text)
+    utterance.lang = prepared.language
+    utterance.voice = selected
     const finish = (): void => {
       if (activeReadAloud?.utterance === utterance) {
         activeReadAloud = null
@@ -87,10 +123,12 @@ export function NativeChatReadAloudButton({
     activeReadAloud = { utterance, reset }
     setState('speaking')
     window.speechSynthesis.speak(utterance)
-  }, [speechText, reset])
+  }, [prepared, reset])
 
-  // Leaving the transcript (row unmounts, chat switches) must not leave a voice talking.
+  // Leaving the transcript (row unmounts, chat switches, pane hides) must not leave a voice talking.
+  // Retained panes keep component state across hide/show, so setup resets to idle after a reconnect.
   useEffect(() => {
+    setState('idle')
     return () => {
       const utterance = utteranceRef.current
       utteranceRef.current = null
@@ -103,7 +141,7 @@ export function NativeChatReadAloudButton({
     }
   }, [])
 
-  if (!speechSynthesisSupported() || !speechText) {
+  if (!speechSynthesisSupported() || !prepared) {
     return null
   }
 
@@ -119,6 +157,10 @@ export function NativeChatReadAloudButton({
     }
   }
 
+  const unavailableLabel = t(
+    'components.native-chat.readAloud.unavailable',
+    'Read aloud unavailable: no local voice for this language'
+  )
   const label =
     state === 'idle'
       ? t('components.native-chat.readAloud.action', 'Read aloud')
@@ -128,6 +170,21 @@ export function NativeChatReadAloudButton({
   const stopLabel = t('components.native-chat.readAloud.stop', 'Stop reading')
   const buttonClassName =
     'flex size-6 shrink-0 items-center justify-center rounded-md text-chat-foreground-faint transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+
+  // Keep Pause/Stop usable if the voice list changes while a reply is already being spoken.
+  if (!voice && state === 'idle') {
+    return (
+      <button
+        type="button"
+        disabled
+        aria-label={unavailableLabel}
+        title={unavailableLabel}
+        className={cn(buttonClassName, 'cursor-not-allowed opacity-50', className)}
+      >
+        <Volume2 className="size-3.5" />
+      </button>
+    )
+  }
 
   return (
     <>
