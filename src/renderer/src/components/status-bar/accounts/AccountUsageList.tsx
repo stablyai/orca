@@ -1,26 +1,17 @@
 import React, { createContext, useContext } from 'react'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { selectAntigravitySummaryBuckets } from '#shared/agent-usage/rate-limits/antigravity-usage-buckets'
 import { getBlockedUsageWindows } from '#shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import { usageResetTimes } from '#shared/agent-usage/rate-limits/without-reset-windows'
 import { usageAfterReset } from '#shared/agent-usage/display/usage-after-reset'
 import type { UsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
-import {
-  createPoolGroupLabelIndex,
-  isGroupedUsagePool
-} from '#shared/agent-usage/display/grouped-usage-pool'
 import { hasUsageData } from '#shared/agent-usage/display/usage-provider-windows'
 import { InlineUsageSkeleton } from '../usage/InlineProviderUsage'
 import { ProviderPanel } from '../usage/provider-usage-panel'
 import { useResetCountdownClock, useResetExpiryClock } from '../usage/useResetCountdownClock'
-import { UsageReadingTooltip } from '../usage/UsageReadingTooltip'
-import { formatUsageReading, formatUsagePercentageLabel } from '../usage/usage-percentage-label'
-import { formatLocalizedResetDuration } from '../usage/usage-reset-caption'
-import { formatBlockedUsageReason } from '../usage/usage-blocked-reason'
-import { isUsageDimmed, STRONG_USAGE_TRACK_CLASS } from '../usage/usage-health-tone'
-import { FullSpentBarContext, UsageBar } from '../usage/usage-meter'
-import { formatPoolRosterLabel } from '../usage/usage-pool-label'
+import { UsageLimitLines } from '../usage/UsageLimitLines'
+import { STRONG_USAGE_TRACK_CLASS } from '../usage/usage-health-tone'
 import { getWindowSections } from '../usage/provider-usage-labels'
 import { ProviderUsageErrorMessage } from '../usage/provider-usage-error-message'
 import { getProviderUsageErrorMessage } from '#shared/agent-usage/status-copy/usage-error-copy'
@@ -35,24 +26,11 @@ export function hasAccountLimits(p?: ProviderRateLimits | null): boolean {
   return Boolean(p?.session || p?.weekly || p?.monthly || p?.fableWeekly || p?.buckets?.length)
 }
 
-function ResetTime({
-  at,
-  blockedReason
-}: {
-  at: number | null | undefined
-  blockedReason?: (now: number) => string | null
-}): React.JSX.Element {
-  const now = useContext(AccountListTime)
-  const locale = useIntlLocale()
-  const reason = blockedReason?.(now)
-  return (
-    <>
-      <span aria-hidden={Boolean(reason)} className="min-w-[6ch] text-right tabular-nums">
-        {formatLocalizedResetDuration(at, now, locale)}
-      </span>
-      {reason ? <span className="sr-only">{reason}</span> : null}
-    </>
-  )
+/** Reads the countdown clock here so a tick redraws only the lines. */
+function AccountLimitLines(
+  props: Omit<React.ComponentProps<typeof UsageLimitLines>, 'now' | 'account'>
+): React.JSX.Element {
+  return <UsageLimitLines {...props} account now={useContext(AccountListTime)} />
 }
 
 const AccountDisplay = createContext<UsagePercentageDisplay>('used')
@@ -166,7 +144,6 @@ const AccountReading = React.memo(function AccountReading({
 }: LiveAccountUsageProps & { resetThrough: number }): React.JSX.Element {
   const t = useTranslate()
   const display = useContext(AccountDisplay)
-  const fullWhenSpent = useContext(FullSpentBarContext)
   const fetching = fetchingOverride === undefined ? reading.status === 'fetching' : fetchingOverride
   const limits = usageAfterReset(reading, resetThrough)
   const sections = getWindowSections(
@@ -175,8 +152,6 @@ const AccountReading = React.memo(function AccountReading({
       : limits,
     t
   )
-  const { buckets } = reading
-  const pools = React.useMemo(() => createPoolGroupLabelIndex(buckets ?? []), [buckets])
   if (fetching && !hasUsageData(limits)) {
     return <InlineUsageSkeleton />
   }
@@ -196,51 +171,14 @@ const AccountReading = React.memo(function AccountReading({
       />
     )
   }
-  const blocked = getBlockedUsageWindows(limits)
   return (
     <div className={fetching ? 'animate-pulse motion-reduce:animate-none' : undefined}>
-      {sections.map(({ window, label }) => {
-        if (!window) {
-          return null
-        }
-        const blocker = blocked.get(window)
-        const reset = blocker ? blocker.resetsAt : window.resetsAt
-        const dimmed = isUsageDimmed(window.usedPercent, Boolean(blocker), fullWhenSpent)
-        const name = isGroupedUsagePool(window) ? formatPoolRosterLabel(window, pools, t) : label
-        const reason = blocker
-          ? (time: number) => formatBlockedUsageReason(limits, blocker, time, t, pools)
-          : undefined
-        return (
-          <UsageReadingTooltip
-            key={label}
-            account
-            read={() =>
-              formatUsageReading(
-                limits,
-                { label, window },
-                display,
-                t,
-                reason?.(Date.now()) ?? null
-              )
-            }
-          >
-            <div className="grid min-h-5 grid-cols-[minmax(0,1fr)_minmax(36px,1fr)_auto] items-center gap-x-1">
-              <span className="truncate text-muted-foreground">{name}</span>
-              <UsageBar
-                usedPercent={window.usedPercent}
-                display={display}
-                tone={dimmed ? 'plain' : 'health'}
-                trackClassName={STRONG_USAGE_TRACK_CLASS}
-                className={dimmed ? 'h-1 w-full opacity-50' : 'h-1 w-full'}
-              />
-              <span className="sr-only">
-                {formatUsagePercentageLabel(window.usedPercent, display, t)}
-              </span>
-              <ResetTime at={reset} blockedReason={reason} />
-            </div>
-          </UsageReadingTooltip>
-        )
-      })}
+      <AccountLimitLines
+        limits={limits}
+        sections={sections}
+        blocked={getBlockedUsageWindows(limits)}
+        display={display}
+      />
       {limits.extraUsage ? (
         <ProviderExtraUsageSection
           balance={limits.extraUsage}
