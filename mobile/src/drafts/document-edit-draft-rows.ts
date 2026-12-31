@@ -156,11 +156,19 @@ export function dropDocumentEditDraft(key: string, markdown?: MarkdownDraftLocat
   }
 }
 
-export function dropMarkdownTabDraft(scope: WorkspaceDraftScope, tabId: string): void {
+/** `wasOnOffer`: the draft is the one still on offer, so only an older one behind it is left to offer. */
+export function dropMarkdownTabDraft(
+  scope: WorkspaceDraftScope,
+  tabId: string,
+  wasOnOffer = false
+): void {
   const key = markdownTabDraftKey(scope, tabId)
   const slot = slots.get(key)
   if (slot) {
     slot.indexTarget = { scope, tabId }
+    if (wasOnOffer) {
+      slot.offered = slot.draft?.older ?? null
+    }
     dropDocumentEditDraft(key)
   }
 }
