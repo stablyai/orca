@@ -209,6 +209,22 @@ export function RemoteCliUsageAccountsSection({
             <p className="text-xs text-muted-foreground">
               {t('auto.components.settings.GrokAccountsSection.ad47a33f72', 'Loading…')}
             </p>
+          ) : usage && needsKeychainPermission(usage) ? (
+            <>
+              <p className="text-xs font-medium">
+                {t(
+                  'auto.components.settings.CursorAccountsSection.permissionNeeded',
+                  'Click Refresh usage to read your Cursor usage'
+                )}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {t(
+                  'auto.components.settings.RemoteCliUsageAccountsSection.permissionNeededHelp',
+                  "macOS may ask about Cursor's Keychain entry on {{server}}. Answer there, and choose Always Allow to be asked only once.",
+                  { server: hostLabel }
+                )}
+              </p>
+            </>
           ) : signedIn ? (
             <>
               <p className="truncate text-xs font-medium">
@@ -230,22 +246,6 @@ export function RemoteCliUsageAccountsSection({
                 { server: hostLabel }
               )}
             </p>
-          ) : usage && needsKeychainPermission(usage) ? (
-            <>
-              <p className="text-xs font-medium">
-                {t(
-                  'auto.components.settings.CursorAccountsSection.permissionNeeded',
-                  'Click Refresh usage to read your Cursor usage'
-                )}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {t(
-                  'auto.components.settings.RemoteCliUsageAccountsSection.permissionNeededHelp',
-                  "macOS may ask about Cursor's Keychain entry on {{server}}. Answer there, and choose Always Allow to be asked only once.",
-                  { server: hostLabel }
-                )}
-              </p>
-            </>
           ) : (
             <>
               <p className="text-xs font-medium">{signedOut.title}</p>
