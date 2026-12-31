@@ -110,7 +110,7 @@ export async function prepareRuntimePtySpawn(
   ctx.gitBashAvailable = target.gitBashAvailable
   ctx.wslHoldReadAnchor = target.wslHoldReadAnchor
   ctx.codexSelectionTarget = target.codexSelectionTarget
-  const namesClaudeFolder = customCliNamesClaudeFolder(args.env)
+  const namesClaudeFolder = customCliNamesClaudeFolder(args.env, ctx.codexSelectionTarget)
   if (!namesClaudeFolder) {
     args.env = withClaudeProfileTerminalEnv(args.env, ctx.codexSelectionTarget)
   }

@@ -65,17 +65,20 @@ export async function botChatFor(
   if (!bots) {
     return refused('bot_not_found')
   }
-  // A command acts on the direct message's own chat, never on the Chat an old link still names.
+  // A DM that ran in the bot's Chat, then given its own chat, opens one rather than keep the Chat.
+  const found = findLink(store, key)
+  const command = directCommandOf(key, message)
+  // Nor does `!new` clear the Chat an old link still names; `!compact` moves nothing (the seam says no).
   const bot =
-    target.kind === 'bot-chat' && directCommandOf(key, message)
+    command === 'new'
       ? { ...target, kind: 'bot' as const }
-      : target
+      : command === 'compact' && found?.link.bot?.kind === 'bot-chat'
+        ? { ...target, kind: 'bot-chat' as const }
+        : target
   const refusal = bots.refusal(bot.botId)
   if (refusal) {
     return refused(refusal)
   }
-  // A DM that ran in the bot's Chat, then given its own chat, opens one rather than keep the Chat.
-  const found = findLink(store, key)
   // Ignore links owned by another bot so a moved connector opens this bot's own chat.
   const linked = found && (!found.link.bot || found.link.bot.botId === bot.botId) ? found : null
   if (message.deliveryId && isBotItemAskChoicePostId(message.choice)) {

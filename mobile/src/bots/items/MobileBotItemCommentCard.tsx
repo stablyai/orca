@@ -279,7 +279,7 @@ export const botItemCommentCardStyles = themedStyleSheet((colors) => ({
     marginVertical: CARD_GAP / 2,
     paddingVertical: spacing.md,
     paddingHorizontal: LIST_ROW_PADDING,
-    borderRadius: radii.surface,
+    borderRadius: radii.group,
     backgroundColor: colors.sheetGroup
   },
   body: { flex: 1, minWidth: 0, gap: spacing.sm },

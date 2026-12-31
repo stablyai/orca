@@ -6,6 +6,7 @@ import { usePressReadAhead } from '../../hooks/use-press-read-ahead'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useTitleLine } from '../../theme/use-title-line'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { taskKindLabel } from '../item-detail/mobile-tasks-item-comments'
 import { taskStatusLabel } from '../item-detail/mobile-tasks-item-mapping'
@@ -83,6 +84,7 @@ export function TaskRow(props: {
   const styles = useThemedStyles(stylesSheet)
   const pressReadAhead = usePressReadAhead(props.readAhead)
   const age = useTaskAge(props.at)
+  const titleLine = useTitleLine()
   return (
     <Pressable
       accessibilityRole={props.accessibilityRole}
@@ -94,7 +96,7 @@ export function TaskRow(props: {
       onPress={props.onPress}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >
-      <View style={styles.lane}>
+      <View style={[styles.lane, titleLine]}>
         <glyph.icon size={18} color={glyph.color} strokeWidth={2} />
       </View>
       <View style={styles.text}>
@@ -103,7 +105,7 @@ export function TaskRow(props: {
             {props.title}
           </Text>
           {props.agentType ? (
-            <View style={styles.agent}>
+            <View style={[styles.agent, titleLine]}>
               <MobileAgentIcon agentId={props.agentType} size={14} />
             </View>
           ) : null}
@@ -134,7 +136,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   pressed: { backgroundColor: colors.translucentFill },
   lane: {
     width: LIST_LEADING_SLOT,
-    height: type.rowTitle.lineHeight,
     alignItems: 'center',
     justifyContent: 'center'
   },
@@ -142,7 +143,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   titleLine: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
   title: { ...type.rowTitle, flex: 1, minWidth: 0, fontWeight: '400', color: colors.textPrimary },
   // Toned down like the Sessions marks, on the title's first line.
-  agent: { height: type.rowTitle.lineHeight, justifyContent: 'center', opacity: 0.55 },
+  agent: { justifyContent: 'center', opacity: 0.55 },
   line: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },
   // The bars stand on the text's baseline; the taller Urgent square centres on its capitals.
   priority: { marginRight: -spacing.xxs },

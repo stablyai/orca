@@ -146,7 +146,8 @@ export function createBotTurnContext(
         if (sent) {
           carry(sessionId, id, { orcaRules: true })
         }
-      }
+      },
+      entry.recovery?.rules
     )
   /** `personTurn`: the turn opens with a person's words, which the chat's lists and work ride with. */
   const planTurn = async (
@@ -154,14 +155,15 @@ export function createBotTurnContext(
     message: AgentJournalMessageItem,
     held: Held,
     id: string | undefined,
-    personTurn: boolean
+    personTurn: boolean,
+    context?: string
   ): Promise<TurnPlan | null> => {
     const stored = await storedAfterTurn(sessionId)
     if (!stored) {
       return null
     }
     const gen = compactionGeneration(sessionId)
-    update(sessionId, rewoundBotTurnFiles(stored, held))
+    update(sessionId, rewoundBotTurnFiles(stored, held, context))
     const recorded = given.get(sessionId) ?? stored
     const receiptVersion = record.version(stored.botId)
     const noteId = personTurn ? id : undefined
@@ -195,8 +197,14 @@ export function createBotTurnContext(
     if (said.length === 0 && !unanswered && !(entry.recovery && home.contextKeys)) {
       return withOrcaRules(sessionId, entry, held, null, id)
     }
+    const [soulNow] = home.updates
     const plan: TurnPlan = {
       text: said.join('\n\n'),
+      ...(soulNow
+        ? {
+            standing: { text: soulNow, rest: said.filter((part) => part !== soulNow).join('\n\n') }
+          }
+        : {}),
       ...(home.note ? { note: home.note } : {}),
       ...(keys.botContextKeys ? { botContextKeys: keys.botContextKeys } : {}),
       uncertain: () => {
@@ -297,8 +305,10 @@ export function createBotTurnContext(
       update(sessionId, withdrawn.fields)
       return withdrawn.context
     },
-    launchUpdate: (sessionId, message, held, id) => planTurn(sessionId, message, held, id, false),
-    plan: (sessionId, message, held, id) => planTurn(sessionId, message, held, id, true),
+    launchUpdate: (sessionId, message, held, id, context) =>
+      planTurn(sessionId, message, held, id, false, context),
+    plan: (sessionId, message, held, id, context) =>
+      planTurn(sessionId, message, held, id, true, context),
     handedOver: (sessionId) =>
       markTurnActive(sessionId, { memoryAtStart: null, topicsAtStart: null, receiptAtStart: null }),
     turnRunning: (sessionId) => markTurnActive(sessionId),

@@ -16,6 +16,7 @@ import {
   type CodexBackgroundCommandChange,
   type CodexListedBackgroundTerminals
 } from './codex-background-command-tracker'
+import type { CodexBackgroundTerminal } from './codex-background-terminals'
 import { CodexChildWorkEvidence } from './codex-child-work-evidence'
 import type { CodexAbandonedCommand } from '../prompts/codex-prompt-registry'
 import type { CodexStructuredSessionAdapterDeps } from '../session-lifecycle/codex-structured-session-state'
@@ -210,6 +211,25 @@ export class CodexBackgroundTaskTracker {
       this.refresh()
     }
     return ended.map(({ itemId }) => itemId)
+  }
+
+  /** Applies what Codex's list proves: commands' processes and stop support; callers then publish. */
+  adoptListed(terminals: readonly CodexBackgroundTerminal[]): void {
+    // Empty can also mean the thread is gone, which proves nothing about stops.
+    if (terminals.length === 0) {
+      return
+    }
+    const adopted = this.commands.adoptListed(terminals)
+    // This list is the answer the stop probe would ask for, and an idle chat sends no frame to ask on.
+    this.beginTerminalStopProbe()
+    if (this.terminalStops === 'probing') {
+      this.settleTerminalStopProbe('supported')
+    } else {
+      this.childWork.restateCommands(adopted)
+    }
+    if (this.updateProjection([], adopted)) {
+      this.refresh()
+    }
   }
 
   clear(processExit?: StructuredAgentSessionEndedEvent['processExit']): boolean {
