@@ -78,6 +78,7 @@ export function useMobileSessionMarkdownActions(
           localRevision: (current.localRevision ?? 0) + 1,
           localContent: content,
           isDirty: content !== current.content,
+          savedFrom: undefined,
           saveError: undefined
         })
         return next
