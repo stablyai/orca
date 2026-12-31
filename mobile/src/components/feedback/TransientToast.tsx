@@ -190,9 +190,14 @@ export function TransientToast({
       pointerEvents={pointerEvents}
       style={[transientToastStyles.toast, { bottom: bottomInset + spacing.lg }, follow]}
     >
-      <MotionView ref={motion.ref} style={motion.style} pointerEvents={pointerEvents}>
+      {/* The pill fades itself: glass under a fading wrapper loses its blur until the end. */}
+      <MotionView
+        ref={motion.ref}
+        style={[drawn && transientToastStyles.pill, motion.style]}
+        pointerEvents={pointerEvents}
+      >
         {drawn?.action ? (
-          <View style={[transientToastStyles.toastText, transientToastStyles.withAction]}>
+          <View style={transientToastStyles.withAction}>
             <Text style={transientToastStyles.message}>{drawn.message}</Text>
             <Pressable
               onPress={() => {
