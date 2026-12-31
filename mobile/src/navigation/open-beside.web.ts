@@ -91,7 +91,7 @@ export function openBeside(href: string): boolean {
   if (opener === null || !standsBeside(href)) {
     return false
   }
-  // An unsaved note asks first, and keeps its screen until it is answered.
+  // A running dictation asks first. A note's draft is kept and offered again, as beside the iPad's sidebar.
   if (!holdSessionLeave()) {
     showBeside({
       hostId: decodeURIComponent(host),
