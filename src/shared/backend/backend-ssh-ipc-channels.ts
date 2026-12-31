@@ -27,6 +27,10 @@ export const SSH_APPLICATION_REQUESTS = [
 
 export const BACKEND_SSH_IPC_INVOKE_CHANNELS = [
   ...SSH_APPLICATION_REQUESTS,
+  'plainSsh:open',
+  'legacyRelayBridge:listPanes',
+  'legacyRelayBridge:attach',
+  'legacyRelayBridge:close',
   'sharedBotHosts:list',
   'sharedBotHosts:sendAgain',
   'sharedBotHosts:accept',
@@ -79,7 +83,27 @@ export const BACKEND_SSH_IPC_INVOKE_CHANNELS = [
   'runtimeEnvironments:retryConnectionsNow'
 ] as const
 
+export const SSH_TERMINAL_INPUT = [
+  'plainSsh:write',
+  'plainSsh:resize',
+  'plainSsh:close',
+  'plainSsh:ack',
+  'legacyRelayBridge:write',
+  'legacyRelayBridge:resize',
+  'legacyRelayBridge:setOutputPaused',
+  'legacyRelayBridge:detach'
+] as const
+
+export const SSH_TERMINAL_OUTPUT = [
+  'plainSsh:event',
+  'legacyRelayBridge:data',
+  'legacyRelayBridge:replay',
+  'legacyRelayBridge:exit',
+  'legacyRelayBridge:panes'
+] as const
+
 export const BACKEND_SSH_HOST_SEND_CHANNELS = [
+  ...SSH_TERMINAL_OUTPUT,
   'sharedBotHosts:changed',
   'session:pure-client-frozen-changed',
   'ssh:state-changed',
@@ -93,3 +117,10 @@ export const BACKEND_SSH_HOST_SEND_CHANNELS = [
   'runtimeEnvironments:statusChanged',
   'runtimeEnvironments:sharedControlDiagnostics'
 ] as const
+
+export type SshTerminalStream = (id: number) =>
+  | {
+      signal: AbortSignal
+      send(frame: { t: 'push'; c: string; p: unknown[] }): boolean
+    }
+  | undefined
