@@ -26108,6 +26108,14 @@
       "movedProjectChat": {
         "text": "Bu proje {{distro}} ana makinesine taşındı, bu nedenle yeni sohbetler orada başlar.",
         "open": "Orada yeni sohbet"
+      },
+      "terminalInstall": {
+        "installing": "{{agent}} yükleniyor",
+        "terminal": "Bir terminalde yüklenir.",
+        "pairedTerminal": "Bu sohbeti çalıştıran bilgisayardaki bir terminalde yüklenir.",
+        "website": "{{agent}} web sitesini açar.",
+        "orCheckCommand": "Ya da Ayarlar › Ajanlar bölümündeki Komut ayarını kontrol edin",
+        "checkCommand": "Ayarlar › Ajanlar bölümündeki Komut ayarını kontrol edin"
       }
     },
     "tab": {
