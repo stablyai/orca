@@ -65,7 +65,9 @@ it('opens the visible one of several same-named local definitions', async () => 
     'class A { int limit; void Run() { for (int ^limit = 0; |limit < 4; limit++) {} } }',
     'class A { int limit; void Run() { try {} catch (Exception ^limit) { Log(|limit); } } }',
     'class A { int limit; void Run(int ^limit) { int Get() => |limit; } }',
+    'class A { const int limit = 1; bool M(object o) { const int ^limit = 2; return o is |limit + 1; } }',
     'class ^limit {} class A { bool Match(int limit, object obj) => obj is |limit(1, 2) && true; }',
+    'class ^limit {} class A { bool M(object o, bool b) { const int limit = 2; return o is |limit && b; } }',
     'class ^limit {} class A { int M(int limit, object o, bool b) => o is |limit && b ? 1 : 2; }'
   ]
   const actual: string[] = []

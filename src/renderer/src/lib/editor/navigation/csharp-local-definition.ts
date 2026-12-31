@@ -24,17 +24,26 @@ export function findCSharpLocalDeclaration(user: Node | null): Node | null {
   }
   const name = user.text
   let nestedFunction: Node | null = null
+  let needsConstant = false
   for (const parent of ancestors.toReversed()) {
     if (
       parent.type === 'declaration_list' ||
       parent.type === 'ERROR' ||
-      TYPE_DECLARATION.test(parent.type) ||
-      startsPattern(parent, user)
+      TYPE_DECLARATION.test(parent.type)
     ) {
       break
     }
+    if (startsPattern(parent, user)) {
+      if (!startsConstantExpression(user)) {
+        return null
+      }
+      needsConstant = true
+    }
     const declared = visibleName(parent, current, name)
     if (declared) {
+      if (needsConstant && !isLocalConstant(declared)) {
+        return null
+      }
       // A pattern or out variable in a nested function can hide an otherwise valid capture.
       return nestedFunction && hasShadowingBinding(nestedFunction, user) ? null : declared
     }
@@ -46,7 +55,25 @@ export function findCSharpLocalDeclaration(user: Node | null): Node | null {
   return null
 }
 
-/** A name that starts a pattern is a type or member; the grammar parses `is limit && b` as one pattern. */
+// The grammar puts both `+ 1` and `&& b` inside the pattern. Only the former binds before `is`.
+const CONSTANT_OPERATORS = new Set(['+', '-', '*', '/', '%', '<<', '>>', '>>>'])
+
+function startsConstantExpression(user: Node): boolean {
+  const expression = user.parent
+  return (
+    expression?.type === 'binary_expression' &&
+    CONSTANT_OPERATORS.has(expression.childForFieldName('operator')?.type ?? '')
+  )
+}
+
+function isLocalConstant(name: Node): boolean {
+  const statement = name.parent?.parent?.parent
+  return (
+    statement?.type === 'local_declaration_statement' &&
+    statement.namedChildren.some((child) => child?.type === 'modifier' && child.text === 'const')
+  )
+}
+
 function startsPattern(parent: Node, user: Node): boolean {
   const pattern = /^(?:constant_pattern|subpattern)$/.test(parent.type)
     ? parent
