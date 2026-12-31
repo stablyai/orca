@@ -217,6 +217,12 @@ export function asNavBarButton<T>(component: T): T {
   return component
 }
 
+/** Back; none on a page with the list it came from beside it. */
+export const backButton = (onBack: (() => void) | null, label: string): ReactNode =>
+  onBack ? (
+    <NavBarButton icon={ChevronLeft} accessibilityLabel={label} onPress={onBack} />
+  ) : undefined
+
 function flatten(node: ReactNode): ReactNode[] {
   return Children.toArray(node).flatMap((child) =>
     isValidElement<{ children?: ReactNode }>(child) && child.type === Fragment
