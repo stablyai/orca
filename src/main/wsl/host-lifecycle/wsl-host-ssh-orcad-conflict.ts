@@ -12,6 +12,7 @@ import {
 } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
+import { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry'
 import { wslHostAddRefusal } from './wsl-host-add-admission'
 import { wslHostFailureReason, wslHostHangOf } from './wsl-host-failure-reason'
 import {
@@ -69,6 +70,13 @@ function sharedServerKind(environment: KnownRuntimeEnvironment): WslSharedServer
   return environment.source === 'ephemeral-vm' ? 'other' : 'paired_link'
 }
 
+/** As Settings lists it: a server managed over SSH goes by its SSH host's name there. */
+function listedServerName(environment: KnownRuntimeEnvironment): string {
+  const targetId = getOrcadSshDeployment(environment)?.sshTargetId
+  const target = targetId ? getSshTargetRegistryStore()?.getTarget(targetId) : undefined
+  return target?.label ?? environment.name
+}
+
 /** The shared-server refusal for adding `distro`, or null when no paired server shares its orcad. */
 export async function wslHostSshManagedRefusal(
   distro: string,
@@ -86,7 +94,7 @@ export async function wslHostSshManagedRefusal(
       return null
     }
     const sharedServer = sharedServerKind(sharing)
-    const params = { distro, server: sharing.name }
+    const params = { distro, server: listedServerName(sharing) }
     return {
       ...wslHostAddRefusal('ssh-managed', REFUSAL_CODE[sharedServer], params),
       sharedServer
