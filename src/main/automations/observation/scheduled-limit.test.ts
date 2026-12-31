@@ -513,6 +513,31 @@ it.each(['bot run', 'plain chat'] as const)(
   }
 )
 
+it.each(['bot run', 'plain chat'] as const)(
+  'completes a %s whose removed-prompt lookup failed once before its turn came',
+  async (kind) => {
+    const run = makeAutomationRun({ chatSessionId: SESSION })
+    const t = await setup(0, undefined, { asPlainRun: run })
+    try {
+      await t.rig.settleAccepted(t.id, 'a')
+      const { reads } = (await t.host.conversation(SESSION)).journal
+      const lookup = vi.spyOn(reads, 'presentationRemoved').mockRejectedValueOnce(new Error('busy'))
+      const end = watchRun(t, kind, run)
+      await eventually(() => expect(lookup).toHaveBeenCalled())
+      expect(await settledOrOpen(end)).toBe('open')
+      await t.turn(t.id, 'a', 'ok', NOW + 500)
+      expect(await end).toMatchObject(
+        kind === 'plain chat'
+          ? { status: 'completed' }
+          : { outcome: 'success', message: 'answer a' }
+      )
+    } finally {
+      setStructuredAgentSessionHost(null)
+      await t.rig.dispose()
+    }
+  }
+)
+
 it('still continues a limit that a chat hits after it was cleared', async () => {
   const t = await setup(0)
   try {
