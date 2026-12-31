@@ -29203,6 +29203,13 @@
     "failed": "Não foi possível abrir o arquivo."
   },
   "terminal": {
+    "accountRefusal": {
+      "removed": "Conta do {{agent}} removida",
+      "removedDetail": "A conversa deste terminal foi excluída com ela.",
+      "unreadable": "Não foi possível ler a conta do {{agent}}",
+      "tryAgain": "Tentar novamente",
+      "trying": "Tentando novamente…"
+    },
     "codexRestart": {
       "sharedWindowsHistory": "O Orca não pode reiniciar o Codex com segurança com a conta selecionada. Tente usar “Reiniciar” novamente ou abra um novo painel do Codex.",
       "title": "Conta do Codex alterada",

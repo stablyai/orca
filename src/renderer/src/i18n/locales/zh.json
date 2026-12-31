@@ -29132,6 +29132,13 @@
     "failed": "无法打开文件"
   },
   "terminal": {
+    "accountRefusal": {
+      "removed": "{{agent}} 账户已移除",
+      "removedDetail": "此终端的对话已随之删除。",
+      "unreadable": "无法读取 {{agent}} 账户",
+      "tryAgain": "重试",
+      "trying": "正在重试…"
+    },
     "codexRestart": {
       "sharedWindowsHistory": "Orca 无法使用所选账号安全地重启 Codex。请再次尝试“重新启动”，或打开新的 Codex 窗格。",
       "title": "已切换 Codex 账户",
