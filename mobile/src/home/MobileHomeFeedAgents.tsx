@@ -14,6 +14,8 @@ import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { formatTimeAgo } from '../worktree/agent-lineage/agent-row-display'
 import { ListMoves } from '../components/motion/ListMoves'
+import { FeedAskSteps, isAskBeside } from './FeedAskSteps'
+import { useShownBeside } from '../navigation/open-beside'
 import { MobileHomeFeedAskRow } from './MobileHomeFeedAskRow'
 import { feedAskRows, feedAskText, type FeedAskRow } from './feed-ask-rows'
 import type { HomeBotRow } from './bots/home-bot-row-views'
@@ -64,6 +66,8 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(live: {
   first: boolean
   now: number
   onSeeAll: () => void
+  /** Feed is the tab in view. */
+  active: boolean
   /** Activity lists every ask; Feed shows the newest few. */
   onSeeAllAsks: () => void
   /** Home's bots, to group each bot's asks on one line. */
@@ -114,6 +118,7 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(live: {
       props.handlers.onOpen(chat)
     }
   })
+  const besideFeed = useShownBeside()
   const askRow = (line: FeedAskRow) => {
     const hostId = askHost(line)
     const silentAt = silentSince[hostId]
@@ -136,6 +141,7 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(live: {
           ask={feedAskText(line.ask, t)}
           more={0}
           age={age}
+          lit={isAskBeside(line.ask, besideFeed)}
           dimmed={silent}
           agent={agent}
           handlers={props.handlers}
@@ -159,6 +165,7 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(live: {
         ask={feedAskText(line.first, t)}
         more={line.more}
         age={age}
+        lit={isAskBeside(line.first, besideFeed)}
         dimmed={silent}
         agent={botChat}
         handlers={props.handlers}
@@ -188,6 +195,7 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(live: {
   }
   return (
     <>
+      <FeedAskSteps asks={asks} active={props.active} onOpen={openAsk} />
       {showNeedsYou ? (
         <>
           <MobileHomeSectionHeading

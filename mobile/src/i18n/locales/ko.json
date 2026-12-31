@@ -3485,7 +3485,10 @@
         "openSite": "{{site}} 열기 요청",
         "useTool": "{{tool}} 사용 요청"
       },
-      "moreWaiting": "{{count}}개 더 대기 중"
+      "moreWaiting": "{{count}}개 더 대기 중",
+      "previousAsk": "이전 확인 필요 항목",
+      "nextAsk": "다음 확인 필요 항목",
+      "askPosition": "{{at}}/{{count}}"
     },
     "bottomBar": {
       "new": "새로 만들기"

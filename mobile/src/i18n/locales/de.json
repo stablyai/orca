@@ -3492,7 +3492,10 @@
         "openSite": "Möchte {{site}} öffnen",
         "useTool": "Möchte {{tool}} verwenden"
       },
-      "moreWaiting": "Noch {{count}} wartend"
+      "moreWaiting": "Noch {{count}} wartend",
+      "previousAsk": "Vorheriges, das dich braucht",
+      "nextAsk": "Nächstes, das dich braucht",
+      "askPosition": "{{at}} von {{count}}"
     },
     "bottomBar": {
       "new": "Neu"

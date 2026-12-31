@@ -21,7 +21,8 @@ import {
   hrefBeside,
   setOpensBeside,
   showBeside,
-  shownBeside
+  shownBeside,
+  touchBeside
 } from '../navigation/open-beside.web'
 import { RouteShownContext } from '../navigation/route-shown'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
@@ -107,6 +108,7 @@ export function HomePanes({ children }: { children: ReactNode }) {
         </PaneWidthContext>
       </View>
       <View
+        onTouchStart={touchBeside}
         style={[styles.fill, wide && !folded && styles.divided, !wide && atHome && styles.hidden]}
       >
         <PaneWidthContext

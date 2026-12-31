@@ -3416,7 +3416,10 @@
         "openSite": "想開啟 {{site}}",
         "useTool": "想使用 {{tool}}"
       },
-      "moreWaiting": "還有 {{count}} 個在等你"
+      "moreWaiting": "還有 {{count}} 個在等你",
+      "previousAsk": "上一個需要你的項目",
+      "nextAsk": "下一個需要你的項目",
+      "askPosition": "{{at}}/{{count}}"
     },
     "bottomBar": {
       "new": "新增"

@@ -3577,7 +3577,10 @@
         "openSite": "Quer abrir {{site}}",
         "useTool": "Quer usar {{tool}}"
       },
-      "moreWaiting": "Mais {{count}} aguardando"
+      "moreWaiting": "Mais {{count}} aguardando",
+      "previousAsk": "Anterior que precisa de você",
+      "nextAsk": "Próximo que precisa de você",
+      "askPosition": "{{at}} de {{count}}"
     },
     "bottomBar": {
       "new": "Novo"

@@ -5,7 +5,13 @@ import { holdSessionLeave } from '../session/session-leave-guard'
 import { usePageBridgeClient } from '../transport/connection/client-context.web'
 
 /** The computer's screen beside Home's list: a workspace or room, and its tab in view once that is known. */
-type Beside = { hostId: string; targetId: string; paneKey?: string }
+export type Beside = {
+  hostId: string
+  targetId: string
+  paneKey?: string
+  /** Opened by Home itself, and not touched yet. */
+  unasked?: boolean
+}
 
 /** True for the screens beside Home, which lead to one another in place. */
 export const BesideHomeContext = createContext(false)
@@ -18,6 +24,33 @@ const listeners = createListenerSet()
 /** Set while Home stands beside the screens it opens; they then open there rather than over it. */
 export function setOpensBeside(next: ((href: Href) => void) | null): void {
   opener = next
+  listeners.notify()
+}
+
+/** Whether what Home opens stands beside it. */
+export const useOpensBeside = (): boolean =>
+  useSyncExternalStore(listeners.subscribe, () => opener !== null)
+
+let unasked = false
+
+/** Opens what `open` opens without anyone asking for it, so nothing in it counts as read until it is touched. */
+export function openUnasked(open: () => void): void {
+  unasked = true
+  open()
+  unasked = false
+}
+
+/** Someone reads or uses what Home opened by itself. */
+export function touchBeside(): void {
+  if (shown?.unasked) {
+    showBeside({ ...shown, unasked: false })
+  }
+}
+
+/** Whether Home opened this by itself and it is still untouched. */
+export function useIsUnasked(): boolean {
+  const beside = useContext(BesideHomeContext)
+  return useSyncExternalStore(listeners.subscribe, () => beside && shown?.unasked === true)
 }
 
 const SCREEN_HREF = /^\/h\/([^/?#]+)(?:\/([^/?#]+)(?:\/([^/?#]+))?)?/
@@ -41,7 +74,8 @@ export function openBeside(href: string): boolean {
     showBeside({
       hostId: decodeURIComponent(host),
       targetId: decodeURIComponent(target),
-      paneKey: new URLSearchParams(href.split('?')[1] ?? '').get('paneKey') ?? undefined
+      paneKey: new URLSearchParams(href.split('?')[1] ?? '').get('paneKey') ?? undefined,
+      unasked
     })
     lastOpened = href
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: matched as a computer's screen above.
@@ -57,6 +91,9 @@ export function showBeside(next: Beside | null): void {
 }
 
 export const shownBeside = (): Beside | null => shown
+
+export const useShownBeside = (): Beside | null =>
+  useSyncExternalStore(listeners.subscribe, shownBeside)
 
 /** The href of the screen at `pathname`; one that just opened isn't in the page's address yet. */
 export function hrefBeside(pathname: string): string | null {
@@ -84,7 +121,8 @@ export function useShowBeside(hostId: string, targetId: string, paneKey: string 
   useFocusEffect(
     useCallback(() => {
       if (beside) {
-        showBeside({ hostId, targetId, paneKey })
+        const same = shown?.hostId === hostId && shown.targetId === targetId
+        showBeside({ hostId, targetId, paneKey, unasked: same && shown?.unasked })
       }
     }, [beside, hostId, targetId, paneKey])
   )
@@ -105,8 +143,7 @@ export function useOpenOverHome(): (() => void) | null {
 }
 
 /** Nothing stands beside the list, so its rows may mark the computer's own active workspace. */
-export const useNothingBeside = (): boolean =>
-  useSyncExternalStore(listeners.subscribe, () => shown === null)
+export const useNothingBeside = (): boolean => useShownBeside() === null
 
 /** Whether this row's screen is the one beside the list. */
 export function useIsBeside(

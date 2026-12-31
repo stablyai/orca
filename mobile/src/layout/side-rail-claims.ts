@@ -2,12 +2,13 @@ import type { ReactNode } from 'react'
 import { createListenerSet } from '#shared/collections/listener-set'
 
 /**
- * Top to bottom: Back, the screen's own buttons, the terminal's keys in the free middle, a chat's way
+ * Top to bottom: Back, Feed's way through what needs you, the screen's own buttons, the terminal's keys in the free middle, a chat's way
  * to its latest message, its Stop, a list's tools, Home's tabs, what a message being typed needs, then
  * the one main action.
  */
 export const SIDE_RAIL_SLOTS = [
   'top',
+  'steps',
   'actions',
   'keys',
   'latest',
@@ -35,6 +36,10 @@ export function shownClaims(
     }
     if (slot === 'tools') {
       return at > bar
+    }
+    // The screen Feed opened has gone a step deeper, and Back comes first.
+    if (slot === 'steps') {
+      return bar === -1
     }
     const last = claims.map((claim) => claim.slot).lastIndexOf(slot)
     return at === last && (at >= bar || (slot !== 'main' && slot !== 'actions'))

@@ -3420,7 +3420,10 @@
         "openSite": "{{site}} adresini açmak istiyor",
         "useTool": "{{tool}} kullanmak istiyor"
       },
-      "moreWaiting": "{{count}} tane daha bekliyor"
+      "moreWaiting": "{{count}} tane daha bekliyor",
+      "previousAsk": "Seni bekleyen önceki",
+      "nextAsk": "Seni bekleyen sonraki",
+      "askPosition": "{{at}} / {{count}}"
     },
     "bottomBar": {
       "new": "Yeni"

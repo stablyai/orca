@@ -1182,7 +1182,10 @@
         "openSite": "Wants to open {{site}}",
         "useTool": "Wants to use {{tool}}"
       },
-      "moreWaiting": "{{count}} more waiting"
+      "moreWaiting": "{{count}} more waiting",
+      "previousAsk": "Previous one that needs you",
+      "nextAsk": "Next one that needs you",
+      "askPosition": "{{at}} of {{count}}"
     },
     "bottomBar": {
       "new": "New"
