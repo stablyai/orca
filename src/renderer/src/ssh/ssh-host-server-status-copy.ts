@@ -1,6 +1,7 @@
 // Translate managed SSH server status through the catalog.
 import type {
   SshConnectionState,
+  SshHostWriteBlock,
   SshManagedServerLinkedProject,
   SshTarget
 } from '#shared/remote-runtime/ssh/ssh-types'
@@ -47,6 +48,9 @@ function serverStatusLine(
   const status = state?.managedServer
   if (target.orcadFence?.sourceChangedAt) {
     return sourceChangedLine(t)
+  }
+  if (status?.kind === 'managed' && status.serving?.hostWrites) {
+    return hostWritesLine(status.serving.hostWrites, target.label, t)
   }
   if (status?.kind === 'managed' && status.serving?.programMissing) {
     return {
@@ -106,6 +110,28 @@ function serverStatusLine(
     return unavailableLine(target.managedServerUnavailable.reason, t)
   }
   return null
+}
+
+function hostWritesLine(
+  block: SshHostWriteBlock,
+  host: string,
+  t: Translate
+): SshHostServerStatusLine {
+  return {
+    tone: 'destructive',
+    text:
+      block === 'disk-full'
+        ? t(
+            'auto.components.settings.sshHostServer.hostDiskFull',
+            'Orca’s server isn’t running on {{host}} because the disk there is full. Free up space on it, then connect again.',
+            { host }
+          )
+        : t(
+            'auto.components.settings.sshHostServer.hostNoWrite',
+            'Orca’s server isn’t running on {{host}} because Orca can’t write to its folder there. Give your account write access to it. If the server doesn’t start by itself, connect again.',
+            { host }
+          )
+  }
 }
 
 export function sshConnectFailureText(

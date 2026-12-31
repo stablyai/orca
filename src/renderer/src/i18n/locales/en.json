@@ -16312,6 +16312,8 @@
           "starting": "Starting Orca on {{host}}…",
           "notServing": "Orca couldn’t confirm that its server on {{host}} is answering.",
           "programMissing": "Orca’s server isn’t running on {{host}} because its files there are missing or can’t be read. Connect to install them again.",
+          "hostDiskFull": "Orca’s server isn’t running on {{host}} because the disk there is full. Free up space on it, then connect again.",
+          "hostNoWrite": "Orca’s server isn’t running on {{host}} because Orca can’t write to its folder there. Give your account write access to it. If the server doesn’t start by itself, connect again.",
           "hostNewer": "Runs a newer version of Orca’s server than this app; it keeps that version.",
           "failureDetails": "Details",
           "cause": {

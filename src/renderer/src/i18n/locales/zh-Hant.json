@@ -16324,6 +16324,8 @@
           "starting": "正在 {{host}} 上啟動 Orca…",
           "notServing": "Orca 無法確認 {{host}} 上的 Orca 伺服器是否有回應。",
           "programMissing": "Orca 伺服器未在 {{host}} 上執行，因為其檔案遺失或無法讀取。連線即可重新安裝。",
+          "hostDiskFull": "Orca 伺服器未在 {{host}} 上執行，因為該主機的磁碟已滿。請釋放空間，然後重新連線。",
+          "hostNoWrite": "Orca 伺服器未在 {{host}} 上執行，因為 Orca 無法寫入該主機上的 Orca 資料夾。請授予您的帳號寫入權限。如果伺服器沒有自動啟動，請重新連線。",
           "hostNewer": "正在執行的 Orca 伺服器版本比此應用程式新，會保留該版本。",
           "failureDetails": "詳情",
           "cause": {

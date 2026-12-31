@@ -15087,6 +15087,8 @@
           "starting": "正在启动 {{host}} 上的 Orca…",
           "notServing": "Orca 无法确认其在 {{host}} 上的服务器是否正在响应",
           "programMissing": "Orca 服务器未在 {{host}} 上运行，因为其文件缺失或无法读取。连接即可重新安装。",
+          "hostDiskFull": "Orca 服务器未在 {{host}} 上运行，因为该主机的磁盘已满。请释放空间，然后重新连接。",
+          "hostNoWrite": "Orca 服务器未在 {{host}} 上运行，因为 Orca 无法写入该主机上的 Orca 文件夹。请授予您的账户写入权限。如果服务器没有自动启动，请重新连接。",
           "hostNewer": "运行的 Orca 服务器比此应用新，它会保留该版本",
           "failureDetails": "详情",
           "cause": {

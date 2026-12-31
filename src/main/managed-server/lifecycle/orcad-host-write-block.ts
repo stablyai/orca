@@ -1,0 +1,35 @@
+/** Why an SSH host lets Orca write nothing, for a card that names the reason instead of the host's raw error. */
+import type { SshHostWriteBlock } from '#shared/remote-runtime/ssh/ssh-types'
+import { errorMessage } from '#shared/errors/error-message'
+import { isSshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
+import type { OrcadHostTransport } from '../install/orcad-host-transport'
+import { RemoteInstallOutOfSpaceError } from '../install/remote-install-out-of-space'
+
+const DISK_FULL = /no space left|quota exceeded/iu
+const NO_WRITE = /permission denied|not permitted|read-only file system/iu
+
+/** A repair is tried once per SSH connection, so what stopped it holds until the next one. */
+const stoppedRepairs = new WeakMap<object, { generation: number; block: SshHostWriteBlock }>()
+
+export function hostWriteBlockOf(error: unknown): SshHostWriteBlock | null {
+  if (error instanceof RemoteInstallOutOfSpaceError) {
+    return 'disk-full'
+  }
+  if (!isSshCommandExitError(error)) {
+    return null
+  }
+  const message = errorMessage(error)
+  return DISK_FULL.test(message) ? 'disk-full' : NO_WRITE.test(message) ? 'no-write' : null
+}
+
+export function noteStoppedRepair(conn: OrcadHostTransport, error: unknown): void {
+  const block = hostWriteBlockOf(error)
+  if (block) {
+    stoppedRepairs.set(conn, { generation: conn.getConnectGeneration(), block })
+  }
+}
+
+export function stoppedRepairBlock(conn: OrcadHostTransport): SshHostWriteBlock | null {
+  const stopped = stoppedRepairs.get(conn)
+  return stopped?.generation === conn.getConnectGeneration() ? stopped.block : null
+}

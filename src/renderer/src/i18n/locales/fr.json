@@ -16104,6 +16104,8 @@
           "starting": "Démarrage d’Orca sur {{host}}…",
           "notServing": "Orca n’a pas pu confirmer que son serveur sur {{host}} répond.",
           "programMissing": "Le serveur d’Orca ne fonctionne pas sur {{host}} car ses fichiers y sont manquants ou illisibles. Connectez-vous pour les réinstaller.",
+          "hostDiskFull": "Le serveur d’Orca ne fonctionne pas sur {{host}} car le disque y est plein. Libérez de l’espace, puis reconnectez-vous.",
+          "hostNoWrite": "Le serveur d’Orca ne fonctionne pas sur {{host}} car Orca ne peut pas écrire dans son dossier. Donnez à votre compte l’accès en écriture à ce dossier. Si le serveur ne démarre pas tout seul, reconnectez-vous.",
           "hostNewer": "Exécute une version du serveur Orca plus récente que cette app ; il conserve cette version.",
           "failureDetails": "Détails",
           "cause": {

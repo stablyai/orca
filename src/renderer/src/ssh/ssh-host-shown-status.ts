@@ -7,7 +7,8 @@ import type {
 export function sshHostShownStatus(state: SshConnectionState | undefined): SshConnectionStatus {
   const status = state?.status ?? 'disconnected'
   const server = state?.managedServer
-  return status === 'connected' && server?.kind === 'managed' && server.serving?.programMissing
+  const serving = server?.kind === 'managed' ? server.serving : undefined
+  return status === 'connected' && (serving?.programMissing || serving?.hostWrites)
     ? 'error'
     : status
 }

@@ -8,6 +8,8 @@ import type { OrcadSlotOptions } from '../activation/orcad-recovery-slot'
 import { managedOrcadSlot } from './orcad-managed-runtime-context'
 import { resolveOrcadRemoteContext } from '../install/orcad-remote-context'
 import type { OrcadHostTransport } from '../install/orcad-host-transport'
+import type { SshHostWriteBlock } from '#shared/remote-runtime/ssh/ssh-types'
+import { hostWriteBlockOf, stoppedRepairBlock } from './orcad-host-write-block'
 import { OrcadProgramMissingError } from '../install/orcad-remote-build-hash'
 import {
   getManagedOrcadCrashLoopBrake,
@@ -20,7 +22,12 @@ export type OrcadManagedServing =
   | { state: 'serving' }
   /** Forwards must follow the restarted server's bound port. */
   | { state: 'started'; boundPort: number | null }
-  | { state: 'unverifiable'; detail: string; programMissing?: true }
+  | {
+      state: 'unverifiable'
+      detail: string
+      programMissing?: true
+      hostWrites?: SshHostWriteBlock
+    }
 
 export type OrcadManagedServingInput = {
   environment: KnownRuntimeEnvironment
@@ -146,7 +153,8 @@ async function checkAndStart(
     const stopped = {
       state: 'unverifiable',
       detail: missing.detail,
-      programMissing: true
+      programMissing: true,
+      ...hostWritesNote(stoppedRepairBlock(input.connection))
     } as const
     getManagedOrcadStartListener()?.settled(input.target, input.environment.id, stopped)
     return stopped
@@ -154,16 +162,25 @@ async function checkAndStart(
   let starting = false
   // Braked hosts publish why they were not started.
   const braked = getManagedOrcadCrashLoopBrake().engaged(input.environment.id)
-  const serving = await wakeIfStopped(input, missing, () => {
+  const woken = await wakeIfStopped(input, missing, () => {
     starting = true
     getManagedOrcadStartListener()?.starting(input.target)
   })
-  // A missing program fails before a start is announced, and nobody would learn of it.
-  const programMissing = serving.state === 'unverifiable' && serving.programMissing === true
-  if (starting || braked || programMissing) {
+  const serving: OrcadManagedServing =
+    woken.state === 'unverifiable'
+      ? { ...hostWritesNote(stoppedRepairBlock(input.connection)), ...woken }
+      : woken
+  // A missing program or a host without write access fails before a start is announced, and nobody would learn of it.
+  const explained =
+    serving.state === 'unverifiable' && Boolean(serving.programMissing || serving.hostWrites)
+  if (starting || braked || explained) {
     getManagedOrcadStartListener()?.settled(input.target, input.environment.id, serving)
   }
   return serving
+}
+
+function hostWritesNote(block: SshHostWriteBlock | null): { hostWrites?: SshHostWriteBlock } {
+  return block ? { hostWrites: block } : {}
 }
 
 async function wakeIfStopped(
@@ -218,6 +235,7 @@ async function wakeIfStopped(
     return {
       state: 'unverifiable',
       detail,
+      ...hostWritesNote(hostWriteBlockOf(error)),
       ...(missing.failures >= MISSING_PROGRAM_STARTS ? { programMissing: true as const } : {})
     }
   }

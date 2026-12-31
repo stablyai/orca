@@ -16328,6 +16328,8 @@
           "starting": "{{host}} üzerinde Orca başlatılıyor…",
           "notServing": "Orca, {{host}} üzerindeki sunucusunun yanıt verdiğini doğrulayamadı.",
           "programMissing": "Orca sunucusu {{host}} üzerinde çalışmıyor çünkü dosyaları eksik veya okunamıyor. Yeniden yüklemek için bağlanın.",
+          "hostDiskFull": "Orca sunucusu {{host}} üzerinde çalışmıyor çünkü disk dolu. Yer açın, ardından yeniden bağlanın.",
+          "hostNoWrite": "Orca sunucusu {{host}} üzerinde çalışmıyor çünkü Orca oradaki klasörüne yazamıyor. Hesabınıza bu klasör için yazma izni verin. Sunucu kendiliğinden başlamazsa yeniden bağlanın.",
           "hostNewer": "Bu uygulamadakinden daha yeni bir Orca sunucusu sürümü çalışıyor; mevcut sürüm korunur.",
           "failureDetails": "Ayrıntılar",
           "cause": {

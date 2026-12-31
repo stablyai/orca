@@ -15100,6 +15100,8 @@
           "starting": "{{host}}의 Orca 시작 중…",
           "notServing": "Orca가 {{host}}의 서버 응답 여부를 확인하지 못했습니다.",
           "programMissing": "{{host}}의 Orca 서버 파일이 없거나 읽을 수 없어 서버가 실행되고 있지 않습니다. 연결하면 파일을 다시 설치합니다.",
+          "hostDiskFull": "{{host}}의 디스크가 가득 차서 Orca 서버가 실행되고 있지 않습니다. 디스크 공간을 확보한 다음 다시 연결하세요.",
+          "hostNoWrite": "{{host}}에 있는 Orca 폴더에 쓸 수 없어 Orca 서버가 실행되고 있지 않습니다. 사용 중인 계정에 쓰기 권한을 부여하세요. 서버가 저절로 시작되지 않으면 다시 연결하세요.",
           "hostNewer": "이 앱보다 새로운 Orca 서버를 실행합니다. 해당 버전을 유지합니다.",
           "failureDetails": "세부 정보",
           "cause": {

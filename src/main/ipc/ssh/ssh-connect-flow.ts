@@ -105,7 +105,10 @@ export async function connectTarget(
   }
   clearSshCredentialDeclined(targetId)
   const server = getSshHostServerStatus(targetId)
-  if (server?.kind === 'managed' && server.serving?.programMissing) {
+  if (
+    server?.kind === 'managed' &&
+    (server.serving?.programMissing || server.serving?.hostWrites)
+  ) {
     // The server's files are put back once per SSH connection, so this Connect needs a new one.
     await disconnectSshHostForUser(targetId)
   }

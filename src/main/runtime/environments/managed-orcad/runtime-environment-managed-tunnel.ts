@@ -5,6 +5,7 @@ import {
 } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { classifyRuntimeEnvironmentHost } from '#shared/remote-runtime/host-catalog/runtime-environment-host-kind'
 import type {
+  SshManagedServerServingNote,
   SshManagedServerStatus,
   SshManagedServerUpdateNote,
   SshTarget
@@ -304,13 +305,17 @@ export function publishRestoreUpdate(
   })
 }
 
-function programMissingOn(targetId: string, environmentId: string): boolean {
+/** The note that tells the user why the server can't run, if the card shows one. */
+function explainedNoteOn(
+  targetId: string,
+  environmentId: string
+): SshManagedServerServingNote | undefined {
   const current = getSshHostServerStatus(targetId)
-  return (
-    current?.kind === 'managed' &&
-    current.environmentId === environmentId &&
-    current.serving?.programMissing === true
-  )
+  const serving =
+    current?.kind === 'managed' && current.environmentId === environmentId
+      ? current.serving
+      : undefined
+  return serving?.programMissing || serving?.hostWrites ? serving : undefined
 }
 
 export function installManagedOrcadStartStatus(): void {
@@ -320,16 +325,18 @@ export function installManagedOrcadStartStatus(): void {
       publishHostServerStatus(target.id, { kind: 'setting-up', phase: 'starting' })
     },
     answered: (target, environmentId) => {
-      if (programMissingOn(target.id, environmentId)) {
+      if (explainedNoteOn(target.id, environmentId)) {
         clearManagedServerNotes(target.id, environmentId)
       }
     },
     settled: (target, environmentId, serving) => {
-      // Asked again every few seconds; only the first answer is news.
+      // Asked again every few seconds; only a new reason is news.
+      const shown = explainedNoteOn(target.id, environmentId)
       if (
+        shown &&
         serving.state === 'unverifiable' &&
-        serving.programMissing &&
-        programMissingOn(target.id, environmentId)
+        shown.programMissing === serving.programMissing &&
+        shown.hostWrites === serving.hostWrites
       ) {
         return
       }
