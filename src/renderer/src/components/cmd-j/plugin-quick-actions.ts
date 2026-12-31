@@ -1,6 +1,6 @@
 import { isPluginCommandInactiveFloatingWorkspaceAlias } from '@/lib/plugins/commands/plugin-command-floating-workspace'
 import { Blocks, FilePlus } from 'lucide-react'
-import { isWorkspaceScopedPluginContext } from '../../../../shared/plugins/contributions/plugin-command-contribution'
+import { isWorkspaceScopedPluginContext } from '#shared/plugins/contributions/plugin-command-contribution'
 import type { ActivePluginCommand } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { executePluginCommand } from '@/lib/plugins/commands/plugin-command-execution'
 import { translate } from '@/i18n/i18n'

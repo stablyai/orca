@@ -1,5 +1,5 @@
 import type { editor } from 'monaco-editor'
-import { resolveFileEditorWordWrap } from '../../../../../shared/editor/editor-typography'
+import { resolveFileEditorWordWrap } from '#shared/editor/editor-typography'
 
 export function buildFileEditorWordWrapOptions(
   editorWordWrap: boolean | undefined

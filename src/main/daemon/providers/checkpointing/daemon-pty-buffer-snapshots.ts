@@ -1,6 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises'
-import { normalizeDesktopTerminalSnapshotRows } from '../../../../shared/terminal/replay/terminal-scrollback-policy'
-import { parseTerminalKittyKeyboardFlags } from '../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
+import { normalizeDesktopTerminalSnapshotRows } from '#shared/terminal/replay/terminal-scrollback-policy'
+import { parseTerminalKittyKeyboardFlags } from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
 import { boundSnapshot } from './daemon-durable-history-snapshot'
 import { RecentRestores } from './daemon-recent-restores'
 import type { CheckpointAdmission } from './daemon-checkpoint-admission'

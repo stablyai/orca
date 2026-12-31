@@ -1,4 +1,4 @@
-import type { AgentSessionPromptResult } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionPromptResult } from '#shared/agent-session/agent-session-wire'
 import type { JournalRow } from '../durable-rows/journal-row-schema'
 import type { CommandReceiptResult } from './command-receipt-schema'
 

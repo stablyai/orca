@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect, useMemo, useRef, type RefObject } from 'react'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
 import type { SourceControlRowOpenEvent } from './split-open'
 
 function isMacPlatform(): boolean {

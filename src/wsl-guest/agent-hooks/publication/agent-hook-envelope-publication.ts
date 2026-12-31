@@ -2,12 +2,12 @@ import {
   AGENT_HOOK_NOTIFICATION_METHOD,
   type AgentHookUnavailableEnvelope,
   type AgentHookRelayEnvelope
-} from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
+} from '#shared/agent-hook-listener/transport/agent-hook-relay'
 import {
   AGENT_HOOK_SHED_FIELDS_KEY,
   createShedSubagentsField
 } from '#shared/agent-hook-listener/transport/agent-hook-shed-fields'
-import { fitInteractivePrompt } from '../../../shared/agent-status/contracts/agent-status-field-normalization'
+import { fitInteractivePrompt } from '#shared/agent-status/contracts/agent-status-field-normalization'
 import { isPlainRecord } from '#shared/validation/plain-record'
 import type { RelayDispatcher } from '../../transport/publication/dispatcher'
 

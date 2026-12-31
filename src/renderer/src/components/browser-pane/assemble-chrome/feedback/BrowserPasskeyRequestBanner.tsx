@@ -7,7 +7,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   formatBrowserPasskeyOriginLabel,
   resolveBrowserPasskeyExternalUrl
-} from '../../../../../../shared/browser/prompts/browser-passkey-request'
+} from '#shared/browser/prompts/browser-passkey-request'
 import {
   clearBrowserPasskeyRequest,
   useBrowserPasskeyRequest

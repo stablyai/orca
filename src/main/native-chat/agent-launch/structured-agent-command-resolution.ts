@@ -1,7 +1,7 @@
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { isAbsolute, posix, win32 } from 'node:path'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   expandHomeArgs,
@@ -9,21 +9,21 @@ import {
   pathEnvRelativeTo,
   resolveExecutableCommand,
   type resolveCliCommand
-} from '../../../shared/shell/command-resolution/node-cli-command-resolution'
+} from '#shared/shell/command-resolution/node-cli-command-resolution'
 import {
   resolveCliCommandAsync,
   resolveExecutableCommandAsync
-} from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
-import { isCodexAppFallback } from '../../../shared/shell/command-resolution/codex-app-launcher'
-import { allowedAgentCommandPlan } from '../../../shared/agent-launch/startup/allowed-agent-command-plan'
+} from '#shared/shell/command-resolution/node-cli-command-async-resolution'
+import { isCodexAppFallback } from '#shared/shell/command-resolution/codex-app-launcher'
+import { allowedAgentCommandPlan } from '#shared/agent-launch/startup/allowed-agent-command-plan'
 import {
   hasExplicitTuiLaunchCommand,
   structuredAgentCommandPlan
-} from '../../../shared/agent-launch/startup/tui-agent-launch-command-override'
+} from '#shared/agent-launch/startup/tui-agent-launch-command-override'
 import {
   providerDiagnostic,
   withProviderDiagnostic
-} from '../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 import {
   AgentSessionPreSpawnError,
   isAgentSessionPreSpawnError

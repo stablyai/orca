@@ -44,7 +44,7 @@ export type ProfileStateDocumentPart = {
   payload: string
 }
 
-export type ProfileStateDocumentSplitPart = ProfileStateDocumentPart & {
+type ProfileStateDocumentSplitPart = ProfileStateDocumentPart & {
   readonly path: readonly string[]
 }
 

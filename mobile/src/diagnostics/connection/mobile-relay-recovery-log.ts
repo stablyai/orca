@@ -1,4 +1,4 @@
-import type { RelayOriginKind } from '../../../../src/shared/remote-runtime/relay/client/relay-origin-kind'
+import type { RelayOriginKind } from '#shared/remote-runtime/relay/client/relay-origin-kind'
 import type {
   ConnectionDiagnosticCode,
   ConnectionLogLevel,

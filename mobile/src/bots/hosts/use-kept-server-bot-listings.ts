@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
-import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { MobileRelayHost } from '#shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import { mergeHostBotListing, type HostBotListing } from '../host-bot-listing'
 import { keepServerBotListing, readKeptServerBotListings } from './kept-server-bot-listings'
 import { useKeptByKey } from '../../hooks/use-kept-by-key'

@@ -4,13 +4,13 @@ import type { BackendPortRpcOptions } from './backend-port-rpc-limits'
 import { isPlainRecord } from '../validation/plain-record'
 
 export type BackendPort = {
-  postMessage(message: unknown): void
-  onMessage(listener: (message: unknown) => void): () => void
+  postMessage(message: unknown, transfer?: MessagePort): void
+  onMessage(listener: (message: unknown, ports?: { close(): void }[]) => void): () => void
   onClose(listener: () => void): () => void
   close(): void
 }
 
-export type BackendParsedRequest = {
+type BackendParsedRequest = {
   id: string
   method: string
   params?: unknown

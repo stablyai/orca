@@ -8,8 +8,8 @@ import type {
   JiraSite,
   JiraStatus,
   JiraUser
-} from '../../shared/jira/jira-types'
-import { buildJiraCreateTextAdf } from '../../shared/jira/jira-create-adf'
+} from '#shared/jira/jira-types'
+import { buildJiraCreateTextAdf } from '#shared/jira/jira-create-adf'
 import { adfDateText } from './adf-text-marks'
 import { adfToMarkdownText, type AdfToMarkdownOptions } from './adf-markdown'
 import { isAdfInlineNode } from './adf-nodes'

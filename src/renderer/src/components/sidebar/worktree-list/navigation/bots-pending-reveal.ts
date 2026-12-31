@@ -10,7 +10,7 @@ import { requestScrollToCurrentWorkspaceReveal } from '@/lib/workspace/navigatio
 import { selectSidebarBotsShown, selectSidebarCycleOrigin } from './sidebar-keyboard-cycle-state'
 import { staysInFoldedSection } from './reveal-ancestors'
 import { botsFolded } from '@/components/bots/sidebar/reveal-bot-sidebar-row'
-import { isActiveSidebarWorkspace } from '../../../../../../shared/sidebar-list/selection/active-workspace'
+import { isActiveSidebarWorkspace } from '#shared/sidebar-list/selection/active-workspace'
 
 // A runtime can select an SSH row. Resolve ownership on the host the row actually lists.
 export function readActiveBotWorkerLines(

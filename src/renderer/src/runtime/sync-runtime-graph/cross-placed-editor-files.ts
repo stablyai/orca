@@ -7,7 +7,7 @@ import {
 import type { AppState } from '@/store/types'
 import type { OpenFileIndexes } from './types'
 
-export type PlacementOpenFileIndexes = OpenFileIndexes & {
+type PlacementOpenFileIndexes = OpenFileIndexes & {
   crossPlacedWorkspaces: ReadonlySet<string>
 }
 

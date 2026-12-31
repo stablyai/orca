@@ -9,7 +9,7 @@ import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '#shared/remote-runt
 import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { PairedRuntimeConnection } from '#shared/remote-runtime/pairing/paired-runtime-connection'
 
-export const RUNTIME_IDENTITY_MISMATCH_MESSAGE =
+const RUNTIME_IDENTITY_MISMATCH_MESSAGE =
   'The endpoint does not match this paired runtime identity.'
 
 export function verifyRuntimeEnvironmentIdentity(

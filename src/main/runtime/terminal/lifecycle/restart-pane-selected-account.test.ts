@@ -73,6 +73,10 @@ vi.mock(
     ensureCodexStateDbBackfillRecoveryStarted: async () => {}
   })
 )
+// No Codex CLI here, so an archived thread cannot be restored first.
+vi.mock(import('../../../codex/history/archive/codex-thread-command'), () => ({
+  runCodexThreadCommand: async () => false
+}))
 
 let dataDir = ''
 
@@ -413,17 +417,14 @@ describe('main restarting a Codex pane after a manual account switch', () => {
     expect(env.spawned.command).toContain(THREAD_ID)
   }
 
-  posix(
-    'keeps Codex running for a caller without a window while its prompt editor is open, then restarts it',
-    async () => {
-      const env = await switchingPane(false)
-      const closeEditor = stubCodexPromptEditor(env.runtime.parts.ptyHost.ptyController!, OLD_PTY)
-      expect(await env.applyRestart()).toMatchObject(keptReply)
-      expect([env.stoppedAndWaited, env.killed, env.launches()]).toEqual([[], [], 0])
-      closeEditor()
-      await expectMoved(env)
-    }
-  )
+  posix('keeps Codex running without a window while its prompt editor is open', async () => {
+    const env = await switchingPane(false)
+    const closeEditor = stubCodexPromptEditor(env.runtime.parts.ptyHost.ptyController!, OLD_PTY)
+    expect(await env.applyRestart()).toMatchObject(keptReply)
+    expect([env.stoppedAndWaited, env.killed, env.launches()]).toEqual([[], [], 0])
+    closeEditor()
+    await expectMoved(env)
+  })
 
   posix('leaves the prompt editor check of a window restart to the window', async () => {
     const env = await switchingPane(false)

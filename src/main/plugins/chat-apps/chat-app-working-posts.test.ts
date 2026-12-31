@@ -165,14 +165,15 @@ const WORKING = 'Working on it…'
 it('shows one post for two questions, until both are answered', async () => {
   const { ask, answer } = await startOrca()
   const slow = Promise.withResolvers<void>()
-  app = (call) => (call === 'remove' ? slow.promise : undefined)
+  let removals = 0
+  app = (call) => (call === 'remove' && ++removals ? slow.promise : undefined)
   ask('q1')()
   ask('q2')()
   await expect.poll(texts).toEqual([WORKING])
   answer('q1')
   await expect.poll(texts).toEqual([WORKING, 'Answer to q1'])
   await settled()
-  expect(texts()).toEqual([WORKING, 'Answer to q1'])
+  expect(removals).toBe(0)
   answer('q2')
   await expect.poll(texts).toEqual([WORKING, 'Answer to q1', 'Answer to q2'])
   await settled()

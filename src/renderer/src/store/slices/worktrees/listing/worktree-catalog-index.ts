@@ -1,5 +1,5 @@
 import { linkOf, type Keyed } from '../../../record-transitions/keyed-record-transitions'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import type { AppState } from '../../../types'
 
 type WorktreeSnapshot = {

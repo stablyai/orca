@@ -10,7 +10,7 @@ import {
   type WorkspaceSessionWriteListener
 } from '../workspace-sessions/workspace-session-write-listeners'
 import type { PartitionHeldLayout } from '../workspace-sessions/held-layouts'
-import type { ProfileSaveDomains } from '../../profile-save-domains'
+import { savesUserChange, type ProfileSaveDomains } from '../../profile-save-domains'
 import { isWorkspaceSessionDomain } from '../../workspace-session-domains'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import {
@@ -42,6 +42,8 @@ export type StateWriteOptions = {
   removedWorktreeMetaIds?: ReadonlySet<string>
   /** Set only when a catalog write cannot re-home any surviving workspace's session partition. */
   preservesRoutingCatalog?: boolean
+  /** Set when no field a person chooses changed, so the save keeps its usual delay. */
+  background?: boolean
 }
 
 type UnreadFlags = { isUnread?: boolean; isArchived?: boolean }
@@ -170,6 +172,11 @@ export class WriteSchedulingOperations {
     return this.runtime.listeners.onWorktreeMetaWritten(listener)
   }
 
+  /** For a store whose process can end while its windows stay open: they would show what it lost. */
+  saveUserChangesAtOnce(): void {
+    this.writes.savesUserChangesAtOnce = true
+  }
+
   /** Saves the rows of the domains a mutation changed; `written` names the partition's changed workspaces when the writer knows them. */
   scheduleSave(
     domains: ProfileSaveDomains,
@@ -235,8 +242,16 @@ export class WriteSchedulingOperations {
       return
     }
     changes.recordEditTo(dirtyDomains)
+    if (admission.writesFrozen) {
+      return
+    }
+    if (writes.maySaveAtOnce && savesUserChange(dirtyDomains, options)) {
+      saveTimer.settle()
+      writes.flushScheduled()
+      return
+    }
     // Keep an already-armed shorter layout write-behind timer rather than pushing it out to 1 s.
-    if (admission.writesFrozen || saveTimer.isLayoutSaveArmed) {
+    if (saveTimer.isLayoutSaveArmed) {
       return
     }
     saveTimer.debounce('default', { quietMs: SAVE_DEBOUNCE_MS, maxWaitMs: SAVE_MAX_WAIT_MS }, () =>

@@ -1,5 +1,5 @@
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import type { BotOpenTarget } from '../../../../../shared/window-ownership/bot-open-request'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
+import type { BotOpenTarget } from '#shared/window-ownership/bot-open-request'
 import { routeBotOpen, type RoutableBotHome } from './route-bot-open'
 
 const channelName = (id: string) => `orca.bot-review.${id}`
