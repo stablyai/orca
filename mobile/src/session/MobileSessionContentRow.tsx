@@ -10,7 +10,6 @@ import { pressedStyle } from '../theme/mobile-theme'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { stylesSheet } from './mobile-session-styles'
-import { DEFAULT_TERMINAL_THEME } from '../terminal/terminal-webview-html/theme'
 import type { PendingNewTab } from './tabs/pending-new-tab'
 import { SessionPageStage } from './motion/SessionPageStage'
 import type { SessionPageMotion } from './motion/use-session-page-motion'
@@ -193,13 +192,16 @@ function PendingTabPage({
   terminals: MobileSessionContentRowController['terminalState']['terminals']
 }) {
   const styles = useThemedStyles(stylesSheet)
-  const theme = terminals[0]?.terminalTheme?.theme ?? DEFAULT_TERMINAL_THEME
+  // Until a terminal here has told the computer's colours, the page's own ground.
+  const ground = terminals[0]?.terminalTheme?.theme.background
   useEffect(() => Keyboard.dismiss(), [])
   return (
     <View
       style={[
         styles.pendingTabPage,
-        tab.type === 'terminal' && !tab.agentId && { backgroundColor: theme.background }
+        tab.type === 'terminal' &&
+          !tab.agentId &&
+          ground !== undefined && { backgroundColor: ground }
       ]}
       accessibilityState={{ busy: true }}
     />
