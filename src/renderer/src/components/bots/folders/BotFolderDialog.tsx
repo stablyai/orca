@@ -30,6 +30,7 @@ export function BotFolderDialog({
   layout,
   entries,
   order,
+  storageKey,
   onClose,
   onSaved
 }: {
@@ -38,6 +39,8 @@ export function BotFolderDialog({
   entries: readonly Entry[]
   /** Every entry's id, also of those in other windows. */
   order: readonly string[]
+  /** Set for one bot's chat folders; else the bots' own. */
+  storageKey?: string
   onClose: () => void
   onSaved: (folderId: string | null) => void
 }) {
@@ -100,7 +103,7 @@ export function BotFolderDialog({
       saved = await saveFolders(
         (value) =>
           applyBotFolderAction(value, { action, id, name, appearance, chosen, order, unfoldsHere }),
-        { recoverOnCreate: creating }
+        { recoverOnCreate: creating, storageKey }
       )
     } catch {
       setSavingLayout(null)
@@ -144,7 +147,12 @@ export function BotFolderDialog({
       >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <BotFolderDialogDescription kind={action.kind} name={name} moving={chosen.length} />
+          <BotFolderDialogDescription
+            kind={action.kind}
+            name={name}
+            moving={chosen.length}
+            holdsChats={storageKey !== undefined}
+          />
         </DialogHeader>
         <form
           className="grid min-w-0 grid-cols-1 gap-3 pt-1"

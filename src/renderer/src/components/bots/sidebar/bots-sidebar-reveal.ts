@@ -41,6 +41,7 @@ type LiveRequest = {
   /** "Reveal current" glows its row; an activation's reveal only scrolls to it. */
   glow: boolean
   settled: boolean
+  opening: Promise<unknown> | null
   sought: boolean
   frames: number[]
   timers: number[]
@@ -188,20 +189,33 @@ export function useBotsSidebarReveal(
       }
       entry.settled = true
       // Two frames: a chat fold the request opens commits before the last look.
-      const first = window.requestAnimationFrame(() => {
-        const second = window.requestAnimationFrame(() => {
-          if (live.current !== entry) {
-            return
-          }
-          attempt(entry, true)
-          finish(entry)
+      const lastLook = (): void => {
+        const first = window.requestAnimationFrame(() => {
+          const second = window.requestAnimationFrame(() => {
+            if (live.current !== entry) {
+              return
+            }
+            attempt(entry, true)
+            finish(entry)
+          })
+          entry.frames.push(second)
         })
-        entry.frames.push(second)
-      })
-      entry.frames.push(first)
+        entry.frames.push(first)
+      }
+      if (entry.opening) {
+        void entry.opening.then(lastLook)
+      } else {
+        lastLook()
+      }
     },
     [attempt, finish]
   )
+
+  const hold = useCallback((nonce: number, opening: Promise<unknown>) => {
+    if (live.current?.request.nonce === nonce) {
+      live.current.opening = opening
+    }
+  }, [])
 
   // oxlint-disable-next-line react-doctor/effect-needs-cleanup -- stop(live.current) clears entry.timers on unmount and before each new request.
   useEffect(() => {
@@ -258,6 +272,7 @@ export function useBotsSidebarReveal(
         glow: detail?.highlight !== false,
         // Nothing lists under a down host's row, and a bot-only target needs nothing below it.
         settled: plan.wanted === 1,
+        opening: null,
         sought: false,
         frames: [],
         timers: []
@@ -341,5 +356,5 @@ export function useBotsSidebarReveal(
     [stop]
   )
 
-  return useMemo(() => ({ request, settle }), [request, settle])
+  return useMemo(() => ({ request, settle, hold }), [request, settle, hold])
 }

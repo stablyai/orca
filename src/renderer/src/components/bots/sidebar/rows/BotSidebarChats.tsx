@@ -25,6 +25,14 @@ import type { BotOthersWorkScope } from '#shared/bots/sharing/bot-others-work'
 import { useBotChatAsks } from '../../chats/use-bot-chat-asks'
 import { BotNeedsYouBadge } from '../../needs-you/BotNeedsYouBadge'
 import { BOT_ROW_END_CLASS_NAME, BotRowText } from './BotRowText'
+import { useStoredFolders } from '../../folders/bot-folder-storage'
+import {
+  botChatFolderKey,
+  setBotChatFolderFolded,
+  splitFiledBotChats
+} from '../../folders/bot-chat-folders'
+import { BotChatFolderProvider } from '../../folders/BotChatFolderProvider'
+import { BotChatFolderRow } from '../../folders/BotChatFolderRow'
 import type { BotChatTree } from '../../chat-tree/use-bot-chat-tree'
 import {
   BotChatContextMenu,
@@ -36,6 +44,7 @@ import { botSidebarEntryKey } from '../../hosts/bot-sidebar-entry-keys'
 import {
   findFoldedRevealChatId,
   toRevealHeld,
+  useBotsRevealHold,
   useBotsRevealRequest
 } from '../bots-sidebar-reveal-context'
 import { BotSidebarOlderToggle, olderRowView } from '../BotSidebarOlderChats'
@@ -52,6 +61,8 @@ import { appStoreActions } from '@/store/actions'
 
 /** Not a chat id: chat ids are session ids. */
 const OLDER_TOGGLE_KEY = '\u0000older-toggle'
+
+const isHomeView = ({ chat }: BotSidebarChatView<Worktree>): boolean => chat.origin === 'home'
 
 /** The bot's listed chats in the panel's order, each with the workspaces its workers have, nested by
  *  indent; settled ones a day old fold under one "Show N older" link. */
@@ -93,9 +104,19 @@ export function BotSidebarChats({
   onShortcutWorkersChange?: BotWindowEntryWorkersHandler
 }): React.JSX.Element | null {
   const { chats, workspaceChats, workspaceChatsByHost: byHost } = tree
+  const folderKey = botChatFolderKey(bot)
+  const layout = useStoredFolders(folderKey)
+  const { folders } = layout
+  const folderOf = useMemo(
+    () => new Map(folders.flatMap((folder) => folder.keys.map((id) => [id, folder] as const))),
+    [folders]
+  )
+  const listed = useMemo(
+    () => botSidebarListedChats(chats, ownChats, folderOf),
+    [chats, ownChats, folderOf]
+  )
   // Only this bot's chats' folds, so a fold anywhere else re-renders nothing here.
   // Only the chats it lists, keyed once per chat list, not on every store write the selector runs for.
-  const listed = useMemo(() => botSidebarListedChats(chats, ownChats), [chats, ownChats])
   const foldKeys = useMemo(
     () => listed.map((chat) => botChatFoldKey(bot.hostId, bot.id, chat.chatId)),
     [listed, bot.hostId, bot.id]
@@ -114,7 +135,8 @@ export function BotSidebarChats({
       workspaceChats,
       workspaceChatsByHost: byHost,
       botHostId: hostId,
-      foldOf: (chatId) => foldById.get(chatId),
+      // A folded folder draws none of its chats, so none has lines on screen.
+      foldOf: (chatId) => (folderOf.get(chatId)?.folded ? 'folded' : foldById.get(chatId)),
       stepsOf: (chatId) => steps[chatId] ?? 0,
       activeLine,
       lineLive
@@ -127,6 +149,7 @@ export function BotSidebarChats({
     hostId,
     workspaces,
     folds,
+    folderOf,
     steps,
     activeLine,
     lineLive
@@ -142,6 +165,14 @@ export function BotSidebarChats({
       setBotChatFold(bot.hostId, bot.id, foldedHolder, 'open')
     }
   }, [revealNonce, foldedHolder, setBotChatFold, bot.hostId, bot.id])
+  const holdReveal = useBotsRevealHold()
+  const revealFolder = folderOf.get(foldedHolder ?? reveal?.target.chatId ?? '')
+  const foldedRevealFolder = revealFolder?.folded ? revealFolder.id : null
+  useEffect(() => {
+    if (revealNonce !== null && foldedRevealFolder) {
+      holdReveal(revealNonce, setBotChatFolderFolded(folderKey, foldedRevealFolder, false))
+    }
+  }, [revealNonce, foldedRevealFolder, folderKey, holdReveal])
   const { held, ref: holdRef, handlers: holdHandlers } = useListHold()
   const front = useBotHomeFrontTab(bot.folderWorkspaceId)
   // The older chat whose row (or portaled menu, through React's tree) holds focus, so Hide can take
@@ -153,10 +184,15 @@ export function BotSidebarChats({
   }, [])
   const liveLineIds = useMemo(() => botLiveWorkspaceIds(chats, lineLive), [chats, lineLive])
   const revealHeld = useMemo(() => toRevealHeld(reveal), [reveal])
-  const { recent, older } = useBotSidebarOlderChats({
+  // A chat its owner filed never folds as older.
+  const { filed, loose } = useMemo(
+    () => splitFiledBotChats(view.chats, folders),
+    [view.chats, folders]
+  )
+  const { recent: looseRecent, older } = useBotSidebarOlderChats({
     bot,
     entryKey: botSidebarEntryKey(bot),
-    views: view.chats,
+    views: loose,
     readChats: chats,
     workspaces: allWorkspaces,
     workspaceChats,
@@ -170,6 +206,17 @@ export function BotSidebarChats({
     changes: tree.changes,
     held
   })
+  // Home Chat, then the folders, then the rest.
+  const homes = useMemo(() => looseRecent.filter(isHomeView), [looseRecent])
+  const rest = useMemo(() => looseRecent.filter((each) => !isHomeView(each)), [looseRecent])
+  const recent = useMemo(
+    () => [
+      ...homes,
+      ...filed.flatMap(({ folder, views }) => (folder.folded ? [] : views)),
+      ...rest
+    ],
+    [homes, filed, rest]
+  )
   const frontRowShown =
     front !== null &&
     (showOlder ? [...recent, ...older] : recent).some(({ chat }) => chat.chatId === front.entityId)
@@ -240,7 +287,11 @@ export function BotSidebarChats({
   const down = useBotHostDown(bot.hostId)
   const workerLines = useBotWorkerLines(view.notes, tree.workspaceTasks, hostId)
 
-  const chatRow = (chatView: BotSidebarChatView<Worktree>, folded: boolean): React.JSX.Element => (
+  const chatRow = (
+    chatView: BotSidebarChatView<Worktree>,
+    folded: boolean,
+    filed = false
+  ): React.JSX.Element => (
     <BotSidebarChat
       key={chatView.chat.chatId}
       bot={bot}
@@ -248,6 +299,7 @@ export function BotSidebarChats({
       // unmounted until it is opened or lifts back up.
       view={folded ? olderRowView(chatView) : chatView}
       folded={folded}
+      filed={filed}
       // The list's one front-tab read marks the current row, so no row subscribes to the tabs itself.
       active={front?.entityId === chatView.chat.chatId}
       onOlderFocus={setOlderFocused}
@@ -261,7 +313,19 @@ export function BotSidebarChats({
   // One keyed list, toggle included, so a chat moving between recent and older keeps its row (focus,
   // open menu) instead of mounting again under another parent.
   const rows = [
-    ...recent.map((chatView) => chatRow(chatView, false)),
+    ...homes.map((chatView) => chatRow(chatView, false)),
+    ...filed.flatMap(({ folder, views }) => [
+      <BotChatFolderRow
+        key={`folder:${folder.id}`}
+        bot={bot}
+        folder={folder}
+        views={views}
+        others={down ? null : others}
+        onToggle={() => void setBotChatFolderFolded(folderKey, folder.id, !folder.folded)}
+      />,
+      ...(folder.folded ? [] : views.map((chatView) => chatRow(chatView, false, true)))
+    ]),
+    ...rest.map((chatView) => chatRow(chatView, false)),
     ...(older.length > 0
       ? [
           <BotSidebarOlderToggle
@@ -284,7 +348,9 @@ export function BotSidebarChats({
   return (
     // `contents`, so the rows stay the parent's flex children; it only watches the pointer and focus.
     <div ref={holdRef} className="contents" {...holdHandlers}>
-      {rows}
+      <BotChatFolderProvider storageKey={folderKey} layout={layout}>
+        {rows}
+      </BotChatFolderProvider>
       {view.stray.length > 0 ? (
         <div className="-ml-1 flex flex-col gap-1">
           <AttachedWorktreeCards
@@ -305,6 +371,7 @@ function BotSidebarChat({
   bot,
   view,
   folded,
+  filed,
   active,
   onOlderFocus,
   workerLines,
@@ -317,6 +384,8 @@ function BotSidebarChat({
   view: BotSidebarChatView<Worktree>
   /** Listed under "Hide older". */
   folded: boolean
+  /** Listed inside a chat folder. */
+  filed: boolean
   /** The chat's tab is the one in front of the bot's home. */
   active: boolean
   /** The row's chat id when focus enters a listed older row (or its menu), null when it leaves. */
@@ -350,7 +419,7 @@ function BotSidebarChat({
 
   return (
     <div
-      className="flex flex-col gap-1"
+      className={cn('flex flex-col gap-1', filed && 'pl-3')}
       data-bot-sidebar-older-chat={folded ? '' : undefined}
       onFocus={folded ? () => onOlderFocus(chat.chatId) : undefined}
       onBlur={folded ? () => onOlderFocus(null) : undefined}

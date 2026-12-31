@@ -4,7 +4,7 @@ import {
   botFolderFoldKey,
   botFolderMirrorOf
 } from '../../../../../shared/bots/folders/bot-folder-mirror'
-import { useEffect, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { appStoreActions } from '@/store/actions'
@@ -23,24 +23,25 @@ type Snapshot = { raw: string | null; layout: FolderLayout }
 const empty: Snapshot = { raw: null, layout: readFolderLayout(null) }
 const readEmpty = () => empty
 // Mounted sidebars own the snapshot, including any embedded folder icons.
-let cached: WeakRef<Snapshot> | undefined
-function current(raw = localStorage.getItem(key)): Snapshot {
+const cached = new Map<string, WeakRef<Snapshot>>()
+function current(storageKey: string, raw = localStorage.getItem(storageKey)): Snapshot {
   if (raw === null) {
+    cached.delete(storageKey)
     return empty
   }
-  const previous = cached?.deref()
+  const previous = cached.get(storageKey)?.deref()
   if (previous?.raw === raw) {
     return previous
   }
   const snapshot = { raw, layout: readFolderLayout(raw) }
-  cached = new WeakRef(snapshot)
+  cached.set(storageKey, new WeakRef(snapshot))
   return snapshot
 }
 
 const unavailable = { ...empty }
-function read(): Snapshot {
+function read(storageKey: string = key): Snapshot {
   try {
-    return current()
+    return current(storageKey)
   } catch {
     return unavailable
   }
@@ -81,6 +82,15 @@ export function useBotFolders(enabled: boolean): FolderLayout {
   return snapshot.layout
 }
 
+/** The folders saved under another key, such as one bot's chat folders. */
+export function useStoredFolders(storageKey: string): FolderLayout {
+  const subscribe = useCallback(
+    (fn: () => void) => subscribeBotFolders(fn, storageKey),
+    [storageKey]
+  )
+  return useSyncExternalStore(subscribe, () => read(storageKey)).layout
+}
+
 let lockDatabase: ReturnType<typeof indexedDbConnection> | undefined
 
 // HTTP origins lack Web Locks. IndexedDB serializes readwrite callbacks on the same store across tabs.
@@ -104,19 +114,20 @@ export async function saveFolders(
   edit: (layout: FolderLayout) => FolderLayout,
   {
     recoverOnCreate = false,
-    offerRetry = false
-  }: { recoverOnCreate?: boolean; offerRetry?: boolean } = {}
+    offerRetry = false,
+    storageKey = key
+  }: { recoverOnCreate?: boolean; offerRetry?: boolean; storageKey?: string } = {}
 ): Promise<boolean> {
   const commit = (): boolean => {
-    const raw = localStorage.getItem(key)
+    const raw = localStorage.getItem(storageKey)
     let before: FolderLayout
     try {
-      before = current(raw).layout
+      before = current(storageKey, raw).layout
     } catch (error) {
       if (!recoverOnCreate || !raw) {
         throw error
       }
-      localStorage.setItem(`${key}.invalid`, raw)
+      localStorage.setItem(`${storageKey}.invalid`, raw)
       before = empty.layout
     }
     const next = edit(before)
@@ -124,11 +135,11 @@ export async function saveFolders(
       return false
     }
     if (next.folders.length || next.loose.length) {
-      localStorage.setItem(key, JSON.stringify(next))
+      localStorage.setItem(storageKey, JSON.stringify(next))
     } else {
-      localStorage.removeItem(key)
+      localStorage.removeItem(storageKey)
     }
-    notifyBotFolders(raw)
+    notifyBotFolders(raw, storageKey)
     return true
   }
   for (;;) {

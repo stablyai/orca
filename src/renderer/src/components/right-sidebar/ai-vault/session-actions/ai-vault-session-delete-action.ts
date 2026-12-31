@@ -8,6 +8,7 @@ import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/executi
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import { useAppStore } from '@/store/index'
+import { forgetFiledBotChat } from '@/components/bots/folders/bot-chat-folders'
 import { useDeleteOrcaChat } from '@/lib/agent-session/chat-deletion/orca-chat-delete'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { forgetAiVaultSessionResult } from '@/lib/agent-session/history/ai-vault-session-result-cache'
@@ -97,6 +98,7 @@ export function useAiVaultSessionDeleteAction({
         ) {
           closeAiVaultSessionTabs(session)
           forgetAiVaultSessionResult(session.id)
+          forgetFiledBotChat(chat.sessionId)
           onDeleted?.(session)
           void refresh({ force: true })
         }

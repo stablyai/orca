@@ -16,11 +16,14 @@ export type BotsRevealContextValue = {
   request: BotsRevealRequest | null
   /** The bot's rows under it are final for this request: its chat read answered, or nothing lists there. */
   settle: (nonce: number) => void
+  /** Called before `settle`: the last look waits for `opening`, a fold whose save may queue. */
+  hold: (nonce: number, opening: Promise<unknown>) => void
 }
 
 const BotsRevealContext = createContext<BotsRevealContextValue>({
   request: null,
-  settle: () => {}
+  settle: () => {},
+  hold: () => {}
 })
 
 export const BotsRevealProvider = BotsRevealContext.Provider
@@ -29,6 +32,10 @@ export const BotsRevealProvider = BotsRevealContext.Provider
 export function useBotsRevealRequest(entryKey: string): BotsRevealRequest | null {
   const { request } = useContext(BotsRevealContext)
   return request?.target.entryKey === entryKey ? request : null
+}
+
+export function useBotsRevealHold(): BotsRevealContextValue['hold'] {
+  return useContext(BotsRevealContext).hold
 }
 
 /** Tells the section this bot's rows are final once `settled` holds for the live request naming it. */

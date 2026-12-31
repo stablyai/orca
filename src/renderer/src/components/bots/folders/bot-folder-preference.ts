@@ -9,22 +9,29 @@ export function hasBotFolderPreference(): boolean {
 }
 
 type FolderListener = (previous?: string | null) => void
-const listeners = new Set<FolderListener>()
-export function notifyBotFolders(previous?: string | null): void {
-  listeners.forEach((fn) => fn(previous))
+const listeners = new Map<string, Set<FolderListener>>()
+export function notifyBotFolders(previous?: string | null, storageKey = BOT_FOLDER_KEY): void {
+  listeners.get(storageKey)?.forEach((fn) => fn(previous))
 }
 function changed(e: StorageEvent): void {
-  if (!e.key || e.key === BOT_FOLDER_KEY) {
-    notifyBotFolders(e.oldValue)
+  for (const storageKey of e.key ? [e.key] : listeners.keys()) {
+    notifyBotFolders(e.oldValue, storageKey)
   }
 }
-export function subscribeBotFolders(fn: FolderListener): () => void {
-  listeners.add(fn)
-  if (listeners.size === 1) {
+export function subscribeBotFolders(
+  fn: FolderListener,
+  storageKey: string = BOT_FOLDER_KEY
+): () => void {
+  if (!listeners.size) {
     window.addEventListener('storage', changed)
   }
+  const own = listeners.get(storageKey) ?? new Set()
+  listeners.set(storageKey, own.add(fn))
   return () => {
-    listeners.delete(fn)
+    own.delete(fn)
+    if (!own.size && listeners.get(storageKey) === own) {
+      listeners.delete(storageKey)
+    }
     if (!listeners.size) {
       window.removeEventListener('storage', changed)
     }
