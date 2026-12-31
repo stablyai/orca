@@ -121,7 +121,7 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
         }
         return { key, live: false, run }
       }
-      const usable = await (room ??= quotaCheck(pick))
+      const usable = await (room ??= quotaCheck(pick, starting))
       const allowed = () => !!usable && usable(cut.source, cut.model, cut.group)
       return allowed() ? { key, live: false, run: () => cut.run(allowed, 'confirmed') } : undefined
     }

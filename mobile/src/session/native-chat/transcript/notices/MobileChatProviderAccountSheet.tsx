@@ -1,3 +1,5 @@
+import { useOptionalHostProtocolGates } from '../../../../components/host-connection/host-protocol-gates-context'
+import { KEPT_CLAUDE_CREATE } from '#shared/terminal/pty/lifecycle/pane-attach-only-view'
 import {
   useCallback,
   useEffect,
@@ -82,6 +84,7 @@ export function useMobileChatAccountSheets(
 }
 
 type ChatAccountHost = {
+  limitedChat?: { sessionId: string; turnItemId: string }
   hostId: string | undefined
   client: RpcClient | null
   connState: ConnectionState
@@ -152,6 +155,11 @@ function MobileChatProviderAccountSheet({
 }): React.JSX.Element {
   const t = useMobileTranslation()
   const { hostId, client, connState } = host
+  const gates = useOptionalHostProtocolGates()
+  const limitedChat =
+    provider === 'claude' && gates?.hostCapabilities.includes(KEPT_CLAUDE_CREATE)
+      ? host.limitedChat
+      : undefined
   const lastConnectedAt = useLastConnectedAt(hostId)
   const accounts = useMobileAccountsSnapshot({ hostId, client, connState, lastConnectedAt })
   const { snapshot, error } = accounts
@@ -210,10 +218,10 @@ function MobileChatProviderAccountSheet({
       onNoChoice()
       return
     }
-    if (!client || accountId === activeId) {
+    if (!client || (!limitedChat && accountId === activeId)) {
       return
     }
-    requestProviderAccountSelect(client, snapshot, provider, accountId || null).catch(
+    requestProviderAccountSelect(client, snapshot, provider, accountId || null, limitedChat).catch(
       (e: unknown) => {
         const title = t('accounts.screen.switchFailed', 'Could not switch account')
         const message = hostRpcErrorText(e, t)
@@ -232,11 +240,18 @@ function MobileChatProviderAccountSheet({
       onClose={onClose}
       renderDetail={(item) => <AccountUsageLine limits={item.usage} now={now} />}
       accessibilityLabelFor={(item) => [item.label, item.detail].filter(Boolean).join(', ')}
-      footnote={t(
-        'chat.usageLimit.providerAccountsNote',
-        'Changes the account for every {{agent}} chat on this computer.',
-        { agent }
-      )}
+      footnote={
+        limitedChat
+          ? t(
+              'chat.usageLimit.claudeAccountNote',
+              'Moves this chat and sets the account for new Claude chats.'
+            )
+          : t(
+              'chat.usageLimit.providerAccountsNote',
+              'Changes the account for every {{agent}} chat on this computer.',
+              { agent }
+            )
+      }
     />
   )
 }

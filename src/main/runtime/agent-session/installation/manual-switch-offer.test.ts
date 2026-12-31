@@ -1,3 +1,9 @@
+import * as paths from '../../../codex/configuration/homes/codex-home-paths'
+import { makeRow } from '../../terminal/recovery/terminal-usage-limit.test-fixture'
+import {
+  peekTerminalPaneAccount,
+  resetTerminalPaneAccountRegistryForTests
+} from '../../../pty/pane/terminal-pane-account-registry'
 import { setSelectedClaudeAccountIdForTarget } from '../../../claude-accounts/selection/runtime-selection'
 import { setSelectedCodexAccountIdForTarget } from '../../../codex-accounts/account-management/runtime-selection'
 import * as telemetry from '../../../telemetry/client'
@@ -17,6 +23,7 @@ import {
   HOST_TEST_NOW
 } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 afterEach(() => {
+  resetTerminalPaneAccountRegistryForTests()
   vi.restoreAllMocks()
 })
 
@@ -142,6 +149,16 @@ it('returns the desktop receipt before the Claude selection queue settles', asyn
         hostPick: { id: 'a', by: 'automatic' }
       }
     })
+    vi.spyOn(paths, 'getOrcaUserDataPath').mockReturnValue(home)
+    const sleeping = makeRow({
+      agentType: 'claude',
+      paneKey: 'asleep',
+      paneSleep: { ptyId: 'slept', incarnationId: 'original' },
+      providerSession: { key: 'session_id', id: 'sleeping-session' }
+    })
+    vi.spyOn(runtime.parts.agents, 'getAgentProviderSessionRows').mockReturnValue([sleeping])
+    vi.spyOn(runtime.parts.agents, 'getAgentStatusRowsForPane').mockReturnValue([sleeping])
+    adapter.terminal!.resumePaneAccount = () => 'old-account'
     const first = await list()
     assert(first.action === 'offer')
     const second = await list()
@@ -150,12 +167,18 @@ it('returns the desktop receipt before the Claude selection queue settles', asyn
       action: 'none'
     })
     expect(marker()?.keep).toBe(true)
+    expect(peekTerminalPaneAccount('slept')).toBeNull()
     expect(
       await manualSwitch(runtime, 'desktop', { ...target, offerId: second.offerId })
     ).toMatchObject({ action: 'admitted' })
     expect(marker()).toEqual({ id: 'a', by: 'person' })
     await pick()
     expect(marker()).toEqual({ id: 'a', by: 'person' })
+    expect(peekTerminalPaneAccount('slept')).toMatchObject({
+      accountId: 'a',
+      sessionId: 'sleeping-session',
+      incarnationId: 'original'
+    })
   } finally {
     rmSync(home, { recursive: true, force: true })
   }
@@ -332,5 +355,40 @@ it('turns an automatic pick into a hand pick once, without undoing Move all', ()
       keep: true
     })
     expect(set(moved, 'b', undefined, 'person').hostPick).toEqual(moved.hostPick)
+  }
+})
+
+it('releases automatic switching when a confirmed move never settles', async () => {
+  const f = await fixture(false, 'b')
+  const started = Promise.withResolvers<void>()
+  watchSelectionReceipts(f.runtime, f.store, async (_, batch) => {
+    batch.rows.set('one', async () => ({
+      key: 'one',
+      live: true,
+      run: () => {
+        started.resolve()
+        return new Promise<never>(() => {})
+      }
+    }))
+  })
+  try {
+    const offer = await f.list((await f.select('b')).manualSwitchId!)
+    assert(offer.action === 'offer')
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    await f.answer(offer.offerId)
+    await started.promise
+    await vi.advanceTimersByTimeAsync(631_000)
+    expect(
+      await manualSwitch(f.runtime, 'desktop', {
+        version: 1,
+        provider: 'codex',
+        accountId: 'b',
+        statusId: offer.offerId
+      })
+    ).toMatchObject({ done: true, skipped: { unconfirmed: 1 } })
+    expect(await f.queue.automaticSwitchIfIdle(async () => 'switched')).toBe('switched')
+  } finally {
+    vi.useRealTimers()
+    rmSync(f.home, { recursive: true, force: true })
   }
 })
