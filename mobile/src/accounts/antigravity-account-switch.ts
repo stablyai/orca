@@ -1,4 +1,4 @@
-import { antigravitySwitchedAccountId } from '../../../src/shared/agent-accounts/antigravity/antigravity-cli-login'
+import { antigravitySwitchedAccountId } from '#shared/agent-accounts/antigravity/antigravity-cli-login'
 import { ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS } from '../../../src/shared/agent-accounts/antigravity/antigravity-account-types'
 import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
 import { getOptionalEmailAccountInlineLabel } from '../../../src/shared/agent-accounts/managed-account-display-names'
