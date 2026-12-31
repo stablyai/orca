@@ -4,6 +4,9 @@ import {
   CONNECTOR_SOURCE_NAMES,
   type ConnectorSource
 } from '../../connectors/external-conversation-link'
+import { createMarkdownFenceTracker } from '../../markdown/markdown-fence-scanner'
+import { stripInlineMarkdown } from '../../markdown/markdown-plain-inline'
+import { firstMarkdownPlainLine } from '../../markdown/markdown-plain-line'
 import { fenceQuotedText } from '../../quoted-text-fence'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import type {
@@ -74,14 +77,32 @@ export function automationResultFirstLine(note: Pick<AutomationResultNote, 'resu
   )
 }
 
-/** A sent post on its one row. */
-export const sentPostLine = (note: Pick<AutomationResultNote, 'result' | 'botName'>): string =>
-  `${note.botName}: ${automationResultFirstLine(note)}`
+// A quoted block's fence too, which the fence tracker reads as prose.
+const RULE_OR_FENCE = /^[\s>]*(?:(?:[-*_]\s*){3,}|`{3,}[^`]*|~{3,}.*)$/
+const TASK_BOX = /^(\s*(?:[-*+]|\d+[.)])\s+)\[[ xX]\]\s+/
+
+/** A sent post on its one row, as plain words: its first line outside code, else its first line of code. */
+export function sentPostLine(note: Pick<AutomationResultNote, 'result' | 'botName'>): string {
+  const prose: string[] = []
+  const code: string[] = []
+  const fences = createMarkdownFenceTracker()
+  for (const line of note.result.split('\n')) {
+    if (!fences.consume(line.trim())) {
+      ;(fences.insideFence ? code : prose).push(line.replace(TASK_BOX, '$1'))
+    }
+  }
+  const line =
+    firstMarkdownPlainLine(prose.join('\n'), {
+      skipLine: RULE_OR_FENCE,
+      inline: stripInlineMarkdown
+    }) || code.find((text) => text.trim() !== '')?.trim()
+  return line ? `${note.botName}: ${line}` : note.botName
+}
 
 /** The line a client that predates the note paints in its place. */
 export function automationResultNoteText(note: AutomationResultNote): string {
   if (note.outcome === 'sentHere') {
-    return `${note.automationName} · ${sentPostLine(note)}`
+    return `${note.automationName} · ${note.botName}: ${automationResultFirstLine(note)}`
   }
   const line = automationResultFirstLine(note)
   return `${note.automationName} ${automationResultVerb(note)}${line ? `: ${line}` : ''}`
