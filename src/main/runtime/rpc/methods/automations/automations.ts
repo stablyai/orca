@@ -169,7 +169,7 @@ export const AUTOMATION_METHODS = [
           ? await targetInCallerChat(context.runtime, caller, params.bot, Boolean(params.once))
           : params.bot
       const theirs = inChat && (await withCallerHome(context.runtime, caller, inChat))
-      assertBotGroupRoomAutomationCaller(theirs, caller, context)
+      await assertBotGroupRoomAutomationCaller(theirs, caller, context, params.on)
       const bot = theirs && (await withWhomItIsFor(context, caller, theirs, params.precheck))
       const { plugin } = context
       const input = { ...params, bot, ...(await resultPlaceAskers(context, caller, bot)) }
@@ -199,16 +199,23 @@ export const AUTOMATION_METHODS = [
     handler: async (params, context): Promise<RpcResultByMethod['automation.update']> => {
       refuseFromLookAround(params.callerSessionId, context)
       const caller = chatOfCaller(params.callerSessionId, context)
-      assertBotGroupRoomAutomationCaller(params.updates.bot, caller, context)
       const expectedOwner = mutationOwner(params.id, params.expectedOwner, context)
       const current = context.runtime.parts.commands.automations.show(params.id, expectedOwner)
-      assertBotGroupRoomAutomationCaller(current.bot, caller, context)
+      await assertBotGroupRoomAutomationCaller(current.bot, caller, context, current.on)
+      const on = rulesFromClient(current, params.updates, context)
+      // Check the resulting binding even if only the trigger or only the seat changes.
+      await assertBotGroupRoomAutomationCaller(
+        params.updates.bot ?? current.bot,
+        caller,
+        context,
+        on ?? current.on
+      )
       const automation = await context.runtime.parts.commands.automations.update(
         params.id,
         {
           ...params.updates,
           ...(await editedFor(context, caller, current, params.updates)),
-          on: rulesFromClient(current, params.updates, context),
+          on,
           ...(await resultPlaceAskers(
             context,
             caller,

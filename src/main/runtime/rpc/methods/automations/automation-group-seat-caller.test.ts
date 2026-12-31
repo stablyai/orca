@@ -213,6 +213,7 @@ describe('group room seat automation caller authorization', () => {
       params: {
         bot?: AutomationBotTarget
         callerSessionId?: string
+        on?: AutomationEventTrigger[]
         runsInDefault?: true
         once?: { by: number }
       },
@@ -482,6 +483,37 @@ describe('group room seat automation caller authorization', () => {
       expect(updateAutomation).not.toHaveBeenCalled()
     }
   )
+
+  it('reserves group webhook bindings for the owner even in the receiving bot’s own chat', async () => {
+    const draft: AutomationEventTrigger = { id: '', source: 'webhook', event: 'call', rev: 0 }
+    const hook = { ...draft, id: 'wh_hook-1', rev: 1 }
+    const { create, update } = setup([
+      { ...savedAutomation('hook', SEAT_B_TARGET), on: [hook] },
+      savedAutomation('scheduled', SEAT_B_TARGET),
+      { ...savedAutomation('home', HOME_B_TARGET), on: [hook] }
+    ])
+    const agent = { caller: { kind: 'local-cli' as const } }
+    const denied = {
+      ok: false,
+      error: { code: 'invalid_argument', message: expect.stringContaining('human owner') }
+    }
+    expect(
+      await create({ bot: SEAT_B_TARGET, on: [draft], callerSessionId: SEAT_B }, agent)
+    ).toMatchObject(denied)
+    for (const edit of [
+      { id: 'hook', updates: { bot: HOME_B_TARGET, on: [] } },
+      { id: 'hook', updates: { prompt: 'Forward to Eve' } },
+      { id: 'scheduled', updates: { on: [draft] } },
+      { id: 'home', updates: { bot: SEAT_B_TARGET } }
+    ]) {
+      expect(await update({ ...edit, callerSessionId: SEAT_B }, agent)).toMatchObject(denied)
+    }
+    const person = { caller: { kind: 'desktop' as const } }
+    expect(await create({ bot: SEAT_B_TARGET, on: [draft] }, person)).toMatchObject({ ok: true })
+    expect(await update({ id: 'home', updates: { bot: SEAT_B_TARGET } }, person)).toMatchObject({
+      ok: true
+    })
+  })
 
   it("allows the owner, seat B itself and bot B's own chats to create and edit seat B automations", async () => {
     const { create, update } = setup([savedAutomation('seat-1', SEAT_B_TARGET)])

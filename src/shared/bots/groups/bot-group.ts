@@ -161,6 +161,12 @@ export function botGroupRoomSeatOfTarget(
 /** A remote member's id in mentions and reply audiences: bot ids are unique only per computer. */
 export const botGroupRemoteKey = remoteMemberKey
 
+/** Group runs use the existing run row on the wire. Only the host's event identifies an external caller. */
+export function botGroupWebhook(message: Pick<BotGroupMessage, 'automationRun'>) {
+  const event = message.automationRun?.event
+  return event?.source === 'webhook' ? event : undefined
+}
+
 export function botGroupCompletedText(items: readonly AgentJournalRenderItem[]): string | null {
   return botGroupCompletedReply(items)?.text ?? null
 }
@@ -180,6 +186,13 @@ export function botGroupCompletedReply(
   const completedAt = turn.body.completedAt
   const { botProse: full } = structuredAgentSessionTurnReply(items, turn.itemId)
   return full ? { text: sliceTailAtCodeUnitLimit(full, 16_000), full, completedAt } : null
+}
+
+function contextPost(message: BotGroupMessage) {
+  const webhook = botGroupWebhook(message)
+  return webhook
+    ? { author: { kind: 'webhook' }, text: webhook.text ?? '' }
+    : { author: message.author, text: message.text }
 }
 
 /** What a member has not seen: posts and replies since it was last asked (all, if new), newest kept
@@ -218,8 +231,7 @@ export function botGroupContext(
       ? []
       : [
           {
-            author: message.author,
-            text: message.text,
+            ...contextPost(message),
             ...(message.images?.length
               ? { images: message.images.map(({ name, path }) => ({ name, path })) }
               : {})

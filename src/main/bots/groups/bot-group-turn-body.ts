@@ -1,6 +1,6 @@
 // What a member's room turn sends: the room since its last reply, the post it serves, and where
 // that post's words came from, so memory never reads an event's or an item's text as the owner's.
-import type { BotGroupMessage } from '#shared/bots/groups/bot-group'
+import { botGroupWebhook, type BotGroupMessage } from '#shared/bots/groups/bot-group'
 import { cleanBotMemoryLabel } from '#shared/bots/turns/bot-memory-source'
 import { botMessageBody, type BotRunFields } from '../runs/bot-run-message-body'
 import { botGroupPostLabel } from './bot-group-post-label'
@@ -110,9 +110,25 @@ export function botGroupTurnBody({
         ],
         ''
       )
-  return botMessageBody(text, {
+  const body = botMessageBody(text, {
     ...(ownRun ?? botGroupPostSource(original, sourceName)),
     images: [...(original.images ?? []), ...(ownRun?.images ?? [])],
     quoted
   })
+  // The anonymous caller travels with the request, including replays and member hand-offs.
+  if (!botGroupWebhook(original)) {
+    return body
+  }
+  return {
+    ...body,
+    carriedAskers: [null],
+    ...(body.automationRun
+      ? {
+          automationRun: {
+            ...body.automationRun,
+            isFor: { kind: 'unknown' as const, notOwner: true as const }
+          }
+        }
+      : {})
+  }
 }

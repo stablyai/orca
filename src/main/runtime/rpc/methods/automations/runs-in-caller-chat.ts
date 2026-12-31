@@ -1,3 +1,4 @@
+import { isWebhookTrigger } from '#shared/automation-event-triggers'
 import type {
   Automation,
   AutomationBotTarget,
@@ -25,14 +26,24 @@ const GROUP_ROOM_SEAT_AUTOMATION_REFUSAL =
   "Only the human owner or that seat's own bot can schedule or edit an automation that runs in a group room seat. Do it in the Orca app as the human owner, or from that bot's own chats."
 
 /** Group room runs post as the owner, so only the human owner or that seat's own bot may schedule or edit them. */
-export function assertBotGroupRoomAutomationCaller(
+export async function assertBotGroupRoomAutomationCaller(
   target: AutomationBotTarget | undefined,
   caller: string | undefined,
-  context: Pick<RpcContext, 'caller' | 'callerScope' | 'runtime'>
-): void {
+  context: RpcContext,
+  on: Automation['on']
+): Promise<void> {
   const seat = botGroupRoomSeatOfTarget(target)
   if (!target || !seat) {
     return
+  }
+  // A webhook grants a continuing route into the room to someone outside Orca.
+  if (on?.some(isWebhookTrigger)) {
+    if (context.callerScope?.kind !== 'bot-share' && !caller && (await editsAsOwner(context))) {
+      return
+    }
+    throw new InvalidArgumentError(
+      'Only the human owner can bind or edit a webhook in a group room.'
+    )
   }
   if (
     context.caller !== undefined &&

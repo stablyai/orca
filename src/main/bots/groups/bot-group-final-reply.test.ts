@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
+import { botGroupContext } from '#shared/bots/groups/bot-group'
 import type { GroupJournal } from '#shared/bots/groups/bot-group-turn-takeovers'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -10,6 +11,24 @@ import { clearHostQuitPending, markHostQuitPending } from '../../host/host-shutd
 import { noteBotGroupMemberReply, resumeBotGroupReplies } from './bot-group-latest'
 import { runtimeBotGroups } from './bot-group-runtime'
 import { groupTurnSnapshot as snapshot } from '../chats/bot-journal-submission.test-fixture'
+import { webhookCallQuote } from '../../webhooks/webhook-call-file'
+import { EVENT_ONLY_SCHEDULE } from '#shared/automation-event-triggers'
+import { webhookActorId, webhookRuleId } from '#shared/connector-webhook-contract'
+import { ConnectorDelivery } from '#shared/connectors/connector-cloud-contract'
+import { isBotGroupPersonPost } from '#shared/bots/groups/bot-group-turn-takeovers'
+import { AutomationService } from '../../automations/automation-service'
+import {
+  agentIdentityDispatcher,
+  storeWith
+} from '../../automations/automation-launch.test-fixture'
+import { closeTestStores, testState } from '../../persistence/persistence-test-harness'
+import { runTriggerDelivery } from '../../connector-cloud/connector-triggers'
+import { WebhookCallRuns } from '../../webhooks/webhook-call-runs'
+import { WebhookHostLedger } from '../../webhooks/webhook-host-ledger'
+import { webhookCloudCalls } from '../../webhooks/webhook-cloud-routes'
+import { botGroupTurnBody } from './bot-group-turn-body'
+import { makeTestBot } from '../core/bot.test-fixture'
+import { handOffGroupMentions } from './bot-group-mention-handoffs'
 
 const journal = vi.hoisted(() =>
   vi.fn(async (): Promise<{ snapshot: GroupJournal }> => ({
@@ -20,6 +39,8 @@ const operationSent = vi.hoisted(() => vi.fn(async () => true))
 vi.mock('../hosts/bot-structured-host', async (load) => ({
   ...(await load<Record<string, unknown>>()),
   requireStructuredHost: async () => ({
+    send: async () => ({ ok: true, value: { clientMessageId: 'sent', queued: {} } }),
+    deps: { store: { requireWritableRecord: () => ({ lease: { runtimeFence: 1 } }) } },
     journalReads: () => ({ operationWindow: journal, operationSent })
   })
 }))
@@ -103,6 +124,190 @@ function room() {
   }
   return { groups, store, groupId, append, restart }
 }
+
+it('routes two webhooks in one all-reply room only to their own seats until a member asks a peer', async () => {
+  const { groups, store, groupId, restart } = room()
+  testState.dir = mkdtempSync(join(tmpdir(), 'orca-room-hooks-'))
+  onTestFinished(async () => {
+    await closeTestStores()
+    rmSync(testState.dir, { recursive: true, force: true })
+  })
+  const members = store.get(groupId).members
+  const bots = members
+    .slice(0, 2)
+    .map(({ botId }) => makeTestBot({ id: botId, folderWorkspaceId: 'f1' }))
+  const hook = (index: number) => `wh_${String(index).repeat(16)}`
+  const binding = (index: number) => ({
+    ...EVENT_ONLY_SCHEDULE,
+    bot: {
+      botId: bots[index]!.id,
+      runsIn: 'chat' as const,
+      chat: { sessionId: members[index]!.sessionId, homeIfGone: true as const },
+      resultsTo: 'chat' as const
+    },
+    on: [
+      { source: 'webhook' as const, event: 'call' as const, id: webhookRuleId(hook(index)), rev: 1 }
+    ]
+  })
+  const { store: saved, automation } = await storeWith(binding(0))
+  vi.mocked(saved.getBots).mockReturnValue(bots)
+  const other = saved.createAutomation({
+    name: 'Second',
+    prompt: 'Check',
+    agentId: 'claude',
+    projectId: 'r1',
+    workspaceMode: 'existing',
+    workspaceId: 'r1::wt1',
+    timezone: 'UTC',
+    ...binding(1)
+  })
+  const entries = [automation, other]
+  const envelope = {
+    receivedAt: Date.now(),
+    contentType: 'application/json',
+    headers: {},
+    body: {
+      kind: 'json' as const,
+      value: { botId: 'bot-2', groupId: 'elsewhere', text: '@Eve @Bob' }
+    },
+    truncated: false
+  }
+  const payload = webhookCallQuote({}, envelope)
+  const outside = async (): Promise<never> => {
+    throw new Error('Unexpected delivery outside the group')
+  }
+  const { dispatcher } = agentIdentityDispatcher(
+    {
+      ensure: outside,
+      reset: outside,
+      adoptContinuedHome: outside,
+      withChat: outside,
+      sendToChat: outside,
+      sendToSession: outside,
+      sendCardAnswer: outside
+    },
+    groups
+  )
+  const service = new AutomationService(saved, { botDispatcher: dispatcher })
+  onTestFinished(() => service.stop())
+  const automations = () => saved.listAutomations()
+  const open = () => {
+    const ledger = new WebhookHostLedger(
+      testState.dir,
+      () => 'owner',
+      () => new Set()
+    )
+    const runs = new WebhookCallRuns({
+      ledger,
+      automations,
+      runs: (id) => saved.listAutomationRuns(id),
+      botFolder: () => null,
+      cloud: {
+        ...webhookCloudCalls(() => null),
+        envelope: async () => ({ ok: true, value: envelope }),
+        start: async () => ({ ok: true, value: { started: true } })
+      },
+      runForEvent: (id, event, gate) => service.runForEvent(id, event, gate)
+    })
+    return {
+      ledger,
+      receive: (index: number, callId: string, botId = bots[index]!.id) => {
+        const rule = entries[index]!.on![0]!
+        const delivery = ConnectorDelivery.parse({
+          kind: 'trigger',
+          deliveryId: callId,
+          expiresAt: Date.now() + 60000,
+          conversation: { source: 'webhook', externalId: callId },
+          automationId: entries[index]!.id,
+          triggerId: rule.id,
+          botId,
+          event: {
+            key: callId,
+            occurredAt: Date.now(),
+            actorId: webhookActorId(hook(index)),
+            webhook: { callId, epoch: 1 }
+          }
+        })
+        if (delivery.kind !== 'trigger') {
+          throw new Error('Expected trigger')
+        }
+        return runTriggerDelivery(
+          {
+            automations: automations(),
+            bots,
+            webhook: (input, event) => runs.receive(input, event),
+            run: outside
+          },
+          delivery
+        )
+      }
+    }
+  }
+  const host = open()
+  const call = (index: number) => `call_${String(index).repeat(20)}`
+  expect(await host.receive(0, call(0), bots[1]!.id)).toBe(false)
+  for (const index of [0, 1]) {
+    operationSent.mockResolvedValueOnce(false)
+    expect(await host.receive(index, call(index))).toBe(true)
+    expect(await host.receive(index, call(index))).toBe(true)
+    await vi.waitFor(() => expect(store.messages(groupId)).toHaveLength(index + 1), {
+      timeout: 5000
+    })
+  }
+  await vi.waitFor(() => expect(groups.deliveries.size).toBe(0))
+  const resumed = open()
+  expect(resumed.ledger.call(call(0))?.runId).toBe(saved.listAutomationRuns(automation.id)[0]!.id)
+  expect(await resumed.receive(0, call(0))).toBe(true)
+  const rows = store.messages(groupId)
+  expect(rows.map((row) => row.turns.map((turn) => turn.sessionId))).toEqual([
+    [SESSION],
+    ['bot-group-member-bob']
+  ])
+  const first = rows[0]!
+  const reply = '@Eve please check'
+  await handOffGroupMentions(
+    groups,
+    first,
+    first.turns[0]!,
+    { full: reply, text: reply },
+    () => true
+  )
+  expect(store.messages(groupId).filter((row) => row.mentioned)).toMatchObject([
+    { rootRequestId: first.id, turns: [{ botId: 'bot-2' }] }
+  ])
+  await vi.waitFor(() => expect(groups.deliveries.size).toBe(0))
+  store.put({ ...store.get(groupId), members: members.slice(1) })
+  expect(await resumed.receive(0, call(2))).toBe(true)
+  await vi.waitFor(
+    () =>
+      expect(
+        saved.listAutomationRuns(automation.id).some((run) => run.status === 'dispatch_failed')
+      ).toBe(true),
+    { timeout: 5000 }
+  )
+  expect(saved.listAutomationRuns(automation.id)).toHaveLength(2)
+  expect(saved.listAutomationRuns(other.id)).toHaveLength(1)
+  const history = restart().store.messages(groupId)
+  expect(JSON.parse(botGroupContext(history.slice(0, 2), new Map(), members[2]!))).toEqual([
+    { author: { kind: 'webhook' }, text: payload },
+    { author: { kind: 'webhook' }, text: payload }
+  ])
+  expect(history).toHaveLength(3)
+  const original = history[0]!
+  expect(isBotGroupPersonPost(original)).toBe(false)
+  for (const message of [original, history[2]!]) {
+    expect(
+      botGroupTurnBody({
+        message,
+        original,
+        botName: 'Scout',
+        roomName: 'Release',
+        peerNames: [],
+        context: '[]'
+      })
+    ).toMatchObject({ carriedAskers: [null] })
+  }
+})
 
 it('replays an ordinary reply below what came since and hands it off once on veto', async () => {
   const { groups, store, groupId, append } = room()
