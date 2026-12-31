@@ -321,11 +321,18 @@ exit 255
     expect(await runCommand(connection)).toBe(0)
 
     acceptPassword('changed')
-    const promptsBefore = prompts()
-    expect(await runCommand(connection)).toBe(255)
-    expect(await runCommand(connection)).toBe(255)
-    expect(prompts()).toBe(`${promptsBefore}password:\npassword:\n`)
-    expect(isSshCredentialDeclined(target.id)).toBe(true)
+    answerDialog('changed')
+    expect(await runCommand(connection)).toBe(0)
+    expect(await runCommand(connection)).toBe(0)
+    expect(dialogs).toBe(2)
+    expect(isSshCredentialDeclined(target.id)).toBe(false)
+
+    storeInHelper('changed')
+    expect(await runCommand(connection)).toBe(0)
+    expect(dialogs).toBe(2)
+    expect(readFileSync(join(dir, 'received'), 'utf8')).toBe(
+      'stored\nstored\nstored\nchanged\nchanged\nchanged\n'
+    )
   })
 
   it('is not assumed when a signed-in command fails like a refused sign-in', async () => {
@@ -361,7 +368,8 @@ exit 255
     expect(await runCommand(connection)).toBe(0)
 
     acceptPassword('changed')
-    expect(await runCommand(connection)).toBe(255)
-    expect(isSshCredentialDeclined(target.id)).toBe(true)
+    answerDialog('changed')
+    expect(await runCommand(connection)).toBe(0)
+    expect(dialogs).toBe(1)
   })
 })

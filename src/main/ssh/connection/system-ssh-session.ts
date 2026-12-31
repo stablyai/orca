@@ -192,10 +192,8 @@ export class SystemSshSession {
               this.probeAnswers.add(digest)
               return answer
             },
-            onUserAskpassRefused: (prompt, answer) => {
+            onUserAskpassRefused: (prompt, answer) =>
               recordRefusedAskpassAnswer(target.id, digestAskpassAnswer(prompt, answer))
-              recordSshSignInAwaited(target.id)
-            }
           }).catch((err: unknown) => {
             console.warn('[ssh] Failed to start SSH_ASKPASS bridge:', err)
             return null

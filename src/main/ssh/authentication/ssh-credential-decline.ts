@@ -22,7 +22,7 @@ export function recordSshCredentialDeclined(targetId: string, attempt?: AbortSig
   sshHoldsChanged()
 }
 
-/** Background reconnect waits for the user: at launch, or once the host refused the user's askpass helper. */
+/** Background reconnect waits for the user: at launch, or once the host refused the user's askpass helper during sign-in. */
 export function recordSshSignInAwaited(targetId: string, attempt?: AbortSignal): void {
   if (!declinedTargets.has(targetId)) {
     declinedTargets.set(targetId, { attempt, awaitingSignIn: true })

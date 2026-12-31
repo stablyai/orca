@@ -49,7 +49,7 @@ export type CreateSystemSshAskpassBridgeOptions = {
     /** Set when the user's own helper must answer instead of Orca's dialog. */
     userAskpass?: UserAskpassRequest
   ) => Promise<string | null | undefined>
-  /** The host refused the user's helper after sign-in, so later commands must not run it again. */
+  /** The host refused the helper's answer after sign-in; Orca's dialog answers that prompt instead. */
   onUserAskpassRefused?: (prompt: string, answer: string) => void
   onInteractionStart?: () => void
   onInteractionComplete?: () => void
@@ -165,12 +165,14 @@ export async function createSystemSshAskpassBridge(
     probeHooks.onInteractionStart?.()
     const { kind, detail, echo } = classification
     let answer: string | null | undefined
-    let helperAnswered = false
     try {
       if (helperPath) {
         const userAskpass = { helperPath, prompt }
         answer = await options.requestCredential(kind, detail, echo, abandoned, userAskpass)
-        helperAnswered = typeof answer === 'string'
+        if (typeof answer === 'string' && promptWindow.isRefusedAnswer(admitted, answer)) {
+          options.onUserAskpassRefused?.(prompt, answer)
+          answer = undefined
+        }
       }
       if (answer === undefined && !abandoned.aborted) {
         answer = await options.requestCredential(kind, detail, echo, abandoned)
@@ -189,12 +191,6 @@ export async function createSystemSshAskpassBridge(
       return
     }
     if (answer === undefined) {
-      writeJsonReply(socket, { ok: false })
-      return
-    }
-    if (helperAnswered && promptWindow.isRefusedAnswer(admitted, answer)) {
-      cancelled = true
-      options.onUserAskpassRefused?.(prompt, answer)
       writeJsonReply(socket, { ok: false })
       return
     }
