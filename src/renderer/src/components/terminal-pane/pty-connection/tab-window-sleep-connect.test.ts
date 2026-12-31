@@ -492,41 +492,39 @@ it('starts and attaches a paired pane again when its account refuses only the at
       }
     }
   })
-  const attachFails = (message: string) => (): void =>
+  let activations = 0
+  const activationFails = (): void => {
+    activations += 1
     session
       .captureTransportOutputCallbacks(
         (error) => session.deps.onPtyErrorRef?.current?.(1, error),
         null
       )
-      .callbacks.onError(message)
-  let reopened = 0
+      .callbacks.onError(UNREADABLE)
+  }
   session.transport.reopenAfterHostReturned = () => {
-    // Connecting: the wait already attached it.
-    if (starts === 1) {
-      return false
-    }
-    reopened += 1
     if (starts === 3) {
+      activations += 1
       started()
     } else {
-      attachFails(UNREADABLE)()
+      activationFails()
     }
     return true
   }
   useAppStore.setState({
     terminalPaneStartsByPaneKey: { [session.cacheKey]: { status: 'failed', reason: UNREADABLE } }
   })
-  defersToMainPaneStart(session, attachFails(UNREADABLE))
+  defersToMainPaneStart(session, activationFails)
 
   for (let click = 1; click <= 2; click++) {
     await session.transport.retryPaneOwner?.()
-    expect(starts).toBe(click)
-    expect(reopened).toBe(click - 1)
+    // The first click's frame and refusal come before its reply; the second has no wait left to attach.
+    expect([starts, activations]).toEqual([click, click])
     expect(shown()?.refusal).toBe('unreadable')
     expect(offersPaneOwnerRetry(session.transport)).toBe(true)
   }
   await session.transport.retryPaneOwner?.()
-  expect([starts, reopened]).toEqual([3, 2])
+  expect([starts, activations]).toEqual([3, 3])
   expect(shown()).toBeNull()
   expect(session.transport.retryPaneOwner).toBeUndefined()
 })
