@@ -356,6 +356,7 @@ export function SidebarBotsSectionContent({
                         const props = {
                           bot: entry.bot,
                           asks: list.permissions.get(botRefKey(entry.bot))?.length ?? 0,
+                          elsewhere: list.elsewhere.get(entry.id),
                           home: entry.home,
                           rowRef,
                           isActive: isActiveHome(entry.bot, entry.home.id),

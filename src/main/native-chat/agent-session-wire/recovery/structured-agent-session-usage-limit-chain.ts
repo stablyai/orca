@@ -111,7 +111,6 @@ export function hostContinueRejectionCause(
   if (
     fact?.kind === 'modelUnavailable' &&
     fact.modelConfirmedGone === true &&
-    input.options?.model &&
     !input.answeredInTurn &&
     agentJournalSubmissionProvenUnwritten(input)
   ) {
