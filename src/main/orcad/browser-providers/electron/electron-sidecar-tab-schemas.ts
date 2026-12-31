@@ -26,7 +26,7 @@ export function parseSidecarCertificateFailure(
   return parsed === null ? null : parsed.success ? parsed.data : undefined
 }
 
-export const ElectronSidecarTabSchema = lazyZodSchema(() =>
+const ElectronSidecarTabSchema = lazyZodSchema(() =>
   z
     .object({
       browserPageId: z.string(),
@@ -39,7 +39,7 @@ export const ElectronSidecarTabSchema = lazyZodSchema(() =>
     .passthrough()
 )
 
-export const ElectronSidecarResultSchema = lazyZodSchema(() =>
+const ElectronSidecarResultSchema = lazyZodSchema(() =>
   z
     .object({
       browserPageId: z.string().optional(),
