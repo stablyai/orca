@@ -193,14 +193,14 @@ function editableFields(draft: AutomationDraft): UpdateFields {
   }
 }
 
-export function mergeAutomationPrecheck(
+function mergeAutomationPrecheck(
   draft: AutomationDraft,
   original: AutomationDraft,
-  current: Pick<MobileAutomation, 'precheck'> | null
+  current: Pick<MobileAutomation, 'precheck'>
 ): UpdateFields['precheck'] {
   const commandEdited = draft.precheckCommand !== original.precheckCommand
   const timeoutEdited = draft.precheckTimeout !== original.precheckTimeout
-  const saved = current?.precheck ?? null
+  const saved = current.precheck
   const command = commandEdited ? draft.precheckCommand.trim() : saved?.command
   if (!command) {
     return null
@@ -215,11 +215,11 @@ export function mergeAutomationPrecheck(
 export function automationDraftPatch(
   draft: AutomationDraft,
   original: AutomationDraft,
-  current?: Pick<MobileAutomation, 'precheck'> | null
+  current?: Pick<MobileAutomation, 'precheck'>
 ): UpdateFields {
   const fields: Record<string, unknown> = editableFields(draft)
   if (
-    current !== undefined &&
+    current &&
     (draft.precheckCommand !== original.precheckCommand ||
       draft.precheckTimeout !== original.precheckTimeout)
   ) {
@@ -317,7 +317,7 @@ export function automationUpdateParams(
   draft: AutomationDraft,
   original: AutomationDraft,
   targets: AutomationTargets,
-  currentPrecheck?: Pick<MobileAutomation, 'precheck'> | null
+  currentPrecheck?: Pick<MobileAutomation, 'precheck'>
 ): Pick<RpcSendParams<'automation.update'>, 'id' | 'updates' | 'destination'> {
   const updates = automationDraftPatch(draft, original, currentPrecheck)
   if (
