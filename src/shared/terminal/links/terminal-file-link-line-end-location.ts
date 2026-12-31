@@ -59,7 +59,9 @@ const PARSER_LOCATION_REGEX =
 const PATH_AFTER_LOCATION_REGEX = /(?:^|["']) in \S/
 const PATH_BEFORE_LOCATION_SEPARATOR_REGEX = /["']?: /y
 // Babel prints `src/a.js: /app/package.json: <message>` when a plugin reads a broken file.
-const LAST_PATH_BEFORE_LOCATION_REGEX = /^.*[/\\][^\s/\\:"']*(?=["']?: )/s
+// A name without a folder counts only right after such a `: `, so that a dotted word in the message does not.
+const LAST_PATH_BEFORE_LOCATION_REGEX =
+  /^.*(?:[/\\]|: ["']?(?=[^\s/\\:"']+\.[a-z]))[^\s/\\:"']*(?=["']?: )/is
 
 type ParserLocation = LineHashLocation & {
   textBefore: string

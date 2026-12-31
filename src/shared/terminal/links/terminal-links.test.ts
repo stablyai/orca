@@ -382,6 +382,13 @@ describe('terminal path helpers', () => {
       null,
       null
     ],
+    [
+      'SyntaxError: /app/src/a.js: package.json: Expected double-quoted property name in JSON at position 122 (line 8 column 1)',
+      20,
+      '/app/src/a.js',
+      null,
+      null
+    ],
     ['see docs/a.md: the table (line 3, column 2)', 8, 'docs/a.md', null, null]
   ])(
     'reads the location a JSON or TOML parser prints for the file it names in %s',
