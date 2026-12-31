@@ -5,10 +5,10 @@ import {
   slackTeamState,
   type ConnectorBotSlackState,
   type ConnectorBotSlackStateResponse
-} from '../../../shared/connector-bot-slack-contract'
-import { botSlackApps } from '../../../shared/bot-types'
-import { slackOrcaWorkspace } from '../../../shared/bots/slack-orca-setup'
-import { createListenerSet } from '../../../shared/collections/listener-set'
+} from '#shared/connector-bot-slack-contract'
+import { botSlackApps } from '#shared/bot-types'
+import { slackOrcaWorkspace } from '#shared/bots/slack-orca-setup'
+import { createListenerSet } from '#shared/collections/listener-set'
 import { hostConnectorAccount, useHostConnectorAccount } from './signed-in-orca-account'
 import { onBotsChanged } from './bots-changed-window-event'
 import { followProviderReturn } from './browser-return-watch'

@@ -2,7 +2,7 @@ import type { Dirent } from 'node:fs'
 import { readdir, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { independentAgentModelCatalog } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import {
   openLocalRegularFile,
   readLocalFileBounded
@@ -16,7 +16,7 @@ import {
   piSettingsMayPickModel
 } from './agent-project-model-config-keys'
 import { resolveHiddenProbeCwdAsync, withHiddenProbeCwdRecovery } from '../../lib/hidden-probe-cwd'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 // Project model/effort settings invalidate the account default without resolving a replacement.
 

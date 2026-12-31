@@ -105,7 +105,7 @@ function refsOf(text: string): Set<string> {
   )
 }
 
-export type SalvageJournalLine = { line: string; date: string | null }
+type SalvageJournalLine = { line: string; date: string | null }
 
 /**
  * The later journal line that may replace a candidate, for its note; null when none. Later means a

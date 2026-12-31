@@ -1,7 +1,7 @@
 import { memo } from 'react'
 import { Text, View } from 'react-native'
-import { accessRequestPerson } from '../../../src/shared/bots/access/bot-access-request'
-import { CONNECTOR_SOURCE_NAMES } from '../../../src/shared/connectors/external-conversation-link'
+import { accessRequestPerson } from '#shared/bots/access/bot-access-request'
+import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
 import {
   agentRowSwipeActions,
   clearSwipeAction,
@@ -130,6 +130,7 @@ export const MobileActivityRow = memo(function MobileActivityRow(props: {
       leading={leading}
       trailing={swipe.trailing}
       trailingCommits
+      inMenu={longPress !== undefined}
     >
       {(guardPress) => (
         <AgentAgedPressable

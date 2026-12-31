@@ -1,11 +1,11 @@
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import type { AppState } from '../../types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { getIndexedWorktreesById as getCachedWorktreesById } from '../../slices/worktrees/listing/worktree-catalog-index'
 import { selectWorktreesByRepo } from '../catalog/workspace-record-fields'
 import { worktreeCopyOwnerKey } from '../../slices/worktrees/metadata/worktree-copy-review-clear'
 import { worktreeOwnerMatchesHost } from '../../../lib/workspace/ownership/workspace-catalog-owner-index'
-import { findSoleHostCopy } from '../../../../../shared/worktree/host-qualified-identity'
+import { findSoleHostCopy } from '#shared/worktree/host-qualified-identity'
 
 /**
  * The one copy of `worktreeId` on `hostId` (STA-4343). Ids repeat across hosts, so a lookup that

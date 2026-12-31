@@ -1,10 +1,10 @@
 // Create from a shared link: the reviewed content, kept in main under the review's id, or nothing. The
 // link must still serve the reviewed version. The bot is made the normal way first, so its record is the
 // handle any failure after it deletes it by; then its home gets the reviewed files and paused schedules.
-import { mascotAvatar } from '../../../shared/bot-avatar'
-import type { Bot } from '../../../shared/bot-types'
-import type { BotPackagePlan, BotPackageV1 } from '../../../shared/bots/sharing/bot-package'
-import type { BotCreateParams } from '../../../shared/rpc-contract/bots-params'
+import { mascotAvatar } from '#shared/bot-avatar'
+import type { Bot } from '#shared/bot-types'
+import type { BotPackagePlan, BotPackageV1 } from '#shared/bots/sharing/bot-package'
+import type { BotCreateParams } from '#shared/rpc-contract/bots-params'
 import type { BotController } from '../core/bot-controller'
 import {
   applyBotPackage,
@@ -14,7 +14,7 @@ import {
 import { recipientFiles, recipientPlan } from './bot-share-receive'
 import type { BotRecipientContent } from './bot-share-recipient'
 
-export type BotShareCreateParams = BotCreateParams & {
+type BotShareCreateParams = BotCreateParams & {
   fromShare: NonNullable<BotCreateParams['fromShare']>
 }
 
@@ -42,7 +42,7 @@ function sharedSetup(sharedBy: string | null, plan: BotPackagePlan): BotPackageS
 
 /** The shared mascot's tile color and outfit, for a client from before shared looks, which sends the mascot
  *  alone; a newer one sends the look it shows (`lookSent`). */
-export function lookForOlderClient(
+function lookForOlderClient(
   params: Pick<BotCreateParams, 'avatar'>,
   fromShare: Pick<BotShareCreateParams['fromShare'], 'lookSent'>,
   shared: Pick<BotPackageV1, 'avatar'>

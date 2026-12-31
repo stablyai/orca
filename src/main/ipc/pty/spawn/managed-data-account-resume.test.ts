@@ -246,7 +246,7 @@ for (const lane of ['window', 'runtime'] as const) {
           : runtime.parts.ptyHost.ptyController!.spawn!(args)
       }
       const dataOf = (id: string) => join(root(), provider, id, 'data')
-      const recipe = { agentArgs: '--x', agentEnv: { MINE: '1' } }
+      const recipe = { agentArgs: '--x', agentEnv: { XDG_CACHE_HOME: '~/cache' } }
       const session: AgentProviderSessionMetadata = {
         key: 'session_id',
         id: agent === 'opencode' || agent === 'opencode2' ? 'ses_1' : A
@@ -260,10 +260,13 @@ for (const lane of ['window', 'runtime'] as const) {
       await accounts.select(provider, B)
       const resumed = await start(first.launchConfig!, session)
       expect.soft(started.at(-1)?.XDG_DATA_HOME).toBe(dataOf(A))
-      expect.soft(resumed.launchConfig?.agentEnv).toEqual({ MINE: '1', ORCA_DATA_ACCOUNT_ID: A })
+      expect.soft(started.at(-1)?.XDG_CACHE_HOME).toBe(`${join(dir, 'home')}/cache`)
+      expect
+        .soft(resumed.launchConfig?.agentEnv)
+        .toEqual({ XDG_CACHE_HOME: '~/cache', ORCA_DATA_ACCOUNT_ID: A })
       const legacy = await start(recipe, session)
       expect(started.at(-1)?.XDG_DATA_HOME).toBe(dataOf(B))
-      expect(legacy.launchConfig?.agentEnv).toEqual({ MINE: '1' })
+      expect(legacy.launchConfig?.agentEnv).toEqual({ XDG_CACHE_HOME: '~/cache' })
       await start(system.launchConfig!, session)
       expect.soft(started.at(-1)?.XDG_DATA_HOME).toBe(started[0]?.XDG_DATA_HOME)
       expect.soft(system.launchConfig?.agentEnv.ORCA_DATA_ACCOUNT_ID).toBe('system')

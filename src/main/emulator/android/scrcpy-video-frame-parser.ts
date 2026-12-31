@@ -7,7 +7,7 @@ const CODEC_META_SIZE = 12
 // Reject implausible frame sizes before buffering toward OOM.
 const MAX_FRAME_BYTES = 16 * 1024 * 1024
 // Caps per-object overhead when a socket delivers one frame as many tiny chunks.
-export const MAX_PENDING_CHUNKS = 1024
+const MAX_PENDING_CHUNKS = 1024
 // Top two bits of the 64-bit PTS field carry packet flags.
 const CONFIG_FLAG = 1n << 63n
 const KEY_FRAME_FLAG = 1n << 62n

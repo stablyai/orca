@@ -1,6 +1,6 @@
 import { useSyncExternalStore, type ReactNode } from 'react'
 import { StyleSheet, View } from 'react-native'
-import { createListenerSet } from '../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 import type { SideRailStrip } from './side-rail-strip'
 
 /** One screen's claim on the strip; each screen holds its own. */

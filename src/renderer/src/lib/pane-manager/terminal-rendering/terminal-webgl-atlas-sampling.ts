@@ -35,7 +35,7 @@ export type GlyphInkReader = (
 
 export type AtlasPoisonFinding = { reason: 'blank-page-glyph'; page: number; pageSize: number }
 
-export type AtlasCheckResult =
+type AtlasCheckResult =
   | { outcome: 'poisoned'; finding: AtlasPoisonFinding; reads: number }
   | { outcome: 'healthy' | 'inconclusive'; reads: number }
 
@@ -48,7 +48,7 @@ const MAX_VISITS_PER_ATTEMPT = 1024
  * top scan leaves top = 0. So offset.y <= -1 means the scan found an inked pixel, which lies inside the crop
  * xterm packs; an intact page therefore shows ink in this rect. Other glyphs are not evidence either way.
  */
-export function admittedRect(glyph: AtlasGlyph, canvas: AtlasCanvas): GlyphRect | null {
+function admittedRect(glyph: AtlasGlyph, canvas: AtlasCanvas): GlyphRect | null {
   const { texturePosition: position, size, offset } = glyph
   if (!position || !size || !offset || !(offset.y <= -1)) {
     return null

@@ -7,7 +7,7 @@ import {
 import { openTranscriptReadStream } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { WslTranscriptFsError } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
 import { throwIfAiVaultScanCancelled } from '../../scan-lifecycle/ai-vault-scan-cancellation'
-import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   accumulatorFoldResumeState,
   createAccumulator,
@@ -27,10 +27,10 @@ import type {
   SessionAccumulator
 } from '../../session-scanner-types'
 import type { TranscriptMessageSink } from '../../transcripts/session-transcript-consumers'
-import { extractString } from '../../../../shared/text/trimmed-string'
-import { stripAntigravityOrcaContextPrefix } from '../../../../shared/agent-session/view/messages/antigravity-orca-context-prefix'
-import { SYSTEM_MESSAGE_PREAMBLE } from '../../../../shared/agent-session/view/messages/antigravity-task-notice-parser'
-import { unwrapAntigravityAssistantEchoText } from '../../../../shared/agent-session/view/messages/antigravity-task-notice-echo-display-text'
+import { extractString } from '#shared/text/trimmed-string'
+import { stripAntigravityOrcaContextPrefix } from '#shared/agent-session/view/messages/antigravity-orca-context-prefix'
+import { SYSTEM_MESSAGE_PREAMBLE } from '#shared/agent-session/view/messages/antigravity-task-notice-parser'
+import { unwrapAntigravityAssistantEchoText } from '#shared/agent-session/view/messages/antigravity-task-notice-echo-display-text'
 import { parseJsonObject } from '../../parsing/session-json-object'
 import { normalizeTitleText } from '../../parsing/session-scanner-text-normalization'
 

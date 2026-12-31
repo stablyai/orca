@@ -21,8 +21,22 @@ export function scrollToAnchorInEditor(
   root: HTMLElement | null,
   anchor: string
 ): HTMLElement | null {
-  if (!root || !anchor) {
+  if (!root) {
     return null
+  }
+  // Why: per the HTML spec, `#` and an unmatched `#top` go to the top of the document, as Preview does.
+  const scrollToTop = (): null => {
+    const editor = root.querySelector<HTMLElement>('.rich-markdown-editor')
+    if (editor) {
+      scrollRichMarkdownElementIntoView(editor, {
+        behavior: motionSafeScrollBehavior(),
+        block: 'start'
+      })
+    }
+    return null
+  }
+  if (!anchor) {
+    return scrollToTop()
   }
   let decoded = anchor
   try {
@@ -45,5 +59,5 @@ export function scrollToAnchorInEditor(
       return heading
     }
   }
-  return null
+  return decoded.toLowerCase() === 'top' ? scrollToTop() : null
 }

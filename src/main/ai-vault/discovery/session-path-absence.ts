@@ -1,4 +1,4 @@
-import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import { WslTranscriptFsError } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
 
 /** A missing file or folder is absence, not a refusal; WSL gate errors are always refusals. */

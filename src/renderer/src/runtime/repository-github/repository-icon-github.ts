@@ -1,19 +1,19 @@
-import type { GitHubRepositoryIdentity } from '../../../../shared/github/repositories/repository-identity'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { GitHubRepositoryIdentity } from '#shared/github/repositories/repository-identity'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   githubAvatarIcon,
   githubAvatarSlug,
   type RepoIcon
-} from '../../../../shared/repository/appearance/repo-icon'
-import { githubRepoIdentityKey } from '../../../../shared/github/repositories/repository-identity-key'
+} from '#shared/repository/appearance/repo-icon'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 type ResolveRepositoryGitHubAvatarOptions = {
   forceLive?: boolean
 }
 
-export type RepositoryGitHubAvatarResolution = {
+type RepositoryGitHubAvatarResolution = {
   repoIcon: RepoIcon | null
   upstream: GitHubRepositoryIdentity | null
 }

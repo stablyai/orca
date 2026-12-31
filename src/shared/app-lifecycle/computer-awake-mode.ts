@@ -1,4 +1,4 @@
-export const COMPUTER_AWAKE_MODES = ['on', 'off', 'auto'] as const
+const COMPUTER_AWAKE_MODES = ['on', 'off', 'auto'] as const
 
 export type ComputerAwakeMode = (typeof COMPUTER_AWAKE_MODES)[number]
 

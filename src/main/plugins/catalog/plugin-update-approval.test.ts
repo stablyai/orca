@@ -2,11 +2,8 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { fingerprintPluginConsent } from '../../../shared/plugins/approval/plugin-consent-fingerprint'
-import {
-  pluginManifestSchema,
-  type PluginManifest
-} from '../../../shared/plugins/manifest/plugin-manifest'
+import { fingerprintPluginConsent } from '#shared/plugins/approval/plugin-consent-fingerprint'
+import { pluginManifestSchema, type PluginManifest } from '#shared/plugins/manifest/plugin-manifest'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import { PluginService } from '../plugin-service'
 import { installTestPlugin } from '../plugin-service.test-fixture'

@@ -14,7 +14,7 @@ import {
 } from './codex-app-launcher'
 
 /** One filesystem read a CLI lookup needs; lookups yield these so sync and async callers share one walk. */
-export type CliFsRead =
+type CliFsRead =
   | { kind: 'runnable'; platform: NodeJS.Platform; path: string }
   /** The path with every symlink followed, else null; sync walks never look for `agy`, so they skip it. */
   | { kind: 'realpath'; path: string }

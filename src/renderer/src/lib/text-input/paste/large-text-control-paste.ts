@@ -10,13 +10,13 @@ import {
   findOwnedPasteEventTextControlTarget
 } from './text-control-paste-ownership'
 
-export type LargeTextControlPasteResult =
+type LargeTextControlPasteResult =
   | { status: 'ignored'; reason: 'not-text-control' | 'empty' | 'small' | 'already-handled' }
   | { status: 'handled' }
   | { status: 'rejected'; reason: 'empty' | 'target-unavailable' | 'too-large' }
   | { status: 'cancelled'; reason: 'target-unavailable' }
 
-export type LargeTextControlPasteOptions = Pick<
+type LargeTextControlPasteOptions = Pick<
   TextControlPasteOptions,
   | 'chunkMaxBytes'
   | 'directMaxBytes'
@@ -46,7 +46,7 @@ function findLargeTextControlPasteTarget(
   return findOwnedPasteEventTextControlTarget(eventTarget, activeElement)
 }
 
-export function handleLargeTextControlPasteEvent(
+function handleLargeTextControlPasteEvent(
   event: ClipboardEvent,
   options: LargeTextControlPasteOptions = {}
 ): LargeTextControlPasteResult {

@@ -128,7 +128,7 @@ async function ask(
   const answered = questions.answered.bind(questions) as (...of: unknown[]) => Promise<boolean>
   const type = (text: string, more: object = { replyTo: { id: 'post-1' } }) => {
     const message = { text, chat: { id: 'room' }, sender: NOOR, ...more }
-    return answered(seam, conversation, 'd1', {}, message, true)
+    return answered(seam, conversation, 'd1', {}, message, () => true)
   }
   return { answer, say, edit, seam, news, press, type, presses, bot, reconnect, stop, questions }
 }
@@ -270,7 +270,7 @@ it.each([
       ACCOUNT,
       PLACE,
       expect.stringMatching(/^This needs your approval.*\n\nAnswer in Orca/),
-      { asksIn: undefined, joins: true, again: expect.any(Function) }
+      expect.objectContaining({ asksIn: undefined, joins: true })
     ]
   ])
 })
