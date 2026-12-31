@@ -18,14 +18,25 @@ export async function resolveFileRepository(
 ): Promise<{ repoPath: string; filePath: string }> {
   const fileDir = join(worktreePath, dirname(filePath))
   try {
+    // A bare repo kept among tracked files is the outer repo's content, never a repo to read from.
+    const revParse = ['-c', 'safe.bareRepository=explicit', 'rev-parse']
+    const gitOptions = gitReadOptionsForWorktree(fileDir, options)
     const { stdout } = await gitExecFileAsync(
-      // A bare repo kept among tracked files is the outer repo's content, never a repo to read from.
-      ['-c', 'safe.bareRepository=explicit', 'rev-parse', '--show-prefix', '--show-toplevel'],
-      gitReadOptionsForWorktree(fileDir, options)
+      [...revParse, '--show-prefix', '--show-toplevel'],
+      gitOptions
     )
-    // The prefix line is empty at the repo root, and a folder name can itself hold a newline.
-    const [prefix, ...rootLines] = stdout.replace(/\r/g, '').replace(/\n$/, '').split('\n')
-    const repoPath = resolveWorktreeHostPath(rootLines.join('\n'), {
+    // Either path can contain newlines. Only then ask Git for the prefix on its own.
+    let prefixRecord = stdout.slice(0, stdout.indexOf('\n') + 1)
+    if (stdout.slice(prefixRecord.length, -1).includes('\n')) {
+      prefixRecord = (await gitExecFileAsync([...revParse, '--show-prefix'], gitOptions)).stdout
+      if (!stdout.startsWith(prefixRecord)) {
+        return { repoPath: worktreePath, filePath }
+      }
+    }
+    // Only the root can end in a real CR. The prefix is empty or ends in a slash.
+    const endingLength = prefixRecord.endsWith('\r\n') ? 2 : 1
+    const prefix = prefixRecord.slice(0, -endingLength)
+    const repoPath = resolveWorktreeHostPath(stdout.slice(prefixRecord.length, -endingLength), {
       ...options,
       wslDistro: wslDistroForCommand(fileDir, options.wslDistro) ?? undefined
     })

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtemp, realpath, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -83,3 +83,20 @@ it('links a file published to both an authenticated Enterprise origin and a publ
     `https://ghe.example.com/team/widget/blob/${sha}/a.ts#L1`
   )
 })
+
+it.skipIf(process.platform === 'win32')(
+  'preserves line breaks in a tracked file’s folder when copying a remote URL',
+  async () => {
+    const file = 'one\r\ntwo/source.ts'
+    await mkdir(join(repo, 'one\r\ntwo'))
+    await writeFile(join(repo, file), 'export {}\n')
+    git('add', '--', file)
+    const sha = commit('published')
+    git('remote', 'add', 'origin', 'https://github.com/acme/widget.git')
+    git('update-ref', 'refs/remotes/origin/main', sha)
+
+    expect(await getRemoteFileUrl(repo, file, 1)).toBe(
+      `https://github.com/acme/widget/blob/${sha}/one%0D%0Atwo/source.ts#L1`
+    )
+  }
+)
