@@ -108,8 +108,8 @@ it.each([1, 2])(
     const answer = await question(fixture, 2)
     const watch = runtime.parts.records.watchPtyChanges
     let listeners = 0
-    vi.spyOn(runtime.parts.records, 'watchPtyChanges', 'get').mockImplementation(
-      () => (listener) => {
+    vi.spyOn(runtime.parts.records.terminalIdentity, 'watchPtyChanges').mockImplementation(
+      (listener) => {
         const off = watch(listener)
         listeners++
         return () => {
