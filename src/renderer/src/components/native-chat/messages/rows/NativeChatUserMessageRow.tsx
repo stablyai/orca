@@ -123,6 +123,7 @@ function PendingUserBubbleContent({
 
 export function NativeChatUserMessageRow({
   message,
+  codexTranscript,
   markdown,
   prose,
   rowRef,
@@ -134,6 +135,7 @@ export function NativeChatUserMessageRow({
   deliveryNotice
 }: {
   message: NativeChatMessage
+  codexTranscript?: boolean
   markdown: string
   prose: ReturnType<typeof deriveNativeChatRowContent>['prose']
   rowRef: React.RefObject<HTMLDivElement | null>
@@ -239,6 +241,9 @@ export function NativeChatUserMessageRow({
             <NativeChatUserMessageBody
               messageId={message.id}
               markdown={shownMarkdown}
+              codexTranscript={
+                codexTranscript && !message.asker && !replyQuote && message.blocks.length === 1
+              }
               drawnMarkdown={drawn}
               structuredAttachments={structuredAttachments}
               runtimeContext={runtimeContext}

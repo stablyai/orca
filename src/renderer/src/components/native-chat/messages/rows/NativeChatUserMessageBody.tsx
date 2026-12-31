@@ -1,6 +1,7 @@
 // The words of something the person said in the chat: their prompts, and their comments on items.
 import { useMemo, type ReactNode } from 'react'
 import type { NativeChatBlock } from '#shared/native-chat/native-chat-types'
+import { occurrenceKeyed } from '#shared/native-chat/input/task-lists/native-chat-task-list'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
 import { NativeChatCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
@@ -10,6 +11,7 @@ import {
   NativeChatTextAttachments
 } from '../../media/text/NativeChatTextAttachments'
 import { NativeChatUserMessageFold } from './NativeChatUserMessageFold'
+import { parseCodexQuestionReplies } from './native-chat-codex-question-replies'
 import { nativeChatAttachmentPaths } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
 import { isAgentInlineImagePath } from '#shared/native-chat/input/composer/agent-inline-image-types'
 
@@ -21,6 +23,7 @@ export function NativeChatUserMessageBody({
   prose,
   replyQuote,
   markdown,
+  codexTranscript,
   drawnMarkdown,
   structuredAttachments = false,
   runtimeContext,
@@ -31,6 +34,7 @@ export function NativeChatUserMessageBody({
   prose?: NativeChatBlock[]
   replyQuote?: ReactNode
   markdown: string
+  codexTranscript?: boolean
   /** A Slack message's drawn form; copy and folding keep `markdown`. */
   drawnMarkdown?: string
   structuredAttachments?: boolean
@@ -39,8 +43,13 @@ export function NativeChatUserMessageBody({
   onRefolded?: () => void
 }): React.JSX.Element {
   const content = drawnMarkdown ?? markdown
+  const replies = useMemo(
+    () =>
+      codexTranscript && drawnMarkdown === undefined ? parseCodexQuestionReplies(markdown) : null,
+    [codexTranscript, drawnMarkdown, markdown]
+  )
   // A launch prompt is text only, so its images arrive as `@` paths.
-  const drawsImages = structuredAttachments && runtimeContext !== undefined
+  const drawsImages = !replies && structuredAttachments && runtimeContext !== undefined
   const imagePaths = useMemo(
     () =>
       drawsImages
@@ -66,6 +75,19 @@ export function NativeChatUserMessageBody({
   }, [imagePaths, prose])
   const imageCount =
     blocks?.reduce((count, block) => (block.type === 'image-ref' ? count + 1 : count), 0) ?? 0
+  const renderText = (text: string) => (
+    <NativeChatMarkdown
+      rowKey={messageId}
+      data-native-chat-find-entry={messageId}
+      content={text}
+      imageCount={imageCount && text.includes('[Image #') ? imageCount : 0}
+      variant="document"
+      slackMentions={drawnMarkdown !== undefined}
+      className="text-sm"
+      renderCodeBlock={NativeChatCodeBlock}
+      linkifyFilePaths={text.length <= MAX_PATH_LINK_TEXT_LENGTH}
+    />
+  )
   return (
     <>
       {blocks && imageCount > 0 ? (
@@ -92,26 +114,33 @@ export function NativeChatUserMessageBody({
         // List numbers hang into the bubble's padding; clipping at the text edge cut them off.
         className="-mx-3.5 px-3.5"
       >
-        <NativeChatTextAttachments
-          content={content}
-          hiddenCardPaths={imagePaths}
-          structured={structuredAttachments}
-          runtimeContext={runtimeContext}
-          stagedScope={stagedScope}
-          renderText={(text) => (
-            <NativeChatMarkdown
-              rowKey={messageId}
-              data-native-chat-find-entry={messageId}
-              content={text}
-              imageCount={imageCount && text.includes('[Image #') ? imageCount : 0}
-              variant="document"
-              slackMentions={drawnMarkdown !== undefined}
-              className="text-sm"
-              renderCodeBlock={NativeChatCodeBlock}
-              linkifyFilePaths={text.length <= MAX_PATH_LINK_TEXT_LENGTH}
-            />
-          )}
-        />
+        {replies ? (
+          <div className="space-y-3">
+            {occurrenceKeyed(replies, (reply) => reply.question).map(
+              ([{ question, answer }, key]) => (
+                <div key={key} className="space-y-1">
+                  <blockquote
+                    dir="auto"
+                    data-native-chat-find-entry={messageId}
+                    className="border-s-2 border-border ps-3 whitespace-pre-wrap wrap-anywhere text-muted-foreground"
+                  >
+                    {question}
+                  </blockquote>
+                  {renderText(answer)}
+                </div>
+              )
+            )}
+          </div>
+        ) : (
+          <NativeChatTextAttachments
+            content={content}
+            hiddenCardPaths={imagePaths}
+            structured={structuredAttachments}
+            runtimeContext={runtimeContext}
+            stagedScope={stagedScope}
+            renderText={renderText}
+          />
+        )}
       </NativeChatUserMessageFold>
     </>
   )

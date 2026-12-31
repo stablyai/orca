@@ -1,4 +1,5 @@
 import { memo, useRef } from 'react'
+import { TUI_AGENT_DISPLAY_NAMES } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import type { AgentSessionAccountKind } from '../../../../../../shared/agent-session/failures/agent-session-availability'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { NativeChatRewindSurface } from '../actions/use-native-chat-rewind-host'
@@ -376,6 +377,9 @@ function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
     return (
       <NativeChatUserMessageRow
         message={message}
+        codexTranscript={
+          hostAgentName === TUI_AGENT_DISPLAY_NAMES.codex && message.source === 'transcript'
+        }
         markdown={markdown}
         prose={prose}
         rowRef={rowRef}
