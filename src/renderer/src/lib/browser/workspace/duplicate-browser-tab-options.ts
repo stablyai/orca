@@ -10,6 +10,7 @@ import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/
 import type { AppState } from '@/store/types'
 import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
 import { BROWSER_CLIENT_PROFILE_SWITCH_RUNTIME_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
+import type { BrowserTabInfo } from '#shared/browser/runtime/runtime-browser-contracts'
 import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
 
 export function buildDuplicatedBrowserTabOptions(
@@ -37,6 +38,21 @@ function resolveDuplicatedRemoteBrowserProfileId(
     : (handle?.browserProfileId ?? source.sessionProfileId ?? 'default')
 }
 
+/** The list answers while the page loads; `browser.tabShow` waits for the load, but also finds a page the list leaves out. */
+async function readServerPage(
+  environmentId: string,
+  worktree: string,
+  page: string
+): Promise<BrowserTabInfo> {
+  const target = { kind: 'environment', environmentId } as const
+  const options = { timeoutMs: 5_000, suppressFeatureInteraction: true }
+  const { tabs } = await callRuntimeRpc(target, 'browser.tabList', { worktree }, options)
+  const listed = tabs.find((tab) => tab.browserPageId === page)
+  return listed?.profileId && listed.loaded !== false
+    ? listed
+    : (await callRuntimeRpc(target, 'browser.tabShow', { worktree, page }, options)).tab
+}
+
 /** A streamed page can have moved on while hidden, so its server says what to copy; without an answer nothing opens. */
 export async function duplicateRemoteBrowserTab(
   source: BrowserWorkspace,
@@ -53,15 +69,18 @@ export async function duplicateRemoteBrowserTab(
     profileId: resolveDuplicatedRemoteBrowserProfileId(before, source)
   }
   if (pageId && !clientHosted && !handle?.staged) {
-    const shown = await callRuntimeRpc(
-      { kind: 'environment', environmentId },
-      'browser.tabShow',
-      { worktree: toRuntimeWorktreeSelector(worktreeId), page: handle?.remotePageId ?? pageId },
-      { timeoutMs: 5_000, suppressFeatureInteraction: true }
+    const shown = await readServerPage(
+      environmentId,
+      toRuntimeWorktreeSelector(worktreeId),
+      handle?.remotePageId ?? pageId
     )
-      .then(({ tab: { url, profileId } }) =>
-        profileId ? { url: redactKagiSessionToken(url || 'about:blank'), profileId } : null
-      )
+      .then(({ url, profileId }) => {
+        // A page still blank, or one a script built, has no address another page could open.
+        const copied = !url || url.startsWith('blob:') ? source.url : url
+        return profileId
+          ? { url: redactKagiSessionToken(copied || 'about:blank'), profileId }
+          : null
+      })
       .catch(() => null)
     const now = useAppStore.getState()
     if (!now.browserTabsByWorktree[worktreeId]?.some((row) => row.id === source.id)) {
