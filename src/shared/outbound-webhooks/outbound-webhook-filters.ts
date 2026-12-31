@@ -1,3 +1,4 @@
+import { parseExecutionHostId, type ExecutionHostId } from '../execution-host/execution-host'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity,
@@ -9,8 +10,15 @@ const WT2_FILTER_RE = /^wt2:([^:]+):([^:]+)$/
 const SAFE_WT2_PART_RE = /^[A-Za-z0-9._~%-]+$/
 export const SAFE_OUTBOUND_FOLDER_KEY_RE = /^folder:[^/\\\s|]+$/
 
-/** Strictly parses `wt2:<encodedHost>:<encodedInstance>`, verifying both parts decode cleanly to non-empty strings. */
-export function parseValidWt2Identity(identity: string): { host: string; instance: string } | null {
+function isExactExecutionHostId(value: string): value is ExecutionHostId {
+  const parsed = parseExecutionHostId(value)
+  return parsed !== null && parsed.id === value
+}
+
+/** Strictly parses `wt2:<encodedHost>:<encodedInstance>`, verifying a valid execution host and non-empty instance. */
+export function parseValidWt2Identity(
+  identity: string
+): { host: ExecutionHostId; instance: string } | null {
   const match = WT2_FILTER_RE.exec(identity)
   if (!match || !SAFE_WT2_PART_RE.test(match[1]) || !SAFE_WT2_PART_RE.test(match[2])) {
     return null
@@ -18,7 +26,10 @@ export function parseValidWt2Identity(identity: string): { host: string; instanc
   try {
     const host = decodeURIComponent(match[1])
     const instance = decodeURIComponent(match[2])
-    return host && instance ? { host, instance } : null
+    if (!host || !instance || !isExactExecutionHostId(host)) {
+      return null
+    }
+    return { host, instance }
   } catch {
     return null
   }
@@ -32,6 +43,12 @@ export function parseOutboundWebhookFilters(
     return { ok: true, filters: {} }
   }
   let executionHostId = filters.executionHostId
+  if (executionHostId !== undefined && !isExactExecutionHostId(executionHostId)) {
+    return {
+      ok: false,
+      message: 'filters.executionHostId must be local, ssh:<id>, or runtime:<id>'
+    }
+  }
   let workspaceId = filters.workspaceId
   if (workspaceId !== undefined) {
     if (workspaceId.startsWith('|')) {
@@ -41,7 +58,8 @@ export function parseOutboundWebhookFilters(
       }
     }
     if (workspaceId.includes('|')) {
-      if (!isWorktreeHostIdentity(workspaceId)) {
+      const rawHostPrefix = workspaceId.slice(0, workspaceId.indexOf('|'))
+      if (!isExactExecutionHostId(rawHostPrefix) || !isWorktreeHostIdentity(workspaceId)) {
         return {
           ok: false,
           message: 'filters.workspaceId has an invalid host-qualified folder format'

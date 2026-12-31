@@ -121,6 +121,13 @@ export class DeviceRegistryStore {
       return
     }
     if (!external.adopted) {
+      if (
+        this.startupCorruptRawSnapshot !== null &&
+        external.disk.raw !== undefined &&
+        external.disk.raw !== this.startupCorruptRawSnapshot
+      ) {
+        this.startupCorruptRawSnapshot = null
+      }
       this.noteDiskReadCorrupt()
       return
     }
@@ -135,6 +142,13 @@ export class DeviceRegistryStore {
   /** Adopts an already-read disk snapshot while keeping doubtfulness synchronized BEFORE any listener runs. */
   adoptExternalDiskRead(disk: DeviceRegistryFileRead): void {
     if (this.registryUnreadable || disk.unreadable || disk.corruptFilePending || disk.lostRows) {
+      if (
+        this.startupCorruptRawSnapshot !== null &&
+        disk.raw !== undefined &&
+        disk.raw !== this.startupCorruptRawSnapshot
+      ) {
+        this.startupCorruptRawSnapshot = null
+      }
       this.noteDiskReadCorrupt()
       return
     }
@@ -230,7 +244,7 @@ export class DeviceRegistryStore {
     try {
       result = this.writer.write(before, devices, {
         ...options,
-        startupCorruptRawSnapshot: this.startupCorruptRawSnapshot,
+        getStartupCorruptRawSnapshot: () => this.startupCorruptRawSnapshot,
         onStartupCorruptConsumed: () => {
           this.startupCorruptRawSnapshot = null
         },
@@ -254,7 +268,7 @@ export class DeviceRegistryStore {
     this.assertReadable()
     try {
       return await this.writer.writeAsync(snapshotDevices, snapshotDevices, {
-        startupCorruptRawSnapshot: this.startupCorruptRawSnapshot,
+        getStartupCorruptRawSnapshot: () => this.startupCorruptRawSnapshot,
         onStartupCorruptConsumed: () => {
           this.startupCorruptRawSnapshot = null
         },

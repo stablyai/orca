@@ -207,7 +207,7 @@ export class DeviceRegistryWriter {
     next: readonly DeviceEntry[],
     options: {
       durable?: boolean
-      startupCorruptRawSnapshot?: string | null
+      getStartupCorruptRawSnapshot?: () => string | null
       onStartupCorruptConsumed?: () => void
       onPublished?: (published: DeviceEntry[], meta: DeviceRegistryPublishMeta) => void
     } = {}
@@ -266,7 +266,7 @@ export class DeviceRegistryWriter {
     before: readonly DeviceEntry[],
     next: readonly DeviceEntry[],
     options: {
-      startupCorruptRawSnapshot?: string | null
+      getStartupCorruptRawSnapshot?: () => string | null
       onStartupCorruptConsumed?: () => void
       isValid: () => boolean
       onPublished: (published: DeviceEntry[], meta: DeviceRegistryPublishMeta) => void
@@ -330,7 +330,7 @@ export class DeviceRegistryWriter {
     before: readonly DeviceEntry[],
     next: readonly DeviceEntry[],
     options: {
-      startupCorruptRawSnapshot?: string | null
+      getStartupCorruptRawSnapshot?: () => string | null
       onStartupCorruptConsumed?: () => void
     },
     state: { backedUpCorrupt: boolean },
@@ -354,11 +354,10 @@ export class DeviceRegistryWriter {
         `Cannot save device registry at ${this.registryPath}: the file on disk is unreadable.`
       )
     }
-    // Startup quarantine recovery applies ONLY to the exact corrupt raw bytes observed at startup.
+    // Startup quarantine recovery applies ONLY to the exact corrupt raw bytes observed at startup, re-checked live on every attempt.
+    const startupCorruptRawSnapshot = options.getStartupCorruptRawSnapshot?.() ?? null
     const matchesStartupCorrupt =
-      options.startupCorruptRawSnapshot !== null &&
-      options.startupCorruptRawSnapshot !== undefined &&
-      snapshot === options.startupCorruptRawSnapshot
+      startupCorruptRawSnapshot !== null && snapshot === startupCorruptRawSnapshot
     if (disk.corruptFilePending && !matchesStartupCorrupt) {
       options.onStartupCorruptConsumed?.()
       throw new DeviceRegistryDiskRefusalError(

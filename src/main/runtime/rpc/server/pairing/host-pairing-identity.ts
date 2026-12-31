@@ -52,7 +52,11 @@ export class HostPairingIdentity {
   private descriptor: RuntimeHostDescriptor | null = null
   private identityGeneration = 0
   private authRevision = 0
-  private pendingWebhookAuth: Promise<WebhookAuthSnapshotCheck> | null = null
+  private pendingWebhookAuth: {
+    promise: Promise<WebhookAuthSnapshotCheck>
+    started: boolean
+  } | null = null
+  private nextWebhookAuth: Promise<WebhookAuthSnapshotCheck> | null = null
 
   constructor(private readonly deps: HostPairingIdentityDeps) {}
 
@@ -104,19 +108,27 @@ export class HostPairingIdentity {
     const loadIdentityGeneration = ++this.identityGeneration
     const loadAuthRevision = ++this.authRevision
     this.pendingWebhookAuth = null
+    this.nextWebhookAuth = null
     this.registry = identity.ok ? identity.deviceRegistry : null
     this.shareDevices = identity.ok ? identity.botShareDevices : null
     this.keypair = identity.ok ? identity.e2eeKeypair : null
     setThisComputerKey(this.publicKeyB64)
     this.failure = identity.ok ? null : identity.failure
 
-    const readWebhookAuthSnapshot = (): Promise<WebhookAuthSnapshotCheck> => {
-      if (this.pendingWebhookAuth) {
-        return this.pendingWebhookAuth
-      }
+    const startFreshWebhookAuth = (): Promise<WebhookAuthSnapshotCheck> => {
       const capturedIdentityGeneration = this.identityGeneration
       const capturedRegistry = this.registry
+      const slot: { started: boolean; promise: Promise<WebhookAuthSnapshotCheck> } = {
+        started: false,
+        promise: Promise.resolve({
+          generation: this.authRevision,
+          statusFor: () => 'indeterminate'
+        })
+      }
       const run = (async (): Promise<WebhookAuthSnapshotCheck> => {
+        // Coalesce callers arriving in the same turn, then mark started so later callers never reuse a pre-edit readFile.
+        await Promise.resolve()
+        slot.started = true
         if (!capturedRegistry || !capturedRegistry.isReadable()) {
           return { generation: this.authRevision, statusFor: () => 'indeterminate' }
         }
@@ -129,12 +141,42 @@ export class HostPairingIdentity {
         }
         return { generation: this.authRevision, statusFor: snapshot.statusFor }
       })().finally(() => {
-        if (this.pendingWebhookAuth === run) {
+        if (this.pendingWebhookAuth === slot) {
           this.pendingWebhookAuth = null
         }
       })
-      this.pendingWebhookAuth = run
+      slot.promise = run
+      this.pendingWebhookAuth = slot
       return run
+    }
+
+    const readWebhookAuthSnapshot = (): Promise<WebhookAuthSnapshotCheck> => {
+      if (this.pendingWebhookAuth) {
+        if (!this.pendingWebhookAuth.started) {
+          return this.pendingWebhookAuth.promise
+        }
+        if (this.nextWebhookAuth) {
+          return this.nextWebhookAuth
+        }
+        const inFlight = this.pendingWebhookAuth.promise
+        const queued = inFlight.then(
+          () => {
+            if (this.nextWebhookAuth === queued) {
+              this.nextWebhookAuth = null
+            }
+            return readWebhookAuthSnapshot()
+          },
+          () => {
+            if (this.nextWebhookAuth === queued) {
+              this.nextWebhookAuth = null
+            }
+            return readWebhookAuthSnapshot()
+          }
+        )
+        this.nextWebhookAuth = queued
+        return queued
+      }
+      return startFreshWebhookAuth()
     }
 
     const authProvider: WebhookDeviceAuthProvider = {
@@ -159,6 +201,7 @@ export class HostPairingIdentity {
       if (!change.labelOnly) {
         const nextRevision = ++this.authRevision
         this.pendingWebhookAuth = null
+        this.nextWebhookAuth = null
         this.deps.runtime.parts.events.outboundWebhooks.notePairingStateChanged(nextRevision)
         this.deps.runtime.parts.browser.republishClientHostedBrowserRows()
         if (this.registry?.isReadable()) {

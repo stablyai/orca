@@ -92,7 +92,7 @@ export class DeviceRegistry {
       const versionBefore = this.store.getMutationVersion()
       const disk = await readDeviceRegistryFileAsync(this.store.getPath())
       if (disk.unreadable || disk.corruptFilePending || disk.lostRows) {
-        this.store.noteDiskReadCorrupt()
+        this.store.adoptExternalDiskRead(disk)
         return { statusFor: () => 'indeterminate' }
       }
       if (this.store.getMutationVersion() !== versionBefore) {

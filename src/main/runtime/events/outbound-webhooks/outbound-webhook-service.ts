@@ -299,8 +299,9 @@ export class OutboundWebhookService {
           : callerDeviceId === updated.createdByDeviceId
             ? 'authorized'
             : (await this.auth.readFreshSnapshot()).statusFor(updated.createdByDeviceId)
+      const committed = this.store.getCommittedSnapshot().get(updated.id) ?? updated
       return {
-        webhook: this.toEffectiveView(updated, authStatus),
+        webhook: this.toEffectiveView(committed, authStatus),
         ...(secretUpdate?.generated ? { generatedSecret: secretUpdate.generated } : {})
       }
     })

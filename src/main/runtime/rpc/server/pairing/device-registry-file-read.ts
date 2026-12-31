@@ -105,12 +105,12 @@ export async function readDeviceRegistryFileAsync(
   // Check quarantine copies AFTER reading so a concurrent quarantine-then-replace is always observed.
   const doubtful = await corruptRegistryCopyExistsAsync(registryPath)
   if (readError !== null || raw === null) {
-    return classifyRegistryReadError(readError, doubtful)
+    return { ...classifyRegistryReadError(readError, doubtful), raw: null }
   }
   try {
-    return parseRegistryJsonText(raw, doubtful)
+    return { ...parseRegistryJsonText(raw, doubtful), raw }
   } catch (error) {
-    return classifyRegistryReadError(error, doubtful)
+    return { ...classifyRegistryReadError(error, doubtful), raw }
   }
 }
 

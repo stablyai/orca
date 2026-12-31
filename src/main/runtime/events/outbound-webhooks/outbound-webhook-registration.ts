@@ -102,8 +102,36 @@ export class OutboundWebhookRegistrationGate {
       )
       if (existing) {
         await args.refreshTarget(existing.id)
-        const latest = args.getSnapshot().get(existing.id) ?? existing
-        return { webhook: args.toView(latest) }
+        args.assertNotDisposed()
+        const latest = args.getSnapshot().get(existing.id)
+        if (latest) {
+          return { webhook: args.toView(latest) }
+        }
+        // Record was deleted (or replaced) while refreshing; re-check in-flight and committed state before registering.
+        const replacementPending = this.inFlight.get(opKey)
+        if (replacementPending) {
+          if (replacementPending.fingerprint !== fingerprint) {
+            throw new OutboundWebhookError(
+              'idempotency_conflict',
+              'operationId is already in use with different parameters'
+            )
+          }
+          return { webhook: (await replacementPending.promise).webhook }
+        }
+        const replacement = findCommittedIdempotentRecord(
+          args.getSnapshot(),
+          callerKey,
+          args.input.operationId!,
+          acceptedFingerprints
+        )
+        if (replacement) {
+          await args.refreshTarget(replacement.id)
+          args.assertNotDisposed()
+          const latestReplacement = args.getSnapshot().get(replacement.id)
+          if (latestReplacement) {
+            return { webhook: args.toView(latestReplacement) }
+          }
+        }
       }
     }
     if (args.getSnapshot().size >= MAX_OUTBOUND_WEBHOOK_SUBSCRIPTIONS) {

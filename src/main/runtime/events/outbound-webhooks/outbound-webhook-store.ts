@@ -42,6 +42,8 @@ export type CommittedWebhookRecord = Readonly<{
   /** Null until unsealed (or while secret storage is unavailable); raw field is preserved on disk. */
   url: string | null
   secret: string | null
+  /** True once this record's credentials were created in-process or probed by unsealing. */
+  unsealAttempted: boolean
   rawUrlField: Readonly<StoredField>
   rawSecretField: Readonly<StoredField>
   events: readonly OutboundAgentEventType[]
@@ -145,7 +147,7 @@ export class OutboundWebhookStoreError extends Error {
 
 export class OutboundWebhookStore {
   private readonly filePath: string
-  private readonly activeUnsealById = new Map<string, Promise<void>>()
+  private readonly activeUnsealById = new Map<string, { rawKey: string; promise: Promise<void> }>()
   private snapshot: ReadonlyMap<string, CommittedWebhookRecord> = new Map()
   private generationCounter = 0
   private loaded = false
@@ -189,36 +191,29 @@ export class OutboundWebhookStore {
     return this.snapshot
   }
 
-  /** Lock-free, per-subscription deduplicated unsealing; calls `onApplied` synchronously on snapshot swap. */
+  /** Lock-free, per-subscription deduplicated unsealing keyed by raw sealed fields so enable/disable edits still receive completed credentials. */
   unsealRecordIfNeeded(id: string, onApplied?: () => void): Promise<void> {
     const record = this.snapshot.get(id)
     if (!record || (record.url !== null && record.secret !== null)) {
       return Promise.resolve()
     }
+    const rawKey = `${record.rawUrlField.kind}:${record.rawUrlField.value}\0${record.rawSecretField.kind}:${record.rawSecretField.value}`
     const existing = this.activeUnsealById.get(id)
-    if (existing) {
-      return existing
+    if (existing && existing.rawKey === rawKey) {
+      return existing.promise
     }
     const run = this.probeUnsealRecord(record)
       .then((unsealed) => {
-        if (
-          this.applyUnsealedRecord(
-            id,
-            record.generation,
-            record.rawUrlField,
-            record.rawSecretField,
-            unsealed
-          )
-        ) {
+        if (this.applyUnsealedRecord(id, record.rawUrlField, record.rawSecretField, unsealed)) {
           onApplied?.()
         }
       })
       .finally(() => {
-        if (this.activeUnsealById.get(id) === run) {
+        if (this.activeUnsealById.get(id)?.promise === run) {
           this.activeUnsealById.delete(id)
         }
       })
-    this.activeUnsealById.set(id, run)
+    this.activeUnsealById.set(id, { rawKey, promise: run })
     return run
   }
 
@@ -238,10 +233,9 @@ export class OutboundWebhookStore {
     return { url, secret }
   }
 
-  /** Synchronously applies probed credentials only if the record's generation and raw fields are still unchanged. */
+  /** Synchronously applies probed credentials whenever the record's raw fields still match (survives non-credential generation bumps). */
   applyUnsealedRecord(
     id: string,
-    expectedGeneration: number,
     rawUrl: Readonly<StoredField>,
     rawSecret: Readonly<StoredField>,
     unsealed: { url: string | null; secret: string | null }
@@ -252,7 +246,6 @@ export class OutboundWebhookStore {
     const current = this.snapshot.get(id)
     if (
       !current ||
-      current.generation !== expectedGeneration ||
       current.rawUrlField.kind !== rawUrl.kind ||
       current.rawUrlField.value !== rawUrl.value ||
       current.rawSecretField.kind !== rawSecret.kind ||
@@ -262,7 +255,7 @@ export class OutboundWebhookStore {
     }
     const nextUrl = current.url ?? unsealed.url
     const nextSecret = current.secret ?? unsealed.secret
-    if (nextUrl === current.url && nextSecret === current.secret) {
+    if (nextUrl === current.url && nextSecret === current.secret && current.unsealAttempted) {
       return false
     }
     const nextSnapshot = new Map(this.snapshot)
@@ -270,10 +263,11 @@ export class OutboundWebhookStore {
       ...current,
       url: nextUrl,
       secret: nextSecret,
+      unsealAttempted: true,
       urlDisplay: current.urlDisplay || (nextUrl ? maskWebhookUrl(nextUrl) : '<sealed-url>')
     })
     this.snapshot = nextSnapshot
-    return true
+    return nextUrl !== null && nextSecret !== null
   }
 
   /** Reads, validates and permission-verifies outbound-webhooks.json without performing slow keychain IPC under lock. */
@@ -342,6 +336,7 @@ export class OutboundWebhookStore {
         urlDisplay: item.urlDisplay || '<sealed-url>',
         url: null,
         secret: null,
+        unsealAttempted: false,
         rawUrlField: { ...item.url },
         rawSecretField: { ...item.secret },
         events: [...new Set(item.events)],
@@ -506,7 +501,6 @@ function mergePreservedUnsealedCredentials(
     const live = liveSnapshot.get(id)
     if (
       !live ||
-      live.generation !== nextRecord.generation ||
       live.rawUrlField.kind !== nextRecord.rawUrlField.kind ||
       live.rawUrlField.value !== nextRecord.rawUrlField.value ||
       live.rawSecretField.kind !== nextRecord.rawSecretField.kind ||
@@ -516,9 +510,14 @@ function mergePreservedUnsealedCredentials(
     }
     const url = nextRecord.url ?? live.url
     const secret = nextRecord.secret ?? live.secret
-    if (url !== nextRecord.url || secret !== nextRecord.secret) {
+    const unsealAttempted = nextRecord.unsealAttempted || live.unsealAttempted
+    if (
+      url !== nextRecord.url ||
+      secret !== nextRecord.secret ||
+      unsealAttempted !== nextRecord.unsealAttempted
+    ) {
       merged ??= new Map(nextSnapshot)
-      merged.set(id, { ...nextRecord, url, secret })
+      merged.set(id, { ...nextRecord, url, secret, unsealAttempted })
     }
   }
   return merged ?? nextSnapshot

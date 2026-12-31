@@ -37,7 +37,10 @@ export function defaultWebhookDiagnostics(): OutboundWebhookDiagnostics {
 }
 
 export function deriveWebhookPausedReason(
-  record: Pick<CommittedWebhookRecord, 'revoked' | 'url' | 'secret'>,
+  record: Pick<
+    CommittedWebhookRecord,
+    'enabled' | 'revoked' | 'url' | 'secret' | 'unsealAttempted'
+  >,
   options?: {
     aclDegraded?: boolean
     authStatus?: DeliveryDeviceAuthOutcome
@@ -46,7 +49,10 @@ export function deriveWebhookPausedReason(
   if (record.revoked || options?.authStatus === 'revoked') {
     return 'device_revoked'
   }
-  if (record.url === null || record.secret === null) {
+  if (
+    (record.url === null || record.secret === null) &&
+    (record.enabled || record.unsealAttempted)
+  ) {
     return 'secret_unreadable'
   }
   if (options?.authStatus === 'indeterminate') {
@@ -59,9 +65,14 @@ export function deriveWebhookPausedReason(
 }
 
 export function isWebhookEffectivelyEnabled(
-  record: Pick<CommittedWebhookRecord, 'enabled' | 'revoked' | 'url' | 'secret'>
+  record: Pick<CommittedWebhookRecord, 'enabled' | 'revoked' | 'url' | 'secret' | 'unsealAttempted'>
 ): boolean {
-  return record.enabled && deriveWebhookPausedReason(record) === null
+  return (
+    record.enabled &&
+    record.url !== null &&
+    record.secret !== null &&
+    deriveWebhookPausedReason(record) === null
+  )
 }
 
 export function toOutboundWebhookView(
@@ -145,16 +156,17 @@ export function computeRegisterFingerprints(
   const canonical = canonicalWebhookFilters(input.filters)
   const primary = hashRegisterPayload(callerKey, input, canonical)
   const accepted = new Set<string>([primary])
-  // Preserve backward compatibility with persisted legacy fingerprints that stored `<host>|folder:<id>` unsplit.
+  // Preserve backward compatibility with persisted legacy fingerprints that stored `<host>|folder:<id>` unsplit (keeping workspaceId first).
   if (
     canonical.executionHostId &&
     canonical.workspaceId &&
     SAFE_OUTBOUND_FOLDER_KEY_RE.test(canonical.workspaceId)
   ) {
-    const { executionHostId, workspaceId, ...rest } = canonical
     const legacyFilters: OutboundWebhookFilters = {
-      ...rest,
-      workspaceId: `${executionHostId}|${workspaceId}`
+      workspaceId: `${canonical.executionHostId}|${canonical.workspaceId}`,
+      ...(canonical.sessionId ? { sessionId: canonical.sessionId } : {}),
+      ...(canonical.dispatchId ? { dispatchId: canonical.dispatchId } : {}),
+      ...(canonical.agent ? { agent: canonical.agent } : {})
     }
     accepted.add(hashRegisterPayload(callerKey, input, legacyFilters))
   }
@@ -215,6 +227,7 @@ export function planRegisteredWebhook(args: {
     urlDisplay: args.sealed.urlDisplay,
     url: args.input.url,
     secret: args.secret,
+    unsealAttempted: true,
     rawUrlField: args.sealed.rawUrlField,
     rawSecretField: args.sealed.rawSecretField,
     events: [...new Set(args.input.events)],
@@ -290,6 +303,7 @@ export function planUpdatedWebhook(args: {
     enabled: nextEnabled,
     revoked: isRevoked,
     secret: resolvedSecret,
+    unsealAttempted: current.unsealAttempted || args.nextSecret !== undefined,
     rawSecretField: args.nextSealedSecret ?? current.rawSecretField,
     updatedAt: args.timestamp,
     generation: deliveryChanged ? args.nextGeneration : current.generation
