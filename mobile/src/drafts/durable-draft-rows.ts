@@ -266,11 +266,14 @@ async function adoptOtherPages(row: Row): Promise<void> {
 function followOtherPages(row: Row): void {
   row.unfollow?.()
   row.unfollow = row.backend?.followOtherPages?.((writing) => {
+    if (writing && !row.shared) {
+      flushPendingDraftRow(row.handle.key)
+    }
     row.shared = writing
-    flushPendingDraftRow(row.handle.key)
     // Not joined to a read already on its way, which may be from before the other page's save.
     void enqueue(row, () => load(row))
     if (!writing) {
+      flushPendingDraftRow(row.handle.key)
       row.returns.splice(0).forEach((resolve) => resolve())
     }
   })
@@ -359,8 +362,12 @@ function flush(row: Row, hiding = false): void {
     if (!queuedHiding || row.state !== 'loaded' || row.behind || row.shared) {
       await load(row, queuedHiding)
     }
-    if (row.behind) {
-      row.timer ??= setTimeout(() => flush(row), READ_RETRY_MS)
+    // The other page doesn't read before it saves, so a save beside its own could undo either.
+    if (row.behind || (row.shared && !queuedHiding)) {
+      row.writeFailed = true
+      if (row.behind) {
+        row.timer ??= setTimeout(() => flush(row), READ_RETRY_MS)
+      }
       return
     }
     await write(row)
@@ -383,7 +390,10 @@ export function holdsSharedDraftRow(key: string): boolean {
 }
 
 /** Settles once no other page writes the row and this one has read it; undefined for a row only it writes. */
-export function catchUpSharedDraftRow(key: string): Promise<void> | undefined {
+export function catchUpSharedDraftRow(
+  key: string,
+  isWanted: () => boolean
+): Promise<void> | undefined {
   const row = rows.get(key)
   if (!row?.backend?.followOtherPages) {
     return undefined
@@ -396,7 +406,7 @@ export function catchUpSharedDraftRow(key: string): Promise<void> | undefined {
     if (row.behind) {
       await new Promise((resolve) => setTimeout(resolve, READ_RETRY_MS))
     }
-    if (row.shared || row.behind) {
+    if ((row.shared || row.behind) && isWanted()) {
       await catchUp()
     }
   }

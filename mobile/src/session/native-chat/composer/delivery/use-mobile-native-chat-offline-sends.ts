@@ -135,12 +135,12 @@ export function useMobileNativeChatOfflineQueue(args: {
       return
     }
     // Another page can hold the same queue; one covering this one may be sending it.
-    const caughtUp = catchUpSharedDraftRow(mobileNativeChatDraftRowKey(scope))
+    let current = true
+    const caughtUp = catchUpSharedDraftRow(mobileNativeChatDraftRowKey(scope), () => current)
     if (!caughtUp) {
       void dispatch(scope, head.id)
       return
     }
-    let current = true
     void caughtUp.then(() => (current ? dispatch(scope, head.id) : undefined))
     return () => {
       current = false

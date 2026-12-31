@@ -44,7 +44,7 @@ type Slot = {
   // The open editor, told whenever a read (the first or a retried one) brings saved edits.
   onRestore: ((edits: AutomationDraftEdits) => void) | null
   // The same editor, told when another page changed the edits it shows.
-  onReplace: ((edits: AutomationDraftEdits) => void) | null
+  onReplace: ((edits: AutomationDraftEdits, before: AutomationDraftEdits) => void) | null
   row: DurableDraftRow
 }
 const slots = new Map<string, Slot>()
@@ -99,8 +99,9 @@ function slotFor(key: string): Slot {
         // As a whole: a setup from one page and a workspace from the other wouldn't fit together.
         adopt: (saved, before) => {
           if (canonicalJson(created.edits) === canonicalJson(before)) {
+            const replaced = created.edits ?? {}
             created.edits = editsSchema.safeParse(saved).data ?? null
-            created.onReplace?.(created.edits ?? {})
+            created.onReplace?.(created.edits ?? {}, replaced)
           }
         }
       })
@@ -120,7 +121,7 @@ export function readAutomationEditorDraft(key: string): AutomationDraftEdits | n
 export function watchAutomationEditorDraft(
   key: string,
   onRestore: (edits: AutomationDraftEdits) => void,
-  onReplace: (edits: AutomationDraftEdits) => void
+  onReplace: (edits: AutomationDraftEdits, before: AutomationDraftEdits) => void
 ): () => void {
   const slot = slotFor(key)
   slot.closed = false

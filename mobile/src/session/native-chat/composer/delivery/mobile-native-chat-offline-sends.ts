@@ -322,12 +322,18 @@ export function adoptMobileNativeChatOfflineSends(
   before: readonly MobileNativeChatSavedQueuedSend[]
 ): void {
   type Named = { readonly clientMessageId?: string; readonly text: string }
-  const named = <T extends Named>(sends: readonly T[], { clientMessageId, text }: Named) =>
-    sends.find((send) => (send.clientMessageId ?? send.text) === (clientMessageId ?? text))
+  // Each is matched once: two failed messages can say the same with different photos.
+  const take = <T extends Named>(sends: T[], { clientMessageId, text }: Named) => {
+    const at = sends.findIndex(
+      (send) => (send.clientMessageId ?? send.text) === (clientMessageId ?? text)
+    )
+    return at === -1 ? undefined : sends.splice(at, 1)[0]
+  }
   write(scope, (current) => {
+    const [here, gone] = [[...current], [...before]]
     const followed = saved.flatMap((send) => {
-      const live = named(current, send)
-      const was = named(before, send)
+      const live = take(here, send)
+      const was = take(gone, send)
       if (!live) {
         return was ? [] : [restoredSend(send)]
       }
@@ -335,9 +341,7 @@ export function adoptMobileNativeChatOfflineSends(
       return [own ? live : { ...live, paused: send.paused }]
     })
     // One going out or being edited here stays until that ends.
-    const kept = current.filter(
-      (send) => !named(saved, send) && (send.sending || send.editKey || !named(before, send))
-    )
+    const kept = here.filter((send) => !take(gone, send) || send.sending || send.editKey)
     return [...followed, ...kept].map((send, at, all) => ({ ...send, seq: at - all.length }))
   })
 }

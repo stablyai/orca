@@ -12,6 +12,26 @@ export function createComputerRows(
   computers: Pick<PageComputers, 'facts' | 'onFacts' | 'hold' | 'release' | 'storeOf' | 'openStore'>
 ): (hostId: string) => PageDeviceStore {
   const stores = new Map<string, PageDeviceStore>()
+  const listeners = new Set<(writing: boolean) => void>()
+  let covered = !computers.facts().focused
+  // A computer's own page may be saving: while one covers this page, and for a moment after.
+  let writing = covered
+  let settling: ReturnType<typeof setTimeout> | undefined
+  const tell = (next: boolean): void => {
+    writing = next
+    listeners.forEach((listener) => listener(next))
+  }
+  computers.onFacts(({ focused }) => {
+    if (focused !== covered) {
+      return
+    }
+    covered = !focused
+    clearTimeout(settling)
+    tell(true)
+    if (focused) {
+      settling = setTimeout(() => tell(false), LEAVING_PAGE_SAVES_WITHIN_MS)
+    }
+  })
   const isPaired = (hostId: string): boolean =>
     computers.facts().computers?.some(({ id }) => id === hostId) !== false
 
@@ -54,25 +74,12 @@ export function createComputerRows(
           refusal: 'unavailable'
         }),
       followOtherPages: (listener) => {
-        let covered = !computers.facts().focused
-        let again: ReturnType<typeof setTimeout> | undefined
-        const stop = computers.onFacts(({ focused }) => {
-          if (focused !== covered) {
-            return
-          }
-          covered = !focused
-          clearTimeout(again)
-          listener(true)
-          if (focused) {
-            again = setTimeout(() => listener(false), LEAVING_PAGE_SAVES_WITHIN_MS)
-          }
-        })
-        if (covered) {
+        listeners.add(listener)
+        if (writing) {
           listener(true)
         }
         return () => {
-          clearTimeout(again)
-          stop()
+          listeners.delete(listener)
         }
       }
     }
