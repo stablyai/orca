@@ -34,17 +34,26 @@ function projectComposer(
   options?: TerminalGridReadOptions
 ): {
   region: TerminalComposerDraft | null
+  painted: string | undefined
   typed: string | undefined
   pane: TerminalPaneColumns | undefined
 } {
   const context = emulator.getCursorLineContext(undefined, options)
-  const region = detectTerminalComposerDraft(context) ?? detectHiddenCursorMiniMaxCodeDraft(context)
+  const composer =
+    detectTerminalComposerDraft(context) ?? detectHiddenCursorMiniMaxCodeDraft(context)
+  // Why not part of a draft: a client sizes its clear by `draft`, and would leave the hidden rows behind.
+  const region = composer?.scrolled ? null : composer
   // Null means the typed text could not be verified, so report it as painted; '' means none was typed.
   // A projection has no agent, so MiniMax Code's editor is known by its rules around the `›` row.
   const typed =
     region &&
     (readMiniMaxCodeComposerDraft(context) ?? readTerminalComposerTypedText(context) ?? region.text)
-  return { region, typed: typed || undefined, pane: context?.paneColumns }
+  return {
+    region,
+    painted: composer?.text,
+    typed: typed || undefined,
+    pane: context?.paneColumns
+  }
 }
 
 export function projectTerminalRows(
@@ -110,14 +119,14 @@ export function projectTerminalVisibleLines(
   composerDraft?: string
 } {
   const visible = emulator.getVisibleRows(options)
-  const { region, typed, pane } = projectComposer(emulator, options)
+  const { region, painted, typed, pane } = projectComposer(emulator, options)
   if (region) {
     blankComposerRows(emulator, visible, region, pane)
   }
   return {
     ...projectTerminalRows(visible),
     ...(typed ? { draft: typed } : {}),
-    ...(region ? { composerDraft: region.text } : {})
+    ...(painted === undefined ? {} : { composerDraft: painted })
   }
 }
 

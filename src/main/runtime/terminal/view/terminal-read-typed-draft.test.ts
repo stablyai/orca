@@ -49,3 +49,20 @@ it('reads a dim suggestion as empty after full-screen Claude loses focus', async
     emulator.dispose()
   }
 })
+
+it('reads a draft whole, past a prompt sign copied into it, or not at all', async () => {
+  const copied = await projectVisible(`${FRAME}\r\n❯ why\r\n  ❯ npm test\x1b7\r\n${FRAME}\x1b8`)
+  expect(copied.draft).toBe('why\n❯ npm test')
+
+  const emulator = new HeadlessEmulator({ cols: 80, rows: 8 })
+  try {
+    const hiddenRows = `─── ↓ 5 more ${'─'.repeat(67)}`
+    await emulator.write(`${FRAME}\r\n❯ first\r\n  second\x1b7\r\n${hiddenRows}\x1b8`)
+    const scrolled = projectTerminalVisibleLines(emulator)
+    expect(scrolled.draft).toBeUndefined()
+    expect(scrolled.lines).toContain('❯ first')
+    expect(readTerminalComposerTypedText(emulator.getCursorLineContext())).toBeNull()
+  } finally {
+    emulator.dispose()
+  }
+})
