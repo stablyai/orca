@@ -5,9 +5,9 @@ import type {
   NativeChatAnswerSendHooks,
   NativeChatAnswerSource,
   AskAnswerSelection
-} from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-answer'
-import type { AskPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
-import type { AgentJournalFreeTextInput } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/native-chat/input/questions/native-chat-ask-answer'
+import type { AskPrompt } from '#shared/native-chat/input/questions/native-chat-ask-types'
+import type { AgentJournalFreeTextInput } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   askAcceptsEmptyAnswer,
   askConfirmAction,
@@ -15,7 +15,7 @@ import {
   askTypedText,
   askUnansweredRequired,
   toggleAskOption
-} from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-card-rules'
+} from '#shared/native-chat/input/questions/native-chat-ask-card-rules'
 import { pressedStyle } from '../../../../theme/mobile-theme'
 import { triggerSelection } from '../../../../platform/haptics/haptics'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
@@ -42,7 +42,7 @@ import { useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileNativeChatAskHold } from './use-mobile-native-chat-ask-hold'
 import type { MobileNativeChatAskFiles } from './use-mobile-native-chat-ask-attachments'
 import { useMobileNativeChatHiddenCharacters } from '../../composer/hidden-characters/use-mobile-native-chat-hidden-characters'
-import { hiddenCharacterRemovalNotice } from '../../../../../../src/shared/text/prompt-hidden-characters'
+import { hiddenCharacterRemovalNotice } from '#shared/text/prompt-hidden-characters'
 import { AskOtherInput, isAskMicLive, type AskDictation } from './MobileNativeChatAskOtherInput'
 
 type Props = {

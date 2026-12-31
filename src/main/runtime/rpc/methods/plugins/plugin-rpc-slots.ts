@@ -38,7 +38,7 @@ export type PluginInstallRpcServices = {
   afterUninstall?: (pluginKey: string) => Promise<void>
 }
 
-export type PluginViewRpcSource = PluginViewDesktop | (() => Promise<PluginViewDesktop>)
+type PluginViewRpcSource = PluginViewDesktop | (() => Promise<PluginViewDesktop>)
 
 let pluginServiceForRpc: PluginService | null = null
 let pluginServiceWritesForRpc: PluginServiceRpcWrites | null = null

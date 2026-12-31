@@ -6,7 +6,7 @@ import { agentSessionRefusalError } from '#shared/agent-session/failures/agent-s
 import { defineMethod } from '../../../core'
 import { installedStructuredSessionHost } from '../creation/structured-agent-session-gate'
 
-export const STRUCTURED_AGENT_SESSION_BACKGROUND_COMMAND_METHOD = 'agentSession.backgroundCommand'
+const STRUCTURED_AGENT_SESSION_BACKGROUND_COMMAND_METHOD = 'agentSession.backgroundCommand'
 
 export const STRUCTURED_AGENT_SESSION_BACKGROUND_COMMAND_METHODS = [
   defineMethod({
