@@ -245,6 +245,7 @@ export const fsApi = {
     includePattern?: string
     excludePattern?: string
     includeSkipsIgnored?: boolean
+    globsIgnoreCase?: boolean
     maxResults?: number
     searchLane?: 'sidebar' | 'navigation' | 'quick-open'
     connectionId?: string

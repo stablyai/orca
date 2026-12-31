@@ -23,6 +23,11 @@ type SyntaxEntry = PluginSyntaxMetadata & {
   configuration: PluginLanguageConfiguration
   /** Re-read and re-checked on each use, so idle parsers hold no memory. */
   readNavigation: (() => Promise<PluginSyntaxNavigationFiles>) | null
+  navigationHash: string | null
+}
+
+function hashNavigation({ grammar, definitions }: PluginSyntaxNavigationFiles): string {
+  return createHash('sha256').update(grammar).update('\0').update(definitions).digest('hex')
 }
 
 async function loadSyntax(
@@ -53,9 +58,9 @@ async function loadSyntax(
     : null
   try {
     const hash = createHash('sha256').update(grammarText).update('\0').update(configurationText)
-    if (readNavigation) {
-      const { grammar, definitions } = await readNavigation()
-      hash.update('\0').update(grammar).update('\0').update(definitions)
+    const navigationHash = readNavigation && hashNavigation(await readNavigation())
+    if (navigationHash) {
+      hash.update('\0').update(navigationHash)
     }
     return {
       id: `plugin:${plugin.pluginKey}/${contribution.id}`,
@@ -67,6 +72,7 @@ async function loadSyntax(
       revision: hash.digest('hex').slice(0, 32),
       navigation: readNavigation !== null,
       readNavigation,
+      navigationHash,
       scopeName: contribution.scopeName,
       grammar: parsePluginGrammarArtifact(grammarText, contribution.scopeName),
       configuration: parsePluginLanguageConfiguration(configurationText)
@@ -96,17 +102,15 @@ export class PluginSyntaxRegistry {
   }
 
   list(): PluginSyntaxMetadata[] {
-    return this.valid().map(
-      ({ id, pluginKey, label, extensions, filenames, revision, navigation }) => ({
-        id,
-        pluginKey,
-        label,
-        extensions,
-        filenames,
-        revision: this.pluginRevisions.get(pluginKey) ?? revision,
-        navigation
-      })
-    )
+    return this.valid().map((entry) => {
+      const { id, pluginKey, label, extensions, filenames, navigation } = entry
+      const revision = this.revisionOf(entry)
+      return { id, pluginKey, label, extensions, filenames, revision, navigation }
+    })
+  }
+
+  private revisionOf({ pluginKey, revision }: SyntaxEntry): string {
+    return this.pluginRevisions.get(pluginKey) ?? revision
   }
 
   error(pluginKey: string): string | null {
@@ -155,8 +159,13 @@ export class PluginSyntaxRegistry {
     if (!entry?.readNavigation) {
       return null
     }
-    const { grammar, definitions } = await entry.readNavigation()
-    return { grammarBase64: grammar.toString('base64'), definitions }
+    const revision = this.revisionOf(entry)
+    const files = await entry.readNavigation()
+    if (hashNavigation(files) !== entry.navigationHash) {
+      return null
+    }
+    const { grammar, definitions } = files
+    return { revision, grammarBase64: grammar.toString('base64'), definitions }
   }
 
   load(id: string): PluginSyntaxPayload | null {
@@ -171,7 +180,7 @@ export class PluginSyntaxRegistry {
       .map((candidate) => candidate.grammar)
     return {
       id: entry.id,
-      revision: this.pluginRevisions.get(entry.pluginKey) ?? entry.revision,
+      revision: this.revisionOf(entry),
       scopeName: entry.scopeName,
       grammars: [entry.grammar, ...grammars.filter((grammar) => grammar !== entry.grammar)],
       configuration: entry.configuration

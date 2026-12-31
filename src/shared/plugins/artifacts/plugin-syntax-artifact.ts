@@ -250,7 +250,7 @@ const payloadSchema = lazyZodSchema(() =>
 )
 
 const navigationPayloadSchema = lazyZodSchema(() =>
-  z.object({ grammarBase64: z.string(), definitions: z.string() })
+  z.object({ revision: z.string(), grammarBase64: z.string(), definitions: z.string() })
 )
 
 /** What the editor needs to route files; grammars load only when a matching file opens. */

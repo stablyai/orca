@@ -6,6 +6,7 @@ import {
 } from './definition-candidate-ranking'
 import {
   getFamilyIncludePattern,
+  isPluginGrammarId,
   resolveGrammarForFile,
   type TreeSitterGrammarId
 } from './language-grammar-registry'
@@ -119,6 +120,7 @@ export async function resolveSymbolReferences(
         caseSensitive: true,
         wholeWord: true,
         includePattern: includePattern || undefined,
+        globsIgnoreCase: isPluginGrammarId(grammar.family),
         excludePattern: buildRipgrepExcludePattern(request.relativePath, request.worktreePath),
         maxResults: MAX_RIPGREP_REFERENCE_RESULTS,
         searchLane: 'navigation'

@@ -43,7 +43,13 @@ const SEARCH_MAX_FILE_SIZE = 5 * 1024 * 1024
 
 export type SearchOptionsLike = Pick<
   SearchOptions,
-  'caseSensitive' | 'wholeWord' | 'useRegex' | 'includePattern' | 'excludePattern' | 'maxResults'
+  | 'caseSensitive'
+  | 'wholeWord'
+  | 'useRegex'
+  | 'includePattern'
+  | 'excludePattern'
+  | 'globsIgnoreCase'
+  | 'maxResults'
 > & {
   /** Root-relative, `/`-separated folders to skip. */
   excludePathPrefixes?: readonly string[]
@@ -96,6 +102,7 @@ export function buildRgArgs(
     '--max-count',
     String(opts.maxResults ?? DEFAULT_SEARCH_MAX_RESULTS),
     ...(!opts.caseSensitive ? ['--ignore-case'] : []),
+    ...(opts.globsIgnoreCase ? ['--glob-case-insensitive'] : []),
     ...(opts.wholeWord && opts.useRegex ? ['--word-regexp'] : []),
     ...modeArgs,
     ...filters,

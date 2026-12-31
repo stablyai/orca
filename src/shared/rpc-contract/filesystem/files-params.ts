@@ -175,6 +175,7 @@ export const FileSearch = lazyZodSchema(() =>
     includePattern: z.string().optional(),
     excludePattern: z.string().optional(),
     includeSkipsIgnored: z.boolean().optional(),
+    globsIgnoreCase: z.boolean().optional(),
     maxResults: z.number().int().positive().optional()
   })
 )

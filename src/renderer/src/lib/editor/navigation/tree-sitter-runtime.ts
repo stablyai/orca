@@ -124,6 +124,21 @@ async function ensureRuntime(): Promise<{ module: TreeSitterModule; parser: Pars
   return runtimePromise
 }
 
+async function loadPluginGrammar(
+  grammarId: TreeSitterGrammarId,
+  source: PluginGrammarSource
+): Promise<LoadedGrammar | null> {
+  const { module } = await ensureRuntime()
+  try {
+    const language = await module.Language.load(source.wasm)
+    return { language, query: new module.Query(language, source.definitionQuery) }
+  } catch (error) {
+    // Kept as failed: a broken parser or query would fail again on every cursor move.
+    console.warn(`[plugins] ${grammarId} has no code navigation:`, error)
+    return null
+  }
+}
+
 async function loadGrammar(grammarId: TreeSitterGrammarId): Promise<LoadedGrammar | null> {
   const existing = grammarPromises.get(grammarId)
   if (existing) {
@@ -133,9 +148,7 @@ async function loadGrammar(grammarId: TreeSitterGrammarId): Promise<LoadedGramma
   const pending = (async (): Promise<LoadedGrammar | null> => {
     try {
       if (plugin) {
-        const { module } = await ensureRuntime()
-        const language = await module.Language.load(plugin.wasm)
-        return { language, query: new module.Query(language, plugin.definitionQuery) }
+        return await loadPluginGrammar(grammarId, plugin)
       }
       const spec = getGrammarSpec(grammarId)
       const [{ module }, wasmAsset] = await Promise.all([ensureRuntime(), spec.loadWasmUrl()])
@@ -143,13 +156,8 @@ async function loadGrammar(grammarId: TreeSitterGrammarId): Promise<LoadedGramma
       const language = await module.Language.load(wasmBytes ?? wasmAsset.default)
       const query = new module.Query(language, spec.definitionQuery)
       return { language, query }
-    } catch (error) {
-      if (plugin) {
-        // Kept as failed: a broken parser or query would fail again on every cursor move.
-        console.warn(`[plugins] ${grammarId} has no code navigation:`, error)
-      } else {
-        grammarPromises.delete(grammarId)
-      }
+    } catch {
+      grammarPromises.delete(grammarId)
       return null
     }
   })()

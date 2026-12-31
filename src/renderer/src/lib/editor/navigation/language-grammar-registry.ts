@@ -72,6 +72,7 @@ export type PluginGrammarSource = { wasm: Uint8Array; definitionQuery: string }
 export type PluginGrammarSpec = GrammarSpec &
   PluginFileMatch & {
     id: PluginGrammarId
+    syntaxId: string
     load: () => Promise<PluginGrammarSource | null>
   }
 
@@ -215,7 +216,10 @@ function matchPluginGrammar(filePath: string): PluginGrammarSpec | null {
   for (const spec of pluginSpecs) {
     const rank = pluginFileMatchRank(matchPluginFile(filePath, spec))
     // Same winner as highlighting: the lower id on a tie.
-    if (rank > bestRank || (rank > 0 && rank === bestRank && best && spec.id < best.id)) {
+    if (
+      rank > bestRank ||
+      (rank > 0 && rank === bestRank && best && spec.syntaxId < best.syntaxId)
+    ) {
       best = spec
       bestRank = rank
     }

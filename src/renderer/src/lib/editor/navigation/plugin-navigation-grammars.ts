@@ -13,16 +13,18 @@ import {
   type PluginGrammarSpec
 } from './language-grammar-registry'
 
-async function loadSource(syntaxId: string): Promise<PluginGrammarSource | null> {
+async function loadSource(syntax: PluginSyntaxMetadata): Promise<PluginGrammarSource> {
   const payload = parsePluginSyntaxNavigationPayload(
-    await window.api.plugins.loadSyntaxNavigation(syntaxId)
+    await window.api.plugins.loadSyntaxNavigation(syntax.id)
   )
-  return (
-    payload && {
-      wasm: decodeBase64Bytes(payload.grammarBase64),
-      definitionQuery: payload.definitions
-    }
-  )
+  // The plugin can update before this window hears of it.
+  if (payload?.revision !== syntax.revision) {
+    throw new Error('the plugin changed')
+  }
+  return {
+    wasm: decodeBase64Bytes(payload.grammarBase64),
+    definitionQuery: payload.definitions
+  }
 }
 
 function toGrammarSpec(syntax: PluginSyntaxMetadata): PluginGrammarSpec {
@@ -30,11 +32,12 @@ function toGrammarSpec(syntax: PluginSyntaxMetadata): PluginGrammarSpec {
   let source: Promise<PluginGrammarSource | null> | undefined
   return {
     id,
+    syntaxId: syntax.id,
     family: id,
     extensions: syntax.extensions,
     filenames: syntax.filenames,
     load: () =>
-      (source ??= loadSource(syntax.id).catch(() => {
+      (source ??= loadSource(syntax).catch(() => {
         source = undefined
         return null
       }))
@@ -45,9 +48,11 @@ function sync(syntaxes: readonly PluginSyntaxMetadata[]): void {
   setPluginGrammarSpecs(
     syntaxes
       .filter((syntax) => syntax.navigation)
-      .map(
-        (syntax) => findPluginGrammarSpec(pluginSyntaxRevisionKey(syntax)) ?? toGrammarSpec(syntax)
-      )
+      .map((syntax) => {
+        const loaded = findPluginGrammarSpec(pluginSyntaxRevisionKey(syntax))
+        // An update can change which files match without changing the revision.
+        return { ...toGrammarSpec(syntax), ...(loaded && { load: loaded.load }) }
+      })
   )
 }
 
