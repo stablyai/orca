@@ -26,7 +26,7 @@ import { stopOrcadAutomationScheduler } from '../orcad/host-runtime/orcad-automa
 import { installDesktopServerLayouts } from '../startup/runtime-startup/desktop-server-layouts'
 import {
   invalidateRuntimeEnvironmentTransport,
-  startBackendSavedRuntimeEnvironments
+  startSavedRuntimeEnvironments
 } from '../runtime/environments/saved-runtime-environments'
 import { setRemovedServerStorageRetirement } from '../runtime/environments/catalog/runtime-environment-removal-cleanup'
 import { registerSavedServerCalls } from '../ipc/runtime-environments/connectivity/runtime-environment-connectivity-handlers'
@@ -161,13 +161,12 @@ async function initializeBackendSsh(options: BackendSshOptions): Promise<void> {
   )
   await Promise.all([
     started,
-    startBackendSavedRuntimeEnvironments(
+    startSavedRuntimeEnvironments(
       store,
       () => {
         void sendBackendHostPush(hostSend, null, RUNTIME_ENVIRONMENT_CATALOG_CHANGED_CHANNEL, [])
       },
-      started.then(() => abortSignal.throwIfAborted()),
-      runtime.parts.bots.getConnectorCloud()
+      started.then(() => abortSignal.throwIfAborted())
     )
   ])
 }
