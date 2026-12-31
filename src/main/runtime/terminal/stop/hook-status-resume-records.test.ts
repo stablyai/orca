@@ -126,7 +126,7 @@ function reattachedDuringCheck(handoverPgid?: number) {
 /** The saved options after a restarted Orca attaches by itself, as a server does: no pane opens. */
 async function afterMainAttach(
   front: { shell?: true; pgid: number },
-  source: 'restart' | 'before-input' | 'unobserved' | 'handover' = 'restart',
+  source: 'restart' | 'recognized' | 'before-input' | 'unobserved' | 'handover' = 'restart',
   launchAgent: TuiAgent = 'claude'
 ) {
   const { runtime } = setupLayoutOwnerRuntime()
@@ -175,6 +175,9 @@ async function afterMainAttach(
   if (source !== 'unobserved') {
     launchNote.observeStartupOutput(22, 11)
   }
+  if (source === 'recognized' && launchNote.current) {
+    launchNote.observeJob(launchNote.current, 22)
+  }
   if (source !== 'before-input') {
     launchNote.beforeInput()
   }
@@ -206,8 +209,21 @@ async function afterMainAttach(
   } finally {
     setLocalPtyProvider(provider)
   }
-  await vi.waitFor(() => expect(inspectProcess).toHaveBeenCalled())
-  await new Promise((resolve) => setImmediate(resolve))
+  const checked = async (times: number) => {
+    await vi.waitFor(() => expect(inspectProcess).toHaveBeenCalledTimes(times))
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+  await checked(1)
+  const openPane = async () => {
+    registerBoundPty(runtime, 'pty-a', WORKTREE_ID, null, {
+      tabId: 'tab-a',
+      leafId,
+      incarnationId,
+      providerReattachLaunchIdentity: { incarnationId, launchAgent },
+      reattach: { launchNote: launchNote.forAttach }
+    })
+    await checked(2)
+  }
   const optionsFor = (id: string) => {
     const command = commandFor(
       { state: 'working', providerSession: { key: 'session_id', id } },
@@ -215,7 +231,7 @@ async function afterMainAttach(
     )
     return command?.type === 'sleep' ? command.records?.[0]?.launchConfig : undefined
   }
-  return { optionsFor, noteChanges }
+  return { optionsFor, noteChanges, openPane }
 }
 
 it('keeps options across conversations only for the original job after a server restart', async () => {
@@ -226,12 +242,27 @@ it('keeps options across conversations only for the original job after a server 
   // Its wrapper shows the `claude` it runs.
   const team = await afterMainAttach({ pgid: 22 }, 'restart', 'claude-agent-teams')
   expect(team.optionsFor('session-b')).toEqual(fullAccess)
-  const replacement = await afterMainAttach({ pgid: 33 })
+  const replacement = await afterMainAttach({ pgid: 33 }, 'recognized')
   expect(replacement.optionsFor('session-b')).toBeUndefined()
   expect(replacement.noteChanges).toEqual([{ retire: 'token' }])
   const unknown = await afterMainAttach({ pgid: 22 }, 'unobserved')
   expect(unknown.optionsFor('session-b')).toBeUndefined()
   expect(unknown.optionsFor('session-a')).toEqual(fullAccess)
+})
+
+it('leaves the launch for the pane to settle when only a setup step was seen before the first key', async () => {
+  const { optionsFor, noteChanges, openPane } = await afterMainAttach({ pgid: 50 })
+  expect(noteChanges).toEqual([])
+  expect(optionsFor('session-a')).toEqual(fullAccess)
+  expect(optionsFor('session-b')).toBeUndefined()
+  await openPane()
+  expect(optionsFor('session-b')).toEqual(fullAccess)
+})
+
+it('keeps options when a pane reopens on a launch whose job was never seen', async () => {
+  const { optionsFor, openPane } = await afterMainAttach({ pgid: 22 }, 'unobserved')
+  await openPane()
+  expect(optionsFor('session-b')).toEqual(fullAccess)
 })
 
 it('never gives an agent typed later the options of one that ended while the server was down', async () => {

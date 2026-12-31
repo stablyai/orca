@@ -9,6 +9,7 @@ export class SessionLaunchNote {
   current: DaemonLaunchNote | null = null
   private startupPgid: number | null = null
   private pinnedPgid: number | null | undefined
+  private agentPgid: number | undefined
 
   /** Setup commands may run first. The shell prompt after an exit must not erase the last job. */
   observeStartupOutput(pgid: number | null | undefined, shellPid: number): void {
@@ -25,8 +26,14 @@ export class SessionLaunchNote {
   }
 
   observeJob(note: DaemonLaunchNote, pgid: number): void {
-    if (this.current === note && this.pinnedPgid === undefined) {
+    if (this.current !== note) {
+      return
+    }
+    if (this.pinnedPgid === undefined) {
       this.pinnedPgid = pgid
+    }
+    if (this.pinnedPgid === pgid) {
+      this.agentPgid = pgid
     }
   }
 
@@ -35,7 +42,14 @@ export class SessionLaunchNote {
     const note = this.current
     // Before first input the startup group is still available. A null pin deliberately rules it out.
     const pgid = this.pinnedPgid === undefined ? this.startupPgid : this.pinnedPgid
-    return note && note.handoverPgid === undefined && pgid ? { ...note, launchPgid: pgid } : note
+    if (!note || note.handoverPgid !== undefined || !pgid) {
+      return note
+    }
+    return {
+      ...note,
+      launchPgid: pgid,
+      ...(pgid === this.agentPgid ? { launchPgidProven: true } : {})
+    }
   }
 
   /** Null without an observed job: the next daemon could never prove the launch still runs. */

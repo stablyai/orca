@@ -169,18 +169,23 @@ export class DaemonLaunchNotes {
     }
     // A replacement in the same terminal can have the same agent name.
     const pgid = note.handoverPgid ?? note.launchPgid
+    const handedOver = note.handoverPgid !== undefined
     const knownGroup = pgid !== undefined && job.foregroundPgid !== undefined
+    const sameGroup = knownGroup && job.foregroundPgid === pgid
+    // An unproven group may be a setup step's, so the agent running in another one is no replacement.
+    const replaced = knownGroup && !sameGroup && (handedOver || note.launchPgidProven === true)
     const agentInFront = foreground === 'agent' && (pty.launchAgent ?? agent) === agent
-    if (agentInFront && job.launched && knownGroup && job.foregroundPgid === pgid) {
+    const sameJob = agentInFront && job.launched && sameGroup
+    // Without a proven group a pane trusts the agent in front; main alone must not.
+    const paneTrusts =
+      source === 'pane' && !handedOver && !replaced && agentInFront && pty.launchAgent === agent
+    if (sameJob || paneTrusts) {
       holdLaunch(pty, pty.incarnationId, {
         agent,
         token: note.launchToken,
         config: note.launchConfig
       })
-    } else if (
-      (knownGroup && job.foregroundPgid !== pgid) ||
-      (source === 'pane' && note.handoverPgid !== undefined)
-    ) {
+    } else if (replaced || (source === 'pane' && handedOver)) {
       this.retireHeld(pty.ptyId)
     }
   }
