@@ -30,8 +30,6 @@ export type ComposerAgentPick = {
   }
   draft?: AgentPickerDraft
   launch?: ReturnType<typeof quickWorkspacePickerInputs>
-  /** The model its chat runs, also when only the effort was picked. */
-  chatModel?: string
 }
 
 export type ComposerModalData = {

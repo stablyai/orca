@@ -26,7 +26,6 @@ import type {
 import { pickQuickWorkspaceAgent } from '#shared/agent-launch/catalog/quick-workspace-agent-selection'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
-import { agentPickerChatModel } from '#shared/agent-launch/picker/agent-launch-picker-effective-choices'
 import { rememberNewChatPick } from '@/lib/agent-session/options/native-chat-session-option-settings-write'
 import type { ComposerAgentPick, ComposerModalData } from './composer-modal-data'
 import { useComposerAgentPreferences } from './use-composer-agent-preferences'
@@ -171,7 +170,7 @@ export function useComposerQuickAgent(
     if (!quickAgentPick) {
       return undefined
     }
-    const { agent, surface, draft, launch, chatModel } = quickAgentPick
+    const { agent, surface, draft, launch } = quickAgentPick
     // A VM has no host to compare yet; provisioning checks whether it can open the picked surface.
     if (startsVm && !target) {
       return { agent, surface }
@@ -196,8 +195,7 @@ export function useComposerQuickAgent(
       surface,
       target,
       draft: pickIsForTarget ? draft : pickerDraftForOtherProject(draft),
-      launch: pickIsForTarget ? inputs : pickerInputsForOtherProject(inputs),
-      chatModel
+      launch: pickIsForTarget ? inputs : pickerInputsForOtherProject(inputs)
     }
   }, [quickAgentPick, startsVm, target, pickIsForTarget, pickIsForHost])
   const activePick = scopedPick?.agent === quickAgent ? scopedPick : undefined
@@ -211,7 +209,8 @@ export function useComposerQuickAgent(
   )
   const { choice } = launchSelection
   const rememberPick = useCallback(
-    () => rememberNewChatPick(choice, activePick?.launch?.launchInputs, activePick?.chatModel),
+    (chatModel: string | undefined) =>
+      rememberNewChatPick(choice, activePick?.launch?.launchInputs, chatModel),
     [activePick, choice]
   )
 
@@ -232,8 +231,7 @@ export function useComposerQuickAgent(
               )
             : customAgentLaunchInputs(draft)
           : undefined
-      const chatModel = agentPickerChatModel(draft, entry)
-      setSelection({ pick: { agent, surface, target, draft, launch, chatModel }, saved: false })
+      setSelection({ pick: { agent, surface, target, draft, launch }, saved: false })
     },
     [target]
   )
@@ -252,7 +250,8 @@ export function useComposerQuickAgent(
         ((original.projectId && !noProject.selected && cardProps.selectedProjectId === null) ||
           (original.hostId === hostId && pairing.pending))
       ) {
-        return { ...quickAgentPick, target: original }
+        const { agent, surface, draft, launch } = quickAgentPick
+        return { agent, surface, target: original, draft, launch }
       }
       return scopedPick
     },

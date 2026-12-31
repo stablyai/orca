@@ -268,10 +268,10 @@ function useComposerLaunch(
     createDisabled,
     useCallback(async () => {
       if (!createDisabled && !page.talksToContact) {
-        rememberPick()
+        rememberPick(page.chatModel)
       }
       await start()
-    }, [createDisabled, page.talksToContact, rememberPick, start]),
+    }, [createDisabled, page.chatModel, page.talksToContact, rememberPick, start]),
     modalData.prefilledNameShortcodes,
     () => {
       const sent = taskBox?.submitted?.current
