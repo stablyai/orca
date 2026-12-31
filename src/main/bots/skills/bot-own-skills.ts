@@ -3,13 +3,13 @@
 // Windows, where `agy` skips junctions/symlinks, `.agents/skills/<name>` is materialized as a
 // tracked copy instead. Legacy agent folders holding real files stay in per-skill link mode.
 import { lstat, mkdir, readdir, realpath } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import {
   BOT_AGENT_SKILLS_FOLDERS,
   BOT_OWN_SKILLS_FOLDER,
   type BotAgentSkillsFolder
-} from '../../../shared/bots/sharing/bot-package'
-import type { BotOwnSkillsView } from '../../../shared/bots/skills/bot-skill-projects'
+} from '#shared/bots/sharing/bot-package'
+import type { BotOwnSkillsView } from '#shared/bots/skills/bot-skill-projects'
 import { realFolderUnderRoot } from '../../filesystem/real-folder-under-root'
 import {
   normalizeManagedAgentSkills,
@@ -31,7 +31,7 @@ import {
   type CoalescedLinkRequest
 } from './bot-own-skills-scoped-sync'
 import { resolveBotHomeForSkills } from './bot-own-skills-suspend'
-import { type ScannedSkill, scanSkillsFolder } from './bot-skill-projects'
+import { readCapped, type ScannedSkill, scanSkillsFolder } from './bot-skill-projects'
 
 export type LinkBotOwnSkillsOptions = {
   agent?: string
@@ -103,6 +103,24 @@ export async function botOwnSkillFolders(home: string): Promise<string[]> {
   return (await ownSkillEntries(home, await realpath(home))).map((skill) => skill.folder)
 }
 
+export type BotOwnSkillText = Pick<ScannedSkill, 'name' | 'description'> & { body: string }
+
+/** What each of skills/'s own skills says, for a run without tools; an unreadable one is left out. */
+export async function botOwnSkillTexts(home: string): Promise<BotOwnSkillText[]> {
+  const skills = await ownSkillEntries(home, await realpath(home))
+  const texts: BotOwnSkillText[] = []
+  for (const { name, description, skillFile } of skills) {
+    const text = await readCapped(skillFile)
+    // Checked again after the read: a link put there meanwhile could be any file.
+    const real = await realpath(skillFile).catch(() => '')
+    if (text !== null && dirname(real) === dirname(skillFile)) {
+      const body = text.replace(/^\uFEFF?---\s*\n[\s\S]*?\n---\s*(?:\n|$)/, '').trim()
+      texts.push({ name, description, body })
+    }
+  }
+  return texts
+}
+
 /** The bot's skills as Settings and Share both read them: skills/, then every skill each agent's
  *  folder reaches (its links or managed copies into skills/ included), one entry per folder. */
 export async function readBotOwnSkills(
@@ -158,12 +176,11 @@ export async function botOwnSkillsView(
     }
   }
   const first = [...agentOnly.values()][0]?.loadedBy[0]
-  const opens =
-    own.skills.length === 0 && first && !(await lstat(own.skillsDir).catch(() => null))
-      ? join(home, BOT_AGENT_SKILLS_FOLDERS[first])
-      : own.skillsDir
+  const missing = own.skills.length === 0 && !(await lstat(own.skillsDir).catch(() => null))
+  const opens = missing && first ? join(home, BOT_AGENT_SKILLS_FOLDERS[first]) : own.skillsDir
   return {
     skillsDir: opens,
+    ...(missing && !first ? { skillsDirMissing: true as const } : {}),
     skills: own.skills.map(({ name, description, folder }) => ({
       name,
       description,

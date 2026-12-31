@@ -1,11 +1,12 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useMountedRef } from '@/hooks/useMountedRef'
+import { isModalShownAboveDefaultLayer } from '@/lib/overlay-interaction/visible-overlay'
 import {
   REACT_ERROR_BOUNDARY_REPORT_AVAILABLE_EVENT,
   takePendingReactErrorBoundaryReport
 } from '@/diagnostics/crash-reporting/react-error-boundary-reporting'
-import type { CrashReportRecord } from '../../../../shared/crash-reporting/crash-reporting'
+import type { CrashReportRecord } from '#shared/crash-reporting/crash-reporting'
 
 const CrashReportDialogSurface = lazy(() =>
   import('./CrashReportDialogSurface').then((module) => ({
@@ -70,6 +71,9 @@ export function CrashReportDialog(): React.JSX.Element | null {
 
   useEffect(() => {
     return window.api.ui.onOpenCrashReport(() => {
+      if (isModalShownAboveDefaultLayer()) {
+        return
+      }
       setReport(null)
       setOpen(true)
       void loadCrashReport(false)

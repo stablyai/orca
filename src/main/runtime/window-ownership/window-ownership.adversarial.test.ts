@@ -3,11 +3,11 @@ import { describe, expect, it } from 'vitest'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   EMPTY_WORKSPACE_MEMBERSHIP_ROOTS,
   resolveWorkspaceMembershipRoots
-} from '../../../shared/window-ownership/project-membership-roots'
+} from '#shared/window-ownership/project-membership-roots'
 import {
   MAIN_WINDOW_KEY,
   claimItemIdentity,
@@ -16,14 +16,14 @@ import {
   projectIdentityOf,
   workspaceIdentityOf,
   type WindowClaim
-} from '../../../shared/window-ownership/window-claims'
-import { desiredOwners } from '../../../shared/window-ownership/window-owner-resolution'
+} from '#shared/window-ownership/window-claims'
+import { desiredOwners } from '#shared/window-ownership/window-ownership.test-fixture'
 import type {
   OwnershipMoveFailedNotice,
   OwnershipReleaseRequest,
   OwnershipReleaseResponse
-} from '../../../shared/window-ownership/window-ownership-contracts'
-import type { Worktree } from '../../../shared/worktree/types'
+} from '#shared/window-ownership/window-ownership-contracts'
+import type { Worktree } from '#shared/worktree/types'
 import { WindowOwnershipService } from './window-ownership'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 

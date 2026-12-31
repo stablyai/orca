@@ -1,5 +1,5 @@
-import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { isSameUsageSlot } from '#shared/agent-usage/rate-limits/account-usage-observations'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-account-usage'
 import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settings-proxy'
 import type { ActiveReadings } from './active-readings'
@@ -17,7 +17,7 @@ import {
 } from './service-result-policy'
 import type { UsageReadingHistory } from './usage-reading-history'
 
-/** Usage of the saved Claude accounts that are not selected. */
+/** Usage of the saved Claude accounts other than the one the poll reads. */
 export class InactiveClaudeUsage {
   readonly cache = new Map<string, ProviderRateLimits>()
   readonly fetching = new Set<string>()

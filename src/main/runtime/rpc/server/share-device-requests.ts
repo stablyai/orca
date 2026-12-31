@@ -1,16 +1,19 @@
 // Calls from a teammate's device on a shared agent: over its own socket, or a message held for it.
+import { isBotTeamPausedRefusal } from '#shared/bots/sharing/bot-share-role'
+import { DeliverAgainError } from '../../../connector-cloud/connector-deliver-again'
 import { randomUUID } from 'node:crypto'
 import type { WebSocket } from 'ws'
 import type {
   ConnectorDelivery,
   ConnectorDeliveryResult
-} from '../../../../shared/connectors/connector-cloud-contract'
-import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
-import { remoteRuntimeClientCapabilities } from '../../../../shared/remote-runtime/remote-runtime-client-capabilities'
+} from '#shared/connectors/connector-cloud-contract'
+import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '#shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
+import { remoteRuntimeClientCapabilities } from '#shared/remote-runtime/remote-runtime-client-capabilities'
 import { deliverBotShareHeldMessage } from '../../../bots/team-share/bot-share-held-messages'
+import { resolveOrcaServerSignIn } from '../../../orca-profiles/orca-server-sign-in-slot'
 import { routePeerViewRequest } from '../../../bots/team-share/teammate-peer-view-request'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { RuntimeBotsPart } from '../../agent-session/runtime-bots-part'
 import type { RpcRequest } from '../core'
 import type { RpcDispatcher } from '../dispatcher'
 import type { AuthenticatedMobileSocket } from '../mobile/mobile-socket-wiring'
@@ -31,7 +34,7 @@ export class ShareDeviceRequests {
       stagedReplies: Pick<RuntimeRpcStagedReplies, 'admit'>
       deviceRequests: Pick<DeviceRequests, 'dispatch'>
       dispatcher: Pick<RpcDispatcher, 'dispatch'>
-      runtime: Pick<OrcaRuntimeService, 'bots'>
+      runtime: { parts: { bots: Pick<RuntimeBotsPart, 'records'> } }
       buildError: BuildRpcError
     }
   ) {}
@@ -50,7 +53,14 @@ export class ShareDeviceRequests {
       socket.device.deviceId,
       share
     )
-    if (!shareDevice) {
+    const { shareRoles } = this.host.runtime.parts.bots.records
+    if (shareDevice && shareRoles.accessOf(shareDevice) !== 'full') {
+      // Their list and refusals name the owner, whose sign-in a desktop loads on first use.
+      await resolveOrcaServerSignIn().catch(() => null)
+    }
+    // Read after the wait: it may have ended meanwhile.
+    const access = shareDevice ? shareRoles.accessOf(shareDevice) : 'none'
+    if (!shareDevice || access === 'none') {
       reply(JSON.stringify(this.host.buildError(request.id, 'unauthorized', 'Invalid device')))
       return
     }
@@ -59,7 +69,7 @@ export class ShareDeviceRequests {
       reply(JSON.stringify(this.host.buildError(request.id, 'phone_pass_required', 'No pass')))
       return
     }
-    const callerScope = botShareCallerScopeOf(shareDevice, socket.clientCapabilities)
+    const callerScope = botShareCallerScopeOf(shareDevice, socket.clientCapabilities, access)
     const route = routePeerViewRequest(
       request,
       {
@@ -67,7 +77,7 @@ export class ShareDeviceRequests {
         deviceId: shareDevice.deviceId,
         view: socket.device.teammateView
       },
-      this.host.runtime.bots.list()
+      this.host.runtime.parts.bots.records.list()
     )
     if (route.kind === 'refused') {
       reply(
@@ -123,7 +133,7 @@ export class ShareDeviceRequests {
     return await deliverBotShareHeldMessage(
       {
         hostKeypair: this.host.identity.e2eeKeypair,
-        bots: this.host.runtime.bots,
+        bots: this.host.runtime.parts.bots.records,
         devices,
         call: (device, method, params) => this.callAs(device, method, params),
         fence: (sessionId) =>
@@ -137,6 +147,10 @@ export class ShareDeviceRequests {
   /** One call as a share device with no socket (its held message), admitted as its socket's calls
    *  are: the share allowlist and guard, then the handler. */
   async callAs(device: BotShareDevice, method: string, params: unknown): Promise<unknown> {
+    const access = this.host.runtime.parts.bots.records.shareRoles.accessOf(device)
+    if (access === 'none') {
+      throw new Error('Invalid device')
+    }
     const principal = botSharePrincipalOf(device)
     const clientCapabilities = remoteRuntimeClientCapabilities(
       ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES
@@ -151,11 +165,14 @@ export class ShareDeviceRequests {
         // As the teammate's desktop would send it live: its handshake's capabilities, which take a
         // send's answer at acceptance.
         clientKind: 'runtime',
-        callerScope: botShareCallerScopeOf(device, clientCapabilities),
+        callerScope: botShareCallerScopeOf(device, clientCapabilities, access),
         clientCapabilities
       }
     )
     if (!response.ok) {
+      if (isBotTeamPausedRefusal(response.error.data)) {
+        throw new DeliverAgainError(response.error.message)
+      }
       throw new Error(response.error.message || response.error.code)
     }
     return response.result

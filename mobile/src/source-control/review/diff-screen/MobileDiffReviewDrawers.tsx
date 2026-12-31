@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useHostUpdateToast } from '../../../host-update-notice/HostUpdateNotice'
 import { KeyboardAvoidingView, View } from 'react-native'
 import { Copy, Plus, Send } from 'lucide-react-native'
-import { getRuntimePathBasename } from '../../../../../src/shared/file-access/cross-platform-path'
+import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
 import { sendSheetMessage } from './mobile-diff-review-send-copy'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { ActionSheetAction } from '../../../components/sheets/ActionSheetModal'
@@ -35,12 +35,17 @@ export function MobileDiffReviewDrawers({ controller }: Props) {
     setLastKind(controller.sheet.kind)
   }
   const filesSheet = (controller.sheet?.kind ?? lastKind) === 'files'
+  const hasUnsavedEdit =
+    controller.sheet?.kind === 'composer' &&
+    controller.sheet.composer.mode === 'edit' &&
+    controller.composerBody !== controller.sheet.composer.comment.body
   // One drawer for every review sheet: iOS cannot present a sheet while another is still closing.
   return (
     <KeyedBottomDrawer
       sheet={controller.sheet}
       sheetKey={reviewSheetKey}
       onClose={(presented) => controller.closeSheet(presented.kind)}
+      dismissible={!hasUnsavedEdit}
       fillAvailable={filesSheet}
       contentScrollable={!filesSheet}
       dragContentToDismiss={!filesSheet}
@@ -68,7 +73,7 @@ function ReviewSheetContent({ controller, sheet }: Props & { sheet: ReviewSheet 
           destructive
           onConfirm={() => {
             controller.closeSheet('discard')
-            void controller.runGitMutation('git.discard', sheet.target)
+            void controller.discardFile(sheet.target)
           }}
           onCancel={() => controller.closeSheet('discard')}
         />
@@ -126,7 +131,7 @@ function useSendActions(
   only: readonly string[] | undefined
 ) {
   const t = useMobileTranslation()
-  // New Agent Session on a computer too old to start one from a phone says so as the shared line.
+  // New Agent Thread on a computer too old to start one from a phone says so as the shared line.
   const hostUpdateLine = useHostUpdateToast().message
   return useMemo<ActionSheetAction[]>(() => {
     const comments = only
@@ -150,7 +155,7 @@ function useSendActions(
       ...terminalActions,
       {
         id: 'newAgentSession',
-        label: t('components.diffReviewDrawers.newAgentSession', 'New Agent Session'),
+        label: t('components.diffReviewDrawers.newAgentSession', 'New Agent Thread'),
         icon: Plus,
         disabled: comments.length === 0 || controller.agentLaunchAvailability !== 'available',
         ...(controller.agentLaunchAvailability === 'update-required'

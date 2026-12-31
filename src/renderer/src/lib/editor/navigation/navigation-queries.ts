@@ -1,3 +1,4 @@
+import { findDeclaringFilePaths } from './definition-candidate-ranking'
 import { scanSameFileDefinitions } from './same-file-definition-scan'
 import { readModuleExports } from './ecmascript-module-exports'
 import {
@@ -10,7 +11,7 @@ import {
   findIdentifierOccurrencesInText,
   isIdentifierAtPosition
 } from './tree-sitter-document-queries'
-import { findDefinitionsInText } from './tree-sitter-runtime'
+import { findDefinitionsInText, findPythonReexportAlias } from './tree-sitter-runtime'
 
 export const queries = {
   scanSameFileDefinitions,
@@ -21,7 +22,9 @@ export const queries = {
   findIdentifierOccurrencesInText,
   isIdentifierAtPosition,
   findDefinitionsInText,
-  readModuleExports
+  findPythonReexportAlias,
+  readModuleExports,
+  findDeclaringFilePaths
 }
 
 export type QueryName = keyof typeof queries

@@ -3,16 +3,17 @@ import {
   type WindowClaim,
   type WindowOwnershipPayload,
   type WindowOwnershipSnapshot,
+  type WindowWorkspaceRef,
   type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
+} from '#shared/window-ownership/window-claims'
 import type {
   OtherWindowTabOverview,
   WindowBoundsRect
-} from '../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-ownership-contracts'
 import {
   settleHeldPtyInput,
   type MainHeldPtyInputSegment
-} from '../../ipc/pty/delivery/pty-window-holder-bridge'
+} from '../../runtime/terminal/pty/pty-window-holder-bridge'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { SecondaryAppWindowKind } from '../window-list/window-list-types'
 import { waitUntilDesktopWindowReady } from './desktop-window-readiness'
@@ -37,7 +38,8 @@ export type DesktopWindowOwnershipCore = {
   currentClaimsSnapshot(): WindowOwnershipSnapshot
   claimsSnapshot(): Promise<WindowOwnershipSnapshot>
   listOtherWindowTabs(
-    askingWindowKey: string
+    askingWindowKey: string,
+    alsoIn?: WindowWorkspaceRef[]
   ): Promise<readonly OtherWindowTabOverview[]> | readonly OtherWindowTabOverview[]
   handleWindowClosing(windowKey: string, bounds: WindowBoundsRect | null): Promise<boolean>
   handleWindowUnregistered(windowKey: string): Promise<void> | void
@@ -71,7 +73,7 @@ export function createInProcessDesktopWindowOwnershipCore(
   deps: InProcessDesktopWindowOwnershipCoreDeps
 ): DesktopWindowOwnershipCore {
   const { runtime, movePtyToOwnerKey } = deps
-  const ownership = runtime.windowOwnership
+  const ownership = runtime.parts.window.windowOwnership
   return {
     ownerOf: (ws) => ownership.ownerOf(ws),
     ownerOfTab: (ws, tabId) => ownership.groups.ownerOfTab(ws, tabId),
@@ -83,7 +85,8 @@ export function createInProcessDesktopWindowOwnershipCore(
       await ownership.claimsReady
       return ownership.claimsSnapshot()
     },
-    listOtherWindowTabs: (askingWindowKey) => ownership.groups.listOtherWindowTabs(askingWindowKey),
+    listOtherWindowTabs: (askingWindowKey, alsoIn) =>
+      ownership.groups.listOtherWindowTabs(askingWindowKey, alsoIn),
     handleWindowClosing: (windowKey, bounds) => ownership.handleWindowClosing(windowKey, bounds),
     handleWindowUnregistered: (windowKey) => ownership.handleWindowUnregistered(windowKey),
     handleWindowRendererGone: (windowKey, expectedRendererId) =>

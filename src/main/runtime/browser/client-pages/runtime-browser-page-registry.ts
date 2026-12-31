@@ -1,6 +1,7 @@
+import type { RuntimeKey } from '../../construction/runtime-key'
 import { RuntimeBrowserPageLists } from './runtime-browser-page-lists'
-import { redactBrowserMetadata } from '../../../../shared/browser/browser-metadata-redaction'
-import { redactExtensionClientPageMetadata } from '../../../../shared/browser/client-hosting/browser-client-page-metadata-protocol'
+import { redactBrowserMetadata } from '#shared/browser/browser-metadata-redaction'
+import { redactExtensionClientPageMetadata } from '#shared/browser/client-hosting/browser-client-page-metadata-protocol'
 import {
   tabListOfPty,
   toWireWorkspaceId,
@@ -9,7 +10,7 @@ import {
 import {
   sameRuntimeBrowserPlacement,
   type RuntimeBrowserClientPlacement
-} from '../../../../shared/browser/client-hosting/runtime-browser-placement'
+} from '#shared/browser/client-hosting/runtime-browser-placement'
 import type { TeammateTabListKey } from '../../../bots/team-share/teammate-rules'
 import type {
   RuntimeBrowserClientPage,
@@ -328,10 +329,9 @@ export class RuntimeBrowserPageRegistry {
   }
 }
 
-/** Key by runtime object identity only; host types need no common member and this module reads no runtime state. */
-const registries = new WeakMap<WeakKey, RuntimeBrowserPageRegistry>()
+const registries = new WeakMap<RuntimeKey, RuntimeBrowserPageRegistry>()
 
-export function getRuntimeBrowserPageRegistry(runtime: WeakKey): RuntimeBrowserPageRegistry {
+export function getRuntimeBrowserPageRegistry(runtime: RuntimeKey): RuntimeBrowserPageRegistry {
   let registry = registries.get(runtime)
   if (!registry) {
     registry = new RuntimeBrowserPageRegistry()

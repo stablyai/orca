@@ -3,7 +3,9 @@ import Database from '../../../sqlite/sync-database'
 import type {
   AgentJournalMessageItem,
   AgentJournalRenderItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { buildAgentSessionHandoffContext } from '#shared/native-chat/transcript/agent-session-handoff-context'
+import { projectStructuredAgentSessionMessages } from '#shared/agent-session/view/structured-agent-session-message-projection'
 import { migrateJournalDomainSchema } from '../database/journal-domain-schema'
 import { writeJournalDomainCurrentItem } from '../items/journal-domain-current-item'
 import { runJournalTransaction } from '../database/journal-database'
@@ -181,6 +183,52 @@ it('recovers an accepted prompt behind command receipts and declined prompts', (
       }
     })
     expect(handoff(db, 128 * 1024, 256).items[0]?.itemId).toBe('delivered')
+  })
+})
+
+it('hands over a message that failed after /clear as unsent, and none from before it', () => {
+  const say = (id: string, sequence: number) =>
+    message(`orca:${id}`, sequence, 'user', [{ type: 'text', text: `Text of ${id}.` }])
+  const clear = item('clear', 2, {
+    kind: 'status',
+    text: 'Cleared context',
+    contextClear: { operationId: 'clear-1', afterFence: 1, clearedAt: 2 }
+  })
+  const sends = [say('failed-before', 1), say('failed-after', 4)]
+  withJournal([sends[0], clear, say('delivered', 3), sends[1]], (db) => {
+    const insert = db.prepare(`INSERT INTO journal_submission_attempts(
+      session_id,epoch,message_id,item_id,attempt_sequence,attempt_index,current,ordinal,submitted_at,
+      dispatch_state,fingerprint,payload_json,dispatch_fence
+    ) VALUES(?,?,?,?,1,0,1,?,?,'rejected',?,?,1)`)
+    for (const { itemId, sequence } of sends) {
+      const clientMessageId = itemId.slice('orca:'.length)
+      const submission = {
+        clientMessageId,
+        dispatchState: 'rejected',
+        payloadFingerprint: clientMessageId,
+        submittedAt: sequence,
+        resolvedAt: sequence
+      }
+      insert.run(
+        target.sessionId,
+        target.epoch,
+        clientMessageId,
+        itemId,
+        sequence,
+        sequence,
+        clientMessageId,
+        JSON.stringify(submission)
+      )
+    }
+    for (const context of [handoff(db), read(db)]) {
+      expect(context.submissions.map((sent) => sent.clientMessageId)).toEqual(['failed-after'])
+      const text = buildAgentSessionHandoffContext(
+        projectStructuredAgentSessionMessages(context.items, [], context.submissions)
+      )
+      expect(text).toContain('[user] Text of delivered.')
+      expect(text).toContain('[user unsent] Text of failed-after.')
+      expect(text).not.toContain('failed-before')
+    }
   })
 })
 

@@ -1,9 +1,9 @@
-import { InputRule, renderNestedMarkdownContent } from '@tiptap/core'
+import { InputRule, renderNestedMarkdownContent, type MarkdownToken } from '@tiptap/core'
 import { TaskItem } from '@tiptap/extension-list'
 import { NodeRange } from '@tiptap/pm/model'
 import { separateFromText } from './rich-markdown-list-item'
 
-export const RichMarkdownTaskItem = TaskItem.extend({
+const RichMarkdownTaskItem = TaskItem.extend({
   addInputRules() {
     return [
       ...(this.parent?.() ?? []),
@@ -61,6 +61,7 @@ export const RichMarkdownTaskItem = TaskItem.extend({
         renderChild: (child, index) =>
           separateFromText(
             helpers.renderChild?.(child, index) ?? helpers.renderChildren([child]),
+            child,
             node.content?.[index - 1]
           ),
         renderChildren(children) {
@@ -74,3 +75,28 @@ export const RichMarkdownTaskItem = TaskItem.extend({
     )
   }
 })
+
+/** Joins the wrapped lines of a task in a mixed list, whose first line ends with the key. */
+export function createRichMarkdownTaskItem(transportKey: string) {
+  return RichMarkdownTaskItem.extend({
+    parseMarkdown(token, helpers) {
+      const parse = (item: MarkdownToken) =>
+        TaskItem.config.parseMarkdown?.call(this, item, helpers) ?? []
+      if (!token.text?.endsWith(transportKey)) {
+        return parse(token)
+      }
+      const firstLine = token.text.slice(0, -transportKey.length)
+      const [wrapped, ...blocks] = token.nestedTokens ?? []
+      const isWrapped = wrapped?.type === 'paragraph'
+      const text = isWrapped
+        ? `${firstLine}\n${(wrapped.text ?? '').replace(/^[ \t]+/gm, '')}`
+        : firstLine
+      return parse({
+        ...token,
+        text,
+        tokens: helpers.tokenizeInline?.(text),
+        nestedTokens: isWrapped ? blocks : token.nestedTokens
+      })
+    }
+  })
+}

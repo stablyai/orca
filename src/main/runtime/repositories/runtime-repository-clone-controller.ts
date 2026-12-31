@@ -1,19 +1,16 @@
 import { randomUUID } from 'node:crypto'
 import { refuseWslHostWindowsDrivePath } from '../terminal/launch/wsl-host-windows-drive-guard'
-import { DEFAULT_REPO_BADGE_COLOR } from '../../../shared/repository/appearance/repo-badge-color'
+import { DEFAULT_REPO_BADGE_COLOR } from '#shared/repository/appearance/repo-badge-color'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../shared/repository/repo-types'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
-import { getGitCloneFailureMessage } from '../../../shared/git/remotes/git-clone-failure-message'
-import type {
-  CloneTargetArgs,
-  CloneTargetCheck
-} from '../../../shared/git/clone/clone-target-check'
+} from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import { getGitCloneFailureMessage } from '#shared/git/remotes/git-clone-failure-message'
+import type { CloneTargetArgs, CloneTargetCheck } from '#shared/git/clone/clone-target-check'
 import { admitClonePath } from '../../wsl/host-lifecycle/wsl-offline-project-admission'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import { ensureDirectory } from '../../filesystem/ensure-directory'
 import { getRepoName } from '../../git/repositories/repository-name'
@@ -116,12 +113,12 @@ export class RuntimeRepositoryCloneController {
     if (!trimmedDestination) {
       throw new Error('Clone destination is required')
     }
-    const [{ cloneUrlFromGitHubPage, deriveValidatedClonePath }, { runWithResolvedClonePathLock }] =
+    const [{ cloneUrlFromForgePage, deriveValidatedClonePath }, { runWithResolvedClonePathLock }] =
       await Promise.all([
         import('../../git/repositories/cloning/repo-clone-path'),
         import('../../git/repositories/cloning/clone-path-lock')
       ])
-    const trimmedUrl = cloneUrlFromGitHubPage(url.trim())
+    const trimmedUrl = cloneUrlFromForgePage(url.trim())
     const requestedClonePath = deriveValidatedClonePath({
       url: trimmedUrl,
       destination: trimmedDestination,

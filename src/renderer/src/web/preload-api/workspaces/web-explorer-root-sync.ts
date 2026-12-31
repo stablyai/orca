@@ -1,9 +1,9 @@
+import type { HostUiReply } from '#shared/rpc-contract/client-ui/client-ui-rpc-results'
 import type { PreloadApi } from '../../../../../preload/api-types'
-import type { PairedUiState } from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
 import { readJson, writeJson } from '../web-storage'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 
-type Roots = NonNullable<PairedUiState['explorerDisplayRootByWorktree']>
+type Roots = NonNullable<HostUiReply['ui']['explorerDisplayRootByWorktree']>
 type Updates = Parameters<PreloadApi['ui']['set']>[0]
 const PENDING_ROOTS_KEY = 'orca.web.pendingExplorerRoots.v1'
 
@@ -40,7 +40,7 @@ export function createWebExplorerRootSync() {
       }
     },
     /** Learns host support and replays queued roots before hydration, retaining any newer edit made during replay. */
-    async read(environmentId: string | undefined, ui: PairedUiState): Promise<void> {
+    async read(environmentId: string | undefined, ui: HostUiReply['ui']): Promise<void> {
       if (!environmentId) {
         return
       }

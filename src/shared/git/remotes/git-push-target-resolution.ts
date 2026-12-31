@@ -12,7 +12,7 @@ import { gitRefTargetsBranchOnRemote } from './git-remote-branch-name'
 import { createGitConfigSnapshotRunner } from '../commands/git-config-snapshot-runner'
 import { getGitCurrentBranchName } from '../refs/git-current-branch'
 
-export type ResolvedGitPushTarget = {
+type ResolvedGitPushTarget = {
   remote: string
   refspec: string
 }

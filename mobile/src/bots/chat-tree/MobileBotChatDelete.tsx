@@ -5,8 +5,7 @@ import { View, type HostInstance } from 'react-native'
 import { ArrowUpRight, Trash2 } from 'lucide-react-native'
 import {
   AGENT_SESSION_PHONE_DELETE_RUNTIME_CAPABILITY,
-  orcaChatDeleteRefusalText,
-  type OrcaChatDeleteResult
+  orcaChatDeleteRefusalText
 } from '../../../../src/shared/agent-session/chat-deletion/orca-chat-delete'
 import {
   botChatOffersDelete,
@@ -18,6 +17,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { callAgentSession } from '../../session/native-chat/agent-session/mobile-structured-agent-session-rpc'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
+import { failToast } from '../../components/feedback/fail-toast'
 
 // The desktop's wait: the host stops a running chat before it deletes it.
 const DELETE_TIMEOUT_MS = 120_000
@@ -42,7 +42,7 @@ export function useMobileBotChatDelete(
   }
   const remove = async (chat: BotChatTreeChat) => {
     try {
-      const result = await callAgentSession<OrcaChatDeleteResult>(
+      const result = await callAgentSession(
         client,
         'agentSession.delete',
         { sessionId: chat.chatId },
@@ -55,9 +55,9 @@ export function useMobileBotChatDelete(
         panel.routeBot.refresh()
         return
       }
-      showToast(orcaChatDeleteRefusalText(t, result.reason))
+      failToast(showToast, orcaChatDeleteRefusalText(t, result.reason))
     } catch {
-      showToast(t('chats.delete.failed', "Couldn't delete the chat"))
+      failToast(showToast, t('chats.delete.failed', "Couldn't delete the chat"))
     }
   }
   return (chat) =>

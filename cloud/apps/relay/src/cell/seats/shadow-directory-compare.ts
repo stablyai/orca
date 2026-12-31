@@ -6,7 +6,7 @@ import type { ShadowSeatDirectory } from './shadow-seat-directory.js'
 
 export type ShadowCompareRoute = 'sticky-verify' | 'resolve'
 
-export type ShadowCompareClass =
+type ShadowCompareClass =
   | 'agree'
   // Neither the database nor the map has the host.
   | 'agree-absent'
@@ -27,20 +27,20 @@ export type ShadowCompareClass =
   // As above, but the cell's heartbeat ran out after the last cell-list read (at most 30 s).
   | 'cell-unlive-pending'
 
-export type ShadowCompareVerdict = { class: ShadowCompareClass; explained: boolean }
+type ShadowCompareVerdict = { class: ShadowCompareClass; explained: boolean }
 
 export type ShadowCompareDatabaseAnswer = { cellId: string; assignmentEpoch: number } | null
 
-export const SHADOW_COMPARE_FLUSH_MS = 60_000
+const SHADOW_COMPARE_FLUSH_MS = 60_000
 // One poll/timeout/reconnect (~6s p95); cap explanations so lost leaves cannot look like lag forever.
-export const SHADOW_COMPARE_LAG_BOUND_MS = 10_000
+const SHADOW_COMPARE_LAG_BOUND_MS = 10_000
 // Half-open superseded controls linger through silence timeout + ping interval + map polling lag.
-export const SHADOW_COMPARE_SUPERSEDED_CLOSE_MS =
+const SHADOW_COMPARE_SUPERSEDED_CLOSE_MS =
   RELAY_PROTOCOL_LIMITS.controlSilenceTimeoutMs +
   RELAY_PROTOCOL_LIMITS.controlPingIntervalMs +
   SHADOW_COMPARE_LAG_BOUND_MS
 // Per class per flush window, so a systemic fault cannot flood the log.
-export const SHADOW_COMPARE_SAMPLES_PER_CLASS = 10
+const SHADOW_COMPARE_SAMPLES_PER_CLASS = 10
 
 // `countByCell` is keyed by cell, so bounded by the fleet; prototype-free, so any cell id is a key.
 type ShadowCompareCount = { count: number; countByCell: Record<string, number> }

@@ -7,12 +7,13 @@ import {
   type NotificationAttentionAcknowledgement,
   type NotificationSettings
 } from '../../../../shared/notifications/notification-settings-types'
-import { reserveNotificationCooldown } from '../../../../shared/notifications/notification-burst-cooldown'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { AgentStatusState } from '../../../../shared/agent-status/contracts/agent-status-types'
+import {
+  reserveNotificationCooldown,
+  reservePhoneAlertCooldown
+} from '#shared/notifications/notification-burst-cooldown'
 import {
   structuredPromptNoLongerPending,
-  type StructuredAttentionOrigin,
+  structuredPromptWasSettled,
   type StructuredAttentionState
 } from '../../../../shared/agent-session/view/agent-session-attention'
 import type {
@@ -24,53 +25,18 @@ import {
   MobileNotificationReplayBuffer,
   recordMobileNotificationDelivery
 } from './mobile-notification-replay'
-// Shared contract, not the dispatcher: phones typecheck this file and must not pull in Node timers.
 import type * as Rpc from '../../../../shared/rpc-contract/notifications/notifications-params'
 import { notifyRuntimeListeners as notify } from '../../events/runtime-listener-delivery'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import { MobileNotificationDismissalStore } from './mobile-notification-dismissal-store'
 import { DesktopClientPresenceTracker } from './desktop-client-presence-tracker'
 import type { DeliveredNotificationIdentity } from '../../../../shared/notifications/mobile-notification-identity'
+import type {
+  MobileNotificationDispatchEvent,
+  MobileNotificationEvent
+} from '#shared/notifications/mobile-notification-events'
 import { unscopeSharedFolderWorkspaceKey } from '../../../../shared/workspace/identity/shared-folder-workspace-id'
 import { StructuredQuestionRecovery as Recovery } from './structured-question-recovery'
-
-export type MobileNotificationDispatchEvent = {
-  type: 'notification'
-  legacySocketAllowed?: boolean
-  desktopAllowed?: boolean
-  desktopAway?: boolean
-  emittedAt?: number
-  source: 'agent-task-complete' | 'terminal-bell' | 'test' | 'plugin'
-  title: string
-  body: string
-  worktreeId?: string
-  workspaceExecutionHostId?: ExecutionHostId | null
-  /** The pane the phone opens on tap; old phones ignore it and open the workspace's default tab. */
-  paneKey?: string
-  /** See `NotificationDispatchRequest.executionHost`; old phones ignore it and open the desktop's. */
-  executionHost?: `runtime:${string}`
-  notificationId?: string
-  notificationSeq?: number
-  notificationEpoch?: string
-  // Additive state distinguishes input-needed from finished in push; old clients ignore it.
-  agentState?: AgentStatusState
-  agentTurnId?: string
-  /** See `NotificationDispatchRequest.attentionKey`: cooldowns key on it instead of the workspace. */
-  attentionKey?: string
-  structuredOrigin?: StructuredAttentionOrigin
-}
-
-export type MobileNotificationDismissEvent = {
-  type: 'dismiss'
-  notificationId: string
-  notificationSeq?: number
-  notificationEpoch?: string
-  dismissedDelivery?: DeliveredNotificationIdentity
-}
-
-export type MobileNotificationEvent =
-  | MobileNotificationDispatchEvent
-  | MobileNotificationDismissEvent
 
 /** The desktop push service, once it exists; absent on hosts that never started one. */
 export type MobilePushRegistrar = {
@@ -100,6 +66,7 @@ export class RuntimeMobileNotificationController {
   private readonly attentionReads = new NotificationAttentionReadFrontiers()
   private readonly listeners = new Set<(event: MobileNotificationEvent) => void>()
   private readonly legacyCooldown = new Map<string, number>()
+  private presence?: AbortController
   private readonly replay = new MobileNotificationReplayBuffer()
   private pushRegistrar: MobilePushRegistrar | null = null
   private dismissalStore: MobileNotificationDismissalStore | null = null
@@ -122,6 +89,8 @@ export class RuntimeMobileNotificationController {
   }
 
   closeDismissals(): Promise<void> {
+    this.presence?.abort()
+    this.presence = undefined
     this.pending.close()
     return this.dismissalStore?.close() ?? Promise.resolve()
   }
@@ -168,14 +137,22 @@ export class RuntimeMobileNotificationController {
       bindForget(() => this.desktopClients.forget(connectionId))
     }
     this.desktopClients.report(connectionId, away, Date.now())
+    if (!away && this.presence) {
+      this.presence.abort()
+      this.releasePresence(false)
+    }
   }
 
   // Unknown must not silence phones; require fresh desktop/local activity. Headless serves use attached desktops, whose silence means away (#31570).
-  private resolveDesktopAway(): boolean | undefined {
+  private resolveDesktopAway(
+    surface: ReturnType<typeof getRuntimeDesktopSurface>
+  ): boolean | undefined {
     if (this.desktopClients.anyPresent(Date.now())) {
       return false
     }
-    const surface = getRuntimeDesktopSurface()
+    if (surface.requestDesktopAway) {
+      return undefined
+    }
     return surface.isAwayForMobileNotifications ? surface.isAwayForMobileNotifications() : true
   }
 
@@ -184,11 +161,8 @@ export class RuntimeMobileNotificationController {
     return () => this.listeners.delete(listener)
   }
 
-  getListenerCount(): number {
-    return this.listeners.size
-  }
-
   dispatch(event: MobileNotificationEvent, retry?: Parameters<Recovery['defer']>[1]): void {
+    const surface = getRuntimeDesktopSurface()
     if (event.type === 'notification') {
       if (this.attentionReads.covers({ ...event, origin: event.structuredOrigin })) {
         return
@@ -197,18 +171,19 @@ export class RuntimeMobileNotificationController {
       const legacySocketAllowed =
         event.desktopAllowed !== false &&
         (event.emittedAt === undefined ||
-          reserveNotificationCooldown(
+          reservePhoneAlertCooldown(
             this.legacyCooldown,
             JSON.stringify([
               event.executionHost,
               event.attentionKey ?? event.worktreeId ?? 'global'
             ]),
+            event,
             event.emittedAt
-          ))
+          ) !== null)
       event = {
         ...event,
         legacySocketAllowed,
-        desktopAway: this.resolveDesktopAway()
+        desktopAway: this.resolveDesktopAway(surface)
       }
     }
     const recorded = recordMobileNotificationDelivery(
@@ -219,9 +194,58 @@ export class RuntimeMobileNotificationController {
       this.legacyCooldown,
       retry
     )
-    if (recorded) {
-      notify(this.listeners, (listener) => listener({ ...recorded }), 'mobile-notification')
+    if (!recorded) {
+      return
     }
+    if (this.presence) {
+      if (recorded.type === 'dismiss') {
+        if (!this.replay.dismissWhileHeld(recorded)) {
+          this.presence.abort()
+          this.releasePresence(undefined)
+          this.publish(recorded)
+        } else {
+          // Send the dismissal fence without advancing the socket cursor past held alerts.
+          const { notificationId, notificationEpoch, notificationSeq } = recorded
+          this.publish({
+            type: 'dismiss',
+            notificationId,
+            dismissedDelivery: recorded.dismissedDelivery ?? {
+              notificationId,
+              notificationEpoch,
+              notificationSeq
+            }
+          })
+        }
+      }
+      return
+    }
+    if (
+      recorded.type === 'notification' &&
+      recorded.desktopAway === undefined &&
+      surface.requestDesktopAway
+    ) {
+      const controller = new AbortController()
+      this.presence = controller
+      this.replay.holdFrom(recorded.notificationSeq)
+      void surface.requestDesktopAway(controller.signal).then((away) => {
+        if (!controller.signal.aborted) {
+          this.releasePresence(away)
+        }
+      })
+      return
+    }
+    this.publish(recorded)
+  }
+
+  private releasePresence(away: boolean | undefined): void {
+    this.presence = undefined
+    for (const event of this.replay.releaseHeld(away)) {
+      this.publish(event)
+    }
+  }
+
+  private publish(event: MobileNotificationEvent): void {
+    notify(this.listeners, (listener) => listener({ ...event }), 'mobile-notification')
   }
 
   getMissedSince(lastSeenSeq: number, epoch?: string) {
@@ -255,6 +279,7 @@ export class RuntimeMobileNotificationController {
     })
   }
 
+  /** Checks no reader: what a client read goes through `RuntimeEvents.acknowledgeOwnerAttention`. */
   acknowledgeAttention(
     acknowledgement: NotificationAttentionAcknowledgement,
     executionHost?: MobileNotificationDispatchEvent['executionHost']
@@ -273,16 +298,20 @@ export class RuntimeMobileNotificationController {
     }
   }
 
-  reconcileStructuredPromptAttention(state: StructuredAttentionState): void {
+  reconcileStructuredPromptAttention(
+    state: StructuredAttentionState,
+    source?: 'desktop-queue'
+  ): void {
+    // A desktop answer can wait across reconnect while the same chat raises another prompt.
+    const settled =
+      source === 'desktop-queue' ? structuredPromptWasSettled : structuredPromptNoLongerPending
     const workspaceId = unscopeSharedFolderWorkspaceKey(state.scope.workspaceId)
     const next =
       workspaceId === state.scope.workspaceId
         ? state
         : { ...state, scope: { ...state.scope, workspaceId } }
     for (const delivery of this.liveDeliveries()) {
-      if (
-        structuredPromptNoLongerPending(delivery.structuredOrigin, delivery.executionHost, next)
-      ) {
+      if (settled(delivery.structuredOrigin, delivery.executionHost, next)) {
         this.retireDelivery(delivery)
       }
     }

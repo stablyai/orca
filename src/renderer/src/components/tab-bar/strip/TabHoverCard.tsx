@@ -35,6 +35,10 @@ export function TabHoverCard({
   const setOpen = (next: boolean) =>
     select((current) => (next ? id : current === id ? null : current))
   const [gap, setGap] = useState<HTMLElement | null>(null)
+  // Keyboard focus can open another preview while the pointer rests in the gap.
+  if (gap && selected !== null && !open) {
+    setGap(null)
+  }
   useLayoutEffect(() => {
     if (!gap) {
       return

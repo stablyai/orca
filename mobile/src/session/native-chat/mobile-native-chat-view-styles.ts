@@ -7,8 +7,8 @@ const LOAD_EARLIER_HEIGHT = 44
 const RETRY_PILL_HEIGHT = 28
 
 export const stylesSheet = themedStyleSheet((colors) => ({
-  hidden: { display: 'none' },
-  gestureRoot: { flex: 1 },
+  // The chat's ground, for where its column has ridden up with the keyboard.
+  gestureRoot: { flex: 1, backgroundColor: colors.chatCanvas },
   root: {
     flex: 1,
     backgroundColor: colors.chatCanvas
@@ -55,7 +55,8 @@ export const stylesSheet = themedStyleSheet((colors) => ({
   },
   // Clear of the edge fades at either end.
   listContent: {
-    paddingVertical: spacing.lg,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.xl,
     flexGrow: 1
   },
   fab: {

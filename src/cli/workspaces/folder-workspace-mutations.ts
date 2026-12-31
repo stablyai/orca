@@ -50,7 +50,7 @@ async function showFolderWorkspace(
 
 /** Older Orcas edit the first folder that shares an id and delete every one, so they are refused before any change. */
 async function assertUniqueIdMutationSupported(client: RuntimeClient): Promise<RuntimeStatus> {
-  const status = await client.call<RuntimeStatus>('status.get')
+  const status = await client.call('status.get')
   if (
     !status.result.capabilities?.includes(FOLDER_WORKSPACE_UNIQUE_ID_MUTATION_RUNTIME_CAPABILITY)
   ) {

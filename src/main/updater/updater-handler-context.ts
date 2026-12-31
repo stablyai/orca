@@ -1,5 +1,5 @@
-import type { UpdateStatus } from '../../shared/updater/update-status-types'
-import type { UpdaterCodedMessage } from '../../shared/updater/updater-failure-copy'
+import type { UpdateStatus } from '#shared/updater/update-status-types'
+import type { UpdaterCodedMessage } from '#shared/updater/updater-failure-copy'
 import type { ElectronAutoUpdater } from './electron-updater-loader'
 import type { UpdaterCollaborators } from './updater-collaborators'
 import { abandonDeferredMacInstall } from './mac-install/updater-mac-install'
@@ -44,8 +44,15 @@ export type UpdaterHandlerContext = {
     source?: 'event' | 'promise' | 'fallback-promise',
     sourceError?: unknown
   ) => Promise<void>
-  sendErrorStatus: (failure: string | UpdaterCodedMessage, userInitiated?: boolean) => void
+  sendErrorStatus: (
+    failure: string | UpdaterCodedMessage,
+    userInitiated?: boolean,
+    sourceError?: unknown
+  ) => void
   sendStatus: (status: UpdateStatus) => void
+  hasActiveDownloadAttempt: () => boolean
+  publishDownloadProgress: (version: string, percent: number, transferred: number) => void
+  handleDownloadErrorEvent: (error: unknown) => boolean
   publishUpdateOffer: (
     status: UpdateStatus,
     options: { eligible: boolean; backgroundCheck: boolean }
@@ -121,8 +128,13 @@ export function createUpdaterHandlerContext(
     restoreReleaseUpdateSource: () => feed.restoreRelease(),
     sendCheckFailureStatus: (message, userInitiated, source, sourceError) =>
       failures.report(message, userInitiated, source, sourceError),
-    sendErrorStatus: (failure, userInitiated) => status.sendError(failure, userInitiated),
+    sendErrorStatus: (failure, userInitiated, sourceError) =>
+      status.sendError(failure, userInitiated, sourceError),
     sendStatus: (next) => downloads.publishProgress(next),
+    hasActiveDownloadAttempt: () => downloads.hasActiveDownloadAttempt(),
+    publishDownloadProgress: (version, percent, transferred) =>
+      downloads.publishDownloadProgress(version, percent, transferred),
+    handleDownloadErrorEvent: (error) => downloads.handleDownloadErrorEvent(error),
     publishUpdateOffer: (offer, options) => downloads.publishOffer(offer, options),
     scheduleAutomaticUpdateCheck: (delayMs) => schedule.scheduleIn(delayMs),
     shouldSuppressMissingManifestPrereleaseFallbackEvent: (message, error) =>

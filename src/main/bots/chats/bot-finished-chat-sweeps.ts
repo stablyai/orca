@@ -17,6 +17,7 @@ import {
 } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import {
   botChatLastActivityAt,
+  botKeepsFinishedChats,
   closeableBotChat,
   closeFinishedBotChat,
   closeIdleFinishedChat,
@@ -25,10 +26,11 @@ import {
   newestItemCloseAt,
   QUIET_BOT_CHAT_CLOSE_MS,
   sideChatOwesNothingSync,
-  taskChatInUse,
+  botChatInUseSince,
   type FinishedBotChatCloseReason
 } from './bot-finished-chat-close'
 import { isHeldInChatTab } from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
+import { isBotBackgroundRun } from '../automations/bot-background-run-records'
 import { createDeletedBotOrphanSweeper } from './bot-finished-chat-eligibility'
 
 export const QUIET_BOT_CHAT_SWEEP_INTERVAL_MS = 24 * 60 * 60 * 1000
@@ -81,8 +83,8 @@ type FinishedBotChat = {
   sessionId: OrcaSessionId
   lastActivityAt: number
   why: FinishedBotChatCloseReason
-  /** When a task chat's newest item closed. */
-  closedAt?: number
+  /** Check for reopens and personal sends after this cutoff before spending the startup budget. */
+  inUseAfter?: number
 }
 
 /** Finds finished and quiet bot chats for the startup eligibility check, plus quiet tabless
@@ -98,6 +100,7 @@ async function finishedBotChatsByLastUse(
   const lineageRootOf = createCanonicalOrcaSessionResolver(conversationRecordReader(store))
   const chatOf = botHomeChatOf(store, bots)
   const quietBefore = hostNow(host) - QUIET_BOT_CHAT_CLOSE_MS
+  const keepingChats = new Set(bots.filter((bot) => botKeepsFinishedChats(runtime, bot)))
   const chatsByBot = new Map<
     Bot,
     { sessionId: OrcaSessionId; ids: OrcaSessionId[]; lastActivityAt: number }[]
@@ -116,11 +119,14 @@ async function finishedBotChatsByLastUse(
     if (!bot) {
       if (
         lastActivityAt <= quietBefore &&
-        !isHeldInChatTab(store, sessionId, runtime, teammateTabs) &&
+        !isHeldInChatTab(store, sessionId, runtime.parts.chats, teammateTabs) &&
         orphans.isCandidate(record)
       ) {
         finished.push({ bot: null, sessionId, lastActivityAt, why: 'quiet' })
       }
+      continue
+    }
+    if (keepingChats.has(bot) && !isBotBackgroundRun(runtime.parts.bots.lookAround, record)) {
       continue
     }
     const chats = chatsByBot.get(bot) ?? []
@@ -132,7 +138,9 @@ async function finishedBotChatsByLastUse(
     chatsByBot.set(bot, chats)
   }
   const itemsStore =
-    chatsByBot.size > 0 ? await runtime.botItems?.existingStore?.().catch(() => null) : null
+    chatsByBot.size > 0
+      ? await runtime.parts.bots.botItems?.existingStore?.().catch(() => null)
+      : null
   for (const [bot, chats] of chatsByBot) {
     const held = itemsStore
       ? await itemsStore
@@ -159,9 +167,24 @@ async function finishedBotChatsByLastUse(
       }
       const closedAt = newestItemCloseAt(ids, held.lastClosedAt)
       if (closedAt !== null) {
-        finished.push({ bot, sessionId, lastActivityAt, why: 'task', closedAt })
+        const quiet = lastActivityAt <= quietBefore && closedAt <= quietBefore
+        finished.push({
+          bot,
+          sessionId,
+          lastActivityAt,
+          why: quiet ? 'quiet' : 'task',
+          inUseAfter: quiet ? quietBefore : closedAt
+        })
       } else if (lastActivityAt <= quietBefore) {
-        finished.push({ bot, sessionId, lastActivityAt, why: 'quiet' })
+        // A send can update the record before there is a completed turn.
+        const updatedAt = store.getConversation(sessionId)?.updatedAt ?? 0
+        finished.push({
+          bot,
+          sessionId,
+          lastActivityAt,
+          why: 'quiet',
+          inUseAfter: updatedAt > quietBefore ? quietBefore : undefined
+        })
       }
     }
   }
@@ -178,14 +201,14 @@ export async function closeFinishedBotChatsOnStart(
   if (!host || host.deps.store.readOnly) {
     return 0
   }
-  const bots = runtime.bots.list()
+  const bots = runtime.parts.bots.records.list()
   const orphans = createOrphanSweeper(runtime, bots, botsRoot)
-  const teammateTabs = runtime.teammateChatTabSessionIds?.()
+  const teammateTabs = runtime.parts.chats.teammateChatTabSessionIds()
   const finished = await finishedBotChatsByLastUse(runtime, host, bots, orphans, teammateTabs)
   const reader = conversationRecordReader(host.deps.store)
   let closed = 0
   let taken = 0
-  for (const [index, { bot, sessionId, why, closedAt }] of finished.entries()) {
+  for (const [index, { bot, sessionId, why, inUseAfter }] of finished.entries()) {
     if (taken >= START_PASS_LIMIT) {
       break
     }
@@ -199,9 +222,10 @@ export async function closeFinishedBotChatsOnStart(
       bot
         ? !chat ||
           !sideChatOwesNothingSync(runtime, bot.id, chat.fromIds, chat.matchIds) ||
-          // A task chat still in use stays open, so it takes no slot.
-          (closedAt !== undefined && (await taskChatInUse(host, reader, chat.sessionId, closedAt)))
-        : isHeldInChatTab(host.deps.store, sessionId, runtime, teammateTabs) ||
+          // A chat still in use stays open, so it takes no slot.
+          (inUseAfter !== undefined &&
+            (await botChatInUseSince(host, reader, chat.sessionId, inUseAfter)))
+        : isHeldInChatTab(host.deps.store, sessionId, runtime.parts.chats, teammateTabs) ||
           host.reads.subscriberCount(sessionId) > 0
     ) {
       continue
@@ -241,12 +265,12 @@ export async function closeQuietBotChats(
   if (!host || host.deps.store.readOnly) {
     return 0
   }
-  const bots = runtime.bots.list()
+  const bots = runtime.parts.bots.records.list()
   const store = host.deps.store
   const currentTime = now ?? hostNow(host)
   const chatOf = botHomeChatOf(store, bots)
   const orphans = createOrphanSweeper(runtime, bots, botsRoot)
-  const teammateTabs = runtime.teammateChatTabSessionIds?.()
+  const teammateTabs = runtime.parts.chats.teammateChatTabSessionIds()
   const openIds = openSessionIds(store)
   const start = openIds.length > 0 && cursor ? cursor.offset % openIds.length : 0
   let visited = 0
@@ -260,7 +284,7 @@ export async function closeQuietBotChats(
     if (
       !found ||
       currentTime - botChatLastActivityAt(found.record) < QUIET_BOT_CHAT_CLOSE_MS ||
-      isHeldInChatTab(store, found.sessionId, runtime, teammateTabs) ||
+      isHeldInChatTab(store, found.sessionId, runtime.parts.chats, teammateTabs) ||
       (!found.bot && !orphans.isCandidate(found.record))
     ) {
       continue

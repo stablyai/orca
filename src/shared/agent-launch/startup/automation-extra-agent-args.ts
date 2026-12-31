@@ -11,14 +11,14 @@ import { COPILOT_EFFORT_LEVELS } from '../../agent-session/options/catalog-provi
 import { PI_THINKING_LEVELS } from '../../agent-session/options/reconciliation/structured-agent-session-effective-effort'
 import { findOptionOccurrence } from '../../cli/command-option-occurrence'
 import {
-  quoteStartupArg,
   tokenizeStartupCommand,
+  typedStartupArgQuoter,
   type AgentStartupShell
 } from './tui-agent-startup-shell'
 import type { TuiAgent } from '../catalog/tui-agent'
 import { TUI_AGENT_DISPLAY_NAMES } from '../catalog/tui-agent-display-names'
 
-export const EXTRA_AGENT_ARGS_MAX_BYTES = 4096
+const EXTRA_AGENT_ARGS_MAX_BYTES = 4096
 export const EXTRA_AGENT_ARGS_HOST_UPDATE_REQUIRED =
   'Update Orca on this host to use extra arguments.'
 export const EXTRA_AGENT_ARGS_REQUIRE_FRESH_SESSION =
@@ -142,11 +142,11 @@ function extraAgentArgsFailure(
   return { ok: false, error, errorCode, ...(params ? { errorParams: params } : {}) }
 }
 
-export type ParsedExtraAgentArgs =
+type ParsedExtraAgentArgs =
   | { ok: true; tokens: string[]; kinds: ReadonlySet<ExtraAgentArgKind> }
   | ExtraAgentArgsFailure
 
-export type MergedAgentArgs = { ok: true; agentArgs: string } | { ok: false; error: string }
+type MergedAgentArgs = { ok: true; agentArgs: string } | { ok: false; error: string }
 
 /** Saved extras as the launch sees them; whitespace-only text means none. */
 export function hasExtraAgentArgs(value: string | null | undefined): value is string {
@@ -306,6 +306,7 @@ export function mergeExtraAgentArgs(args: {
 export function mergeParsedExtraAgentArgs(args: {
   agent: TuiAgent
   defaultArgs: string | null | undefined
+  extraAgentArgs: string | undefined
   extras: Extract<ParsedExtraAgentArgs, { ok: true }>
   shell: AgentStartupShell
 }): MergedAgentArgs {
@@ -320,7 +321,8 @@ export function mergeParsedExtraAgentArgs(args: {
   const kept = removeDefaultsFor(args.agent, extras.kinds, defaults.tokens)
   const terminator = agentArgTerminatorIndex(args.agent, kept)
   const merged = [...kept.slice(0, terminator), ...extras.tokens, ...kept.slice(terminator)]
-  const agentArgs = merged.map((token) => quoteStartupArg(token, args.shell)).join(' ')
+  const typed = `${defaultArgs} ${args.extraAgentArgs ?? ''}`
+  const agentArgs = merged.map(typedStartupArgQuoter(typed, args.shell)).join(' ')
   // Why: the launch re-tokenizes this string; refuse rather than launch different argv.
   const reparsed = tokenizeStartupCommand(agentArgs, args.shell)
   if (

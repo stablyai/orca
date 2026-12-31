@@ -8,7 +8,7 @@ import {
   getUpstreamStatus,
   invalidateGitUpstreamStatusReads
 } from '../source-control/upstream/upstream'
-import { hasUpstreamPatchIdCollision } from '../../../shared/git/remotes/git-upstream-status'
+import { hasUpstreamPatchIdCollision } from '#shared/git/remotes/git-upstream-status'
 import { gitPull } from './remote'
 
 let root = ''

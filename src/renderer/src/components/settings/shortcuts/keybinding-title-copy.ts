@@ -1,14 +1,14 @@
-import { agentTabActionId } from '../../../../../shared/keybindings/definitions'
+import { agentTabActionId } from '#shared/keybindings/definitions'
 import type {
   AgentTabActionId,
   KeybindingActionId,
   KeybindingDefinition,
   PluginKeybindingActionId
-} from '../../../../../shared/keybindings/types'
+} from '#shared/keybindings/types'
 import {
   ALL_TUI_AGENTS,
   TUI_AGENT_DISPLAY_NAMES
-} from '../../../../../shared/agent-launch/catalog/tui-agent-display-names'
+} from '#shared/agent-launch/catalog/tui-agent-display-names'
 import { translate } from '@/i18n/i18n'
 import { searchKeywords, uniqueKeywords } from '../search/settings-search-keywords'
 import { botsSearchKeywords } from '../workspace-cleanup/workspace-cleanup-settings-search'
@@ -152,6 +152,10 @@ const STATIC_TITLE_COPY = {
     translate('keybindings.title.terminalExpandPane', 'Expand / collapse pane'),
   'terminal.setTitle': () => translate('keybindings.title.128cce6e6d', 'Set title…'),
   'chat.find': () => translate('keybindings.title.chatFind', 'Find in chat'),
+  'chat.increaseEffort': () =>
+    translate('keybindings.title.chatIncreaseEffort', 'Increase reasoning effort'),
+  'chat.decreaseEffort': () =>
+    translate('keybindings.title.chatDecreaseEffort', 'Decrease reasoning effort'),
   'botItem.back': () => translate('keybindings.title.botItemBack', 'Back to items'),
   'botItem.previous': () => translate('keybindings.title.botItemPrevious', 'Previous item'),
   'botItem.next': () => translate('keybindings.title.botItemNext', 'Next item'),

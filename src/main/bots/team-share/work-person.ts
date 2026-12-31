@@ -17,6 +17,7 @@ import {
   readTaskCreatorStarters
 } from '../../runtime/orchestration/db/dispatch-context/dispatch-starters'
 import { resolveStructuredWorkerIdentityForSession } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-authority'
+import type { TerminalRecordsPart } from '../../runtime/terminal/records/terminal-records-part'
 import {
   readBotConversationActsFor,
   readBotConversationActsForMany,
@@ -27,8 +28,10 @@ import { chatWorkPerson, type WorkPerson } from './chat-work-person'
 export { chatWorkPerson, type WorkPerson }
 
 export type WorkPersonSources = BotConversationActsForSources & {
-  bots: { list: () => readonly Pick<Bot, 'shares'>[] }
-  getTerminalHandleForPaneKey?: (paneKey: string) => string | null
+  parts: {
+    bots: { records: { list: () => readonly Pick<Bot, 'shares'>[] } }
+    records: Pick<TerminalRecordsPart, 'getTerminalHandleForPaneKey'>
+  }
 }
 
 /** A Run's person, by its Dispatch's `starter_person`: `account:<id>` a teammate, anything else (the
@@ -47,8 +50,10 @@ export function isWorkOf(person: WorkPerson, reader: BotHomeOf): boolean {
 
 export const isOwnerWork = (person: WorkPerson): boolean => isWorkOf(person, 'owner')
 
-function hasAccountShare(sources: Pick<WorkPersonSources, 'bots'>): boolean {
-  return sources.bots.list().some((bot) => bot.shares?.some((share) => share.kind === 'account'))
+function hasAccountShare(sources: { parts: Pick<WorkPersonSources['parts'], 'bots'> }): boolean {
+  return sources.parts.bots.records
+    .list()
+    .some((bot) => bot.shares?.some((share) => share.kind === 'account'))
 }
 
 /** Whose work a structured session is: its worker Dispatch's starter, else its acts-for stamp, else the owner. */
@@ -56,7 +61,7 @@ export function workPersonOfSession(sources: WorkPersonSources, sessionId: strin
   if (!hasAccountShare(sources)) {
     return 'owner'
   }
-  const db = sources.getExistingOrchestrationDb()
+  const db = sources.parts.orchestration.getExistingOrchestrationDb()
   if (!db) {
     return 'owner'
   }
@@ -88,10 +93,10 @@ export function workPersonOfPane(
   if (sessionId !== null) {
     return workPersonOfSession(sources, sessionId)
   }
-  const run = sources
+  const run = sources.parts.orchestration
     .getExistingOrchestrationDb()
     ?.dispatchLookup.findActiveDispatchForAssignee(
-      sources.getTerminalHandleForPaneKey?.(paneKey) ?? '',
+      sources.parts.records.getTerminalHandleForPaneKey(paneKey) ?? '',
       paneKey
     )
   return run ? runWorkPerson(run.starter_person) : 'owner'
@@ -130,11 +135,14 @@ export function readWorkPeople(
   tasks: Map<string, WorkPerson>
 } {
   // No database yet: no stamped chat, Dispatch or Task.
-  const db = sources.getExistingOrchestrationDb()
+  const db = sources.parts.orchestration.getExistingOrchestrationDb()
   const chats = ids.chats ?? []
+  // Both an unstamped chat and one stamped solely for the owner read as the owner, even in a teammate's list.
   const stamps = readBotConversationActsForMany(
     sources,
-    chats.filter((chat) => !chat.whoseHome).map((chat) => chat.chatId)
+    chats.filter((chat) => !chat.whoseHome).map((chat) => chat.chatId),
+    db,
+    'work-person'
   )
   const people = <K>(rows: Map<K, string | null>) =>
     new Map([...rows].map(([key, starter]) => [key, runWorkPerson(starter)]))

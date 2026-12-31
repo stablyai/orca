@@ -5,8 +5,9 @@ import {
   WorkspacePortProbePageParams,
   WorkspacePortScanHostParams,
   WorkspacePortScanParams
-} from '../../../../../shared/rpc-contract/workspaces/workspace-ports-params'
+} from '#shared/rpc-contract/workspaces/workspace-ports-params'
 import { probeWorkspacePortPage } from '../../../../ports/workspace-port-page-probe'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const WORKSPACE_PORT_METHODS = [
   defineMethod({
@@ -15,7 +16,7 @@ export const WORKSPACE_PORT_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorkspacePortScanParams,
-    handler: async (params, { runtime }) =>
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['workspacePorts.scan']> =>
       runtime.parts.commands.workspacePorts.scan(params.repoId, params.background)
   }),
   defineMethod({
@@ -24,7 +25,7 @@ export const WORKSPACE_PORT_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorkspacePortKillParams,
-    handler: async (params, { runtime }) =>
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['workspacePorts.kill']> =>
       runtime.parts.commands.workspacePorts.kill({
         repoId: params.repoId,
         pid: params.pid,
@@ -37,7 +38,8 @@ export const WORKSPACE_PORT_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused', viewWindow: 'own-fact' },
     params: WorkspacePortProbePageParams,
-    handler: async (params) => probeWorkspacePortPage(params)
+    handler: async (params): Promise<RpcResultByMethod['workspacePorts.probePage']> =>
+      probeWorkspacePortPage(params)
   }),
   defineMethod({
     name: 'workspacePorts.scanHost',
@@ -45,7 +47,7 @@ export const WORKSPACE_PORT_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorkspacePortScanHostParams,
-    handler: async (params, { runtime }) =>
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['workspacePorts.scanHost']> =>
       runtime.parts.commands.workspacePorts.scanOnHost(params.worktree)
   }),
   defineMethod({
@@ -54,7 +56,7 @@ export const WORKSPACE_PORT_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorkspacePortKillHostParams,
-    handler: async (params, { runtime }) =>
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['workspacePorts.killHost']> =>
       runtime.parts.commands.workspacePorts.killOnHost({
         worktree: params.worktree,
         executionHostId: params.executionHostId,

@@ -1,12 +1,12 @@
 import type Database from '../../../sqlite/sync-database'
 import { isDeepStrictEqual } from 'node:util'
-import { agentJournalLinkageFields } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalLinkageFields } from '#shared/agent-session/journal/agent-session-journal-producer'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { readJournalStoredItem } from '../items/journal-stored-output-rows'
 
 type Target = { sessionId: string; epoch: string }
 
-export type RetainedFailure = {
+type RetainedFailure = {
   itemId: string
   item: AgentJournalRenderItem
   at: number

@@ -32,6 +32,8 @@ import {
   MobileSessionTabSummariesContext,
   useMobileSessionTabSummaryChannel
 } from './tabs/use-mobile-session-tab-summaries'
+import { SessionStepStage } from './motion/SessionStepStage'
+import { useSessionPageMotion } from './motion/use-session-page-motion'
 import { SESSION_PANE_INTENT_PARAM } from './session-pane-intent'
 import { useSessionRouteRequest } from './use-session-route-request'
 
@@ -62,7 +64,7 @@ export function MobileSessionSurface({
   const { setMobileSessionRootRef } = controller.accessorySelection
   const layout = useResponsiveLayout()
   const { itemsOnPhone, openBotPanel, routeBot, openItemNumber } = controller.bot
-  const { rememberItemChat } = controller.fileActions.itemReturn
+  const { rememberChat } = controller.fileActions.chatReturn
   const latestChatTabScope: BotChatTabScope = {
     client: controller.connection.client,
     routeBot,
@@ -81,14 +83,15 @@ export function MobileSessionSurface({
       openBotChatTab(
         { chatId: chat.chatId, home: chat.home === true },
         chatTabScopeRef.current,
-        (opened) => rememberItemChat(opened, null)
+        (opened) => rememberChat(opened)
       )
     },
-    [rememberItemChat]
+    [rememberChat]
   )
   // From the wide layout up the sidebar docks as a column; a phone, sideways too, slides the session aside.
   const sidebar = useMobileSessionSidebar(layout.isWideLayout)
   const summaries = useMobileSessionTabSummaryChannel()
+  const motion = useSessionPageMotion()
   // A notification naming a tab here lands on that tab, not behind the sidebar.
   const paneRequest = useSessionRouteRequest('paneKey', SESSION_PANE_INTENT_PARAM)
   const { open: sidebarOpen, docked: sidebarDocked, close: closeSidebar } = sidebar
@@ -101,6 +104,8 @@ export function MobileSessionSurface({
     controller.presentation.presentedConnState !== 'connected' ||
     controller.presentation.connectionEscalated ||
     controller.presentation.showConnectionRetry
+  // The header beside a docked sidebar names the outage already.
+  const besideOutage = connectionIssue && sidebarDocked
   const openItem = useMemo(
     () =>
       itemsOnPhone ? (itemUid: string) => openBotPanel({ item: itemUid, fromChat: true }) : null,
@@ -134,16 +139,24 @@ export function MobileSessionSurface({
             controller={controller}
             sidebar={sidebar}
             summaries={summaries}
-            place={controller.presentation.terminalSummary}
-            connectionIssue={connectionIssue}
+            place={
+              besideOutage
+                ? (controller.presentation.place ?? '')
+                : controller.presentation.terminalSummary
+            }
+            connectionIssue={connectionIssue && !besideOutage}
           />
         }
       >
-        <View style={styles.kavInner}>
+        <SessionStepStage
+          tabId={controller.tabState.activeSessionTabId}
+          step={controller.fileActions.chatReturn.stepRef}
+        >
           <MobileSessionHeader
             controller={controller}
             summaries={summaries}
             sidebar={sidebar}
+            motion={motion}
             connectionIssue={connectionIssue}
           />
           <MobileWorkerAutoCloseStrip controller={controller} />
@@ -157,6 +170,7 @@ export function MobileSessionSurface({
                     <MobileSessionTabSummariesContext.Provider value={summaries}>
                       <MobileSessionContentRow
                         controller={controller}
+                        motion={motion}
                         connectionIssue={connectionIssue}
                       />
                     </MobileSessionTabSummariesContext.Provider>
@@ -165,7 +179,7 @@ export function MobileSessionSurface({
               </BotChatOpenContext.Provider>
             </BotItemNumberOpenContext.Provider>
           </BotItemOpenContext.Provider>
-        </View>
+        </SessionStepStage>
       </MobileSessionSidebarStage>
       <MobileSessionSheets controller={controller} />
     </View>

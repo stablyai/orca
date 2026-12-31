@@ -1,7 +1,7 @@
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { keybindingMatchesInput } from '../../../../../shared/keybindings/matching'
-import type { KeybindingInput } from '../../../../../shared/keybindings/types'
+import { keybindingMatchesInput } from '#shared/keybindings/matching'
+import type { KeybindingInput } from '#shared/keybindings/types'
 
 type PlainTextPasteChordEvent = KeybindingInput & {
   defaultPrevented: boolean

@@ -36,14 +36,21 @@ export class ReattachLiveDataDeferral {
     }
   }
 
-  beginIfUnowned(ownerGeneration: number): void {
-    if (!this.owners.has(ownerGeneration)) {
-      this.begin(ownerGeneration)
+  /** Whether this call began a deferral, which then needs its own `finish`. */
+  beginIfUnowned(ownerGeneration: number): boolean {
+    if (this.owners.has(ownerGeneration)) {
+      return false
     }
+    this.begin(ownerGeneration)
+    return true
   }
 
   defer(chunk: DeferredReattachLiveDataChunk): void {
     this.queue?.enqueue(chunk)
+  }
+
+  setCovered(seq: number | undefined, image: number): void {
+    this.queue?.setCovered(seq, image)
   }
 
   finish(accepted: boolean, ownerGeneration: number): void {

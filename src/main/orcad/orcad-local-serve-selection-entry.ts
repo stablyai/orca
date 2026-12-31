@@ -4,8 +4,8 @@ import process from 'node:process'
 import {
   formatServeRuntimeSelection,
   ORCAD_LOCAL_SERVE_SELECTION_FLAGS as FLAGS
-} from '../../shared/remote-runtime/serve-supervisor/orcad-local-serve-selection'
-import { errorMessage } from '../../shared/errors/error-message'
+} from '#shared/remote-runtime/serve-supervisor/orcad-local-serve-selection'
+import { errorMessage } from '#shared/errors/error-message'
 import { selectServeRuntime } from './serve-startup/orcad-local-serve-selection'
 import { pruneDesktopOrcadArtifactCache } from './artifact-slots/orcad-artifact-cache-retention'
 import { findAppImageNodeRuntime } from '../node-runtime/appimage-bundled-node-runtime'

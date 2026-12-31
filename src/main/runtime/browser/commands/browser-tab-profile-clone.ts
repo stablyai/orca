@@ -1,4 +1,4 @@
-import type { BrowserTabProfileCloneResult } from '../../../../shared/browser/runtime/runtime-browser-contracts'
+import type { BrowserTabProfileCloneResult } from '#shared/browser/runtime/runtime-browser-contracts'
 import { BrowserError } from '../../../browser/browser-error'
 import { browserSessionRegistry } from '../../../browser/sessions/profiles/browser-session-registry'
 import type { BrowserClientPageOpeningHost } from '../client-pages/browser-client-page-opening'
@@ -13,7 +13,7 @@ import type {
 } from './browser-command-contracts'
 import type { RuntimeBrowserCommandTargets } from './browser-command-targets'
 
-export type BrowserTabProfileCloneDependencies = {
+type BrowserTabProfileCloneDependencies = {
   host: BrowserClientPageOpeningHost &
     Pick<
       RuntimeBrowserCommandHost,

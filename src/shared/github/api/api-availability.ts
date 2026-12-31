@@ -1,7 +1,7 @@
 // Share gh/Octokit reachability classification between main PR refresh and renderer task fan-out.
 // Auth/permission/404 are user-actionable, not outages; return null for those.
 
-export type GitHubUnavailableKind = 'server_error' | 'network' | 'rate_limited'
+type GitHubUnavailableKind = 'server_error' | 'network' | 'rate_limited'
 
 // Rate-limit 403 must outrank ordinary permission interpretation.
 const RATE_LIMITED_PATTERN =
@@ -13,7 +13,7 @@ const SERVER_ERROR_PATTERN =
 
 // Cover DNS/refusal/reset/timeouts in Node errno and gh Go-client forms.
 const NETWORK_PATTERN =
-  /timeout|\btimed out\b|\bno such host\b|could not resolve host|could not resolve to a host|\bnetwork(?:error| (?:error|unavailable|unreachable|request failed))\b|\bconnection (?:refused|reset)\b|\berror connecting to\b|\bfailed to connect to\b|\bdial tcp\b|\bi\/o timeout\b|\bfetch failed\b|\bsocket hang up\b|ENOTFOUND|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|ENETUNREACH/i
+  /timeout|\btimed out\b|\bno such host\b|could not resolve host|could not resolve to a host|\bnetwork(?:error| (?:error|unavailable|unreachable|request failed))\b|\bconnection (?:refused|reset)\b|\berror connecting to\b|\bfailed to connect to\b|\bdial tcp\b|\bi\/o timeout\b|\bfetch failed\b|\bsocket hang up\b|\b(?:ENOTFOUND|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|ENETUNREACH)\b/i
 
 /** Classify reachability failures; return null for auth, permission, 404, validation and other errors. */
 export function classifyGitHubUnavailable(message: string): GitHubUnavailableKind | null {
