@@ -6157,6 +6157,7 @@
       "orderBy": "排序依據",
       "title": "篩選與顯示",
       "done": "完成",
+      "reset": "重設",
       "repositories": "存放庫",
       "sort": "排序",
       "project": "專案",
@@ -10274,7 +10275,6 @@
       "backToBots": "返回 Bots",
       "newChat": "新聊天",
       "yourChats": "你的聊天",
-      "backLabel": "Bots",
       "reconnecting": "正在重新連線至 {{owner}} 的電腦…"
     },
     "newAgentChatUnavailable": "無法使用",

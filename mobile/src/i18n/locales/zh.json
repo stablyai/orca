@@ -6306,6 +6306,7 @@
       "orderBy": "排序依据",
       "title": "筛选和显示",
       "done": "完成",
+      "reset": "重置",
       "repositories": "仓库",
       "sort": "排序",
       "project": "项目",
@@ -10136,7 +10137,6 @@
       "backToBots": "返回 bots",
       "newChat": "新建聊天",
       "yourChats": "你的聊天",
-      "backLabel": "Bots",
       "reconnecting": "正在重新连接到 {{owner}} 的电脑…"
     },
     "newAgentChatUnavailable": "不可用",

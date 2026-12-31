@@ -6604,6 +6604,7 @@
       "orderBy": "Order by",
       "title": "Filter & display",
       "done": "Done",
+      "reset": "Reset",
       "repositories": "Repositories",
       "sort": "Sort",
       "project": "Project",
@@ -9550,7 +9551,6 @@
       "backToBots": "Back to bots",
       "newChat": "New chat",
       "yourChats": "Your chats",
-      "backLabel": "Bots",
       "reconnecting": "Reconnecting to {{owner}}’s computer…"
     },
     "upcoming": {

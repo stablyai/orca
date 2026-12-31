@@ -6375,6 +6375,7 @@
       "orderBy": "並び順",
       "title": "フィルターと表示",
       "done": "完了",
+      "reset": "リセット",
       "repositories": "リポジトリ",
       "sort": "並べ替え",
       "project": "プロジェクト",
@@ -10335,7 +10336,6 @@
       "backToBots": "ボット一覧に戻る",
       "newChat": "新しいチャット",
       "yourChats": "自分のチャット",
-      "backLabel": "ボット",
       "reconnecting": "{{owner}} さんのコンピューターに再接続中…"
     },
     "newAgentChatUnavailable": "利用不可",

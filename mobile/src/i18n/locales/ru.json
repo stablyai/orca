@@ -6798,6 +6798,7 @@
       "orderBy": "Упорядочить по",
       "title": "Фильтр и отображение",
       "done": "Готово",
+      "reset": "Сбросить",
       "repositories": "Репозитории",
       "sort": "Сортировка",
       "project": "Проект",
@@ -10544,7 +10545,6 @@
       "backToBots": "К ботам",
       "newChat": "Новый чат",
       "yourChats": "Ваши чаты",
-      "backLabel": "Боты",
       "reconnecting": "Переподключение к компьютеру {{owner}}…"
     },
     "newAgentChatUnavailable": "Недоступно",

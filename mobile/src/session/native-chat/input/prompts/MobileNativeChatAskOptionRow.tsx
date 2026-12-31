@@ -66,7 +66,7 @@ export function MobileNativeChatAskOptionRow({
         >
           {selected ? (
             multi ? (
-              <Check size={14} color={colors.bgBase} strokeWidth={3} />
+              <Check size={14} color={colors.onAccent} strokeWidth={3} />
             ) : (
               <View style={styles.dot} />
             )
@@ -111,12 +111,12 @@ const stylesSheet = themedStyleSheet((colors) => ({
   markRound: { borderRadius: radii.pill },
   markSquare: { borderRadius: radii.mark },
   markOn: { borderColor: colors.textPrimary },
-  markSquareOn: { backgroundColor: colors.textPrimary },
+  markSquareOn: { backgroundColor: colors.accentBlue },
   dot: {
     width: DOT_SIZE,
     height: DOT_SIZE,
     borderRadius: radii.pill,
-    backgroundColor: colors.textPrimary
+    backgroundColor: colors.accentBlue
   },
   titleLine: {
     flexDirection: 'row',
