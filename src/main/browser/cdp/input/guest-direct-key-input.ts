@@ -84,6 +84,9 @@ async function runEditCommand(
     case 'paste':
       webContents.paste()
       return
+    case 'delete':
+      webContents.delete()
+      return
     default: {
       // Electron's own methods edit nothing in a page without focus, where an agent usually works.
       const expression = `document.execCommand(${JSON.stringify(command)})`
