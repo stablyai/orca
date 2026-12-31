@@ -43,8 +43,8 @@ describe('ingestRgJsonLine', () => {
     expect(Array.from(acc.fileMap.values())[0].matchCount).toBe(2)
   })
 
-  it('skips a line ripgrep reports with no submatch', () => {
-    // Why: a lookbehind like (?<!\s)// reports nonmatching lines with empty submatches; they were counted and highlighted.
+  it('skips a line without a submatch unless it is blank', () => {
+    // rg sends [] for `// setup` when searching (?<!\s)//, and for blank lines that match ^(?!foo).
     const acc = createAccumulator()
     ingestRgJsonLine(makeMatch('/root/a.ts', 2, [], '// setup'), '/root', acc, 100)
     ingestRgJsonLine(
@@ -53,8 +53,9 @@ describe('ingestRgJsonLine', () => {
       acc,
       100
     )
-    expect(acc.totalMatches).toBe(1)
-    expect(Array.from(acc.fileMap.values())[0].matchCount).toBe(1)
+    ingestRgJsonLine(makeMatch('/root/a.ts', 4, [], ''), '/root', acc, 100)
+    ingestRgJsonLine(makeMatch('/root/a.ts', 5, [], '\r'), '/root', acc, 100)
+    expect(Array.from(acc.fileMap.values())[0].matches.map(({ line }) => line)).toEqual([3, 4, 5])
   })
 })
 

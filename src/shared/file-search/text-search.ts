@@ -139,10 +139,6 @@ export function ingestRgJsonLine(
     return 'continue'
   }
   const data = msg.data
-  // Why: ripgrep reports a line with no submatch (e.g. a lookbehind that fails there); it is not a match.
-  if (data.submatches?.length === 0) {
-    return 'continue'
-  }
   const rawPath = data.path?.text
   if (typeof rawPath !== 'string') {
     // File APIs accept strings, so byte-only filenames cannot be opened losslessly.
@@ -157,6 +153,10 @@ export function ingestRgJsonLine(
   const absPath = resolveSearchResultPath(rootPath, mappedPath)
   const relPath = normalizeRelativePath(relativeToSearchRoot(rootPath, absPath), rootPath)
   const { text: lineContent, readOffset } = decodeRipgrepLine(data.lines)
+  // A failed lookbehind can leave a line without a submatch, but ripgrep also omits it on blank lines that do match.
+  if (data.submatches?.length === 0 && !/^\r?$/.test(lineContent)) {
+    return 'continue'
+  }
   const locate = createMatchLineLocator(lineContent, data.line_number ?? 0)
   for (const sub of ripgrepMatchRanges(lineContent, data.submatches ?? [], readOffset, () => {
     acc.truncated = true
