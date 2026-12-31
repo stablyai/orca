@@ -13,9 +13,10 @@ import {
 import { CsvPreviewWorkerClient } from './worker/csv-preview-worker-client'
 import { CsvPreviewError } from '@/lib/editor/csv/csv-preview-error'
 
-const CACHE_CELLS = 512 * 1024
-const CACHE_BYTES = 8 * 1024 * 1024
-const CACHE_PAGES = 64
+const CACHE_CELLS = 128 * 1024
+const CACHE_BYTES = 2 * 1024 * 1024
+const CACHE_PAGES = 24
+const CACHE_IDLE_EVICT_MS = 60_000
 type CachedPage = { rows: string[][]; cells: number; bytes: number }
 
 export class CsvPagedPreview {
@@ -23,6 +24,9 @@ export class CsvPagedPreview {
   private cache = new Map<number, CachedPage>()
   private cacheCells = 0
   private cacheBytes = 0
+  private cacheIdleTimer: ReturnType<typeof setTimeout> | null = null
+  private delimiter = ','
+  private encoding: CsvIndex['encoding'] = 'utf-8'
   private canceled = false
 
   constructor(private readonly file: CsvFilePreview) {}
@@ -71,19 +75,22 @@ export class CsvPagedPreview {
 
   async buildIndex(delimiter: string, onProgress: (bytes: number) => void): Promise<CsvIndex> {
     await this.validateSnapshot()
-    await this.worker.request({ kind: 'init', delimiter })
+    this.delimiter = delimiter
+    const jobId = this.worker.allocateJobId()
+    await this.worker.request({ kind: 'init', jobId, delimiter })
     for (let offset = 0; offset < this.file.snapshot.size;) {
       const end = Math.min(this.file.snapshot.size, offset + MAX_FILE_RANGE_READ_BYTES)
       const bytes = await this.read(offset, end)
-      await this.worker.request({ kind: 'feed', bytes })
+      await this.worker.request({ kind: 'feed', jobId, bytes })
       offset = end
       onProgress(offset)
     }
     await this.validateSnapshot()
-    const value = await this.worker.request({ kind: 'finish' })
+    const value = await this.worker.request({ kind: 'finish', jobId })
     if (value.kind !== 'index') {
       throw new Error('CSV worker did not return an index')
     }
+    this.encoding = value.index.encoding
     return value.index
   }
 
@@ -134,10 +141,17 @@ export class CsvPagedPreview {
     if (cached) {
       this.cache.delete(pageIndex)
       this.cache.set(pageIndex, cached)
+      this.touchCacheIdleTimer()
       return cached.rows
     }
     const bytes = await this.read(range.start, range.end)
-    const value = await this.worker.request({ kind: 'parse', bytes, stripBom: range.start === 0 })
+    const value = await this.worker.request({
+      kind: 'parse',
+      bytes,
+      stripBom: range.start === 0,
+      delimiter: this.delimiter,
+      encoding: this.encoding
+    })
     if (value.kind !== 'rows' || value.rows.length !== range.rowCount) {
       throw new CsvPreviewError('page-boundary-mismatch')
     }
@@ -168,6 +182,7 @@ export class CsvPagedPreview {
       this.cacheBytes -= evicted?.bytes ?? 0
       this.cache.delete(first)
     }
+    this.touchCacheIdleTimer()
     return value.rows
   }
 
@@ -177,7 +192,26 @@ export class CsvPagedPreview {
     this.worker.close()
   }
 
+  private clearCacheIdleTimer(): void {
+    if (this.cacheIdleTimer !== null) {
+      clearTimeout(this.cacheIdleTimer)
+      this.cacheIdleTimer = null
+    }
+  }
+
+  private touchCacheIdleTimer(): void {
+    this.clearCacheIdleTimer()
+    if (this.cache.size === 0 || this.canceled) {
+      return
+    }
+    this.cacheIdleTimer = setTimeout(() => {
+      this.cacheIdleTimer = null
+      this.clearCache()
+    }, CACHE_IDLE_EVICT_MS)
+  }
+
   private clearCache(): void {
+    this.clearCacheIdleTimer()
     this.cache.clear()
     this.cacheCells = 0
     this.cacheBytes = 0
