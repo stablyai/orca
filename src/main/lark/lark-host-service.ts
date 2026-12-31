@@ -108,7 +108,8 @@ export class LarkHostService {
       hasChat: this.hasChat,
       sendNotice: (app, event, text) =>
         replyLarkText(this.clients.get(app.appId), event.messageId, text),
-      sendNote: (app, ev, text) => replyLarkNote(this.clients.get(app.appId), ev.messageId, text),
+      sendNote: (app, event, text) =>
+        replyLarkNote(this.clients.get(app.appId), event.messageId, text),
       onOwnerPaired: (app, ownerOpenId, chatId) =>
         completeLarkOwnerPairing(this, app, ownerOpenId, chatId, this.deps.onOwnerPaired),
       onPromptAnswer: (...args) => this.bridge.answerPrompt(...args),
