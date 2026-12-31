@@ -143,4 +143,47 @@ describe('continued attach snapshotSeq during live output', () => {
       session.ptyWindowHolders.dispose()
     }
   })
+
+  it('keeps a line position given out before the saved text is joined', async () => {
+    const runtime = createRuntime()
+    const ptyId = 'pty-adopt-position'
+    const pty = runtime.parts.registry.recordPtyWorktree(ptyId, WORKTREE_ID, { connected: true })
+    const handle = runtime.parts.records.terminalHandles.issuePty(pty)
+    const read = (cursor: number) => runtime.parts.queries.readTerminal(handle, { cursor })
+    let given: Awaited<ReturnType<typeof read>> | undefined
+    try {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: completePaneAdoption only invokes provider.spawn during attach.
+      const provider = {
+        spawn: async () => {
+          runtime.parts.ingestion.onPtyData(ptyId, 'L3\r\nL4\r\n', 2)
+          // The reader's wait ends before the reply, so its position is among the live lines.
+          given = await read(0)
+          return {
+            id: ptyId,
+            isReattach: true,
+            snapshot: 'L1\r\nL2\r\n',
+            snapshotCols: GRID.cols,
+            snapshotRows: GRID.rows,
+            providerSequence: { value: 8, generation: 'continued' as const }
+          }
+        }
+      } as unknown as IPtyProvider
+      await completePaneAdoption({
+        runtime,
+        store: undefined,
+        provider,
+        connectionId: null,
+        spawnOptions: GRID,
+        owner: { tabId: TAB_ID, leafId: LEAF_ID, ptyId },
+        worktreeId: WORKTREE_ID
+      })
+      runtime.parts.ingestion.onPtyData(ptyId, 'L5\r\n', 3)
+      expect(given?.tail).toEqual(['L3', 'L4'])
+      expect((await read(Number(given?.nextCursor))).tail).toEqual(['L5'])
+      expect((await read(0)).tail).toEqual(['L1', 'L2', 'L3', 'L4', 'L5'])
+    } finally {
+      clearProviderPtyState(ptyId, { exitProven: true })
+      await runtime.parts.exits.onPtyExit(ptyId, 0)
+    }
+  })
 })

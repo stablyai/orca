@@ -35,6 +35,19 @@ type RestorableTerminalTailRecord = {
   tailPreview: string | null
 }
 
+/** Lines read before the saved text is joined count from here: more than any saved text holds,
+ *  so their positions stay valid once it is put in front. */
+export const UNJOINED_LINES_START = MAX_RESTORE_TAIL_SEED_CHARS
+
+export function numberLinesAfterSavedText(records: readonly RestorableTerminalTailRecord[]): void {
+  for (const record of records) {
+    // Any other count already continues positions given out earlier.
+    if (record.tailLinesTotal === record.tailTranscriptBuffer.length) {
+      record.tailLinesTotal += UNJOINED_LINES_START
+    }
+  }
+}
+
 export function restoredTerminalTailSeedAllowed(record: RestorableTerminalTailRecord): boolean {
   return (
     record.lastOutputAt === null &&

@@ -198,16 +198,25 @@ export class HeadlessScreensPart implements HeadlessScreens {
     if (!seed) {
       return
     }
+    // Positions already given out must keep naming the same lines.
+    const { tailLinesTotal } = pty
+    const numbered = tailLinesTotal > pty.tailTranscriptBuffer.length
+    // The saved text is re-rendered, so its lines ahead of live output are a guess until that arrives.
+    const ahead = lead > early ? snapshot.slice(early - lead).split('\n').length - 1 : 0
     const checks = input().waitBlockedChecks
     checks.flushPending(ptyId)
     for (const target of targets) {
       applyRestoredTerminalTailSeed(target, seed, { claimOwner: target === pty })
       target.tailWaitState = undefined
+      if (numbered) {
+        target.tailLinesTotal = tailLinesTotal + ahead
+      }
     }
     if (lead > early) {
-      pty.tailSeedThrough = sequence.value + lead
+      pty.tailSeedThrough = { seq: sequence.value + lead, lines: numbered ? -ahead : null }
     }
-    checks.primeBaselineFromSeededTail(ptyId, true)
+    checks.forget(ptyId)
+    checks.primeBaselineFromSeededTail(ptyId)
   }
 
   resolveProviderSnapshotSequence(

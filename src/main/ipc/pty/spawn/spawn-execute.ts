@@ -21,6 +21,7 @@ import {
 } from '../../../pty/host-env/saved-resume-admission'
 import { cancelRegistration, failPtySpawnExecute } from './spawn-execute-failure'
 import { providerSnapshotLead } from '../../../runtime/terminal/output/provider-sequence-reconciliation'
+import type { TerminalOutputPart } from '../../../runtime/terminal/output/terminal-output-part'
 import { matchEarlyAttachOutput } from './early-attach-output'
 import type { PtySpawnOperationState, PtySpawnExecutionFacts } from './spawn-operation-state'
 import { excludeReplacedPaneOwner } from '../pane/replaced-pane-owner'
@@ -38,12 +39,6 @@ import { noteLocalWslTerminalSpawn } from './spawn-wsl-distro-notes'
 import { forwardLaunchEnvToWsl } from './terminal-project-env'
 import { spawnAdmittedStart } from './spawn-admitted-start'
 
-function holdResumedOutput(ctx: PtySpawnOperationState, ptyId: string) {
-  return ctx.ownsNewIncarnation
-    ? undefined
-    : ctx.deps.runtime?.parts.output.holdFirstAttachOutput(ptyId)
-}
-
 export async function executePtySpawn(
   ctx: PtySpawnOperationState,
   facts: PtySpawnExecutionFacts,
@@ -51,7 +46,7 @@ export async function executePtySpawn(
 ): Promise<void> {
   const args = ctx.args
   let awaitingAnotherStart = false
-  let held: ReturnType<typeof holdResumedOutput>
+  let held: ReturnType<TerminalOutputPart['holdFirstAttachOutput']>
   // A terminal start proves its distro started only if it began after any stop of it.
   const spawnStartedAt = performance.now()
   try {
@@ -94,7 +89,9 @@ export async function executePtySpawn(
             preserveExisting: !ctx.ownsNewIncarnation || Boolean(stablePaneOwnerCandidate)
           }
         ) ?? false
-      held = holdResumedOutput(ctx, expectedPtyId)
+      held = ctx.ownsNewIncarnation
+        ? undefined
+        : ctx.deps.runtime?.parts.output.holdFirstAttachOutput(expectedPtyId)
     }
     const sequenceBeforeProviderSpawn = expectedPtyId
       ? (ctx.deps.runtime?.parts.output.getPtyOutputSequence(expectedPtyId) ?? 0)

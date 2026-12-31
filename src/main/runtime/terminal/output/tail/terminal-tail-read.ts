@@ -6,6 +6,7 @@ import type {
 import { sliceFromCodeUnitStart } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { trimTerminalLineRight } from './terminal-tail-line-controls'
 import { sliceTailLines, tailLineAt, type TerminalTailLineSource } from './terminal-tail-state'
+import { UNJOINED_LINES_START } from './terminal-tail-restore-seed'
 import {
   DEFAULT_TERMINAL_READ_LIMIT,
   MAX_TERMINAL_PREVIEW_CHARS,
@@ -86,7 +87,9 @@ export function readTerminalTail(args: {
       handle: args.handle,
       status: args.status,
       tail,
-      truncated: args.cursor < oldestCursor,
+      // Numbers skipped ahead of saved text name no lines.
+      truncated:
+        args.cursor < oldestCursor && (args.bufferTruncated || latestCursor < UNJOINED_LINES_START),
       limited: tail.length < availableCount,
       oldestCursor: String(oldestCursor),
       nextCursor: String(nextCursor),

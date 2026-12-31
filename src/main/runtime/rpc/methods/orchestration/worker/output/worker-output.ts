@@ -195,7 +195,6 @@ async function readTerminalOutput(
     throw sourceChanged()
   }
   const terminal = await args.runtime.parts.queries.readTerminal(args.terminalHandle, {
-    waitForAttach: true,
     cursor: cursor?.source === 'terminal' ? cursor.position : undefined,
     limit: args.limit
   })

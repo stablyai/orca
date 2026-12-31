@@ -24,6 +24,7 @@ import type { PtyHost } from '../lifecycle/pty-host-contract'
 import type { PtyRegistry } from '../lifecycle/pty-registry-contract'
 import type { HeadlessScreens } from '../output/headless-screens-contract'
 import type { RuntimeProviderSnapshotReadOptions } from '../output/provider-snapshot-read-options'
+import type { TerminalOutputPart } from '../output/terminal-output-part'
 import type { TerminalRecords } from '../records/terminal-records-contract'
 import type { MainSurfaces } from '../surface/main-surfaces-contract'
 import type { RestoredHandlePanes } from '../surface/restored-handle-panes'
@@ -62,6 +63,7 @@ export type TerminalQueriesDeps = {
   records: TerminalRecords
   catalog: WorkspaceLookups
   ptyHost: PtyHost
+  output: Pick<TerminalOutputPart, 'firstAttachOf'>
   sessions: SavedSessions
   screens: HeadlessScreens
   input: TerminalInput

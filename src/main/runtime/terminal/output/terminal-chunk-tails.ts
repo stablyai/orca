@@ -90,26 +90,32 @@ export class TerminalChunkTails {
       observeTerminalCommandPaint(pty, data, normalized.text, at)
     )
     // The snapshot may already show this live output. Only the line buffers skip it.
-    let tail = normalized
-    if (pty.tailSeedThrough !== undefined) {
-      const covered = pty.tailSeedThrough - (seq - rawLength)
-      if (seq >= pty.tailSeedThrough) {
-        pty.tailSeedThrough = undefined
-      }
-      if (covered > 0) {
-        if (covered >= rawLength) {
-          return normalized
+    let tail: NormalizedChunk | null = normalized
+    const seeded = pty.tailSeedThrough
+    const covered = seeded ? seeded.seq - (seq - rawLength) : 0
+    if (seeded && covered > 0) {
+      if (covered < rawLength && (transformed || rawLength !== data.length)) {
+        // No place to cut: repeated lines beat lost ones.
+        pty.tailTruncated = true
+      } else {
+        tail =
+          covered < rawLength
+            ? normalizeTerminalChunk(data.slice(covered), pty.tailPendingAnsi)
+            : null
+        if (seeded.lines !== null) {
+          seeded.lines += data.slice(0, covered).split('\n').length - 1
         }
-        if (transformed || rawLength !== data.length) {
-          pty.tailTruncated = true
-          return normalized
-        }
-        tail = normalizeTerminalChunk(data.slice(covered), pty.tailPendingAnsi)
       }
     }
-    pty.tailPendingAnsi = tail.pendingAnsi
-    appendToTail(pty, tail)
-    this.deps.input.waitBlockedChecks.schedule(ptyId, tail.text, at)
+    if (seeded && seq >= seeded.seq) {
+      pty.tailLinesTotal += seeded.lines ?? 0
+      pty.tailSeedThrough = undefined
+    }
+    if (tail) {
+      pty.tailPendingAnsi = tail.pendingAnsi
+      appendToTail(pty, tail)
+    }
+    this.deps.input.waitBlockedChecks.schedule(ptyId, normalized.text, at)
     return normalized
   }
 

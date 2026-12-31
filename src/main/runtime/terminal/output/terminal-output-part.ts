@@ -48,6 +48,7 @@ export class TerminalOutputPart implements TerminalOutput {
   readonly agentStatusPublisher: TerminalAgentStatusPublisher
   readonly commandCodeCompletion: CommandCodeCompletion
 
+  private readonly firstAttaches = new Map<string, Promise<void>>()
   private readonly publishedOutputRings = new TerminalPublishedOutputRings()
   private readonly providerModeTrackersByPtyId = new Map<string, TerminalKittyKeyboardModeTracker>()
   // OSC 9999 status frames can span PTY chunks.
@@ -205,7 +206,22 @@ export class TerminalOutputPart implements TerminalOutput {
     if (this.outputSequences.has(ptyId) || (pty && !restoredTerminalTailSeedAllowed(pty))) {
       return undefined
     }
-    return this.retainPublishedTerminalOutput(ptyId)
+    const held = this.retainPublishedTerminalOutput(ptyId)
+    const { promise, resolve } = Promise.withResolvers<void>()
+    this.firstAttaches.set(ptyId, promise)
+    const release = () => {
+      held.release()
+      if (this.firstAttaches.get(ptyId) === promise) {
+        this.firstAttaches.delete(ptyId)
+      }
+      resolve()
+    }
+    return { ring: held.ring, release }
+  }
+
+  /** Settles once a first attach in flight has put the saved text in front of the live lines. */
+  firstAttachOf(ptyId: string): Promise<void> | undefined {
+    return this.outputSequences.reconciled().has(ptyId) ? undefined : this.firstAttaches.get(ptyId)
   }
 
   /** Keeps this PTY's published output from now on, so a phone stream can later resume from it. */
