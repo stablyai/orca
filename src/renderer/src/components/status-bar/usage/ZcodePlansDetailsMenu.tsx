@@ -1,20 +1,18 @@
-import React, { useCallback, useContext, useState } from 'react'
-import { UserPlus } from 'lucide-react'
-import { Card } from '@/components/ui/card'
-import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
+import React, { useCallback, useContext, useEffect, useState } from 'react'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { AccountSwitchSection } from '../accounts/AccountSwitchList'
+import { AccountSwitchRowItem } from '../accounts/AccountSwitchRowItem'
+import { useZcodePlanCredentials } from '../../settings/accounts/usage/use-zcode-plan-credentials'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
-import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import type {
   ProviderRateLimits,
   ZcodePlanUsage
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { ACCOUNTS_SECTION_IDS } from '../../settings/accounts/accounts-search'
 import { zcodePlanSiteShortLabel } from '../../settings/accounts/usage/zcode-plan-usage-windows'
-import { InlineUsageSkeleton } from './InlineProviderUsage'
+import { InlineUsageBars, InlineUsageSkeleton } from './InlineProviderUsage'
 import { ProviderDetailsMenu, UsageProviderRefreshContext } from './ProviderDetailsMenu'
-import { ProviderPanel } from './provider-usage-panel'
 import type { OwnerUsageRateLimits } from './use-owner-usage-rate-limits'
 
 function formatPlanCardTitle(
@@ -41,17 +39,37 @@ export function ZcodePlansDetailsMenu({
   const [open, setOpen] = useState(false)
   const openSettingsTarget = appStoreActions.openSettingsTarget
   const openSettingsPage = appStoreActions.openSettingsPage
-  const usagePercentageDisplay = normalizeUsagePercentageDisplay(
-    useAppStoreKey('usagePercentageDisplay')
-  )
   const refreshContext = useContext(UsageProviderRefreshContext)
   const isRefreshing = refreshContext ? refreshContext.isProviderRefreshing('zcode') : false
 
   const owner = ownerUsage.owner
+  const target = owner?.target
+  const ownerKey = target?.kind === 'environment' ? target.environmentId : 'local'
+  const [lastPlans, setLastPlans] = useState<{ ownerKey: string; plans: ZcodePlanUsage[] } | null>(
+    null
+  )
+  const currentPlans = ownerUsage.rateLimits.zcodePlans
+  useEffect(() => {
+    if (!open || !target || (!currentPlans && zcode.status !== 'fetching')) {
+      setLastPlans(null)
+    } else if (currentPlans?.length) {
+      setLastPlans((previous) =>
+        previous?.ownerKey === ownerKey && previous.plans === currentPlans
+          ? previous
+          : { ownerKey, plans: currentPlans }
+      )
+    }
+  }, [open, target, ownerKey, currentPlans, zcode.status])
+
+  // Selecting a plan clears the roster until the host publishes the refreshed accounts.
+  const pendingPlans =
+    owner && lastPlans?.ownerKey === ownerKey && zcode.status === 'fetching'
+      ? lastPlans.plans
+      : undefined
   const plans =
     zcode.usageMetadata?.unverifiableOwner || zcode.usageMetadata?.ownerNotSetUp
       ? undefined
-      : ownerUsage.rateLimits.zcodePlans
+      : (currentPlans ?? pendingPlans)
 
   const openAccountSettings = useCallback((): void => {
     setOpen(false)
@@ -73,6 +91,8 @@ export function ZcodePlansDetailsMenu({
     return (
       <ProviderDetailsMenu
         provider={zcode}
+        open={open}
+        onOpenChange={setOpen}
         asSubmenu={asSubmenu}
         triggerContent={triggerContent}
         ariaLabel={defaultAria}
@@ -87,8 +107,6 @@ export function ZcodePlansDetailsMenu({
   const primary = plans[0]
   const primarySite = primary.site ? zcodePlanSiteShortLabel(primary.site, t) : null
   const primaryLabel = formatPlanCardTitle(primary, defaultLabel, primarySite)
-  const secondaryPlans = plans.slice(1)
-
   return (
     <ProviderDetailsMenu
       provider={primary.rateLimits ?? zcode}
@@ -100,47 +118,76 @@ export function ZcodePlansDetailsMenu({
       open={open}
       onOpenChange={setOpen}
     >
-      {secondaryPlans.length > 0 ? (
-        <div className="max-h-[min(300px,45vh)] space-y-2 overflow-y-auto px-2 pb-2 scrollbar-sleek">
-          {secondaryPlans.map((plan) => {
-            const siteText = plan.site ? zcodePlanSiteShortLabel(plan.site, t) : null
-            const cardTitle = formatPlanCardTitle(plan, defaultLabel, siteText)
-            return (
-              <Card key={plan.planId} size="sm">
-                <div className="space-y-3 px-2.5">
-                  <div className="min-h-5 min-w-0 truncate text-sm font-medium" title={cardTitle}>
-                    {cardTitle}
-                  </div>
-                  {plan.rateLimits ? (
-                    <ProviderPanel
-                      p={plan.rateLimits}
-                      embedded
-                      showResetCredits={false}
-                      usagePercentageDisplay={usagePercentageDisplay}
-                      className={
-                        isRefreshing ? 'animate-pulse motion-reduce:animate-none' : undefined
-                      }
-                    />
-                  ) : (
-                    <InlineUsageSkeleton />
-                  )}
-                </div>
-              </Card>
-            )
-          })}
-        </div>
-      ) : null}
-      <DropdownMenuSeparator />
-      <DropdownMenuItem onSelect={openAccountSettings}>
-        {secondaryPlans.length === 0 ? (
-          <>
-            <UserPlus className="size-3.5" />
-            {t('auto.components.status.bar.StatusBar.addAnotherAccount', 'Add another account…')}
-          </>
-        ) : (
-          t('auto.components.status.bar.StatusBar.75ded02687', 'Manage Accounts…')
-        )}
-      </DropdownMenuItem>
+      {open && (
+        <PlanAccounts
+          key={ownerKey}
+          plans={plans}
+          ownerUsage={ownerUsage}
+          isRefreshing={isRefreshing || !currentPlans}
+          pending={!currentPlans}
+          onOpenSettings={openAccountSettings}
+        />
+      )}
     </ProviderDetailsMenu>
+  )
+}
+
+function PlanAccounts({
+  plans,
+  ownerUsage,
+  isRefreshing,
+  pending,
+  onOpenSettings
+}: {
+  plans: ZcodePlanUsage[]
+  ownerUsage: OwnerUsageRateLimits
+  isRefreshing: boolean
+  pending: boolean
+  onOpenSettings: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const { owner, remoteUnreachable } = ownerUsage
+  const credentials = useZcodePlanCredentials(plans[0].rateLimits?.updatedAt, owner?.target)
+  const disabled =
+    pending ||
+    !owner ||
+    remoteUnreachable ||
+    isWebClientLocation() ||
+    credentials.access !== 'ready' ||
+    !credentials.supportsMultiPlan ||
+    credentials.credentialBusy
+  const targets = plans.map((plan, index) => ({ ...plan, active: index === 0 }))
+  return (
+    <AccountSwitchSection
+      heading={t('auto.components.status.bar.AccountSwitchList.accounts', 'Accounts')}
+      targets={targets}
+      panelShowsActiveAccount
+      onOpenSettings={onOpenSettings}
+    >
+      {targets.map(({ planId, label, site, active, rateLimits }) => (
+        <AccountSwitchRowItem
+          key={planId}
+          label={
+            label || t('auto.components.settings.ZcodePlanAccountsSection.title', 'GLM Coding Plan')
+          }
+          detail={site ? zcodePlanSiteShortLabel(site, t) : null}
+          active={active}
+          disabled={disabled || active}
+          onSelect={(event) => {
+            event.preventDefault()
+            void credentials.selectPlan(planId)
+          }}
+        >
+          {rateLimits ? (
+            <InlineUsageBars
+              limits={rateLimits}
+              isFetching={isRefreshing || rateLimits.status === 'fetching'}
+            />
+          ) : (
+            <InlineUsageSkeleton />
+          )}
+        </AccountSwitchRowItem>
+      ))}
+    </AccountSwitchSection>
   )
 }
