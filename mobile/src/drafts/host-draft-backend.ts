@@ -1,7 +1,12 @@
-import { deviceStoreDraftBackend, type DurableDraftRowBackend } from './durable-draft-rows'
+import {
+  deviceStoreDraftBackend,
+  splitDraftRowKey,
+  type DurableDraftRowBackend
+} from './durable-draft-rows'
 
 // Native Home has no page bridge to bind the paired computer to draft reads and writes.
-export function hostDraftBackend(hostId: string, key: string): DurableDraftRowBackend {
+export function hostDraftBackend(key: string): DurableDraftRowBackend {
+  const { hostId, storeKey } = splitDraftRowKey(key)
   const store = async () => (await import('../device-store/device-store')).processDeviceStore()
   return deviceStoreDraftBackend(
     {
@@ -9,6 +14,6 @@ export function hostDraftBackend(hostId: string, key: string): DurableDraftRowBa
       read: async (table, keys) => (await store()).read(hostId, table, keys),
       write: async (table, ops) => (await store()).write(hostId, table, ops)
     },
-    key
+    storeKey
   )
 }

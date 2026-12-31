@@ -52,6 +52,7 @@ export function GitHubProjectRows({
     githubProjectGroupField: groupField,
     githubProjectSections,
     githubProjectSummaryFields,
+    hostId,
     insets,
     pullBoard,
     pullingBoard,
@@ -84,11 +85,11 @@ export function GitHubProjectRows({
         setActionItem(task)
         const rowId = [...tasks].find(([, rowTask]) => rowTask === task)?.[0]
         if (rowId) {
-          void carryProjectRowCommentDraft(rowId, task)
+          void carryProjectRowCommentDraft(hostId, rowId, task)
         }
       }
     },
-    [setActionItem, tasks]
+    [hostId, setActionItem, tasks]
   )
   const readTaskAhead = useCallback(
     (task: TaskItem) => client && readTaskDetailAhead(client, task),

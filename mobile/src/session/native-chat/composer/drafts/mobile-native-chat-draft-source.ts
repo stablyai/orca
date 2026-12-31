@@ -1,4 +1,5 @@
 // What a chat's unsent draft saves to disk, and how a saved one comes back.
+import { canonicalJson } from '#shared/json/canonical-json'
 import {
   mobileNativeChatDraftDestinationScopes,
   mobileNativeChatDraftInputScopes,
@@ -15,26 +16,83 @@ import {
   writeMobileNativeChatDraftSkills
 } from './mobile-native-chat-draft-table'
 import {
+  holdsMobileNativeChatInFlightSend,
   readMobileNativeChatInFlightSendsByScope,
   registerSavedMobileNativeChatInFlightSends,
   restoredFiles,
   restoredImages,
+  retireMobileNativeChatInFlightSends,
   savedMobileNativeChatFiles
 } from '../delivery/mobile-native-chat-in-flight-sends'
 import {
+  dropMobileNativeChatOfflineSends,
   mobileNativeChatOfflineSendScopes,
   pauseMobileNativeChatOfflineSends,
+  readMobileNativeChatOfflineSends,
   restoreMobileNativeChatOfflineSends,
   savedMobileNativeChatOfflineSends
 } from '../delivery/mobile-native-chat-offline-sends'
 import { moveMobileNativeChatTabDraft } from './mobile-native-chat-draft-move'
 import { setMobileNativeChatDraftSource } from './mobile-native-chat-draft-persistence'
+import type { MobileNativeChatDraftSource } from './mobile-native-chat-draft-port'
 import {
   isSavedDraftKept,
   type MobileNativeChatSavedDraft
 } from './mobile-native-chat-saved-drafts'
 
-setMobileNativeChatDraftSource({
+const boxOf = (draft?: MobileNativeChatSavedDraft): string =>
+  canonicalJson([
+    draft?.text ?? '',
+    draft?.skillOrigin,
+    draft?.skills ?? [],
+    draft?.images ?? [],
+    draft?.files ?? [],
+    draft?.targetSelection,
+    draft?.unconfirmedPost
+  ])
+
+const sendsOf = (draft?: MobileNativeChatSavedDraft): string =>
+  canonicalJson([draft?.inFlight ?? [], draft?.queued ?? []])
+
+function showSavedBox(scope: string, saved?: MobileNativeChatSavedDraft): void {
+  updateMobileNativeChatDraftInputs(scope, (held) => ({
+    ...held,
+    // A photo already on screen keeps its preview, which the row doesn't hold.
+    images: restoredImages(saved?.images ?? []).map(
+      (image) => held.images.find(({ path }) => path === image.path) ?? image
+    ),
+    files: restoredFiles(saved?.files ?? []),
+    targetSelection: saved?.targetSelection,
+    unconfirmedPost: saved?.unconfirmedPost
+  }))
+  writeMobileNativeChatDraftSkills(scope, null, saved?.skills ?? [])
+  const editGeneration = (readMobileNativeChatDraft(scope, null)?.editGeneration ?? 0) + 1
+  writeMobileNativeChatDraft(
+    scope,
+    { text: saved?.text ?? '', editGeneration, skillOrigin: saved?.skillOrigin },
+    null
+  )
+  notifyDrafts()
+}
+
+const source: MobileNativeChatDraftSource = {
+  adopt: (scope, saved, before) => {
+    const live = source.saved([scope]).get(scope)
+    const inputs = readMobileNativeChatDraftInputs(scope)
+    const uploading = Boolean(inputs.pending) || inputs.images.some(({ path }) => !path)
+    if (!uploading && boxOf(live) === boxOf(before) && boxOf(saved) !== boxOf(before)) {
+      showSavedBox(scope, saved)
+    }
+    const busy =
+      holdsMobileNativeChatInFlightSend(scope) ||
+      readMobileNativeChatOfflineSends(scope).some((send) => send.sending || send.editKey)
+    if (!busy && sendsOf(live) === sendsOf(before) && sendsOf(saved) !== sendsOf(before)) {
+      retireMobileNativeChatInFlightSends(scope)
+      registerSavedMobileNativeChatInFlightSends(scope, saved?.inFlight ?? [])
+      dropMobileNativeChatOfflineSends(scope)
+      restoreMobileNativeChatOfflineSends(scope, saved?.queued ?? [])
+    }
+  },
   move: moveMobileNativeChatTabDraft,
   pause: pauseMobileNativeChatOfflineSends,
   held: () => [...mobileNativeChatDraftDestinationScopes(), ...mobileNativeChatOfflineSendScopes()],
@@ -106,4 +164,6 @@ setMobileNativeChatDraftSource({
       notifyDrafts()
     }
   }
-})
+}
+
+setMobileNativeChatDraftSource(source)

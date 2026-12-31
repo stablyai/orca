@@ -16,6 +16,7 @@ import {
   updateDurableDraftField
 } from '../../drafts/durable-draft-fields'
 import { durableDraftRowKey } from '../../drafts/durable-draft-rows'
+import { pairedHostIdOfBotsKey } from '../core/host-bots-key'
 import {
   ASK_OTHER_PICK,
   type AskAnswerEditor,
@@ -86,7 +87,11 @@ const savedCardSchema = z.object({
   sent: z.boolean().optional()
 })
 
-const cardRow = (itemKey: string): string => durableDraftRowKey('itemAnswerCard', '', itemKey)
+const cardRow = (itemKey: string): string =>
+  durableDraftRowKey(pairedHostIdOfBotsKey(itemKey) ?? '', 'itemAnswerCard', '', itemKey)
+
+const cardOf = ({ askId, questions, sent }: Draft): string =>
+  Object.keys(questions).length > 0 ? JSON.stringify({ askId, questions, sent }) : ''
 
 function saveCard(itemKey: string, card: string): void {
   updateDurableDraftField(cardRow(itemKey), 'card', card)
@@ -98,8 +103,15 @@ export function useSavedBotItemAskCard(itemKey: string): number {
   useEffect(() => {
     onPage.add(itemKey)
     void loadDurableDraftFields(cardRow(itemKey)).then(() => {
-      const { card } = readDurableDraftFields(cardRow(itemKey))
-      if (!card || findDraft(itemKey)) {
+      const { card = '' } = readDurableDraftFields(cardRow(itemKey))
+      const held = findDraft(itemKey)
+      // Held here, it differs only when another page answered or changed it since.
+      if (held?.recording || card === (held ? cardOf(held) : '')) {
+        return
+      }
+      if (!card) {
+        dropDraft(itemKey)
+        setRestored((count) => count + 1)
         return
       }
       const saved = savedCardSchema.safeParse(JSON.parse(card))
@@ -162,11 +174,7 @@ function keepDraft(itemKey: string, draft: Draft): void {
     drafts.set(bot, cards)
   }
   cards.set(uid, draft)
-  const { askId, questions, sent } = draft
-  saveCard(
-    itemKey,
-    Object.keys(questions).length > 0 ? JSON.stringify({ askId, questions, sent }) : ''
-  )
+  saveCard(itemKey, cardOf(draft))
 }
 
 /** The card's answers went out as a comment. */

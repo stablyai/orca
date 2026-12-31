@@ -29,7 +29,20 @@ import { useMobileStructuredNativeChatSendBridge } from '../delivery/use-mobile-
 import { seedLauncherChatDraft } from '../../../../new-workspace/creation/seed-launcher-chat-draft'
 import { persistMirroredReadBack } from '../../../../storage/mirrored-storage-keys'
 import { seedMobileCreatedChatDraft } from './mobile-created-chat-draft'
+import {
+  decodeDeviceStoreValue,
+  encodeDeviceStoreValue
+} from '../../../../device-store/device-store-value-codec'
+import { NO_APP_FACTS } from '../../../../mobile-web-shell/bridge/app-page/bridge-app-page'
+import { createComputerRows } from '../../../../mobile-web-shell/bridge/app-page/computer-rows'
+import {
+  publishComputerDeviceStores,
+  publishPageDeviceStore,
+  type PageDeviceStore
+} from '../../../../mobile-web-shell/bridge/page-storage/page-device-store'
+import { loadMobileNativeChatDrafts } from './mobile-native-chat-draft-persistence'
 import { readLegacySlot } from './mobile-native-chat-fallback-draft-slot'
+import { parseSavedDrafts } from './mobile-native-chat-saved-drafts'
 import { useMobileNativeChatDrafts } from './use-mobile-native-chat-drafts'
 
 vi.mock('@react-native-async-storage/async-storage', async () => {
@@ -54,6 +67,66 @@ it('keeps launcher prompts on their own desktop when workspace and tab IDs match
   expect((await readLegacySlot('orca:terminalDrafts:host-b:shared')).get('tab')?.text).toBe(
     'second'
   )
+})
+
+it('keeps two computers’ drafts apart on Home’s page, and what their own pages saved', async () => {
+  const stored = new Map<string, Record<string, { text: string }>>()
+  const rowOf = (hostId: string): string => `${hostId} draft:chat:floating-workspace:`
+  const open = new Set<string>()
+  const chatOf = (hostId: string, tab: string): string =>
+    [hostId, 'floating-workspace', tab].join('\0')
+  const storeOf = (hostId: string): PageDeviceStore => ({
+    available: () => true,
+    read: async (_table, keys) => ({
+      status: 'ok',
+      values: keys.map((key) => {
+        const chatDrafts = stored.get(`${hostId} ${key}`)
+        return chatDrafts ? encodeDeviceStoreValue({ chatDrafts }) : null
+      })
+    }),
+    write: async (_table, ops) => {
+      for (const { key, value } of ops) {
+        const saved = parseSavedDrafts(value === null ? null : decodeDeviceStoreValue(value))
+        stored.set(`${hostId} ${key}`, Object.fromEntries(saved))
+      }
+      return { written: true }
+    }
+  })
+  publishComputerDeviceStores(
+    createComputerRows({
+      facts: () => NO_APP_FACTS,
+      onFacts: () => () => {},
+      hold: (hostId) => open.add(hostId),
+      release: (hostId) => open.delete(hostId),
+      storeOf: (hostId) => (open.has(hostId) ? storeOf(hostId) : null),
+      openStore: async (hostId) => (open.has(hostId) ? storeOf(hostId) : null)
+    })
+  )
+  vi.useFakeTimers()
+  try {
+    for (const hostId of ['host-1', 'host-2']) {
+      await loadMobileNativeChatDrafts(hostId, 'floating-workspace')
+      editMobileNativeChatDraft(chatOf(hostId, 'tab'), `for ${hostId}`)
+    }
+    await vi.advanceTimersByTimeAsync(300)
+    expect(stored.get(rowOf('host-1'))).toMatchObject({ tab: { text: 'for host-1' } })
+    expect(stored.get(rowOf('host-2'))).toMatchObject({ tab: { text: 'for host-2' } })
+
+    // The first computer's own page covers Home, adds a chat's draft and goes.
+    const row = stored.get(rowOf('host-1'))
+    stored.set(rowOf('host-1'), { ...row, other: { text: 'from its own page' } })
+    editMobileNativeChatDraft(chatOf('host-1', 'tab'), 'more on Home')
+    await vi.advanceTimersByTimeAsync(300)
+    expect(stored.get(rowOf('host-1'))).toMatchObject({
+      tab: { text: 'more on Home' },
+      other: { text: 'from its own page' }
+    })
+    expect(readMobileNativeChatDraftText(chatOf('host-1', 'other'))).toBe('from its own page')
+    expect(readMobileNativeChatDraftText(chatOf('host-2', 'other'))).toBe('')
+  } finally {
+    vi.useRealTimers()
+    publishPageDeviceStore(null)
+  }
 })
 
 it('does not restore a consumed handoff when the native launcher opens another chat', async () => {

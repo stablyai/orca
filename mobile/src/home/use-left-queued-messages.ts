@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { durableDraftRowKey, holdsSharedDraftRow } from '../drafts/durable-draft-rows'
 import { homeComputerStore } from './home-computer-store'
 import {
   sendLeftQueuedMessages,
@@ -68,7 +69,9 @@ export function useLeftQueuedMessages(args: {
             store,
             workspaces,
             sent: sent.current,
-            mayTidy: () => latest.current.focused
+            mayTidy: (worktreeId) =>
+              latest.current.focused &&
+              !holdsSharedDraftRow(durableDraftRowKey(hostId, 'chat', worktreeId, ''))
           })
         }
       }

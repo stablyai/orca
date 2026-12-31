@@ -1,7 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { persistMirrored } from './mirrored-storage-keys'
+import { persistMirrored, persistMirroredReadBack } from './mirrored-storage-keys'
 import type { AgentLaunchSurface } from '#shared/agent-launch/contracts/agent-launch-surface'
 import { isNativeChatSupportedAgent } from '#shared/native-chat/native-chat-agent-support'
+import {
+  decodeDeviceStoreValue,
+  encodeDeviceStoreValue
+} from '../device-store/device-store-value-codec'
+import { draftStoreKey } from '../drafts/durable-draft-rows'
+import { readPageDeviceStore } from '../mobile-web-shell/bridge/page-storage/page-device-store'
 import { PAGE_STORAGE_MAX_VALUE_CHARS } from '../mobile-web-shell/page-storage/page-storage-keys'
 
 export type MobileSessionView = 'terminal' | 'chat'
@@ -107,16 +113,36 @@ export type SessionViewOverridesPreference = {
   loaded: boolean
 }
 
+// Home's page can't reach `sessionViewOverridesKey`, so pages also keep the choices in the computer's own row.
+function sessionViewRow(hostId: string, worktreeId: string) {
+  const store = readPageDeviceStore(hostId)
+  return store?.available() ? { store, key: draftStoreKey('sessionView', worktreeId, '') } : null
+}
+
 async function readSessionViewOverridesStorage(
-  key: string
+  hostId: string,
+  worktreeId: string
 ): Promise<SessionViewOverridesPreference> {
-  let raw: string | null
+  const row = sessionViewRow(hostId, worktreeId)
   try {
-    raw = await AsyncStorage.getItem(key)
+    const [raw, kept] = await Promise.all([
+      AsyncStorage.getItem(sessionViewOverridesKey(hostId, worktreeId)),
+      row?.store.read('draft', [row.key])
+    ])
+    const stored = kept?.status === 'ok' ? kept.values[0] : null
+    const value = stored ? decodeDeviceStoreValue(stored) : null
+    const overrides = parseSessionViewOverrides(raw)
+    // Re-inserted, so the row's order stays the order the choices were made in.
+    for (const [tabId, view] of parseSessionViewOverrides(typeof value === 'string' ? value : '')) {
+      overrides.delete(tabId)
+      overrides.set(tabId, view)
+    }
+    // Home's page has the row alone, so there an unreadable one is not an empty one.
+    const unread = kept?.status === 'unavailable' && row?.store.followOtherPages !== undefined
+    return { overrides, loaded: !unread }
   } catch {
     return { overrides: new Map(), loaded: false }
   }
-  return { overrides: parseSessionViewOverrides(raw), loaded: true }
 }
 
 export function parseSessionViewOverrides(
@@ -180,7 +206,7 @@ export async function readSessionViewOverridesPreference(
 ): Promise<SessionViewOverridesPreference> {
   const key = sessionViewOverridesKey(hostId, worktreeId)
   await overrideUpdateBarriers.get(key)
-  return readSessionViewOverridesStorage(key)
+  return readSessionViewOverridesStorage(hostId, worktreeId)
 }
 
 // Apply one mutation without replacing another mount’s sibling overrides.
@@ -193,12 +219,20 @@ export async function updateSessionViewOverride(
   const key = sessionViewOverridesKey(hostId, worktreeId)
   const previous = overrideUpdateBarriers.get(key) ?? Promise.resolve()
   const update = previous.then(async () => {
-    const current = await readSessionViewOverridesStorage(key)
+    const current = await readSessionViewOverridesStorage(hostId, worktreeId)
     // Read failure must not replace saved siblings with a partial map containing only this tab.
     if (!current.loaded) {
       throw new Error('Session view overrides could not be read')
     }
-    await persistMirrored(key, boundedSessionViewOverrides(current.overrides, tabId, view))
+    const value = boundedSessionViewOverrides(current.overrides, tabId, view)
+    const row = sessionViewRow(hostId, worktreeId)
+    const [stored, kept] = await Promise.all([
+      persistMirroredReadBack(key, value),
+      row?.store.write('draft', [{ key: row.key, value: encodeDeviceStoreValue(value) }])
+    ])
+    if (kept?.written === false && stored !== value) {
+      throw new Error('Session view override could not be saved')
+    }
   })
   const barrier = update.catch(() => undefined)
   overrideUpdateBarriers.set(key, barrier)

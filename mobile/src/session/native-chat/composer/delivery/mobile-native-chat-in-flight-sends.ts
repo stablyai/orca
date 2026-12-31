@@ -264,6 +264,10 @@ export function moveMobileNativeChatInFlightSends(from: string, to: string): voi
   }
 }
 
+export function holdsMobileNativeChatInFlightSend(scope: string): boolean {
+  return [...inFlightSends.values()].some((entry) => entry.held && entry.scope === scope)
+}
+
 export function retireMobileNativeChatInFlightSends(scope: string): void {
   for (const [id, entry] of inFlightSends) {
     if (entry.scope === scope) {

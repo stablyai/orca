@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { canonicalJson } from '#shared/json/canonical-json'
 import {
   durableDraftRow,
   durableDraftRowKey,
@@ -47,8 +48,13 @@ type Slot = {
 const slots = new Map<string, Slot>()
 
 /** One row per authority (the paired host, or a server) and automation, `new` for a create. */
-export function automationEditorDraftKey(executionHost?: string, automationId?: string): string {
+export function automationEditorDraftKey(
+  hostId: string,
+  executionHost?: string,
+  automationId?: string
+): string {
   return durableDraftRowKey(
+    hostId,
     'automation',
     '',
     `${executionHost ?? 'paired'}:${automationId ?? 'new'}`
@@ -86,6 +92,14 @@ function slotFor(key: string): Slot {
           // Fields typed before the read landed win over the saved copy.
           created.edits = { ...parsed.data, ...created.edits }
           created.onRestore?.(created.edits)
+        },
+        adopt: (saved, before) => {
+          if (canonicalJson(created.edits) === canonicalJson(before)) {
+            created.edits = editsSchema.safeParse(saved).data ?? null
+            if (created.edits) {
+              created.onRestore?.(created.edits)
+            }
+          }
         }
       })
     }
@@ -133,6 +147,8 @@ export function discardAutomationEditorDraft(key: string): void {
   slot.closed = true
 }
 
-export function dropAutomationEditorDraft(executionHost?: string, automationId?: string): void {
-  discardAutomationEditorDraft(automationEditorDraftKey(executionHost, automationId))
+export function dropAutomationEditorDraft(
+  ...row: Parameters<typeof automationEditorDraftKey>
+): void {
+  discardAutomationEditorDraft(automationEditorDraftKey(...row))
 }

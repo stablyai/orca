@@ -15,6 +15,8 @@ const SAVE_DEBOUNCE_MS = 250
 export type DurableDraftRowBackend = {
   // Only stores that apply writes in call order can start another before the first reply.
   startEarlyWrite?: PageDeviceStore['startEarlyWrite']
+  // Set where other pages write the same row, so it is read again before each save and as they leave.
+  followOtherPages?: PageDeviceStore['followOtherPages']
   read: () => Promise<{ readonly ok: true; readonly value: unknown } | { readonly ok: false }>
   write: (value: unknown, signal?: AbortSignal) => Promise<boolean>
 }
@@ -29,6 +31,8 @@ export type DurableDraftRowOwner = {
   readFailed?: () => void
   // Hands back what the row held; the owner puts it back only where the input is still untouched.
   restore: (saved: unknown) => void
+  // Another page changed the row from `before`: take what it saved wherever this page still holds `before`.
+  adopt?: (saved: unknown, before: unknown) => void
 }
 
 export type DurableDraftRow = {
@@ -53,6 +57,9 @@ type Row = {
   retryReadAt: number
   // Concurrent writes of the same snapshot need just one acknowledgment.
   latestSnapshot: string | undefined
+  // What the store is known to hold: a write that failed is in `latestSnapshot` alone.
+  confirmed: string
+  unfollow: (() => void) | undefined
   // The last write didn't land, so the store may still hold what it was replacing.
   writeFailed: boolean
   writeVersion: number
@@ -102,14 +109,29 @@ export function draftTextHash(text: string): string {
   return `${fnv1a(text, 0x811c9dc5)}${fnv1a(text, 0x01000193)}`
 }
 
-/** `draft:<namespace>:<worktree or ''>:<id>`; the shell binds the host. */
-export function durableDraftRowKey(namespace: string, worktreeId: string, id: string): string {
+/** `draft:<namespace>:<worktree or ''>:<id>`, as it is in one computer's store. */
+export function draftStoreKey(namespace: string, worktreeId: string, id: string): string {
   const key = `draft:${namespace}:${worktreeId}:${id}`
   if (key.length <= MAX_KEY_LENGTH) {
     return key
   }
   const rest = `${worktreeId}:${id}`
   return `draft:${namespace}:#${draftTextHash(rest)}`
+}
+
+/** `<computer>\0<its store's key>`: two computers can hold the same key, so a row is never named by it alone. */
+export function durableDraftRowKey(
+  hostId: string,
+  namespace: string,
+  worktreeId: string,
+  id: string
+): string {
+  return `${hostId}\0${draftStoreKey(namespace, worktreeId, id)}`
+}
+
+export function splitDraftRowKey(key: string): { hostId: string; storeKey: string } {
+  const at = key.indexOf('\0')
+  return { hostId: key.slice(0, Math.max(0, at)), storeKey: key.slice(at + 1) }
 }
 
 /** The host and remote runtime a worktree lives on, so two hosts' same-named worktrees never share a draft. */
@@ -121,6 +143,7 @@ export function workspaceDraftRowKey(
   id: string
 ): string {
   return durableDraftRowKey(
+    scope.hostId,
     namespace,
     scope.worktreeId,
     `${scope.hostId}:${scope.executionHost ?? ''}:${id}`
@@ -136,6 +159,7 @@ export function deviceStoreDraftBackend(
   options: DeviceStoreDraftOptions = {}
 ): DurableDraftRowBackend {
   return {
+    followOtherPages: store.followOtherPages,
     read: async () => {
       const read = await store.read('draft', [key])
       if (read.status !== 'ok') {
@@ -174,8 +198,9 @@ export function pageDraftRowBackend(
   key: string,
   options: DeviceStoreDraftOptions = {}
 ): DurableDraftRowBackend {
-  const store = readPageDeviceStore()
-  return store?.available() ? deviceStoreDraftBackend(store, key, options) : MEMORY_BACKEND
+  const { hostId, storeKey } = splitDraftRowKey(key)
+  const store = readPageDeviceStore(hostId)
+  return store?.available() ? deviceStoreDraftBackend(store, storeKey, options) : MEMORY_BACKEND
 }
 
 function enqueue(row: Row, step: () => Promise<void>): Promise<void> {
@@ -203,12 +228,38 @@ function releaseIfIdle(row: Row): void {
   ) {
     const onReleased = row.onReleased
     row.onReleased = null
+    row.unfollow?.()
     rows.delete(row.handle.key)
     onReleased()
   }
 }
 
+/** Another page may have saved the row since; only what this page changed too stays its own. */
+async function adoptOtherPages(row: Row): Promise<void> {
+  const read = await row.backend?.read()
+  const saved = read?.ok ? JSON.stringify(read.value ?? null) : row.confirmed
+  if (read?.ok && saved !== row.confirmed) {
+    row.owner.adopt?.(read.value ?? null, JSON.parse(row.confirmed))
+    row.confirmed = saved
+    row.latestSnapshot = saved
+  }
+}
+
+function followOtherPages(row: Row): void {
+  row.unfollow?.()
+  row.unfollow = row.backend?.followOtherPages?.((covered) => {
+    if (covered) {
+      flushPendingDraftRow(row.handle.key)
+    } else {
+      void row.handle.load()
+    }
+  })
+}
+
 async function load(row: Row, ignoreRetryWait = false): Promise<void> {
+  if (row.state === 'loaded' && row.backend?.followOtherPages) {
+    return adoptOtherPages(row)
+  }
   if (row.state !== 'pending' || (!ignoreRetryWait && Date.now() < row.retryReadAt)) {
     return
   }
@@ -223,6 +274,8 @@ async function load(row: Row, ignoreRetryWait = false): Promise<void> {
   }
   row.state = 'loaded'
   row.latestSnapshot = JSON.stringify(read.value ?? null)
+  row.confirmed = row.latestSnapshot
+  followOtherPages(row)
   if (read.value !== null && read.value !== undefined) {
     row.owner.restore(read.value)
   }
@@ -254,6 +307,7 @@ async function write(row: Row, claim?: () => AbortSignal): Promise<void> {
   const version = changed ? ++row.writeVersion : row.writeVersion
   if ((await row.backend.write(value, claim?.())) && row.writeVersion === version) {
     row.writeFailed = false
+    row.confirmed = serialized
     if (!row.editedSinceWrite) {
       row.owner.saved?.()
     }
@@ -275,7 +329,10 @@ function flush(row: Row, hiding = false): void {
     const queuedHiding = row.hidingQueued
     row.writeQueued = false
     row.hidingQueued = false
-    await load(row, queuedHiding)
+    // Going away may leave no time for a read and its reply before the write.
+    if (!queuedHiding || row.state !== 'loaded') {
+      await load(row, queuedHiding)
+    }
     await write(row)
   })
 }
@@ -288,6 +345,11 @@ function flushPendingOnHide(): void {
   for (const key of rows.keys()) {
     flushPendingDraftRow(key)
   }
+}
+
+/** Whether this page holds a row other pages write too: what it holds is saved over anything written past it. */
+export function holdsSharedDraftRow(key: string): boolean {
+  return rows.get(key)?.backend?.followOtherPages !== undefined
 }
 
 export function flushPendingDraftRow(key: string): void {
@@ -317,6 +379,8 @@ export function durableDraftRow(key: string, owner: DurableDraftRowOwner): Durab
     state: 'pending',
     retryReadAt: 0,
     latestSnapshot: undefined,
+    confirmed: 'null',
+    unfollow: undefined,
     writeFailed: false,
     writeVersion: 0,
     editedSinceWrite: false,

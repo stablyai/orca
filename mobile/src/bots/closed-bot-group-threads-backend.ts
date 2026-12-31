@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { decodeDeviceStoreValue } from '../device-store/device-store-value-codec'
-import { durableDraftRowKey } from '../drafts/durable-draft-rows'
+import { draftStoreKey } from '../drafts/durable-draft-rows'
 import {
   readPageDeviceStore,
   type PageDeviceStore
@@ -48,10 +48,14 @@ const DEFAULT_LEGACY: ClosedBotGroupThreadsLegacyStorage = {
 }
 
 export const closedBotGroupThreadsDeviceKey = (storageKey: string): string =>
-  durableDraftRowKey('bot-group-closed-threads', '', storageKey)
+  draftStoreKey('bot-group-closed-threads', '', storageKey)
 
 const readErrorCode = (e: unknown): string | null =>
   typeof e === 'object' && e !== null && 'code' in e && typeof e.code === 'string' ? e.code : null
+
+// `closedBotGroupThreadsStorageKey` leaves no colon in the encoded host id.
+const hostIdOf = (key: string): string =>
+  decodeURIComponent(key.slice(CLOSED_THREADS_PREFIX.length).split(':')[0] ?? '')
 
 function legacyProbeKey(key: string): string | null {
   const start = CLOSED_THREADS_PREFIX.length
@@ -61,7 +65,7 @@ function legacyProbeKey(key: string): string | null {
 
 export function createDefaultClosedBotGroupThreadsBackend(
   options: {
-    getDeviceStore?: () => PageDeviceStore | null
+    getDeviceStore?: (hostId: string) => PageDeviceStore | null
     legacyStorage?: ClosedBotGroupThreadsLegacyStorage
     now?: () => number
   } = {}
@@ -140,7 +144,7 @@ export function createDefaultClosedBotGroupThreadsBackend(
 
   return {
     async read(key) {
-      const deviceStore = getDeviceStore()
+      const deviceStore = getDeviceStore(hostIdOf(key))
       if (deviceStore === null) {
         return legacy.getItem(key).then(
           (raw) => ({
@@ -202,7 +206,7 @@ export function createDefaultClosedBotGroupThreadsBackend(
     },
 
     async write(key, record, activeScope, writeOptions) {
-      const deviceStore = getDeviceStore()
+      const deviceStore = getDeviceStore(hostIdOf(key))
       if (deviceStore === null) {
         const serialized = serializeClosedBotGroupThreads(record, activeScope)
         return legacy.writeAndReadBack(key, serialized).then(

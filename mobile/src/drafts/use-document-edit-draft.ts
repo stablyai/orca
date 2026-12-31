@@ -6,6 +6,7 @@ import {
   getDocumentEditDraftSnapshot,
   holdDocumentEditDraftOffer,
   loadDocumentEditDraft,
+  onDocumentEditDraftAdopted,
   releaseDocumentEditDraft,
   saveDocumentEditDraft,
   type DocumentEditDraft,
@@ -118,6 +119,16 @@ export function useDocumentEditDraft({
       active = false
     }
   }, [canDecide, draftKey, live])
+
+  useEffect(
+    () =>
+      draftKey
+        ? onDocumentEditDraftAdopted(draftKey, () =>
+            setState({ key: draftKey, phase: 'pending', offer: null })
+          )
+        : undefined,
+    [draftKey]
+  )
 
   // A document left clean lets its row go once nothing is pending.
   useEffect(() => (draftKey ? () => releaseDocumentEditDraft(draftKey) : undefined), [draftKey])

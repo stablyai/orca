@@ -43,7 +43,7 @@ function slotFor(key: string, hostId?: string): Slot {
     overCap: Infinity,
     listeners: new Set(),
     row: durableDraftRow(key, {
-      backend: () => (hostId ? hostDraftBackend(hostId, key) : pageDraftRowBackend(key)),
+      backend: () => (hostId ? hostDraftBackend(key) : pageDraftRowBackend(key)),
       // Text too big for the store stays in memory and removes the row, so an older, smaller draft can't come back.
       snapshot: () => {
         if (Object.keys(slot.fields).length === 0) {
@@ -72,6 +72,18 @@ function slotFor(key: string, hostId?: string): Slot {
           return
         }
         slot.fields = { ...Object.fromEntries(restored), ...slot.fields }
+        notify(slot)
+      },
+      adopt: (saved, before) => {
+        const theirs = savedFieldsSchema.safeParse(saved).data ?? {}
+        const ours = savedFieldsSchema.safeParse(before).data ?? {}
+        const names = new Set([...Object.keys(theirs), ...Object.keys(slot.fields)])
+        slot.fields = Object.fromEntries(
+          [...names].flatMap((name) => {
+            const text = slot.fields[name] === ours[name] ? theirs[name] : slot.fields[name]
+            return text ? [[name, text]] : []
+          })
+        )
         notify(slot)
       }
     })
