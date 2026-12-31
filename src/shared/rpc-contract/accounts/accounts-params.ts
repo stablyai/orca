@@ -1,6 +1,10 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
+export const ResourceStatusParams = lazyZodSchema(() =>
+  z.object({ refresh: z.boolean().default(false) })
+)
+
 export const ManagedDataAccountProviderParams = lazyZodSchema(() =>
   z.object({
     provider: z.enum(['opencode', 'devin', 'muse'])

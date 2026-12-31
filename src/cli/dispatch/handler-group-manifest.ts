@@ -40,6 +40,11 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     load: async () => (await import('../server/serve-service.js')).SERVE_SERVICE_HANDLERS
   },
   {
+    name: 'resource',
+    keys: ['resource status'],
+    load: async () => (await import('../accounts/resource.js')).RESOURCE_HANDLERS
+  },
+  {
     name: 'account',
     keys: ['account add', 'account list', 'account select', 'account rm'],
     load: async () => (await import('../accounts/account.js')).ACCOUNT_HANDLERS

@@ -1,3 +1,4 @@
+import type { ResourceEvidence } from '../../resource-evidence-types'
 import type {
   AntigravityAccountRenameResult,
   AntigravityAccountSelectResult,
@@ -72,6 +73,7 @@ export type AccountRpcResults = {
   'accounts.hostSignInStart': HostAccountSignInStatus
   'accounts.hostSignInSubmitCode': HostAccountSignInStatus
   'accounts.hostSignInWait': HostAccountSignInStatus
+  'resource.status': ResourceEvidence
   'accounts.list': AccountsSnapshot
   'accounts.listData': Pick<AccountsSnapshot, 'opencode' | 'devin' | 'muse'>
   'accounts.minimaxClearApiKey': MiniMaxCredentialsStatus

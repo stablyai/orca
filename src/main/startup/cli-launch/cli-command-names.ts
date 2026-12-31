@@ -72,6 +72,7 @@ export const CLI_COMMAND_NAMES = [
   'reference',
   'reload',
   'repo',
+  'resource',
   'screenshot',
   'scroll',
   'scrollintoview',
