@@ -36,7 +36,7 @@ async function turnWaitingAtLimit(chat: string): Promise<string | null> {
 }
 
 /** Whether a later event needs its own run: this one waits at a limit, in a closed chat, or behind a
- *  cleared context, which only a later turn frees. Throws when its chat can't be read. */
+ *  clear or a restart, which only a later turn frees. Throws when its chat can't be read. */
 export async function eventNeedsOwnRun(open: AutomationRun): Promise<boolean> {
   const host = getStructuredAgentSessionHost()
   const chat = open.chatSessionId
@@ -58,7 +58,8 @@ export async function eventNeedsOwnRun(open: AutomationRun): Promise<boolean> {
       return false
     }
     const pause = queuePauseHolding(pauses, card)
-    return closed || pause?.usageLimit === true || pause?.reason === 'cleared'
+    const heldForTurn = pause?.reason === 'cleared' || pause?.reason === 'restarted'
+    return closed || pause?.usageLimit === true || heldForTurn
   })
 }
 

@@ -19,6 +19,7 @@ import { closeReplacedBotChat } from '../../bots/chats/bot-chat-replacement'
 import { botChatSessions } from '../../bots/chats/bot-chat-session'
 import type { BotTurnWatch } from '../../bots/runs/bot-run-turn-watch'
 import { watchBotTurnEnds } from '../../bots/runs/bot-run-turn-watch'
+import { readTestJournalSnapshot } from '../../native-chat/agent-session-journal/chat-reads/journal-observation.test-support'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   HOST_TEST_NOW as NOW,
@@ -72,9 +73,9 @@ afterEach(async () => {
 })
 
 /** A bot's Home whose first message waits at a usage limit, or behind a running turn. */
-async function busyHome(waitsAt: 'limit' | 'turn', continueOn: boolean) {
+async function busyHome(waitsAt: 'limit' | 'turn', continueOn: boolean, rewinds?: true) {
   if (waitsAt === 'limit') {
-    const limited = await manualPickChat({ continueOn })
+    const limited = await manualPickChat({ continueOn, ...(rewinds && { rewinds, model: null }) })
     return { rig: limited.current, limited }
   }
   const rig = await createQueuedMessageTestRig({ restartable: true })
@@ -87,8 +88,8 @@ async function busyHome(waitsAt: 'limit' | 'turn', continueOn: boolean) {
   return { rig, limited: null }
 }
 
-async function eventBot(waitsAt: 'limit' | 'turn', continueOn = false) {
-  const { rig, limited } = await busyHome(waitsAt, continueOn)
+async function eventBot(waitsAt: 'limit' | 'turn', continueOn = false, rewinds?: true) {
+  const { rig, limited } = await busyHome(waitsAt, continueOn, rewinds)
   setStructuredAgentSessionHost(rig.host)
   let bot: Bot = { ...savedBot, agent: 'codex', chatSessionId: OLD_HOME }
   const { store, automation } = await storeWith({
@@ -306,6 +307,23 @@ async function eventBot(waitsAt: 'limit' | 'turn', continueOn = false) {
           })
         ).toMatchObject({ ok: true })
       }),
+    /** The person takes the chat back to before its first message, the one that hit the limit. */
+    rewindToStart: async () => {
+      const { journal } = await rig.host.conversation(OLD_HOME)
+      const [person] = (await readTestJournalSnapshot(journal)).submissions
+      const fields = {
+        itemId: agentJournalSubmissionKey(person!.clientMessageId),
+        expectedEpoch: journal.cursor().epoch
+      }
+      const envelope = {
+        ...rig.envelope(fields, 'agentSession.rewind', hostTestOperationId()),
+        expectedRuntimeFence: rig.store.getRecord(OLD_HOME)!.lease.runtimeFence
+      }
+      expect(
+        await rig.host.mutations.rewind(QUEUED_RIG_CALLER, { envelope, ...fields })
+      ).toMatchObject({ ok: true })
+    },
+    showHome: () => show(OLD_HOME),
     /** The limit's reset passes; returns the Continues Orca then sends by itself. */
     continuesAtReset: async () => {
       const sent = []
@@ -423,6 +441,33 @@ it.each([
       // The clear withdrew the Continue, so the reset sends nothing: the next event frees the first.
       expect(await home.continuesAtReset()).toEqual([])
     }
+    const second = await home.comment()
+    expect(second.id).not.toBe(first.id)
+    await home.finish(second)
+    await home.finish(first)
+    expect(home.delivered()).toEqual([
+      [second.id, `${second.id} in old Home`],
+      [first.id, `${first.id} in old Home`]
+    ])
+  }
+)
+
+it('an event waiting at a limit goes out by itself and answers once when the limited message is rewound', async () => {
+  const home = await eventBot('limit', true, true)
+  const first = await home.comment()
+  await home.rewindToStart()
+  await home.finish(first)
+  expect(home.delivered()).toEqual([[first.id, `${first.id} in old Home`]])
+})
+
+it.each([{ resume: 'on' }, { resume: 'off' }])(
+  'an event held by a restart after a rewind swallows no later event, and both answer once (automatic resume $resume)',
+  async ({ resume }) => {
+    const home = await eventBot('limit', resume === 'on', true)
+    const first = await home.comment()
+    await home.restart()
+    await home.showHome()
+    await home.rewindToStart()
     const second = await home.comment()
     expect(second.id).not.toBe(first.id)
     await home.finish(second)
