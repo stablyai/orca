@@ -1,7 +1,13 @@
 import { createInstance } from 'i18next'
 import { describe, expect, it } from 'vitest'
 import type { AgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
-import { structuredAgentSessionStartFailureRowIdentity } from '#shared/agent-session/failures/structured-agent-session-start-failure-row-key'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import {
+  isStructuredAgentSessionStartFailureRow,
+  structuredAgentSessionStartFailureRowIdentity
+} from '#shared/agent-session/failures/structured-agent-session-start-failure-row-key'
+import { AGENT_SESSION_RESTART_CONTINUATION_NOTE } from '#shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
+import { stripNoiseMessages } from '#shared/native-chat/transcript/messages/native-chat-noise'
 import {
   agentJournalItemKey,
   agentJournalSubmissionKey
@@ -235,14 +241,10 @@ it.each([
     read(STORAGE, { kind: 'startFailed', startProblem: { reason: 'storageFull' } }, { t }).text
   ).toBe(words)
   if (locale === 'de') {
-    expect(
-      noticeWords(
-        joinedStop('quit', { restartFailure: { kind: 'providerStartFailed' } }),
-        stopView('MacBook Pro'),
-        undefined,
-        t
-      ).text
-    ).toBe('Antwort unterbrochen. Die App wurde auf MacBook Pro geschlossen.')
+    const b = joinedStop('quit', { restartFailure: { kind: 'providerStartFailed' } })
+    expect(noticeWords(b, stopView('MacBook Pro'), undefined, t).text).toBe(
+      'Antwort unterbrochen. Die App wurde auf MacBook Pro geschlossen.'
+    )
   }
 })
 
@@ -259,82 +261,117 @@ const stopView = (hostName: string | null, continueAvailable = true) => ({
 })
 
 describe('joined restart notices and streamed join cost on the phone', () => {
-  it('formats joined stops on phone and does 0 extra stop checks on streamed tail edits at N=300 and N=3000', () => {
-    const failure: AgentSessionFailureFact = {
+  it('formats joined stops, collapses same-stop A->B->B continuations, and keeps 0 extra streamed checks', () => {
+    const f: AgentSessionFailureFact = {
       kind: 'providerStartFailed',
       detail: { text: '(code 1)\nboom', audience: 'log' }
     }
-    const expDetails =
+    const H = 'MacBook Pro'
+    const exp =
       "Claude couldn't continue after the restart.\nClaude exited while starting (code 1).\nboom"
-    for (const [cause, host, cont, text] of [
-      ['quit', 'MacBook Pro', true, 'Response interrupted. The app was closed on MacBook Pro.'],
-      ['quit', null, true, 'Response interrupted. The app stopped on the remote server.'],
-      [
-        'quit',
-        'MacBook Pro',
-        false,
-        'Response interrupted. The app was closed on MacBook Pro. You can continue in this conversation.'
-      ],
-      ['crash', 'MacBook Pro', true, 'Response interrupted. The app restarted on MacBook Pro.'],
-      [
-        'update',
-        'MacBook Pro',
-        true,
-        'The app on MacBook Pro restarted for an update while this response was in progress.'
-      ]
+    type Txt = Extract<NativeChatMessage['blocks'][number], { type: 'text' }>
+    const say = (b: Txt, host: string | null, cont = true) =>
+      noticeWords(b, stopView(host, cont), undefined, translate)
+    const ri = 'Response interrupted. The app'
+    const up = `The app on ${H} restarted for an update while this response was in progress.`
+    for (const [c, h, k, text] of [
+      ['quit', H, true, `${ri} was closed on ${H}.`],
+      ['quit', null, true, `${ri} stopped on the remote server.`],
+      ['quit', H, false, `${ri} was closed on ${H}. You can continue in this conversation.`],
+      ['crash', H, true, `${ri} restarted on ${H}.`],
+      ['update', H, true, up]
     ] as const) {
-      expect(
-        noticeWords(
-          joinedStop(cause, { restartFailure: failure }),
-          stopView(host, cont),
-          undefined,
-          translate
+      const r = say(joinedStop(c, { restartFailure: f }), h, k)
+      expect([r.text, r.details, r.startCard]).toEqual([text, exp, true])
+    }
+    const okTxt = `The app on ${H} stopped while this response was in progress. The agent was asked to continue after the restart.`
+    expect(say(joinedStop('quit', { restartContinued: true }), H).text).toBe(okTxt)
+
+    // Same-stop A (auto fail) -> B (manual fail) -> B (manual accept) with distinct fingerprints + client refusals.
+    const draw = nativeChatRowsInDrawOrder
+    type JI = AgentJournalRenderItem
+    const th: JI['turnScope'] = { kind: 'thread' }
+    const ts: JI['turnScope'] = { kind: 'turn', turnItemId: 't1' }
+    const add = (
+      itemId: string,
+      sequence: number,
+      body: JI['body'],
+      turnScope: JI['turnScope'] = th
+    ): JI => ({
+      itemId,
+      sequence,
+      observedAt: sequence,
+      revision: 1,
+      turnScope,
+      body
+    })
+    type Spec = readonly [string, string, ('host' | 'client')?, ('rejected' | 'accepted')?]
+    const baseSub = {
+      fence: 1,
+      providerItemId: null,
+      reason: null,
+      rejection: f,
+      answeredInTurn: null
+    }
+    const fw = agentSessionFailureWords(f, { agentName: 'Claude', surface: 'row' })
+    const chain = (note: boolean, ...specs: readonly Spec[]) => {
+      const sb: JI['body'] = { kind: 'status', text: 'stop', orcaStop: { cause: 'quit' } }
+      const items = [
+        add('t1', 1, { kind: 'turn', turnId: 't1', state: 'interrupted', completedAt: 1 }),
+        add('s1', 2, sb, ts)
+      ]
+      const subs: AgentJournalSubmission[] = []
+      let q = 3
+      for (const [id, fp, origin = 'host', dispatchState = 'rejected'] of specs) {
+        const org = origin === 'host' ? ({ origin: 'restart-continuation' } as const) : {}
+        const blocks = [{ type: 'text' as const, text: id }]
+        items.push(
+          add(agentJournalSubmissionKey(id), q++, { kind: 'message', role: 'user', ...org, blocks })
         )
-      ).toEqual({ text, details: expDetails, startCard: true })
-    }
-    expect(
-      noticeWords(
-        joinedStop('quit', { restartContinued: true }),
-        stopView('MacBook Pro'),
-        undefined,
-        translate
-      ).text
-    ).toBe(
-      'The app on MacBook Pro stopped while this response was in progress. The agent was asked to continue after the restart.'
-    )
-    const run = (
-      msgs: readonly NativeChatMessage[],
-      order: readonly number[],
-      prior?: {
-        structure: readonly NativeChatMessage[]
-        turnKeys: readonly (string | undefined)[]
-        drawOrder: readonly number[]
+        const at = { submittedAt: q * 10, resolvedAt: q * 10 + 1, origin, dispatchState }
+        subs.push({ ...baseSub, ...at, clientMessageId: id, payloadFingerprint: fp })
+        if (dispatchState === 'rejected') {
+          const eid = agentJournalItemKey(structuredAgentSessionStartFailureRowIdentity(`g${id}`))
+          items.push(add(eid, q++, { kind: 'status', ...fw }))
+        }
       }
-    ) => {
-      linkMobileStreamedTail(msgs)
-      const structure = projectionBesideStreamedText(msgs)
-      const mem =
-        prior?.structure === structure
-          ? prior
-          : {
-              structure,
-              turnKeys: nativeChatRowsInDrawOrder(
-                nativeChatTurnMembership(structure, null).turnKeys,
-                order
-              ),
-              drawOrder: order
-            }
-      const joined = withJoinedRestartRows({
-        messages: nativeChatRevisedRowsInDrawOrder(msgs, mem.drawOrder),
-        turnKeys: mem.turnKeys
-      })
-      return { mem, joined }
+      if (note) {
+        items.push(add('n', q, { kind: 'status', text: AGENT_SESSION_RESTART_CONTINUATION_NOTE }))
+      }
+      const ms = stripNoiseMessages(projectStructuredAgentSessionMessages(items, [], subs))
+      const m = nativeChatTurnMembership(ms, { items, submissions: subs })
+      const d = { messages: draw(ms, m.drawOrder), turnKeys: draw(m.turnKeys, m.drawOrder) }
+      const out = withJoinedRestartRows(d).messages
+      const errs = out.filter((x) => isStructuredAgentSessionStartFailureRow(x.id)).length
+      return { errs, stop: say(out.find((x) => x.id === 's1')!.blocks.find(isTextBlock)!, H) }
     }
-    const order = (n: number) => Array.from({ length: n }, (_, i) => (i < 2 ? 1 - i : i))
+    const r = chain(false, ['a', 'fp-a'], ['b1', 'fp-b'])
+    expect([r.errs, r.stop.startCard]).toEqual([0, true])
+    expect(r.stop.details).toContain("Claude couldn't continue after the restart.")
+    const ok = chain(true, ['a', 'fp-a'], ['b1', 'fp-b'], ['b2', 'fp-b', 'host', 'accepted'])
+    expect([ok.errs, ok.stop]).toEqual([0, { text: okTxt }])
+    expect(chain(false, ['c1', 'fp-1', 'client'], ['c2', 'fp-2', 'client']).errs).toBe(2)
+
+    const rev = nativeChatRevisedRowsInDrawOrder
+    const ord = (n: number) => Array.from({ length: n }, (_, i) => (i < 2 ? 1 - i : i))
+    type M = { s: unknown; tk: readonly (string | undefined)[]; o: readonly number[] }
+    const run = (msgs: readonly NativeChatMessage[], o: readonly number[], p?: M) => {
+      linkMobileStreamedTail(msgs)
+      const s = projectionBesideStreamedText(msgs)
+      const mem = p?.s === s ? p : { s, tk: draw(nativeChatTurnMembership(s, null).turnKeys, o), o }
+      return { mem, j: withJoinedRestartRows({ messages: rev(msgs, mem.o), turnKeys: mem.tk }) }
+    }
+    const img = { 'm-0': ['data:image/png;base64,AA=='] }
+    const img2 = { 'm-0': ['data:image/png;base64,BB=='] }
+    const pA = { id: 'p-1', text: 'first', sentAt: 4000 }
+    const pB = { id: 'p-2', text: 'second', sentAt: 4000 }
+    type Td = ReturnType<typeof projectMobileNativeChatTransientData>
+    const td = (folded: NativeChatMessage[], o: object, prior?: Td) =>
+      projectMobileNativeChatTransientData({ folded, streaming: null, pending: [], ...o }, prior)
     for (const size of [300, 3000]) {
-      let checks = 0
+      let n = 0
       const mk = (i: number, text: string, role: 'user' | 'assistant', track = false) => {
-        const row: NativeChatMessage = {
+        const m: NativeChatMessage = {
           id: `m-${i}`,
           role,
           blocks: [{ type: 'text', text }],
@@ -342,82 +379,49 @@ describe('joined restart notices and streamed join cost on the phone', () => {
           source: 'transcript'
         }
         return track
-          ? Object.defineProperty(row, 'role', {
-              enumerable: true,
-              get: () => ((checks += 1), role)
-            })
-          : row
+          ? Object.defineProperty(m, 'role', { enumerable: true, get: () => ((n += 1), role) })
+          : m
       }
       const base = Array.from({ length: size }, (_, i) =>
         mk(i, `m ${i}`, i % 2 === 0 && i < size - 1 ? 'user' : 'assistant', i < size - 1)
       )
       const p1 = projectMobileNativeChatMessages(base, 'claude')
-      const tr = (
-        streaming: string,
-        prior?: ReturnType<typeof projectMobileNativeChatTransientData>
-      ) => projectMobileNativeChatTransientData({ folded: p1.rows, streaming, pending: [] }, prior)
-      const t1 = tr('s1')
-      const bOrder = order(t1.data.length)
-      const r1 = run(t1.data, bOrder)
-      checks = 0
-      expect(
-        run(tr('s2', t1).data, bOrder, r1.mem).joined.messages.at(-1)?.blocks[0]
-      ).toMatchObject({ text: 's2' })
-      expect(checks).toBe(0)
-      const sOrder = order(p1.rows.length)
-      const s1 = run(p1.rows, sOrder)
       const edited = base.with(-1, mk(size - 1, 'tail 2', 'assistant'))
       const p2 = projectMobileNativeChatMessages(edited, 'claude', p1)
-      checks = 0
-      const s2 = run(p2.rows, sOrder, s1.mem)
-      expect(checks).toBe(0)
-      expect(s2.joined.messages[size - 1]).toBe(p2.rows[size - 1])
-      const withStop = edited.with(-1, {
-        ...edited[size - 1]!,
-        role: 'system',
-        blocks: [joinedStop('quit')]
-      })
-      const pStop = projectMobileNativeChatMessages(withStop, 'claude', p2)
-      expect(run(pStop.rows, sOrder, s2.mem).mem.structure).not.toBe(s2.mem.structure)
-      const img: Record<string, string[]> = { 'm-0': ['data:image/png;base64,AA=='] }
-      const img2: Record<string, string[]> = { 'm-0': ['data:image/png;base64,BB=='] }
-      const noImg: Record<string, string[]> = {}
-      const [pA, pB] = [
-        { id: 'p-1', text: 'first', sentAt: 4000 },
-        { id: 'p-2', text: 'second', sentAt: 4000 }
-      ]
-      const wrap = (
-        folded: NativeChatMessage[],
-        extra: { pending: (typeof pA)[]; imagePreviewsByMessageId?: Record<string, string[]> },
-        prior?: ReturnType<typeof projectMobileNativeChatTransientData>
-      ) => projectMobileNativeChatTransientData({ folded, streaming: null, ...extra }, prior)
-      for (const extra of [
-        { imagePreviewsByMessageId: img, pending: [] },
+      const st = { ...edited[size - 1]!, role: 'system' as const, blocks: [joinedStop('quit')] }
+      const pStop = projectMobileNativeChatMessages(edited.with(-1, st), 'claude', p2)
+      type Rows = readonly NativeChatMessage[]
+      const warm = (a: Rows, b: Rows, idx: number, text: string, stop?: Rows) => {
+        const o = ord(a.length)
+        const r1 = run(a, o)
+        n = 0
+        const r2 = run(b, o, r1.mem)
+        expect([n, r2.mem.s === r1.mem.s]).toEqual([0, true])
+        expect(r2.j.messages[idx]?.blocks[0]).toMatchObject({ text })
+        if (stop) {
+          expect(run(stop, o, r2.mem).mem.s).not.toBe(r2.mem.s)
+        }
+        return { o, r1 }
+      }
+      const t1 = td(p1.rows, { streaming: 's1' })
+      warm(t1.data, td(p1.rows, { streaming: 's2' }, t1).data, size, 's2')
+      warm(p1.rows, p2.rows, size - 1, 'tail 2', pStop.rows)
+      for (const opt of [
+        { imagePreviewsByMessageId: img },
         { pending: [pA, pB] },
         { imagePreviewsByMessageId: img, pending: [pA] }
       ]) {
-        const w1 = wrap(p1.rows, extra)
-        const wOrder = order(w1.data.length)
-        const wr1 = run(w1.data, wOrder)
-        const w2 = wrap(p2.rows, extra, w1)
-        checks = 0
-        const wr2 = run(w2.data, wOrder, wr1.mem)
-        expect(checks).toBe(0)
-        expect(wr2.mem.structure).toBe(wr1.mem.structure)
-        expect(wr2.joined.messages[size - 1]?.blocks[0]).toMatchObject({ text: 'tail 2' })
-        expect(run(wrap(pStop.rows, extra, w2).data, wOrder, wr2.mem).mem.structure).not.toBe(
-          wr2.mem.structure
-        )
-        const invalid = extra.imagePreviewsByMessageId
+        const w1 = td(p1.rows, opt)
+        const w2 = td(p2.rows, opt, w1)
+        const { o, r1 } = warm(w1.data, w2.data, size - 1, 'tail 2', td(pStop.rows, opt, w2).data)
+        const bad = opt.imagePreviewsByMessageId
           ? [
-              { ...extra, imagePreviewsByMessageId: img2 },
-              { ...extra, imagePreviewsByMessageId: noImg }
+              { ...opt, imagePreviewsByMessageId: img2 },
+              { ...opt, imagePreviewsByMessageId: {} }
             ]
           : [{ pending: [{ ...pA, text: 'edited' }, pB] }, { pending: [pB, pA] }]
-        for (const changed of invalid) {
-          expect(run(wrap(p2.rows, changed, w1).data, wOrder, wr1.mem).mem.structure).not.toBe(
-            wr1.mem.structure
-          )
+        for (const ch of bad) {
+          expect(run(td(p2.rows, ch, w1).data, o, r1.mem).mem.s).not.toBe(r1.mem.s)
         }
       }
     }

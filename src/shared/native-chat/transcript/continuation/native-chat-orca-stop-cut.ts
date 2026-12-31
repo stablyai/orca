@@ -19,7 +19,12 @@ import {
   agentJournalSubmissionProvenUnwritten,
   type AgentJournalCardSubmission
 } from '../../../agent-session/requests/agent-session-queued-submission'
-import { agentJournalSubmissionKey } from '../../../agent-session/journal/agent-session-journal-item-key'
+import {
+  agentJournalItemKey,
+  agentJournalSubmissionKey,
+  parseAgentJournalItemKey
+} from '../../../agent-session/journal/agent-session-journal-item-key'
+import { structuredAgentSessionStartFailureRowIdentity } from '../../../agent-session/failures/structured-agent-session-start-failure-row-key'
 import { STALE_SESSION_ROW_PREFIX } from '../../../agent-session/lifecycle/stopping/agent-session-stop-row-identity'
 import { isStructuredAgentSessionCommandTurnId } from '../../../agent-session/view/structured-agent-session-command-turn-identity'
 import {
@@ -370,4 +375,46 @@ export function nativeChatStatusRequestOutcome(
   return verdict === 'interruption' && stop && !isUnplannedAgentSessionOrcaStop(stop.cause)
     ? 'cancellation'
     : verdict
+}
+
+const canonicalJson = (v: unknown): string =>
+  JSON.stringify(v, (_k, x: unknown) =>
+    x && typeof x === 'object' && !Array.isArray(x)
+      ? Object.fromEntries(
+          Object.keys(x)
+            .sort()
+            .map((k) => [k, Reflect.get(x, k)])
+        )
+      : x
+  )
+
+export const inRestartScope = (scope: AgentJournalRenderItem['turnScope'], stopTurnId: string) =>
+  scope?.kind === 'thread' || (scope?.kind === 'turn' && scope.turnItemId === stopTurnId)
+
+export function matchesRestartStartFailure(
+  item: AgentJournalRenderItem,
+  body: Extract<AgentJournalRenderItem['body'], { kind: 'status' }>,
+  stopTurnId: string,
+  sub: AgentJournalSubmission,
+  byId: ReadonlyMap<string, AgentJournalSubmission>
+): boolean {
+  const id = parseAgentJournalItemKey(item.itemId)
+  const key =
+    id?.provider === 'orca' && id.clientMessageId.startsWith('start-failure:')
+      ? id.clientMessageId.slice('start-failure:'.length)
+      : undefined
+  if (!key || !inRestartScope(item.turnScope, stopTurnId)) {
+    return false
+  }
+  const exact =
+    item.itemId ===
+    agentJournalItemKey(structuredAgentSessionStartFailureRowIdentity(sub.clientMessageId))
+  if (!exact && byId.has(agentJournalSubmissionKey(key))) {
+    return false
+  }
+  const rowFact = readWholeAgentSessionFailureFact(body.failure)
+  const subFact = readWholeAgentSessionFailureFact(sub.rejection)
+  const same = Boolean(rowFact && subFact && canonicalJson(rowFact) === canonicalJson(subFact))
+  // Generation fallback requires positive fact evidence from both the row and the submission.
+  return exact ? !rowFact || !subFact || same : same
 }

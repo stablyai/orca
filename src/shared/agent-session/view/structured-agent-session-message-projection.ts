@@ -8,11 +8,7 @@ import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../journal/agent-session-journal-types'
-import {
-  agentJournalItemKey,
-  agentJournalSubmissionKey,
-  parseAgentJournalItemKey
-} from '../journal/agent-session-journal-item-key'
+import { agentJournalSubmissionKey } from '../journal/agent-session-journal-item-key'
 import { selectAgentSessionCurrentRequests } from '../requests/agent-session-current-requests'
 import {
   agentJournalSubmissionReturnedToCard,
@@ -27,11 +23,11 @@ import {
 import { compareNativeChatTranscriptMessages } from '../../native-chat/transcript/native-chat-transcript-projection'
 import type { NativeChatMessage } from '../../native-chat/native-chat-types'
 import { dispatchWasWithdrawn } from '../requests/structured-agent-session-dispatch-rejection'
+import { isStructuredAgentSessionStartFailureRow } from '../failures/structured-agent-session-start-failure-row-key'
 import {
-  isStructuredAgentSessionStartFailureRow,
-  structuredAgentSessionStartFailureRowIdentity
-} from '../failures/structured-agent-session-start-failure-row-key'
-import { readWholeAgentSessionFailureFact } from '../failures/agent-session-failure'
+  inRestartScope,
+  matchesRestartStartFailure
+} from '../../native-chat/transcript/continuation/native-chat-orca-stop-cut'
 import { readAgentSessionOrcaStop } from '../lifecycle/stopping/agent-session-orca-stop'
 import {
   AGENT_SESSION_RESTART_CONTINUATION_NOTE,
@@ -152,48 +148,6 @@ function startFailureRowsAfter(
   return rows
 }
 
-const canonicalJson = (v: unknown): string =>
-  JSON.stringify(v, (_k, x: unknown) =>
-    x && typeof x === 'object' && !Array.isArray(x)
-      ? Object.fromEntries(
-          Object.keys(x)
-            .sort()
-            .map((k) => [k, Reflect.get(x, k)])
-        )
-      : x
-  )
-
-const inRestartScope = (scope: AgentJournalRenderItem['turnScope'], stopTurnId: string) =>
-  scope?.kind === 'thread' || (scope?.kind === 'turn' && scope.turnItemId === stopTurnId)
-
-function matchesRestartStartFailure(
-  item: AgentJournalRenderItem,
-  body: Extract<AgentJournalRenderItem['body'], { kind: 'status' }>,
-  stopTurnId: string,
-  sub: AgentJournalSubmission,
-  byId: ReadonlyMap<string, AgentJournalSubmission>
-): boolean {
-  const id = parseAgentJournalItemKey(item.itemId)
-  const key =
-    id?.provider === 'orca' && id.clientMessageId.startsWith('start-failure:')
-      ? id.clientMessageId.slice('start-failure:'.length)
-      : undefined
-  if (!key || !inRestartScope(item.turnScope, stopTurnId)) {
-    return false
-  }
-  const exact =
-    item.itemId ===
-    agentJournalItemKey(structuredAgentSessionStartFailureRowIdentity(sub.clientMessageId))
-  if (!exact && byId.has(agentJournalSubmissionKey(key))) {
-    return false
-  }
-  const rowFact = readWholeAgentSessionFailureFact(body.failure)
-  const subFact = readWholeAgentSessionFailureFact(sub.rejection)
-  const same = Boolean(rowFact && subFact && canonicalJson(rowFact) === canonicalJson(subFact))
-  // Generation fallback requires positive fact evidence from both the row and the submission.
-  return exact ? !rowFact || !subFact || same : same
-}
-
 type RestartTrackState = {
   stopTurnId?: string
   attempt?: {
@@ -204,6 +158,7 @@ type RestartTrackState = {
     ambiguous?: boolean
   }
   matches?: Map<string, string>
+  superseded?: Set<string>
 }
 
 const isRestartRefusedStatus = (
@@ -217,15 +172,13 @@ const isRestartRefusedStatus = (
   (!body.tone || body.tone === 'error' || body.tone === 'warning') &&
   (!body.presentation || body.presentation === AGENT_SESSION_TURN_NOTICE_PRESENTATION)
 
-const isEligibleRestartAttempt = (
+const isHostRestartAttempt = (
   body: Extract<AgentJournalRenderItem['body'], { kind: 'message' }>,
   sub: AgentJournalSubmission | undefined
 ): sub is AgentJournalSubmission =>
   body.origin === 'restart-continuation' &&
   !body.command &&
-  sub?.dispatchState === 'rejected' &&
-  sub.origin === 'host' &&
-  !sub.answeredInTurn &&
+  sub?.origin === 'host' &&
   !dispatchWasWithdrawn(sub) &&
   !agentJournalSubmissionReturnedToCard(sub)
 
@@ -235,12 +188,21 @@ function trackRestartAttemptItem(
   byId: ReadonlyMap<string, AgentJournalSubmission>,
   replaced: ReadonlySet<string> | ReadonlyMap<string, string>
 ): void {
-  const commit = (clearStop = false) => {
+  const commit = (clearStop = false, supersede = false) => {
     const a = state.attempt
-    if (a && !a.ambiguous && a.failureId !== undefined && !replaced.has(a.failureId)) {
-      ;(state.matches ??= new Map()).set(a.failureId, a.itemId)
-      if (a.noteId !== undefined) {
-        state.matches.set(a.noteId, a.itemId)
+    if (a && !a.ambiguous) {
+      if (supersede) {
+        const s = (state.superseded ??= new Set())
+        for (const id of [a.itemId, a.failureId, a.noteId]) {
+          if (id) {
+            s.add(id)
+          }
+        }
+      } else if (a.failureId !== undefined && !replaced.has(a.failureId)) {
+        const m = (state.matches ??= new Map()).set(a.failureId, a.itemId)
+        if (a.noteId !== undefined) {
+          m.set(a.noteId, a.itemId)
+        }
       }
     }
     state.attempt = undefined
@@ -249,17 +211,18 @@ function trackRestartAttemptItem(
     }
   }
   if (!item) {
-    commit()
-    return
+    return commit()
   }
   const { body } = item
+  const root = isRootAgentJournalItem(item)
   if (
     isAgentSessionContextClear(body) ||
     isCrossProviderHarnessSwitchStatus(body) ||
-    (readAgentJournalTurn(body) && isRootAgentJournalItem(item))
+    (root && readAgentJournalTurn(body))
   ) {
-    commit(true)
-  } else if (body.kind === 'status') {
+    return commit(true)
+  }
+  if (body.kind === 'status') {
     const stop = readAgentSessionOrcaStop(body.orcaStop)
     if (stop) {
       commit()
@@ -273,29 +236,30 @@ function trackRestartAttemptItem(
     ) {
       commit(true)
     } else if (state.stopTurnId && state.attempt && !state.attempt.ambiguous) {
+      const a = state.attempt
       if (isRestartRefusedStatus(body) && inRestartScope(item.turnScope, state.stopTurnId)) {
-        state.attempt.ambiguous ||= state.attempt.noteId !== undefined
-        state.attempt.noteId ??= item.itemId
+        a.ambiguous ||= a.noteId !== undefined
+        a.noteId ??= item.itemId
       } else if (
         isStructuredAgentSessionStartFailureRow(item.itemId) &&
-        matchesRestartStartFailure(item, body, state.stopTurnId, state.attempt.sub, byId)
+        matchesRestartStartFailure(item, body, state.stopTurnId, a.sub, byId)
       ) {
-        state.attempt.ambiguous ||= state.attempt.failureId !== undefined
-        state.attempt.failureId ??= item.itemId
+        a.ambiguous ||= a.failureId !== undefined
+        a.failureId ??= item.itemId
       }
     }
-  } else if (body.kind === 'message' && body.role === 'user' && isRootAgentJournalItem(item)) {
+  } else if (root && body.kind === 'message' && body.role === 'user') {
     const sub = byId.get(item.itemId)
-    const eligible = state.stopTurnId !== undefined && isEligibleRestartAttempt(body, sub)
-    commit(!eligible)
+    const sameStop =
+      state.stopTurnId !== undefined &&
+      inRestartScope(item.turnScope, state.stopTurnId) &&
+      isHostRestartAttempt(body, sub)
+    const eligible = sameStop && sub.dispatchState === 'rejected' && !sub.answeredInTurn
+    commit(!eligible, sameStop)
     state.attempt = eligible ? { itemId: item.itemId, sub } : undefined
   } else if (
-    isRootAgentJournalItem(item) &&
-    !(
-      state.stopTurnId &&
-      item.turnScope?.kind === 'turn' &&
-      item.turnScope.turnItemId === state.stopTurnId
-    )
+    root &&
+    !(item.turnScope?.kind === 'turn' && item.turnScope.turnItemId === state.stopTurnId)
   ) {
     commit(true)
   }
@@ -314,7 +278,21 @@ export function structuredAgentSessionReplacedStartFailureRowIds(
     structuredAgentSessionCommandItemIds(items),
     items.filter((item) => isAgentSessionContextClear(item.body)).map((item) => item.sequence)
   )
-  return resent.size > 0 ? new Set(startFailureRowsAfter(items, resent).keys()) : resent
+  const replaced = resent.size > 0 ? new Set(startFailureRowsAfter(items, resent).keys()) : resent
+  if (submissions.some((s) => s.origin === 'host' && s.dispatchState === 'rejected')) {
+    const byId = new Map(submissions.map((s) => [agentJournalSubmissionKey(s.clientMessageId), s]))
+    const state: RestartTrackState = {}
+    for (const item of items) {
+      trackRestartAttemptItem(state, item, byId, replaced)
+    }
+    trackRestartAttemptItem(state, null, byId, replaced)
+    for (const id of state.superseded ?? []) {
+      if (isStructuredAgentSessionStartFailureRow(id)) {
+        replaced.add(id)
+      }
+    }
+  }
+  return replaced
 }
 
 export function projectStructuredAgentSessionMessages(
@@ -386,10 +364,13 @@ export function projectStructuredAgentSessionMessageRows(
       submission
     ])
   )
-  const visibleItems: AgentJournalRenderItem[] = []
-  const unsentItems: AgentJournalRenderItem[] = []
+  let visibleItems: AgentJournalRenderItem[] = []
+  let unsentItems: AgentJournalRenderItem[] = []
   let pairDshResults = false
-  const restartState: Parameters<typeof trackRestartAttemptItem>[0] = {}
+  const restartState: RestartTrackState = {}
+  const trackRestarts = submissions.some(
+    (s) => s.origin === 'host' && s.dispatchState === 'rejected'
+  )
   for (const item of items) {
     if (inPlace.has(item.itemId)) {
       unsentItems.push(item)
@@ -397,12 +378,17 @@ export function projectStructuredAgentSessionMessageRows(
       visibleItems.push(item)
       pairDshResults ||= needsDshResultPairing(item)
     }
-    if (rejected.size > 0) {
+    if (trackRestarts) {
       trackRestartAttemptItem(restartState, item, submissionsByItemId, replacedFailures)
     }
   }
-  if (rejected.size > 0) {
+  if (trackRestarts) {
     trackRestartAttemptItem(restartState, null, submissionsByItemId, replacedFailures)
+  }
+  const superseded = restartState.superseded
+  if (superseded?.size) {
+    visibleItems = visibleItems.filter((item) => !superseded.has(item.itemId))
+    unsentItems = unsentItems.filter((item) => !superseded.has(item.itemId))
   }
   const restartFailures = restartState.matches
   if (pairDshResults) {
