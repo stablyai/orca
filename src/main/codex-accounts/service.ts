@@ -319,9 +319,11 @@ export class CodexAccountService {
     }
     deviceChannel?.signal.addEventListener('abort', cancelForChannel, { once: true })
     try {
+      const settings = this.store.getSettings()
       await runCodexLoginSession(managedHomePath, {
         resolveBaseEnvironment: this.resolveBaseEnvironment,
-        proxyEnv: buildCodexLoginProxyEnv(this.store.getSettings()),
+        configuredCommand: settings.agentCmdOverrides?.codex,
+        proxyEnv: buildCodexLoginProxyEnv(settings),
         wslCommand: windowsSystem32Binary('wsl.exe'),
         spawn: ({ command, args, env, stdio }) => {
           assertWslDistroAllowed(command, args)
