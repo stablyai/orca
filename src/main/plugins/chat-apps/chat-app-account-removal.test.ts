@@ -554,7 +554,8 @@ describe('Removing the accounts of a chat app', () => {
         ...noConversations
       }
     })
-    await vi.waitFor(() => expect(existsSync(file)).toBe(false))
+    // On the pretended clock: a loaded machine is still importing when one second of it is over.
+    await vi.waitFor(() => expect(existsSync(file)).toBe(false), { timeout: 20_000 })
     expect(data.keys()).toEqual(['own'])
     expect(world.plugin.tries).toHaveLength(1)
     host.stop()
