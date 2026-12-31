@@ -9,7 +9,8 @@ import type { Bot } from '../../../../../../shared/bot-types'
 import {
   filterBotLiveWorkingRowsByQuery,
   type BotLiveWorkingRow
-} from '../../../../../../shared/bots/items/bot-item-live-working'
+} from '#shared/bots/items/bot-item-live-working'
+import type { BotSearchRange } from '#shared/bots/sidebar/bot-sidebar-search'
 import type { BotItem } from '../../../../../../shared/bots/items/bot-items'
 import {
   BOT_ITEM_NO_FILTER,
@@ -21,7 +22,7 @@ import { BotItemsAllClear } from './BotItemsAllClear'
 import { BotItemsList } from './BotItemsList'
 import { BotItemsLoading } from './BotItemsLoading'
 import { BotItemsReadFailed } from './BotItemsReadFailed'
-import { botLiveWorkingTitle } from './BotLiveWorkingRow'
+import { botLiveWorkingTitle } from './BotLiveWorkingRowView'
 import type { BotItemsSearchResult } from '../../../../../../shared/bots/items/bot-items-search'
 import type { BotItemsShownList } from './use-bot-items-shown-list'
 import type { BotNeedsYouAsks } from '../../needs-you/BotNeedsYouSection'
@@ -86,7 +87,12 @@ export function BotItemsSection({
   search?: {
     query: string
     result: BotItemsSearchResult | null
+    liveResult?: {
+      rows: readonly BotLiveWorkingRow[]
+      matches: ReadonlyMap<string, readonly BotSearchRange[]>
+    } | null
     enterTargetUid?: string | null
+    enterTargetLiveKey?: string | null
     onClear: () => void
   } | null
   liveWorking?: readonly BotLiveWorkingRow[]
@@ -97,18 +103,20 @@ export function BotItemsSection({
   // Rows wait for the seen mark as the tab opened, so none flashes as changed.
   const read = seenEventId === null ? null : list.read
   const searchResult = search?.result ?? null
+  const providedLiveSearch = search?.liveResult
   const searchQuery = search?.query ?? ''
   const searching = searchResult !== null
   const groups = read ? (searchResult?.groups ?? list.groups) : NO_GROUPS
-  const liveSearch = useMemo(
+  const computedLiveSearch = useMemo(
     () =>
-      searching && searchQuery && read
+      providedLiveSearch === undefined && searching && searchQuery && read
         ? filterBotLiveWorkingRowsByQuery(liveWorking, searchQuery, (row) =>
             botLiveWorkingTitle(row, t)
           )
         : null,
-    [searching, searchQuery, read, liveWorking, t]
+    [providedLiveSearch, searching, searchQuery, read, liveWorking, t]
   )
+  const liveSearch = providedLiveSearch !== undefined ? providedLiveSearch : computedLiveSearch
   const shownLiveWorking = read ? (liveSearch ? liveSearch.rows : liveWorking) : NO_LIVE_WORKING
   const filtered = isBotItemFilterOn(filter)
   const asking = asks.needs.length + asks.stoppedForSignIn.length > 0
@@ -219,6 +227,7 @@ export function BotItemsSection({
         personMark={personMark}
         searchMatches={searchResult?.matches ?? null}
         enterTargetUid={search?.enterTargetUid ?? null}
+        enterTargetLiveKey={search?.enterTargetLiveKey ?? null}
         numberItems={shown}
         liveWorking={shownLiveWorking}
         liveWorkingMatches={liveSearch?.matches ?? null}

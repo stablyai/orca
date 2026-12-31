@@ -14,26 +14,63 @@ import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useAppStore } from '@/store'
 import { BOT_ITEM_GROUP_IDS, type BotItemGroups } from '#shared/bots/bot-item-groups'
+import {
+  filterBotLiveWorkingRowsByQuery,
+  type BotLiveWorkingRow
+} from '#shared/bots/items/bot-item-live-working'
 import type { BotItem } from '#shared/bots/items/bot-items'
 import { createBotItemsSearchIndex } from '#shared/bots/items/bot-items-search'
+import { botLiveWorkingTitle } from './BotLiveWorkingRowView'
 import { isPlainSearchKey } from './bot-item-search-keys'
 import { stepAcrossSearchGroups } from './bot-item-row-tab-stops'
 
 const SEARCH_INPUT_ATTR = 'data-bot-items-search-input'
+const NO_LIVE_WORKING: readonly BotLiveWorkingRow[] = []
+
+type BotItemsSearchFirstMatch =
+  | { kind: 'item'; item: BotItem }
+  | { kind: 'live'; row: BotLiveWorkingRow }
+
+function firstBotItemsSearchMatch(
+  result: ReturnType<ReturnType<typeof createBotItemsSearchIndex>>,
+  liveResult: ReturnType<typeof filterBotLiveWorkingRowsByQuery>
+): BotItemsSearchFirstMatch | null {
+  if (!result && !liveResult) {
+    return null
+  }
+  for (const id of BOT_ITEM_GROUP_IDS) {
+    if (id === 'working') {
+      const liveRow = liveResult?.rows[0]
+      if (liveRow) {
+        return { kind: 'live', row: liveRow }
+      }
+    }
+    const item = result?.groups[id][0]
+    if (item) {
+      return { kind: 'item', item }
+    }
+  }
+  return null
+}
 
 export type BotItemsSearch = ReturnType<typeof useBotItemsSearch>
 
 export function useBotItemsSearch({
   groups,
+  liveWorking = NO_LIVE_WORKING,
   panelRef,
   enabled,
-  onOpen
+  onOpen,
+  onOpenLiveWorking
 }: {
   groups: BotItemGroups
+  liveWorking?: readonly BotLiveWorkingRow[]
   panelRef: React.RefObject<HTMLDivElement | null>
   enabled: boolean
   onOpen?: (item: BotItem) => void
+  onOpenLiveWorking?: (row: BotLiveWorkingRow) => void
 }) {
+  const t = useTranslate()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const inputRef = useRef<HTMLInputElement | null>(null)
@@ -41,11 +78,17 @@ export function useBotItemsSearch({
 
   const runSearch = useMemo(() => (open ? createBotItemsSearchIndex(groups) : null), [open, groups])
   const result = useMemo(() => (runSearch ? runSearch(query) : null), [runSearch, query])
-  const searching = open && result !== null
-  const firstMatch = useMemo(
+  const liveResult = useMemo(
     () =>
-      result ? (BOT_ITEM_GROUP_IDS.map((id) => result.groups[id][0]).find(Boolean) ?? null) : null,
-    [result]
+      open
+        ? filterBotLiveWorkingRowsByQuery(liveWorking, query, (row) => botLiveWorkingTitle(row, t))
+        : null,
+    [open, liveWorking, query, t]
+  )
+  const searching = open && (result !== null || liveResult !== null)
+  const firstMatch = useMemo(
+    () => firstBotItemsSearchMatch(result, liveResult),
+    [result, liveResult]
   )
 
   const openSearch = (): void => {
@@ -125,8 +168,10 @@ export function useBotItemsSearch({
       event.preventDefault()
     } else if (event.key === 'Enter') {
       event.preventDefault()
-      if (firstMatch) {
-        onOpen?.(firstMatch)
+      if (firstMatch?.kind === 'item') {
+        onOpen?.(firstMatch.item)
+      } else if (firstMatch?.kind === 'live') {
+        onOpenLiveWorking?.(firstMatch.row)
       }
     }
   }
@@ -136,6 +181,7 @@ export function useBotItemsSearch({
     query,
     searching,
     result,
+    liveResult,
     firstMatch,
     inputRef,
     buttonRef,

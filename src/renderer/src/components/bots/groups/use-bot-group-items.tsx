@@ -4,8 +4,8 @@ import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useStat
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
-import type { BotLiveWorkingRow } from '../../../../../shared/bots/items/bot-item-live-working'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
+import type { BotLiveWorkingRow } from '#shared/bots/items/bot-item-live-working'
 import { isOpenBotItemStatus, type BotItem } from '../../../../../shared/bots/items/bot-items'
 import {
   botItemInChats,
@@ -112,6 +112,7 @@ const MemberReader = memo(function MemberReader({
     [listItems, chatIds]
   )
   const byDispatch = useMemo(() => botItemsByDispatch(readItems ?? []), [readItems])
+  const itemOfDispatch = useCallback((id: string) => byDispatch.get(id) ?? null, [byDispatch])
   const liveWorking = useBotLiveWorking({
     bot,
     workingItems,
@@ -120,7 +121,7 @@ const MemberReader = memo(function MemberReader({
     enabled: !emptyScope && listRead !== null && seenEventId !== null,
     group,
     groupRooms,
-    itemOfDispatch: (dispatchId) => byDispatch.get(dispatchId) ?? null,
+    itemOfDispatch,
     now
   })
   const scopeKey = scopedBotItemsReadKey(bot, chatIds, 'default')

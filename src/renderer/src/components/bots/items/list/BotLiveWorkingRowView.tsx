@@ -50,6 +50,9 @@ export const BotLiveWorkingRowView = memo(function BotLiveWorkingRowView({
   place = null,
   disabled = false,
   searchRanges,
+  enterTarget = false,
+  index,
+  rowTakesFocus = false,
   onOpen
 }: {
   row: BotLiveWorkingRow
@@ -57,6 +60,9 @@ export const BotLiveWorkingRowView = memo(function BotLiveWorkingRowView({
   place?: string | null
   disabled?: boolean
   searchRanges?: readonly BotSearchRange[]
+  enterTarget?: boolean
+  index?: number
+  rowTakesFocus?: boolean
   onOpen: (row: BotLiveWorkingRow) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -70,9 +76,13 @@ export const BotLiveWorkingRowView = memo(function BotLiveWorkingRowView({
     <div
       role="listitem"
       data-bot-live-working={row.kind}
+      data-bot-live-index={index}
+      tabIndex={rowTakesFocus ? -1 : undefined}
       className={cn(
         'group/item relative flex min-w-0 items-start gap-2 rounded-sm px-2 py-1 hover:bg-accent has-[:focus-visible]:bg-accent',
-        BOT_ITEM_ROW_FOCUS_RING
+        BOT_ITEM_ROW_FOCUS_RING,
+        enterTarget &&
+          '[[data-bot-items-scroller]:has([data-bot-items-search-input]:focus)_&]:bg-accent'
       )}
     >
       <span className="flex h-5 w-4 shrink-0 items-center justify-center">
@@ -81,6 +91,7 @@ export const BotLiveWorkingRowView = memo(function BotLiveWorkingRowView({
       {face ? <BotItemRowFace bot={face} /> : null}
       <button
         type="button"
+        data-bot-live-open=""
         disabled={disabled}
         aria-label={actionFor(t, t('bots.needs.open', 'Open'), title)}
         className="min-w-0 flex-1 cursor-pointer text-left focus-visible:outline-none disabled:cursor-default"

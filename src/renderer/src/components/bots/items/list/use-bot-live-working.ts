@@ -342,7 +342,9 @@ export function openBotLiveWorkingRow(
       return
     case 'group-room':
       if (group && group.id === target.groupId) {
-        void openBotGroup(group, target.threadId).catch(() => openBotSession(bot, target.sessionId))
+        void openBotGroup(group, target.threadId ?? group.id).catch(() =>
+          openBotSession(bot, target.sessionId)
+        )
       } else {
         openBotSession(bot, target.sessionId)
       }

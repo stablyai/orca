@@ -27,7 +27,7 @@ import { BotNeedsYouSection, type BotNeedsYouAsks } from '../../needs-you/BotNee
 import { botNeedWaits, botNeedsYouCount } from '#shared/bots/needs-you/bot-now'
 import { shownRowCount } from '#shared/list-overflow'
 import { BotItemRow, type BotItemRowAction } from './BotItemRow'
-import { BotLiveWorkingRowView } from './BotLiveWorkingRow'
+import { BotLiveWorkingRowView } from './BotLiveWorkingRowView'
 import { useBotItemStatusNotes } from '../status/BotItemStatusNoteDialog'
 import { BotItemSelectionPill } from './BotItemSelectionPill'
 import { botItemGroupName } from '#shared/bots/items/bot-item-status-name'
@@ -37,7 +37,12 @@ import { BotItemRowsWindow } from './BotItemRowsWindow'
 import { BotItemStaleCancelConfirm } from '../status/BotItemStaleCancelConfirm'
 import { useBotItemGroupBack } from './use-bot-item-group-back'
 import { BotItemGroupPaging, useBotItemGroupPaging } from './BotItemGroupPaging'
-import { useEmptySearchGroupFocus } from './use-bot-item-row-focus-recovery'
+import {
+  focusBotLiveWorkingRow,
+  handleBotLiveWorkingRowsKeyDown,
+  registerBotItemGroupFocus
+} from './bot-item-row-tab-stops'
+import { useSearchGroupFocusRecovery } from './use-bot-item-row-focus-recovery'
 import {
   BOT_ITEMS_SCROLLER_ATTR,
   useBotItemsViewport,
@@ -79,6 +84,8 @@ type BotItemsListProps = {
   searchMatches?: ReadonlyMap<string, BotItemSearchMatch> | null
   /** First visible search match uid: quietly highlighted while the search field has focus. */
   enterTargetUid?: string | null
+  /** First visible search match live row key, when a live row leads the search results. */
+  enterTargetLiveKey?: string | null
   /** Full pre-search items, so `--bot-item-number-chars` stays stable while filtering. */
   numberItems?: readonly BotItem[]
   /** Read-only live running chats/workers/runs without a matching `working` item. */
@@ -180,6 +187,7 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
       ? ''
       : t('bots.items.stale.reason', 'No activity for {{count}} days.', { count: props.staleDays })
   const enterTargetUid = props.offline ? null : (props.enterTargetUid ?? null)
+  const enterTargetLiveKey = props.offline ? null : (props.enterTargetLiveKey ?? null)
   const list = (
     <div
       ref={listRef}
@@ -204,6 +212,7 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
           listRef={listRef}
           shownByGroup={shownByGroup}
           enterTargetUid={enterTargetUid}
+          enterTargetLiveKey={enterTargetLiveKey}
           onCancelAll={id === 'stale' ? () => move(groups.stale, 'canceled', staleReason) : null}
           staleReason={staleReason}
         />
@@ -253,6 +262,7 @@ function BotItemGroup({
   shownByGroup,
   searchMatches = null,
   enterTargetUid = null,
+  enterTargetLiveKey = null,
   liveWorking = NO_LIVE_WORKING,
   liveWorkingMatches = null,
   onOpenLiveWorking
@@ -330,7 +340,34 @@ function BotItemGroup({
     }
   }, [useNeedsYouSection, shownByGroup, id, open, shownItems])
   const section = useRef<HTMLElement | null>(null)
-  useEmptySearchGroupFocus(section, listRef, searching, present)
+  const liveGroupRef = useRef<HTMLDivElement | null>(null)
+  const liveDisabled = offline || !onOpenLiveWorking
+  const liveRowTakesFocus = searching && liveDisabled
+  const hasLiveRows = liveRows.length > 0
+  const openLiveWorking = useLatestHandler((entry: BotLiveWorkingRow) => onOpenLiveWorking?.(entry))
+  const focusLiveEdge = useLatestHandler((edge: 'first' | 'last'): boolean =>
+    liveGroupRef.current && liveRows.length > 0
+      ? focusBotLiveWorkingRow(
+          liveGroupRef.current,
+          edge === 'first' ? 0 : liveRows.length - 1,
+          liveRowTakesFocus
+        )
+      : false
+  )
+  useLayoutEffect(() => {
+    const el = liveGroupRef.current
+    return searching && hasLiveRows && el ? registerBotItemGroupFocus(el, focusLiveEdge) : undefined
+  }, [searching, hasLiveRows, focusLiveEdge])
+  const sectionFocus = useSearchGroupFocusRecovery({
+    section,
+    list: listRef,
+    liveContainer: liveGroupRef,
+    searching,
+    present,
+    itemsCount: shownItems.length,
+    liveCount: liveRows.length,
+    liveRowTakesFocus
+  })
   const unfold = useLatestHandler(() => setOpen(true))
   const { backItem, backFocused, backRowRef } = useBotItemGroupBack({
     items,
@@ -371,7 +408,7 @@ function BotItemGroup({
   )
   const fresh = closed ? items.filter((item) => isBotItemUnseen(item, owner.seenOf(item))) : []
   return (
-    <section ref={section} className="flex flex-col">
+    <section ref={section} className="flex flex-col" {...sectionFocus}>
       <BotPanelSectionHeader
         title={botItemGroupName(id, t)}
         fold={searching ? undefined : { open, onOpenChange: setOpen }}
@@ -433,19 +470,31 @@ function BotItemGroup({
             <>
               {liveRows.length > 0 ? (
                 <div
+                  ref={liveGroupRef}
+                  data-bot-item-group={searching ? '' : undefined}
                   role="list"
                   aria-label={shownItems.length === 0 ? botItemGroupName(id, t) : undefined}
                   className="flex flex-col gap-0.5"
+                  onKeyDown={(event) =>
+                    handleBotLiveWorkingRowsKeyDown(event, {
+                      searchArrows: searching,
+                      count: liveRows.length,
+                      rowTakesFocus: liveRowTakesFocus
+                    })
+                  }
                 >
-                  {liveRows.map((liveRow) => (
+                  {liveRows.map((liveRow, index) => (
                     <BotLiveWorkingRowView
                       key={liveRow.key}
                       row={liveRow}
+                      index={index}
                       face={owner.faces ? owner.liveBotOf(liveRow) : null}
                       place={liveRow.place ?? null}
-                      disabled={offline || !onOpenLiveWorking}
+                      disabled={liveDisabled}
+                      rowTakesFocus={liveRowTakesFocus}
                       searchRanges={liveWorkingMatches?.get(liveRow.key)}
-                      onOpen={(entry) => onOpenLiveWorking?.(entry)}
+                      enterTarget={enterTargetLiveKey === liveRow.key}
+                      onOpen={openLiveWorking}
                     />
                   ))}
                 </div>

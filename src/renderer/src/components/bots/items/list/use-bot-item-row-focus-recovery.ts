@@ -9,7 +9,11 @@ import {
 } from '../../panel/BotPanelStickyHeader'
 import { focusFellToNothing } from '../../needs-you/use-needs-you-focus'
 import { survivingRow } from './bot-item-row-picks'
-import { focusBotItemRow } from './bot-item-row-tab-stops'
+import {
+  focusBotItemGroupEdge,
+  focusBotItemRow,
+  focusBotLiveWorkingRow
+} from './bot-item-row-tab-stops'
 import type { BotItemsViewport } from './bot-items-viewport'
 
 type HeldRowControl = { control: HTMLElement; uid: string; at: number }
@@ -186,29 +190,188 @@ export function useBotItemRowFocusRecovery(
   return { onFocus, onBlur, onPointerDown }
 }
 
-/** Returns focus to the search box when a focused search group empties and drops focus to the page. */
-export function useEmptySearchGroupFocus(
-  section: React.RefObject<HTMLElement | null>,
-  list: React.RefObject<HTMLDivElement | null>,
-  searching: boolean,
+type HeldSectionControl = { control: HTMLElement; liveIndex: number | null }
+
+function readSectionControl(
+  section: HTMLElement,
+  control: Element | null
+): HeldSectionControl | null {
+  if (!(control instanceof HTMLElement) || !section.contains(control)) {
+    return null
+  }
+  const liveRow = control.closest<HTMLElement>('[data-bot-live-index]')
+  if (liveRow && section.contains(liveRow)) {
+    const liveIndex = Number(liveRow.dataset.botLiveIndex)
+    return liveIndex >= 0 ? { control, liveIndex } : null
+  }
+  const itemRow = control.closest<HTMLElement>('[data-bot-item-row]')
+  if (itemRow && section.contains(itemRow)) {
+    return { control, liveIndex: null }
+  }
+  return null
+}
+
+/** Keeps search focus from falling to the page when a group empties, its last persisted item row
+ *  unmounts while live rows remain, or a focused live row leaves. */
+export function useSearchGroupFocusRecovery({
+  section,
+  list,
+  liveContainer,
+  searching,
+  present,
+  itemsCount,
+  liveCount,
+  liveRowTakesFocus
+}: {
+  section: React.RefObject<HTMLElement | null>
+  list: React.RefObject<HTMLDivElement | null>
+  liveContainer: React.RefObject<HTMLDivElement | null>
+  searching: boolean
   present: boolean
-): void {
+  itemsCount: number
+  liveCount: number
+  liveRowTakesFocus: boolean
+}): {
+  onFocus: (event: React.FocusEvent<HTMLElement>) => void
+  onBlur: (event: React.FocusEvent<HTMLElement>) => void
+} {
   const prevSection = useRef<HTMLElement | null>(null)
+  const heldRef = useRef<HeldSectionControl | null>(null)
+  const leaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const focusedAtRender = typeof document === 'undefined' ? null : document.activeElement
+
+  const clearLeaveTimer = (): void => {
+    if (leaveTimerRef.current !== null) {
+      clearTimeout(leaveTimerRef.current)
+      leaveTimerRef.current = null
+    }
+  }
+
+  const forget = (): void => {
+    clearLeaveTimer()
+    heldRef.current = null
+  }
+
+  useEffect(() => {
+    if (!searching) {
+      forget()
+    }
+    return clearLeaveTimer
+  }, [searching])
+
+  const onFocus = (event: React.FocusEvent<HTMLElement>): void => {
+    if (!searching) {
+      return
+    }
+    clearLeaveTimer()
+    const next = readSectionControl(
+      event.currentTarget,
+      event.target instanceof Element ? event.target : null
+    )
+    if (next) {
+      heldRef.current = next
+    }
+  }
+
+  const onBlur = (event: React.FocusEvent<HTMLElement>): void => {
+    if (!searching) {
+      return
+    }
+    if (event.relatedTarget instanceof Node) {
+      if (!event.currentTarget.contains(event.relatedTarget)) {
+        forget()
+      }
+      return
+    }
+    clearLeaveTimer()
+    leaveTimerRef.current = setTimeout(() => {
+      leaveTimerRef.current = null
+      if (!section.current?.contains(document.activeElement)) {
+        heldRef.current = null
+      }
+    }, 0)
+  }
+
   useLayoutEffect(() => {
     const prev = prevSection.current
     prevSection.current = section.current
-    if (
-      searching &&
-      !present &&
-      prev?.contains(focusedAtRender) &&
-      !focusedAtRender?.isConnected &&
-      focusFellToNothing()
-    ) {
+    if (!searching) {
+      return
+    }
+    const focusSearchInput = (): void => {
       list.current
         ?.closest('[data-bot-items-scroller]')
         ?.querySelector<HTMLInputElement>('[data-bot-items-search-input]')
         ?.focus({ preventScroll: true })
     }
-  }, [searching, present, focusedAtRender, section, list])
+    if (!present) {
+      if (
+        prev?.contains(focusedAtRender) &&
+        !focusedAtRender?.isConnected &&
+        focusFellToNothing()
+      ) {
+        focusSearchInput()
+      }
+      forget()
+      return
+    }
+    const el = section.current
+    if (!el) {
+      return
+    }
+    if (el.contains(document.activeElement)) {
+      heldRef.current = readSectionControl(el, document.activeElement) ?? heldRef.current
+      return
+    }
+    const held = heldRef.current
+    if (
+      !held ||
+      focusedAtRender !== held.control ||
+      focusedAtRender?.isConnected ||
+      !focusFellToNothing()
+    ) {
+      return
+    }
+    if (held.liveIndex !== null) {
+      if (
+        liveCount > 0 &&
+        liveContainer.current &&
+        focusBotLiveWorkingRow(
+          liveContainer.current,
+          Math.min(held.liveIndex, liveCount - 1),
+          liveRowTakesFocus,
+          true
+        )
+      ) {
+        heldRef.current = readSectionControl(el, document.activeElement)
+        return
+      }
+      if (
+        itemsCount > 0 &&
+        focusBotItemGroupEdge(el.querySelector<HTMLElement>('[data-bot-item-group]'), 'first')
+      ) {
+        forget()
+        return
+      }
+      focusSearchInput()
+      forget()
+      return
+    }
+    // Only handle item-window unmounts; while items remain, BotItemRowsWindow owns focus recovery.
+    if (itemsCount > 0) {
+      return
+    }
+    if (
+      liveCount > 0 &&
+      liveContainer.current &&
+      focusBotLiveWorkingRow(liveContainer.current, liveCount - 1, liveRowTakesFocus, true)
+    ) {
+      heldRef.current = readSectionControl(el, document.activeElement)
+      return
+    }
+    focusSearchInput()
+    forget()
+  })
+
+  return { onFocus, onBlur }
 }

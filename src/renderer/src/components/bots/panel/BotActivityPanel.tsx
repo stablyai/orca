@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useCallback, useMemo, useState } from 'react'
 import { Collapse, CollapsePresence } from '@/components/ui/collapse'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -224,22 +224,25 @@ function BotActivityTab({
   const list = useBotItemsShownGroups(bot, shown, filter, clock, seenAtOpen ?? '')
   const teammate = botPickedOther(shownPick, entries)?.label ?? null
   const byDispatch = useMemo(() => botItemsByDispatch(read?.items ?? []), [read])
+  const itemOfDispatch = useCallback((id: string) => byDispatch.get(id) ?? null, [byDispatch])
   const liveWorking = useBotLiveWorking({
     bot,
     workingItems: list.groups.working,
     activity,
     chatIds: filter.chatIds,
     enabled: Boolean(list.read && seenAtOpen !== null && !filter.needsYou && !teammate),
-    itemOfDispatch: (dispatchId) => byDispatch.get(dispatchId) ?? null,
+    itemOfDispatch,
     now: clock
   })
   const scroll = React.useRef<HTMLDivElement | null>(null)
   const canSearch = Boolean(list.read && (list.items.length > 0 || liveWorking.length > 0))
   const search = useBotItemsSearch({
     groups: list.groups,
+    liveWorking,
     panelRef: scroll,
     enabled: canSearch,
-    onOpen: offline ? undefined : (item) => openListed(item)
+    onOpen: offline ? undefined : (item) => openListed(item),
+    onOpenLiveWorking: offline ? undefined : (row) => openBotLiveWorkingRow(row, bot)
   })
   // Held, a person's own read is closed; the bot's stays open.
   const walkList: BotItemWalkList =
@@ -447,7 +450,10 @@ function BotActivityTab({
           search={{
             query: search.query,
             result: search.result,
-            enterTargetUid: search.firstMatch?.uid ?? null,
+            liveResult: search.liveResult,
+            enterTargetUid: search.firstMatch?.kind === 'item' ? search.firstMatch.item.uid : null,
+            enterTargetLiveKey:
+              search.firstMatch?.kind === 'live' ? search.firstMatch.row.key : null,
             onClear: () => search.dismiss(true)
           }}
           liveWorking={liveWorking}
