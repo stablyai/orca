@@ -51,7 +51,7 @@ export type WorkspaceSpaceScanLimiters = {
   localWorktree: AsyncLimiter
 }
 
-export type WorkspaceSpaceRepoScanResult = {
+type WorkspaceSpaceRepoScanResult = {
   summary: WorkspaceSpaceRepoSummary
   worktrees: WorkspaceSpaceWorktree[]
 }
