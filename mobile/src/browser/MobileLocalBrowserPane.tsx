@@ -106,8 +106,9 @@ export function MobileLocalBrowserPane({
     })
   })
 
-  const navigateToAddress = (): void => {
-    const next = normalizeBrowserUrl(addressValue)
+  // The submit event includes the final edit even before React renders it.
+  const navigateToAddress = (address: string): void => {
+    const next = normalizeBrowserUrl(address)
     if (!next) {
       return
     }

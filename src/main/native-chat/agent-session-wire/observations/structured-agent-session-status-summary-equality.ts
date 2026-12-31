@@ -39,6 +39,7 @@ const PLAIN_FIELDS = [
   'ownLogin',
   'conversationName',
   'conversationNameSource',
+  'unused',
   'sleptAt',
   'turnOutcome',
   'interruptedTurnKey',

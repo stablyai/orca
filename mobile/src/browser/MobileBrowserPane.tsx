@@ -272,7 +272,10 @@ export function MobileBrowserPane({
     async (url: string): Promise<boolean> => {
       const { confirmed, settled } = await navigateHost(url)
       if (settled?.url !== undefined) {
-        setAddressValue(displayBrowserUrl(settled.url))
+        // The user may already be editing the next address when the host replies.
+        if (!addressFocusedRef.current) {
+          setAddressValue(displayBrowserUrl(settled.url))
+        }
         lastZoomResetUrlRef.current = settled.url
         resetBrowserZoomState()
       }
@@ -295,18 +298,21 @@ export function MobileBrowserPane({
     onResumed
   })
 
-  const navigateToAddress = useCallback(async (): Promise<boolean> => {
-    const url = normalizeBrowserUrl(addressValue)
-    if (!url) {
-      setError(translate('browser.pane.invalidUrl', 'Enter a valid URL.'))
-      return false
-    }
-    // The user's own address replaces the page the drawn tab handed over.
-    if (resumeHandoff) {
-      onResumed?.(resumeHandoff)
-    }
-    return navigateTo(url)
-  }, [addressValue, navigateTo, onResumed, resumeHandoff])
+  const navigateToAddress = useCallback(
+    async (address: string): Promise<boolean> => {
+      const url = normalizeBrowserUrl(address)
+      if (!url) {
+        setError(translate('browser.pane.invalidUrl', 'Enter a valid URL.'))
+        return false
+      }
+      // The user's own address replaces the page the drawn tab handed over.
+      if (resumeHandoff) {
+        onResumed?.(resumeHandoff)
+      }
+      return navigateTo(url)
+    },
+    [navigateTo, onResumed, resumeHandoff]
+  )
 
   const { setViewportSurfaceNode, cancelGesture, pageInput, sendDialogCommand } =
     useMobileBrowserInteractions({
@@ -456,8 +462,9 @@ export function MobileBrowserPane({
       selectBrowserViewMode={selectBrowserViewMode}
       sendDialogCommand={sendDialogCommand}
       pageInput={pageInput}
-      navigateToAddress={async () => {
-        await pageInput.queue([{ run: navigateToAddress }])
+      navigateToAddress={(address) => {
+        // The submit event includes the final edit even before React renders it.
+        void pageInput.queue([{ run: () => navigateToAddress(address) }])
       }}
       onToast={onToast}
       setAddressFocused={setAddressFocused}

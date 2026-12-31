@@ -241,6 +241,7 @@ export function createMainChunkGrouping(): MainChunkGrouping {
           : new Set<string>()
       }
 
+      const browserRoots: string[] = []
       for (const id of allModuleIds) {
         const info = getModuleInfo(id)
         // Keep non-CLI entries in their own entry files; shared CLI entries stay behind facades.
@@ -255,7 +256,19 @@ export function createMainChunkGrouping(): MainChunkGrouping {
         if (isMainLocaleCatalog(id)) {
           continue
         }
-        chunkNameByModuleId.set(id, classifyMainBuildModule(id, sharedCount, sets))
+        const chunk = classifyMainBuildModule(id, sharedCount, sets)
+        chunkNameByModuleId.set(id, chunk)
+        if (chunk === 'main-lazy-browser') {
+          browserRoots.push(id)
+        }
+      }
+
+      // Keep shared helpers off unrelated lazy domains without pulling Electron into the backend.
+      for (const id of collectReachableModules(browserRoots, getModuleInfo, false)) {
+        const chunk = chunkNameByModuleId.get(id)
+        if (chunk?.startsWith(PACKED_BACKEND_LAZY_CHUNK_PREFIX)) {
+          chunkNameByModuleId.set(id, 'packed-backend-lazy-browser-shared')
+        }
       }
     }
   }

@@ -67,7 +67,7 @@ type MobileBrowserPaneViewProps = {
   goForward: () => void
   keyboardLift: number
   layoutRef: RefObject<BrowserTouchLayout | null>
-  navigateToAddress: () => Promise<void>
+  navigateToAddress: (address: string) => void
   /** Offered when this phone can draw the page itself instead of streaming it. */
   drawing?: MobileBrowserStreamedDrawing
   proceedCertificate: (challengeId: string) => Promise<MobileCertificateProceedFailure | null>
@@ -288,7 +288,7 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
           }
         }}
         focusWhenReady={addressFocus.pending}
-        navigateToAddress={() => void navigateToAddress()}
+        navigateToAddress={navigateToAddress}
         showStop={showStop}
         stopPage={stopPage}
         reloadPage={reloadPage}
