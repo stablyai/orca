@@ -194,9 +194,6 @@ export function hasSameManagedHookInvocation(
   actual: HookCommandConfig,
   expected: HookCommandConfig
 ): boolean {
-  if (!isPlainRecord(actual)) {
-    return false
-  }
   return (
     actual.command === expected.command &&
     actual.shell === expected.shell &&

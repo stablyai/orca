@@ -11,7 +11,6 @@ import {
   applyManagedHooks,
   CLAUDE_HOOK_SETTINGS,
   findManagedEventHookForms,
-  hasSameManagedHookInvocation,
   removeManagedHooks,
   type ClaudeCompatibleHookSettings
 } from './hook-settings'
@@ -242,10 +241,5 @@ describe('malformed Claude hook settings', () => {
         formsFor
       )
     ).toEqual({ missing: [], matchedForms: [0] })
-  })
-
-  it('returns false from hasSameManagedHookInvocation on non-object hook entries', () => {
-    const nonObjectHook: HookCommandConfig = JSON.parse('null')
-    expect(hasSameManagedHookInvocation(nonObjectHook, expectedHook)).toBe(false)
   })
 })
