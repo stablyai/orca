@@ -1,5 +1,5 @@
-import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
-import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { isRuntimeStatusCompatible } from './runtime-protocol-compat'
 
 /** The capability as last probed, without waiting (for synchronous terminal replies); null before
@@ -172,6 +172,18 @@ export function clearRecentRuntimeCompatibilityFailure(
     if (observedStatus && answersPendingProbe && isRuntimeStatusCompatible(observedStatus)) {
       rememberRuntimeEnvironmentCompatibility(trimmed, compatibilityEntry(observedStatus))
     }
+  }
+}
+
+export function invalidateRuntimeCompatibilityStatusIfStale(
+  environmentId: string,
+  staleRuntimeId?: string
+): void {
+  const trimmed = environmentId.trim()
+  const cached = trimmed ? runtimeCompatibilityChecks.get(trimmed) : undefined
+  if (cached?.provenCompatible && (staleRuntimeId ?? null) === (cached.status?.runtimeId ?? null)) {
+    runtimeCompatibilityChecks.delete(trimmed)
+    notifyRuntimeCompatibilityStatusChanged(trimmed)
   }
 }
 

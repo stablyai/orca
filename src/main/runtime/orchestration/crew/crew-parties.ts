@@ -177,7 +177,7 @@ export function createCrewPartyRegistry({
   return build()
 }
 
-export type CrewPartyLookup = {
+type CrewPartyLookup = {
   addressOf: (address: string) => string | undefined
   getParty: (address: string) => Party | undefined
   aliasesFor: (address: string) => string[]

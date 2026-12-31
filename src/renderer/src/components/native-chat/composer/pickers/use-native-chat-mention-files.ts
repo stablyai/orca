@@ -12,7 +12,7 @@ import { useQuickOpenHistory } from '@/lib/files/search/quick-open-file-history'
 import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { chatWorkspaceByTabId as findTerminalTabWorktreeId } from '../../../../lib/agent-session/tab-identity/structured-chat-tab-index'
 import { useFileListWorktree } from '@/store/workspaces/selection/use-selected-worktree'
-import { withFolderPaths } from '../../../../../../shared/quick-open/quick-open-folder-paths'
+import { withFolderPaths } from '#shared/quick-open/quick-open-folder-paths'
 
 const MENTION_FILE_LIMIT = 20
 const NO_FILES: readonly string[] = []

@@ -5,8 +5,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { executePluginCommand } from '@/lib/plugins/commands/plugin-command-execution'
 import { useAppStore } from '@/store/index'
 import type { ActivePluginCommand } from '@/store/plugins/catalog/plugin-contribution-catalog'
-import { ellipsizeCodeUnits } from '../../../../../shared/text/surrogate-safe-text-slice'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { ellipsizeCodeUnits } from '#shared/text/surrogate-safe-text-slice'
+import { errorMessage } from '#shared/errors/error-message'
 import { Button } from '../../ui/button'
 
 const RESULT_PREVIEW_LIMIT = 200

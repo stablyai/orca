@@ -5,7 +5,7 @@ import type {
   DeveloperPermissionId,
   DeveloperPermissionState,
   DeveloperPermissionStatus
-} from '../../../../../shared/app-lifecycle/permissions/developer-permissions-types'
+} from '#shared/app-lifecycle/permissions/developer-permissions-types'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useMountedRef } from '@/hooks/useMountedRef'
@@ -24,13 +24,11 @@ type FullDiskAccessButtonState = {
 
 const FULL_DISK_ACCESS_PERMISSION_ID: DeveloperPermissionId = 'full-disk-access'
 
-export function isFullDiskAccessSetupVisible(
-  status: DeveloperPermissionStatus | undefined
-): boolean {
+function isFullDiskAccessSetupVisible(status: DeveloperPermissionStatus | undefined): boolean {
   return status !== undefined && status !== 'unsupported' && !isFullDiskAccessReady(status)
 }
 
-export function isFullDiskAccessReady(status: DeveloperPermissionStatus | undefined): boolean {
+function isFullDiskAccessReady(status: DeveloperPermissionStatus | undefined): boolean {
   return status === 'granted' || status === 'ready'
 }
 

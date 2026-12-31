@@ -2,7 +2,7 @@ import { useAppStore } from '@/store'
 import { includeMarkdownReviewExcerpts } from '@/lib/editor/markdown/review-notes/markdown-review-notes-setting'
 import { formatMarkdownReviewNotes, type MarkdownReviewNote } from './markdown-review-notes'
 
-export type MarkdownReviewNoteClipboardWriter = (text: string) => Promise<void>
+type MarkdownReviewNoteClipboardWriter = (text: string) => Promise<void>
 
 export async function copyMarkdownReviewNotesForAgent({
   notes,

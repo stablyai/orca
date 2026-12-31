@@ -10,12 +10,13 @@ import {
 } from './codex-state-db-backfill-result'
 import type { CodexStateDbIndexedThreadsResult } from '../codex/history/index/codex-state-db'
 import {
+  browserHistoryCountResult,
   browserHistoryReadFailure,
   parseBrowserHistoryReadResult,
   type BrowserHistorySqliteFormat,
-  type BrowserHistorySqliteReadResult
+  type BrowserHistoryWorkerResult
 } from './browser-history-result'
-import type { BrowserHistorySource, InstalledHistoryRead } from './browser-history-source'
+import type { BrowserHistorySource, BrowserHistoryReadScope } from './browser-history-source'
 import {
   parseSiteCookieSourceRead,
   siteCookieSourceReadFailure,
@@ -74,7 +75,7 @@ export class ForeignSqliteReaderClient {
   private readonly codexStateDbBackfillHost: ForeignSqliteReaderLane<CodexStateDbBackfillRead>
   private readonly codexStateDbIndexedThreadsWsl: ForeignSqliteReaderLane<CodexStateDbIndexedThreadsResult>
   private readonly codexStateDbIndexedThreadsHost: ForeignSqliteReaderLane<CodexStateDbIndexedThreadsResult>
-  private readonly browserHistory: ForeignSqliteReaderLane<BrowserHistorySqliteReadResult>
+  private readonly browserHistory: ForeignSqliteReaderLane<BrowserHistoryWorkerResult>
   private readonly browserSiteCookieSource: ForeignSqliteReaderLane<SiteCookieSourceRead>
   private readonly hermesSubagents: ForeignSqliteReaderLane<HermesSubagentsReadResult>
   private indexedThreadsSeq = 0
@@ -318,12 +319,18 @@ export class ForeignSqliteReaderClient {
     dbPath: string,
     format: BrowserHistorySqliteFormat,
     fileIdentity?: BrowserHistorySource,
-    installed?: InstalledHistoryRead
-  ): Promise<BrowserHistorySqliteReadResult> {
-    const key = JSON.stringify([format, dbPath, fileIdentity])
+    scope?: BrowserHistoryReadScope
+  ): Promise<BrowserHistoryWorkerResult> {
+    const key = JSON.stringify([format, dbPath, fileIdentity, scope?.folderId])
+    const preview = scope?.purpose === 'preview'
+    // A count can join a pending import, but an import needs the complete rows.
+    const importing = preview && this.browserHistory.pendingRead(key)
+    if (importing) {
+      return importing.then(browserHistoryCountResult)
+    }
     return this.browserHistory.read(
-      key,
-      (id) => ({ id, kind: 'browserHistory', dbPath, format, fileIdentity, installed }),
+      preview ? `count:${key}` : key,
+      (id) => ({ id, kind: 'browserHistory', dbPath, format, fileIdentity, scope }),
       whenAbsent(() => presence.sqliteDatabaseAbsent(dbPath), { status: 'missing' })
     )
   }

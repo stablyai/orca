@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { makeTab, makeLayout } from '@/store/terminals/testing/terminal-tab.test-fixture'
-import { createGlobalSettingsFixture } from '../../../../../shared/settings/global-settings-test-fixture'
+import { createGlobalSettingsFixture } from '#shared/settings/global-settings-test-fixture'
 import {
   forgetForegroundTerminalTabs,
   setForegroundTerminalTabIds
@@ -13,8 +13,8 @@ import {
 } from './agent-hibernation-coordinator'
 import type * as RuntimeRpcCall from '@/runtime/rpc/calls/runtime-rpc-call'
 import type * as TerminalWorktreeRoute from '../../workspace/ownership/terminal-worktree-route'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RpcMethodName } from '#shared/rpc-contract/rpc-params-catalog.generated'
 
 const host = vi.hoisted(() => ({ listings: 0 }))
 

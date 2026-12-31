@@ -1,13 +1,13 @@
 import { Keyboard } from 'lucide-react'
 import { toast } from 'sonner'
 
-import { formatKeybindingList } from '../../../../shared/keybindings/formatting'
+import { formatKeybindingList } from '#shared/keybindings/formatting'
 import {
   getEffectiveKeybindingsForAction,
   isKeybindingPotentialTerminalConflict
-} from '../../../../shared/keybindings/effective'
-import { getKeybindingDefinition } from '../../../../shared/keybindings/definitions'
-import type { KeybindingActionId, KeybindingOverrides } from '../../../../shared/keybindings/types'
+} from '#shared/keybindings/effective'
+import { getKeybindingDefinition } from '#shared/keybindings/definitions'
+import type { KeybindingActionId, KeybindingOverrides } from '#shared/keybindings/types'
 import { useAppStore } from '../../store/index'
 import { translate } from '@/i18n/i18n'
 import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'

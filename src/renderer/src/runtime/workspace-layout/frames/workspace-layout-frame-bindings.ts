@@ -10,26 +10,26 @@ import { recordDraft } from '@/store/record-transitions/keyed-record-transitions
 import { shownLiveTitle } from '@/store/workspace-layout/frames/frame-slice-live-titles'
 import { frameTabTitleChange, type FrameTitleChanges } from './frame-title-changes'
 import type { HeldDrawnTabs } from '@/store/workspace-layout/frames/workspace-layout-frame-held-tabs'
-import { sameJson } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
-import { isTerminalLeafId } from '../../../../../shared/workspace-layout/stable-pane-id'
-import { TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT } from '../../../../../shared/terminal/replay/terminal-scrollback-limits'
-import { isUtf8ByteLengthWithinLimit } from '../../../../../shared/text/utf8-byte-limits'
+import { sameJson } from '#shared/workspace-layout/persistence/workspace-layout-load-report'
+import { isTerminalLeafId } from '#shared/workspace-layout/stable-pane-id'
+import { TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT } from '#shared/terminal/replay/terminal-scrollback-limits'
+import { isUtf8ByteLengthWithinLimit } from '#shared/text/utf8-byte-limits'
 import type {
   TerminalLayoutSnapshot,
   TerminalTab
-} from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { collectLayoutLeafIdsInOrder } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
-import { saveTerminalLayout } from '../../../../../shared/workspace-layout/persistence/workspace-layout-save-tabs'
-import { pickStoredFields } from '../../../../../shared/workspace-layout/persistence/stored-record-fields'
-import type { PaneScrollback } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import type { LayoutLeaf } from '../../../../../shared/workspace-layout/workspace-layout-model'
+} from '#shared/workspace-layout/terminal-tab-types'
+import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import { saveTerminalLayout } from '#shared/workspace-layout/persistence/workspace-layout-save-tabs'
+import { pickStoredFields } from '#shared/workspace-layout/persistence/stored-record-fields'
+import type { PaneScrollback } from '#shared/workspace-layout/persistence/workspace-layout-beside'
+import type { LayoutLeaf } from '#shared/workspace-layout/workspace-layout-model'
 import { drawnTerminalTabLayout } from '@/store/terminals/hydration/workspace-terminal-layout-plan'
 import type { TerminalTabTitleUpdate } from '@/store/terminals/tabs/presentation/terminal-tab-title-batch'
 import type {
   PublishedPane,
   PublishedTab,
   PublishedWorkspaceLayout
-} from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+} from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import { isDrawnTabHeld } from '../intents/layout-owner-drawn-tab-holds'
 import { isTabPaneTreeHeld } from '../intents/layout-owner-pane-tree-holds'
 

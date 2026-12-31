@@ -187,7 +187,6 @@
 1 src/renderer/src/components/plugins/page/PluginContributionActionSyntax.tsx:wildcard
 1 src/renderer/src/components/plugins/review/PluginInstallConsent.tsx:wildcard
 1 src/renderer/src/components/provider-accounts/account-switch/AccountSwitchSessionTree.tsx:wildcard
-1 src/renderer/src/components/provider-accounts/use-provider-host-scope.ts:wildcard
 1 src/renderer/src/components/pull-request-page/actions/pull-request-state-actions.ts:wildcard
 1 src/renderer/src/components/pull-request-page/conversation/tab.tsx:wildcard
 1 src/renderer/src/components/pull-request-page/edit/section.tsx:wildcard
@@ -260,13 +259,11 @@
 1 src/renderer/src/components/settings/general/GeneralPane.tsx:wildcard
 1 src/renderer/src/components/settings/general/project-runtime/use-wsl-runtime-retired.ts:wildcard
 2 src/renderer/src/components/settings/host-scope/SettingsProjectHostPicker.tsx:wildcard
-1 src/renderer/src/components/settings/host-scope/use-host-setting.ts:wildcard
 3 src/renderer/src/components/settings/mcp-servers/use-mcp-host-workspaces.ts:wildcard
 2 src/renderer/src/components/settings/mobile/pairing/mobile-qr-auto-generate.ts:wildcard
 3 src/renderer/src/components/settings/navigation/SettingsProjectGroupNav.tsx:wildcard
 1 src/renderer/src/components/settings/navigation/SettingsProjectNavRow.tsx:wildcard
 3 src/renderer/src/components/settings/navigation/useSettingsNavigationMetadata.ts:wildcard
-1 src/renderer/src/components/settings/notifications/ServerNotificationsPane.tsx:wildcard
 1 src/renderer/src/components/settings/notifications/use-notification-source-options.ts:runtimeStatusByEnvironmentId
 1 src/renderer/src/components/settings/notifications/use-notification-source-options.ts:wildcard
 1 src/renderer/src/components/settings/repository/RepositoryPane.tsx:wildcard
@@ -279,7 +276,6 @@
 1 src/renderer/src/components/settings/section-layout/SearchableSetting.tsx:wildcard
 1 src/renderer/src/components/settings/shortcuts/ShortcutsPane.tsx:wildcard
 1 src/renderer/src/components/settings/shortcuts/use-keybinding-action-editor.ts:wildcard
-1 src/renderer/src/components/settings/source-control/PRAutoRefreshSetting.tsx:wildcard
 1 src/renderer/src/components/settings/tasks/use-task-source-provider-readiness.ts:wildcard
 1 src/renderer/src/components/settings/terminal/session-management/ManageSessionsSection.tsx:ptyIdsByTabId
 1 src/renderer/src/components/settings/terminal/session-management/ManageSessionsSection.tsx:tabsByWorktree

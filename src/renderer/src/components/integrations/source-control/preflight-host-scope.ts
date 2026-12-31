@@ -1,5 +1,5 @@
 import type { PreflightStatusHost } from '@/store/slices/preflight/preflight'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { ProviderHostScope } from '../../provider-accounts/provider-account-scope'
 import { useProviderAccountScope } from '../../provider-accounts/use-provider-host-scope'
 

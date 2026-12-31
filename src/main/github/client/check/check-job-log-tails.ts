@@ -1,5 +1,6 @@
 import type { PRCheckRunDetails } from '#shared/github/checks/check-types'
 import { sliceCheckLogTail } from '#shared/source-control/checks/logs/check-job-log-tail-slice'
+import { compareJobLogPriority } from '#shared/source-control/checks/pr-check-severity-order'
 import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
 import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
 import type { GhExecOptions } from './../github-exec-scope'
@@ -85,6 +86,7 @@ export async function attachFailedJobLogTails(
   }
   const jobsToDownload = failedJobs
     .filter((job) => job.id !== null && Number.isSafeInteger(job.id) && job.id > 0)
+    .sort(compareJobLogPriority)
     .slice(0, PR_CHECK_LOG_TAIL_JOB_LIMIT)
 
   for (const job of jobsToDownload) {

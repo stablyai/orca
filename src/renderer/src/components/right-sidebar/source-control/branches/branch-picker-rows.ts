@@ -1,14 +1,15 @@
 import type {
   RuntimeGitLocalBranches,
   RuntimeRepoSearchRefs
-} from '../../../../../../shared/worktree/catalog/runtime-worktree-contracts'
-import type { BranchSwitchTarget } from '../../../../../../shared/git/branch-switch-target'
-import { isBranchNameValid } from '../../../../../../shared/git/branch-switch-target'
-import { branchRefLabel } from '../../../../../../shared/git/refs/branch-ref-label'
-import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
+} from '#shared/worktree/catalog/runtime-worktree-contracts'
+import type { BranchSwitchTarget } from '#shared/git/branch-switch-target'
+import { isBranchNameValid } from '#shared/git/branch-switch-target'
+import { branchRefLabel } from '#shared/git/refs/branch-ref-label'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 
-export const LOCAL_BRANCH_WINDOW = 50
-export const BRANCH_PICKER_ROW_LIMIT = 100
+const LOCAL_BRANCH_WINDOW = 50
+const BRANCH_PICKER_ROW_LIMIT = 100
 
 export type BranchPickerRow = {
   target: BranchSwitchTarget
@@ -59,7 +60,7 @@ export function branchPickerRows(
   settled: boolean
 ): BranchPickerRow[] {
   const name = query.trim()
-  const normalized = name.toLowerCase()
+  const normalized = foldSearchText(name)
   const current: BranchPickerRow[] = []
   const exact: BranchPickerRow[] = []
   const prefix: BranchPickerRow[] = []
@@ -69,7 +70,7 @@ export function branchPickerRows(
     ? undefined
     : remoteRows.find((ref) => branchRefLabel(ref.refName) === name)
   for (const row of localRows) {
-    const label = row.label.toLowerCase()
+    const label = foldSearchText(row.label)
     if (row.current) {
       current.push(row)
     } else if (row.label === name || row.label === typedRemote?.localBranchName) {

@@ -1,4 +1,4 @@
-export type TerminalViewportRefitTargetState = {
+type TerminalViewportRefitTargetState = {
   activeHandle: string | null
   expectedHandle: string
   currentRef: unknown
