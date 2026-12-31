@@ -10,6 +10,8 @@ import { bindHiddenOutputRestoreChunk } from './hidden-output-restore-chunk'
 import { bindHiddenOutputRestoreDrain } from './hidden-output-restore-drain'
 import { bindAbandonHiddenOutputRestore } from './hidden-output-restore-abandon'
 import { initializeHiddenOutputRestoreState } from './hidden-output-restore-state'
+import { RendererOrderedSequence } from '../output/renderer-ordered-sequence'
+import { createRemotePane } from './hidden-output-restore-pane-fixture'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import { stub8x16PixelCell } from '../test-fixtures/pty-connection-test-pixel-cell'
 
@@ -194,4 +196,19 @@ describe('snapshot-covered terminal queries', () => {
     expect(replies).toEqual(['\x1b[?1;2c', '\x1b[4;384;640t', '\x1b[6;16;8t'])
     expect(writes).toEqual([])
   })
+})
+
+it('answers a query in a hidden block that lost a status record', () => {
+  const { session } = createRemotePane(async () => null)
+  const reply = vi.fn(() => true)
+  session.terminalCapabilityRepliesDisposable = {
+    dispose: vi.fn(),
+    replyPrimaryDeviceAttributesQuery: reply,
+    setMode2031Subscribed: vi.fn()
+  }
+  session.deps.isVisibleRef.current = false
+  session.rendererSequence = new RendererOrderedSequence(session)
+  session.rendererSequence.record({ seq: 400 })
+  session.dataCallback('ab\x1b[ctail', { seq: 60, rawLength: 60 })
+  expect(reply).toHaveBeenCalledOnce()
 })

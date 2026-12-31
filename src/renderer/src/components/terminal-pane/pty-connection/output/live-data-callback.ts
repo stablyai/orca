@@ -371,7 +371,9 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
       if (orderedRendererData.length < rendererData.length) {
         const orderedData = rendererData.slice(0, -orderedRendererData.length || undefined)
         const seq = rendererMeta?.seq && rendererMeta.seq - orderedRendererData.length
-        answerQueriesOf(session, { data: orderedData, seq }, 'sizes-and-attributes')
+        const rawLength =
+          (rendererMeta?.rawLength ?? rendererData.length) - orderedRendererData.length
+        answerQueriesOf(session, { data: orderedData, seq, rawLength }, 'sizes-and-attributes')
       }
       if (orderedRendererData.length === 0) {
         session.rendererSequence.record(rendererMeta)
