@@ -20,6 +20,7 @@ import {
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
+import { pickComposerModel } from './structured-agent-session-usage-limit-relaunched-chat.test-fixture'
 import {
   appendFailedTurn,
   appendUsageLimitedTurn
@@ -232,6 +233,45 @@ it('moves a person’s turn that carried only the chat’s own model', async () 
     carried: { model: 'claude-opus-4-1' }
   })
   expect(await journal.reads.usageLimitCut()).not.toHaveProperty('explicitPick')
+  await host.usageLimitContinue.tick()
+  expect(events).toEqual([`begin ${SESSION} codex`, `sent ${SESSION}`])
+})
+
+it('continues on a model the person picked after the limit, and moves only once that one is limited', async () => {
+  let now = NOW
+  const { host, store, journal, events } = await limitedChat(
+    async (journal, fence) => {
+      await rig!.store.replaceSessionOptions({
+        sessionId: SESSION,
+        fence,
+        options: { model: 'opus' },
+        now: NOW
+      })
+      await appendUsageLimitedTurn(journal, { fence, resetsAt: RESET })
+    },
+    ['codex'],
+    { now: () => now }
+  )
+  now += 5_000
+  await pickComposerModel(rig!, SESSION, 'sonnet', now)
+  expect(events).toEqual([])
+  const [continued] = await journal.reads.pendingSubmissions()
+  expect(continued).toMatchObject({ origin: 'host' })
+  await eventually(() =>
+    expect(rig!.dispatch.mock.calls.at(-1)?.[0]).toMatchObject({
+      executionOptions: { model: 'sonnet' }
+    })
+  )
+
+  now += 5_000
+  await rig!.settleAccepted(continued!.clientMessageId, 'limited-again')
+  await appendUsageLimitedTurn(journal, {
+    fence: store.getRecord(SESSION)!.lease.runtimeFence,
+    name: 'limited-again',
+    at: now,
+    resetsAt: RESET,
+    userItemId: agentJournalSubmissionKey(continued!.clientMessageId)
+  })
   await host.usageLimitContinue.tick()
   expect(events).toEqual([`begin ${SESSION} codex`, `sent ${SESSION}`])
 })
