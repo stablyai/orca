@@ -379,7 +379,7 @@ const folderIcon = or(
 )
 export const MAIN_ONLY_READ_ONLY_UI_CHECKS = {
   ...table(
-    '_explorerDisplayRootMigrated _expandedWorktreeCardPropertiesDefaulted _jiraIssueWorktreeCardPropertyDefaulted _hostWorktreeCardPropertyDefaulted starNagCompleted onboardingSettled trayMinimizeNoticeShown windowFullScreen>b;starNagNextThreshold starNagCleanAgentRuns launchesSinceOnboardingClosed threadRecordsFloor>nn;starNagBaselineAgents starNagDeferredUntil>~nn;starNagAppVersion starNagAgentValueMomentAppVersion>~s;dashboardPopoutBounds>bd;petWindowAnchor>pa;onboardingLastLaunchId>s;mobileAnnouncementsSeen>sa'
+    '_explorerDisplayRootMigrated _expandedWorktreeCardPropertiesDefaulted _jiraIssueWorktreeCardPropertyDefaulted _hostWorktreeCardPropertyDefaulted _codebuddyStatusBarWasVisible starNagCompleted onboardingSettled trayMinimizeNoticeShown windowFullScreen>b;starNagNextThreshold starNagCleanAgentRuns launchesSinceOnboardingClosed threadRecordsFloor>nn;starNagBaselineAgents starNagDeferredUntil>~nn;starNagAppVersion starNagAgentValueMomentAppVersion>~s;dashboardPopoutBounds>bd;petWindowAnchor>pa;onboardingLastLaunchId>s;mobileAnnouncementsSeen>sa'
   ),
   botSidebarFolders: ps(
     obj({
