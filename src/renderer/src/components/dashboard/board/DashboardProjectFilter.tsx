@@ -29,10 +29,12 @@ export function DashboardProjectFilter({
   const t = useTranslate()
   const [query, setQuery] = useState('')
   const [showAll, setShowAll] = useState(false)
+  // Keep focus on an unchecked empty project until the menu closes.
+  const [retained, setRetained] = useState(() => new Set<string>())
   const searchable = projects.length > INLINE_PROJECT_LIMIT || query !== ''
   const checked = new Set(selected)
   const compact = searchable
-    ? projects.filter((project) => project.count > 0 || checked.has(project.id))
+    ? projects.filter(({ count, id }) => count > 0 || checked.has(id) || retained.has(id))
     : projects
   const search = toComposedSearchQuery(foldSearchText(query.trim()))
   const shown = search.lower
@@ -57,7 +59,12 @@ export function DashboardProjectFilter({
           <DropdownMenuCheckboxItem
             key={project.id}
             checked={checked.has(project.id)}
-            onCheckedChange={() => onToggle(project.id)}
+            onCheckedChange={(next) => {
+              if (!next && project.count === 0) {
+                setRetained((ids) => new Set(ids).add(project.id))
+              }
+              onToggle(project.id)
+            }}
             onSelect={(event) => event.preventDefault()}
           >
             <span className="truncate">{project.label}</span>
