@@ -27,7 +27,8 @@ import {
   type BotHomeWorkerInput
 } from './ordering/use-bot-sidebar-arrangement'
 import { useBotPreviewFacts } from './rows/BotCollapsedPreview'
-import { restsOnFailedTurn, useBotLatestStatuses } from './use-bot-latest-status'
+import { useBotLatestStatuses } from './use-bot-latest-status'
+import { restsOnFailedTurn } from '#shared/bots/sidebar/bot-search-status'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 
 const emptyIds: ReadonlySet<string> = new Set()
@@ -100,7 +101,18 @@ export function useBotSidebarList(
     const open =
       botWorkspaceId === folderWorkspaceKey(fact.home.id) ||
       workers?.some((w) => w.id === activeWorkspaceId) === true
-    if (!open && restsOnFailedTurn(fact, latestStatuses.get(key), workerStatuses)) {
+    const latest = latestStatuses.get(key)
+    if (
+      !open &&
+      latest &&
+      restsOnFailedTurn({
+        ...latest,
+        paused: fact.bot.paused,
+        hostDown: Boolean(fact.hostDown),
+        itemsNeedYou: fact.itemsNeedYou,
+        workerStatuses: workerStatuses ?? []
+      })
+    ) {
       failedIds.add(key)
     }
     if (!hideSleeping) {

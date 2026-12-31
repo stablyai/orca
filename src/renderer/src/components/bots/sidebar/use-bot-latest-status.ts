@@ -4,7 +4,7 @@ import { useAllBotOwnWork } from '@/lib/bot-own-work'
 import { useShallow } from '@/store/shallow'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
-import { botLatestTurnFailed, botSearchStatuses } from '#shared/bots/sidebar/bot-search-status'
+import { botLatestTurnFailed } from '#shared/bots/sidebar/bot-search-status'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { WorktreeStatus } from '#shared/worktree/row-display/worktree-status-rollup'
 import { selectBotWorkspaceActivityStatus } from '../home-chat/use-bot-home-status'
@@ -47,24 +47,4 @@ export function useBotLatestStatuses(
       ])
     )
   }, [bots, homeIds, statuses, failedIds])
-}
-
-/** Whether a bot's row says Failed, with none of its workers busy and nothing waiting on the owner. */
-export function restsOnFailedTurn(
-  fact: { bot: { paused: boolean }; hostDown: unknown; itemsNeedYou: boolean },
-  latest: BotLatestStatus | undefined,
-  workerStatuses: readonly WorktreeStatus[] = []
-): boolean {
-  if (!latest?.failed || fact.itemsNeedYou) {
-    return false
-  }
-  const shown = botSearchStatuses({
-    ...latest,
-    paused: fact.bot.paused,
-    hostDown: Boolean(fact.hostDown)
-  })
-  return (
-    shown.includes('failed') &&
-    !workerStatuses.some((s) => s === 'permission' || s === 'working' || s === 'monitoring')
-  )
 }

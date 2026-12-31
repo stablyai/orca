@@ -67,7 +67,9 @@ export function drawHostBotGroupEntry(
               paused: false
             })
           ),
-      activityAt: Math.max(input.homeActivityAt, input.group.latest?.at ?? 0)
+      activityAt: Math.max(input.homeActivityAt, input.group.latest?.at ?? 0),
+      // As on the desktop, only a bot rests on a failed turn.
+      failed: false
     }
   }
 }

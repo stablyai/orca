@@ -34,6 +34,22 @@ export function botSearchStatuses(input: {
   return [input.failed ? 'failed' : 'idle']
 }
 
+/** Whether a bot's row says Failed, with none of its workers busy and nothing waiting on the owner. */
+export function restsOnFailedTurn({
+  itemsNeedYou,
+  workerStatuses,
+  ...input
+}: Parameters<typeof botSearchStatuses>[0] & {
+  itemsNeedYou: boolean
+  workerStatuses: readonly WorktreeStatus[]
+}): boolean {
+  return (
+    !itemsNeedYou &&
+    botSearchStatuses(input).includes('failed') &&
+    !workerStatuses.some((s) => s === 'permission' || s === 'working' || s === 'monitoring')
+  )
+}
+
 type Turn = AgentMainAgentVerdictSource & { stateStartedAt: number }
 
 /** Whether a bot's newest turn, in its Chat, a side chat or a thread, failed and nothing runs there since. */
