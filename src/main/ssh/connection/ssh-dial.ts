@@ -5,6 +5,7 @@ import {
 } from '../system-transport/system-ssh-args'
 import { buildConnectConfig } from './ssh-connect-config'
 import {
+  hasUnreadableIdentityFile,
   withSkippedIdentityFileDetail,
   type SkippedIdentityFiles
 } from '../authentication/ssh-auth-resolution'
@@ -17,6 +18,7 @@ import { isHostKeyVerificationError } from '../host-keys/ssh-host-key-decision'
 import { createSshCredentialDeclinedError } from '../authentication/ssh-credential-decline'
 import {
   isAgentFallbackError,
+  isAuthError,
   isGssapiOnlyDenial,
   isPassphraseError
 } from './reconnect/ssh-reconnect-error-classification'
@@ -139,7 +141,8 @@ export async function dialSsh(host: SshDialHost, connectGeneration: number): Pro
         signIn.isLastQuestionDeclined &&
         finalErr instanceof Error &&
         !isHostKeyVerificationError(finalErr) &&
-        (isAgentFallbackError(finalErr) || isPassphraseError(finalErr))
+        (isAgentFallbackError(finalErr) || isPassphraseError(finalErr)) &&
+        !(isAuthError(finalErr) && hasUnreadableIdentityFile(skippedIdentityFiles))
       ) {
         throw createSshCredentialDeclinedError(target.id, target.label)
       }

@@ -194,6 +194,13 @@ export function resolvePrivateKeys(
   return defaultKey ? [defaultKey] : []
 }
 
+export const LOCKED_IDENTITY_FILE_PROBLEM = 'it could not be unlocked'
+
+/** True when a key was missing or unreadable, not just locked behind a passphrase nobody typed. */
+export function hasUnreadableIdentityFile(skipped: SkippedIdentityFiles): boolean {
+  return [...skipped.values()].some((problem) => problem !== LOCKED_IDENTITY_FILE_PROBLEM)
+}
+
 /** Add skipped key paths/reasons to otherwise generic authentication errors. */
 export function withSkippedIdentityFileDetail(
   error: unknown,

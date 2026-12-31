@@ -1,7 +1,11 @@
 import type { ConnectConfig } from 'ssh2'
 import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import type { SshResolvedConfig } from '../config/ssh-g-config-resolution'
-import { readHeldBackUnencryptedKeys, type SkippedIdentityFiles } from './ssh-auth-resolution'
+import {
+  LOCKED_IDENTITY_FILE_PROBLEM,
+  readHeldBackUnencryptedKeys,
+  type SkippedIdentityFiles
+} from './ssh-auth-resolution'
 import type { SshCredentialKind } from '../connection/ssh-connection-callbacks'
 import { buildConnectConfig } from '../connection/ssh-connect-config'
 import type { resolveEffectiveProxy } from '../system-transport/ssh-proxy-command'
@@ -468,7 +472,7 @@ export async function recoverFailedSsh2Attempt(
     )
   if (isPassphraseError(authError)) {
     if (passphraseKeyPath) {
-      skippedIdentityFiles?.set(passphraseKeyPath, 'it could not be unlocked')
+      skippedIdentityFiles?.set(passphraseKeyPath, LOCKED_IDENTITY_FILE_PROBLEM)
     }
     passwordConfig = buildKeylessConfig(host, resolved)
     // The locked key failed before ssh2 dialled, or an unavailable agent aborted before the host's
