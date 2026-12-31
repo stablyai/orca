@@ -56,6 +56,9 @@ export type TelegramRoutedMessage = {
   choiceNote?: string
 }
 
+/** Whether the chat has the message; `unknown` when it may, so it is never sent again. */
+export type TelegramDispatchOutcome = 'taken' | 'refused' | 'unknown'
+
 export type TelegramRoutedCallback = {
   kind: 'callback'
   botRef: TelegramBotRef

@@ -1,10 +1,10 @@
 // `orca bot reply --choice` in Telegram: buttons under a reply, whose label comes back as its presser's message.
 import { CONNECTOR_REPLY_CHOICE_MAX_CHARS } from '#shared/connector-action-contract'
-import { choiceNote } from '../connector-cloud/connector-delivery-notes'
 import {
   isPrivateTelegramChatId,
   parseTelegramConversationExternalId,
   type TelegramConversationTarget,
+  type TelegramDispatchOutcome,
   type TelegramRoutedCallback,
   type TelegramRoutedMessage
 } from './telegram-addressing'
@@ -38,6 +38,9 @@ export function telegramChoicesKeyboard(
 
 export const CHOICE_NOT_TAKEN = 'Couldn’t take this just now. Try again in a moment.'
 
+const CHOICE_UNCONFIRMED =
+  'Couldn’t confirm that the answer reached the bot. If it doesn’t respond, write your answer in the chat.'
+
 const isPostedIn = (
   message: TelegramMessage,
   target: TelegramConversationTarget,
@@ -54,7 +57,7 @@ export async function pressTelegramChoice(p: {
   stateStore: TelegramStateStore
   answering: Set<string>
   answer: (text?: string, showAlert?: boolean) => Promise<unknown>
-  dispatch: (message: TelegramRoutedMessage) => Promise<boolean>
+  dispatch: (message: TelegramRoutedMessage) => Promise<TelegramDispatchOutcome>
 }): Promise<void> {
   const { cb, client, stateStore, answering } = p
   const { bot, botRef, token, query, senderId, senderName } = cb
@@ -66,6 +69,10 @@ export async function pressTelegramChoice(p: {
   // Telegram dates a message it no longer shows the bot 0, and leaves its words out.
   if (!message?.date || !label || !target || !isPostedIn(message, target, stateStore)) {
     await p.answer('These choices have expired; write your answer in the chat instead.', true)
+    return
+  }
+  if (saved.unconfirmed) {
+    await p.answer(CHOICE_UNCONFIRMED, true)
     return
   }
   if (saved.chosen !== undefined) {
@@ -84,7 +91,7 @@ export async function pressTelegramChoice(p: {
   try {
     await p.answer()
     const { message_id, chat, date } = message
-    const taken = await p.dispatch({
+    const outcome = await p.dispatch({
       kind: 'message',
       bot,
       botRef,
@@ -99,9 +106,25 @@ export async function pressTelegramChoice(p: {
       isDm: isPrivateTelegramChatId(chat.id),
       isNewThread: false,
       context: [],
-      choiceNote: choiceNote(message.text ?? '')
+      choiceNote: saved.note
     })
-    if (!taken) {
+    if (outcome === 'refused') {
+      return
+    }
+    if (outcome === 'unknown') {
+      await stateStore.saveReplyChoices(botRef.telegramBotId, token, {
+        ...saved,
+        unconfirmed: true
+      })
+      await stateStore.flush().catch(() => undefined)
+      await client
+        .sendMessage({
+          chatId: chat.id,
+          text: CHOICE_UNCONFIRMED,
+          messageThreadId: target.threadId,
+          replyToMessageId: message_id
+        })
+        .catch(() => undefined)
       return
     }
     await stateStore.saveReplyChoices(botRef.telegramBotId, token, { ...saved, chosen })

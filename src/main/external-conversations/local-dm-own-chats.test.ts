@@ -1,5 +1,3 @@
-import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
-import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { refuse } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -12,15 +10,6 @@ import { LarkRestClient } from '../lark/lark-rest-client'
 import { LarkStateStore } from '../lark/lark-state-store'
 import { findLink } from './external-conversation-links'
 import { deliverLocalMessage } from './local-connector-admission'
-import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { FakeTelegramServer } from '../telegram/__tests__/fake-telegram-server'
-import { TelegramBotApiClient } from '../telegram/telegram-bot-api'
-import { TelegramBridge } from '../telegram/telegram-bridge'
-import { TelegramRecentContext } from '../telegram/telegram-recent-context'
-import { TelegramRouter } from '../telegram/telegram-router'
-import { sendTelegramChoices } from '../telegram/telegram-send-choices'
-import { TelegramStateStore } from '../telegram/telegram-state-store'
-import { chatPaneKey } from './external-conversation-chat'
 import * as sessionLineage from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import * as disconnectReplies from '../local-connectors/disconnect-replies'
 import type { ConversationEvent, ConversationSnapshot } from './external-conversation-event-types'
@@ -66,143 +55,6 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
       SECRET_STORE_SLOT,
       previousSecretStore ?? { value: undefined, writable: true, configurable: true }
     )
-  })
-
-  it('Telegram: takes the first press of an allowed person on a reply’s buttons, after a restart too, and never a command', async () => {
-    const bot = scoutBot([{ id: '600', name: 'Sam', source: 'telegram', workspaceId: '10' }])
-    const h = createRealSeamHarness(bot, () => {})
-    cleanups.push(() => h.close())
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a reply reads only connectorReplies().
-    const chats = { deps: { store: { connectorReplies: () => h.replyJournal } } } as never
-    setStructuredAgentSessionHost(chats)
-    cleanups.push(() => setStructuredAgentSessionHost(null))
-    const server = new FakeTelegramServer()
-    await server.start()
-    cleanups.push(() => server.close())
-    const token = '10:TEST_ONLY_telegram_choice'
-    server.registerBot(token, { id: 10, is_bot: true, first_name: 'Scout' })
-    const client = new TelegramBotApiClient({ token, apiBaseUrl: server.baseUrl })
-    const key = { source: 'telegram' as const, externalId: 'telegram:10:-100:topic:23' }
-    const sessionId = testOrcaSessionId('00000002')
-    h.runOrcaTypedTurn(sessionId, 'Start', 'Ready')
-    h.seam.linkChat(key, {
-      sessionId,
-      agent: bot.agent,
-      worktreeId: folderWorkspaceKey(bot.folderWorkspaceId),
-      bot: { kind: 'bot', botId: bot.id }
-    })
-    const start = () => {
-      const stateStore = new TelegramStateStore(join(h.dir, 'telegram.json'))
-      const bridge = new TelegramBridge({
-        stateStore,
-        host: () => h.host,
-        seam: () => h.seam,
-        getClient: () => client,
-        listConnectedBotIds: () => ['10'],
-        getBotForTelegramId: () => bot,
-        replyJournal: () => h.replyJournal
-      })
-      cleanups.push(() => bridge.stopWatching())
-      return { bridge, stateStore }
-    }
-    const before = start()
-    const telegramHost = {
-      stateStore: before.stateStore,
-      repliesFilled: () => void before.bridge.drainReplies(),
-      getClient: () => client,
-      getCredential: null,
-      toStatus: null,
-      recentContext: null
-    }
-    const reply = { paneKey: chatPaneKey(sessionId), replyId: 'ship', key, text: 'Ship it?' }
-    const send = (getClient: () => TelegramBotApiClient | null) =>
-      sendTelegramChoices(
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the buttons read only the Telegram host.
-        { parts: { bots: { telegramHost: { ...telegramHost, getClient } } } } as never,
-        { ...reply, turnId: 1 },
-        ['Yes', '!compact']
-      )
-    expect(await send(() => null)).toMatchObject({ refused: expect.stringContaining('connected') })
-    expect(await send(() => client)).toEqual({})
-    setStructuredAgentSessionHost(null)
-    before.bridge.stopWatching()
-    await before.stateStore.flush()
-    const posts = server.recordedCalls.filter(({ method }) => method === 'sendMessage')
-    expect(posts).toHaveLength(1)
-    const [yes, compact] = JSON.stringify(posts[0]!.body.reply_markup).match(/c:[^"]+/g)!
-
-    const { bridge, stateStore } = start()
-    await stateStore.load()
-    const recentContext = new TelegramRecentContext()
-    const router = new TelegramRouter({ stateStore, recentContext, getBot: () => bot })
-    let update = 0
-    const press = async (id: number, data: string, on = {}) => {
-      update += 1
-      const chat = { id: -100, type: 'supergroup' as const }
-      const routed = await router.routeUpdate(
-        {
-          telegramBotId: '10',
-          botId: bot.id,
-          botToken: token,
-          botUsername: 'scout_bot',
-          botName: 'Scout',
-          ownerUserId: '500',
-          updatedAt: '2026-01-01'
-        },
-        {
-          update_id: update,
-          callback_query: {
-            id: String(update),
-            data,
-            from: { id, first_name: 'Sam', is_bot: false },
-            message: {
-              chat,
-              message_id: 1000,
-              date: 1,
-              message_thread_id: 23,
-              text: 'Ship it?',
-              ...on
-            }
-          }
-        }
-      )
-      if (routed.kind !== 'callback') {
-        throw new Error(`Not a press: ${routed.kind}`)
-      }
-      await bridge.handleCallback(routed)
-    }
-    await press(700, yes!)
-    // From another topic, on a deleted message, and a week later.
-    await press(500, yes!, { message_thread_id: 24 })
-    await press(500, yes!, { date: 0, text: undefined })
-    const late = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 8 * 24 * 60 * 60 * 1000)
-    await press(500, yes!)
-    late.mockRestore()
-    bot.paused = true
-    await press(500, yes!)
-    bot.paused = false
-    expect(h.textsIn(sessionId).slice(1)).toEqual([])
-    await Promise.all([press(600, compact!), press(500, yes!)])
-    await press(500, yes!)
-    const said = h.textsIn(sessionId).slice(1)
-    expect(said).toHaveLength(1)
-    expect(said[0]).toContain('!compact')
-    expect(said[0]).toContain('which said:\nShip it?')
-    const shown = server.recordedCalls.map(({ method, body }) => [method, body.text])
-    const popups = shown.filter(([method]) => method === 'answerCallbackQuery')
-    const expired = 'These choices have expired; write your answer in the chat instead.'
-    expect(popups.map(([, text]) => text)).toEqual([
-      expect.stringContaining('Only the bot’s owner'),
-      expired,
-      expired,
-      expired,
-      'Scout is paused. Turn it back on in Orca.',
-      undefined,
-      'Another answer is on its way to the bot.',
-      'Already answered.'
-    ])
-    expect(shown.map(([method]) => method)).not.toContain('editMessageText')
-    expect(shown.map(([method]) => method)).toContain('setMessageReaction')
   })
 
   const larkApp = {

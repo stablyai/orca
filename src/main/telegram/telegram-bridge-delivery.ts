@@ -17,6 +17,7 @@ import {
   telegramConversationExternalId,
   telegramReplyAccount,
   type TelegramConversationTarget,
+  type TelegramDispatchOutcome,
   type TelegramRoutedCallback,
   type TelegramRoutedMessage
 } from './telegram-addressing'
@@ -104,7 +105,7 @@ export async function resolveTelegramCallback(params: {
   prompts: ConnectorPromptCards<PendingTelegramPrompt>
   answering: Set<string>
   stateStore: TelegramStateStore
-  dispatch: (message: TelegramRoutedMessage) => Promise<boolean>
+  dispatch: (message: TelegramRoutedMessage) => Promise<TelegramDispatchOutcome>
 }): Promise<void> {
   const { cb, client, seam, host, resolveStop, prompts, answering, stateStore } = params
   const answer = (text?: string, showAlert?: boolean) =>

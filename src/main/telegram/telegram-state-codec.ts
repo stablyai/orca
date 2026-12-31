@@ -29,7 +29,11 @@ const ReplyChoices = lazyZodSchema(() =>
   z.object({
     externalId: z.string(),
     labels: z.array(z.string()),
+    /** What the bot reads beside the chosen label. */
+    note: z.string(),
     chosen: z.number().optional(),
+    /** A press may have reached the bot, so no other is taken. */
+    unconfirmed: z.boolean().optional(),
     updatedAt: z.number()
   })
 )

@@ -16,7 +16,8 @@ import {
   isBotAddressed,
   parseTelegramConversationExternalId,
   type TelegramRoutedCallback,
-  type TelegramRoutedMessage
+  type TelegramRoutedMessage,
+  type TelegramDispatchOutcome
 } from './telegram-addressing'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import {
@@ -124,12 +125,14 @@ export class TelegramBridge {
       cards: this.prompts
     })
 
-  /** False when the chat has not taken the message, so it can be tried again. */
-  async dispatchInbound(routed: TelegramRoutedMessage, signal?: AbortSignal): Promise<boolean> {
+  async dispatchInbound(
+    routed: TelegramRoutedMessage,
+    signal?: AbortSignal
+  ): Promise<TelegramDispatchOutcome> {
     const seam = this.deps.seam()
     const client = this.deps.getClient(routed.botRef.telegramBotId)
     if (!seam || !client) {
-      return false
+      return 'refused'
     }
     const { telegramBotId } = routed.target
     // Saving the bot again replaces its client, not its installation: the message still counts.
@@ -148,7 +151,7 @@ export class TelegramBridge {
       { agent: routed.bot.agent, ensureChat: () => this.deps.host().chat?.ensure(), signal }
     )
     if (!text || isStale()) {
-      return false
+      return 'refused'
     }
     this.startWatching()
     const { target, externalId, message } = routed
@@ -157,7 +160,7 @@ export class TelegramBridge {
     const deliveryId = telegramDeliveryId(target.telegramBotId, target.chatId, msgId)
     // A repeat of a delivery the seam already took starts no turn, so it gets no status.
     if (seam.receipts.known(key, deliveryId)) {
-      return true
+      return 'unknown'
     }
     const sentBefore = this.deps.stateStore.postsBefore(telegramBotId, target.chatId, msgId)
     const ack = client
@@ -217,15 +220,14 @@ export class TelegramBridge {
             })
             .catch((error: unknown) => console.warn('[telegram] refusal notice failed', error))
         }
-        // One whose fate is unknown may be there, and is never sent again.
-        return res.outcome !== 'refused'
+        return res.outcome === 'accepted' ? 'taken' : res.outcome
       }
       this.ackReactions.setConversation(telegramBotId, deliveryId, externalId)
       if (!existing || !(await this.turnUi.joinSlot(existing, deliveryId))) {
         slot ??= await openSlot()
         slot.meta.admitted = true
       }
-      return true
+      return 'taken'
     } catch (err) {
       if (slot) {
         await this.turnUi.finishSlot(externalId, slot)

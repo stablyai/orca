@@ -153,14 +153,16 @@ async function offerTelegramChoices(
   if (target?.key.source !== 'telegram' || isElsewhere || !text || !choices || !postId) {
     return null
   }
-  const refusal = botReplyRefusal(target, runtime.parts.bots.records.list())
-  if (refusal || target.turnId === null) {
+  const bots = runtime.parts.bots.records.list()
+  const refusal = botReplyRefusal(target, bots)
+  const bot = bots.find(({ id }) => target.bot?.kind === 'bot' && id === target.bot.botId)
+  if (refusal || !bot || target.turnId === null) {
     throw new Error(refusal ?? 'no_current_turn')
   }
   const { sendTelegramChoices } = await import('../../../../telegram/telegram-send-choices')
   const { key, turnId, place } = target
   const reply = { paneKey, replyId: postId, key, text, turnId }
-  const { refused, queued } = await sendTelegramChoices(runtime, reply, choices)
+  const { refused, queued } = await sendTelegramChoices(runtime, bot, reply, choices)
   if (refused) {
     throw new ConnectorActError('connector_refused', refused)
   }
