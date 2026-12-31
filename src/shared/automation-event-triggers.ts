@@ -382,7 +382,7 @@ export function assertAutomationEventTriggers(automation: Automation): void {
   }
 }
 
-// Its filters and size are checked in main, beside the one matcher (automation-webhook-rule.ts).
+// Its filters and size are checked in main, beside the one matcher (webhook-rule-check.ts).
 function assertWebhookTrigger(
   trigger: AutomationWebhookTrigger,
   triggers: readonly AutomationEventTrigger[]
