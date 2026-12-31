@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useReducer, useRef } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useReducer, useRef } from 'react'
 import type React from 'react'
 import { flushSync } from 'react-dom'
 import {
@@ -221,6 +221,9 @@ export function useWorktreeListVirtualizer(args: {
     observeElementOffset: smoothReveal.observeOffset,
     getItemKey: getVirtualItemKey
   })
+  // Why: offscreen rows keep their measured size, which includes the previous layout's gap.
+  // Mounted rows are measured again when the new projection commits.
+  useLayoutEffect(() => virtualizer.measure(), [compactCards, virtualizer])
   useLiftedRowsScroll({
     lifted,
     virtualizer,

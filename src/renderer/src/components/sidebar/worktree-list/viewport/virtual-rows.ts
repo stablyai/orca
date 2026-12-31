@@ -16,6 +16,9 @@ const IMPORTED_WORKTREES_LINE_ROW_HEIGHT = 36
 const PENDING_CREATION_ROW_HEIGHT = 36
 const FOLDER_WORKSPACE_ROW_HEIGHT = 64
 const PROJECT_WINDOW_MARKER_ROW_HEIGHT = 36
+const CARD_ESTIMATED_HEIGHT = 116
+// A title-only card; one that also lists agents grows when it is measured.
+const COMPACT_CARD_ESTIMATED_HEIGHT = 30
 
 export function shouldUseHeaderTopSpacing(args: {
   rows: readonly RenderRow[]
@@ -78,7 +81,7 @@ export function estimateRenderRowSize(
   if (row?.type === 'project-window-marker') {
     return PROJECT_WINDOW_MARKER_ROW_HEIGHT
   }
-  return 116
+  return compactCards ? COMPACT_CARD_ESTIMATED_HEIGHT : CARD_ESTIMATED_HEIGHT
 }
 
 export function getVirtualRowTransform(start: number): string {
