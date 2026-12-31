@@ -9,10 +9,8 @@ import {
   type WheelEvent
 } from 'react'
 import {
-  fitDeviceFrameToPane,
   resolveMirroredDisplayGeometry,
   resolveVisualStreamGeometry,
-  resolveDeviceFrameKind,
   type DeviceFrameStyle,
   type EmulatorDeviceVisualOrientation,
   type EmulatorStreamOrientation,
@@ -30,6 +28,9 @@ import {
 } from '../input/emulator-screen-gesture'
 import { useEmulatorStreamStatus } from './use-emulator-stream-status'
 import { PhoneHardwareButtons } from './emulator-phone-hardware-buttons'
+import { EmulatorHardwareControls } from './emulator-hardware-controls'
+import { WatchCaseFace, WatchCaseGuard } from './emulator-watch-case'
+import { useEmulatorDeviceBody } from './use-emulator-device-body'
 import { EmulatorScreenSurface } from '../streaming/emulator-screen-surface'
 import { useEmulatorControlStream } from '../streaming/use-emulator-control-stream'
 import { scrcpyDeviceIdFromStreamUrl } from '@/lib/simulator/runtime/emulator-scrcpy-stream-url'
@@ -48,6 +49,8 @@ type EmulatorDeviceFrameProps = {
   wsUrl?: string
   streamKey?: string
   deviceName?: string
+  /** simctl runtime, which still names watchOS on a renamed watch. */
+  deviceRuntime?: string
   loading: boolean
   isLive: boolean
   visualOrientation: EmulatorDeviceVisualOrientation
@@ -55,6 +58,8 @@ type EmulatorDeviceFrameProps = {
   uprightStreamSizeRef: RefObject<StreamSize | null>
   keyboardCaptureRef: RefObject<EmulatorKeyboardCapture | null>
   frameStyle: DeviceFrameStyle
+  /** Draw this device's own body; otherwise `frameStyle` picks a generic phone or tablet. */
+  matchDevice: boolean
   /** False when backgrounded; parks the stream with the pane's visibility. */
   isActive: boolean
   onTap: (x: number, y: number) => void
@@ -76,6 +81,7 @@ export function EmulatorDeviceFrame({
   wsUrl,
   streamKey,
   deviceName,
+  deviceRuntime,
   loading,
   isLive,
   visualOrientation,
@@ -83,6 +89,7 @@ export function EmulatorDeviceFrame({
   uprightStreamSizeRef,
   keyboardCaptureRef,
   frameStyle,
+  matchDevice,
   isActive,
   onTap,
   onGesture,
@@ -118,6 +125,18 @@ export function EmulatorDeviceFrame({
   )
   // serve-sim takes touches in raw panel coordinates, so input undoes the picture's turn.
   const inputRotation = visualStreamGeometry.streamRotation
+  const { frameLayout, screenAspectRatio, isWatch, turnCrown, hardwareControls } =
+    useEmulatorDeviceBody({
+      ...controlStream,
+      deviceName,
+      deviceRuntime,
+      streamSize,
+      visualStreamGeometry,
+      paneSize,
+      frameStyle,
+      matchDevice,
+      canInteract
+    })
   const {
     enableKeyboardCapture,
     handleBlur,
@@ -310,6 +329,11 @@ export function EmulatorDeviceFrame({
       if (!canInteract) {
         return
       }
+      // Simulator.app turns a watch's crown with the wheel instead of dragging the screen.
+      if (isWatch) {
+        turnCrown(event)
+        return
+      }
       const delta = resolveEmulatorWheelDelta(
         {
           clientX: event.clientX,
@@ -332,23 +356,20 @@ export function EmulatorDeviceFrame({
       }
       queueWheelGesture(delta)
     },
-    [canInteract, dropsWheelForHeldTouch, inputRotation, queueWheelGesture, visualStreamGeometry]
+    [
+      canInteract,
+      dropsWheelForHeldTouch,
+      inputRotation,
+      isWatch,
+      queueWheelGesture,
+      turnCrown,
+      visualStreamGeometry
+    ]
   )
 
   // Park inactive tabs and hidden windows to avoid frame IPC/decode churn, including over SSH, without detaching sessions.
   const windowVisibleForStream = useEmulatorStreamWindowVisible()
   const showStream = isActive && isLive && windowVisibleForStream && Boolean(previewUrl)
-  const streamAspectRatio = streamSize ? streamSize.width / streamSize.height : 9 / 19
-  // An iOS simulator's orientation follows successful rotate requests even if portrait-locked apps keep portrait pixels.
-  const screenAspectRatio = visualStreamGeometry.aspectRatio
-  const frameKind = useMemo(
-    () => resolveDeviceFrameKind(deviceName, streamAspectRatio),
-    [deviceName, streamAspectRatio]
-  )
-  const frameLayout = useMemo(
-    () => fitDeviceFrameToPane(paneSize, screenAspectRatio, frameKind, frameStyle),
-    [frameKind, frameStyle, screenAspectRatio, paneSize]
-  )
 
   return (
     <div
@@ -366,6 +387,7 @@ export function EmulatorDeviceFrame({
         {frameLayout?.kind === 'phone' && frameStyle !== 'none' ? (
           <PhoneHardwareButtons layout={frameLayout} />
         ) : null}
+        {frameLayout && frameStyle !== 'none' ? <WatchCaseGuard layout={frameLayout} /> : null}
         <div
           data-orca-emulator-frame="true"
           className={cn(
@@ -380,6 +402,7 @@ export function EmulatorDeviceFrame({
             borderRadius: frameLayout ? `${frameLayout.outerRadius}px` : '54px'
           }}
         >
+          {frameLayout && frameStyle !== 'none' ? <WatchCaseFace layout={frameLayout} /> : null}
           <EmulatorScreenSurface
             deviceId={deviceId}
             frameLayout={frameLayout}
@@ -407,6 +430,9 @@ export function EmulatorDeviceFrame({
             streamRotation={visualStreamGeometry.streamRotation}
           />
         </div>
+        {frameLayout && frameStyle !== 'none' ? (
+          <EmulatorHardwareControls layout={frameLayout} {...hardwareControls} />
+        ) : null}
       </div>
     </div>
   )

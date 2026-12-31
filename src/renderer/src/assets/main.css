@@ -264,6 +264,7 @@
   --color-git-graph-ref: var(--git-graph-ref);
   --color-git-graph-remote-ref: var(--git-graph-remote-ref);
   --color-git-graph-base-ref: var(--git-graph-base-ref);
+  --color-emulator-watch-action: var(--emulator-watch-action);
   --color-git-graph-lane-1: var(--git-graph-lane-1);
   --color-git-graph-lane-2: var(--git-graph-lane-2);
   --color-git-graph-lane-3: var(--git-graph-lane-3);
@@ -509,6 +510,11 @@
   --git-graph-ref: #007acc;
   --git-graph-remote-ref: #b66dff;
   --git-graph-base-ref: #ea5c00;
+  /* Apple Watch Ultra hardware colors (natural titanium, Action button), the same in both themes. */
+  --emulator-watch-action: #f26522;
+  --emulator-watch-titanium: #a59d94;
+  --emulator-watch-titanium-edge: #857d74;
+  --emulator-watch-titanium-lip: #ddd5cd;
   --git-graph-lane-1: #ffb000;
   --git-graph-lane-2: #dc267f;
   --git-graph-lane-3: #994f00;

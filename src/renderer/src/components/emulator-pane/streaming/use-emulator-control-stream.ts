@@ -15,6 +15,8 @@ import {
   encodeServeSimTouchFrame,
   type ServeSimTouchFrame
 } from '../../../../../shared/emulator/emulator-touch-frame'
+import type { ServeSimHardwareButtonFrame } from '#shared/emulator/emulator-hardware-frame'
+import { useServeSimHardwareInput } from './use-serve-sim-hardware-input'
 import { RotateOrientation } from '../../../../../shared/rpc-contract/emulator/emulator-params'
 import type { EmulatorStreamOrientation } from '../frame/emulator-device-frame-layout'
 
@@ -76,6 +78,9 @@ export type EmulatorControlStream = {
   reportedOrientation: EmulatorStreamOrientation | null
   sendKeyboardFrames: (frames: ServeSimKeyboardFrame[]) => boolean
   sendTouch: (touch: ServeSimTouchFrame) => boolean
+  /** Simulator hardware buttons by HID usage; false on Android, which has no serve-sim socket. */
+  sendHardwareButton: (button: ServeSimHardwareButtonFrame) => boolean
+  sendDigitalCrown: (delta: number) => boolean
 }
 
 // Android has no serve-sim socket: its touches go to main, which owns the scrcpy control socket.
@@ -107,6 +112,8 @@ export function useEmulatorControlStream(
     const ws = wsRef.current
     return ws?.readyState === WebSocket.OPEN ? ws : null
   }, [])
+  const { sendHardwareButton, sendDigitalCrown, releaseHeldButtons, forgetHeldButtons } =
+    useServeSimHardwareInput(getOpenSocket, !scrcpyDeviceId)
 
   const sendKeyboardFrameNow = useCallback(
     (frame: ServeSimKeyboardFrame): boolean => {
@@ -195,6 +202,7 @@ export function useEmulatorControlStream(
         }
         wsRef.current = null
         lastTouchRef.current = null
+        forgetHeldButtons()
         clearKeyboardTimers()
         setConnected(false)
         if (!disposed) {
@@ -218,13 +226,22 @@ export function useEmulatorControlStream(
         } catch {}
       }
       lastTouchRef.current = null
+      releaseHeldButtons()
       if (ws) {
         wsRef.current = null
         ws.close()
       }
       setConnected(false)
     }
-  }, [cancelKeyboardFrames, clearKeyboardTimers, enabled, releasePressedKeyboardUsages, wsUrl])
+  }, [
+    cancelKeyboardFrames,
+    clearKeyboardTimers,
+    enabled,
+    forgetHeldButtons,
+    releaseHeldButtons,
+    releasePressedKeyboardUsages,
+    wsUrl
+  ])
 
   const sendTouch = useCallback(
     (touch: ServeSimTouchFrame): boolean => {
@@ -321,6 +338,8 @@ export function useEmulatorControlStream(
     connected,
     reportedOrientation,
     scrcpyKeyboard,
+    sendDigitalCrown,
+    sendHardwareButton,
     sendKeyboardFrames,
     sendTouch
   }

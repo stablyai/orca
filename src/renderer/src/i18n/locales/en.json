@@ -32013,6 +32013,12 @@
       "volumeDown": "Volume down",
       "power": "Power button (lock or wake)"
     },
+    "hardware": {
+      "digitalCrown": "Digital Crown",
+      "digitalCrownHint": "Digital Crown: click to press, scroll to turn",
+      "sideButton": "Side button",
+      "actionButton": "Action button"
+    },
     "openUrl": {
       "label": "Web link or deep link",
       "submit": "Open",

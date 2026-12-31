@@ -3,6 +3,7 @@ import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { EmulatorPaneToolbar } from './devices/emulator-pane-toolbar'
 import { EmulatorDeviceFrame } from './frame/emulator-device-frame'
 import { useEmulatorFrameChoice } from './frame/emulator-frame-choice'
+import { resolveNamedDeviceProfile } from './frame/emulator-device-profiles'
 import { MobileEmulatorAgentSetupGuideLayer } from './agent-setup/MobileEmulatorAgentSetupGuideLayer'
 import { useEmulatorFileDrop } from './drop/use-emulator-file-drop'
 import { useEmulatorDeviceActions } from './session/use-emulator-device-actions'
@@ -65,10 +66,11 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
   )
   const [frame, setFrame] = useEmulatorFrameChoice(tab?.id)
   const streamsFromAndroid = scrcpyDeviceIdFromStreamUrl(previewUrl) !== null
-  const isAndroid =
-    streamsFromAndroid ||
-    devices.find((device) => device.udid === (deviceId ?? selectedUdid))?.backend === 'android'
+  const device = devices.find((row) => row.udid === (deviceId ?? selectedUdid))
+  const isAndroid = streamsFromAndroid || device?.backend === 'android'
   const platform = isAndroid ? 'android' : 'ios'
+  const isWatch =
+    !isAndroid && resolveNamedDeviceProfile(displayName, device?.runtime)?.kind === 'watch'
   const reportedOrientationRef = useRef<EmulatorStreamOrientation | null>(null)
   const uprightStreamSizeRef = useRef<StreamSize | null>(null)
   const keyboardCaptureRef = useRef<EmulatorKeyboardCapture | null>(null)
@@ -155,6 +157,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
         frame={frame}
         onFrameChange={setFrame}
         platform={platform}
+        isWatch={isWatch}
         actions={{
           busy,
           onButton: pressButton,
@@ -203,6 +206,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
             wsUrl={wsUrl}
             streamKey={streamKey}
             deviceName={displayName}
+            deviceRuntime={device?.runtime}
             loading={loading && !listingDevices}
             isLive={isLive}
             visualOrientation={visualOrientation}
@@ -210,6 +214,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
             uprightStreamSizeRef={uprightStreamSizeRef}
             keyboardCaptureRef={keyboardCaptureRef}
             frameStyle={frame === 'match' ? platform : frame}
+            matchDevice={frame === 'match'}
             isActive={isActive}
             onTap={(x, y) => void sendTap(x, y)}
             onGesture={(points) => void sendGesture(points)}
