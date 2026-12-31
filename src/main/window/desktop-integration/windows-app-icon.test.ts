@@ -224,6 +224,43 @@ describe('persistWindowsAppIcon', () => {
     expect(shortcuts.icon('Orca.lnk')).not.toBe(stable)
   })
 
+  it('recovers Classic after an installer resets both links while Explorer still uses a Start icon', async () => {
+    const pin = join('TaskBar', 'Orca.lnk')
+    const start = 'Orca.lnk'
+    const inherited = join(iconDir, 'windows-icon-start-92a53887-37ff-40b5-9be8-7f3d26746c79.ico')
+    const blue = await readFile('resources/app-icons/orca-blue.ico')
+    await mkdir(iconDir)
+    await writeFile(inherited, blue)
+    let bound = inherited
+    const shortcuts = await createShortcuts(
+      { [pin]: { icon: exePath }, [start]: {} },
+      async (path, icon, mode) => {
+        if (path === join(root, pin) && mode === 'reloadPin') {
+          bound = icon
+        }
+        return true
+      }
+    )
+    await writeFile(join(iconDir, 'windows-icon-start-personal.ico.pinned'), '')
+    await shortcuts.apply('classic')
+    expect(shortcuts.icon(pin)).toBe(exePath)
+    expect(shortcuts.icon(start)).toBeUndefined()
+
+    // The marker survives a failed replacement even if neither reset link names the old ICO.
+    await writeFile(`${inherited}.pinned`, '')
+    shortcuts.setIcon(pin, customIconPath)
+    await shortcuts.apply('classic')
+    expect(shortcuts.icon(pin)).toBe(customIconPath)
+    expect(shortcuts.icon(start)).toBeUndefined()
+
+    shortcuts.setIcon(pin, exePath)
+    await shortcuts.apply('classic')
+    expect(bound).toBe(join(iconDir, 'windows-icon-taskbar.ico'))
+    expect(shortcuts.icon(pin)).toBe(bound)
+    expect((await readFile(bound)).equals(await readFile('resources/build/icon.ico'))).toBe(true)
+    expect((await readFile(inherited)).equals(blue)).toBe(true)
+  })
+
   it('migrates mismatched old links once and ignores a matching filename in the arguments', async () => {
     const pin = join('TaskBar', 'Orca.lnk')
     const old = join(iconDir, 'windows-icon-custom-1200.25-4321.ico')

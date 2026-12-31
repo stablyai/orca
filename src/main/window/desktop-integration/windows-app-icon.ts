@@ -13,6 +13,7 @@ import { getWindowsNotificationAppUserModelId } from '../../notifications/window
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import { getCustomAppIconPath, getCustomAppIconRevision } from './custom-app-icon'
 import {
+  hasPinnedStartIcon,
   managedStartPath,
   replaceShortcutIcon,
   resolveStartIcon,
@@ -299,11 +300,17 @@ async function syncWindowsShortcuts({
 }: SyncShortcutsParams): Promise<void> {
   const defaultPinIcon = join(iconDir, SHORTCUT_ICON_NAME)
   const hadStableIcon = await isNonEmptyFile(defaultPinIcon)
-  const untouchedClassic = desiredIcon === classicIco && !hadStableIcon
+  const classicWithoutStableIcon = desiredIcon === classicIco && !hadStableIcon
   const links = await Promise.all(shortcutPaths.map((path) => readFile(path).catch(() => null)))
+  // An installer can reset both links after a failed write to a pin inherited from Start.
+  const recoverInheritedPin =
+    classicWithoutStableIcon &&
+    links.some((link, index) => link && isPin(shortcutPaths[index])) &&
+    (await hasPinnedStartIcon(iconDir))
   if (
     !isCurrent() ||
-    (untouchedClassic &&
+    (classicWithoutStableIcon &&
+      !recoverInheritedPin &&
       !links.some((link) => link && includesUtf16LeAsciiIgnoreCase(link, WINDOWS_ICON_FILE_PREFIX)))
   ) {
     return
@@ -331,14 +338,16 @@ async function syncWindowsShortcuts({
       console.warn('[app-icon] failed to read Windows shortcut:', path, error)
     }
   }
+  const pin = managed.find(({ path }) => isPin(path))
   if (
     !managed.length ||
-    (untouchedClassic && managed.every(({ icon }) => !icon || pathsEqualWindows(icon, exePath)))
+    (classicWithoutStableIcon &&
+      !(pin && recoverInheritedPin) &&
+      managed.every(({ icon }) => !icon || pathsEqualWindows(icon, exePath)))
   ) {
     return
   }
 
-  const pin = managed.find(({ path }) => isPin(path))
   const bytes = await readFile(desiredIcon)
   // Windows copies Start's resource path when pinning. Keep updating that exact file.
   const pinIcon = managedStartPath(pin?.icon, iconDir) ?? defaultPinIcon

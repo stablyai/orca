@@ -5,6 +5,17 @@ import { basename, dirname, join, win32 as win32Path } from 'node:path'
 export const START_ICON_NAME =
   /^windows-icon-start-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.ico$/i
 
+export async function hasPinnedStartIcon(iconDir: string): Promise<boolean> {
+  const suffix = '.pinned'
+  const entries = await readdir(iconDir, { withFileTypes: true }).catch(() => [])
+  return entries.some(
+    (entry) =>
+      entry.name.endsWith(suffix) &&
+      START_ICON_NAME.test(entry.name.slice(0, -suffix.length)) &&
+      entry.isFile()
+  )
+}
+
 export async function writeIconFile(filePath: string, ico: Buffer): Promise<void> {
   const stagingPath = `${filePath}.${randomUUID()}.tmp`
   try {
