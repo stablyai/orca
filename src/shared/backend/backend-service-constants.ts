@@ -116,6 +116,8 @@ export type BackendBootstrap = {
   restartElevatedTerminals?: boolean
   sshHolds?: unknown
   backendRestarted?: boolean
+  /** When the first runtime reached ready this launch, in milliseconds since the epoch. */
+  coreReadyAt?: number
   preferredSystemLanguages?: string[]
   wslHostsGate?: {
     state: 'open' | 'serve-only' | 'closed'
