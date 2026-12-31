@@ -34,7 +34,7 @@ import { decideStartMode, noteTerminalFallbackOnItem } from './start/worker-chat
 import { withKeepOpenDefault } from './start/worker-keep-open-default'
 import { withBotWorkerLaunchDefaults } from './start/worker-bot-launch-defaults'
 import { withRetryWorkerLaunchDefaults } from './start/worker-retry-launch-defaults'
-import { workerStartEffortRange } from './start/launch/worker-effort-range'
+import { holdEffortForRange, workerStartEffortRange } from './start/launch/worker-effort-range'
 import type { WorkerStartInput } from './start/worker-start-input'
 import { withTerminalUsage } from './start/worker-start-terminal-usage'
 import { snapshotCoordinatorChatPermission } from './start/worker-chat-permission'
@@ -330,6 +330,7 @@ export async function prepareWorkerStart(
       assertPeerWorkerPlacement(orchestrationCaller, followUp, params, 'current')
     }
   }
+  params = holdEffortForRange(runtime, params, followUp, orchestrationCaller)
   return {
     params: followUp ? params : withBotWorkerLaunchDefaults(runtime, orchestrationCaller, params),
     followUp,

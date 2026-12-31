@@ -36,11 +36,7 @@ import {
   withOwnerEffort
 } from './launch/worker-launch-preferences'
 import { withFollowedOwnerEffort } from './launch/recorded-worker-launch-options'
-import {
-  effortWithoutModel,
-  startsWorkerProcess,
-  workerLaunchInRange
-} from './launch/worker-effort-range'
+import { startsWorkerProcess, workerLaunchInRange } from './launch/worker-effort-range'
 import { buildWorkerReadinessState } from './readiness/carried-worker-readiness'
 import { deliverAndSettleWorkerStartReadiness } from './readiness/worker-start-readiness-settlement'
 import { handOverWhenReady, wakeReusedSleptAgent } from './readiness/placed-worker-readiness'
@@ -83,9 +79,8 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
   })
   const targetLabel = workerStartTargetLabel({ ...args.params, createsWorktree, requestedWorktree })
   const startsProcess = startsWorkerProcess(params, followUp)
-  const alone = startsProcess ? effortWithoutModel(runtime, params, callerSession) : undefined
   const resolvedLaunch = await resolveLocalWorkerStartLaunch({
-    params: alone ? { ...params, effort: undefined } : params,
+    params,
     createsWorktree,
     existingWorktree,
     reopensTerminal: followUp?.reopensTerminal,
@@ -134,8 +129,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
     agent,
     surface: mode.mode,
     reopens: followUp?.reopensTerminal,
-    launch: preflight.launch,
-    effortWithoutModel: alone
+    launch: preflight.launch
   })
   const launchWarning = joinWorkerStartWarnings(preflight.warning, ranged.warning)
   if (followUp?.retainedChat) {

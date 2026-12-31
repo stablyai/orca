@@ -35,7 +35,8 @@ import { supportedStructuredSeedOptions } from '../../../../../../agent-session/
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import {
   formatDroppedInheritedLaunchWarning,
-  joinWorkerStartWarnings
+  joinWorkerStartWarnings,
+  withOwnerEffort
 } from './worker-launch-preferences'
 import type { WorkerFollowUp } from '../../follow-up/worker-follow-up-placement'
 import type { WorkerStartInput } from '../worker-start-input'
@@ -47,9 +48,10 @@ type CatalogRuntime = {
 }
 type Surface = 'structured' | 'terminal'
 type WorkerLaunch = Awaited<ReturnType<typeof preflightWorkerLaunchMode>>['launch']
+type FittedLaunch = { launch: WorkerLaunch; warning?: string }
 export type RangedWorkerLaunch = WorkerLaunch & {
-  /** Set when only a chat takes the effort: what a chat that falls back to a terminal starts with. */
-  inTerminal?: () => { launch: WorkerLaunch; warning: string }
+  /** For a chat that falls back to a terminal, which can take less: the launch before the range moved it, and the range. */
+  unranged?: { launch: WorkerLaunch; fit: (launch: WorkerLaunch) => Promise<FittedLaunch> }
 }
 type RangedStart = {
   runtime: CatalogRuntime & { parts: { host: Pick<RuntimeHostPart, 'requireStore'> } }
@@ -59,12 +61,11 @@ type RangedStart = {
   /** Reopens a terminal, whatever `surface` says. */
   reopens?: boolean
   launch: WorkerLaunch
-  /** Not in `launch`, which was checked without it. */
-  effortWithoutModel?: string
-  /** `effortWithoutModel` is the owner's: started as named, or refused before anything is created. */
+  held?: WorkerStartInput['heldEffort']
+  /** `held` is the owner's: started as named, or refused before anything is created. */
   ownerEffort?: true
-  /** From a retry or follow-up, which drops what it can't keep instead of refusing. */
-  inherited?: boolean
+  /** The launch's effort came from the bot's chat, so nobody asked for it. */
+  effortFromBotChat?: true
 }
 type OfferedEfforts = { levels: readonly string[]; standard?: string }
 
@@ -83,19 +84,22 @@ export function workerStartEffortRange(
     : botOfHome(runtime.parts.bots.records, sessionCallerOf(caller))?.agentEffortRange
 }
 
-/** An effort named without `--model`, which only a start under a range takes: Settings keeps the model. */
-export function effortWithoutModel(
+/** Under a range, an effort named without a model waits for the range, so the start is otherwise the
+ *  one without it and nothing refuses it first. */
+export function holdEffortForRange(
   runtime: BotsRuntime,
-  {
-    model,
-    effort,
-    agentEffortRange
-  }: Pick<WorkerStartInput, 'agentEffortRange' | 'model' | 'effort'>,
+  params: WorkerStartInput,
+  followUp: WorkerFollowUp | undefined,
   caller: OrchestrationEntryCaller | undefined
-): string | undefined {
-  return !model && workerStartEffortRange(runtime, { agentEffortRange }, caller)
-    ? effort
-    : undefined
+): WorkerStartInput {
+  const { agentEffortRange, model, effort, inheritedLaunchPreferences: inherited } = params
+  return effort &&
+    !model &&
+    !params.on &&
+    startsWorkerProcess(params, followUp) &&
+    workerStartEffortRange(runtime, { agentEffortRange }, caller)
+    ? { ...params, effort: undefined, heldEffort: { effort, inherited } }
+    : params
 }
 
 /** A reused terminal or reopened chat keeps the effort it runs; only a new agent process takes one. */
@@ -109,39 +113,46 @@ export function startsWorkerProcess(
 
 /** A start's launch, kept in the range the start is under, if any. */
 export async function workerLaunchInRange({
+  runtime,
   params,
   startsProcess,
   caller,
   launch,
   agent,
-  ...start
-}: Omit<RangedStart, 'agent' | 'range' | 'ownerEffort' | 'inherited'> & {
-  runtime: BotsRuntime
+  surface,
+  reopens
+}: Pick<RangedStart, 'launch' | 'surface' | 'reopens'> & {
+  runtime: BotsRuntime & RangedStart['runtime']
   agent: TuiAgent | undefined
   params: WorkerStartInput
   startsProcess: boolean
   caller: OrchestrationEntryCaller | undefined
 }): Promise<{ launch: RangedWorkerLaunch; warning?: string }> {
+  const { heldEffort: held, ownerEffort, effortFromBotChat } = params
   // An inherited effort dropped by now is no longer the owner's to keep outside the range.
-  const asked = { ...params, effort: launch.receipt.requested.effort ?? undefined }
-  const range = startsProcess ? workerStartEffortRange(start.runtime, asked, caller) : undefined
-  return range && agent
-    ? withWorkerEffortInRange({
-        ...start,
-        agent,
-        range,
-        launch,
-        ownerEffort: params.ownerEffort,
-        inherited: params.inheritedLaunchPreferences
-      })
-    : { launch }
+  const kept = held ? undefined : (launch.receipt.requested.effort ?? undefined)
+  const range = workerStartEffortRange(runtime, { ...params, effort: kept }, caller)
+  if (!startsProcess || !range || !agent) {
+    return { launch }
+  }
+  const start = { runtime, agent, range, reopens, held, ownerEffort, effortFromBotChat }
+  const fitted = await withWorkerEffortInRange({ ...start, surface, launch })
+  const fit = async (unranged: WorkerLaunch): Promise<FittedLaunch> => {
+    const again = await withWorkerEffortInRange({ ...start, surface: 'terminal', launch: unranged })
+    return {
+      launch: { ...again.launch, receipt: withOwnerEffort(again.launch.receipt, ownerEffort) },
+      warning: again.warning === fitted.warning ? undefined : again.warning
+    }
+  }
+  return surface === 'structured'
+    ? { ...fitted, launch: { ...fitted.launch, unranged: { launch, fit } } }
+    : fitted
 }
 
 /** `launch` at an effort in `range`. A model that offers none launches as it would without a range. */
-async function withWorkerEffortInRange(
-  args: RangedStart
-): Promise<{ launch: RangedWorkerLaunch; warning?: string }> {
-  const { agent, range, effortWithoutModel: alone } = args
+async function withWorkerEffortInRange(args: RangedStart): Promise<FittedLaunch> {
+  const { agent, range, held } = args
+  const alone = held?.effort
   const surface = args.reopens ? 'terminal' : args.surface
   const launch = alone ? withRequestedEffort(args.launch, alone) : args.launch
   const { listedEfforts: admitted, ...named } = launch.preferences ?? {}
@@ -167,10 +178,10 @@ async function withWorkerEffortInRange(
       offered && !effort
         ? `Without --model this worker runs ${model}, which has no effort ${owners}.`
         : `Orca can't set effort ${owners} for this ${agent} ${surface === 'structured' ? 'chat' : 'terminal'} without --model.`
-    if (!args.inherited) {
+    if (!held?.inherited) {
       throw ownerEffortNeedsModel(refusal)
     }
-    const ranged = await withWorkerEffortInRange({ ...args, effortWithoutModel: undefined })
+    const ranged = await withWorkerEffortInRange({ ...args, held: undefined })
     const dropped = formatDroppedInheritedLaunchWarning({ effort: owners }, refusal)
     return { ...ranged, warning: joinWorkerStartWarnings(dropped, ranged.warning) }
   }
@@ -192,18 +203,8 @@ async function withWorkerEffortInRange(
     )
   }
   const { receipt } = launch
-  const chatOnly =
-    !asked.model && !launchTakesEffort(agent, 'terminal', undefined, effort, offered.levels)
-  const inTerminal = () => {
-    const refusal = `Orca can't set effort ${effort} for ${model} when it starts ${agent} in a terminal`
-    if (owners && !args.inherited) {
-      throw ownerEffortNeedsModel(`${refusal} without --model.`)
-    }
-    return notApplied(refusal)
-  }
   return {
     launch: {
-      ...(chatOnly ? { inTerminal } : {}),
       preferences: {
         ...asked,
         effort,
@@ -211,7 +212,7 @@ async function withWorkerEffortInRange(
       },
       receipt: { ...receipt, effective: { ...(receipt.effective ?? receipt.requested), effort } }
     },
-    ...(asked.effort && asked.effort !== effort
+    ...(asked.effort && asked.effort !== effort && !(args.effortFromBotChat && !alone)
       ? { warning: movedEffortWarning(asked.effort, effort, range) }
       : {})
   }
@@ -236,17 +237,23 @@ export function withEffortForOlderServer<
   serverName: string,
   runsItsOwnStart = false
 ): { params: T; warning?: string } {
-  const owners = params.ownerEffort && effortWithoutModel(runtime, params, caller)
-  if (owners && !params.inheritedLaunchPreferences) {
+  const { agentEffortRange, ownerEffort, model, effort: asked } = params
+  if (
+    ownerEffort &&
+    asked &&
+    !model &&
+    !params.inheritedLaunchPreferences &&
+    workerStartEffortRange(runtime, { agentEffortRange }, caller)
+  ) {
     throw ownerEffortNeedsModel(
-      `${serverName} runs an older Orca that takes effort ${owners} only with --model.`
+      `${serverName} runs an older Orca that takes effort ${asked} only with --model.`
     )
   }
   const range = workerStartEffortRange(runtime, params, caller)
   if (!range || params.terminal) {
     return { params }
   }
-  const { agent, model, effort: asked } = params
+  const { agent } = params
   if (asked && !model) {
     return {
       params: { ...params, effort: undefined },

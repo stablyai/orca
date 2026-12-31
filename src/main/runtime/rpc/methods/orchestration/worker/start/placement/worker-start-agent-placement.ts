@@ -147,6 +147,8 @@ async function launchWorkerAgent(
   startupPrompt: string | undefined
 ): Promise<WorkerAgentPlacement> {
   const agent = requireAgent(args.agent)
+  // A bot's effort range refuses nothing, so the executor checks the launch without it.
+  const unranged = args.launch.unranged?.launch ?? args.launch
   let created: Awaited<ReturnType<typeof createWorkerWorktree>> | undefined
   let sameNameWorker: SameNameWorker | undefined
   let structuredSession: WorkerStructuredSession | null = null
@@ -165,9 +167,9 @@ async function launchWorkerAgent(
         target: existing
           ? { kind: 'existing', worktree: existing.id }
           : { kind: 'create-worktree', create: {} },
-        // The executor refuses options a terminal cannot take; our factory drops them there.
-        ...(args.launch.preferences && !args.launch.terminalRefusal && !args.launch.inTerminal
-          ? { sessionOptions: args.launch.preferences }
+        // The executor refuses options a terminal cannot take; our factory drops inherited ones.
+        ...(unranged.preferences && !unranged.terminalRefusal
+          ? { sessionOptions: unranged.preferences }
           : {}),
         launchSource: 'orchestration'
       },

@@ -77,11 +77,8 @@ export function workerSurfaceFactory(
     createTerminalAgent: async ({ worktreeId }) => {
       recordSurfaceStage(worktreeId)
       const dispatch = args.db.dispatches.getDispatchContextById(args.dispatchId)
-      const fallback = args.launch.inTerminal?.()
-      if (fallback) {
-        const { effective } = fallback.launch.receipt
-        args.launch = { ...fallback.launch, receipt: { ...args.launch.receipt, effective } }
-      }
+      const { unranged } = args.launch
+      args.launch = unranged?.launch ?? args.launch
       if (args.mode.mode === 'structured') {
         args.launch = await withoutBotLaunchChoicesOffHost({
           workers: args.runtime.parts.workers,
@@ -104,6 +101,8 @@ export function workerSurfaceFactory(
         args.launch = settled.launch
         dropped = settled.warning
       }
+      const ranged = await unranged?.fit(args.launch)
+      args.launch = ranged?.launch ?? args.launch
       const terminal = await createExistingWorktreeWorkerTerminal({
         runtime: args.runtime,
         worktreeId,
@@ -116,7 +115,7 @@ export function workerSurfaceFactory(
         person: workerTabPerson(args.runtime.parts.bots.records.list(), dispatch, worktreeId)
       })
       onTerminalCreation(terminal)
-      const warning = joinWorkerStartWarnings(fallback?.warning, dropped, terminal.warning)
+      const warning = joinWorkerStartWarnings(dropped, ranged?.warning, terminal.warning)
       return {
         handle: terminal.handle,
         terminalCreation: terminal,
