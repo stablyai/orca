@@ -32,7 +32,7 @@ async function defaultFetchAwsSecretString(
     '--query',
     'SecretString',
     '--output',
-    'text'
+    'json'
   ]
   if (query.region) {
     assertSafeAwsCliArg(query.region, 'region')
@@ -51,8 +51,16 @@ async function defaultFetchAwsSecretString(
     const detail = result.stderr.trim() || `aws cli exited with code ${result.code}`
     throw new Error(`AWS Secrets Manager failed for "${query.secretId}": ${detail}`)
   }
-  // Trim only a single trailing newline emitted by `--output text`, preserving multiline secrets.
-  return result.stdout.replace(/\r?\n$/, '')
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(result.stdout)
+  } catch {
+    throw new Error(`AWS Secrets Manager returned an invalid response for "${query.secretId}"`)
+  }
+  if (typeof parsed !== 'string') {
+    throw new Error(`AWS secret "${query.secretId}" has no SecretString value`)
+  }
+  return parsed
 }
 
 function extractAwsJsonKey(secretString: string, secretId: string, jsonKey: string): string {
