@@ -6,6 +6,27 @@ import {
 
 type MonacoModule = typeof Monaco
 
+const stringLiteral = /"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/
+const lineComment = /\/\/.*$/
+// The trailing lookahead rejects division, as Monaco's TypeScript grammar does.
+const regexLiteral =
+  /\/(?![*/])(?:[^\\/[]|\\.|\[(?:[^\\\]]|\\.)*\])+\/[a-z]*(?=\s*(?:[.,;:)\]}&|?]|$))/
+const regexPosition = /(?=\/)(?<=(?:^|[(,=:[!&|?;>]|\breturn)\s*)/
+// Never valid in an expression, so a missing } cannot swallow the rest of the file.
+const strayMarkup =
+  /\{\s*(?:[#:](?:if|each|await|key|snippet|else|then|catch)\b|\/(?:if|each|await|key|snippet)\s*\}|@(?:html|debug|const|render)\b)|<\/[a-z][\w:.-]*\s*>|^<(?:script|style)(?=[\s>])/
+// Every alternative needs a matching svelteExpressionBody rule, or re-entry loops forever.
+const typescriptInterruption = new RegExp(
+  [
+    strayMarkup.source,
+    '[{}`]',
+    stringLiteral.source,
+    lineComment.source,
+    '\\/\\*',
+    regexPosition.source + regexLiteral.source
+  ].join('|')
+)
+
 const svelteMonarchLanguage: Monaco.languages.IMonarchLanguage = {
   defaultToken: '',
   tokenPostfix: '.svelte',
@@ -35,7 +56,7 @@ const svelteMonarchLanguage: Monaco.languages.IMonarchLanguage = {
         /\{\s*@(html|debug|const|render)\b/,
         { token: 'keyword.control', switchTo: '@svelteExpressionEnter' }
       ],
-      [/\{(?=[^#:/@])/, { token: 'delimiter.curly', switchTo: '@svelteExpressionEnter' }],
+      [/\{(?![#:/@])/, { token: 'delimiter.curly', switchTo: '@svelteExpressionEnter' }],
       // Use @rematch for zero-width transitions or Monarch drops nextEmbedded, leaving markup without the HTML its pop rules require.
       [
         restOfLineWithinEmbedBudget,
@@ -72,7 +93,7 @@ const svelteMonarchLanguage: Monaco.languages.IMonarchLanguage = {
         { token: 'keyword.control', switchTo: '@svelteExpressionEnter', nextEmbedded: '@pop' }
       ],
       [
-        /\{(?=[^#:/@])/,
+        /\{(?![#:/@])/,
         { token: 'delimiter.curly', switchTo: '@svelteExpressionEnter', nextEmbedded: '@pop' }
       ]
     ],
@@ -90,38 +111,48 @@ const svelteMonarchLanguage: Monaco.languages.IMonarchLanguage = {
       [/[^-]+/, 'comment'],
       [/./, 'comment']
     ],
-    // An active embed exposes only exit rules, preventing brace counting; nested expressions close at the first inner } (known regex-grammar limit).
+    // An active embed exposes only exit rules, so TypeScript pops at each brace or literal and the state stack counts braces.
     svelteExpressionEnter: [
-      // Empty expressions push no TypeScript; unwind only state.
+      [strayMarkup, { token: '@rematch', switchTo: '@markupReenter' }],
       [/\}/, { token: 'delimiter.curly', switchTo: '@markupReenter' }],
-      [
-        restOfLineWithinEmbedBudget,
-        { token: '@rematch', switchTo: '@svelteExpression', nextEmbedded: 'typescript' }
-      ],
-      [/(?=.)/, { token: '@rematch', switchTo: '@svelteExpressionPlain' }]
-    ],
-    svelteExpression: [
-      [/\}/, { token: 'delimiter.curly', switchTo: '@markupReenter', nextEmbedded: '@pop' }]
-    ],
-    // Same expression, no typescript embed: reached only past the budget.
-    svelteExpressionPlain: [
-      [/\}/, { token: 'delimiter.curly', switchTo: '@markupReenter' }],
-      [/[^}]+/, '']
+      { include: '@svelteExpressionBody' }
     ],
     svelteBlockExpressionEnter: [
+      [strayMarkup, { token: '@rematch', switchTo: '@markupReenter' }],
       [/\}/, { token: 'keyword.control', switchTo: '@markupReenter' }],
+      { include: '@svelteExpressionBody' }
+    ],
+    svelteNestedBraces: [
+      [strayMarkup, { token: '@rematch', next: '@popall' }],
+      [/\}/, { token: 'delimiter.curly', next: '@pop' }],
+      { include: '@svelteExpressionBody' }
+    ],
+    svelteExpressionBody: [
+      [/\{/, { token: 'delimiter.curly', next: '@svelteNestedBraces' }],
+      [stringLiteral, 'string'],
+      [/`/, { token: 'string', next: '@svelteTemplateLiteral' }],
+      [lineComment, 'comment'],
+      [/\/\*/, { token: 'comment', next: '@svelteBlockComment' }],
+      [regexLiteral, 'regexp'],
       [
         restOfLineWithinEmbedBudget,
-        { token: '@rematch', switchTo: '@svelteBlockExpression', nextEmbedded: 'typescript' }
+        { token: '@rematch', next: '@svelteTypescript', nextEmbedded: 'typescript' }
       ],
-      [/(?=.)/, { token: '@rematch', switchTo: '@svelteBlockExpressionPlain' }]
+      // Over budget: same structure, no typescript embed.
+      [/[^{}"'`/<]+/, ''],
+      [/./, '']
     ],
-    svelteBlockExpression: [
-      [/\}/, { token: 'keyword.control', switchTo: '@markupReenter', nextEmbedded: '@pop' }]
+    svelteTypescript: [
+      [typescriptInterruption, { token: '@rematch', next: '@pop', nextEmbedded: '@pop' }]
     ],
-    svelteBlockExpressionPlain: [
-      [/\}/, { token: 'keyword.control', switchTo: '@markupReenter' }],
-      [/[^}]+/, '']
+    svelteTemplateLiteral: [
+      [/\$\{/, { token: 'delimiter.curly', next: '@svelteNestedBraces' }],
+      [/`/, { token: 'string', next: '@pop' }],
+      [/[^\\`$]+|\\.|./, 'string']
+    ],
+    svelteBlockComment: [
+      [/\*\//, { token: 'comment', next: '@pop' }],
+      [/[^*]+|\*/, 'comment']
     ],
     scriptOpen: [
       // Self-closing scripts push no embed but may pop markup’s HTML on entry; re-enter uniformly.
