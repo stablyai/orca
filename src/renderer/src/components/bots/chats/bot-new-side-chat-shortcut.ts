@@ -11,7 +11,7 @@ import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/wo
 import { useAppStore } from '@/store/index'
 import type { KeybindingActionId } from '#shared/keybindings/types'
 import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
-import { startBotSideChat } from './use-bot-new-chat-launch'
+import { botNewChatLaunch } from './use-bot-new-chat-launch'
 
 function textFieldBlocksBotNewSideChat(event: KeyboardEvent): boolean {
   if (!isEditableTarget(event.target)) {
@@ -61,6 +61,6 @@ export function handleBotNewSideChatShortcut(options: {
   }
   event.preventDefault()
   notifyTerminalCapture('bot.newSideChat')
-  startBotSideChat(bot, activeWorktreeId)
+  botNewChatLaunch(bot, activeWorktreeId).startSideChat(bot.agent)
   return true
 }
