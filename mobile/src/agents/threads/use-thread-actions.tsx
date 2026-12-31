@@ -202,7 +202,7 @@ export function useThreadActions(
     <>
       <ThreadSnoozeSheet
         visible={sheet === 'snooze'}
-        subtitle={asked?.workspaceName ?? ''}
+        subtitle={asked?.title ?? ''}
         onClose={() => setSheet(null)}
         onSnooze={(until) => asked && snooze(asked, until)}
       />

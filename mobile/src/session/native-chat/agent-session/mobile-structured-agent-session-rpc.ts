@@ -1,24 +1,24 @@
-import type { AgentSessionMutationResult } from '../../../../../src/shared/agent-session/agent-session-wire'
+import type { AgentSessionMutationResult } from '#shared/agent-session/agent-session-wire'
 import type * as z from 'zod'
-import type { RpcResultByMethod } from '../../../../../src/shared/rpc-contract/rpc-result-by-method'
-import type { RpcSendParams } from '../../../../../src/shared/rpc-contract/rpc-send-params'
-import type { TypedReplyMethod } from '../../../../../src/shared/rpc-contract/rpc-typed-call'
-import type { MutationEnvelope } from '../../../../../src/shared/rpc-contract/structured-agent-session/structured-agent-session-mutation-envelope'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
+import type { MutationEnvelope } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-mutation-envelope'
 import type {
   StructuredAgentSessionWriteFields,
   StructuredAgentSessionWriteMethod,
   StructuredAgentSessionWriteValue
-} from '../../../../../src/shared/rpc-contract/structured-agent-session/structured-agent-session-write-method'
-import type { StructuredAgentSessionTargetSelection } from '../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
-import { SHARED_BOT_HOST_ERRORS } from '../../../../../src/shared/bots/shared-with-me/shared-bot-hosts'
+} from '#shared/rpc-contract/structured-agent-session/structured-agent-session-write-method'
+import type { StructuredAgentSessionTargetSelection } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { SHARED_BOT_HOST_ERRORS } from '#shared/bots/shared-with-me/shared-bot-hosts'
 import { RpcRefusedError } from '../../../transport/rpc/rpc-refused-error'
 import type {
   AgentSessionWireRefusalCode,
   AgentSessionRefusalReference
-} from '../../../../../src/shared/agent-session/failures/agent-session-wire-refusals'
-import type { AgentJournalCursor } from '../../../../../src/shared/agent-session/journal/agent-session-journal-identity'
-import { structuredAgentSessionPayloadFingerprint } from '../../../../../src/shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
-import { agentSessionWriteNoticeParts } from '../../../../../src/shared/agent-session/failures/agent-session-refusal-notice'
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
+import { structuredAgentSessionPayloadFingerprint } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+import { agentSessionWriteNoticeParts } from '#shared/agent-session/failures/agent-session-refusal-notice'
 import {
   agentSessionRefusalFailure,
   agentSessionThrownFailure,
@@ -26,7 +26,7 @@ import {
   readAgentSessionErrorRefusal,
   type AgentSessionWriteFailure,
   type AgentSessionWriteKind
-} from '../../../../../src/shared/agent-session/failures/agent-session-write-failure'
+} from '#shared/agent-session/failures/agent-session-write-failure'
 import { mobileAgentSessionWriteNoticeText } from './agent-session-write-notice-copy'
 import { structuredSessionOperationId } from './structured-session-operation-id'
 import { isRpcDeliveryUnknown } from '../../../transport/rpc/rpc-delivery-ambiguity'
@@ -35,8 +35,8 @@ import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { isLogicalClientCutoverError } from '../../../transport/connection/logical-client-cutover-error'
 import { MOBILE_NATIVE_CHAT_MIN_WRITE_TIMEOUT_MS } from '../composer/delivery/mobile-native-chat-send'
 import { translate } from '../../../i18n/mobile-i18n'
-import { queueBatchBlockText } from '../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
-import { QUEUE_BATCH_METHOD } from '../../../../../src/shared/agent-session/view/structured-agent-session-queue-batch'
+import { queueBatchBlockText } from '#shared/agent-session/requests/agent-session-queued-message-wire'
+import { QUEUE_BATCH_METHOD } from '#shared/agent-session/view/structured-agent-session-queue-batch'
 
 export const STRUCTURED_SEND_TIMEOUT_MS = 15_000
 

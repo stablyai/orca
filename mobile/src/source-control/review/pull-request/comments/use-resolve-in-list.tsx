@@ -3,7 +3,7 @@ import {
   getPRCommentGroupId,
   getPRCommentGroupRoot,
   type PRCommentGroup
-} from '../../../../../../src/shared/source-control/review-comments/pr-comment-groups'
+} from '#shared/source-control/review-comments/pr-comment-groups'
 import { TransientToast, useTransientToast } from '../../../../components/feedback/TransientToast'
 import { ArrivalFade } from '../../../../components/motion/ArrivalFade'
 import { AutoHeight } from '../../../../components/motion/AutoHeight'

@@ -9,7 +9,7 @@ const CLAUDE_BG_COMPACTION_SETTINGS_WAIT_MS = 5_000
 
 /** True when any non-flag Claude settings source explicitly sets `precomputeCompactionEnabled: false`;
  *  undefined when settings could not be read so unknown opt-outs are never overridden. */
-export function readClaudePrecomputeOptOut(settings: unknown): boolean | undefined {
+function readClaudePrecomputeOptOut(settings: unknown): boolean | undefined {
   const sources = asPlainRecord(settings)?.sources
   if (!Array.isArray(sources)) {
     return undefined

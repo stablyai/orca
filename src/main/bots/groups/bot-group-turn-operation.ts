@@ -85,7 +85,7 @@ export async function sendingGroupOperation(
 /** For a turn no send opened (a background task's end woke the member), the operation of the
  *  newest earlier turn any send opened, room or not (the caller's ownership check rejects the
  *  rest), widening the read over the newest turns until one did. */
-export async function wokenTurnOperation(
+async function wokenTurnOperation(
   reads: Pick<JournalSqlReads, 'operationWindow'>,
   turnItemId: string,
   takesOver?: BotGroupTakesOver

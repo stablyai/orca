@@ -18,7 +18,7 @@ import {
   WslDistroStoppedInSetUpError
 } from './connection/wsl-orcad-connection-errors'
 
-export type WslSetUpStopFence = {
+type WslSetUpStopFence = {
   /** The deploy's holder. It is first held after a command ran, so the fence closes there. */
   holder: WslDistroHolder | undefined
   /** Throws once the distro is proven stopped. */

@@ -17,7 +17,7 @@ import type { TerminalRowHandles } from '../terminal/session/pane-layout/mobile-
 import type { PendingNewTab } from './tabs/pending-new-tab'
 import { useWorktreeSessionTabsLoaded } from '../terminal/session/creation/use-initial-session-terminal-autocreate'
 import { createMobileSessionCreateWarningState } from './tabs/mobile-session-create-warning-state'
-import type { DiffComment } from '../../../src/shared/file-review/diff-comment-types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import type { DiffNotesDelivery } from '../source-control/review/review-notes/mobile-review-comment-state'
 import type {
   DirtyMarkdownDraft,

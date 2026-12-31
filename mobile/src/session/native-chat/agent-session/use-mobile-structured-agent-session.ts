@@ -4,12 +4,12 @@ import { useMobileChatAttentionReadState } from '../status/use-mobile-chat-atten
 import { useMobileUnresolvedFailureRows } from '../status/use-mobile-unresolved-failure-rows'
 import { structuredChatTranscriptIdentity } from '../transcript/persistence/mobile-native-chat-transcript-store'
 import { useMemo, useRef } from 'react'
-import { tuiAgentDisplayName } from '../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
+import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import {
   mobileStructuredAgentSessionWorking,
   preWorkAgent
 } from './mobile-structured-agent-session-working'
-import { runningStructuredAgentSessionTurnId } from '../../../../../src/shared/agent-session/view/structured-agent-session-live-turn'
+import { runningStructuredAgentSessionTurnId } from '#shared/agent-session/view/structured-agent-session-live-turn'
 import { useMobileStructuredLinkedPrompts } from '../input/prompts/mobile-structured-linked-prompts'
 import { projectStructuredQuestion } from '../input/prompts/mobile-structured-agent-prompts'
 import { useMobileStructuredPermission } from '../input/prompts/use-mobile-structured-permission'
@@ -23,8 +23,8 @@ import { useMobileStructuredStopPress } from '../composer/delivery/use-mobile-st
 import { queuedMessageControlHostFlags } from './mobile-structured-agent-session-host-support'
 import { useMobileStructuredSessionHostContext } from './use-mobile-structured-session-host-execution'
 import { useMobileStructuredHarnessSwitch } from './use-mobile-structured-harness-switch'
-import { queuedAgentSwitch } from '../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
-import { structuredAgentSessionQueueSendsNext } from '../../../../../src/shared/agent-session/view/structured-agent-session-queue-sends-next'
+import { queuedAgentSwitch } from '#shared/agent-session/view/structured-agent-session-queued-cards'
+import { structuredAgentSessionQueueSendsNext } from '#shared/agent-session/view/structured-agent-session-queue-sends-next'
 import { useMobileStructuredPromptResponses } from '../input/prompts/use-mobile-structured-prompt-responses'
 import { useMobileStructuredAgentOptions } from '../input/session-options/use-mobile-structured-agent-options'
 import { useMobileStructuredAccountUsage } from '../usage/use-mobile-structured-account-usage'
