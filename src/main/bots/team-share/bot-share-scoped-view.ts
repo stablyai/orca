@@ -12,7 +12,10 @@ import type { HostBotAgentChoices } from '../../runtime/rpc/methods/bots/roster/
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { botShareListedBots, type BotShareViewerRole } from './bot-share-access'
 import { actingShareScopeOf } from './teammate-view-caller'
-import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
+import {
+  teammateHasSettings,
+  type BotShareCallerScope
+} from '../../runtime/rpc/callers/rpc-caller-scope'
 import { botShareReachesSession, botShareScopeOf } from './bot-share-chats'
 import { isWorkOf, workPersonOfSession } from './work-person'
 import type { BotToolProblem, BotTools } from '../../../shared/bot-tools'
@@ -119,9 +122,8 @@ function botShareViewerRole(
   const role = viewer ? shareRoles.roleOf(viewer) : undefined
   return {
     ...(role ? { role } : {}),
-    ...(role === 'member'
-      ? { admins: shareRoles.adminNames(scope.botId, ownerName) }
-      : { agentPermission: newChatPermission(runtime) })
+    ...(role === 'member' ? { admins: shareRoles.adminNames(scope.botId, ownerName) } : {}),
+    ...(teammateHasSettings(scope) ? { agentPermission: newChatPermission(runtime) } : {})
   }
 }
 

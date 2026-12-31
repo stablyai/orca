@@ -42,6 +42,14 @@ export type BotShareCallerScope = {
   viewsOwnerList?: true
 }
 
+/** Whether a teammate has the shared agent's settings: full access, on a connection that works in its
+ *  workspaces. A Member, a phone and a chats-only Orca don't, whatever a method lets them name. */
+export function teammateHasSettings(
+  scope: Pick<BotShareCallerScope, 'workspaceTier' | 'member' | 'paused'>
+): boolean {
+  return scope.workspaceTier === true && !scope.member && !scope.paused
+}
+
 export const OWNER_RPC_CALLER_SCOPE: RpcCallerScope = { kind: 'owner' }
 
 // Remote UI needs settings/accounts/skills/SSH/updates; workspace already runs host-user commands (rpc-method-permission.ts).

@@ -27,7 +27,10 @@ import type {
   BotShareProvisionPhoneParams
 } from '../../../shared/bots/sharing/bot-share-phone'
 import type { BotHostUpdates } from '../../../shared/rpc-contract/bots-params'
-import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
+import {
+  teammateHasSettings,
+  type BotShareCallerScope
+} from '../../runtime/rpc/callers/rpc-caller-scope'
 import type { BotShareOfferMint } from '../sharing/bot-team-share-deliveries'
 import type { AccountPhone } from '../../runtime/rpc/server/pairing/device-entry'
 import type { MobilePairingOffer } from '../../runtime/rpc/server/runtime-rpc-pairing-types'
@@ -101,7 +104,7 @@ export type BotShareViewerRole = Pick<
  *  agent whose host hasn't answered yet. */
 export function botShareListedBots(
   bots: readonly Bot[],
-  scope: Pick<BotShareCallerScope, 'botId' | 'accountId' | 'viewsOwnerList'>,
+  scope: Omit<BotShareCallerScope, 'kind'>,
   ownerName: string | null = null,
   viewerRole: BotShareViewerRole = {}
 ): Bot[] {
@@ -140,7 +143,7 @@ export function botShareListedBots(
           }
         : {}),
       ...botShareConnectorFields(bot),
-      ...(viewerRole.role === 'member' ? {} : botShareSettingsFields(bot)),
+      ...(teammateHasSettings(scope) ? botShareSettingsFields(bot) : {}),
       chatSessionId: botHome(bot, viewedHome),
       chatStartedAt: botHomeStartedAt(bot, viewedHome),
       shareViewer: {
