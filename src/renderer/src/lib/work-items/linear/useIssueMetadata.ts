@@ -7,11 +7,7 @@ import {
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { getLinearRuntimeTarget } from '@/runtime/linear/runtime-linear-client'
 import type { RowLessSource as RuntimeLinearSettings } from '@/runtime/hosts/selection/default-creation-host'
-import type {
-  LinearLabel,
-  LinearMember,
-  LinearWorkflowState
-} from '../../../../../shared/linear/workspace-types'
+import type { LinearLabel, LinearMember, LinearWorkflowState } from '#shared/linear/workspace-types'
 import { unionLinearMetadataById } from './linear-issue-attribute-filter-team-ids'
 import {
   getFreshMetadata,

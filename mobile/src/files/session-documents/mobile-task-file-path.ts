@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { relativePathInsideRoot } from '../../../../src/shared/file-access/cross-platform-path'
+import { relativePathInsideRoot } from '#shared/file-access/cross-platform-path'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { MobileFileTabDocRpcSender } from './mobile-file-tab-doc-operations'
 

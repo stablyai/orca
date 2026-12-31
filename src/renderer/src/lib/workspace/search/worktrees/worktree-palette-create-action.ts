@@ -2,7 +2,7 @@ import { isWorktreePaletteQueryTooLarge } from '#shared/palette-match/worktree-p
 
 export const CREATE_WORKTREE_ITEM_ID = '__create_worktree__'
 
-export type WorktreePaletteCreateActionState = {
+type WorktreePaletteCreateActionState = {
   createWorktreeName: string
   showCreateAction: boolean
 }
@@ -65,7 +65,7 @@ type WorktreePaletteSelectableEntryType = (typeof SELECTABLE_ENTRY_TYPES)[number
 
 const SELECTABLE_ENTRY_TYPE_SET = new Set<string>(SELECTABLE_ENTRY_TYPES)
 
-export function isSelectableWorktreePaletteEntry(
+function isSelectableWorktreePaletteEntry(
   entry: WorktreePaletteSelectionCandidateEntry
 ): entry is WorktreePaletteSelectionCandidateEntry & {
   type: WorktreePaletteSelectableEntryType

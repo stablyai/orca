@@ -2,14 +2,14 @@ import { useContext } from 'react'
 import type {
   ExtraUsageBalance,
   ProviderRateLimits
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { UsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
 import {
   formatCreditCount,
   roundCreditCount
-} from '../../../../../shared/agent-usage/display/credit-count-format'
-import { formatCurrencyAmount } from '../../../../../shared/agent-usage/display/currency-format'
-import { isSpendWithoutLimit } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+} from '#shared/agent-usage/display/credit-count-format'
+import { formatCurrencyAmount } from '#shared/agent-usage/display/currency-format'
+import { isSpendWithoutLimit } from '#shared/agent-usage/display/usage-provider-windows'
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { formatCompactExtraUsage } from './format-compact-extra-usage'
@@ -18,7 +18,7 @@ import { usageFill } from './usage-health-tone'
 import { FullSpentBarContext } from './usage-meter'
 import { UsageReadingTooltip } from './UsageReadingTooltip'
 
-export function getExtraUsageLabel(
+function getExtraUsageLabel(
   provider: ProviderRateLimits['provider'],
   t: Translate = translate
 ): string {
@@ -34,10 +34,7 @@ export function getExtraUsageLabel(
   return t('auto.components.status.bar.tooltip.c03c61f53f', 'Balance')
 }
 
-export function renderUncappedBalanceLine(
-  balance: ExtraUsageBalance,
-  t: Translate = translate
-): string {
+function renderUncappedBalanceLine(balance: ExtraUsageBalance, t: Translate = translate): string {
   if (balance.unit === 'credits') {
     if (balance.unlimited) {
       return t('auto.components.status.bar.tooltip.56c0d70577', 'Unlimited')

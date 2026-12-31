@@ -28,7 +28,7 @@ import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-se
 import type { ProviderProcessCloseOptions } from '../../../provider-process/provider-process-close'
 
 /** Root exit releases the lease even with unverified descendants; a failed spawn proves no exit. */
-export function claudeRootExitObserved(
+function claudeRootExitObserved(
   connection: ClaudeStreamJsonConnection | null | undefined
 ): boolean {
   const verdict = connection?.exitVerdict

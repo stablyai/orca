@@ -48,7 +48,7 @@ import { CLI_GLOBAL_FLAGS, CLI_GLOBAL_VALUE_FLAGS } from '#shared/cli/cli-argume
 import {
   closeAdmittedEnvironmentStore,
   useInlineEnvironmentStoreForCli
-} from '../shared/remote-runtime/host-store/runtime-environment-store-execution'
+} from '#shared/remote-runtime/host-store/runtime-environment-store-execution'
 
 const COMMAND_PATHS = COMMAND_SPECS.flatMap((spec) => specPaths(spec))
 

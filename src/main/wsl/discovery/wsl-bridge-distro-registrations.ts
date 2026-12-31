@@ -11,7 +11,7 @@ import { readWslDistroRegistrations } from './wsl-distro-registry-id'
 import { filterUserWslDistros } from './wsl-distro-list-output'
 
 /** Window focus re-asks; within this, every window's ask reuses one read. */
-export const WSL_BRIDGE_REGISTRATIONS_MAX_AGE_MS = 60_000
+const WSL_BRIDGE_REGISTRATIONS_MAX_AGE_MS = 60_000
 
 /** `fresh`: the user's Check again, which reads now; null when the registry can't be read. */
 export async function readWslBridgeDistroRegistrations(

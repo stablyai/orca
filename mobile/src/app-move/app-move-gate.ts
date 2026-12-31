@@ -3,11 +3,11 @@ import { AppState } from 'react-native'
 import { OrcaPlayStorePresence } from '../../modules/orca-play-store-presence/src'
 import { isRetiredGithubAndroidApp } from '../app-update/app-update-runtime'
 import { loadKeptRetiredAppAt, saveKeptRetiredAppAt } from '../storage/app-update-preferences'
-import { createListenerSet } from '../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 export type AppMoveScreen = 'play' | 'download'
 
-export type AppMoveState = {
+type AppMoveState = {
   readonly screen: AppMoveScreen | null
   /** Screen 2 reached from screen 1, so it offers a way back. */
   readonly cameFromPlay: boolean

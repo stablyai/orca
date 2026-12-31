@@ -22,7 +22,7 @@ export const TapParams = lazyZodSchema(() =>
   })
 )
 
-export const GesturePoint = lazyZodSchema(() =>
+const GesturePoint = lazyZodSchema(() =>
   z.object({
     edge: z.number().int().min(0).max(4).optional(),
     type: z.enum(['begin', 'move', 'end']),

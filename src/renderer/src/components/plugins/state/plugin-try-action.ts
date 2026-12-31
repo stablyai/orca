@@ -29,7 +29,7 @@ function fromSettingsToWorkspace(act: () => void): void {
 }
 
 /** The first file extension a plugin's grammars declare, which a blank file can show off. */
-export function firstSyntaxExtension(
+function firstSyntaxExtension(
   syntaxes: readonly { extensions: readonly string[] }[]
 ): string | null {
   return syntaxes.find((syntax) => syntax.extensions.length > 0)?.extensions[0] ?? null

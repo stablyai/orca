@@ -8,7 +8,7 @@ import type {
 } from './claude-background-task-row-lifecycle'
 
 /** A roster carries membership and identity, not a task's terminal outcome. */
-export function observeClaudeBackgroundTaskRoster(
+function observeClaudeBackgroundTaskRoster(
   tasks: unknown[],
   rows: Map<string, ClaudeBackgroundTaskRow>,
   revise: (id: string, change: ClaudeBackgroundTaskChange) => void,

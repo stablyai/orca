@@ -1,19 +1,19 @@
 import { createContext, useContext, type ComponentPropsWithoutRef, type ReactNode } from 'react'
 import type { ExtraProps } from 'react-markdown'
 import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
-import { botGroupMentionSegments } from '../../../../shared/bots/groups/bot-group-mention-segments'
+import { botGroupMentionSegments } from '#shared/bots/groups/bot-group-mention-segments'
 import {
   BOT_CHAT_MENTION_PREFIX,
   botChatIdLabel,
   botMentionLabel,
   botMentionTokens
-} from '../../../../shared/bots/turns/bot-mention-context'
-import { BOT_ADDRESS_PREFIX } from '../../../../shared/bot-roster'
+} from '#shared/bots/turns/bot-mention-context'
+import { BOT_ADDRESS_PREFIX } from '#shared/bot-roster'
 import {
   showSlackBold,
   showSlackCodeEscapes,
   SLACK_MENTION_HREF
-} from '../../../../shared/connectors/slack-message-markup'
+} from '#shared/connectors/slack-message-markup'
 import { showSlackMentionTokens, type ChatPeople } from '#shared/connectors/slack-mention-tokens'
 
 /** Room member names whose `@Name` mentions render as chips in this chat's messages. */

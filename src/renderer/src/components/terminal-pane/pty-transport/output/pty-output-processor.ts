@@ -1,27 +1,27 @@
 import {
   extractAllOscTitles,
   extractAllOscTitleEntries
-} from '../../../../../../shared/agent-status/title/osc-title-extraction'
-import { extractOpenOscTitleTail } from '../../../../../../shared/agent-status/title/osc-title-scan-tail'
+} from '#shared/agent-status/title/osc-title-extraction'
+import { extractOpenOscTitleTail } from '#shared/agent-status/title/osc-title-scan-tail'
 import {
   createAgentStatusOscProcessor,
   type ProgramActivityChange
-} from '../../../../../../shared/agent-status/transport/agent-status-osc'
-import { createProgramStatusSideEffectScanner } from '../../../../../../shared/program-status/terminal-agent-status-processor'
+} from '#shared/agent-status/transport/agent-status-osc'
+import { createProgramStatusSideEffectScanner } from '#shared/program-status/terminal-agent-status-processor'
 
-import { placeProgramActivityAmongTitles } from '../../../../../../shared/program-status/title-activity-order'
+import { placeProgramActivityAmongTitles } from '#shared/program-status/title-activity-order'
 import {
   enqueueOrderedPtyEffects,
   removeSuppressedCursorNativeTitles
 } from './pty-output-effect-ordering'
-import { createBellDetector } from '../../../../../../shared/terminal/output/terminal-bell-detector'
+import { createBellDetector } from '#shared/terminal/output/terminal-bell-detector'
 import type { PtyDataMeta } from '../delivery/pty-dispatcher'
 import {
   createPtyOutputSideEffectQueue,
   type PendingPtySideEffect
 } from './pty-output-side-effect-queue'
 import { createPtyOutputTitleObserver } from './pty-output-title-observer'
-import { advancePartialEscapeTail } from '../../../../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
+import { advancePartialEscapeTail } from '#shared/terminal/protocol/escape/terminal-partial-escape-tail'
 import type { IpcPtyTransportOptions, PtyTransport } from '../pty-transport-types'
 
 type PtyOutputCallbacks = Parameters<PtyTransport['connect']>[0]['callbacks']

@@ -1,16 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Text, View } from 'react-native'
 import {
   ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY,
   PHONE_PROVIDER_ACCOUNT_SWITCH_RUNTIME_CAPABILITY
-} from '../../../src/shared/remote-runtime/protocol/account-runtime-capabilities'
-import { ANTIGRAVITY_CLI_LOGIN_ID } from '../../../src/shared/agent-accounts/antigravity/antigravity-cli-login'
-import { cliLoginLabel } from '../../../src/shared/agent-accounts/cli-login-label'
-import { TUI_AGENT_DISPLAY_NAMES } from '../../../src/shared/agent-launch/catalog/tui-agent-display-names'
+} from '#shared/remote-runtime/protocol/account-runtime-capabilities'
+import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
+import { TUI_AGENT_DISPLAY_NAMES } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import {
   getOptionalEmailAccountInlineLabel,
   getOptionalEmailAccountPrimaryLabel
-} from '../../../src/shared/agent-accounts/managed-account-display-names'
+} from '#shared/agent-accounts/managed-account-display-names'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -24,16 +23,17 @@ import {
 } from './provider-account-operations'
 import { useThemedStyles } from '../theme/themed-styles'
 import { stylesSheet } from './mobile-accounts-screen-styles'
-import { hasWindowsOrPrepaidBalance } from '../../../src/shared/agent-usage/display/usage-provider-windows'
+import { hasWindowsOrPrepaidBalance } from '#shared/agent-usage/display/usage-provider-windows'
 import type {
   AntigravityAccountRowUsage,
   AntigravityAccountSectionView,
   PendingAntigravityMobileSwitch
 } from './antigravity-account-usage-view'
-import { ProviderUsageWindows } from './ProviderUsageWindows'
+import { EarlierUsageContext, ProviderUsageWindows } from './ProviderUsageWindows'
 import { UsageStatusNote } from './usage/UsageStatusNote'
+import { WaitSpinner } from '../components/feedback/WaitSpinner'
 
-export type ProviderAccountSwitch = {
+type ProviderAccountSwitch = {
   /** The host takes a phone's OpenCode, Devin and Antigravity switches. */
   supported: boolean
   /** Saved agy accounts on the host, or null where the phone can't switch them. */
@@ -131,39 +131,33 @@ export function useProviderAccountSwitch(
   }
 }
 
-export function antigravityBusyId(accountId: string | null): string {
-  return `antigravity:${accountId ?? ANTIGRAVITY_CLI_LOGIN_ID}`
-}
-
 export function AntigravityAccountSection({
   view,
   now,
-  busyAccountId,
+  picked,
   switchBlocked,
   onSelect
 }: {
   view: AntigravityAccountSectionView
   now: number
-  busyAccountId: string | null
+  /** The account tapped last, while it is being switched to. */
+  picked: string | null | undefined
   switchBlocked: boolean
   onSelect: (accountId: string | null) => void
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
+  const earlier = useContext(EarlierUsageContext)
   if (view.rows.length === 0 && !view.cliLogin) {
     return null
   }
   const renderUsageDetail = (usage: AntigravityAccountRowUsage) => {
-    if (usage.kind === 'none') {
+    if (usage.kind === 'none' || (usage.kind === 'fetching' && earlier)) {
       return undefined
     }
     if (usage.kind === 'fetching') {
-      return (
-        <View style={styles.fetchingDetail}>
-          <ActivityIndicator size="small" color={colors.textSecondary} />
-        </View>
-      )
+      return <WaitSpinner style={styles.fetchingDetail} />
     }
     if (usage.kind === 'cached') {
       return <ProviderUsageWindows limits={usage.limits} now={now} />
@@ -194,12 +188,16 @@ export function AntigravityAccountSection({
             subtitle={t('accounts.screen.agentLogin', "Use the agent's own login")}
             detail={renderUsageDetail(view.cliLogin.usage)}
             accessory={
-              busyAccountId === antigravityBusyId(null) ? (
+              picked === null ? (
                 <ActivityIndicator size="small" color={colors.textSecondary} />
               ) : undefined
             }
             selected={view.cliLogin.active}
-            onPress={switchBlocked || view.cliLogin.active ? undefined : () => onSelect(null)}
+            onPress={
+              switchBlocked || (picked === undefined ? view.cliLogin.active : picked === null)
+                ? undefined
+                : () => onSelect(null)
+            }
           />
         ) : null}
         {view.rows.map((row) => {
@@ -224,12 +222,16 @@ export function AntigravityAccountSection({
               accessibilityLabel={getOptionalEmailAccountInlineLabel(row, savedLabel)}
               detail={renderUsageDetail(row.usage)}
               accessory={
-                busyAccountId === antigravityBusyId(row.id) ? (
+                picked === row.id ? (
                   <ActivityIndicator size="small" color={colors.textSecondary} />
                 ) : undefined
               }
               selected={row.active}
-              onPress={switchBlocked || row.current ? undefined : () => onSelect(row.id)}
+              onPress={
+                switchBlocked || (picked === undefined ? row.current : picked === row.id)
+                  ? undefined
+                  : () => onSelect(row.id)
+              }
             />
           )
         })}

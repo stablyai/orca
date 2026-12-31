@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react'
+import { translate } from '../../i18n/mobile-i18n'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   getWorktreeRowIdentity,
@@ -9,17 +10,26 @@ import { worktreePinWrite } from '../host-screen-operations'
 import type { HostScreenState } from '../use-host-screen-state'
 import { worktreeReadStateWrite, worktreeStatusWrite } from './workspace-row-menu-operations'
 
-type RowPatch = Partial<Pick<Worktree, 'isPinned' | 'unread' | 'workspaceStatus'>>
+export type RowPatch = Partial<
+  Pick<Worktree, 'displayName' | 'isPinned' | 'unread' | 'workspaceStatus'>
+>
+
+/** A list drawn elsewhere shows `patch` at once; the call it returns takes the host's answer. */
+export type OnRowPatched = (row: Worktree, patch: RowPatch) => (answer: RowPatch) => void
 
 /** Optimistic row edits written at the row's owner. */
 export function useHostWorktreeRowWrites(args: {
   clientForRow: (item: Worktree) => RpcClient | null
   hostId: string | undefined
-  state: Pick<HostScreenState, 'setServerWorkspaces' | 'setWorktrees' | 'setLastKnownWorktrees'>
+  onRowPatched?: OnRowPatched
+  state: Pick<
+    HostScreenState,
+    'setActionError' | 'setServerWorkspaces' | 'setWorktrees' | 'setLastKnownWorktrees'
+  >
   updateLocalPins: (worktreeId: string, pinned: boolean) => void
 }) {
-  const { clientForRow, hostId, state, updateLocalPins } = args
-  const { setServerWorkspaces, setWorktrees, setLastKnownWorktrees } = state
+  const { clientForRow, hostId, onRowPatched, state, updateLocalPins } = args
+  const { setActionError, setServerWorkspaces, setWorktrees, setLastKnownWorktrees } = state
   // Writes to one row field run in order; only the latest one's refusal puts the row back, to the
   // value the host last took.
   const writesRef = useRef(
@@ -52,7 +62,8 @@ export function useHostWorktreeRowWrites(args: {
       item: Worktree,
       patch: RowPatch,
       previous: RowPatch,
-      send: (client: RpcClient) => Promise<boolean>
+      send: (client: RpcClient) => Promise<boolean>,
+      quiet = false
     ) => {
       const rowClient = clientForRow(item)
       if (!rowClient) {
@@ -63,6 +74,7 @@ export function useHostWorktreeRowWrites(args: {
       const before = writes.get(key)
       const id = (before?.id ?? 0) + 1
       patchRow(item, patch)
+      const settle = onRowPatched?.(item, patch)
       const done = (before?.done ?? Promise.resolve())
         .then(() => send(rowClient))
         .catch(() => false)
@@ -73,31 +85,47 @@ export function useHostWorktreeRowWrites(args: {
           }
           if (accepted) {
             entry.committed = patch
-          } else if (entry.id === id) {
+          }
+          if (entry.id !== id) {
+            return
+          }
+          if (!accepted) {
             patchRow(item, entry.committed)
+            if (!quiet) {
+              setActionError(
+                translate('home.automationsTab.toggleFailed', 'Couldn’t update {{name}}', {
+                  name: item.displayName || item.repo
+                })
+              )
+            }
           }
+          settle?.(entry.committed)
           // Settled with nothing queued behind it: the next write starts from the row as then listed.
-          if (entry.id === id) {
-            writes.delete(key)
-          }
+          writes.delete(key)
         })
       writes.set(key, { id, done, committed: before?.committed ?? previous })
     },
-    [clientForRow, patchRow]
+    [clientForRow, onRowPatched, patchRow, setActionError]
   )
 
   const setWorktreeUnread = useCallback(
     /** `arrival`: opening the workspace reads its flag, as arriving on the desktop does, and leaves its agents' alerts alone. */
     (item: Worktree, unread: boolean, cause: 'mark' | 'arrival' = 'mark') =>
-      write(item, { unread }, { unread: item.unread }, async (client) => {
-        const reply = await worktreeReadStateWrite.request(client, {
-          worktree: `id:${item.worktreeId}`,
-          isUnread: unread,
-          // As desktop's Mark Read: the agents' alerts are read too.
-          ...(unread || cause === 'arrival' ? {} : { acknowledgeAttention: true })
-        })
-        return worktreeReadStateWrite.interpret(reply).accepted
-      }),
+      write(
+        item,
+        { unread },
+        { unread: item.unread },
+        async (client) => {
+          const reply = await worktreeReadStateWrite.request(client, {
+            worktree: `id:${item.worktreeId}`,
+            isUnread: unread,
+            // As desktop's Mark Read: the agents' alerts are read too.
+            ...(unread || cause === 'arrival' ? {} : { acknowledgeAttention: true })
+          })
+          return worktreeReadStateWrite.interpret(reply).accepted
+        },
+        cause === 'arrival'
+      ),
     [write]
   )
 

@@ -35,7 +35,7 @@ type IndexedOpenFile = {
   identity: LocalWindowsWslPathIdentity | null
 }
 
-export type IndexedExternalWatchChange = IndexedPath & {
+type IndexedExternalWatchChange = IndexedPath & {
   relativePath: string
 }
 

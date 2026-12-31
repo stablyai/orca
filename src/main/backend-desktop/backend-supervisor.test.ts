@@ -160,6 +160,9 @@ vi.mock('./backend-bootstrap', () => ({
 }))
 
 import { registerAppWindow, resetAppWindowRegistryForTests } from '../window/app-window-registry'
+import { MessageChannelMain } from 'electron'
+import { acceptSpeechPort, backendSpeechSpawner } from '../backend/backend-speech-worker'
+import { createBackendSpeechProcesses } from './backend-speech-processes'
 import { BackendSupervisor } from './backend-supervisor'
 import type { UsageWorktreeSource } from '../usage/worktree-attribution/usage-worktree-metadata'
 import {
@@ -370,33 +373,92 @@ describe('BackendSupervisor runtime role state machine', () => {
     resetAppWindowRegistryForTests()
   })
 
+  it('delivers last words before close even if the termination reply arrives first', async () => {
+    const { port1, port2 } = new MessageChannelMain()
+    const spawn = backendSpeechSpawner({
+      async call(_method, params) {
+        if (
+          params &&
+          typeof params === 'object' &&
+          'op' in params &&
+          params.op === 'start' &&
+          'id' in params &&
+          typeof params.id === 'number'
+        ) {
+          acceptSpeechPort(params.id, port1)
+        }
+        return 0
+      }
+    })
+    const worker = spawn({ cpuOnly: true })
+    const delivered: unknown[] = []
+    worker.on('message', (value) => delivered.push(value))
+    worker.on('exit', () => delivered.push('closed'))
+    await worker.terminate()
+    port2.postMessage('last words')
+    await Promise.resolve()
+    port2.close()
+    expect(delivered).toEqual(['last words', 'closed'])
+  })
+
+  it('allows CPU fallback immediately but holds a new core until the old recognizer is gone', async () => {
+    const start = { op: 'start', id: 1, cpuOnly: true }
+    const old = createBackendSpeechProcesses(new state.FakeChild(), () => true)
+    await old.handle({ ...start, cpuOnly: false })
+    const speech = state.children[0]
+    speech.pid = 2147483647
+    speech.emit('spawn')
+    speech.kill.mockImplementation(() => true)
+    void old.handle({ op: 'stop', id: 1 })
+    await old.handle({ ...start, id: 2 })
+    expect(state.children).toHaveLength(2)
+    state.children[1].emit('exit', 0)
+    old.dispose()
+    const next = createBackendSpeechProcesses(new state.FakeChild(), () => true)
+    const replacement = next.handle(start)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(state.children).toHaveLength(2)
+    await vi.advanceTimersByTimeAsync(1000)
+    await replacement
+    expect(state.children[2].posted[0].message).toBe('speech-control')
+    next.dispose()
+  })
+
   it('retries lost reads across ready cores but never changes or a third failed start', async () => {
     const supervisor = new BackendSupervisor(emptyStore, { role: 'runtime', restartBaseDelayMs: 1 })
     const signal = new AbortController().signal
     const requests: string[] = []
+    const readParams: unknown[] = []
     const ready = (index: number): void => {
       const child = state.children[index]
       const port = child.posted[0].ports[0]
       if (!isBootstrapPort(port)) {
         throw new Error('Missing bootstrap port')
       }
-      port.on('message', ({ data }: { data: { id?: string; method?: string } }) => {
-        if (data.method) {
-          requests.push(data.method)
-          if (index === 2 && data.method === 'read') {
-            port.postMessage({
-              id: data.id,
-              ok: true,
-              result: 'saved',
-              _meta: { runtimeId: 'inc-2' }
-            })
+      port.on(
+        'message',
+        ({ data }: { data: { id?: string; method?: string; params?: unknown } }) => {
+          if (data.method) {
+            requests.push(data.method)
+            if (data.method === 'read') {
+              readParams.push(structuredClone(data.params))
+            }
+            if (index === 2 && data.method === 'read') {
+              port.postMessage({
+                id: data.id,
+                ok: true,
+                result: 'saved',
+                _meta: { runtimeId: 'inc-2' }
+              })
+            }
           }
         }
-      })
+      )
       emitRuntimeReady(child, `inc-${index}`)
     }
     ready(0)
-    const read = supervisor.readRuntimeControl('read', {}, signal)
+    const click = { args: [{ repoPath: '/repo', wakeWslDistro: true }] }
+    const read = supervisor.readRuntimeControl('read', click, signal)
     const change = expect(supervisor.callRuntimeControl('change', {})).rejects.toThrow(
       /disconnected/
     )
@@ -414,6 +476,11 @@ describe('BackendSupervisor runtime role state machine', () => {
     ready(2)
     await expect(read).resolves.toBe('saved')
     expect(requests).toEqual(['read', 'change', 'lost', 'read', 'lost', 'read', 'lost'])
+    // Only the click itself may start a stopped WSL distro.
+    const repeat = { args: [{ repoPath: '/repo', wakeWslDistro: false }] }
+    const asked = { args: [{ repoPath: '/repo', wakeWslDistro: true }] }
+    expect(readParams).toEqual([asked, repeat, repeat])
+    expect(click).toEqual(asked)
 
     state.children[2].emit('exit', 1)
     const failed = supervisor.readRuntimeControl('read', {}, signal).catch((error: unknown) => ({
