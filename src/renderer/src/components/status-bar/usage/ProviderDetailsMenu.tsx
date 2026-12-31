@@ -1,4 +1,4 @@
-import React, { createContext, useContext } from 'react'
+import React, { createContext, useContext, useRef, useState } from 'react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -8,6 +8,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { useSubmenuOverlapOffset } from '@/components/ui/use-submenu-overlap-offset'
 import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
@@ -24,6 +25,9 @@ import { useUsageAfterReset } from './useResetCountdownClock'
 import { canRefreshProviderUsage } from './usage-row-actions'
 import { appStoreActions } from '@/store/actions'
 import { isUsageDialogTarget, useStatusBarMenuFocusHandoff } from './status-bar-menu-handoff'
+
+// The submenu's min-w-[11rem]: below this the list cannot shrink to fit beside the menu.
+const SUBMENU_MIN_WIDTH = 176
 
 export type UsageProviderRefresh = {
   onRefreshProvider: (provider: ProviderRateLimits['provider']) => void
@@ -79,7 +83,17 @@ export function ProviderDetailsMenu({
   const refreshContext = useContext(UsageProviderRefreshContext)
   const { limits: chipLimits } = useUsageAfterReset(asSubmenu ? null : provider)
 
+  const submenuTrigger = useRef<HTMLDivElement>(null)
+  const [submenuOpen, setSubmenuOpen] = useState(false)
+  const submenuOffset = useSubmenuOverlapOffset({
+    open: asSubmenu && (open ?? submenuOpen),
+    trigger: submenuTrigger,
+    width: SUBMENU_MIN_WIDTH,
+    gap: 0
+  })
+
   const handleOpenChange = (nextOpen: boolean): void => {
+    setSubmenuOpen(nextOpen)
     if (nextOpen) {
       menuFocusHandoff.reset()
       recordFeatureInteraction('usage-tracking')
@@ -157,12 +171,16 @@ export function ProviderDetailsMenu({
   if (asSubmenu) {
     return (
       <DropdownMenuSub open={open} onOpenChange={handleOpenChange}>
-        <DropdownMenuSubTrigger className="w-full items-center gap-3 px-3.5 py-2.5">
+        <DropdownMenuSubTrigger
+          ref={submenuTrigger}
+          className="w-full items-center gap-3 px-3.5 py-2.5"
+        >
           {triggerContent}
         </DropdownMenuSubTrigger>
         <DropdownMenuSubContent
           ref={keepPressOnItem}
           {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
+          sideOffset={submenuOffset}
           collisionPadding={{ top: 8, bottom: 32, left: 8, right: 8 }}
           scrollable
           className={cn(

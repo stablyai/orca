@@ -8,13 +8,13 @@ import {
 } from 'react'
 import { submenuArrowLeftOwnedByTarget } from './agent-launch-submenu-keys'
 import { ChevronRight } from 'lucide-react'
-import { autoUpdate } from '@floating-ui/dom'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
+import { useSubmenuOverlapOffset } from '@/components/ui/use-submenu-overlap-offset'
 
 // Long enough that a pointer crossing the rows builds no card, short enough to feel immediate.
 const HOVER_OPEN_MS = 100
@@ -47,30 +47,7 @@ export function AgentLaunchSetupSubmenu({
   const trigger = useRef<HTMLDivElement>(null)
   const segment = useRef<HTMLButtonElement>(null)
   const content = useRef<HTMLDivElement>(null)
-  const [sideOffset, setSideOffset] = useState(4)
-  useLayoutEffect(() => {
-    if (!open) {
-      return
-    }
-    const anchor = trigger.current
-    if (!anchor) {
-      return
-    }
-    const measure = () => {
-      const rect = anchor.getBoundingClientRect()
-      const viewport = document.documentElement.clientWidth
-      const space = Math.max(rect.left - 8, viewport - rect.right - 8)
-      const width = Math.min(448, viewport - 16)
-      setSideOffset(Math.min(4, space - width))
-    }
-    const stop = autoUpdate(anchor, null, measure, { animationFrame: false })
-    const observer = new ResizeObserver(measure)
-    observer.observe(document.documentElement)
-    return () => {
-      stop()
-      observer.disconnect()
-    }
-  }, [open])
+  const sideOffset = useSubmenuOverlapOffset({ open, trigger, width: 448, gap: 4 })
   const [swapped, setSwapped] = useState(false)
   useLayoutEffect(() => {
     if (!open) {
