@@ -1,3 +1,7 @@
+import { switchTargetHold } from '../../../runtime/agent-session/installation/switch-target-hold'
+import { agentSessionRecordFixture } from '../../testing/agent-session-record-test-fixture'
+import { StructuredAgentSessionUsageLimitContinue } from './structured-agent-session-usage-limit-continue'
+import type { AntigravityAccountUsage } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { describe, expect, it, vi } from 'vitest'
 import { holdWslDistroStopped } from '../../../wsl/filesystem/wsl-stopped-distro-hold'
 import { usageLimitContinueHostCalls } from './structured-agent-session-usage-limit-goal-resume'
@@ -271,4 +275,156 @@ it('does not auto-send for a limit copied from another computer', () => {
   const cut = { turnItemId: 'limit', resetsAt: RESET_AT, chain: 0 }
   expect(usageLimitCutContinuable(deps.host, 'moved', { ...cut, fence: 0 })).toBe(false)
   expect(usageLimitCutContinuable(deps.host, 'moved', { ...cut, fence: 1 })).toBe(true)
+})
+
+it('continues only current Antigravity stops once on newer room for the same saved account and group', async () => {
+  const ended = RESET_AT - 120_000
+  const resetsAt = ended + 4 * 86_400_000
+  const home = { variable: 'GEMINI_HOME', path: '/homes/a' }
+  const records = new Map<string, AgentSessionRecord>()
+  const cuts = new Map<string, HostUsageLimitCut>()
+  function stop(sessionId: string, model = 'gemini-2.5-pro', chain = 0) {
+    records.set(
+      sessionId,
+      agentSessionRecordFixture({
+        sessionId,
+        provider: 'antigravity',
+        location: { executionHostId: 'local' },
+        accountHome: home,
+        launchedAccount: { accountId: 'a', accountHome: home, route: 'managed', fence: 1 },
+        providerHandleChain: [
+          {
+            linkId: sessionId,
+            origin: 'created',
+            mintedAtFence: 1,
+            observedAt: ended,
+            handle: {
+              agent: 'antigravity',
+              transport: 'acp',
+              nativeId: sessionId,
+              resumeCursor: JSON.stringify({ v: 1, auth: 'agy-login', model })
+            }
+          }
+        ]
+      })
+    )
+    cuts.set(sessionId, { turnItemId: sessionId, turnEndedAt: ended, resetsAt, chain, fence: 1 })
+  }
+  stop('chat')
+  stop('second')
+  stop('cancelled')
+  stop('new-message')
+  stop('refused', 'gemini-2.5-pro', 1)
+  const { deps } = makeTestHarness({ records, cuts, superseded: new Set() })
+  let now = RESET_AT
+  let accounts: AntigravityAccountUsage[] = []
+  function read(accountId: string, updatedAt: number, usedPercent = 45) {
+    const bucket = { windowMinutes: 10080, resetsAt, resetDescription: null }
+    accounts = [
+      {
+        accountId,
+        active: true,
+        email: null,
+        rateLimits: {
+          provider: 'antigravity',
+          updatedAt,
+          status: 'ok',
+          error: null,
+          session: null,
+          weekly: null,
+          buckets: [
+            { ...bucket, id: 'gemini-weekly', name: 'Gemini', usedPercent },
+            { ...bucket, id: '3p-weekly', name: 'Third-party', usedPercent: 100 }
+          ]
+        }
+      }
+    ]
+  }
+  const targetHold = switchTargetHold(
+    'antigravity',
+    () => ({}),
+    () => ({
+      cachedAccountUsage: () => {
+        throw new Error('unexpected provider')
+      },
+      cachedAntigravityAccounts: () => accounts,
+      cachedUsageRevision: () => 0
+    })
+  )
+  deps.host.usageLimitAutoContinue = {
+    ...deps.host.usageLimitAutoContinue!,
+    launchAccountId: () => 'a',
+    automaticSwitchAdapters: new Map([
+      [
+        'antigravity',
+        {
+          provider: 'antigravity',
+          label: 'Antigravity',
+          after: () => Infinity,
+          idle: () => true,
+          stateKey: () => '',
+          switch: async () => undefined,
+          targetHold
+        }
+      ]
+    ])
+  }
+  deps.sessions = records
+  deps.now = () => now
+  const sent: string[] = []
+  deps.send = async ({ envelope }) => {
+    sent.push(envelope.sessionId)
+    cuts.delete(envelope.sessionId)
+    controller.invalidateSavedCut(envelope.sessionId)
+    const clientMessageId = envelope.clientOperationId
+    return {
+      ok: true,
+      replayed: false,
+      fence: 1,
+      cursor: { epoch: 'fixture', sequence: 1 },
+      value: {
+        clientMessageId,
+        queued: { messageId: clientMessageId, position: 1, state: 'waiting' }
+      }
+    }
+  }
+  let controller = new StructuredAgentSessionUsageLimitContinue(deps)
+  const pass = async () => {
+    await controller.tick()
+    now += 30_000
+    await controller.tick()
+  }
+  try {
+    await pass()
+    await controller.cancel({ sessionId: 'cancelled', turnItemId: 'cancelled', resetsAt })
+    cuts.delete('new-message')
+    read('b', now)
+    await pass()
+    read('a', ended - 1)
+    await pass()
+    read('a', ended + 59_000)
+    await pass()
+    read('a', now, 100)
+    await pass()
+    expect(sent).toEqual([])
+    read('a', now)
+    await controller.tick()
+    read('a', now, 100)
+    await pass()
+    expect(sent).toEqual([])
+    controller.dispose()
+    deps.sessions = new Map()
+    controller = new StructuredAgentSessionUsageLimitContinue(deps)
+    read('a', now)
+    await pass()
+    await pass()
+    expect(sent.sort()).toEqual(['chat', 'second'])
+    stop('third-party', 'claude-sonnet-4')
+    stop('unknown', 'other')
+    deps.sessions = records
+    await pass()
+    expect(sent).toHaveLength(2)
+  } finally {
+    controller.dispose()
+  }
 })

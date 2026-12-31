@@ -67,7 +67,6 @@ export class UsageLimitSavedAccountResets {
     return this.resets.size
   }
 
-  /** The move a chat makes now, or null when its launch would run on the account its cut hit. */
   move(
     provider: string,
     hit: string | undefined,
@@ -76,19 +75,24 @@ export class UsageLimitSavedAccountResets {
     group = '',
     hold?: AutomaticSwitchAdapter['targetHold']
   ): UsageLimitSavedAccountMove | null {
-    if (hit === undefined || selected === undefined || hit === selected) {
+    if (hit === undefined || selected === undefined || (hit === selected && !hold)) {
       return null
     }
     const keys = group === 'all' ? ['gemini', '3p', 'all'] : group ? [group, 'all'] : ['']
+    let noted = false
     let until: number | undefined
     for (const candidate of keys) {
       const entry = this.resets.get(JSON.stringify([provider, selected, candidate]))
       if (!entry || entry.until <= now) {
         continue
       }
+      noted = true
       if (!hold || hold(selected, candidate, now, entry) !== undefined) {
         until = Math.max(until ?? entry.until, entry.until)
       }
+    }
+    if (hit === selected) {
+      return noted && until === undefined ? { account: selected, renewed: true } : null
     }
     return until !== undefined && until > now
       ? { account: selected, limitedUntil: until }

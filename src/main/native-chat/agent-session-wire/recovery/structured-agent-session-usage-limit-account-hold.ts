@@ -92,7 +92,7 @@ export class UsageLimitAccountHolds {
   async attribute(
     id: string,
     host: AttributionHost,
-    limited: Omit<HostUsageLimitCut, 'chain'> & SwitchReset,
+    limited: HostUsageLimitCut & SwitchReset,
     now = Date.now()
   ): Promise<boolean | undefined> {
     let childWorkActive = false
@@ -146,9 +146,10 @@ export class UsageLimitAccountHolds {
             : auto?.legacyHitAccountId?.(record, hit.home ?? record.accountHome))
         selected = auto?.launchAccountId?.(record)
         const hold = record.provider === 'antigravity' ? adapter?.targetHold : undefined
-        savedMove = movedTo
-          ? null
-          : this.savedAccounts.move(record.provider, hitAccount, selected, now, group, hold)
+        savedMove =
+          movedTo || (hitAccount === selected && limited.chain !== 0)
+            ? null
+            : this.savedAccounts.move(record.provider, hitAccount, selected, now, group, hold)
         const payer = hit.route === 'system' ? null : hitAccountId
         const renewed = !movedTo && !limited.signedOut && adapter?.isRenewed?.(payer, limited, now)
         savedMove ??= renewed ? { account: payer ?? '', renewed } : null
