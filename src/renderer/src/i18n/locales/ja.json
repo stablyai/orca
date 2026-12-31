@@ -5902,7 +5902,7 @@
         },
         "command": {
           "paletteTitle": "コマンドパレット",
-          "paletteDescription": "実行するコマンドを検索...",
+          "paletteDescription": "実行するコマンドを検索…",
           "suggestions": "候補"
         },
         "sonner": {
@@ -7145,7 +7145,7 @@
             "editorFilesOpen_one": "開いているエディターファイル {{count}} 個",
             "dirtyEditorBuffers_one": "未保存のエディターバッファー {{count}} 個",
             "openFiles_one": "開いているファイル {{count}} 個",
-            "browserTabsOpen_one": "開いているブラウザータブ {{count}} 個"
+            "browserTabsOpen_one": "開いているブラウザタブ {{count}} 個"
           },
           "workspaceSpaceFormat": {
             "cancellingScan": "スキャンをキャンセル中",
@@ -9808,7 +9808,7 @@
           "installLabel": "インストール",
           "updateLabel": "更新",
           "retrySetup": "再試行",
-          "installing": "インストール中...",
+          "installing": "インストール中…",
           "hostUnavailable": "このワークスペースのマシンにはまだスキルをインストールできません。",
           "replaceWithOrcaCopy": "Orca 版に置き換える",
           "copyCommandAria": "コマンドをコピー",
@@ -21522,7 +21522,7 @@
         }
       },
       "ComposerParentWorktreePicker": {
-        "searchPlaceholder": "ワークスペースを検索...",
+        "searchPlaceholder": "ワークスペースを検索…",
         "noMatches": "一致する項目がありません。",
         "nestUnder": "ネスト先",
         "none": "なし"
@@ -21560,7 +21560,7 @@
         "showPackage": "パッケージを表示",
         "download": "ダウンロード",
         "downloadManually": "手動でダウンロード",
-        "checking": "確認中...",
+        "checking": "確認中…",
         "53c4b8e148": "使用可能な認証 Agent が特権インストール要求に応答しませんでした。",
         "aa57fa4f80": "コマンドがコピーされました。Orca を終了し、システムターミナルで実行して {{value0}} をインストールしてから、Orca を再度開いてください。",
         "b7e7c5bc95": "Orca は、このコマンドを構築するときに、ダウンロードされたファイルをリリースメタデータと照合してチェックします。システムパッケージ自体は署名チェックされないため、それ以降、Orca はファイルを保証できません。"
@@ -22822,9 +22822,9 @@
         "runLiveAgent_one": "{{count}} 個の Agent を実行中",
         "runLiveTool_one": "{{count}} 個のツールを使用中",
         "callCount_one": "{{count}} 回のツール呼び出し",
-        "runBrowser_one": "ブラウザーを {{count}} 回使用しました",
+        "runBrowser_one": "ブラウザを {{count}} 回使用しました",
         "runPlan_one": "プランを {{count}} 回更新しました",
-        "runLiveBrowser_one": "ブラウザーを {{count}} 回使用中",
+        "runLiveBrowser_one": "ブラウザを {{count}} 回使用中",
         "runLivePlan_one": "プランを {{count}} 回更新中"
       },
       "status": {
@@ -26986,7 +26986,7 @@
       }
     },
     "import": {
-      "unavailableInWeb": "Web クライアントではブラウザーのデータをインポートできません。",
+      "unavailableInWeb": "Web クライアントではブラウザのデータをインポートできません。",
       "menuItem": "ブラウザのデータをインポート…",
       "fileImported_other": "ファイルから {{count}} 件の Cookie をインポートしました。",
       "category": {
@@ -27027,7 +27027,7 @@
         "added_one": "{{count, number}} 件追加"
       },
       "cookieWarning": {
-        "undecryptable": "{{count}} 件の Cookie を復号できませんでした。ブラウザーを閉じるか、Cookie ファイルをインポートしてください。",
+        "undecryptable": "{{count}} 件の Cookie を復号できませんでした。ブラウザを閉じるか、Cookie ファイルをインポートしてください。",
         "undecryptable_other": "{{count}} 件の Cookie を復号できませんでした。ブラウザを閉じるか、Cookie ファイルをインポートしてください。",
         "partitionSkipped": "{{count}} 件の Cookie のサイトパーティションを読み取れませんでした。",
         "partitionSkipped_other": "{{count}} 件の Cookie のサイトパーティションを読み取れませんでした。",
@@ -27108,34 +27108,34 @@
         "reading": "プロファイルを確認中…",
         "pages_one": "最近開いた {{count, number}} ページ",
         "pages_other": "最近開いた {{count, number}} ページ",
-        "protected": "フォルダからパスワードや Cookie は読み取れません。",
-        "notFound": "プロファイルが見つかりません。プロファイルフォルダか、その親フォルダを選択してください。",
-        "tooMany": "項目が多すぎます。個別のプロファイルフォルダを選択してください。",
-        "unreadable": "プロファイルを読み込めませんでした。アクセス権限を確認するか、別のフォルダを選択してください。",
+        "protected": "フォルダーからパスワードや Cookie は読み取れません。",
+        "notFound": "プロファイルが見つかりません。プロファイルフォルダーか、その親フォルダーを選択してください。",
+        "tooMany": "項目が多すぎます。個別のプロファイルフォルダーを選択してください。",
+        "unreadable": "プロファイルを読み込めませんでした。アクセス権限を確認するか、別のフォルダーを選択してください。",
         "empty": "このプロファイルには対応する履歴や拡張機能がありません。",
         "locked": "履歴は使用中です。別のブラウザを終了してから再試行してください。",
-        "expired": "続けるにはプロファイルフォルダをもう一度選択してください。",
+        "expired": "続けるにはプロファイルフォルダーをもう一度選択してください。",
         "extensionsOff": "拡張機能をインポートするには、ブラウザの設定で拡張機能を有効にしてください。",
         "historyLimit": "このプロファイルの履歴はインポートの上限である 1 GB を超えています。",
         "extensionLimit": "このプロファイルの拡張機能は一度に確認できる数を超えています。",
-        "address": "ブラウザでそのアドレスを開き、表示されたプロファイルフォルダのパスをコピーしてください。",
-        "invalidPath": "フルパスを貼り付けるか、フォルダを参照してください。",
+        "address": "ブラウザでそのアドレスを開き、表示されたプロファイルフォルダーのパスをコピーしてください。",
+        "invalidPath": "フルパスを貼り付けるか、フォルダーを参照してください。",
         "where": "パスの確認方法",
         "firefox": "Firefox、Zen、LibreWolf",
         "most": "ほとんどのブラウザ",
         "open": "開くページ",
         "andCopy": "コピーする項目",
         "profileFolder": "プロファイルフォルダー",
-        "profilePath": "プロフィール パス",
+        "profilePath": "プロファイルパス",
         "extensionCount_one": "拡張機能 {{count}} 件",
         "extensionCount_other": "拡張機能 {{count}} 件",
         "none": "このコンピュータにブラウザが見つかりません。お使いのブラウザの場所を指定してください。",
-        "guide": "ブラウザのデータが保存されているフォルダを指定してください。",
-        "profileLabel": "プロファイルフォルダ",
+        "guide": "ブラウザのデータが保存されているフォルダーを指定してください。",
+        "profileLabel": "プロファイルフォルダー",
         "paste": "パスを貼り付け",
-        "use": "このフォルダを使用",
+        "use": "このフォルダーを使用",
         "browse": "参照…",
-        "hint": "複数のプロファイルがあるフォルダも選択できます。",
+        "hint": "複数のプロファイルがあるフォルダーも選択できます。",
         "profilesIn_other": "{{browser}} のプロファイル {{count}} 件",
         "profilesIn_one": "{{browser}} のプロファイル {{count}} 件"
       },
@@ -27182,7 +27182,7 @@
       "onComputer": "このコンピュータ上",
       "moreProfiles": "ほか {{count}} 件",
       "notListed": "一覧にありませんか？",
-      "anotherDetail": "Zen、Thorium、LibreWolf などのプロファイルフォルダから",
+      "anotherDetail": "Zen、Thorium、LibreWolf などのプロファイルフォルダーから",
       "chooseProfile": "{{count}} 件のプロファイルから 1 つ選択してください。",
       "profiles": "プロファイル",
       "profileFolderHidden": "フォルダー非表示",
@@ -27431,7 +27431,6 @@
         "distroListUnavailable": "インストール済みの WSL ディストリビューションの一覧を Windows から取得できませんでした。しばらくしてからもう一度お試しください。",
         "wsl1": "{{distro}} は Orca がサポートを終了した WSL 1 を使用しています。Windows のターミナルで次のコマンドを実行し、WSL 2 に変換してください: {{command}}",
         "notRegistered": "{{distro}} はインストール済みの WSL ディストリビューションではありません。Windows のターミナルで {{command}} を実行してインストール済みのものを確認するか、再インストールしてからやり直してください。",
-        "sshManaged": "{{distro}} ではすでに「{{server}}」の Orca サーバーが実行されており、このコンピュータは SSH 経由で接続しています。先にそのサーバーを削除してください。WSL ホストへの移行はまだサポートされていません。",
         "nodeDownload": "Orca は {{distro}} ホスト用の Node.js をダウンロードできませんでした。ネットワークまたはプロキシを確認するか、Node.js のダウンロードミラーを設定してください。",
         "nodeDownloadMirrorTried": "Orca は {{distro}} ホスト用の Node.js をダウンロードできませんでした。Node.js のダウンロードミラーからもダウンロードできませんでした。ネットワークまたはプロキシ、ミラーの設定を確認してください。",
         "diskFull": "{{distro}} には Orca のサーバー用の空きディスク容量が足りません。{{distro}} の空き容量を増やしてから、もう一度お試しください。",
@@ -28027,7 +28026,7 @@
     "scanTooLarge": "クイックオープンのスキャン対象が大きすぎます（{{reason}}）。",
     "goToFileOrSymbolPlaceholder": "ファイルへ移動 (または #シンボル)...",
     "workspaceSymbolsPrompt": "# の後に2文字以上入力してワークスペース内のシンボルを検索します。",
-    "workspaceSymbolsLoading": "シンボルを検索中...",
+    "workspaceSymbolsLoading": "シンボルを検索中…",
     "workspaceSymbolsEmpty": "一致するシンボルがありません。"
   },
   "checksPanel": {
@@ -28662,7 +28661,7 @@
     "new": "新しいスパースプリセット",
     "edit": "スパースプリセットを編集",
     "saveFailed": "プリセットを保存できませんでした。もう一度お試しください。",
-    "loading": "プリセットを読み込み中...",
+    "loading": "プリセットを読み込み中…",
     "details": "チェックアウトされるファイルは？",
     "pathInstructions": "リポジトリからフォルダーを選択するか、リポジトリからの相対パスを入力します。",
     "retryLoad": "プリセットの読み込みを再試行",
@@ -29101,7 +29100,7 @@
         "env": "MISTRAL_API_KEY の API キー",
         "dotenv": "Vibe の .env ファイルの API キー",
         "keyring": "Vibe がシステムのキーリングに保存した API キー",
-        "oidc": "ブラウザーでの Vibe へのサインイン"
+        "oidc": "ブラウザでの Vibe へのサインイン"
       }
     },
     "switchSessions": {
@@ -30805,7 +30804,7 @@
       "importKittyConfig": "Kitty 設定のインポート",
       "pickAppIcon": "アプリアイコンを選択",
       "appIconImage": "アプリアイコン画像",
-      "browserProfileFolder": "ブラウザのプロファイルフォルダを選択"
+      "browserProfileFolder": "ブラウザのプロファイルフォルダーを選択"
     },
     "pet": {
       "openOrca": "Orca を開く",
@@ -31078,7 +31077,7 @@
       "heldByHost": "すでに {{distro}} ホスト上にあります。",
       "changed": "以前に移動した後、古いバージョンの Orca によってここで変更されました。再び移動されることはありません。",
       "chatsStay": "既存のチャットはこのコンピュータに残ります。このプロジェクトの新しいチャットは WSL ホストで開始されます。",
-      "browserLoginsConflict": "ホストのブラウザープロファイルがすでに使用中のため、ブラウザーのサインイン状態は引き継がれません。移動後、ホストのブラウザータブで再度サインインしてください。",
+      "browserLoginsConflict": "ホストのブラウザプロファイルがすでに使用中のため、ブラウザのサインイン状態は引き継がれません。移動後、ホストのブラウザタブで再度サインインしてください。",
       "browserLoginsNotCarried": "ブラウザのサインイン状態はこのホストに引き継がれません。移動後、そのブラウザタブで再度サインインしてください。",
       "relayedPhones": "別のコンピュータ経由で接続しているスマートフォンでは、移動後にこれらのプロジェクトが表示されなくなります。"
     },
@@ -31902,10 +31901,10 @@
       "missingOnServer": "保存されたデバイスは {{host}} にはもう存在しません。別のデバイスを選んでください。"
     },
     "menu": {
-      "chooseDevice": "エミュレーターのデバイスを選択…"
+      "chooseDevice": "エミュレータのデバイスを選択…"
     },
     "picker": {
-      "choose": "エミュレーターを選択",
+      "choose": "エミュレータを選択",
       "search": "デバイスを検索…",
       "empty": "一致するデバイスがありません",
       "used": "使用したデバイス",
@@ -35854,7 +35853,7 @@
         "waitingInstall": "Discord でサーバーへの Orca の追加を完了してください…",
         "newLink": "新しいリンクを取得",
         "step1Title": "Discord アカウントを連携",
-        "step1Desc": "普段お使いのブラウザーで Discord にサインインすると、Orca が {{name}} の所有者の Discord アカウントを確認できます。この手順は本人のみが行えます。",
+        "step1Desc": "普段お使いのブラウザで Discord にサインインすると、Orca が {{name}} の所有者の Discord アカウントを確認できます。この手順は本人のみが行えます。",
         "step2Title": "Discord に追加",
         "step2Desc": "サーバーに Orca アプリをインストールするか、サーバー管理者に 1 回限りの招待リンクを共有してください。",
         "existingServers": "インストール済みのサーバー",
@@ -35868,7 +35867,7 @@
       },
       "connect": {
         "linked": "Discord を連携しました。",
-        "waiting": "ブラウザーで Discord の連携を完了してください…"
+        "waiting": "ブラウザで Discord の連携を完了してください…"
       },
       "howToAsk": "チャンネルで <code>@Orca</code> とメンションするとスレッドが始まります。直接選ぶには <code>@Orca {{handle}}</code> とメンションしてください。やり取りは同じスレッドで続けられます。",
       "connection": {
@@ -35923,14 +35922,14 @@
     },
     "connectorBrowser": {
       "openIn": "次で開く…",
-      "regularBrowser": "このコンピュータの通常ブラウザー",
-      "regularSignIn": "通常のブラウザーで {{service}} にサインインします。",
-      "localOrcaBrowser": "このコンピュータの Orca ブラウザー",
+      "regularBrowser": "このコンピュータの通常ブラウザ",
+      "regularSignIn": "通常のブラウザで {{service}} にサインインします。",
+      "localOrcaBrowser": "このコンピュータの Orca ブラウザ",
       "localOrcaSignIn": "このコンピュータの Orca で {{service}} にサインインします。",
-      "pairedOrcaBrowser": "{{host}} の Orca ブラウザー",
+      "pairedOrcaBrowser": "{{host}} の Orca ブラウザ",
       "pairedOrcaSignIn": "{{host}} の Orca で {{service}} にサインインします。",
       "copyLink": "リンクをコピー",
-      "copyLinkDetail": "別のブラウザーや別のデバイスで開きます。"
+      "copyLinkDetail": "別のブラウザや別のデバイスで開きます。"
     },
     "people": {
       "tab": "メンバー",
@@ -36063,7 +36062,7 @@
         "step1Title": "Feishu または Lark を選択",
         "step2Title": "{{service}} で QR コードをスキャン",
         "manualShort": "手動で設定",
-        "openInBrowser": "ブラウザーで開く",
+        "openInBrowser": "ブラウザで開く",
         "showQr": "QR コードを表示",
         "tryIt": "{{service}} で試す",
         "tryItDm": "{{name}} にダイレクトメッセージ",
@@ -36080,7 +36079,7 @@
         "tryItDmExample": "今日のデプロイを要約して",
         "tryItGroupExample": "@{{name}} ステージングのログを確認して",
         "connectBotTitle": "{{name}} を {{service}} に接続",
-        "scanLead": "{{service}} アプリでスキャンするか、ブラウザーで開いてください。",
+        "scanLead": "{{service}} アプリでスキャンするか、ブラウザで開いてください。",
         "waitingShort": "スキャンを待機中…",
         "copyLink": "リンクをコピー",
         "getNewCode": "新しいコードを取得",
