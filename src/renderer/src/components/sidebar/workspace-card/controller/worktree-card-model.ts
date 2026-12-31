@@ -4,6 +4,7 @@ import type { LineageChildRef } from '#shared/sidebar-list/row-types'
 import type { DraggedWorktreeCopies } from '../../worktree-list/drag/dragged-worktree-copies'
 import type React from 'react'
 
+import type { Bot } from '#shared/bot-types'
 import type { BotWorkspaceTask } from '#shared/bots/chat-tree/bot-chat-tree'
 import type { Repo } from '#shared/repository/repo-types'
 import type { WorkspaceStatus, Worktree } from '#shared/worktree/types'
@@ -42,6 +43,8 @@ export type WorktreeCardProps = {
   compactLine?: boolean
   /** A line under a bot: the bot's computer. A line on another paired server names that server. */
   lineOwnerHostId?: ExecutionHostId
+  /** A line under a bot group: the owning bot whose avatar identifies who started the worker. */
+  lineBot?: Bot | null
   /** A line under a bot's chat: a muted note after its name, such as "handed over". */
   lineNote?: string
   /** A line under a bot's chat: its worker's task, which names it unless a person did. */

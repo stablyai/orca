@@ -213,6 +213,7 @@ export const groupReveal = defineFixture({
     collapsedGroups: new Set(),
     botSidebarView: {
       sortBy: 'manual',
+      groupWorkersUnder: 'group',
       hidePausedBots: false,
       hideSleepingBots: false,
       hideSharedBots: false,

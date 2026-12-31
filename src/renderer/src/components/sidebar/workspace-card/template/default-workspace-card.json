@@ -65,6 +65,7 @@
                 "marker": "=!place.deleteQuickAction ? null : vars.newStyle ? 'delete-covers-status' : 'delete-covers-end'"
               },
               "children": [
+                { "el": "LineBot", "when": "place.compactLine" },
                 { "el": "LineProject", "when": "place.compactLine" },
                 { "el": "LineAgent", "when": "place.compactLine" },
                 {

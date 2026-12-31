@@ -22,8 +22,20 @@ import {
 import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import { getFolderWorkspaceHostIdentity } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import {
+  createBotGroupSessionLookup,
+  type BotGroupPartitionedWorkers
+} from '#shared/bots/sidebar/bot-group-workers'
+import { botSidebarHostShown } from '#shared/bots/sidebar/bot-sidebar-host-filter'
+import type { Bot } from '#shared/bot-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  isSharedBotHost,
+  useSharedBotHosts
+} from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import {
   useBotHomeWorkers,
   useBotSidebarArrangement,
+  type BotHomeWorkerGroupRouting,
   type BotHomeWorkerInput
 } from './ordering/use-bot-sidebar-arrangement'
 import { useBotPreviewFacts } from './rows/BotCollapsedPreview'
@@ -35,7 +47,8 @@ export function useBotSidebarList(
   botWorkspaceId: string | null,
   activeWorkspaceId: string | null,
   tabScoped: boolean,
-  foldersEnabled: boolean
+  foldersEnabled: boolean,
+  allEntries: readonly BotSidebarSelectionEntry[] = savedEntries
 ) {
   // Compute home & worker statuses once and share across sorting and folded preview.
   const ownershipIndex = useWindowOwnershipIndex()
@@ -43,17 +56,76 @@ export function useBotSidebarList(
     () => poppedOutBotEntryKeys(savedEntries, ownershipIndex),
     [savedEntries, ownershipIndex]
   )
+  const anyShared = useSharedBotHosts().length > 0
+  const visibleHostIds = useAppStoreKey('botsVisibleHostIds')
+  const effectiveVisibleHostIds = tabScoped ? null : visibleHostIds
+  const hidesPoppedOut =
+    useAppStoreKey('botSidebarView', (s) => s.hidePoppedOutBots) && !tabScoped && canHidePoppedOut()
+  const groupWorkersUnder = useAppStoreKey('botSidebarView', (s) => s.groupWorkersUnder)
+  const visibleGroups = useMemo(() => {
+    const isShared = (hostId: ExecutionHostId): boolean => anyShared && isSharedBotHost(hostId)
+    return savedEntries.flatMap((entry) =>
+      entry.kind === 'group' &&
+      (!hidesPoppedOut || !poppedOutEntryKeys.has(entry.id)) &&
+      botSidebarHostShown(entry.group.hostId, effectiveVisibleHostIds, isShared)
+        ? [entry]
+        : []
+    )
+  }, [savedEntries, hidesPoppedOut, poppedOutEntryKeys, effectiveVisibleHostIds, anyShared])
+  const groupSessionLookup = useMemo(
+    () =>
+      groupWorkersUnder === 'group' && visibleGroups.length > 0
+        ? createBotGroupSessionLookup(visibleGroups.map((entry) => entry.group))
+        : null,
+    [groupWorkersUnder, visibleGroups]
+  )
+  const groupRouting = useMemo<BotHomeWorkerGroupRouting>(
+    () => ({
+      allBotEntries: allEntries.flatMap((entry) =>
+        entry.kind === 'bot' ? [{ entryKey: entry.id, bot: entry.bot, home: entry.home }] : []
+      ),
+      visibleGroupEntryKeys: new Set(visibleGroups.map((entry) => entry.id)),
+      placement: groupWorkersUnder
+    }),
+    [allEntries, visibleGroups, groupWorkersUnder]
+  )
   const savedHomeBots = useMemo<BotHomeWorkerInput[]>(
     () =>
       savedEntries.map((entry) => ({
+        entryKey: entry.id,
         home: entry.home,
-        bot: entry.kind === 'bot' ? entry.bot : null
+        bot: entry.kind === 'bot' ? entry.bot : null,
+        group: entry.kind === 'group' ? entry.group : null
       })),
     [savedEntries]
   )
-  const homeWorkers = useBotHomeWorkers(savedHomeBots)
+  const homeWorkers = useBotHomeWorkers(savedHomeBots, groupRouting)
   const homeWorkersByHostIdentity = new Map(
     savedEntries.map(({ home }, i) => [getFolderWorkspaceHostIdentity(home), homeWorkers[i]!])
+  )
+  const groupWorkersByEntryKey = useMemo(() => {
+    const byKey = new Map<string, BotGroupPartitionedWorkers<Bot>>()
+    savedEntries.forEach((entry, index) => {
+      const gw = homeWorkers[index]?.groupWorkers
+      if (entry.kind === 'group' && gw) {
+        byKey.set(entry.id, gw)
+      }
+    })
+    return byKey
+  }, [savedEntries, homeWorkers])
+  const groupKeysWithWorkers = useMemo(() => {
+    const keys = new Set<string>()
+    for (const [id, gw] of groupWorkersByEntryKey) {
+      if (gw.childWorktrees.length > 0) {
+        keys.add(id)
+      }
+    }
+    return keys
+  }, [groupWorkersByEntryKey])
+  const excludedGroupSessionsForHost = useCallback(
+    (hostId: ExecutionHostId): ReadonlySet<string> =>
+      groupSessionLookup?.sessionIdsForHost(hostId) ?? emptyIds,
+    [groupSessionLookup]
   )
   const savedRows = savedEntries.filter((e) => e.kind === 'bot')
   const savedFacts = useBotPreviewFacts(savedRows, homeWorkersByHostIdentity)
@@ -65,8 +137,6 @@ export function useBotSidebarList(
     () => (ownFolds ? folderLayoutHere(sharedLayout, savedEntries, ownFolds) : sharedLayout),
     [ownFolds, sharedLayout, savedEntries]
   )
-  const hidesPoppedOut =
-    useAppStoreKey('botSidebarView', (s) => s.hidePoppedOutBots) && canHidePoppedOut()
   const shownLayout = useMemo(
     () =>
       hidesPoppedOut ? withoutFoldersElsewhere(layout, savedEntries, poppedOutEntryKeys) : layout,
@@ -168,6 +238,9 @@ export function useBotSidebarList(
     facts,
     elsewhere: new Map(savedEntries.map(({ id }, i) => [id, homeWorkers[i]!.elsewhere])),
     permissions: useShallow((asks: BotAskPanes) => asks)(permissions),
-    savedIds
+    savedIds,
+    groupWorkersByEntryKey,
+    groupKeysWithWorkers,
+    excludedGroupSessionsForHost
   }
 }

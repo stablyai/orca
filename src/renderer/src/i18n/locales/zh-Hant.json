@@ -33003,7 +33003,12 @@
       "hideShared": "隱藏他人分享的 bots",
       "hideSleepingBots": "隱藏休眠中的 bots",
       "hideSleepingBotsAria": "隱藏沒有執行中工作、沒有等待你處理也沒有未讀內容的 bots",
-      "noneMatch": "沒有符合這些篩選條件的 bots。"
+      "noneMatch": "沒有符合這些篩選條件的 bots。",
+      "groupWorkers": "群組工作者",
+      "groupWorkersUnderGroup": "在群組下顯示",
+      "groupWorkersUnderGroupDescription": "將從群組聊天啟動的工作者列在該群組下方。",
+      "groupWorkersUnderBot": "在 Bot 下顯示",
+      "groupWorkersUnderBotDescription": "將 Bot 的所有工作者都列在該 Bot 下方。"
     },
     "new": {
       "agentClaude": "Claude Code",

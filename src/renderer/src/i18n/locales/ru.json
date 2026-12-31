@@ -36632,7 +36632,12 @@
       "hideSleepingBots": "Скрыть спящие Bots",
       "hideSleepingBotsAria": "Скрыть Bots, у которых нет запущенных задач, запросов к вам или непрочитанных событий",
       "noneMatch": "По этим фильтрам не найдено ни одного Bot.",
-      "hidePoppedOut": "Скрыть ботов в отдельных окнах"
+      "hidePoppedOut": "Скрыть ботов в отдельных окнах",
+      "groupWorkers": "Исполнители группы",
+      "groupWorkersUnderGroup": "Под группой",
+      "groupWorkersUnderGroupDescription": "Показывать исполнителей, запущенных в групповом чате, под этой группой.",
+      "groupWorkersUnderBot": "Под ботом",
+      "groupWorkersUnderBotDescription": "Показывать всех исполнителей бота под этим ботом."
     },
     "toolApp": {
       "address": "Адрес",

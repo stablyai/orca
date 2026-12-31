@@ -337,7 +337,7 @@ export function identityHoverContent(
     comment: card.hoverComment,
     automationProvenance: card.metaAutomationProvenance,
     cliProvenance: card.metaCliProvenance,
-    bot: card.metaBot,
+    bot: card.lineBot ?? card.metaBot,
     autoNameFailure: card.autoNameFailure,
     branchName,
     workspaceTitle,

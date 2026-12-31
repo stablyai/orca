@@ -36158,7 +36158,12 @@
       "hideSleepingBots": "Ocultar bots inativos",
       "hideSleepingBotsAria": "Ocultar bots sem nada em execução, à sua espera ou não lido",
       "noneMatch": "Nenhum bot corresponde a estes filtros.",
-      "hidePoppedOut": "Ocultar bots em janelas separadas"
+      "hidePoppedOut": "Ocultar bots em janelas separadas",
+      "groupWorkers": "Workers de grupo",
+      "groupWorkersUnderGroup": "No grupo",
+      "groupWorkersUnderGroupDescription": "Lista os workers iniciados em um chat de grupo abaixo desse grupo.",
+      "groupWorkersUnderBot": "No bot",
+      "groupWorkersUnderBotDescription": "Lista todos os workers de um bot abaixo do bot."
     },
     "handToBot": {
       "cantMove": "Não é possível mover {{name}} para {{bot}} daqui.",

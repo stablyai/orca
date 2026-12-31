@@ -10,12 +10,20 @@ import { requestScrollToCurrentWorkspaceReveal } from '@/lib/workspace/navigatio
 import { selectSidebarBotsShown, selectSidebarCycleOrigin } from './sidebar-keyboard-cycle-state'
 import { staysInFoldedSection } from './reveal-ancestors'
 import { botsFolded } from '@/components/bots/sidebar/reveal-bot-sidebar-row'
+import { botGroupWorkersFoldKey } from '#shared/bots/sidebar/bot-group-workers'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { getLineageGroupKey } from '#shared/sidebar-list/sections/group-keys'
 import { isActiveSidebarWorkspace } from '#shared/sidebar-list/selection/active-workspace'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 
 // A runtime can select an SSH row. Resolve ownership on the host the row actually lists.
 export function readActiveBotWorkerLines(
-  entries: readonly { id: string; home: { id: string } }[]
-): { homeId: string; lineId: string }[] {
+  entries: readonly {
+    id: string
+    home: { id: string }
+    group?: { id: string; hostId: ExecutionHostId }
+  }[]
+): { foldKey: string; lineId: string }[] {
   const state = useAppStore.getState()
   const worktreeId = selectSidebarCycleOrigin(state)
   if (!worktreeId) {
@@ -30,9 +38,15 @@ export function readActiveBotWorkerLines(
     if (target.section !== 'bots' || !target.worker) {
       return []
     }
-    const home = entries.find((e) => e.id === target.entryKey)?.home
+    const matched = entries.find((e) => e.id === target.entryKey)
+    if (!matched) {
+      return []
+    }
     const line = target.worker.ancestors[0] ?? target.worker
-    return home ? [{ homeId: home.id, lineId: line.id }] : []
+    const foldKey = matched.group
+      ? botGroupWorkersFoldKey(matched.group)
+      : getLineageGroupKey(folderWorkspaceKey(matched.home.id))
+    return [{ foldKey, lineId: line.id }]
   })
 }
 

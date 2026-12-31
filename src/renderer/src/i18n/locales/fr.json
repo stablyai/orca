@@ -33501,7 +33501,12 @@
       "hideSleepingBots": "Masquer les bots en veille",
       "hideSleepingBotsAria": "Masquer les bots qui n’exécutent aucune tâche, n’attendent aucune intervention de votre part et n’ont aucun élément non lu",
       "noneMatch": "Aucun bot ne correspond à ces filtres.",
-      "hidePoppedOut": "Masquer les bots détachés"
+      "hidePoppedOut": "Masquer les bots détachés",
+      "groupWorkers": "Workers de groupe",
+      "groupWorkersUnderGroup": "Sous le groupe",
+      "groupWorkersUnderGroupDescription": "Affiche les workers lancés dans une discussion de groupe sous ce groupe.",
+      "groupWorkersUnderBot": "Sous le bot",
+      "groupWorkersUnderBotDescription": "Affiche tous les workers d’un bot sous le bot."
     },
     "new": {
       "agentClaude": "Claude Code",

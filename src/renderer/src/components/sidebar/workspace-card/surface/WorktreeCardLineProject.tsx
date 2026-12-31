@@ -37,7 +37,10 @@ export function WorktreeCardLineProject({ worktree }: LineProps): React.JSX.Elem
 }
 
 /** The project's name under the card's title, when Bot options show it. */
-export function WorktreeCardLineProjectName({ worktree }: LineProps): React.JSX.Element | null {
+export function WorktreeCardLineProjectName({
+  worktree,
+  hasLineBot = false
+}: LineProps & { hasLineBot?: boolean }): React.JSX.Element | null {
   const display = useAppStoreKey('botSidebarView', (view) => view.workerDisplay)
   const repo = useLineProject(display.projectName, worktree)
   if (!repo) {
@@ -46,6 +49,7 @@ export function WorktreeCardLineProjectName({ worktree }: LineProps): React.JSX.
   return (
     <span className="-mt-1 flex min-w-0 gap-1.5 pb-1 text-2xs text-muted-foreground">
       {/* As wide as the marks before the title, so the name starts under it. */}
+      {hasLineBot ? <span className="w-4 shrink-0" /> : null}
       {display.projectBadge ? <span className="w-4 shrink-0" /> : null}
       {display.agentIcon ? (
         <span data-worktree-card-line-agent-space="" className="w-3.5 shrink-0" />

@@ -15,6 +15,7 @@ import {
   selectIsSleepingWorktree,
   WORKTREE_SLEEP_FIELDS
 } from '@/lib/workspace/sleep/use-worktree-sleep-state'
+import { filterBotWorkspacesExcludingGroupSessions } from '#shared/bots/sidebar/bot-group-workers'
 import { useBotWorkspaceOrder } from '../../workspaces/use-bot-workspace-order'
 import { useBotWorkerWorkspaces } from '../../work/use-bot-worker-statuses'
 import { lineHoldsActive } from '../../hosts/bot-window-shortcut-targets'
@@ -87,10 +88,11 @@ function createVisibleSelector(
   })
 }
 
-/** Worker workspaces for one bot's sidebar entry, ordered and filtered by sleeping-worker visibility. */
-export function useBotSidebarEntryWorkspaces(
-  bot: Bot,
-  home: FolderWorkspace,
+/** Shared Smart-order, active-line, and sleeping-worker visibility pipeline for bot and group entries. */
+export function useOrderedVisibleBotWorkspaces(
+  childWorktrees: readonly Worktree[],
+  lineageChildrenByParentIdentity: ReadonlyMap<string, Worktree[]>,
+  homeExecutionHostId: FolderWorkspace['executionHostId'],
   ignoreSleepingWorkers = false
 ): {
   ordered: Worktree[]
@@ -98,7 +100,6 @@ export function useBotSidebarEntryWorkspaces(
   lineageChildrenByParentIdentity: ReadonlyMap<string, Worktree[]>
   activeLine: Worktree | undefined
 } {
-  const { childWorktrees, lineageChildrenByParentIdentity } = useBotWorkerWorkspaces(bot, home)
   const ordered = useBotWorkspaceOrder(childWorktrees)
   // Keep the line containing the active workspace visible, including a nested active child.
   const selectActiveLine = useMemo(
@@ -118,8 +119,8 @@ export function useBotSidebarEntryWorkspaces(
   const ownershipIndex = useWindowOwnershipIndex()
   const checkSleep = hideSleeping && ordered.length > 0
   const selectVisible = useMemo(
-    () => createVisibleSelector(ordered, activeLine, ownershipIndex, home.executionHostId),
-    [ordered, activeLine, ownershipIndex, home.executionHostId]
+    () => createVisibleSelector(ordered, activeLine, ownershipIndex, homeExecutionHostId),
+    [ordered, activeLine, ownershipIndex, homeExecutionHostId]
   )
   const workspaces = useAppStoreFieldsWhen(
     checkSleep,
@@ -128,4 +129,32 @@ export function useBotSidebarEntryWorkspaces(
     ordered
   )
   return { ordered, workspaces, lineageChildrenByParentIdentity, activeLine }
+}
+
+/** Worker workspaces for one bot's sidebar entry, ordered and filtered by sleeping-worker visibility. */
+export function useBotSidebarEntryWorkspaces(
+  bot: Bot,
+  home: FolderWorkspace,
+  ignoreSleepingWorkers = false,
+  excludedGroupSessions?: ReadonlySet<string>
+): {
+  ordered: Worktree[]
+  workspaces: Worktree[]
+  lineageChildrenByParentIdentity: ReadonlyMap<string, Worktree[]>
+  activeLine: Worktree | undefined
+} {
+  const { childWorktrees, lineageChildrenByParentIdentity } = useBotWorkerWorkspaces(bot, home)
+  const ownWorktrees = useMemo(
+    () =>
+      excludedGroupSessions?.size
+        ? filterBotWorkspacesExcludingGroupSessions(childWorktrees, excludedGroupSessions)
+        : childWorktrees,
+    [childWorktrees, excludedGroupSessions]
+  )
+  return useOrderedVisibleBotWorkspaces(
+    ownWorktrees,
+    lineageChildrenByParentIdentity,
+    home.executionHostId,
+    ignoreSleepingWorkers
+  )
 }

@@ -45,6 +45,7 @@ import {
   useWorktreeCardTitleStatus
 } from '../surface/worktree-card-title-status'
 import { WorktreeCardLineAgent } from '../surface/WorktreeCardLineAgent'
+import { WorktreeCardLineBot } from '../surface/WorktreeCardLineBot'
 import {
   WorktreeCardLineProject,
   WorktreeCardLineProjectName
@@ -302,12 +303,13 @@ export const CARD_IDENTITY_PARTS = {
         )}
     </>
   )),
+  LineBot: part([], (_props, _children, card) => <WorktreeCardLineBot bot={card.lineBot} />),
   LineAgent: part([], (_props, _children, card) => <CardLineAgent card={card} />),
   LineProject: part([], (_props, _children, card) => (
     <WorktreeCardLineProject worktree={card.worktree} />
   )),
   LineProjectName: part([], (_props, _children, card) => (
-    <WorktreeCardLineProjectName worktree={card.worktree} />
+    <WorktreeCardLineProjectName worktree={card.worktree} hasLineBot={Boolean(card.lineBot)} />
   )),
   TitleStatus: part([], (_props, _children, card) =>
     card.compactLine ? (

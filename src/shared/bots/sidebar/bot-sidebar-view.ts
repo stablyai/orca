@@ -16,9 +16,15 @@ export const BOT_SIDEBAR_SORT_CHOICES = [
 
 export type BotSidebarSortBy = (typeof BOT_SIDEBAR_SORT_CHOICES)[number]['id']
 
+export const BOT_GROUP_WORKERS_UNDER_IDS = ['group', 'bot'] as const
+
+export type BotGroupWorkersUnder = (typeof BOT_GROUP_WORKERS_UNDER_IDS)[number]
+
 /** The Bots section's "Bot options": how this computer's bots list, on desktop and on a paired phone. */
 export type BotSidebarView = {
   sortBy: BotSidebarSortBy
+  /** Where workers started from a group's chats list: under the group row, or under their owning bot. */
+  groupWorkersUnder: BotGroupWorkersUnder
   hidePausedBots: boolean
   /** Bots with nothing running, waiting on the owner, or unread drop off; groups stay. */
   hideSleepingBots: boolean
@@ -34,6 +40,7 @@ export type BotSidebarView = {
 
 export const DEFAULT_BOT_SIDEBAR_VIEW: BotSidebarView = {
   sortBy: 'manual',
+  groupWorkersUnder: 'group',
   hidePausedBots: false,
   hideSleepingBots: false,
   hideSharedBots: false,
@@ -65,8 +72,10 @@ export function normalizeBotSidebarView(value: unknown): BotSidebarView {
   const saved: Partial<Record<keyof BotSidebarView, unknown>> =
     typeof value === 'object' && value !== null ? value : {}
   const sortBy = BOT_SIDEBAR_SORT_CHOICES.find((choice) => choice.id === saved.sortBy)?.id
+  const groupWorkersUnder = BOT_GROUP_WORKERS_UNDER_IDS.find((id) => id === saved.groupWorkersUnder)
   return {
     sortBy: sortBy ?? DEFAULT_BOT_SIDEBAR_VIEW.sortBy,
+    groupWorkersUnder: groupWorkersUnder ?? DEFAULT_BOT_SIDEBAR_VIEW.groupWorkersUnder,
     hidePausedBots: saved.hidePausedBots === true,
     hideSleepingBots: saved.hideSleepingBots === true,
     hideSharedBots: saved.hideSharedBots === true,

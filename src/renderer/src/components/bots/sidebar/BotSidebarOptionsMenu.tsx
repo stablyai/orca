@@ -33,8 +33,11 @@ import {
   useTeamSharingOffered
 } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import {
+  BOT_GROUP_WORKERS_UNDER_IDS,
   BOT_SIDEBAR_SORT_CHOICES,
   countActiveBotSidebarFilters,
+  DEFAULT_BOT_SIDEBAR_VIEW,
+  type BotGroupWorkersUnder,
   type BotSidebarSortBy
 } from '#shared/bots/sidebar/bot-sidebar-view'
 import { BOT_SORT_LABELS } from './ordering/bot-manual-sort-switch'
@@ -45,6 +48,28 @@ const SORT_DESCRIPTIONS: Partial<Record<BotSidebarSortBy, (t: Translate) => stri
     t('bots.options.sortManualDescription', 'Drag bots to arrange them. New bots go on top.'),
   smart: (t) =>
     t('bots.options.sortSmartDescription', 'Bots that need you, then most recent activity.')
+}
+
+const GROUP_WORKERS_CHOICES: Record<
+  BotGroupWorkersUnder,
+  { label: (t: Translate) => string; description: (t: Translate) => string }
+> = {
+  group: {
+    label: (t) => t('bots.options.groupWorkersUnderGroup', 'Under group'),
+    description: (t) =>
+      t(
+        'bots.options.groupWorkersUnderGroupDescription',
+        'List workers started in a group chat under that group.'
+      )
+  },
+  bot: {
+    label: (t) => t('bots.options.groupWorkersUnderBot', 'Under bot'),
+    description: (t) =>
+      t(
+        'bots.options.groupWorkersUnderBotDescription',
+        'List all of a bot’s workers under the bot.'
+      )
+  }
 }
 
 function BotHostsOptionItem({
@@ -104,11 +129,19 @@ export function BotSidebarOptionsMenu({
     }) + Number(hostFiltered)
   // Only while team sharing is offered and something is shared with this account (or on to undo).
   const showHideShared = sharingOffered && (anyShared || view.hideSharedBots)
+  const showGroupWorkers =
+    entries.some((entry) => entry.kind === 'group') ||
+    view.groupWorkersUnder !== DEFAULT_BOT_SIDEBAR_VIEW.groupWorkersUnder
   const title = t('bots.options.title', 'Bot options')
   const choices = BOT_SIDEBAR_SORT_CHOICES.map(({ id }) => ({
     id,
     label: BOT_SORT_LABELS[id](t),
     description: SORT_DESCRIPTIONS[id]?.(t) ?? null
+  }))
+  const groupWorkerChoices = BOT_GROUP_WORKERS_UNDER_IDS.map((id) => ({
+    id,
+    label: GROUP_WORKERS_CHOICES[id].label(t),
+    description: GROUP_WORKERS_CHOICES[id].description(t)
   }))
   return (
     <SidebarOptionsPopover
@@ -136,6 +169,14 @@ export function BotSidebarOptionsMenu({
         value={view.sortBy}
         onChange={(sortBy) => setView({ sortBy })}
       />
+      {showGroupWorkers ? (
+        <OptionChoiceSubmenu
+          label={t('bots.options.groupWorkers', 'Group workers')}
+          choices={groupWorkerChoices}
+          value={view.groupWorkersUnder}
+          onChange={(groupWorkersUnder) => setView({ groupWorkersUnder })}
+        />
+      ) : null}
       <DropdownMenuSub>
         <DropdownMenuSubTrigger>
           {t('bots.options.workerDisplay', 'Worker display')}

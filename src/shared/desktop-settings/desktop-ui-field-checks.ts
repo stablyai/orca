@@ -313,7 +313,7 @@ export const SHARED_UI_OVERRIDES: Partial<Record<keyof PersistedUIState, UiCheck
   manualRepoOrder: arr(spec('hostId:h repoId:ne'), { keyFn: pairKey('hostId', 'repoId') }),
   workspaceStatuses: keyed(shape('id:ne label:s color:s? icon:s?')),
   botSidebarView: sfb(
-    'sortBy:manual|smart|recent|name hidePausedBots:b hideSleepingWorkers:b hideSleepingBots:b? hideSharedBots:b? hidePoppedOutBots:b?',
+    'sortBy:manual|smart|recent|name groupWorkersUnder:group|bot? hidePausedBots:b hideSleepingWorkers:b hideSleepingBots:b? hideSharedBots:b? hidePoppedOutBots:b?',
     {
       workerDisplay: opt(
         sfb(

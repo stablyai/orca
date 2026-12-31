@@ -24,6 +24,10 @@ import { useBotsWorkersElsewhere } from '../../work/use-bot-workers-elsewhere'
 import { useAllBotOthersWorkPaneKeys, useBotsStatusWorkers } from '@/lib/bot-own-work'
 import { useOrderHeldWhileEngaged } from '@/components/sidebar/worktree-list/listing/use-order-hold'
 import { getBotWorkerWorktrees } from '#shared/bots/workspaces/bot-homes'
+import {
+  partitionBotAndGroupWorkers,
+  type BotGroupPartitionedWorkers
+} from '#shared/bots/sidebar/bot-group-workers'
 import { getFolderWorkspaceHostIdentity } from '#shared/folder-workspaces/folder-workspace-worktree'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
@@ -50,7 +54,8 @@ import {
 import {
   arrangeBotSidebarEntries,
   withoutPoppedOutBots,
-  withoutSharedBots
+  withoutSharedBots,
+  type BotGroupWorkersUnder
 } from '#shared/bots/sidebar/bot-sidebar-view'
 import { filterBotSidebarEntriesByHost } from '#shared/bots/sidebar/bot-sidebar-host-filter'
 import {
@@ -62,12 +67,25 @@ import type { Bot } from '#shared/bot-types'
 import type { BotGroup } from '#shared/bots/groups/bot-group'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
-export type BotHomeWorkerInput = { home: FolderWorkspace; bot: Bot | null }
+export type BotHomeWorkerInput = {
+  entryKey?: string
+  home: FolderWorkspace
+  bot: Bot | null
+  group?: BotGroup | null
+}
+
+export type BotHomeWorkerGroupRouting = {
+  allBotEntries: readonly { entryKey: string; bot: Bot; home: FolderWorkspace }[]
+  visibleGroupEntryKeys: ReadonlySet<string>
+  placement: BotGroupWorkersUnder
+}
 
 export type BotHomeWorkersEntry = {
   own: WorktreeStatus
   /** The reader's own workers (`useBotsStatusWorkers`), whose activity orders it. */
   workers: readonly Worktree[]
+  /** Partitioned workers for a group entry when group workers are listed under groups. */
+  groupWorkers?: BotGroupPartitionedWorkers<Bot>
   /** The statuses of those workers and of `elsewhere`, which its attention reads. */
   workerStatuses: WorktreeStatus[]
   /** An unpaused bot's workers in workspaces that aren't its own (`useBotsWorkersElsewhere`). */
@@ -89,30 +107,93 @@ function countElsewhere(statuses: readonly WorktreeStatus[]): BotWorkspaceLiveCo
   return counts
 }
 
+const EMPTY_GROUP_PARTITION: BotGroupPartitionedWorkers<Bot> = {
+  childWorktrees: [],
+  lineageChildrenByParentIdentity: new Map(),
+  ownerBotByIdentity: new Map()
+}
+
 /** Each home's own status and its workers' (their root workspaces), in `homes` order; a bot's
  *  workers' statuses are its viewer's own work alone, a group's all of them. */
-export function useBotHomeWorkers(homes: readonly BotHomeWorkerInput[]): BotHomeWorkersEntry[] {
+export function useBotHomeWorkers(
+  homes: readonly BotHomeWorkerInput[],
+  groupRouting?: BotHomeWorkerGroupRouting
+): BotHomeWorkersEntry[] {
   const childrenByParent = useBotLineageChildren(homes.length > 0)
-  const stampedRows = useStampedBotWorktrees(homes.some(({ bot }) => bot !== null))
-  const installations = useBotStoreInstallations(homes, ({ bot }) => bot?.hostId)
-  const workersByHome = useMemo(
-    () =>
-      homes.map(
-        ({ home, bot }) =>
-          getBotWorkerWorktrees(
-            home,
-            childrenByParent,
-            bot
-              ? workerStampsFor(stampedRows, {
-                  botId: bot.id,
-                  hostId: bot.hostId,
-                  installationId: installations.get(bot.hostId)
-                })
-              : undefined
-          ).childWorktrees
-      ),
-    [homes, childrenByParent, stampedRows, installations]
+  const hasGroupRouting =
+    groupRouting !== undefined &&
+    groupRouting.placement === 'group' &&
+    groupRouting.visibleGroupEntryKeys.size > 0
+  const stampedRows = useStampedBotWorktrees(
+    homes.some(({ bot }) => bot !== null) || hasGroupRouting
   )
+  const hostRows = useMemo(
+    () =>
+      hasGroupRouting && groupRouting
+        ? [
+            ...homes.flatMap(({ bot, group }) =>
+              bot ? [bot.hostId] : group ? [group.hostId] : []
+            ),
+            ...groupRouting.allBotEntries.map(({ bot }) => bot.hostId)
+          ]
+        : homes.flatMap(({ bot }) => (bot ? [bot.hostId] : [])),
+    [homes, hasGroupRouting, groupRouting]
+  )
+  const installations = useBotStoreInstallations(hostRows, (hostId) => hostId)
+  const { workersByHome, groupWorkersByHome } = useMemo(() => {
+    if (hasGroupRouting && groupRouting) {
+      const visibleGroups = homes.flatMap(({ entryKey, home, group }) =>
+        entryKey && group && groupRouting.visibleGroupEntryKeys.has(entryKey)
+          ? [{ entryKey, group, home, installationId: installations.get(group.hostId) }]
+          : []
+      )
+      const partitioned = partitionBotAndGroupWorkers({
+        bots: groupRouting.allBotEntries.map(({ entryKey, bot, home }) => ({
+          entryKey,
+          bot,
+          home,
+          installationId: installations.get(bot.hostId)
+        })),
+        groups: visibleGroups,
+        childrenByParentIdentity: childrenByParent,
+        stampedRows,
+        placement: groupRouting.placement
+      })
+      const groupWorkers = homes.map(({ entryKey, group }) =>
+        entryKey && group
+          ? (partitioned.byGroupEntryKey.get(entryKey) ?? EMPTY_GROUP_PARTITION)
+          : undefined
+      )
+      const workers = homes.map(({ entryKey, home, bot, group }, index) => {
+        if (bot && entryKey) {
+          return partitioned.byBotEntryKey.get(entryKey)?.childWorktrees ?? []
+        }
+        if (group) {
+          return groupWorkers[index]?.childWorktrees ?? []
+        }
+        return getBotWorkerWorktrees(home, childrenByParent).childWorktrees
+      })
+      return { workersByHome: workers, groupWorkersByHome: groupWorkers }
+    }
+    const workers = homes.map(
+      ({ home, bot }) =>
+        getBotWorkerWorktrees(
+          home,
+          childrenByParent,
+          bot
+            ? workerStampsFor(stampedRows, {
+                botId: bot.id,
+                hostId: bot.hostId,
+                installationId: installations.get(bot.hostId)
+              })
+            : undefined
+        ).childWorktrees
+    )
+    return {
+      workersByHome: workers,
+      groupWorkersByHome: homes.map(({ group }) => (group ? EMPTY_GROUP_PARTITION : undefined))
+    }
+  }, [homes, hasGroupRouting, groupRouting, childrenByParent, stampedRows, installations])
   const statusInputs = useMemo(
     () => homes.map(({ bot }, index) => ({ bot, workers: workersByHome[index]! })),
     [homes, workersByHome]
@@ -191,6 +272,7 @@ export function useBotHomeWorkers(homes: readonly BotHomeWorkerInput[]): BotHome
       return {
         own: ownStatus,
         workers,
+        ...(groupWorkersByHome[index] ? { groupWorkers: groupWorkersByHome[index] } : {}),
         workerStatuses: workerStates,
         elsewhere: countElsewhere(elsewhereStatuses),
         asks
@@ -198,6 +280,7 @@ export function useBotHomeWorkers(homes: readonly BotHomeWorkerInput[]): BotHome
     })
   }, [
     homes,
+    groupWorkersByHome,
     statusWorkersByHome,
     own,
     feedFlags,

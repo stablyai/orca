@@ -196,12 +196,9 @@ export function useBotWindowShortcutTargetsSync(
     const targets: VisibleWorktreeShortcutTarget[] = []
     for (const entry of state.entries) {
       const homeKey = folderWorkspaceKey(entry.home.id)
-      if (entry.kind === 'bot') {
-        const workers = state.collapsed ? [] : (state.workersByEntryId.get(entry.id) ?? [])
-        targets.push(...buildBotWindowShortcutTargets(homeKey, entry.bot.hostId, workers))
-      } else {
-        targets.push({ id: homeKey, executionHostId: entry.group.hostId })
-      }
+      const workers = state.collapsed ? [] : (state.workersByEntryId.get(entry.id) ?? [])
+      const hostId = entry.kind === 'bot' ? entry.bot.hostId : entry.group.hostId
+      targets.push(...buildBotWindowShortcutTargets(homeKey, hostId, workers))
     }
     setVisibleWorktreeShortcutTargets(targets)
   }, [])

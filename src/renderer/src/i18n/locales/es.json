@@ -33739,7 +33739,12 @@
       "hideSleepingBots": "Ocultar bots en reposo",
       "hideSleepingBotsAria": "Ocultar los bots que no tienen nada en ejecución, nada esperándote ni nada sin leer",
       "noneMatch": "Ningún bot coincide con estos filtros.",
-      "hidePoppedOut": "Ocultar bots en ventanas aparte"
+      "hidePoppedOut": "Ocultar bots en ventanas aparte",
+      "groupWorkers": "Trabajadores de grupo",
+      "groupWorkersUnderGroup": "En el grupo",
+      "groupWorkersUnderGroupDescription": "Muestra los trabajadores iniciados en un chat grupal debajo de ese grupo.",
+      "groupWorkersUnderBot": "En el bot",
+      "groupWorkersUnderBotDescription": "Muestra todos los trabajadores de un bot debajo del bot."
     },
     "new": {
       "agentClaude": "Claude Code",

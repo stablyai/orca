@@ -2,6 +2,11 @@
 // Derived on demand from state that already exists; nothing here is stored.
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import { getRepoExecutionHostId } from '../execution-host/execution-host'
+import {
+  partitionBotAndGroupWorkers,
+  type BotGroupWorkerTarget
+} from '../bots/sidebar/bot-group-workers'
+import type { BotGroupWorkersUnder } from '../bots/sidebar/bot-sidebar-view'
 import { createBotWorkerStampsLookup, getBotWorkerWorktrees } from '../bots/workspaces/bot-homes'
 import type { FolderWorkspace } from '../folder-workspaces/folder-workspace-types'
 import type { Worktree } from '../worktree/types'
@@ -52,21 +57,128 @@ export type SidebarRevealOwner = {
   home: Pick<FolderWorkspace, 'id' | 'connectionId' | 'executionHostId'>
   /** Optional bot identity for matching stamped `row.botOwner` before falling back to lineage. */
   botId?: string
+  /** Optional group metadata for routing group-originated workers under the group row. */
+  group?: BotGroupWorkerTarget
   hostId: ExecutionHostId
   installationId?: string
   paused: boolean
 }
 
-/** The bot row a worker line sits under, and the lines between them. */
+/** The bot or group row a worker line sits under, and the lines between them. */
 export type BotWorkerOwnership = { entryKey: string; ancestors: readonly WorkerRef[] }
 
-/** Each worker line's bot, by host identity, matching the exact tree the Bots section renders
- *  (`getBotWorkerWorktrees`). Groups list no workers. */
+function recordTreeOwners(
+  result: Map<string, BotWorkerOwnership>,
+  entryKey: string,
+  childWorktrees: readonly Worktree[],
+  lineageChildrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]>
+): void {
+  const queue: { line: Worktree; ancestors: readonly WorkerRef[] }[] = childWorktrees.map(
+    (line) => ({ line, ancestors: [] })
+  )
+  const visited = new Set<string>()
+  for (let i = 0; i < queue.length; i += 1) {
+    const { line, ancestors } = queue[i]!
+    const id = getWorktreeHostIdentity(line)
+    if (visited.has(id)) {
+      continue
+    }
+    visited.add(id)
+    if (!result.has(id)) {
+      result.set(id, { entryKey, ancestors })
+    }
+    const below = [...ancestors, { id: line.id, hostId: line.hostId }]
+    for (const child of lineageChildrenByParentIdentity.get(id) ?? []) {
+      queue.push({ line: child, ancestors: below })
+    }
+  }
+}
+
+function buildGroupedBotWorkerOwners(
+  owners: readonly SidebarRevealOwner[],
+  groupOwners: readonly {
+    entryKey: string
+    group: BotGroupWorkerTarget
+    home: SidebarRevealOwner['home']
+    installationId?: string
+  }[],
+  childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]>,
+  rows: readonly Worktree[],
+  groupWorkersUnder: BotGroupWorkersUnder
+): Map<string, BotWorkerOwnership> {
+  const result = new Map<string, BotWorkerOwnership>()
+  const botOwners = owners.flatMap((owner) =>
+    owner.kind === 'bot' && owner.botId
+      ? [
+          {
+            entryKey: owner.entryKey,
+            bot: { id: owner.botId, hostId: owner.hostId ?? getRepoExecutionHostId(owner.home) },
+            home: owner.home,
+            installationId: owner.installationId
+          }
+        ]
+      : []
+  )
+  const partitioned = partitionBotAndGroupWorkers({
+    bots: botOwners,
+    groups: groupOwners,
+    childrenByParentIdentity,
+    stampedRows: rows,
+    placement: groupWorkersUnder
+  })
+  for (const { entryKey } of groupOwners) {
+    const tree = partitioned.byGroupEntryKey.get(entryKey)
+    if (tree) {
+      recordTreeOwners(result, entryKey, tree.childWorktrees, tree.lineageChildrenByParentIdentity)
+    }
+  }
+  for (const { entryKey } of botOwners) {
+    const tree = partitioned.byBotEntryKey.get(entryKey)
+    if (tree) {
+      recordTreeOwners(result, entryKey, tree.childWorktrees, tree.lineageChildrenByParentIdentity)
+    }
+  }
+  for (const owner of owners) {
+    if (owner.kind !== 'bot' || owner.botId) {
+      continue
+    }
+    const { childWorktrees, lineageChildrenByParentIdentity } = getBotWorkerWorktrees(
+      owner.home,
+      childrenByParentIdentity
+    )
+    recordTreeOwners(result, owner.entryKey, childWorktrees, lineageChildrenByParentIdentity)
+  }
+  return result
+}
+
+/** Each worker line's bot or group row, by host identity, matching the exact tree the Bots section renders. */
 export function buildBotWorkerOwners(
   owners: readonly SidebarRevealOwner[],
   childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]>,
-  rows: readonly Worktree[] = []
+  rows: readonly Worktree[] = [],
+  groupWorkersUnder: BotGroupWorkersUnder = 'group'
 ): ReadonlyMap<string, BotWorkerOwnership> {
+  const groupOwners = owners.flatMap((owner) =>
+    owner.kind === 'group' && owner.group
+      ? [
+          {
+            entryKey: owner.entryKey,
+            group: owner.group,
+            home: owner.home,
+            installationId: owner.installationId
+          }
+        ]
+      : []
+  )
+  if (groupWorkersUnder === 'group' && groupOwners.length > 0) {
+    return buildGroupedBotWorkerOwners(
+      owners,
+      groupOwners,
+      childrenByParentIdentity,
+      rows,
+      groupWorkersUnder
+    )
+  }
   const result = new Map<string, BotWorkerOwnership>()
   const stampsFor = createBotWorkerStampsLookup(rows, owners.length)
   for (const owner of owners) {
@@ -85,25 +197,7 @@ export function buildBotWorkerOwners(
       childrenByParentIdentity,
       stamped
     )
-    const queue: { line: Worktree; ancestors: readonly WorkerRef[] }[] = childWorktrees.map(
-      (line) => ({ line, ancestors: [] })
-    )
-    const visited = new Set<string>()
-    for (let i = 0; i < queue.length; i += 1) {
-      const { line, ancestors } = queue[i]!
-      const id = getWorktreeHostIdentity(line)
-      if (visited.has(id)) {
-        continue
-      }
-      visited.add(id)
-      if (!result.has(id)) {
-        result.set(id, { entryKey: owner.entryKey, ancestors })
-      }
-      const below = [...ancestors, { id: line.id, hostId: line.hostId }]
-      for (const child of lineageChildrenByParentIdentity.get(id) ?? []) {
-        queue.push({ line: child, ancestors: below })
-      }
-    }
+    recordTreeOwners(result, owner.entryKey, childWorktrees, lineageChildrenByParentIdentity)
   }
   return result
 }

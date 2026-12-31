@@ -47,6 +47,7 @@ import { canHidePoppedOut } from '@/lib/workspace/ownership/window-ownership-cli
 import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
 import { botSidebarHostShown } from '../../../../shared/bots/sidebar/bot-sidebar-host-filter'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import type { BotGroupWorkersUnder } from '../../../../shared/bots/sidebar/bot-sidebar-view'
 import {
   buildBotWorkerOwners,
   resolveSidebarRevealTarget,
@@ -68,6 +69,8 @@ let lastWorkerOwners: {
   childrenByParent: ReturnType<typeof selectSidebarChildrenByParentIdentity>
   owners: ReadonlyMap<string, BotWorkerOwnership>
   installations: ReadonlyMap<string, string | undefined>
+  groupWorkersUnder: BotGroupWorkersUnder
+  hiddenGroupKeys: string
 } | null = null
 
 function sameInputs(previous: readonly unknown[] | undefined, next: readonly unknown[]): boolean {
@@ -96,7 +99,7 @@ function ownerEntries(
           kind: entry.kind,
           entryKey: entry.id,
           home: entry.home,
-          ...(entry.kind === 'bot' ? { botId: entry.bot.id } : {}),
+          ...(entry.kind === 'bot' ? { botId: entry.bot.id } : { group: entry.group }),
           paused: entry.kind === 'bot' && entry.bot.paused,
           hostId: entry.kind === 'bot' ? entry.bot.hostId : entry.group.hostId
         }))
@@ -123,19 +126,28 @@ function installationsMatch(
 function workerOwnerReader(
   state: AppState,
   statuses: RuntimeStatuses,
-  entries: readonly SidebarRevealOwner[]
+  entries: readonly SidebarRevealOwner[],
+  isHidden: (entry: SidebarRevealOwner) => boolean
 ): SidebarWorkspaceOwnerInputs['getWorkerOwners'] {
   const worktreesByRepo = selectWorktreesByRepo(state)
+  const groupWorkersUnder: BotGroupWorkersUnder = state.botSidebarView?.groupWorkersUnder ?? 'group'
+  const hiddenGroupKeys = entries
+    .filter((entry) => entry.kind === 'group' && isHidden(entry))
+    .map((entry) => entry.entryKey)
+    .join('\0')
   // Release an old catalog even when the current home needs no worker lookup.
   if (
     lastWorkerOwners &&
-    (lastWorkerOwners.entries !== entries || lastWorkerOwners.worktreeMap !== worktreesByRepo)
+    (lastWorkerOwners.entries !== entries ||
+      lastWorkerOwners.worktreeMap !== worktreesByRepo ||
+      lastWorkerOwners.groupWorkersUnder !== groupWorkersUnder ||
+      lastWorkerOwners.hiddenGroupKeys !== hiddenGroupKeys)
   ) {
     lastWorkerOwners = null
   }
   const previous = lastWorkerOwners
   return () => {
-    if (!entries.some((entry) => entry.kind === 'bot')) {
+    if (!entries.some((entry) => entry.kind === 'bot' || entry.kind === 'group')) {
       return NO_WORKER_OWNERS
     }
     const childrenByParent = selectSidebarChildrenByParentIdentity(state, statuses)
@@ -151,10 +163,10 @@ function workerOwnerReader(
       ...getIndexedAllWorktrees(worktreesByRepo),
       ...folders.map((folder) => getFolderWorkspaceWorktree(folder))
     ]
-    const bots: SidebarRevealOwner[] = []
+    const resolvedOwners: SidebarRevealOwner[] = []
     const installations = new Map<string, string | undefined>()
     for (const entry of entries) {
-      if (entry.kind !== 'bot') {
+      if (entry.kind === 'group' && isHidden(entry)) {
         continue
       }
       const key = lineageStoreKeyOfRow({ id: '', hostId: entry.hostId })
@@ -162,15 +174,17 @@ function workerOwnerReader(
         installations.set(key, selectLineageStoreInstallationId(state, statuses, key))
       }
       const installationId = key === undefined ? undefined : installations.get(key)
-      bots.push({ ...entry, installationId })
+      resolvedOwners.push({ ...entry, installationId })
     }
-    const owners = buildBotWorkerOwners(bots, childrenByParent, rows)
+    const owners = buildBotWorkerOwners(resolvedOwners, childrenByParent, rows, groupWorkersUnder)
     lastWorkerOwners = {
       entries,
       worktreeMap: worktreesByRepo,
       childrenByParent,
       owners,
-      installations
+      installations,
+      groupWorkersUnder,
+      hiddenGroupKeys
     }
     return owners
   }
@@ -191,18 +205,19 @@ function ownerInputs(
   const hideShared = state.botSidebarView?.hideSharedBots === true
   const hidePoppedOut = state.botSidebarView?.hidePoppedOutBots === true && canHidePoppedOut()
   const visibleHostIds = state.botsVisibleHostIds ?? null
+  const isHidden = (entry: SidebarRevealOwner): boolean =>
+    (hidePausedBots && entry.paused && !askSet(pins.keys).has(entry.entryKey)) ||
+    (hideShared && entry.kind === 'bot' && isSharedBotHost(entry.hostId)) ||
+    (hidePoppedOut &&
+      getWorkspaceMarkerWindowKey(folderWorkspaceKey(entry.home.id), entry.hostId) !== null) ||
+    !botSidebarHostShown(entry.hostId, visibleHostIds, isSharedBotHost)
   return {
     botsEnabled,
     hideBotCreatedWorkspaces,
     owners: entries,
-    isHidden: (entry) =>
-      (hidePausedBots && entry.paused && !askSet(pins.keys).has(entry.entryKey)) ||
-      (hideShared && entry.kind === 'bot' && isSharedBotHost(entry.hostId)) ||
-      (hidePoppedOut &&
-        getWorkspaceMarkerWindowKey(folderWorkspaceKey(entry.home.id), entry.hostId) !== null) ||
-      !botSidebarHostShown(entry.hostId, visibleHostIds, isSharedBotHost),
+    isHidden,
     isHostDown: isBotHostDown,
-    getWorkerOwners: workerOwnerReader(state, statuses, entries)
+    getWorkerOwners: workerOwnerReader(state, statuses, entries, isHidden)
   }
 }
 

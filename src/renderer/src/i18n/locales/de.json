@@ -32959,7 +32959,12 @@
       "hideSleepingBots": "Ruhende Bots ausblenden",
       "hideSleepingBotsAria": "Bots ausblenden, bei denen nichts läuft, die dich nicht brauchen und die keine ungelesenen Einträge haben",
       "noneMatch": "Keine Bots entsprechen diesen Filtern.",
-      "hidePoppedOut": "Ausgelagerte Bots ausblenden"
+      "hidePoppedOut": "Ausgelagerte Bots ausblenden",
+      "groupWorkers": "Gruppen-Worker",
+      "groupWorkersUnderGroup": "Unter Gruppe",
+      "groupWorkersUnderGroupDescription": "Worker aus einem Gruppenchat unter dieser Gruppe auflisten.",
+      "groupWorkersUnderBot": "Unter Bot",
+      "groupWorkersUnderBotDescription": "Alle Worker eines Bots unter diesem Bot auflisten."
     },
     "new": {
       "agentAskedUnavailable": "{{bot}} hat {{agent}} angefordert. Dieser Computer kann den Agenten nicht ausführen.",
