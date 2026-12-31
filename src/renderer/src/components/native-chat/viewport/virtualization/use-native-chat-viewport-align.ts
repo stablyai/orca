@@ -85,8 +85,8 @@ export function useNativeChatViewportAlign({
   isAlignPending: () => boolean
   /** Another write, or the reader, took the scroll. */
   endAlign: () => void
-  /** Whether the view is still the jump's: settling, or resting where it landed. */
-  isAlignHeld: () => boolean
+  /** The jump the view still belongs to, settling or resting where it landed; each jump is a new object. */
+  heldAlign: () => object | null
   /**
    * Whether a resize of the row at this index moves an end-aligned jump's row: that row or any
    * above it, visible or not. The row is held by key, so rows inserted or removed before it
@@ -223,7 +223,7 @@ export function useNativeChatViewportAlign({
   const endAlign = useCallback(() => {
     alignRef.current = null
   }, [])
-  const isAlignHeld = useCallback(() => alignRef.current !== null, [])
+  const heldAlign = useCallback(() => alignRef.current, [])
   const pinsEndGrowth = useCallback((index: number, measurements: readonly VirtualItem[]) => {
     const held = alignRef.current
     if (held === null || !('index' in held) || held.edge !== 'end') {
@@ -248,7 +248,7 @@ export function useNativeChatViewportAlign({
     alignIndex,
     isAlignPending,
     endAlign,
-    isAlignHeld,
+    heldAlign,
     pinsEndGrowth,
     releaseEndPin
   }
