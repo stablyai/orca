@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStore } from '../../../store/index'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { activateCyclableTab } from '../../../lib/workspace/tabs/ipc-tab-switch'
 import { getShortcutPlatform } from '../../../lib/keyboard/shortcut-platform'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
@@ -309,7 +310,7 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
       pendingRef.current = null
       setSwitcherState(null)
       const selected = current.items[current.selectedIndex]
-      if (selected) {
+      if (selected && (!current.targetRef || isLiveWorkspaceRef(current.targetRef))) {
         commitSwitcherItem(selected, current.targetWorktreeId, current.targetRef)
       }
     }
@@ -378,11 +379,21 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
         cancel()
       }
     }
+    const unsubscribeWorkspace = subscribeAppStoreKeys(
+      ['activeView', 'activeWorktreeId', 'activeWorkspaceExecutionHostId'],
+      () => {
+        const targetRef = switcherRef.current?.targetRef ?? pendingRef.current?.targetRef
+        if (targetRef && !isLiveWorkspaceRef(targetRef)) {
+          cancel()
+        }
+      }
+    )
     addAppKeyListener('keydown', onKeyDown)
     addAppKeyListener('keyup', onKeyUp)
     window.addEventListener('pointerdown', onPointerDown, { capture: true })
     window.addEventListener('blur', cancel)
     return () => {
+      unsubscribeWorkspace()
       removeAppKeyListener('keydown', onKeyDown)
       removeAppKeyListener('keyup', onKeyUp)
       window.removeEventListener('pointerdown', onPointerDown, { capture: true })
