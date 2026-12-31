@@ -31,7 +31,7 @@ export type HistorySwipeUpdate =
   | { kind: 'cancel' }
 
 // Tuning in CSS px of trackpad travel (close to Safari's feel).
-export const HISTORY_SWIPE_TRIGGER_DISTANCE = 120
+const HISTORY_SWIPE_TRIGGER_DISTANCE = 120
 const AXIS_LOCK_DISTANCE = 12
 const AXIS_LOCK_RATIO = 1.4
 const MAX_PROGRESS = 2.5

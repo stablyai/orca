@@ -1,16 +1,16 @@
-import { AUTOMATION_RUN_OWNER_NOTICE_SENDER } from '../../../shared/orchestration/mailbox/background-wake-sender'
-import type { AgentSessionStatusSummary } from '../../../shared/agent-session/agent-session-wire'
+import { AUTOMATION_RUN_OWNER_NOTICE_SENDER } from '#shared/orchestration/mailbox/background-wake-sender'
+import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId,
   type OrcaSessionId
-} from '../../../shared/agent-session/identity/orca-session-address'
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { isLiveChildWork } from '../../../shared/agent-status/child-work/agent-status-child-work-liveness'
-import type { Automation } from '../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import type { Bot } from '../../../shared/bot-types'
-import { ellipsizeCodeUnits } from '../../../shared/text/surrogate-safe-text-slice'
+} from '#shared/agent-session/identity/orca-session-address'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { isLiveChildWork } from '#shared/agent-status/child-work/agent-status-child-work-liveness'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { Bot } from '#shared/bot-types'
+import { ellipsizeCodeUnits } from '#shared/text/surrogate-safe-text-slice'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { AgentMailPart } from '../../runtime/orchestration/mailbox/agent-mail-part'
 import {
@@ -22,6 +22,7 @@ import {
   stringifyRedactedPayload
 } from '../../runtime/orchestration/terminal-authority/views/worker-terminal-redaction'
 import { WORKER_MODEL_WAIT_MS } from '../../runtime/orchestration/workers/turn-stops/worker-model-wait-report'
+import type { RuntimeOrchestrationPart } from '../../runtime/orchestration/runtime-orchestration-part'
 
 export { AUTOMATION_RUN_OWNER_NOTICE_SENDER }
 export const AUTOMATION_RUN_QUIET_MS = WORKER_MODEL_WAIT_MS
@@ -234,13 +235,15 @@ export function notifyAutomationRunTerminalBlocked(
 }
 
 export function runtimeNoticeDeps(runtime: {
-  getOrchestrationDb?: () => OrchestrationDb
-  parts: { mail: Pick<AgentMailPart, 'notifyMessageArrived'> }
+  parts: {
+    orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'>
+    mail: Pick<AgentMailPart, 'notifyMessageArrived'>
+  }
 }): AutomationRunOwnerNoticeDeps {
   return {
     getDb: () => {
       try {
-        return runtime.getOrchestrationDb?.() ?? null
+        return runtime.parts.orchestration.getOrchestrationDb()
       } catch {
         return null
       }
@@ -251,9 +254,11 @@ export function runtimeNoticeDeps(runtime: {
 
 export function createRuntimeTerminalBlockedNotifier(
   runtime: {
-    getOrchestrationDb?: () => OrchestrationDb
-    parts: { mail: Pick<AgentMailPart, 'notifyMessageArrived'> }
-    bots?: { list: () => readonly Pick<Bot, 'id' | 'chatSessionId'>[] }
+    parts: {
+      orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'>
+      mail: Pick<AgentMailPart, 'notifyMessageArrived'>
+      bots: { records: { list: () => readonly Pick<Bot, 'id' | 'chatSessionId'>[] } }
+    }
   },
   listAutomations: () => readonly Pick<Automation, 'id' | 'name' | 'bot'>[]
 ) {
@@ -265,7 +270,7 @@ export function createRuntimeTerminalBlockedNotifier(
         const recipient = resolveAutomationRunNoticeRecipient(
           run,
           automation,
-          runtime.bots?.list() ?? []
+          runtime.parts.bots.records.list()
         )
         if (!recipient) {
           return

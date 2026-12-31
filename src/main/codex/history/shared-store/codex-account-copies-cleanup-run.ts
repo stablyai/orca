@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { join } from 'node:path'
-import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import { isCodexAccountHistoryWorkStopping } from './codex-account-history-index'
 import { cleanUpCodexAccountCopies } from './codex-account-copies-cleanup'

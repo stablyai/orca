@@ -1,5 +1,5 @@
-import type { PRCheckDetail } from '../../../../../src/shared/github/checks/check-types'
-import type { PRComment } from '../../../../../src/shared/github/comments/comment-types'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import type { PRComment } from '#shared/github/comments/comment-types'
 import type {
   GitHubAssignableUser,
   GitHubPRFile,
@@ -7,23 +7,23 @@ import type {
   PRInfo,
   PRReviewDecision,
   PRState
-} from '../../../../../src/shared/github/pull-requests/pull-request-types'
-import type { GitHubWorkItemDetails } from '../../../../../src/shared/github/work-items/work-item-types'
+} from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
 import type {
   GitLabAssignableUser,
   GitLabProjectRef,
   GitLabWorkItemDetails,
   MRComment,
   MRState
-} from '../../../../../src/shared/gitlab/gitlab-types'
+} from '#shared/gitlab/gitlab-types'
 import {
   gitLabPipelineJobsToPRChecks,
   gitLabPipelineToPRCheck
-} from '../../../../../src/shared/source-control/checks/gitlab/gitlab-pipeline-checks'
+} from '#shared/source-control/checks/gitlab/gitlab-pipeline-checks'
 import type {
   HostedReviewDecision,
   HostedReviewInfo
-} from '../../../../../src/shared/source-control/hosted-review/hosted-review-contracts'
+} from '#shared/source-control/hosted-review/hosted-review-contracts'
 import type { PrBranchReview, PrSidebarLoadDeps } from './mobile-pr-sidebar-state'
 
 export function isSupportedPrPanelProvider(
@@ -66,7 +66,7 @@ function mapHostedDecisionToPrDecision(
   }
 }
 
-export function gitlabReviewToPrInfo(review: HostedReviewInfo): PRInfo {
+function gitlabReviewToPrInfo(review: HostedReviewInfo): PRInfo {
   return {
     number: review.number,
     title: review.title,
@@ -124,7 +124,7 @@ export function gitlabMrCommentsToPrComments(comments: readonly MRComment[]): PR
   )
 }
 
-export function gitlabDetailsToChecks(
+function gitlabDetailsToChecks(
   details: Pick<GitLabWorkItemDetails, 'pipeline' | 'pipelineJobs' | 'headSha'>,
   fallbackHeadSha?: string | null
 ): PRCheckDetail[] {

@@ -1,4 +1,4 @@
-export const SESSION_SEARCH_LIMIT_DEFAULT = 20
+const SESSION_SEARCH_LIMIT_DEFAULT = 20
 export const SESSION_SEARCH_LIMIT_MAX = 100
 
 export function resolveSessionSearchLimit(limit: number | undefined): number {

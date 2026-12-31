@@ -36,7 +36,10 @@ export const GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT = `  function getComputedStyleSub
   }
 
   function buildSelectorPart(el) {
-    var tag = el.tagName.toLowerCase();
+    var tag = el.tagName;
+    if ((pickerFrameDom.ownerDocument(el) || document).contentType !== 'image/svg+xml') {
+      tag = tag.toLowerCase();
+    }
     var id = el.id;
     if (id && !containsSecret(id)) {
       return tag + '#' + cssEscape(id);
@@ -78,10 +81,11 @@ export const GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT = `  function getComputedStyleSub
     var parts = [];
     var current = el;
     var doc = pickerFrameDom.ownerDocument(el) || document;
-    while (current && current.nodeType === Node.ELEMENT_NODE && current !== doc.body && parts.length < 10) {
+    var stop = doc.body ? doc.documentElement : null;
+    while (current && current.nodeType === Node.ELEMENT_NODE && current !== stop && parts.length < 10) {
       var part = buildSelectorPart(current);
       var parent = pickerFrameDom.parentElement(current);
-      if (parent && !isUniqueSelector(doc, parts.concat([part]).reverse().join(' > '))) {
+      if (parent && !isUniqueSelector(doc, [part].concat(parts).join(' > '))) {
         part += getNthOfTypeSuffix(current);
       }
       parts.unshift(part);

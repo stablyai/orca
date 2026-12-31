@@ -8,10 +8,11 @@ import { useTranslate } from '@/i18n/use-translate'
 import { openBotHomeTab } from '@/lib/bot-catalog'
 import { reviewAccessRequest } from '@/lib/bot-access-requests'
 import { WorktreeHostContextBadge } from '@/components/sidebar/workspace-card/host/WorktreeHostContextBadge'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItem } from '../../../../../shared/bots/items/bot-items'
-import type { BotSessionActivityRow } from '../../../../../shared/bots/work/bot-activity-model'
-import { CONNECTOR_SOURCE_NAMES } from '../../../../../shared/connectors/external-conversation-link'
+import { accessRequestPerson } from '#shared/bots/access/bot-access-request'
+import type { Bot } from '#shared/bot-types'
+import type { BotItem } from '#shared/bots/items/bot-items'
+import type { BotSessionActivityRow } from '#shared/bots/work/bot-activity-model'
+import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
 import { manageConnectors } from '../connectors/bot-connector-descriptions'
 import { openBotAutomation } from '../automations/bot-automation-open'
 import { botWorkerRowOpener } from '../work/bot-worker-open'
@@ -20,7 +21,7 @@ import { botConnectorTitleText } from '../connectors/bot-connector-titles'
 import { openBotSession } from '../chats/bot-session-open'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import type { BotNeedView } from './use-bot-now'
-import { NEEDS_YOU_CAP, needsYouFold } from '../../../../../shared/bots/needs-you/needs-you-fold'
+import { NEEDS_YOU_CAP, needsYouFold } from '#shared/bots/needs-you/needs-you-fold'
 import { useApprovalReports } from './use-approval-reports'
 import { NeedsYouRowCommit, useNeedsYouFocus, useNeedsYouRefocus } from './use-needs-you-focus'
 import { NeedRow, NeedRowBot, NeedRowPlace, StoppedForSignInRow } from './BotNeedRow'
@@ -29,7 +30,7 @@ import { PairedAskNeedRow } from './BotPairedAskNeedRow'
 import { permissionNeedText, SessionNeedRow, type ReportApproval } from './BotSessionNeedRow'
 import { connectorNeed } from '../connectors/bot-connector-need'
 import { BotGroupFacePicturesContext, BotItemFaceFolded } from '../groups/bot-group-face-pictures'
-import { botItemGroupName } from '../../../../../shared/bots/items/bot-item-status-name'
+import { botItemGroupName } from '#shared/bots/items/bot-item-status-name'
 
 /** Orca's asks as the group lists them, beside the items. */
 export type BotNeedsYouAsks = {
@@ -184,9 +185,11 @@ const NeedItem = memo(function NeedItem({
         <NeedRow
           kind="access"
           title={t('bots.needs.access', '{{person}} asked for access', {
-            person: request.requester.name || request.requester.handle
+            person: accessRequestPerson(request)
           })}
-          detail={`${CONNECTOR_SOURCE_NAMES[request.source]} · ${request.workspaceName}`}
+          detail={[CONNECTOR_SOURCE_NAMES[request.source], request.workspaceName]
+            .filter(Boolean)
+            .join(' · ')}
           action={{
             label: t('bots.accessRequest.review', 'Review'),
             onOpen: () => reviewAccessRequest(request)
@@ -306,7 +309,11 @@ export function BotNeedsYouSection({
   return (
     <div ref={cardRef} className="flex flex-col gap-0.5" onFocus={onFocus} onBlur={onBlur}>
       <NeedsYouRowCommit value={rowCommitted}>
-        <div role="list" aria-label={botItemGroupName('needs_you', t)} className="flex flex-col">
+        <div
+          role="list"
+          aria-label={botItemGroupName('needs_you', t)}
+          className="-mb-0.5 flex flex-col"
+        >
           {fold.ordered.map((row) => {
             const folded = !shown.has(row.key)
             const isBackRow = 'item' in row && row.item.uid === backRow?.uid

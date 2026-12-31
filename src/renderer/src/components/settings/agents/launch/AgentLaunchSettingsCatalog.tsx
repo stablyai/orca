@@ -76,7 +76,11 @@ import { ResetUndoSessionContext, useResetUndoSession } from '@/lib/notification
 import { chatProgramInstalled } from '../../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 
 export type AgentPermissionsRenderer = (props: AgentPermissionsSettingProps) => React.ReactNode
-
+export type AgentCatalogSlots = {
+  installedExtraCount?: number
+  installedAction?: React.ReactNode
+  installedFooter?: React.ReactNode
+}
 export function AgentLaunchSettingsCatalog({
   settings,
   mutate,
@@ -88,6 +92,7 @@ export function AgentLaunchSettingsCatalog({
   choicesSupported = true,
   nativeChatPermissionsSupported = false,
   chatOwnSupported = false,
+  catalogSlots,
   local
 }: {
   settings: AgentLaunchSettings
@@ -100,6 +105,7 @@ export function AgentLaunchSettingsCatalog({
   choicesSupported?: boolean
   nativeChatPermissionsSupported?: boolean
   chatOwnSupported?: boolean
+  catalogSlots?: AgentCatalogSlots
   local?: {
     settings: GlobalSettings
     saveEnvironment: (agent: TuiAgent, value: Record<string, string>) => Promise<void>
@@ -389,6 +395,7 @@ export function AgentLaunchSettingsCatalog({
           refreshSettings?.()
         }}
         getRowProps={rowProps}
+        {...catalogSlots}
       />
     </ResetUndoSessionContext>
   )

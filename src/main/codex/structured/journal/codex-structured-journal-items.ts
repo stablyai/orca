@@ -1,7 +1,11 @@
+import { CODEX_STEER_REPLY_BOUNDARY_FRAME } from '#shared/agent-session/journal/agent-session-reply-boundary'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
+import { isBotProseBlock } from '#shared/bot-quiet-result'
+import { agentSessionReplyBoundaryBody } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { CodexTurnOrdinals } from './codex-turn-ordinals'
 import { CodexOpenTextItems } from './codex-open-text-items'
 import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import { codexJournalItem } from '../items/codex-structured-item-translation'
 import {
   codexItemIdentity,
@@ -59,6 +63,7 @@ export class CodexJournalItems {
   /** Each item's row: live by `codexStructuredItemKey`; imported or seeded by `codexTurnItemKey`. */
   readonly identities = new Map<string, AgentJournalItemIdentity>()
   private readonly details = new Map<string, string>()
+  private completedReply: Extract<AgentJournalItemIdentity, { provider: 'codex' }> | undefined
 
   constructor(
     private readonly deps: Pick<
@@ -70,6 +75,7 @@ export class CodexJournalItems {
       | 'now'
       | 'historyImport'
       | 'dispatchEchoes'
+      | 'primaryThreadId'
       | 'mcpApps'
     > & { attributionFor: CodexRowAttribution },
     private readonly activeTurn: (threadId: string) => string | null,
@@ -120,12 +126,7 @@ export class CodexJournalItems {
       tracked?.provider === 'orca' ? tracked : this.identityFor(event.threadId, turnId, item)
     // Count echoes for stable resume ordinals, but user bubbles come from submissions.
     if (source === 'live' && item.type === 'userMessage') {
-      const echo = readCodexDispatchEcho(item, identity, this.deps.dispatchEchoes, event)
-      return {
-        handled: true,
-        admission: CODEX_JOURNAL_ADMITTED,
-        ...(echo ? { dispatchEcho: echo } : {})
-      }
+      return this.userMessageEcho(event, item, identity)
     }
     if (event.method === 'item/started' && ['contextCompaction', 'imageView'].includes(item.type)) {
       return { handled: true, admission: CODEX_JOURNAL_ADMITTED }
@@ -195,6 +196,9 @@ export class CodexJournalItems {
     if (!admission.accepted || typeof event.helperSnapshot === 'string') {
       return { handled: true, admission }
     }
+    if (source === 'live') {
+      this.noteReplyItem(event, turnId, item, identity, translated.body, active)
+    }
     if (event.method === 'item/completed') {
       this.streams.forget(event.threadId, item.id)
       this.activeItems.delete(itemKey)
@@ -233,6 +237,7 @@ export class CodexJournalItems {
     this.streams.dispose()
     this.openText.clear()
     this.identities.clear()
+    this.completedReply = undefined
     this.details.clear()
     this.activeItems.clear()
   }
@@ -271,6 +276,80 @@ export class CodexJournalItems {
       ...(this.helperName ? { helperName: this.helperName } : {})
     })
     return identity
+  }
+
+  private noteReplyItem(
+    { method, threadId }: CodexJournalItemNotification,
+    turnId: string | null,
+    item: CodexThreadItem,
+    identity: AgentJournalItemIdentity,
+    body: AgentJournalItemBody,
+    active?: CodexActiveJournalItem
+  ): void {
+    if (item.type !== 'agentMessage') {
+      // New work resumes the turn. Completing an earlier tool only updates its existing row.
+      const answer = this.completedReply
+      if (!active && answer?.threadId === threadId && answer.turnId === turnId) {
+        this.completedReply = undefined
+      }
+      return
+    }
+    if (
+      method === 'item/completed' &&
+      item.phase === 'final_answer' &&
+      item.delivery !== 'async' &&
+      identity.provider === 'codex' &&
+      identity.threadId === this.deps.primaryThreadId?.() &&
+      identity.turnId === this.activeTurn(identity.threadId) &&
+      (this.completedReply?.turnId !== identity.turnId ||
+        this.completedReply.ordinal < identity.ordinal) &&
+      body.kind === 'message' &&
+      body.blocks.some(isBotProseBlock)
+    ) {
+      this.completedReply = identity
+    }
+  }
+
+  private userMessageEcho(
+    event: CodexJournalItemNotification,
+    item: CodexThreadItem,
+    identity: AgentJournalItemIdentity
+  ): CodexItemTranslation {
+    const echo = readCodexDispatchEcho(item, identity, this.deps.dispatchEchoes, event)
+    let admission: CodexJournalTranslationAdmission = CODEX_JOURNAL_ADMITTED
+    const answer = this.completedReply
+    if (
+      echo &&
+      answer &&
+      identity.provider === 'codex' &&
+      identity.ordinal === answer.ordinal + 1 &&
+      identity.threadId === answer.threadId &&
+      identity.turnId === answer.turnId &&
+      this.activeTurn(answer.threadId) === answer.turnId &&
+      this.deps.dispatchEchoes?.echoedVia(echo.clientMessageId, answer.threadId, answer.turnId) ===
+        'steer'
+    ) {
+      // A message's submission can precede a tool call. Only its echo confirms when Codex resumed.
+      admission = appendCodexLifecycleItem(
+        this.deps.sink,
+        {
+          provider: 'orca',
+          clientMessageId: `codex-reply-boundary:${agentJournalItemKey(answer)}`
+        },
+        { kind: 'status', ...agentSessionReplyBoundaryBody(CODEX_STEER_REPLY_BOUNDARY_FRAME) },
+        this.deps.attributionFor(answer.threadId, answer.turnId)
+      )
+      // Only backpressure retries the echo. A closed sink must not hide an accepted send.
+      if (!admission.accepted && admission.reason === 'backpressure') {
+        return { handled: true, admission }
+      }
+      this.completedReply = undefined
+    }
+    return {
+      handled: true,
+      admission,
+      ...(echo ? { dispatchEcho: echo } : {})
+    }
   }
 
   private identityFor(

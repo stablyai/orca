@@ -1,5 +1,6 @@
 import { createCmdJOpenSession } from '@/lib/workspace/search/palette/cmd-j-open-session'
 import type { UISlice } from './ui-slice-contract'
+import { isWorkspaceCreationTip } from './ui-slice-contextual-tour-progression'
 import { deleteNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-removal'
 import { sameNativeChatComposerDraftContent } from '@/store/native-chat/drafts/native-chat-composer-draft-comparison'
 import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
@@ -64,6 +65,7 @@ function startPageVisit(state: AppState, pages: StartPages) {
 }
 
 export function createUiModalActions(set: AppStoreSet, get: AppStoreGet): Partial<UISlice> {
+  const terminalDeliveries = new Map<string, symbol>()
   const visit = (state: AppState, pages: StartPages, closeModal = false): void => {
     rememberStartPageOpener(selectStartPageShown(state))
     const patch = startPageVisit(state, pages)
@@ -94,6 +96,7 @@ export function createUiModalActions(set: AppStoreSet, get: AppStoreGet): Partia
   return {
     activeModal: 'none',
     modalData: {},
+    hookQuestionOverComposer: null,
     startPages: NO_START_PAGES,
     openStartPage: (data = {}) => {
       const state = get()
@@ -119,9 +122,40 @@ export function createUiModalActions(set: AppStoreSet, get: AppStoreGet): Partia
     restStartPage: (id) => change((pages) => restStartPage(pages, id)),
     markStartPageHandingOver: (id, handingOver) =>
       change((pages) => markStartPageHandingOver(pages, id, handingOver)),
-    finishStartPageDraft: (submitted) => {
+    finishStartPageDraft: (submitted, delivery) => {
       const { scope } = submitted
       const page = findStartPage(get().startPages, scope)
+      if (delivery) {
+        const token = Symbol()
+        terminalDeliveries.set(scope, token)
+        if (page) {
+          change((pages) =>
+            updateStartPage(pages, page.id, (current) => ({ ...current, terminalDelivery: token }))
+          )
+        }
+        void delivery
+          .catch(() => false)
+          .then((arrived) => {
+            if (terminalDeliveries.get(scope) !== token) {
+              return
+            }
+            terminalDeliveries.delete(scope)
+            const current = findStartPage(get().startPages, scope)
+            if (arrived) {
+              get().finishStartPageDraft(submitted)
+            }
+            if (current) {
+              change((pages) =>
+                updateStartPage(pages, current.id, (saved) =>
+                  saved.terminalDelivery === token
+                    ? { ...saved, terminalDelivery: undefined }
+                    : saved
+                )
+              )
+            }
+          })
+        return
+      }
       if (
         page?.shown ||
         !sameNativeChatComposerDraftContent(readNativeChatComposerDraft(scope), submitted)
@@ -140,7 +174,8 @@ export function createUiModalActions(set: AppStoreSet, get: AppStoreGet): Partia
       const state = get()
       visit(state, showStartPage(state.startPages, id, state))
     },
-    restoreStartPages: (saved) => change((pages) => restoreStartPages(pages, saved)),
+    restoreStartPages: (saved) =>
+      change((pages) => restoreStartPages(pages, saved, terminalDeliveries)),
     reportStartPageDraft: (id, draft) => reportStartPageDraft(get().startPages, id, draft),
     closeStartPage: (id) => {
       if (id !== 'all') {
@@ -167,17 +202,37 @@ export function createUiModalActions(set: AppStoreSet, get: AppStoreGet): Partia
       })
     },
     openModal: (modal, data = {}) => {
+      const state = get()
+      const opensComposer = modal === 'new-workspace-composer' && !data.directSetup
+      const opensStartPage = opensComposer && state.settings?.experimentalUnifiedSidebar === true
+      // New and its shortcut must finish the same tip before the composer suppresses it.
+      if (
+        opensComposer &&
+        (data.telemetrySource === 'sidebar' || data.telemetrySource === 'shortcut') &&
+        isWorkspaceCreationTip(state)
+      ) {
+        state.completeContextualTour()
+        if (
+          !opensStartPage &&
+          data.lockProject !== true &&
+          state.repos.length > 0 &&
+          !state.contextualToursSeenIds.includes('workspace-creation')
+        ) {
+          data = { ...data, contextualTourSource: 'workspace_creation_modal' }
+        }
+      }
       if (modal === 'add-repo' || modal === 'create-worktree') {
         get().recordFeatureInteraction?.('workspace-creation')
       }
-      const evicted = get().modalData
-      if (
-        modal === 'new-workspace-composer' &&
-        get().settings?.experimentalUnifiedSidebar === true &&
-        !data.directSetup
-      ) {
-        const state = get()
-        visit(state, openStartPage(state.startPages, data, state), true)
+      const { modalData: evicted, hookQuestionOverComposer: evictedQuestion } = get()
+      if (evictedQuestion) {
+        set({ hookQuestionOverComposer: null })
+        settleEvictedModalData(evictedQuestion)
+      }
+      if (opensStartPage) {
+        // A modal focus hint must not distinguish otherwise identical start-page drafts.
+        const { restoreBrowserFocus: _focus, ...pageData } = data
+        visit(state, openStartPage(state.startPages, pageData, state), true)
         settleEvictedModalData(evicted)
         return
       }
@@ -192,6 +247,26 @@ export function createUiModalActions(set: AppStoreSet, get: AppStoreGet): Partia
       const evicted = get().modalData
       set({ activeModal: 'none', modalData: {} })
       settleEvictedModalData(evicted)
+    },
+    askHookQuestion: (question) => {
+      const { activeModal, openModal } = get()
+      // While its chunk loads there is no text to keep, and it would mount over the question.
+      if (
+        activeModal === 'new-workspace-composer' &&
+        document.querySelector('[role="dialog"] [data-workspace-composer-root]')
+      ) {
+        set({ hookQuestionOverComposer: question })
+      } else {
+        openModal('confirm-orca-yaml-hooks', question)
+      }
+    },
+    closeHookQuestion: () => {
+      const { activeModal, closeModal, hookQuestionOverComposer } = get()
+      if (hookQuestionOverComposer) {
+        set({ hookQuestionOverComposer: null })
+      } else if (activeModal === 'confirm-orca-yaml-hooks') {
+        closeModal()
+      }
     }
   }
 }

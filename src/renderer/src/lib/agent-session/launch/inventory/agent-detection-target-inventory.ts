@@ -1,9 +1,10 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { ensureLocalRuntimeCapabilities } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
-import { PREFLIGHT_PROJECT_LAUNCH_CONTEXT_RUNTIME_CAPABILITY } from '../../../../../../shared/remote-runtime/protocol/preflight-runtime-capabilities'
-import type { ProjectLaunchContext } from '../../../../../../shared/rpc-contract/preflight/preflight-params'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { PREFLIGHT_PROJECT_LAUNCH_CONTEXT_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/preflight-runtime-capabilities'
+import type { ProjectLaunchContext } from '#shared/rpc-contract/preflight/preflight-params'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AppState } from '@/store/types'
 import type { DetectedAgentWake } from '@/store/slices/agent-inventory/local-detected-agent-store-state'
 import { getLocalRepoProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
@@ -13,11 +14,8 @@ import {
   parseAgentDetectionTargetKey
 } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
 import { getRuntimeAgentInventoryKey } from '@/store/slices/agent-inventory/runtime-agent-inventory-key'
-import {
-  getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 
 type DetectionReadState = Pick<
   AppState,
@@ -192,9 +190,13 @@ export async function loadProjectLaunchContext(
     // An unknown capability keeps the existing launch path.
   }
   return supported
-    ? callRuntimeRpc<ProjectLaunchContext>(target, 'preflight.detectAgents', {
-        project: { repo: `id:${repoId}` }
-      })
+    ? callRuntimeRpc<Extract<RpcResultByMethod['preflight.detectAgents'], { agents: unknown }>>(
+        target,
+        'preflight.detectAgents',
+        {
+          project: { repo: `id:${repoId}` }
+        }
+      )
     : undefined
 }
 

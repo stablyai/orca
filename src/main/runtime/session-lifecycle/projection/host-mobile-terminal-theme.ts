@@ -78,9 +78,7 @@ export function hostMobileTerminalTheme(
 }
 
 /** True when at least one terminal row in the snapshot falls back to the host's own palette. */
-export function snapshotUsesHostMobileTerminalTheme(
-  snapshot: RuntimeMobileSessionTabsSnapshot
-): boolean {
+function snapshotUsesHostMobileTerminalTheme(snapshot: RuntimeMobileSessionTabsSnapshot): boolean {
   return snapshot.tabs.some((tab) => tab.type === 'terminal' && !tab.terminalTheme)
 }
 

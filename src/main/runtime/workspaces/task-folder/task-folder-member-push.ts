@@ -10,6 +10,7 @@ import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-f
 import { validateGitPushTarget } from '../../../git/remotes/push-target-validation'
 import { getGitCurrentBranchNameStrict } from '../../../../shared/git/refs/git-current-branch'
 import {
+  extractDestinationBranch,
   LOCAL_PUSH_DESTINATION_MESSAGE,
   resolveConfiguredGitPushTarget
 } from '../../../../shared/git/remotes/git-push-target-resolution'
@@ -57,18 +58,6 @@ async function hasConfiguredUpstream(checkoutPath: string, branch: string): Prom
     readGitConfigValue(checkoutPath, `branch.${branch}.merge`)
   ])
   return Boolean(remote && merge)
-}
-
-function extractDestinationBranch(refspec: string, fallbackBranch: string): string {
-  const colonIdx = refspec.indexOf(':')
-  if (colonIdx === -1) {
-    return fallbackBranch
-  }
-  const dest = refspec
-    .slice(colonIdx + 1)
-    .trim()
-    .replace(/^refs\/heads\//, '')
-  return dest || fallbackBranch
 }
 
 async function matchesConfiguredUpstream(

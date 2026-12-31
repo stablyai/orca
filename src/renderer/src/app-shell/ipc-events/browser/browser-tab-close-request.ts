@@ -14,7 +14,7 @@ import {
   ownWorkspaceValues
 } from '@/lib/workspace/ownership/own-workspace-entries'
 
-export type BrowserTabCloseRequest = {
+type BrowserTabCloseRequest = {
   requestId: string
   tabId: string | null
   worktreeId?: string

@@ -1,4 +1,4 @@
-// Preserve published session.tabs row IDs so older clients retain keys and selections (wire rule 3).
+// Preserve published session.tabs row IDs so older clients retain keys and selections.
 
 import { agentSessionRowId } from '../../agent-session/view/structured-agent-session-host-tab-id'
 import type { LayoutTab } from '../workspace-layout-model'

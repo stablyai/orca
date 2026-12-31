@@ -1,15 +1,15 @@
 import type { AppState } from '../../types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   chatPaneAddressTabId,
   chatPaneKey
-} from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+} from '#shared/agent-session/view/structured-agent-session-projection'
 import { getAgentPaneExecutionHost } from '../agent-status/pane-authority/agent-pane-execution-host'
 import {
   composeWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
-} from '../../../../../shared/worktree/host-qualified-identity'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+} from '#shared/worktree/host-qualified-identity'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   completionPaneKeysByTabId,
   paneKeyTabId,

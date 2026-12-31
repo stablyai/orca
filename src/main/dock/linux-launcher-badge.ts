@@ -19,7 +19,7 @@ const HELPER_EXIT_GRACE_MS = 1500
 const STDERR_TAIL_BYTES = 1024
 
 /** The slice of a piped child process the badge drives; a real ChildProcess satisfies it. */
-export type LauncherBadgeHelperProcess = {
+type LauncherBadgeHelperProcess = {
   stdin: Writable
   stderr: Readable
   exitCode: number | null
@@ -34,7 +34,7 @@ type HelperSpawner = (spec: {
   args: readonly string[]
 }) => LauncherBadgeHelperProcess
 
-export type LinuxLauncherBadgeDeps = {
+type LinuxLauncherBadgeDeps = {
   /** Resolved desktop file the dock knows the app by, e.g. `orca-ide.desktop`. */
   desktopFileName: string
   resolveHelperPath: () => Promise<string | null>
@@ -49,7 +49,7 @@ export type LinuxLauncherBadge = {
 }
 
 /** Packaged builds ship the helper under resources; development runs it from the repo. */
-export async function resolveLauncherBadgeHelperPath(): Promise<string | null> {
+async function resolveLauncherBadgeHelperPath(): Promise<string | null> {
   const candidates = [
     process.resourcesPath ? join(process.resourcesPath, ...HELPER_RELATIVE_PATH) : null,
     join(app.getAppPath(), 'native', ...HELPER_RELATIVE_PATH)
@@ -69,11 +69,11 @@ export async function resolveLauncherBadgeHelperPath(): Promise<string | null> {
 }
 
 /** Matches `package.json`'s `desktopName` and electron-builder's `orca-ide.desktop` entry. */
-export function defaultLauncherDesktopFileName(): string {
+function defaultLauncherDesktopFileName(): string {
   return DEFAULT_LAUNCHER_DESKTOP_FILE
 }
 
-export function createLinuxLauncherBadge(deps: LinuxLauncherBadgeDeps): LinuxLauncherBadge {
+function createLinuxLauncherBadge(deps: LinuxLauncherBadgeDeps): LinuxLauncherBadge {
   let helper: LauncherBadgeHelperProcess | null = null
   let starting: Promise<void> | null = null
   let unavailable = false

@@ -1,4 +1,4 @@
-export type BrowsePathParts =
+type BrowsePathParts =
   | { kind: 'posix'; segments: string[] }
   | { kind: 'drive'; driveRoot: string; segments: string[] }
 
@@ -9,7 +9,7 @@ export function isDrivePath(p: string): boolean {
   return DRIVE_ANCHOR_RE.test(p)
 }
 
-export function isDriveRoot(p: string): boolean {
+function isDriveRoot(p: string): boolean {
   return /^[A-Za-z]:[\\/]?$/.test(p)
 }
 
@@ -28,16 +28,22 @@ export function splitBrowsePath(
       segments: p.slice(2).split(/[\\/]/).filter(Boolean)
     }
   }
+  if (pathFlavor === 'win32') {
+    const unc = splitUncBrowsePath(p)
+    if (unc) {
+      return unc
+    }
+  }
   return { kind: 'posix', segments: p.split('/').filter(Boolean) }
 }
 
 // Backslash targets the remote Windows host regardless of the client's platform.
-export function joinDrivePath(base: string, name: string): string {
+function joinDrivePath(base: string, name: string): string {
   return `${base.replace(/[\\/]+$/, '')}\\${name}`
 }
 
 // Up from a drive root returns to the host drive list.
-export function parentOfDrivePath(p: string): string {
+function parentOfDrivePath(p: string): string {
   if (isDriveRoot(p)) {
     return '/'
   }
@@ -74,6 +80,11 @@ export function joinHostBrowsePath(
   if (pathFlavor === 'win32' && isDrivePath(resolvedPath)) {
     return joinDrivePath(resolvedPath, name)
   }
+  if (pathFlavor === 'win32' && isUncBrowsePath(resolvedPath)) {
+    const separator = resolvedPath.includes('\\') ? '\\' : '/'
+    const normalizedPath = resolvedPath.replace(/[\\/]/g, separator)
+    return `${normalizedPath.replace(/[\\/]+$/, '')}${separator}${name}`
+  }
   return resolvedPath === '/' ? `/${name}` : `${resolvedPath}/${name}`
 }
 
@@ -84,9 +95,38 @@ export function parentHostBrowsePath(
   if (pathFlavor === 'win32' && isDrivePath(p)) {
     return parentOfDrivePath(p)
   }
+  if (pathFlavor === 'win32') {
+    const unc = splitUncBrowsePath(p)
+    if (unc) {
+      if (unc.segments.length === 0) {
+        return '/'
+      }
+      const separator = unc.driveRoot.includes('\\') ? '\\' : '/'
+      return `${unc.driveRoot}${unc.segments.slice(0, -1).join(separator)}`
+    }
+  }
   if (p === '/' || p === '') {
     return '/'
   }
   const parent = p.replace(/\/[^/]+\/?$/, '')
   return parent || '/'
+}
+
+export function isUncBrowsePath(p: string): boolean {
+  return /^[\\/]{2}[^\\/]+[\\/]+[^\\/]+/.test(p)
+}
+
+function splitUncBrowsePath(
+  p: string
+): { kind: 'drive'; driveRoot: string; segments: string[] } | null {
+  if (!isUncBrowsePath(p)) {
+    return null
+  }
+  const parts = p.replaceAll('\\', '/').split('/').filter(Boolean)
+  const separator = p.includes('\\') ? '\\' : '/'
+  return {
+    kind: 'drive',
+    driveRoot: `${separator}${separator}${parts[0]}${separator}${parts[1]}${separator}`,
+    segments: parts.slice(2)
+  }
 }

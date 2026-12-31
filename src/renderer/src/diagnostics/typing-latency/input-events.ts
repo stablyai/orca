@@ -6,7 +6,7 @@ import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-ke
 
 export type TypingInputSource = 'direct' | 'ime'
 
-export type TypingInputSignal = {
+type TypingInputSignal = {
   source: TypingInputSource
   text: string
   event: Event
@@ -14,7 +14,7 @@ export type TypingInputSignal = {
 
 type InputEventTarget = Pick<Window, 'addEventListener' | 'removeEventListener'>
 
-export type TypingInputRegistration = {
+type TypingInputRegistration = {
   settleAfterPropagation: (defaultPrevented: boolean) => void
 }
 

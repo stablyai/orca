@@ -1,8 +1,8 @@
 import { getPiStateTitleStatus } from './pi-state-title-marker'
 import { containsBrailleSpinner } from '../agent-title-glyphs'
 
-export type PiCompatibleSyntheticAgentLabel = 'Pi' | 'OMP'
-export type PiCompatibleSyntheticAgentStatus = 'working' | 'permission' | 'idle'
+type PiCompatibleSyntheticAgentLabel = 'Pi' | 'OMP'
+type PiCompatibleSyntheticAgentStatus = 'working' | 'permission' | 'idle'
 
 const PI_COMPATIBLE_SYNTHETIC_TITLE_RE =
   /^\s*(?:[\u2800-\u28ff]\s+)?(pi|omp)(?:\s+-\s+action required|\s+(?:ready|idle|done))?\s*$/i

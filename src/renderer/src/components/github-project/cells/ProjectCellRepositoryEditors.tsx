@@ -1,4 +1,4 @@
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import React, { useMemo, useState } from 'react'
 import { Check } from 'lucide-react'
 import { GitHubLabelColorDot } from '@/components/github/github-label-chip'
@@ -9,8 +9,8 @@ import {
 } from '@/lib/work-items/github/useGitHubSlugMetadata'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import type { GitHubProjectRow } from '../../../../../shared/github/projects/project-types'
-import { getGitHubLabelColor } from '../../../../../shared/github/work-items/label-colors'
+import type { GitHubProjectRow } from '#shared/github/projects/project-types'
+import { getGitHubLabelColor } from '#shared/github/work-items/label-colors'
 import { EmptyProjectCell, ProjectLabelChip, ProjectUserChip } from './ProjectCellValueEditors'
 
 type RepositoryEditorProps = {

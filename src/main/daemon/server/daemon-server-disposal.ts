@@ -5,7 +5,10 @@ import {
 import type { RustPtyHostClient } from '../../pty/rust-pty-host/rust-pty-host-client'
 import { releaseHostProcessKillOnCloseJob } from '../../windows/windows-pty-job'
 import { detachTerminalHostSessionsForHandover } from '../terminal-host/terminal-host-handover'
-import type { CompleteHandoverRetirementResult } from '../protocol/daemon-handover-protocol'
+import type {
+  CompleteHandoverRetirementResult,
+  RebindEndpointRequest
+} from '../protocol/daemon-handover-protocol'
 import type { DaemonHandoverContext } from './daemon-handover-requests'
 import { setImmediate as waitForImmediate } from 'node:timers/promises'
 import type { DaemonAutomaticWorkGuard } from '../admission/daemon-automatic-work-guard'
@@ -67,10 +70,20 @@ export function buildDaemonHandoverContext(
   automaticWork: DaemonAutomaticWorkGuard
 ) {
   return {
-    hostHandover: () => ({
-      ...deps.host.getHandoverAccess(),
-      ledgerDir: deps.launchEndpoint.hostTerminalLedgerDir
-    }),
+    hostHandover: () => {
+      const access = deps.host.getHandoverAccess()
+      return {
+        sessions: access.sessions,
+        pendingCreations: access.pendingCreations,
+        getKilledTombstoneIds: access.getKilledTombstoneIds,
+        addKilledTombstone: access.addKilledTombstone,
+        isAutomaticSession: access.isAutomaticSession,
+        onAdoptedSessionsAdded: access.onAdoptedSessionsAdded,
+        onAdoptedSessionExit: access.onAdoptedSessionExit,
+        reportReadinessEvent: access.reportReadinessEvent,
+        ledgerDir: deps.launchEndpoint.hostTerminalLedgerDir
+      }
+    },
     stopHostTerminals: automaticWork.gate.stopHostTerminals,
     connections: () => deps.connections,
     admission: () => deps.admission,
@@ -92,12 +105,19 @@ export function buildDaemonHandoverContext(
         }
       }
     },
-    rebindEndpoint: async (p: { socketPath: string; tokenPath: string; pidPath?: string }) => {
+    rebindEndpoint: async (p: RebindEndpointRequest['payload']) => {
       const { socketPath: previousSocketPath, tokenPath: previousTokenPath } = deps.launchEndpoint
       if (p.socketPath !== previousSocketPath || p.tokenPath !== previousTokenPath) {
         deps.connections.setLaunchEndpointPaths(previousSocketPath, previousTokenPath)
       }
-      await deps.lifecycle.rebind(p, (accepted) => deps.connections.accept(accepted))
+      const previousVersion = deps.connections.protocolVersion
+      deps.connections.protocolVersion = p.protocolVersion ?? previousVersion
+      try {
+        await deps.lifecycle.rebind(p, (accepted) => deps.connections.accept(accepted))
+      } catch (error) {
+        deps.connections.protocolVersion = previousVersion
+        throw error
+      }
       if (p.pidPath) {
         await automaticWork.rebindPidPath(p.pidPath)
       }

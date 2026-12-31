@@ -4,12 +4,13 @@ import { COMBOBOX_MENU_ROW } from '@/components/new-workspace/type-ahead/type-ah
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 
 type AutomationProjectHostMenuProps = {
   sources: readonly Repo[]
   selectedSourceId: string
   open: boolean
+  otherMenuOpen: boolean
   onOpenChange: (open: boolean) => void
   onHoverChange: (hovered: boolean) => void
   hostLabelOf: (source: Repo) => string
@@ -21,6 +22,7 @@ export function AutomationProjectHostMenu({
   sources,
   selectedSourceId,
   open,
+  otherMenuOpen,
   onOpenChange,
   onHoverChange,
   hostLabelOf,
@@ -42,7 +44,10 @@ export function AutomationProjectHostMenu({
             'Choose automation host'
           )}
           onClick={(event) => {
-            event.preventDefault()
+            // Pointing opens the menu, so a click must not close it. Keys may toggle it.
+            if (event.detail !== 0) {
+              event.preventDefault()
+            }
             event.stopPropagation()
           }}
           onMouseDown={(event) => event.preventDefault()}
@@ -58,6 +63,12 @@ export function AutomationProjectHostMenu({
         className="w-[min(260px,calc(100vw-1rem))] p-1"
         onMouseEnter={() => onHoverChange(true)}
         onMouseLeave={() => onHoverChange(false)}
+        onCloseAutoFocus={(event) => {
+          // Taking focus back would close the menu that just opened.
+          if (otherMenuOpen) {
+            event.preventDefault()
+          }
+        }}
       >
         <div>
           {sources.map((source) => {

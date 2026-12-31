@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 // Each listed bot row's purpose line (its SOUL.md description), as the row last showed it.
 // The row's own reader keeps it current; the Bots search reads it so it never reads SOUL.md itself.

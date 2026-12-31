@@ -2,8 +2,8 @@
 // showing it here) opens in this phone's browser instead, on a host that takes it back from here: Linear's
 // and GitHub's through "Open Orca"'s link, which this phone hands to that host to redeem; Google's by paste.
 import { useState } from 'react'
-import { CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
-import { CONNECTOR_CONNECT_CODE_PATTERN } from '../../../../src/shared/connectors/connector-return-link-url'
+import { CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import { CONNECTOR_CONNECT_CODE_PATTERN } from '#shared/connectors/connector-return-link-url'
 import { readConnectionStatusProbe } from '../../transport/connection/runtime-status-probe'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { BotToolPhoneSignIn } from '../tools/use-bot-tool-phone-sign-in'

@@ -3,7 +3,7 @@ import {
   filePreviewExtension,
   filePreviewForPath,
   IMAGE_AND_PDF_PREVIEW_MIME_TYPES
-} from '../../../../../../shared/file-preview/file-preview-kind'
+} from '#shared/file-preview/file-preview-kind'
 import { downloadNativeChatBlob } from '../files/native-chat-attachment-save'
 import type { NativeChatNotesSource } from '../notes/native-chat-media-notes'
 import { isHttpImageSrc, readImageBlob } from './native-chat-image-copy'

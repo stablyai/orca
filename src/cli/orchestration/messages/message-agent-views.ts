@@ -155,7 +155,7 @@ function actionLineFor(message: OrchestrationMessageSummary, view: MessageView, 
   return `Reply: ${orchestrationCliName()} orchestration reply --id ${message.id}${from} --body '...'`
 }
 
-export type CheckAgentResult = OrchestrationCheckOutput & { replayed?: boolean; next?: string }
+type CheckAgentResult = OrchestrationCheckOutput & { replayed?: boolean; next?: string }
 
 type CheckFields = {
   messages: MessageView[]
@@ -165,6 +165,7 @@ type CheckFields = {
   timedOut?: true
   cancelled?: true
   connectionLost?: true
+  waitInterrupted?: OrchestrationCheckOutput['waitInterrupted']
   legacyCompatibility?: OrchestrationCheckOutput['legacyCompatibility']
   next?: string
 }
@@ -189,6 +190,7 @@ export function checkView(
         timedOut: value.timedOut ? true : undefined,
         cancelled: value.cancelled ? true : undefined,
         connectionLost: value.connectionLost ? true : undefined,
+        waitInterrupted: value.waitInterrupted,
         legacyCompatibility: value.legacyCompatibility,
         next: value.next
       }

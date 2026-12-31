@@ -49,6 +49,10 @@ export const PAIRING_LOCAL_UI_FIELDS = [
   'activityInboxStatusFilter',
   'activityInboxShowAllChats',
   'activityClearedAtByPaneKey',
+  'threadNotificationSnoozes',
+  'threadRecords',
+  'threadRecordsFloor',
+  'mobileAnnouncementsSeen',
   'manuallyUnreadTurnsByPaneKey',
   // Teammates' own marks stay on the host; the owner's devices have no use for them.
   'teammateActivityMarks',

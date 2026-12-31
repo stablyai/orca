@@ -1,19 +1,19 @@
 import { createHash } from 'node:crypto'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { TERMINAL_COLOR_OVERRIDES_SETTING } from '../../../shared/terminal-themes/terminal-color-overrides'
-import { isQualifiedPluginKey } from '../../../shared/plugins/manifest/plugin-manifest'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { TERMINAL_COLOR_OVERRIDES_SETTING } from '#shared/terminal-themes/terminal-color-overrides'
+import { isQualifiedPluginKey } from '#shared/plugins/manifest/plugin-manifest'
 import {
   parsePluginAppThemeArtifact,
   type PluginThemeRegistration,
   type PluginAppThemeArtifact
-} from '../../../shared/plugins/artifacts/plugin-theme-artifact'
+} from '#shared/plugins/artifacts/plugin-theme-artifact'
 import {
   parsePluginTerminalThemeArtifact,
   type PluginTerminalThemeRegistration
-} from '../../../shared/plugins/artifacts/plugin-terminal-theme-artifact'
+} from '#shared/plugins/artifacts/plugin-terminal-theme-artifact'
 import { PluginHostCallError } from '../workers/host-api/plugin-host-call-scope'
 
-export type PluginAppearanceColors = { app: string; terminal: string }
+type PluginAppearanceColors = { app: string; terminal: string }
 export type PreparedPluginAppearance = {
   app: PluginThemeRegistration
   terminal: PluginTerminalThemeRegistration

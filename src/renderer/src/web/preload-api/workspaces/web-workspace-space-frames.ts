@@ -1,4 +1,4 @@
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   WorkspaceSpaceAnalysis,
   WorkspaceSpaceAnalysisHeader,
@@ -9,8 +9,8 @@ import type {
   WorkspaceSpaceRepoSummary,
   WorkspaceSpaceScanProgress,
   WorkspaceSpaceWorktree
-} from '../../../../../shared/workspace-disk-space/workspace-space-types'
-import { isPlainRecord } from '../../../../../shared/validation/plain-record'
+} from '#shared/workspace-disk-space/workspace-space-types'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 function isOptionalString(value: unknown): boolean {
   return value === undefined || typeof value === 'string'
@@ -140,7 +140,7 @@ function isWorkspaceSpaceScanProgress(value: unknown): value is WorkspaceSpaceSc
   )
 }
 
-export type ParsedAnalyzeStreamFrame = WorkspaceSpaceAnalyzeStreamFrame | { kind: 'invalid-result' }
+type ParsedAnalyzeStreamFrame = WorkspaceSpaceAnalyzeStreamFrame | { kind: 'invalid-result' }
 
 export function readAnalyzeStreamFrame(value: unknown): ParsedAnalyzeStreamFrame | null {
   if (!isPlainRecord(value)) {
@@ -194,7 +194,7 @@ export function readAnalysisPageResponse(
   return isWorkspaceSpaceAnalysisPage(value.page) ? { empty: false, page: value.page } : null
 }
 
-export type PagedAnalysisAssembler = {
+type PagedAnalysisAssembler = {
   push: (
     page: WorkspaceSpaceAnalysisPage
   ) =>

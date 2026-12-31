@@ -1,6 +1,6 @@
 import type { AgentSessionDispatchOutcome } from '../providers/structured-agent-session-dispatch-outcome'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 
 /** Why an unwritten input needs a new child: permission mode, tools, account switch, or replacement. */
 export type StructuredAgentSessionAcquireReason =

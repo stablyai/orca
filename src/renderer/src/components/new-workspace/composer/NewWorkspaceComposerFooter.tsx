@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Collapse } from '@/components/ui/collapse'
 import { SwitchIndicator } from '@/components/ui/switch'
 import { cn } from '@/lib/class-names'
+import { keepFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { useTranslate } from '@/i18n/use-translate'
 import { ButtonKeyHint } from '@/components/ui/ButtonKeyHint'
 import type { NewWorkspaceComposerCardProps } from './new-workspace-composer-card-props'
@@ -39,14 +40,14 @@ export function NewWorkspaceComposerFooter({
   const disabledReasonId = useId()
   return (
     <>
-      <Collapse open={Boolean(createDisabledReason)} className="!mt-0">
+      <Collapse open={Boolean(createDisabledReason)} className="mb-0">
         {createDisabledReason ? (
           <p id={disabledReasonId} className="pb-1 text-xs text-muted-foreground">
             {createDisabledReason}
           </p>
         ) : null}
       </Collapse>
-      <Collapse open={Boolean(createError)} className="!mt-0">
+      <Collapse open={Boolean(createError)} className="mb-0">
         {createError ? (
           <div className="pb-1">
             <div
@@ -69,7 +70,7 @@ export function NewWorkspaceComposerFooter({
 
       <div
         className={cn(
-          '!mt-0 flex items-center gap-3',
+          'flex items-center gap-3',
           showCreateMultiple ? 'justify-between' : 'justify-end'
         )}
       >
@@ -78,6 +79,7 @@ export function NewWorkspaceComposerFooter({
             type="button"
             role="switch"
             aria-checked={createMultiple}
+            {...keepFocusPressProps}
             onClick={() => onCreateMultipleChange?.(!createMultiple)}
             className="group flex w-fit cursor-pointer items-center gap-2 rounded-md text-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
           >
@@ -113,7 +115,8 @@ export function NewWorkspaceComposerFooter({
                 creating ? 'opacity-100' : 'invisible opacity-0'
               )}
             >
-              <LoaderCircle className="size-4 animate-spin" />
+              {/* A hidden spinner that turns still redraws the page on every frame. */}
+              <LoaderCircle className={cn('size-4', creating && 'animate-spin')} />
             </span>
           </span>
         </Button>

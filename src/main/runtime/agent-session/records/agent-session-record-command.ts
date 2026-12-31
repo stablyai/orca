@@ -7,19 +7,19 @@ import type {
   AgentSessionBotContextKeys,
   AgentSessionProviderConversationTitle,
   AgentSessionRecord
-} from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionOptionsReplacement } from '../../../../shared/agent-session/options/protocol/agent-session-options-replacement'
+} from '#shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionOptionsReplacement } from '#shared/agent-session/options/protocol/agent-session-options-replacement'
 import {
   cancelAgentSessionUsageLimitContinue,
   clearAgentSessionUsageLimitContinue,
   type UsageLimitContinueIdentity
-} from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
-import type { AgentSessionRewindRecord } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
+} from '#shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
+import type { AgentSessionRewindRecord } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import {
   withEndedPooledRunPart,
   withRelayedRunRootExited
-} from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
-import type { AgentSessionLastTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-last-turn'
+} from '#shared/agent-session/lifecycle/agent-session-run-placement'
+import type { AgentSessionLastTurn } from '#shared/agent-session/lifecycle/records/agent-session-last-turn'
 import {
   applyAgentSessionOwnerProof,
   type createAgentSessionOwnerProof
@@ -90,6 +90,7 @@ export type AgentSessionRecordCommand =
   | { kind: 'launch-directory'; launchDirectory: string; now: number }
   | { kind: 'options'; args: AgentSessionOptionsReplacement }
   | { kind: 'pick-option'; args: AgentSessionOptionPick }
+  | { kind: 'opencode-profile-removed'; id: string; integrations: string[] }
   | { kind: 'ran-options'; args: AgentSessionRanOptions }
   | { kind: 'process'; args: WithoutRecord<typeof commitAgentSessionProcessIdentity> }
   | {
@@ -189,6 +190,23 @@ export function applyAgentSessionRecordCommand(
     case 'pick-option':
       next = pickAgentSessionOption(record, command.args)
       break
+    case 'opencode-profile-removed': {
+      const home = record.accountHome
+      next =
+        'locator' in home &&
+        home.locator.kind === 'managed' &&
+        home.locator.managedProfileId.toLowerCase() === command.id &&
+        !record.options?.model
+          ? {
+              ...record,
+              accountHome: {
+                ...home,
+                locator: { ...home.locator, requiredIntegrations: command.integrations }
+              }
+            }
+          : record
+      break
+    }
     case 'ran-options':
       next = recordAgentSessionRanOptions(record, command.args)
       break
@@ -269,6 +287,16 @@ export function applyAgentSessionRecordCommand(
       next = withEndedPooledRunPart(record, command.workload)
       break
     case 'commit-provider-switch':
+      next = applyAgentSessionProviderSwitchCommand(record, command)
+      if (record.provider === command.commit.provider) {
+        if (record.defaultSwitchDismissedAt !== undefined) {
+          next.defaultSwitchDismissedAt = record.defaultSwitchDismissedAt
+        }
+        if (record.confirmedHomeKey !== undefined) {
+          next.confirmedHomeKey = record.confirmedHomeKey
+        }
+      }
+      break
     case 'clear-provider-handoff':
     case 'staged-target-selection':
       next = applyAgentSessionProviderSwitchCommand(record, command)

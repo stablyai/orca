@@ -16,7 +16,7 @@ import {
 
 const HELPER_TIMEOUT_MS = 20_000
 
-export type WslCodexConfigSyncHome = {
+type WslCodexConfigSyncHome = {
   /** Host spelling (\\wsl.localhost\…), the key the stall latch uses. */
   runtimeHomePath: string
   linuxRuntimeHome: string

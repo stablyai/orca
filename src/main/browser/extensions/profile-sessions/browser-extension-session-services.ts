@@ -1,7 +1,7 @@
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
 import { browserExtensionSourceProfileId } from './browser-extension-route-profiles'
 import { webContents } from 'electron'
-import { parseChromeExtensionUrl } from '../../../../shared/browser/extensions/browser-extension-url'
+import { parseChromeExtensionUrl } from '#shared/browser/extensions/browser-extension-url'
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import { observeBrowserExtensionCookieChanges } from '../api/cookies'
 import {

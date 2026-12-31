@@ -1,6 +1,6 @@
 import { shell } from 'electron'
-import { redactKagiSessionToken } from '../../../../shared/browser/navigation/browser-url'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
+import { errorMessage } from '#shared/errors/error-message'
 import { safeOrigin } from '../browser-event-origin'
 
 /** The OS browser takes the foreground, so callers pass only a non-server desktop user's click. */

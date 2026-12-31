@@ -62,7 +62,7 @@ export type DistroWorktreeMoveCheck = {
  * A chat saved for a worktree, open or closed. Agents find a conversation by its folder, so after a
  * move it may not be continuable.
  */
-export type DistroWorktreeChat = {
+type DistroWorktreeChat = {
   /** The worktree folder as the distro names it. */
   path: string
   name: string | null

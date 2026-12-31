@@ -1,4 +1,4 @@
-import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
+import type { FsChangedPayload } from '#shared/file-watch/filesystem-change-event'
 import type { FileExplorerOperationOwner } from '@/lib/files/explorer/file-explorer-types'
 import {
   getFileExplorerOperationOwnerFromState,

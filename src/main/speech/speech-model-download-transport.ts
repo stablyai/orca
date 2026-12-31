@@ -1,6 +1,6 @@
 import { verifySpeechModelFile } from './speech-model-file-verification'
 import { stat } from 'node:fs/promises'
-import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import {
   DOWNLOAD_RETRY_DELAYS_MS,
   MAX_NO_PROGRESS_ATTEMPTS,
@@ -11,22 +11,33 @@ import {
 } from './speech-model-download-response'
 import { isRetryableDownloadError, type HttpStatusError } from '../network/transient-download-error'
 import { SpeechModelHttpDownload } from './speech-model-http-download'
-import { delayUnlessAborted } from '../../shared/concurrency/abort-aware-delay'
+import { delayUnlessAborted } from '#shared/concurrency/abort-aware-delay'
 
 import type { SpeechModelDownload } from './model-download-catalog'
 import { speechModelStagingPath } from './speech-model-files'
 
+type RetriedFileDownload = {
+  url: string
+  filePath: string
+  expectedSize: number
+  modelId: string
+  isAborted: () => boolean
+  signal: AbortSignal
+  completedBytes?: number
+  modelTotalBytes?: number
+}
+
 export abstract class SpeechModelDownloadTransport extends SpeechModelHttpDownload {
-  protected async downloadFileWithRetry(
-    url: string,
-    filePath: string,
-    expectedSize: number,
-    modelId: string,
-    isAborted: () => boolean,
-    signal: AbortSignal,
+  protected async downloadFileWithRetry({
+    url,
+    filePath,
+    expectedSize,
+    modelId,
+    isAborted,
+    signal,
     completedBytes = 0,
     modelTotalBytes = expectedSize
-  ): Promise<void> {
+  }: RetriedFileDownload): Promise<void> {
     const received = async () => {
       const read = stat(filePath).catch(() => undefined)
       return (await waitForPromiseWithSignal(read, signal))?.size ?? 0
@@ -52,17 +63,17 @@ export abstract class SpeechModelDownloadTransport extends SpeechModelHttpDownlo
       }
       try {
         // Restart from the canonical URL because signed CDN redirects expire.
-        await this.downloadFile(
+        await this.downloadFile({
           url,
-          filePath,
+          dest: filePath,
           expectedSize,
           modelId,
           isAborted,
           signal,
-          0,
-          offset,
+          redirectCount: 0,
+          resumeOffset: offset,
           totals
-        )
+        })
         const receivedBytes = await received()
         if (receivedBytes === totals.totalBytes) {
           return
@@ -134,16 +145,16 @@ export abstract class SpeechModelDownloadTransport extends SpeechModelHttpDownlo
     let completedBytes = 0
     for (const file of manifest.downloadFiles) {
       const filePath = speechModelStagingPath(stagingDir, file.name)
-      await this.downloadFileWithRetry(
-        file.url,
+      await this.downloadFileWithRetry({
+        url: file.url,
         filePath,
-        file.sizeBytes,
+        expectedSize: file.sizeBytes,
         modelId,
-        () => signal.aborted,
+        isAborted: () => signal.aborted,
         signal,
         completedBytes,
-        manifest.sizeBytes
-      )
+        modelTotalBytes: manifest.sizeBytes
+      })
       signal.throwIfAborted()
       await verifySpeechModelFile(filePath, file.sha256, signal)
       completedBytes += file.sizeBytes

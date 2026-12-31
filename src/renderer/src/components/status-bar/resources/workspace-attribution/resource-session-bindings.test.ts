@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { PtyListedSession } from '../../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
+import type { PtyListedSession } from '#shared/terminal/pty/lifecycle/pty-listed-session'
 import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
 import {
   countUnboundDaemonSessions,

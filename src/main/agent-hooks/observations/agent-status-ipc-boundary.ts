@@ -1,19 +1,17 @@
-import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   mintFleetAgentStatusEvidence,
   type FleetAgentStatusEvidence,
   type FleetEvidenceBinding
-} from '../../../shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
-import { isValidTerminalTabId } from '../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+} from '#shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
+import { isValidTerminalTabId } from '#shared/workspace-layout/terminal-surfaces/terminal-tab-id'
+import type { TerminalRecordsPart } from '../../runtime/terminal/records/terminal-records-part'
 import type { PaneAgentsPart } from '../../runtime/agent-session/status/pane-agents-part'
 import type { TerminalLaunches } from '../../runtime/terminal/launch/terminal-launches-contract'
 
-export type AgentStatusRuntimeEnrichment = Pick<
-  OrcaRuntimeService,
-  'getTerminalProcessIncarnation'
-> & {
+export type AgentStatusRuntimeEnrichment = {
   parts: {
+    records: Pick<TerminalRecordsPart, 'getTerminalProcessIncarnation'>
     agents: Pick<
       PaneAgentsPart,
       'getAgentStatusTerminalHandleForPaneKey' | 'getAgentStatusOrchestrationContextForPaneKey'
@@ -48,7 +46,7 @@ export function resolveAgentStatusBinding(
   if (!terminalHandle) {
     return { kind: 'unresolved', reason: 'pane_not_bound' }
   }
-  const processIncarnation = runtime?.getTerminalProcessIncarnation(terminalHandle)
+  const processIncarnation = runtime?.parts.records.getTerminalProcessIncarnation(terminalHandle)
   if (!processIncarnation) {
     return { kind: 'unresolved', reason: 'incarnation_unbound' }
   }

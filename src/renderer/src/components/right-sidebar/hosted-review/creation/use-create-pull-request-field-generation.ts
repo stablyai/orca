@@ -1,9 +1,9 @@
-import { hostedReviewBaseForGeneration } from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
+import { hostedReviewBaseForGeneration } from '#shared/source-control/hosted-review/hosted-review-refs'
 import { textGenerationErrorText } from '@/lib/text-generation/text-generation-error-copy'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useCallback, useEffect, type Dispatch, type RefObject, type SetStateAction } from 'react'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
 import { useAppStore } from '@/store/index'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -11,11 +11,11 @@ import {
   cancelRuntimeGeneratePullRequestFields,
   generateRuntimePullRequestFields
 } from '@/runtime/source-control/git/runtime-git-generation-client'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { RuntimeGeneratePullRequestFieldsOverrides } from '@/runtime/source-control/git/runtime-git-client-context'
-import type { HostedReviewCreationEligibility } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import type { ResolveSourceControlAiResult } from '../../../../../../shared/source-control/ai/source-control-ai-operation-resolution'
-import type { SourceControlAiPrCreationDefaults } from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
+import type { HostedReviewCreationEligibility } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import type { ResolveSourceControlAiResult } from '#shared/source-control/ai/source-control-ai-operation-resolution'
+import type { SourceControlAiPrCreationDefaults } from '#shared/source-control/ai/settings/source-control-ai-settings-types'
 import type { PullRequestFieldRevisions } from '@/store/slices/hosted-review/generation/pull-request-generation-state'
 import type { PullRequestGenerationOptions } from '@/store/slices/hosted-review/generation/pull-request-generation-auto-submit'
 import type {

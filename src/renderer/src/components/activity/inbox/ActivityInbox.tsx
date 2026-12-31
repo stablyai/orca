@@ -27,10 +27,10 @@ import { botRefKey } from '@/lib/bot-hosts'
 import { readBotItemsSeenVersion, subscribeBotItemsSeen } from '@/lib/bot-items-seen'
 import { VIRTUALIZED_LIST_MIN_ROWS, VirtualizedList } from '@/components/ui/virtualized-list'
 import { getFocusedAgentPaneKeyForWorktree } from '@/components/sidebar/workspace-card/activity/focused-agent-row-highlight'
-import type { ThreadReadFilter } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
+import type { ThreadReadFilter } from '#shared/agent-status/presentation/agents-view-thread-filters'
 import { useAllAgentPaneThreads } from '../threads/use-agent-pane-threads'
 import { useActivityThreadActionBindings } from '../thread-list/use-activity-thread-action-bindings'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { keptItemLeft } from './activity-inbox-opened'
 import { useActivityInboxOpenedEntry } from './use-activity-inbox-opened-entry'
 import { agentEntriesOf, type AgentEntryCache } from './activity-inbox-agent-entries'
@@ -126,10 +126,14 @@ export default function ActivityInbox({
   const showAllChats = useAppStoreKey('activityInboxShowAllChats')
   // One status change rebuilds one entry: unchanged threads keep their object, and so their cached entry.
   const agentEntryCache = useMemo<AgentEntryCache>(
-    () => recomputeOn([bots, lineage, folders, worktreeRows, detectedRows], () => new WeakMap()),
-    [bots, lineage, folders, worktreeRows, detectedRows]
+    () =>
+      recomputeOn(
+        [bots, lineage, folders, worktreeRows, detectedRows, showAllChats],
+        () => new WeakMap()
+      ),
+    [bots, lineage, folders, worktreeRows, detectedRows, showAllChats]
   )
-  const { entries: agentEntries, hiddenUnread } = useMemo(
+  const agentEntries = useMemo(
     () => agentEntriesOf(allThreads, bots, agentEntryCache, showAllChats),
     [allThreads, bots, agentEntryCache, showAllChats]
   )
@@ -235,14 +239,13 @@ export default function ActivityInbox({
   const pickedKeys = useActivityInboxPickedKeys(selection)
 
   const agentThreads = useMemo(() => agentEntries.map((entry) => entry.thread), [agentEntries])
-  // To-dos are left alone: an agent blocked on you stays unread until you open it or answer it. So is a running chat
-  // with no unread reply: its own turn counts as unread from the start.
+  // To-dos are left alone: an agent blocked on you stays unread until you open it or answer it.
   const markAllReadThreads = useMemo(
-    () => [
-      ...agentEntries.filter(isActivityInboxEntryNews).map((entry) => entry.thread),
-      ...hiddenUnread
-    ],
-    [agentEntries, hiddenUnread]
+    () =>
+      entries.flatMap((entry) =>
+        entry.kind === 'agent' && isActivityInboxEntryNews(entry) ? [entry.thread] : []
+      ),
+    [entries]
   )
   const threadActions = useActivityThreadActionBindings({
     visibleThreads: agentThreads,

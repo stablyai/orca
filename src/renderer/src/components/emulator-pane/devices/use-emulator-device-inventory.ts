@@ -8,7 +8,7 @@ import {
 } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { emulatorRuntimeTarget } from '@/lib/simulator/runtime/emulator-runtime-target'
-import { toSimulatorDeviceRows, type RawEmulatorDevice } from './emulator-device-row-mapping'
+import { toSimulatorDeviceRows } from './emulator-device-row-mapping'
 import { markSimulatorDeviceBooted } from './emulator-device-state'
 import { emulatorListDevicesErrorText } from '../session/emulator-pane-error-copy'
 import type { SimulatorDeviceRow } from '@/lib/simulator/runtime/emulator-pane-types'
@@ -22,34 +22,49 @@ export function useEmulatorDeviceInventory(
   const [listing, setListing] = useState(true)
   const pendingListsRef = useRef(0)
   const deviceRefreshErrorRef = useRef<unknown>(null)
+  const latestListRef = useRef<{ request: number; rows?: Promise<SimulatorDeviceRow[]> }>({
+    request: 0
+  })
   const loadDevices = useCallback(
-    async (bootedTarget?: string | null) => {
-      try {
-        const raw = await callRuntimeRpc<RawEmulatorDevice[]>(
-          emulatorRuntimeTarget(worktreeId),
-          'emulator.listDevices',
-          {}
-        )
-        const list = toSimulatorDeviceRows(raw)
-        const next = markSimulatorDeviceBooted(list, bootedTarget)
-        if (!mountedRef.current) {
+    (bootedTarget?: string | null) => {
+      const latest = latestListRef.current
+      const request = ++latest.request
+      // Why: lists overlap and can answer out of order, so an older one hands its caller the newest.
+      const load = async (): Promise<SimulatorDeviceRow[]> => {
+        try {
+          const raw = await callRuntimeRpc(
+            emulatorRuntimeTarget(worktreeId),
+            'emulator.listDevices',
+            {}
+          )
+          const next = markSimulatorDeviceBooted(toSimulatorDeviceRows(raw), bootedTarget)
+          if (request !== latest.request) {
+            return await (latest.rows ?? Promise.resolve(next))
+          }
+          if (!mountedRef.current) {
+            return next
+          }
+          const hadRefreshError = deviceRefreshErrorRef.current !== null
+          deviceRefreshErrorRef.current = null
+          setDevices(next)
+          if (hadRefreshError) {
+            setError(null)
+          }
           return next
+        } catch (error) {
+          if (request !== latest.request) {
+            return await (latest.rows ?? Promise.resolve([]))
+          }
+          deviceRefreshErrorRef.current = error
+          if (mountedRef.current) {
+            setDevices([])
+            setError(emulatorListDevicesErrorText(error))
+          }
+          return []
         }
-        const hadRefreshError = deviceRefreshErrorRef.current !== null
-        deviceRefreshErrorRef.current = null
-        setDevices(next)
-        if (hadRefreshError) {
-          setError(null)
-        }
-        return next
-      } catch (error) {
-        deviceRefreshErrorRef.current = error
-        if (mountedRef.current) {
-          setDevices([])
-          setError(emulatorListDevicesErrorText(error))
-        }
-        return []
       }
+      latest.rows = load()
+      return latest.rows
     },
     [mountedRef, setError, worktreeId]
   )

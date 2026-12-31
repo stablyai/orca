@@ -2,13 +2,13 @@ import { readdir, readFile, realpath, stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { BoundedMap } from '#shared/collections/bounded-map'
 import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
-import { mapWithConcurrency } from '../../shared/concurrency/map-with-concurrency'
-import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import {
   isFileExtensionGlob,
   splitSearchGlobPatterns
-} from '../../shared/file-search/text-search-glob-patterns'
-import { buildExcludePathPrefixes } from '../../shared/quick-open/quick-open-filter'
+} from '#shared/file-search/text-search-glob-patterns'
+import { buildExcludePathPrefixes } from '#shared/quick-open/quick-open-filter'
 import { resolveGitCommonDir, resolveGitDir } from '../git/source-control/resolve-git-dir'
 import { windowsFsPath } from '../wsl/filesystem/wsl-unc-drive-fs-path'
 

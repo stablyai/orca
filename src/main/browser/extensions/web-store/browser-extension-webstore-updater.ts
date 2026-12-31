@@ -5,8 +5,8 @@ import { mainSessionFetch } from '../../../network/main-session-fetch'
 import {
   hasBrowserExtensionWarnings,
   newBrowserExtensionWarnings
-} from '../../../../shared/browser/extensions/browser-extension-permission-warnings'
-import type { InstalledBrowserExtension } from '../../../../shared/browser/extensions/browser-extension-types'
+} from '#shared/browser/extensions/browser-extension-permission-warnings'
+import type { InstalledBrowserExtension } from '#shared/browser/extensions/browser-extension-types'
 import {
   forgetHeldBrowserExtensionUpdate,
   getHeldBrowserExtensionUpdate,
@@ -181,7 +181,7 @@ async function stageUpdate(
     sha256: update.sha256,
     size: update.size
   })
-  const staged = await stageWebStoreExtension(crx)
+  const staged = await stageWebStoreExtension(crx, 'update')
   if (compareExtensionVersions(staged.version, extension.version) <= 0) {
     await discardStagedWebStoreExtension(staged)
     return null

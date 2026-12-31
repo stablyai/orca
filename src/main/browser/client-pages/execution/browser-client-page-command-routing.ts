@@ -21,7 +21,7 @@ import type {
 import type { BrowserClientPageInitializations } from './browser-client-page-initializations'
 
 /** The executor state a page command reads; the executor owns every map and lifecycle in it. */
-export type BrowserClientPageCommandRoute = {
+type BrowserClientPageCommandRoute = {
   dependencies: BrowserClientPageCommandExecutorDependencies
   authority: BrowserClientPageAuthorityIdentity
   pages: Map<string, BrowserClientRetainedPage>

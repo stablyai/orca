@@ -3,8 +3,8 @@ import {
   DEFAULT_ACTIVITY_INBOX_STATUS_FILTER,
   DEFAULT_AGENTS_GROUP_BY,
   DEFAULT_AGENTS_READ_FILTER
-} from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
-import { normalizeVisibleExecutionHostIds } from '../../../../../shared/execution-host/execution-host'
+} from '#shared/agent-status/presentation/agents-view-thread-filters'
+import { normalizeVisibleExecutionHostIds } from '#shared/execution-host/execution-host'
 import { toggleCollapsedGroupSet } from './collapsed-group-toggle'
 import type { AppStoreSet } from '../../types'
 

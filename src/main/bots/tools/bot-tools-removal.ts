@@ -49,7 +49,9 @@ async function signOut(home: BotToolsHome, name: string, server: BotToolServer |
   } else if (server && 'url' in server && !keepSignIn) {
     // Codex keeps a sign-in by name and URL, so a later tool of the same name would reuse it.
     const config = `mcp_servers.${name}.url=${JSON.stringify(server.url)}`
-    await runBotToolsCli(cli, ['mcp', 'logout', name, '-c', config]).catch(() => null)
+    // Without a keyring only "file" deletes the stored sign-in; it still clears a keyring first.
+    const store = 'mcp_oauth_credentials_store="file"'
+    await runBotToolsCli(cli, ['mcp', 'logout', name, '-c', config, '-c', store]).catch(() => null)
   }
 }
 

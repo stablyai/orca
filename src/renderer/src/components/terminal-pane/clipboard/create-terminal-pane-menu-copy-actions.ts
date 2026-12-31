@@ -6,8 +6,8 @@ import {
   copyTerminalPaneMenuTerminalId
 } from './terminal-pane-menu-copy-actions'
 import { useAppStore } from '@/store/index'
-import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import { toHostSessionPaneKey } from '../../../../../shared/workspace-layout/terminal-surface-id'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { toHostSessionPaneKey } from '#shared/workspace-layout/terminal-surface-id'
 import type {
   TerminalPaneAgentIdCopy,
   UseTerminalPaneContextMenuDeps

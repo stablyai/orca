@@ -71,7 +71,7 @@ describe('readOpenCodeGoStoredCredential', () => {
     })
   })
 
-  it('prefers a /connect Go key over the Console sign-in', () => {
+  it('puts a /connect Go key ahead of the Console sign-in, and keeps both', () => {
     writeCredentials([
       { integration: 'opencode', active: 1, value: consoleLogin() },
       { integration: 'opencode-go', active: null, value: { type: 'key', key: 'fixture-go-key' } }
@@ -79,7 +79,19 @@ describe('readOpenCodeGoStoredCredential', () => {
     expect(readOpenCodeGoStoredCredential(dbPath)).toEqual({
       status: 'found',
       integration: 'opencode-go',
-      key: 'fixture-go-key'
+      key: 'fixture-go-key',
+      consoleLogin: { key: 'fixture-access-token', orgId: 'org_fixture' }
+    })
+  })
+
+  it('reads the key OpenCode 2.6 saves without an org', () => {
+    writeCredentials([
+      { integration: 'opencode', active: 1, value: { type: 'key', key: 'fixture-key' } }
+    ])
+    expect(readOpenCodeGoStoredCredential(dbPath)).toEqual({
+      status: 'found',
+      integration: 'opencode',
+      key: 'fixture-key'
     })
   })
 

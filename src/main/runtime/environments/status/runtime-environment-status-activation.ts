@@ -6,7 +6,7 @@ import {
 } from '../connections/runtime-environment-request-connections'
 import { isRuntimeEnvironmentManuallyDisconnected } from '../connectivity/runtime-environment-manual-disconnect'
 
-export type SavedRuntimeEnvironmentStatusActivator = {
+type SavedRuntimeEnvironmentStatusActivator = {
   activate: (options?: { onlyNew: true }) => Promise<void>
   forget: (environmentId: string) => void
 }

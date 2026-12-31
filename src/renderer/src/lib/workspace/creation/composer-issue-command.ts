@@ -3,7 +3,7 @@ import {
   canUseIssueCommandForLinkedItemProvider,
   renderIssueCommandTemplate
 } from '@/lib/workspace/creation/new-workspace'
-import type { WorkspaceLinkedItem as FolderWorkspaceLinkedTask } from '../../../../../shared/worktree/types'
+import type { WorkspaceLinkedItem as FolderWorkspaceLinkedTask } from '#shared/worktree/types'
 
 type ComposerIssueCommandInput = {
   enabled: boolean
@@ -13,7 +13,7 @@ type ComposerIssueCommandInput = {
   artifactUrl: string | null
 }
 
-export function shouldPrepareComposerIssueCommand(input: ComposerIssueCommandInput): boolean {
+function shouldPrepareComposerIssueCommand(input: ComposerIssueCommandInput): boolean {
   return (
     input.enabled &&
     canUseIssueCommandForLinkedItemProvider(input.provider) &&

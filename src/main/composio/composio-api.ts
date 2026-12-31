@@ -45,9 +45,9 @@ import {
   composioErrorOf,
   isComposioLimit,
   isComposioPlanLimit,
-  parseJson,
   retryAfterMs
 } from './composio-api-errors'
+import { parseJsonOrNull } from '#shared/json/parse-json-or-null'
 
 export { ComposioNeedsOwnSignInError } from './composio-api-errors'
 
@@ -85,7 +85,7 @@ export class ComposioApi {
     } catch {
       throw new ComposioUnavailableError('Composio didn’t answer. Check your connection.')
     }
-    const json = parseJson(text)
+    const json = parseJsonOrNull(text)
     // 403 is one endpoint the key may not use; only 401 says the key itself is refused.
     if (response.status === 401) {
       throw new ComposioKeyRejectedError()

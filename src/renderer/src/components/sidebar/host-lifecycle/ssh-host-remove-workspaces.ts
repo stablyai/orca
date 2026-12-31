@@ -1,13 +1,10 @@
 import { registerWindowCloseGuard } from '@/app-shell/shutdown/window-close-request-coordinator'
 import { hydrateNativeChatComposerDrafts } from '@/store/native-chat/drafts/native-chat-composer-draft-load'
 import { nativeChatComposerDraftWritesSettled } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
-import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import type { ConfirmedUnsavedDiscards } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
-import {
-  toSshExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
+import { toSshExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { useAppStore } from '@/store'
 import {
   worktreeHostMatchOptions,

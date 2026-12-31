@@ -1,4 +1,4 @@
-export type RichMarkdownTableControlPoint = { left: number; top: number }
+type RichMarkdownTableControlPoint = { left: number; top: number }
 
 type ContentRect = {
   bottom: number
@@ -19,7 +19,7 @@ type TableControlLayoutInput = {
   table: ContentRect
 }
 
-export type RichMarkdownTableControlLayout = {
+type RichMarkdownTableControlLayout = {
   addColumn: RichMarkdownTableControlPoint
   addRow: RichMarkdownTableControlPoint
   columnMenu: RichMarkdownTableControlPoint

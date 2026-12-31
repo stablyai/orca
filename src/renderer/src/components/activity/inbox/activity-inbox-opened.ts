@@ -1,9 +1,9 @@
-import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/chat-pane-address'
+import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import { activityInboxKind, isActivityInboxThreadRead } from './activity-inbox'
 import { isRunningActivityState } from '../events/activity-event-state'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 
 /**
  * The last opened row stays until another opens, even once it stops being listed (its agent went back to work,
@@ -41,7 +41,13 @@ export function withOpenedEntry(
     return [...entries, { ...opened, gone: true }]
   }
   // Listed again only once it no longer waits on you, so it is no to-do now.
-  const { todo: _wasToDo, running: wasRunning, liveOnly: wasLiveOnly, ...rest } = opened
+  const {
+    todo: _wasToDo,
+    result: _wasUnread,
+    running: wasRunning,
+    liveOnly: wasLiveOnly,
+    ...rest
+  } = opened
   const kind = activityInboxKind(thread)
   // A row opened as progress follows its pane as Show all chats would list it, even once the option turns off in
   // another window; a row opened as news stays news.

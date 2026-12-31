@@ -3,8 +3,8 @@ import type { Translate } from '@/i18n/use-translate'
 import {
   getCancelledCheckCount,
   getProviderChecksOutcome
-} from '../../../../shared/source-control/checks/provider-check-summary'
-import type { ProviderCheckSummary } from '../../../../shared/github/pull-requests/pull-request-types'
+} from '#shared/source-control/checks/provider-check-summary'
+import type { ProviderCheckSummary } from '#shared/github/pull-requests/pull-request-types'
 
 type ChecksPillItem = { checksSummary?: ProviderCheckSummary }
 

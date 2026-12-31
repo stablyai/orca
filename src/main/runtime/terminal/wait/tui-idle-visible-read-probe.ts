@@ -23,7 +23,7 @@ import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 
 const TUI_IDLE_VISIBLE_PROBE_SETTLE_MARGIN_MS = 10
 
-export type TuiIdleVisibleReadProbeHost = {
+type TuiIdleVisibleReadProbeHost = {
   readTerminal(
     handle: string,
     opts: { screen?: boolean },

@@ -6,7 +6,7 @@ import { OrchestrationError } from '../orchestration-error'
 import { callerMailProvenance } from '../db/messages/message-orca-provenance'
 import { pairedServerSendRefusal } from '../paired-server-follow-up-refusal'
 import { encodeFederatedControlMessage } from '../legacy-remote/federation-control-message'
-import { ORCHESTRATION_FEDERATION_CONTROL_MAIL_PROTOCOL_VERSION } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { ORCHESTRATION_FEDERATION_CONTROL_MAIL_PROTOCOL_VERSION } from '#shared/orchestration/orchestration-runtime-capabilities'
 import { recordReceiptBeforeNudge } from '../../rpc/methods/orchestration/messaging/mutation-replay-nudge'
 import type { SendParams } from '../../rpc/methods/orchestration/messaging/send-params'
 import type { SendReceipt } from '../../rpc/methods/orchestration/messaging/send-recipient-warning'
@@ -112,7 +112,7 @@ export function sendFederatedControlMail(args: {
   return recordReceiptBeforeNudge(
     recordMutationReceipt,
     receipt,
-    () => runtime.ensureOrchestrationFederationRelay(messageRunId),
+    () => runtime.parts.orchestration.ensureOrchestrationFederationRelay(messageRunId),
     { kind: 'federation', ...(messageRunId ? { runId: messageRunId } : {}) }
   )
 }

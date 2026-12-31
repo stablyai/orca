@@ -1,6 +1,6 @@
-import type { BrowserCookieImportResult } from '../../../shared/browser/workspaces/browser-workspace-types'
-import { browserCookieImportFailure } from '../../../shared/browser/cookies/browser-cookie-import-failure-copy'
-import { cookieImportSite } from '../../../shared/browser/cookies/cookie-import-sites'
+import type { BrowserCookieImportResult } from '#shared/browser/workspaces/browser-workspace-types'
+import { browserCookieImportFailure } from '#shared/browser/cookies/browser-cookie-import-failure-copy'
+import { cookieImportSite } from '#shared/browser/cookies/cookie-import-sites'
 import type { DetectedBrowser } from './sources/browser-cookie-source-profiles'
 import type { CookieImportOptions } from './imports/cookie-import-contracts'
 import { importChromiumCookies } from './chromium/import-cookies'
@@ -19,6 +19,9 @@ export async function importCookiesFromBrowser(
 ): Promise<BrowserCookieImportResult> {
   if (isTeamBrowserCookieImportBlocked()) {
     return browserCookieImportFailure('blockedByTeamPolicy')
+  }
+  if (browser.privacyDenied) {
+    return browserCookieImportFailure('macFullDiskAccess', { browser: browser.label })
   }
   if (options.signal?.aborted) {
     return { ok: false, reason: 'Import was canceled.' }

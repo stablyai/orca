@@ -3,20 +3,20 @@
 import { readdir, readFile, realpath, stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import type { z } from 'zod'
-import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import { BOT_IMPORT_APP_LABELS, type BotImportSource } from '../../shared/bots/create/bot-import'
+import { readInjectedAgentSessionId } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { BOT_IMPORT_APP_LABELS, type BotImportSource } from '#shared/bots/create/bot-import'
 import {
   BotImportDoneInputSchema,
   BotImportPlanInputSchema
-} from '../../shared/bots/create/bot-import-cards'
-import { BOT_TEXT_LEFT_OUT, redactBotText } from '../../shared/bots/sharing/bot-text-scan'
+} from '#shared/bots/create/bot-import-cards'
+import { BOT_TEXT_LEFT_OUT, redactBotText } from '#shared/bots/sharing/bot-text-scan'
 import { botImportReadRefusal } from './bot-import-read-refusal'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { decodeInputText, readStdin } from '../arguments/flag-or-stdin-payload'
 import { getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { callBots } from './bot'
+import { callBots } from './bot-client'
 import { resolveCallerFilePath } from '../arguments/caller-file-path'
 
 function requireCaller(): string {
@@ -50,7 +50,7 @@ async function readCardFile<T>(path: string, cwd: string, schema: z.ZodType<T>):
   return parsed.data
 }
 
-export function formatBotImportSources(sources: readonly BotImportSource[]): string {
+function formatBotImportSources(sources: readonly BotImportSource[]): string {
   if (sources.length === 0) {
     return 'No OpenClaw, Hermes or OpenBot bots on this computer.'
   }
