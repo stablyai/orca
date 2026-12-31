@@ -357,7 +357,7 @@ export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> 
       await get().fetchAllWorktrees()
       await get().fetchWorktreeLineage()
       await get().fetchBrowserSessionProfiles()
-      return true
+      return isLatestChoice()
     } catch (err) {
       console.error('Failed to switch runtime environment:', err)
       toast.error(translate('auto.store.slices.settings.e12dab333b', 'Failed to switch servers'), {

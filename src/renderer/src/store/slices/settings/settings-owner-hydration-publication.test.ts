@@ -256,7 +256,7 @@ describe('default server switch racing other settings work', () => {
     await reached(ownerReads, 'env-a')
     expect(await toLocal).toBe(true)
     ownerReads['env-a']!.open()
-    await toA
+    expect(await toA).toBe(false)
 
     expect(saved.activeRuntimeEnvironmentId).toBeNull()
     expect(store().settings).toMatchObject({
