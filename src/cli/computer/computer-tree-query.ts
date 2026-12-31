@@ -4,7 +4,7 @@ import {
   type ComputerTreeElement
 } from '#shared/computer/computer-use-tree-text'
 
-export type ComputerTreeQuery = {
+type ComputerTreeQuery = {
   query?: string
   maxElements?: number
 }

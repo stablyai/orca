@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, type RefObject } from 'react'
 /** One open viewer, across the images it steps through (each mounts its own body): where focus was
  *  when it opened, the opener's ancestors (to find its replacement), and how many bodies are
  *  mounted. */
-export type NativeChatMediaViewerFocusSession = {
+type NativeChatMediaViewerFocusSession = {
   opener: Element | null
   around: Element[]
   bodies: number

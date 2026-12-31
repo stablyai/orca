@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  clipAtWord,
   sliceAtCodeUnitLimit,
   sliceAtGraphemeCodeUnitLimit,
   sliceFromCodeUnitStart,
@@ -44,5 +45,13 @@ describe('surrogate-safe slices', () => {
   it('falls back to a surrogate-safe cut when the first grapheme cluster exceeds the limit', () => {
     expect(sliceAtGraphemeCodeUnitLimit(`e${'\u0301'.repeat(10)}b`, 4)).toBe('e\u0301\u0301\u0301')
     expect(sliceAtGraphemeCodeUnitLimit('👨‍👩‍👧‍👦b', 3)).toBe('👨\u200d')
+  })
+
+  it('keeps complete words when a trailing emoji crosses the limit', () => {
+    const preview = `${'a'.repeat(119)} ${'b'.repeat(117)}`
+    const topic = `${'😀'.repeat(19)}. ${'b'.repeat(37)}`
+
+    expect(clipAtWord(`${preview}👨‍👩‍👧‍👦`, 240)).toBe(`${preview}…`)
+    expect(clipAtWord(`${topic}👨‍👩‍👧‍👦`, 80)).toBe(`${topic}…`)
   })
 })

@@ -10,9 +10,11 @@ export const LEADING_CLAUSE_PUNCT_RE =
   /^(?:(?!\.(?:NET|Net)(?!\p{L}))[\s.!?;,\u3002\uFF61\uFF01\uFF1F\uFF1B])+/u
 // The dots in ".NET", "ASP.NET" and "System.Text"; "login.Then" is a sentence end without its space.
 const NAME_DOT_SOURCE = String.raw`(?<!\.)\.(?=(?:NET|Net)(?!\p{L}))|\.(?=\p{Lu})(?<=(?<![\p{LC}\p{N}])\p{Lu}[\p{LC}\p{N}]*\.)`
+// The last dot of "e.g.", "i.e." and "vs." does not end the sentence.
+export const NOT_AFTER_ABBREVIATION_SOURCE = String.raw`(?<!(?<![\p{L}\p{N}.])(?:[Ee]\.g|[Ii]\.e|[Vv]s))`
 // A dot before a lowercase letter, digit or path slash belongs to a file name or version.
 const CLAUSE_SPLIT_RE = new RegExp(
-  String.raw`(?!${NAME_DOT_SOURCE})\.(?![\p{Ll}\p{N}]|\.?[/\\])|[!?;\u3002\uFF61\uFF01\uFF1F\uFF1B\n\r\u2028\u2029]`,
+  String.raw`(?!${NAME_DOT_SOURCE})${NOT_AFTER_ABBREVIATION_SOURCE}\.(?![\p{Ll}\p{N}]|\.?[/\\])|[!?;\u3002\uFF61\uFF01\uFF1F\uFF1B\n\r\u2028\u2029]`,
   'u'
 )
 // The "#" in "C#" and each "+" in "C++", but not the "#" in "bug#12".

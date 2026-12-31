@@ -1,4 +1,4 @@
-import { bindPluginSnapshot } from '../plugins/plugin-snapshot-sender'
+import { bindPluginSnapshot } from './backend-plugin-snapshot-sender'
 import { networkInterfaces } from 'node:os'
 import { dirname } from 'node:path'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
@@ -64,6 +64,13 @@ async function loadHost(
       getDesktopFrameServices: () => actions.frames,
       registerImageHandler: core.desktop.registerImageHandler,
       bindHostViews: actions.bindHostViews,
+      openFrameDevTools: async (pluginKey) => {
+        const count = await core.desktop.call({ kind: 'inspect', pluginKey })
+        if (typeof count !== 'number') {
+          throw new Error('Plugin unavailable')
+        }
+        return count
+      },
       bindSnapshot: (service, register, initial, helpers) =>
         bindPluginSnapshot(core, store, service, register, core.desktop.publish, initial, helpers),
       bindHostNotices: (service) => {
@@ -83,7 +90,7 @@ export async function startBackendPlugins(
   shortcuts: BackendBootstrap['pluginShortcuts']
 ): Promise<BackendPlugins> {
   const core: BackendPlugins = {
-    desktop: createPluginDesktop(call),
+    desktop: createPluginDesktop(call, runtime),
     runtime,
     keybindings: {
       getOverrides: () => shortcuts?.overrides ?? store.getSettings().keybindings ?? {},
@@ -141,7 +148,12 @@ export async function startBackendPlugins(
   return core
 }
 
-const profileWrites = new Set(['plugins:consent', 'plugins:setEnabled', 'plugins:remove'])
+const profileWrites = new Set([
+  'plugins:consent',
+  'plugins:setEnabled',
+  'plugins:remove',
+  'plugins:installMarketplacePlugin'
+])
 
 export function registerBackendPluginHandlers(
   core: BackendPlugins,

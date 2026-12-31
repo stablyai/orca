@@ -17,7 +17,7 @@ export async function typeEmulatorText(
   })
 }
 
-export type SimulatorKeyboardLayout = { physicalKeys: boolean; printableAsText: boolean }
+type SimulatorKeyboardLayout = { physicalKeys: boolean; printableAsText: boolean }
 
 /** Puts this desktop's simulator on the Mac's layout, so physical keys type what they show. A paired
  *  server's simulator is left alone: the sync would apply that Mac's layout, not this keyboard's,
@@ -29,10 +29,8 @@ export async function syncSimulatorKeyboardLayout(
   if (target.kind !== 'local') {
     return { physicalKeys: false, printableAsText: true }
   }
-  const result = await callRuntimeRpc<{ physicalKeys: boolean }>(
-    target,
-    'emulator.syncKeyboardLayout',
-    { worktree: worktreeId }
-  )
+  const result = await callRuntimeRpc(target, 'emulator.syncKeyboardLayout', {
+    worktree: worktreeId
+  })
   return { physicalKeys: result.physicalKeys === true, printableAsText: false }
 }

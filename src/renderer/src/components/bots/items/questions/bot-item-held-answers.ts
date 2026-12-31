@@ -4,8 +4,8 @@
 import { useCallback, useEffect, useMemo } from 'react'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import type { Translate } from '@/i18n/use-translate'
-import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
-import type { BotItemQuestionShape } from '../../../../../../shared/bots/items/bot-item-ask'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
+import type { BotItemQuestionShape } from '#shared/bots/items/bot-item-ask'
 import {
   botItemHeldAnswersAfterDelivery,
   readBotItemHeldAnswers,
@@ -13,8 +13,8 @@ import {
   type BotItemHeldAnswer,
   type BotItemHeldAnswers,
   type BotItemHeldAnswersLimit
-} from '../../../../../../shared/bots/items/bot-item-held-answers'
-import type { BotItemPendingIntent } from '../../../../../../shared/bots/items/bot-item-pending-comments'
+} from '#shared/bots/items/bot-item-held-answers'
+import type { BotItemPendingIntent } from '#shared/bots/items/bot-item-pending-comments'
 import { useNativeChatDraft } from '../../../native-chat/drafts/use-native-chat-draft'
 import {
   addRestoredNativeChatDraftImages,

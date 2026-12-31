@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { PersistedTrustedOrcaHooks } from '../../../../src/shared/workspace-setup/orca-yaml-hook-types'
-import { ARCHIVE_HOOK_FAILED_REMOVAL_CODE } from '../../../../src/shared/worktree/removal/archive-hook-removal-gate'
+import type { PersistedTrustedOrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
+import { ARCHIVE_HOOK_FAILED_REMOVAL_CODE } from '#shared/worktree/removal/archive-hook-removal-gate'
 import { translate } from '../../i18n/mobile-i18n'
 
 export function removeHostErrorMessage(unavailable: boolean): string {
@@ -19,18 +19,18 @@ import {
   HookTrustUnansweredError,
   persistOrcaHookTrustApproval
 } from '../../new-workspace/creation/setup-hook-trust'
-import { triggerError, triggerMediumImpact } from '../../platform/haptics/haptics'
+import { triggerError } from '../../platform/haptics/haptics'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import { requestWorktreeRemove } from './worktree-remove-request'
-import { removeWorktreeRow } from '../../worktree/row-presentation/worktree-host-row-identity'
+import { markRowDelete } from '../../worktree/catalog/row-deletes'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { HostScreenState } from '../use-host-screen-state'
 import { useWorktreeDeleteFailure } from './use-worktree-delete-failure'
 import { decideArchiveHookRun } from './archive-hook-run-decision'
 
 // Keep the clients the delete started on, so a host switch cannot redirect a pending approval.
-export type RowClients = { rowClient: RpcClient; desktopClient: RpcClient }
+export type RowClients = { hostId: string; rowClient: RpcClient; desktopClient: RpcClient }
 
 /** Whether `client` is still on the connection it had when the user pressed; false at once if it had none. */
 function sameConnectionCheck(client: RpcClient): () => boolean {
@@ -44,7 +44,7 @@ function sameConnectionCheck(client: RpcClient): () => boolean {
 
 function unreachableError(): Error {
   return new Error(
-    translate('common.loadError.unreachable', "Couldn't reach the desktop. Try again.")
+    translate('common.loadError.unreachable', "Couldn't reach your computer. Try again.")
   )
 }
 
@@ -89,21 +89,27 @@ function useUnreachableReport(
   )
 }
 
-// Delete Anyway's explicit waiver for a failed hook, carried through the trust prompt.
-type ArchiveHookWaiver = { allowFailedArchiveHook?: true }
+function restoreRow({ hostId, item }: Pick<RowClients, 'hostId'> & { item: Worktree }): void {
+  markRowDelete(hostId, item, 'failed')
+}
+
+// What the user accepted, carried through the trust prompt: losing the changes the confirm named, and Delete Anyway's
+// explicit waiver for a failed hook.
+type DeleteWaiver = { force: boolean; allowFailedArchiveHook?: true }
 
 export type ArchiveHookTrustRequest = RowClients & {
   item: Worktree
   prompt: OrcaHookTrustPrompt
   trust: PersistedTrustedOrcaHooks
   repos: readonly { id: string }[] | null
-  waiver: ArchiveHookWaiver
+  waiver: DeleteWaiver
   /** Approved, while the script is read again. */
   checking?: true
 }
 
 export type ArchiveHookFailure = RowClients & {
   item: Worktree
+  force: boolean
   message: string
   /** The script content approved for this delete, so Delete Anyway doesn't ask again. */
   approvedArchiveHash?: string
@@ -113,21 +119,17 @@ export function useHostWorktreeDelete(args: {
   client: RpcClient | null
   clientForRow: (item: Worktree) => RpcClient | null
   fetchWorktrees: () => Promise<void>
-  onRowTaken?: (row: Worktree, taken: boolean | 'deleted') => void
+  hostId: string | undefined
+  listElsewhere: boolean
   state: HostScreenState
 }) {
-  const { client, clientForRow, fetchWorktrees, onRowTaken, state } = args
-  const { reportDeleteFailure, reportWorktreeKept, ...deleteFailure } =
-    useWorktreeDeleteFailure(client)
+  const { client, clientForRow, fetchWorktrees, hostId, listElsewhere, state } = args
+  const { reportDeleteFailure, reportWorktreeKept, ...deleteFailure } = useWorktreeDeleteFailure(
+    client,
+    state
+  )
   const reportUnreachable = useUnreachableReport(reportDeleteFailure)
-  const {
-    clientRef,
-    desktopRepos,
-    serverWorkspaces,
-    setActionError,
-    setLastKnownWorktrees,
-    setWorktrees
-  } = state
+  const { clientRef, desktopRepos, serverWorkspaces, setActionError } = state
   const [archiveTrustRequest, setArchiveTrustRequestState] =
     useState<ArchiveHookTrustRequest | null>(null)
   // Read synchronously when a second delete resolves while a prompt is up.
@@ -144,66 +146,54 @@ export function useHostWorktreeDelete(args: {
     [client]
   )
 
-  const hideRow = useCallback((item: Worktree) => {
-    if (onRowTaken) {
-      onRowTaken(item, true)
-      return
-    }
-    const removeFromList = (list: Worktree[]) => removeWorktreeRow(list, item)
-    setWorktrees(removeFromList)
-    setLastKnownWorktrees(removeFromList)
-  }, [])
-  const restoreRow = useCallback((item: Worktree, clients: RowClients) => {
-    if (onRowTaken) {
-      onRowTaken(item, false)
-      return
-    }
-    // After a host switch the list is another desktop's; the old desktop's row must not join it.
-    if (clients.desktopClient !== clientRef.current) {
-      return
-    }
-    // Server rows live in serverWorkspaces, not the desktop's lists; a poll may also have re-added the row.
-    if (item.hostId?.startsWith('runtime:')) {
-      return
-    }
-    const putBack = (list: Worktree[]) => [...removeWorktreeRow(list, item), item]
-    setWorktrees(putBack)
-    setLastKnownWorktrees(putBack)
-  }, [])
-
-  // A prompt its replaced client left behind can't be answered, so a list drawn elsewhere gets the row back.
+  // A prompt its replaced client left behind can't be answered, so the row comes back.
   useEffect(() => {
-    if (onRowTaken && archiveTrustRequest && !onThisDesktop(archiveTrustRequest)) {
+    if (archiveTrustRequest && !onThisDesktop(archiveTrustRequest)) {
       setArchiveTrustRequest(null)
-      onRowTaken(archiveTrustRequest.item, false)
+      restoreRow(archiveTrustRequest)
     }
-  }, [archiveTrustRequest, onRowTaken, onThisDesktop, setArchiveTrustRequest])
+  }, [archiveTrustRequest, onThisDesktop, setArchiveTrustRequest])
+
+  // Leaving takes the prompt along, and one still on its way never shows: both leave the workspace as it was.
+  const screenGoneRef = useRef(false)
+  useEffect(() => {
+    screenGoneRef.current = false
+    return () => {
+      screenGoneRef.current = true
+      if (archiveTrustRequestRef.current) {
+        restoreRow(archiveTrustRequestRef.current)
+        setArchiveTrustRequest(null)
+      }
+    }
+  }, [setArchiveTrustRequest])
 
   const removeWorktree = useCallback(
     async (
       item: Worktree,
       clients: RowClients,
-      hooks: ArchiveHookWaiver & { runHooks: boolean },
+      options: DeleteWaiver & { runHooks: boolean },
       sameConnection: () => boolean,
       approvedArchiveHash?: string
     ) => {
-      hideRow(item)
+      markRowDelete(clients.hostId, item, 'asked')
       try {
         const beforeSend = refuseUnless(sameConnection)
-        const result = await requestWorktreeRemove(clients.rowClient, item, hooks, beforeSend)
+        const result = await requestWorktreeRemove(clients.rowClient, item, options, beforeSend)
         if (result.accepted) {
-          onRowTaken?.(item, 'deleted')
+          markRowDelete(clients.hostId, item, 'accepted')
           return
         }
         triggerError()
-        restoreRow(item, clients)
+        restoreRow({ ...clients, item })
         if (result.kept) {
           reportWorktreeKept(clients.desktopClient, item, result.kept)
         } else if (result.refusal?.code === ARCHIVE_HOOK_FAILED_REMOVAL_CODE) {
           setArchiveHookFailure({
+            hostId: clients.hostId,
             rowClient: clients.rowClient,
             desktopClient: clients.desktopClient,
             item,
+            force: options.force,
             message: result.refusal.message,
             ...(approvedArchiveHash ? { approvedArchiveHash } : {})
           })
@@ -212,13 +202,13 @@ export function useHostWorktreeDelete(args: {
         }
       } catch (error) {
         triggerError()
-        restoreRow(item, clients)
+        restoreRow({ ...clients, item })
         reportDeleteFailure(clients.desktopClient, item, removalFailure(error))
       } finally {
         void fetchWorktrees()
       }
     },
-    [fetchWorktrees, hideRow, onRowTaken, reportDeleteFailure, reportWorktreeKept, restoreRow]
+    [fetchWorktrees, reportDeleteFailure, reportWorktreeKept]
   )
 
   // Every attempt, Delete Anyway included, re-reads the script: it may have changed since approval.
@@ -226,7 +216,7 @@ export function useHostWorktreeDelete(args: {
     async (
       item: Worktree,
       clients: RowClients,
-      waiver: ArchiveHookWaiver,
+      waiver: DeleteWaiver,
       approvedArchiveHash?: string
     ) => {
       const sameConnection = sameConnectionCheck(clients.desktopClient)
@@ -235,7 +225,7 @@ export function useHostWorktreeDelete(args: {
         return
       }
       // Hide at once, as before trust was asked; the row returns if the delete is cancelled.
-      hideRow(item)
+      markRowDelete(clients.hostId, item, 'asked')
       // Count each server-owned repo once: an always-trust must not cover a same-id repo on another host.
       const serverRepos = new Map(
         serverWorkspaces.worktrees.map((row) => [
@@ -248,14 +238,14 @@ export function useHostWorktreeDelete(args: {
         // Without the desktop's catalog a same-id repo elsewhere can't be ruled out, so only an exact-script approval counts.
         // A list drawn elsewhere never reads every host's repos.
         repos:
-          desktopRepos.length > 0 && !onRowTaken
+          desktopRepos.length > 0 && !listElsewhere
             ? [...desktopRepos, ...serverRepos.values()]
             : null,
         item,
         approvedArchiveHash
       })
       if (decision.kind === 'unreachable' || !sameConnection()) {
-        restoreRow(item, clients)
+        restoreRow({ ...clients, item })
         reportUnreachable(item, clients)
         return
       }
@@ -269,9 +259,13 @@ export function useHostWorktreeDelete(args: {
         )
         return
       }
-      // One prompt at a time; a later delete waiting on trust is left undone.
-      if (onThisDesktop(archiveTrustRequestRef.current)) {
-        restoreRow(item, clients)
+      // One prompt at a time, for the computer on screen; another delete waiting on trust is left undone.
+      if (
+        screenGoneRef.current ||
+        clients.desktopClient !== clientRef.current ||
+        onThisDesktop(archiveTrustRequestRef.current)
+      ) {
+        restoreRow({ ...clients, item })
         return
       }
       setArchiveTrustRequest({
@@ -284,34 +278,30 @@ export function useHostWorktreeDelete(args: {
       })
     },
     [
+      clientRef,
       desktopRepos,
-      hideRow,
+      listElsewhere,
       onThisDesktop,
       removeWorktree,
       reportUnreachable,
-      restoreRow,
       serverWorkspaces,
       setArchiveTrustRequest
     ]
   )
 
   const handleDeleteWorktree = useCallback(
-    async (item: Worktree) => {
+    async (item: Worktree, force: boolean) => {
       const rowClient = clientForRow(item)
-      if (!client) {
+      if (!client || !hostId) {
         triggerError()
         setActionError(unreachableError().message)
       } else if (!rowClient) {
         reportUnreachable(item, { desktopClient: client }, rowUnreachableError(client))
       } else {
-        // The confirm press; the row hides at once, so a later success would buzz on nothing.
-        if (sameConnectionCheck(client)()) {
-          triggerMediumImpact()
-        }
-        await deleteWithArchiveTrust(item, { rowClient, desktopClient: client }, {})
+        await deleteWithArchiveTrust(item, { hostId, rowClient, desktopClient: client }, { force })
       }
     },
-    [client, clientForRow, deleteWithArchiveTrust, reportUnreachable, setActionError]
+    [client, clientForRow, deleteWithArchiveTrust, hostId, reportUnreachable, setActionError]
   )
 
   // Taken synchronously so a second tap on the drawer finds nothing to act on.
@@ -344,7 +334,7 @@ export function useHostWorktreeDelete(args: {
       setArchiveTrustRequest(null)
       // Only the approved script goes ahead: one that is gone must not mean deleting without it.
       if (decision.kind !== 'run' || !decision.approvedScript || !sameConnection()) {
-        restoreRow(request.item, request)
+        restoreRow(request)
         const answered = decision.kind !== 'unreachable' && sameConnection()
         const error = answered ? new Error(trustSaveMessage(null)) : undefined
         reportUnreachable(request.item, request, error)
@@ -357,12 +347,12 @@ export function useHostWorktreeDelete(args: {
           repos: request.repos,
           repoId: request.prompt.repoId,
           contentHash: request.prompt.contentHash,
-          alwaysTrust: alwaysTrust && !onRowTaken,
+          alwaysTrust: alwaysTrust && !listElsewhere,
           kind: 'archive',
           guard: { failWhenDisconnected: true, beforeSend: refuseUnless(sameConnection) }
         })
       } catch (error) {
-        restoreRow(request.item, request)
+        restoreRow(request)
         if (error instanceof HookTrustUnansweredError) {
           reportUnreachable(request.item, request)
         } else {
@@ -380,10 +370,10 @@ export function useHostWorktreeDelete(args: {
     },
     [
       archiveTrustRequest,
+      listElsewhere,
       onThisDesktop,
       removeWorktree,
       reportUnreachable,
-      restoreRow,
       setActionError,
       setArchiveTrustRequest
     ]
@@ -394,16 +384,17 @@ export function useHostWorktreeDelete(args: {
     const request = archiveTrustRequestRef.current?.checking ? null : takeArchiveTrustRequest()
     if (request) {
       const sameConnection = sameConnectionCheck(request.desktopClient)
-      void removeWorktree(request.item, request, { runHooks: false }, sameConnection)
+      const options = { ...request.waiver, runHooks: false }
+      void removeWorktree(request.item, request, options, sameConnection)
     }
   }, [removeWorktree, takeArchiveTrustRequest])
 
   const cancelArchiveTrust = useCallback(() => {
     const request = takeArchiveTrustRequest()
     if (request) {
-      restoreRow(request.item, request)
+      restoreRow(request)
     }
-  }, [restoreRow, takeArchiveTrustRequest])
+  }, [takeArchiveTrustRequest])
 
   const visibleFailure = onThisDesktop(archiveHookFailure)
 
@@ -413,7 +404,7 @@ export function useHostWorktreeDelete(args: {
       void deleteWithArchiveTrust(
         visibleFailure.item,
         visibleFailure,
-        { allowFailedArchiveHook: true },
+        { force: visibleFailure.force, allowFailedArchiveHook: true },
         visibleFailure.approvedArchiveHash
       )
     }

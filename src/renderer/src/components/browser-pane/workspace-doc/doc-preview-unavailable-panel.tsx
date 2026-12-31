@@ -1,5 +1,5 @@
 import { AlertCircle } from 'lucide-react'
-import type { DocPreviewFileFailureReason } from '../../../../../shared/document-preview/doc-preview-scheme'
+import type { DocPreviewFileFailureReason } from '#shared/document-preview/doc-preview-scheme'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { docPreviewFailureDetail } from './doc-preview-failure-messages'

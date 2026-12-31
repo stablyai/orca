@@ -10,6 +10,7 @@ export { STT_WORKER_EXITED_ERROR } from '#shared/speech/dictation/host-dictation
 export const STT_WORKER_HUNG_ERROR = 'The speech engine stopped responding. Try again.'
 
 export type SttWorkerRequest =
+  | { type: 'probe-backends'; speechModulesDir: string }
   | ({ type: 'init' } & SttRecognizerInit)
   | { type: 'open'; streamId: string; vocabulary: string[] }
   | { type: 'feed'; streamId: string; samples: Float32Array; sampleRate: number }
@@ -17,9 +18,19 @@ export type SttWorkerRequest =
   | { type: 'discard'; streamId: string }
   | { type: 'attach-audio'; streamId: string }
 
+export type SttAudioReplay = {
+  stallSeconds: number
+  behind(decoded: number): void
+  replace(port: MessagePortMain): boolean
+}
+
 export type SttWorkerProcess = Omit<WorkerRequestTransport, 'unref'> & {
   /** False when the process can't take a port (orcad's forked child), so audio stays on IPC. */
-  attachAudioPort(streamId: string, port: MessagePortMain): boolean
+  attachAudioPort(
+    streamId: string,
+    port: MessagePortMain,
+    enableReplay?: (control: SttAudioReplay) => void
+  ): boolean
 }
 export type SpawnSttWorkerProcess = () => SttWorkerProcess
 
@@ -32,6 +43,7 @@ export class SttWorkerChildProcess extends EventEmitter implements SttWorkerProc
     private readonly child: {
       send(message: SttWorkerRequest): void
       kill(): void
+      waitForExit?(): Promise<number>
       sendPort?(message: SttWorkerRequest, port: MessagePortMain): void
     }
   ) {
@@ -57,7 +69,7 @@ export class SttWorkerChildProcess extends EventEmitter implements SttWorkerProc
     if (!this.exited) {
       this.child.kill()
     }
-    return this.exit.promise
+    return this.child.waitForExit?.() ?? this.exit.promise
   }
 
   receiveMessage(message: unknown): void {

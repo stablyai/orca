@@ -7,9 +7,16 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
+import { botHostKey } from '#shared/bots/hosts/bot-host-key'
+import type { BotRef } from './bot-hosts'
 import { keepBotHostList } from './bot-host-kept-lists'
 import { reuseEqualJson } from '../../../shared/reuse-equal-json'
-import type { BotWorkIntro } from '#shared/bots/settings/bot-work-intro'
+import {
+  BOT_WORK_TOPICS,
+  type BotWorkIntro,
+  type BotWorkTopic
+} from '#shared/bots/settings/bot-work-intro'
+import type { BotWorkChoicesEdit } from '#shared/bots/settings/bot-work-choices'
 import type { BotNeedsYouCounts } from '../../../shared/bots/core/bot-change-scope'
 import {
   botHostEntryFacts,
@@ -76,6 +83,7 @@ export function publishBots(
   answer?: {
     threadReplies: boolean
     webhooks: boolean | undefined
+    teamsEvents?: boolean
     waits?: BotListWaits
     pairedServerAskBotIds?: readonly string[]
     needsYou?: Readonly<Record<string, number>>
@@ -98,8 +106,10 @@ export function publishBots(
   entry.bots = reuseEqualJson(entry.bots, stampBotHostEntries(hostId, next))
   if (answer) {
     entry.listed = 'read'
+    entry.firstReadEnded = true
     entry.threadReplies = answer.threadReplies
     entry.webhooks = answer.webhooks
+    entry.teamsEvents = answer.teamsEvents
     entry.waits = reuseEqualJson(entry.waits, answer.waits ?? {})
     entry.pairedServerAskBotIds = reuseEqualJson(
       entry.pairedServerAskBotIds,
@@ -141,6 +151,25 @@ export function publishBots(
   reflatten()
   publishAttention(hostId, entry, needsYou, pairedServerAskBotIds)
   listeners.notify()
+}
+
+let workSaves: ReadonlySet<string> = new Set()
+
+export const botWorkSaveKey = (bot: BotRef, topic: BotWorkTopic): string =>
+  `${botHostKey(bot.hostId, bot.id)} ${topic}`
+
+/** The work choices whose shown answer isn't saved yet, by `botWorkSaveKey`; a new set per change. */
+export const readBotWorkSaves = (): ReadonlySet<string> => workSaves
+
+export function markBotWorkSaves(bot: BotRef, updates: BotWorkChoicesEdit, saving: boolean): void {
+  const keys = BOT_WORK_TOPICS.filter((topic) => updates[topic] !== undefined).map((topic) =>
+    botWorkSaveKey(bot, topic)
+  )
+  if (keys.length > 0) {
+    const others = [...workSaves].filter((key) => !keys.includes(key))
+    workSaves = new Set(saving ? [...others, ...keys] : others)
+    listeners.notify()
+  }
 }
 
 /** An items notice's counts: the host's bots' Needs you counts change without a list read. */
@@ -224,10 +253,14 @@ export function setBotHostListing(
 /** A first read that failed settles the question, so nothing waits on it for the session. */
 export function markBotsListFailed(hostId: ExecutionHostId): void {
   const entry = entryOf(hostId)
-  if (entry?.listed === 'pending') {
-    entry.listed = 'failed'
-    listeners.notify()
+  if (!entry || entry.firstReadEnded) {
+    return
   }
+  entry.firstReadEnded = true
+  if (entry.listed === 'pending') {
+    entry.listed = 'failed'
+  }
+  listeners.notify()
 }
 
 /** Whether `hostId`'s first bot list read failed this session. */
@@ -309,8 +342,7 @@ let workIntrosRead = false
  *  and empty until every connected one was read once. */
 export function readBotWorkIntros(): ReadonlyMap<ExecutionHostId, BotWorkIntro> {
   workIntrosRead ||=
-    listingHydrated &&
-    liveHostIds.every((id) => /^(?:read|failed)$/.test(entryOf(id)?.listed ?? ''))
+    listingHydrated && liveHostIds.every((id) => entryOf(id)?.firstReadEnded === true)
   if (!workIntrosRead) {
     return workIntros
   }
@@ -329,6 +361,10 @@ export function readBotWorkIntros(): ReadonlyMap<ExecutionHostId, BotWorkIntro> 
 
 export function readBotWebhooks(hostId: ExecutionHostId): boolean | undefined {
   return entryOf(hostId)?.webhooks
+}
+
+export function readBotTeamsEvents(hostId: ExecutionHostId): boolean | undefined {
+  return entryOf(hostId)?.teamsEvents
 }
 
 /** The bot's waits still waiting, soonest deadline first. */
@@ -358,6 +394,17 @@ export function readBots(): readonly Bot[] {
 /** The same bots in the same order keep their list across host metadata changes. */
 export function readBotRoster(): readonly Bot[] {
   return roster
+}
+
+let pausedBots: readonly Bot[] = []
+
+/** The bots their host answered as paused this session, never from a kept list; stable until they change. */
+export function readPausedBots(): readonly Bot[] {
+  const next = flattened.filter((bot) => bot.paused && readBotHostListed(bot.hostId))
+  if (next.length !== pausedBots.length || next.some((bot, i) => bot !== pausedBots[i])) {
+    pausedBots = next
+  }
+  return pausedBots
 }
 
 export function readHasSyncedBot(): boolean {

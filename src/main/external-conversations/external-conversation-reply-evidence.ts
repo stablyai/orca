@@ -1,3 +1,5 @@
+import type { ConnectorClaimCut } from '../native-chat/agent-session-wire/recovery/structured-agent-session-connector-claims'
+import { agentJournalSubmissionProvenUnwritten } from '#shared/agent-session/requests/agent-session-queued-submission'
 import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentJournalRenderItem,
@@ -9,7 +11,6 @@ import type {
 } from '../../shared/agent-session/journal/agent-journal-bot-message-fields'
 import type { ConnectorReplyCutJournal } from '../connector-cloud/connector-reply-outbox'
 import type {
-  JournalConnectorReplyCut,
   JournalConnectorReplyExpect,
   JournalConnectorReplyOutcome,
   JournalConnectorReplyRow
@@ -69,6 +70,7 @@ export const turnVerdictOf = (turn: AgentJournalRenderItem) => {
 
 /** The journal around the rows, and what it proves about each. */
 export async function readReplyEvidence(
+  journal: ConnectorReplyCutJournal,
   chat: Pick<ReplyRecoveryChat, 'journalReads'>,
   sessionId: string,
   rows: readonly Unfilled[],
@@ -78,7 +80,12 @@ export async function readReplyEvidence(
   // them) to the head, without tool output: the whole journal can be hundreds of MB.
   const reads = await chat.journalReads(sessionId)
   const { snapshot } = await reads.operationWindow({
-    operationIds: [...new Set(rows.flatMap((r) => [r.messageId, ...(r.claimMessageId ?? [])]))],
+    caller: 'reply-evidence',
+    operationIds: [
+      ...new Set(
+        rows.flatMap((r) => (r.claimMessageId ? [r.messageId, r.claimMessageId] : r.messageId))
+      )
+    ],
     withoutToolOutput: true
   })
   const { openerIds } = await readJournalTurnOpenerRows(reads, snapshot.items)
@@ -93,6 +100,10 @@ export async function readReplyEvidence(
         (item.body.connectorDelivery.deliveryId === row.deliveryId ||
           item.body.connectorDelivery.carried?.includes(row.deliveryId) === true)
     )
+  const claimMessageOf = ({ claimMessageId: claim }: Unfilled) =>
+    claim === undefined
+      ? undefined
+      : snapshot.items.find((item) => item.itemId === agentJournalSubmissionKey(claim))
   const submissionByKey = (key: string | undefined) =>
     key === undefined
       ? undefined
@@ -111,6 +122,27 @@ export async function readReplyEvidence(
     )
     const turn = row && readAgentJournalTurn(row.body)
     return row && turn ? { row, turnId: turn.turnId, verdict: turnVerdictOf(row) } : undefined
+  }
+  // Recovery and the next account can race to see the refusal. Both reread rows after this.
+  const claims = new Map(
+    rows.flatMap((row) =>
+      row.cut?.kind === 'usage_limit' && row.claimMessageId
+        ? [[row.claimMessageId, row.cut] as const]
+        : []
+    )
+  )
+  for (const [claim, cut] of claims) {
+    const send = submissionByKey(agentJournalSubmissionKey(claim))
+    if (
+      send?.origin === 'host' &&
+      send.dispatchState === 'rejected' &&
+      !send.answeredInTurn &&
+      agentJournalSubmissionProvenUnwritten(send) &&
+      !turnOpenedBy(claim)
+    ) {
+      // If no further account takes the cut, its last refusal is why it stopped.
+      await journal.recut(claim, cut, rejectionOf(send).failure)
+    }
   }
   // Its turn's opener, a send answered into that turn, or the cut send itself (and
   // the sends still pending beside it when the cut is a send's).
@@ -185,7 +217,10 @@ export async function readReplyEvidence(
     isSupersededEmpty: supersededEmptyChecker(snapshot, turnRowOf, openerIdOf, openerIds),
     // Only turns that could have answered a row still unfilled.
     turns: () => {
-      const placed = rows.map((row) => messageOf(row)?.sequence ?? 0).filter((at) => at > 0)
+      // A row whose request is not in this journal starts at the continuation that claimed it.
+      const placed = rows
+        .map((row) => (messageOf(row) ?? claimMessageOf(row))?.sequence ?? 0)
+        .filter((at) => at > 0)
       const since = placed.length > 0 ? Math.min(...placed) : Number.POSITIVE_INFINITY
       return snapshot.items.filter((i) => i.sequence >= since && readAgentJournalTurn(i.body))
     }
@@ -200,16 +235,18 @@ export async function claimCut(
   journal: ConnectorReplyCutJournal,
   chat: Pick<ReplyRecoveryChat, 'journalReads'>,
   sessionId: string,
-  cut: JournalConnectorReplyCut,
+  { failedTurnId, ...cut }: ConnectorClaimCut,
   rejectionOf: (submission: AgentJournalSubmission) => { failure?: ConnectorFailure },
   reportConversationOf?: (sessionId: string) => { source: string; externalId: string } | undefined
 ): Promise<AgentJournalConnectorClaim | undefined> {
   const rows = await journal.read(sessionId)
   const unfilled = rows.filter((row) => !row.fill)
   if (unfilled.length > 0) {
-    const view = await readReplyEvidence(chat, sessionId, unfilled, rejectionOf)
+    const view = await readReplyEvidence(journal, chat, sessionId, unfilled, rejectionOf)
+    // Match the latest opener, but keep the reply on the root through unwritten refusals.
+    const latest = failedTurnId ?? cut.turnId
     const members = unfilled.filter(
-      (row) => !row.cut && row.claimMessageId === undefined && view.inCut(row, cut.turnId)
+      (row) => !row.cut && row.claimMessageId === undefined && view.inCut(row, latest)
     )
     if (members.length > 0) {
       await journal.cut({ keys: members.map(keyOf), cut })
@@ -217,7 +254,8 @@ export async function claimCut(
     // A claim is cut again when its continuation's turn is the cut, or, cut before any turn took it,
     // when the continuation is the cut send itself.
     for (const claim of new Set(unfilled.flatMap((row) => row.claimMessageId ?? []))) {
-      if (claim === cut.turnId || view.turnOpenedBy(claim)?.turnId === cut.turnId) {
+      const opened = view.turnOpenedBy(claim)
+      if (claim === latest || opened?.turnId === latest || opened?.row.itemId === latest) {
         await journal.recut(claim, cut)
       }
     }
@@ -226,7 +264,7 @@ export async function claimCut(
     )
     if (owed.length > 0) {
       // A cut continuation's own claim already names its deliveries in their order.
-      const chained = view.cutOpener(cut.turnId)
+      const chained = view.cutOpener(latest)
       const origin =
         chained?.body.kind === 'message' && chained.body.connectorClaim?.origin.length
           ? chained.body.connectorClaim.origin

@@ -5,13 +5,13 @@ import {
   type WorkerTerminalResourceRow
 } from '../../terminal-authority/release/worker-terminal-ownership'
 import type { OrchestrationDb } from '../orchestration-db'
-import type { WorkerAutoCloseState } from '../../../../../shared/orchestration/workers/worker-auto-close'
+import type { WorkerAutoCloseState } from '#shared/orchestration/workers/worker-auto-close'
 import { exposeUtcTimestamp, toSqliteUtcTimestamp } from '../utc-timestamp'
 import { OrchestrationError } from '../../orchestration-error'
 import { retainTerminalResourceInTransaction } from './worker-terminal-retain'
 import { OWNER_RELEASABLE_SQL } from './worker-terminal-auto-release'
 import { findPaneResources } from './worker-terminal-pane-resources'
-import { WORKER_AUTO_CLOSE_GRACE_MS } from '../../../../../shared/orchestration/workers/worker-auto-close'
+import { WORKER_AUTO_CLOSE_GRACE_MS } from '#shared/orchestration/workers/worker-auto-close'
 
 // Keep open wins at any stage up to its automatic close's admission; explicit releases pass.
 const KEEPABLE_RESOURCE_SQL = `ownership_state = 'owned' AND (release_state = 'not_requested'

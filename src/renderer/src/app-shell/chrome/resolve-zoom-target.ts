@@ -1,5 +1,5 @@
-import type { TopLevelView } from '../../../../shared/ui-chrome/ui-chrome-types'
-import type { WorkspaceVisibleTabType } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { TopLevelView } from '#shared/ui-chrome/ui-chrome-types'
+import type { WorkspaceVisibleTabType } from '#shared/workspace-layout/tab-groups/tab-types'
 
 function closestFocusedElement(element: unknown, selector: string): unknown {
   if (
@@ -64,6 +64,9 @@ export function resolveZoomTarget(args: {
   // Address-bar/toolbar focus zooms its page; floating browsers can own focus over Tasks/Settings.
   if (focusedBrowserPageId(activeElement)) {
     return 'browser'
+  }
+  if (startPageShown && terminalInputFocused) {
+    return 'terminal'
   }
   if (activeView !== 'terminal' || startPageShown) {
     return 'ui'

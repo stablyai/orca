@@ -177,7 +177,8 @@ export class RelayedHookIngest {
     const normalizedPayload = restoreShedStatusFields(
       validatedPayload,
       envelope.shedFields,
-      shownRow?.payload
+      shownRow?.payload,
+      hookEventName ? fields.toolAgentId : undefined
     )
     if (
       envelope.providerSessionOnly === true &&

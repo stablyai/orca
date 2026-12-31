@@ -1,4 +1,4 @@
-import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { getControlSocketPath, type SystemSshResolvedConfig } from './ssh-control-socket'
 
 export type SystemSshBuildArgsOptions = {
@@ -49,7 +49,8 @@ export function buildSshArgs(target: SshTarget, options?: SystemSshBuildArgsOpti
     args.push('-o', 'GSSAPIAuthentication=yes')
     args.push('-o', 'PreferredAuthentications=gssapi-with-mic')
   }
-  args.push('-T')
+  // OpenSSH rejects Orca's command if ssh_config also supplies a RemoteCommand.
+  args.push('-T', '-o', 'RemoteCommand=none')
 
   // Reuse one SSH connection across execs to avoid a fresh handshake per command.
   const controlPath = getOrcaControlSocketPath(target, options)
@@ -340,4 +341,103 @@ export function isOpenSshConfigBackedTarget(
 /** The username `ssh -G` must be given; a config-backed host takes it from its config entry. */
 export function explicitSshUsername(target: SshTarget): string | undefined {
   return isOpenSshConfigBackedTarget(target) ? undefined : target.username
+}
+
+function isForwardPort(value: string): boolean {
+  return /^[1-9]\d{0,4}$/.test(value) && Number(value) <= 65535
+}
+
+// Mirror buildForwardProcessSshArgs and the -D/-L process builders. Ambiguous words stay untouched.
+export function standaloneForwardPort(args: readonly string[]): number | null {
+  let index = 0
+  function take(...words: string[]): boolean {
+    if (!words.every((word, offset) => args[index + offset] === word)) {
+      return false
+    }
+    index += words.length
+    return true
+  }
+  function value(prefix = ''): boolean {
+    const word = args[index]
+    if (!word?.startsWith(prefix) || !/^[^-\s]\S*$/.test(word.slice(prefix.length))) {
+      return false
+    }
+    index++
+    return true
+  }
+
+  if (take('-F') && !value()) {
+    return null
+  }
+  const batch = take('-o', 'BatchMode=yes')
+  if (!batch && !take('-o', 'BatchMode=no')) {
+    return null
+  }
+  take('-o', 'SecurityKeyProvider=none')
+  take('-o', 'LogLevel=INFO')
+  const gssapi =
+    batch &&
+    take('-o', 'GSSAPIAuthentication=yes', '-o', 'PreferredAuthentications=gssapi-with-mic')
+  if (!take('-T')) {
+    return null
+  }
+  take('-o', 'RemoteCommand=none')
+  if (!take('-S', 'none', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3')) {
+    return null
+  }
+
+  if (args[index] === '-o' && args[index + 1]?.startsWith('Hostname=')) {
+    index++
+    if (!value('Hostname=')) {
+      return null
+    }
+  }
+  if (take('-p') && !isForwardPort(args[index++] ?? '')) {
+    return null
+  }
+  if (take('-l')) {
+    if (!value()) {
+      return null
+    }
+  } else {
+    if (!take('-o', 'IdentityFile=none')) {
+      while (take('-i')) {
+        if (!value()) {
+          return null
+        }
+      }
+    }
+    if (args[index] === '-o' && args[index + 1]?.startsWith('IdentityAgent=')) {
+      index++
+      if (!value('IdentityAgent=')) {
+        return null
+      }
+    }
+    take('-o', 'IdentitiesOnly=yes')
+    if (!gssapi) {
+      take('-o', 'GSSAPIAuthentication=yes')
+    }
+    if (take('-J') && !value()) {
+      return null
+    }
+    if (take('-o') && !value('ProxyCommand=')) {
+      return null
+    }
+  }
+
+  if (!take('-N', '-o', 'ExitOnForwardFailure=no')) {
+    return null
+  }
+  const dynamic = take('-D')
+  if (dynamic ? !batch : !take('-L')) {
+    return null
+  }
+  const spec = args[index++] ?? ''
+  const match = dynamic
+    ? /^127\.0\.0\.1:(\d+)$/.exec(spec)
+    : /^127\.0\.0\.1:(\d+):(?:[^:\s]+|\[[^\]\s]+\]):(\d+)$/.exec(spec)
+  if (!match || !isForwardPort(match[1]) || (!dynamic && !isForwardPort(match[2]))) {
+    return null
+  }
+  return take('--') && value() && index === args.length ? Number(match[1]) : null
 }

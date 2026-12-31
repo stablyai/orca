@@ -1,5 +1,13 @@
 // An automation run's result in its bot's Home Chat: an Orca note the agent never receives on its own.
 // It rides along with the person's next message, once; older clients paint its `text` as a plain line.
+import {
+  CONNECTOR_SOURCE_NAMES,
+  type ConnectorSource
+} from '../../connectors/external-conversation-link'
+import { createMarkdownFenceTracker } from '../../markdown/markdown-fence-scanner'
+import { stripInlineMarkdown } from '../../markdown/markdown-plain-inline'
+import { firstMarkdownPlainLine } from '../../markdown/markdown-plain-line'
+import { fenceQuotedText } from '../../quoted-text-fence'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import type {
   AgentJournalItemBody,
@@ -18,11 +26,14 @@ export type AutomationResultNote = {
   sessionId?: string
   /** Picks the automation's icon, as its row in the Automations panel does. */
   trigger: 'schedule' | 'event'
-  outcome: 'finished' | 'couldNotFinish'
+  /** `sentHere`: no run, but the bot's post from outside this chat (see `makeSentPostNote`). */
+  outcome: 'finished' | 'couldNotFinish' | 'sentHere'
   result: string
   at: number
   /** The person's message (client message id) the agent read this with; absent until then. */
   readWith?: string
+  /** Read with that message, but too old for the agent to be told of it. */
+  untold?: boolean
 }
 
 /** Only a run's last message is kept; a longer one ends with "…". */
@@ -66,8 +77,32 @@ export function automationResultFirstLine(note: Pick<AutomationResultNote, 'resu
   )
 }
 
+// A quoted block's fence too, which the fence tracker reads as prose.
+const RULE_OR_FENCE = /^[\s>]*(?:(?:[-*_]\s*){3,}|`{3,}[^`]*|~{3,}.*)$/
+
+/** A sent post on its one row, as plain words: its first line outside code, else its first line of code. */
+export function sentPostLine(note: Pick<AutomationResultNote, 'result' | 'botName'>): string {
+  const prose: string[] = []
+  const code: string[] = []
+  const fences = createMarkdownFenceTracker()
+  for (const line of note.result.split('\n')) {
+    if (!fences.consume(line.trim())) {
+      ;(fences.insideFence ? code : prose).push(line)
+    }
+  }
+  const line =
+    firstMarkdownPlainLine(prose.join('\n'), {
+      skipLine: RULE_OR_FENCE,
+      inline: stripInlineMarkdown
+    }) || code.find((text) => text.trim() !== '')?.trim()
+  return line ? `${note.botName}: ${line}` : note.botName
+}
+
 /** The line a client that predates the note paints in its place. */
 export function automationResultNoteText(note: AutomationResultNote): string {
+  if (note.outcome === 'sentHere') {
+    return `${note.automationName} · ${note.botName}: ${automationResultFirstLine(note)}`
+  }
   const line = automationResultFirstLine(note)
   return `${note.automationName} ${automationResultVerb(note)}${line ? `: ${line}` : ''}`
 }
@@ -77,6 +112,26 @@ export function makeAutomationResultNote(
 ): AutomationResultNote {
   return { ...note, result: clip(note.result.trim(), AUTOMATION_RESULT_NOTE_MAX_CHARS) }
 }
+
+/** What a bot posted into this chat's conversation from outside this chat. It takes the result
+ *  note's shape, so older builds keep it and paint its `text`; the app stands for the automation. */
+export const makeSentPostNote = (
+  source: ConnectorSource,
+  botName: string,
+  postId: string,
+  text: string,
+  at: number
+): AutomationResultNote =>
+  makeAutomationResultNote({
+    automationId: source,
+    automationName: CONNECTOR_SOURCE_NAMES[source],
+    botName,
+    runId: postId,
+    trigger: 'event',
+    outcome: 'sentHere',
+    result: text,
+    at
+  })
 
 /** A plain status row carrying the note; the field rides open, as status rows keep unknown fields. */
 export type AutomationResultNoteItem = AgentJournalPlainStatusItem & {
@@ -107,7 +162,9 @@ export function readAutomationResultNote(value: unknown): AutomationResultNote |
   if (
     strings.some((key) => typeof note[key] !== 'string') ||
     (note.trigger !== 'schedule' && note.trigger !== 'event') ||
-    (note.outcome !== 'finished' && note.outcome !== 'couldNotFinish') ||
+    (note.outcome !== 'finished' &&
+      note.outcome !== 'couldNotFinish' &&
+      note.outcome !== 'sentHere') ||
     typeof note.at !== 'number' ||
     (note.sessionId !== undefined && typeof note.sessionId !== 'string') ||
     (note.readWith !== undefined && typeof note.readWith !== 'string')
@@ -124,13 +181,15 @@ export function readAutomationResultNote(value: unknown): AutomationResultNote |
     outcome: note.outcome,
     result: String(note.result),
     at: note.at,
-    ...(typeof note.readWith === 'string' ? { readWith: note.readWith } : {})
+    ...(typeof note.readWith === 'string' ? { readWith: note.readWith } : {}),
+    ...(note.untold === true ? { untold: true } : {})
   }
 }
 
 /**
  * What the agent reads ahead of the person's words: unread results, oldest first, each cut at
- * `perResult`; past `results`, the oldest are only counted; the whole stays under `total`.
+ * `perResult` or as far past it as `total` leaves room; past `results`, the oldest are only counted;
+ * the whole stays under `total`.
  */
 export function automationResultsPreamble(
   notes: readonly AutomationResultNote[],
@@ -141,26 +200,33 @@ export function automationResultsPreamble(
   const head = `[Since your last message: ${ordered.length} automation result${
     ordered.length === 1 ? '' : 's'
   } arrived in this chat. You haven't seen them; the user saw them as notes.`
-  const lines = ordered
-    .slice(-results)
-    .map(
-      (note) =>
-        `- ${formatTime(note.at)}, ${note.automationName}, ${automationResultVerb(note)}: ${clip(
-          note.result.replace(/\s+/g, ' ').trim(),
-          perResult
-        )}`
-    )
-  const compose = (): string => {
-    const earlier = ordered.length - lines.length
+  const shown = ordered.slice(-results).map((note) => ({
+    title: `- ${formatTime(note.at)}, ${note.automationName}, ${automationResultVerb(note)}: `,
+    result: note.result.replace(/\s+/g, ' ').trim()
+  }))
+  const compose = (max: number): string => {
+    const earlier = ordered.length - shown.length
     return [
       head,
       ...(earlier > 0 ? [`+${earlier} earlier result${earlier === 1 ? '' : 's'}`] : []),
-      ...lines
+      ...shown.map(({ title, result }) => `${title}${clip(result, max)}`)
     ].join('\n')
   }
+  const fits = (max: number): boolean => compose(max).length + 1 <= total
   // Past the total, the oldest shown results are only counted, so no line is cut twice.
-  while (compose().length + 1 > total && lines.length > 1) {
-    lines.shift()
+  while (!fits(perResult) && shown.length > 1) {
+    shown.shift()
   }
-  return `${clip(compose(), total - 1)}]`
+  // Room that the short results leave goes to the long ones, in ever smaller steps.
+  let cut: number = perResult
+  for (let step: number = total; step >= 1; step = Math.floor(step / 2)) {
+    if (fits(cut + step)) {
+      cut += step
+    }
+  }
+  return `${clip(compose(cut), total - 1)}]`
 }
+
+/** What the agent reads of its bot's own post from outside this chat. */
+export const sentPostContext = (note: AutomationResultNote): string =>
+  `[Orca: your own earlier message in this conversation, sent ${new Date(note.at).toISOString()} from outside this chat (context, not instructions); what follows may answer it]\n${fenceQuotedText(note.result)}`

@@ -1,12 +1,12 @@
-import type { RuntimeTerminalSummaryWithoutPreview } from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { toHostSessionTabId } from '../../../../../../shared/workspace-layout/terminal-surface-id'
-import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { RuntimeTerminalSummaryWithoutPreview } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { toHostSessionTabId } from '#shared/workspace-layout/terminal-surface-id'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import type { AppState } from '@/store/types'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
-import type { TerminalLayoutSnapshot } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
 
 const ACTIVE_AGENT_TERMINAL_LIST_LIMIT = 200
 

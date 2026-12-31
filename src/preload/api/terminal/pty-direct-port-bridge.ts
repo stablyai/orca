@@ -22,12 +22,11 @@ let dispatcherReadySent = false
 type InputProgress = { sent: number; settled: number; endsLine: boolean }
 const progress = new Map<string, InputProgress>()
 let portOpen = false
-let attachedInputIds: (() => string[]) | undefined
-const awaitingAttach = new Set<string>()
 
 // A gap spans port replacement and pane reattachment. No key data survives the write.
 const interrupted = new Map<string, { gap: number; until: number }>()
 let gap = 0
+const untilInputReturns: (() => void)[] = []
 const LINE_IDLE_MS = 700
 
 function endsLine(data: string): boolean {
@@ -48,7 +47,6 @@ function interruptLine(id: string, ended: boolean): boolean {
 }
 
 function bindInterruptedLine(previous: string, id: string): void {
-  awaitingAttach.delete(id)
   const line = interrupted.get(previous)
   if (line && previous !== id) {
     interrupted.delete(previous)
@@ -121,7 +119,6 @@ function forgetInput(payload: unknown): void {
   if (payload && typeof payload === 'object' && 'id' in payload && typeof payload.id === 'string') {
     progress.delete(payload.id)
     interrupted.delete(payload.id)
-    awaitingAttach.delete(payload.id)
     droppedReconnectInputPtyIds.delete(payload.id)
   }
 }
@@ -138,9 +135,6 @@ function startPtyDelivery(): void {
     if (!connected) {
       if (portOpen) {
         gap++
-        for (const id of attachedInputIds?.() ?? []) {
-          awaitingAttach.add(id)
-        }
       }
       portOpen = false
       for (const [id, line] of interrupted) {
@@ -173,7 +167,9 @@ function startPtyDelivery(): void {
     }
     const state = progress.get(payload.id)
     if (state && payload.seq > 0 && payload.seq <= state.sent) {
-      settleInput(payload.id, state, payload.ok)
+      // A phone can take control before the renderer hears about it. No connection was lost.
+      const paused = 'paused' in payload && payload.paused === true
+      settleInput(payload.id, state, payload.ok || paused)
     }
   })
   onPortOpen(() => {
@@ -182,6 +178,7 @@ function startPtyDelivery(): void {
       sendStream({ t: 'pty', c: 'pty:rendererDispatcherReady' })
     }
     reportDropped()
+    untilInputReturns.splice(0).forEach((run) => run())
   })
 }
 
@@ -239,12 +236,21 @@ const writeAccepted: PtyApi['writeAccepted'] = async (id, data, inputKind, optio
   }
   const state = beginInput(id, data)
   let ok = false
+  let paused = false
   try {
-    ok = await invokePty<boolean>('pty:writeAccepted', request)
+    const reply = await invokePty<boolean | { ok: false; paused: true }>('pty:writeAccepted', {
+      ...request,
+      seq: state.sent
+    })
+    if (typeof reply === 'boolean') {
+      ok = reply
+    } else if (reply && typeof reply === 'object' && reply.ok === false && reply.paused === true) {
+      paused = true
+    }
     return ok
   } finally {
     if (progress.get(id) === state) {
-      settleInput(id, state, ok)
+      settleInput(id, state, ok || paused)
     }
   }
 }
@@ -290,7 +296,6 @@ export const ptyReconnectApi: Partial<
   Pick<
     PtyApi,
     | 'onInputAvailability'
-    | 'awaitingInputAttach'
     | 'refuseLineSuffix'
     | 'refuseUnboundInput'
     | 'bindInterruptedLine'
@@ -300,23 +305,21 @@ export const ptyReconnectApi: Partial<
     | 'onDroppedReconnectInput'
     | 'reportLostPreviewInput'
     | 'onLostPreviewInput'
+    | 'whenInputReturns'
   >
 > = direct
   ? {
-      onInputAvailability(listener, attachedIds) {
+      onInputAvailability(listener) {
         startPtyDelivery()
-        attachedInputIds = attachedIds
         const offClose = backendUsageTransport.onConnectionChanged(() =>
           listener(portOpen || gap === 0)
         )
         const offOpen = onPortOpen(() => listener(true))
         return () => {
-          attachedInputIds = undefined
           offClose()
           offOpen()
         }
       },
-      awaitingInputAttach: (id) => awaitingAttach.has(id),
       refuseLineSuffix: (id, data) =>
         isPersonTypedTerminalInput(data) && refuseLineSuffix(id, data),
       refuseUnboundInput: (id, data) =>
@@ -329,6 +332,13 @@ export const ptyReconnectApi: Partial<
       onReconnected,
       onDeliveryReset,
       onDroppedReconnectInput,
+      whenInputReturns: (run) => {
+        if (portOpen || gap === 0) {
+          run()
+        } else {
+          untilInputReturns.push(run)
+        }
+      },
       ...(readWindowKindArgument(process.argv) === 'dashboard'
         ? {
             reportLostPreviewInput: (id: string): void =>

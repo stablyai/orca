@@ -93,10 +93,10 @@ const bindTeammateView = (args: { view: string; environmentId: string }): Promis
   ipcRenderer.invoke('runtimeEnvironments:bindTeammateView', args)
 const pairedView = ORCA_DESKTOP_CORE_OWNER_IS_BACKEND ? pairedTeammateView(bindTeammateView) : null
 
-if (pairedView || documentIpcEnabled || serverPreviewEnabled) {
+if (pairedView) {
   backendUsageTransport.onConnectionChanged((connected, state) => {
     if (!connected && !state?.initial) {
-      pairedView?.disconnected()
+      pairedView.disconnected()
       if (documentIpcEnabled || serverPreviewEnabled) {
         closeRuntimeEnvironmentSubscriptions(direct)
       }
@@ -227,6 +227,7 @@ export const runtimeEnvironmentsApi = {
     params?: unknown
     timeoutMs?: number
     responseTimeoutMs?: number
+    chatImage?: boolean
     expectedEnvironmentPairingRevision?: number
     expectedEnvironmentRuntimeId?: string
     background?: boolean

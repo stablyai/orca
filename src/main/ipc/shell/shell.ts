@@ -4,23 +4,27 @@ import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { showSingleFlightOpenDialog } from '../dialogs/single-flight-open-dialog'
 import { readFile, stat } from 'node:fs/promises'
 import { basename, extname, posix, win32 } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { isHtmlFilePath } from '#shared/file-links/html-file-url'
+import { escapeLiteralPercent } from '#shared/file-links/file-uri-path'
 import type {
   ShellOpenExternalEditorRequest,
   ShellOpenExternalEditorResult,
   ShellOpenFileResult,
   ShellOpenLocalPathResult
-} from '../../../shared/shell/opening/shell-open-types'
-import type { RuntimeFileOpenPosition } from '../../../shared/file-access/runtime-editor-file-open'
-import { MAX_REPO_ICON_UPLOAD_BYTES } from '../../../shared/repository/appearance/repo-icon'
+} from '#shared/shell/opening/shell-open-types'
+import type { RuntimeFileOpenPosition } from '#shared/file-access/runtime-editor-file-open'
+import { MAX_REPO_ICON_UPLOAD_BYTES } from '#shared/repository/appearance/repo-icon'
 import {
   repoIconPickFailure,
   type RepoIconPickResult
-} from '../../../shared/repository/appearance/repo-icon-pick-failure-copy'
+} from '#shared/repository/appearance/repo-icon-pick-failure-copy'
 import { approvePickedUncPaths, type ShellCorePort } from './shell-core-port'
 import {
   launchExternalEditor,
   resolveExternalEditorLaunchSpec
 } from '../../external-editors/external-editor-launch'
+import { openHtmlFragmentInSystemBrowser } from '../../system/open-html-fragment-in-system-browser'
 import { resolveRemoteSshEditorLaunchSpec } from '../../external-editors/remote-ssh-editor-launch'
 import { resolveOpenInEditorCommand } from '../../external-editors/open-in-editor-command'
 import {
@@ -29,7 +33,7 @@ import {
 } from '../../external-editors/default-app-location-open'
 import { registerForwardedUrlOpenHandler } from './forwarded-url-open-handler'
 import { safeMailtoUrl } from './safe-mailto-url'
-import { toSshExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { toSshExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   isEditorSshHostForOwner,
   listAppRuntimeEnvironments,
@@ -71,7 +75,9 @@ async function openInExternalEditor(
     if (!posix.isAbsolute(request.path) && !win32.isAbsolute(request.path)) {
       return { ok: false, reason: 'not-absolute' }
     }
-    const remoteLaunch = await resolveRemoteSshEditorLaunchSpec(command, request.path, sshTarget)
+    const remoteLaunch = await resolveRemoteSshEditorLaunchSpec(command, request.path, sshTarget, {
+      targetIsDirectory: request.isDirectory
+    })
     if (!remoteLaunch.ok) {
       return remoteLaunch
     }
@@ -110,7 +116,8 @@ async function openWithSystemDefault(
   pathValue: string,
   ownerHostId: unknown,
   textInEditor: boolean,
-  location?: RuntimeFileOpenPosition
+  location?: RuntimeFileOpenPosition,
+  htmlHash?: unknown
 ): Promise<ShellOpenFileResult> {
   // Why owned resolution: a WSL host's file opens in place, through its share or its Windows drive.
   const target = await resolveOwnedPathTarget(pathValue, ownerHostId, core)
@@ -129,6 +136,21 @@ async function openWithSystemDefault(
     }
     if (action !== 'open') {
       return (await openInFileManager(core, pathValue, ownerHostId)).ok ? 'revealed' : 'failed'
+    }
+    if (htmlHash !== undefined) {
+      if (
+        typeof htmlHash !== 'string' ||
+        !htmlHash.startsWith('#') ||
+        target.isDirectory ||
+        !isHtmlFilePath(target.path) ||
+        /\p{Cc}/u.test(decodeURIComponent(escapeLiteralPercent(htmlHash)))
+      ) {
+        return 'failed'
+      }
+      // The inspected path stays a filesystem path until the OS browser handoff.
+      const url = pathToFileURL(target.path)
+      url.hash = htmlHash
+      return (await openHtmlFragmentInSystemBrowser(url)) ? 'opened' : 'failed'
     }
     const errorMessage = await openPathInDefaultApp(target.path, location)
     return errorMessage.length === 0 ? 'opened' : 'failed'
@@ -190,9 +212,11 @@ export function registerShellHandlers(
       _event,
       filePath: string,
       ownerHostId: unknown,
-      location?: RuntimeFileOpenPosition
+      location?: RuntimeFileOpenPosition,
+      htmlHash?: unknown
     ): Promise<boolean> =>
-      (await openWithSystemDefault(core, filePath, ownerHostId, false, location)) !== 'failed'
+      (await openWithSystemDefault(core, filePath, ownerHostId, false, location, htmlHash)) !==
+      'failed'
   )
 
   ipc.handle(

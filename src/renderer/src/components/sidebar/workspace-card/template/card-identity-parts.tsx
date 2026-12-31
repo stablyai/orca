@@ -1,6 +1,7 @@
 import React from 'react'
 import CacheTimer from '../activity/CacheTimer'
 import { TruncatedSidebarLabel } from '../../../ui/truncated-sidebar-label'
+import { TabFace } from '../../threads/unified/TabFace'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 import {
   WorktreeCardDeleteQuickAction,
@@ -58,8 +59,8 @@ import { getWorktreeCardTitleReview } from '../review/worktree-card-title-review
 import { isStoredLinkForReview } from '../review/workspace-hover-attachments'
 import { MetadataActionIcon } from '../metadata/WorktreeCardMetadataControls'
 import { WorktreeCardReferenceDetailsHover } from '../details/worktree-card-details-items'
-import { getReadonlyWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
-import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
+import { getReadonlyWorkspaceAttachments } from '#shared/workspace-attachments/workspace-attachments'
+import type { WorkspaceAttachment } from '#shared/worktree/types'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
@@ -106,6 +107,37 @@ function CardTitle({
       }
     />
   )
+}
+
+/** A tab's icon and name, in the title's place and type. */
+function CardTabTitle({ card }: { card: Card }): React.JSX.Element | null {
+  const rolledUpUnread = useWorktreeCardRolledUpUnread()
+  const unread = card.showUnreadEmphasis || rolledUpUnread
+  return card.tab ? (
+    <TabFace tab={card.tab.tab}>
+      {({ icon, title, mark }) => (
+        <>
+          {/* A press bubbles to the card, which opens the tab. */}
+          <button
+            type="button"
+            // Focus belongs to the tab this opens; kept here, it would hold the close button open.
+            onMouseDown={(event) => event.preventDefault()}
+            className={cn(
+              'flex min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-sm text-left text-[13px] leading-5 outline-none focus-visible:ring-1 focus-visible:ring-worktree-sidebar-ring',
+              unread ? 'font-semibold' : 'font-normal',
+              unread || card.isActiveSurface ? 'text-foreground' : 'text-foreground/80'
+            )}
+          >
+            <span aria-hidden className="ml-px inline-flex size-3 shrink-0 text-muted-foreground">
+              {icon}
+            </span>
+            <span className="min-w-0 truncate">{title}</span>
+          </button>
+          {mark}
+        </>
+      )}
+    </TabFace>
+  ) : null
 }
 
 function CardLineAgent({ card }: { card: Card }): React.JSX.Element | null {
@@ -255,6 +287,7 @@ function CardTitlePrSlot({
 }
 
 export const CARD_IDENTITY_PARTS = {
+  TabTitle: part([], (_props, _children, card) => <CardTabTitle card={card} />),
   Title: part(['dimWhenRead', 'tooltip'], (props, _children, card) => (
     <>
       <CardTitle props={props} card={card} />
@@ -360,8 +393,10 @@ export const CARD_IDENTITY_PARTS = {
   )),
   DeleteQuickAction: part([], (_props, _children, card) => (
     <WorktreeCardDeleteQuickAction
+      thread={card.isThread}
       onPointerDown={card.stopQuickActionPointerPropagation}
       onClick={card.handleWorkspaceQuickAction}
+      closesTab={card.tab !== undefined}
     />
   )),
   MetaRepoBadge: part(['hasHoverDetails'], (props, _children, card) =>

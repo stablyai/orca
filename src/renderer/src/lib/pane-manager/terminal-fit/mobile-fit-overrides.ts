@@ -1,6 +1,6 @@
 // Non-owners hold xterm at the phone/desktop owner’s PTY grid to avoid passive-fit resize wars.
 
-import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 
 export type FitHoldMode = 'mobile-fit' | 'remote-desktop-fit' | 'desktop-fit'
 
@@ -86,6 +86,7 @@ export function bindPanePtyId(paneId: number, ptyId: string | null, tabId?: stri
   }
 }
 
+/** Replaces this device's fits; `remote:` terminals get theirs from their own transport. */
 export function hydrateOverrides(
   overrides: {
     ptyId: string
@@ -94,25 +95,22 @@ export function hydrateOverrides(
     rows: number
   }[]
 ): void {
-  const previous = new Map<string, FitOverride>()
-  for (const [ptyId, override] of overridesByPtyId) {
-    if (!isRemoteRuntimePtyId(ptyId)) {
-      previous.set(ptyId, override)
-      overridesByPtyId.delete(ptyId)
-    }
+  const previous = new Map([...overridesByPtyId].filter(([ptyId]) => !isRemoteRuntimePtyId(ptyId)))
+  for (const ptyId of previous.keys()) {
+    overridesByPtyId.delete(ptyId)
   }
   for (const o of overrides) {
     overridesByPtyId.set(o.ptyId, { mode: o.mode, cols: o.cols, rows: o.rows })
   }
 
   // Hydration can follow pane mount; notify overlays even without another live IPC event.
-  for (const { ptyId, mode, cols, rows } of overrides) {
+  for (const { ptyId, ...override } of overrides) {
     const prior = previous.get(ptyId) ?? null
     notifyChange({
       ptyId,
-      mode,
-      cols,
-      rows,
+      mode: override.mode,
+      cols: override.cols,
+      rows: override.rows,
       priorCols: prior?.cols ?? null,
       priorRows: prior?.rows ?? null
     })

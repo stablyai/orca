@@ -2,7 +2,7 @@ import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import { compareCodePoints } from '#shared/sidebar-list/sorting/text-order'
 import type { SavedThread, SidebarThread } from '../thread-record'
 
-export type ThreadRecords = Pick<ReadonlyMap<string, SavedThread>, 'get'>
+export type ThreadRecords = Pick<ReadonlyMap<string, SavedThread>, 'get'> & { hasWoke?: boolean }
 type ThreadTime = (thread: SidebarThread) => number
 
 export function threadSortTime(
@@ -14,14 +14,23 @@ export function threadSortTime(
   const promoteReturns = groupBy === 'none'
   return (thread) => {
     const record = records.get(thread.paneKey) ?? thread.saved
-    const sent = record?.sentAt || record?.turn || thread.tab.createdAt || thread.latestTimestamp
+    // Reopening a thread makes a new tab, which is not a message.
+    const opened = Math.min(thread.tab.createdAt, record?.at ?? Infinity)
+    const sent = record?.sentAt || record?.turn || opened || thread.latestTimestamp
     if (!promoteReturns) {
       return sent
     }
+    const returned =
+      record?.snoozeChangedAt === undefined ? sent : Math.max(sent, record.reopenedAt ?? 0)
     const state = (present ? present(thread) : thread).currentAgentState
-    if (state && state !== 'blocked' && state !== 'waiting') {
+    if (
+      state &&
+      state !== 'blocked' &&
+      state !== 'waiting' &&
+      thread.waitingWorkers?.length !== 0
+    ) {
       // A subagent waiting for you brings its running parent back.
-      return Math.max(sent, ...(thread.waitingWorkers ?? []).map((row) => row.latestTimestamp))
+      return Math.max(returned, ...(thread.waitingWorkers ?? []).map((row) => row.latestTimestamp))
     }
     return Math.max(sent, thread.latestTimestamp, record?.reopenedAt ?? 0)
   }

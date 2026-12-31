@@ -16,11 +16,6 @@ export async function initializeBrowserClientHostId(profileDirectory: string): P
   browserHostClientId ??= id
 }
 
-// The core reads the same desktop-only tab ownership without opening the identity file.
-export function adoptDesktopBrowserClientHostId(id: string): void {
-  browserHostClientId = id
-}
-
 /** Read the resolved host identity without minting a process-local fallback before startup. */
 export function peekBrowserClientHostId(): string | null {
   return browserHostClientId

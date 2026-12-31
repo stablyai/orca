@@ -1,4 +1,4 @@
-import type { BrowserClientHostCommandEvent } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserClientHostCommandEvent } from '#shared/browser/client-hosting/browser-client-host-protocol'
 import { canFreeBrowserGuest } from '../../guest-lifecycle/browser-guest-freeing'
 import { canAttemptBrowserGuestUnload } from '../../guest-lifecycle/navigation/browser-guest-unload-policy'
 import {
@@ -41,19 +41,18 @@ import type { BrowserClientRetainedPage } from './browser-client-page-retained-s
  * and generation at the address it was on.
  */
 export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwner {
-  readonly freed: Map<string, FreedPage>
+  readonly freed = new Map<string, FreedPage>()
   readonly dropping = new Map<string, FreedPage>()
   private readonly waking = new Map<string, WakeEntry>()
   private readonly probing = new Map<string, ClientPageUnloadProbe>()
   private readonly reopening = new Map<string, Promise<void>>()
+  private readonly deferredWaiters = new Map<string, PromiseWithResolvers<void>>()
   private readonly busy = new Map<string, number>()
   private readonly execution = new ExecutionTracker()
   private readonly lifetime = new AbortController()
   private wakeEpoch = new AbortController()
 
-  constructor(private readonly host: BrowserClientPageMemorySaverHost) {
-    this.freed = hostedPageMap(host.dependencies.onHostedPagesChanged)
-  }
+  constructor(private readonly host: BrowserClientPageMemorySaverHost) {}
 
   restoreAsFreed(event: BrowserClientHostCommandEvent, signal: AbortSignal): void {
     const entry = createFreedPageFromRestore(event)
@@ -70,10 +69,17 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
 
   admitDeferred(browserPageId: string, entry: FreedPage): void {
     this.freed.set(browserPageId, entry)
+    this.settleDeferred(browserPageId)
+  }
+  settleDeferred(id?: string): void {
+    for (const key of id === undefined ? [...this.deferredWaiters.keys()] : [id]) {
+      void (this.deferredWaiters.get(key)?.resolve(), this.deferredWaiters.delete(key))
+    }
   }
 
   cancelWakes(): void {
     this.wakeEpoch.abort()
+    this.settleDeferred()
   }
 
   resumeWakes(): void {
@@ -126,7 +132,7 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
     })
   }
 
-  wake(id: string, targetId?: number, expectedGen?: number): Promise<boolean> | null {
+  wake(id: string, targetId?: number, expectedGen?: number, freedOnly = false) {
     return resolveWakePlan(
       {
         waking: this.waking,
@@ -137,12 +143,15 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
         reopening: this.reopening,
         aborted: () => this.lifetime.signal.aborted || this.wakeEpoch.signal.aborted,
         signal: () => AbortSignal.any([this.lifetime.signal, this.wakeEpoch.signal]),
+        waitDeferred: (p, s) => this.waitDeferred(p, s),
         remake: (p, t) => this.remake(p, { targetId: t }).promise,
         recreate: (p, f, e, t) => this.recreate(p, f, e, t)
       },
       id,
       targetId,
-      expectedGen
+      expectedGen,
+      false,
+      freedOnly
     )
   }
 
@@ -231,6 +240,7 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
   async close(): Promise<void> {
     this.lifetime.abort()
     this.wakeEpoch.abort()
+    this.settleDeferred()
     const retirings = [...this.freed.values(), ...this.dropping.values()].map((f) => f.retiring)
     this.freed.clear()
     this.dropping.clear()
@@ -318,40 +328,18 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
     })
   }
 
+  private waitDeferred(id: string, signal: AbortSignal): Promise<void> {
+    if (signal.aborted || !this.host.deferredPages.has(id)) {
+      return Promise.resolve()
+    }
+    const w = this.deferredWaiters.get(id) ?? Promise.withResolvers<void>()
+    return (this.deferredWaiters.set(id, w), awaitWithSignal(w.promise, signal))
+  }
+
   private async awaitReopen(browserPageId: string, signal: AbortSignal): Promise<void> {
     const nav = this.reopening.get(browserPageId)
     if (nav) {
       await awaitWithSignal(nav, signal)
     }
   }
-}
-
-// Observe both live and freed keys, including changes outside command dispatch.
-export function hostedPageMap<T>(changed?: () => void): Map<string, T> {
-  if (!changed) {
-    return new Map()
-  }
-  return new (class extends Map<string, T> {
-    override set(key: string, value: T) {
-      const added = !this.has(key)
-      super.set(key, value)
-      if (added) {
-        changed?.()
-      }
-      return this
-    }
-    override delete(key: string) {
-      if (!super.delete(key)) {
-        return false
-      }
-      changed?.()
-      return true
-    }
-    override clear() {
-      if (this.size) {
-        super.clear()
-        changed?.()
-      }
-    }
-  })()
 }

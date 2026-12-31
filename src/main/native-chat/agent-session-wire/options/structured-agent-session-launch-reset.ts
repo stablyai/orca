@@ -5,6 +5,16 @@ import type {
   StructuredAgentSessionProviderChild
 } from '../host/structured-agent-session-host-types'
 
+// A fresh pick retires an earlier command even when the person reselects the same value.
+export const commandInputs = new WeakMap<
+  StructuredAgentSessionProviderChild,
+  {
+    clientMessageId: string
+    /** Commands before it with no pick since; their switch can be confirmed later. */
+    earlier?: readonly string[]
+    saved?: Readonly<Record<string, string>>
+  }
+>()
 export const childResetKeys = new WeakMap<object, Set<string>>()
 export const sessionClearedOptions = new WeakMap<
   StructuredAgentSessionHostSession,
@@ -38,6 +48,7 @@ export function beginChildResetUpdate(
   if (!child || child.close) {
     return null
   }
+  commandInputs.delete(child)
   const prior = childResetKeys.get(child)
   const snapshot = prior ? new Set(prior) : null
   if (prior && pruneResolvedKeys(prior, next, fastInPlace)) {
@@ -76,6 +87,9 @@ export function notePickedSessionLaunchOption(
   session: StructuredAgentSessionHostSession | undefined,
   key: string
 ): void {
+  if (session?.child && (key === 'model' || key === 'effort')) {
+    commandInputs.delete(session.child)
+  }
   const reset = session?.child ? childResetKeys.get(session.child) : undefined
   if (reset?.delete(key) && reset.size === 0 && session?.child) {
     childResetKeys.delete(session.child)

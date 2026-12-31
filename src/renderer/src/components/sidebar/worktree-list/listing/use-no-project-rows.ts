@@ -16,17 +16,20 @@ import {
   useAppStoreKeyWhen
 } from '@/store/use-app-store-keys'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
-import { isThreadHomeRequestOrGroup } from '#shared/folder-workspaces/thread-home'
+import {
+  isThreadHomeRequestOrGroup,
+  UNNAMED_THREAD_HOME
+} from '#shared/folder-workspaces/thread-home'
+import type { HostSectionRow } from '#shared/sidebar-list/hosts/host-section-rows'
 import type { ProjectWindowScope } from '#shared/sidebar-list/project-window-scope'
 import {
   EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT,
   getPairedDeviceIdsByEnvironment
 } from '#shared/workspace-view/workspace-creator-visibility'
-import type { useMarkedSidebarRows } from './use-marked-sidebar-rows'
 import {
   mergeNoProjectRows,
-  NO_PROJECT_GROUP_KEY,
   selectListedThreadHomes,
+  SHARED_THREAD_HOME_NAME,
   type ListedThreadHomesOptions
 } from './no-project-rows'
 
@@ -34,9 +37,6 @@ const NONE: FolderWorkspace[] = []
 const EMPTY_ENVIRONMENTS: AppState['runtimeEnvironments'] = []
 const EMPTY_RUNTIME_STATUSES: RuntimeStatuses = new Map()
 const identity = <T>(value: T): T => value
-// What main calls such a folder until it is renamed; "Home" is the one older versions shared.
-const HOME_NAME = 'Home'
-const THREAD_NAME = 'New thread'
 
 /** Folders as the Unified sidebar names them, in the user's language. */
 export function useNamedFolders(folders: readonly FolderWorkspace[]): readonly FolderWorkspace[] {
@@ -51,8 +51,15 @@ export function useNamedFolders(folders: readonly FolderWorkspace[]): readonly F
     () =>
       enabled
         ? folders.map((folder) => {
+            if (folder.pendingFirstAgentMessageRename === false) {
+              return folder
+            }
             const name =
-              folder.name === HOME_NAME ? home : folder.name === THREAD_NAME ? thread : folder.name
+              folder.name === SHARED_THREAD_HOME_NAME
+                ? home
+                : folder.name === UNNAMED_THREAD_HOME
+                  ? thread
+                  : folder.name
             return name !== folder.name && isThreadHomeRequestOrGroup(folder.projectGroupId)
               ? { ...folder, name }
               : folder
@@ -78,6 +85,8 @@ export function useListedThreadHomes(
         | 'folderWorkspaces'
         | 'unifiedTabsByWorktree'
         | 'activeWorkspaceKey'
+        | 'hideWorkspacesFromOtherDevices'
+        | 'hidePoppedOutWorkspaces'
       >
     ) => selectListedThreadHomes(state, options),
     [options]
@@ -92,7 +101,9 @@ export function useListedThreadHomes(
         'workspaceHostScope',
         'folderWorkspaces',
         'unifiedTabsByWorktree',
-        'activeWorkspaceKey'
+        'activeWorkspaceKey',
+        'hideWorkspacesFromOtherDevices',
+        'hidePoppedOutWorkspaces'
       ],
       useShallow(selectHomes),
       NONE
@@ -100,26 +111,30 @@ export function useListedThreadHomes(
   )
 }
 
-/** Ends the card list with "No project" while such a thread exists. */
+/** Starts the card list with the threads that have no project. */
 export function useNoProjectRows({
   enabled,
-  marked: { markedSectionRows, projectCollapseKeys },
+  rows,
   folderWorkspaces,
   collapsedGroups,
   hostOptions,
+  forceCollapseHosts,
+  workspaceHostOrder,
   hidePoppedOut = false,
   hideWorkspacesFromOtherDevices = false,
   projectWindowScope
 }: {
   /** From `listsThreadHomes`; else everything stays as given. */
   enabled: boolean
-  marked: ReturnType<typeof useMarkedSidebarRows>
+  rows: HostSectionRow[]
   folderWorkspaces: readonly FolderWorkspace[]
   hidePoppedOut?: boolean
   hideWorkspacesFromOtherDevices?: boolean
   projectWindowScope?: ProjectWindowScope
-} & Pick<Parameters<typeof mergeNoProjectRows>[0], 'collapsedGroups' | 'hostOptions'>) {
-  const t = useTranslate()
+} & Pick<
+  Parameters<typeof mergeNoProjectRows>[0],
+  'collapsedGroups' | 'hostOptions' | 'forceCollapseHosts' | 'workspaceHostOrder'
+>) {
   const ownershipIndex = useWindowOwnershipIndex()
   const thisWindowKey = currentWindowKey()
   const effectiveHidePoppedOut =
@@ -165,40 +180,29 @@ export function useNoProjectRows({
     ]
   )
   const homes = useListedThreadHomes(enabled, filterOptions)
-  const label = t('startPage.noProject', 'No project')
-  return useMemo(() => {
-    if (!enabled) {
-      return {
-        sectionRows: markedSectionRows,
-        projectCollapseKeys,
-        listedFolders: folderWorkspaces
-      }
-    }
-    return {
-      sectionRows: mergeNoProjectRows({
-        rows: markedSectionRows,
+  const listedFolders = useMemo(
+    () =>
+      enabled
+        ? [
+            ...folderWorkspaces.filter(
+              (folder) => !isThreadHomeRequestOrGroup(folder.projectGroupId)
+            ),
+            ...homes
+          ]
+        : folderWorkspaces,
+    [enabled, folderWorkspaces, homes]
+  )
+  const sectionRows = useMemo(
+    () =>
+      mergeNoProjectRows({
+        rows,
         homes,
-        label,
         collapsedGroups,
-        hostOptions
+        hostOptions,
+        forceCollapseHosts,
+        workspaceHostOrder
       }),
-      projectCollapseKeys:
-        homes.length > 0 && projectCollapseKeys.length > 0
-          ? [...projectCollapseKeys, NO_PROJECT_GROUP_KEY]
-          : projectCollapseKeys,
-      listedFolders: [
-        ...folderWorkspaces.filter((folder) => !isThreadHomeRequestOrGroup(folder.projectGroupId)),
-        ...homes
-      ]
-    }
-  }, [
-    enabled,
-    homes,
-    markedSectionRows,
-    projectCollapseKeys,
-    folderWorkspaces,
-    label,
-    collapsedGroups,
-    hostOptions
-  ])
+    [rows, homes, collapsedGroups, hostOptions, forceCollapseHosts, workspaceHostOrder]
+  )
+  return { sectionRows, listedFolders }
 }

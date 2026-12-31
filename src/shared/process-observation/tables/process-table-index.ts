@@ -2,7 +2,7 @@ import type { ProcessTableRow } from './process-table-snapshot'
 
 /** Share generic process-table indexes between POSIX and Windows capture shapes. */
 
-export type ProcessTableIndexStats = {
+type ProcessTableIndexStats = {
   captures?: number
   indexBuilds: number
   rowVisits: number
@@ -12,7 +12,7 @@ export type ProcessTableIndexStats = {
 /** The parent/child fields every process-table row shape shares. */
 export type ProcessIdentityRow = { pid: number; ppid: number }
 
-export type ProcessTableIndexOf<Row extends ProcessIdentityRow> = {
+type ProcessTableIndexOf<Row extends ProcessIdentityRow> = {
   rows: readonly Row[]
   byPid: ReadonlyMap<number, Row>
   childrenByPpid: ReadonlyMap<number, readonly Row[]>

@@ -1,7 +1,7 @@
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 
-import type { AgentListStatus } from '../../../../../../shared/agent-status/presentation/agent-list-status'
-import type { KeyedDeadlines } from '../../../../../../shared/collections/keyed-deadlines'
+import type { AgentListStatus } from '#shared/agent-status/presentation/agent-list-status'
+import type { KeyedDeadlines } from '#shared/collections/keyed-deadlines'
 
 export const EMPTY_KEYS: readonly string[] = Object.freeze([])
 

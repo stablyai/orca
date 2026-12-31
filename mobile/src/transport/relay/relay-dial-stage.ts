@@ -13,7 +13,7 @@ export type RelayDialStageSource = {
   onDialStageChange(listener: (stage: RelayDialStage) => void): () => void
 }
 
-export type MaybeRelayDialStageSource = RpcClient & Partial<RelayDialStageSource>
+type MaybeRelayDialStageSource = RpcClient & Partial<RelayDialStageSource>
 
 function reportsDialStages(
   session: MaybeRelayDialStageSource
