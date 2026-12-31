@@ -193,12 +193,12 @@ function subscribeHostWorktreeRowsRefresh(
   }
 }
 
-// Read the shared catalog cache without a QueryObserver that would overwrite hostWorktreeCatalogQuery's signal metadata.
+// Undefined until a read has answered or failed. Read the shared catalog cache without a QueryObserver that would overwrite hostWorktreeCatalogQuery's signal metadata.
 export function useHostWorktreeRows(
   client: RpcClient | null,
   _connected: boolean,
   hostId: string
-): readonly Worktree[] {
+): readonly Worktree[] | undefined {
   const queryClient = useQueryClient()
   const catalogKey = useMemo(() => hostWorktreeCatalogKey(hostId), [hostId])
   const catalogHash = useMemo(() => (hostId ? hashKey(catalogKey) : ''), [hostId, catalogKey])
@@ -218,7 +218,7 @@ export function useHostWorktreeRows(
     [queryClient, catalogHash, homeHash]
   )
 
-  const getSnapshot = useCallback((): readonly Worktree[] => {
+  const getSnapshot = useCallback((): readonly Worktree[] | undefined => {
     if (!hostId) {
       return NO_ROWS
     }
@@ -226,7 +226,7 @@ export function useHostWorktreeRows(
       queryClient.getQueryData<WorktreeCatalogSnapshot>(catalogKey)?.worktrees ??
       queryClient.getQueryData<{ catalog?: WorktreeCatalogSnapshot }>(homeWorktreeCountsKey(hostId))
         ?.catalog?.worktrees ??
-      NO_ROWS
+      (queryClient.getQueryState(catalogKey)?.status === 'error' ? NO_ROWS : undefined)
     )
   }, [queryClient, hostId, catalogKey])
 

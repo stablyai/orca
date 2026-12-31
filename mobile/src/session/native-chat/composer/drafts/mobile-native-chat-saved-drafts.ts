@@ -21,6 +21,8 @@ export type MobileNativeChatInFlightSend = {
   kind: 'terminal' | 'structured'
   text: string
   skills: readonly AgentJournalSkillRef[]
+  /** The skill picked to lead the text, which may share a mode command's name. */
+  skillOrigin?: string
   images: readonly MobileNativeChatSavedImage[]
   files: readonly MobileNativeChatSavedFile[]
   sessionId: string | null
@@ -29,10 +31,14 @@ export type MobileNativeChatInFlightSend = {
   baselineTailMessageId: string | null
   queuedDuringWork?: boolean
   command?: boolean
+  /** A command the chat drew as a message, such as a skill's, which its next open draws too. */
+  drawn?: true
   fromOfflineQueue?: true
   alternate?: true
   goal?: true
   targetSelection?: StructuredAgentSessionTargetSelection
+  /** A bot item's comment, which the item's page reads back. */
+  itemComment?: Readonly<Record<string, unknown>>
 }
 
 export type MobileNativeChatSavedTargetSelection = {
@@ -162,6 +168,7 @@ function parseInFlight(send: Record<string, unknown>): MobileNativeChatInFlightS
     kind: send.kind,
     text: send.text,
     skills: parseList(send.skills, parseSkill),
+    ...(typeof send.skillOrigin === 'string' ? { skillOrigin: send.skillOrigin } : {}),
     images: parseList(send.images, parseImage),
     files: parseList(send.files, parseFile),
     sessionId: typeof send.sessionId === 'string' ? send.sessionId : null,
@@ -171,9 +178,11 @@ function parseInFlight(send: Record<string, unknown>): MobileNativeChatInFlightS
       typeof send.baselineTailMessageId === 'string' ? send.baselineTailMessageId : null,
     ...(send.queuedDuringWork === true ? { queuedDuringWork: true } : {}),
     ...(send.command === true ? { command: true } : {}),
+    ...(send.drawn === true ? { drawn: true } : {}),
     ...(send.fromOfflineQueue === true ? { fromOfflineQueue: true } : {}),
     ...parseSendMode(send),
-    ...(targetSelection ? { targetSelection } : {})
+    ...(targetSelection ? { targetSelection } : {}),
+    ...(isPlainRecord(send.itemComment) ? { itemComment: send.itemComment } : {})
   }
 }
 

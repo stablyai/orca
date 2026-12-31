@@ -95,7 +95,8 @@ function readNamingNote(value: unknown): AgentSessionConversationName | null {
           forkedFrom,
           ...('conversationNameSource' in value && value.conversationNameSource === 'user'
             ? { conversationNameSource: 'user' as const }
-            : {})
+            : {}),
+          ...('unused' in value && value.unused === true ? { unused: true as const } : {})
         }
       : {})
   }
@@ -114,6 +115,7 @@ function sameNamingNote(
     a.agent === b.agent &&
     a.movedTo?.state === b.movedTo?.state &&
     a.movedTo?.sessionId === b.movedTo?.sessionId &&
+    a.unused === b.unused &&
     'forkedFrom' in a === 'forkedFrom' in b &&
     agentSessionForkNamingEqual(a.forkedFrom, b.forkedFrom)
   )

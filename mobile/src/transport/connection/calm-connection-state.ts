@@ -4,6 +4,7 @@ import {
   stepCalmStatusReveal,
   type CalmStatusReveal
 } from '#shared/remote-runtime/connection-status/calm-status-reveal'
+import type { RpcClient } from '../rpc/rpc-client-contract'
 import type { ConnectionState } from './connection-state'
 import {
   getLastBackgroundResumeAt,
@@ -109,4 +110,14 @@ export function useCalmConnectionState(
     return () => clearTimeout(timer)
   }, [state, lastConnectedAt, wake, hostId])
   return presented
+}
+
+/** `online` without the short drops a link heals itself, so a list doesn't dim and light up again. */
+export function useCalmOnline(
+  online: boolean,
+  client: Pick<RpcClient, 'getLastConnectedAt'> | null
+): boolean {
+  const state = online ? 'connected' : 'disconnected'
+  const shown = useCalmConnectionState(state, client?.getLastConnectedAt() ?? null)
+  return online || shown === 'connected'
 }

@@ -177,6 +177,7 @@ type StructuredSummaryNaming = Pick<
   | 'forkedFrom'
   | 'movedTo'
   | 'movedFrom'
+  | 'unused'
 >
 
 /** The record's name, its provenance, and the failure to replace it only while that is still the
@@ -201,7 +202,9 @@ export function structuredSummaryConversationNaming(
     ...(record.conversationNameSource === 'user' ? { conversationNameSource: 'user' as const } : {})
   }
   if (!name) {
-    return provenance
+    return record.lastTurn || record.providerContextBoundary || record.rewind
+      ? provenance
+      : { ...provenance, unused: true }
   }
   return failure?.forName === name
     ? {
@@ -228,6 +231,7 @@ export function renamedStructuredStatusSummary(
     conversationNameSource: _source,
     forkedFrom: _forkedFrom,
     movedTo: _movedTo,
+    unused: _unused,
     sleptAt: _sleptAt,
     model: prevModel,
     effort: prevEffort,
