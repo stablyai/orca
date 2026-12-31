@@ -5,7 +5,7 @@ import type { BrowserGuestEventForwarder } from '../browser-guest-event-forwarde
 /** The load error each guest shows, and the one its running navigation hides until it commits. */
 export class BrowserGuestLoadErrors {
   private readonly shownByGuestId = new Map<number, BrowserLoadError>()
-  // Restore the optimistically hidden error if navigation aborts.
+  // Restore the optimistically hidden error if no page or other error takes its place.
   private readonly hiddenByGuestId = new Map<number, BrowserLoadError>()
 
   constructor(
@@ -25,8 +25,6 @@ export class BrowserGuestLoadErrors {
   hide(guestId: number): boolean {
     const activeError = this.shownByGuestId.get(guestId)
     if (activeError === undefined) {
-      // Discard stale errors so a later abort cannot resurrect them.
-      this.hiddenByGuestId.delete(guestId)
       return false
     }
     this.hiddenByGuestId.set(guestId, activeError)
@@ -34,7 +32,7 @@ export class BrowserGuestLoadErrors {
     return true
   }
 
-  /** An abort must restore the error hidden when navigation started; false when none was. */
+  /** Loading stopped: show the error again that a navigation hid and nothing replaced; false when there is none. */
   restoreHidden(guestId: number): boolean {
     const clearedError = this.hiddenByGuestId.get(guestId)
     if (clearedError === undefined) {
