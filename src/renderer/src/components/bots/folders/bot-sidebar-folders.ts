@@ -217,6 +217,53 @@ export function rootOrder(layout: FolderLayout, unplaced: readonly string[]): st
   ]
 }
 
+function reinsertDividers(oldRoot: readonly string[], base: readonly string[]): string[] {
+  if (!oldRoot.some(isDividerKey)) {
+    return [...base]
+  }
+  const surviving = new Set(base)
+  const leadingDividers: string[] = []
+  let firstSurvivingAfterLeading: string | undefined
+  const afterAnchor = new Map<string, string[]>()
+  let lastAnchor: string | undefined
+  for (const key of oldRoot) {
+    if (isDividerKey(key)) {
+      if (lastAnchor !== undefined) {
+        const list = afterAnchor.get(lastAnchor)
+        if (list) {
+          list.push(key)
+        } else {
+          afterAnchor.set(lastAnchor, [key])
+        }
+      } else {
+        leadingDividers.push(key)
+      }
+      continue
+    }
+    if (surviving.has(key)) {
+      if (lastAnchor === undefined && leadingDividers.length > 0) {
+        firstSurvivingAfterLeading = key
+      }
+      lastAnchor = key
+    }
+  }
+  const result: string[] = []
+  for (const key of base) {
+    if (key === firstSurvivingAfterLeading) {
+      result.push(...leadingDividers)
+    }
+    result.push(key)
+    const following = afterAnchor.get(key)
+    if (following) {
+      result.push(...following)
+    }
+  }
+  if (leadingDividers.length > 0 && firstSurvivingAfterLeading === undefined) {
+    result.push(...leadingDividers)
+  }
+  return result
+}
+
 // Seed manual order from the current non-Manual display order before applying a positional drop.
 export function snapshotVisibleOrder(
   layout: FolderLayout,
@@ -243,13 +290,11 @@ export function snapshotVisibleOrder(
   const filed = new Set(folders.flatMap((folder) => folder.keys))
   const visibleLoose = visibleOrder.filter((key) => !filed.has(key))
   const hiddenLoose = layout.loose.filter(
-    (key) => !isFolderKey(key) && !filed.has(key) && !rank.has(key)
+    (key) => !isFolderKey(key) && !isDividerKey(key) && !filed.has(key) && !rank.has(key)
   )
-  return withFolderSlots(
-    folders,
-    [...folders.map((folder) => `folder:${folder.id}`), ...visibleLoose, ...hiddenLoose],
-    layout.dividers
-  )
+  const base = [...folders.map((folder) => `folder:${folder.id}`), ...visibleLoose, ...hiddenLoose]
+  const nextOrder = layout.dividers?.length ? reinsertDividers(rootOrder(layout, []), base) : base
+  return withFolderSlots(folders, nextOrder, layout.dividers)
 }
 
 // Only explicit moves remove keys. A missing entry may be filtered or on an offline host.

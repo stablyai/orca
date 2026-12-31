@@ -6,7 +6,8 @@ import {
   insertBotDivider,
   moveToFolder,
   readFolderLayout,
-  renameBotDivider
+  renameBotDivider,
+  snapshotVisibleOrder
 } from './bot-sidebar-folders'
 
 it('keeps a disconnected host’s placement through a partial roster move and reload', () => {
@@ -122,4 +123,70 @@ it('rejects dividers filed inside folders and prunes orphan divider keys from ol
   // Explicit move into a folder must never file a divider inside the folder.
   const attempted = moveToFolder(layout, [dividerKey('d1')], { folder: 'work' })
   expect(attempted).toBe(layout)
+})
+
+it('preserves existing divider positions when snapshotting visible order outside manual sort', () => {
+  const simple = readFolderLayout(
+    JSON.stringify({
+      folders: [],
+      loose: ['local/a', dividerKey('x'), 'local/b', 'local/c'],
+      dividers: [{ id: 'x' }]
+    })
+  )
+  const simpleWithY = insertBotDivider(
+    snapshotVisibleOrder(simple, ['local/a', 'local/b', 'local/c']),
+    { id: 'y', relativeTo: 'local/b', after: true },
+    ['local/a', 'local/b', 'local/c']
+  )
+  expect(simpleWithY.loose).toEqual([
+    'local/a',
+    dividerKey('x'),
+    'local/b',
+    dividerKey('y'),
+    'local/c'
+  ])
+
+  const layout = readFolderLayout(
+    JSON.stringify({
+      folders: [{ id: 'work', name: 'Work', icon: 'Box', folded: true, keys: ['local/f'] }],
+      loose: [
+        dividerKey('top'),
+        'folder:work',
+        dividerKey('after-folder'),
+        'local/a',
+        dividerKey('x'),
+        dividerKey('x2'),
+        'local/b',
+        'peer/offline',
+        dividerKey('after-offline'),
+        'local/c'
+      ],
+      dividers: [
+        { id: 'top' },
+        { id: 'after-folder' },
+        { id: 'x', label: 'Group' },
+        { id: 'x2' },
+        { id: 'after-offline' }
+      ]
+    })
+  )
+  const snapshotted = snapshotVisibleOrder(layout, ['local/f', 'local/a', 'local/b', 'local/c'])
+  const withNew = insertBotDivider(snapshotted, { id: 'y', relativeTo: 'local/a', after: true }, [
+    'local/a',
+    'local/b',
+    'local/c'
+  ])
+  expect(withNew.loose).toEqual([
+    dividerKey('top'),
+    'folder:work',
+    dividerKey('after-folder'),
+    'local/a',
+    dividerKey('y'),
+    dividerKey('x'),
+    dividerKey('x2'),
+    'local/b',
+    'local/c',
+    'peer/offline',
+    dividerKey('after-offline')
+  ])
 })

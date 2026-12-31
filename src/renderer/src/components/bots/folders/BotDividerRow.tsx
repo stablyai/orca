@@ -117,6 +117,8 @@ export function BotDividerRow({
   const [draft, setDraft] = useState(divider.label ?? '')
   const [menuOpen, setMenuOpen] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
+  const optionsButtonRef = useRef<HTMLButtonElement>(null)
+  const restoreFocusFrameRef = useRef<number | undefined>(undefined)
   const committedRef = useRef(false)
   const focusAfterMenuCloseRef = useRef(false)
 
@@ -131,6 +133,25 @@ export function BotDividerRow({
     }
   }, [editing])
 
+  useEffect(
+    () => () => {
+      if (restoreFocusFrameRef.current !== undefined) {
+        cancelAnimationFrame(restoreFocusFrameRef.current)
+      }
+    },
+    []
+  )
+
+  const focusOptionsButton = () => {
+    if (restoreFocusFrameRef.current !== undefined) {
+      cancelAnimationFrame(restoreFocusFrameRef.current)
+    }
+    restoreFocusFrameRef.current = requestAnimationFrame(() => {
+      restoreFocusFrameRef.current = undefined
+      optionsButtonRef.current?.focus({ preventScroll: true })
+    })
+  }
+
   const beginEdit = (fromMenu: boolean) => {
     committedRef.current = false
     focusAfterMenuCloseRef.current = fromMenu
@@ -138,19 +159,23 @@ export function BotDividerRow({
     setEditing(true)
   }
 
-  const commitEdit = () => {
+  const commitEdit = (restoreFocus = false) => {
     if (committedRef.current) {
       return
     }
     committedRef.current = true
     const nextLabel = draft
     setEditing(false)
+    if (restoreFocus) {
+      focusOptionsButton()
+    }
     void saveFolders((layout) => renameBotDivider(layout, divider.id, nextLabel))
   }
 
   const cancelEdit = () => {
     committedRef.current = true
     setEditing(false)
+    focusOptionsButton()
   }
 
   const handleMenuCloseAutoFocus = (event: Event) => {
@@ -211,14 +236,14 @@ export function BotDividerRow({
                 autoComplete="off"
                 spellCheck={false}
                 onChange={(event) => setDraft(event.target.value)}
-                onBlur={commitEdit}
+                onBlur={() => commitEdit(false)}
                 onPointerDown={(event) => event.stopPropagation()}
                 onClick={(event) => event.stopPropagation()}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter') {
                     event.preventDefault()
                     event.stopPropagation()
-                    commitEdit()
+                    commitEdit(true)
                   } else if (event.key === 'Escape') {
                     event.preventDefault()
                     event.stopPropagation()
@@ -251,7 +276,12 @@ export function BotDividerRow({
                 >
                   <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
                     <DropdownMenuTrigger asChild>
-                      <Button variant="ghost-muted" size="icon-xs" aria-label={optionsLabel}>
+                      <Button
+                        ref={optionsButtonRef}
+                        variant="ghost-muted"
+                        size="icon-xs"
+                        aria-label={optionsLabel}
+                      >
                         <Ellipsis />
                       </Button>
                     </DropdownMenuTrigger>

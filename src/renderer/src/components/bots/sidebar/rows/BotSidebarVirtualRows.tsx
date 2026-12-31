@@ -146,13 +146,16 @@ export function BotSidebarVirtualRows<
     (index: number) => getLiftableRowKey(entries[index]!.id, lifted),
     [entries, lifted]
   )
+  const estimateRowSize = useCallback(
+    (index: number) =>
+      entries[index]!.kind === 'divider' ? ESTIMATED_DIVIDER_HEIGHT : ESTIMATED_ENTRY_HEIGHT,
+    [entries]
+  )
   const { virtualizer, totalSize, virtualRows } = useSidebarRowsVirtualizer<Element>({
     count: entries.length,
     getScrollElement: getList,
     getItemKey,
-    estimateSize: (index) =>
-      lifted.get(entries[index]!.id) ??
-      (entries[index]!.kind === 'divider' ? ESTIMATED_DIVIDER_HEIGHT : ESTIMATED_ENTRY_HEIGHT),
+    estimateSize: (index) => lifted.get(entries[index]!.id) ?? estimateRowSize(index),
     initialRect: { width: 0, height: ESTIMATED_ENTRY_HEIGHT },
     overscan: 6,
     rangeExtractor,
@@ -165,7 +168,7 @@ export function BotSidebarVirtualRows<
     virtualizer,
     getContent: () => rowsRef.current,
     getRowKey: (index) => entries[index]!.id,
-    estimateSize: () => ESTIMATED_ENTRY_HEIGHT
+    estimateSize: estimateRowSize
   })
   useLayoutEffect(() => {
     const list = getList()
