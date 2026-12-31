@@ -2,7 +2,7 @@ import { expect } from '@stablyai/playwright-test'
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parse, stringify } from 'smol-toml'
-import { resolveCliCommand } from '../../src/shared/shell/command-resolution/node-cli-command-resolution'
+import { resolveCliCommand } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import { test } from './desktop/electron-fixtures/orca-app'
 import { waitForActiveWorktree, waitForSessionReady } from './desktop/renderer-probes/store'
 
