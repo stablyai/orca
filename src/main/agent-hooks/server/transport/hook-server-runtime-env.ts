@@ -7,6 +7,7 @@ import {
   getEndpointFileName,
   writeEndpointFile
 } from '#shared/agent-hook-listener/transport/endpoint-publication'
+import { PROMPT_CONTEXT_ENV } from '../claude/claude-typing-device-context'
 
 /** How agents in this host's terminals reach the hook server: their environment, and the endpoint file it names. */
 export class HookServerRuntimeEnv {
@@ -18,6 +19,7 @@ export class HookServerRuntimeEnv {
     private readonly host: {
       transport: () => { port: number; token: string; env: string }
       statusHooksEnabled: () => boolean
+      promptContextOn: () => boolean
     }
   ) {}
 
@@ -33,6 +35,9 @@ export class HookServerRuntimeEnv {
       ORCA_AGENT_HOOK_VERSION: ORCA_HOOK_PROTOCOL_VERSION,
       ORCA_AGENT_HOOK_OPENCODE_TUI: '1',
       ORCA_AGENT_HOOK_TRANSPORT: ORCA_HOOK_RAW_JSON_TRANSPORT
+    }
+    if (this.host.promptContextOn()) {
+      env[PROMPT_CONTEXT_ENV] = '1'
     }
     // Hooks read the endpoint on invocation; dev instances must not steal each other's hooks.
     if (this.written && this.filePath) {

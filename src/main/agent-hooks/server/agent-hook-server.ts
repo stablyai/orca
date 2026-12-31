@@ -100,6 +100,10 @@ export class AgentHookServer {
     this.parts.claudePermissionHooks.set(holds)
   }
 
+  setTypingDeviceReader(...args: Args<'claudeTypingDevice', 'setReader'>): void {
+    this.parts.claudeTypingDevice.setReader(...args)
+  }
+
   setOpenDialogReader(...args: Args<'openDialogs', 'setDialogReader'>): void {
     this.parts.openDialogs.setDialogReader(...args)
   }

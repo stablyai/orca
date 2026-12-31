@@ -1,4 +1,8 @@
 import { CLAUDE_PRE_TOOL_USE_DECISION } from '../../agent-hooks/tool-events/agent-tool-plugin-hooks'
+import {
+  CLAUDE_PROMPT_CONTEXT_DECISION,
+  PROMPT_CONTEXT_ENV
+} from '../../agent-hooks/server/claude/claude-typing-device-context'
 import { CLAUDE_PERMISSION_REQUEST_DECISION } from '../../agent-hooks/server/claude/claude-permission-hook-hold'
 
 /** How long the POSIX script's PreToolUse curl waits for Orca's answer. */
@@ -24,6 +28,8 @@ export function buildPosixClaudeDecisionPreludeLines(): string[] {
     // This reply makes Claude run the prompt hook async. `prompt_id` (2.1.196+) lets Orca order a late prompt;
     // agents that import Claude's hooks still get `{}`. A tool payload matches early, so a large one is not searched.
     'orca_hook_print_first() {',
+    // Only a terminal opened with the setting on waits for an answer here; elsewhere the prompt hook stays async.
+    `  if [ -n "\${${PROMPT_CONTEXT_ENV}:-}" ]; then case "$payload" in *'"tool_name":'*) ;; *'"hook_event_name":"UserPromptSubmit"'*) orca_hook_decides=${CLAUDE_PROMPT_CONTEXT_DECISION}; return 0 ;; esac; fi`,
     '  orca_hook_printed=1',
     '  case "$payload" in *\'"tool_name":\'*) ;; *\'"hook_event_name":"UserPromptSubmit"\'*) case "${GROK_HOOK_EVENT-}${CURSOR_PROJECT_DIR-}${DEVIN_PROJECT_DIR-}$payload" in \'{\'*\'"prompt_id":"\'*) printf \'{"async":true}\\n\'; return 0 ;; esac ;; esac',
     "  printf '{}\\n'",
@@ -77,6 +83,7 @@ export function wrapPosixClaudeDecisionPost(postLines: readonly string[]): strin
     'case "$orca_hook_decides:$orca_hook_reply" in',
     `  ${CLAUDE_PRE_TOOL_USE_DECISION}:'{"hookSpecificOutput":{"hookEventName":"PreToolUse"'*'}}') orca_hook_answer=$orca_hook_reply ;;`,
     `  ${CLAUDE_PERMISSION_REQUEST_DECISION}:'{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"'*'}}}') orca_hook_answer=$orca_hook_reply ;;`,
+    `  ${CLAUDE_PROMPT_CONTEXT_DECISION}:'{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit"'*'}}') orca_hook_answer=$orca_hook_reply ;;`,
     'esac'
   ]
 }

@@ -77,6 +77,7 @@ export function handleMultiplexInputFrame(
       text,
       client: stream.client,
       isMobile: stream.isMobile,
+      typedBy: state.typedBy,
       getDesktopBridgeRequesterPeerKey: state.getDesktopBridgeRequesterPeerKey,
       isQueryReply: ((frame.flags ?? 0) & TERMINAL_STREAM_INPUT_FLAG_QUERY_REPLY) !== 0,
       supportsQueryReplyInputFlag: stream.supportsQueryReplyInputFlag,

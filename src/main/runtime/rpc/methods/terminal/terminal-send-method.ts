@@ -1,3 +1,4 @@
+import { typedByOf } from '../../callers/rpc-caller-typed-by'
 import {
   isTerminalInputPaused,
   TerminalInputPausedError
@@ -55,6 +56,9 @@ export const TERMINAL_SEND_METHODS = [
         {
           runtime,
           caller,
+          callerScope,
+          clientKind,
+          deviceSelf,
           clientId,
           pairedDeviceId,
           signal,
@@ -220,7 +224,10 @@ export const TERMINAL_SEND_METHODS = [
           runtime,
           params,
           mobileFloorClientId,
-          mobileFloorClaim
+          mobileFloorClaim,
+          inputSource === 'programmatic'
+            ? undefined
+            : typedByOf({ runtime, caller, callerScope, clientKind, deviceSelf })
         )
         let result
         let acceptedPromptCheckpoint: { send: RuntimeTerminalSend } | undefined

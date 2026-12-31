@@ -162,6 +162,8 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     experimentalMacTerminalHostIdentity?: boolean
     /** Experimental: combine pack files in shallow clones too. Host-owned; default off. */
     experimentalShallowCloneRepack?: boolean
+    /** Experimental: Claude Code in a terminal is told which device each prompt was typed on. Host-owned; default off. */
+    experimentalTypingDeviceContext?: boolean
     /** Experimental: threads and workspaces share one sidebar list. Unset means no choice, so a
      *  later default can still apply. */
     experimentalUnifiedSidebar?: boolean

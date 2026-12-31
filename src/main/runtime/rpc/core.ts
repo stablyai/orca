@@ -70,8 +70,9 @@ export type DeviceSelfRpcContext = {
     account: DeclareOrcaAccountParams['account'],
     clientInstanceId?: DeclareOrcaAccountParams['clientInstanceId']
   ): void
-  /** What this connection declared, so desktops sharing one paired row each name their own. */
-  orcaAccount(): DeclareOrcaAccountParams['account']
+  /** What this connection declared, so desktops sharing one paired row each name their own; else
+   *  what the given installation declared on its control socket. */
+  orcaAccount(clientInstanceId?: string): DeclareOrcaAccountParams['account']
   /** The desktop installation this connection declared, if any. */
   clientInstanceId(): string | undefined
 }

@@ -45,7 +45,7 @@ type PairedDeviceContextsHost = {
   identity: Pick<HostPairingIdentity, 'deviceRegistry'>
   desktopClients: Pick<
     DeclaredDesktopClients,
-    'accountOf' | 'declare' | 'declareAccount' | 'instanceOf' | 'peers'
+    'accountOf' | 'accountOfInstance' | 'declare' | 'declareAccount' | 'instanceOf' | 'peers'
   >
   notices: Pick<PairingNotices, 'pairedDevicesChanged'>
   accountPhones: Pick<AccountPhoneSessions, 'renew'>
@@ -158,7 +158,11 @@ export class PairedDeviceContexts {
           })
         }
       },
-      orcaAccount: () => this.host.desktopClients.accountOf(connectionId),
+      orcaAccount: (clientInstanceId) =>
+        this.host.desktopClients.accountOf(connectionId) ??
+        (clientInstanceId
+          ? this.host.desktopClients.accountOfInstance(device.deviceId, clientInstanceId)
+          : null),
       clientInstanceId: () => this.host.desktopClients.instanceOf(connectionId)
     }
   }

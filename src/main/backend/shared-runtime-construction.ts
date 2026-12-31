@@ -145,6 +145,18 @@ export function bindSharedRuntimeAgentHooks(
 ): () => void {
   agentHookServer.setCliWriterExecutionMatcher(observedPaneIdentities, runtime)
   agentHookServer.setClaudePermissionHolds(runtime.parts.workers.terminalWorkerApprovals)
+  agentHookServer.setTypingDeviceReader({
+    isOn: () => runtime.parts.host.store?.getSettings?.().experimentalTypingDeviceContext === true,
+    deviceNameOf: (paneKey) => {
+      const { host, records } = runtime.parts
+      const ptyId = records.getLivePtyIdForPaneKey(paneKey)
+      const typedBy = ptyId ? records.terminalRunFacts.readTypedBy(ptyId) : undefined
+      if (typedBy?.by === 'device') {
+        return typedBy.phone ?? typedBy.computer ?? host.pairedDeviceName(typedBy.deviceId)
+      }
+      return typedBy?.by === 'host' ? host.readMachineName() : null
+    }
+  })
   agentHookServer.setOpenDialogReader(async (paneKey) => {
     const { records, screens } = runtime.parts
     const ptyId = records.getLivePtyIdForPaneKey(paneKey)

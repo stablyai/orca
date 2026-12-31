@@ -1,3 +1,4 @@
+import { typedByOf } from '../../callers/rpc-caller-typed-by'
 import { remoteTerminalViewer } from './terminal-remote-viewer'
 import { defineStreamingMethod } from '../../core'
 import { TerminalStreamOpcode } from '#shared/terminal/stream/terminal-stream-protocol'
@@ -36,6 +37,7 @@ export const TERMINAL_MULTIPLEX_METHODS = [
         clientId,
         clientCapabilities
       } = context
+      const typist = { ...context, clientInstanceId: params.clientInstanceId }
       if (!sendBinary || !registerBinaryStreamHandler || !connectionId) {
         throw new Error('binary_terminal_stream_required')
       }
@@ -49,6 +51,7 @@ export const TERMINAL_MULTIPLEX_METHODS = [
         runtime,
         connectionId,
         pairedDeviceId,
+        typedBy: () => typedByOf(typist),
         getDesktopBridgeRequesterPeerKey: () =>
           desktopBrowserBridgeRequesterPeerKey(context, params.clientInstanceId),
         viewer: remoteTerminalViewer(clientId, clientCapabilities),

@@ -217,6 +217,7 @@ export const SETTINGS_CHANGED_WHITELIST = [
   'experimentalEphemeralVms',
   'experimentalMacTerminalHostIdentity',
   'experimentalShallowCloneRepack',
+  'experimentalTypingDeviceContext',
   'experimentalUnifiedSidebar',
   'experimentalNewAgentLoader',
   'botsEnabled',

@@ -5,6 +5,7 @@ import {
 } from '#shared/agent-hook-listener/transport/agent-hook-transport-interference'
 import { clearAgentToolCallInputs } from '../../tool-events/agent-tool-input-cache'
 import { ClaudePermissionHookHolds } from '../claude/claude-permission-hook-hold'
+import { ClaudeTypingDeviceContext } from '../claude/claude-typing-device-context'
 import type { StatusIngestParts } from '../ingest/status-ingest-parts'
 import type { PaneStatusParts } from '../panes/pane-status-parts'
 import { RestoredStatus } from '../persistence/restored-status'
@@ -61,9 +62,11 @@ export function createHookServerParts(
     openDialogs,
     claudeStatusLine
   } = ingestParts
+  const claudeTypingDevice = new ClaudeTypingDeviceContext()
   const runtimeEnv = new HookServerRuntimeEnv({
     transport: () => run.transport,
-    statusHooksEnabled: () => run.statusHooksEnabled
+    statusHooksEnabled: () => run.statusHooksEnabled,
+    promptContextOn: () => claudeTypingDevice.isOn()
   })
   const transportInterference = createHookTransportInterferenceTracker((report) => {
     console.warn(describeHookTransportInterference(report))
@@ -118,6 +121,7 @@ export function createHookServerParts(
     claudeViews,
     claudeStatusLine,
     claudePermissionHooks,
+    claudeTypingDevice,
     tmuxStatus,
     ownerChecks,
     transcriptPrefetch,
@@ -205,6 +209,7 @@ export function createHookServerParts(
   return {
     runtimeEnv,
     claudePermissionHooks,
+    claudeTypingDevice,
     restored,
     owner,
     statusHooks,
