@@ -200,7 +200,7 @@ function resolveAgySwitchCandidate(
 ): AgySwitchCandidateResolution | undefined {
   const demand = deriveAccountQuotaDemand({ provider: 'antigravity', group })
   const flags = { coolingDown: false }
-  let lastResort: AgySwitchCandidateResolution | undefined
+  const later: { unknown?: AgySwitchCandidateResolution; spent?: AgySwitchCandidateResolution } = {}
   for (const { account } of backups) {
     if (options?.isCurrent && !options.isCurrent()) {
       return undefined
@@ -211,10 +211,7 @@ function resolveAgySwitchCandidate(
     const stored = storedAntigravityReading(account, target)
     const payer = codec.hostCooldownPayer('antigravity', account.id)
     const saved = payer && marks.get(codec.cooldownPayerMapKey(payer))
-    const usage = evaluatePayerDemand(demand, stored, now, {
-      staleMs,
-      auth: { lastAuthenticatedAt: account.updatedAt }
-    })
+    const usage = evaluatePayerDemand(demand, stored, now, { staleMs })
     if (
       saved?.some(
         ({ key, bucket }) =>
@@ -232,13 +229,13 @@ function resolveAgySwitchCandidate(
         label: getOptionalEmailAccountInlineLabel(account, 'Google account')
       }
     }
-    if (usage.status !== 'spent') {
+    if (usage.status === 'room') {
       return resolution
     }
     // Switching never reads Antigravity usage, so an old full reading only moves the account last.
-    lastResort ??= resolution
+    later[usage.status] ??= resolution
   }
-  return lastResort ?? { reason: pickAutomaticSwitchSkipReason(flags) }
+  return later.unknown ?? later.spent ?? { reason: pickAutomaticSwitchSkipReason(flags) }
 }
 
 export async function restoreAgySwitchOnFailure(

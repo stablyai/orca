@@ -269,17 +269,21 @@ export async function switchAccountAfterLimit(
       deps.rateLimits?.readOtherAccounts?.(provider, next.unread)
     if (pending) {
       const before = next
+      // A usage update can clear guessed cooldowns during the read. Recheck all other settings.
+      const syncCooldowns = () => {
+        const { accountCooldowns, accountFallbackCooldowns } = deps.settings()
+        settings = { ...settings, accountCooldowns, accountFallbackCooldowns }
+      }
       const room = Promise.withResolvers<void>()
       const off = deps.rateLimits?.onUsageRevision?.(() => {
+        syncCooldowns()
         const stopWaiting = (found: typeof next) =>
           'candidate' in found && !found.unread && room.resolve()
-        void search().then(stopWaiting, () => {})
+        void search().then(stopWaiting, () => room.resolve())
       })
       const settled = Promise.race([pending.catch(() => {}), room.promise])
       const read = await withTimeoutResult(settled, wait).finally(off)
-      // A usage update can clear guessed cooldowns during the read. Recheck all other settings.
-      const { accountCooldowns, accountFallbackCooldowns } = deps.settings()
-      settings = { ...settings, accountCooldowns, accountFallbackCooldowns }
+      syncCooldowns()
       assertCurrent()
       next = await search()
       assertCurrent()

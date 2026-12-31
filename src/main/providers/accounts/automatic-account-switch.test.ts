@@ -22,6 +22,8 @@ import { agentSessionRecordFixture } from '../../native-chat/testing/agent-sessi
 import { fetchInactiveClaudeAccountUsage } from '../../rate-limits/providers/claude/claude-managed-account-usage'
 import { fetchCodexRateLimits } from '../../rate-limits/providers/codex/codex-fetcher'
 import { RateLimitService } from '../../rate-limits/service/rate-limit-service'
+import { createAccountRecoveryDeps } from '../../runtime/agent-session/installation/account-recovery-turn-feed'
+import { DEFAULT_ACCOUNT_COOLDOWN_MS } from '#shared/settings/account-fallback-cooldowns'
 import {
   MANAGED_ACCOUNT_LANES,
   switchAccountAfterLimit,
@@ -373,7 +375,8 @@ it.each([
   'restarted',
   'restarted, all spent',
   'restarted, unreadable',
-  'restarted, known full refused'
+  'restarted, known full refused',
+  'restarted, guess cleared by the read'
 ] as const)(
   'checks unread accounts once before giving up or picking one blind (%s)',
   async (scenario) => {
@@ -406,6 +409,17 @@ it.each([
         }))
       )
       const { makeReading } = await import('./automatic-switch.test-fixture')
+      if (scenario === 'restarted, guess cleared by the read') {
+        const guess = { codex: { 'v1:m:b:all': NOW - 1_000 + DEFAULT_ACCOUNT_COOLDOWN_MS } }
+        settings = { ...settings, accountCooldowns: guess, accountFallbackCooldowns: guess }
+        createAccountRecoveryDeps(
+          () => settings,
+          () => rateLimits,
+          (patch) => {
+            settings = Object.assign({}, settings, patch)
+          }
+        ).subscribeFallbackCooldownUsageRecovery()
+      }
       if (scenario === 'fresh') {
         const full = makeReading('codex', 'c', { weekly: [100, NOW + HOUR], updatedAt: NOW })
         rateLimits['parts'].inactiveCodex.cache.set('c', full)
@@ -438,6 +452,13 @@ it.each([
         }
         if (scenario === 'manual') {
           settings = { ...settings, activeCodexManagedAccountIdsByRuntime: { host: 'b', wsl: {} } }
+        }
+        if (scenario === 'restarted, guess cleared by the read') {
+          if (id !== 'b') {
+            await pending.promise
+            throw new Error('late')
+          }
+          return makeReading('codex', id, { weekly: [10, NOW + HOUR], updatedAt: NOW })
         }
         if (scenario === 'late') {
           entered.resolve()
@@ -487,16 +508,22 @@ it.each([
         await vi.advanceTimersByTimeAsync(10001)
       }
       const outcome = await result
-      const helped = ['room', 'fresh', 'elapsed', 'restarted', 'restarted, all spent'].includes(
-        scenario
-      )
+      const helped = [
+        'room',
+        'fresh',
+        'elapsed',
+        'restarted',
+        'restarted, all spent',
+        'restarted, guess cleared by the read'
+      ].includes(scenario)
       const moved: Partial<Record<typeof scenario, string[]>> = {
         room: ['b'],
         fresh: ['b'],
         elapsed: ['b'],
         restarted: ['c'],
         'restarted, unreadable': ['b'],
-        'restarted, known full refused': ['c']
+        'restarted, known full refused': ['c'],
+        'restarted, guess cleared by the read': ['b']
       }
       expect(moves).toEqual(moved[scenario] ?? [])
       if (scenario === 'fresh') {
@@ -521,6 +548,18 @@ it.each([
     }
   }
 )
+
+it('moves once the last other account resets, without waiting out the pause between tries', async () => {
+  const t = await startLateChat('codex', ['a', 'b'], 'a', {})
+  t.readInactive('b', 100, NOW + 60_000)
+  await t.stop(SESSION, UNTIL, NOW, true)
+  t.enable()
+  await t.sweep()
+  expect(t.moves).toEqual([])
+  t.setClock(NOW + 70_000)
+  await t.sweep()
+  expect(t.moves).toEqual(['b'])
+})
 
 it.each([true, false])('leaves the account menu its own reading (refresh %s)', async (refresh) => {
   const rateLimits = new RateLimitService()

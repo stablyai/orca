@@ -63,12 +63,12 @@ it('moves past a spent selection without charging it for the late chat', async (
 })
 
 it.each([
-  ['takes the unread account before one last read full', false, 'c'],
+  ['takes the unread account before one read full before its login was renewed', false, 'c'],
   ['still tries the first one when every old reading was full', true, 'b']
 ] as const)('%s', async (_, cFull, selected) => {
   const h = await createAgyHarness({ selectedAccountId: 'a' })
   for (const id of cFull ? ['b', 'c'] : ['b']) {
-    await saveAgyReading(h, id, agyReading(NOW + 1, 0, 100, NOW + HOUR, NOW + 6 * DAY))
+    await saveAgyReading(h, id, agyReading(NOW - 1, 0, 100, NOW + HOUR, NOW + 6 * DAY))
   }
   const now = NOW + 2 * HOUR
   const cut = await h.makeCut(THREAD, 'a', MODEL, NOW + 5 * DAY)
