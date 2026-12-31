@@ -70,7 +70,8 @@ export class BrowserClientPageCommandExecutor {
       cleanupPage,
       {
         assertAvailable: this.assertAvailable,
-        admitDeferredPage: (id, entry) => this.memorySaver.admitDeferred(id, entry)
+        admitDeferredPage: (id, entry) => this.memorySaver.admitDeferred(id, entry),
+        settleDeferredPage: (id) => this.memorySaver.settleDeferred(id)
       }
     )
     this.memorySaver = new BrowserClientPageMemorySaver({

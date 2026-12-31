@@ -2,7 +2,7 @@ import type { StoreRuntimeState } from '../store-runtime-state'
 import type { PrimaryStateWriteOperations } from './primary-state-writes'
 import { drainProfileStateOperations } from './pending-profile-work'
 
-export type PendingProfileStateFlushOptions = {
+type PendingProfileStateFlushOptions = {
   signal?: AbortSignal
   drainToStableGeneration?: boolean
   fullCheckpoint?: boolean
@@ -132,12 +132,14 @@ export class WriteFlushBarrierOperations {
     }
   }
 
-  flushPendingAsync(): Promise<void> {
+  flushPendingAsync({
+    trackedOnly
+  }: Pick<PendingProfileStateFlushOptions, 'trackedOnly'> = {}): Promise<void> {
     if (this.runtime.admission.isClosed) {
       return Promise.resolve()
     }
     // Best-effort callers must not livelock while the live app keeps mutating state.
-    return this.flushCurrentState({ drainToStableGeneration: false }).catch(() => {})
+    return this.flushCurrentState({ drainToStableGeneration: false, trackedOnly }).catch(() => {})
   }
 
   flushPendingOrThrowAsync(options: PendingProfileStateFlushOptions = {}): Promise<void> {

@@ -1,4 +1,3 @@
-import type { ChatMoveAnswer, ChatMoveIdentity } from '../chat-move/chat-move-params'
 import type {
   AgentSessionAttachResult,
   AgentSessionCancelResult,
@@ -82,11 +81,6 @@ type AgentSessionRestartOffersReply = {
 }
 
 export type AgentSessionRpcResults = {
-  'chatMove.lock': { state: 'locked' | 'moved' }
-  'chatMove.finish': { state: 'moved' | 'released' }
-  'chatMove.decision': ChatMoveIdentity & { answer: ChatMoveAnswer }
-  'chatMove.cancel': ChatMoveIdentity & { answer: ChatMoveAnswer }
-  'chatMove.create': ChatMoveIdentity & { answer: ChatMoveAnswer }
   'agentSession.accountUsage': AgentSessionAccountUsage
   'agentSession.acknowledgeAttention': { acknowledged: boolean }
   'agentSession.adoptCodexThreadNames': Record<string, never>

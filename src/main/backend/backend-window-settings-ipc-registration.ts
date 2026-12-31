@@ -6,10 +6,22 @@ export function syncBackendWindowSettings(
   store: Store,
   notifyHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<void>
 ): () => void {
-  const pushSettings = (): void => {
+  const pushSettings = (initialSnapshot = false): void => {
     const effective = windowSettings(store.getSettings())
-    void notifyHost({ op: 'settingsSnapshot', settings: { ...effective } })
+    const ui = initialSnapshot ? store.getUI() : undefined
+    void notifyHost({
+      op: 'settingsSnapshot',
+      settings: { ...effective },
+      updateUi: ui && {
+        releaseChannelOverride: ui.releaseChannelOverride,
+        lastUpdateCheckAt: ui.lastUpdateCheckAt,
+        pendingUpdateNudgeId: ui.pendingUpdateNudgeId,
+        dismissedUpdateNudgeId: ui.dismissedUpdateNudgeId
+      }
+    })
   }
-  pushSettings()
-  return store.onSettingsChanged?.(pushSettings)
+  pushSettings(true)
+  return store.onSettingsChanged?.(() => {
+    pushSettings()
+  })
 }

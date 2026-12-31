@@ -4,6 +4,7 @@ import { Alert, Pressable, Text, View } from 'react-native'
 import { agentRowWorkspaceKey } from '../agents/agent-list-model'
 import { rowWorks, type AgentListRow } from '../agents/agent-list-rows'
 import { MobileAgentListRow, type AgentListRowHandlers } from '../agents/MobileAgentListRows'
+import { RowBoundary } from '../components/feedback/RowBoundary'
 import { LIST_LEADING_SLOT } from '../components/list/ListRow'
 import { formatOfflineAsOfTime } from '../components/host-connection/offline-as-of-time'
 import type { HostProfile } from '../host-catalog/host-profile'
@@ -14,7 +15,14 @@ import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { formatTimeAgo } from '../worktree/agent-lineage/agent-row-display'
 import { ListMoves } from '../components/motion/ListMoves'
 import { MobileHomeFeedAskRow } from './MobileHomeFeedAskRow'
-import { feedAskRows, feedAskText, type FeedAskRow } from './feed-ask-rows'
+import {
+  feedAskHost,
+  feedAskNames,
+  feedAskRows,
+  feedAskText,
+  feedAskTitle,
+  type FeedAskRow
+} from './feed-ask-rows'
 import type { HomeBotRow } from './bots/home-bot-row-views'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
@@ -28,16 +36,12 @@ import { useOpenFeedAsk } from './use-open-feed-ask'
 // Enough to see what's running without pushing Computers off the first screen; Sessions has the rest.
 export const FEED_WORKING_SHOWN = 3
 const noToggle = () => {}
-const askHost = (line: FeedAskRow) =>
-  line.kind === 'agent' ? line.ask.row.hostId : line.bot.pairedHostId
-// A plain chat is known by its workspace.
-const askTitle = (line: FeedAskRow) =>
-  line.kind === 'agent' ? line.ask.row.entry.workspaceName : line.bot.title
 
 /**
  * Feed's agents: one row per thing waiting on you, each saying what (a chat's ask, an item's question,
  * someone asking to use a bot), then what's working and where. With nothing waiting, Working leads;
- * with nothing at all, one muted line says so while a computer answers, and as of when once none does.
+ * with nothing at all, one muted line says so while a computer answers and none refused to, and as of
+ * when once none does.
  */
 export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(live: {
   rows: readonly AgentListRow[]
@@ -73,7 +77,7 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(live: {
   const styles = useThemedStyles(stylesSheet)
   const locale = useMobileUiLocale()
   const { asks, awayAsks } = props
-  const { answering, silentSince } = props.answers
+  const { answering, refused, silentSince } = props.answers
   const readTime = (at: number) => formatOfflineAsOfTime(at, t, locale)
   const working = useMemo(
     () => props.rows.filter((row) => rowWorks(row, props.now)),
@@ -113,12 +117,13 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(live: {
     }
   })
   const askRow = (line: FeedAskRow) => {
-    const hostId = askHost(line)
+    const hostId = feedAskHost(line)
     const silentAt = silentSince[hostId]
-    const sharesTitle = shownLines.some(
-      (other) => askTitle(other) === askTitle(line) && askHost(other) !== hostId
-    )
-    const computer = sharesTitle ? (hostById.get(hostId) ?? null) : null
+    const sameTitle = shownLines.filter((other) => feedAskTitle(other) === feedAskTitle(line))
+    const { title, detail } = feedAskNames(line, sameTitle)
+    const computer = sameTitle.some((other) => feedAskHost(other) !== hostId)
+      ? (hostById.get(hostId) ?? null)
+      : null
     const silent = silentAt !== undefined
     const age = silent
       ? t('components.hostOfflineBanner.asOf', 'As of {{time}}', { time: readTime(silentAt) })
@@ -128,9 +133,9 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(live: {
       const { agentType } = agent.entry.agent
       return (
         <MobileHomeFeedAskRow
-          key={line.key}
           leading={agentType ? <MobileAgentIcon agentId={agentType} size={16} /> : null}
-          title={askTitle(line)}
+          title={title}
+          detail={detail}
           computer={computer}
           ask={feedAskText(line.ask, t)}
           more={0}
@@ -146,7 +151,6 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(live: {
     const botChat = line.more === 0 && line.first.kind === 'agent' ? line.first.row : undefined
     return (
       <MobileHomeFeedAskRow
-        key={line.key}
         leading={
           <MobileBotAvatar
             avatar={mobileBotAvatarSource(bot.bot, bot.computerKey)}
@@ -154,7 +158,7 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(live: {
             circular
           />
         }
-        title={askTitle(line)}
+        title={title}
         computer={computer}
         ask={feedAskText(line.first, t)}
         more={line.more}
@@ -204,7 +208,11 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(live: {
             }}
             first={props.first}
           />
-          {shownLines.map(askRow)}
+          {shownLines.map((line) => (
+            <RowBoundary key={line.key} of={[line]}>
+              {askRow(line)}
+            </RowBoundary>
+          ))}
           {moreAsks > 0 ? (
             <MoreRow
               label={t('home.feed.moreWaiting', '{{count}} more waiting', { count: moreAsks })}
@@ -221,7 +229,7 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(live: {
           ) : null}
         </>
       ) : working.length > 0 ? null : answering.size > 0 ? (
-        props.asksLoading ? null : (
+        props.asksLoading || refused ? null : (
           <Text style={styles.calm}>{t('home.feed.nothingNeedsYou', 'Nothing needs you')}</Text>
         )
       ) : lastAnsweredAt > 0 ? (

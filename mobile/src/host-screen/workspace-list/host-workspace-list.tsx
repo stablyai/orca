@@ -31,6 +31,7 @@ import { hostScreenStylesSheet as stylesSheet } from '../host-screen-styles'
 import { useRepoLookById } from '../catalog/host-repo-looks'
 import { HostListHeader } from './host-list-header'
 import { HostListSkeleton } from './host-list-skeleton'
+import { useSessionReadAhead } from './use-session-read-ahead'
 import { useSlowPendingKeys } from './use-slow-pending-keys'
 import { FoldFooter, FoldRow } from '../../components/list/section-fold'
 import { ArrivalFade } from '../../components/motion/ArrivalFade'
@@ -197,6 +198,7 @@ export function HostWorkspaceList({
     },
     [isReadOnly, openWorktreeSession]
   )
+  const readRowAhead = useSessionReadAhead(controller, lineage.sections)
   const statusLive = connState === 'connected'
 
   const renderSectionHeader = useCallback(
@@ -254,6 +256,7 @@ export function HostWorkspaceList({
                   lastChild={isLastLineageChild(section.data, index)}
                   isReadOnly={isReadOnly}
                   unsavedName={unsavedRename(renameDrafts, hostId, item)}
+                  onPressIn={readRowAhead}
                   onPress={openRow}
                   onLongPress={item.botHome === true ? undefined : setActionTarget}
                   onToggleLineage={isSearching ? undefined : toggleLineage}
@@ -279,6 +282,7 @@ export function HostWorkspaceList({
                 hideRepo={groupBy === 'repo' && !view.showProjectName}
                 cardDetails={cardDetails}
                 agentActivityDisplayMode={agentActivityDisplayMode}
+                onPressIn={readRowAhead}
                 onPress={openRow}
                 onAgentPress={openRow}
                 statusLive={statusLive && !view.hostContextHealthLabel}
@@ -324,6 +328,7 @@ export function HostWorkspaceList({
       groupBy,
       agentActivityDisplayMode,
       openRow,
+      readRowAhead,
       statusLive,
       setActionTarget,
       isSearching,
@@ -405,9 +410,7 @@ export function HostWorkspaceList({
             ListFooterComponentStyle={!hasRows && { flexGrow: 1 }}
             sections={lineage.sections}
             extraData={colorScheme}
-            initialNumToRender={16}
-            maxToRenderPerBatch={12}
-            windowSize={7}
+            {...activeWorktreeScroll.drawing}
             // Avoid Android blanking clipped subviews inside a display:none embedded sidebar on re-show.
             removeClippedSubviews={Platform.OS === 'android' && !embedded}
             keyExtractor={({ row, view }) => view.sectionListKey ?? getWorktreeRowIdentity(row)}

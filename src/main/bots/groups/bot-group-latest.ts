@@ -200,6 +200,8 @@ async function saveEnd(
   const read = async () => {
     const host = await requireStructuredHost(groups.runtime, { refuseDuringShutdown: true })
     return (await host.journalReads(sessionId)).operationWindow({
+      caller: 'bot-group-latest',
+      includeUnansweredHistory: true,
       turnIds: [turnId],
       // The post a cut answer belongs to can be a few of Orca's own turns back.
       latestTurns: 6,

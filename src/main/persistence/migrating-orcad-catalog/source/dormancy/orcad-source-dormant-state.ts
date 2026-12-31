@@ -24,7 +24,7 @@ import { inspectOrcadSourceWorktreeMetadata } from '../worktrees/orcad-source-wo
 import { compareKeys } from '../catalog/orcad-source-key-order'
 import { assertNoCrossStoreLinkedWorkspaceInMove } from '#shared/worktree/lineage/cross-store-lineage-move-refusal'
 
-export const ORCAD_MIGRATION_TRANSFERRED_DORMANT_KINDS = [
+const ORCAD_MIGRATION_TRANSFERRED_DORMANT_KINDS = [
   'worktree-metadata',
   'worktree-lineage',
   'workspace-lineage',

@@ -28,7 +28,8 @@ function readProjectSetups(reply: RpcResponse | null): readonly MobileAiVaultPro
   }
 }
 
-function freshWorktrees(
+/** The computer's workspaces as last read, while that is recent and names this one. */
+export function freshWorktrees(
   queryClient: QueryClient,
   hostId: string | undefined,
   executionHost: string | undefined,

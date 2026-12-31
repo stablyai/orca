@@ -291,6 +291,7 @@ function WaitNoteSheet({
         value={note}
         onChangeText={(text) => setNote(sliceAtCodeUnitLimit(text, BOT_ITEM_LIMITS.wait))}
         placeholder={t('bots.items.wait.placeholder', 'Waiting on')}
+        kind="name"
         busy={busy}
         submitBlocked={!online}
         notice={

@@ -299,7 +299,7 @@ export async function windowsGitAvailable(
  * Linked worktrees whose recorded link is a Linux path, i.e. WSL Git wrote it. Read from the link
  * files themselves: Windows Git may print a Linux path as a drive path under the current drive.
  */
-export async function wslAuthoredWorktreePaths(
+async function wslAuthoredWorktreePaths(
   deps: Pick<WslDriveProjectDeps, 'runWindowsGit' | 'readWorktreeLinks'>,
   repoPath: string
 ): Promise<string[]> {

@@ -32,12 +32,10 @@ export function toDetectedListingRepoSnapshot(r: Repo) {
   }
 }
 
-export type DetectedListingRepoSnapshot = Partial<
-  ReturnType<typeof toDetectedListingRepoSnapshot>
-> &
+type DetectedListingRepoSnapshot = Partial<ReturnType<typeof toDetectedListingRepoSnapshot>> &
   Pick<Repo, 'id' | 'path' | 'displayName' | 'addedAt'>
 
-export type DetectedListingSettingsSnapshot = Pick<
+type DetectedListingSettingsSnapshot = Pick<
   GlobalSettings,
   'worktreeVisibilityDefaults' | 'workspaceDir' | 'nestWorkspaces' | 'workspaceDirHistory'
 >

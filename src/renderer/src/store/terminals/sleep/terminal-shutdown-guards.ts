@@ -14,7 +14,6 @@ import type {
   TerminalLayoutSnapshot,
   TerminalTab
 } from '#shared/workspace-layout/terminal-tab-types'
-import '@/components/terminal-pane/pty-transport/delivery/pty-dispatcher'
 import {
   restorePtyDataHandlersAfterFailedShutdown,
   unregisterPtyDataHandlers,

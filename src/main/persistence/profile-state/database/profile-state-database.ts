@@ -18,7 +18,7 @@ import {
   verifyProfileStateSchema
 } from './profile-state-database-validation'
 
-export const PROFILE_STATE_BUSY_TIMEOUT_MS = 5_000
+const PROFILE_STATE_BUSY_TIMEOUT_MS = 5_000
 
 export type OpenProfileStateDatabase = {
   db: Database.Database
@@ -26,7 +26,7 @@ export type OpenProfileStateDatabase = {
   profileId: string
 }
 
-export type OpenWritableProfileStateDatabaseOptions = {
+type OpenWritableProfileStateDatabaseOptions = {
   probeWrite?: boolean
 }
 
@@ -129,7 +129,7 @@ export function openProfileStateDatabase(
   }
 }
 
-export type OpenProfileStateDatabaseReadOnlyOptions = {
+type OpenProfileStateDatabaseReadOnlyOptions = {
   verifyIntegrity?: boolean
 }
 
@@ -191,7 +191,7 @@ export function openProfileStateDatabaseReadOnly(
 
 const WAL_SHM_CODES = new Set([15, 4618, 4874, 5130, 5386])
 
-export function isSqliteWalShmUnsupportedError(error: unknown): boolean {
+function isSqliteWalShmUnsupportedError(error: unknown): boolean {
   if (!error || typeof error !== 'object') {
     return false
   }
@@ -224,7 +224,7 @@ function toProfileStateOpenError(
   return new ProfileStateDatabaseOpenError('unreadable', fallbackMessage, error)
 }
 
-export function profileStatePragmaNumber(db: Database.Database, name: string): number {
+function profileStatePragmaNumber(db: Database.Database, name: string): number {
   return Number(db.pragma(name, { simple: true }) ?? 0)
 }
 

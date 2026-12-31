@@ -7,6 +7,7 @@ import { createTimedLruCache } from './definition-candidate-ranking'
 import {
   buildEcmascriptCandidatesForBase,
   joinWorktreePath,
+  listAncestorDirectories,
   normalizePosixUnderRoot
 } from './import-candidate-paths'
 import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
@@ -22,7 +23,6 @@ type PackageSubpathConfig = { pkgDirRel: string; rules: readonly PackageSubpathR
 type PackageSubpathMatchResult = { matched: boolean; candidates: string[] }
 
 const MAX_PACKAGE_JSON_BYTES = 256 * 1024
-const MAX_ANCESTOR_DEPTH = 64
 const MAX_RULES = 128
 const MAX_CANDIDATES = 64
 const CACHE_TTL_MS = 30_000
@@ -104,7 +104,8 @@ export function parsePackageSubpathImportsJson(
 /** Resolves `#...` against parsed `package.json` `"imports"`, reporting whether a rule matched (including exclusions). */
 export function resolvePackageSubpathCandidates(
   specifier: string,
-  config: PackageSubpathConfig
+  config: PackageSubpathConfig,
+  importerPath?: string
 ): PackageSubpathMatchResult {
   if (!isValidSubpathKey(specifier)) {
     return NO_MATCH
@@ -159,7 +160,7 @@ export function resolvePackageSubpathCandidates(
     }
     const expanded = substituted.endsWith('/')
       ? DIR_INDEX_SUFFIXES.map((s) => `${normalized}${s}`)
-      : buildEcmascriptCandidatesForBase(normalized)
+      : buildEcmascriptCandidatesForBase(normalized, importerPath)
     for (const candidate of expanded) {
       if (!seen.has(candidate)) {
         seen.add(candidate)
@@ -190,19 +191,11 @@ export async function loadNearestPackageSubpathImports(
   mode: PackageSubpathMode = 'import'
 ): Promise<PackageSubpathConfig | null> {
   const epoch = cacheEpoch
-  const norm = normalizePosixUnderRoot(currentRelativePath)
-  const parts = norm ? norm.split('/').slice(0, -1) : []
-  const dirCacheKey = `${cacheScopeKey}\0${worktreePath}\0${parts.join('/')}`
+  const dirs = listAncestorDirectories(currentRelativePath)
+  const dirCacheKey = `${cacheScopeKey}\0${worktreePath}\0${dirs[0]}`
 
   let pkgDirRel = dirPkgCache.get(dirCacheKey)
   if (pkgDirRel === undefined) {
-    const dirs: string[] = []
-    for (let d = parts.length; d >= 0 && dirs.length < MAX_ANCESTOR_DEPTH; d -= 1) {
-      dirs.push(parts.slice(0, d).join('/'))
-    }
-    if (!dirs.includes('')) {
-      dirs.push('')
-    }
     let flags: boolean[]
     try {
       flags = await pathsExist(

@@ -119,6 +119,16 @@ export type WorkspaceDeleteLoss =
   | { kind: 'unchecked' }
   | { kind: 'known'; changeCount: number; ignoredFiles: AtRiskLocalFiles | null }
 
+/** Force skips Git's own check for changes, so only a confirm that named them, or said it could not check, allows it. */
+export function deleteLossAllowsForce(loss: WorkspaceDeleteLoss, row: Worktree): boolean {
+  return (
+    row.recipeEnvironment !== undefined ||
+    loss.kind === 'none' ||
+    loss.kind === 'unchecked' ||
+    (loss.kind === 'known' && loss.changeCount > 0)
+  )
+}
+
 export function isFolderWorkspaceRemoval(row: Worktree): boolean {
   // Task Folders share the instance suffix but check out members under a separate root, and a recipe
   // environment is destroyed with its workspace.

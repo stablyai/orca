@@ -14,7 +14,7 @@ import { claudeProjectBuckets } from '../scanners/claude/claude-project-dir-enco
 const CASE_INSENSITIVE_HOST = process.platform === 'win32' || process.platform === 'darwin'
 export const LOCAL_PATH_FLAVOR = process.platform === 'win32' ? 'windows' : 'posix'
 
-export function canonicalizePathInput(rawPath: string): string {
+function canonicalizePathInput(rawPath: string): string {
   let value = rawPath
   if (process.platform === 'win32') {
     if (/^(?:\\\\\?\\|\/\/\?\/)UNC[\\/]/i.test(value)) {
@@ -30,7 +30,7 @@ export function canonicalizePathInput(rawPath: string): string {
     : value
 }
 
-export async function isExistingDir(rawPath: string): Promise<boolean> {
+async function isExistingDir(rawPath: string): Promise<boolean> {
   // Admission must probe the same literal folder as the spawn-time fallback resolver.
   const target = canonicalizePathInput(rawPath)
   if (isWslUncPath(target)) {

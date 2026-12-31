@@ -27,7 +27,7 @@ export type BotToolAuthServer = {
   scope?: string
 }
 
-export type BotToolAuthNeed =
+type BotToolAuthNeed =
   /** The app answered an MCP request without a sign-in and names no authorization server. */
   | { kind: 'none' }
   | ({ kind: 'oauth' } & BotToolAuthServer)
@@ -257,7 +257,7 @@ export async function issuerMetadata(
  * Whether the server takes a client ID metadata document (MCP 2025-11-25) from a public client:
  * Orca's names no secret, so the token endpoint must accept `none` (RFC 8414's default is a secret).
  */
-export const takesClientMetadataDocument = (metadata: AuthorizationServerMetadata): boolean =>
+const takesClientMetadataDocument = (metadata: AuthorizationServerMetadata): boolean =>
   metadata.client_id_metadata_document_supported === true &&
   metadata.token_endpoint_auth_methods_supported?.includes('none') === true
 
@@ -330,7 +330,7 @@ export async function discoverBotToolAuth(
  * names can't be used. `required`: the app refused an unauthenticated request, so a missing metadata
  * document falls back to its own origin (MCP 2025-03-26) instead of meaning "no sign-in".
  */
-export async function findAuthServer(
+async function findAuthServer(
   url: string,
   challenge: { resourceMetadataUrl?: URL; scope?: string },
   options: BotToolDiscoveryOptions,

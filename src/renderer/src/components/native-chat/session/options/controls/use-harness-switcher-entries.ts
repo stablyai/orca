@@ -3,7 +3,7 @@ import { useAgentDetectionTargetForWorktree } from '@/lib/agent-session/launch/i
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { useAgentMenuObservation } from '../../../../agent/launch-menu/use-new-tab-agent-menu-rows'
 import type { AgentMenuRowsTarget } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
-import { useAgentLaunchPickerInventory } from '../../../../agent/use-agent-launch-picker-inventory'
+import { useChatAgentPickerInventory } from '../../../../agent/use-agent-launch-picker-inventory'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { listAgentMenuRows } from '#shared/agent-launch/picker/agent-launch-picker-listing'
 import {
@@ -63,7 +63,7 @@ function resolveHarnessSwitcherScope(
 export function useHarnessSwitcherEntries(
   harnessSwitch: HarnessSwitchSource,
   paneAgent: AgentPickerEntry['agent'] | undefined
-): { entries: AgentPickerEntry[]; customChats: HarnessChatRow[]; loadingAgents: number } {
+) {
   const remoteEnvId =
     harnessSwitch.target?.kind === 'environment' ? harnessSwitch.target.environmentId : null
   const worktreeTarget = useAgentDetectionTargetForWorktree(harnessSwitch.worktreeId ?? null)
@@ -90,7 +90,6 @@ export function useHarnessSwitcherEntries(
         : observation.model,
     [blocked, observation.model, harnessSwitch.activeAgent, harnessSwitch.selectedAgent]
   )
-  // Custom chats have no built-in model catalog. Keep their host rows for direct picks.
   const customChats = useMemo(
     () =>
       !blocked && chatModel.state === 'settled'
@@ -100,7 +99,14 @@ export function useHarnessSwitcherEntries(
         : [],
     [blocked, chatModel]
   )
-  const entries = useAgentLaunchPickerInventory(inventoryWorktreeId, chatModel, true, paneAgent)
+  const { entries, customModels } = useChatAgentPickerInventory(
+    inventoryWorktreeId,
+    chatModel,
+    true,
+    harnessSwitch.selectedAgent,
+    customChats.map((row) => row.agent),
+    paneAgent
+  )
   const listed = useMemo(() => {
     if (!blocked || observation.model.state !== 'settled') {
       return entries
@@ -130,6 +136,7 @@ export function useHarnessSwitcherEntries(
   return {
     entries: listed,
     customChats,
+    customModels,
     loadingAgents: observation.model.state === 'loading' ? observation.model.placeholderCount : 0
   }
 }

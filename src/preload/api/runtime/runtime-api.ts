@@ -103,6 +103,7 @@ export type RuntimeApi = {
     ) => () => void
     onPeerMailReturned?: (callback: () => void) => () => void
     onMcpServersChanged?: (callback: () => void) => () => void
+    onThreadsChanged?: (callback: () => void) => () => void
   }
   runtimeEnvironments: {
     readonly previewOnly?: true
@@ -132,6 +133,8 @@ export type RuntimeApi = {
     }) => Promise<VerifyAndAddRuntimeEnvironmentResult>
     /** Names the paired server hosting the agent of a teammate view this window opens. */
     bindTeammateView: (args: { view: string; environmentId: string }) => Promise<void>
+    restoreTeammateViews?: () => void
+    releaseTeammateView?: (view: string) => void
     resolve: (args: { selector: string }) => Promise<PublicKnownRuntimeEnvironment>
     remove: (args: { selector: string }) => Promise<RuntimeEnvironmentRemoval>
     disconnect: (args: {

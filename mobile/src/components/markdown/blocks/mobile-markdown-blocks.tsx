@@ -36,7 +36,7 @@ import { listItemReadsRtl, listNumberDigits } from './mobile-markdown-list-item-
 import { plainText } from '../parsing/mobile-markdown-plain-text'
 import { MermaidDiagram } from '../../mermaid/MermaidDiagram'
 import { MobileMarkdownCallout } from './MobileMarkdownCallout'
-import { MobileMarkdownListMarker } from './MobileMarkdownListMarker'
+import { listMarkerProps, MobileMarkdownListMarker } from './MobileMarkdownListMarker'
 import { MobileMarkdownCodeBlock } from './MobileMarkdownCodeBlock'
 import { MobileMarkdownDetails } from './MobileMarkdownDetails'
 import { MobileMarkdownMath } from '../math/MobileMarkdownMath'
@@ -153,6 +153,7 @@ function renderList(node: List, key: number, ctx: MarkdownBlockContext, depth: n
         return (
           <View
             key={itemIndex}
+            {...listMarkerProps(node, item, itemIndex)}
             style={[
               styles.listItem,
               !node.ordered && item.checked == null && styles.listItemBullet,

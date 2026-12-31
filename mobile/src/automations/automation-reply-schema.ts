@@ -80,6 +80,9 @@ export const runSchema = z.looseObject({
   status: z.string(),
   trigger: z.string(),
   scheduledFor: z.number(),
+  // Repeats fold into one run; absent when it happened once.
+  occurrenceCount: z.number().optional().catch(undefined),
+  lastOccurrenceAt: z.number().optional().catch(undefined),
   createdAt: z.number(),
   startedAt: z.number().nullable(),
   dispatchedAt: z.number().nullable(),
@@ -156,8 +159,10 @@ export const sshInventorySchema = z.object({
 })
 export type MobileAutomation = z.output<typeof automationSchema>
 export type MobileAutomationRow = z.output<typeof automationListSchema>[number] & {
-  /** The name of the paused bot stopping it; see `useRowsWithPausedBots`. */
+  /** The name of the paused bot stopping it; see `useRowsWithBots`. */
   pausedBot?: string
+  /** The bot it runs as: missing until its computer lists its bots, null once that leaves it out. */
+  botName?: string | null
 }
 export type MobileAutomationRun = z.output<typeof runSchema>
 export type AutomationSetup = z.output<typeof setupInventorySchema>['setups'][number]

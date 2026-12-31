@@ -15,8 +15,10 @@ export function useNewLinearIssueProjects(args: {
   const { open, targetTeam, selectedLinearWorkspaceId, linearTaskSourceContext, settings } = args
   const [newLinearIssueProjects, setNewLinearIssueProjects] = useState<LinearProjectSummary[]>([])
   const [newLinearIssueProjectsLoading, setNewLinearIssueProjectsLoading] = useState(false)
+  const [newLinearIssueProjectsFailed, setNewLinearIssueProjectsFailed] = useState(false)
   useEffect(() => {
     let cancelled = false
+    setNewLinearIssueProjectsFailed(false)
     if (!open || !targetTeam) {
       setNewLinearIssueProjects([])
       setNewLinearIssueProjectsLoading(false)
@@ -34,7 +36,11 @@ export function useNewLinearIssueProjects(args: {
           setNewLinearIssueProjects(p.items)
         }
       })
-      .catch(() => {})
+      .catch(() => {
+        if (!cancelled) {
+          setNewLinearIssueProjectsFailed(true)
+        }
+      })
       .finally(() => {
         if (!cancelled) {
           setNewLinearIssueProjectsLoading(false)
@@ -49,6 +55,7 @@ export function useNewLinearIssueProjects(args: {
     newLinearIssueProjects,
     setNewLinearIssueProjects,
     newLinearIssueProjectsLoading,
-    setNewLinearIssueProjectsLoading
+    setNewLinearIssueProjectsLoading,
+    newLinearIssueProjectsFailed
   }
 }

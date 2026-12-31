@@ -5,7 +5,7 @@ import { MobileSegmentedControl } from '../components/controls/MobileSegmentedCo
 import { Plus } from 'lucide-react-native'
 import { describeLoadError } from '../components/feedback/load-error-description'
 import { MobileLoadErrorState } from '../components/feedback/MobileStateView'
-import { NavBarButton } from '../components/nav-bar/NavBarButton'
+import { asNavBarButton, NavBarButton } from '../components/nav-bar/NavBarButton'
 import { SettingsNote } from '../settings/settings-screen-frame'
 import { ListGroup } from '../components/list/ListGroup'
 import { automationStylesSheet as stylesSheet } from './automation-styles'
@@ -16,6 +16,8 @@ export type AutomationHeaderBar = {
   /** On an automation's page: its name, next run and the way back to the list, in place of the tabs. */
   page?: { title: string; subtitle?: string; onBack: () => void }
   trailing?: ReactNode
+  /** New automation. */
+  create?: ReactNode
 }
 
 /** The list's bar button that starts a new automation. */
@@ -30,6 +32,7 @@ export function AutomationNewButton(props: { disabled: boolean; onPress: () => v
     />
   )
 }
+asNavBarButton(AutomationNewButton)
 
 /** Above the content: a failed action, or a list that never loaded. */
 export function AutomationCatalogNotes(props: {

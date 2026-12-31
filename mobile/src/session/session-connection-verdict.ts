@@ -67,6 +67,10 @@ export function sessionStatusLine(args: {
 }): SessionStatusLine {
   const { verdict } = args
   // Why: errors skip the calm window, like the host header; a short drop never produces one.
+  if (verdict.kind === 'auth-failed') {
+    // Short enough for the header; the banner under it has the way on.
+    return { label: mobileSessionStatusLabel('auth-failed', args.t), withRetrySuffix: false }
+  }
   if (isSessionErrorVerdict(verdict)) {
     return { label: verdictDisplayLabel(verdict, args.t), withRetrySuffix: args.retryShown }
   }

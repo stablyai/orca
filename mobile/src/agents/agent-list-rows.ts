@@ -204,7 +204,9 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
     // A reopened thread keeps the name it had until something is said, or it is renamed.
     const kept =
       agent.thread?.title?.trim() && (agent.conversationName?.trim() || agent.thread.title)
-    const title = kept?.trim() || verdict?.title.trim() || agentListTitle(agent)
+    // Unchecked wire data: a faulty computer may leave the title out.
+    const listed = typeof verdict?.title === 'string' ? verdict.title.trim() : ''
+    const title = kept?.trim() || listed || agentListTitle(agent)
     const timeAt = verdict?.sortAt ?? agentRowTimeAt(agent)
     return {
       key,
@@ -396,6 +398,10 @@ export const byStatusThenRecent = (a: AgentListRow, b: AgentListRow): number =>
 /** Desktop's thread order under any heading, so a row the person wrote to stays put while its agent works. */
 export const byLastMessage = (a: AgentListRow, b: AgentListRow): number =>
   b.placedAt - a.placedAt || compareText(a.hostId, b.hostId) || compareText(a.key, b.key)
+
+/** A named group's order: what needs the user first, each part by last message. */
+export const byNeedsYouThenLastMessage = (a: AgentListRow, b: AgentListRow): number =>
+  Number(rowNeedsYou(b)) - Number(rowNeedsYou(a)) || byLastMessage(a, b)
 
 const placedOrReturnedAt = ({ placedAt, thread }: AgentListRow): number =>
   Math.max(placedAt, thread?.returnedAt ?? 0)

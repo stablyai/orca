@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { isCanonicalHttpsOrigin } from './canonical-https-origin'
 
 const OpaqueIdSchema = lazyZodSchema(() => z.string().min(1).max(128))
 const Base64Url32ByteSchema = lazyZodSchema(() => z.string().regex(/^[A-Za-z0-9_-]{43}$/))
@@ -7,15 +8,6 @@ const EpochMsSchema = lazyZodSchema(() =>
   z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
 )
 const RelayHostIdSchema = lazyZodSchema(() => z.string().regex(/^[A-Za-z0-9_-]{16}$/))
-
-function isCanonicalHttpsOrigin(value: string): boolean {
-  try {
-    const parsed = new URL(value)
-    return parsed.protocol === 'https:' && value === parsed.origin
-  } catch {
-    return false
-  }
-}
 
 export const PairingProvisionRelayParamsSchema = lazyZodSchema(() =>
   z

@@ -3,7 +3,10 @@
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import type { BotRef } from '@/lib/bot-hosts'
 import { openBotHostPageOrSay } from '@/lib/bot-host-page'
-import { connectorBrowserChoices, type ConnectorBrowser } from '@/lib/connector-page-browser-policy'
+import {
+  connectorBrowserChoices,
+  type ConnectorBrowser
+} from '@/lib/bots/connectors/connector-page-browser-policy'
 import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
 import { useState } from 'react'
 import { toast } from 'sonner'

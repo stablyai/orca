@@ -146,7 +146,8 @@ export function installElectronJournalReaderHost(): void {
     undefined,
     // Hosted replies past this wait in the reader process; in-process readers use shared credit.
     JOURNAL_READER_REPLY_CREDIT_BYTES,
-    readInstalledBundleState
+    'chat_reader',
+    { keepThread: true, refusals: 0, checkBundle: readInstalledBundleState }
   )
   setJournalSqlReaderSpawner((filename, workerData, inProcessWorkerData) =>
     host.spawn({
@@ -184,7 +185,9 @@ export function installElectronHeavyWorkerHost(): void {
         }
         broadcast(BACKGROUND_WORKER_RESUMED_CHANNEL)
       }
-    }
+    },
+    undefined,
+    'heavy_worker'
   )
   heavyHost = host
   app.once('will-quit', shutdownWorktreeCatalogWorkerTransport)

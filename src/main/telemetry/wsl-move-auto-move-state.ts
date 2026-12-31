@@ -10,10 +10,7 @@ import {
 /** `rollout_in` / `rollout_out`: a percent rollout that does or doesn't reach this install. */
 export type WslMoveAutoMoveState = 'off' | 'on' | 'rollout_in' | 'rollout_out'
 
-export function wslMoveAutoMoveStateOf(
-  percent: number,
-  reachesInstall: boolean
-): WslMoveAutoMoveState {
+function wslMoveAutoMoveStateOf(percent: number, reachesInstall: boolean): WslMoveAutoMoveState {
   if (percent <= 0) {
     return 'off'
   }

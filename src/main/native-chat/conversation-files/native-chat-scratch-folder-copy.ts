@@ -6,10 +6,8 @@ import { link, lstat, mkdir, open, realpath, unlink, type FileHandle } from 'nod
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { isNativeChatVisualImageFileName } from '#shared/native-chat/visuals/native-chat-visual-directive'
-import {
-  NATIVE_CHAT_VISUAL_IMAGE_MAX_BYTES,
-  findNativeChatVisualImageRefs
-} from '#shared/native-chat/visuals/native-chat-visual-images'
+import { NATIVE_CHAT_VISUAL_IMAGE_MAX_BYTES } from '#shared/native-chat/visuals/native-chat-visual-image-source'
+import { findNativeChatVisualImageRefs } from '#shared/native-chat/visuals/native-chat-visual-images'
 import { isDescendantOrEqualExact } from '../../filesystem/local-file-io/filesystem-path-containment'
 import { readLocalFileBounded } from '../../filesystem/local-file-io/local-regular-file-read'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'

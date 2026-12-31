@@ -216,9 +216,15 @@ export function MobileBotIdentityPage(props: {
       <MobileBotFormHeader
         title={t('bots.picture.profile', 'Bot profile')}
         titleAccessibilityLabel={t('bots.picture.title', 'Name and picture')}
-        leading={{ label: t('common.cancel', 'Cancel'), onPress: props.onCancel, disabled: busy }}
+        leading={{
+          label: t('common.cancel', 'Cancel'),
+          symbol: 'close',
+          onPress: props.onCancel,
+          disabled: busy
+        }}
         trailing={{
           label: t('common.done', 'Done'),
+          symbol: 'check',
           onPress: () => void done(),
           disabled: locked || trimmed === '',
           busy
@@ -233,7 +239,7 @@ export function MobileBotIdentityPage(props: {
         onChangeText={setName}
         placeholder={t('bots.new.namePlaceholder', 'Name your bot')}
         maxLength={BOT_NAME_MAX_LENGTH}
-        editable={!locked}
+        editable={!busy}
         label={t('bots.picture.nameLabel', 'Bot name')}
         returnKeyType="done"
         onSubmitEditing={() => void done()}

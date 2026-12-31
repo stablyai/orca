@@ -5,7 +5,7 @@ import {
   type WslMappedDrive
 } from '#shared/wsl-move/wsl-mapped-drive-paths'
 
-export type WslMoveRestoreHint = { paneKey: string; cwd: string }
+type WslMoveRestoreHint = { paneKey: string; cwd: string }
 
 export type WslMoveRestoreHintPane = {
   paneKey: string

@@ -1,31 +1,50 @@
-import { spawnProcess } from '@orca/process-host'
-import { dirname } from 'node:path'
-import process from 'node:process'
-import { utilityProcess, type MessagePortMain, type UtilityProcess } from 'electron'
+import { EventEmitter } from 'node:events'
+import { app, utilityProcess, type MessagePortMain, type UtilityProcess } from 'electron'
 import type { CrashReportBreadcrumbData } from '#shared/crash-reporting/crash-reporting'
+import { resolveReadyDesktopBunAotRuntimePath } from '#shared/runtime/desktop-bun-aot-runtime'
 import {
-  desktopAppResourcesPathEnv,
-  resolveReadyDesktopBunAotRuntimePath
-} from '#shared/runtime/desktop-bun-aot-runtime'
-import { deleteEnvKeys } from '#shared/runtime/install-sibling-require'
-import { buildOrcaInternalChildArgs } from '#shared/runtime/orcad-internal-child'
-import { createBackendParentIpcBridge } from '../backend/backend-ipc-port'
+  launchRuntimeIpcHost,
+  RuntimeIpcLaunchError,
+  type RuntimeIpcLauncher
+} from '../backend-desktop/runtime-ipc-host'
+import type { InstalledBundleState } from '../startup/quit/installed-bundle-replacement'
 import { withInheritedWorkerCompileCacheEnv } from '../worker-threads/worker-compile-cache-env'
 import type { HostedWorker } from './hosted-worker'
 import {
   utilityWorkerHeapTotal,
   type UtilityWorkerHeapReport,
   type UtilityWorkerSpawn,
+  type UtilityWorkerHostEvent,
   type UtilityWorkerHostRequest
 } from './utility-worker-host-protocol'
 
+export type UtilityWorkerHostChild = Pick<UtilityProcess, 'pid' | 'postMessage' | 'kill'> & {
+  readonly stderr: Pick<EventEmitter, 'on'> | null
+  readonly launchThread?: 'worker' | 'main'
+  readonly creationMs?: number
+  /** Settles once a launch that waited for the bundle check has returned. */
+  readonly launched?: Promise<void>
+  on(event: 'message', listener: (event: UtilityWorkerHostEvent) => void): unknown
+  on(event: 'exit', listener: (code: number) => void): unknown
+  on(event: 'error', listener: () => void): unknown
+  once(event: 'spawn' | 'exit', listener: () => void): unknown
+}
+
+export type UtilityWorkerHostLauncher = RuntimeIpcLauncher & {
+  /** Checked before launch and on ready so a replaced or missing bundle stays on the launch archive. */
+  checkBundle?: () => Promise<InstalledBundleState>
+  /** Set once the bundle was replaced: no helper starts again until Orca restarts. */
+  bundleReplaced?: boolean
+}
+
 /** One utility process a UtilityWorkerHost started, and the workers it holds. */
 export type Host = {
-  child?: UtilityProcess
+  child: UtilityWorkerHostChild
   ready: boolean
-  verifyingReady?: boolean
+  overdue: boolean
   queued: { request: Extract<UtilityWorkerHostRequest, { type: 'spawn' }>; port: MessagePortMain }[]
   workers: Map<number, HostedWorker>
+  readyTimer?: ReturnType<typeof setTimeout>
   remote: Map<
     number,
     {
@@ -36,7 +55,6 @@ export type Host = {
     }
   >
   lostRemote?: { id: number; name: UtilityWorkerSpawn['name'] }[]
-  readyTimer: ReturnType<typeof setTimeout>
   idleTimer?: ReturnType<typeof setTimeout>
   pendingAcks: number[]
   ackImmediate?: ReturnType<typeof setImmediate>
@@ -53,6 +71,24 @@ export type Host = {
   detached?: boolean
 }
 
+export function dispatchHostSpawn(
+  host: Host,
+  request: Extract<UtilityWorkerHostRequest, { type: 'spawn' }>,
+  port1: MessagePortMain
+): void {
+  if (host.ready) {
+    try {
+      host.child.postMessage(request, [port1])
+    } catch (error) {
+      // Uncloneable workerData throws here, as a node Worker's constructor would.
+      port1.close()
+      throw error
+    }
+  } else {
+    host.queued.push({ request, port: port1 })
+  }
+}
+
 const HOST_IDLE_EXIT_MS = 30_000
 const HOST_HIGH_MEMORY_IDLE_BYTES = 128 * 2 ** 20
 const HOST_HIGH_MEMORY_IDLE_EXIT_MS = 2_000
@@ -60,7 +96,7 @@ const DETACHED_HOST_EXIT_MS = 2_000
 
 /** Exits bloated idle hosts quickly so burst allocator pages return to the OS. */
 export function scheduleHostIdleExit(host: Host, onIdle: () => void): void {
-  if (host.retired || host.workers.size + host.remote.size > 0 || host.idleTimer) {
+  if (host.retired || !host.ready || host.workers.size + host.remote.size > 0 || host.idleTimer) {
     return
   }
   const highMemory = host.peakHeapBytes >= HOST_HIGH_MEMORY_IDLE_BYTES
@@ -115,30 +151,143 @@ export function recordHostHeapSample(
   }
 }
 
+/** A helper that starts, and reports ready, only while the installed bundle is unchanged. */
+class BundleCheckedChild extends EventEmitter {
+  readonly stderr = new EventEmitter()
+  readonly launched: Promise<void>
+  private child?: UtilityWorkerHostChild
+  private launchError?: RuntimeIpcLaunchError
+  private quitting = false
+  private stopped = false
+  private exited = false
+  private readonly quit = (): void => {
+    this.quitting = true
+  }
+
+  constructor(
+    private readonly checkBundle: () => Promise<InstalledBundleState>,
+    launch: () => UtilityWorkerHostChild
+  ) {
+    super()
+    app.once('will-quit', this.quit)
+    this.launched = this.whenUnchanged(() => this.launch(launch))
+  }
+
+  get pid(): number | undefined {
+    return this.child?.pid
+  }
+
+  get launchThread(): 'worker' | 'main' | undefined {
+    return (this.child ?? this.launchError)?.launchThread
+  }
+
+  get creationMs(): number | undefined {
+    return (this.child ?? this.launchError)?.creationMs
+  }
+
+  postMessage(...args: Parameters<UtilityProcess['postMessage']>): void {
+    this.child?.postMessage(...args)
+  }
+
+  kill(): boolean {
+    this.stopped = true
+    return this.child?.kill() ?? true
+  }
+
+  private async whenUnchanged(proceed: () => void): Promise<void> {
+    const state = await this.checkBundle().catch(() => 'unchanged' as const)
+    if (this.stopped && this.child) {
+      return
+    }
+    if (this.stopped || this.quitting || state !== 'unchanged') {
+      this.exit(1)
+    } else {
+      proceed()
+    }
+  }
+
+  private launch(launch: () => UtilityWorkerHostChild): void {
+    let child: UtilityWorkerHostChild
+    try {
+      child = launch()
+    } catch (error) {
+      if (error instanceof RuntimeIpcLaunchError) {
+        this.launchError = error
+      }
+      this.exit(1)
+      return
+    }
+    this.child = child
+    child.stderr?.on('data', (chunk) => this.stderr.emit('data', chunk))
+    child.on('message', (event) => {
+      if (event.type === 'ready') {
+        void this.whenUnchanged(() => this.emit('message', event))
+      } else {
+        this.emit('message', event)
+      }
+    })
+    child.on('error', () => this.emit('error'))
+    child.once('spawn', () => this.emit('spawn'))
+    child.on('exit', (code) => this.exit(code))
+  }
+
+  private exit(code: number): void {
+    if (!this.exited) {
+      this.exited = true
+      app.off('will-quit', this.quit)
+      this.emit('exit', code)
+    }
+  }
+}
+
 export function spawnUtilityWorkerHostProcess(
   serviceName: string,
-  entryPath: string
-): UtilityProcess {
+  entryPath: string,
+  launcher: UtilityWorkerHostLauncher
+): UtilityWorkerHostChild {
+  const launch = (): UtilityWorkerHostChild => launchHostProcess(serviceName, entryPath, launcher)
+  const { checkBundle } = launcher
+  if (!checkBundle) {
+    return launch()
+  }
+  if (launcher.bundleReplaced) {
+    throw new Error(`${serviceName}: installed bundle was replaced`)
+  }
+  return new BundleCheckedChild(async () => {
+    const state = await checkBundle()
+    launcher.bundleReplaced ||= state === 'replaced'
+    return state
+  }, launch)
+}
+
+/** Restarts once a launch that waited for the bundle check has returned, so the check costs it no time. */
+export function armHostReadyTimer(
+  host: Host,
+  timeoutMs: number,
+  expired: (workerLaunch: boolean) => void
+): void {
+  const arm = (): void => {
+    clearTimeout(host.readyTimer)
+    host.readyTimer = setTimeout(() => expired(host.child.launchThread === 'worker'), timeoutMs)
+  }
+  arm()
+  void host.child.launched?.then(() => {
+    if (!host.retired && !host.ready) {
+      arm()
+    }
+  })
+}
+
+function launchHostProcess(
+  serviceName: string,
+  entryPath: string,
+  launcher: RuntimeIpcLauncher
+): UtilityWorkerHostChild {
   const desktopAotRuntime = resolveReadyDesktopBunAotRuntimePath()
   if (desktopAotRuntime) {
-    const env = {
-      ...process.env,
-      ...withInheritedWorkerCompileCacheEnv().env,
-      ...desktopAppResourcesPathEnv()
-    }
-    deleteEnvKeys(env, ['BUN_OPTIONS', 'BUN_BE_BUN'])
-    env.BUN_OPTIONS = '--smol'
-    const bridge = createBackendParentIpcBridge(
-      spawnProcess({
-        program: desktopAotRuntime,
-        args: buildOrcaInternalChildArgs('utility-worker-host-entry'),
-        cwd: dirname(desktopAotRuntime),
-        stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
-        env
-      })
-    )
+    const bridge = launchRuntimeIpcHost(desktopAotRuntime, 'utility-worker-host-entry', launcher)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createBackendParentIpcBridge implements every UtilityProcess method and event consumed by UtilityWorkerHost.
-    return bridge as unknown as UtilityProcess
+    return bridge as unknown as UtilityWorkerHostChild
   }
   return utilityProcess.fork(entryPath, [], {
     serviceName,
@@ -151,8 +300,8 @@ export function spawnUtilityWorkerHostProcess(
 
 /** A child still launching has no PID to kill yet; kill it once it has one. */
 export function stopChild(host: Host): void {
-  if (host.child && !host.child.kill()) {
-    host.child.once('spawn', () => host.child?.kill())
+  if (!host.child.kill()) {
+    host.child.once('spawn', () => host.child.kill())
   }
 }
 
@@ -172,7 +321,7 @@ export function flushHostAcks(host: Host): void {
     clearImmediate(host.ackImmediate)
     host.ackImmediate = undefined
   }
-  if (host.pendingAcks.length === 0 || !host.child) {
+  if (host.pendingAcks.length === 0) {
     return
   }
   const seqs = host.pendingAcks.splice(0)
