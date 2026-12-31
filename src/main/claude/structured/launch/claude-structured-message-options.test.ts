@@ -242,7 +242,7 @@ describe('dispatchClaudeMessage session-resetting slash commands', () => {
   })
 })
 
-it('checks MCP skills against the first root plugin list when a SessionStart hook frame came first', async () => {
+it('checks MCP skills against the latest root plugin list when a SessionStart hook frame came first', async () => {
   using refresh = vi.spyOn(ClaudeMcpSkills.prototype, 'refresh').mockResolvedValue(false)
   const h = openHarness({
     mcp: {
@@ -263,15 +263,15 @@ it('checks MCP skills against the first root plugin list when a SessionStart hoo
     hook_name: 'SessionStart:startup',
     claude_code_version: '2.1.248'
   })
-  h.emit(10_020, {
+  h.emit(10_020, { ...init, plugins: [{ name: 'kit', path: '/root' }] })
+  h.emit(10_030, { ...init, plugins: [{ name: 'kit', path: '/later' }] })
+  h.emit(10_040, {
     ...init,
     parent_tool_use_id: 'child',
     plugins: [{ name: 'kit', path: '/child' }]
   })
-  h.emit(10_030, { ...init, plugins: [{ name: 'kit', path: '/root' }] })
-  h.emit(10_040, { ...init, plugins: [{ name: 'kit', path: '/later' }] })
 
   await h.adapter.refreshCommands('chat-1')
 
-  expect(refresh.mock.lastCall?.[0].launch?.plugins).toEqual([{ name: 'kit', path: '/root' }])
+  expect(refresh.mock.lastCall?.[0].launch?.plugins).toEqual([{ name: 'kit', path: '/later' }])
 })

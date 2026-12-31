@@ -104,8 +104,8 @@ export async function acquireClaudeSession(
     }
     launched?.reportUsage?.(message)
     if (message.type === 'system' && message.subtype === 'init' && isRootClaudeFrame(message)) {
-      // A SessionStart hook can settle the startup proof before the root plugin list arrives.
-      if (!rootPlugins && Array.isArray(message.plugins)) {
+      // Not from the startup proof: a SessionStart hook can settle it first, and a reload changes the list.
+      if (Array.isArray(message.plugins)) {
         rootPlugins = message.plugins
         if (liveSession) {
           liveSession.initialization.plugins = rootPlugins
