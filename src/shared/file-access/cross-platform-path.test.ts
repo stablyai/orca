@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   isPathInsideOrEqual,
   normalizeRuntimePathForComparison,
+  normalizeRuntimePathSeparators,
   rebasePathInsideRoot,
   relativePathInsideRoot,
   resolveRuntimePath
@@ -98,6 +99,10 @@ describe('cross-platform path containment', () => {
     expect(relativePathInsideRoot('\\\\Server\\Share\\Repo', '\\/server/share/repo/src')).toBe(
       'src'
     )
+    expect(
+      relativePathInsideRoot('\\\\Server\\Share\\Repo', '/\\server\\\\share\\repo\\src')
+    ).toBe('src')
+    expect(normalizeRuntimePathSeparators('C:\\repo')).toBe('C:/repo')
   })
 
   it('treats WSL UNC aliases as the same case-sensitive filesystem', () => {
