@@ -781,6 +781,7 @@
       "updateHost": "에이전트 실행 설정을 편집하려면 이 서버를 업데이트하세요.",
       "readFailed": "에이전트 설정을 읽을 수 없습니다. 호스트 연결을 확인하고 다시 시도하세요.",
       "saveFailed": "에이전트 설정을 저장할 수 없습니다. 호스트 연결을 확인하고 다시 시도하세요.",
+      "choiceSaveUnconfirmed": "Orca가 선택 사항이 저장되었는지 확인하지 못했습니다.",
       "hostDefaults": "선택한 호스트의 새 에이전트 기본값입니다.",
       "defaultOpensAs": "{{value0}} 여는 방식",
       "defaultOpensAsChat": "채팅",
@@ -9580,7 +9581,7 @@
         "workspaceBoardStatus": {
           "todo": "할 일",
           "inProgress": "진행 중",
-          "inReview": "검토 중",
+          "inReview": "리뷰 중",
           "done": "완료"
         },
         "AddProjectMenu": {
@@ -14110,7 +14111,7 @@
           "regenerate": "다시 생성",
           "generate": "QR 코드 생성",
           "refresh": "네트워크 인터페이스 새로고침",
-          "overview": "QR 코드를 생성한 후 Orca Mobile의 ‘컴퓨터 페어링’에서 스캔하세요.",
+          "generateAndScan": "QR 코드를 생성한 후 Orca Mobile에서 스캔하세요.",
           "step1Title": "연결 방식",
           "step2Title": "이 컴퓨터의 주소",
           "step2LocalDescription": "휴대폰이 Tailscale 또는 Wi‑Fi를 통해 이 주소에 접근할 수 있어야 합니다.",
@@ -18065,7 +18066,7 @@
           "androidHelp": {
             "guide": "설치 가이드"
           },
-          "openAppAndScan": "Orca Mobile을 열고 <strong>데스크톱 페어링</strong>을 탭한 다음 코드를 스캔하세요."
+          "scanWithApp": "Orca Mobile을 열고 이 코드를 스캔하세요."
         },
         "MobilePage": {
           "e17393c6a3": "휴대폰 미리보기",
@@ -18112,7 +18113,7 @@
             "005afbad3d": "지금",
             "04a94cadee": "워크트리 40개 · 활성 5개",
             "b5308d5e2c": "M1 Mini",
-            "aefd110ea5": "데스크톱 페어링",
+            "aefd110ea5": "컴퓨터 페어링",
             "d08ee9c466": "새 워크스페이스",
             "aa44b4a6b2": "내 이슈와 리뷰 둘러보기",
             "eda5c8d01b": "자동화",
@@ -25527,7 +25528,8 @@
       },
       "repositoryHooks": {
         "availableEnvVars": "사용 가능한 환경 변수",
-        "saveFailed": "{{name}}의 훅 설정이 저장되지 않았을 수 있습니다. 설정을 확인한 후 다시 시도하세요."
+        "saveFailed": "{{name}}의 훅 설정이 저장되지 않았을 수 있습니다. 설정을 확인한 후 다시 시도하세요.",
+        "savedLater": "{{name}}에서 이후 저장이 완료되었습니다. 이전에 저장하지 못한 텍스트는 아직 복사할 수 있습니다."
       },
       "RepositoryHooksSection": {
         "approveOrcaYaml": "승인",
@@ -27441,6 +27443,9 @@
         "distroListUnavailable": "Windows에서 설치된 WSL 배포판 목록을 가져오지 못했습니다. 잠시 후 다시 시도하세요.",
         "wsl1": "{{distro}}은(는) Orca에서 더 이상 지원하지 않는 WSL 1을 사용합니다. Windows 터미널에서 다음 명령으로 WSL 2로 변환하세요: {{command}}",
         "notRegistered": "{{distro}}은(는) 설치된 WSL 배포판이 아닙니다. Windows 터미널에서 {{command}}을(를) 실행해 설치된 배포판을 확인하거나, 다시 설치한 후 재시도하세요.",
+        "serverManagedOverSsh": "{{distro}}의 Orca 서버가 “{{server}}”(으)로 저장되어 있고 이 컴퓨터가 SSH로 관리하는 동안에는 Orca가 그 배포판에 WSL 호스트를 설정할 수 없습니다. 이 서버는 설정 → 원격 Orca 서버에서 찾을 수 있습니다. 대신 WSL 호스트를 사용하려면 해당 서버에서 열려 있는 파일을 저장하고 서버의 터미널과 채팅 탭을 닫으세요. 그런 다음 해당 서버에서 ‘중지…’를 선택하고 {{distro}}을(를) 다시 추가하세요. 서버의 프로젝트와 채팅은 배포판에 그대로 남습니다. 탭과 저장하지 않은 편집기 텍스트 중 이 컴퓨터에 해당 서버용으로 보관된 것은 사라집니다.",
+        "serverPairedByLink": "{{distro}}의 Orca 서버가 이 컴퓨터와 페어링한 “{{server}}”(으)로 저장되어 있는 동안에는 Orca가 해당 배포판에 WSL 호스트를 설정할 수 없습니다. 이 서버는 설정 → 원격 Orca 서버에서 찾을 수 있습니다.",
+        "serverSavedHere": "{{distro}}의 Orca 서버가 이 컴퓨터에 “{{server}}”(으)로 저장되어 있는 동안에는 Orca가 해당 배포판에 WSL 호스트를 설정할 수 없습니다.",
         "nodeDownload": "Orca가 {{distro}} 호스트용 Node.js를 다운로드하지 못했습니다. 네트워크 또는 프록시를 확인하거나 Node.js 다운로드 미러를 설정하세요.",
         "nodeDownloadMirrorTried": "Orca가 {{distro}} 호스트용 Node.js를 다운로드하지 못했습니다. Node.js 다운로드 미러에서도 다운로드하지 못했습니다. 네트워크 또는 프록시와 미러 설정을 확인하세요.",
         "diskFull": "{{distro}}에 Orca 서버용 디스크 여유 공간이 부족합니다. {{distro}}의 공간을 확보한 후 다시 시도하세요.",
@@ -29518,6 +29523,7 @@
       "deletedApproveBody": "아카이브 스크립트를 실행하지 않고 워크스페이스를 삭제했습니다. 승인하면 앞으로 워크스페이스를 삭제할 때 이 스크립트가 실행됩니다. <repo/>을(를) 신뢰하는 경우에만 승인해 주시기 바랍니다.",
       "inspectionFailed": "승인에 필요한 orca.yaml을 불러오지 못했습니다.",
       "inspectionFailedDescription": "저장소 호스트에 연결할 수 있는지, orca.yaml 파일이 올바른지 확인한 뒤 다시 시도하세요.",
+      "unreadableKept": "아카이브 스크립트가 실행되지 않았습니다. orca.yaml을 읽을 수 없습니다. 워크스페이스는 유지되었습니다. 파일을 수정하거나, 다시 삭제하면 스크립트 없이 삭제됩니다.",
       "saveFailed": "orca.yaml 승인을 저장하지 못했습니다.",
       "saveFailedDescription": "저장소 호스트에 연결할 수 있는지 확인한 뒤 다시 시도하세요."
     },
@@ -30337,7 +30343,7 @@
       "eca3c9fdd7": "탭 1–9 선택",
       "53ae577e44": "브라우저에서 앞으로 이동",
       "324e886c0f": "이전 변경으로 이동",
-      "196b416429": "사이드바 전환",
+      "196b416429": "사이드바 표시/숨기기",
       "82c1bf448c": "에이전트 대시보드 전환",
       "9cb1023d40": "리뷰 노트 추가",
       "57c4fb0edd": "워크트리 기록 앞으로",
@@ -30345,7 +30351,7 @@
       "02dd0f77a0": "워크트리 기록 뒤로",
       "bb3beaeef6": "크기 재설정",
       "258e7f75ec": "컨텍스트 복사",
-      "e0d7e6b665": "오른쪽 사이드바 전환",
+      "e0d7e6b665": "오른쪽 사이드바 표시/숨기기",
       "1d2c86248c": "워크스페이스 삭제",
       "69b2b72c98": "페이지 요소에 주석 달기",
       "6a99c55b2d": "파일 저장",
@@ -31703,6 +31709,21 @@
       "replaceDetails": "자동화 이름, 프롬프트, 일정 및 유예 시간이 바뀝니다.",
       "discardNamed": "“{{name}}”의 변경 사항이 사라집니다.",
       "discardDetails": "편집기를 닫으면 이 초안이 삭제됩니다."
+    },
+    "batch": {
+      "failed": "다음 자동화를 변경하지 못했습니다: {{names}}. {{reason}}",
+      "deleteTitle_one": "자동화 {{count}}개를 삭제하시겠습니까?",
+      "deleteTitle_other": "자동화 {{count}}개를 삭제하시겠습니까?",
+      "deleteDescription": "실행 기록도 삭제됩니다. 워크스페이스는 유지됩니다.",
+      "more": "외 {{count}}개",
+      "deleteConfirm_one": "자동화 {{count}}개 삭제",
+      "deleteConfirm_other": "자동화 {{count}}개 삭제",
+      "pause_one": "자동화 {{count}}개 일시 중지",
+      "pause_other": "자동화 {{count}}개 일시 중지",
+      "resume_one": "자동화 {{count}}개 재개",
+      "resume_other": "자동화 {{count}}개 재개",
+      "delete_one": "자동화 {{count}}개 삭제…",
+      "delete_other": "자동화 {{count}}개 삭제…"
     }
   },
   "codeHost": {
@@ -33563,7 +33584,8 @@
       "waitingForUntil": "{{label}} 대기 중 · {{time}}까지",
       "connecting": "연결 중…",
       "share": "공유…",
-      "permissionNeeded": "권한 필요"
+      "permissionNeeded": "권한 필요",
+      "deleteDescriptionNoPath": "소울과 메모리가 있는 폴더는 {{host}}에 남습니다."
     },
     "items": {
       "view": {
@@ -34791,7 +34813,8 @@
       "picked": "{{count}}개 선택됨",
       "filter": "봇 필터",
       "pickTwo": "봇을 2개 이상 선택하세요",
-      "sameComputer": "그룹의 봇은 같은 컴퓨터에 있어야 합니다.",
+      "changeOnGroupComputer": "{{host}}에 없는 봇을 추가하거나 제거하려면 그 컴퓨터의 Orca에서 이 그룹을 여세요.",
+      "notChangeableHere": "그룹이 있는 컴퓨터에 없는 봇은 여기에서 변경할 수 없습니다.",
       "pairedComputersOnly": "그룹에는 페어링된 컴퓨터의 봇만 추가할 수 있습니다.",
       "relayedWslUnsupported": "다른 컴퓨터의 WSL 호스트에 있는 봇은 같은 호스트의 봇과만 그룹을 만들 수 있습니다.",
       "needsLocalBot": "이 그룹에는 이 컴퓨터의 봇이 하나 이상 필요합니다.",
@@ -35414,7 +35437,13 @@
       "composioKeyMissingPermission": "이 Composio 키에 Orca에 필요한 권한이 빠져 있습니다.",
       "itemsReadOnly": "이 Orca는 항목을 마지막으로 변경한 Orca보다 오래된 버전입니다. 항목을 편집하려면 Orca를 업데이트하세요.",
       "agentDisabledWithAlternatives": "봇 에이전트 \"{{agent}}\"이(가) 이 호스트의 설정 → 에이전트에서 꺼져 있습니다. 이 호스트에서 사용할 수 있는 에이전트: {{agents}}.",
-      "agentDisabledNoAlternatives": "봇 에이전트 \"{{agent}}\"이(가) 이 호스트의 설정 → 에이전트에서 꺼져 있습니다. 현재 이 호스트에서 실행할 수 있는 봇 에이전트가 없습니다."
+      "agentDisabledNoAlternatives": "봇 에이전트 \"{{agent}}\"이(가) 이 호스트의 설정 → 에이전트에서 꺼져 있습니다. 현재 이 호스트에서 실행할 수 있는 봇 에이전트가 없습니다.",
+      "deleteChatsUnavailable": "지금 이 봇의 채팅을 열 수 없어 아무것도 삭제하지 않았습니다.",
+      "deleteWorkerRunning": "이 봇이 시작하지 않은 워커가 아직 폴더에서 실행 중입니다. 중지한 다음 봇을 삭제하세요.",
+      "deleteSharedWorkspace": "다른 봇이 이 봇의 워크스페이스를 사용하고 있어 삭제할 수 없습니다.",
+      "deleteTrashFailed": "파일을 휴지통으로 이동하지 못해 아무것도 삭제되지 않았습니다.",
+      "deleteRecycleBinFailed": "파일을 휴지통으로 이동하지 못해 아무것도 삭제되지 않았습니다.",
+      "deleteUnfinished": "이 봇의 채팅 하나를 삭제하지 못했습니다. 봇을 다시 삭제하면 마무리됩니다."
     },
     "templateSkills": {
       "nameWithFolder": "{{name}} ({{folder}})",
@@ -36204,12 +36233,31 @@
       "deleteCount_other": "봇 {{count}}개 삭제…",
       "deleteTitle_one": "봇 {{count}}개를 삭제하시겠습니까?",
       "deleteTitle_other": "봇 {{count}}개를 삭제하시겠습니까?",
-      "deleteDescription": "폴더는 소울과 메모리와 함께 디스크에 남습니다: {{names}}.",
       "deleteConfirm_one": "봇 {{count}}개 삭제",
       "deleteConfirm_other": "봇 {{count}}개 삭제",
       "andMore": "{{names}} 외 {{count}}개",
       "muteCount": "봇 {{count}}개 알림 음소거",
-      "unmuteCount": "봇 {{count}}개 알림 음소거 해제"
+      "unmuteCount": "봇 {{count}}개 알림 음소거 해제",
+      "trash": "파일은 휴지통으로 이동합니다.",
+      "recycleBin": "파일은 휴지통으로 이동합니다.",
+      "noTrash": "파일은 그 컴퓨터에 남습니다.",
+      "deleted": "삭제됨: {{names}}.",
+      "notDeleted": "삭제되지 않음: {{names}}.",
+      "unclear_other": "{{names}} 삭제 여부를 확인할 수 없습니다.",
+      "unclear_one": "{{names}} 삭제 여부를 확인할 수 없습니다.",
+      "chats_one": "이 봇과 모든 채팅이 영구적으로 삭제됩니다.",
+      "chats_other": "이 봇 {{count}}개와 모든 채팅이 영구적으로 삭제됩니다.",
+      "chatsShared_one": "이 봇과 모든 사람이 이 봇과 나눈 채팅이 영구적으로 삭제됩니다.",
+      "chatsShared_other": "이 봇 {{count}}개와 모든 사람이 이 봇들과 나눈 채팅이 영구적으로 삭제됩니다.",
+      "botsOnly_one": "이 봇이 영구적으로 삭제됩니다.",
+      "botsOnly_other": "이 봇 {{count}}개가 영구적으로 삭제됩니다.",
+      "bothBins": "파일은 휴지통으로 이동합니다.",
+      "filesStay": "파일은 지금 위치에 남습니다.",
+      "someFilesStay": "일부 파일은 지금 위치에 남습니다.",
+      "olderStay": "채팅과 파일은 남습니다.",
+      "olderExcept": "Orca가 이전 버전인 컴퓨터를 제외하고 채팅도 삭제됩니다.",
+      "changed": "변경된 내용이 있어 이 봇들은 아직 삭제되지 않았습니다.",
+      "olderExceptShared": "Orca가 이전 버전인 컴퓨터를 제외하고 모든 사람이 이 봇들과 나눈 채팅도 삭제됩니다."
     },
     "sideChats": "사이드 채팅",
     "imessage": {
@@ -36519,6 +36567,18 @@
       "askAdmin": "관리자만 할 수 있습니다. {{names}}에게 요청하세요.",
       "adminOnly": "관리자만 할 수 있습니다.",
       "teamPaused": "이 에이전트의 컴퓨터가 지금 팀을 확인할 수 없습니다. 확인할 수 있게 되면 다시 사용할 수 있습니다."
+    },
+    "delete": {
+      "chats": "{{name}} 봇과 모든 채팅이 영구적으로 삭제됩니다.",
+      "chatsShared": "{{name}} 봇과 모든 사람이 이 봇과 나눈 채팅이 영구적으로 삭제됩니다.",
+      "trash": "파일은 휴지통으로 이동합니다.",
+      "recycleBin": "파일은 휴지통으로 이동합니다.",
+      "noTrash": "파일은 그 컴퓨터에 남습니다.",
+      "inUse": "안에 프로젝트나 워크스페이스가 있어 폴더는 남습니다.",
+      "notItsOwn": "다른 곳에서 사용 중일 수 있어 폴더는 남습니다.",
+      "changed": "변경된 내용이 있어 {{name}} 봇은 아직 삭제되지 않았습니다.",
+      "agentCopies_one": "{{agents}}에는 자체 채팅 사본이 남습니다.",
+      "agentCopies_other": "{{agents}}에는 자체 채팅 사본이 남습니다."
     }
   },
   "plugins": {
@@ -37178,7 +37238,9 @@
     },
     "looseFilesAcrossDrives": "드라이브가 달라 Orca가 Git에서 관리하지 않는 일부 파일을 연결하지 못했습니다. 프로젝트 폴더에서 해당 파일을 열거나 프로젝트와 같은 드라이브에 워크스페이스를 만드세요.",
     "looseFilesUnavailable": "Orca가 Git에서 관리하지 않는 일부 파일을 이 워크스페이스에 연결하지 못했습니다. 프로젝트 폴더에서 해당 파일을 여세요.",
-    "memberOnOtherFilesystem": "“{{member}}”은(는) {{memberPlace}}에 있지만 이 워크스페이스의 폴더는 {{rootPlace}}에 있어 체크아웃이 작동하지 않습니다. 이 프로젝트 설정에서 {{memberPlace}}의 워크스페이스 폴더를 선택하거나 “{{member}}”을(를) 제외한 뒤 다시 시도하세요."
+    "memberOnOtherFilesystem": "“{{member}}”은(는) {{memberPlace}}에 있지만 이 워크스페이스의 폴더는 {{rootPlace}}에 있어 체크아웃이 작동하지 않습니다. 이 프로젝트 설정에서 {{memberPlace}}의 워크스페이스 폴더를 선택하거나 “{{member}}”을(를) 제외한 뒤 다시 시도하세요.",
+    "wslHomeUnreadable": "이 프로젝트의 새 워크트리가 만들어지는 WSL 배포판 {{distro}}의 홈 폴더를 읽을 수 없습니다. 다시 시도하거나 프로젝트 설정의 “워크트리 위치”에 ../worktrees 같은 상대 경로를 지정하세요.",
+    "wslHomeUnreadableRetry": "이 프로젝트의 새 워크트리가 만들어지는 WSL 배포판 {{distro}}의 홈 폴더를 읽을 수 없습니다. 다시 시도하세요."
   },
   "orchestration": {
     "progressNote": {
