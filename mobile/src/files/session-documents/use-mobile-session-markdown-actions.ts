@@ -8,6 +8,7 @@ import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-
 import { keepReturnedFile } from '../../session/tabs/pending-session-selection'
 import { useSessionLeaveGuard } from '../../session/session-leave-guard'
 import { useLeaveSession } from '../../session/use-leave-session'
+import { withSourceStyle } from '../../components/rich-markdown/source-style'
 import { markdownTabSave } from './mobile-markdown-tab-operations'
 import { dropMarkdownTabDraft } from '../../drafts/document-edit-draft-rows'
 import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
@@ -228,7 +229,7 @@ export function useMobileSessionMarkdownActions(
           worktree: `id:${scopeRef.current.route.worktreeId}`,
           tabId: tab.id,
           baseVersion: current.baseVersion,
-          content: current.localContent
+          content: withSourceStyle(current.content, current.localContent)
         })
         const result = markdownTabSave.interpret(response)
         if (scopeRef.current.markdownSaves.markdownSaveSeqRef.current.get(tab.id) !== saveSeq) {

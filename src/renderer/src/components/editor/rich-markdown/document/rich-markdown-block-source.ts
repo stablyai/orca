@@ -5,7 +5,7 @@ import { splitSoftBreakParagraphs } from '../schema/rich-markdown-normalize'
 import { Fragment, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { diffArrays, type ChangeObject } from 'diff'
 import { keepLoadedCodeEmphasis } from './rich-markdown-code-emphasis'
-import type { DiffBudget } from './rich-markdown-diff-budget'
+import type { DiffBudget } from '#shared/markdown/rich-markdown-source/rich-markdown-diff-budget'
 import { joinsParagraphs, misplacesText } from './rich-markdown-paragraph-joins'
 import {
   parse,
@@ -17,7 +17,7 @@ import {
 import {
   reconcileSerializedMarkdown,
   restoreMarkdownSourceEol
-} from './rich-markdown-source-reconcile'
+} from '#shared/markdown/rich-markdown-source/rich-markdown-source-reconcile'
 import { RICH_MARKDOWN_MAX_SIZE_BYTES } from '#shared/editor/markdown/rich-markdown-size-limit'
 import { toLf } from '#shared/editor/saving/editor-line-endings'
 

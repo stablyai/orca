@@ -1,4 +1,4 @@
-import { createMarkdownFenceTracker } from '#shared/markdown/markdown-fence-scanner'
+import { createMarkdownFenceTracker } from '../markdown-fence-scanner'
 import { THEMATIC_BREAK } from './rich-markdown-list-marker-style'
 
 const MARKER = /^(?:[-+*]|\d{1,9}[.)])(?=[ \t]|$)/
