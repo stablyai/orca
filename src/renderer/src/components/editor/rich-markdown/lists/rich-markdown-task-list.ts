@@ -180,6 +180,7 @@ export const RichMarkdownTaskList = TaskList.extend({
         // A list that was already there keeps its numbers.
         if (dispatch && list && docBefore.nodeAt(list.pos)?.type !== list.node.type) {
           continueListNumbers(tr, list.pos)
+          continueListNumbers(tr, list.pos + list.node.nodeSize)
         }
         return true
       },

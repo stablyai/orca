@@ -237,6 +237,9 @@ describe('numbered checklists', () => {
     const checklist = '1. [x] aa\n2. [ ] bb'
     const toggle = (editor: Editor): boolean => editor.commands.toggleOrderedList()
     expect(runAt(`${checklist}\n\nend\n`, 'end', toggle)).toBe(`${checklist}\n\n3. end`)
+    expect(runAt(`aa\n\n1. [x] bb\n2. [ ] cc\n`, 'aa', toggle)).toBe(
+      '1. aa\n\n2. [x] bb\n3. [ ] cc'
+    )
     expect(
       runAt('1. pp\n   1. [x] bb\n   2. [ ] cc\n2. qq\n', 'qq', indentRichMarkdownListItem)
     ).toBe('1. pp\n   1. [x] bb\n   2. [ ] cc\n   3. qq')
