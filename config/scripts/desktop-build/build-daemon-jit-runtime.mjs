@@ -81,7 +81,7 @@ try {
         __ORCA_BUN_AOT__: 'true',
         __ORCA_DAEMON_VERSION__: JSON.stringify(appVersion)
       },
-      missingModules: BUN_AOT_UNSHIPPED_MODULES,
+      externalIfImported: BUN_AOT_UNSHIPPED_MODULES,
       compile: {
         outfile: outFile,
         aot: true,
