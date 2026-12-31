@@ -22866,8 +22866,8 @@
         },
         "plan": {
           "file": "计划文件",
-          "reviewTitle": "评审建议的计划",
-          "refineHint": "优化计划会关闭评审，以便你发送要更改的内容",
+          "reviewTitle": "审阅建议的计划",
+          "refineHint": "优化计划会关闭审阅，以便你发送要更改的内容",
           "approve": "批准计划",
           "keepPlanning": "继续规划"
         },
