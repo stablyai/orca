@@ -1,0 +1,34 @@
+name: Mail suite on Windows, base and head
+on:
+  push:
+    branches: [brennanb2025/qa-mail-windows-9aab610]
+permissions:
+  contents: read
+jobs:
+  repeat:
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [df3caba544b24725c7a31592a3c8c52553e41db7, 9aab610c484c415c17c360aea08b85ec3cc21c12]
+        copy: [1, 2, 3]
+    runs-on: windows-2022
+    timeout-minutes: 25
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+      - name: Repeat the whole suite, then the one case
+        shell: bash
+        run: |
+          t=src/main/native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limit-manual-switch-mail.test.ts
+          bad=0
+          for n in 1 2; do pnpm test "$t" --maxWorkers=2 || bad=$((bad+1)); done
+          for n in 1 2 3 4 5 6 7 8; do pnpm test "$t" -t 'does not wait for another account in a chat that cannot switch' --maxWorkers=2 || bad=$((bad+1)); done
+          echo "RESULT ${{ matrix.ref }} failed $bad of 10"
+          test $bad = 0
