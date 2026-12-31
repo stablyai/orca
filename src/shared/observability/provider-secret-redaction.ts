@@ -1,5 +1,6 @@
 import {
   findCredentialAssignmentSpans,
+  findCredentialFlagSpans,
   isShortPasswordName
 } from './credential-assignment-redaction'
 import { findEnvironmentLines, type EnvironmentLine } from './environment-line-redaction'
@@ -152,6 +153,8 @@ export function redactProviderAndKnownSecrets(
     }
     // A remembered label such as DB_PASS would otherwise hide its value from the later short-password pass.
     spans.push(...findCredentialAssignmentSpans(input, isShortPasswordName))
+    // A remembered flag name or value prefix would otherwise hide the rest of the value from the flag pass.
+    spans.push(...findCredentialFlagSpans(input))
     for (const line of findEnvironmentLines(input)) {
       const end = quotedCredentialEnd(input, line, credentialByStart) ?? line.end
       spans.push({ start: line.valueStart, end, mask: '[redacted:env-value]' })

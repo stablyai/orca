@@ -226,3 +226,25 @@ export function redactCredentialAssignments(
 ): string {
   return replaceMergedSpans(input, findCredentialAssignmentSpans(input, isCredential))
 }
+
+// `--token value` has no = or : for the rules above. Precision first: only a token-shaped value is
+// hidden, and only when an argument can end right after it. Short, dotted or unusual ones stay.
+const FLAG_ARGUMENT =
+  /(?<![\w-])(--(?!no-|with-)([a-z][\w-]*)[ \t]+((?:\\?["'])?))((?:(?<=["'])-)?[a-z0-9_~+][a-z0-9_~+-]*={0,2})(?=\3(?:$|[\s)\]};,|&><]|(?<=["']):(?:\s|$)|(?:\\?"|['`])(?=$|[\s)\]};,|&><"'`:])))/gi
+
+const isCredentialFlag = (name: string, value: string): boolean =>
+  isCredentialName(name) && value.length >= 16 && /[a-z]/i.test(value) && /\d/.test(value)
+
+/** The token-shaped values after credential flags such as `--token`. */
+export function findCredentialFlagSpans(input: string): RedactionSpan[] {
+  return [...input.matchAll(FLAG_ARGUMENT)]
+    .filter((m) => isCredentialFlag(m[2]!, m[4]!))
+    .map((m) => {
+      const start = m.index + m[1]!.length
+      return { start, end: start + m[4]!.length, mask: '[redacted:labeled-kv]' }
+    })
+}
+
+export function redactCredentialFlags(input: string): string {
+  return replaceMergedSpans(input, findCredentialFlagSpans(input))
+}

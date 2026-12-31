@@ -69,6 +69,15 @@ describe('known secret redaction', () => {
     }
   })
 
+  it('keeps flag-argument coverage when a known value is the flag or a prefix of its value', () => {
+    rememberKnownSecret('FLAG_NAME', '--token')
+    rememberKnownSecret('VALUE_HEAD', 'abc123')
+    expect(redactString('run --token zyx987zyx987zyx987')).toBe(
+      'run [redacted:FLAG_NAME] [redacted:labeled-kv]'
+    )
+    expect(redactString('run --api-key abc123def456ghi789')).not.toContain('def456ghi789')
+  })
+
   it('keeps URL userinfo and .env value coverage when a known value is the scheme or key', () => {
     rememberKnownSecret('URL_PREFIX', 'https://')
     rememberKnownSecret('KEY_NAME', 'BUILD_MODE')

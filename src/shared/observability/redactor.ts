@@ -1,7 +1,7 @@
 import {
-  isCredentialName,
   isShortPasswordName,
   redactCredentialAssignments,
+  redactCredentialFlags,
   redactShortPasswordAssignments
 } from './credential-assignment-redaction'
 import { redactEnvironmentLines } from './environment-line-redaction'
@@ -17,11 +17,6 @@ import { isServerPathKey, redactServerPaths } from './server-path-redaction'
 // Apply idempotent redaction at sink write, bundle collection and server ingest.
 // Server mode also strips product-telemetry identity keys.
 // Envelope bounds limit size; truncating attributes would lose diagnostic stack tails.
-
-// `--token value` has no = or : for the rules above. Precision first: only a token-shaped value is
-// hidden, and only when an argument can end right after it. Short, dotted or unusual ones stay.
-const FLAG_ARGUMENT =
-  /(?<![\w-])(--(?!no-|with-)([a-z][\w-]*)[ \t]+((?:\\?["'])?))((?:(?<=["'])-)?[a-z0-9_~+][a-z0-9_~+-]*={0,2})(?=\3(?:$|[\s)\]};,|&><]|(?<=["']):(?:\s|$)|(?:\\?"|['`])(?=$|[\s)\]};,|&><"'`:])))/gi
 
 // Case-insensitive because HTTP header casing varies.
 const CLIENT_ATTR_BLOCKLIST = new Set([
@@ -105,17 +100,7 @@ export function redactString(input: string, mode: RedactorMode = 'client'): stri
 
   // Last, so no rewrite above can leave a remembered value rebuilt from its mask.
   return redactRebuiltKnownSecrets(
-    redactFlagArguments(mode === 'server' ? redactServerPaths(out) : out)
-  )
-}
-
-function redactFlagArguments(input: string): string {
-  return input.replace(
-    FLAG_ARGUMENT,
-    (match, flag: string, name: string, _quote: string, value: string) =>
-      isCredentialName(name) && value.length >= 16 && /[a-z]/i.test(value) && /\d/.test(value)
-        ? `${flag}[redacted:labeled-kv]`
-        : match
+    redactCredentialFlags(mode === 'server' ? redactServerPaths(out) : out)
   )
 }
 
