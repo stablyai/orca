@@ -1,6 +1,5 @@
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { StructuredAgentSessionReadOwner } from './structured-agent-session-read-owner-contract'
-import { retainedGraphBytes } from './retained-graph-bytes'
 
 const owners = new Map<string, StructuredAgentSessionReadOwner>()
 const ownerListeners = new Map<string, Set<() => void>>()
@@ -33,27 +32,17 @@ export function subscribeStructuredReadOwner(
 }
 
 // Why: a chat you come back to paints its kept transcript at once and resumes from its cursor. The ones left last stay
-// whole whatever they weigh; one left before them is shortened once, then kept while everything fits the budget.
+// whole; one left before them is shortened once, to a tail small enough that the budget always holds 16.
 const KEPT_WHOLE_RELEASED_READ_OWNERS = 6
-const RELEASED_TRANSCRIPT_BUDGET_BYTES = 8 * 1024 * 1024
-/** What each kept chat nothing shows holds, oldest first; a chat is in one of the two. */
-const wholeBytes = new Map<string, number>()
+const SHORTENED_TRANSCRIPT_BUDGET_BYTES = 8 * 1024 * 1024
+/** Kept chats nothing shows, oldest first; a chat is in one of the two. */
+const releasedWhole = new Set<string>()
 const shortenedBytes = new Map<string, number>()
-let releasedTotalBytes = 0
-
-function addReleased(
-  kept: Map<string, number>,
-  key: string,
-  owner: StructuredAgentSessionReadOwner
-): void {
-  const bytes = retainedGraphBytes(owner.getSnapshot())
-  kept.set(key, bytes)
-  releasedTotalBytes += bytes
-}
+let shortenedTotalBytes = 0
 
 function removeReleased(key: string): void {
-  releasedTotalBytes -= wholeBytes.get(key) ?? shortenedBytes.get(key) ?? 0
-  wholeBytes.delete(key)
+  shortenedTotalBytes -= shortenedBytes.get(key) ?? 0
+  releasedWhole.delete(key)
   shortenedBytes.delete(key)
 }
 
@@ -206,25 +195,27 @@ export function forgetStructuredReadOwner(
     setOwner(key, undefined)
     return
   }
-  addReleased(wholeBytes, key, owner)
-  const [oldestWhole] = wholeBytes.keys()
-  if (wholeBytes.size > KEPT_WHOLE_RELEASED_READ_OWNERS && oldestWhole !== undefined) {
+  releasedWhole.add(key)
+  const [oldestWhole] = releasedWhole
+  if (releasedWhole.size > KEPT_WHOLE_RELEASED_READ_OWNERS && oldestWhole !== undefined) {
     shortenReleased(oldestWhole)
-  }
-  for (const oldKey of shortenedBytes.keys()) {
-    if (releasedTotalBytes <= RELEASED_TRANSCRIPT_BUDGET_BYTES) {
-      break
-    }
-    dropReleased(oldKey)
   }
 }
 
 function shortenReleased(key: string): void {
+  const bytes = owners.get(key)?.shortenToTail() ?? null
+  if (bytes === null) {
+    dropReleased(key)
+    return
+  }
   removeReleased(key)
-  const owner = owners.get(key)
-  if (owner) {
-    owner.trimToLeftPage()
-    addReleased(shortenedBytes, key, owner)
+  shortenedBytes.set(key, bytes)
+  shortenedTotalBytes += bytes
+  for (const oldKey of shortenedBytes.keys()) {
+    if (shortenedTotalBytes <= SHORTENED_TRANSCRIPT_BUDGET_BYTES) {
+      break
+    }
+    dropReleased(oldKey)
   }
 }
 
@@ -253,7 +244,7 @@ export function resetStructuredAgentSessionReadOwnersForTests(): void {
   }
   owners.clear()
   ownerListeners.clear()
-  wholeBytes.clear()
+  releasedWhole.clear()
   shortenedBytes.clear()
-  releasedTotalBytes = 0
+  shortenedTotalBytes = 0
 }

@@ -18,7 +18,7 @@ import {
   nativeChatUsageLimitCutNeedsOlderRows
 } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 
-function countsTowardInitialHistory(item: AgentJournalRenderItem): boolean {
+export function countsTowardInitialHistory(item: AgentJournalRenderItem): boolean {
   return item.body.kind !== 'status' || !item.body.providerFrame
 }
 

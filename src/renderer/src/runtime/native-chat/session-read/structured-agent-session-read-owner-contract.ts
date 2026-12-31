@@ -46,8 +46,8 @@ export type StructuredAgentSessionReadOwner = {
   trimHistory: () => void
   /** Where the page a reader left at the end starts, or null for one left scrolled up; a release keeps it. */
   keepPageFrom: (sequence: number | null) => void
-  /** Gives up a released chat's rows above the page it last showed. */
-  trimToLeftPage: () => void
+  /** Cuts a released chat to a small tail and says what that holds, or null when none is worth keeping. */
+  shortenToTail: () => number | null
   subscribe: (listener: () => void) => () => void
   subscribeCommandsChanged: (listener: () => void) => () => void
   /** This reader's exact-command credit; openings are created only from it. */
@@ -65,6 +65,7 @@ export type StructuredAgentSessionReadEffects = {
   subscribeRetryNow: (retry: () => void) => () => void
   /** This reader draws reply and reasoning text, so the host may send it live text while shown. */
   showsReplyText?: boolean
+  hasReadingPosition?: () => boolean
 }
 
 /** Whether any active reader of a chat draws its reply text, and when that changes. */

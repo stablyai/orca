@@ -81,22 +81,24 @@ function visitChat(
 
 afterEach(resetStructuredAgentSessionReadOwnersForTests)
 
-it('keeps six large chats whole, and one reader for a chat dropped while its view is opening', () => {
+it('keeps sixteen large chats, and one reader for a chat dropped while its view is opening', () => {
   const large = { rows: 40, textLength: 23_000 }
-  const lastSix = Array.from({ length: 6 }, (_, index) => `large-${index}`)
-  visitChat('reopened', large)
-  const opening = getSpeculativeStructuredAgentSessionReadOwner('reopened', LOCAL)
-  lastSix.forEach((sessionId) => visitChat(sessionId, large))
+  const visited = Array.from({ length: 30 }, (_, index) => `large-${index}`)
+  visitChat('large-0', large)
+  const opening = getSpeculativeStructuredAgentSessionReadOwner('large-0', LOCAL)
+  visited.slice(1).forEach((sessionId) => visitChat(sessionId, large))
 
   const keptRows = (sessionId: string): number | undefined =>
     findStructuredAgentSessionReadOwner(sessionId, LOCAL)?.getSnapshot().state.items.length
-  expect(lastSix.map(keptRows)).toEqual([40, 40, 40, 40, 40, 40])
-  expect(keptRows('reopened')).toBeUndefined()
+  const kept = visited.map(keptRows)
+  expect(kept[0]).toBeUndefined()
+  expect(kept.slice(-6)).toEqual([40, 40, 40, 40, 40, 40])
+  expect(kept.slice(-22, -6)).toEqual(Array.from({ length: 16 }, () => 10))
 
   const close = opening.retain()
 
-  expect(findStructuredAgentSessionReadOwner('reopened', LOCAL)).toBe(opening)
-  expect(opening.getSnapshot().state.items).toHaveLength(40)
+  expect(findStructuredAgentSessionReadOwner('large-0', LOCAL)).toBe(opening)
+  expect(opening.getSnapshot().state.items.at(-1)?.sequence).toBe(40)
   close()
 })
 

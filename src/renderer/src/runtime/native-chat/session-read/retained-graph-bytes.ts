@@ -1,9 +1,9 @@
-/** Charge the entire retained graph, including nested tool data and roster keys. */
-export function retainedGraphBytes(root: object): number {
+/** Charge the entire retained graph, including nested tool data and roster keys, stopping once past `maxBytes`. */
+export function retainedGraphBytes(root: object, maxBytes: number): number {
   const seen = new WeakSet<object>()
   const pending: unknown[] = [root]
   let bytes = 0
-  while (pending.length > 0) {
+  while (pending.length > 0 && bytes <= maxBytes) {
     const value = pending.pop()
     bytes += 8
     if (typeof value === 'string') {
