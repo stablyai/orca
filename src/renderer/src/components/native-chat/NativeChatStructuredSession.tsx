@@ -90,6 +90,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   const {
     hostExecution,
     activeAgent,
+    providerSwitchFence,
     paneKey,
     composerRef,
     questionAnswerInputRef,
@@ -187,6 +188,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     target: props.target,
     activeAgent,
     fence: controller.fence,
+    providerSwitchFence,
     stagedTargetSelection: hostExecution.stagedTargetSelection,
     worktreeId: ownerWorktreeId ?? undefined,
     transportEnabled: provisionalLaunch.transportEnabled,

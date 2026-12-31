@@ -11,24 +11,39 @@ export function useStructuredSessionSelectionReads(args: {
   target: RuntimeClientTarget
   authority: ReturnType<typeof structuredSessionSelectionAuthority>
   hostOptionStamp: string
+  answeredOptionStamp?: string
   turnId: string | null
   rereadOptions: () => void
 }) {
   const { controller, target, authority, hostOptionStamp, turnId, rereadOptions } = args
+  const answeredStamp = args.answeredOptionStamp ?? ''
   const [, setContact] = useState(0)
   const selectionRevision = useSyncExternalStore(controller.subscribe, controller.snapshot)
   const terminal = recomputeOn([selectionRevision], () => controller.terminalSnapshot())
-  const seenStamp = useRef(hostOptionStamp)
-  const seenTurnId = useRef(turnId)
+  const seen = useRef({ controller, authority, rereadOptions, stamp: hostOptionStamp, turnId })
   useEffect(() => {
-    const stampChanged = seenStamp.current !== hostOptionStamp
-    const turnChanged = seenTurnId.current !== turnId
-    seenStamp.current = hostOptionStamp
-    seenTurnId.current = turnId
-    if ((stampChanged && hostOptionStamp !== '') || turnChanged) {
+    const prev = seen.current
+    if (
+      prev.controller !== controller ||
+      prev.authority !== authority ||
+      prev.rereadOptions !== rereadOptions
+    ) {
+      seen.current = { controller, authority, rereadOptions, stamp: hostOptionStamp, turnId }
+      return
+    }
+    const stampChanged =
+      hostOptionStamp !== '' &&
+      prev.stamp !== hostOptionStamp &&
+      !(prev.stamp === '' && hostOptionStamp === answeredStamp)
+    const turnChanged = prev.turnId !== turnId
+    if (hostOptionStamp !== '') {
+      prev.stamp = hostOptionStamp
+    }
+    prev.turnId = turnId
+    if (stampChanged || turnChanged) {
       rereadOptions()
     }
-  }, [hostOptionStamp, turnId, rereadOptions])
+  }, [controller, authority, hostOptionStamp, answeredStamp, turnId, rereadOptions])
   useEffect(() => {
     if (terminal) {
       rereadOptions()

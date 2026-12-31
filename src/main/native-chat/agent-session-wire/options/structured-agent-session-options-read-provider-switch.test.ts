@@ -43,6 +43,7 @@ function readOptionsWith(
 ) {
   const def = (agent: string) =>
     agent === 'codex' ? CODEX_STRUCTURED_AGENT : CLAUDE_STRUCTURED_AGENT
+  const noop = () => {}
   const context = {
     serialize: async (_id: string, fn: () => Promise<unknown>) => fn(),
     openConversation: async () => ({ params: { provider: getRecord().provider }, child: null }),
@@ -53,20 +54,17 @@ function readOptionsWith(
         reads: {
           cursor: async () => null,
           usageLimitCut: async () => null,
-          optionsContext: async () => {
-            onOptionsContext?.()
-            return { goalSource: { goal: null } }
-          }
+          optionsContext: async () => (onOptionsContext?.(), { goalSource: { goal: null } })
         }
       }
     }),
     deps: {
       adapter: {},
       agents: { definition: def, capabilities: (agent: string) => def(agent).capabilities },
-      logger: { warn: () => {}, info: () => {}, error: () => {}, debug: () => {} },
-      store: { getConversation: () => getRecord(), getRecord: () => getRecord() },
+      logger: { warn: noop, info: noop, error: noop, debug: noop },
+      store: { getConversation: getRecord, getRecord },
       modelCatalog: {
-        captureRead: () => undefined,
+        captureRead: noop,
         read: async ({ agent }: { agent: string }) => ({
           origin: 'probe' as const,
           fetchedAt: 0,
@@ -91,10 +89,10 @@ function readOptionsWith(
     )
 }
 
-function liveSummary(record: AgentSessionConversationView, sessionProvider: string) {
-  return structuredAgentSessionStatusSummary({
+const liveSummary = (record: AgentSessionConversationView, provider: string) =>
+  structuredAgentSessionStatusSummary({
     sessionId: SESSION,
-    session: { params: { location: record.location, provider: sessionProvider } },
+    session: { params: { location: record.location, provider } },
     lastActivityAt: 100,
     record,
     state: EMPTY_STATUS_STATE,
@@ -103,7 +101,6 @@ function liveSummary(record: AgentSessionConversationView, sessionProvider: stri
     namingFailure: undefined,
     now: () => 100
   })
-}
 
 describe('options read and status switch-fence tagging', () => {
   it('tags options results with agent and providerSwitchedAtFence (0 when never switched)', async () => {

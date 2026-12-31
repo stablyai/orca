@@ -29,6 +29,7 @@ import { callStructuredAgentSession } from '@/runtime/native-chat/requests/struc
 import { recomputeOn } from '@/lib/recompute-on'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { onProviderAccountOrderChanged } from '@/lib/provider-account-order-window-event'
+import { structuredAgentSessionOptionStamp } from '#shared/agent-session/options/reconciliation/structured-agent-session-option-state'
 import { createStructuredAgentSessionOptionsReadOwner } from '#shared/agent-session/options/reconciliation/structured-agent-session-options-read-owner'
 import { runtimeEnvironmentLifetime } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 
@@ -223,11 +224,21 @@ export function useStructuredAgentSessionOptionState(args: {
         : undefined,
     [watchesRemoteOrder, orderHostId, rereadOptions]
   )
+  const answered = acceptedSupport?.result
+  const answeredOptionStamp = answered
+    ? structuredAgentSessionOptionStamp({
+        ...answered.current,
+        steering: answered.steering,
+        ultracode: answered.current.ultracode?.toString(),
+        fastMode: answered.current.fastMode?.toString()
+      })
+    : ''
   useStructuredSessionSelectionReads({
     controller,
     target,
     authority,
     hostOptionStamp: args.hostOptionStamp,
+    answeredOptionStamp,
     turnId: args.turnId,
     rereadOptions
   })

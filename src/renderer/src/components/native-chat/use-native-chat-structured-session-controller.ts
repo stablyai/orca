@@ -176,6 +176,7 @@ export function useNativeChatStructuredSessionController(
   return {
     hostExecution,
     activeAgent,
+    providerSwitchFence: provider.switchFence,
     paneKey,
     composerRef,
     questionAnswerInputRef,

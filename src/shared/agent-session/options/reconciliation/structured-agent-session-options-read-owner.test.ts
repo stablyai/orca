@@ -7,11 +7,12 @@ import { createStructuredAgentSessionOptionsReadOwner } from './structured-agent
 
 const flushMicrotasks = () =>
   Promise.resolve()
-    .then(() => {})
-    .then(() => {})
-    .then(() => {})
+    .then(() => undefined)
+    .then(() => undefined)
+    .then(() => undefined)
 const makeController = () => createStructuredSessionSelectionController(() => {})
 const neverResolve = () => new Promise<AgentSessionOptionsResult>(() => {})
+const CLAUDE_OWNER = ['claude', 'sess-1', 'local', 'claude:sess-1', 'local'] as const
 
 const modelResult = (
   modelId: string,
@@ -107,10 +108,8 @@ describe('createStructuredAgentSessionOptionsReadOwner', () => {
     const retireSpy = vi.spyOn(controller, 'retire')
     const accepted = vi.fn()
     const observed: { agent: string; fence: number }[] = []
-    const ownerKey = ['claude', 'sess-1', 'local', 'claude:sess-1', 'local'] as const
-
     const detach = attach(
-      ownerKey,
+      CLAUDE_OWNER,
       controller,
       2,
       async () =>
@@ -120,11 +119,10 @@ describe('createStructuredAgentSessionOptionsReadOwner', () => {
         }),
       { accepted, onProviderObserved: (agent, fence) => observed.push({ agent, fence }) }
     )
-
     await flushMicrotasks()
     expect(observed).toEqual([{ agent: 'antigravity', fence: 4 }])
     expect(owner.getSnapshot().optionState.record.values.model).toBeUndefined()
-    expect(owner.supportFor(ownerKey)).toBeNull()
+    expect(owner.supportFor(CLAUDE_OWNER)).toBeNull()
     expect(accepted).not.toHaveBeenCalled()
     expect(retireSpy).not.toHaveBeenCalled()
     detach()
@@ -134,11 +132,9 @@ describe('createStructuredAgentSessionOptionsReadOwner', () => {
     const { owner, attach } = createHarness('claude')
     const controller = makeController()
     const observed: { agent: string; fence: number }[] = []
-    const ownerKey = ['claude', 'sess-1', 'local', 'claude:sess-1', 'local'] as const
     const onProviderObserved = (agent: string, fence: number) => observed.push({ agent, fence })
-
     const d1 = attach(
-      ownerKey,
+      CLAUDE_OWNER,
       controller,
       5,
       async () =>
@@ -150,15 +146,12 @@ describe('createStructuredAgentSessionOptionsReadOwner', () => {
     expect(owner.getSnapshot().optionState.record.values.model?.value).toBe('claude-opus-5-6')
     d1()
 
-    // Legacy untagged host: no agent or providerSwitchedAtFence.
     const d2 = attach(
-      ownerKey,
+      CLAUDE_OWNER,
       controller,
       6,
       async () => modelResult('claude-sonnet-4-6', 'Sonnet'),
-      {
-        onProviderObserved
-      }
+      { onProviderObserved }
     )
     await flushMicrotasks()
     expect(observed).toEqual([{ agent: 'claude', fence: 5 }])
@@ -168,57 +161,49 @@ describe('createStructuredAgentSessionOptionsReadOwner', () => {
 
   it('preserves answered options, display fields, permissionMode and support across two controller rotations at unchanged fence, clears on fence change, and resets on machine retirement', async () => {
     const { owner, attach } = createHarness('pi', 'auth')
-    const ownerKey1 = ['pi', 'sess-1', 'env-1', 'pi:sess-1', new AbortController().signal] as const
+    const piOwner = () =>
+      ['pi', 'sess-1', 'env-1', 'pi:sess-1', new AbortController().signal] as const
+    const ownerKey1 = piOwner()
     const controller1 = makeController()
     const pending: { resolve?: (result: AgentSessionOptionsResult) => void } = {}
     let requests = 0
-
-    const d1 = attach(ownerKey1, controller1, 3, async () => {
-      requests += 1
-      return piOptionsResult()
-    })
+    const d1 = attach(ownerKey1, controller1, 3, async () => ((requests += 1), piOptionsResult()))
     await flushMicrotasks()
     expect(requests).toBe(1)
     expectPiSnapshot(owner, ownerKey1)
 
-    // Pending pick on controller1 is abandoned on rotation and never copied to controller2.
     const pendingPick = controller1.issue('model', 'pi-lite', 'pi-lite')
     controller1.abandon()
     await expect(pendingPick.result).resolves.toEqual({ kind: 'superseded' })
     d1()
 
-    // Rotation 1 at unchanged fence 3 (reply stays pending).
     const controller2 = makeController()
     const d2 = attach(
       ownerKey1,
       controller2,
       3,
-      () => new Promise<AgentSessionOptionsResult>((resolve) => (pending.resolve = resolve))
+      () => new Promise((r) => void (pending.resolve = r))
     )
     expect(controller2.overlay()).toEqual({})
     expectPiSnapshot(owner, ownerKey1)
 
-    // Rotation 2 at unchanged fence 3 before rotation 1 answered.
     d2()
     const controller3 = makeController()
     const d3 = attach(ownerKey1, controller3, 3, neverResolve)
     expectPiSnapshot(owner, ownerKey1)
 
-    // Resolve old lease 2 — must be ignored.
     pending.resolve?.(piOptionsResult({ current: { model: 'stale-model' } }))
     await flushMicrotasks()
     expect(owner.getSnapshot().optionState.record.values.model?.value).toBe('pi-pro')
 
-    // Actual fence advance clears reportedEffort and fallbackModel.
     d3()
     const d4 = attach(ownerKey1, controller3, 4, neverResolve)
     expect(owner.getSnapshot().optionState.reportedEffort).toBeUndefined()
     expect(owner.getSnapshot().optionState.fallbackModel).toBeUndefined()
     expect(owner.getSnapshot().optionState.record.values.model?.value).toBe('pi-pro')
 
-    // Machine retirement (new lifetime signal -> different owner) resets cleanly to seed and drops support.
     d4()
-    const ownerKey2 = ['pi', 'sess-1', 'env-1', 'pi:sess-1', new AbortController().signal] as const
+    const ownerKey2 = piOwner()
     const d5 = attach(ownerKey2, makeController(), 4, neverResolve)
     expect(owner.getSnapshot().optionState.record.values.model).toBeUndefined()
     expect(owner.getSnapshot().optionState.permissionMode).toBeNull()
