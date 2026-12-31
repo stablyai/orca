@@ -6026,8 +6026,8 @@
       "discardConfirmMessage": "¿Descartar los cambios de \"{{path}}\"? Esta acción no se puede deshacer.",
       "discardTitle": "Descartar cambio",
       "loadBranchesFailed": "No se pudieron cargar las ramas",
-      "openPrMessage": "¿Abrirla en tu navegador?",
-      "openPrWithWarning": "¿Abrirla en tu navegador?\n\n{{warning}}",
+      "openPrMessage": "¿Abrirlo en tu navegador?",
+      "openPrWithWarning": "¿Abrirlo en tu navegador?\n\n{{warning}}",
       "prCreatedTitle": "Pull request creado",
       "switchBranchTitle": "Cambiar de rama"
     },
