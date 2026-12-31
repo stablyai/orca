@@ -11,6 +11,7 @@ import { parseJsonOrNull } from '#shared/json/parse-json-or-null'
 import { fingerprintString } from '#shared/text/string-fingerprint'
 import { setBoundedScopeCacheEntry } from '#shared/native-chat/input/composer/native-chat-scope-cache'
 import {
+  isDurableDraftLoaded,
   loadDurableDraftFields,
   readDurableDraftFields,
   updateDurableDraftField,
@@ -202,48 +203,78 @@ const savedAnswersSchema = z.object({
   step: z.number().optional()
 })
 
+// A saved answer whose read never lands must not keep its question off the screen.
+const SAVED_ANSWER_WAIT_MS = 2_000
+
+function savedAnswer(key: string, prefix: string): PromptDraft | undefined {
+  const { answers } = readDurableDraftFields(promptRowOf(key))
+  if (drafts.has(key) || !answers?.startsWith(prefix)) {
+    return undefined
+  }
+  return savedAnswersSchema.safeParse(parseJsonOrNull(answers.slice(prefix.length))).data
+}
+
 /** A structured question's drafts, which also outlive the page. The card waits for `ready`: a pick or a
  *  cancel made before the device has answered would be up against the saved answer. */
 export function useMobileStructuredAskDrafts(
   key: string | undefined,
   questions: readonly AgentJournalQuestion[]
 ): { drafts: MobileNativeChatAskDrafts | undefined; ready: boolean } {
-  const [readyKey, setReadyKey] = useState<string>()
+  const [settledKey, setSettledKey] = useState<string>()
   // Picks are positions, so they come back only to the very same questions.
   const prefix = `${key}\0${fingerprintString(canonicalJson(questions))}\0`
+  const settled = key === undefined || settledKey === key
+  // Not joining the row's queue: a write whose reply was lost would hide the chat's every question.
+  const loaded = !settled && isDurableDraftLoaded(promptRowOf(key))
+  const restored = loaded ? savedAnswer(key, prefix) : undefined
   useEffect(() => {
     if (key === undefined) {
       return
     }
-    const row = promptRowOf(key)
+    const restore = (): void => {
+      const saved = savedAnswer(key, prefix)
+      if (saved) {
+        save(key, saved)
+      }
+    }
+    if (loaded || drafts.has(key)) {
+      restore()
+      return
+    }
     let current = true
-    void loadDurableDraftFields(row).then(() => {
-      if (!current) {
-        return
+    const settle = (): void => {
+      if (current) {
+        // Only once: a later read must not change the answer under an open card.
+        current = false
+        clearTimeout(timer)
+        restore()
+        setSettledKey(key)
       }
-      const { answers } = readDurableDraftFields(row)
-      if (!drafts.has(key) && answers?.startsWith(prefix)) {
-        const saved = savedAnswersSchema.safeParse(parseJsonOrNull(answers.slice(prefix.length)))
-        if (saved.success) {
-          save(key, saved.data)
-        }
-      }
-      setReadyKey(key)
-    })
+    }
+    const timer = setTimeout(settle, SAVED_ANSWER_WAIT_MS)
+    void loadDurableDraftFields(promptRowOf(key)).then(settle)
     return () => {
       current = false
+      clearTimeout(timer)
     }
-  }, [key, prefix])
+  }, [key, prefix, loaded])
   const keep = (draftKey: string): void => {
     const { saved = {}, step } = drafts.get(draftKey) ?? {}
-    const begun = step || Object.values(saved).some(({ picks, other }) => picks.length > 0 || other)
+    const begun =
+      step ||
+      Object.entries(saved).some(
+        ([question, { picks, other }]) =>
+          picks.length > 0 ||
+          other !== (questions[Number(question)]?.freeTextInput?.initialValue ?? '')
+      )
     updateDurableDraftField(promptRowOf(draftKey), 'answers', (kept) =>
       begun ? prefix + JSON.stringify({ saved, step }) : kept.startsWith(prefix) ? '' : kept
     )
   }
+  const kept = mobileNativeChatAskDrafts(key, null, keep)
   return {
-    drafts: mobileNativeChatAskDrafts(key, null, keep),
-    ready: key === undefined || readyKey === key
+    drafts: kept && restored ? { ...kept, ...restored } : kept,
+    ready: settled || loaded || drafts.has(key)
   }
 }
 

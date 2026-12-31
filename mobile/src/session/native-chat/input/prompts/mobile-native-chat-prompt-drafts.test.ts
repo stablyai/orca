@@ -86,8 +86,8 @@ it('brings a half-made answer back on a new page, only to the question it was ma
     return {
       saved: () => card.drafts?.saved,
       step: () => card.drafts?.step,
-      goTo: (step: number) => act(async () => card.drafts?.onStep(step)),
-      answer: () => act(async () => card.drafts?.onChange(answer, '0')),
+      goTo: (step: number) => act(async () => card.drafts?.onStep?.(step)),
+      answer: (given = answer) => act(async () => card.drafts?.onChange(given, '0')),
       accept: () => act(async () => page.dropMobileNativeChatPromptDraft(key)),
       close: async () => {
         await vi.waitFor(() =>
@@ -110,9 +110,93 @@ it('brings a half-made answer back on a new page, only to the question it was ma
   await again.accept()
   await again.close()
 
+  const prefilled = question([]).map((asked) => ({
+    ...asked,
+    freeTextInput: { initialValue: 'main' }
+  }))
+  const emptied = { '0': { picks: [], other: '' } }
+  const cleared = await openCard(prefilled)
+  await cleared.answer(emptied)
+  await cleared.close()
+  const reopened = await openCard(prefilled)
+  expect(reopened.saved()).toEqual(emptied)
+  await reopened.accept()
+  await reopened.close()
+
   const answered = await openCard(question(['Before', 'After']))
   expect(answered.saved()).toBeUndefined()
   await answered.goTo(1)
   await answered.close()
   expect((await openCard(question(['Before', 'After']))).step()).toBe(1)
+})
+
+it('shows every question of a chat whose device store stopped replying', async () => {
+  vi.resetModules()
+  vi.useFakeTimers()
+  try {
+    const { createElement } = await import('react')
+    const { act, create } = await import('react-test-renderer')
+    const { publishPageDeviceStore } =
+      await import('../../../../mobile-web-shell/bridge/page-storage/page-device-store')
+    const page = await import('./mobile-native-chat-prompt-drafts')
+    const questions: AgentJournalQuestion[] = [
+      { id: 'q', question: 'Which rule?', multiSelect: false, options: [] }
+    ]
+    const answer = { '0': { picks: [-1], other: 'Before tax' } }
+    let answerRead = (): void => {}
+    const write = vi.fn(() => new Promise<never>(() => {}))
+    publishPageDeviceStore({
+      available: () => true,
+      read: (_table, keys) =>
+        new Promise((resolve) => {
+          answerRead = () => resolve({ status: 'ok', values: keys.map(() => null) })
+        }),
+      write
+    })
+    const mount = async (item: string) => {
+      const key = page.mobileNativeChatPromptDraftKey('chat', item, 1)
+      const shown: ReturnType<typeof page.useMobileStructuredAskDrafts>[] = []
+      function Card() {
+        shown.push(page.useMobileStructuredAskDrafts(key, questions))
+        return null
+      }
+      let rendered!: ReactTestRenderer
+      await act(async () => {
+        rendered = create(createElement(Card))
+      })
+      return { shown, close: () => act(() => rendered.unmount()) }
+    }
+
+    const unread = await mount('first')
+    expect(unread.shown.at(-1)?.ready).toBe(false)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_000)
+    })
+    expect(unread.shown.at(-1)?.ready).toBe(true)
+    await act(async () => answerRead())
+    unread.close()
+
+    const first = await mount('first')
+    await act(async () => first.shown.at(-1)?.drafts?.onChange(answer, '0'))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000)
+    })
+    expect(write).toHaveBeenCalledOnce()
+    first.close()
+
+    const again = await mount('first')
+    expect(again.shown[0]).toMatchObject({ ready: true, drafts: { saved: answer } })
+    again.close()
+    // Out of memory, the answer comes from the row the page has already read.
+    page.retireMobileNativeChatPromptDrafts('chat', () => [])
+    const restored = await mount('first')
+    expect(restored.shown[0]).toMatchObject({ ready: true, drafts: { saved: answer } })
+    await act(async () => restored.shown.at(-1)?.drafts?.onStep?.(1))
+    expect(restored.shown.at(-1)?.drafts).toMatchObject({ saved: answer })
+    const other = await mount('second')
+    expect(other.shown[0]?.ready).toBe(true)
+    expect(other.shown[0]?.drafts?.saved).toBeUndefined()
+  } finally {
+    vi.useRealTimers()
+  }
 })
