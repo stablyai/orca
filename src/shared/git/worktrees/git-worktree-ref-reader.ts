@@ -2,10 +2,10 @@ import { constants } from 'node:fs'
 import { lstat, open, readlink, type FileHandle } from 'node:fs/promises'
 import path from 'node:path'
 import { waitForPromiseWithSignal } from '../../concurrency/abort-signal-reason'
-import { readGitAdminFile } from '../metadata/git-common-directory'
 import { isDefinitiveAbsence } from '../../errors/definitive-filesystem-absence'
 
 const MAX_REF_FILE_BYTES = 4096
+const MAX_UPDATE_REFS_BYTES = 256 * 1024
 const NO_FOLLOW_FLAG = constants.O_NOFOLLOW
 const STRICT_UTF8_DECODER = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
 
@@ -109,10 +109,17 @@ export async function runBoundedWhile<T>(
   }
 }
 
+type OperationMarker =
+  | 'rebase-merge/head-name'
+  | 'rebase-merge/update-refs'
+  | 'rebase-apply/head-name'
+  | 'BISECT_START'
+
 async function readBoundedRefContent(
   filePath: string,
   extraFlags: number,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  marker?: OperationMarker
 ): Promise<AdminRefReadResult> {
   signal?.throwIfAborted()
   const flags = constants.O_RDONLY | (constants.O_NONBLOCK ?? 0) | extraFlags
@@ -129,36 +136,30 @@ async function readBoundedRefContent(
     if (info.isDirectory()) {
       return { kind: 'missing', directory: true }
     }
-    if (!info.isFile() || info.size > MAX_REF_FILE_BYTES) {
+    const limit = marker === 'rebase-merge/update-refs' ? MAX_UPDATE_REFS_BYTES : MAX_REF_FILE_BYTES
+    if (!info.isFile() || info.size > limit) {
       return { kind: 'unresolved' }
     }
-    const chunks: Buffer[] = []
+    const bytes = Buffer.allocUnsafe(info.size + 1)
     let total = 0
-    for (;;) {
-      const remaining = MAX_REF_FILE_BYTES + 1 - total
-      const chunkSize = Math.min(Math.max(info.size + 1 - total, 64), remaining)
-      const chunk = Buffer.allocUnsafe(chunkSize)
+    // A short read can end on a complete update-refs record before later reservations.
+    do {
       const { bytesRead } = await waitForPromiseWithSignal(
-        handle.read(chunk, 0, chunkSize, null),
+        handle.read(bytes, total, bytes.length - total, null),
         signal
       )
-      if (bytesRead === 0) {
+      if (!bytesRead) {
         break
       }
       total += bytesRead
-      if (total > MAX_REF_FILE_BYTES) {
-        return { kind: 'unresolved' }
-      }
-      chunks.push(chunk.subarray(0, bytesRead))
-      // A short read of a regular file is EOF; avoids an extra pread per ref file.
-      if (bytesRead < chunkSize) {
-        break
-      }
+    } while (total < (marker ? bytes.length : info.size))
+    if (total !== info.size) {
+      return { kind: 'unresolved' }
     }
-    const text = decodeStrictUtf8(chunks.length === 1 ? chunks[0] : Buffer.concat(chunks))
+    const text = decodeStrictUtf8(bytes.subarray(0, total))
     return text === null
       ? { kind: 'unresolved', invalidEncoding: true }
-      : { kind: 'value', value: normalizeGitHeadText(text) }
+      : { kind: 'value', value: marker ? text : normalizeGitHeadText(text) }
   } finally {
     await handle.close()
   }
@@ -246,6 +247,30 @@ export async function readAdminRefFile(
   }
 }
 
+export async function readGitOperationMarker(
+  gitDir: string,
+  marker: OperationMarker,
+  signal?: AbortSignal
+): Promise<string | null> {
+  signal?.throwIfAborted()
+  const file = path.join(gitDir, marker)
+  try {
+    if (!NO_FOLLOW_FLAG && !(await waitForPromiseWithSignal(lstat(file), signal)).isFile()) {
+      throw new Error('Expected a regular file for a worktree reservation.')
+    }
+    const result = await readBoundedRefContent(file, NO_FOLLOW_FLAG ?? 0, signal, marker)
+    if (result.kind !== 'value') {
+      throw new Error('Cannot verify worktree operation reservations.')
+    }
+    return result.value
+  } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      return null
+    }
+    throw error
+  }
+}
+
 function updateRefsReserveAnyBranch(
   contents: string | null,
   branchNames: ReadonlySet<string>,
@@ -296,12 +321,12 @@ export async function isBranchReservedInGitDirEntries(
   if (!hasRebaseMerge && !hasRebaseApply && !hasBisectStart) {
     return false
   }
-  const readIf = (present: boolean, ...parts: string[]) =>
-    present ? readGitAdminFile(path.join(gitDir, ...parts), signal) : Promise.resolve(null)
+  const readIf = (present: boolean, marker: OperationMarker) =>
+    present ? readGitOperationMarker(gitDir, marker, signal) : null
   const [rebaseMerge, updateRefs, rebaseApply, bisect] = await Promise.all([
-    readIf(hasRebaseMerge, 'rebase-merge', 'head-name'),
-    readIf(hasRebaseMerge, 'rebase-merge', 'update-refs'),
-    readIf(hasRebaseApply, 'rebase-apply', 'head-name'),
+    readIf(hasRebaseMerge, 'rebase-merge/head-name'),
+    readIf(hasRebaseMerge, 'rebase-merge/update-refs'),
+    readIf(hasRebaseApply, 'rebase-apply/head-name'),
     readIf(hasBisectStart, 'BISECT_START')
   ])
   const reserved = updateRefsReserveAnyBranch(updateRefs, branchNames, foldBranch)

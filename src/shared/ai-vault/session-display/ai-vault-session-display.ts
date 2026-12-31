@@ -3,7 +3,7 @@ import type { AiVaultSession, AiVaultSessionPreviewMessage } from '../contracts/
 
 const CONVERSATION_ROLES = new Set<AiVaultSessionPreviewMessage['role']>(['user', 'assistant'])
 
-export type AiVaultSessionDisplayTurn = {
+type AiVaultSessionDisplayTurn = {
   role: AiVaultSessionPreviewMessage['role']
   text: string
   timestamp: string | null
@@ -20,7 +20,7 @@ export function latestSessionConversationTurn(
   return recentSessionConversationTurns(session, 1)[0] ?? null
 }
 
-export function recentSessionConversationTurns(
+function recentSessionConversationTurns(
   session: AiVaultSession,
   limit: number
 ): AiVaultSessionDisplayTurn[] {

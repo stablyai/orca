@@ -25,7 +25,7 @@ export async function finishRetiredChatClose(
     host.deps.store.isSessionExplicitlyClosed(sessionId) &&
     runtime.parts.chats.currentLocalStructuredSessionPresentation(sessionId) === null &&
     runtime.parts.chats.chatTabPeople(sessionId).every((person) => person === 'owner') &&
-    !runsForBot(runtime.bots, sessionId)
+    !runsForBot(runtime.parts.bots.records, sessionId)
   if (
     agentSessionRowId(sessionId, tabId) !== tabId ||
     !hostSnapshotAffirmsAgentSessions(snapshot) ||

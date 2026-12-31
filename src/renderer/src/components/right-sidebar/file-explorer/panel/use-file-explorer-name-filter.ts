@@ -60,6 +60,7 @@ export function useFileExplorerNameFilter({
         ? getRelativePathInsideRoot(displayRootPath, worktreePath)
         : null) || undefined,
     whenCapped: 'filter-on-host',
+    reloadWhenStale: true,
     refreshNonce
   })
   const [showAllQuery, setShowAllQuery] = useState<string | null>(null)

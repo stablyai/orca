@@ -2,8 +2,10 @@ import type { Construct, State, TokenizeContext } from 'micromark-util-types'
 import type { Processor } from 'unified'
 import {
   endsAtWindowsPathRoot,
+  isRelativeWindowsName,
   MAX_WINDOWS_PATH_LENGTH,
   MAX_WINDOWS_PATH_ROOT_LENGTH,
+  startsRelativeWindowsPath,
   windowsPathLength
 } from './windows-path-text'
 
@@ -18,11 +20,16 @@ function wordBefore(context: TokenizeContext): string {
   let text = ''
   for (let i = context.events.length - 1; i > 0; i -= 2) {
     const token = context.events[i][1]
-    if (
-      token.type !== 'data' ||
-      text.length >= MAX_WINDOWS_PATH_ROOT_LENGTH ||
-      /[\s\\]/.test(text)
-    ) {
+    if (text.length >= MAX_WINDOWS_PATH_ROOT_LENGTH || /[\s\\]/.test(text)) {
+      break
+    }
+    if (token.type !== 'data' && token.type !== 'attentionSequence') {
+      if (
+        (token.type === 'characterEscape' || token.type === 'characterReference') &&
+        !endsAtWindowsPathRoot(text)
+      ) {
+        text = context.sliceSerialize(token) + text
+      }
       break
     }
     text = context.sliceSerialize(token) + text
@@ -36,6 +43,7 @@ const windowsPath = (inDestination: boolean): Construct => ({
   tokenize(effects, ok, nok) {
     const before = wordBefore(this)
     const isRooted = endsAtWindowsPathRoot(before)
+    const isRelative = !isRooted && startsRelativeWindowsPath(before)
     let line = ''
     let left = 0
     const restOfLine: Construct = {
@@ -47,7 +55,13 @@ const windowsPath = (inDestination: boolean): Construct => ({
             code <= LAST_LINE_ENDING ||
             line.length === MAX_WINDOWS_PATH_LENGTH ||
             NEVER_IN_PATH.has(code) ||
-            (!isRooted && line === '\\' && code !== BACKSLASH) ||
+            (!isRooted && !isRelative && line === '\\' && code !== BACKSLASH) ||
+            (isRelative &&
+              line.length > 1 &&
+              !line.startsWith('\\\\') &&
+              (code <= SPACE ||
+                (code === BACKSLASH &&
+                  !isRelativeWindowsName(line.slice(line.lastIndexOf('\\') + 1))))) ||
             (line === '\\' && (code < 0 || code === SPACE)) ||
             // No path goes on past a doubled backslash; only a share starts with one.
             (line.endsWith('\\\\') && line.length > (isRooted ? 1 : 2))

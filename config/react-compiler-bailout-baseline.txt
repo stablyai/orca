@@ -54,7 +54,6 @@
 4 src/renderer/src/components/browser-pane/assemble-chrome/address-bar/BrowserAddressBar.tsx
 1 src/renderer/src/components/browser-pane/assemble-chrome/toolbar/browser-chrome-toolbar.tsx
 1 src/renderer/src/components/browser-pane/assemble-chrome/toolbar/browser-toolbar-menu-dropdown.tsx
-1 src/renderer/src/components/browser-pane/assemble-chrome/toolbar/use-browser-chrome-tool-fold.ts
 1 src/renderer/src/components/browser-pane/devtools-dock/BrowserDevToolsDock.tsx
 1 src/renderer/src/components/browser-pane/host-guest/use-browser-page-webview-lifecycle.ts
 2 src/renderer/src/components/browser-pane/passwords/BrowserPasswordFillDropdown.tsx
@@ -147,7 +146,6 @@
 1 src/renderer/src/components/github-item-dialog/open-dialog/github-item-dialog.tsx
 2 src/renderer/src/components/github-project/picker/ProjectPicker.tsx
 1 src/renderer/src/components/github-project/picker/useProjectPickerBrowse.ts
-1 src/renderer/src/components/github-project/slug-dialog/Comments.tsx
 3 src/renderer/src/components/github-project/view/useProjectViewTable.ts
 1 src/renderer/src/components/github/CommentReactions.tsx
 2 src/renderer/src/components/github/GitHubMarkdownComposer.tsx
@@ -290,7 +288,7 @@
 7 src/renderer/src/components/settings/accounts/AccountsPane.tsx
 1 src/renderer/src/components/settings/accounts/providers/CursorAccountsSection.tsx
 2 src/renderer/src/components/settings/accounts/providers/GrokAccountsSection.tsx
-2 src/renderer/src/components/settings/accounts/providers/ManagedDataAccountsSection.tsx
+1 src/renderer/src/components/settings/accounts/providers/ManagedDataAccountsSection.tsx
 1 src/renderer/src/components/settings/accounts/usage/ZcodePlanAccountsSection.tsx
 1 src/renderer/src/components/settings/accounts/usage/accounts-pane-opencode-credentials.tsx
 1 src/renderer/src/components/settings/accounts/usage/use-zcode-plan-credentials.ts
@@ -359,7 +357,7 @@
 1 src/renderer/src/components/settings/terminal/themes/useWarpThemeImport.ts
 1 src/renderer/src/components/settings/updates/ReleaseBuildPicker.tsx
 1 src/renderer/src/components/settings/updates/ReleaseChannelSection.tsx
-1 src/renderer/src/components/settings/virtual-machines/recipes/EphemeralVmsPane.tsx
+1 src/renderer/src/components/settings/virtual-machines/recipes/EphemeralVmRecipesSection.tsx
 4 src/renderer/src/components/settings/virtual-machines/runtimes/EphemeralVmRuntimesSection.tsx
 1 src/renderer/src/components/settings/voice/VoiceMicrophoneSetting.tsx
 2 src/renderer/src/components/settings/voice/VoicePane.tsx
@@ -497,7 +495,6 @@
 2 src/renderer/src/components/worktree-jump/tasks/use-worktree-jump-palette-task-search.ts
 2 src/renderer/src/components/worktree-jump/tasks/use-worktree-jump-palette-task-url.ts
 1 src/renderer/src/components/worktree-jump/workspaces/use-worktree-jump-palette-quick-actions.ts
-1 src/renderer/src/hooks/composer-state/async-composer-state.ts
 1 src/renderer/src/hooks/composer-state/linked-work-items/github-submit-resolution.ts
 1 src/renderer/src/hooks/composer-state/submission/folder-submit-orchestration.ts
 1 src/renderer/src/hooks/composer-state/submission/quick-submit-action.ts

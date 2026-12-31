@@ -1,12 +1,12 @@
-import { removeTree } from '../../../shared/file-write/windows-transient-lock-removal'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import { randomUUID } from 'node:crypto'
 import type SyncDatabase from '../../sqlite/sync-database'
 import { openVersionedCacheDatabase } from '../../sqlite/versioned-cache-database'
 import { MAX_TEXT_TASK_REQUEST_MESSAGES } from '../../ai-vault/parsing/text-task-request-sessions'
 import { PARTIAL_FILE_CURSOR } from './session-search-file-cursor'
 import { quoteFtsTerm } from '../query/session-search-query-planner'
-import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
-import { TEXT_TASK_PROMPT_OPENINGS } from '../../../shared/text-generation/text-task-prompt-openings'
+import type { AiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
+import { TEXT_TASK_PROMPT_OPENINGS } from '#shared/text-generation/text-task-prompt-openings'
 
 // Cache transcript content verbatim; outbound snippet policy belongs at the transport boundary.
 
@@ -170,6 +170,11 @@ const FILES_REPAIR_SQL =
   sessionFilesRepairSql(
     'recent_chats_title_files_version',
     `sessions.title LIKE '[Orca: your other chats active%' OR sessions.title LIKE '[Orca: Worker status%'`
+  ) +
+  // Bot chats titled with the live-work list Orca sends alone when no other chat is recent.
+  sessionFilesRepairSql(
+    'live_work_title_files_version',
+    `sessions.title LIKE '[Orca: your live work now%'`
   ) +
   // Claude titles opening with editor context, and Codex titles holding a `!` command's record.
   sessionFilesRepairSql(

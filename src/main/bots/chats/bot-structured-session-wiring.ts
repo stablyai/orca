@@ -32,6 +32,7 @@ import { createBotTurnContext } from '../turns/bot-turn-context'
 import type { TurnEndedVerdict } from '../../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { BotChatJournal } from '../turns/bot-turn-rows'
 import { createBotOwnSkillsTurnSync } from '../skills/bot-own-skills-turn-sync'
+import type { BotWriterLines } from '../turns/bot-writer-line'
 import type { BotTurnNotes } from '../turns/bot-turn-notes'
 import { botFirstRun } from '../turns/bot-first-run'
 import { botOwnSkillFolders } from '../skills/bot-own-skills'
@@ -95,6 +96,7 @@ export function botStructuredSessionWiring(
     recentChats?: BotTurnNotes['recentChats']
     /** The every-fifth-turn note on questions an owner chat left unanswered; null on other turns. */
     unansweredQuestionNote?: BotTurnNoteRead
+    writerLines?: BotWriterLines
     /** A bot's chats on this host, each with whether it takes mail, as `sessionId` asks. */
     botChats?: (bot: Bot, sessionId: string) => Promise<readonly BotChatRow[]>
     /** The bots on these paired servers as last read, without waiting on the network. */
@@ -105,6 +107,10 @@ export function botStructuredSessionWiring(
     scrubToolSecrets?: (bot: Bot, agent?: BotAgent) => Promise<void>
     /** Connected iMessage bot id on this host, if paired. */
     imessageBotId?: () => string | null
+    /** Whether Orca Cloud lists Teams for this host's account. */
+    cloudHasTeams?: () => boolean
+    /** Whether it hands a bot's post in Teams to the bots it names. */
+    teamsBotsHear?: () => boolean
     /** The orchestration database, once one exists: it names the workers started in a bot's home. */
     orchestrationDb?: () => SessionPartyReader | null
   }
@@ -134,7 +140,8 @@ export function botStructuredSessionWiring(
   const botById = (botId: string) => lookup.byId(botId)
   const withChoices = (bot: Bot) => ({
     ...bot,
-    choices: botWorkChoices(bot, deps.store().getSettings?.())
+    choices: botWorkChoices(bot, deps.store().getSettings?.()),
+    teamsBotsHear: deps.teamsBotsHear?.()
   })
   const rulesOwner = (botId: string) => {
     const bot = botById(botId)
@@ -228,7 +235,7 @@ export function botStructuredSessionWiring(
     deps.unansweredQuestionNote,
     rulesOwner,
     undefined,
-    botTurnChatApps(botById, deps.imessageBotId)
+    botTurnChatApps(botById, deps)
   )
   // The host's bots at install move their saved values out now, not when each next launches.
   deps.botsAtInstall?.forEach((bot) => {
@@ -259,6 +266,7 @@ export function botStructuredSessionWiring(
   const sessionInstructions = createBotSessionInstructionsResolver(turnContext, deps)
   return {
     resolveSessionInstructions: (record, ...launch) => {
+      deps.writerLines?.forget(record.sessionId)
       const bot = ownSkills.noteSession(record)
       return sessionInstructions(bot ? withChoices(bot) : null, record, ...launch)
     },
@@ -359,6 +367,15 @@ export function botStructuredSessionWiring(
           turnContext.launchUpdate?.(sessionId, ...turn) ?? Promise.resolve(null)
         ),
       mentions,
+      writerLine: deps.writerLines?.line,
+      compacted: (sessionId, ...context) => {
+        deps.writerLines?.forget(sessionId)
+        turnContext.compacted?.(sessionId, ...context)
+      },
+      unrun: (sessionId, id) => {
+        deps.writerLines?.forget(sessionId)
+        return turnContext.unrun?.(sessionId, id)
+      },
       handedOver: (sessionId, message) => {
         deps.work.handedOver(sessionId, message)
         turnContext.handedOver?.(sessionId, message)

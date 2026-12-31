@@ -8,9 +8,9 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { MessageRow } from '../../runtime/orchestration/db/orchestration-records'
 import { formatMessageBanner } from '../../runtime/orchestration/mailbox/formatting/message-formatting'
-import { formatOrchestrationCheckText } from '../../../shared/orchestration/mailbox/orchestration-check-output'
-import type { ReportFollowUpAction } from '../../../shared/orchestration/mailbox/orchestration-report-follow-up'
-import { botRosterCommands } from '../../../shared/bot-roster'
+import { formatOrchestrationCheckText } from '#shared/orchestration/mailbox/orchestration-check-output'
+import type { ReportFollowUpAction } from '#shared/orchestration/mailbox/orchestration-report-follow-up'
+import { botRosterCommands } from '#shared/bot-roster'
 import { makeTestBot } from '../core/bot.test-fixture'
 import { generatedBotHomeFiles } from '../workspaces/bot-home'
 import { WAKING_PLACE_REFUSAL } from '../access/bot-owner-writes'
@@ -129,6 +129,8 @@ it.each(['claude', 'codex', 'antigravity'] as const)(
       itemReceipt: questions.needsYouTip,
       workerRunning: codeWork.knownWorker('send', true),
       workerFinished: codeWork.knownWorker('send', false),
+      firstWorker: codeWork.introTip,
+      firstQuestion: questions.introTip,
       linkedSkills: codeWork.linkedSkills,
       expiredWait: automationDeadlinePrompt('Look.', 1, true, true, questions.expiredWait)
     }

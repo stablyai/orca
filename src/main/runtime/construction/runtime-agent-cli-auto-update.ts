@@ -49,7 +49,7 @@ export function agentCliAutoUpdate(runtime: OrcaRuntimeService): Service {
     if (disposed) {
       throw new Error('Agent CLI updater disposed')
     }
-    service.loaded = createAgentCliAutoUpdate(runtime.requireStore(), busy, (state) => {
+    service.loaded = createAgentCliAutoUpdate(runtime.parts.host.requireStore(), busy, (state) => {
       service.state = state
       service.changed?.(state)
     })

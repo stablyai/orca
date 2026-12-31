@@ -20,7 +20,7 @@ export type WorkspaceCleanupGitRoute =
   | { kind: 'ssh'; hostId: `ssh:${string}`; connectionId: string }
 
 /** Refuse listing/metadata host disagreement rather than reading one host while labeling another. */
-export type WorkspaceCleanupWorktreeGitRoute =
+type WorkspaceCleanupWorktreeGitRoute =
   | WorkspaceCleanupGitRoute
   | { kind: 'host-mismatch'; hostId: ExecutionHostId; listedHostId: ExecutionHostId }
 

@@ -3,6 +3,7 @@ import {
   type OrchestrationProjectionSource
 } from '../crew/orchestration-projection-facts'
 import type { PaneAgentsPart } from '../../agent-session/status/pane-agents-part'
+import type { TerminalRecordsPart } from '../../terminal/records/terminal-records-part'
 import type { TerminalIdentityReadContext } from '../../terminal/query/terminal-identity-read-context'
 import { conversationRecordReader } from './session-lineage/structured-session-lineage'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -22,7 +23,7 @@ import {
 
 /** Which terminal a pane's row belongs to, and which process runs in it. */
 export type TerminalStatusReads = Pick<PaneAgentsPart, 'getAgentStatusTerminalHandleForPaneKey'> &
-  Pick<AgentStatusRuntimeEnrichment, 'getTerminalProcessIncarnation'>
+  Pick<TerminalRecordsPart, 'getTerminalProcessIncarnation'>
 
 /** Hook rows and the identity observed when each row arrived. */
 type FleetAgentStatusRows = {
@@ -31,7 +32,7 @@ type FleetAgentStatusRows = {
 }
 
 /** Convert pane-keyed hooks to terminal evidence; callers must redact payload text. */
-export function readOrchestrationFleetAgentStatusSnapshot(
+function readOrchestrationFleetAgentStatusSnapshot(
   runtime: FleetAgentStatusRows & AgentStatusRuntimeEnrichment
 ): readonly FleetAgentStatusEvidence[] {
   return (runtime.getAgentStatusSnapshotFn?.() ?? []).map((entry) =>
@@ -68,6 +69,7 @@ export function readCapturedOrchestrationFleetAgentStatusSnapshot(
   return readOrchestrationFleetAgentStatusSnapshot({
     ...source,
     parts: {
+      records: { getTerminalProcessIncarnation: source.getTerminalProcessIncarnation },
       agents: {
         getAgentStatusTerminalHandleForPaneKey: source.getAgentStatusTerminalHandleForPaneKey,
         getAgentStatusOrchestrationContextForPaneKey: (paneKey) => {

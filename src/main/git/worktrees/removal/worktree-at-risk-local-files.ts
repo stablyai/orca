@@ -1,7 +1,7 @@
-import { lstat, readFile, realpath, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isPathInsideOrEqual } from '../../../../shared/file-access/cross-platform-path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { lstat, readFileBytes, realpath } from '../../../filesystem/asar-transparent-fs'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import type { WorktreeAtRiskLocalFiles } from '../../../../shared/worktree/removal/at-risk-local-files'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
@@ -293,7 +293,7 @@ async function readFileVerdict(
     return 'unsaved'
   }
   try {
-    const mainInfo = await stat(resolvedMainFile)
+    const mainInfo = await lstat(resolvedMainFile)
     if (!mainInfo.isFile() || mainInfo.size !== size) {
       return 'unsaved'
     }
@@ -302,8 +302,8 @@ async function readFileVerdict(
     }
     budget.bytes -= size * 2
     const [worktreeContent, mainContent] = await Promise.all([
-      readFile(worktreeFile, { signal: budget.signal }),
-      readFile(resolvedMainFile, { signal: budget.signal })
+      readFileBytes(worktreeFile, { signal: budget.signal }),
+      readFileBytes(resolvedMainFile, { signal: budget.signal })
     ])
     return worktreeContent.equals(mainContent) ? 'saved' : 'unsaved'
   } catch {

@@ -100,5 +100,9 @@ export async function navigateWebContentsHistory(
   if (wc.isDestroyed()) {
     throw new BrowserError('browser_no_tab', 'Tab is no longer available')
   }
-  return redactBrowserMetadata({ url: wc.getURL(), title: wc.getTitle() })
+  return redactBrowserMetadata({
+    url: wc.getURL(),
+    title: wc.getTitle(),
+    ...(canGo ? {} : { moved: false })
+  })
 }

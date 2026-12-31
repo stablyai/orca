@@ -1,17 +1,12 @@
 import type { ComposerGroups } from '../composer-groups'
 import { canUseRepoBackedComposerSources } from '@/lib/workspace/creation/new-workspace-ssh-gate'
 import { useEffect } from 'react'
-import { PER_REPO_FETCH_LIMIT } from '../../../../../shared/work-items/work-item-pagination'
-import { getDefaultSetupDecision } from '../../../../../shared/workspace-setup/hooks/orca-hook-setup-config'
+import { PER_REPO_FETCH_LIMIT } from '#shared/work-items/work-item-pagination'
 
 export function useSourcePrefetchEffects(
   groups: Pick<
     ComposerGroups,
-    | 'composerTargetStore'
-    | 'runtimeTargetSelection'
-    | 'workspaceIdentityState'
-    | 'asyncComposerState'
-    | 'derivedComposerState'
+    'composerTargetStore' | 'runtimeTargetSelection' | 'workspaceIdentityState'
   >
 ) {
   const { prefetchWorkItems, prefetchWorktreeCreateBase, sshConnectedGeneration } =
@@ -24,8 +19,6 @@ export function useSourcePrefetchEffects(
     selectedRepoSshStatus
   } = groups.runtimeTargetSelection
   const { baseBranch, parentBranchPrefill } = groups.workspaceIdentityState
-  const { keptSetupChoice, setSetupDecision } = groups.asyncComposerState
-  const { setupConfig, setupPolicy, shouldWaitForSetupCheck } = groups.derivedComposerState
 
   // Warm PR cache before Start-from opens to avoid its initial loading frame.
   const canPrefetchSelectedRepoWorkItems =
@@ -69,14 +62,4 @@ export function useSourcePrefetchEffects(
     selectedRepo?.path,
     selectedRepoIsGit
   ])
-
-  const keptDecision = keptSetupChoice?.repoId === repoId ? keptSetupChoice.decision : undefined
-  useEffect(() => {
-    setSetupDecision(
-      keptDecision ??
-        (shouldWaitForSetupCheck
-          ? null
-          : getDefaultSetupDecision(Boolean(setupConfig), setupPolicy))
-    )
-  }, [keptDecision, setupConfig, setupPolicy, shouldWaitForSetupCheck, setSetupDecision])
 }

@@ -1,7 +1,12 @@
 // Retries for automation runs whose agent failed to start, decided from saved runs alone.
 import type { AutomationRun } from '../history/automation-run'
 
-const START_RETRY_DELAYS_MS: readonly number[] = [2 * 60_000, 5 * 60_000, 15 * 60_000, 30 * 60_000]
+export const START_RETRY_DELAYS_MS: readonly number[] = [
+  2 * 60_000,
+  5 * 60_000,
+  15 * 60_000,
+  30 * 60_000
+]
 
 /** The first attempt plus its retries. */
 export const MAX_START_ATTEMPTS = START_RETRY_DELAYS_MS.length + 1
@@ -9,7 +14,10 @@ export const MAX_START_ATTEMPTS = START_RETRY_DELAYS_MS.length + 1
 export function isRetryableStartFailure(
   run: Pick<AutomationRun, 'status' | 'retryableStartFailure'>
 ): boolean {
-  return run.status === 'dispatch_failed' && run.retryableStartFailure === true
+  return (
+    (run.status === 'dispatch_failed' || run.status === 'skipped_unavailable') &&
+    run.retryableStartFailure === true
+  )
 }
 
 /** A refused, missed, or transiently failed-before-start run never started the agent, so its occurrence is still unrun. */
@@ -31,7 +39,7 @@ export function allowsStartRetry(
 
 type StartAttempt = Pick<AutomationRun, 'createdAt' | 'startedAt' | 'dispatchedAt' | 'launchedAt'>
 
-export type StartRetryBackoff<Run> =
+type StartRetryBackoff<Run> =
   | { kind: 'none' }
   | { kind: 'exhausted' }
   | { kind: 'waiting'; nextAt: number }

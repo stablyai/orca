@@ -1,7 +1,7 @@
 import { Suspense } from 'react'
 import { Bot, ChevronDown } from 'lucide-react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
@@ -185,7 +185,7 @@ export function LandingAgentResults({
           selection="palette"
           onSelect={() => runLaunch(row)}
         >
-          <AgentIcon agent={row.agent} size={16} />
+          <AgentIcon agent={row.agent} icon={row.icon} size={16} />
           <span className="min-w-0 flex-1 truncate">{rowLabel(row, t)}</span>
           {rowStatusLabel(row, t) ? (
             <span className="text-xs text-muted-foreground">{rowStatusLabel(row, t)}</span>

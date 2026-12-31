@@ -27,15 +27,15 @@ function programBasename(token: string | undefined): string {
   return basename.toLowerCase().replace(PROGRAM_EXTENSION_RE, '')
 }
 
-function readProfileName(tokens: readonly string[], index: number): string | null {
+function readOptionValue(tokens: readonly string[], index: number, option: string): string | null {
   const token = tokens[index]
   if (token === undefined) {
     return null
   }
-  if (token.startsWith('--profile=')) {
-    return token.slice('--profile='.length)
+  if (token.startsWith(`${option}=`)) {
+    return token.slice(option.length + 1)
   }
-  return token === '--profile' ? (tokens[index + 1] ?? null) : null
+  return token === option ? (tokens[index + 1] ?? null) : null
 }
 
 /** Launcher flags that take a value, so the token after them is never an app argument. */
@@ -59,6 +59,7 @@ export function isDshNonInteractiveCommand(tokens: readonly string[]): boolean {
   }
   let index = 1
   let profile: string | null = null
+  let defaultProfile: string | null = null
   const first = tokens[index]
   if (first !== undefined && !first.startsWith('-')) {
     if (SUBCOMMANDS.has(first)) {
@@ -75,13 +76,21 @@ export function isDshNonInteractiveCommand(tokens: readonly string[]): boolean {
     if (!isLauncherToken(token)) {
       break
     }
-    const explicitProfile = readProfileName(tokens, index)
+    const explicitProfile = readOptionValue(tokens, index, '--profile')
     if (explicitProfile !== null && profile === null) {
       profile = explicitProfile
+    }
+    // --from-default-profile replaces the named profile with that shipped template, so the template boots.
+    const template = readOptionValue(tokens, index, '--from-default-profile')
+    if (template !== null) {
+      defaultProfile = template
     }
     if (LAUNCHER_FLAGS_WITH_VALUE.has(token)) {
       index += 1
     }
   }
-  return profile !== null && NON_INTERACTIVE_PROFILES.has(profile)
+  return (
+    (profile !== null && NON_INTERACTIVE_PROFILES.has(profile)) ||
+    (defaultProfile !== null && NON_INTERACTIVE_PROFILES.has(defaultProfile))
+  )
 }

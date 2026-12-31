@@ -1,4 +1,4 @@
-import { wslBridgeOfflineRefusalDistro } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { wslBridgeOfflineRefusalDistro } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import {
   projectPendingWorktreeRemovals,
   snapshotPendingWorktreeRemovals,
@@ -7,13 +7,13 @@ import {
 import {
   getRepoDialableSshTargetId,
   getRepoExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type { Store } from '../../../persistence/loading-store/store'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { DetectedWorktreeListResult } from '../../../../shared/worktree/types'
-import { getRepoKind, isFolderRepo } from '../../../../shared/repository/repo-kind'
-import type { DirectSshDetectedWorktreeRequest } from '../../../../shared/worktree/catalog/detected-worktree-provider-contract'
-import { isAdmissibleDirectSshAuthority } from '../../../../shared/remote-runtime/ssh/ssh-retained-payload-admission'
+import type { Repo } from '#shared/repository/repo-types'
+import type { DetectedWorktreeListResult } from '#shared/worktree/types'
+import { getRepoKind, isFolderRepo } from '#shared/repository/repo-kind'
+import type { DirectSshDetectedWorktreeRequest } from '#shared/worktree/catalog/detected-worktree-provider-contract'
+import { isAdmissibleDirectSshAuthority } from '#shared/remote-runtime/ssh/ssh-retained-payload-admission'
 import {
   buildDetectedGitWorktrees,
   createSshWorktreeMetaIndex,
@@ -44,7 +44,7 @@ import {
   warnOnce
 } from './worktree-listing-diagnostics'
 import { readAllWorktreeMetaForRepo } from '../../../persistence/host-qualified-worktree-meta'
-import { classifyWorktreeScanFailure } from '../../../../shared/worktree/catalog/worktree-scan-failure'
+import { classifyWorktreeScanFailure } from '#shared/worktree/catalog/worktree-scan-failure'
 import { scanUntilNotOvertaken } from '../../../workspaces/catalog/overtaken-scan-rerun'
 import { keptUnlistedWorktreeIds } from '../../../workspaces/removal/kept-unlisted-worktrees'
 import { withoutInFlightWorktreeCreates } from '../../../workspaces/creation/worktree-create-in-flight'

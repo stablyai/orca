@@ -1,13 +1,19 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
+import { recomputeOn } from '@/lib/recompute-on'
 import { hydrateNativeChatComposerDrafts } from '@/store/native-chat/drafts/native-chat-composer-draft-load'
+import { areNativeChatComposerDraftsLoaded } from '@/store/native-chat/drafts/native-chat-composer-draft-listing'
+import {
+  getNativeChatComposerDraftInventoryVersion,
+  subscribeToNativeChatComposerDraftInventory
+} from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useAppStore } from '@/store'
 import {
   removedTwinEntityIds,
   type RemovedTwinEntityIds
 } from '@/store/repos/removed-twin-entity-ids'
-import type { WorktreePurgeTarget } from '@/store/slices/worktrees/teardown/worktree-purge-target'
+import type { WorktreePurgeTarget } from '@/store/slices/worktrees/teardown/purge/worktree-purge-target'
 import {
   collectRemovalLostTexts,
   removalLostTextLines,
@@ -38,25 +44,33 @@ export function useRemovedTwinEntityIds(
   return useMemo(() => (tabs ? removedNow(targets) : {}), [tabs, targets])
 }
 
+/** True only after saved composer drafts have loaded without giving up. */
+export function useNativeChatComposerDraftsLoaded(): boolean {
+  useEffect(() => {
+    void hydrateNativeChatComposerDrafts()
+  }, [])
+  return useSyncExternalStore(
+    subscribeToNativeChatComposerDraftInventory,
+    areNativeChatComposerDraftsLoaded
+  )
+}
+
 /** What a removal dialog says goes besides unsaved open files; no lines when there is none. */
 export function useRemovalLostTextLines(
   targets: readonly WorktreePurgeTarget[],
   projects?: readonly RemovedProject[],
-  removedTwinIds?: RemovedTwinEntityIds
+  removedTwinIds?: RemovedTwinEntityIds,
+  options?: { includeSavedTerminals?: boolean }
 ): readonly string[] {
   const t = useTranslate()
-  // Drafts live outside the store, so a load that lands while the dialog is open counts them again.
-  const [, setDraftsLoaded] = useState(false)
+  const includeSavedTerminals = options?.includeSavedTerminals ?? true
+  // Drafts live outside the store, so load completion or cross-window writes recount them while open.
+  const draftVersion = useSyncExternalStore(
+    subscribeToNativeChatComposerDraftInventory,
+    getNativeChatComposerDraftInventoryVersion
+  )
   useEffect(() => {
-    let current = true
-    void hydrateNativeChatComposerDrafts().then(() => {
-      if (current) {
-        setDraftsLoaded(true)
-      }
-    })
-    return () => {
-      current = false
-    }
+    void hydrateNativeChatComposerDrafts()
   }, [])
   const joined = useAppStoreFields(
     [
@@ -70,9 +84,13 @@ export function useRemovalLostTextLines(
       'wslMovedProjects'
     ],
     (s) =>
-      removalLostTextLines(collectRemovalLostTexts(s, targets, projects, removedTwinIds), t).join(
-        SEPARATOR
-      )
+      recomputeOn([draftVersion], () => {
+        const lost = collectRemovalLostTexts(s, targets, projects, removedTwinIds)
+        return removalLostTextLines(
+          includeSavedTerminals ? lost : { ...lost, savedTerminals: 0 },
+          t
+        ).join(SEPARATOR)
+      })
   )
   return joined ? joined.split(SEPARATOR) : []
 }

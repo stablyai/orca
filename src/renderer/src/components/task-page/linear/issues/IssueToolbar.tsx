@@ -130,13 +130,13 @@ export function TaskPageLinearIssueToolbar({
               className="gap-1 border-border/50 bg-background/70 text-[11px]"
             >
               <SlidersHorizontal className="size-3.5" />
-              {t('auto.components.TaskPage.9c57663908', 'View')}
+              {t('auto.components.TaskPage.viewNoun', 'View')}
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
             <DropdownMenuLabel className="flex items-center gap-2">
               <List className="size-3.5" />
-              {t('auto.components.TaskPage.9c57663908', 'View')}
+              {t('auto.components.TaskPage.viewNoun', 'View')}
             </DropdownMenuLabel>
             <DropdownMenuRadioGroup
               value={linearViewMode}
