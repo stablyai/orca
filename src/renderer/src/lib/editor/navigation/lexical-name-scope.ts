@@ -130,6 +130,43 @@ export function pickInnermostBindings(bindings: NameBinding[], user: Node): Name
   return []
 }
 
+/** Whether `name` declares a variable, function or class, which only its own scope can see. */
+export function isScopedName(name: Node): boolean {
+  return findBinder(name) !== null
+}
+
+/** Whether `user` can mean a name further out than its innermost `bindings`, or one they leave out. Another block of the
+ * same namespace can export the name. A Python class body reads the outer one until it binds its own:
+ * `@cached` above `def cached(self)`. */
+export function mayMeanOther(bindings: NameBinding[], user: Node): boolean {
+  const { scope } = bindings[0]
+  // A namespace with only types hides no variable.
+  if (bindings.some(({ node }) => node.parent?.type === 'internal_module')) {
+    return true
+  }
+  if (scope.type === 'class_definition') {
+    return !bindings.some(({ node }) => {
+      let statement = node
+      while (statement.parent && statement.parent.type !== 'block') {
+        statement = statement.parent
+      }
+      // One inside an `if` may not have run.
+      const hasRun =
+        statement.parent?.parent?.id === scope.id && statement.endIndex <= user.startIndex
+      return node.id === user.id || hasRun
+    })
+  }
+  for (let node: Node | null = user; node; node = node.parent) {
+    if (/^(?:internal_)?module$/.test(node.parent?.type ?? '') && node.type === 'statement_block') {
+      return true
+    }
+    if (node.id === scope.id) {
+      return false
+    }
+  }
+  return false
+}
+
 function* matchingNames(sourceText: string, name: string, { rootNode }: Tree): Generator<Node> {
   for (let at = sourceText.indexOf(name); at !== -1; at = sourceText.indexOf(name, at + 1)) {
     // Most hits for a short name are inside other words, and a tree lookup is far slower than this check.
