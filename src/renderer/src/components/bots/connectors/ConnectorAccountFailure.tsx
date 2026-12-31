@@ -1,6 +1,6 @@
 // An account section in Settings › Bots whose read failed: Sign in when this computer is signed out,
 // otherwise Try again. A paired server's sign-in is its own, so it never gets this desktop's Sign in.
-import React from 'react'
+import React, { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { refreshBotDiscord } from '@/lib/bot-discord-state'
 import { refreshBotGitHub } from '@/lib/bot-github-state'
@@ -12,19 +12,28 @@ import { useOrcaCloudSignedOut } from './orca-cloud-signed-out'
 
 export function ConnectorAccountFailure({
   hostId,
+  view,
   error,
   message,
   retryLabel,
   onRetry
 }: {
   hostId: ExecutionHostId
+  /** The failed read itself: every read is a new object. */
+  view: object
   error: string
   message: string
   retryLabel: string
   onRetry: () => unknown
 }): React.JSX.Element {
   const signedOut = useOrcaCloudSignedOut(hostId)
-  if (signedOut && error === BOT_SLACK_DESKTOP_ERRORS.signedOut) {
+  const refused = error === BOT_SLACK_DESKTOP_ERRORS.signedOut
+  // A read refused while signed out keeps its Sign in until the next read lands, not Try again.
+  const [signedOutView, setSignedOutView] = useState<object | null>(null)
+  if (signedOut && refused && signedOutView !== view) {
+    setSignedOutView(view)
+  }
+  if (refused && (signedOut || signedOutView === view)) {
     return (
       <OrcaCloudSignInLine
         text={message}

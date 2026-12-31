@@ -114,6 +114,7 @@ export function DiscordAccountSettings(p: {
       {view.status === 'failed' ? (
         <ConnectorAccountFailure
           hostId={hostId}
+          view={view}
           error={view.error}
           message={botDiscordErrorMessage(view.error, hostName)}
           retryLabel={t('bots.discord.setup.retry', 'Try again')}
