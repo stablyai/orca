@@ -10,6 +10,7 @@ import {
   readBotItemOwner
 } from '#shared/bots/items/bot-item-owner'
 import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { queuedMessageWithEdit } from '#shared/native-chat/input/queued-messages/queued-message-edit'
 import { nativeChatMessageSenderFields } from '#shared/native-chat-message-sender-fields'
 import type {
   AgentJournalMessageItem,
@@ -118,10 +119,21 @@ describe('journal item_owner_json downgrade safety, edit/settle, and bounded fra
     ).run(sessionId, epoch)
 
     const owner = normalizeBotItemOwner('bot-review', 'Review Bot')!
+    const memberAskedBy = [
+      {
+        kind: 'person' as const,
+        source: 'orca' as const,
+        userId: 'lea',
+        name: 'Lea',
+        workspaceId: null,
+        role: 'member' as const
+      }
+    ]
     const itemMailBody: AgentJournalMessageItem = {
       kind: 'message',
       role: 'user',
       blocks: [{ type: 'text', text: 'Use "Try again".' }],
+      askedBy: memberAskedBy,
       from: {
         kind: 'agent',
         senders: [],
@@ -155,9 +167,15 @@ describe('journal item_owner_json downgrade safety, edit/settle, and bounded fra
     }
     insertJournalDomainQueueRow(db, target, card)
 
-    // Human edit preserves itemOwner and drops `from`.
+    // Human edit preserves itemOwner and drops `from` and any pre-edit asker stamp.
     const prior = journalDomainQueueRow(db, target, 'q-item-1')!
     expect(botItemMailOwner(prior.card.body.from)).toEqual(owner)
+    expect(prior.card.body.askedBy).toEqual(memberAskedBy)
+    // An unchanged save returns the card as it is, stamp included.
+    expect(queuedMessageWithEdit(prior.card.body, { text: 'Use "Try again".' })).toEqual({
+      ok: true,
+      body: prior.card.body
+    })
 
     const edit = queuedMessageUpdateDecision(prior.card, sessionId, {
       messageId: 'q-item-1',
@@ -169,6 +187,7 @@ describe('journal item_owner_json downgrade safety, edit/settle, and bounded fra
       throw new Error('expected ready edit')
     }
     expect(edit.body.from).toBeUndefined()
+    expect(edit.body.askedBy).toBeUndefined()
     expect(edit.body.itemOwner).toEqual(owner)
     // Fingerprint matches an identical unattributed user message body.
     const plainBody: AgentJournalMessageItem = {

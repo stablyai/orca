@@ -57,6 +57,20 @@ function textOf(body: AgentJournalMessageItem): string {
   return body.blocks.map((block) => (block.type === 'text' ? block.text : '')).join('')
 }
 
+async function withTimeout<T>(promise: Promise<T>, what: string, ms = 2_000): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error(`timed out waiting for ${what}`)), ms)
+      })
+    ])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 describe('replacing a chat carries its unsent queued messages', () => {
   let rig: QueuedMessageTestRig | undefined
   afterEach(async () => {
@@ -67,7 +81,8 @@ describe('replacing a chat carries its unsent queued messages', () => {
   async function setup(
     createChat?: (sessionId: string) => Promise<void>,
     newChatAgent: 'codex' | 'claude' = 'codex',
-    agents?: StructuredAgentRegistry
+    agents?: StructuredAgentRegistry,
+    holdFirstSettlement = false
   ) {
     rig = await createQueuedMessageTestRig()
     const current = rig
@@ -132,6 +147,12 @@ describe('replacing a chat carries its unsent queued messages', () => {
       }
     }
     const baseHost = agents ? withAgents(current.host, agents) : current.host
+    let resolveAdmitted = (_admitted: { sessionId: string; clientOperationId: string }): void => {}
+    const firstAdmitted = new Promise<{ sessionId: string; clientOperationId: string }>(
+      (resolve) => {
+        resolveAdmitted = resolve
+      }
+    )
     const answeringHost: StructuredAgentSessionHost = Object.create(baseHost)
     Object.defineProperty(answeringHost, 'send', {
       value: async (
@@ -146,7 +167,10 @@ describe('replacing a chat carries its unsent queued messages', () => {
           'submission' in result.value &&
           result.value.submission?.dispatchState === 'pending'
         ) {
-          await settleFirstMessage(sessionId, clientOperationId)
+          resolveAdmitted({ sessionId, clientOperationId })
+          if (!holdFirstSettlement) {
+            await settleFirstMessage(sessionId, clientOperationId)
+          }
         }
         return result
       }
@@ -220,7 +244,7 @@ describe('replacing a chat carries its unsent queued messages', () => {
       deliveryMode: 'steer'
     })
     await queuedMessages.insert({ messageId: 'editing', body: message('editing') })
-    return { chats, closedQueued }
+    return { chats, closedQueued, firstAdmitted, settleFirstMessage }
   }
 
   async function queuedTexts(sessionId: string) {
@@ -346,6 +370,26 @@ describe('replacing a chat carries its unsent queued messages', () => {
       texts: expect.arrayContaining(['first handoff'])
     })
     expect((await received(second)).map(textOf)).toContain('second handoff')
+  })
+
+  it('releases the Home lock once the first message is admitted, before it settles', async () => {
+    const {
+      chats,
+      firstAdmitted,
+      settleFirstMessage: settle
+    } = await setup(undefined, 'codex', undefined, true)
+    const resetting = chats.reset('bot-1', 'owner', undefined, 'handoff first')
+    const { sessionId, clientOperationId } = await withTimeout(
+      firstAdmitted,
+      'first message admission'
+    )
+    try {
+      const home = await withTimeout(chats.ensure('bot-1', 'owner'), 'the Home lock to release')
+      expect(home).toBe(sessionId)
+    } finally {
+      await settle(sessionId, clientOperationId)
+      await withTimeout(resetting, 'the reset to settle')
+    }
   })
 
   it('reports when the new Home Chat refuses the first message', async () => {

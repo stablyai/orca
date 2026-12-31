@@ -30,14 +30,18 @@ import {
   DOCS_CHAT,
   journals,
   message,
+  RANGER_CHAT,
   RANGER_THREAD,
+  resetBotChat,
   runOf,
   setupBotMail,
   WORKER
 } from '../../orchestration/messaging/bot-recipient.test-fixture'
 import { RpcDispatcher } from '../../../dispatcher'
 import { createOrchestrationRpcHarness } from '../../orchestration/rpc-test-harness'
+import { BOT_METHODS } from '../../bots'
 import { BOT_CHATS_METHODS } from '../../bots-chats'
+import { newHomeFirstMessageAsk } from '../../../../../bots/chats/bot-home-first-message-asker'
 import * as chatList from '../chats/chat-list'
 import { askForBotChange } from '../wishes/ask-for-bot-change'
 import { readBotTurn } from '../../orchestration/messaging/bot-recipient'
@@ -61,12 +65,14 @@ const NOW = 1_800_000_000_000
 const h = createOrchestrationRpcHarness()
 let folder = ''
 let runtime: ReturnType<typeof setupBotMail>['runtime']
+let ownHomeChatId: string | null = null
 
 // Lea is a Member and Ben an Admin of the team; Ana has the bot by hand.
 beforeEach(async () => {
   folder = mkdtempSync(join(tmpdir(), 'orca-whose-turn-'))
   const mail = setupBotMail(h)
   runtime = mail.runtime
+  ownHomeChatId = null
   const shares = Object.entries({ lea: 'team-t1-lea', ben: 'team-t1-ben', ana: 'share-ana' }).map(
     ([accountId, shareId]) => ({
       kind: 'account' as const,
@@ -78,8 +84,10 @@ beforeEach(async () => {
       acceptedAt: 2
     })
   )
-  const bots = ['ranger', 'docs'].map((id) => makeTestBot({ id, name: 'Scout', shares }))
-  const list = () => bots
+  const bots = ['ranger', 'docs'].map((id) =>
+    makeTestBot({ id, name: 'Scout', shares, chatSessionId: ownHomeChatId })
+  )
+  const list = () => bots.map((bot) => ({ ...bot, chatSessionId: ownHomeChatId }))
   vi.spyOn(runtime.parts.bots.records, 'list').mockImplementation(list)
   const file = () => join(folder, 'roles.json')
   const shareRoles = new BotShareRoles({ file, bots: list, now: () => NOW, changed: () => {} })
@@ -107,6 +115,10 @@ function asMessage(body: AgentJournalItemBody): AgentJournalMessageItem {
 }
 const refused = async () =>
   memberTurnRefuses(runtime, 'bots.memory.forget', {}, RANGER_THREAD, {
+    caller: LOCAL_CLI_RPC_CALLER
+  })
+const refusedIn = (chat: string) =>
+  memberTurnRefuses(runtime, 'bots.memory.forget', {}, chat, {
     caller: LOCAL_CLI_RPC_CALLER
   })
 const savedFor = async () =>
@@ -497,4 +509,99 @@ it('lists for a helper outside the bot’s home what whoever it works for sees',
     return keeps && rows.map(keeps)
   }
   expect([await listed('lea'), await listed('ben')]).toEqual([[true, false], null])
+})
+
+it('keeps a Member as the asker of a New Home Chat’s first message', async () => {
+  const turn = (itemId: string, userItemId: string) => ({
+    ...message(itemId),
+    body: {
+      kind: 'turn' as const,
+      turnId: `p-${itemId}`,
+      state: 'running' as const,
+      userItemId
+    }
+  })
+  journals[RANGER_CHAT] = [message('u0', typed('lea')), turn('t0', 'u0')]
+  const bot = runtime.parts.bots.records.list()[0]!
+  const askers = await newHomeFirstMessageAsk(runtime, bot, { accountId: 'lea' }, RANGER_CHAT)
+  expect(askers).toEqual([
+    expect.objectContaining({ kind: 'person', source: 'orca', userId: 'lea', role: 'member' })
+  ])
+  // A Home with no calling turn keeps its own person as the asker.
+  expect(await newHomeFirstMessageAsk(runtime, bot, { accountId: 'lea' }, undefined)).toEqual(
+    askers
+  )
+  // The new Home's first turn reads that asker, so the Member guard still refuses bot changes.
+  journals[RANGER_CHAT] = [message('u1', { askedBy: askers }), turn('t1', 'u1')]
+  expect(await refusedIn(RANGER_CHAT)).toBe(true)
+  journals[RANGER_CHAT] = [message('u2', { askedBy: [{ kind: 'owner' }] }), turn('t2', 'u2')]
+  expect(await refusedIn(RANGER_CHAT)).toBe(false)
+})
+
+it('stamps a continued turn’s Member askers on a New Home Chat’s first message', async () => {
+  const turn = (itemId: string, userItemId: string) => ({
+    ...message(itemId),
+    body: {
+      kind: 'turn' as const,
+      turnId: `p-${itemId}`,
+      state: 'running' as const,
+      userItemId
+    }
+  })
+  journals[RANGER_CHAT] = [
+    message('u0', typed('lea')),
+    turn('t0', 'u0'),
+    message('u1', { origin: 'restart-continuation' }),
+    turn('t1', 'u1')
+  ]
+  const bot = runtime.parts.bots.records.list()[0]!
+  const askers = await newHomeFirstMessageAsk(runtime, bot, { accountId: 'lea' }, RANGER_CHAT)
+  expect(askers).toEqual([
+    expect.objectContaining({ kind: 'person', source: 'orca', userId: 'lea', role: 'member' })
+  ])
+  journals[RANGER_CHAT] = [message('u1', { askedBy: askers }), turn('t1', 'u1')]
+  expect(await refusedIn(RANGER_CHAT)).toBe(true)
+})
+
+it('stops a New Home reset when the calling turn cannot be read', async () => {
+  ownHomeChatId = RANGER_CHAT
+  const bot = runtime.parts.bots.records.list()[0]!
+  const descriptor = Object.getOwnPropertyDescriptor(journals, RANGER_CHAT)
+  Object.defineProperty(journals, RANGER_CHAT, {
+    configurable: true,
+    enumerable: true,
+    get: () => {
+      throw new Error('journal unreadable')
+    }
+  })
+  try {
+    await expect(newHomeFirstMessageAsk(runtime, bot, 'owner', RANGER_CHAT)).rejects.toThrow(
+      'journal unreadable'
+    )
+    const reset = new RpcDispatcher({
+      runtime,
+      methods: BOT_METHODS.filter((method) => method.name === 'bots.chat.reset')
+    })
+    const reply = await reset.dispatch(
+      {
+        id: 'r',
+        authToken: 't',
+        method: 'bots.chat.reset',
+        params: { botId: 'ranger', callerSessionId: RANGER_CHAT, firstMessage: 'continue' },
+        orchestrationCompatibilityEvidence: { agentSessionId: RANGER_CHAT }
+      },
+      { caller: LOCAL_CLI_RPC_CALLER }
+    )
+    expect(reply.ok).toBe(false)
+    if (!reply.ok) {
+      expect(reply.error.message).toContain('journal unreadable')
+    }
+    expect(resetBotChat).not.toHaveBeenCalled()
+  } finally {
+    if (descriptor) {
+      Object.defineProperty(journals, RANGER_CHAT, descriptor)
+    } else {
+      Reflect.deleteProperty(journals, RANGER_CHAT)
+    }
+  }
 })

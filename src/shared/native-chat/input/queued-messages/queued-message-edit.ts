@@ -183,6 +183,7 @@ export function queuedMessageWithEdit(
     skills: _pickedSkills,
     origin: _delivered,
     asker: _asker,
+    askedBy: _askedBy,
     connectorConversation: _conversation,
     leaveEligible: _leaveEligible,
     memorySource: _run,

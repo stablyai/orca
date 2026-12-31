@@ -44,6 +44,9 @@ export const journals: Record<string, AgentJournalRenderItem[]> = {}
 export const withChat: Mock<
   (botId: string, of: BotHomeOf, work: (sessionId: string) => unknown) => unknown
 > = vi.fn()
+export const resetBotChat: Mock<(...args: unknown[]) => Promise<string>> = vi.fn(
+  async () => 'reset-home'
+)
 export const startBotSession: Mock<() => Promise<string>> = vi.fn(async () => DOCS_REQUEST)
 export const closeBotSession: Mock<(sessionId: string) => Promise<unknown>> = vi.fn(async () => ({
   stopped: true
@@ -80,7 +83,7 @@ export const botChatSessionMock = {
     },
     mutations: { setUserConversationName }
   }),
-  runtimeBotChats: () => ({ withChat }),
+  runtimeBotChats: () => ({ withChat, reset: resetBotChat }),
   // Records whom the conversation acts for, as the real start does.
   startBotSession: async (
     runtime: OrcaRuntimeService,
@@ -199,6 +202,7 @@ export function setupBotMail(h: ReturnType<typeof createOrchestrationRpcHarness>
   failureHeldChats.clear()
   cards.length = 0
   withChat.mockReset()
+  resetBotChat.mockClear()
   withChat.mockImplementation((_botId, _of, work) => work(DOCS_CHAT))
   for (const key of Object.keys(journals)) {
     delete journals[key]
