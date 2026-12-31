@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useOptionPager } from '../components/bottom-drawer/BottomDrawer'
 import { useBackClaim } from '../navigation/use-back-claim'
 import type { MobileAutomationRow, MobileAutomationRun } from './automation-reply-schema'
@@ -173,4 +173,29 @@ export function useAutomationPageStack(onDetailOpen: () => void, onLeave?: () =>
     openDetailRun,
     leaveRun: runRooted && onLeave ? onLeave : closeRun
   }
+}
+
+/** The open automation as the list has it now. One deleted here or elsewhere takes its page with it. */
+export function useOpenAutomation(
+  {
+    opened,
+    listCovered,
+    dropped,
+    dropDetail,
+    openDetail
+  }: ReturnType<typeof useAutomationPageStack>,
+  { rows, loaded }: { rows: MobileAutomationRow[]; loaded: boolean },
+  rooted: boolean
+): MobileAutomationRow | null {
+  const id = opened?.automation.id ?? dropped
+  const listed = rows.find((row) => row.automation.id === id)
+  useEffect(() => {
+    if (opened && listCovered && loaded && !listed) {
+      dropDetail()
+    } else if (rooted && !opened && listed) {
+      // A project on the move hides its automations for a while, and here no row opens one that is back.
+      openDetail(listed, false)
+    }
+  })
+  return opened && (listed ?? opened)
 }

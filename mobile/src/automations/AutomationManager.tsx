@@ -1,14 +1,14 @@
 import { useAutomationSetupConsent } from './use-automation-setup-consent'
 import { OrcaHookTrustDrawer } from '../components/hook-trust/OrcaHookTrustDrawer'
 import { automationOwnedBy, automationRunScope, useAutomationRuns } from './use-automation-runs'
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useAutomationCreateAttempt } from './use-automation-create-attempt'
 import { ScrollView, View, type ScrollViewInstance } from 'react-native'
 import { RefreshControl } from '../components/list/RefreshControl'
 import { useAskedRefresh } from '../components/list/use-asked-refresh'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { useAutomationPageStack } from './use-automation-page-stack'
+import { useAutomationPageStack, useOpenAutomation } from './use-automation-page-stack'
 import { useRouteShown } from '../navigation/route-shown'
 import { AutomationPages } from './AutomationPages'
 import { SearchScroll } from '../components/list/SearchScroll'
@@ -168,20 +168,7 @@ export function AutomationManager(props: {
     catalog
   )
   const disabled = !catalog.connected || catalog.busy
-  const listedRow = catalog.rows.find((entry) => entry.automation.id === opened?.automation.id)
-  const row = opened && (listedRow ?? opened)
-  // An automation deleted here or elsewhere takes its page with it.
-  const gone = opened !== null && stack.listCovered && catalog.loaded && !listedRow
-  // A project on the move hides its automations for a while, and here no row opens one that is back.
-  const relisted =
-    onLeave && !opened && catalog.rows.find((entry) => entry.automation.id === stack.dropped)
-  useEffect(() => {
-    if (gone) {
-      stack.dropDetail()
-    } else if (relisted) {
-      openDetail(relisted, false)
-    }
-  })
+  const row = useOpenAutomation(stack, catalog, onLeave !== undefined)
   // A server may be asleep until something of it is opened; an open editor reads for itself.
   const held = useAutomationTargets(
     props.client,
