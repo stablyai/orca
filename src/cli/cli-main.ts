@@ -123,25 +123,14 @@ export async function runCliMain(
     printHelp(COMMAND_SPECS, parsed.commandPath)
     return
   }
-  // Resolve before routing so client selection, error hints and timeout probes agree on --on.
-  const workerHost = defaultWorkerHost(parsed.commandPath, parsed.flags)
-  if (workerHost) {
-    parsed.flags.set('on', workerHost)
-  }
   const json = parsed.flags.has('json')
   let environmentId: string | undefined
   const localOnly = ignoresRemoteSelection(parsed.commandPath, parsed.flags)
-  const onCallersOrca = runsOnCallersOrca(parsed.commandPath, parsed.flags)
+  let onCallersOrca = false
 
   try {
     // Report invalid commands before runtime lookup can mask them with connection errors.
     validateCommandAndFlags(COMMAND_SPECS, parsed)
-    if (workerHost && parsed.flags.has('retry-request')) {
-      throw new RuntimeClientError(
-        'invalid_argument',
-        'The worker host default may have changed. Retry with the original --on <server> or --environment local. Nothing was sent.'
-      )
-    }
     if (isInertAntigravityMcpConnect(parsed.commandPath, parsed.flags, process.env)) {
       const { serveNoTools } = await import('../main/mcp-servers/agent-files/mcp-connect-bridge.js')
       await serveNoTools(readOrcaCliVersion() ?? '0.0.0')
@@ -154,6 +143,18 @@ export async function runCliMain(
     await adoptSessionToolCaller(process.env, async (token) =>
       tradeSessionToolToken(await loadLocalRuntimeClient(), token)
     )
+    // A shared-tool session may clear or replace stale routing variables from its parent.
+    const workerHost = defaultWorkerHost(parsed.commandPath, parsed.flags)
+    if (workerHost) {
+      parsed.flags.set('on', workerHost)
+    }
+    onCallersOrca = runsOnCallersOrca(parsed.commandPath, parsed.flags)
+    if (workerHost && parsed.flags.has('retry-request')) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'The worker host default may have changed. Retry with the original --on <server> or --environment local. Nothing was sent.'
+      )
+    }
     // Every client below uses the default profile; a foreign pane handle must not reach it.
     if (process.env.ORCA_TERMINAL_HANDLE) {
       const fence = await import('./runtime/connection/runtime-source-fence.js')
@@ -307,8 +308,7 @@ function defaultWorkerHost(
     flags.has('environment') ||
     flags.has('pairing-code') ||
     process.env.ORCA_ENVIRONMENT?.trim() ||
-    process.env.ORCA_PAIRING_CODE?.trim() ||
-    process.env.ORCA_REMOTE_PAIRING?.trim()
+    (process.env.ORCA_PAIRING_CODE ?? process.env.ORCA_REMOTE_PAIRING)?.trim()
   ) {
     return undefined
   }
