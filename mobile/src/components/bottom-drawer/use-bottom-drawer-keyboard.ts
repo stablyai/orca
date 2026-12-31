@@ -10,7 +10,10 @@ import type { KeyboardMove } from '../motion/AutoHeight'
 import { bottomDrawerKeyboardFollow } from './bottom-drawer-keyboard-follow'
 import { resolveBottomDrawerKeyboardInset } from './bottom-drawer-keyboard-inset'
 
-const DOWN: KeyboardMove = { inset: 0, timing: null }
+const DOWN: { move: KeyboardMove; cleared: number } = {
+  move: { inset: 0, timing: null },
+  cleared: 0
+}
 
 /**
  * Keeps a sheet over the keyboard. `lift` is how far it holds the sheet up now and `move` where that
@@ -27,8 +30,7 @@ export function useBottomDrawerKeyboard({
   fillAvailable: boolean
 }) {
   const lift = useSharedValue(0)
-  const [move, setMove] = useState(DOWN)
-  const [cleared, setCleared] = useState(0)
+  const [{ move, cleared }, setKeyboard] = useState(DOWN)
 
   // Use keyboard seam events: iOS Modal ignores KAV and Android useAnimatedKeyboard needs adjustNothing; page seam uses shell measurements.
   useEffect(() => {
@@ -38,8 +40,10 @@ export function useBottomDrawerKeyboard({
     // Null duration: a seed for a keyboard already up, which lands at once.
     const go = (inset: number, duration: number | null) => {
       const timing = duration === null ? null : bottomDrawerKeyboardFollow(duration)
-      setMove({ inset, timing })
-      setCleared((now) => (timing === null ? inset : Math.min(now, inset)))
+      setKeyboard((now) => ({
+        move: { inset, timing },
+        cleared: timing === null ? inset : Math.min(now.cleared, inset)
+      }))
     }
     const insetFor = (keyboardHeight: number) =>
       resolveBottomDrawerKeyboardInset({
@@ -63,8 +67,7 @@ export function useBottomDrawerKeyboard({
     )
     return () => {
       unsubscribe()
-      setMove(DOWN)
-      setCleared(0)
+      setKeyboard(DOWN)
     }
   }, [follows, bottomInset, fillAvailable])
 
@@ -72,7 +75,11 @@ export function useBottomDrawerKeyboard({
   useLayoutEffect(() => {
     const { inset, timing } = move
     lift.value = timing === null ? inset : withTiming(inset, timing)
-    const landed = setTimeout(() => setCleared(inset), timing?.duration ?? 0)
+    const land = () =>
+      setKeyboard((now) =>
+        now.move === move && now.cleared !== inset ? { move, cleared: inset } : now
+      )
+    const landed = setTimeout(land, timing?.duration ?? 0)
     return () => clearTimeout(landed)
   }, [lift, move])
 
