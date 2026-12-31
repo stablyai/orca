@@ -198,7 +198,7 @@ import {
   readMobileNativeChatDraftInputs
 } from '../drafts/mobile-native-chat-draft-inputs'
 import { beginMobileNativeChatInFlightSend } from '../delivery/mobile-native-chat-in-flight-sends'
-import { NATIVE_CHAT_QUOTE_SOURCE_PROPS } from '../../../../../../src/shared/native-chat/input/quotes/native-chat-quote-selection'
+import { NATIVE_CHAT_QUOTE_SOURCE_PROPS } from '#shared/native-chat/input/quotes/native-chat-quote-selection'
 
 const roots: Root[] = []
 const openedScopes: string[] = []

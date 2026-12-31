@@ -1,4 +1,4 @@
-import { isPlainRecord } from '../../../../../../src/shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { sendIdentity, type SendIdentity } from '../delivery/mobile-native-chat-send-key'
 import {
   consumeSubmittedMobileAnnotations,

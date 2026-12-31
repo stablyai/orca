@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { createListenerSet } from '../../../../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 import { chatRecoveryDeviceKey } from '../../../../drafts/chat-annotation-key'
 import {
   deviceStoreDraftBackend,

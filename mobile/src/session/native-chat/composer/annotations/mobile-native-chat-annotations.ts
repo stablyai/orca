@@ -1,9 +1,9 @@
-import { isPlainRecord } from '../../../../../../src/shared/validation/plain-record'
-import { createNonSecureContextUuid as createUuidV4 } from '../../../../../../src/shared/identifiers/non-secure-context-uuid'
-import { isNativeChatPickedSkillDraft } from '../../../../../../src/shared/native-chat/input/commands/native-chat-side-chat-command'
-import { isSlashCommandDraft } from '../../../../../../src/shared/native-chat/input/commands/native-chat-slash-commands'
-import { formatNativeChatQuote } from '../../../../../../src/shared/native-chat/input/quotes/native-chat-quote-selection'
-import { stripHiddenPromptCharacters } from '../../../../../../src/shared/text/prompt-hidden-characters'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { createNonSecureContextUuid as createUuidV4 } from '#shared/identifiers/non-secure-context-uuid'
+import { isNativeChatPickedSkillDraft } from '#shared/native-chat/input/commands/native-chat-side-chat-command'
+import { isSlashCommandDraft } from '#shared/native-chat/input/commands/native-chat-slash-commands'
+import { formatNativeChatQuote } from '#shared/native-chat/input/quotes/native-chat-quote-selection'
+import { stripHiddenPromptCharacters } from '#shared/text/prompt-hidden-characters'
 
 export type MobileNativeChatDraftAnnotation = {
   readonly id: string
