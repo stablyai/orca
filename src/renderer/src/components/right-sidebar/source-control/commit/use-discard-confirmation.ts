@@ -6,6 +6,8 @@ import { sourceControlConnectionId, useSourceControlScope } from '../panel/workt
 import { basename } from '@/lib/path'
 import { discardStagedRuntimeGitPaths } from '@/runtime/source-control/git/runtime-git-working-tree-client'
 import { translate } from '@/i18n/i18n'
+import { failureToastText } from '@/runtime/errors/ipc-error'
+import { isBackendOutcomeUnknown } from '#shared/backend/backend-document-ipc'
 import type { GitStatusEntry } from '#shared/git/status/git-status-types'
 import {
   getDiscardAllPaths,
@@ -73,6 +75,9 @@ export function useSourceControlDiscardConfirmation({
           worktreeId: activeWorktreeId,
           worktreeName: worktreePath ? basename(worktreePath) : null
         })
+        if (isBackendOutcomeUnknown(error)) {
+          await refreshActiveGitStatusAfterMutation()
+        }
         return
       }
       dismissSourceControlEntryFailureToast(earlierFailure)
@@ -124,34 +129,41 @@ export function useSourceControlDiscardConfirmation({
           })
           if (result.aborted) {
             toast.error(
-              translate(
-                'auto.components.right.sidebar.SourceControl.discardStagedFailed',
-                'Could not discard staged changes'
-              ),
-              { description: readGitCommandFailureMessage(errors[0]) }
+              ...failureToastText(
+                isBackendOutcomeUnknown(errors[0]),
+                translate(
+                  'auto.components.right.sidebar.SourceControl.discardStagedFailed',
+                  'Could not discard staged changes'
+                ),
+                readGitCommandFailureMessage(errors[0])
+              )
             )
           } else if (result.failed.length > 0) {
             // Limit bulk failures to the first error and sample paths so the toast stays readable.
-            const firstMsg = readGitCommandFailureMessage(errors[0])
+            const ordinaryError = errors.find((error) => !isBackendOutcomeUnknown(error))
+            const firstMsg = ordinaryError && readGitCommandFailureMessage(ordinaryError)
             const samplePaths = formatSamplePaths(result.failed)
+            const description = firstMsg
+              ? translate(
+                  'auto.components.right.sidebar.SourceControl.discardFailedWithSample',
+                  '{{error}} (e.g. {{paths}})',
+                  { error: firstMsg, paths: samplePaths }
+                )
+              : samplePaths
             toast.error(
-              translate(
-                'auto.components.right.sidebar.SourceControl.discardFailed',
-                'Failed to discard {{count}} files',
-                {
-                  count: result.failed.length,
-                  defaultValue_one: 'Failed to discard {{count}} file'
-                }
-              ),
-              {
-                description: firstMsg
-                  ? translate(
-                      'auto.components.right.sidebar.SourceControl.discardFailedWithSample',
-                      '{{error}} (e.g. {{paths}})',
-                      { error: firstMsg, paths: samplePaths }
-                    )
-                  : samplePaths
-              }
+              ...failureToastText(
+                errors.some(isBackendOutcomeUnknown),
+                translate(
+                  'auto.components.right.sidebar.SourceControl.discardFailed',
+                  'Failed to discard {{count}} files',
+                  {
+                    count: result.failed.length,
+                    defaultValue_one: 'Failed to discard {{count}} file'
+                  }
+                ),
+                description,
+                description
+              )
             )
           }
           if (result.kept.length > 0) {

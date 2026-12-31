@@ -70,6 +70,7 @@ export type ExternalConversationSeamDeps = {
    *  its conversation didn't ask for; false, it sees none of those. */
   promptsAudience: () => boolean
   slackNotice?: SlackNotice
+  flushSlackHolds?: () => void
   /** Fills the reply outbox rows an ended turn answered; null while no journal is open. */
   replyFill: () => ConversationReplyFill | null
   /** Persists a desktop owned turn-end reply into the shared outbox; true when the outbox owns it. */

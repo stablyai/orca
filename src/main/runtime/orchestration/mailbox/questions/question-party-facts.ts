@@ -15,8 +15,9 @@ import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca
 export type QuestionPartyReads = {
   /** The chat running this lineage root's conversation now. */
   liveSession(root: string): string
-  /** Its lead turn runs now, or waits on a person; false only once it is recorded as a success,
-   *  null for any other end or when the chat isn't loaded here. */
+  /** Its lead turn runs now or left background work that may bring the answer, or waits on a person;
+   *  false only once it is recorded as a success, null for any other end or when the chat isn't
+   *  loaded here. */
   chatRunning(sessionId: string): Promise<boolean | 'awaits-person' | null>
   /** The chat a structured delivery pass would send this mailbox's mail to now, if it can take it. */
   chatReceiving(mailbox: string): string | null
