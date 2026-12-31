@@ -108,44 +108,88 @@ describe('report turn continuation keeps its connector thread link', () => {
     }
   )
 
-  it.each(['move', 'restart', 'reset'])(
-    'keeps a held Slack reply pending until %s',
-    async (mode) => {
-      const r = rig!
-      let notice: 'held' | 'moved' | number = 'held'
+  const outcomes = [
+    // Outcome, final notice, owed reply, worker report
+    ['moved', 'moved', 'answer', 'answer'],
+    ['held then moved', 'moved', 'answer', 'answer'],
+    ['held then reset', RESETS_AT, 'pause', 'pause'],
+    ['held then ended', undefined, 'outbox', 'failure'],
+    ['held then stopped', 'held', 'outbox', 'failure'],
+    ['held then replaced', 'superseded', 'silent', 'silent'],
+    ['read failed', undefined, 'silent', 'failure']
+  ] as const
+  it.each([
+    ...outcomes.flatMap(([mode, final, reply, report]) => [
+      { mode, final, owed: true, expected: reply },
+      { mode, final, owed: false, expected: report }
+    ]),
+    { mode: 'held across restart', final: 'moved', owed: true, expected: 'answer' }
+  ] as const)('$mode with owed reply $owed', async ({ mode, final, owed, expected }) => {
+    const r = rig!
+    let notice: 'held' | 'moved' | 'superseded' | number | undefined =
+      mode === 'moved' ? 'moved' : 'held'
+    try {
+      const opener = owed
+        ? r.admitMessage('ask', slackDelivery('d1', 'hello'))
+        : r.admitMessage('msg-worker-done', r.buildRealWorkerDoneBody())
+      r.startTurn(opener, NOW)
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the notice for this cut is read.
       setStructuredAgentSessionHost({
-        usageLimitContinue: { noticeAt: async () => notice }
-      } as never)
-      try {
-        const opener = r.admitMessage('ask', slackDelivery('d1', 'hello'))
-        r.startTurn(opener, NOW)
-        await r.endTurn({
-          turnItemId: 't1',
-          opener,
-          outcome: 'failure',
-          at: NOW + 1000,
-          usageLimit: true
-        })
-        if (mode === 'restart') {
-          r.simulateRestartAfterCut()
-          await r.recover()
+        usageLimitContinue: {
+          noticeAt: async () => {
+            if (mode === 'read failed') {
+              throw new Error('unavailable')
+            }
+            return notice
+          }
         }
-        const flush = () => new Promise((resolve) => setImmediate(resolve))
+      } as never)
+      await r.endTurn({
+        turnItemId: 't1',
+        opener,
+        outcome: 'failure',
+        at: NOW + 1000,
+        usageLimit: true
+      })
+      const flush = () => new Promise((resolve) => setImmediate(resolve))
+      if (mode === 'held across restart') {
+        r.simulateRestartAfterCut()
+        await r.recover()
+      }
+      await flush()
+      const failures = () => r.postedThreadReplies().turnEndedEvents.filter((e) => e.failure)
+      const rows = () => readJournalConnectorReplies(r.journalDb).map((row) => row.fill)
+      expect(rows()).toEqual(owed ? [undefined] : [])
+      if (mode.startsWith('held')) {
+        expect(r.postedThreadReplies().turnEndedEvents).toEqual([])
+        notice = final
+        if (mode.startsWith('held then') && final !== RESETS_AT) {
+          r.setDisposition('ended', 't1')
+        }
+        r.statusChanged()
         await flush()
-        const failures = () => r.postedThreadReplies().turnEndedEvents.filter((e) => e.failure)
+        r.statusChanged()
+        await flush()
+      }
+      if (expected === 'pause') {
+        expect(failures()).toEqual([expectUsageLimitPausedEnd()])
+      } else if (expected === 'failure') {
+        expect(r.postedThreadReplies().turnEndedEvents).toMatchObject([
+          { stopReason: 'failure', failure: { category: 'usage_limit' } }
+        ])
+        expect(failures()[0].paused).toBeUndefined()
+      } else {
         expect(failures()).toEqual([])
-        expect(readJournalConnectorReplies(r.journalDb).map((row) => row.fill)).toEqual([undefined])
-        notice = mode === 'reset' ? RESETS_AT : 'moved'
-        r.statusChanged()
-        await flush()
-        r.statusChanged()
-        await flush()
-        if (mode === 'reset') {
-          expect(failures()).toEqual([expectUsageLimitPausedEnd()])
-        } else {
+        if (expected === 'outbox') {
+          await r.recover()
+          expect(rows()).toMatchObject([
+            { outcome: 'failed', failure: { category: 'usage_limit' } }
+          ])
+        }
+        if (expected === 'answer') {
           const c = await usageLimitContinue('t1', NOW + 1100)
           const next = r.admitMessage(c.envelope.clientOperationId, c.body)
+          setStructuredAgentSessionHost(null)
           r.startTurn(next, NOW + 1200)
           await r.endTurn({
             turnItemId: 't2',
@@ -155,15 +199,19 @@ describe('report turn continuation keeps its connector thread link', () => {
             assistantText: 'Done.'
           })
           expect(failures()).toEqual([])
-          expect(r.postedThreadReplies().outboxAnswers).toEqual([
-            { deliveryId: 'd1', outcome: 'answered', prose: 'Done.' }
-          ])
+          if (owed) {
+            expect(r.postedThreadReplies().outboxAnswers).toEqual([
+              { deliveryId: 'd1', outcome: 'answered', prose: 'Done.' }
+            ])
+          } else {
+            expect(r.postedThreadReplies().turnEndedMessages).toEqual(['Done.'])
+          }
         }
-      } finally {
-        setStructuredAgentSessionHost(null)
       }
+    } finally {
+      setStructuredAgentSessionHost(null)
     }
-  )
+  })
 
   const waits = ['restart', 'signed out', 'missing failure', 'reset after refusal', 'read error']
   it.each(waits)('ends the Slack wait after a %s', async (mode) => {

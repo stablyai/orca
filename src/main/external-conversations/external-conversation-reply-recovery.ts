@@ -67,24 +67,29 @@ export class ConnectorReplyRecovery {
     }
     const wait = { id, changed: Promise.withResolvers<void>() }
     this.notices.add(wait)
+    let ended = false
     try {
       while (this.notices.has(wait)) {
         const notice = await limit.noticeAt(id, turn)
+        if (!this.notices.has(wait)) {
+          return 'superseded'
+        }
+        // An ended cut may have moved or been replaced. Only the final read can tell.
+        if (ended && notice !== 'moved' && notice !== 'superseded') {
+          return 'unavailable'
+        }
         if (notice !== 'held') {
-          return this.notices.has(wait) ? notice : 'superseded'
+          return notice
         }
         await wait.changed.promise
         wait.changed = Promise.withResolvers<void>()
-        if (
-          !this.notices.has(wait) ||
+        ended =
+          this.notices.has(wait) &&
           (await this.deps.usageLimitDisposition?.(id, turn)) !== 'pending'
-        ) {
-          return 'superseded'
-        }
       }
       return 'superseded'
     } catch {
-      return 'unavailable'
+      return this.notices.has(wait) ? 'unavailable' : 'superseded'
     } finally {
       this.notices.delete(wait)
     }

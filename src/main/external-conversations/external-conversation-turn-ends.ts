@@ -175,7 +175,8 @@ async function replyNotice(
   limitTurnId: string | undefined,
   link: ExternalConversationLink,
   { failure }: ReturnType<typeof turnFailure>,
-  filled: FilledTurn
+  filled: FilledTurn,
+  reportUsageLimit = false
 ) {
   const limit = getStructuredAgentSessionHost()?.usageLimitContinue
   const notice = await (
@@ -183,6 +184,10 @@ async function replyNotice(
       ? end.slackNotice(end.news.sessionId, limitTurnId)
       : filled.resumesAt?.()
   )?.catch(() => undefined)
+  // A worker report has no outbox row to deliver a terminal failure.
+  if (reportUsageLimit && notice === 'unavailable') {
+    return { failure }
+  }
   return replyEndState(failure, filled.paused, notice)
 }
 
@@ -267,7 +272,7 @@ export async function endRepliedTurn(
     return threw ? 'unsafe' : 'not-covered'
   }
   const limitTurnId = limitFailure ? turn.turnItemId : undefined
-  const state = await replyNotice(end, limitTurnId, link, failure, filled)
+  const state = await replyNotice(end, limitTurnId, link, failure, filled, reportUsageLimit)
   await end.workersChecked()
   const liveLink = reportCurrentLink?.()
   if (
