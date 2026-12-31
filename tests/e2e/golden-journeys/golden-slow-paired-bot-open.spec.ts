@@ -43,7 +43,7 @@ function recordSummary(check: string, payload: Record<string, unknown>): void {
 
 const atlasInSidebar = (page: Page) =>
   page.evaluate(() =>
-    Array.from(document.querySelectorAll<HTMLElement>('*')).some(
+    [...document.querySelectorAll<HTMLElement>('*')].some(
       (el) =>
         el.children.length === 0 &&
         el.textContent?.trim() === 'Atlas' &&
@@ -60,33 +60,76 @@ async function reloadReady(client: PairedElectronClient): Promise<void> {
     { timeout: 30_000 }
   )
   await enableUnthrottledRendererSampling(client.app)
-  expect(await pollTrue(() => atlasInSidebar(client.page), 30_000)).toBe(true)
+  await mustPoll(() => atlasInSidebar(client.page), 30_000)
   await observeRendererWindow(client.page, 300)
 }
 
 const latestFrame = (page: Page) => page.evaluate(() => window.__slowChatObserverLatest?.() ?? null)
-const pollTrue = (fn: () => Promise<boolean> | boolean, timeout = 10_000, intervals = [60, 100]) =>
-  expect
-    .poll(fn, { timeout, intervals })
-    .toBe(true)
-    .then(
-      () => true,
-      () => false
-    )
+const mustPoll = (fn: () => Promise<boolean> | boolean, timeout = 10_000, intervals = [60, 100]) =>
+  expect.poll(fn, { timeout, intervals }).toBe(true)
 const waitForLoadingSign = (page: Page, timeout = 5_000) =>
   waitObserverFrame(page, 'loading', timeout)
+
+async function finishSlowOpen(
+  host: SlowChatHost,
+  page: Page,
+  subGate: SubscribeGate,
+  opts: {
+    priorHist: number
+    scenarioName: string
+    delaysMs: readonly number[]
+    matchSegment: boolean
+  }
+) {
+  const preCurrentMs = (await latestFrame(page))?.ms ?? 0
+  subGate.emitCurrent({ withWorkerDock: false })
+  const seen = new Set<number>()
+  let releasedOlderPages = 0
+  for (let i = 0; i < opts.delaysMs.length; i += 1) {
+    const gate = await host
+      .waitForHistory(
+        (g) =>
+          g.sessionId === host.atlasSessionId &&
+          g.direction === 'before' &&
+          g.id > opts.priorHist &&
+          !seen.has(g.id) &&
+          (!opts.matchSegment || g.segment === i + 1),
+        opts.matchSegment ? 4_000 : 2_000
+      )
+      .catch(() => null)
+    if (!gate) {
+      break
+    }
+    seen.add(gate.id)
+    await observeRendererWindow(page, opts.delaysMs[i]!)
+    gate.release()
+    releasedOlderPages += 1
+  }
+  await observeRendererWindow(page, 250)
+  const openSettledMs = (await latestFrame(page))?.ms ?? 0
+  subGate.emitDelta()
+  expect(await waitObserverFrame(page, 'needsYouRow', 10_000)).toBe(true)
+  const evaluation = evaluateSlowChatOpen(await stopTranscriptObserver(page), {
+    scenarioName: opts.scenarioName,
+    preCurrentMs,
+    openSettledMs
+  })
+  await switchToNotebookSettled(page)
+  return { releasedOlderPages, preCurrentMs, openSettledMs, ...evaluation }
+}
 
 const openAtlasGated = async (
   host: SlowChatHost,
   page: Page,
   observe = true,
-  gateTailHistory = false
+  gateTailHistory = false,
+  useRealHostSizing = false
 ): Promise<SubscribeGate> => {
   host.setPolicy({
     gated: true,
     gateTailHistory,
     includeWorkerDockOnCurrent: false,
-    useRealHostSizing: false
+    useRealHostSizing
   })
   const prior = host.events.filter((e) => e.event === 'subscribe.open').length
   const sub = host.waitForSubscribe(
@@ -101,26 +144,22 @@ const openAtlasGated = async (
 
 const switchToNotebookSettled = async (page: Page): Promise<void> => {
   await clickSidebarBot(page, 'Notebook')
-  expect(
-    await pollTrue(
-      async () => (await page.locator('[data-native-chat-bot-fold-count]:visible').count()) === 0
-    )
-  ).toBe(true)
+  await mustPoll(
+    async () => (await page.locator('[data-native-chat-bot-fold-count]:visible').count()) === 0
+  )
 }
 
 async function warmAtlasNineUpdateTail(host: SlowChatHost, page: Page): Promise<void> {
   const warmSub = await openAtlasGated(host, page, false)
-  expect(
-    await pollTrue(
-      () =>
-        page.evaluate(() =>
-          Array.from(
-            document.querySelectorAll<HTMLElement>('[data-native-chat-bot-fold-count]')
-          ).some((el) => Number.parseInt(el.textContent ?? '', 10) === 9)
-        ),
-      20_000
-    )
-  ).toBe(true)
+  await mustPoll(
+    () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>('[data-native-chat-bot-fold-count]')].some(
+          (el) => Number.parseInt(el.textContent ?? '', 10) === 9
+        )
+      ),
+    20_000
+  )
   warmSub.emitCurrent({ withWorkerDock: false })
   await switchToNotebookSettled(page)
   host.releaseAllPending()
@@ -128,40 +167,45 @@ async function warmAtlasNineUpdateTail(host: SlowChatHost, page: Page): Promise<
 
 const hasFullOffscreenTranscript = (page: Page): Promise<boolean> =>
   page.evaluate(() => {
-    const foldOk = Array.from(
-      document.querySelectorAll<HTMLElement>('[data-native-chat-bot-fold-count]')
-    ).some((el) => Number.parseInt(el.textContent ?? '', 10) >= 61)
-    const scroller = Array.from(
-      document.querySelectorAll<HTMLElement>('[data-native-chat-scroll]')
-    ).find((el) => el.getBoundingClientRect().height > 0)
-    return Boolean(foldOk && scroller && scroller.scrollHeight > scroller.clientHeight + 200)
+    const foldTotal = [
+      ...document.querySelectorAll<HTMLElement>('[data-native-chat-bot-fold-count]')
+    ].reduce((sum, el) => sum + (Number.parseInt(el.textContent ?? '', 10) || 0), 0)
+    const scroller = [...document.querySelectorAll<HTMLElement>('[data-native-chat-scroll]')].find(
+      (el) => el.getBoundingClientRect().height > 0
+    )
+    return Boolean(
+      foldTotal >= 61 && scroller && scroller.scrollHeight > scroller.clientHeight + 200
+    )
   })
 
 const selectVisibleRow = async (page: Page, holdMs: number): Promise<boolean> => {
   const ok = await page.evaluate(() => {
-    for (const el of document.querySelectorAll<HTMLElement>(
-      '[data-native-chat-bot-fold-count], [data-native-chat-row-key]'
-    )) {
+    const hit = [
+      ...document.querySelectorAll<HTMLElement>(
+        '[data-native-chat-bot-fold-count], [data-native-chat-row-key]'
+      )
+    ].find((el) => {
       const row =
         el.closest('[data-native-chat-row-key], [data-native-chat-transcript-column]') ?? el
       const s = getComputedStyle(row)
       const r = el.getBoundingClientRect()
-      if (
+      return (
         !row.closest('[inert], [aria-hidden="true"], [data-native-chat-concealed="true"]') &&
         s.visibility !== 'hidden' &&
         Number.parseFloat(s.opacity) >= 0.05 &&
         r.width > 0 &&
         r.height > 0 &&
-        (el.textContent?.trim().length ?? 0) > 0
-      ) {
-        const range = document.createRange()
-        range.selectNodeContents(el)
-        window.getSelection()?.removeAllRanges()
-        window.getSelection()?.addRange(range)
-        return true
-      }
+        Boolean(el.textContent?.trim())
+      )
+    })
+    if (!hit) {
+      return false
     }
-    return false
+    const range = document.createRange()
+    range.selectNodeContents(hit)
+    window.getSelection()?.removeAllRanges()
+    window.getSelection()?.addRange(range)
+    return true
   })
   if (ok) {
     await observeRendererWindow(page, holdMs)
@@ -172,7 +216,7 @@ const selectVisibleRow = async (page: Page, holdMs: number): Promise<boolean> =>
 
 const probeTenRowHistory = (page: Page, selector: string, sessionId: string) =>
   page.evaluate(
-    async ({ selector: s, sessionId: sid }) => {
+    async ([s, sid]) => {
       const started = performance.now()
       const res = await window.api.runtimeEnvironments.call({
         selector: s,
@@ -188,7 +232,7 @@ const probeTenRowHistory = (page: Page, selector: string, sessionId: string) =>
         rows: pg && 'items' in pg && Array.isArray(pg.items) ? pg.items.length : 0
       }
     },
-    { selector, sessionId }
+    [selector, sessionId] as const
   )
 
 test.describe('slow paired Home Chat open', () => {
@@ -217,7 +261,7 @@ test.describe('slow paired Home Chat open', () => {
     )
     await enableUnthrottledRendererSampling(client.app)
     await client.page.setViewportSize({ width: 1140, height: 970 })
-    expect(await pollTrue(() => atlasInSidebar(client.page), 30_000)).toBe(true)
+    await mustPoll(() => atlasInSidebar(client.page), 30_000)
     await warmAtlasNineUpdateTail(host, client.page)
   })
 
@@ -227,7 +271,7 @@ test.describe('slow paired Home Chat open', () => {
   })
 
   test('Check 1, 2 (selection & spacing), 3 (folds & jumps), 4, 6 across fixed-seed multi-timetable scenarios', async () => {
-    // Runs two fixed-seed multi-stage slow-open timetables end to end.
+    // Runs two fixed-seed segmented slow-open timetables end to end.
     test.setTimeout(180_000)
     const rng = mulberry32(FIXED_SEED)
     const timetables = [
@@ -246,9 +290,7 @@ test.describe('slow paired Home Chat open', () => {
     ]
     const violations: string[] = []
     const scenarios: Record<string, unknown>[] = []
-
-    for (let idx = 0; idx < timetables.length; idx += 1) {
-      const sc = timetables[idx]!
+    for (const [idx, sc] of timetables.entries()) {
       const measured = await runWithSamplingRetry(`[${sc.name}] `, async (attempt) => {
         if (idx > 0 || attempt > 1) {
           await reloadReady(client)
@@ -262,43 +304,16 @@ test.describe('slow paired Home Chat open', () => {
           await waitForLoadingSign(client.page, 6_000)
         }
         await observeRendererWindow(client.page, Math.min(400, sc.currentDelayMs))
-        const preCurrentMs = (await latestFrame(client.page))?.ms ?? 0
-        subGate.emitCurrent({ withWorkerDock: false })
-        let released = 0
-        for (let i = 0; i < 3; i += 1) {
-          const gate = await host
-            .waitForHistory(
-              (g) =>
-                g.sessionId === host.atlasSessionId &&
-                g.direction === 'before' &&
-                g.segment === i + 1 &&
-                g.id > priorHist,
-              4_000
-            )
-            .catch(() => null)
-          if (!gate) {
-            break
-          }
-          await observeRendererWindow(client.page, sc.pageDelaysMs[i]!)
-          gate.release()
-          released += 1
-        }
-        await observeRendererWindow(client.page, 250)
-        const openSettledMs = (await latestFrame(client.page))?.ms ?? 0
-        subGate.emitDelta()
-        expect(await waitObserverFrame(client.page, 'needsYouRow', 10_000)).toBe(true)
-        const evaluation = evaluateSlowChatOpen(await stopTranscriptObserver(client.page), {
+        return finishSlowOpen(host, client.page, subGate, {
+          priorHist,
           scenarioName: sc.name,
-          preCurrentMs,
-          openSettledMs
+          delaysMs: sc.pageDelaysMs,
+          matchSegment: true
         })
-        await switchToNotebookSettled(client.page)
-        return { releasedOlderPages: released, preCurrentMs, openSettledMs, ...evaluation }
       })
       scenarios.push({ scenario: sc.name, ...measured.result, ...measured })
       violations.push(...measured.violations)
     }
-
     recordSummary('checks-1-2sel-3-4-6', { scenarios, violations })
     expect(violations, violations.join('\n')).toEqual([])
   })
@@ -308,18 +323,17 @@ test.describe('slow paired Home Chat open', () => {
     test.setTimeout(120_000)
     const violations: string[] = []
     const triggerResults: Record<string, unknown> = {}
-    const runTrigger = async <
-      T extends { maxSampleGapMs: number | null; productViolations: string[] }
-    >(
+    const runTrigger = async (
       key: string,
       label: string,
-      fn: (attempt: number) => Promise<T>
+      fn: (
+        attempt: number
+      ) => Promise<{ maxSampleGapMs: number | null; productViolations: string[] }>
     ) => {
       const m = await runWithSamplingRetry(`Check 2 (${label}): `, fn)
       triggerResults[key] = { ...m.result, ...m }
       violations.push(...m.violations)
     }
-
     const nextAtlasSub = (afterId: number) =>
       host.waitForSubscribe((g) => g.sessionId === host.atlasSessionId && g.id > afterId, 15_000)
     const finish = async (label: string, sub?: SubscribeGate, forbidDrop = false) => {
@@ -332,18 +346,20 @@ test.describe('slow paired Home Chat open', () => {
       await switchToNotebookSettled(client.page)
       return res
     }
+    const openWaiting = async (gateTail = false) => {
+      const sub = await openAtlasGated(host, client.page, true, gateTail)
+      expect(await waitForLoadingSign(client.page)).toBe(true)
+      return sub
+    }
 
     await runTrigger('fastSettle', 'fast settle', async () => {
-      const subA = await openAtlasGated(host, client.page)
-      expect(await waitForLoadingSign(client.page)).toBe(true)
-      subA.emitCurrent({ withWorkerDock: false })
+      ;(await openWaiting()).emitCurrent({ withWorkerDock: false })
       await observeRendererWindow(client.page, 600)
       return finish('fast settle')
     })
 
     await runTrigger('reconnectDip', 'reconnect dip', async () => {
-      const subB1 = await openAtlasGated(host, client.page)
-      expect(await waitForLoadingSign(client.page)).toBe(true)
+      const subB1 = await openWaiting()
       const subB2P = nextAtlasSub(subB1.id)
       subB1.disconnect()
       const subB2 = await subB2P
@@ -353,8 +369,7 @@ test.describe('slow paired Home Chat open', () => {
     })
 
     await runTrigger('hideShowPane', 'hide/show pane', async () => {
-      const subC1 = await openAtlasGated(host, client.page)
-      expect(await waitForLoadingSign(client.page)).toBe(true)
+      const subC1 = await openWaiting()
       await stopTranscriptObserver(client.page)
       await switchToNotebookSettled(client.page)
       await observeRendererWindow(client.page, 150)
@@ -367,21 +382,16 @@ test.describe('slow paired Home Chat open', () => {
     })
 
     const pillLoc = client.page.locator('[data-native-chat-needs-you-island][data-shown="true"]')
-    const warmFullTranscript = async (): Promise<void> => {
+    const warmFullTranscript = async () => {
       host.setWaitingNeedsYouPill(false)
       await reloadReady(client)
       host.setPolicy({ gated: false, includeWorkerDockOnCurrent: false, useRealHostSizing: false })
       await clickSidebarBot(client.page, 'Atlas')
-      // Wait for real preconditions: segment 3 offscreen note committed AND paired bots-items stream live.
-      expect(
-        await pollTrue(() => hasFullOffscreenTranscript(client.page), 20_000, [100, 200])
-      ).toBe(true)
+      await mustPoll(() => hasFullOffscreenTranscript(client.page), 20_000, [100, 200])
       host.setWaitingNeedsYouPill(true)
-      expect(await pollTrue(() => pillLoc.isVisible(), 15_000, [100, 200])).toBe(true)
+      await mustPoll(() => pillLoc.isVisible(), 15_000, [100, 200])
       host.setWaitingNeedsYouPill(false)
-      expect(await pollTrue(async () => !(await pillLoc.isVisible()), 15_000, [100, 200])).toBe(
-        true
-      )
+      await mustPoll(async () => !(await pillLoc.isVisible()), 15_000, [100, 200])
       await switchToNotebookSettled(client.page)
     }
     await warmFullTranscript()
@@ -390,10 +400,9 @@ test.describe('slow paired Home Chat open', () => {
       if (attempt > 1) {
         await warmFullTranscript()
       }
-      // Gate tail history so the kept 61-update full transcript stays mounted while waiting.
-      const subD = await openAtlasGated(host, client.page, true, true)
-      expect(await waitForLoadingSign(client.page)).toBe(true)
-      expect(await pollTrue(() => hasFullOffscreenTranscript(client.page), 10_000)).toBe(true)
+      // Gate tail history so the kept full transcript stays mounted while waiting.
+      const subD = await openWaiting(true)
+      await mustPoll(() => hasFullOffscreenTranscript(client.page), 10_000)
       expect(await selectVisibleRow(client.page, 260)).toBe(true)
       await waitForLoadingSign(client.page)
       host.setWaitingNeedsYouPill(true)
@@ -442,7 +451,6 @@ test.describe('slow paired Home Chat open', () => {
         preAuthObs,
         concurrentProbe: probe,
         retryAttempt: retryGate.attempt,
-        frames: frames.length,
         maxSampleGapMs: computeMaxSampleGapMs(frames),
         workerErrorAtMs: errorFrame?.ms ?? null,
         productViolations: errorFrame
@@ -492,30 +500,17 @@ test.describe('slow paired Home Chat open', () => {
         { envId: client.environmentId, sid: host.notebookSessionId, filePath: uploadFile }
       )
       expect(startRead).toBe(true)
-      const reads: {
-        phase: 'start' | 'rest'
-        dataElapsedMs: number
-        uploadedBytes: number
-        elapsedMs: number
-        overheadMs: number
-      }[] = []
+      const reads: { phase: 'start' | 'rest'; overheadMs: number }[] = []
       let uploadSettled = false
       const uploadDone = client.page
-        .evaluate(async () => await window.__slowChatUploadPromise)
+        .evaluate(() => window.__slowChatUploadPromise)
         .then((res) => ((uploadSettled = true), res))
-      expect(
-        await pollTrue(
-          () => uploadSettled || host.proxy.getStats().upstreamBytes - bytesBefore >= 500_000,
-          15_000
-        )
-      ).toBe(true)
+      await mustPoll(
+        () => uploadSettled || host.proxy.getStats().upstreamBytes - bytesBefore >= 500_000,
+        15_000
+      )
       const firstDataAt = Date.now()
-      while (!uploadSettled) {
-        const uploadedBytes = host.proxy.getStats().upstreamBytes - bytesBefore
-        if (uploadedBytes >= 14_500_000) {
-          break
-        }
-        const dataElapsedMs = Date.now() - firstDataAt
+      while (!uploadSettled && host.proxy.getStats().upstreamBytes - bytesBefore < 14_500_000) {
         const probe = await probeTenRowHistory(
           client.page,
           client.environmentId,
@@ -523,10 +518,7 @@ test.describe('slow paired Home Chat open', () => {
         )
         expect(probe.ok && probe.rows === idle.rows).toBe(true)
         reads.push({
-          phase: dataElapsedMs <= CHECK_7A_START_WINDOW_MS ? 'start' : 'rest',
-          dataElapsedMs,
-          uploadedBytes,
-          elapsedMs: probe.elapsedMs,
+          phase: Date.now() - firstDataAt <= CHECK_7A_START_WINDOW_MS ? 'start' : 'rest',
           overheadMs: probe.elapsedMs - idle.elapsedMs
         })
         if (!uploadSettled) {
@@ -550,20 +542,21 @@ test.describe('slow paired Home Chat open', () => {
         idleMs: idle.elapsedMs,
         startWindow,
         restWindow,
-        budgets: { startMs: CHECK_7A_START_BUDGET_MS, restMs: CHECK_7A_REST_BUDGET_MS },
-        reads,
         proxyStats: host.proxy.getStats()
       })
       expect(startWindow.count, 'Check 7a captured no reads in first 4s').toBeGreaterThanOrEqual(1)
       expect(restWindow.count, 'Check 7a captured too few reads after 4s').toBeGreaterThanOrEqual(3)
-      const checkWin = (label: string, w: typeof startWindow, budget: number) =>
-        w.worstOverheadMs! > budget
-          ? `Check 7a (${label}): worst +${w.worstOverheadMs}ms (median +${w.medianOverheadMs}ms) > +${budget}ms (idle=${idle.elapsedMs}ms)`
-          : ''
-      const violations = [
-        checkWin('first 4s', startWindow, CHECK_7A_START_BUDGET_MS),
-        checkWin('>4s rest', restWindow, CHECK_7A_REST_BUDGET_MS)
-      ].filter(Boolean)
+      const violations = (
+        [
+          ['first 4s', startWindow, CHECK_7A_START_BUDGET_MS],
+          ['>4s rest', restWindow, CHECK_7A_REST_BUDGET_MS]
+        ] as const
+      )
+        .filter(([, w, budget]) => w.worstOverheadMs! > budget)
+        .map(
+          ([label, w, budget]) =>
+            `Check 7a (${label}): worst +${w.worstOverheadMs}ms (median +${w.medianOverheadMs}ms) > +${budget}ms (idle=${idle.elapsedMs}ms)`
+        )
       expect(violations, violations.join('\n')).toEqual([])
     } finally {
       host.proxy.setShaping(false)
@@ -581,26 +574,25 @@ test.describe('slow paired Home Chat open', () => {
       const eventsBefore = host.events.length
       const clickedAt = Date.now()
       await startTranscriptObserver(client.page, { clickSidebarBot: 'Atlas' })
-      expect(
-        await pollTrue(async () => {
-          const l = await latestFrame(client.page)
-          return Boolean(
-            l?.hasTranscript &&
-            l.rowKeys.length > 0 &&
-            l.loadingLabels.length === 0 &&
-            l.workerDockText.some((t) => /3/.test(t)) &&
-            !l.workerErrorVisible
-          )
-        }, 15_000)
-      ).toBe(true)
+      await mustPoll(async () => {
+        const l = await latestFrame(client.page)
+        return Boolean(
+          l?.hasTranscript &&
+          l.rowKeys.length > 0 &&
+          l.loadingLabels.length === 0 &&
+          l.workerDockText.some((t) => /3/.test(t)) &&
+          !l.workerErrorVisible
+        )
+      }, 15_000)
       const settleMs = Date.now() - clickedAt
       await observeRendererWindow(client.page, 1_100)
       const frames = await stopTranscriptObserver(client.page)
-      const openEvents = host.events.slice(eventsBefore)
       const countEv = (name: string, atlasOnly = true) =>
-        openEvents.filter(
-          (e) => e.event === name && (!atlasOnly || e.detail?.sessionId === host.atlasSessionId)
-        ).length
+        host.events
+          .slice(eventsBefore)
+          .filter(
+            (e) => e.event === name && (!atlasOnly || e.detail?.sessionId === host.atlasSessionId)
+          ).length
       const rpcCounts = {
         botChatOpen: countEv('bots.chat.open'),
         subscribeOpen: countEv('subscribe.open'),
@@ -609,19 +601,17 @@ test.describe('slow paired Home Chat open', () => {
       }
       const tailFrames = frames.filter((f) => f.hasTranscript && f.ms >= settleMs)
       const last = tailFrames.at(-1)
+      const foldStr = (f: (typeof tailFrames)[number]) => f.folds.map((x) => x.count).join(',')
       const bounceReasons = new Set<string>()
       for (const f of last ? tailFrames : []) {
-        const add = (cond: boolean, msg: string) => cond && bounceReasons.add(msg)
+        const add = (c: boolean, m: string) => c && bounceReasons.add(m)
         add(f.loadingLabels.length > 0, `loadingLabels:${f.loadingLabels.join('|')}`)
         add(f.workerErrorVisible, 'workerErrorVisible')
         add(
           Math.abs(f.scrollTop - last!.scrollTop) > 3,
           `scrollTop:${f.scrollTop}->${last!.scrollTop}`
         )
-        add(
-          f.foldCounts.join(',') !== last!.foldCounts.join(','),
-          `foldCounts:${f.foldCounts.join(',')}->${last!.foldCounts.join(',')}`
-        )
+        add(foldStr(f) !== foldStr(last!), `foldCounts:${foldStr(f)}->${foldStr(last!)}`)
       }
       const productViolations = [
         rpcCounts.subscribeOpen > 1 && `Check 7b: subscribeOpen ${rpcCounts.subscribeOpen} > 1`,
@@ -634,13 +624,44 @@ test.describe('slow paired Home Chat open', () => {
         settleMs,
         maxSampleGapMs: computeMaxSampleGapMs(frames),
         rpcCounts,
-        tailFrames: tailFrames.length,
-        bounced: bounceReasons.size > 0,
         bounceReasons: [...bounceReasons],
         productViolations
       }
     })
     recordSummary('check-7b-fast-baseline', { ...measured.result, ...measured })
+    expect(measured.violations, measured.violations.join('\n')).toEqual([])
+  })
+
+  test('Check 1/4 (real host page sizing): slow cold open exercises real SQLite readHistory tail sizing', async () => {
+    // Cold-opens Atlas with real host SQLite readHistory sizing over the shaped link and delayed older pages.
+    test.setTimeout(120_000)
+    const measured = await runWithSamplingRetry('[real-host-page-sizing] ', async () => {
+      await switchToNotebookSettled(client.page)
+      await reloadReady(client)
+      host.proxy.setShaping(true)
+      try {
+        const priorHist = host.events.filter((e) => e.event === 'history.request').length
+        const priorReplies = host.events.length
+        const subGate = await openAtlasGated(host, client.page, true, false, true)
+        await observeRendererWindow(client.page, 750)
+        const open = await finishSlowOpen(host, client.page, subGate, {
+          priorHist,
+          scenarioName: 'real-host-page-sizing',
+          delaysMs: [900, 900, 900],
+          matchSegment: false
+        })
+        const tailReply =
+          host.events
+            .slice(priorReplies)
+            .find((e) => e.event === 'history.reply' && e.detail?.direction === 'tail')?.detail ??
+          null
+        return { tailReply, ...open }
+      } finally {
+        host.proxy.setShaping(false)
+        host.releaseAllPending()
+      }
+    })
+    recordSummary('check-1-real-host-sizing', { ...measured.result, ...measured })
     expect(measured.violations, measured.violations.join('\n')).toEqual([])
   })
 })

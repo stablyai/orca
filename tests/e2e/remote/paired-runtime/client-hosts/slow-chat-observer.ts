@@ -13,38 +13,38 @@ declare global {
   }
 }
 
-export async function enableUnthrottledRendererSampling(app: ElectronApplication): Promise<void> {
-  await app.evaluate(({ BrowserWindow }) => {
-    for (const win of BrowserWindow.getAllWindows()) {
-      if (!win.isDestroyed()) {
-        win.webContents.setBackgroundThrottling(true)
-        win.webContents.setBackgroundThrottling(false)
+export const enableUnthrottledRendererSampling = (app: ElectronApplication): Promise<void> =>
+  app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows().forEach((w) => {
+      if (!w.isDestroyed()) {
+        w.webContents.setBackgroundThrottling(true)
+        w.webContents.setBackgroundThrottling(false)
       }
-    }
-  })
-}
+    })
+  )
 
 export async function clickSidebarBot(page: Page, name: string): Promise<void> {
   const ok = await page.evaluate((botName) => {
-    const inRail = (el: Element) =>
-      el.getBoundingClientRect().left < 320 && el.getBoundingClientRect().width > 0
-    const direct = Array.from(
-      document.querySelectorAll<HTMLElement>('button, [role="button"]')
-    ).find((el) => el.innerText.trim() === botName && inRail(el))
+    const inRail = (el: Element) => {
+      const r = el.getBoundingClientRect()
+      return r.left < 320 && r.width > 0
+    }
+    const direct = [...document.querySelectorAll<HTMLElement>('button, [role="button"]')].find(
+      (el) => el.innerText.trim() === botName && inRail(el)
+    )
     const label = direct
       ? null
-      : Array.from(document.querySelectorAll<HTMLElement>('*')).find(
+      : [...document.querySelectorAll<HTMLElement>('*')].find(
           (el) => el.children.length === 0 && el.textContent?.trim() === botName && inRail(el)
         )
-    const group = label?.parentElement?.parentElement?.parentElement
     const target =
       direct ??
-      (group &&
-        Array.from(group.querySelectorAll<HTMLElement>('button')).find((b) =>
-          /Home Chat/i.test(b.textContent ?? '')
-        )) ??
-      label?.parentElement?.parentElement ??
-      null
+      [
+        ...(label?.parentElement?.parentElement?.parentElement?.querySelectorAll<HTMLElement>(
+          'button'
+        ) ?? [])
+      ].find((b) => /Home Chat/i.test(b.textContent ?? '')) ??
+      label?.parentElement?.parentElement
     target?.click()
     return Boolean(target)
   }, name)
@@ -73,11 +73,11 @@ export async function startTranscriptObserver(
       )
     }
     const isVisible = (el: Element): boolean => {
-      const r =
-        el.closest('[inert], [data-native-chat-concealed="true"]') || hiddenStyle(el)
-          ? null
-          : el.getBoundingClientRect()
-      return Boolean(r && r.width > 0 && r.height > 0)
+      if (el.closest('[inert], [data-native-chat-concealed="true"]') || hiddenStyle(el)) {
+        return false
+      }
+      const r = el.getBoundingClientRect()
+      return r.width > 0 && r.height > 0
     }
     const hasInk = (el: Element): boolean => {
       if (readText(el).length > 0) {
@@ -114,14 +114,13 @@ export async function startTranscriptObserver(
       )) {
         const text = readText(el)
         const hasBtn =
-          text.length > 0 && Array.from(el.querySelectorAll<HTMLElement>('button')).some(isVisible)
-        if (text && (hasBtn || isVisible(el))) {
-          if (/workers couldn['’]t load/i.test(text)) {
-            workerErrorVisible = true
-          }
-          if (hasBtn) {
-            workerDockText.push(text)
-          }
+          text.length > 0 && [...el.querySelectorAll<HTMLElement>('button')].some(isVisible)
+        if (!text || (!hasBtn && !isVisible(el))) {
+          continue
+        }
+        workerErrorVisible ||= /workers couldn['’]t load/i.test(text)
+        if (hasBtn) {
+          workerDockText.push(text)
         }
       }
 
@@ -138,7 +137,6 @@ export async function startTranscriptObserver(
         bottomGap: 0,
         maxGapAnywhere: 0,
         scrollTop: 0,
-        foldCounts: [],
         folds: [],
         rowKeys: [],
         rowTops: {},
@@ -152,15 +150,14 @@ export async function startTranscriptObserver(
         needsYouRowVisible: false
       }
       if (!scroller || !column) {
-        const h =
-          Math.round(
-            document
-              .querySelector<HTMLElement>(
-                '[data-native-chat-scroll], [data-native-chat-pane], main'
-              )
-              ?.getBoundingClientRect().height ?? 0
-          ) || Math.max(1, Math.round(window.innerHeight))
-        frame.topGap = frame.bottomGap = frame.maxGapAnywhere = h
+        const el = document.querySelector<HTMLElement>(
+          '[data-native-chat-scroll], [data-native-chat-pane], main'
+        )
+        frame.topGap =
+          frame.bottomGap =
+          frame.maxGapAnywhere =
+            Math.round(el?.getBoundingClientRect().height ?? 0) ||
+            Math.max(1, Math.round(window.innerHeight))
         frames.push(frame)
         selfMs.push(Math.round(performance.now() - t0))
         return
@@ -168,30 +165,29 @@ export async function startTranscriptObserver(
 
       const bounds = scroller.getBoundingClientRect()
       const clip = (r: DOMRect): [number, number] | null => {
-        const top = Math.max(bounds.top, r.top)
-        const bottom = Math.min(bounds.bottom, r.bottom)
+        const [top, bottom] = [Math.max(bounds.top, r.top), Math.min(bounds.bottom, r.bottom)]
         return bottom - top > 0.5 ? [top, bottom] : null
       }
-      const rowsWithRect: { el: HTMLElement; rect: DOMRect; clipped: [number, number] }[] = []
-      for (const el of column.querySelectorAll<HTMLElement>('[data-native-chat-row-key]')) {
-        if (!isRowConcealed(el)) {
+      const rowsWithRect = [...column.querySelectorAll<HTMLElement>('[data-native-chat-row-key]')]
+        .filter((el) => !isRowConcealed(el))
+        .flatMap((el) => {
           const rect = el.getBoundingClientRect()
           const clipped = rect.width > 0 && rect.height > 0 ? clip(rect) : null
-          if (clipped) {
-            rowsWithRect.push({ el, rect, clipped })
-          }
-        }
-      }
+          return clipped ? [{ el, rect, clipped }] : []
+        })
       const qVis = (root: ParentNode, sel: string, pred: (el: HTMLElement) => boolean) =>
-        Array.from(root.querySelectorAll<HTMLElement>(sel)).filter(
-          (el) => isVisible(el) && pred(el)
-        )
-      const loadingEls = qVis(
+        [...root.querySelectorAll<HTMLElement>(sel)].filter((el) => isVisible(el) && pred(el))
+      const visLoading = qVis(
         document,
-        '[data-native-chat-latest-loading], [data-native-chat-older-history]',
+        '[data-native-chat-latest-loading], [data-native-chat-latest-loading] > div, [data-native-chat-older-history]',
         (el) => /Loading (latest|earlier|chat|messages)/i.test(readText(el))
       )
-      const latestEl = loadingEls.find((el) => el.hasAttribute('data-native-chat-latest-loading'))
+      const loadingEls = visLoading.filter(
+        (el) =>
+          !el.hasAttribute('data-native-chat-latest-loading') ||
+          !visLoading.some((other) => other !== el && el.contains(other))
+      )
+      const latestEl = loadingEls.find((el) => el.closest('[data-native-chat-latest-loading]'))
       const placeholderEls = qVis(
         scroller,
         '[data-native-chat-placeholder-line], [data-native-chat-skeleton-line], [data-native-chat-loading-placeholder], [data-slot="skeleton"], .animate-pulse',
@@ -199,24 +195,22 @@ export async function startTranscriptObserver(
       )
       const statusEls = qVis(
         document,
-        '[data-native-chat-latest-loading], [data-native-chat-older-history], [data-native-chat-activity-line]',
+        '[data-native-chat-latest-loading], [data-native-chat-latest-loading] > div, [data-native-chat-older-history], [data-native-chat-activity-line]',
         (el) => readText(el).length > 0
       )
-      const intervals = rowsWithRect.filter((r) => hasInk(r.el)).map((r) => r.clipped)
-      for (const el of [...placeholderEls, ...statusEls]) {
-        const c = clip(el.getBoundingClientRect())
-        if (c) {
-          intervals.push(c)
-        }
-      }
-      intervals.sort((a, b) => a[0] - b[0])
+      const intervals = [
+        ...rowsWithRect.filter((r) => hasInk(r.el)).map((r) => r.clipped),
+        ...[...placeholderEls, ...statusEls]
+          .map((el) => clip(el.getBoundingClientRect()))
+          .filter((c): c is [number, number] => c !== null)
+      ].sort((a, b) => a[0] - b[0])
       const merged: [number, number][] = []
       for (const [a, b] of intervals) {
         const prev = merged.at(-1)
         if (!prev || a > prev[1]) {
           merged.push([a, b])
-        } else if (b > prev[1]) {
-          prev[1] = b
+        } else {
+          prev[1] = Math.max(prev[1], b)
         }
       }
       const bh = Math.round(bounds.height)
@@ -232,7 +226,7 @@ export async function startTranscriptObserver(
       column
         .querySelectorAll<HTMLElement>('[data-native-chat-bot-fold-count]')
         .forEach((el, idx) => {
-          const r = !isRowConcealed(el) ? el.getBoundingClientRect() : null
+          const r = isRowConcealed(el) ? null : el.getBoundingClientRect()
           const count =
             r && r.width > 0 && r.height > 0 && clip(r)
               ? Number.parseInt(readText(el), 10)
@@ -242,7 +236,6 @@ export async function startTranscriptObserver(
               el.closest<HTMLElement>('[data-native-chat-row-key]')?.dataset.nativeChatRowKey ||
               `fold-slot-${idx}`
             frame.folds.push({ key, count })
-            frame.foldCounts.push(count)
           }
         })
       for (const { el, rect } of rowsWithRect) {
@@ -257,7 +250,6 @@ export async function startTranscriptObserver(
         }
         frame.needsYouRowVisible ||= /Needs you|Which collection/i.test(text)
       }
-
       const pillEl = document.querySelector<HTMLElement>(
         '[data-native-chat-needs-you-island][data-shown="true"]'
       )
@@ -283,20 +275,20 @@ export async function startTranscriptObserver(
       }
     })
     let timerId: number | null = null
-    const pushLongTasks = (entries: PerformanceEntryList): void => {
-      for (const x of entries) {
+    const pushLongTasks = (entries: PerformanceEntryList): void =>
+      entries.forEach((x) => {
         const s = Math.round(x.startTime - start)
         longTasks.push({ s, e: s + Math.round(x.duration) })
-      }
-    }
+      })
     const begin = (): void => {
       if (stopped) {
         return
       }
       start = lastSampleAt = performance.now()
       try {
-        po = new PerformanceObserver((list) => pushLongTasks(list.getEntries()))
-        po.observe({ entryTypes: ['longtask'] })
+        ;(po = new PerformanceObserver((l) => pushLongTasks(l.getEntries()))).observe({
+          entryTypes: ['longtask']
+        })
       } catch {
         po = null
       }
@@ -328,17 +320,17 @@ export async function startTranscriptObserver(
         pushLongTasks(po.takeRecords())
         po.disconnect()
       }
-      for (let i = 1; i < frames.length; i += 1) {
-        const [a, b] = [frames[i - 1]!.ms, frames[i]!.ms]
-        const lt = longTasks.reduce(
-          (acc, t) => (t.e > a && t.s < b ? acc + Math.min(b, t.e) - Math.max(a, t.s) : acc),
-          0
-        )
-        const net = Math.max(0, lt - (selfMs[i] ?? 0))
+      frames.slice(1).forEach((f, idx) => {
+        const [a, b] = [frames[idx]!.ms, f.ms]
+        const net =
+          longTasks.reduce(
+            (acc, t) => (t.e > a && t.s < b ? acc + Math.min(b, t.e) - Math.max(a, t.s) : acc),
+            0
+          ) - (selfMs[idx + 1] ?? 0)
         if (net > 0) {
-          frames[i]!.longTaskMs = net
+          f.longTaskMs = net
         }
-      }
+      })
       return frames
     }
   }, Boolean(options?.clickSidebarBot))
@@ -362,15 +354,13 @@ export const waitObserverFrame = (
         const f = window.__slowChatObserverLatest?.()
         return Boolean(
           f &&
-          (k === 'loading'
-            ? f.loadingLabels.length > 0
-            : k === 'needsYouRow'
-              ? f.needsYouRowVisible
-              : k === 'needsYouPill'
-                ? f.needsYouPillShown
-                : k === 'needsYouPillCleared'
-                  ? !f.needsYouPillShown && f.loadingLabels.length > 0
-                  : f.workerDockText.some((t) => /3/.test(t)))
+          {
+            loading: f.loadingLabels.length > 0,
+            needsYouRow: f.needsYouRowVisible,
+            needsYouPill: f.needsYouPillShown,
+            needsYouPillCleared: !f.needsYouPillShown && f.loadingLabels.length > 0,
+            worker3: f.workerDockText.some((t) => /3/.test(t))
+          }[k]
         )
       },
       predicate,

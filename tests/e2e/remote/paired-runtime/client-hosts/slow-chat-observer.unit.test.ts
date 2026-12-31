@@ -16,7 +16,6 @@ const mk = (ms: number, over: Partial<TranscriptFrame> = {}): TranscriptFrame =>
   bottomGap: 24,
   maxGapAnywhere: 24,
   scrollTop: 400,
-  foldCounts: [],
   folds: [],
   rowKeys: [],
   rowTops: {},
@@ -48,7 +47,6 @@ describe('evaluateSlowChatOpen — 4 small-fake proofs', () => {
       return mk(ms, {
         rowKeys: ['row-quiet', 'fold-a'],
         rowTops: { 'row-quiet': 120, 'fold-a': 200 },
-        foldCounts: [count],
         folds: [{ key: 'fold-a', count }]
       })
     })
@@ -78,7 +76,6 @@ describe('evaluateSlowChatOpen — 4 small-fake proofs', () => {
       rowKeys: [...six, 'quiet', 'fold'],
       rowTops: tops,
       scheduledFailureKeys: six,
-      foldCounts: [61],
       folds: [{ key: 'fold', count: 61 }]
     }
     const frames: TranscriptFrame[] = [
@@ -100,7 +97,6 @@ describe('evaluateSlowChatOpen — 4 small-fake proofs', () => {
           ...Object.fromEntries(Object.entries(tops).map(([k, v]) => [k, v - 80])),
           'live-q': 520
         },
-        foldCounts: [62],
         folds: [{ key: 'fold', count: 62 }],
         needsYouRowVisible: true
       })
@@ -128,7 +124,12 @@ describe('evaluateSlowChatOpen — 4 small-fake proofs', () => {
         maxSampleGapMs: gaps[a - 1]!,
         productViolations: []
       }))
-    ).toMatchObject({ attempts: 2, retried: true, couldNotMeasure: false, violations: [] })
+    ).toMatchObject({
+      attempts: 2,
+      retried: true,
+      couldNotMeasure: false,
+      violations: []
+    })
   })
 
   it('Sampling retry: double >50ms gap fails with "could not measure" without masking product failures', async () => {
@@ -140,7 +141,6 @@ describe('evaluateSlowChatOpen — 4 small-fake proofs', () => {
     expect(out).toMatchObject({ attempts: 2, couldNotMeasure: true })
     expect(out.violations[0]).toContain('could not measure')
     expect(out.violations).toContain('[retry-fail] Check 1: blank gap 712px > 80px')
-    // Unblocked throttling (longTaskMs=0) fails >50ms; an app longtask does not falsely blame the sampler.
     expect(computeMaxSampleGapMs([mk(0), mk(90)])).toBe(90)
     expect(computeMaxSampleGapMs([mk(0), mk(90, { longTaskMs: 82 })])).toBe(8)
   })
