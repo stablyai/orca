@@ -55,8 +55,15 @@ const inFlight = new Set<Promise<boolean>>()
 const scopeWrites = new Map<string, Set<Promise<boolean>>>()
 const settledChatDraftMoves = new Set<string>()
 const movedChatReceipts = new Map<string, string>()
+const isChatMoveReceipt = (id: unknown): id is string =>
+  typeof id === 'string' && id.startsWith(CHAT_MOVE_RECEIPT_PREFIX)
+const pendingChatDraftMoves = new Map<
+  string,
+  { before?: DraftRecord; hadLocalChange: boolean; moveSavedAt?: number }
+>()
 let channel: BroadcastChannel | null = null
-export const broadcastDraft = (scopeKey: string) => channel?.postMessage({ scopeKey })
+export const broadcastDraft = (scopeKey: string, settled?: readonly string[]) =>
+  channel?.postMessage(settled?.length ? { scopeKey, settled } : { scopeKey })
 
 export function chatMoveDraftReceipt(from: string, to: string): string | undefined {
   const source = structuredAgentSessionIdOfDraftScope(from)
@@ -68,6 +75,43 @@ export function chatMoveDraftReceipt(from: string, to: string): string | undefin
 export function isChatDraftMoveSettled(from: string, to: string): boolean {
   const receipt = chatMoveDraftReceipt(from, to)
   return receipt !== undefined && settledChatDraftMoves.has(receipt)
+}
+
+export function notePendingChatDraftMove(from: string, to: string): void {
+  const id = chatMoveDraftReceipt(from, to)
+  if (id) {
+    pendingChatDraftMoves.set(id, { before: records.get(to), hadLocalChange: hasLocalChange(to) })
+  }
+}
+
+function adoptRecord(scopeKey: string, draft: DraftRecord | undefined): void {
+  const before = records.get(scopeKey)
+  reconcileRestoredImageChecks(scopeKey, draft?.images ?? [], before?.images ?? [])
+  installNativeChatDraftRecord(scopeKey, draft)
+  notifyScope(scopeKey)
+  notifyNativeChatComposerDraftInventory()
+}
+
+export async function checkChatDraftMoveSettled(from: string, to: string): Promise<boolean> {
+  const receipt = chatMoveDraftReceipt(from, to)
+  if (!receipt || settledChatDraftMoves.has(receipt) || !records.has(from)) {
+    return Boolean(receipt && settledChatDraftMoves.has(receipt))
+  }
+  let stored: StoredNativeChatComposerDraft | null = null
+  const read = (value: unknown, _: unknown, committed: ReadonlySet<string>) => {
+    if (committed.has(receipt)) {
+      settledChatDraftMoves.add(receipt)
+      stored = parseStoredNativeChatComposerDraft(value)
+    }
+    return undefined
+  }
+  await nativeChatComposerDraftStorage()
+    .update(to, read, [], [receipt])
+    .catch(() => {})
+  if (settledChatDraftMoves.has(receipt) && !hasLocalChange(to) && !isNativeChatSetupDraft(to)) {
+    adoptRecord(to, stored ?? undefined)
+  }
+  return settledChatDraftMoves.has(receipt)
 }
 
 /** Remember committed chat-to-chat moves across reloads and keep receipts while a spared source exists. */
@@ -97,7 +141,8 @@ export {
 function confirm(
   scopeKey: string,
   change: UnconfirmedDraftChange,
-  replayIds?: readonly string[]
+  replayIds?: readonly string[],
+  settledReceipts?: readonly string[] | false
 ): void {
   paneEdits.paneWrites.delete(change)
   if (unconfirmed.get(scopeKey) === change) {
@@ -115,7 +160,9 @@ function confirm(
   }
   const ids = change.transfer ? [...(replayIds ?? []), change.transfer.id] : replayIds
   pruneNativeChatComposerDraftJournal(scopeKey, change.at, ids)
-  broadcastDraft(scopeKey)
+  if (settledReceipts !== false) {
+    broadcastDraft(scopeKey, settledReceipts)
+  }
   if (paneDrafts.confirmDraftRemovals(scopeKey, change, channel)) {
     flushNativeChatComposerDrafts()
   }
@@ -174,6 +221,8 @@ function persist(scopeKey: string): void {
   const receipt = draft?.launchReceipt ?? launches.pendingLaunchReceipts.get(scopeKey)
   const movedIn = new Map<string, DraftRecord | undefined>()
   const moveReceipts: string[] = []
+  let keptBefore: { before: DraftRecord | undefined } | undefined
+  let moveOnly = true
   for (const [from, move] of deferredRemovals) {
     if (move.together && move.destinationScope === scopeKey && at >= move.savedAt) {
       movedIn.set(from, movedRevisions.get(from))
@@ -181,20 +230,39 @@ function persist(scopeKey: string): void {
       if (id) {
         moveReceipts.push(id)
         movedChatReceipts.set(from, id)
+        const pending = pendingChatDraftMoves.get(id)
+        moveOnly &&= Boolean(pending && (pending.moveSavedAt ??= at) === at)
+        if (pending?.hadLocalChange) {
+          keptBefore ??= { before: pending.before }
+        }
       }
     }
   }
   const movedReceipt = moved ? movedChatReceipts.get(scopeKey) : undefined
+  let settledByOther = false
+  let storedDestination: StoredNativeChatComposerDraft | null = null
+  const sparedSources = new Map<string, StoredNativeChatComposerDraft | null>()
   const removeMoved = (
     stored: unknown,
     sources: Map<string, unknown>,
     committed: ReadonlySet<string>
   ) => {
+    let allSettled = moveReceipts.length > 0
     for (const [from, revision] of movedIn) {
-      const moveReceipt = chatMoveDraftReceipt(from, scopeKey)
-      if ((moveReceipt && committed.has(moveReceipt)) || !stillHolds(sources.get(from), revision)) {
+      const id = chatMoveDraftReceipt(from, scopeKey)
+      const alreadyCommitted = Boolean(id && committed.has(id))
+      allSettled &&= alreadyCommitted
+      if (alreadyCommitted || !stillHolds(sources.get(from), revision)) {
+        if (alreadyCommitted) {
+          sparedSources.set(from, parseStoredNativeChatComposerDraft(sources.get(from)))
+        }
         sources.delete(from)
       }
+    }
+    if (allSettled && moveOnly) {
+      settledByOther = true
+      storedDestination = parseStoredNativeChatComposerDraft(stored)
+      return keptBefore ? (keptBefore.before ? savedForm(keptBefore.before) : null) : undefined
     }
     return moved &&
       ((movedReceipt && settledChatDraftMoves.has(movedReceipt)) || !stillHolds(stored, moved))
@@ -214,9 +282,29 @@ function persist(scopeKey: string): void {
     () => {
       for (const id of moveReceipts) {
         settledChatDraftMoves.add(id)
+        pendingChatDraftMoves.delete(id)
       }
       const ids = replay ? [...replay.steps.keys()] : !retire && receipt ? [receipt] : undefined
-      confirm(scopeKey, change, ids)
+      if (settledByOther) {
+        for (const [from, spared] of sparedSources) {
+          if (deferredRemovals.get(from)?.destinationScope === scopeKey) {
+            deferredRemovals.delete(from)
+          }
+          movedRevisions.delete(from)
+          movedChatReceipts.delete(from)
+          if (!records.has(from)) {
+            dirtyScopes.delete(from)
+            if (spared) {
+              adoptRecord(from, spared)
+            }
+          }
+        }
+        if (records.get(scopeKey)?.savedAt === at) {
+          adoptRecord(scopeKey, keptBefore ? keptBefore.before : (storedDestination ?? undefined))
+        }
+      }
+      const broadcast = settledByOther ? (keptBefore ? undefined : false) : moveReceipts
+      confirm(scopeKey, change, ids, broadcast)
       return true
     },
     (error: unknown) => {
@@ -361,10 +449,11 @@ export function deleteLoadingNativeChatComposerDraftsWhere(
 
 // Adopt another window’s write only while this window has no unsaved local change.
 function adoptForeignChange(message: unknown): void {
-  const scopeKey =
-    typeof message === 'object' && message !== null && 'scopeKey' in message
-      ? message.scopeKey
-      : null
+  const payload = typeof message === 'object' && message !== null ? message : null
+  if (payload && 'settled' in payload && Array.isArray(payload.settled)) {
+    payload.settled.filter(isChatMoveReceipt).forEach((id) => settledChatDraftMoves.add(id))
+  }
+  const scopeKey = payload && 'scopeKey' in payload ? payload.scopeKey : null
   if (typeof scopeKey !== 'string' || hasLocalChange(scopeKey)) {
     return
   }
@@ -374,12 +463,7 @@ function adoptForeignChange(message: unknown): void {
       if (hasLocalChange(scopeKey) || (isNativeChatSetupDraft(scopeKey) && value != null)) {
         return
       }
-      const draft = parseStoredNativeChatComposerDraft(value)
-      const before = records.get(scopeKey)
-      reconcileRestoredImageChecks(scopeKey, draft?.images ?? [], before?.images ?? [])
-      installNativeChatDraftRecord(scopeKey, draft ?? undefined)
-      notifyScope(scopeKey)
-      notifyNativeChatComposerDraftInventory()
+      adoptRecord(scopeKey, parseStoredNativeChatComposerDraft(value) ?? undefined)
     })
     .catch(() => {})
 }
@@ -435,4 +519,5 @@ export function resetNativeChatComposerDraftPersistenceForTests(): void {
   scopeWrites.clear()
   settledChatDraftMoves.clear()
   movedChatReceipts.clear()
+  pendingChatDraftMoves.clear()
 }
