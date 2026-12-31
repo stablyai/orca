@@ -6,7 +6,7 @@ import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-w
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { BotController } from '../core/bot-controller'
-import { botGroupRoomMembers } from '#shared/bots/groups/bot-group'
+import { botGroupRoomMembers, isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import { QueuedMessageAdmissionUnavailableError } from '../../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
 import { retryBotGroupWrite } from '../groups/bot-group-write-retry'
 import { loadedBotGroupMemberBotId, loadedBotGroups } from '../groups/bot-group-runtime-registry'
@@ -17,7 +17,7 @@ import type { RuntimeOrchestrationPart } from '../../runtime/orchestration/runti
 
 type BotMailRuntime = RuntimeKey & {
   parts: {
-    bots: { records: Pick<BotController, 'list'> }
+    bots: { records: Pick<BotController, 'list' | 'enabled'> }
     orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'>
   }
 }
@@ -54,10 +54,19 @@ export function pausedBotOfChat(
     : null
 }
 
-/** A room store that can't be read now is asked again by the queue, as its own room check is. */
-export function chatPaused(...args: Parameters<typeof pausedBotOfChat>): boolean {
+/** With bots off no Resume is offered, so what a person sent goes; mail and other automatic starts still
+ *  wait. A room store that can't be read now is asked again by the queue, as its own room check is. */
+export function chatPaused(
+  runtime: BotMailRuntime,
+  sessionId: string,
+  founding?: AgentSessionConversationView,
+  sent?: 'sent'
+): boolean {
+  if (sent && !isBotGroupMemberSession(sessionId) && !runtime.parts.bots.records.enabled()) {
+    return false
+  }
   try {
-    return pausedBotOfChat(...args) !== null
+    return pausedBotOfChat(runtime, sessionId, founding) !== null
   } catch (error) {
     throw new QueuedMessageAdmissionUnavailableError(error)
   }

@@ -206,7 +206,7 @@ export async function foundConversation(
     const kept =
       replayed ||
       !options.firstMessage ||
-      !deps.chatPaused?.(sessionId, founding) ||
+      !deps.chatPaused?.(sessionId, founding, 'sent') ||
       (await holdClosedStructuredAgentSessionSends(deps, sessionId, session.journal, {
         mark: 'always'
       }))

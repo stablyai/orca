@@ -31,6 +31,7 @@ import { busy, room, setup } from '../groups/bot-group-recovery.test-fixture'
 import { botMailOwner } from '../groups/bot-group-runtime'
 import { stopPausedBot } from './bot-pause-stop'
 import { chatPaused, releaseHeldBotMail } from './bot-paused-mail'
+import { groupMailHeld } from '../groups/bot-group-held-mail'
 
 const CHAT = '00000000-0000-4000-8000-0000000000a1'
 let dispose: (() => Promise<void>) | undefined
@@ -42,11 +43,12 @@ afterEach(async () => {
 
 async function pausableChat() {
   const bot = makeTestBot({ folderWorkspaceId: 'pip-home', chatSessionId: CHAT })
+  const switches = { bots: true }
   const db = new OrchestrationDb(':memory:')
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: pausing reads only the bots, the workers and the mail redrive.
   const runtime = {
     parts: {
-      bots: { records: { list: () => [bot] } },
+      bots: { records: { enabled: () => switches.bots, list: () => [bot] } },
       orchestration: { getOrchestrationDb: () => db },
       mail: { structuredSessionMail: { redrive: () => {} } }
     }
@@ -60,7 +62,7 @@ async function pausableChat() {
       workspaceId: folderWorkspaceKey('pip-home'),
       workspaceKind: 'folder'
     },
-    hostDeps: { chatPaused: (id, founding) => chatPaused(runtime, id, founding) }
+    hostDeps: { chatPaused: (...asked) => chatPaused(runtime, ...asked) }
   })
   setStructuredAgentSessionHost(rig.host)
   dispose = async () => {
@@ -68,7 +70,7 @@ async function pausableChat() {
     await rig.dispose()
     db.close()
   }
-  return { bot, runtime, rig }
+  return { bot, switches, runtime, rig }
 }
 
 it('stops the running turn on pause and starts nothing until the bot is resumed', async () => {
@@ -115,6 +117,38 @@ it('stops the running turn on pause and starts nothing until the bot is resumed'
   expect(await again.result).toMatchObject({ ok: true })
 })
 
+it('takes what a person sends while bots are off, and still starts nothing by itself', async () => {
+  const { bot, switches, runtime, rig } = await pausableChat()
+  await rig.workingSend()
+  const queued = rig.send('then this', 'queue-if-active')
+  await queued.result
+  bot.paused = true
+  await stopPausedBot(runtime, bot)
+
+  switches.bots = false
+  const startsNothing = () => {
+    expect(groupMailHeld(runtime, CHAT)).toBe(true)
+    // Asked by a usage-limit continue, a restart and compacting at rest.
+    expect(rig.host.deps.chatPaused?.(CHAT)).toBe(true)
+  }
+  startsNothing()
+  rig.host.queued.refresh(CHAT)
+  await rig.host.serialize(CHAT, async () => {})
+  expect(await rig.drafts(CHAT)).toEqual([{ messageId: queued.id, state: 'waiting' }])
+
+  expect(await rig.resume()).toMatchObject({ ok: true })
+  await eventually(async () => expect(await rig.handoff(queued.id)).toBeDefined())
+  const fence = rig.store.getRecord(CHAT)!.lease.runtimeFence
+  expect(await rig.send('and now this', undefined, { fence }).result).toMatchObject({ ok: true })
+  startsNothing()
+
+  switches.bots = true
+  expect(await rig.send('one more', undefined, { fence }).result).toMatchObject({
+    ok: false,
+    refusal: { details: { reason: 'botPaused' } }
+  })
+})
+
 it('never ends a message sent right after Resume, however late the Stop is', async () => {
   const { bot, runtime, rig } = await pausableChat()
   await rig.workingSend()
@@ -148,7 +182,10 @@ async function pausableSeat() {
   const rig = await createQueuedMessageTestRig({
     sessionId: seat,
     restartable: true,
-    hostDeps: { chatPaused: (id) => chatPaused(runtime, id), assertQueuedMessageAllowed: () => {} }
+    hostDeps: {
+      chatPaused: (...asked) => chatPaused(runtime, ...asked),
+      assertQueuedMessageAllowed: () => {}
+    }
   })
   setStructuredAgentSessionHost(rig.host)
   dispose = async () => {
@@ -305,3 +342,26 @@ it.each([
     })
   }
 )
+
+it("runs the first message of a new chat in a paused bot's home while bots are off", async () => {
+  const { bot, switches, rig } = await pausableChat()
+  bot.paused = true
+  switches.bots = false
+  const id = '00000000-0000-4000-8000-0000000000a3'
+  const firstMessage = { clientMessageId: hostTestOperationId(), body: hostTestMessage('Water') }
+  const params = {
+    ...createTestParams(firstMessage, {}, id),
+    location: {
+      ...HOST_TEST_LOCATION,
+      workspaceId: folderWorkspaceKey('pip-home'),
+      workspaceKind: 'folder' as const
+    }
+  }
+  expect(await rig.host.create(QUEUED_RIG_CALLER, params, { firstMessage })).toMatchObject({
+    ok: true
+  })
+  expect(await rig.drafts(id)).toEqual([])
+  expect((await rig.submission(firstMessage.clientMessageId, id))?.dispatchState).not.toBe(
+    'rejected'
+  )
+})

@@ -276,8 +276,13 @@ export type StructuredAgentSessionHostDeps = {
     isSupersededRun?: SupersededRunCheck
   }
   assertQueuedMessageAllowed?: (sessionId: string, messageId: string) => void
-  /** The chat is a paused bot's own: it starts no turn, and its queue waits. `founding`: not saved yet. */
-  chatPaused?: (sessionId: string, founding?: AgentSessionConversationView) => boolean
+  /** The chat is a paused bot's own: it starts no turn, and its queue waits. `founding`: not saved yet.
+   *  `sent`: asked for what a person sends or queued, which goes through while bots are off. */
+  chatPaused?: (
+    sessionId: string,
+    founding?: AgentSessionConversationView,
+    sent?: 'sent'
+  ) => boolean
   /** Settles once this start has carried on what the last run cut; groups go on from there. */
   restartContinued?: () => Promise<unknown>
   startupLimits?: Partial<StructuredAgentSessionStartupLimits>

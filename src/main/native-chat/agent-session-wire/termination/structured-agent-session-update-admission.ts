@@ -40,7 +40,7 @@ export function assertChatNotPaused(
   sessionId: string,
   founding?: AgentSessionConversationView
 ): void {
-  if (context.deps.chatPaused?.(sessionId, founding)) {
+  if (context.deps.chatPaused?.(sessionId, founding, 'sent')) {
     throw agentSessionRefusalError(
       'agent_session_operation_invalid',
       { reason: 'botPaused' },
