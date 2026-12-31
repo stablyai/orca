@@ -103,6 +103,7 @@ function home(order: readonly string[], answers: readonly ReturnType<typeof comp
     hydrated: new Set(order),
     worktreeInfo: {},
     now: 2000,
+    intlLocale: 'en-US',
     t
   })
 }
