@@ -30,7 +30,7 @@ import type {
 import type { BridgeConnectionSnapshot } from '../protocol/bridge-connection-snapshot'
 import type { BridgeAppFacts } from '../app-page/bridge-app-page'
 import type { BridgeInitRoute } from '../protocol/bridge-init-route'
-import { createListenerSet } from '../../../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 type InitMessage = Extract<BridgeHostMessage, { type: 'init' }>
 
@@ -221,6 +221,7 @@ export function createBridgeClientShellSession(args: {
               safeAreaInsets,
               keyboardInset,
               keyboardMotionMs: message.keyboardMotionMs,
+              keyboardMove: message.keyboardMove,
               pageGeometry,
               foldDivision,
               terminalKeyRail,

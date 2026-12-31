@@ -11,7 +11,7 @@ import {
 import { AppState, StyleSheet, View, Pressable } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import type { ParsedFileLinkLocation } from '../../../../../src/shared/file-links/file-link-location'
+import type { ParsedFileLinkLocation } from '#shared/file-links/file-link-location'
 import { terminalPaneKeyboardLayout } from './mobile-terminal-pane-layout'
 import { spacing, typography, pressedStyle } from '../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
@@ -30,8 +30,8 @@ import type {
   TerminalPointerInput,
   TerminalWebViewHandle
 } from '../../webview/terminal-webview-contract'
-import type { RuntimeMobileTerminalTheme } from '../../../../../src/shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import { DEFAULT_TERMINAL_THEME } from '../../terminal-webview-html/theme'
+import type { RuntimeMobileTerminalTheme } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import { terminalFrameStyle } from '../../webview/terminal-webview-frame-styles'
 import { MobileSplitPaneHeadingContent } from '../../../session/tabs/MobileSplitPaneHeadingContent'
 import type { TerminalResumeState } from '../streaming/terminal-stream-resume'
 import { TerminalFirstOutput } from './TerminalFirstOutput'
@@ -220,15 +220,14 @@ export function TerminalPaneView({
       )}
       <View
         style={[
-          styles.paneViewport,
           // The gutter is the terminal's own ground, so the text keeps off the screen edges.
-          {
-            backgroundColor: terminalTheme?.theme.background || DEFAULT_TERMINAL_THEME.background
-          }
+          terminalFrameStyle(terminalTheme),
+          styles.paneViewport
         ]}
       >
         <View
-          pointerEvents={covered ? 'none' : 'auto'}
+          // Unset, not 'auto': on the page 'auto' takes touches even inside a hidden terminal.
+          pointerEvents={covered ? 'none' : undefined}
           style={[
             splitLayout
               ? { height: Math.max(0, splitLayout.originalHeight - headingHeight) }
@@ -298,7 +297,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   terminalPane: {
     ...StyleSheet.absoluteFill
   },
-  paneViewport: { flex: 1, overflow: 'hidden' },
+  paneViewport: { overflow: 'hidden' },
   // A full touch target: tapping a heading is how the other pane takes the keys.
   paneHeading: {
     minHeight: PANE_HEADING_HEIGHT,

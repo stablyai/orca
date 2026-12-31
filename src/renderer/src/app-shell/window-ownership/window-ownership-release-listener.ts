@@ -234,14 +234,9 @@ export function installWindowOwnershipReleaseListener(deps: {
       promise: flushWork,
       pendingLabels,
       hasFailed
-    } = flushDraftsAndSessionForWorkspaces(workspaceKeys, async () => {
-      const [overlayOk] = await Promise.all([
-        flushPureClientDesktopOverlays(),
-        deps.flushPendingSessionWrite()
-      ])
-      if (!overlayOk) {
-        throw new Error('Pure-client desktop overlay flush failed')
-      }
+    } = flushDraftsAndSessionForWorkspaces(workspaceKeys, () => {
+      void flushPureClientDesktopOverlays()
+      return deps.flushPendingSessionWrite()
     })
 
     let flushIncomplete = false

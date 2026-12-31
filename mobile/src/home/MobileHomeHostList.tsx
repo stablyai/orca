@@ -5,6 +5,7 @@ import { RowBoundary } from '../components/feedback/RowBoundary'
 import { DisclosureChevron } from '../components/list/DisclosureChevron'
 import { SwipeRowActions } from '../components/list/SwipeRowActions'
 import { Presence } from '../components/motion/AutoHeight'
+import { ListMoves } from '../components/motion/ListMoves'
 import { spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
@@ -158,6 +159,7 @@ export function MobileHomeHostList(props: MobileHomeHostListProps) {
       {waitsForOrca ? <OrcaUnreachableLine /> : null}
       {!waitsForOrca && needsUpdate(props.hosts, account) ? <UpdateNeededLine /> : null}
       <SignedOutLine />
+      <ListMoves inline data={props.hosts} />
     </>
   )
 }
@@ -267,7 +269,7 @@ function unopenedConnection(
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  pair: { alignItems: 'center', minHeight: 46 },
+  pair: { alignItems: 'center', minHeight: 56 },
   // The row centres its one line, so the lane drops the title offset two-line rows need.
   pairLane: { marginTop: 0 },
   pressed: { backgroundColor: colors.translucentFill },

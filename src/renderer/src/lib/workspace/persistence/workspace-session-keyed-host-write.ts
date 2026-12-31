@@ -255,7 +255,5 @@ export function patchWorkspaceSessionEntriesByHost(
       skipped = true
     })
   )
-  return settleSessionWrites(sent).then(() =>
-    skipped ? { pendingFields: fields, isSkipped: true } : undefined
-  )
+  return settleSessionWrites(sent).then(() => (skipped ? { pendingFields: fields } : undefined))
 }

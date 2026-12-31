@@ -41,7 +41,7 @@ import { isUntaggedUserMessage, ownerOnlyTurns } from '../turns/bot-turn-rows'
 export const TIDY_UP_RUN_LIMIT_MS = 10 * 60 * 1000
 /** Each bot's nightly start lands at its own fixed point this far into the night's hours, so bots
  *  don't all start in the same second. */
-export const TIDY_UP_START_SPREAD_MS = 60 * 60 * 1000
+const TIDY_UP_START_SPREAD_MS = 60 * 60 * 1000
 /** The index a tidy-up aims for; past it, it may move out more than a fifth. */
 export const TIDY_UP_TARGET_FACTS = 60
 /** New facts a tidy-up may add beyond the ones it merged away. */
@@ -60,7 +60,7 @@ const DAY_MS = 24 * 60 * 60 * 1000
 export const TIDY_UP_INDEX_BLOCK = 'MEMORY.md'
 export const TIDY_UP_REPLACED_BLOCK = 'REPLACED'
 
-export const TIDY_UP_FAILURE_CODES = {
+const TIDY_UP_FAILURE_CODES = {
   unfinished: botFailure('tidyUpUnfinished'),
   timedOut: botFailure('tidyUpTimedOut', { minutes: TIDY_UP_RUN_LIMIT_MS / 60_000 }),
   couldNotStart: botFailure('tidyUpCouldNotStart'),

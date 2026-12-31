@@ -1,14 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import { createPureClientFreezeController } from '@/runtime/workspace-layout/server/pure-client-freeze-controller'
-import { setPureClientPartitionFrozen } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { useAppStore } from '@/store'
 import {
   registerSessionWriteFlush,
   resendDroppedDrafts,
   saveOpenDraftsNow
 } from './open-draft-save'
-import { setSnapshots } from './desktop-relay-write-plan'
 import { subscribeWorkspaceSessionHostWrites } from './workspace-session-host-write-subscriber'
 import { AcknowledgedWorkspaceSessionEntries } from './workspace-session-acknowledged-entries'
 
@@ -18,15 +15,11 @@ const calls: string[] = []
 let received = ''
 let onDisk = ''
 const refuses = { overlay: false, session: false, disk: false }
-let refusesOverlayReturnFalse = false
-const answer = async (what: keyof typeof refuses, sent?: object): Promise<boolean | void> => {
+const answer = async (what: keyof typeof refuses, sent?: object): Promise<void> => {
   calls.push(what)
   await Promise.resolve()
   if (refuses[what]) {
     throw new Error(`${what} refused`)
-  }
-  if (what === 'overlay' && refusesOverlayReturnFalse) {
-    return false
   }
   received += JSON.stringify(sent ?? '')
 }
@@ -61,9 +54,7 @@ beforeEach(() => {
     get: async () => {
       throw new Error('unused')
     },
-    patch: async (...sent: unknown[]) => {
-      await answer('session', sent)
-    },
+    patch: (...sent: unknown[]) => answer('session', sent),
     patchEntries: async (...sent: unknown[]) => {
       await answer('session', skips || lacksTab ? undefined : sent)
       if (lacksTab) {
@@ -98,12 +89,10 @@ beforeEach(() => {
   onDisk = ''
   skips = false
   lacksTab = false
-  refusesOverlayReturnFalse = false
 })
 
 afterEach(() => {
   stops.forEach((stop) => stop())
-  setPureClientPartitionFrozen(ENV, false)
   vi.unstubAllGlobals()
   useAppStore.setState(useAppStore.getInitialState(), true)
 })
@@ -175,40 +164,4 @@ it('rejects when a pending text cannot be written yet', async () => {
   openUnsaved('kept here')
   useAppStore.setState({ hydrationSucceeded: false })
   await expect(saveOpenDraftsNow()).rejects.toThrow()
-})
-
-it('rejects on keyed skip, overlay refusal false, and skipped SSH drafts in setSnapshots', async () => {
-  openUnsaved('first')
-  await saveOpenDraftsNow()
-  useAppStore.setState({ activeWorktreeId: 'app::/home/dev/app' })
-  skips = true
-  await expect(saveOpenDraftsNow()).rejects.toThrow()
-  skips = false
-  await saveOpenDraftsNow()
-  expect(onDisk).toContain('app::/home/dev/app')
-  openUnsaved('refused-draft', ENV)
-  refusesOverlayReturnFalse = true
-  await expect(saveOpenDraftsNow()).rejects.toThrow()
-  refusesOverlayReturnFalse = false
-  await saveOpenDraftsNow()
-  expect(onDisk).toContain('refused-draft')
-  openUnsaved('frozen-before-lock', ENV)
-  refusesOverlayReturnFalse = true
-  const flushes: unknown[] = []
-  const api = {
-    set: async (_s: unknown, h?: string) => ({
-      status: h === 'ssh:box' ? ('skipped' as const) : ('applied' as const)
-    }),
-    flush: async (opts?: { unsavedTexts?: boolean }) => void flushes.push(opts)
-  }
-  const empty = getDefaultWorkspaceSession()
-  const snaps = [{ state: empty }, { state: empty, hostId: 'ssh:box' as const }]
-  expect([await setSnapshots(api, snaps), flushes]).toEqual([false, []])
-  refusesOverlayReturnFalse = false
-  expect([await setSnapshots(api, snaps), flushes]).toEqual([true, [{ unsavedTexts: true }]])
-  expect(received).toContain('frozen-before-lock')
-  const { filePath, relativePath, worktreeId, language } = useAppStore.getState().openFiles[0]!
-  const f = { filePath, relativePath, worktreeId, language, dirtyDraftContent: 'x' }
-  const ssh = { ...empty, openFilesByWorktree: { w: [f] } }
-  expect(await setSnapshots(api, [{ state: empty }, { state: ssh, hostId: 'ssh:box' }])).toBe(false)
 })

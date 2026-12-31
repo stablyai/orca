@@ -10,7 +10,7 @@ import type { BridgeNativeVerb } from '../native-capabilities/bridge-native-verb
 import type { PageBackConsumer, PageBackHold } from '../page-lifecycle/page-back-consumers'
 import type { BridgeClearableRouteParam } from '../page-lifecycle/bridge-route-update'
 import type { createBridgeClientTerminalKeys } from './bridge-client-terminal-keys'
-import type { ConnectorLinkSource } from '../../../../../src/shared/connectors/connector-return-link-url'
+import type { ConnectorLinkSource } from '#shared/connectors/connector-return-link-url'
 import type { BridgeChatDismissZone } from '../page-geometry/bridge-chat-dismiss-zone'
 import type { BridgeBackSwipe } from '../native-capabilities/bridge-back-swipe'
 
@@ -22,6 +22,8 @@ export type BridgeRpcClientOptions = {
   frameOverheadBytes?: number
   /** This document was loaded ahead of its screen, which will show `pathname`. */
   onParked?: (pathname: string) => void
+  /** Back was pressed; runs before the page acts on it. */
+  onBack?: () => void
 }
 
 export type BridgeRpcClient = RpcClient &

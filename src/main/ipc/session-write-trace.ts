@@ -230,20 +230,12 @@ export function registerSessionReadAndFlushHandlers(
           if (partitions.overlay.inDesktopRun && patch.draftsSet) {
             throw new Error('No window for server edits')
           }
-          return false
+          return
         }
         await partitions.ready()
-        if (
-          !partitions.isAcceptingDesktopOverlay(environmentId) &&
-          (!partitions.overlay.inDesktopRun || !patch.draftsSet)
-        ) {
-          return false
-        }
         applyRemoteDesktopOverlayPatch(remoteServerLayouts, environmentId, sender.windowKey, patch)
-        await partitions.overlay.afterPatch()
-        return true
+        return partitions.overlay.afterPatch()
       }
-      return false
     }
   )
   ipc.handle('session:forget-recovered-texts', (event, args: unknown) => {

@@ -6,11 +6,7 @@ import {
   sanitizeBrowserPageAnnotation
 } from '../annotations/browser-page-annotation'
 import { omitRecordKeys } from '../../worktrees/teardown/record-key-omission'
-import { linkRecordWrite } from '../../../record-transitions/keyed-record-transitions'
 import type { AppStoreSet } from '../../../types'
-
-const withNote = <T>(prev: Record<string, T>, id: string, val: T) =>
-  linkRecordWrite({ ...prev, [id]: val }, prev, [id])
 
 export function createBrowserAnnotationActions(
   set: AppStoreSet
@@ -31,10 +27,12 @@ export function createBrowserAnnotationActions(
         if (isBrowserAnnotationPageFull(existing.length)) {
           return s
         }
-        const id = annotation.browserPageId
         const next = [...existing, sanitizeBrowserPageAnnotation(annotation)]
         return {
-          browserAnnotationsByPageId: withNote(s.browserAnnotationsByPageId, id, next),
+          browserAnnotationsByPageId: {
+            ...s.browserAnnotationsByPageId,
+            [annotation.browserPageId]: next
+          },
           browserAnnotationMarkerIdsByPageId: retainBrowserAnnotationMarkerIds(
             s.browserAnnotationMarkerIdsByPageId,
             annotation.browserPageId,
@@ -51,9 +49,13 @@ export function createBrowserAnnotationActions(
           return s
         }
         const updated = sanitizeBrowserPageAnnotation({ ...target, ...patch })
-        const list = existing.map((a) => (a.id === annotationId ? updated : a))
         return {
-          browserAnnotationsByPageId: withNote(s.browserAnnotationsByPageId, pageId, list)
+          browserAnnotationsByPageId: {
+            ...s.browserAnnotationsByPageId,
+            [pageId]: existing.map((annotation) =>
+              annotation.id === annotationId ? updated : annotation
+            )
+          }
         }
       }),
     deleteBrowserPageAnnotation: (pageId, annotationId) =>
@@ -69,7 +71,6 @@ export function createBrowserAnnotationActions(
         } else {
           delete nextByPageId[pageId]
         }
-        linkRecordWrite(nextByPageId, s.browserAnnotationsByPageId, [pageId])
         return {
           browserAnnotationsByPageId: nextByPageId,
           browserAnnotationMarkerIdsByPageId: retainBrowserAnnotationMarkerIds(
@@ -88,9 +89,6 @@ export function createBrowserAnnotationActions(
           markers === s.browserAnnotationMarkerIdsByPageId
         ) {
           return s
-        }
-        if (notes !== s.browserAnnotationsByPageId) {
-          linkRecordWrite(notes, s.browserAnnotationsByPageId, [pageId])
         }
         return { browserAnnotationsByPageId: notes, browserAnnotationMarkerIdsByPageId: markers }
       }),
@@ -124,7 +122,6 @@ export function createBrowserAnnotationActions(
         } else {
           delete nextByPageId[pageId]
         }
-        linkRecordWrite(nextByPageId, s.browserAnnotationsByPageId, [pageId])
         return {
           browserAnnotationsByPageId: nextByPageId,
           browserAnnotationMarkerIdsByPageId: retainBrowserAnnotationMarkerIds(

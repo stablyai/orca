@@ -26,7 +26,7 @@ const DIRECTORY_SPECIFIER = /(?:^|[\\/])\.{0,2}$/
 const EXTENSION_CANDIDATES_BY_FAMILY: Record<LanguageFamilyId, readonly string[]> = {
   ecmascript: ECMASCRIPT_SUFFIXES,
   // CPython imports a package (`foo/__init__.py`) ahead of a same-named module (`foo.py`).
-  python: ['/__init__.py', '.py', '.pyi', ''],
+  python: ['/__init__.py', '.py', '/__init__.pyi', '.pyi', ''],
   // C++ includes frequently name extensionless headers (e.g. `#include "MyHeader"`).
   cpp: ['', '.h', '.hpp', '.hh', '.hxx', '.c', '.cpp'],
   go: [''],
@@ -46,8 +46,10 @@ const ES_SUFFIX_SUBSTITUTIONS: Record<string, readonly string[]> = {
   '.jsx': ['.jsx', '.tsx', '.ts', '.d.ts']
 }
 
+export const PYTHON_PACKAGE_INIT_PATH = /(?:^|\/)__init__\.pyi?$/
+
 const MODULE_FILE_SUFFIXES: Partial<Record<LanguageFamilyId, readonly string[]>> = {
-  python: ['.py', '/__init__.py'],
+  python: ['.py', '/__init__.py', '.pyi', '/__init__.pyi'],
   rust: ['.rs', '/mod.rs']
 }
 
@@ -108,6 +110,18 @@ export function isRelativeSpecifier(specifier: string): boolean {
     specifier === '.' ||
     specifier === '..'
   )
+}
+
+const MAX_ANCESTOR_DEPTH = 64
+
+/** The directories above a worktree-relative file, nearest first, ending with the root (`''`). */
+export function listAncestorDirectories(relativePath: string): string[] {
+  const parts = normalizePosixUnderRoot(relativePath)?.split('/').slice(0, -1) ?? []
+  const dirs: string[] = []
+  for (let depth = parts.length; depth > 0 && dirs.length < MAX_ANCESTOR_DEPTH; depth -= 1) {
+    dirs.push(parts.slice(0, depth).join('/'))
+  }
+  return [...dirs, '']
 }
 
 /** Normalizes a POSIX relative path under the worktree root, rejecting null bytes, absolute/UNC/drive paths, and escapes above root. */
@@ -182,7 +196,8 @@ export function buildEcmascriptCandidatesForBase(resolvedBase: string): string[]
 export function buildRelativeImportCandidates(
   currentRelativePath: string,
   specifier: string,
-  family: LanguageFamilyId
+  family: LanguageFamilyId,
+  passive = false
 ): string[] {
   const normalizedCurrent = currentRelativePath.replace(/\\/g, '/').replace(/^\/+/, '')
   const currentDirParts = normalizedCurrent.split('/').slice(0, -1)
@@ -213,6 +228,9 @@ export function buildRelativeImportCandidates(
   const result: string[] = []
   const seen = new Set<string>()
   for (const suffix of orderedSuffixes) {
+    if (passive && suffix === '/__init__.pyi') {
+      continue
+    }
     const candidate = `${resolvedBase}${suffix}`
     if (!seen.has(candidate)) {
       seen.add(candidate)

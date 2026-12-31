@@ -95,7 +95,7 @@ export function useAppSessionPersistence(): void {
       waitForWriteHold: moveInRehydrator.waitForWriteHold,
       onPersistError: (error) => console.warn('[session] Session patch failed:', error),
       onReady: (controls) => {
-        flushPendingSessionWrite = controls.flushNowOrThrow
+        flushPendingSessionWrite = controls.flushNow
         registerSessionWriteFlush(controls.flushNowOrThrow, controls.resendUnkept)
         resumeAfterHold = controls.resumeAfterHold
         runHydration = controls.runHydration

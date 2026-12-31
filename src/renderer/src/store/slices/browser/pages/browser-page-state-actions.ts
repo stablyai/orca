@@ -245,9 +245,6 @@ export function createBrowserPageStateActions(
             )
           }
         }
-        linkRecordWrite(nextState.browserPagesByWorkspace, s.browserPagesByWorkspace, [
-          workspace.id
-        ])
         linkRecordWrite(nextState.browserTabsByWorktree, s.browserTabsByWorktree, [
           workspace.worktreeId
         ])

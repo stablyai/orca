@@ -6,10 +6,6 @@ import type { PureClientDesktopOverlayPatch } from '../../../../../shared/worksp
 import type { AppState } from '@/store/types'
 import { pureClientDraftTabKey } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
 import type { PersistedOpenFile } from '../../../../../shared/workspace-session/workspace-session-state-types'
-import {
-  setFrameDrawnServerWorkspaces,
-  setPureClientPartitionFrozen
-} from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { recoveredDraftPatches } from './pure-client-desktop-overlay-diff'
 import { createPureClientDesktopOverlaySync } from './pure-client-desktop-overlay-sync'
 import {
@@ -17,10 +13,7 @@ import {
   onOverlayBackendConnection,
   scheduleRecoveringTexts
 } from './pure-client-freeze-controller'
-import {
-  flushPureClientDesktopOverlays,
-  installFrozenPureClientOverlayOwner
-} from './pure-client-overlay-flush'
+import { flushPureClientDesktopOverlays } from './pure-client-overlay-flush'
 
 const ENV_ID = 'env-overlay-sync'
 const HOST_ID = toRuntimeExecutionHostId(ENV_ID)
@@ -497,7 +490,6 @@ describe('flushPureClientDesktopOverlays', () => {
   }
 
   afterEach(() => {
-    setPureClientPartitionFrozen(ENV_ID, false)
     vi.unstubAllGlobals()
   })
 
@@ -513,15 +505,12 @@ describe('flushPureClientDesktopOverlays', () => {
         }
       }
     })
-    let state = { ...makeBaseState(), workspaceSessionReady: true, hydrationSucceeded: true }
-    let notify: (s: AppState) => void = () => {}
-    const sub = (f: (s: AppState) => void) => ((notify = f), () => {})
-    const stopOwner = installFrozenPureClientOverlayOwner({ getState: () => state, subscribe: sub })
+    let state = makeBaseState()
     const controller = createPureClientFreezeController(ENV_ID, () => state)
     controller.settle(true, false)
     patches.length = 0
     state = withTypedDraft(state)
-    notify(state)
+    controller.onStoreChange(state, true)
     expect(patches).toEqual([])
     void flushPureClientDesktopOverlays()
     expect(Object.values(patches[0]?.draftsSet ?? {})).toMatchObject([
@@ -529,12 +518,11 @@ describe('flushPureClientDesktopOverlays', () => {
     ])
     // The server may take a moment to move the tab: typing until then goes along too.
     state = { ...state, editorDrafts: { [filePath]: 'typed more' } }
-    notify(state)
+    controller.onStoreChange(state, true)
     expect(Object.values(patches[1]?.draftsSet ?? {})).toMatchObject([
       { filePath, dirtyDraftContent: 'typed more' }
     ])
     controller.close(false)
-    stopOwner()
   })
 
   it('sends the latest text before a returning frame can take its tab, even with the server offline', async () => {
@@ -615,66 +603,5 @@ describe('flushPureClientDesktopOverlays', () => {
     const state = withTypedDraft(makeBaseState())
     expect(await Promise.all([sync.flush(state), sync.flush(state)])).toEqual([false, false])
     sync.dispose()
-  })
-
-  it('retains unacknowledged edits, discards, selections, and browser updates', async () => {
-    vi.useFakeTimers()
-    type P = PureClientDesktopOverlayPatch
-    const [W, B, base] = [WORKTREE_ID, BROWSER_TAB_ID, withTypedDraft(makeBaseState())]
-    const [key, bp] = [pureClientDraftTabKey(W, filePath), base.browserPagesByWorkspace[B]![0]!]
-    const sent: P[] = []
-    const tick = (n: number) => vi.advanceTimersByTimeAsync(n)
-    const g1 = (t: string) => [{ id: 'g-1', worktreeId: W, activeTabId: t, tabOrder: [t] }]
-    const pageOf = (url: string, sessionProfileId: string): AppState => ({
-      ...base,
-      groupsByWorktree: { [W]: g1(filePath) },
-      browserPagesByWorkspace: { [B]: [{ ...bp, url }] },
-      browserTabsByWorktree: { [W]: [{ ...bp, id: B, sessionProfileId }] }
-    })
-    const init = pageOf('https://a.example', 'p-a')
-    const dOf = (x?: P) => x?.draftsSet?.[key]?.dirtyDraftContent
-    const tOf = (x?: P) => x?.tabSelectionSet?.[W]?.groups['g-1']?.activeTabId
-    let resolveP: (ok: boolean) => void = () => {}
-    let mode: 'p' | 'f' | 't' | 'ok' = 'p'
-    const sendPatch = (_e: string, p: P) => {
-      const m = (sent.push(p), mode)
-      mode = 'ok'
-      if (m === 't') {
-        throw new Error('boom')
-      }
-      return m === 'p' ? new Promise<boolean>((r) => void (resolveP = r)) : m !== 'f'
-    }
-    setFrameDrawnServerWorkspaces(ENV_ID, new Set([W]))
-    const s = createPureClientDesktopOverlaySync(ENV_ID, { initialState: init, sendPatch })
-    const [fl, f0] = [(x: AppState) => s.flush(x), init.openFiles[0]!]
-    try {
-      const [stB, stD] = ['B', 'D'].map((v) => ({ ...init, editorDrafts: { [filePath]: v } }))
-      void (s.sync(stB!), await tick(500))
-      const [f1, f2] = [fl(stB!), fl(stB!)]
-      resolveP(false)
-      const rB = [await Promise.all([f1, f2]), await fl(stB!), dOf(sent.at(-1))]
-      expect(rB).toEqual([[false, false], true, 'B'])
-      const clean = { ...init, openFiles: [{ ...f0, isDirty: false }], editorDrafts: {} }
-      void ((mode = 'f'), s.sync(clean))
-      const ended = { draftsRemove: [key], draftsEnded: [key] }
-      expect([await fl(clean), await fl(clean), sent.at(-1)]).toMatchObject([false, true, ended])
-      void (s.sync(stD!), await tick(600))
-      expect(dOf(sent.at(-1))).toBe('D')
-      const [t2, t3] = ['tab-2', 'tab-3'].map((t) => ({
-        ...stD!,
-        groupsByWorktree: { [W]: g1(t) }
-      }))
-      mode = 'f'
-      expect([await fl(t2!), await fl(t2!), tOf(sent.at(-1))]).toEqual([false, true, 'tab-2'])
-      mode = 't'
-      expect([await fl(t3!), await fl(t3!), tOf(sent.at(-1))]).toEqual([false, true, 'tab-3'])
-      mode = 'f'
-      const pb = { ...t3!, ...pageOf('https://b.example', 'p-b'), editorDrafts: stD!.editorDrafts }
-      const closed = { ...t3!, browserPagesByWorkspace: {}, browserTabsByWorktree: {} }
-      const rm = { browserPagesRemove: [B], browserTabMetaRemove: [B] }
-      expect([await fl(pb), await fl(closed), sent.at(-1)]).toMatchObject([false, true, rm])
-    } finally {
-      void (s.dispose(), setFrameDrawnServerWorkspaces(ENV_ID, new Set()), vi.useRealTimers())
-    }
   })
 })

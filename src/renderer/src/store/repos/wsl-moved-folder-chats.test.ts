@@ -8,7 +8,6 @@ import {
   settle
 } from '../../runtime/workspace-layout/server/testing/server-layout-frames.test-fixture'
 import { createFakeServerMain } from '../../runtime/workspace-layout/server/testing/server-layout-editor-handover.test-fixture'
-import { setPureClientPartitionFrozen } from '../../runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import type { LayoutCommand } from '#shared/workspace-layout/workspace-layout-command-types'
 
 type Mocks = {
@@ -281,7 +280,6 @@ beforeEach(() => {
 afterEach(() => {
   uninstall()
   uninstall = () => {}
-  setPureClientPartitionFrozen('wsl:Ubuntu', false)
   ownedBy('main')
   vi.unstubAllGlobals()
   useAppStore.setState(useAppStore.getInitialState(), true)

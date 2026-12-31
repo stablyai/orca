@@ -2,7 +2,7 @@ import type { HostStatusReply } from '../../transport/hosts/host-status-reply-sc
 import type {
   ConnectorLinkDeepLink,
   ConnectorLinkSource
-} from '../../../../src/shared/connectors/connector-return-link-url'
+} from '#shared/connectors/connector-return-link-url'
 import type {
   BridgeTerminalToolbar,
   BridgeTerminalKeyId,
@@ -279,8 +279,8 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
           publishRoute: (route: BridgeInitRoute) => current()?.publishRoute(route),
           publishSafeAreaInsets: (insets: BridgeSafeAreaInsets) =>
             current()?.publishSafeAreaInsets(insets),
-          publishKeyboardInset: (height: number, motionMs?: number) =>
-            current()?.publishKeyboardInset(height, motionMs),
+          publishKeyboardInset: (...told: Parameters<BridgeHost['publishKeyboardInset']>) =>
+            current()?.publishKeyboardInset(...told),
           publishFoldDivision: (division: BridgeFoldDivision | null) =>
             current()?.publishFoldDivision(division),
           publishTerminalKeyRail: (keys: BridgeTerminalKeyRail) =>

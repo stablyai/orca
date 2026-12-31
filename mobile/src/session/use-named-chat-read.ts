@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { structuredSessionIdFromNotificationPane } from '../../../src/shared/agent-session/view/structured-session-notification-pane'
-import { isBotGroupMemberSession } from '../../../src/shared/bots/groups/bot-group-member-session'
-import { encodeNativeChatTranscriptIdentity } from '../../../src/shared/native-chat/transcript/messages/native-chat-transcript-retention'
+import { structuredSessionIdFromNotificationPane } from '#shared/agent-session/view/structured-session-notification-pane'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group-member-session'
+import { encodeNativeChatTranscriptIdentity } from '#shared/native-chat/transcript/messages/native-chat-transcript-retention'
 import type { MobileSessionGroups } from './mobile-session-groups'
 import { readNamedChat } from './native-chat/agent-session/named-chat-read'
 import {
