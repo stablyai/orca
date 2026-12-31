@@ -14330,7 +14330,7 @@
           "regenerate": "Regenerar",
           "generate": "Generar código QR",
           "refresh": "Actualizar interfaces de red",
-          "overview": "Genera un código QR y luego escanéalo en Orca Mobile, en «Emparejar un equipo».",
+          "generateAndScan": "Genera un código QR y luego escanéalo en Orca Mobile.",
           "step1Title": "Método de conexión",
           "step2Title": "Dirección de este equipo",
           "step2LocalDescription": "El teléfono debe poder conectarse a esta dirección por Tailscale o Wi‑Fi.",
@@ -18351,7 +18351,7 @@
           "androidHelp": {
             "guide": "Guía de instalación"
           },
-          "openAppAndScan": "Abre Orca Mobile, toca <strong>Emparejar un equipo</strong> y escanea el código."
+          "scanWithApp": "Abre Orca Mobile y escanea este código."
         },
         "MobilePage": {
           "e17393c6a3": "Vista previa del teléfono",
@@ -35443,7 +35443,8 @@
       "picked": "Selección: {{count}}",
       "filter": "Filtrar bots",
       "pickTwo": "Elige 2 o más bots",
-      "sameComputer": "Los bots de un grupo deben estar en el mismo equipo.",
+      "changeOnGroupComputer": "Para añadir o quitar bots que no están en {{host}}, abre este grupo en Orca allí.",
+      "notChangeableHere": "Los bots que no están en el equipo del grupo no se pueden cambiar desde aquí.",
       "pairedComputersOnly": "Los grupos solo pueden añadir bots de equipos emparejados.",
       "relayedWslUnsupported": "Los bots del host WSL de otro equipo solo pueden estar en un grupo con bots de ese mismo host.",
       "needsLocalBot": "Este grupo necesita al menos un bot en este equipo.",
@@ -36069,7 +36070,13 @@
       "mcpServerNameTaken": "Este host ya tiene un servidor llamado {{name}}.",
       "mcpServerStale": "Este servidor ha cambiado desde que abriste el editor. Vuelve a abrirlo antes de guardar.",
       "agentDisabledWithAlternatives": "El agente del bot «{{agent}}» está desactivado en Ajustes → Agentes en este host. Agentes disponibles en este host: {{agents}}.",
-      "agentDisabledNoAlternatives": "El agente del bot «{{agent}}» está desactivado en Ajustes → Agentes en este host. No hay agentes de bot ejecutables disponibles actualmente en este host."
+      "agentDisabledNoAlternatives": "El agente del bot «{{agent}}» está desactivado en Ajustes → Agentes en este host. No hay agentes de bot ejecutables disponibles actualmente en este host.",
+      "deleteChatsUnavailable": "Orca no puede abrir los chats de este bot ahora mismo, así que no se eliminó nada.",
+      "deleteWorkerRunning": "En su carpeta sigue en ejecución un worker que no inició. Detenlo y luego elimina el bot.",
+      "deleteSharedWorkspace": "Otro bot usa el espacio de trabajo de este bot, así que no se puede eliminar.",
+      "deleteTrashFailed": "No se pudieron mover sus archivos a la Papelera, así que no se eliminó nada.",
+      "deleteRecycleBinFailed": "No se pudieron mover sus archivos a la Papelera de reciclaje, así que no se eliminó nada.",
+      "deleteUnfinished": "No se pudo eliminar uno de los chats de este bot. Elimina el bot otra vez para terminar."
     },
     "templateSkills": {
       "nameWithFolder": "{{name}} ({{folder}})",

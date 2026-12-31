@@ -14108,7 +14108,7 @@
           "regenerate": "QR コードを再生成",
           "generate": "QR コードを生成",
           "refresh": "ネットワークインターフェースを更新",
-          "overview": "QR コードを生成し、Orca Mobile の「コンピュータをペアリング」からスキャンしてください。",
+          "generateAndScan": "QR コードを生成し、Orca Mobile でスキャンしてください。",
           "step1Title": "接続方法",
           "step2Title": "このコンピュータのアドレス",
           "step2LocalDescription": "スマートフォンが Tailscale または Wi‑Fi でこのアドレスに到達できる必要があります。",
@@ -18064,7 +18064,7 @@
           "androidHelp": {
             "guide": "インストールガイド"
           },
-          "openAppAndScan": "Orca Mobile を開き、<strong>デスクトップのペアリング</strong>をタップしてコードをスキャンしてください。"
+          "scanWithApp": "Orca Mobile を開き、このコードをスキャンしてください。"
         },
         "MobilePage": {
           "e17393c6a3": "スマートフォンプレビュー",
@@ -18111,7 +18111,7 @@
             "005afbad3d": "たった今",
             "04a94cadee": "ワークツリー 40 個 · アクティブ 5 個",
             "b5308d5e2c": "M1 Mini",
-            "aefd110ea5": "デスクトップとペアリング",
+            "aefd110ea5": "コンピュータをペアリング",
             "d08ee9c466": "新規ワークスペース",
             "aa44b4a6b2": "Issue とレビューを閲覧",
             "eda5c8d01b": "自動化",
@@ -34838,7 +34838,8 @@
       "picked": "{{count}} 件選択",
       "filter": "ボットを絞り込む",
       "pickTwo": "ボットを 2 つ以上選択してください",
-      "sameComputer": "グループ内のボットは同じコンピュータ上にある必要があります。",
+      "changeOnGroupComputer": "{{host}} 以外のボットを追加または削除するには、そのコンピュータの Orca でこのグループを開いてください。",
+      "notChangeableHere": "グループのコンピュータ以外にあるボットは、ここから変更できません。",
       "pairedComputersOnly": "グループに追加できるのは、ペアリングされたコンピュータのボットのみです。",
       "relayedWslUnsupported": "別のコンピュータの WSL ホスト上のボットは、同じホスト上のボットとだけグループにできます。",
       "needsLocalBot": "このグループには、このコンピュータ上のボットが少なくとも 1 件必要です。",
@@ -35461,7 +35462,13 @@
       "composioKeyMissingPermission": "この Composio のキーには、Orca が必要とする権限がありません。",
       "itemsReadOnly": "この Orca は、項目を最後に変更した Orca より古いバージョンです。編集するには Orca を更新してください。",
       "agentDisabledWithAlternatives": "ボットの Agent「{{agent}}」は、このホストの「設定 → Agent」でオフになっています。このホストで利用できる Agent: {{agents}}。",
-      "agentDisabledNoAlternatives": "ボットの Agent「{{agent}}」は、このホストの「設定 → Agent」でオフになっています。このホストで実行できるボットの Agent は現在ありません。"
+      "agentDisabledNoAlternatives": "ボットの Agent「{{agent}}」は、このホストの「設定 → Agent」でオフになっています。このホストで実行できるボットの Agent は現在ありません。",
+      "deleteChatsUnavailable": "現在このボットのチャットを開けないため、何も削除されませんでした。",
+      "deleteWorkerRunning": "このボットが開始していないワーカーが、フォルダー内でまだ実行中です。停止してからボットを削除してください。",
+      "deleteSharedWorkspace": "別のボットがこのボットのワークスペースを使用しているため、削除できません。",
+      "deleteTrashFailed": "ファイルをゴミ箱に移動できなかったため、何も削除されていません。",
+      "deleteRecycleBinFailed": "ファイルをごみ箱に移動できなかったため、何も削除されていません。",
+      "deleteUnfinished": "このボットのチャットの 1 つを削除できませんでした。もう一度ボットを削除して完了してください。"
     },
     "templateSkills": {
       "nameWithFolder": "{{name}}（{{folder}}）",

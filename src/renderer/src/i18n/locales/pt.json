@@ -11985,7 +11985,7 @@
         },
         "MobilePairingSetupSection": {
           "title": "Parear um celular",
-          "overview": "Gere um código QR e depois escaneie-o no Orca Mobile em Parear Desktop.",
+          "generateAndScan": "Gere um código QR e depois escaneie-o no Orca Mobile.",
           "step1Title": "Conexão",
           "step2Title": "Endereço deste computador",
           "step2LocalDescription": "O celular precisa conseguir alcançar este endereço via Tailscale ou Wi-Fi.",
@@ -21323,7 +21323,7 @@
           "androidHelp": {
             "guide": "Guia de instalação"
           },
-          "openAppAndScan": "Abra o Orca Mobile, toque em <strong>Parear Desktop</strong> e escaneie o código."
+          "scanWithApp": "Abra o Orca Mobile e escaneie este código."
         },
         "WindowsFirewallNotice": {
           "repair-success": "O Firewall do Windows agora permite o Orca Mobile em redes privadas",
@@ -34826,7 +34826,8 @@
       "picked": "Escolhidos: {{count}}",
       "filter": "Filtrar bots",
       "pickTwo": "Escolha 2 ou mais bots",
-      "sameComputer": "Bots em um grupo precisam estar no mesmo computador.",
+      "changeOnGroupComputer": "Para adicionar ou remover bots que não estão em {{host}}, abra este grupo no Orca lá.",
+      "notChangeableHere": "Bots que não estão no computador do grupo não podem ser alterados daqui.",
       "homeUnavailable": "O espaço de trabalho principal de “{{name}}” em {{host}} não está disponível.",
       "createdNotOpened": "“{{name}}” foi criado, mas não foi possível abri-lo.",
       "retryOpen": "Tentar de novo",
@@ -35611,7 +35612,13 @@
       "composioKeyMissingPermission": "Esta chave do Composio não tem uma permissão de que o Orca precisa.",
       "itemsReadOnly": "Este Orca é mais antigo que o que alterou seus itens por último. Atualize o Orca para editá-los.",
       "agentDisabledWithAlternatives": "O agente do bot \"{{agent}}\" está desativado em Configurações → Agentes neste host. Agentes disponíveis neste host: {{agents}}.",
-      "agentDisabledNoAlternatives": "O agente do bot \"{{agent}}\" está desativado em Configurações → Agentes neste host. Nenhum agente de bot executável está disponível neste host no momento."
+      "agentDisabledNoAlternatives": "O agente do bot \"{{agent}}\" está desativado em Configurações → Agentes neste host. Nenhum agente de bot executável está disponível neste host no momento.",
+      "deleteChatsUnavailable": "O Orca não consegue abrir os chats deste bot agora, então nada foi excluído.",
+      "deleteWorkerRunning": "Um worker que ele não iniciou ainda está em execução na pasta dele. Pare-o e depois exclua o bot.",
+      "deleteSharedWorkspace": "Outro bot usa o espaço de trabalho deste bot, então ele não pode ser excluído.",
+      "deleteTrashFailed": "Não foi possível mover os arquivos dele para a Lixeira, então nada foi excluído.",
+      "deleteRecycleBinFailed": "Não foi possível mover os arquivos dele para a Lixeira, então nada foi excluído.",
+      "deleteUnfinished": "Não foi possível excluir um dos chats deste bot. Exclua o bot de novo para concluir."
     },
     "google": {
       "bot": {
