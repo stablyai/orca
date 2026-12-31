@@ -8,8 +8,8 @@ import {
 import { ACP_SESSION_UPDATE_METHODS } from './acp-session-update-fields'
 
 /**
- * Whether each chat's agent gets its own daemon relay. Not when its server is shared (that has its
- * own relay path); when a private temp folder must go at the launch's exit; when a sign-in link is
+ * Whether each chat's agent gets its own daemon relay. Not when chats share its server, which no
+ * one chat's relay can own; when a private temp folder must go at the launch's exit; when a sign-in link is
  * read from stderr as it arrives, which a relay only sends at exit; when the agent must be seen to
  * exit before an account switch writes its login; or when steering overlaps prompts, which a relay
  * that expects one prompt at a time does not follow.
