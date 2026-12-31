@@ -3427,7 +3427,9 @@
       "searchNeedsYou": "確認が必要を検索"
     },
     "computers": {
-      "pairComputer": "コンピュータをペアリング"
+      "pairComputer": "コンピュータをペアリング",
+      "updateLabel": "{{state}}、{{computer}} の Orca",
+      "updateAllNote": "各コンピューターは再起動中、一時的に接続できなくなります。チャットやターミナルが停止する場合は、先に確認します。"
     },
     "hostCard": {
       "activeCount": "{{count}} 件アクティブ",
@@ -3546,9 +3548,7 @@
       "orca": "Orca",
       "updatingTo": "{{version}} に更新中…",
       "hide": "非表示",
-      "version": "バージョン",
       "updateOrca": "Orca を更新",
-      "restarting": "{{host}} の Orca を再起動中…",
       "notBack": "{{host}} がまだオンラインに戻っていません",
       "mayStillInstall": "まだインストール中の可能性があります。",
       "checkAgain": "再確認",
@@ -3556,7 +3556,6 @@
       "restartOrca": "Orca を再起動",
       "downloading": "ダウンロード中",
       "percent": "{{percent}}%",
-      "download": "ダウンロード",
       "failedGeneric": "更新が完了する前に停止しました。",
       "failedManual": "このコンピュータは手動で更新する必要があります。",
       "failedPolicy": "この更新は更新ポリシーで許可されていません。",
@@ -3568,7 +3567,6 @@
       "failedTimeout": "更新について、コンピュータからの応答がなくなりました。",
       "failedOffline": "コンピュータとの接続が切れました。",
       "impactUnknown": "実行中の項目を確認できませんでした。Orca が直接実行している Agent とターミナルは停止します。",
-      "willRestart": "再起動の対象",
       "moreRestart": "ほか {{number}} 件",
       "sshTerminal": "SSH ターミナル",
       "chat": "チャット",
@@ -3604,7 +3602,19 @@
         "serveUpdateIncomplete": "サーバーのアップデートが完了しませんでした: {{reason}}",
         "updateServerUnreachable": "更新サーバーに接続できませんでした。数分後にもう一度お試しください。",
         "releaseNotReady": "このデバイス向けの新しいリリースはまだ利用できません。後でもう一度確認してください。"
-      }
+      },
+      "waitingNote": "何も実行されていない状態になると Orca が再起動します。アプリを開いたままにしてください。",
+      "restartingNote": "{{host}} は一時的に接続できなくなります。",
+      "hideNote": "これを隠して作業を続けられます。開いているターミナルは動き続けます。",
+      "restartWhenQuiet": "何も実行されていないときに再起動",
+      "restartNow": "今すぐ再起動",
+      "downloaded": "ダウンロード済み",
+      "downloadingVersion": "{{version}} をダウンロード中",
+      "waitingStep": "実行中のものがなくなるのを待っています",
+      "restartingStep": "Orca を再起動中",
+      "restartStops": "今すぐ再起動すると停止するもの",
+      "waitingToRestart": "再起動待ち",
+      "readyToRestart": "再起動"
     },
     "updateNotice": {
       "toast": "{{host}} の Orca を更新する必要があります",
