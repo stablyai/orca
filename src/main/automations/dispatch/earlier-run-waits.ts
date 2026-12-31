@@ -35,8 +35,8 @@ async function turnWaitingAtLimit(chat: string): Promise<string | null> {
   return waits === 'pending' ? cut!.turnItemId : null
 }
 
-/** Whether a later event needs its own run: this one waits at a limit, or in a closed chat. Throws
- *  when its chat can't be read. */
+/** Whether a later event needs its own run: this one waits at a limit, in a closed chat, or behind a
+ *  cleared context, which only a later turn frees. Throws when its chat can't be read. */
 export async function eventNeedsOwnRun(open: AutomationRun): Promise<boolean> {
   const host = getStructuredAgentSessionHost()
   const chat = open.chatSessionId
@@ -53,10 +53,13 @@ export async function eventNeedsOwnRun(open: AutomationRun): Promise<boolean> {
   const cards = await Promise.all(ids.map((id) => queuedMessages.get(id)))
   const closed = !isUsageLimitChatOpen(host.deps.store, chat)
   const pauses = await queuedMessages.pauses()
-  return cards.some(
-    (card) =>
-      card?.state === 'waiting' && (closed || queuePauseHolding(pauses, card)?.usageLimit === true)
-  )
+  return cards.some((card) => {
+    if (card?.state !== 'waiting') {
+      return false
+    }
+    const pause = queuePauseHolding(pauses, card)
+    return closed || pause?.usageLimit === true || pause?.reason === 'cleared'
+  })
 }
 
 /** Whether a shared chat's limit wait is one of these runs' own, back through its continues. */

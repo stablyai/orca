@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { activeProviderContext } from '#shared/agent-session/conversation-context/agent-session-provider-context'
 import {
   agentJournalItemKey,
@@ -32,7 +33,10 @@ import {
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { manualPickChat } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limit-manual-pick-chat.test-fixture'
 import { reading } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limit-relaunched-chat.test-fixture'
-import { appendRunningTurn } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limited-turn.test-fixture'
+import {
+  appendFailedTurn,
+  appendRunningTurn
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limited-turn.test-fixture'
 import { closeTestStores, testState } from '../../persistence/persistence-test-harness'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import {
@@ -68,9 +72,9 @@ afterEach(async () => {
 })
 
 /** A bot's Home whose first message waits at a usage limit, or behind a running turn. */
-async function busyHome(waitsAt: 'limit' | 'turn') {
+async function busyHome(waitsAt: 'limit' | 'turn', continueOn: boolean) {
   if (waitsAt === 'limit') {
-    const limited = await manualPickChat({ continueOn: false })
+    const limited = await manualPickChat({ continueOn })
     return { rig: limited.current, limited }
   }
   const rig = await createQueuedMessageTestRig({ restartable: true })
@@ -83,8 +87,8 @@ async function busyHome(waitsAt: 'limit' | 'turn') {
   return { rig, limited: null }
 }
 
-async function eventBot(waitsAt: 'limit' | 'turn') {
-  const { rig, limited } = await busyHome(waitsAt)
+async function eventBot(waitsAt: 'limit' | 'turn', continueOn = false) {
+  const { rig, limited } = await busyHome(waitsAt, continueOn)
   setStructuredAgentSessionHost(rig.host)
   let bot: Bot = { ...savedBot, agent: 'codex', chatSessionId: OLD_HOME }
   const { store, automation } = await storeWith({
@@ -283,6 +287,30 @@ async function eventBot(waitsAt: 'limit' | 'turn') {
       }
       return taken()!
     },
+    crashTurn: () =>
+      appendFailedTurn(
+        rig.journal(),
+        { fence: 1, name: 'work' },
+        agentSessionFailureFact('providerExited')
+      ),
+    /** The person's /new in the same chat, once nothing runs there. */
+    clearContext: () =>
+      eventually(async () => {
+        const fields = { command: 'clear' as const }
+        const sent = rig.envelope(fields, 'agentSession.conversationCommand', hostTestOperationId())
+        const expectedRuntimeFence = rig.store.getRecord(OLD_HOME)!.lease.runtimeFence
+        expect(
+          await rig.host.conversationCommand(QUEUED_RIG_CALLER, {
+            envelope: { ...sent, expectedRuntimeFence },
+            ...fields
+          })
+        ).toMatchObject({ ok: true })
+      }),
+    /** Past the reset, and past the day in which Orca would still continue by itself. */
+    passReset: async () => {
+      await passTo(3_660_000)
+      await passTo(30 * 3_600_000)
+    },
     changeAgent: () => (bot = { ...bot, agent: 'claude' }),
     closeHome: () => closeChat(OLD_HOME),
     failNextHome: () => (homeCanOpen = false),
@@ -371,6 +399,33 @@ it.each([{ account: 'the limited account' }, { account: 'a hand-picked account w
     expect(home.delivered()).toEqual([
       [first.id, `${first.id} in old Home`],
       [second.id, `${second.id} in old Home`]
+    ])
+  }
+)
+
+it.each([
+  { held: 'at a limit with automatic resume on', waitsAt: 'limit', continueOn: true },
+  { held: 'at a limit with automatic resume off', waitsAt: 'limit', continueOn: false },
+  { held: 'behind a crashed turn', waitsAt: 'turn', continueOn: false }
+] as const)(
+  'an event waiting $held when the context is cleared swallows no later event, and both answer once',
+  async ({ waitsAt, continueOn }) => {
+    const home = await eventBot(waitsAt, continueOn)
+    const first = await home.comment()
+    if (waitsAt === 'turn') {
+      await home.crashTurn()
+    }
+    await home.clearContext()
+    if (waitsAt === 'limit') {
+      await home.passReset()
+    }
+    const second = await home.comment()
+    expect(second.id).not.toBe(first.id)
+    await home.finish(second)
+    await home.finish(first)
+    expect(home.delivered()).toEqual([
+      [second.id, `${second.id} in old Home`],
+      [first.id, `${first.id} in old Home`]
     ])
   }
 )
