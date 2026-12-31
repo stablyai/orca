@@ -105,8 +105,9 @@ export function matchDestination(_id: string, search: string, keywords: string[]
   }
   const rawScore = composedCommandFilter(name, query)
   // Raw scoring keeps baseline cmdk ranking when folding changes nothing beyond lowercase.
+  const folded = foldSearchText(name)
   const foldedScore =
-    normalized === name.toLowerCase() ? rawScore : composedCommandFilter(normalized, query)
+    folded === name.toLowerCase() ? rawScore : composedCommandFilter(folded, query)
   return Math.max(rawScore, foldedScore) * 0.5
 }
 
