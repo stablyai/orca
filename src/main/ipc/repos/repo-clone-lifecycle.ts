@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
 import type { Store } from '../../persistence/loading-store/store'
 import type { Repo } from '#shared/repository/repo-types'
-import { isFolderRepo } from '#shared/repository/repo-kind'
+import { getRepoKind, isFolderRepo } from '#shared/repository/repo-kind'
 import { DEFAULT_REPO_BADGE_COLOR } from '#shared/repository/appearance/repo-badge-color'
 import { getGitCloneFailureMessage } from '#shared/git/remotes/git-clone-failure-message'
 import { gitSpawnAfterWindowsEnvironmentReady } from '../../git/command-runner/git-spawn'
@@ -25,7 +25,7 @@ import {
 import {
   type ClaimedCloneTarget,
   cleanupClaimedCloneTarget,
-  cloneUrlFromForgePage,
+  cloneUrlFromPaste,
   deriveValidatedClonePath,
   getClonePathComparisonKey,
   getSavedProjectPathKeys
@@ -75,11 +75,12 @@ export function registerRepoCloneHandlers(
   })
 
   // Remote projects can share this path string without belonging to this clone host.
-  const findLocalSaved = (pathKeys: string[]): Repo | undefined =>
+  const findLocalSaved = (pathKeys: string[], kind?: 'git'): Repo | undefined =>
     store
       .getRepos()
       .find(
         (r) =>
+          (!kind || getRepoKind(r) === kind) &&
           pathKeys.includes(getClonePathComparisonKey(r.path)) &&
           getRepoExecutionHostId(r) === LOCAL_EXECUTION_HOST_ID
       )
@@ -98,24 +99,26 @@ export function registerRepoCloneHandlers(
   )
 
   ipc.handle('repos:clone', async (event, requested: RepoCloneArgs): Promise<Repo> => {
-    const args = { ...requested, url: cloneUrlFromForgePage(requested.url) }
-    const { clonePath, saved } = await admitClonePath(
-      store,
-      deriveValidatedClonePath(args),
-      args.url
-    )
-    if (saved) {
-      emitRepoAdded('clone_url', true, true)
-      return saved
-    }
-    // Register before canonicalization and lock wait so Cancel can abort at any pre-spawn point.
+    // Register before the first await so Cancel can abort at any pre-spawn point.
     const pendingController = new AbortController()
     addPendingDesktopCloneController(pendingController)
     let savedPathKeys: string[] = []
     const add = startProjectAdd()
-    const findSaved = (): Repo | undefined => findLocalSaved(savedPathKeys)
+    const findSaved = (kind?: 'git'): Repo | undefined => findLocalSaved(savedPathKeys, kind)
     let repo: Repo
     try {
+      const url = await cloneUrlFromPaste(requested.url, requested.destination)
+      const args = { ...requested, url }
+      const { clonePath, saved } = await admitClonePath(
+        store,
+        deriveValidatedClonePath(args),
+        args.url
+      )
+      throwIfSignalAborted(pendingController.signal)
+      if (saved) {
+        emitRepoAdded('clone_url', true, true)
+        return saved
+      }
       repo = await runWithResolvedClonePathLock(
         clonePath,
         async ({ lockKey, resolvedClonePath, resolvedDestination }) => {
@@ -278,6 +281,11 @@ export function registerRepoCloneHandlers(
               kind: 'git',
               executionHostId: LOCAL_EXECUTION_HOST_ID
             })
+            // Another add of the same project can finish during detection.
+            const lateWinner = findSaved('git')
+            if (lateWinner) {
+              return await finalizeClonedRepo(lateWinner, true)
+            }
             const repo: Repo = {
               id: randomUUID(),
               path: repoPath,

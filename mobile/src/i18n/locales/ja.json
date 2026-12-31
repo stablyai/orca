@@ -309,6 +309,7 @@
       "keyRow": "キー列",
       "leaveAppFooter": "ターミナルをコンピュータのサイズに戻すまでの時間です。「戻さない」ではスマートフォンのサイズのままです。",
       "leaveAppSaveFailed": "{{name}} の選択を保存できませんでした。もう一度お試しください。",
+      "leaveAppNeedsNewerOrca": "この設定を変更するには新しいバージョンが必要です。",
       "noComputers": "ペアリングされたコンピュータはまだありません。",
       "pinchFooter": "ターミナルでピンチ操作すると、サイズを変更できます。",
       "reorderKeys": "キーを並べ替え",
@@ -1946,13 +1947,15 @@
       "denied": "コンピュータが Orca にこの操作を許可していません。",
       "exists": "同じ名前の項目がすでにあります。",
       "missing": "これはコンピュータにもうありません。",
-      "diskFull": "コンピュータのディスクがいっぱいです。"
+      "diskFull": "コンピュータのディスクがいっぱいです。",
+      "needsUpdate": "この機能を使うには、コンピュータの Orca をアップデートしてください。"
     },
     "offline": {
       "waitingFor": "{{host}} の接続待ち",
       "waiting": "コンピュータの接続待ち",
       "reconnect": "再接続",
-      "nothingChanged": "コンピュータに接続できません。何も変更されていません。"
+      "nothingChanged": "コンピュータに接続できません。何も変更されていません。",
+      "mayHaveGoneThrough": "接続が切れました。処理は完了している可能性があります。再試行する前に確認してください。"
     },
     "noMatch": {
       "title": "一致なし",
@@ -3782,6 +3785,7 @@
     "sent": {
       "ready": "準備完了",
       "unconfirmed": "ワークスペースを確認できませんでした",
+      "unconfirmedStart": "開始を確認できませんでした",
       "title": "新規ワークスペース",
       "creatingSeveral_one": "{{count}} 個のワークスペースを作成中…",
       "creatingSeveral_other": "{{count}} 個のワークスペースを作成中…",
@@ -6221,7 +6225,7 @@
     "filterPickers": {
       "allTeams": "全チーム",
       "changeStatus": "ステータスを変更",
-      "statesFailed": "ステータスを読み込めませんでした。開き直して再試行してください。",
+      "statesFailed": "ステータスを読み込めませんでした。",
       "loadingStates": "ステータスを読み込み中…",
       "noStates": "利用可能なステータスがありません。",
       "switchWorkspaceFailed": "ワークスペースの切り替えに失敗しました",
@@ -6232,17 +6236,11 @@
       "browseProjects": "プロジェクトを参照",
       "chooseProject": "GitHub プロジェクトを選択",
       "currentIteration": "現在",
-      "emptyField": "空欄",
-      "issueSubtitle": "Issue · {{repository}}{{number}}",
-      "itemSubtitle": "プロジェクトアイテム · {{repository}}{{number}}",
       "items": "アイテム",
-      "moreFields_one": "+{{count}} フィールド",
-      "moreFields_other": "+{{count}} フィールド",
       "loading": "プロジェクトを読み込み中…",
       "noMatches": "一致するプロジェクトのアイテムはありません。",
       "noField": "{{field}} なし",
       "noItems": "プロジェクトのアイテムがありません。",
-      "pullRequestSubtitle": "PR · {{repository}}{{number}}",
       "linkedPullRequestsOverflow": "他{{count}}件"
     },
     "githubProjectPickers": {
@@ -6381,6 +6379,7 @@
       "orderBy": "並び順",
       "title": "フィルターと表示",
       "done": "完了",
+      "reset": "リセット",
       "repositories": "リポジトリ",
       "sort": "並べ替え",
       "project": "プロジェクト",
@@ -6486,42 +6485,17 @@
       "viewNumber": "ビュー #{{number}}",
       "viewOrder": "ビューの並び順"
     },
-    "projectComments": {
-      "comments_one": "{{count}} 件のコメント",
-      "comments_other": "{{count}} 件のコメント",
-      "discussion": "ディスカッション",
-      "noComments": "コメントはありません。",
-      "resolvedCommentBy": "{{author}} のコメント（解決済み）",
-      "resolvedThreadBy": "{{author}} のスレッド（解決済み）",
-      "show": "表示"
-    },
     "projectDetailDrawer": {
       "addRepositoryFromDesktop": "{{repository}} は Orca に追加されていません。デスクトップアプリからこのリポジトリを追加し、モバイルの「タスク」を更新してください。",
-      "closeItem": "項目をクローズ",
-      "copyGitHubLink": "GitHub リンクをコピーする",
       "copyRepository": "リポジトリ名をコピー",
-      "createWorkspace": "ワークスペースを作成",
       "draftIssue": "下書きの Issue",
       "issue": "Issue",
-      "mergePullRequest": "PR をマージ",
-      "mergeRepositoryRequirement": "マージするには、このリポジトリを Orca に追加する必要があります。",
       "openInGitHub": "GitHub で開く",
-      "projectItem": "プロジェクト項目",
-      "projectSubtitle": "GitHub プロジェクト · {{repository}}{{itemNumber}}",
       "pullRequest": "PR",
-      "reopenItem": "項目を再オープン",
       "repositoryNotInOrca": "このリポジトリは Orca に登録されていません",
-      "status": "状態",
-      "type": "種類",
-      "workspaceCreationRequirement": "ワークスペースは GitHub の Issue と PR からのみ作成できます。",
       "notInOrca": "Orca にありません",
       "cloneTo": "{{host}} にクローン",
       "chooseItsFolder": "フォルダーを選択…"
-    },
-    "projectMetadataEditors": {
-      "description": "説明",
-      "noDescription": "説明はありません。",
-      "title": "タイトル"
     },
     "providerPickers": {
       "allRepositories": "すべてのリポジトリ",
@@ -6706,13 +6680,9 @@
       "addProjectFailed": "プロジェクトの追加に失敗しました。",
       "addRepoBeforeCreateWorkspace": "ワークスペースを作成する前に、プロジェクト項目のリポジトリを Orca に追加してください。",
       "expectedProjectUrlOrOwnerNumber": "プロジェクト URL または owner/number 形式で入力してください。",
-      "itemNotEditableOnMobile": "このプロジェクト項目はモバイルから編集できません。",
       "loadProjectViewFailed": "プロジェクトビューの読み込みに失敗しました",
-      "mergePullRequestFailed": "PR のマージに失敗しました",
       "noSupportedViews": "このプロジェクトにはサポートされているビューがありません。",
       "selectProjectFailed": "プロジェクトの選択に失敗しました",
-      "updateGitHubItemFailed": "GitHub 項目の更新に失敗しました",
-      "updateItemFailed": "項目の更新に失敗しました",
       "updateStatusFailed": "ステータスの更新に失敗しました"
     },
     "workspaceCreationErrors": {
@@ -10370,7 +10340,6 @@
       "backToBots": "ボット一覧に戻る",
       "newChat": "新しいチャット",
       "yourChats": "自分のチャット",
-      "backLabel": "ボット",
       "reconnecting": "{{owner}} さんのコンピューターに再接続中…"
     },
     "newAgentChatUnavailable": "利用不可",

@@ -1,8 +1,9 @@
-import { useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
 import { RouteModal } from '../../navigation/route-modal'
 import {
   BottomDrawerModalHostContext,
   InsideBottomDrawerContext,
+  useBackClaims,
   useBottomDrawerModalHost,
   useBottomDrawerModalHostBackClaim
 } from './bottom-drawer-modal-host-scope'
@@ -19,7 +20,7 @@ type Props = {
 // Host swapping/stacked drawers in one native Modal ordered by zIndex: iOS cannot reliably dismiss/present in same beat or present over sibling modal.
 export function BottomDrawerModalHost({ visible, onRequestClose, children }: Props) {
   const [holds, setHolds] = useState(0)
-  const backClaims = useRef<(() => void)[]>([])
+  const { claimBack, newestBack } = useBackClaims()
   const hold = useCallback(() => {
     let held = true
     setHolds((count) => count + 1)
@@ -30,20 +31,13 @@ export function BottomDrawerModalHost({ visible, onRequestClose, children }: Pro
       }
     }
   }, [])
-  const claimBack = useCallback((dismiss: () => void) => {
-    const claim = () => dismiss()
-    backClaims.current.push(claim)
-    return () => {
-      backClaims.current = backClaims.current.filter((entry) => entry !== claim)
-    }
-  }, [])
   const selfShowing = visible === undefined
   const shown = selfShowing ? holds > 0 : visible
   const scope = useMemo(
     () => ({ shown, hold: selfShowing ? hold : null, claimBack }),
     [shown, selfShowing, hold, claimBack]
   )
-  const requestClose = onRequestClose ?? (() => backClaims.current.at(-1)?.())
+  const requestClose = onRequestClose ?? (() => newestBack()?.())
   // A host inside another shares its Modal: iOS can't swap one for the next in the same beat.
   const outer = useBottomDrawerModalHost()
   const insideDrawer = useContext(InsideBottomDrawerContext)

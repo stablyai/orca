@@ -40,11 +40,11 @@ export function useMobileTasksRuntimeHydration(
     | 'setGithubProjectSettings'
     | 'setGithubProjectTable'
   >,
-  openRow: Pick<OpenProjectRow, 'clearProjectRowDetail' | 'closeProjectRow'>,
+  openRow: Pick<OpenProjectRow, 'closeProjectRow' | 'setProjectRepoNotInOrca'>,
   openItem: Pick<OpenTaskItem, 'setActionItem'>
 ) {
   const { setActionItem } = openItem
-  const { clearProjectRowDetail, closeProjectRow } = openRow
+  const { closeProjectRow, setProjectRepoNotInOrca } = openRow
   const {
     closeBoardPickers,
     setGithubProjectHiddenFieldIdsByView,
@@ -74,11 +74,9 @@ export function useMobileTasksRuntimeHydration(
     setLinearStatusPickerItem,
     setLinearTeams,
     setLinearWorkspaces,
-    setMergeMethodProjectRow,
     setMergeMethodTaskItem,
     setPendingHostedMerge,
     setPendingHostedStateChange,
-    setPendingProjectGitHubMerge,
     setRuntimeTaskSettings,
     setSelectedLinearTeamIds,
     setSelectedLinearWorkspaceId,
@@ -124,6 +122,9 @@ export function useMobileTasksRuntimeHydration(
       setSelectedLinearWorkspaceId(null)
     } else if (hydration.linearWorkspaceId !== undefined) {
       setSelectedLinearWorkspaceId(hydration.linearWorkspaceId)
+      setSelectedLinearTeamIds((current) =>
+        current.size > 0 ? current : new Set(hydration.linearTeamIds)
+      )
     }
     setSelectedRepoIds(new Set(settings.defaultRepoSelection ?? []))
     defaultLinearTeamSelectionRef.current = settings.defaultLinearTeamSelection ?? null
@@ -144,6 +145,21 @@ export function useMobileTasksRuntimeHydration(
     }
   }
 
+  function closeLinearSetup(): void {
+    setShowLinearConnect(false)
+    setLinearApiKeyDraft('')
+    setLinearConnectState('idle')
+    setLinearConnectError('')
+  }
+
+  function clearPendingTrackerSetup(): void {
+    jiraAccountBindingRef.current = null
+    linearAccountBindingRef.current = null
+    setShowJiraConnect(false)
+    closeLinearSetup()
+    setShowFilterSheet(false)
+  }
+
   // A screen opened in a document that booted on another route reads its stored view now.
   useEffect(() => {
     let stale = false
@@ -159,25 +175,22 @@ export function useMobileTasksRuntimeHydration(
     }
   }, [hostId, queryClient])
 
-  // Open items, the create sheet and the workspace form outlive reconnects so typed drafts survive; their drawers hide until Tasks is ready again.
+  // Another paired host's setup must not keep the token typed for this one.
+  useLayoutEffect(() => clearPendingTrackerSetup, [hostId])
+
+  // Open items, Filter and every sheet that is typed in outlive reconnects; their actions wait until Tasks is ready again.
   // A layout effect, so a revisit opens on the kept hydration before the first frame.
   useLayoutEffect(() => {
-    function clearPendingTrackerSetup(): void {
-      jiraAccountBindingRef.current = null
-      linearAccountBindingRef.current = null
-      setShowJiraConnect(false)
-      setShowLinearConnect(false)
-      setLinearApiKeyDraft('')
-      setLinearConnectState('idle')
-      setLinearConnectError('')
-    }
-
     // A read from this document: Tasks acts on it (launch settings, hook trust, resume writes).
     function applyHydration(hydration: TaskHydration): void {
       setRuntimeTaskSettings(hydration.settings)
       setTrustedOrcaHooks(hydration.ui?.trustedOrcaHooks ?? {})
       taskResumeRef.current = hydration.ui?.taskResumeState ?? {}
       applyView(hydration)
+      // The connect whose answer was lost did go through.
+      if (hydration.linearConnected) {
+        closeLinearSetup()
+      }
       setTaskStateHydrated(true)
     }
 
@@ -190,17 +203,13 @@ export function useMobileTasksRuntimeHydration(
       setGithubProjectHiddenFieldIdsByView({})
       setTaskStateHydrated(false)
       setTasksSupportState({ kind: 'unknown', client: null })
-      clearPendingTrackerSetup()
-      setShowFilterSheet(false)
       closeBoardPickers()
-      clearProjectRowDetail()
+      setProjectRepoNotInOrca(null)
       setShowCreateTargetPicker(false)
       setLinearStatusPickerItem(null)
       setPendingHostedMerge(null)
-      setPendingProjectGitHubMerge(null)
       setPendingHostedStateChange(null)
       setMergeMethodTaskItem(null)
-      setMergeMethodProjectRow(null)
       applyKeptView(readKeptTaskHydration(queryClient, hostId))
       return
     }
@@ -208,17 +217,13 @@ export function useMobileTasksRuntimeHydration(
     let stale = false
     setTaskStateHydrated(false)
     setTasksSupportState({ kind: 'unknown', client })
-    clearPendingTrackerSetup()
-    setShowFilterSheet(false)
     closeBoardPickers()
-    clearProjectRowDetail()
+    setProjectRepoNotInOrca(null)
     setShowCreateTargetPicker(false)
     setLinearStatusPickerItem(null)
     setPendingHostedMerge(null)
-    setPendingProjectGitHubMerge(null)
     setPendingHostedStateChange(null)
     setMergeMethodTaskItem(null)
-    setMergeMethodProjectRow(null)
 
     // A revisit opens on the hydration this document last read for the host; the reads below confirm or correct it.
     const kept = readKeptTaskHydration(queryClient, hostId)
@@ -254,19 +259,16 @@ export function useMobileTasksRuntimeHydration(
         resetGitHubItemsState()
         setGithubProjectTable(null)
         clearPendingTrackerSetup()
-        setShowFilterSheet(false)
         closeBoardPickers()
         setActionItem(null)
         closeProjectRow()
-        clearProjectRowDetail()
+        setProjectRepoNotInOrca(null)
         setShowCreateTask(false)
         setShowCreateTargetPicker(false)
         setLinearStatusPickerItem(null)
         setPendingHostedMerge(null)
-        setPendingProjectGitHubMerge(null)
         setPendingHostedStateChange(null)
         setMergeMethodTaskItem(null)
-        setMergeMethodProjectRow(null)
         closeWorkspaceCreation()
         setTaskStateHydrated(false)
         return
@@ -278,6 +280,9 @@ export function useMobileTasksRuntimeHydration(
       void readTaskJiraStatus(queryClient, hostId, client)
         .then((connection) => {
           if (!stale && jiraStatusRequestIdRef.current === jiraRequestId) {
+            if (connection.connected) {
+              setShowJiraConnect(false)
+            }
             // Unchanged keeps its identity, so the list read it feeds is not restarted.
             setJiraConnection((current) =>
               replaceEqualDeep(
@@ -308,7 +313,6 @@ export function useMobileTasksRuntimeHydration(
       if (stale) {
         return
       }
-      clearPendingTrackerSetup()
       setError(
         err instanceof Error
           ? err.message
