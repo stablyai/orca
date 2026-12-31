@@ -3,9 +3,9 @@ import { useEffect, useRef, useState } from 'react'
 import {
   LOCAL_EXECUTION_HOST_ID as L,
   type ExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
-import { botMentionServer } from '../../../../src/shared/bots/chats/bot-mention-targets'
-import { createColdBatchCoalescer } from '../../../../src/shared/bots/hosts/paired-host-read-limiter'
+} from '#shared/execution-host/execution-host'
+import { botMentionServer } from '#shared/bots/chats/bot-mention-targets'
+import { createColdBatchCoalescer } from '#shared/bots/hosts/paired-host-read-limiter'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { subscribeHostListLoadRevision as subListRev } from '../../host-catalog/host-list-load-sharing'
 import type { Translate } from '../../i18n/mobile-i18n'

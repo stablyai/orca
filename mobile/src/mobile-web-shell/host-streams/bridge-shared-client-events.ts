@@ -2,12 +2,17 @@ import type { BrowserScreencastFrame } from '../../browser/screencast/browser-sc
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RpcEnvelopeFields } from '../../transport/rpc/rpc-envelope-fields'
 import {
+  directPairingInstallationIds,
+  subscribeDirectPairingInstallations
+} from '../../host-descriptors/direct-pairing-installations'
+import {
   subscribeSharedClientEvents,
   type SharedClientEvent
 } from '../../transport/connection/shared-client-events'
 
 export function openBridgeHostSubscription(args: {
   id: string
+  hostId: string
   method: string
   params: unknown
   client: RpcClient
@@ -17,14 +22,25 @@ export function openBridgeHostSubscription(args: {
   envelope?: RpcEnvelopeFields
   holdReplay?: (id: string, resend: () => void) => boolean
 }): () => void {
-  const { id, method, params, client, isOpen, deliver, onBinaryFrame, envelope, holdReplay } = args
+  const {
+    id,
+    hostId,
+    method,
+    params,
+    client,
+    isOpen,
+    deliver,
+    onBinaryFrame,
+    envelope,
+    holdReplay
+  } = args
   if (
     method === 'runtime.clientEvents.subscribe' &&
     (params === null || params === undefined) &&
     onBinaryFrame === undefined &&
     envelope === undefined
   ) {
-    return subscribeBridgeSharedClientEvents({ id, client, isOpen, deliver, holdReplay })
+    return subscribeBridgeSharedClientEvents({ id, hostId, client, isOpen, deliver, holdReplay })
   }
   return client.subscribe(
     method,
@@ -56,20 +72,22 @@ function toPageClientEvent(event: SharedClientEvent): unknown {
 }
 
 // Share the native host's single runtime.clientEvents wire stream while matching per-stream holdReplay and terminal end/error semantics.
-export function subscribeBridgeSharedClientEvents(args: {
+function subscribeBridgeSharedClientEvents(args: {
   id: string
+  hostId: string
   client: RpcClient
   isOpen: () => boolean
   deliver: (payload: unknown) => void
   holdReplay?: (id: string, resend: () => void) => boolean
 }): () => void {
-  const { id, client, isOpen, deliver, holdReplay } = args
+  const { id, hostId, client, isOpen, deliver, holdReplay } = args
   let finished = false
   let held = false
   let sawLiveWhileHeld = false
   let heldReadyPayload: unknown = null
   let heldTerminalEvent: SharedClientEvent | null = null
   let stopShared: (() => void) | null = null
+  let stopPairings: (() => void) | null = null
 
   const finish = (): void => {
     if (finished) {
@@ -83,6 +101,8 @@ export function subscribeBridgeSharedClientEvents(args: {
     const stop = stopShared
     stopShared = null
     stop?.()
+    stopPairings?.()
+    stopPairings = null
   }
 
   const recordHeldEvent = (event: SharedClientEvent, terminal: boolean): void => {
@@ -145,5 +165,20 @@ export function subscribeBridgeSharedClientEvents(args: {
     return () => undefined
   }
   stopShared = stop
+  const pairedInstallations = (): string =>
+    directPairingInstallationIds(hostId).toSorted().join('\0')
+  let lastPaired = pairedInstallations()
+  // The page hides relayed copies of servers this phone pairs with, which the desktop cannot announce.
+  stopPairings = subscribeDirectPairingInstallations(() => {
+    const paired = pairedInstallations()
+    if (paired === lastPaired || !isOpen()) {
+      return
+    }
+    lastPaired = paired
+    // A held stream releases a ready, which re-reads the list, or its own end/error.
+    if (!held) {
+      deliver({ type: 'relayHostsChanged' })
+    }
+  })
   return finish
 }

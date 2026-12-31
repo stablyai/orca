@@ -3,7 +3,7 @@
 // WorkspaceLayoutProjection, strips server-local/transient pane state while retaining live terminalHandle
 // for offline reattach, never written back to the server, and updates incrementally per workspace.
 
-import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import { PerServerJsonFile } from './per-server-json-file'
 import {
   mergeDesktopOverlayIntoSession,
@@ -12,7 +12,8 @@ import {
   stripLivePaneBindings,
   type LastSeenProjectionResult
 } from './remote-server-last-seen-projection'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 
 export {
   mergeDesktopOverlayIntoSession,
@@ -52,7 +53,7 @@ function parsePersistedFile(raw: unknown): Map<string, PersistedLastSeenEntry> {
     }
     const workspaces: Record<string, PublishedWorkspaceLayout> = {}
     for (const [wsKey, layout] of Object.entries(entry.workspaces)) {
-      if (wsKey && isPublishedLayoutLike(layout)) {
+      if (wsKey && wsKey !== FLOATING_TERMINAL_WORKTREE_ID && isPublishedLayoutLike(layout)) {
         workspaces[wsKey] = stripLivePaneBindings(layout)
       }
     }
@@ -119,11 +120,11 @@ export class RemoteServerLastSeenStore {
     return this.entries.get(environmentId)?.workspaces ?? null
   }
 
-  /** Replace the full workspace set for a server; returns workspace keys removed from the previous copy. */
+  /** Replace the full workspace set for a server; returns the stored copy. */
   update(
     environmentId: string,
     workspaces: Readonly<Record<string, PublishedWorkspaceLayout>>
-  ): string[] {
+  ): Readonly<Record<string, PublishedWorkspaceLayout>> {
     this.file.markMutated(environmentId)
     let fingerprints = this.workspaceFingerprints.get(environmentId)
     let entry = this.entries.get(environmentId)
@@ -136,16 +137,17 @@ export class RemoteServerLastSeenStore {
       entry = { savedAt: Date.now(), workspaces: {} }
       this.entries.set(environmentId, entry)
     }
-    const removedKeys: string[] = []
     for (const existingKey of fingerprints.keys()) {
       if (!(existingKey in workspaces)) {
         fingerprints.delete(existingKey)
         delete entry.workspaces[existingKey]
-        removedKeys.push(existingKey)
         changed = true
       }
     }
     for (const [wsKey, rawLayout] of Object.entries(workspaces)) {
+      if (wsKey === FLOATING_TERMINAL_WORKTREE_ID) {
+        continue
+      }
       const stripped = stripLivePaneBindings(rawLayout)
       const fp = JSON.stringify(stripped)
       if (fingerprints.get(wsKey) !== fp) {
@@ -158,7 +160,7 @@ export class RemoteServerLastSeenStore {
       entry.savedAt = Date.now()
       this.file.scheduleSave()
     }
-    return removedKeys
+    return entry.workspaces
   }
 
   /** Incrementally update only the changed/removed workspaces without touching the rest of the server. */
@@ -189,6 +191,9 @@ export class RemoteServerLastSeenStore {
       }
     }
     for (const { key, layout } of updated) {
+      if (key === FLOATING_TERMINAL_WORKTREE_ID) {
+        continue
+      }
       const stripped = stripLivePaneBindings(layout)
       const fp = JSON.stringify(stripped)
       if (fingerprints.get(key) !== fp) {

@@ -1,5 +1,5 @@
 import { app, BrowserWindow } from 'electron'
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import { setMainUiLanguage } from '../../i18n/main-i18n'
 import {
   registerAppMenu,
@@ -37,7 +37,7 @@ import {
   focusedWindowMovesBackOnlyToMain,
   canMoveFocusedWorkspaceToNewWindow
 } from './main-window-menu-state'
-import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
+import { logStartupMilestone } from '../../diagnostics/startup-diagnostics'
 import { getLoadedBrowserHub } from '../../browser/hub/browser-hub-loader'
 
 let windowMenuRegistryWired = false

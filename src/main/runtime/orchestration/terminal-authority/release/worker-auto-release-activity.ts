@@ -1,6 +1,6 @@
 import type { AgentPaneChange } from '../../../../agent-hooks/observations/agent-transition-detector'
-import type { AgentPhase } from '../../../../../shared/agent-status/lifecycle/agent-transitions'
-import type { AgentSessionStatusSummary } from '../../../../../shared/agent-session/agent-session-wire'
+import type { AgentPhase } from '#shared/agent-status/lifecycle/agent-transitions'
+import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { resolveStructuredWorkerIdentityForSession } from '../structured-sessions/structured-worker-authority'
 import type { OrchestrationDb } from '../../db/orchestration-db'
@@ -57,7 +57,7 @@ export class WorkerAutoReleaseActivity {
     this.chatWorking.set(sessionId, working)
     try {
       const db = this.getDb()
-      if (!db?.hasAnyArmedWorkerTerminalAutoRelease()) {
+      if (!db?.terminalAutoRelease.hasAnyArmedWorkerTerminalAutoRelease()) {
         return
       }
       const paneKey = resolveStructuredWorkerIdentityForSession(sessionId, db)?.paneKey
@@ -72,13 +72,13 @@ export class WorkerAutoReleaseActivity {
   private apply(paneKey: string, working: boolean): void {
     try {
       const db = this.getDb()
-      if (!db?.hasArmedWorkerTerminalAutoReleaseForPane(paneKey)) {
+      if (!db?.terminalAutoRelease.hasArmedWorkerTerminalAutoReleaseForPane(paneKey)) {
         return
       }
       if (working) {
-        db.suspendWorkerTerminalAutoRelease(paneKey)
+        db.terminalAutoRelease.suspendWorkerTerminalAutoRelease(paneKey)
       } else {
-        db.restartWorkerTerminalAutoRelease(paneKey)
+        db.terminalAutoRelease.restartWorkerTerminalAutoRelease(paneKey)
       }
     } catch (error) {
       console.warn('[orchestration] worker auto-release activity update failed', error)

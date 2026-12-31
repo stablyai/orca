@@ -1,6 +1,7 @@
 import { deliverLocalMessage } from '../external-conversations/local-connector-admission'
 // Bridges TelegramRouter events to ExternalConversationSeam, live status, inline buttons & outbox.
-import type { Bot } from '../../shared/bot-types'
+import type { BotItemChatCard } from '../bots/items/bot-item-local-cards'
+import type { Bot } from '#shared/bot-types'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type {
   ConversationEvent,
@@ -8,9 +9,11 @@ import type {
 } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
+import { connectorRefusalSentence } from '#shared/connectors/connector-failure-copy'
 import { ConnectorAckReactions } from '../external-conversations/connector-ack-reactions'
 import { ConnectorPromptCards } from '../external-conversations/connector-prompt-cards'
 import {
+  isBotAddressed,
   parseTelegramConversationExternalId,
   type TelegramRoutedCallback,
   type TelegramRoutedMessage
@@ -18,6 +21,7 @@ import {
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import {
   handleTelegramPromptSeamEvent,
+  putTelegramItemCard,
   resolveTelegramCallback,
   type PendingTelegramPrompt
 } from './telegram-bridge-delivery'
@@ -25,6 +29,7 @@ import {
   createTelegramTurnUi,
   finishAdmittedTelegramTurns,
   finishTelegramTurns,
+  renewEndedTelegramStop,
   settleTelegramTurnEnd,
   sweepTelegramOrphanStatuses,
   telegramDeliveryId,
@@ -34,9 +39,10 @@ import { buildTelegramStartInput, prepareInboundTelegramText } from './telegram-
 import { drainTelegramOutboxForBot, TelegramAnswerProgress } from './telegram-reply-drain'
 import type { TelegramStateStore } from './telegram-state-store'
 import { asLocalBridge } from '../external-conversations/external-conversation-watch-audiences'
+import { turnStatusText } from '../local-connectors/plan-steps'
 import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { sendTelegramFiles } from './telegram-outbound-files'
-import { telegramStatusText } from './telegram-turn-status'
+import { answerTelegramByTyping } from './telegram-typed-answer'
 
 export type TelegramBridgeDeps = {
   seam: () => ExternalConversationSeam | null
@@ -108,6 +114,15 @@ export class TelegramBridge {
     }
   }
 
+  answeredByTyping = (routed: TelegramRoutedMessage): Promise<boolean> =>
+    answerTelegramByTyping({
+      routed,
+      client: this.deps.getClient(routed.botRef.telegramBotId),
+      seam: this.deps.seam(),
+      host: this.deps.host(),
+      cards: this.prompts
+    })
+
   async dispatchInbound(routed: TelegramRoutedMessage, signal?: AbortSignal): Promise<void> {
     const seam = this.deps.seam()
     const client = this.deps.getClient(routed.botRef.telegramBotId)
@@ -142,6 +157,7 @@ export class TelegramBridge {
     if (seam.receipts.known(key, deliveryId)) {
       return
     }
+    const sentBefore = this.deps.stateStore.postsBefore(telegramBotId, target.chatId, msgId)
     const ack = client
       .setMessageReaction({ chatId: target.chatId, messageId: msgId, emoji: '👀' })
       .then(() => ({ chatId: target.chatId, messageId: msgId }))
@@ -165,14 +181,35 @@ export class TelegramBridge {
         this.deps.host(),
         key,
         deliveryId,
-        buildTelegramStartInput(routed, text, images),
+        { ...buildTelegramStartInput(routed, text, images), sentBefore },
         routed.isNewThread
       )
-      if (res.outcome !== 'accepted') {
+      // The chat has them, or was cleared after them; a command it refused leaves them for the next message.
+      if (res.outcome === 'accepted' && (!res.answered || res.cleared)) {
+        this.deps.stateStore.forgetPostsBefore(telegramBotId, target.chatId, msgId)
+      }
+      if (res.outcome !== 'accepted' || res.answered) {
         if (slot) {
           await this.turnUi.finishSlot(externalId, slot)
         }
         await this.ackReactions.clear(telegramBotId, [deliveryId])
+        // Said to a person who asked it; an answer to another bot could start a loop.
+        const asked =
+          !message.from?.is_bot &&
+          (routed.isDm || isBotAddressed(message, telegramBotId, routed.botRef.botUsername))
+        const sentence =
+          asked && res.outcome === 'refused' && connectorRefusalSentence(res, process.platform)
+        if (sentence && !isStale()) {
+          await this.deps
+            .getClient(telegramBotId)
+            ?.sendMessage({
+              chatId: target.chatId,
+              text: sentence,
+              messageThreadId: target.threadId,
+              replyToMessageId: msgId
+            })
+            .catch((error: unknown) => console.warn('[telegram] refusal notice failed', error))
+        }
         return
       }
       this.ackReactions.setConversation(telegramBotId, deliveryId, externalId)
@@ -203,6 +240,14 @@ export class TelegramBridge {
           stateStore: this.deps.stateStore
         })
       : Promise.resolve()
+  }
+
+  async putItemCard(externalId: string, card: BotItemChatCard, ref?: string) {
+    const target = parseTelegramConversationExternalId(externalId)
+    const client = target && this.deps.getClient(target.telegramBotId)
+    return client
+      ? putTelegramItemCard(client, this.deps.stateStore, target, externalId, card, ref)
+      : null
   }
 
   drainReplies = (onlyBotId?: string): Promise<void> =>
@@ -290,6 +335,9 @@ export class TelegramBridge {
     }
     if (event.kind === 'turn-started') {
       this.turnUi.bindTurnId(externalId, event.at, event.deliveryId)
+    } else if (event.kind === 'turn-ended') {
+      // Before any wait, as the next turn may begin during one.
+      renewEndedTelegramStop(this.turnUi, event)
     }
     if (
       client &&
@@ -302,7 +350,7 @@ export class TelegramBridge {
       return finishAdmittedTelegramTurns({ ...shared, botId: target.telegramBotId })
     }
     if (event.kind === 'activity' && client) {
-      await this.turnUi.handleActivity(externalId, telegramStatusText(event), event.turnId)
+      await this.turnUi.handleActivity(externalId, turnStatusText(event), event.turnId)
     } else if (event.kind === 'turn-ended') {
       await settleTelegramTurnEnd({
         ...shared,

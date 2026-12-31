@@ -1,17 +1,26 @@
 import type Database from '../../../sqlite/sync-database'
 import { JOURNAL_PRODUCER_ORDINAL_INDEX } from './journal-producer-ordinal-index'
 import {
+  AGENT_SESSION_ATTACHMENT_CLAIMS_SESSION_INDEX,
   JOURNAL_ITEMS_PREDICTION_DENIED_STATUS_INDEX,
   JOURNAL_QUEUE_CONSUMED_AS_INDEX,
   JOURNAL_SUBMISSION_ACCEPTED_FENCE_INDEX,
   JOURNAL_SUBMISSION_QUEUED_CARD_SETTLED_INDEX,
   JOURNAL_SUBMISSION_UNSETTLED_HANDED_OVER_INDEX,
+  JOURNAL_SUBMISSION_PERSON_TIME_INDEX,
+  JOURNAL_SUBMISSION_PERSON_CARD_INDEX,
+  JOURNAL_QUEUE_SENT_TIME_INDEX,
+  JOURNAL_QUEUE_PERSON_PENDING_INDEX,
   QUEUE_CARD_SENDER_KIND_SQL
 } from './journal-submission-window-indexes'
 
 // Built after the host is serving, when the writer is idle and WAL-admitted: sync table scans over
 // populated upgrades can exceed the chat-host startup deadline on slower disks (#53792, #57489).
 const JOURNAL_DEFERRED_INDEX_SPECS = [
+  { name: 'journal_submission_person_time', sql: JOURNAL_SUBMISSION_PERSON_TIME_INDEX },
+  { name: 'journal_submission_person_card', sql: JOURNAL_SUBMISSION_PERSON_CARD_INDEX },
+  { name: 'journal_queue_sent_time', sql: JOURNAL_QUEUE_SENT_TIME_INDEX },
+  { name: 'journal_queue_person_pending', sql: JOURNAL_QUEUE_PERSON_PENDING_INDEX },
   {
     name: 'journal_queue_agent_cards',
     sql: `CREATE INDEX IF NOT EXISTS journal_queue_agent_cards
@@ -32,6 +41,10 @@ const JOURNAL_DEFERRED_INDEX_SPECS = [
   {
     name: 'journal_items_prediction_denied_status',
     sql: JOURNAL_ITEMS_PREDICTION_DENIED_STATUS_INDEX
+  },
+  {
+    name: 'agent_session_attachment_claims_session',
+    sql: AGENT_SESSION_ATTACHMENT_CLAIMS_SESSION_INDEX
   }
 ] as const
 
@@ -58,7 +71,7 @@ export function buildJournalDeferredIndexes(db: Database.Database): boolean {
 }
 
 /** One missing index per idle turn after serving; returns a cancel handle and notifies `onAfterBuild` after each DDL attempt. */
-export function startJournalDeferredIndexes(
+function startJournalDeferredIndexes(
   db: Database.Database,
   busy: () => boolean,
   delayMs = FIRST_TRY_MS,

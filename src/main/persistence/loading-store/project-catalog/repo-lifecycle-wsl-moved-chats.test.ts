@@ -3,8 +3,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   MOVED_REPO_PATH,
   MOVED_REPO_WORKTREE_ID,
@@ -137,7 +137,7 @@ it("keeps a row-less moved project's chats from a session write that never named
   // The renderer listed no moved project, so its hydration dropped the workspace.
   const written = { ...store.getWorkspaceSession(), unifiedTabs: {} }
 
-  store.setWorkspaceSession(written)
+  store.parts.sessionSnapshots.setWorkspaceSession(written)
 
   expect(store.getWorkspaceSession().unifiedTabs?.[MOVED_REPO_WORKTREE_ID]).toHaveLength(1)
 })

@@ -3,9 +3,9 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
-import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
-import { agentMenuRowTooOld } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
+import { agentMenuRowTooOld } from '#shared/agent-launch/picker/agent-launch-picker-rows'
 import { chatUnavailableLabel } from './launch-menu/agent-menu-row-presentation'
 
 /** An agent the host lacks: says so and links to the install page Settings uses, or asks to update

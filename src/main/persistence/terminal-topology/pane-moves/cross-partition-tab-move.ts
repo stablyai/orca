@@ -1,24 +1,24 @@
 // Main moves editor tabs across partitions and writes only changed records, retaining in-memory views.
 
-import type { LayoutClientVisibility } from '../../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import type { LayoutClientVisibility } from '#shared/workspace-layout/client-views/workspace-layout-client-visibility'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
 import { randomUUID } from 'node:crypto'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type {
   CommandOf,
   LayoutApplyOutcome
-} from '../../../../shared/workspace-layout/workspace-layout-command-types'
-import { updateLegacyPersistence } from '../../../../shared/workspace-layout/persistence/workspace-layout-legacy-persistence'
-import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
-import type { LoadedWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
+} from '#shared/workspace-layout/workspace-layout-command-types'
+import { updateLegacyPersistence } from '#shared/workspace-layout/persistence/workspace-layout-legacy-persistence'
+import { recordLayoutFallback } from '#shared/workspace-layout/layout-fallback-counters'
+import type { LoadedWorkspaceLayout } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
+import { nameBasedLoadContext } from '#shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import type {
   WorkspaceLayout,
   WorkspaceLayoutModel
-} from '../../../../shared/workspace-layout/workspace-layout-model'
-import { patchStoredSession } from '../../../../shared/workspace-layout/persistence/workspace-layout-record-patch'
-import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-save'
-import { applyLayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-commands'
+} from '#shared/workspace-layout/workspace-layout-model'
+import { patchStoredSession } from '#shared/workspace-layout/persistence/workspace-layout-record-patch'
+import { saveWorkspaceLayout } from '#shared/workspace-layout/persistence/workspace-layout-save'
+import { applyLayoutCommand } from '#shared/workspace-layout/workspace-layout-commands'
 import {
   heldLayoutLoadContext,
   heldLayoutOfModel,
@@ -42,7 +42,7 @@ type PartitionSession = {
   views?: PartitionHeldLayout
 }
 
-export type CrossPartitionTabMove = {
+type CrossPartitionTabMove = {
   value: LayoutApplyOutcome
   /** Null means no session changes. */
   sessions: { from: WorkspaceSessionState; to: WorkspaceSessionState } | null

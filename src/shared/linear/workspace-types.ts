@@ -80,6 +80,8 @@ export type LinearWorkflowState = {
   type: string
   color: string
   position: number
+  /** The status Linear gives a team's new issues; an older paired host does not say. */
+  isDefault?: boolean
 }
 
 export type LinearLabel = {

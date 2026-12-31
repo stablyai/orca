@@ -11,8 +11,8 @@ import { getProviderRuntimeContextKey } from '@/runtime/hosts/observations/provi
 import {
   getTaskSourceRuntimeSettings,
   type TaskSourceContext
-} from '../../../../../shared/work-items/task-source-context'
-import type { LinearConnectionStatus } from '../../../../../shared/linear/workspace-types'
+} from '#shared/work-items/task-source-context'
+import type { LinearConnectionStatus } from '#shared/linear/workspace-types'
 
 type LinearSourceConnection = {
   status: LinearConnectionStatus | null

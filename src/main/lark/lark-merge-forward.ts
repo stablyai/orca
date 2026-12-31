@@ -1,6 +1,6 @@
 // Expands inbound Feishu/Lark merge_forward messages into bounded forwarded context and child attachments.
-import { botMemberSource } from '../../shared/bot-types'
-import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
+import { botMemberSource } from '#shared/bot-types'
+import type { ConnectorContextItem } from '#shared/connectors/connector-cloud-contract'
 import {
   formatInboundPromptWithAttachments,
   type InboundAttachmentItem
@@ -92,6 +92,8 @@ export function renderMergeForwardItems(
 
 const isMissingResourceError = (error: unknown): boolean =>
   error instanceof LarkApiError &&
+  // Any other kind is a refusal Lark gave a reason for, so the child id must not be tried.
+  mapLarkDownloadError(error).kind === 'failed' &&
   (error.httpStatus === 400 || error.httpStatus === 404 || error.code === LARK_FILE_NOT_IN_MSG_CODE)
 
 // Per Multica (context_media.go), Feishu addresses forwarded child resource keys via the outer

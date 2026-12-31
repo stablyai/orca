@@ -9,7 +9,7 @@ export function linearIssueKey(issue: LinearIssue): string {
   return JSON.stringify([issue.workspaceId, issue.id])
 }
 
-export function shouldReplaceTaskPageLinearIssuesAfterRefresh(
+function shouldReplaceTaskPageLinearIssuesAfterRefresh(
   currentIssues: readonly LinearIssue[],
   refreshedIssues: readonly LinearIssue[]
 ): boolean {

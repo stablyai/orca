@@ -1,6 +1,6 @@
 import { inCredentialFileOrder } from './credential-file-io'
 import { readFile } from 'node:fs/promises'
-import type { IntegrationCredentialService } from '../../shared/secure-storage/integration-credential-errors'
+import type { IntegrationCredentialService } from '#shared/secure-storage/integration-credential-errors'
 import {
   CredentialDecryptionError,
   credentialFileHasContent,

@@ -1,15 +1,15 @@
-import { BoundedMap } from '../../../shared/collections/bounded-map'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import {
   backgroundTaskJournalBody,
   canReplaceBackgroundTaskState,
   isSettledBackgroundTaskState
-} from '../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
-import type { NativeChatBackgroundTaskBlock } from '../../../shared/native-chat/native-chat-types'
+} from '#shared/native-chat/input/task-lists/native-chat-background-task-row'
+import type { NativeChatBackgroundTaskBlock } from '#shared/native-chat/native-chat-types'
 import type {
   ProviderTimelineEvent,
   ProviderTimelineJoin
 } from '../../native-chat/agent-session-timeline/provider-timeline-event'
-import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
+import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { AcpBackgroundTaskUpdate, AcpDialect } from '../acp-dialects/acp-dialect'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import { acpBackgroundTaskRemovedEvidence } from './acp-background-task-child-work'
@@ -17,11 +17,7 @@ import { UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS } from './acp-tool-background-hand
 import type { AcpToolTimeline } from './acp-tool-timeline'
 import type { AcpLocalPidProbe } from './acp-local-pid-probe'
 
-export {
-  probeLocalPid,
-  type AcpLocalPidProbe,
-  type AcpLocalPidProbeResult
-} from './acp-local-pid-probe'
+export type { AcpLocalPidProbe, AcpLocalPidProbeResult } from './acp-local-pid-probe'
 
 type RetainedBackgroundTask = { block: NativeChatBackgroundTaskBlock; thread: string | undefined }
 
@@ -151,6 +147,42 @@ export class AcpBackgroundTaskTimeline {
     return this.tools.backgrounded.hidesFromChildWork(taskId)
   }
 
+  private *liveCommands(): Generator<[string, number]> {
+    for (const [taskId, block] of this.running) {
+      if (
+        block.kind === 'command' &&
+        block.startedAt !== undefined &&
+        this.tools.backgrounded.has(taskId) &&
+        !this.hidesFromChildWork(taskId)
+      ) {
+        yield [taskId, block.startedAt]
+      }
+    }
+  }
+
+  get hasLiveCommand(): boolean {
+    return !this.liveCommands().next().done
+  }
+
+  /** A delayed stop notice must leave newer commands and detached daemons alone. */
+  stopLiveCommands(thread: string, stoppedAt: number, at: number): ProviderTimelineEvent[] {
+    const updates: AcpBackgroundTaskUpdate[] = []
+    for (const [taskId, startedAt] of this.liveCommands()) {
+      if (startedAt >= stoppedAt) {
+        continue
+      }
+      const stopped: AcpBackgroundTaskUpdate = {
+        taskId,
+        state: 'idle',
+        settledAt: at,
+        knownOnly: true
+      }
+      this.tools.backgrounded.settleExternal(stopped)
+      updates.push(stopped)
+    }
+    return this.translate(updates, { thread }, at)
+  }
+
   /** Queue live-dock removals for in-turn tasks whose turn ended while they keep running. */
   removeLive(taskIds: readonly string[], observedAt: number): void {
     this.pendingRemovals.push(...acpBackgroundTaskRemovedEvidence(taskIds, observedAt))
@@ -166,7 +198,8 @@ export class AcpBackgroundTaskTimeline {
     block: NativeChatBackgroundTaskBlock,
     thread: string,
     wakePinned = false,
-    at = Date.now()
+    at = Date.now(),
+    liveInTurn = wakePinned
   ): ProviderTimelineEvent | null {
     if (this.running.has(block.taskId)) {
       return null
@@ -190,7 +223,7 @@ export class AcpBackgroundTaskTimeline {
         holdUntil: at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
       })
     }
-    this.tools.backgrounded.restate(block, wakePinned, at)
+    this.tools.backgrounded.restate(block, liveInTurn, at)
     return this.event(block, { thread })
   }
 

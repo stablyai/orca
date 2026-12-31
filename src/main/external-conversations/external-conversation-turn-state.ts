@@ -1,15 +1,15 @@
-import type { AgentStatusIpcPayload } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { AgentStatusState } from '../../shared/agent-status/contracts/agent-status-types'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusState } from '#shared/agent-status/contracts/agent-status-types'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import type {
   ConnectorActsFor,
   ConnectorTurnFor,
   ConnectorTurnOrigin
-} from '../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
 import type { EndedChatTurn } from './external-conversation-ended-turn'
-import { typedOnAnotherDevice } from '../bots/bot-typed-in-orca'
+import { typedOnAnotherDevice } from '../bots/turns/bot-typed-in-orca'
 import { promptRaisedBy } from './external-conversation-prompt-audience'
-import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 
 /** The lead agent's own state; background work can keep the combined row working across turns. */
 export function leadOf(row: AgentStatusIpcPayload): {

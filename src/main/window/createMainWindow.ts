@@ -6,7 +6,7 @@ import { installRendererHangStackPolicy } from '../hang-watchdog/renderer-hang-s
 import { getAppIconPath } from './desktop-integration/app-icon'
 import { getLoadedBrowserHub, whenBrowserHubLoaded } from '../browser/hub/browser-hub-loader'
 import { flushStartedBrowserSessionCookiesBeforeExit } from '../browser/loaded-browser-singletons'
-import { resolveWindowMaterial } from '../../shared/app-lifecycle/windows/window-material'
+import { resolveWindowMaterial } from '#shared/app-lifecycle/windows/window-material'
 import { fullWindowChromeOptions, fullWindowPreloadArguments } from './full-window-options'
 import { rememberWindowMaterial } from './presentation/window-material-suppression'
 import { usesNativeTitleBarOverlay } from './presentation/window-title-bar-overlay'
@@ -19,6 +19,7 @@ import { flushUnsavedCloudSessions } from '../orca-profiles/cloud-session/profil
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { closeDashboardPopout } from './dashboard-popout-window'
 import { closeWorkspaceSpaceWindow } from './workspace-space-window'
+import { installContextMenuWindowActivation } from './activation/context-menu-window-activation'
 import { installMainWindowCloseLifecycle } from './main-window/main-window-close-lifecycle'
 import type {
   CreateMainWindowOptions,
@@ -31,8 +32,8 @@ import { installMainWindowSwipeNavigation } from './main-window/main-window-swip
 import { installMainWindowStateLifecycle } from './main-window/main-window-state-lifecycle'
 import { installMainWindowActivityRelay } from './main-window/main-window-activity'
 import { stopHiddenWindowFramePumpOnShow } from './visibility/hidden-window-frame-pump'
-import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
-import { shouldPumpHiddenWindowFrames } from '../../shared/app-lifecycle/windows/hidden-window-frame-pump'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
+import { shouldPumpHiddenWindowFrames } from '#shared/app-lifecycle/windows/hidden-window-frame-pump'
 import {
   forceRepaint,
   installMacosVisibilityRepaint,
@@ -230,6 +231,7 @@ export function createMainWindow(
   })
   installMainWindowWebviewSecurity(mainWindow)
   installWebviewHtmlFullscreenEscape(mainWindow)
+  installContextMenuWindowActivation(mainWindow)
   installNativeUnloadCoordinator(mainWindow, opts?.onBeforeReload)
   const activity = installMainWindowActivityRelay(mainWindow, initiallyShown)
   if (pumpHiddenFrames) {

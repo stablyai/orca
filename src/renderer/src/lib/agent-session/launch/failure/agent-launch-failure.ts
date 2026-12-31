@@ -1,7 +1,6 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { ExecutionHostPlatformFact } from '../../../../runtime/hosts/platform/execution-host-platform-fact'
 
 type Recovery = Extract<ExecutionHostPlatformFact, { kind: 'withheld' }>['recovery']
@@ -53,7 +52,7 @@ export function agentLaunchCheckSettingsMessage(): string {
 }
 
 export function notifyAgentLaunchFailure(
-  agent: TuiAgent,
+  agent: string,
   description?: string,
   action?: { label: string; onClick: () => void }
 ): void {

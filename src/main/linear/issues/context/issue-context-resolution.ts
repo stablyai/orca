@@ -1,6 +1,6 @@
-import type { LinearSearchResult } from '../../../../shared/linear/agent-result-types'
-import { clampLinearSearchLimit } from '../../../../shared/linear/agent-access'
-import type { LinearWorkspace } from '../../../../shared/linear/workspace-types'
+import type { LinearSearchResult } from '#shared/linear/agent-result-types'
+import { clampLinearSearchLimit } from '#shared/linear/agent-access'
+import type { LinearWorkspace } from '#shared/linear/workspace-types'
 import { acquire, release } from '../../requests/linear-request-concurrency'
 import {
   getClients,

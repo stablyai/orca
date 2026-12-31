@@ -3,7 +3,7 @@ import { rm, stat } from 'node:fs/promises'
 import {
   renameFileWithWindowsRetry,
   renameFileWithWindowsRetryAsync
-} from '../../../../shared/file-write/windows-retry-file-operations'
+} from '#shared/file-write/windows-retry-file-operations'
 import { isPermissionError } from '../../../filesystem/permission-errors'
 
 /** Windows permits renaming a running executable aside so a new build can take its path. */

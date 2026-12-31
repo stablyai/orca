@@ -1,21 +1,22 @@
 import type * as z from 'zod'
-import { openComputerCode } from '../../../../src/shared/bots/bot-team-share-seal'
+import { openComputerCode } from '#shared/bots/sharing/bot-team-share-seal'
 import {
   ComputerOpenAskedSchema,
   computerOpenPath,
   ComputerOpenStateSchema,
   ComputersSchema,
   type ComputerOpenAsk,
-  type ListedComputer
-} from '../../../../src/shared/connector-computer-contract'
-import { CONNECTOR_PATHS } from '../../../../src/shared/connectors/connector-cloud-paths'
-import type { PairingOffer } from '../../../../src/shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+  type ComputersAnswer
+} from '#shared/connector-computer-contract'
+import { CONNECTOR_PATHS } from '#shared/connectors/connector-cloud-paths'
+import type { PairingOffer } from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import { resolveMobileDeviceLabel } from '../../host-credentials/mobile-device-label'
 import { decodePairingUrl } from '../../pairing/pairing'
 import { decodeBase64Bytes } from '../../transport/encryption/base64-byte-codec'
 import { MOBILE_PAIRED_E2EE_PRIMITIVES } from '../../transport/encryption/mobile-paired-e2ee-primitives'
 import type { PhoneAccount, PhoneToken } from '../phone-account'
 import { askService, type ServiceAnswer } from '../service-request'
+import { RENEWABLE } from './phone-pass'
 
 // The service holds a wait for 15 s.
 const WAIT_TIMEOUT_MS = 25_000
@@ -27,14 +28,12 @@ export type OpenRefusal = 'company-rule' | 'signed-out' | 'unreachable' | 'cance
 
 type Tokens = Pick<PhoneAccount, 'freshToken'>
 type Token = Extract<PhoneToken, { status: 'ok' }>
-/** Reasons a newer token and pass can cure; a removed phone learns from it that it is signed out. */
-const RENEWABLE: readonly string[] = ['bad_pass', 'pass_expired', 'phone_removed']
 
 /** Null when the list could not be had, whatever the reason: never the same as an empty one. */
 export async function listComputers(
   serviceUrl: string,
   account: Tokens
-): Promise<ListedComputer[] | null> {
+): Promise<ComputersAnswer | null> {
   let token = await account.freshToken()
   for (let tries = 0; tries < 2 && token.status === 'ok'; tries++) {
     const { accessToken } = token
@@ -42,7 +41,7 @@ export async function listComputers(
       accessToken
     })
     if (status !== 401) {
-      return (status === 200 && ComputersSchema.safeParse(body).data?.computers) || null
+      return (status === 200 && ComputersSchema.safeParse(body).data) || null
     }
     token = await account.freshToken(accessToken)
   }

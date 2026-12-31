@@ -1,7 +1,7 @@
 import { mkdir } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { DaemonClient } from '../transport/client/daemon-client'
-import type { DaemonLaunchPolicy } from '../launch/daemon-out-of-process-launcher'
+import type { DaemonLaunchPolicy } from '../launch/daemon-spawner-types'
 import { isDaemonRestartInFlight } from '../providers/lifecycle/daemon-restart-state'
 import {
   getDaemonPidPath,

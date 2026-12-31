@@ -6,7 +6,7 @@ import type { DaemonPtySessions } from './daemon-pty-sessions'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 
 type PendingSpawnsParts = {
-  sessions: Pick<DaemonPtySessions, 'incarnations'>
+  sessions: Pick<DaemonPtySessions, 'hostLost' | 'incarnations' | 'undecidedExits'>
   exits: Pick<DaemonPtySessionExits, 'clearExitedSessionState'>
 }
 
@@ -50,11 +50,7 @@ export class DaemonPtyPendingSpawns {
         continue
       }
       const exits = operation.exitsBySessionId.get(sessionId) ?? []
-      exits.push({
-        code: exit.code,
-        ...(exit.incarnationId ? { incarnationId: exit.incarnationId } : {}),
-        ...(exit.cause ? { cause: exit.cause } : {})
-      })
+      exits.push(exit)
       operation.exitsBySessionId.set(sessionId, exits)
     }
   }
@@ -81,7 +77,12 @@ export class DaemonPtyPendingSpawns {
     if (result.incarnationId) {
       this.parts.sessions.incarnations.set(sessionId, result.incarnationId)
     }
-    this.parts.exits.clearExitedSessionState(sessionId, matchingExit.code, result.incarnationId)
+    // An exit whose host is still being asked clears its session once that is known.
+    if (this.parts.sessions.undecidedExits.get(sessionId) !== matchingExit) {
+      this.parts.exits.clearExitedSessionState(sessionId, matchingExit.code, result.incarnationId, {
+        closeHistory: !this.parts.sessions.hostLost.has(sessionId)
+      })
+    }
     // Exit can beat control or recovery work; return its proof without republishing dead session state.
     const exitedResult: PtySpawnResult = {
       id: sessionId,

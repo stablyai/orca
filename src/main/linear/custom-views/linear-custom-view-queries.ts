@@ -1,15 +1,15 @@
-import type { LinearIssue } from '../../../shared/linear/issue-types'
+import type { LinearIssue } from '#shared/linear/issue-types'
 import type {
   LinearCustomViewModel,
   LinearCustomViewSummary,
   LinearProjectSummary
-} from '../../../shared/linear/project-types'
+} from '#shared/linear/project-types'
 import type {
   LinearCollectionResult,
   LinearConcreteWorkspaceId,
   LinearWorkspaceSelection
-} from '../../../shared/linear/workspace-types'
-import { clampLinearIssueListLimit } from '../../../shared/linear/issue-read-limits'
+} from '#shared/linear/workspace-types'
+import { clampLinearIssueListLimit } from '#shared/linear/issue-read-limits'
 import { acquire, release } from '../requests/linear-request-concurrency'
 import { getClients } from '../accounts/linear-account-client'
 import {

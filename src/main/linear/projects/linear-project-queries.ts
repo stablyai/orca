@@ -1,14 +1,11 @@
-import { taskProviderFailure } from '../../../shared/work-items/task-provider-failure'
-import type {
-  LinearProjectDetail,
-  LinearProjectSummary
-} from '../../../shared/linear/project-types'
+import { taskProviderFailure } from '#shared/work-items/task-provider-failure'
+import type { LinearProjectDetail, LinearProjectSummary } from '#shared/linear/project-types'
 import type {
   LinearCollectionResult,
   LinearConcreteWorkspaceId,
   LinearWorkspaceSelection
-} from '../../../shared/linear/workspace-types'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/linear/workspace-types'
+import { errorMessage } from '#shared/errors/error-message'
 import { acquire, release } from '../requests/linear-request-concurrency'
 import { getClients, isAuthError } from '../accounts/linear-account-client'
 import {

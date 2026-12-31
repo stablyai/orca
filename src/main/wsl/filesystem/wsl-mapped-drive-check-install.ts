@@ -5,8 +5,10 @@ import {
 } from './wsl-mapped-drive-verification'
 import { refreshWslMappedDriveForUserAct } from './wsl-mapped-drive-share'
 import {
+  sameShare,
   confirmWslMappedDriveLetter,
-  recheckWslMappedDriveLetterInBackground
+  recheckWslMappedDriveLetterInBackground,
+  wslMappedDrivePendingConfirmation
 } from './wsl-mapped-drive-wsl-letter-recheck'
 
 /**
@@ -16,9 +18,11 @@ import {
 export function installMainWslMappedDriveChecks(): void {
   installWslMappedDriveChecks({
     recheckInBackground: (path) => recheckWslMappedDriveInBackground(path),
+    sameShare,
+    pendingConfirmation: wslMappedDrivePendingConfirmation,
     confirmWslLetter: (path) => confirmWslMappedDriveLetter(path),
     recheckWslLetterInBackground: (path) => recheckWslMappedDriveLetterInBackground(path),
     reverify: reverifyWslMappedDrive,
-    refreshForUserAct: (path) => refreshWslMappedDriveForUserAct(path)
+    refreshForUserAct: (path, wake) => refreshWslMappedDriveForUserAct(path, undefined, wake)
   })
 }

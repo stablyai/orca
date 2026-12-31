@@ -3,17 +3,14 @@ import { Check, LoaderCircle, X } from 'lucide-react'
 import { botTarget, type BotOnHost } from '@/lib/bot-hosts'
 import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/class-names'
+import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { useStructuredAgentSessionRead } from '../../native-chat/session/structured/read/use-structured-agent-session-read'
-import { projectStructuredAgentSessionMessages } from '../../native-chat/conversation/projection/structured-agent-session-message-projection'
+import { projectStructuredAgentSessionMessages } from '@/runtime/native-chat/session-read/structured-agent-session-message-projection'
 import { nativeChatToolRowVerb } from '../../native-chat/tools/lines/native-chat-tool-line-label'
 import { NativeChatToolIcon } from '../../native-chat/tools/lines/NativeChatToolIcon'
-import { nativeChatToolLineLabel } from '../../../../../shared/native-chat/tools/native-chat-tool-line-label'
-import {
-  LOOK_STEPS_SHOWN,
-  lookSteps,
-  type LookStep
-} from '../../../../../shared/bots/look-around/bot-look-steps'
-import { orcaCliDisplayToolInput } from '../../../../../shared/cli/orca-cli-display-command'
+import { nativeChatToolLineLabel } from '#shared/native-chat/tools/native-chat-tool-line-label'
+import { LOOK_STEPS_SHOWN, lookSteps, type LookStep } from '#shared/bots/look-around/bot-look-steps'
+import { orcaCliDisplayToolInput } from '#shared/cli/orca-cli-display-command'
 import { GitHubIcon } from '../../icons/GitHubIcon'
 import { LinearIcon } from '../../icons/LinearIcon'
 import { SlackIcon } from '../../icons/SlackIcon'
@@ -125,7 +122,10 @@ export function BotLookSteps({
           <StepIcon step={step} />
           <span className="min-w-0 flex-1 truncate">{stepText(step)}</span>
           {step.state === 'running' ? (
-            <LoaderCircle className="size-3 shrink-0 animate-spin" />
+            <AgentWorkingSpinner
+              size={12}
+              classic={<LoaderCircle className="size-3 shrink-0 animate-spin" />}
+            />
           ) : step.state === 'failed' ? (
             <X className="size-3 shrink-0" />
           ) : (

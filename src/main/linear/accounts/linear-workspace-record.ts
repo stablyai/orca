@@ -1,7 +1,4 @@
-import type {
-  LinearWorkspace,
-  LinearWorkspaceSelection
-} from '../../../shared/linear/workspace-types'
+import type { LinearWorkspace, LinearWorkspaceSelection } from '#shared/linear/workspace-types'
 
 /** apiKeyRefused: a restart must still know not to try the key before the login. */
 export type StoredLinearWorkspace = LinearWorkspace & { apiKeyRefused?: true }

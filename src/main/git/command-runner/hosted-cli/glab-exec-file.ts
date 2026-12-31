@@ -1,8 +1,9 @@
-import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
+import { addWslEnvKeys } from '#shared/shell/wsl/wsl-env'
 import { withConfiguredProxyEnv } from '../../../network/configured-proxy-child-env'
 import { extractExecError, parseRetryAfterMs } from '../process-capture/exec-error'
 import { resolveCommandAsync } from '../host-routing/wsl-command-resolution'
 import { resolveDefaultWslCliFallback } from './default-wsl-cli-fallback'
+import { noteDefaultWslCliUsed } from './default-wsl-cli-use'
 import { isHostCommandMissing } from './github-cli-host-fallback'
 import { execFileCaptureToTermination } from '../process-capture/exec-file-capture'
 import { withWslCliDistroSlot } from './wsl-cli-distro-gate'
@@ -88,6 +89,9 @@ export async function glabExecFileAsync(
             command.termination
           )
       )
+      if (attemptedDefaultWslFallback) {
+        noteDefaultWslCliUsed('glab')
+      }
       return { stdout: stdout as string, stderr: stderr as string, stdoutTruncated }
     } catch (err) {
       lastError = err

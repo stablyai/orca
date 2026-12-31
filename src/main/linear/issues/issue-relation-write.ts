@@ -2,8 +2,8 @@ import { createLinearClient, type LinearClient } from '../requests/linear-sdk'
 import type {
   LinearIssueRelationship,
   LinearIssueRelationWriteResult
-} from '../../../shared/linear/issue-relation-write'
-import { LINEAR_ISSUE_API_PAGE_SIZE_MAX } from '../../../shared/linear/issue-read-limits'
+} from '#shared/linear/issue-relation-write'
+import { LINEAR_ISSUE_API_PAGE_SIZE_MAX } from '#shared/linear/issue-read-limits'
 import { acquire, release } from '../requests/linear-request-concurrency'
 import { getClients } from '../accounts/linear-account-client'
 import { linearError } from './context/linear-access-errors'

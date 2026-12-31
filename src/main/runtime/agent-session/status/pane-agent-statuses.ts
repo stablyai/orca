@@ -1,4 +1,4 @@
-import { paneAgentIdentity } from '../../../agent-hooks/server/pane-agent-identity'
+import { paneAgentIdentity } from '../../../agent-hooks/server/panes/pane-agent-identity'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import {
@@ -7,7 +7,7 @@ import {
 } from '#shared/agent-session/lifecycle/agent-session-resume'
 import type { RuntimeConstructionBindings } from '../../construction/runtime-construction-dependencies'
 
-export type PaneAgentStatusSources = {
+type PaneAgentStatusSources = {
   /** The hook server's own identity reader, when this host runs one. */
   getIdentityReader(): RuntimeConstructionBindings['getPaneAgentIdentity'] | null
   allRows(): readonly AgentStatusIpcPayload[]
@@ -53,7 +53,8 @@ export class PaneAgentStatuses {
   /** The agent each pane shows, from `rows` and the slept panes among `savedRecords`. */
   list(
     rows: readonly AgentStatusIpcPayload[] = this.sources.allRows(),
-    savedRecords: Iterable<SleepingAgentSessionRecord> = []
+    savedRecords: Iterable<SleepingAgentSessionRecord> = [],
+    savedSleepPaneKeys?: Set<string>
   ): AgentStatusIpcPayload[] {
     const paneKeys = new Set(rows.map((row) => row.paneKey))
     const statuses = rows.flatMap((row) => {
@@ -76,6 +77,7 @@ export class PaneAgentStatuses {
       const identity = this.readIdentity(record.paneKey, record)
       if (identity && !identity.ended) {
         paneKeys.add(record.paneKey)
+        savedSleepPaneKeys?.add(record.paneKey)
         statuses.push(identity.status)
       }
     }

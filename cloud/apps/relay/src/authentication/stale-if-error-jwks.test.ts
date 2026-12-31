@@ -14,11 +14,19 @@ type SigningKey = { kid: string; privateKey: CryptoKey; jwk: JWK }
 
 async function signingKey(kid: string): Promise<SigningKey> {
   const { privateKey, publicKey } = await generateKeyPair('ES256', { extractable: true })
-  return { kid, privateKey, jwk: { ...(await exportJWK(publicKey)), kid, alg: 'ES256', use: 'sig' } }
+  return {
+    kid,
+    privateKey,
+    jwk: { ...(await exportJWK(publicKey)), kid, alg: 'ES256', use: 'sig' }
+  }
 }
 
 async function relayToken(key: SigningKey): Promise<string> {
-  return await new SignJWT({ prof: 'profile-1', relayHostId: 'abcdefghijklmnop', purpose: 'host-control' })
+  return await new SignJWT({
+    prof: 'profile-1',
+    relayHostId: 'abcdefghijklmnop',
+    purpose: 'host-control'
+  })
     .setProtectedHeader({ alg: 'ES256', kid: key.kid })
     .setIssuer(config.authIssuer)
     .setAudience(config.authAudience)
@@ -31,7 +39,9 @@ async function relayToken(key: SigningKey): Promise<string> {
 function auth(initial: SigningKey) {
   const state = { key: initial, up: true }
   const fetch = vi.fn(async () => {
-    if (!state.up) throw new TypeError('fetch failed')
+    if (!state.up) {
+      throw new TypeError('fetch failed')
+    }
     return Response.json({ keys: [state.key.jwk] })
   })
   return { state, fetch }

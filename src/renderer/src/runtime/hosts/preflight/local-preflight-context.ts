@@ -1,16 +1,17 @@
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import { parseWslUncPath } from '../../../../../shared/file-access/wsl-paths'
-import { deriveGlobalWindowsRuntimeDefaultFromLegacySettings } from '../../../../../shared/execution-host/project-runtime-legacy-migration'
-import { getWorkspaceRuntimePreference } from '../../../../../shared/execution-host/project-runtime-preference'
-import { resolveProjectExecutionRuntime } from '../../../../../shared/execution-host/project-execution-runtime'
-import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { deriveGlobalWindowsRuntimeDefaultFromLegacySettings } from '#shared/execution-host/project-runtime-legacy-migration'
+import { getWorkspaceRuntimePreference } from '#shared/execution-host/project-runtime-preference'
+import { resolveProjectExecutionRuntime } from '#shared/execution-host/project-execution-runtime'
+import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../../shared/execution-host/execution-host'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { projectMatchesRepo } from '../../../../../shared/project/project-repo-match'
+} from '#shared/execution-host/execution-host'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { projectMatchesRepo } from '#shared/project/project-repo-match'
 import { getIndexedRepoMap, getIndexedReposById } from '@/store/repos/repository-catalog-index'
+import { createDraftOverlay } from '@/store/status-transaction/draft-overlay'
 import { defaultScopeHost } from '../selection/default-creation-host'
 import { getLocalProjectRuntimeWorkspace } from '../wsl/local-project-runtime-workspace'
 import { getMultiRepoFolder, getMultiRepoFolderRuntime } from './local-folder-runtime-context'
@@ -29,8 +30,8 @@ import type {
   LocalPreflightContext
 } from './local-preflight-context-cache'
 import type { AppState } from '@/store/types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
 
 // Reuse fallback identities so WeakMap slice indexes hit instead of rebuilding on every read.
 const EMPTY_REPOS: AppState['repos'] = []
@@ -119,7 +120,8 @@ export function getGlobalWindowsExecutionRuntimeContext(
 }
 
 export function getLocalRepoProjectExecutionRuntimeContext(
-  state: LocalProjectRuntimeState,
+  state: Partial<LocalProjectRuntimeState> &
+    Pick<LocalProjectRuntimeState, 'projects' | 'repos' | 'settings'>,
   repoId: string | null | undefined,
   appPlatform: NodeJS.Platform = getRendererAppPlatform(),
   wslContext: LocalProjectRuntimeWslContext = {}
@@ -201,7 +203,7 @@ export function getLocalAgentPreflightContext(
   // Global Agents settings can precede project activation; respect local Windows/WSL defaults independently of remote focus (#18837).
   const globalRuntime = getGlobalWindowsExecutionRuntimeContext(
     !worktreeId && isActiveWorkspaceOnAnotherHost(state)
-      ? { ...state, activeRepoId: null, activeWorktreeId: null }
+      ? createDraftOverlay(state, { activeRepoId: null, activeWorktreeId: null })
       : state,
     worktreeId,
     appPlatform,
@@ -303,7 +305,7 @@ function isLocalRuntimeWorktree(worktree?: Pick<Worktree, 'hostId'> | null): boo
 }
 
 function getLocalRuntimeProject(
-  state: LocalProjectRuntimeState,
+  state: Pick<LocalProjectRuntimeState, 'projects'>,
   projectId: string,
   repoId: string
 ) {

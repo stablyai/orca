@@ -1,5 +1,5 @@
-import type { LinearProjectSummary } from '../../../shared/linear/project-types'
-import type { LinearConcreteWorkspaceId } from '../../../shared/linear/workspace-types'
+import type { LinearProjectSummary } from '#shared/linear/project-types'
+import type { LinearConcreteWorkspaceId } from '#shared/linear/workspace-types'
 import { acquire, release } from '../requests/linear-request-concurrency'
 import { getClients } from '../accounts/linear-account-client'
 import { PROJECT_TEAMS_QUERY } from './linear-project-graphql'

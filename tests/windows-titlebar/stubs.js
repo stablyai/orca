@@ -18,6 +18,7 @@ export {
   empty as AddToChatPointMenuHost,
   empty as ManagedSignInGate,
   empty as ManagedSignInGateHost,
+  empty as MemberRefusalLine,
   empty as TitleBarOverlaySync,
   empty as ActivityTitlebarControls,
   empty as isWebClientLocation,

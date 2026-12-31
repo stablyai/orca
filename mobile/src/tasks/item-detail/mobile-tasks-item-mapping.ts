@@ -1,34 +1,34 @@
 import { translate, type Translate } from '../../i18n/mobile-i18n'
 
-import type { RpcSuccess } from '../../transport/rpc/rpc-wire-types'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../src/shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
 import type { GitHubProjectRow, LinearFilter } from '../mobile-tasks-view-state-types'
-import type { TaskItem } from '../mobile-tasks-project-workspace-types'
-import type { MobilePalette } from '../../theme/mobile-theme'
-import type { JiraIssue } from '../../../../src/shared/jira/jira-types'
 import type {
+  ActionableTaskItem,
+  HostedReviewItem,
+  TaskItem
+} from '../mobile-tasks-project-workspace-types'
+import type { JiraIssue } from '#shared/jira/jira-types'
+import type {
+  DetailPayload,
   GitHubWorkItem,
   GitLabTodo,
   GitLabWorkItem,
+  LinearIssueChild,
   RepoSummary
 } from '../mobile-tasks-provider-detail-types'
 import type { LinearMobileIssue as LinearIssue } from '../providers/linear/linear-mobile-issue-read'
-
-export function isSuccess(response: unknown): response is RpcSuccess {
-  return Boolean(response && typeof response === 'object' && (response as RpcSuccess).ok)
-}
 
 export function taskTime(value: string): number {
   const time = Date.parse(value)
   return Number.isFinite(time) ? time : 0
 }
 
-export function formatUpdatedAt(value: string, t: Translate = translate): string {
+export function formatUpdatedAt(value: string, t: Translate = translate, now = Date.now()): string {
   const time = taskTime(value)
   if (!time) {
     return ''
   }
-  const minutes = Math.max(0, Math.floor((Date.now() - time) / 60_000))
+  const minutes = Math.max(0, Math.floor((now - time) / 60_000))
   if (minutes < 60) {
     return t('worktree.agentRowDisplay.minutes', '{{count}}m', {
       count: minutes,
@@ -82,33 +82,6 @@ export function projectRowGitHubRepository(
   return slug ? { ...slug, host } : null
 }
 
-export const GITHUB_PROJECT_OPTION_COLORS: Record<string, string> = {
-  GRAY: '#8b949e',
-  RED: '#f85149',
-  ORANGE: '#db6d28',
-  YELLOW: '#d29922',
-  GREEN: '#3fb950',
-  BLUE: '#58a6ff',
-  PURPLE: '#bc8cff',
-  PINK: '#db61a2'
-}
-
-export function githubProjectOptionColor(
-  color: string | null | undefined,
-  colors: MobilePalette
-): string {
-  if (!color) {
-    return colors.textMuted
-  }
-  const upper = color.toUpperCase()
-  const mapped = GITHUB_PROJECT_OPTION_COLORS[upper]
-  if (mapped) {
-    return mapped
-  }
-  const hex = color.startsWith('#') ? color : `#${color}`
-  return /^#[0-9a-fA-F]{6}$/.test(hex) ? hex : colors.textMuted
-}
-
 export const englishStatusFallback: Translate = (_key, fallback) => fallback
 
 export function projectRowStatusLabel(row: GitHubProjectRow, t: Translate = translate): string {
@@ -141,7 +114,7 @@ export function gitHubTaskSubtitle(item: GitHubWorkItem): string {
 }
 
 export function createGitHubTask(
-  repo: RepoSummary,
+  repo: Pick<RepoSummary, 'id' | 'displayName'>,
   item: Omit<GitHubWorkItem, 'repoId' | 'repoName'>
 ) {
   const source: GitHubWorkItem = { ...item, repoId: repo.id, repoName: repo.displayName }
@@ -156,7 +129,7 @@ export function createGitHubTask(
   }
 }
 
-export function gitLabStatusLabel(item: GitLabWorkItem, t: Translate = translate): string {
+function gitLabStatusLabel(item: GitLabWorkItem, t: Translate = translate): string {
   if (item.state === 'opened') {
     return t('tasks.options.openState', 'Open')
   }
@@ -172,7 +145,7 @@ export function gitLabStatusLabel(item: GitLabWorkItem, t: Translate = translate
 }
 
 export function createGitLabTask(
-  repo: RepoSummary,
+  repo: Pick<RepoSummary, 'id' | 'displayName'>,
   item: Omit<GitLabWorkItem, 'repoId' | 'repoName'>
 ) {
   const source: GitLabWorkItem = { ...item, repoId: repo.id, repoName: repo.displayName }
@@ -185,6 +158,32 @@ export function createGitLabTask(
     updatedAt: item.updatedAt,
     source
   }
+}
+
+export type HostedItemState = 'open' | 'closed' | 'merged'
+
+/** The open item as a change just left it, before any list has read it again. */
+export function withHostedItemState(
+  item: HostedReviewItem,
+  state: HostedItemState
+): HostedReviewItem
+export function withHostedItemState(
+  item: ActionableTaskItem,
+  state: HostedItemState
+): ActionableTaskItem
+export function withHostedItemState(
+  item: ActionableTaskItem,
+  state: HostedItemState
+): ActionableTaskItem {
+  if (item.provider === 'github') {
+    const source = { ...item.source, state }
+    return { ...item, source, status: gitHubStatusLabel(source, englishStatusFallback) }
+  }
+  if (item.provider === 'gitlab') {
+    const source = { ...item.source, state: state === 'open' ? ('opened' as const) : state }
+    return { ...item, source, status: gitLabStatusLabel(source, englishStatusFallback) }
+  }
+  return item
 }
 
 export function gitLabTodoTargetLabel(
@@ -238,7 +237,7 @@ export function taskStatusLabel(item: TaskItem, t: Translate = translate): strin
         : item.status
 }
 
-export function gitLabTodoTargetRef(todo: Pick<GitLabTodo, 'targetType' | 'targetIid'>): string {
+function gitLabTodoTargetRef(todo: Pick<GitLabTodo, 'targetType' | 'targetIid'>): string {
   if (!todo.targetIid) {
     return ''
   }
@@ -296,7 +295,7 @@ export function createJiraTask(issue: JiraIssue): Extract<TaskItem, { provider: 
   }
 }
 
-export function createLinearTask(issue: LinearIssue): TaskItem {
+export function createLinearTask(issue: LinearIssue): Extract<TaskItem, { provider: 'linear' }> {
   return {
     key: `linear:${issue.workspaceId ?? 'workspace'}:${issue.id}`,
     provider: 'linear',
@@ -305,5 +304,81 @@ export function createLinearTask(issue: LinearIssue): TaskItem {
     status: issue.state.name,
     updatedAt: issue.updatedAt,
     source: issue
+  }
+}
+
+/** A sub-issue as its parent lists it: no state, labels or owner until it is read. */
+export function createLinearSubIssueTask(
+  child: LinearIssueChild,
+  parent: Extract<TaskItem, { provider: 'linear' }>
+): Extract<TaskItem, { provider: 'linear' }> {
+  return createLinearTask({
+    ...child,
+    workspaceId: parent.source.workspaceId,
+    team: parent.source.team,
+    state: { name: '', type: '', color: '' },
+    labels: [],
+    priority: 0,
+    updatedAt: ''
+  })
+}
+
+export function linearDetail(issue: LinearIssue): Extract<DetailPayload, { provider: 'linear' }> {
+  return {
+    provider: 'linear',
+    description: issue.description ?? '',
+    comments: [],
+    labels: issue.labels,
+    assignee: issue.assignee?.displayName,
+    project: issue.project,
+    children: issue.subIssues ?? []
+  }
+}
+
+export function jiraDetail(issue: JiraIssue): Extract<DetailPayload, { provider: 'jira' }> {
+  return {
+    provider: 'jira',
+    description: issue.description ?? '',
+    comments: [],
+    labels: issue.labels ?? [],
+    assignee: issue.assignee?.displayName,
+    projectName: issue.project.name || issue.project.key,
+    issueTypeName: issue.issueType.name,
+    priorityName: issue.priority?.name
+  }
+}
+
+export function isReviewItem(item: ActionableTaskItem): boolean {
+  return (
+    (item.provider === 'github' && item.source.type === 'pr') ||
+    (item.provider === 'gitlab' && item.source.type === 'mr')
+  )
+}
+
+/** What an item's own row already says of its details, for its page before they are read. */
+export function rowDetail(item: ActionableTaskItem): DetailPayload {
+  switch (item.provider) {
+    case 'github':
+      return {
+        provider: 'github',
+        body: '',
+        comments: [],
+        labels: item.source.labels,
+        assignees: [],
+        checks: []
+      }
+    case 'gitlab':
+      return {
+        provider: 'gitlab',
+        body: '',
+        comments: [],
+        labels: item.source.labels,
+        assignees: [],
+        pipelineJobs: []
+      }
+    case 'linear':
+      return linearDetail(item.source)
+    case 'jira':
+      return jiraDetail(item.source)
   }
 }

@@ -3,7 +3,7 @@ import type { WebFrameMain } from 'electron'
 import type {
   BrowserReadPrintPdfResult,
   BrowserScreencastPrintResult
-} from '../../../../shared/browser/runtime/runtime-browser-contracts'
+} from '#shared/browser/runtime/runtime-browser-contracts'
 import { BrowserError } from '../../browser-error'
 
 // Base64 grows a slice by a third; this keeps each reply well under the 4 MiB frame cap.
@@ -14,7 +14,7 @@ const PRINT_HOLD_MS = 5 * 60_000
 const PRINT_MAX_BYTES = 256 * 1024 * 1024
 
 /** A device streaming a server page that saves what its own input makes the page print. */
-export type BrowserPrintViewer = {
+type BrowserPrintViewer = {
   pairedDeviceId: string
   print: (event: BrowserScreencastPrintResult) => void
 }

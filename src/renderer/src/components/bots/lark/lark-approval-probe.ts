@@ -2,7 +2,7 @@
 import type React from 'react'
 import { botLarkCalls } from '@/lib/bot-lark-calls'
 import { refreshBotLark } from '@/lib/bot-lark-state'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import type { LarkSetupEvent, LarkSetupStep } from './lark-setup-step'
 
 export type PendingApprovalStep = Extract<

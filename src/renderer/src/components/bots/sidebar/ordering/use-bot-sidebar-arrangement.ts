@@ -23,40 +23,40 @@ import {
 import { useAllBotOthersWorkPaneKeys, useBotsStatusWorkers } from '@/lib/bot-own-work'
 import type { BotRef } from '@/lib/bot-hosts'
 import { useOrderHeldWhileEngaged } from '@/components/sidebar/worktree-list/listing/use-order-hold'
-import { getBotWorkerWorktrees } from '../../../../../../shared/bots/workspaces/bot-homes'
-import { getFolderWorkspaceHostIdentity } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
-import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import { getBotWorkerWorktrees } from '#shared/bots/workspaces/bot-homes'
+import { getFolderWorkspaceHostIdentity } from '#shared/folder-workspaces/folder-workspace-worktree'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { Worktree } from '#shared/worktree/types'
 import {
   rankWorktreeStatus,
   type WorktreeStatus
-} from '../../../../../../shared/worktree/row-display/worktree-status-rollup'
+} from '#shared/worktree/row-display/worktree-status-rollup'
 import {
   botPreviewFacts,
   botPreviewSignal,
   type BotPreviewSignal
-} from '../../../../../../shared/bots/sidebar/bot-collapsed-preview'
+} from '#shared/bots/sidebar/bot-collapsed-preview'
 import {
   botHomeFeedKey,
   useUnownedBotHomeFeedActivityFlags
 } from '../../home-chat/bot-feed-home-status'
 import { createWaitingPanesSelector, NO_WAITING_PANES } from '../../chats/bot-waiting-panes'
-import { botGroupStatus } from '../../../../../../shared/bots/groups/bot-group-status'
+import { botGroupStatus } from '#shared/bots/groups/bot-group-status'
 import {
   arrangeBotSidebarEntries,
   withoutPoppedOutBots,
   withoutSharedBots
-} from '../../../../../../shared/bots/sidebar/bot-sidebar-view'
-import { filterBotSidebarEntriesByHost } from '../../../../../../shared/bots/sidebar/bot-sidebar-host-filter'
+} from '#shared/bots/sidebar/bot-sidebar-view'
+import { filterBotSidebarEntriesByHost } from '#shared/bots/sidebar/bot-sidebar-host-filter'
 import {
   isSharedBotHost,
   useSharedBotHosts
 } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import type { BotSidebarEntry } from '../../../../../../shared/bots/sidebar/bot-sidebar-entries'
-import type { Bot } from '../../../../../../shared/bot-types'
-import type { BotGroup } from '../../../../../../shared/bots/bot-group'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { BotSidebarEntry } from '#shared/bots/sidebar/bot-sidebar-entries'
+import type { Bot } from '#shared/bot-types'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 export type BotHomeWorkerInput = { home: FolderWorkspace; bot: BotRef | null }
 

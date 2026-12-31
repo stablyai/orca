@@ -2,7 +2,7 @@ import type {
   LinearCollectionResult,
   LinearConcreteWorkspaceId,
   LinearWorkspaceSelection
-} from '../../../shared/linear/workspace-types'
+} from '#shared/linear/workspace-types'
 import { acquire, release } from '../requests/linear-request-concurrency'
 import {
   getClients,

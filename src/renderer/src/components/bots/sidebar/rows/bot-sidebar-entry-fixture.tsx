@@ -3,23 +3,23 @@ import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { stubBots } from '../../../../component-fixtures/fixture-bots'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
-import type { Bot } from '../../../../../../shared/bot-types'
-import { mascotAvatar } from '../../../../../../shared/bot-avatar'
+import type { Bot } from '#shared/bot-types'
+import { mascotAvatar } from '#shared/bot-avatar'
 import {
   botChatFoldKey,
   type BotChatTreeChat,
   type BotChatTreeRead,
   type BotChatTreeWorker
-} from '../../../../../../shared/bots/bot-chat-tree'
+} from '#shared/bots/chat-tree/bot-chat-tree'
 import {
   folderWorkspaceKey,
   worktreeWorkspaceKey
-} from '../../../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/workspace/identity/workspace-scope'
 import { ConfirmationDialogProvider } from '../../../dismiss/confirmation/confirmation-dialog'
 import { SidebarBotsSection } from '../SidebarBotsSection'
 import { pruneBotSidebarPaging } from '../bot-sidebar-paging'
 import { pruneBotSidebarOlderChats } from '../use-bot-sidebar-older-chats'
-import { getLineageGroupKey } from '../../../../../../shared/sidebar-list/sections/group-keys'
+import { getLineageGroupKey } from '#shared/sidebar-list/sections/group-keys'
 
 export const NOW = Date.now()
 export const HOUR = 3_600_000

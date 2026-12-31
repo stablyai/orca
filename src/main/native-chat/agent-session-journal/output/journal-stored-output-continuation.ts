@@ -1,5 +1,5 @@
 import type Database from '../../../sqlite/sync-database'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalContinuedPayload } from '../journal-reads'
 import type { SqliteRow } from '../../../sqlite/sqlite-statement'
 import { hydrateJournalStoredItem } from '../items/journal-stored-output-rows'
@@ -34,7 +34,7 @@ export const EXPORT_STORED_BLOB = `CASE WHEN octet_length(output_blob) IS NULL T
     .join(' ')}
   ELSE output_blob END`
 
-export type ResolvedContinuationItem = {
+type ResolvedContinuationItem = {
   item: AgentJournalRenderItem
   taken: Pick<JournalContinuedPayload, 'field' | 'bytes'> | null
 }

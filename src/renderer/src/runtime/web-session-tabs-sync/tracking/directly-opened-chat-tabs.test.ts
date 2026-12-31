@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { applyWebSessionTabsSnapshot } from '../snapshots/snapshot-api'
 import {
   ENV,

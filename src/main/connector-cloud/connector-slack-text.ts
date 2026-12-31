@@ -1,23 +1,23 @@
 // What a bot's host sends toward Slack, with local paths reduced to file names (slack-local-paths.ts).
 // Files, ids and every other field stay as they are; other sources get the text untouched.
-import { botItemQuestionLine, botItemQuestionShape } from '../../shared/bots/items/bot-item-ask'
-import { botItemCommentImages } from '../../shared/bots/items/bot-items'
-import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
+import { botItemQuestionLine, botItemQuestionShape } from '#shared/bots/items/bot-item-ask'
+import { botItemCommentImages } from '#shared/bots/items/bot-items'
+import type { ConnectorActionArgs } from '#shared/connector-action-contract'
 import {
   CONNECTOR_ITEM_ASK_LIMITS,
   type ConnectorItemAskContent,
   type ConnectorItemAskOption,
   type ConnectorItemAskQuestion
-} from '../../shared/connector-item-ask-contract'
+} from '#shared/connector-item-ask-contract'
 import {
   SLACK_CARD_LIMITS,
   type SlackCard,
   type SlackCardBlock
-} from '../../shared/connector-slack-card'
-import type { ConnectorReview } from '../../shared/connector-review-contract'
-import { isRefOf, slackChannelIdOf } from '../../shared/connector-place-names'
-import { redactLocalPaths } from '../../shared/connectors/slack-local-paths'
-import { stripSentImagePromptMarkers } from '../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+} from '#shared/connector-slack-card'
+import type { ConnectorReview } from '#shared/connector-review-contract'
+import { isRefOf, slackChannelIdOf } from '#shared/connector-place-names'
+import { redactLocalPaths } from '#shared/connectors/slack-local-paths'
+import { stripSentImagePromptMarkers } from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 
 export const isSlackConversation = (conversation: { source: string } | null | undefined): boolean =>
   conversation?.source === 'slack'
@@ -173,7 +173,7 @@ export function slackBotPostBody<T extends { text: string; channelId?: string; r
   return slack ? { ...body, text: redactLocalPaths(body.text) } : body
 }
 
-// Verbs only Slack has; any other verb is Slack's only when its place is a Slack place by its form.
+// Verbs the cloud takes for Slack only; any other verb is Slack's only when its place is a Slack place by its form.
 const SLACK_ONLY_VERBS: ReadonlySet<string> = new Set(['canvas', 'list', 'pin', 'scheduled'])
 
 /** Whether an action's words go to Slack, from what the host knows: the woken conversation for a
@@ -219,8 +219,7 @@ const distinct = (items: readonly string[]) => new Set(items).size === items.len
 const cleanField = (s: string, max: number) => redactLocalPaths(s).trim().slice(0, max).trim()
 
 /** Redacts local paths and trims an item-ask card title to the wire length limit. */
-export const sanitizeSlackItemAskTitle = (title: string): string =>
-  cleanField(title, L.maxTitleChars)
+const sanitizeSlackItemAskTitle = (title: string): string => cleanField(title, L.maxTitleChars)
 
 /** Redacts local paths in every item-ask transport field (title, prompts, labels, details, prose),
  *  omits structured supplemental context/images/hidden fields, and fails closed on collisions. */

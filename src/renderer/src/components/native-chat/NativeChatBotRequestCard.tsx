@@ -6,22 +6,22 @@ import { useEffect, useState } from 'react'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { translate } from '@/i18n/i18n'
 import { openBotHomeTab, useBots } from '@/lib/bot-catalog'
-import { openBotSession } from '../bots/bot-session-open'
+import { openBotSession } from '../bots/chats/bot-session-open'
 import { useWorktreeActivityStatus } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-status'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import type { Bot } from '../../../../shared/bot-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { Bot } from '#shared/bot-types'
 import {
   botRequestCardRereads,
   type BotRequestCard,
   type BotRequestCardReading
-} from '../../../../shared/bots/requests/bot-request-card'
+} from '#shared/bots/requests/bot-request-card'
 import { foldBotRequestMail } from './bot-request-folded-mail'
 import {
   BOT_REQUEST_CARD_COPY,
   botRequestCardView,
   type BotRequestCardSay
-} from '../../../../shared/bots/requests/bot-request-card-view'
-import type { BotCardCopyValues } from '../../../../shared/native-chat/bot-cards/bot-card-copy'
+} from '#shared/bots/requests/bot-request-card-view'
+import type { BotCardCopyValues } from '#shared/native-chat/bot-cards/bot-card-copy'
 import { NativeChatEventRow } from './messages/events/NativeChatEventRow'
 import { NativeChatClientAskRequestCard } from './NativeChatClientAskRequestCard'
 import { NATIVE_CHAT_INLINE_NAME } from './messages/events/native-chat-inline-chip'
@@ -62,7 +62,7 @@ function useOutcome(
       return
     }
     let live = true
-    void callBotRpc<BotRequestCardReading>({ hostId }, 'bots.request.outcome', {
+    void callBotRpc({ hostId }, 'bots.request.outcome', {
       messageId
     })
       .then((result) => {

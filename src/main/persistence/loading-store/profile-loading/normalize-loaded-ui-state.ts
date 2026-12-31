@@ -1,11 +1,12 @@
+import {
+  DEFAULT_AGENTS_READ_FILTER,
+  normalizeThreadReadFilter
+} from '../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import { applyDefaultOnStatusBarItems } from '../../../../shared/status-bar/status-bar-defaults'
 import { withoutTeammateViewActivityMarkSeeds } from '../../../../shared/agent-status/activity-marks/activity-mark-seeds'
 import { normalizeGitGraphFilters } from '../../../../shared/git/history/git-graph-filters'
-import { resolveStatusBarCompactChangeNoticeDismissed } from '../../../../shared/status-bar/status-bar-compact-change-notice'
 import { migrateExplorerDisplayRoots } from '../../../../shared/file-listing/file-explorer-display-root'
 import { getWorktreeCardModeProperties } from '../../../../shared/worktree/row-display/card-properties'
-import { isExistingPersistedProfile } from '../../../../shared/sidebar-list/sections/project-order-manual-default-notice'
-import { resolveUsagePercentageDisplayChangeNoticeDismissed } from '../../../../shared/status-bar/usage-percentage-display-change-notice'
 import { normalizePersistedWorkspaceStatuses } from '../../../../shared/workspace/status/workspace-statuses'
 import {
   normalizeNotificationsMutedByWorktree,
@@ -23,6 +24,7 @@ import type { OnboardingState } from '../../../../shared/onboarding/onboarding-s
 
 /** Stamps of migrations that run once; a profile missing any of them is saved with it set. */
 const ONE_SHOT_UI_STAMPS = [
+  '_agentsReadFilterDefaultedToUnread',
   '_explorerDisplayRootMigrated',
   '_workspaceStatusesDefaultOrderMigrated',
   '_workspaceStatusesReorderedDefaultRepaired',
@@ -42,31 +44,6 @@ function resolveRightSidebarOpen(parsed: PersistedState, defaults: PersistedStat
   return typeof parsed.settings?.rightSidebarOpenByDefault === 'boolean'
     ? parsed.settings.rightSidebarOpenByDefault
     : defaults.ui.rightSidebarOpen
-}
-
-function resolveUsageDisplayNotices(parsed: PersistedState, onboarding: OnboardingState) {
-  const isExistingProfile = isExistingPersistedProfile({
-    repoCount: parsed.repos?.length ?? 0,
-    onboardingClosedAt: onboarding.closedAt,
-    ui: parsed.ui
-  })
-  // Only upgraded profiles on the new default need the usage-display notice.
-  const percentageNoticeDismissed = resolveUsagePercentageDisplayChangeNoticeDismissed({
-    rawDismissed: parsed.ui?.usagePercentageDisplayChangeNoticeDismissed,
-    rawUsagePercentageDisplay: parsed.ui?.usagePercentageDisplay,
-    isExistingProfile
-  })
-  const statusBarCompactChangeNoticeDismissed = resolveStatusBarCompactChangeNoticeDismissed({
-    rawDismissed: parsed.ui?.statusBarCompactChangeNoticeDismissed,
-    rawUsageMode: parsed.ui?.statusBarUsageMode,
-    isExistingProfile
-  })
-  return {
-    // Compact rollout notice supersedes the percentage notice.
-    usagePercentageDisplayChangeNoticeDismissed:
-      percentageNoticeDismissed || !statusBarCompactChangeNoticeDismissed,
-    statusBarCompactChangeNoticeDismissed
-  }
 }
 
 /** Whether the raw view must be repaired on disk before defaults hide its legacy Search shape. */
@@ -103,7 +80,6 @@ export function normalizeLoadedUiState(
     ui?.setupGuideSidebarDismissed,
     normalizedOnboarding
   )
-  const usageDisplayNotices = resolveUsageDisplayNotices(parsed, normalizedOnboarding)
   // Why here: a headless serve never runs the renderer, and its usage fetches read this list.
   const statusBarDefaultOn = applyDefaultOnStatusBarItems(ui)
   const cleanedActivityMarkSeeds = withoutTeammateViewActivityMarkSeeds(ui?.activityMarkSeeds)
@@ -114,10 +90,6 @@ export function normalizeLoadedUiState(
     explorerViewNeedsSave(ui.rightSidebarExplorerView, rightSidebarExplorerView, defaults) ||
     (ui.setupGuideSidebarDismissed !== setupGuideSidebarDismissed &&
       (setupGuideSidebarDismissed || ui.setupGuideSidebarDismissed !== undefined)) ||
-    ui.statusBarCompactChangeNoticeDismissed !==
-      usageDisplayNotices.statusBarCompactChangeNoticeDismissed ||
-    ui.usagePercentageDisplayChangeNoticeDismissed !==
-      usageDisplayNotices.usagePercentageDisplayChangeNoticeDismissed ||
     statusBarDefaultOn.needsSave ||
     cleanedActivityMarkSeeds !== ui.activityMarkSeeds
   ) {
@@ -136,7 +108,6 @@ export function normalizeLoadedUiState(
     rightSidebarTab: normalizeRightSidebarTab(ui?.rightSidebarTab),
     rightSidebarExplorerView,
     setupGuideSidebarDismissed,
-    ...usageDisplayNotices,
     setupGuideBrowserMilestoneMigrated:
       typeof ui?.setupGuideBrowserMilestoneMigrated === 'boolean'
         ? ui.setupGuideBrowserMilestoneMigrated
@@ -145,6 +116,10 @@ export function normalizeLoadedUiState(
     // Persist pending notices before windows exist so a crash cannot discard them.
     osc52ClipboardDefaultOnNoticePending: osc52ClipboardNoticePending,
     sortBy: migratesRecentSort ? ('smart' as const) : normalizeSortBy(ui?.sortBy),
+    agentsReadFilter:
+      ui?._agentsReadFilterDefaultedToUnread === true
+        ? normalizeThreadReadFilter(ui?.agentsReadFilter)
+        : DEFAULT_AGENTS_READ_FILTER,
     _explorerDisplayRootMigrated: true,
     explorerDisplayRootByWorktree: migrateExplorerDisplayRoots(
       ui?.explorerDisplayRootByWorktree,

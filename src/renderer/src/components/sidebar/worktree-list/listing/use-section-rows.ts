@@ -1,6 +1,6 @@
 import { selectWslHostsServing } from '../../../../runtime/hosts/wsl/use-wsl-hosts-enabled'
 import { useMemo } from 'react'
-import { persistedUIValuesEqual } from '../../../../../../shared/collections/persisted-ui-equality'
+import { persistedUIValuesEqual } from '#shared/collections/persisted-ui-equality'
 import { useShallow } from '@/store/shallow'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
@@ -8,29 +8,26 @@ import { selectSidebarLineageParentIdentities } from '@/store/slices/worktrees/m
 import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import { getLocalExecutionHostLabel } from '../../../../../../shared/execution-host/execution-host'
-import { getHostDisplayLabelOverrides } from '../../../../../../shared/execution-host/host-setting-overrides'
-import { planSidebarRows } from '../../../../../../shared/sidebar-list/sidebar-row-plan'
-import {
-  indexHiddenProjects,
-  NO_HIDDEN_PROJECTS
-} from '../../../../../../shared/project/catalog/hidden-projects'
-import { createHostScopedRepoOf } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
+import type { Repo } from '#shared/repository/repo-types'
+import { getLocalExecutionHostLabel } from '#shared/execution-host/execution-host'
+import { getHostDisplayLabelOverrides } from '#shared/execution-host/host-setting-overrides'
+import { planSidebarRows } from '#shared/sidebar-list/sidebar-row-plan'
+import { indexHiddenProjects, NO_HIDDEN_PROJECTS } from '#shared/project/catalog/hidden-projects'
+import { createHostScopedRepoOf } from '#shared/sidebar-list/feed/sidebar-feed-index'
 import { createSidebarPRGroupReader } from '../grouping/pr-group-key'
 import { useEffectiveCollapsedGroups } from './use-collapsed-groups'
-import type { Row } from '../../../../../../shared/sidebar-list/row-types'
+import type { Row } from '#shared/sidebar-list/row-types'
 import type { SectionRowsArgs } from './sidebar-list-model'
-import { getLogicalRepoOrderRankById } from '../../../../../../shared/sidebar-list/sections/project-section-order'
+import { getLogicalRepoOrderRankById } from '#shared/sidebar-list/sections/project-section-order'
 import { useEmptyProjectPlaceholderRepoIds } from './use-empty-project-placeholders'
 import {
   deferHostSectionCollapse,
   scopeHostSectionCollapse
-} from '../../../../../../shared/sidebar-list/hosts/host-section-collapse'
-import { addHostSectionRows } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
-import { mayDrawHostSections } from '../../../../../../shared/sidebar-list/hosts/host-filtering'
+} from '#shared/sidebar-list/hosts/host-section-collapse'
+import { addHostSectionRows } from '#shared/sidebar-list/hosts/host-section-rows'
+import { mayDrawHostSections } from '#shared/sidebar-list/hosts/host-filtering'
 import { useHostSectionOrder } from './use-host-section-order'
-import type { ExecutionHostRegistryEntry } from '../../../../../../shared/execution-host/execution-host-registry-entry'
+import type { ExecutionHostRegistryEntry } from '#shared/execution-host/execution-host-registry-entry'
 import {
   type SidebarHostOption,
   buildSidebarHostOptions,
@@ -108,6 +105,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
     visibleRepos: args.visibleReposForRows,
     visibleWorktrees: worktrees,
     filterRepoIds: args.filterRepoIds,
+    sweepsSleepingMainWorktrees: args.sweepsSleepingMainWorktrees,
     defaultHostId
   })
 
@@ -172,6 +170,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
         hiddenProjects: args.ignoreHiddenProjects
           ? NO_HIDDEN_PROJECTS
           : indexHiddenProjects(repos, defaultHostId),
+        activityOnlyWorktrees: args.activityOnlyWorktrees,
         hostScoped: hostScopedGroups
       }),
     [
@@ -201,6 +200,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
       args.pinnedDisplayPolicy,
       args.filterRepoIds,
       args.ignoreHiddenProjects,
+      args.activityOnlyWorktrees,
       hostScopedGroups
     ]
   )
@@ -241,12 +241,18 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
     () => rowPlan.render(rowCollapsedGroups),
     [rowPlan, rowCollapsedGroups]
   )
-  const { orderedHostOptions, hostDragActive, setHostDragActive, handleReorderHostSections } =
-    useHostSectionOrder(hostOptions)
+  const {
+    workspaceHostOrder,
+    orderedHostOptions,
+    hostDragActive,
+    setHostDragActive,
+    handleReorderHostSections
+  } = useHostSectionOrder(hostOptions)
   const sectionRows = useMemo(() => {
     const sectioned = addHostSectionRows({
       rows,
       hostOptions: orderedHostOptions,
+      workspaceHostOrder,
       workspaceHostScope: args.workspaceHostScope,
       visibleWorkspaceHostIds: args.visibleWorkspaceHostIds,
       defaultHostId,
@@ -255,7 +261,9 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
       forceCollapseHosts: hostDragActive,
       // Why: projects/workspaces are the primary sidebar object; host sections are only an explicit host-filter view.
       preferProjectGrouping: true,
-      getProjectGroupHostIds: rowPlan.getProjectGroupHostIds
+      getProjectGroupHostIds: rowPlan.getProjectGroupHostIds,
+      hostIdOf: rowPlan.occurrencePlan.hostIdOf,
+      getProjectIconRepo: rowPlan.getProjectIconRepo
     })
     return hostScopedGroups
       ? scopeHostSectionCollapse({
@@ -273,18 +281,23 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
     hostDragActive,
     hostScopedGroups,
     orderedHostOptions,
+    workspaceHostOrder,
     rowPlan.getProjectGroupHostIds,
+    rowPlan.occurrencePlan.hostIdOf,
+    rowPlan.getProjectIconRepo,
     rows
   ])
-  const headerHostOptions: readonly ExecutionHostRegistryEntry[] = hostOptions
+  const headerHostOptions: readonly ExecutionHostRegistryEntry[] = orderedHostOptions
   return {
     occurrencePlan: rowPlan.occurrencePlan,
     hostOptions: headerHostOptions,
+    workspaceHostOrder,
     effectiveCollapsedGroups,
     rows,
     sectionRows,
     allRepoIds,
     placeholderRepoIds,
+    hostDragActive,
     handleReorderHostSections,
     setHostDragActive
   }

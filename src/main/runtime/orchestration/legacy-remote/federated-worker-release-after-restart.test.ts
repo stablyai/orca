@@ -26,22 +26,34 @@ function makeHostRuntime(
 ): OrcaRuntimeService {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: federated stop/release reads only these runtime hooks.
   return {
-    getOrchestrationDb: () => db,
-    getExistingOrchestrationDb: () => db,
-    getRuntimeId: () => runtimeEpoch,
-    showTerminal: async () => {
-      throw new Error('terminal_not_found')
+    parts: {
+      records: {
+        getTerminalPaneKey: () => null,
+        getTerminalProcessIncarnation: () => null
+      },
+      host: {
+        getRuntimeId: () => runtimeEpoch
+      },
+      orchestration: {
+        getOrchestrationDb: () => db,
+        getExistingOrchestrationDb: () => db
+      },
+      mail: { notifyMessageArrived: () => {} },
+      ptyHost: { inspectTerminalProcessIncarnationLiveness: async () => liveness },
+      queries: {
+        showTerminal: async () => {
+          throw new Error('terminal_not_found')
+        },
+        listTerminals: async () => []
+      },
+      registry: { getTerminalLivenessVerdict: () => null },
+      tabClose: {
+        closeTerminal: async () => {
+          throw new Error('terminal_not_found')
+        }
+      }
     },
-    getTerminalPaneKey: () => null,
-    getTerminalProcessIncarnation: () => null,
-    getTerminalLivenessVerdict: () => null,
-    inspectTerminalProcessIncarnationLiveness: async () => liveness,
-    closeTerminal: async () => {
-      throw new Error('terminal_not_found')
-    },
-    closeBoundTerminalsForDispatch: async () => {},
-    notifyMessageArrived: () => {},
-    listTerminals: async () => []
+    closeBoundTerminalsForDispatch: async () => {}
   } as unknown as OrcaRuntimeService
 }
 
@@ -51,12 +63,18 @@ function makeHomeRuntime(
 ): WorkerTerminalReleaseRuntime {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: releaseFederatedWorker reads only these runtime hooks.
   return {
-    getOrchestrationDb: () => db,
-    getExistingOrchestrationDb: () => db,
-    getRuntimeId: () => 'home-epoch-1',
-    callOrchestrationWorkerServer: async (_envId: string, method: string, params: unknown) =>
-      execHandler(method, params),
-    notifyMessageArrived: () => {}
+    parts: {
+      host: {
+        getRuntimeId: () => 'home-epoch-1'
+      },
+      orchestration: {
+        getOrchestrationDb: () => db,
+        getExistingOrchestrationDb: () => db,
+        callOrchestrationWorkerServer: async (_envId: string, method: string, params: unknown) =>
+          execHandler(method, params)
+      },
+      mail: { notifyMessageArrived: () => {} }
+    }
   } as unknown as WorkerTerminalReleaseRuntime
 }
 
@@ -70,8 +88,8 @@ function seedPair(opts: {
   const homeDb = new OrchestrationDb(':memory:')
   const execDb = new OrchestrationDb(':memory:')
   databases.push(homeDb, execDb)
-  const task = homeDb.createTask({ runId: 'run_legacy_local', spec: 'repro #49602' })
-  const dispatchId = homeDb.createStartingWorkerDispatch({
+  const task = homeDb.tasks.createTask({ runId: 'run_legacy_local', spec: 'repro #49602' })
+  const dispatchId = homeDb.workerStarts.createStartingWorkerDispatch({
     creator: { kind: 'system' },
     maxDepth: 10,
     taskId: task.id,
@@ -83,27 +101,27 @@ function seedPair(opts: {
       protocolVersion: 3
     }
   }).dispatch.id
-  homeDb.reconcileFederatedWorkerStart({
+  homeDb.federatedWorkerStarts.reconcileFederatedWorkerStart({
     dispatchId,
     state: 'ready',
     stage: 'remote_input_accepted',
     worktreeId: 'repo::/Users/dev/app',
     terminalHandle: 'term_mac_1'
   })
-  homeDb.updateFederatedDispatchResources({
+  homeDb.federatedDispatches.updateFederatedDispatchResources({
     dispatchId,
     remoteRuntimeEpoch: 'exec-epoch-old',
     worktreeId: 'repo::/Users/dev/app',
     terminalHandle: 'term_mac_1'
   })
   if (opts.homeWorkerState === 'abandoned') {
-    homeDb.abandonWorkerDispatch(dispatchId, 'home-epoch-1', 'coordinator')
+    homeDb.workerAbandonment.abandonWorkerDispatch(dispatchId, 'home-epoch-1', 'coordinator')
   } else {
-    homeDb.beginWorkerStop(dispatchId, 'home-epoch-1')
-    homeDb.settleWorkerStop(dispatchId)
+    homeDb.workerStops.beginWorkerStop(dispatchId, 'home-epoch-1')
+    homeDb.workerStops.settleWorkerStop(dispatchId)
   }
   if (!opts.omitExecAttachment) {
-    execDb.createRemoteDispatchAttachment({
+    execDb.remoteAttachments.createRemoteDispatchAttachment({
       dispatchId,
       runId: 'run_legacy_local',
       taskId: task.id,
@@ -117,7 +135,7 @@ function seedPair(opts: {
         payloadHash: 'hash-1'
       }
     })
-    execDb.prepareRemoteAttachmentAuthority({
+    execDb.remoteAuthority.prepareRemoteAttachmentAuthority({
       dispatchId,
       paneKey: 'tab-1:leaf-1',
       processIncarnation: opts.incarnation ?? MINTED_INC,
@@ -128,7 +146,7 @@ function seedPair(opts: {
       hostScope: 'local',
       terminalOwnership: 'created'
     })
-    execDb.recordRemoteAttachmentStage({
+    execDb.remoteAttachments.recordRemoteAttachmentStage({
       dispatchId,
       stage:
         opts.execAttachmentState === 'ready' ? 'remote_input_accepted' : opts.execAttachmentState,
@@ -148,7 +166,7 @@ function seedPair(opts: {
 async function callExec(execRuntime: OrcaRuntimeService, method: string, params: unknown) {
   if (method === 'status.get') {
     return {
-      runtimeId: execRuntime.getRuntimeId(),
+      runtimeId: execRuntime.parts.host.getRuntimeId(),
       capabilities: [ORCHESTRATION_FEDERATION_RELEASE_ARCHIVE_RUNTIME_CAPABILITY]
     }
   }
@@ -184,12 +202,12 @@ describe('federated worker stop and release reconciliation after paired host res
           peerFingerprint: EXEC_FP,
           pairingRevision: 1
         },
-        federated: homeDb.getFederatedDispatch(dispatchId)!,
+        federated: homeDb.federatedDispatches.getFederatedDispatch(dispatchId)!,
         dispatchId,
         requestId: `rel-${liveness}`
       })
       expect(refused.state).toBe('release_unknown')
-      expect(execDb.getRemoteDispatchAttachment(dispatchId)?.state).toBe('ready')
+      expect(execDb.remoteAttachments.getRemoteDispatchAttachment(dispatchId)?.state).toBe('ready')
     }
     // Once exit is proven, release settles both hosts cleanly.
     const execRuntime = makeHostRuntime(execDb, 'exec-epoch-new', 'exited')
@@ -202,14 +220,16 @@ describe('federated worker stop and release reconciliation after paired host res
         peerFingerprint: EXEC_FP,
         pairingRevision: 1
       },
-      federated: homeDb.getFederatedDispatch(dispatchId)!,
+      federated: homeDb.federatedDispatches.getFederatedDispatch(dispatchId)!,
       dispatchId,
       requestId: 'rel-exited'
     })
     expect(released).toMatchObject({ dispatchId, state: 'released', processAction: 'none' })
-    expect(execDb.getRemoteDispatchAttachment(dispatchId)?.state).toBe('abandoned')
-    expect(execDb.getRemoteDispatchAttachment(dispatchId)?.stage).toBe('released')
-    expect(homeDb.getWorkerDispatch(dispatchId)?.stage).toBe('released')
+    expect(execDb.remoteAttachments.getRemoteDispatchAttachment(dispatchId)?.state).toBe(
+      'abandoned'
+    )
+    expect(execDb.remoteAttachments.getRemoteDispatchAttachment(dispatchId)?.stage).toBe('released')
+    expect(homeDb.workerDispatches.getWorkerDispatch(dispatchId)?.stage).toBe('released')
   })
 
   it('keeps legacy incarnations and user_kept terminals retained even when process liveness reports exited', async () => {
@@ -233,14 +253,14 @@ describe('federated worker stop and release reconciliation after paired host res
           peerFingerprint: EXEC_FP,
           pairingRevision: 1
         },
-        federated: homeDb.getFederatedDispatch(dispatchId)!,
+        federated: homeDb.federatedDispatches.getFederatedDispatch(dispatchId)!,
         dispatchId,
         requestId: `rel-keep-${variant.expectedReason}`
       })
       expect(receipt).toMatchObject({ state: 'retained', reason: variant.expectedReason })
-      expect(execDb.getWorkerTerminalResourceByOwner(dispatchId)?.release_state).not.toBe(
-        'released'
-      )
+      expect(
+        execDb.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)?.release_state
+      ).not.toBe('released')
     }
   })
 
@@ -261,12 +281,14 @@ describe('federated worker stop and release reconciliation after paired host res
         peerFingerprint: EXEC_FP,
         pairingRevision: 1
       },
-      federated: missing.homeDb.getFederatedDispatch(missing.dispatchId)!,
+      federated: missing.homeDb.federatedDispatches.getFederatedDispatch(missing.dispatchId)!,
       dispatchId: missing.dispatchId,
       requestId: 'rel-missing'
     })
     expect(missingReceipt.state).toBe('release_unknown')
-    expect(missing.homeDb.getWorkerDispatch(missing.dispatchId)?.stage).not.toBe('released')
+    expect(missing.homeDb.workerDispatches.getWorkerDispatch(missing.dispatchId)?.stage).not.toBe(
+      'released'
+    )
 
     // When the shell PTY is still present and only the agent exit hook fired, no-resource release
     // and stop must NOT settle as exited without closing the live terminal.
@@ -277,14 +299,21 @@ describe('federated worker stop and release reconciliation after paired host res
     liveShell.execDb.db
       .prepare('DELETE FROM worker_terminal_resources WHERE owner_dispatch_id = ?')
       .run(liveShell.dispatchId)
+    const liveShellHost = makeHostRuntime(liveShell.execDb, 'exec-epoch-old', 'live')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: federated release reads only these runtime hooks.
     const liveShellRuntime = {
-      ...makeHostRuntime(liveShell.execDb, 'exec-epoch-old', 'live'),
-      showTerminal: async () => ({ handle: 'term_mac_1', connected: true }),
-      getTerminalPaneKey: () => 'tab-1:leaf-1',
-      getTerminalProcessIncarnation: () => MINTED_INC,
-      getTerminalLivenessVerdict: () => ({ status: 'live' }),
-      checkTerminalAgentPresence: async () => 'exited'
+      ...liveShellHost,
+      parts: {
+        records: {
+          getTerminalPaneKey: () => 'tab-1:leaf-1',
+          getTerminalProcessIncarnation: () => MINTED_INC
+        },
+        host: liveShellHost.parts.host,
+        orchestration: liveShellHost.parts.orchestration,
+        queries: { showTerminal: async () => ({ handle: 'term_mac_1', connected: true }) },
+        registry: { getTerminalLivenessVerdict: () => ({ status: 'live' }) },
+        agents: { checkTerminalAgentPresence: async () => 'exited' }
+      }
     } as unknown as OrcaRuntimeService
     const liveShellHome = makeHomeRuntime(liveShell.homeDb, (m, p) =>
       callExec(liveShellRuntime, m, p)
@@ -297,14 +326,16 @@ describe('federated worker stop and release reconciliation after paired host res
         peerFingerprint: EXEC_FP,
         pairingRevision: 1
       },
-      federated: liveShell.homeDb.getFederatedDispatch(liveShell.dispatchId)!,
+      federated: liveShell.homeDb.federatedDispatches.getFederatedDispatch(liveShell.dispatchId)!,
       dispatchId: liveShell.dispatchId,
       requestId: 'rel-live-shell-agent-exited'
     })
     expect(liveShellReceipt.state).toBe('release_unknown')
-    expect(liveShell.execDb.getRemoteDispatchAttachment(liveShell.dispatchId)?.state).toBe('ready')
-    expect(liveShell.execDb.getRemoteDispatchAttachment(liveShell.dispatchId)?.stage).not.toBe(
-      'released'
-    )
+    expect(
+      liveShell.execDb.remoteAttachments.getRemoteDispatchAttachment(liveShell.dispatchId)?.state
+    ).toBe('ready')
+    expect(
+      liveShell.execDb.remoteAttachments.getRemoteDispatchAttachment(liveShell.dispatchId)?.stage
+    ).not.toBe('released')
   })
 })

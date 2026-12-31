@@ -1,7 +1,7 @@
 import { readCurrentReviewHead } from '../../source-control/review-current-head'
 import { shouldHideMergedImplicitReview } from '../../source-control/branch-review-selection'
 import type { HostedReviewLocalGitOptions } from '../../source-control/hosted-review-git-options'
-import type { MRInfo } from '../../../shared/gitlab/gitlab-types'
+import type { MRInfo } from '#shared/gitlab/gitlab-types'
 import type { ProjectRef } from '../projects/project-ref-parser'
 import { mergedMRContainsHead, mrCommitsIncludeHead } from './merged-mr-commit-membership'
 

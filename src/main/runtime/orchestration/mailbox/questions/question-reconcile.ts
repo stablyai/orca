@@ -8,7 +8,7 @@ import {
   selectOrchestrationPointerSequence
 } from '../terminal-pointer/mailbox-pointer-eligibility'
 import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
 import { mailTakerKey, sessionMailTaker } from '../../db/messages/mail-taker'
 import { currentRunCoordinatorOrcaSessionId } from '../../db/runs/run-coordinator-orca-session'
 
@@ -16,6 +16,9 @@ import { currentRunCoordinatorOrcaSessionId } from '../../db/runs/run-coordinato
 export type QuestionPartyFacts = {
   /** Its lead turn runs, or owes a queued send, with no person asked. Unreadable → false. */
   running(party: string): boolean
+  /** Its turn waits on a person while it still reads this mailbox, so it may still
+   *  answer what was asked there. Unreadable → false. */
+  awaitsPerson(party: string, mailbox: string): boolean
   /** The mailboxes a delivery pass would hand this party mail from now; none when it can't attach. */
   mailboxes(party: string): readonly string[]
   /** A delivery pass is handing this mailbox's mail to the party right now (in memory, ended in a
@@ -131,10 +134,10 @@ export function linkedDispatches(db: OrchestrationDb, messageId: string): string
 function linkedWorking(db: OrchestrationDb, facts: QuestionPartyFacts, messageId: string): boolean {
   return linkedDispatches(db, messageId).some((dispatchId) => {
     const party = facts.dispatchParty(dispatchId)
-    // A worker still starting has no turn to observe yet; its start settles through E5.
-    return (
-      !party || db.getWorkerDispatch(dispatchId)?.state === 'starting' || busy(db, facts, party)
-    )
+    const state = db.workerDispatches.getWorkerDispatch(dispatchId)?.state
+    // A worker still starting has no turn to observe yet; its start settles through E5. One whose
+    // start ended unknown with nothing attached may never report, so it holds nothing.
+    return state === 'starting' || (party ? busy(db, facts, party) : state !== 'start_unknown')
   })
 }
 
@@ -144,7 +147,7 @@ function mailboxChatParty(db: OrchestrationDb, toHandle: string): string | null 
     return sessionId ? mailTakerKey(sessionMailTaker(sessionId)) : null
   }
   if (toHandle.startsWith('run:')) {
-    const run = db.getRun(toHandle.slice('run:'.length))
+    const run = db.runs.getRun(toHandle.slice('run:'.length))
     const sessionId = run ? currentRunCoordinatorOrcaSessionId(run) : null
     return sessionId ? mailTakerKey(sessionMailTaker(sessionId)) : null
   }
@@ -259,12 +262,18 @@ export function remoteAskTakers(db: OrchestrationDb, environmentId: string): str
     .flatMap(({ taken_by }) => (typeof taken_by === 'string' ? [taken_by] : []))
 }
 
-/** The takers whose questions this Dispatch, or a Dispatch above it, was started for. */
-export function takersLinkedTo(db: OrchestrationDb, dispatchId: string): string[] {
+/** The takers whose questions this Dispatch, or a Dispatch above it, was started for, and the taker
+ *  of the question it just left. */
+export function takersLinkedTo(
+  db: OrchestrationDb,
+  dispatchId: string,
+  leftQuestion: string | null = null
+): string[] {
   return db.db
     .prepare(
       `WITH RECURSIVE up(id, creator, for_id) AS (
          SELECT id, creator_dispatch_id, for_message_id FROM dispatch_contexts WHERE id = ?
+         UNION SELECT NULL, NULL, ?
          UNION SELECT d.id, d.creator_dispatch_id, d.for_message_id
          FROM dispatch_contexts d JOIN up ON d.id = up.creator
        )
@@ -275,7 +284,7 @@ export function takersLinkedTo(db: OrchestrationDb, dispatchId: string): string[
        UNION SELECT r.taken_by FROM up JOIN remote_owned_questions r ON r.message_id = up.for_id
        WHERE r.awaiting = 1`
     )
-    .all(dispatchId)
+    .all(dispatchId, leftQuestion)
     .flatMap(({ taken_by }) => (typeof taken_by === 'string' ? [taken_by] : []))
 }
 
@@ -312,6 +321,9 @@ export function reconcileQuestions(
       if (
         busy(db, facts, taker) ||
         linkedWorking(db, facts, messageId) ||
+        // A bot's asker is told its question is held; a worker just stays waiting.
+        (kind !== 'bot' &&
+          facts.awaitsPerson(taker, db.inbox.getMessageById(messageId)?.to_handle ?? '')) ||
         (kind === 'bot' && passedOnWorking(db, facts, messageId))
       ) {
         return null

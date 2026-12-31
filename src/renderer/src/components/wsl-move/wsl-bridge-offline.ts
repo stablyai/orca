@@ -8,22 +8,23 @@ import type { AppState } from '@/store/types'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   wslHostMovableDistroOfPath,
   wslUncDrivePathToWindows,
   wslUncPathSubject
-} from '../../../../shared/file-access/wsl-paths'
-import { wslMappedDrivePathToShare } from '../../../../shared/wsl-move/wsl-mapped-drive-share-path'
+} from '#shared/file-access/wsl-paths'
+import { isUserWslDistro } from '#shared/wsl-move/wsl-bridge-distro-registration'
+import { wslMappedDrivePathToShare } from '#shared/wsl-move/wsl-mapped-drive-share-path'
 import { wslMappedDriveLetterOf } from './wsl-mapped-drive-share-store'
-import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
-import type { WslMoveRowRef } from '../../../../shared/wsl-move/wsl-move-driver-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { WslMoveRowRef } from '#shared/wsl-move/wsl-move-driver-types'
 import type { WslBridgeDistroRegistry } from './wsl-bridge-removal-notice-eligibility'
 import { wslMoveOrchestratorDistroKey } from './wsl-move-orchestrator-status'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 
 /** A project row that may sit under the bridge: a repo, or a folder-backed project group. */
 export type WslBridgeOfflineOwner = {
@@ -199,6 +200,11 @@ export function wslBridgeOfflineFolderGroupRows(
  * its dialog is opened for the reason. `drivePath`: a Windows drive seen through WSL
  * reopens at its drive path, on WSL 1 too; `noDrivePath` when it has none Orca can open.
  * `none`: moves are paused (serve-only or a block), so only Remove is offered.
+ * `checking`: the registry's first read hasn't answered whether it is WSL 1.
+ * `moving`: a move of the distro runs; a second one would be refused.
+ * `notInstalled`: the registry no longer lists the distro, so no host can run in it, nor does a
+ * restart open it.
+ * `finishRemoval`: its host's Remove didn't finish, and Move is refused until it does.
  */
 export type WslBridgeOfflineNextStep =
   | 'convert'
@@ -208,6 +214,20 @@ export type WslBridgeOfflineNextStep =
   | 'drivePath'
   | 'noDrivePath'
   | 'none'
+  | 'checking'
+  | 'notInstalled'
+  | 'moving'
+  | 'finishRemoval'
+
+/** Only on a full answer: not for a distro the list leaves out, nor beside an entry without a name yet. */
+export function wslDistroNotInstalled(registry: WslBridgeDistroRegistry, distro: string): boolean {
+  return (
+    registry !== null &&
+    isUserWslDistro(distro) &&
+    !registry.registered.has('') &&
+    !registry.registered.has(wslMoveOrchestratorDistroKey(distro))
+  )
+}
 
 export function wslBridgeOfflineNextStep(args: {
   distro: string
@@ -216,19 +236,36 @@ export function wslBridgeOfflineNextStep(args: {
   settingOn: boolean
   acceptsNewWork: boolean
   cannotMove?: boolean
+  registryChecked?: boolean
+  moving?: boolean
+  removalPending?: boolean
 }): WslBridgeOfflineNextStep {
+  // A Windows drive seen through WSL opens at its drive path, without the distro.
+  const isGone = !args.drive && wslDistroNotInstalled(args.registry, args.distro)
   if (!args.settingOn) {
-    return 'restart'
+    return isGone ? 'notInstalled' : 'restart'
   }
   // Main refuses the drive-path conversion under the same pause as moves.
   if (args.drive) {
     return args.acceptsNewWork ? 'drivePath' : 'none'
+  }
+  if (args.moving) {
+    return 'moving'
+  }
+  if (!args.registry && !args.registryChecked) {
+    return 'checking'
+  }
+  if (isGone) {
+    return 'notInstalled'
   }
   if (args.registry?.wsl1.has(wslMoveOrchestratorDistroKey(args.distro))) {
     return 'convert'
   }
   if (!args.acceptsNewWork) {
     return 'none'
+  }
+  if (args.removalPending) {
+    return 'finishRemoval'
   }
   return args.cannotMove ? 'cannotMove' : 'move'
 }

@@ -4,7 +4,7 @@ import type {
   FileExplorerTreeRefreshOptions,
   FileExplorerTreeRefreshOutcome,
   UseFileExplorerTreeResult
-} from './file-explorer-types'
+} from '@/lib/files/explorer/file-explorer-types'
 import {
   createFileExplorerDirLoadTracker,
   trackFileExplorerExpandedRefresh
@@ -30,10 +30,11 @@ import {
 } from './use-file-explorer-shown-listings'
 import { useFileExplorerStatPath } from './use-file-explorer-stat-path'
 import {
+  fileExplorerWorktreeSnapshotKey,
   foldersToRecheck,
   keepFileExplorerTree,
   type FileExplorerTreeOwner
-} from './file-explorer-worktree-snapshots'
+} from '@/lib/files/explorer/file-explorer-worktree-snapshots'
 
 /** Owns worktree-addressed directory caches and load tokens; display scoping changes traversal rather than cache identity. */
 export function useFileExplorerTree(
@@ -73,7 +74,7 @@ export function useFileExplorerTree(
   )
   const [dirLoadTracker] = useState(createFileExplorerDirLoadTracker)
   // Expansion effects need marks from refreshes newer than their render; state would lag one render.
-  const staleDirsRef = useRef(new Set<string>())
+  const staleDirsRef = useRef(new Map<string, symbol>())
   const refreshGenerationRef = useRef(0)
   // The workspace dirCache was listed for, which trails worktreePath until the next reset.
   const treeOwnerRef = useRef<FileExplorerTreeOwner | null>(null)
@@ -120,17 +121,18 @@ export function useFileExplorerTree(
 
   const statPath = useFileExplorerStatPath(activeWorktreeId, worktreePath)
 
-  const { refreshDirsBounded, refreshReopenedDirs } = useFileExplorerBoundedRefresh({
-    activeWorktreeId,
-    worktreePath,
-    dirCacheRef,
-    loadingDirPathsRef,
-    staleDirsRef,
-    refreshGenerationRef,
-    dirLoadTracker,
-    setDirCache,
-    updateLoadingDirPaths
-  })
+  const { refreshDirsBounded, refreshDirGroup, refreshReopenedDirs } =
+    useFileExplorerBoundedRefresh({
+      activeWorktreeId,
+      worktreePath,
+      dirCacheRef,
+      loadingDirPathsRef,
+      staleDirsRef,
+      refreshGenerationRef,
+      dirLoadTracker,
+      setDirCache,
+      updateLoadingDirPaths
+    })
 
   const refreshTree = useCallback(
     async (options?: FileExplorerTreeRefreshOptions): Promise<FileExplorerTreeRefreshOutcome> => {
@@ -167,7 +169,7 @@ export function useFileExplorerTree(
       if (!rootLoadCompleted || !sessionCurrent) {
         // A watcher read superseded the restore's root; the stale-refresh effect rechecks these.
         if (options?.restoredSnapshot && sessionCurrent && !rootReadFailed) {
-          recheckedDirs.forEach((dirPath) => staleDirsRef.current.add(dirPath))
+          recheckedDirs.forEach((dirPath) => staleDirsRef.current.set(dirPath, Symbol()))
           // A new cache identity re-runs the stale-refresh effect even if the watcher read already committed.
           setDirCache((prev) => ({ ...prev }))
         }
@@ -199,12 +201,20 @@ export function useFileExplorerTree(
       if (!worktreePath) {
         return
       }
+      // A late import can still refresh a hidden tree, but not one reset for another workspace.
+      const owner = treeOwnerRef.current
+      if (
+        owner &&
+        owner.workspaceKey !== fileExplorerWorktreeSnapshotKey(activeWorktreeId, worktreePath)
+      ) {
+        return
+      }
       await loadDir(dirPath, fileExplorerDirDepth(worktreePath, dirPath), {
         force: true,
         wakeWslDistro: options?.wakeWslDistro
       })
     },
-    [worktreePath, loadDir]
+    [activeWorktreeId, worktreePath, loadDir]
   )
 
   const loadMoreDir = useFileExplorerLoadMoreDir({
@@ -216,6 +226,12 @@ export function useFileExplorerTree(
     setDirCache,
     updateLoadingDirPaths
   })
+
+  const markDirsStale = useCallback((paths: string[]) => {
+    for (const path of paths) {
+      staleDirsRef.current.set(path, Symbol())
+    }
+  }, [])
 
   const isDirStale = useCallback((dirPath: string) => staleDirsRef.current.has(dirPath), [])
 
@@ -257,8 +273,8 @@ export function useFileExplorerTree(
     [dirLoadTracker]
   )
   const invalidateDirLoads = useCallback(
-    (roots: ReadonlySet<string>) => {
-      const invalidated = dirLoadTracker.invalidateSubtree(createSubtreeMatcher(roots))
+    (roots: ReadonlySet<string>, scope?: 'subtree' | 'exact') => {
+      const invalidated = dirLoadTracker.invalidateSubtree(createSubtreeMatcher(roots, scope))
       // A superseded read never clears its own loading mark.
       updateLoadingDirPaths((prev) => clearFileExplorerDirsLoading(prev, invalidated))
       return invalidated
@@ -285,9 +301,11 @@ export function useFileExplorerTree(
     markPathAsDirectory,
     refreshTree,
     refreshDir,
+    refreshDirGroup,
     refreshReopenedDirs,
     loadMoreDir,
     isDirStale,
+    markDirsStale,
     resetAndLoad,
     getCacheOwner,
     getLoadSession,

@@ -3,7 +3,7 @@ import {
   BROWSER_PINCH_ZOOM_CHANNEL,
   isTrackpadPinch,
   type BrowserPinchZoomCommand
-} from '../../../shared/browser/guest-lifecycle/browser-pinch-zoom'
+} from '#shared/browser/guest-lifecycle/browser-pinch-zoom'
 import {
   isVerticalScroller,
   isViewportScrollLocked,

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { ExternalAutomationAction } from '../../../../../shared/automations/external/external-automation'
+import type { ExternalAutomationAction } from '#shared/automations/external/external-automation'
 import type { AutomationHostCatalogEntry } from '../hosts/automation-host-catalog-types'
 import {
   externalAutomationScopes,
@@ -14,14 +14,14 @@ import { useExternalAutomationScopeRetention } from './use-external-automation-s
 
 /** Keep discovered scope with every in-view manager; host-local IDs such as openclaw:local cannot reconstruct its authority. */
 
-export type ScopedExternalAutomationsInput = {
+type ScopedExternalAutomationsInput = {
   /** The hosts in view. Only these are probed, and only these are retained. */
   scopeEntries: readonly AutomationHostCatalogEntry[]
 }
 
-export type ScopedExternalAutomationsView = {
+type ScopedExternalAutomationsView = {
   managers: readonly ScopedExternalAutomationManager[]
-  /** Scopes that answered with neither a manager nor a denial. */
+  /** Scopes that could not be checked. */
   failures: readonly ScopedExternalAutomationFailure[]
   loading: boolean
   /** Reloads every in-view scope; safe to call from the page's refresh path. */
@@ -33,7 +33,7 @@ export type ScopedExternalAutomationsView = {
   ) => Promise<void>
 }
 
-export type ScopedExternalAutomationsReloadOptions = {
+type ScopedExternalAutomationsReloadOptions = {
   /** Scope keys to probe afresh instead of taking main's cached answer (an explicit Retry). */
   refreshScopeKeys?: Iterable<string>
 }

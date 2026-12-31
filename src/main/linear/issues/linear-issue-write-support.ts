@@ -11,7 +11,7 @@ import type {
   LinearCommentByUuidResponse,
   LinearIssueByUuidResponse
 } from './linear-issue-query-documents'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type LinearWriteFailureKind =
   | 'duplicate_id'
@@ -181,9 +181,8 @@ export async function runLinearLookup<T>(
 }
 
 export function isLinearLookupMiss(error: unknown): boolean {
-  const message = errorMessage(error)
   // Normalize SDK missing-entity throws to nullable lookup results, avoiding false write failures.
-  return message.includes('Entity not found:') && message.includes('Could not find referenced')
+  return errorMessage(error).includes('Entity not found:')
 }
 
 export async function confirmLinearWrite<T>(

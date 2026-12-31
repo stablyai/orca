@@ -1,27 +1,26 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
-import { dirname } from 'node:path'
-import { findKeybindingConflicts } from '../../shared/keybindings/formatting'
-import { getKeybindingDefinition, isKeybindingActionId } from '../../shared/keybindings/definitions'
+import { existsSync, readFileSync } from 'node:fs'
+import { findKeybindingConflicts } from '#shared/keybindings/formatting'
+import { getKeybindingDefinition, isKeybindingActionId } from '#shared/keybindings/definitions'
 import {
   keybindingFileDiagnostic,
   keybindingValidationFailure,
   KEYBINDING_REASON_COPY,
   type KeybindingReasonCode
-} from '../../shared/keybindings/keybinding-diagnostic-copy'
+} from '#shared/keybindings/keybinding-diagnostic-copy'
 import {
   normalizeKeybindingArrayForAction,
   normalizeKeybindingListForAction
-} from '../../shared/keybindings/normalization'
-import { settleKeybindingConflicts } from '../../shared/keybindings/profile-defaults'
-import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
+} from '#shared/keybindings/normalization'
+import { settleKeybindingConflicts } from '#shared/keybindings/profile-defaults'
+import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
 import type {
   KeybindingActionId,
   KeybindingFileDiagnostic,
   KeybindingOverrides,
   KeybindingPlatform,
   KeybindingValidationResult
-} from '../../shared/keybindings/types'
-import { errorMessage } from '../../shared/errors/error-message'
+} from '#shared/keybindings/types'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type JsonObject = Record<string, unknown>
 
@@ -74,22 +73,8 @@ export function readJsonDocument(path: string): {
   }
 }
 
-export function writeJsonDocument(path: string, document: JsonObject): void {
-  mkdirSync(dirname(path), { recursive: true })
-  const tempPath = `${path}.tmp`
-  try {
-    writeFileSync(tempPath, `${JSON.stringify(document, null, 2)}\n`, 'utf8')
-    renameSync(tempPath, path)
-  } catch (error) {
-    try {
-      if (existsSync(tempPath)) {
-        unlinkSync(tempPath)
-      }
-    } catch {
-      // Ignore cleanup failure; the original write error is more actionable.
-    }
-    throw error
-  }
+export function serializeJsonDocument(document: JsonObject): string {
+  return `${JSON.stringify(document, null, 2)}\n`
 }
 
 function normalizeBindingValue(
