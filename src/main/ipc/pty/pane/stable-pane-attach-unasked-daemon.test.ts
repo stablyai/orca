@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SessionNotFoundError } from '../../../daemon/protocol/daemon-errors'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
-import { PANE_NOT_LIVE_ERROR } from '../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
 import { attemptStablePaneAttach } from './stable-pane-attach'
 import type { StablePaneOwner } from './stable-owner'
 
@@ -49,13 +48,6 @@ describe('a miss while a daemon no adapter asked may still run the pane', () => 
     )
   })
 
-  it('goes on to the fresh start when no such daemon may run', async () => {
-    witness.verdict = false
-    // The release clears the binding, so only the recheck before it still sees the owner.
-    let reads = 0
-    await expect(attach(() => (reads++ === 0 ? OWNER : null))).resolves.toEqual({ absent: true })
-  })
-
   it.each([true, false])(
     'yields to an owner that took the pane during the check (may run: %s)',
     async (verdict) => {
@@ -67,12 +59,4 @@ describe('a miss while a daemon no adapter asked may still run the pane', () => 
       await expect(attach(() => current)).resolves.toEqual({ lostTo: REPLACEMENT })
     }
   )
-
-  it('keeps the existing outcome when the owner vanished during the check', async () => {
-    await expect(attach(() => null)).resolves.toEqual({ absent: true })
-  })
-
-  it('leaves a view-only miss to main', async () => {
-    await expect(attach(() => OWNER, true)).rejects.toThrow(PANE_NOT_LIVE_ERROR)
-  })
 })

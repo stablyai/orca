@@ -1,7 +1,7 @@
-import { jsonProperty } from '../../shared/json-stream/json-value-property'
+import { jsonProperty } from '#shared/json-stream/json-value-property'
 import { TOOL_RELAY_FRONT_EVENT } from '../daemon/protocol/daemon-tool-relay-front-protocol'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
-import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { newerDaemonRelayClientInstance } from '../daemon/providers/routing/daemon-newer-protocol-relay-clients'
 
 const CONNECT_WAIT_MS = 1_000

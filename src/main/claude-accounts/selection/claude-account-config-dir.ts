@@ -23,6 +23,8 @@ import type {
   ClaudeAccountUsage
 } from './claude-account-selection'
 
+type ConfigDirStore = Pick<ClaudeAccountStore, 'getSettings' | 'updateSettings'>
+
 type ConfigDirFields = Pick<
   ClaudeManagedAccountSummary,
   'configDir' | 'configDirChosen' | 'configDirProblem'
@@ -84,14 +86,6 @@ export async function withClaudeConfigDirFields(
   }
 }
 
-/** Where the folder picker opens: the folder this account uses now. */
-export function currentClaudeConfigDir(accountId: string | null): string | undefined {
-  const configDirs = getClaudeProfileRouter()?.configDirs
-  return accountId === null
-    ? (configDirs?.systemDefault() ?? configDirs?.inherited())
-    : configDirs?.account(accountId)
-}
-
 /** The folder to save, or null for the default; throws a message the user can act on. */
 async function chosenClaudeConfigDir(
   configDirs: ClaudeConfigDirRoutes,
@@ -112,7 +106,7 @@ async function chosenClaudeConfigDir(
   return sameClaudeProfilePath(trimmed, configDirs.inherited()) ? null : trimmed
 }
 
-function isHostAccount(store: ClaudeAccountStore, accountId: string): boolean {
+function isHostAccount(store: ConfigDirStore, accountId: string): boolean {
   return store
     .getSettings()
     .claudeManagedAccounts.some(
@@ -167,7 +161,7 @@ function serializeAccountConfigDirSave<T>(
 
 /** null accountId addresses System default; a null dir restores the default folder. */
 export function saveClaudeConfigDir(
-  store: ClaudeAccountStore,
+  store: ConfigDirStore,
   list: () => ClaudeRateLimitAccountsState,
   accountId: string | null,
   dir: string | null,
@@ -183,7 +177,7 @@ export function saveClaudeConfigDir(
 }
 
 async function applyClaudeConfigDirSave(
-  store: ClaudeAccountStore,
+  store: ConfigDirStore,
   list: () => ClaudeRateLimitAccountsState,
   accountId: string | null,
   dir: string | null,

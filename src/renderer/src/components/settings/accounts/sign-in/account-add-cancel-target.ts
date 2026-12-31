@@ -4,9 +4,10 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { cancelHostAccountSignIn } from '@/runtime/provider-accounts/sign-in/runtime-host-account-sign-in-client'
 import { isLostHostAnswer } from '@/runtime/provider-accounts/sign-in/host-sign-in-lost-answers'
-import type { HostAccountSignInProvider } from '../../../../../../shared/agent-accounts/host-account-sign-in-types'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { createListenerSet } from '../../../../../../shared/collections/listener-set'
+import type { HostAccountSignInProvider } from '#shared/agent-accounts/host-account-sign-in-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { createListenerSet } from '#shared/collections/listener-set'
+import { errorMessage } from '#shared/errors/error-message'
 
 type Addition = { target: RuntimeClientTarget; runtime: LocalAccountRuntime; url: string | null }
 
@@ -52,7 +53,7 @@ export function showHostCancelFailure(error: unknown): void {
   }
   toast.error(
     translate('accounts.hostSignIn.cancelFailed', 'Could not reach the server to cancel yet.'),
-    { description: error instanceof Error ? error.message : String(error) }
+    { description: errorMessage(error) }
   )
 }
 

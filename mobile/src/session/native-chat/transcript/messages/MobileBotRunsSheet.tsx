@@ -1,10 +1,10 @@
 // One automation's runs from a gap in the chat, newest first and grouped by day, in a sheet that
 // scrolls. A run opens its result on a page inside the sheet; runs that didn't finish can be shown alone.
-import { useState, type ReactNode } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { ChevronRight, CircleAlert, CircleCheck, Clock } from 'lucide-react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import type { AutomationResultNote } from '../../../../../../src/shared/bots/bot-automation-result-note'
+import type { AutomationResultNote } from '../../../../../../src/shared/bots/automations/bot-automation-result-note'
 import { nativeChatBotUpdateLine } from '../../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-update-line'
 import { nativeChatNoticeBlock } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
@@ -162,7 +162,7 @@ export function MobileBotRunsSheet({
     <MobileNativeChatSheetLinks onClose={close}>
       <BottomDrawer visible={visible} onClose={close} onAfterClose={onClose}>
         {opened ? (
-          <>
+          <Fragment key="run">
             <SheetHeader
               title={name}
               subtitle={openedTime?.short}
@@ -189,7 +189,7 @@ export function MobileBotRunsSheet({
                 <View style={styles.member}>{renderMember(opened.row)}</View>
               )}
             </ScrollView>
-          </>
+          </Fragment>
         ) : (
           <>
             <SheetHeader

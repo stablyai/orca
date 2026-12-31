@@ -1,4 +1,4 @@
-import { WebSocketServer, type WebSocket } from 'ws'
+import { WebSocket, WebSocketServer } from 'ws'
 import { createServer, type Server } from 'node:http'
 import { randomBytes } from 'node:crypto'
 import type { WebContents } from 'electron'
@@ -20,11 +20,13 @@ import {
   assertRemoteCliPageAccess,
   runUnderRemoteCliPageAdmission
 } from '../../routing/input-ownership/remote-cli-page-admission'
+import { errorMessage } from '#shared/errors/error-message'
 
 export class CdpWsProxy {
   private httpServer: Server | null = null
   private wss: WebSocketServer | null = null
   private client: WebSocket | null = null
+  private clientUsed = false
   private detachClientListeners: (() => void) | null = null
   private port = 0
   private readonly token = randomBytes(32).toString('hex')
@@ -44,7 +46,8 @@ export class CdpWsProxy {
     private readonly webContents: WebContents,
     holdPaint: CapturePaintHold,
     guardFocus: AgentInputFocusGuard = async () => () => {},
-    showAgentPointer: ShowAgentPointer = async () => {}
+    showAgentPointer: ShowAgentPointer = async () => {},
+    private readonly onClientGone?: (used: boolean) => void
   ) {
     this.discovery = new CdpTargetDiscovery(webContents, this.responder, this.sessions, () =>
       this.getEndpoint()
@@ -81,6 +84,10 @@ export class CdpWsProxy {
     this.pointAtNextResolvedNode = enabled
   }
 
+  hasActiveClient(): boolean {
+    return !this.stopped && this.clientUsed && this.client?.readyState === WebSocket.OPEN
+  }
+
   withDevicePreset<T>(run: () => Promise<T>): Promise<DevicePresetResult<T>> {
     return this.debuggerChannel.withDevicePreset(run)
   }
@@ -110,7 +117,7 @@ export class CdpWsProxy {
         verifyClient: ({ req }, done) => verifyCdpProxyUpgrade(req, this.port, this.token, done)
       })
       const failStart = (error: Error): void => {
-        this.httpServer?.removeListener('error', onListenError)
+        this.httpServer?.removeListener('error', failStart)
         this.wss?.close()
         this.wss = null
         this.httpServer?.close()
@@ -118,9 +125,6 @@ export class CdpWsProxy {
         // Failed startup has no caller-owned cleanup, so release the attached debugger here.
         this.debuggerChannel.detachDebugger()
         reject(error)
-      }
-      const onListenError = (error: Error): void => {
-        failStart(error)
       }
       this.wss.on('connection', (ws) => {
         this.closeClient()
@@ -151,7 +155,7 @@ export class CdpWsProxy {
         ws.on('close', onClose)
       })
       this.httpServer.listen(0, '127.0.0.1', () => {
-        this.httpServer?.removeListener('error', onListenError)
+        this.httpServer?.removeListener('error', failStart)
         const addr = this.httpServer!.address()
         if (typeof addr === 'object' && addr) {
           this.port = addr.port
@@ -160,7 +164,7 @@ export class CdpWsProxy {
           failStart(new Error('Failed to bind proxy server'))
         }
       })
-      this.httpServer.once('error', onListenError)
+      this.httpServer.once('error', failStart)
     })
   }
 
@@ -179,10 +183,6 @@ export class CdpWsProxy {
         this.httpServer = null
       }
     }
-  }
-
-  getPort(): number {
-    return this.port
   }
 
   getEndpoint(): string {
@@ -207,6 +207,8 @@ export class CdpWsProxy {
     this.domFocusReplay.clear()
     this.pageCapture.clear()
     this.sessions.clear()
+    this.onClientGone?.(this.clientUsed)
+    this.clientUsed = false
   }
 
   private handleClientMessage(client: WebSocket, raw: string): void {
@@ -229,11 +231,7 @@ export class CdpWsProxy {
     try {
       assertRemoteCliPageAccess(this.webContents.id)
     } catch (error) {
-      this.responder.sendError(
-        clientId,
-        error instanceof Error ? error.message : String(error),
-        client
-      )
+      this.responder.sendError(clientId, errorMessage(error), client)
       return
     }
     // This socket only serves agents; a profile-wide cookie wipe signs the user out everywhere.
@@ -242,6 +240,8 @@ export class CdpWsProxy {
       this.responder.sendError(clientId, screened.refusal, client)
       return
     }
+    // The helper opens a short-lived version probe before connecting for real.
+    this.clientUsed ||= envelope.command.method !== 'Browser.getVersion'
     const msg = { ...envelope.command, params: screened.params }
 
     if (this.discovery.handleCommand(client, clientId, msg)) {

@@ -1,10 +1,11 @@
-import { mkdir, mkdtemp, rename, rm, rmdir } from 'node:fs/promises'
+import { mkdir, mkdtemp, rename, rm, rmdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { ConnectConfig } from 'ssh2'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { Client, Server, utils, type ConnectConfig } from 'ssh2'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { parseSshGOutput } from '../config/ssh-g-config-resolution'
+import { hostKeyFingerprintOf } from './ssh-host-key-verifier'
 import {
   getSshHostKeyStoreFile,
   initSshHostKeyStoreFile,
@@ -108,9 +109,141 @@ describe('Orca host key store evidence', () => {
       await offerKey(CHANGED.key, { storeUnreadable: true, strictHostKeyChecking: 'true' })
     ).toEqual({ accepted: false, outcome: 'unknown' })
   })
+})
 
-  it('records first contact when the store does not exist yet', async () => {
-    expect(await offerKey(PINNED.key)).toEqual({ accepted: true, outcome: null })
-    expect(await isTrusted(PINNED)).toBe('match')
+function generateUsableEd25519KeyPair(): { private: string; public: string; blob: Buffer } {
+  // ssh2 writes an unreadable ed25519 key whenever its public half starts with a zero byte.
+  for (let attempt = 0; attempt < 32; attempt += 1) {
+    const pair = utils.generateKeyPairSync('ed25519')
+    const parsed = utils.parseKey(pair.private)
+    if (!(parsed instanceof Error)) {
+      return { ...pair, blob: parsed.getPublicSSH() }
+    }
+  }
+  throw new Error('Failed to generate a readable ed25519 test key pair')
+}
+
+describe('non-default port host key negotiation', () => {
+  const port22Ed25519 = generateUsableEd25519KeyPair()
+  const serverEd25519 = generateUsableEd25519KeyPair()
+  const serverEcdsa = utils.generateKeyPairSync('ecdsa', { bits: 256 })
+  const parsedServerEcdsa = utils.parseKey(serverEcdsa.private)
+  if (parsedServerEcdsa instanceof Error) {
+    throw parsedServerEcdsa
+  }
+  const serverEcdsaBlob = parsedServerEcdsa.getPublicSSH()
+  const serverEcdsaFingerprint = hostKeyFingerprintOf(serverEcdsaBlob)
+
+  let server: Server
+  let serverPort: number
+
+  beforeAll(async () => {
+    server = new Server({ hostKeys: [serverEd25519.private, serverEcdsa.private] }, (client) => {
+      client.on('authentication', (ctx) => ctx.accept())
+      client.on('ready', () => client.end())
+      client.on('error', () => {})
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const address = server.address()
+    serverPort = typeof address === 'object' && address ? address.port : 0
+  })
+
+  afterAll(async () => {
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+  })
+
+  async function dialDualKeyServer(knownHostsContents: string) {
+    const knownHostsFile = join(directory, 'known_hosts')
+    await writeFile(knownHostsFile, knownHostsContents, 'utf8')
+    const resolved = parseSshGOutput(
+      [
+        'hostname 127.0.0.1',
+        `port ${serverPort}`,
+        `userknownhostsfile ${knownHostsFile}`,
+        'globalknownhostsfile none',
+        'stricthostkeychecking yes'
+      ].join('\n')
+    )
+    const config: ConnectConfig = { host: '127.0.0.1', port: serverPort, username: 'dev' }
+    let acceptedFingerprint: string | null = null
+    const verdict = await installSsh2HostKeyVerification(config, {
+      target: {
+        id: 't',
+        label: 'local-alt-port',
+        host: '127.0.0.1',
+        port: serverPort,
+        username: 'dev'
+      },
+      hostKeyResolved: resolved,
+      loadTrustSources: () => readHostKeyTrustSources(resolved, false),
+      isCurrentAttempt: () => true,
+      onAcceptedFingerprint: (fingerprint) => {
+        acceptedFingerprint = fingerprint
+      }
+    })
+    await new Promise<void>((resolve, reject) => {
+      const client = new Client()
+      client.on('ready', () => {
+        client.end()
+        resolve()
+      })
+      client.on('error', (err) => reject(verdict.rejection ?? err))
+      client.connect(config)
+    })
+    return { acceptedFingerprint, rejection: verdict.rejection }
+  }
+
+  it('negotiates the port-qualified known_hosts key instead of a bare port-22 key type on a non-default port', async () => {
+    const result = await dialDualKeyServer(
+      [
+        `127.0.0.1 ${port22Ed25519.public.trim()}`,
+        `[127.0.0.1]:${serverPort} ${serverEcdsa.public.trim()}`
+      ].join('\n')
+    )
+    expect(result).toEqual({
+      acceptedFingerprint: serverEcdsaFingerprint,
+      rejection: null
+    })
+  })
+
+  it('negotiates an Orca-stored key on a non-default port when known_hosts has a bare port-22 key of another type', async () => {
+    await trustHostKey({
+      host: '127.0.0.1',
+      port: serverPort,
+      keyType: 'ecdsa-sha2-nistp256',
+      key: serverEcdsaBlob
+    })
+    const result = await dialDualKeyServer(`127.0.0.1 ${port22Ed25519.public.trim()}\n`)
+    expect(result).toEqual({
+      acceptedFingerprint: serverEcdsaFingerprint,
+      rejection: null
+    })
+  })
+
+  it('checks the server against its bare-host key when that line is the only evidence', async () => {
+    const result = await dialDualKeyServer(`127.0.0.1 ${serverEcdsa.public.trim()}\n`)
+    expect(result).toEqual({
+      acceptedFingerprint: serverEcdsaFingerprint,
+      rejection: null
+    })
+  })
+
+  it('skips a revoked Orca-stored key type so negotiation selects a trusted alternative', async () => {
+    await trustHostKey({
+      host: '127.0.0.1',
+      port: serverPort,
+      keyType: 'ssh-ed25519',
+      key: serverEd25519.blob
+    })
+    const result = await dialDualKeyServer(
+      [
+        `@revoked 127.0.0.1 ${serverEd25519.public.trim()}`,
+        `[127.0.0.1]:${serverPort} ${serverEcdsa.public.trim()}`
+      ].join('\n')
+    )
+    expect(result).toEqual({
+      acceptedFingerprint: serverEcdsaFingerprint,
+      rejection: null
+    })
   })
 })

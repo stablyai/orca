@@ -1,10 +1,7 @@
 import { createHash } from 'node:crypto'
 import { CLAUDE_AUTH_ENV_VARS, isAuthLikeCustomHeaders } from '../../runtime-auth/environment'
 import type { ClaudeProfileRead } from '../claude-profile-paths'
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export function digestValue(entry: unknown): string {
   return createHash('sha256').update(JSON.stringify(entry)).digest('hex')

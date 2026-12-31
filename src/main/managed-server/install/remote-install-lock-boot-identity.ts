@@ -1,4 +1,4 @@
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import type { RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 
 /** Install lock boot marker: a lock from a previous boot is reclaimable at once. */

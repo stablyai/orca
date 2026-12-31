@@ -34,8 +34,8 @@ import {
   type LayoutGroupsByWorkspace,
   type OwnershipLevels
 } from './window-group-claims'
-import { desiredOwners, ownerOf } from './window-owner-resolution'
-import { expectOwners, wsId } from './window-ownership.test-fixture'
+import { ownerOf } from './window-owner-resolution'
+import { desiredOwners, expectOwners, wsId } from './window-ownership.test-fixture'
 
 export const HOST = LOCAL_EXECUTION_HOST_ID
 
@@ -238,7 +238,7 @@ export function resolveAndCheck(params: {
   return { roots, desired }
 }
 
-/** True for a bot window's claims: one or more bot claims (claims[0] is a bot), plus at most the floating terminal (W11). */
+/** True for a bot window's claims: one or more bot claims (claims[0] is a bot), plus at most the floating terminal. */
 export function isBotWindowClaims(claims: readonly WindowClaim[]): boolean {
   const first = claims[0]
   if (first?.kind !== 'bot') {

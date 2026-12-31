@@ -1,17 +1,20 @@
 // Fill unsaved choices from execution evidence, never startup/config reports or host defaults; and
 // receipt the host instructions a taken turn carried.
 
-import type { AgentSessionBotContextKeys } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionCapabilities } from '../../../../shared/agent-session/capabilities/agent-session-capabilities'
-import type { AgentSessionOptionsResult } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
-import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
+import type { AgentSessionBotContextKeys } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionCapabilities } from '#shared/agent-session/capabilities/agent-session-capabilities'
+import type { AgentSessionOptionsResult } from '#shared/agent-session/options/protocol/agent-session-options-result'
+import type { AgentSessionExecutionOptions } from '#shared/agent-session/options/protocol/agent-session-execution-options'
 import type {
   StructuredAgentSessionHostDeps,
   StructuredAgentSessionHostSession,
   StructuredAgentSessionProviderChild
 } from '../host/structured-agent-session-host-types'
 import { structuredAgentSessionOptionOverridesRefusal } from './structured-agent-session-option-intent'
-import { suppressRanOptionsAfterLaunchClear } from './structured-agent-session-launch-reset'
+import {
+  commandInputs,
+  suppressRanOptionsAfterLaunchClear
+} from './structured-agent-session-launch-reset'
 
 type RanOptionsContext = {
   deps: Pick<StructuredAgentSessionHostDeps, 'store' | 'logger' | 'agents' | 'modelCatalog'>
@@ -21,7 +24,7 @@ type RanOptionsContext = {
 
 type RanOptions = Partial<Record<'model' | 'effort', string>>
 
-export type StructuredAgentSessionHandedOptions = {
+type StructuredAgentSessionHandedOptions = {
   clientMessageId?: string
   queuedMessageId?: string
   message?: AgentSessionExecutionOptions
@@ -179,13 +182,23 @@ export function createStructuredAgentSessionRanRecorder(
         const child = currentChild(context, sessionId, fence)
         if (child) {
           delete childRuns.get(child)?.owed
+          if (
+            submission?.clientMessageId &&
+            context.sessions.get(sessionId)?.params.provider === 'omp'
+          ) {
+            commandInputs.set(child, { clientMessageId: submission.clientMessageId })
+          }
         }
       },
       checkpoint: () => {
         const child = currentChild(context, sessionId, fence)
         checkpoint = { reported: child ? childRuns.get(child)?.reported : undefined }
       },
-      instructions: (key, instructionsContext, botContextKeys) =>
+      instructions: (
+        key: string | undefined,
+        instructionsContext: string,
+        botContextKeys?: AgentSessionBotContextKeys
+      ) =>
         context.deps.store
           .updateRecord(sessionId, {
             kind: 'instructions-key',
@@ -205,7 +218,7 @@ export function createStructuredAgentSessionRanRecorder(
 }
 
 /** Post-handover bookkeeping failures log without refusing the send. */
-export async function recordStructuredAgentSessionRanOptions(
+async function recordStructuredAgentSessionRanOptions(
   context: RanOptionsContext,
   sessionId: string,
   fence: number,

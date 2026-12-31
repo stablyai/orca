@@ -18,6 +18,7 @@ import {
 } from '../../selection/claude-account-selection'
 import { saveClaudeConfigDir } from '../../selection/claude-account-config-dir'
 import { createEmptyRateLimitState } from '../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { checkClaudeConfigFolder } from '../claude-config-folder'
 import { describeClaudeProfile } from '../claude-profile-paths'
 import { provisionClaudeAccountProfile } from '../setup/claude-profile-setup'
@@ -264,7 +265,14 @@ describe('Managed account config folder', () => {
     store.updateSettings({ claudeConfigDirs: { systemDefault: work, accounts: { acct: work } } })
     mkdirSync(router.accountHome('acct'), { recursive: true })
     const selection = new ClaudeAccountSelection(
-      store,
+      {
+        ...store,
+        updateSettingsAndFlush: async (patch, options) => {
+          const settings = { ...getDefaultSettings('/fixture'), ...store.getSettings(), ...patch }
+          store.updateSettings({ ...patch, ...options?.deriveUpdates?.(settings) })
+          return { ...settings, ...store.getSettings() }
+        }
+      },
       {
         evictInactiveClaudeCache: () => {},
         refreshForClaudeAccountChange: async () => createEmptyRateLimitState()

@@ -1,5 +1,5 @@
 import { createContext, useContext, type ReactNode } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { Platform, Pressable, Text, View, type LayoutChangeEvent } from 'react-native'
 import { ChevronDown, X } from 'lucide-react-native'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { LIST_ROW_PADDING } from '../../../../components/list/ListGroup'
@@ -19,17 +19,16 @@ export type MobileNativeChatPromptCardHeader = {
 export const MobileNativeChatPromptCardHeaderContext =
   createContext<MobileNativeChatPromptCardHeader | null>(null)
 
-/** The card's glyph and title, under its asker line when a room passes one. */
+/** The card's title, under its asker line when a room passes one. */
 export function MobileNativeChatPromptCardTitle({
-  icon,
   children,
   trailing,
   flush = false,
   onFold,
   onCancel,
-  foldDisabled = false
+  foldDisabled = false,
+  pin
 }: {
-  icon?: ReactNode
   children: ReactNode
   /** Trailing action beside the title (e.g. an overflow menu button). */
   trailing?: ReactNode
@@ -40,15 +39,16 @@ export function MobileNativeChatPromptCardTitle({
   /** Skips an async question, which Not now only folds. */
   onCancel?: () => void
   foldDisabled?: boolean
+  /** Holds the title at the top of the card's scroll view; a negative `top` lets a tall one's start go. */
+  pin?: { top: number; onLayout: (event: LayoutChangeEvent) => void }
 }): React.JSX.Element {
   const styles = useThemedStyles(mobileNativeChatAskStylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  return (
+  const title = (
     <>
       <PromptCardAskerLine flush={flush} />
       <View style={[styles.titleRow, flush && styles.titleRowFlush]}>
-        {icon !== undefined && icon !== null ? <View style={styles.titleMark}>{icon}</View> : null}
         <View style={styles.titleText}>{children}</View>
         {trailing}
         {onCancel ? (
@@ -69,7 +69,7 @@ export function MobileNativeChatPromptCardTitle({
             accessibilityRole="button"
             accessibilityLabel={t('chat.promptCard.collapse', 'Collapse')}
             accessibilityState={{ expanded: true, disabled: foldDisabled }}
-            aria-expanded={true}
+            aria-expanded
             disabled={foldDisabled}
             onPress={onFold}
             style={({ pressed }) => [
@@ -83,6 +83,16 @@ export function MobileNativeChatPromptCardTitle({
         ) : null}
       </View>
     </>
+  )
+  return pin ? (
+    <View
+      style={[styles.pinnedTitle, Platform.OS === 'web' && { top: pin.top }]}
+      onLayout={pin.onLayout}
+    >
+      {title}
+    </View>
+  ) : (
+    title
   )
 }
 
@@ -189,7 +199,7 @@ export function MobileNativeChatPromptCardSend({
       importantForAccessibility="no"
       disabled={disabled || pending}
       onPress={onPress}
-      style={[styles.sendTarget, alone && styles.confirm]}
+      style={({ pressed }) => [styles.sendTarget, alone && styles.confirm, pressed && pressedStyle]}
     >
       <MobilePendingButton
         label={label}

@@ -1,8 +1,8 @@
 import { isFinalAutomationRunStatus, type AutomationRun } from './automation-run'
 
 export const MAX_AUTOMATION_RUNS_PER_AUTOMATION = 100
-// Why: a polling precheck records a skipped row every tick; this share of the limit keeps those from evicting real runs.
-const MAX_SKIPPED_PRECHECK_RUNS_PER_AUTOMATION = 10
+// Why: a polling precheck records a skipped row every tick, and any mail may add one; this share of the limit keeps those from evicting real runs.
+const MAX_FREQUENT_SKIPS_PER_AUTOMATION = 10
 
 function isNewerOrEqualRun(a: AutomationRun, b: AutomationRun): boolean {
   return a.createdAt !== b.createdAt ? a.createdAt > b.createdAt : a.scheduledFor >= b.scheduledFor
@@ -47,14 +47,20 @@ export function pruneAutomationRuns(
     const newestFirst = automationRuns
       .filter((run) => !protectedIds.has(run.id))
       .sort((a, b) => b.createdAt - a.createdAt || b.scheduledFor - a.scheduledFor)
-    const skipped = newestFirst
-      .filter((run) => run.status === 'skipped_precheck')
-      .slice(0, Math.min(remaining, MAX_SKIPPED_PRECHECK_RUNS_PER_AUTOMATION))
-    const others = newestFirst
-      .filter((run) => run.status !== 'skipped_precheck')
-      .slice(0, remaining - skipped.length)
-    for (const run of [...skipped, ...others]) {
+    let nonProtectedKept = 0
+    let skippedKept = 0
+    for (const run of newestFirst) {
+      if (nonProtectedKept >= remaining) {
+        break
+      }
+      if (run.status === 'skipped_precheck' || run.errorCode === 'mailSenderNotConfirmed') {
+        if (skippedKept >= MAX_FREQUENT_SKIPS_PER_AUTOMATION) {
+          continue
+        }
+        skippedKept += 1
+      }
       kept.add(run.id)
+      nonProtectedKept += 1
     }
   }
 

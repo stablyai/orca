@@ -1,4 +1,4 @@
-import { mapSettledWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { mapSettledWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import type { CodexAppServerConnection } from '../codex-app-server-connection-types'
 import { readRecord } from '../codex-item-field-readers'
 import { codexThreadIsActive } from '../codex-structured-thread-facts'
@@ -12,7 +12,7 @@ const MAX_PAGES = 64
 
 type Reads = Pick<CodexAppServerConnection, 'request'>
 /** The daemon's marker groups (codex-app-server-relay.ts): `turn` [thread], `command` [thread, item]. */
-export type CodexSharedOpenWork = Record<string, string[][]>
+type CodexSharedOpenWork = Record<string, string[][]>
 
 /** Every page of a cursor listing; throws when one fails or it never ends. */
 async function readPages(

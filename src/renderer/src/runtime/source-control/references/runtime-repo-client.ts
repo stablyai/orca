@@ -1,14 +1,11 @@
-import type {
-  BaseRefDefaultResult,
-  BaseRefSearchResult
-} from '../../../../../shared/repository/repo-types'
-import { legacyBaseRefSearchResult } from '../../../../../shared/worktree/base-refs/base-ref-search-result'
+import type { BaseRefDefaultResult, BaseRefSearchResult } from '#shared/repository/repo-types'
+import { legacyBaseRefSearchResult } from '#shared/worktree/base-refs/base-ref-search-result'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { ipcOrRuntimeTargetForHostId } from '../../rpc/targets/runtime-client-target'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { isRuntimeRepoRefSearchQueryWithinLimit } from './runtime-repo-search-bounds'
 import { watchRefusedWslRead } from '../../hosts/wsl/wsl-refused-read-watch'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 /** The repo's own host: a server's runtime, or this app (with `hostId`) for local and SSH repos. */
 function repoHostTarget(hostId: ExecutionHostId): RuntimeClientTarget {
@@ -30,7 +27,7 @@ export async function getRuntimeRepoBaseRefDefault(
   if (target.kind !== 'environment') {
     return window.api.repos.getBaseRefDefault({ repoId, hostId, ...wake })
   }
-  return callRuntimeRpc<BaseRefDefaultResult>(
+  return callRuntimeRpc(
     target,
     'repo.baseRefDefault',
     { repo: repoId, ...wake },
@@ -76,7 +73,7 @@ export async function searchRuntimeRepoBaseRefs(
       ...(options.wakeWslDistro ? { wakeWslDistro: true } : {})
     })
   }
-  const result = await callRuntimeRpc<{ refs: string[]; truncated: boolean }>(
+  const result = await callRuntimeRpc(
     target,
     'repo.searchRefs',
     { repo: repoId, query, limit },
@@ -89,7 +86,8 @@ export async function searchRuntimeRepoBaseRefDetails(
   hostId: ExecutionHostId,
   repoId: string,
   query: string,
-  limit: number
+  limit: number,
+  options: { wakeWslDistro?: boolean } = {}
 ): Promise<BaseRefSearchResult[]> {
   if (!isRuntimeRepoRefSearchQueryWithinLimit(query)) {
     return []
@@ -97,16 +95,18 @@ export async function searchRuntimeRepoBaseRefDetails(
   const target = repoHostTarget(hostId)
   if (target.kind !== 'environment') {
     return window.api.repos.searchBaseRefDetails({
+      ...(options.wakeWslDistro ? { wakeWslDistro: true } : {}),
       repoId,
       query,
       limit,
       hostId
     })
   }
-  const result = await callRuntimeRpc<{
-    refs: string[]
-    refDetails?: BaseRefSearchResult[]
-    truncated: boolean
-  }>(target, 'repo.searchRefs', { repo: repoId, query, limit }, { timeoutMs: 15_000 })
+  const result = await callRuntimeRpc(
+    target,
+    'repo.searchRefs',
+    { repo: repoId, query, limit },
+    { timeoutMs: 15_000 }
+  )
   return result.refDetails ?? result.refs.map(legacyBaseRefSearchResult)
 }

@@ -3,6 +3,9 @@ import { agentTurnEndedUncleanly } from '../../agent-status/lifecycle/agent-main
 import type { AgentSessionMovePauseRefusal } from '../../agent-session/lifecycle/stopping/agent-session-workspace-sleep'
 import type { ExecutionHostId } from '../../execution-host/execution-host'
 
+/** In a refused Sleep's error: the disk did not take the terminal's last output. */
+export const TERMINAL_HISTORY_NOT_WRITTEN = 'terminal_history_not_written'
+
 export type SleepingAgentWakeRequest = {
   worktreeId: string
   paneKey?: string
@@ -101,14 +104,6 @@ export function workspaceWakeOwner(
     return 'main'
   }
   return record.origin === undefined ? 'window' : null
-}
-
-/** Whether phone open needs a window: only legacy originless running records cannot be resumed on tab open by main. */
-export function hasWindowOnlyWakeRecord(
-  records: Readonly<Record<string, SleepingAgentSessionRecord>> | undefined,
-  worktreeId: string
-): boolean {
-  return phoneWakeReport(records, worktreeId, false) === 'unsupported-headless'
 }
 
 /** Main wakes running sleep captures and non-tab-open-only running records in panes it holds; done hibernations wait for their tab. A headless host only fails on unheld legacy originless running records. */

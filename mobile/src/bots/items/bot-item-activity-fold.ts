@@ -1,10 +1,10 @@
 // Default folding for an item's Activity on mobile: answered asks fold to a one-line summary, and
 // entries before an active waiting ask fold behind "Show N earlier" so the current question stays in focus.
-import { botItemAnswerWords } from '../../../../src/shared/bots/bot-item-answer-lines'
-import { botItemQuestionLine, botItemQuestionShape } from '../../../../src/shared/bots/bot-item-ask'
-import type { BotItemActivityEntry } from '../../../../src/shared/bots/bot-item-activity'
-import { botItemCommentImages } from '../../../../src/shared/bots/bot-items'
-import type { BotItemAskEnd } from '../../../../src/shared/bots/bot-item-question-answers'
+import { botItemAnswerWords } from '#shared/bots/items/bot-item-answer-lines'
+import { botItemQuestionLine, botItemQuestionShape } from '#shared/bots/items/bot-item-ask'
+import type { BotItemActivityEntry } from '#shared/bots/items/bot-item-activity'
+import { botItemCommentImages } from '#shared/bots/items/bot-items'
+import type { BotItemAskEnd } from '#shared/bots/items/bot-item-question-answers'
 
 export type BotItemFoldedAskSummary = {
   total: number
@@ -41,6 +41,19 @@ export function splitBotItemActivityBeforeLiveAsk(
     botItemQuestionShape(prev.event.data).decisions.length === 0
   const cut = keepPrevContext ? liveIndex - 1 : liveIndex
   return { earlier: entries.slice(0, cut), recent: entries.slice(cut) }
+}
+
+/** What a reply on its way quotes, as the host's copy of it will, so that one takes its place unmoved. */
+export function botItemPendingReplyQuote(
+  entries: readonly BotItemActivityEntry[],
+  askId: string | undefined
+): { eventId: string; text: string } | undefined {
+  const ask = entries.find((entry) => entry.key === askId)
+  const [only, ...more] =
+    ask?.kind === 'comment' ? botItemQuestionShape(ask.event.data).decisions : []
+  return ask && only && more.length === 0
+    ? { eventId: ask.key, text: botItemQuestionLine(only.question) }
+    : undefined
 }
 
 /** One-line fold summary for a resolved ask comment, or null when the comment should stay expanded. */

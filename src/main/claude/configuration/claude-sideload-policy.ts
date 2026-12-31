@@ -1,8 +1,8 @@
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
-import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 import {
   loadWindowsNativeRegistry,
   type WindowsNativeRegistryModule
@@ -20,24 +20,21 @@ import {
   readClaudeMacOsPolicyPlist,
   readClaudeWindowsPolicyValues
 } from './claude-os-policy-settings'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const MAX_DROP_IN_FILES = 64
 const MAX_FILE_CACHE_ENTRIES = 64
 const LOOKUP_DEADLINE_MS = 1_500
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 /** Strict boolean parse: returns `true`/`false` only when explicit boolean, else `undefined`. */
-export function parseClaudeSideloadPolicyValue(value: unknown): boolean | undefined {
-  if (!isPlainObject(value)) {
+function parseClaudeSideloadPolicyValue(value: unknown): boolean | undefined {
+  if (!isPlainRecord(value)) {
     return undefined
   }
   if (typeof value.disableSideloadFlags === 'boolean') {
     return value.disableSideloadFlags
   }
-  if (isPlainObject(value.settings) && typeof value.settings.disableSideloadFlags === 'boolean') {
+  if (isPlainRecord(value.settings) && typeof value.settings.disableSideloadFlags === 'boolean') {
     return value.settings.disableSideloadFlags
   }
   return undefined
@@ -106,7 +103,7 @@ function anyTrue(checks: readonly Promise<boolean>[]): Promise<boolean> {
   })
 }
 
-export type ClaudeSideloadPolicyReaderDeps = {
+type ClaudeSideloadPolicyReaderDeps = {
   platform?: NodeJS.Platform
   now?: () => number
   macOsCacheTtlMs?: number
@@ -117,14 +114,14 @@ export type ClaudeSideloadPolicyReaderDeps = {
   hasRuntimeRefusal?: (configDir: string) => boolean
 }
 
-export type ClaudeSideloadPolicyQuery = {
+type ClaudeSideloadPolicyQuery = {
   configDir?: string
   env?: NodeJS.ProcessEnv
   /** Skip user-account sources (`remote-settings.json` and runtime refusals), e.g. for WSL spawns. */
   machineOnly?: boolean
 }
 
-export type ClaudeSideloadPolicyReader = {
+type ClaudeSideloadPolicyReader = {
   isRefused: (query?: ClaudeSideloadPolicyQuery) => Promise<boolean>
 }
 
@@ -272,7 +269,7 @@ export function createClaudeSideloadPolicyReader(
   }
 }
 
-export const claudeSideloadPolicyReader = createClaudeSideloadPolicyReader()
+const claudeSideloadPolicyReader = createClaudeSideloadPolicyReader()
 
 export function isClaudeSideloadingRefused(query?: ClaudeSideloadPolicyQuery): Promise<boolean> {
   return claudeSideloadPolicyReader.isRefused(query)

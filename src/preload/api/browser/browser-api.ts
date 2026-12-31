@@ -29,10 +29,6 @@ import type {
   BrowserUserAgentMode
 } from '../../../shared/browser/identity/browser-user-agent-mode'
 import type {
-  BrowserClientPageMetadataParams,
-  BrowserClientPageMetadataPublishOutcome
-} from '../../../shared/browser/client-hosting/browser-client-page-metadata-protocol'
-import type {
   BrowserLocalPagePrompt,
   BrowserPagePromptResponse,
   BrowserPagePromptResult
@@ -40,12 +36,14 @@ import type {
 import type {
   BrowserSitePermissionKey,
   BrowserSitePermissionDecision,
+  BrowserSitePermissionChange,
   BrowserSitePermissionEntry
 } from '../../../shared/browser/site-settings/browser-site-permission'
 import type { BrowserGrabApi } from './browser-grab-api'
 import type {
   BrowserContextMenuDismissedEvent,
   BrowserContextMenuRequestedEvent,
+  BrowserFrameSpellingSelection,
   BrowserDownloadFinishedEvent,
   BrowserDownloadProgressEvent,
   BrowserDownloadRequestedEvent,
@@ -56,7 +54,9 @@ import type {
 } from '../../../shared/browser/guest-lifecycle/browser-guest-events'
 import type {
   BrowserDataImportRequest,
-  BrowserDataImportResult
+  BrowserDataImportResult,
+  BrowserImportSourcesApi,
+  BrowserImportProfile
 } from '../../../shared/browser/import/browser-data-import-types'
 import type {
   BrowserCertificateFailure,
@@ -79,6 +79,7 @@ import type {
 export type BrowserApi = {
   /** Absent on clients that host no browser guests, including web clients. */
   readClientHostId?: () => string | null
+  onClientPageGuestDestroyed?: (callback: (webContentsId: number) => void) => () => void
   onClientPageRendererRequest?: (
     callback: (
       request: BrowserClientPageRendererRequest
@@ -125,6 +126,7 @@ export type BrowserApi = {
   onDevToolsDockChanged: (
     callback: (event: { browserPageId: string; docked: boolean }) => void
   ) => () => void
+  replaceFrameMisspelling: (args: BrowserFrameSpellingSelection) => Promise<void>
   addWordToDictionary: (args: { browserPageId: string; word: string }) => Promise<boolean>
   copyImageAt: (args: {
     browserPageId: string
@@ -158,11 +160,6 @@ export type BrowserApi = {
     state: BrowserViewportScrollState
   }) => void
   setAnnotationViewportBridge: (args: BrowserSetAnnotationViewportBridgeArgs) => Promise<boolean>
-  /** Uses the owning runtime's host lease. */
-  publishClientPageMetadata: (args: {
-    environmentId: string
-    params: BrowserClientPageMetadataParams
-  }) => Promise<BrowserClientPageMetadataPublishOutcome>
   onGuestLoadFailed: (
     callback: (args: { browserPageId: string; loadError: BrowserLoadError }) => void
   ) => () => void
@@ -225,7 +222,10 @@ export type BrowserApi = {
   identitySet: (mode: BrowserUserAgentMode) => Promise<BrowserIdentityModeSetResult | null>
   sessionDeleteProfile: (args: { profileId: string }) => Promise<boolean>
   sessionImportCookies: (args: BrowserProfileCookieImportArgs) => Promise<BrowserCookieImportResult>
-  sessionDetectBrowsers: () => Promise<DetectedBrowserInfo[]>
+  sessionDetectBrowsers: (
+    family?: 'firefox',
+    cookiesOnly?: boolean
+  ) => Promise<DetectedBrowserInfo[]>
   /** Null when the environment's pages are not client-hosted on this desktop. */
   sessionDetectBrowsersForClientHost: (args: {
     environmentId: string
@@ -244,11 +244,14 @@ export type BrowserApi = {
     browserProfile?: string
   }) => Promise<BrowserCookieSourceSitesResult>
   sessionImportDataFromBrowser: (args: BrowserDataImportRequest) => Promise<BrowserDataImportResult>
+  sessionImportSources: BrowserImportSourcesApi | undefined
   /** Null when the environment's pages are not client-hosted on this desktop. */
   sessionImportFromBrowserForClientHost: (
     args: BrowserClientHostCookieImportArgs & {
       browserFamily: string
       browserProfile?: string
+      /** Where the browser was listed; refused when the import would now read the other computer's. */
+      sourceMachine?: 'client' | 'remote'
       sites?: string[]
     }
   ) => Promise<BrowserCookieImportResult | null>
@@ -264,7 +267,7 @@ export type BrowserApi = {
     origin: string
     permission: BrowserSitePermissionKey
     decision: BrowserSitePermissionDecision | null
-  }) => Promise<BrowserSitePermissionEntry[]>
+  }) => Promise<BrowserSitePermissionChange>
   notifyActiveTabChanged: (args: { browserPageId: string }) => Promise<boolean>
   extensionsList: (args: { profileId: string }) => Promise<BrowserExtensionListResult>
   extensionsSetEnabled: (args: {
@@ -308,11 +311,7 @@ export type BrowserApi = {
   BrowserSignInImportApi &
   BrowserTabAudioApi
 
-export type DetectedBrowserProfileInfo = {
-  name: string
-  directory: string
-  account?: string
-}
+export type DetectedBrowserProfileInfo = BrowserImportProfile
 
 export type DetectedBrowserInfo = {
   family: BrowserSessionProfileSource['browserFamily']

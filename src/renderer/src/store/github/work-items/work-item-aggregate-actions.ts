@@ -1,13 +1,18 @@
 import { githubTaskBinding } from '@/lib/work-items/github/github-task-observation'
 import { knownUnreachableRuntimeHostError } from '@/runtime/hosts/connections/runtime-host-connection-state'
-import { getWorkItemPageErrorTypes } from '../../../../../shared/github/work-items/work-item-page-errors'
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
+import {
+  getWorkItemPageErrorTypes,
+  isWorkItemPageIncomplete
+} from '../../../../../shared/github/work-items/work-item-page-errors'
+import type { AppState, AppStoreGet } from '../../types'
 import type { GitHubSlice, GitHubWorkItemRepoArg } from '../github-slice-contract'
 import type { ClassifiedError } from '../../../../../shared/errors/classified-error'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import { isGitHubWorkItemsSshRemoteRequiredError } from '../../../../../shared/github/work-items/work-item-ssh-error'
-import { sortWorkItemsByRecency } from '../../../../../shared/work-items/work-item-order'
+import {
+  limitWorkItems,
+  sortWorkItemsByRecency
+} from '../../../../../shared/work-items/work-item-order'
 import { getTaskSourceCacheScope } from '../../../../../shared/work-items/task-source-context'
 import { isGitHubWorkItemsQueryTooLarge } from '../../../../../shared/github/work-items/work-items-query-bounds'
 import { workItemsCacheKey } from '../cache/cache-identity'
@@ -40,7 +45,7 @@ function capturePageRequest(requestState: AppState, r: GitHubWorkItemRepoArg) {
 }
 
 export const createWorkItemAggregateActions = (
-  get: Parameters<StateCreator<AppState>>[1]
+  get: AppStoreGet
 ): Pick<GitHubSlice, 'fetchWorkItemsAcrossRepos' | 'fetchWorkItemsNextPage'> => ({
   fetchWorkItemsAcrossRepos: async (repos, perRepoLimit, displayLimit, query, options) => {
     if (isGitHubWorkItemsQueryTooLarge(query)) {
@@ -103,10 +108,13 @@ export const createWorkItemAggregateActions = (
     if (perProjectResults.some((result) => result === undefined)) {
       return undefined
     }
-    const merged = sortWorkItemsByRecency(
-      perProjectResults.flatMap((result) => result ?? []),
-      (item) => item
-    ).slice(0, displayLimit)
+    const merged = limitWorkItems(
+      sortWorkItemsByRecency(
+        perProjectResults.flatMap((result) => result ?? []),
+        (item) => item
+      ),
+      displayLimit
+    )
     // Why: only claim global unavailability when every eligible source failed for a reachability reason; skipped SSH repos aren't GitHub sources here.
     const githubUnavailable =
       requestFailureCount > 0 &&
@@ -142,6 +150,7 @@ export const createWorkItemAggregateActions = (
             limit: perRepoLimit,
             query: query || undefined,
             page,
+            ...(options?.skipExhausted ? { skipExhausted: true } : {}),
             ...(options?.noCache ? { noCache: true } : {}),
             ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
           })
@@ -149,7 +158,7 @@ export const createWorkItemAggregateActions = (
             return undefined
           }
           errorTypes.push(...getWorkItemPageErrorTypes(envelope.errors))
-          // Page-N errors bypass initial-fetch banners; log them to expose silent truncation (design §6).
+          // Page-N errors bypass initial-fetch banners; log them to expose silent truncation.
           if (envelope.errors?.issues) {
             console.warn(
               `[workItems] next page ${r.repoId} issues-side partial failure:`,
@@ -162,7 +171,7 @@ export const createWorkItemAggregateActions = (
               envelope.errors.prs
             )
           }
-          if (options?.requireComplete && (envelope.errors?.issues || envelope.errors?.prs)) {
+          if (options?.requireComplete && isWorkItemPageIncomplete(envelope.errors)) {
             failedCount += 1
             return [] as GitHubWorkItem[]
           }

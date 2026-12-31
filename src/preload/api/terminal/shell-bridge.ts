@@ -40,8 +40,10 @@ export const shellApi = {
   openFilePath: (
     path: string,
     ownerHostId: ExecutionHostId,
-    location?: RuntimeFileOpenPosition
-  ): Promise<boolean> => ipcRenderer.invoke('shell:openFilePath', path, ownerHostId, location),
+    location?: RuntimeFileOpenPosition,
+    htmlHash?: string
+  ): Promise<boolean> =>
+    ipcRenderer.invoke('shell:openFilePath', path, ownerHostId, location, htmlHash),
 
   openFileUri: (uri: string, ownerHostId: ExecutionHostId): Promise<ShellOpenFileResult> =>
     ipcRenderer.invoke('shell:openFileUri', uri, ownerHostId),
@@ -64,6 +66,8 @@ export const shellApi = {
 
   pickAudio: (): Promise<string | null> => ipcRenderer.invoke('shell:pickAudio'),
 
-  pickDirectory: (args: { defaultPath?: string }): Promise<string | null> =>
-    ipcRenderer.invoke('shell:pickDirectory', args)
+  pickDirectory: (args: {
+    defaultPath?: string
+    showHiddenFiles?: boolean
+  }): Promise<string | null> => ipcRenderer.invoke('shell:pickDirectory', args)
 } satisfies PreloadApi['shell']

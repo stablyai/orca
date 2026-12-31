@@ -2,17 +2,18 @@
 import {
   parsePtySessionId,
   WORKTREE_ID_SEPARATOR
-} from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+} from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 import {
   comparableWslPath,
   isAtOrUnder,
   isLinuxSpelled
 } from '../manifest-scope/wsl-move-comparable-path'
-import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import type { SessionInfo } from '../../../daemon/protocol/daemon-session-info'
-import type { WslMappedDrive } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
-import type { WslMoveOtherDaemon } from '../../../../shared/wsl-move/wsl-move-other-daemon'
-import type { WslMovePauseReason } from '../../../../shared/wsl-move/wsl-move-pause-reason'
+import type { WslMappedDrive } from '#shared/wsl-move/wsl-mapped-drive-paths'
+import type { WslMoveOtherDaemon } from '#shared/wsl-move/wsl-move-other-daemon'
+import type { WslMovePauseReason } from '#shared/wsl-move/wsl-move-pause-reason'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type WslMoveExitProof =
   | { verdict: 'exited' }
@@ -34,14 +35,14 @@ type KnownFolders = WslMoveSavedFolders & { from: 'reported' | 'saved' }
 type CensusSession = Pick<SessionInfo, 'sessionId' | 'isAlive' | 'cwd' | 'wslDistro'>
 
 /** An in-process terminal: `cwd` is where it started, and nothing reports a later move. */
-export type WslMoveFallbackSession = {
+type WslMoveFallbackSession = {
   id: string
   cwd: string
   worktreeId?: string
   wslDistro?: string | null
 }
 
-export type WslMoveExitProofSources = {
+type WslMoveExitProofSources = {
   /** Null unless every daemon generation answered. */
   listSessions: () => Promise<readonly CensusSession[] | null>
   /** Degraded-mode PTYs absent from daemon censuses. */
@@ -84,7 +85,7 @@ export async function proveWslMoveTerminalsExited(
     const proof = await proveFromCensus(sources, scope)
     return sources.isScopeFenced() ? proof : unproven('the move fence lifted during the census')
   } catch (error) {
-    return unproven(error instanceof Error ? error.message : String(error))
+    return unproven(errorMessage(error))
   }
 }
 

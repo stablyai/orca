@@ -5,6 +5,7 @@ import {
 } from './claude-profile-private-settings'
 import { createHash } from 'node:crypto'
 import { withoutCopiedServers } from './claude-profile-copied-servers'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 // Unknown state belongs to the profile; only deliberate user configuration is shared.
 const SHARED_CONFIG_KEYS = [
@@ -70,10 +71,6 @@ const SHARED_PROJECT_KEYS = [
   'hasTrustDialogAccepted'
 ] as const
 
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function selectConfigFields(
   source: Record<string, unknown>,
   keys: readonly string[]
@@ -116,6 +113,35 @@ export function selectSharedClaudeProfileState(
     }
   }
   return shared
+}
+
+/** Removes unedited copies from projects whose default no longer has MCP servers. */
+function dropRemovedCopies(
+  current: Record<string, unknown>,
+  copiedServers: Record<string, unknown>,
+  nextCopiedServers: Record<string, unknown>
+): Record<string, unknown> {
+  const projects = { ...current }
+  for (const [path, copied] of Object.entries(copiedServers)) {
+    const own = projects[path]
+    if (
+      Object.hasOwn(nextCopiedServers, path) ||
+      !isPlainRecord(own) ||
+      !isPlainRecord(own.mcpServers)
+    ) {
+      continue
+    }
+    const { mcpServers, ...rest } = own
+    const kept = withoutCopiedServers(mcpServers, copied)
+    if (Object.keys(kept).length > 0) {
+      projects[path] = { ...own, mcpServers: kept }
+    } else if (Object.keys(rest).length > 0) {
+      projects[path] = rest
+    } else {
+      delete projects[path]
+    }
+  }
+  return projects
 }
 
 function mergeProjects(
@@ -170,9 +196,13 @@ function mergeRejectedApiKeys(current: unknown, source: Record<string, unknown>)
 export function mergeClaudeProfileState(
   current: Record<string, unknown>,
   shared: Record<string, unknown>,
-  copiedServers: Record<string, unknown>
+  copiedServers: Record<string, unknown>,
+  nextCopiedServers: Record<string, unknown>
 ): Record<string, unknown> {
   const config = { ...current }
+  if (isPlainRecord(current.projects)) {
+    config.projects = dropRemovedCopies(current.projects, copiedServers, nextCopiedServers)
+  }
   for (const [key, value] of Object.entries(shared)) {
     if (key === 'hasCompletedOnboarding') {
       if (!Object.hasOwn(current, key)) {
@@ -181,7 +211,7 @@ export function mergeClaudeProfileState(
     } else if (key === 'customApiKeyResponses' && isPlainRecord(value)) {
       config[key] = mergeRejectedApiKeys(current[key], value)
     } else if (key === 'projects' && isPlainRecord(value)) {
-      config[key] = mergeProjects(current[key], value, copiedServers)
+      config[key] = mergeProjects(config[key], value, copiedServers)
     } else if (key === 'env' && isPlainRecord(value)) {
       config.env = { ...value, ...privateClaudeEnv(current.env) }
     } else if (key === 'mcpServers' && isPlainRecord(current[key]) && isPlainRecord(value)) {
@@ -269,12 +299,32 @@ export function retireClaudeProfileState(
       const own = projects[path]
       const next = isPlainRecord(sharedProjects[path]) ? sharedProjects[path] : {}
       if (isPlainRecord(own)) {
-        projects[path] = retireEntries(own, given, (key) => Object.hasOwn(next, key))
+        const kept = retireEntries(own, given, (key) => Object.hasOwn(next, key))
+        if (Object.keys(kept).length > 0) {
+          projects[path] = kept
+        } else {
+          delete projects[path]
+        }
       }
     }
     config.projects = projects
   }
   return config
+}
+
+/** Recorded projects whose default entry is malformed: only a missing one counts as removed. */
+export function malformedProjectRecords(
+  previous: ClaudeProfileStateRecord,
+  source: Record<string, unknown>
+): ClaudeProfileStateRecord['projects'] {
+  const { projects = {} } = source
+  return Object.fromEntries(
+    Object.entries(previous.projects).filter(
+      ([path]) =>
+        !isPlainRecord(projects) ||
+        (Object.hasOwn(projects, path) && !isPlainRecord(projects[path]))
+    )
+  )
 }
 
 /** What either record names; where both name an entry, the newer source's digest. */

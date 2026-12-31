@@ -11,10 +11,10 @@ on:
       - '!src/main/daemon/emulation/testing/serialize-grid-roundtrip.ts'
       - '!src/main/daemon/pty-subprocess/testing/mock-descendant-sweep.ts'
       - '!src/main/daemon/executable-host/windows/testing/daemon-host-relocation.test-fixture.ts'
-      - '!src/main/daemon/endpoint/publication/testing/daemon-endpoint-reachability-test-harness.ts'
       # D7 packages production entries; the unit jobs own these test roots.
       - 'src/main/orcad/**'
       - '!src/main/orcad/**/*.test.ts'
+      - 'src/main/pty/node-pty-spawn-helper.ts'
       - 'src/cli/runtime/**'
       - '!src/cli/runtime/**/*.test.ts'
       - 'src/shared/remote-runtime/serve-supervisor/orcad-local-serve-selection.ts'
@@ -41,6 +41,7 @@ jobs:
         !/*/
         /.github/actions/
         /config/
+        !/config/reliability-gates.jsonc
         /mobile/pnpm-lock.yaml
         /native/
         /resources/build/icon.ico
@@ -69,13 +70,45 @@ jobs:
         shell: bash
         run: bash .github/actions/install-node-dependencies/complete-checkout.sh
 
-      - uses: ./.github/actions/prepare-windows-package-rust
-        id: windows-rust
+      # A background composite rewrites the Windows runner's event.json during other actions.
+      - name: Prepare pinned Rust toolchain
+        id: windows-toolchain
         background: true
+        shell: bash
+        run: node config/scripts/native-build/windows/windows-rust-build-scope.mjs >> "$GITHUB_OUTPUT"
 
       - uses: ./.github/actions/install-node-dependencies
+        id: deps
+        with:
+          restore-xterm-build: 'true'
+          defer-workspace-build: 'true'
+
+      - name: Build internal packages
+        id: workspace-packages
+        background: true
+        shell: bash
+        run: pnpm run build:packages
+
+      - wait: windows-toolchain
+
+      - uses: ./.github/actions/prepare-windows-package-rust
+        with:
+          restore-only: 'true'
+          toolchain: ${{ steps.windows-toolchain.outputs.toolchain }}
+          app-version: ${{ steps.windows-toolchain.outputs.app-version }}
+
+      - name: Build Windows helpers and test the agent hook
+        id: windows-rust
+        background: true
+        shell: bash
+        run: bash .github/actions/prepare-windows-package-rust/build.sh
+
+      - wait: workspace-packages
+
+      - uses: ./.github/actions/prepare-native-runtime
         with:
           native-runtime: node
+          node-version: ${{ steps.deps.outputs.node-version }}
           persist-native-cache: 'false'
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -114,6 +147,16 @@ jobs:
 
       - wait: windows-desktop
 
+      # The smoke test verifies the pin again and downloads on a miss.
+      - name: Prefetch Node for the orcad prebuild smoke test
+        id: orcad-node
+        if: github.event_name == 'pull_request'
+        background: true
+        continue-on-error: true
+        timeout-minutes: 2
+        shell: bash
+        run: node config/scripts/orcad-distribution/prebuilds/pinned-node-downloads.mjs win32-x64
+
       # Build before the template exists. This disposable installer never ships or enters a cache.
       - name: Build Windows installer (unsigned)
         shell: bash
@@ -122,7 +165,7 @@ jobs:
           ELECTRON_BUILDER_COMPRESSION_LEVEL: '1'
         run: pnpm exec electron-builder --config config/electron-builder.config.cjs --win --publish never
 
-      - wait: verify-mobile
+      - wait: [verify-mobile, orcad-node]
 
       # The win32-x64 template the harness drops into the install, which is where serve looks.
       - uses: ./.github/actions/prepare-orcad-prebuilds
@@ -132,14 +175,13 @@ jobs:
       - uses: ./.github/actions/prepare-windows-cli-launcher
         with:
           arches: x64
-      - name: Build the win32-x64 orcad template
+      - name: Prepare native inputs for the win32-x64 orcad template
         shell: bash
         env:
           ORCA_REUSE_PREPARED_WINDOWS_SECURITY: 'true'
         run: |
           node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=node
           node config/scripts/native-build/windows/build-windows-process-tree-addon.mjs --arch=x64 --reuse-prepared-runtime
-          node config/scripts/orcad-distribution/template/build-orcad-template.mjs --targets win32-x64
 
       - name: Switch serve hosts on the installed app's profile
         shell: bash
@@ -147,7 +189,7 @@ jobs:
           mkdir -p artifacts
           node tests/tools/win-update-e2e/serve-switch.mjs \
             --installer dist/orca-windows-setup.exe \
-            --template out/orcad-template 2>&1 | tee artifacts/serve-switch.log
+            --build-template 2>&1 | tee artifacts/serve-switch.log
           exit "${PIPESTATUS[0]}"
 
       - name: Upload serve switch output

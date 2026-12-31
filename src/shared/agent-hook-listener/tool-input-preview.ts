@@ -1,6 +1,6 @@
-import { isRecord } from '../agent-status/child-work/agent-status-child-work-value-guards'
 import { beginPatchFirstPath } from '../native-chat/tools/native-chat-begin-patch'
 import type { ToolSnapshot } from './listener-event'
+import { isPlainRecord } from '../validation/plain-record'
 
 // Why a Map: tool names are untrusted, so 'toString' or '__proto__' must not resolve to Object.prototype members.
 const TOOL_INPUT_KEYS_BY_TOOL: ReadonlyMap<string, readonly string[]> = new Map(
@@ -13,6 +13,8 @@ const TOOL_INPUT_KEYS_BY_TOOL: ReadonlyMap<string, readonly string[]> = new Map(
     MultiEdit: ['file_path', 'filePath', 'path'],
     NotebookEdit: ['notebook_path', 'file_path', 'filePath', 'path'],
     Bash: ['command'],
+    // Claude Code on Windows; lookups are case-sensitive, so Copilot's powershell does not cover it.
+    PowerShell: ['command'],
     Glob: ['pattern'],
     Grep: ['pattern'],
     WebFetch: ['url'],
@@ -25,10 +27,10 @@ const TOOL_INPUT_KEYS_BY_TOOL: ReadonlyMap<string, readonly string[]> = new Map(
     // Kimi Code; lookups are case-sensitive, so FetchURL needs its own entry beside Droid's FetchUrl.
     FetchURL: ['url'],
     ReadMediaFile: ['path'],
-    read_file: ['file_path', 'path'],
-    write_file: ['file_path', 'path'],
+    read_file: ['file_path', 'path', 'filePath', 'target_file', 'Path'],
+    write_file: ['file_path', 'path', 'Path'],
     read_many_files: ['file_path', 'paths', 'path'],
-    edit_file: ['file_path', 'path'],
+    edit_file: ['file_path', 'path', 'Path'],
     replace: ['file_path', 'path'],
     run_shell_command: ['command'],
     run_command: ['CommandLine', 'command', 'cmd'],
@@ -80,13 +82,15 @@ const TOOL_INPUT_KEYS_BY_TOOL: ReadonlyMap<string, readonly string[]> = new Map(
     view_file: ['AbsolutePath', 'path', 'file_path'],
     replace_file_content: ['TargetFile', 'path', 'file_path'],
     multi_replace_file_content: ['TargetFile', 'path', 'file_path'],
-    list_dir: ['DirectoryPath', 'path'],
+    list_dir: ['DirectoryPath', 'path', 'target_directory'],
     find_by_name: ['SearchDirectory', 'Pattern', 'query'],
     grep_search: ['SearchPath', 'Query', 'query', 'pattern'],
     search_web: ['query'],
     read_url_content: ['Url', 'url'],
     manage_task: ['TaskId', 'Action'],
     schedule: ['Prompt', 'DurationSeconds', 'CronExpression'],
+    invoke_subagent: ['Role', 'TypeName', 'Prompt'],
+    run_workflow: ['Description', 'ScriptPath'],
     ask_question: ['question', 'questions'],
     ask_permission: ['Action', 'Target', 'Reason'],
     spawn_subagent: ['prompt', 'description', 'subagent_type'],
@@ -117,7 +121,10 @@ const FALLBACK_TOOL_INPUT_KEYS = [
   'SearchPath',
   'Query',
   'Url',
-  'Prompt'
+  'Prompt',
+  'target_file',
+  'target_directory',
+  'Path'
 ] as const
 
 /** Claude AskUserQuestion, Grok ask_user_question and Codex request_user_input send `questions: [{ question }]`, not a string. */
@@ -127,7 +134,7 @@ function readQuestionsPreview(value: unknown): string | undefined {
   }
   const questions: string[] = []
   for (const item of value) {
-    const question = isRecord(item) ? item.question : undefined
+    const question = isPlainRecord(item) ? item.question : undefined
     if (typeof question === 'string' && question.trim().length > 0) {
       questions.push(question.trim())
     }

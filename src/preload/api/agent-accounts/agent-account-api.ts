@@ -80,10 +80,6 @@ export type ClaudeAccountsApi = {
     accountId: string | null
     dir: string | null
   }) => Promise<ClaudeRateLimitAccountsState>
-  /** Opens a folder picker at the current folder and saves the pick; null when cancelled. */
-  pickConfigDir: (args: {
-    accountId: string | null
-  }) => Promise<ClaudeRateLimitAccountsState | null>
   select: (args: {
     accountId: string | null
     runtime?: 'host' | 'wsl'
@@ -107,7 +103,7 @@ export type GrokAccountsApi = {
 }
 
 export type CursorAccountsApi = {
-  getStatus: () => Promise<CursorAccountStatus>
+  getStatus: () => Promise<CursorAccountStatus | null>
 }
 
 export type CopilotAccountsApi = {

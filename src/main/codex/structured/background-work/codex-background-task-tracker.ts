@@ -3,8 +3,8 @@ import type { StructuredAgentSessionChildWorkProducer } from '../../../native-ch
 import type {
   AgentSessionBackgroundTask,
   AgentSessionBackgroundTaskState
-} from '../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
-import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
+} from '#shared/agent-session/background-tasks/agent-session-background-task-wire'
+import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
 import {
   observeCodexExecutionFrame,
   readCodexBackgroundTaskFrame,
@@ -20,9 +20,9 @@ import { CodexChildWorkEvidence } from './codex-child-work-evidence'
 import type { CodexAbandonedCommand } from '../prompts/codex-prompt-registry'
 import type { CodexStructuredSessionAdapterDeps } from '../session-lifecycle/codex-structured-session-state'
 import { boundSubagentLabel } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-subagent-item'
-import { codexChildCommandDescription } from '../../../../shared/agent-hook-listener/providers/codex/codex-child-command-description'
+import { codexChildCommandDescription } from '#shared/agent-hook-listener/providers/codex/codex-child-command-description'
 
-export type CodexChildWorkSink = {
+type CodexChildWorkSink = {
   deliver: (evidence: AgentChildWorkEvidence[]) => void
   now: () => number
 }
@@ -198,17 +198,18 @@ export class CodexBackgroundTaskTracker {
     }
   }
 
-  /** Codex drops some commands' completions (openai/codex#53488); unlisted ones have ended. */
+  /** Codex drops some commands' completions (openai/codex#53488); returns the unlisted, now ended. */
   endUnlisted(
     threadId: string,
     itemIds: readonly string[],
     listed: CodexListedBackgroundTerminals
-  ): void {
+  ): string[] {
     const ended = this.commands.endUnlisted(threadId, itemIds, listed)
     this.childWork.restateCommands(ended)
     if (this.updateProjection([], ended)) {
       this.refresh()
     }
+    return ended.map(({ itemId }) => itemId)
   }
 
   clear(processExit?: StructuredAgentSessionEndedEvent['processExit']): boolean {

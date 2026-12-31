@@ -1,16 +1,7 @@
-import type { RuntimeTerminalCreate } from '../../shared/terminal/runtime/runtime-terminal-create-contract'
 import { readReachableCliStatus } from '../runtime/status/reachable-cli-status'
-import { readCallerPaneKey } from '../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
-import type {
-  RuntimeTerminalFocus,
-  RuntimeTerminalListResult,
-  RuntimeTerminalRead,
-  RuntimeTerminalRename,
-  RuntimeTerminalSetPaneTitle,
-  RuntimeTerminalShow,
-  RuntimeTerminalSplit,
-  RuntimeTerminalWait
-} from '../../shared/terminal/runtime/runtime-terminal-contracts'
+import { readCallerPaneKey } from '#shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
+import type { RuntimeTerminalListResult } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { shouldUseRendererBackedInteractiveTerminal } from './codex-command-classification'
 import {
@@ -32,21 +23,17 @@ import {
   getRequiredStringFlag,
   getRequiredStringFlagAllowingEmpty
 } from '../arguments/flags'
-import {
-  annotateOmittedHostScope,
-  type WithAnnotatedHostScope
-} from '../hosts/omitted-host-scope-selectors'
+import { annotateOmittedHostScope } from '../hosts/omitted-host-scope-selectors'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
 import {
   isSupportedWindowsShellOverride,
   listSupportedWindowsShellOverrides
-} from '../../shared/shell/launch/windows-terminal-shell'
-import '../../shared/remote-runtime/protocol/protocol-version'
+} from '#shared/shell/launch/windows-terminal-shell'
 import {
   TERMINAL_CREATE_SHELL_SELECTION_RUNTIME_CAPABILITY,
   TERMINAL_SPLIT_RETRY_RUNTIME_CAPABILITY
-} from '../../shared/terminal/runtime-policy/terminal-runtime-capabilities'
+} from '#shared/terminal/runtime-policy/terminal-runtime-capabilities'
 import {
   getBrowserWorktreeSelector,
   getOptionalWorktreeSelector
@@ -61,32 +48,31 @@ const DEFAULT_TERMINAL_WAIT_RPC_TIMEOUT_MS = 5 * 60 * 1000
 
 const terminalFocusHandler: CommandHandler = async ({ flags, client, cwd, json }) => {
   const terminal = await getTerminalHandle(flags, cwd, client)
-  const result = await client.call<{ focus: RuntimeTerminalFocus }>('terminal.focus', {
-    terminal,
-    navigation: 'host'
-  })
-  if (client.isRemote && result.result.focus.navigated === false) {
-    result.result.focus.navigated = await revealPairedTerminalOnLocalDesktop(client, terminal)
-  }
+  // The window to move is the one in front of the caller, not the paired computer's (#31073).
+  const result =
+    (await revealPairedTerminalOnLocalDesktop(client, terminal)) ??
+    (await client.call('terminal.focus', {
+      terminal,
+      navigation: 'host'
+    }))
   printResult(result, json, formatTerminalFocus)
 }
 
 export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
   'terminal list': async ({ flags, client, cwd, json }) => {
-    const result = await client.call<WithAnnotatedHostScope<RuntimeTerminalListResult>>(
-      'terminal.list',
-      {
-        worktree: await getOptionalWorktreeSelector(flags, 'worktree', cwd, client),
-        limit: getOptionalPositiveIntegerFlag(flags, 'limit'),
-        // Omit topology from JSON unless requested to keep agent responses small.
-        includeVisualLayouts: !json || flags.has('include-visual-layouts')
-      }
-    )
+    const result = await client.call<
+      Extract<RpcResultByMethod['terminal.list'], RuntimeTerminalListResult>
+    >('terminal.list', {
+      worktree: await getOptionalWorktreeSelector(flags, 'worktree', cwd, client),
+      limit: getOptionalPositiveIntegerFlag(flags, 'limit'),
+      // Omit topology from JSON unless requested to keep agent responses small.
+      includeVisualLayouts: !json || flags.has('include-visual-layouts')
+    })
     await annotateOmittedHostScope(result.result, client.environmentSelector)
     printResult(result, json, formatTerminalList)
   },
   'terminal show': async ({ flags, client, cwd, json }) => {
-    const result = await client.call<{ terminal: RuntimeTerminalShow }>('terminal.show', {
+    const result = await client.call('terminal.show', {
       terminal: await getTerminalHandle(flags, cwd, client)
     })
     printResult(result, json, formatTerminalShow)
@@ -110,7 +96,7 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
       )
     }
     const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
-    const result = await client.call<{ terminal: RuntimeTerminalRead }>('terminal.read', {
+    const result = await client.call('terminal.read', {
       terminal: await getTerminalHandle(flags, cwd, client),
       ...(cursor !== undefined ? { cursor } : {}),
       ...(screen ? { screen: true } : {}),
@@ -133,7 +119,7 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
   'terminal send': terminalSendHandler,
   'terminal wait': async ({ flags, client, cwd, json }) => {
     const timeoutMs = getOptionalPositiveIntegerFlag(flags, 'timeout-ms')
-    const result = await client.call<{ wait: RuntimeTerminalWait }>(
+    const result = await client.call<RpcResultByMethod['terminal.wait']>(
       'terminal.wait',
       {
         terminal: await getTerminalHandle(flags, cwd, client),
@@ -151,7 +137,7 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
     }
   },
   'terminal rename': async ({ flags, client, cwd, json }) => {
-    const result = await client.call<{ rename: RuntimeTerminalRename }>('terminal.rename', {
+    const result = await client.call('terminal.rename', {
       terminal: await getTerminalHandle(flags, cwd, client),
       title: getOptionalStringFlag(flags, 'title') ?? null
     })
@@ -159,10 +145,10 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
   },
   'terminal set-pane-title': async ({ flags, client, cwd, json }) => {
     const title = getRequiredStringFlagAllowingEmpty(flags, 'title')
-    const result = await client.call<{ paneTitle: RuntimeTerminalSetPaneTitle }>(
-      'terminal.setPaneTitle',
-      { terminal: await getTerminalHandle(flags, cwd, client), title }
-    )
+    const result = await client.call('terminal.setPaneTitle', {
+      terminal: await getTerminalHandle(flags, cwd, client),
+      title
+    })
     printResult(result, json, formatTerminalSetPaneTitle)
   },
   'terminal create': async ({ flags, client, cwd, json }) => {
@@ -209,7 +195,9 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
     }
     // The pane key, not ORCA_TAB_ID: a pane dragged to another tab keeps only its leaf id.
     const callerPaneKey = readCallerPaneKey(process.env)
-    const result = await client.call<{ terminal: RuntimeTerminalCreate }>(
+    const result = await client.call<
+      Extract<RpcResultByMethod['terminal.create'], { terminal: unknown }>
+    >(
       'terminal.create',
       {
         worktree: await getBrowserWorktreeSelector(flags, cwd, client),
@@ -274,7 +262,7 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
         )
       }
     }
-    const result = await client.call<{ split: RuntimeTerminalSplit }>(
+    const result = await client.call(
       'terminal.split',
       {
         terminal: await getTerminalHandle(flags, cwd, client),

@@ -10,6 +10,21 @@ export type AttachmentPoint = {
   index: number
   besideText?: boolean
 }
+
+/** Whether `next` comes straight after `point`, so no pending attachment belongs between them:
+ *  neighbours in one gesture, or gestures captured one after the other. */
+export function attachmentPointsTouch(point: AttachmentPoint, next: AttachmentPoint): boolean {
+  if (point === next) {
+    return true
+  }
+  if (point.position !== next.position) {
+    return false
+  }
+  return point.order === next.order
+    ? point.index + 1 === next.index
+    : point.order + 1 === next.order && point.index === Infinity && next.index === Infinity
+}
+
 type Picker = { position: number; changed: (offset: number | null) => void }
 
 export function createPromptTextPositionTracking() {
@@ -46,7 +61,12 @@ export function createPromptTextPositionTracking() {
           let at = insertions?.[i]
           if (atom?.isAtom && !atom.isText) {
             if (at) {
-              restoredOrder.set(atom, at)
+              // Undoing a deletion can bring back any one of the step's atoms.
+              for (const node of content?.content ?? []) {
+                if (node.isAtom && !node.isText) {
+                  restoredOrder.set(node, at)
+                }
+              }
             } else {
               at = restoredOrder.get(atom)
             }

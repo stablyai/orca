@@ -31,7 +31,8 @@ export type ShellApi = {
   openFilePath: (
     path: string,
     ownerHostId: ExecutionHostId,
-    location?: RuntimeFileOpenPosition
+    location?: RuntimeFileOpenPosition,
+    htmlHash?: string
   ) => Promise<boolean>
   openFileUri: (uri: string, ownerHostId: ExecutionHostId) => Promise<ShellOpenFileResult>
   pathsExist?: (paths: string[]) => Promise<ShellPathExistence[]>
@@ -43,5 +44,8 @@ export type ShellApi = {
   pickImage: () => Promise<string | null>
   pickRepoIconImage: () => Promise<RepoIconPickResult>
   pickAudio: () => Promise<string | null>
-  pickDirectory: (args: { defaultPath?: string }) => Promise<string | null>
+  pickDirectory: (args: {
+    defaultPath?: string
+    showHiddenFiles?: boolean
+  }) => Promise<string | null>
 }

@@ -8,8 +8,8 @@ import type {
   WindowDropLabel,
   WindowDropPoint,
   WindowMoveRefusalReason
-} from '../../../../../shared/window-ownership/window-ownership-contracts'
-import type { SidebarDragPreview } from '@/components/sidebar/worktree-list/drag/worktree-sidebar-pointer-drag-dom'
+} from '#shared/window-ownership/window-ownership-contracts'
+import type { SidebarDragPreview } from '@/lib/dom/worktree-sidebar-pointer-drag-dom'
 import { isLeavingList, openFloatingDragRow, type FloatingDragRow } from './floating-drag-row'
 import { endWindowDrag, noteWindowDragLeft, takeWindowDrag } from './window-drag-log'
 import {
@@ -30,9 +30,9 @@ type DropResult = ClaimResult | boolean | undefined
 type DropRefusal = { readonly refused: WindowMoveRefusalReason | 'nothing_to_move' }
 
 // A reorder may slip a little past the edge; the floating copy is dimmed while it would go back.
-export const WINDOW_DROP_DETACH_MARGIN_PX = 12
+const WINDOW_DROP_DETACH_MARGIN_PX = 12
 
-export type WindowDropReleaseDecision = 'local' | 'cancel' | 'transfer'
+type WindowDropReleaseDecision = 'local' | 'cancel' | 'transfer'
 
 export function classifyWindowDropRelease(args: {
   readonly clientX: number
@@ -79,7 +79,7 @@ export type WindowDropPayload = {
   readonly label?: WindowDropLabel
 }
 
-export type WindowDropHighlightTracker = {
+type WindowDropHighlightTracker = {
   /** Without a source the pointer is inside: only a floating row already open still follows it. */
   update: (
     event: DropPointerEvent,
@@ -271,7 +271,9 @@ export function dropOutsideWindow(
     target: string | null,
     point: WindowDropPoint,
     deadline: AbortSignal
-  ) => Promise<DropResult> | DropRefusal | undefined
+  ) => Promise<DropResult> | DropRefusal | undefined,
+  /** What the plan needs from the window it landed on. */
+  ask?: (target: string, point: WindowDropPoint) => Promise<void>
 ): false | WindowDrop {
   const resolve = window.api?.ownership?.dropTarget
   if (!resolve || event.pointerType === 'touch') {
@@ -308,6 +310,9 @@ export function dropOutsideWindow(
       if (target === currentWindowKey() || (decision === 'cancel' && target === null)) {
         ended(target === null ? 'inside_margin' : 'own_or_unclear_window')
         return
+      }
+      if (target !== null) {
+        await ask?.(target, point)
       }
       // The rows are already back in the list, so moving them now would come as a surprise.
       if (deadline.aborted) {

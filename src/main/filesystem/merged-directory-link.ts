@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import {
   link,
   lstat,
@@ -12,8 +13,9 @@ import {
 } from 'node:fs/promises'
 import type { BigIntStats } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
-import { renameFileWithWindowsRetryAsync } from '../../shared/file-write/windows-retry-file-operations'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
+import { ensureDirectory } from './ensure-directory'
 
 /** Where a folder waits while its entries move into the shared one; conflicts stay here. */
 export const MERGE_PENDING_SUFFIX = '.orca-profile-merge'
@@ -76,7 +78,7 @@ type MoveResult = { retained: number; failed: unknown[] }
 
 // Never replaces a file already set aside, so a name kept there keeps waiting in the pending folder.
 async function setAside(from: string, aside: string, item: BigIntStats): Promise<boolean> {
-  await mkdir(dirname(aside), { recursive: true })
+  await ensureDirectory(dirname(aside))
   try {
     return await moveEntry(from, aside, item)
   } catch (error) {
@@ -117,7 +119,9 @@ async function moveTree(
   result: MoveResult,
   options: MoveOptions
 ): Promise<void> {
-  for (const name of (await readdir(source)).sort(options.entryOrder)) {
+  // Bun lists a folder unsorted; `entryOrder` keeps names it ranks alike in name order.
+  const names = (await readdir(source)).sort()
+  for (const name of options.entryOrder ? names.sort(options.entryOrder) : names) {
     const from = join(source, name)
     const to = join(destination, name)
     try {
@@ -136,7 +140,7 @@ async function moveTree(
         options.movesWhole &&
         !(await options.movesWhole(from))
       ) {
-        await mkdir(to, { recursive: true })
+        await ensureDirectory(to)
         await moveTree(from, to, result, options)
       } else if (!existing) {
         await options.beforeShare?.(from)
@@ -210,7 +214,7 @@ export async function mergeDirectoryIntoLink(
         }
         throw error
       })
-    : mkdir(destination, { recursive: true }))
+    : ensureDirectory(destination))
   const destinationDevice = (await stat(destination, { bigint: true })).dev
   const sameDevice = async (file: string): Promise<boolean> =>
     (await stat(file, { bigint: true })).dev === destinationDevice
@@ -304,5 +308,23 @@ export async function removeDirectoryLink(path: string): Promise<void> {
     await unlink(path)
   } catch {
     await rmdir(path)
+  }
+}
+
+/**
+ * Why this process can't make a junction and go through it, or null when it can: Windows refuses
+ * untrusted mount points (error 448) to some sessions, such as one started over SSH.
+ */
+export async function junctionRefusal(directory: string, target: string): Promise<unknown> {
+  const probe = join(directory, `.orca-junction-probe-${randomUUID()}`)
+  try {
+    await symlink(target, probe, 'junction')
+    await stat(probe)
+    return null
+  } catch (error) {
+    return error
+  } finally {
+    // One left behind is harmless: sharing skips `.orca` names and removals never follow links.
+    await removeDirectoryLink(probe).catch(() => {})
   }
 }

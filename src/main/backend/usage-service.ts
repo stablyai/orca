@@ -5,6 +5,7 @@ import { CodexUsageStore } from '../codex-usage/store'
 import { OpenCodeUsageStore } from '../opencode-usage/store'
 import { MuseUsageStore } from '../muse-usage/store'
 import {
+  formatLocalDay,
   getUsageRangeCutoff,
   type UsageCalendarRange
 } from '../usage/reporting/range-query/usage-calendar-range'
@@ -33,7 +34,7 @@ type Handler = (params: unknown) => unknown
 
 type QueryStore<Scope, Range, Kind> = {
   whenLoaded(): Promise<void>
-  getScanState(): unknown
+  getScanState(): { lastScanCompletedAt: number | null; lastScanError: string | null }
   setEnabled(enabled: boolean): unknown
   refresh(force?: boolean): unknown
   getSnapshot(scope: Scope, range: Range, limit?: number): { summary: { range: Range } }
@@ -65,7 +66,19 @@ function registerUsageQueries<
     return store.getScanState()
   })
   if (readTodaySpend) {
-    handlers.set(`${prefix}:getApiSpend`, () => readTodaySpend())
+    handlers.set(`${prefix}:getApiSpend`, async () => {
+      const spend = await readTodaySpend()
+      const { lastScanCompletedAt, lastScanError } = store.getScanState()
+      // Reject rather than answer null, which callers remember as tracking being off.
+      if (
+        spend &&
+        (!lastScanCompletedAt ||
+          (lastScanError && formatLocalDay(new Date(lastScanCompletedAt)) < spend.day))
+      ) {
+        throw new Error("Today's usage has not been scanned yet.")
+      }
+      return spend
+    })
   }
   handlers.set(`${prefix}:setEnabled`, (raw) =>
     store.setEnabled(z.object({ enabled: z.boolean() }).parse(raw).enabled)

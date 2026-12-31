@@ -10,7 +10,7 @@ import {
   type ViewStyle
 } from 'react-native'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
-import { hexToRgb } from '../../../../../src/shared/color/rgba-contrast'
+import { hexToRgb } from '#shared/color/rgba-contrast'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import type { MarkdownStyles } from '../mobile-markdown-styles'
 
@@ -86,7 +86,7 @@ export function MobileMarkdownTable({
       contentContainerStyle={styles.tableScroll}
       fadeColor={String(styles.tableFade.backgroundColor)}
     >
-      <MarkdownTableContext.Provider value={true}>{children}</MarkdownTableContext.Provider>
+      <MarkdownTableContext.Provider value>{children}</MarkdownTableContext.Provider>
     </MobileMarkdownEdgeFadeScroll>
   )
 }

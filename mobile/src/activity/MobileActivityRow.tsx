@@ -1,6 +1,7 @@
 import { memo } from 'react'
 import { Text, View } from 'react-native'
-import { accessRequestPerson } from '../../../src/shared/bots/bot-access-request'
+import { accessRequestPerson } from '#shared/bots/access/bot-access-request'
+import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
 import {
   agentRowSwipeActions,
   clearSwipeAction,
@@ -9,9 +10,9 @@ import {
 import { agentStatusGroup, rowNeedsYou } from '../agents/agent-list-rows'
 import { agentListPreview } from '../agents/agent-list-row-text'
 import { AgentAgedPressable, AgentRelativeTime } from '../agents/presentation/AgentRelativeTime'
-import { MobileBotAvatar } from '../bots/MobileBotAvatar'
+import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
-import { hostBotsKey } from '../bots/host-bots-read'
+import { hostBotsKey } from '../bots/core/host-bots-read'
 import { itemQuestionLine } from '../bots/items/MobileBotItemRow'
 import { feedAskLine } from '../home/feed-ask-line'
 import { PressWash } from '../components/list/PressWash'
@@ -57,7 +58,7 @@ function rowText(entry: ActivityEntry, project: ActivityProject | null, t: Trans
         person: accessRequestPerson(request),
         bot: bot.title
       }),
-      preview: [request.source === 'slack' ? 'Slack' : 'Linear', request.workspaceName]
+      preview: [CONNECTOR_SOURCE_NAMES[request.source], request.workspaceName]
         .filter(Boolean)
         .join(' · '),
       source: bot.title,
@@ -129,6 +130,7 @@ export const MobileActivityRow = memo(function MobileActivityRow(props: {
       leading={leading}
       trailing={swipe.trailing}
       trailingCommits
+      inMenu={longPress !== undefined}
     >
       {(guardPress) => (
         <AgentAgedPressable

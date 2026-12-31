@@ -15,8 +15,9 @@ import {
   parseCronField,
   type CronParseOptions
 } from './automation-cron-field-parsing'
+import { isWhitespaceCode } from '../../text/whitespace-code'
 
-export const AUTOMATION_CRON_EXPRESSION_MAX_BYTES = 2 * 1024
+const AUTOMATION_CRON_EXPRESSION_MAX_BYTES = 2 * 1024
 export type ParsedRrule = {
   kind: 'rrule'
   freq: 'HOURLY' | 'DAILY' | 'WEEKLY'
@@ -41,7 +42,6 @@ export type ParsedCron = {
 }
 
 export type ParsedSchedule = ParsedRrule | ParsedCron
-export type { CronParseOptions }
 
 const DAY_CODES: readonly string[] = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA']
 const WEEKDAY_CODES = ['MO', 'TU', 'WE', 'TH', 'FR'] as const
@@ -171,7 +171,7 @@ export function getAutomationCronExpressionFields(expression: string, maxFields 
   let tokenStart = -1
   for (let index = 0; index <= expression.length; index += 1) {
     const isEnd = index === expression.length
-    if (!isEnd && !isAutomationCronFieldWhitespace(expression.charCodeAt(index))) {
+    if (!isEnd && !isWhitespaceCode(expression.charCodeAt(index))) {
       if (tokenStart === -1) {
         tokenStart = index
       }
@@ -186,22 +186,6 @@ export function getAutomationCronExpressionFields(expression: string, maxFields 
     }
   }
   return fields
-}
-
-function isAutomationCronFieldWhitespace(code: number): boolean {
-  return (
-    code === 32 ||
-    (code >= 9 && code <= 13) ||
-    code === 160 ||
-    code === 5760 ||
-    (code >= 8192 && code <= 8202) ||
-    code === 8232 ||
-    code === 8233 ||
-    code === 8239 ||
-    code === 8287 ||
-    code === 12288 ||
-    code === 65279
-  )
 }
 
 export function parseSchedule(schedule: string, options: CronParseOptions = {}): ParsedSchedule {
@@ -221,9 +205,9 @@ function scheduleRuns(schedule: string, options: CronParseOptions): boolean {
   }
 }
 
-function cronScheduleRuns(schedule: string, options: CronParseOptions): boolean {
+function cronScheduleRuns(schedule: string): boolean {
   try {
-    return cronHasPossibleOccurrence(parseCronExpression(schedule.trim(), options), Date.now())
+    return cronHasPossibleOccurrence(parseCronExpression(schedule.trim()), Date.now())
   } catch {
     return false
   }
@@ -275,20 +259,16 @@ export function withoutIgnoredRruleParts(schedule: string): string {
   }
 }
 
-export function isValidAutomationCronSchedule(schedule: string): boolean {
-  return cronScheduleRuns(schedule, { strictInput: true })
-}
-
 // Read saved/provider-owned schedules under legacy cadence, not new-input step gates, so renames cannot force schedule re-authoring.
 export function isRunnableAutomationSchedule(schedule: string): boolean {
   return scheduleRuns(schedule, {})
 }
 
 export function isRunnableAutomationCronSchedule(schedule: string): boolean {
-  return cronScheduleRuns(schedule, {})
+  return cronScheduleRuns(schedule)
 }
 
-export function parseAutomationRrule(rrule: string): {
+function parseAutomationRrule(rrule: string): {
   preset: AutomationSchedulePreset
   hour: number
   minute: number
@@ -301,10 +281,11 @@ export function parseAutomationRrule(rrule: string): {
   if (rule.freq === 'DAILY') {
     return { preset: 'daily', hour: rule.byHour, minute: rule.byMinute, dayOfWeek: 1 }
   }
-  if (rule.byDay.join(',') === WEEKDAY_CODES.join(',')) {
+  const days = new Set(rule.byDay)
+  if (days.size === WEEKDAY_CODES.length && WEEKDAY_CODES.every((code) => days.has(code))) {
     return { preset: 'weekdays', hour: rule.byHour, minute: rule.byMinute, dayOfWeek: 1 }
   }
-  if (rule.byDay.length !== 1) {
+  if (days.size !== 1) {
     throw new Error('Invalid recurrence day.')
   }
   const dayCode = rule.byDay[0]

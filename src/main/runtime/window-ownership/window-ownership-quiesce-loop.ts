@@ -1,10 +1,10 @@
 import {
   appendMainHeldPtyInput,
   type MainHeldPtyInputSegment
-} from '../../ipc/pty/delivery/pty-window-holder-bridge'
-import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
-import type { ClaimRefusalCode } from '../../../shared/window-ownership/window-ownership-contracts'
-import type { WorkspaceOwnerChange } from '../../../shared/window-ownership/window-owner-resolution'
+} from '../terminal/pty/pty-window-holder-bridge'
+import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
+import type { ClaimRefusalCode } from '#shared/window-ownership/window-ownership-contracts'
+import type { WorkspaceOwnerChange } from '#shared/window-ownership/window-owner-resolution'
 import {
   deliverHeldInputToCurrentOwners,
   type CommitOwnershipTransferResult
@@ -64,8 +64,8 @@ function abortUncommittedQuiescedTransfers(
 }
 
 /**
- * Quiesce live source windows and commit atomically, re-quiescing newly-exposed sources (R4).
- * Releases input holds on every exit path where a quiesced workspace did not commit (H1).
+ * Quiesce live source windows and commit atomically, re-quiescing newly-exposed sources.
+ * Releases input holds on every exit path where a quiesced workspace did not commit.
  */
 export async function quiesceAndCommitLoop(params: {
   readonly state: WindowOwnershipState

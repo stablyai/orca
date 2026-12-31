@@ -6,30 +6,27 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { useAppStore } from '@/store'
 import { revealTerminalPane } from '@/lib/workspace/activation/reveal-terminal-pane'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { openExistingStructuredSession } from '@/lib/agent-session/open/open-existing-structured-session'
 import {
   WSL_MOVE_UNREAD_CHATS_ID,
-  type WslMoveBlocker,
   type WslMoveBlockingChat
-} from '../../../../shared/wsl-move/wsl-move-driver-types'
+} from '#shared/wsl-move/wsl-move-driver-types'
 import { wslMoveBlockerHint, wslMoveBlockerTitle } from './wsl-move-blocker-copy'
-import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
-import { wslMoveOrchestratorLine, type WslMoveOrchestratorLine } from './wsl-move-orchestrator-copy'
+import { wslMoveBlockingPane } from './wsl-move-blocking-pane'
+import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
+import {
+  wslMoveOrchestratorLine,
+  type WslMoveLineHost,
+  type WslMoveOrchestratorLine
+} from './wsl-move-orchestrator-copy'
 import { WslMoveNotFoundLine } from './WslMoveNotFoundLine'
 import {
   useWslMoveOrchestratorStatus,
   wslMoveOrchestratorRecordFor
 } from './wsl-move-orchestrator-status'
-
-/** Blockers that name terminal panes, which the user can go to and stop. */
-const PANE_BLOCKERS = new Set<WslMoveBlocker['kind']>([
-  'agent-working',
-  'process-running',
-  'agent-not-resumable'
-])
 
 /** Opens the busy terminal so the user can stop it there; Orca never ends it for them. */
 export function showBlockingTerminal(paneKey: string): void {
@@ -83,8 +80,13 @@ export function showBlockingChat({ sessionId, workspaceId }: WslMoveBlockingChat
   ).catch(() => undefined)
 }
 
-function retry(distro: string): void {
-  void window.api.wslMove.orchestratorUserAction({ distro, action: 'retry' })
+function startMove(distro: string, kind: WslMoveOrchestratorLine['kind'], clicks: number): void {
+  if (kind !== 'distro-replaced') {
+    void window.api.wslMove.orchestratorUserAction({ distro, action: 'retry' })
+  } else if (clicks <= 1) {
+    // A double click on Check again can end on this button, which has just replaced it.
+    void window.api.wslMove.orchestratorUserAction({ distro, action: 'move-to-new-host' })
+  }
 }
 
 function retryLabel(
@@ -107,19 +109,21 @@ function retryLabel(
 export function WslMoveOrchestratorStatusLine({
   distro,
   environmentId,
+  host,
   onRemoveHost
 }: {
   distro: string
   /** The host row's environment: Add on host adds moved projects' folders there. */
   environmentId: string
-  /** The host row's own Remove; R38 offers it in place of the retired Restore. */
+  host: WslMoveLineHost
+  /** The host row's own Remove, offered for a gone or replaced distro in place of the retired Restore. */
   onRemoveHost: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
   const record = useWslMoveOrchestratorStatus((s) =>
     wslMoveOrchestratorRecordFor(s.records, distro)
   )
-  const line = wslMoveOrchestratorLine(record, t)
+  const line = wslMoveOrchestratorLine(record, t, host)
   const left = record?.newDistroProjects?.projects
   const notFoundLine = left ? (
     <WslMoveNotFoundLine distro={distro} environmentId={environmentId} projects={left} />
@@ -127,9 +131,9 @@ export function WslMoveOrchestratorStatusLine({
   if (!line || !record) {
     return notFoundLine
   }
-  const blockers = record.state.kind === 'deferred' ? record.state.blockers : []
-  const paneKey = blockers.find((blocker) => !blocker.chats && PANE_BLOCKERS.has(blocker.kind))
-    ?.ids[0]
+  const blockers =
+    line.kind === 'deferred' && record.state.kind === 'deferred' ? record.state.blockers : []
+  const paneKey = blockers.flatMap((blocker) => wslMoveBlockingPane(blocker) ?? [])[0]
   const chat = blockers
     .flatMap((blocker) => blocker.chats ?? [])
     .find(({ sessionId }) => sessionId !== WSL_MOVE_UNREAD_CHATS_ID)
@@ -137,13 +141,18 @@ export function WslMoveOrchestratorStatusLine({
     <>
       {notFoundLine}
       <div className="flex gap-2 text-xs" data-testid="wsl-move-orchestrator-status">
-        {line.kind === 'deferred' ? (
+        {line.kind === 'deferred' || (line.kind === 'waiting' && !line.detail) ? (
           <Info className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
         ) : (
           <CircleAlert className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
         )}
         <div className="min-w-0 flex-1 space-y-1">
           <div className="text-muted-foreground">{line.text}</div>
+          {line.kind === 'waiting' && line.detail ? (
+            <div title={line.detail} className="line-clamp-10 wrap-anywhere text-muted-foreground">
+              {line.detail}
+            </div>
+          ) : null}
           {blockers.map((blocker) => (
             <div
               key={`${blocker.kind}:${blocker.chats ? 'chats' : ''}`}
@@ -181,7 +190,7 @@ export function WslMoveOrchestratorStatusLine({
                 type="button"
                 size="xs"
                 variant="outline"
-                onClick={() => retry(record.distro)}
+                onClick={(event) => startMove(record.distro, line.kind, event.detail)}
               >
                 {retryLabel(record, line.kind, t)}
               </Button>

@@ -13,6 +13,7 @@ import type { RelayRecoveryLog } from '../../diagnostics/connection/mobile-relay
 import * as recoveryPresentation from '../relay/mobile-relay-recovery-presentation'
 import * as relayDiagnosticLog from '../../diagnostics/connection/mobile-relay-diagnostic-log'
 import type { ConnectionState } from './connection-state'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 export type SupervisorOperationOwner = 'none' | 'relay' | 'direct-probe'
 
@@ -82,31 +83,26 @@ export function createDialAbortController(): {
   subscribe: (check: () => void) => () => void
 } {
   let currentEpoch = 0
-  const listeners = new Set<() => void>()
+  const listeners = createListenerSet()
   return {
     epoch: () => currentEpoch,
     abortAll: () => {
       currentEpoch += 1
-      listeners.forEach((listener) => listener())
+      listeners.notify()
     },
-    subscribe: (check) => {
-      listeners.add(check)
-      return () => listeners.delete(check)
-    }
+    subscribe: listeners.subscribe
   }
 }
 
-export function isForegroundHedgeSuperseded(
+function isForegroundHedgeSuperseded(
   logical: StableLogicalRpcClient,
-  { inboundBefore, resumeGeneration }: RelayHedge
+  { cancelIfAnswered, resumeGeneration }: RelayHedge
 ): boolean {
-  const latestInbound = logical.getLastInboundAt?.()
   return (
     logical.getGeneration() !== resumeGeneration ||
     (logical.getActivePath() === 'relay' &&
       logical.getState() === 'connected' &&
-      latestInbound != null &&
-      latestInbound !== inboundBefore)
+      cancelIfAnswered())
   )
 }
 
@@ -145,7 +141,7 @@ export function trackForegroundHedge(
   }
 }
 
-export type SupervisorRuntime = {
+type SupervisorRuntime = {
   logical: StableLogicalRpcClient
   backgroundGrace: MobileRelayBackgroundGrace
   directGrace: MobileRelayDirectGraceTimer
@@ -173,7 +169,7 @@ export function bindSupervisorLogicalState(
   return unsubscribe
 }
 
-export function handleSupervisorLogicalStateChange(args: {
+function handleSupervisorLogicalStateChange(args: {
   state: ConnectionState
   logical: StableLogicalRpcClient
   backgroundGrace: MobileRelayBackgroundGrace

@@ -2,8 +2,7 @@ import { useCallback } from 'react'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 import { toast } from 'sonner'
-import '../../workspace-status/presentation/workspace-status'
-import { getWorkspaceStatus } from '../../../../../../shared/workspace/status/workspace-statuses'
+import { getWorkspaceStatus } from '#shared/workspace/status/workspace-statuses'
 import { switchSortToManualAfterDrop } from '../../worktree-list/listing/manual-sort-switch-toast'
 import { resolveFullLaneDropIndex } from '../drag/workspace-kanban-filtered-drop-index'
 import {
@@ -11,18 +10,67 @@ import {
   shouldWriteManualOrderForGroupDrop,
   type WorktreeDragGroup
 } from '../../worktree-list/drag/worktree-manual-order'
-import type { WorktreeMeta } from '../../../../../../shared/worktree/meta-types'
-import type {
-  WorkspaceStatus,
-  WorkspaceStatusDefinition,
-  Worktree
-} from '../../../../../../shared/worktree/types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { WorkspaceStatus, WorkspaceStatusDefinition, Worktree } from '#shared/worktree/types'
 import type { WorktreeMetaBatchUpdate } from '../../../../store/slices/worktrees/metadata/worktree-meta-update-options'
 import type { WorktreeManualOrderCatalog } from '../../worktree-list/drag/worktree-manual-order-catalog'
 import { isWorkspaceStatusAllowedOnHost } from '@/store/workspaces/status/host-workspace-status-columns'
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import {
+  composeWorktreeHostIdentity,
+  getWorktreeHostIdentity
+} from '#shared/worktree/host-qualified-identity'
 
 type LaneView = { items: readonly Worktree[] }
+
+type StatusMoveEntry = { hostKey: string; entry: WorktreeMetaBatchUpdate }
+
+function buildStatusMoveEntries(
+  worktreeKeys: readonly string[],
+  worktreeByKey: ReadonlyMap<string, Worktree>,
+  workspaceStatuses: readonly WorkspaceStatusDefinition[],
+  status: WorkspaceStatus
+): StatusMoveEntry[] {
+  const entries: StatusMoveEntry[] = []
+  for (const key of worktreeKeys) {
+    const current = worktreeByKey.get(key)
+    if (!current || getWorkspaceStatus(current, workspaceStatuses) === status) {
+      continue
+    }
+    entries.push({
+      hostKey: key,
+      entry: {
+        worktreeId: current.id,
+        updates: { workspaceStatus: status },
+        executionHostId: current.hostId ?? 'local'
+      }
+    })
+  }
+  return entries
+}
+
+function syncSucceededStatusUpdates(
+  maybeSyncTaskStatuses: (worktreeKeys: readonly string[], status: WorkspaceStatus) => void,
+  entries: readonly StatusMoveEntry[],
+  succeeded: readonly WorktreeMetaBatchUpdate[],
+  status: WorkspaceStatus
+): void {
+  const succeededKeys = new Set(
+    succeeded
+      .filter((item) => item.updates.workspaceStatus === status)
+      .map((item) => composeWorktreeHostIdentity(item.executionHostId, item.worktreeId))
+  )
+  if (succeededKeys.size === 0) {
+    return
+  }
+  const keysToSync = entries
+    .filter(({ entry }) =>
+      succeededKeys.has(composeWorktreeHostIdentity(entry.executionHostId, entry.worktreeId))
+    )
+    .map(({ hostKey }) => hostKey)
+  if (keysToSync.length > 0) {
+    maybeSyncTaskStatuses(keysToSync, status)
+  }
+}
 
 export function useWorkspaceKanbanWorktreeActions(args: {
   boardDragGroups: readonly WorktreeDragGroup[]
@@ -67,37 +115,38 @@ export function useWorkspaceKanbanWorktreeActions(args: {
         return
       }
       recordInteraction()
-      void args.updateWorktreeMeta(
-        worktreeId,
-        { workspaceStatus: status },
-        { executionHostId: current.hostId ?? 'local' }
-      )
-      args.maybeSyncTaskStatuses([getWorktreeHostIdentity(current)], status)
+      const worktreeKey = getWorktreeHostIdentity(current)
+      const maybeSyncTaskStatuses = args.maybeSyncTaskStatuses
+      void args
+        .updateWorktreeMeta(
+          worktreeId,
+          { workspaceStatus: status },
+          { executionHostId: current.hostId ?? 'local' }
+        )
+        .then((result) => {
+          if (result.ok) {
+            maybeSyncTaskStatuses([worktreeKey], status)
+          }
+        })
     },
     [args]
   )
   const moveWorktreesToStatus = useCallback(
-    (worktreeIds: readonly string[], status: WorkspaceStatus) => {
-      const updates: WorktreeMetaBatchUpdate[] = []
-      const changedKeys: string[] = []
-      for (const worktreeId of worktreeIds) {
-        const current = args.worktreeById.get(worktreeId)
-        if (!current || getWorkspaceStatus(current, args.workspaceStatuses) === status) {
-          continue
-        }
-        changedKeys.push(getWorktreeHostIdentity(current))
-        updates.push({
-          worktreeId,
-          updates: { workspaceStatus: status },
-          executionHostId: current.hostId ?? 'local'
-        })
-      }
-      if (changedKeys.length === 0) {
+    (worktreeKeys: readonly string[], status: WorkspaceStatus) => {
+      const statusEntries = buildStatusMoveEntries(
+        worktreeKeys,
+        args.worktreeByKey,
+        args.workspaceStatuses,
+        status
+      )
+      if (statusEntries.length === 0) {
         return
       }
       recordInteraction()
-      void args.updateWorktreesMeta(updates)
-      args.maybeSyncTaskStatuses(changedKeys, status)
+      const maybeSyncTaskStatuses = args.maybeSyncTaskStatuses
+      void args.updateWorktreesMeta(statusEntries.map(({ entry }) => entry)).then((result) => {
+        syncSucceededStatusUpdates(maybeSyncTaskStatuses, statusEntries, result.succeeded, status)
+      })
     },
     [args]
   )
@@ -151,16 +200,23 @@ export function useWorkspaceKanbanWorktreeActions(args: {
           })
         : { changed: false, updates: new Map<string, { manualOrder: number }>() }
       const updatesByKey = new Map<string, WorktreeMetaBatchUpdate>()
+      const statusEntries: StatusMoveEntry[] = []
       for (const current of rows) {
+        const hostKey = getWorktreeHostIdentity(current)
         const next: Partial<WorktreeMeta> = {}
-        if (getWorkspaceStatus(current, args.workspaceStatuses) !== drop.status) {
+        const statusChanged = getWorkspaceStatus(current, args.workspaceStatuses) !== drop.status
+        if (statusChanged) {
           next.workspaceStatus = drop.status
         }
-        updatesByKey.set(getWorktreeHostIdentity(current), {
+        const entry: WorktreeMetaBatchUpdate = {
           worktreeId: current.id,
           updates: next,
           executionHostId: current.hostId ?? 'local'
-        })
+        }
+        updatesByKey.set(hostKey, entry)
+        if (statusChanged) {
+          statusEntries.push({ hostKey, entry })
+        }
       }
       for (const [key, manualOrder] of order.updates) {
         const entry = updatesByKey.get(key)
@@ -187,8 +243,15 @@ export function useWorkspaceKanbanWorktreeActions(args: {
         switchSortToManualAfterDrop()
       }
       recordInteraction()
-      void args.updateWorktreesMeta(changed)
-      args.maybeSyncTaskStatuses(worktreeKeys, drop.status)
+      const maybeSyncTaskStatuses = args.maybeSyncTaskStatuses
+      void args.updateWorktreesMeta(changed).then((result) => {
+        syncSucceededStatusUpdates(
+          maybeSyncTaskStatuses,
+          statusEntries,
+          result.succeeded,
+          drop.status
+        )
+      })
     },
     [args, shouldWriteDropManualOrder]
   )
@@ -235,14 +298,14 @@ export function useWorkspaceKanbanWorktreeActions(args: {
     },
     [args]
   )
-  const pinWorktrees = useCallback(
-    (worktreeIds: readonly string[]) => {
+  const pinWorktreesByKey = useCallback(
+    (worktreeKeys: readonly string[]) => {
       const updates: WorktreeMetaBatchUpdate[] = []
-      for (const worktreeId of worktreeIds) {
-        const current = args.worktreeById.get(worktreeId)
+      for (const key of worktreeKeys) {
+        const current = args.worktreeByKey.get(key)
         if (current && !current.isPinned) {
           updates.push({
-            worktreeId,
+            worktreeId: current.id,
             updates: { isPinned: true },
             executionHostId: current.hostId ?? 'local'
           })
@@ -255,6 +318,17 @@ export function useWorkspaceKanbanWorktreeActions(args: {
     },
     [args]
   )
+  const pinWorktrees = useCallback(
+    (worktreeIds: readonly string[]) => {
+      // These drops carry bare ids, so only an id one host owns can name its card.
+      const worktreeKeys = worktreeIds.flatMap((worktreeId) => {
+        const current = args.worktreeById.get(worktreeId)
+        return current ? [getWorktreeHostIdentity(current)] : []
+      })
+      pinWorktreesByKey(worktreeKeys)
+    },
+    [args.worktreeById, pinWorktreesByKey]
+  )
   return {
     dropPointerDraggedWorktreesInStatus,
     dropWorktreesAtEndOfStatus,
@@ -262,6 +336,7 @@ export function useWorkspaceKanbanWorktreeActions(args: {
     moveWorktreesToStatus,
     pinWorktree,
     pinWorktrees,
+    pinWorktreesByKey,
     shouldWriteDropManualOrder
   }
 }

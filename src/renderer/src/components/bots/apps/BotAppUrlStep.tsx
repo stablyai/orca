@@ -5,19 +5,16 @@ import { Link2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ConnectorBrowser } from '@/lib/connector-page-browser-policy'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotOwnTool } from '../../../../../shared/bot-tools'
-import {
-  botMcpAppUrlPlace,
-  type BotMcpAppUrlVariable
-} from '../../../../../shared/bots/bot-mcp-apps'
-import { LoadedEditor } from '../AddBotToolDialog'
+import type { Bot } from '#shared/bot-types'
+import type { BotOwnTool } from '#shared/bot-tools'
+import { botMcpAppUrlPlace, type BotMcpAppUrlVariable } from '#shared/bots/connectors/bot-mcp-apps'
+import { LoadedEditor } from '../tools/AddBotToolDialog'
 import {
   addBotTool,
   botToolErrorMessage,
   connectBotTool,
   readBotOwnTools
-} from '../bot-tools-client'
+} from '../tools/bot-tools-client'
 import { BotAppLogo } from './BotAppRow'
 import { BotAppOutcome, BotAppStepHeader, BotAppStepHeading } from './BotAppStepParts'
 import { BotAppUrlVariableForm } from './BotAppUrlVariableForm'

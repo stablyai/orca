@@ -32,6 +32,7 @@ import type {
   MobileDictationScreenRoute,
   MobileScreenDictationScope
 } from './mobile-screen-dictation-scope'
+import { errorMessage } from '#shared/errors/error-message'
 
 // A screen's side of the page's one dictation: start it here, show it in place while this screen is in front, and insert where it started.
 export function useMobileScreenDictation(
@@ -81,13 +82,14 @@ export function useMobileScreenDictation(
     host.subscribe,
     shown ? host.getDictation : host.getIdleDictation
   )
-  const busyElsewhere = useSyncExternalStore(host.subscribe, host.getUnderway) && !shown
+  const underway = useSyncExternalStore(host.subscribe, host.getUnderway)
+  const busyElsewhere = underway && !shown
   // A refusal only a newer Orca fixes names this screen's computer, or the server it runs on.
   const hostUpdate = useHostUpdateToast(hostId)
-  // Share dictation error handling for start rejection and live errors so disabled host setup always opens the setup sheet.
+  // The host reads the failure out. Share dictation error handling for start rejection and live errors so disabled host setup always opens the setup sheet.
   const reportDictationFailure = useCallback(
     (err: unknown) => {
-      const message = err instanceof Error ? err.message : String(err)
+      const message = errorMessage(err)
       if (isDictationSetupRequiredError(message)) {
         setShowDictationSetup(true)
         return
@@ -96,16 +98,16 @@ export function useMobileScreenDictation(
       showToast({
         message: dictationFailureMessage(message, translate, hostUpdate.message),
         // A refusal only a newer Orca fixes carries the shared notice's Update.
-        action: isDictationHostUpdateRefusal(message) ? hostUpdate.action : null
+        action: isDictationHostUpdateRefusal(message) ? hostUpdate.action : null,
+        spoken: true
       })
     },
     [hostUpdate, setShowDictationSetup, showToast]
   )
 
   const clipboard = useClipboardWriter()
-  // The screen's toast is not read on the page, so where the words went is also spoken.
   const tell = (message: string) => {
-    showToast(message)
+    showToast({ message, spoken: true })
     host.announce(message)
   }
   // A transcript its target refused must not vanish: keep it on the clipboard and say so.
@@ -117,7 +119,7 @@ export function useMobileScreenDictation(
     )
   }
 
-  const destination = useMobileDictationDestination(nativeChatController)
+  const destination = useMobileDictationDestination(nativeChatController, underway)
   // Chat dictation is inserted locally; a terminal's words are typed into it live, while it is the active one.
   const insertHere = (text: string): boolean => {
     if (destination.landsInChat(showNativeChatRef.current)) {
@@ -175,11 +177,8 @@ export function useMobileScreenDictation(
         sessionKey,
         shown: () => screenRef.current.shown,
         insert: (text) => screenRef.current.insert(text),
-        reportFailure: (err) => {
-          dictationRouteContextRef.current = null
-          screenRef.current.reportFailure(err)
-        },
-        toast: (message) => screenRef.current.showToast(message),
+        reportFailure: (err) => screenRef.current.reportFailure(err),
+        toast: (message) => screenRef.current.showToast({ message, spoken: true }),
         bringToFront: (paneKey) => {
           const current = navigationRef.current
           // From this screen POP_TO starts at this route (the dispatch's source), so it stops here; merge keeps its params and swaps the pane.
@@ -194,7 +193,7 @@ export function useMobileScreenDictation(
           })
         }
       }),
-    [attach, dictationRouteContextRef, instance, routeName, sessionKey]
+    [attach, instance, routeName, sessionKey]
   )
   // The pill reads shown() on the host's render.
   useEffect(() => refresh(), [refresh, shown])
@@ -225,7 +224,9 @@ export function useMobileScreenDictation(
     if (!dictationCanStart) {
       return
     }
-    if (dictationNeedsSetupRef.current && !phoneDictation.readyRef.current) {
+    const needsSetup = dictationNeedsSetupRef.current
+    const usesHost = phoneDictation.usesHostRef.current
+    if (needsSetup && usesHost) {
       // Explain setup before the OS microphone prompt: mic access cannot help until the host can transcribe.
       setShowDictationSetup(true)
       return
@@ -233,17 +234,26 @@ export function useMobileScreenDictation(
     const routeContext = activeHandle ? { handle: activeHandle } : null
     dictationRouteContextRef.current = routeContext
     const target = destination.captureDestination(showNativeChat, activeHandle)
+    route.onStart?.()
     // A refused start comes back through this screen's reportFailure while it is shown, or the host's toast.
     void startHost({
       instance,
       sessionKey,
       client,
+      setupIfHost: needsSetup && usesHost === null,
       hostId,
       target:
         target?.field === 'chat'
-          ? target.scope === null
-            ? null
-            : { field: 'chat', scope: target.scope, question: target.question }
+          ? route.awayDraft
+            ? { field: 'draft', draft: route.awayDraft }
+            : target.scope === null
+              ? null
+              : {
+                  field: 'chat',
+                  scope: target.scope,
+                  question: target.question,
+                  writer: target.writer
+                }
           : target,
       title: route.title,
       paneKey: route.paneKey,
@@ -264,12 +274,14 @@ export function useMobileScreenDictation(
     destination.captureDestination,
     dictationCanStart,
     dictationRouteContextRef,
+    route.onStart,
+    route.awayDraft,
     route.title,
     route.paneKey,
     route.href,
     startHost,
     instance,
-    phoneDictation.readyRef,
+    phoneDictation.usesHostRef,
     removeFillerWords,
     dictationTerms,
     silenceSeconds,

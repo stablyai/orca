@@ -10,7 +10,7 @@ import {
 import { syncClaudeProfileSettings } from './claude-profile-settings'
 import { SETTINGS_FILES } from './claude-profile-sharing'
 
-type InstallHooks = ((target: { configDir: string }) => AgentHookInstallStatus) | null
+type InstallHooks = ((target: { configDir: string }) => Promise<AgentHookInstallStatus>) | null
 
 /** A deferred-hook resume only runs on a profile that is still prepared. */
 export async function assertClaudeProfileResumable(
@@ -33,11 +33,11 @@ export function installClaudeProfileHooks(
   installHooks: InstallHooks,
   skipManagedHooks: boolean | undefined
 ): Promise<void> {
-  return runClaudeProfileSurface(report, 'hooks', () => {
+  return runClaudeProfileSurface(report, 'hooks', async () => {
     if (!installHooks || skipManagedHooks) {
       return 'absent'
     }
-    const status = installHooks({ configDir: home })
+    const status = await installHooks({ configDir: home })
     if (status.state !== 'installed') {
       throw new Error(status.detail ?? `Claude hooks ${status.state}`)
     }

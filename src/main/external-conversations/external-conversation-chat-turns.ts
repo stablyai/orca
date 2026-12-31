@@ -1,6 +1,6 @@
-import type { AgentStatusState } from '../../shared/agent-status/contracts/agent-status-types'
-import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import type { AgentStatusState } from '#shared/agent-status/contracts/agent-status-types'
+import type { ConnectorPrompt } from '#shared/connectors/connector-cloud-contract'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import { chatPaneKey, liveLinkAgent, type ChatNews } from './external-conversation-chat'
 import { PromptTurns } from './external-conversation-prompt-turns'
 import type { LinkedConversation } from './external-conversation-links'
@@ -10,7 +10,7 @@ import { emitEndedTurn } from './local-turn-reply-queue'
 import { turnLeave } from './external-conversation-thread-leaves'
 import { ToldWorkLinks } from './external-conversation-told-work-links'
 import { ConversationWorkers } from './external-conversation-workers'
-import { opensLarkRequest } from './external-conversation-turn-opener'
+import { opensRequest } from './external-conversation-turn-opener'
 import { TurnDates } from './external-conversation-turn-dates'
 import type { ChatTurnsDeps } from './external-conversation-chat-turns-deps'
 import {
@@ -53,13 +53,15 @@ export class ChatTurns {
       ...deps,
       turnOf: (paneKey) => this.turnOf(paneKey),
       hears: (link) => this.hears(link),
-      remember: (paneKey, at) => {
-        this.startedAt.set(paneKey, at)
-        this.dates.tookOver(paneKey, at, this.openerOf(paneKey))
-        const row = deps.readHookRow(paneKey)
-        void (row && this.leadState.set(paneKey, leadOf(row).state))
-      }
+      remember: this.remember
     })
+  }
+
+  private readonly remember = (paneKey: string, at: number): void => {
+    this.startedAt.set(paneKey, at)
+    this.dates.tookOver(paneKey, at, this.openerOf(paneKey))
+    const row = this.deps.readHookRow(paneKey)
+    void (row && this.leadState.set(paneKey, leadOf(row).state))
   }
 
   /** The turn a chat is in: the one told, else (a watch begun mid-turn) its working lead's start. */
@@ -81,7 +83,7 @@ export class ChatTurns {
     this.turnOf(paneKey) !== null || this.settling.has(paneKey)
 
   private readonly notifySettled = (...links: (ExternalConversationLink | undefined)[]): void =>
-    new Set(links.flatMap((l) => (l?.source === 'slack' ? [l.externalId] : []))).forEach((id) =>
+    new Set(links.flatMap((l) => (l ? [l.externalId] : []))).forEach((id) =>
       this.deps.turnEndSettled?.(id)
     )
 
@@ -110,15 +112,19 @@ export class ChatTurns {
 
   /** By the journal: a delivery's mark is gone after a restart, and after the turn before ends. */
   private readonly asked = (link: ExternalConversationLink): boolean =>
-    opensLarkRequest(link, this.deps.turnOpener)
+    opensRequest(link, this.deps.turnOpener(link.sessionId))
+
+  /** Whether the chat only runs a `/compact`: its end is never told, so it is no turn here. */
+  private runsCommand(paneKey: string): boolean {
+    const sessionId = this.deps.linkedFor(paneKey)?.link.sessionId
+    return sessionId !== undefined && this.deps.runsCommand?.(sessionId) === true
+  }
 
   /** A watch's snapshot tells of a turn begun before it, which is that turn from then on. */
   adopt(paneKey: string): number | null {
-    const at = this.turnOf(paneKey)
+    const at = this.runsCommand(paneKey) ? null : this.turnOf(paneKey)
     if (at !== null) {
-      this.startedAt.set(paneKey, at)
-      this.dates.tookOver(paneKey, at, this.openerOf(paneKey))
-      this.leadState.set(paneKey, 'working')
+      this.remember(paneKey, at)
       // A turn adopted for its prompt stays adopted: its end tells no words.
       if (!this.prompts.adopted.has(paneKey)) {
         const link = this.deps.linkedFor(paneKey)?.link
@@ -176,6 +182,9 @@ export class ChatTurns {
       void (previous === 'working' && !this.turnBusy(paneKey) && this.notifySettled(linked.link))
       return
     }
+    if (this.runsCommand(paneKey)) {
+      return
+    }
     if (
       // Resumed from an answered prompt: the same turn.
       (open !== undefined && (previous === 'blocked' || previous === 'waiting')) ||
@@ -213,6 +222,9 @@ export class ChatTurns {
       return
     }
     this.leadState.set(paneKey, lead.state)
+    if (this.runsCommand(paneKey)) {
+      return
+    }
     this.startedAt.set(paneKey, lead.stateStartedAt)
     this.dates.started(paneKey, lead.stateStartedAt, this.openerOf(paneKey) ?? null)
     this.tell(paneKey, linked, lead.stateStartedAt)
@@ -259,10 +271,11 @@ export class ChatTurns {
     const at = conversationPane(linked.link, linked.workspace.worktreeId)
     const shared = linked.link.bot?.kind === 'bot-chat'
     if (news.kind === 'prompt') {
+      // Its start is told first, so its end names a turn even when no working row comes between.
+      const open = !this.told.has(paneKey) && this.asked(linked.link) && this.adopt(paneKey)
+      void (typeof open === 'number' && this.tell(paneKey, linked, open))
       const prompt = this.shownPrompt(linked, true)
-      if (prompt) {
-        this.deps.emit({ kind: 'prompt', ...at, prompt })
-      }
+      void (prompt && this.deps.emit({ kind: 'prompt', ...at, prompt }))
       return
     }
     // Read with the end's turn id in one tick so both name one turn; its message is read later.
@@ -283,7 +296,7 @@ export class ChatTurns {
       this.startedAt.delete(paneKey)
       this.dates.endedTurn(paneKey)
       const heard = this.told.get(paneKey) === true || origin === 'delivery'
-      this.told.delete(paneKey)
+      const told = this.told.delete(paneKey)
       const adopted = this.prompts.adopted.delete(paneKey)
       const persistedAdopted = linked.link.adoptedTurn
       if (persistedAdopted) {
@@ -312,7 +325,7 @@ export class ChatTurns {
         return settle.track(endAdoptedTurn(end, this.deps.promptsAudience))
       }
       // A turn begun in Orca never reached the conversation, so its end doesn't either.
-      if (shared && !heard && !persistedAdopted) {
+      if (shared && !told && !heard && !persistedAdopted) {
         end.leave.settle()
         return settle.finish()
       }
@@ -337,7 +350,7 @@ export class ChatTurns {
     }
   }
 
-  /** Signed out or another account: a turn end still being read reaches no one. */
+  /** The seam is gone: a turn end still being read reaches no one. */
   reset(): void {
     this.generation += 1
     this.dates.clear()

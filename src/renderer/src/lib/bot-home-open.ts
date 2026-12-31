@@ -1,9 +1,9 @@
 import type { Bot } from '../../../shared/bot-types'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { structuredAgentSessionTabId } from '../../../shared/agent-session/view/structured-agent-session-projection'
-import { requestNativeChatComposerFocus } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
-import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
-import { appendNativeChatDraftCache } from '@/components/native-chat/drafts/native-chat-draft-views'
+import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
+import { appendNativeChatDraftCache } from '@/store/native-chat/drafts/native-chat-draft-views'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStore } from '@/store'
 import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
@@ -46,12 +46,7 @@ const importSharedBotOpener = () => import('./agent-session/open/shared-bot-chat
 
 /** Keeps the bot's Chat, its Home tab, or creates one if it has none that still fits. */
 export async function openBotChat(bot: BotRef, rpc?: BotHomeOpenOptions['rpc']): Promise<string> {
-  const { sessionId } = await callBotRpc<{ sessionId: string }>(
-    bot,
-    'bots.chat.open',
-    { botId: bot.id },
-    rpc
-  )
+  const { sessionId } = await callBotRpc(bot, 'bots.chat.open', { botId: bot.id }, rpc)
   await refreshBotHost(bot.hostId)
   return sessionId
 }

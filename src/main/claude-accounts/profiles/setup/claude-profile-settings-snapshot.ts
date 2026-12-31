@@ -5,6 +5,7 @@ import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesy
 import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/windows-retry-file-operations'
 import { parseJsonWithoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
 import type { ClaudeProfileSettingsWrite } from './claude-profile-settings-digests'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 type FileSnapshot =
   | { kind: 'file'; bytes: Buffer; mode: number }
@@ -16,10 +17,6 @@ export type ClaudeProfileSettingsSnapshot = {
   syncPath: string
   settings: FileSnapshot
   sync: FileSnapshot
-}
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 async function snapshotFile(path: string): Promise<FileSnapshot> {

@@ -4,28 +4,28 @@
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../../shared/concurrency/abort-signal-reason'
-import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
-import { isLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { activeProviderContext } from '../../../../shared/agent-session/conversation-context/agent-session-provider-context'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/concurrency/abort-signal-reason'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
+import { isLegacyAgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { activeProviderContext } from '#shared/agent-session/conversation-context/agent-session-provider-context'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   agentJournalTurnBody,
   readAgentJournalTurn
-} from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { isStructuredAgentSessionCommandTurnId } from '../../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
-import { isNativeLocalLocation as supportsCodexStructuredLocation } from '../../../../shared/execution-host/execution-host'
+} from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { isStructuredAgentSessionCommandTurnId } from '#shared/agent-session/view/structured-agent-session-command-turn-identity'
+import { isNativeLocalLocation as supportsCodexStructuredLocation } from '#shared/execution-host/execution-host'
 import {
   mergeCodexRolloutRateLimits,
   readTurnEnd,
   type CodexRolloutRateLimitsSnapshot
-} from '../../../../shared/agent-hook-listener/providers/codex/codex-turn-transcript'
-import type { JsonRecord } from '../../../../shared/agent-hook-listener/providers/codex/codex-rollout-jsonl-format'
+} from '#shared/agent-hook-listener/providers/codex/codex-turn-transcript'
+import type { JsonRecord } from '#shared/agent-hook-listener/providers/codex/codex-rollout-jsonl-format'
 import type { StructuredAgentSessionGoneRun } from '../../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
 import type * as pending from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-pending-gone-run-commit'
 import { isPermanentJournalFailure } from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-recovery-retry'
-import { isRootAgentJournalItem } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
-import { normalizeRuntimePathForLocalPlatform } from '../../../../shared/file-access/cross-platform-path'
+import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
+import { normalizeRuntimePathForLocalPlatform } from '#shared/file-access/cross-platform-path'
 import { CODEX_GONE_RUN_READ_TIMEOUT_MS } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-protocol'
 import { readCodexGoneRunRolloutFromWorker } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
 import { codexLimitProof } from './codex-limit-proof'
@@ -43,12 +43,12 @@ import {
 
 const CATCH_UPS = new PrioritySemaphore(4)
 
-type MatchedCodexLimitEnd = { at: number; resetsAt?: number; message?: string }
+type MatchedCodexLimitEnd = Parameters<typeof codexLimitProof>[2]
 
 export async function proveCodexGoneRunUsageLimit(
   input: pending.StructuredAgentSessionPendingGoneRunProofInput
 ): Promise<pending.GoneRunUsageLimitProof> {
-  const r = await scanCodexGoneRun(input, input.rootItemId, input.turnId, input.began)
+  const r = await scanCodexGoneRun(input, input.rootItemId, input.turnId)
   return typeof r === 'string' ? { kind: r } : codexLimitProof(input.rootItemId, input.began, r)
 }
 
@@ -60,8 +60,7 @@ export async function catchUpCodexGoneRun(
   if (!item || !isRootAgentJournalItem(item) || t?.state !== 'running') {
     return
   }
-  const began = Math.max(t.requestedAt ?? 0, t.startedAt ?? 0)
-  const r = await scanCodexGoneRun(input, item.itemId, t.turnId, began, input.journal)
+  const r = await scanCodexGoneRun(input, item.itemId, t.turnId, input.journal)
   return r === 'unavailable' ? 'incomplete' : undefined
 }
 
@@ -69,7 +68,6 @@ async function scanCodexGoneRun(
   input: Pick<StructuredAgentSessionGoneRun, 'record' | 'assertCurrent' | 'signal'>,
   itemId: string,
   turnId: string,
-  began: number,
   journal?: StructuredAgentSessionGoneRun['journal']
 ): Promise<MatchedCodexLimitEnd | 'no-match' | 'unavailable'> {
   const { record } = input
@@ -136,7 +134,7 @@ async function scanCodexGoneRun(
       if (tail === null) {
         continue
       }
-      const matched = findMatchedUsageLimitEnd(tail, turnId, began, indexed)
+      const matched = findMatchedUsageLimitEnd(tail, turnId)
       if (matched && journal) {
         await settleUsageLimitTurn(journal, fence, itemId, turnId, matched, signal, check)
       }
@@ -197,9 +195,7 @@ function parseJsonRecord(line: string): JsonRecord | null {
 
 export function findMatchedUsageLimitEnd(
   rolloutText: string,
-  runningTurnId: string,
-  began: number,
-  allowTimestampMatch = true
+  runningTurnId: string
 ): MatchedCodexLimitEnd | null {
   let rateLimits: CodexRolloutRateLimitsSnapshot | undefined
   let matched: MatchedCodexLimitEnd | null = null
@@ -226,17 +222,8 @@ export function findMatchedUsageLimitEnd(
     }
     const parsedAt = typeof row.timestamp === 'string' ? Date.parse(row.timestamp) : Number.NaN
     const at = Number.isFinite(parsedAt) ? parsedAt : undefined
-    const useTime =
-      payload &&
-      payload.turn_id === undefined &&
-      allowTimestampMatch &&
-      at !== undefined &&
-      began > 0 &&
-      at >= began
-    const end = readTurnEnd(
-      useTime ? { ...row, payload: { ...payload, turn_id: runningTurnId } } : row,
-      rateLimits
-    )
+    // Codex writes turn_id on every end that carries an error, so an end without one proves nothing.
+    const end = readTurnEnd(row, rateLimits)
     if (!end || end.turnId !== runningTurnId) {
       continue
     }
@@ -244,7 +231,7 @@ export function findMatchedUsageLimitEnd(
       end.end === 'failed' && end.failure?.error === 'usage_limit_exceeded' && at !== undefined
         ? {
             at,
-            ...(end.failure.resetsAt !== undefined ? { resetsAt: end.failure.resetsAt } : {}),
+            ...(end.failure.usageLimit ? { usageLimit: end.failure.usageLimit } : {}),
             ...(end.failure.message ? { message: end.failure.message } : {})
           }
         : null

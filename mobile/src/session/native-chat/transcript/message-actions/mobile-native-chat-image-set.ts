@@ -1,4 +1,5 @@
 import type { MobileNativeChatViewedImage } from './mobile-native-chat-row-overlays'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 type Entry = { image: MobileNativeChatViewedImage; node: () => unknown }
 type Ordered = { compareDocumentPosition: (other: unknown) => number }
@@ -40,7 +41,7 @@ function sameOccurrence(a: MobileNativeChatViewedImage, b: MobileNativeChatViewe
   return a.slot?.row !== undefined && a.slot.row === b.slot?.row && a.slot.source === b.slot.source
 }
 
-export type MobileNativeChatImagePlace = {
+type MobileNativeChatImagePlace = {
   /** The image as its thumbnail has it now: a host image open while still being read gains its bytes here. */
   current: MobileNativeChatViewedImage
   previous: MobileNativeChatViewedImage | null
@@ -56,6 +57,8 @@ export type MobileNativeChatImageSet = {
   place: (image: MobileNativeChatViewedImage) => MobileNativeChatImagePlace | null
   /** `image` as its thumbnail last had it, for a row trimmed while its image is open: bytes that arrived stay on screen. */
   latest: (image: MobileNativeChatViewedImage) => MobileNativeChatViewedImage
+  /** The element drawing `image` now, if any does. */
+  node: (image: MobileNativeChatViewedImage) => unknown
   /** `image` could not be decoded: it is not stepped to until it loads. */
   fail: (image: MobileNativeChatViewedImage) => void
   /** The viewer loaded `image` after all, so it is stepped to again. */
@@ -65,7 +68,7 @@ export type MobileNativeChatImageSet = {
 /** The images a transcript has drawn, loaded or still loading, for the viewer to step through. */
 export function createMobileNativeChatImageSet(): MobileNativeChatImageSet {
   const entries = new Set<Entry>()
-  const listeners = new Set<() => void>()
+  const listeners = createListenerSet()
   // Keyed by slot, so all are forgotten once no thumbnail or viewer holds the image.
   const latest = new WeakMap<object, MobileNativeChatViewedImage>()
   const undecodable = new WeakMap<object, string>()
@@ -77,9 +80,7 @@ export function createMobileNativeChatImageSet(): MobileNativeChatImageSet {
   let version = 0
   const changed = (): void => {
     version += 1
-    for (const listener of listeners) {
-      listener()
-    }
+    listeners.notify()
   }
   return {
     add: (image, node) => {
@@ -94,10 +95,7 @@ export function createMobileNativeChatImageSet(): MobileNativeChatImageSet {
         changed()
       }
     },
-    subscribe: (onChange) => {
-      listeners.add(onChange)
-      return () => listeners.delete(onChange)
-    },
+    subscribe: listeners.subscribe,
     version: () => version,
     place: (image) => {
       const drawn = [...entries].sort(byReadingOrder).map((entry) => entry.image)
@@ -121,6 +119,13 @@ export function createMobileNativeChatImageSet(): MobileNativeChatImageSet {
       return { current, previous: images[at - 1] ?? null, next: images[at + 1] ?? null }
     },
     latest: (image) => (image.slot && latest.get(image.slot)) ?? image,
+    node: (image) => {
+      const drawn = [...entries]
+      const entry =
+        drawn.find((other) => other.image === image) ??
+        drawn.find((other) => sameSlot(other.image, image))
+      return entry?.node()
+    },
     fail: (image) => {
       if (image.slot && image.uri !== null && undecodable.get(image.slot) !== image.uri) {
         undecodable.set(image.slot, image.uri)

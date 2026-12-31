@@ -66,6 +66,7 @@ export function useCombinedDiffSectionRetry({
                 // Retry explicitly refetches disk and discards edits retained after a refused save.
                 dirty: false,
                 saveConflict: undefined,
+                unreadSinceReopen: undefined,
                 diffResult: null,
                 originalContent: '',
                 modifiedContent: '',

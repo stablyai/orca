@@ -244,6 +244,12 @@ export const KNOWN_RATE_LIMIT_ERRORS_C: RateLimitKnownError[] = [
       'Antigravity usage is not available. Sign in with `agy` to report this account’s quota.'
   },
   {
+    test: 'Antigravity usage is not available. Orca could not confirm which account it belongs to. Refresh usage to try again.',
+    key: 'auto.lib.rateLimits.errors.antigravityAccountUnconfirmed',
+    fallback:
+      'Antigravity usage is not available. Orca could not confirm which account it belongs to. Refresh usage to try again.'
+  },
+  {
     test: 'Antigravity usage refresh was cancelled.',
     key: 'auto.lib.rateLimits.errors.antigravityRefreshCancelled',
     fallback: 'Antigravity usage refresh was cancelled.'

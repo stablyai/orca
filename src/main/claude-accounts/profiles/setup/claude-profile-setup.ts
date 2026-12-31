@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { checkClaudeConfigFolder, claudeConfigFolderProblemMessage } from '../claude-config-folder'
-import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import type { AgentHookInstallStatus } from '#shared/agent-hook-listener/configuration/agent-hook-types'
 import { failedConfigSurfaces, shareClaudeProfileHistory } from './claude-profile-history'
 import { bindClaudeProfileHistoryStaging } from './claude-profile-history-staging'
 import {
@@ -22,6 +23,7 @@ import {
 } from './claude-profile-settings-snapshot'
 import {
   hasUnreadableClaudeSettings,
+  isUneditedProfileCopy,
   mergeSurvivingCopiedFiles,
   readClaudeProfileSourceRecord,
   releaseClaudeProfileSource,
@@ -54,7 +56,7 @@ export async function provisionClaudeAccountProfile(args: {
   /** The folder the user chose for this account; it must exist and replaces `userConfigDir`. */
   accountConfigDir?: string
   /** Runs after settings are copied so hook entries survive; null disables installation. */
-  installHooks: ((target: { configDir: string }) => AgentHookInstallStatus) | null
+  installHooks: ((target: { configDir: string }) => Promise<AgentHookInstallStatus>) | null
   skipManagedHooks?: boolean
   resumeHooksOnly?: boolean
   platform?: NodeJS.Platform
@@ -233,7 +235,17 @@ export async function provisionClaudeAccountProfile(args: {
             : (write) => {
                 settingsWrite = write
               },
-          copiedFiles: passCopies
+          copiedFiles: passCopies,
+          isPreviousCopy:
+            switching && !rollingBack
+              ? (name) =>
+                  isUneditedProfileCopy(
+                    join(home, name),
+                    join(previous, name),
+                    name === 'CLAUDE.md' ? ORCA_COPIES[name] : undefined,
+                    previousCopiedFiles[name]
+                  )
+              : undefined
         })
     ]) {
       try {

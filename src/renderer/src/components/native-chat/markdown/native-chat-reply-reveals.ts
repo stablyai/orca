@@ -2,14 +2,14 @@ import { createContext, useCallback, useState, useSyncExternalStore } from 'reac
 import {
   documentHeldDrawnCount,
   subscribeDocumentHeldDrawn
-} from '../session/structured/read/document-viewer-visibility'
+} from '@/runtime/native-chat/session-read/document-viewer-visibility'
 import {
   createScopedNativeChatReplyRevealTracker,
   keepOnlyNativeChatReveal,
   nativeChatReplyRevealTrackerFor,
   trackNativeChatReplyRows,
   type NativeChatReplyReveals
-} from '../../../../../shared/native-chat/transcript/row-content/native-chat-reply-reveals'
+} from '#shared/native-chat/transcript/row-content/native-chat-reply-reveals'
 
 /** The chat a transcript shows, so its replies draw at once only text their own chat held. */
 export const NativeChatHeldTextSessionContext = createContext<string | undefined>(undefined)

@@ -35,10 +35,7 @@ import {
   privateClaudeEnv,
   selectSharedSettings
 } from './claude-profile-private-settings'
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 // Keep only the account's managed commands alongside the latest personal user commands.
 function syncUserHooks(settings: HooksConfig, current: HooksConfig): void {
@@ -190,8 +187,10 @@ export async function syncClaudeProfileSettings(
   if (await isPrivateFile(source, 'settings')) {
     return 'absent'
   }
-  const input = readClaudeProfileObject(source)
-  if (input.kind === 'unavailable') {
+  const sourceEntry = statSync(source, { throwIfNoEntry: false })
+  // Reading a FIFO would block until something writes to it.
+  const input = sourceEntry && !sourceEntry.isFile() ? undefined : readClaudeProfileObject(source)
+  if (!input || input.kind === 'unavailable') {
     throw new ClaudeProfileSurfaceError('unreadable', 'Personal Claude settings are unreadable')
   }
   if (input.kind === 'absent' && basename(source) === 'settings.local.json') {
@@ -246,7 +245,7 @@ export async function syncClaudeProfileSettings(
       }
       const text = `${JSON.stringify(planned.settings, null, 2)}\n`
       writeFileAtomically(target, text, {
-        mode: input.kind === 'present' ? statSync(source).mode & 0o777 : 0o600
+        mode: 0o600
       })
       written = {
         before: planned.before,

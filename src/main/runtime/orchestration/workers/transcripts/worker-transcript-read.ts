@@ -1,9 +1,15 @@
-import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
-import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
-import { resolveNativeChatTranscriptAgent } from '../../../../../shared/native-chat/native-chat-agent-support'
-import type { OrchestrationWorkerReadFallbackReason } from '../../../../../shared/orchestration/workers/orchestration-worker-output'
-import { resolveSessionFilePath } from '../../../../native-chat/session-file-resolver'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { withoutRecordedCodexScripts } from '#shared/native-chat/tools/native-chat-codex-script-rows'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { resolveNativeChatTranscriptAgent } from '#shared/native-chat/native-chat-agent-support'
+import type { OrchestrationWorkerReadFallbackReason } from '#shared/orchestration/workers/orchestration-worker-output'
+import { findCodexArchivedRollout } from '../../../../codex/history/rollouts/codex-store-rollout'
+import {
+  hostCodexSessionsDirs,
+  resolveSessionFilePath
+} from '../../../../native-chat/session-file-resolver'
+import { needsWslHostResolution } from '../../../../native-chat/transcript-discovery/host-readable-transcript-path'
 import {
   nativeChatLineDecoderForAgent,
   type NativeChatLineDecoder
@@ -12,10 +18,12 @@ import { decodeClaudeTranscriptLine } from '../../../../native-chat/transcript-d
 import { decodeOmpTranscriptLine } from '../../../../native-chat/transcript-decoding/transcript-line-decoders-omp'
 import {
   MAX_WORKER_TRANSCRIPT_BLOCK_CHARS,
+  MAX_WORKER_TRANSCRIPT_INPUT_NODES,
   MAX_WORKER_TRANSCRIPT_RESPONSE_BYTES,
   WIRE_SIZE_CLIPPED_WARNING,
   boundWorkerTranscriptMessages,
   boundWorkerTranscriptNewest,
+  boundToolInput,
   clampWorkerTranscriptLimit
 } from './worker-transcript-payload'
 import {
@@ -80,6 +88,7 @@ export async function readWorkerTranscript(args: {
   if (!decode) {
     return { ok: false, reason: 'provider_unsupported', warnings: [] }
   }
+  const mayBeArchived = transcriptAgent === 'codex' && !readsWslTranscript(args)
   let filePath: string | null
   try {
     filePath = await resolveSessionFilePath(args.agent, args.sessionId, {
@@ -87,6 +96,9 @@ export async function readWorkerTranscript(args: {
       wslDistro: args.wslDistro,
       includeCompressedCodex: true
     })
+    if (!filePath && mayBeArchived) {
+      filePath = await findArchivedCodexTranscript(args.sessionId)
+    }
   } catch {
     return { ok: false, reason: 'transcript_unreadable', warnings: [] }
   }
@@ -94,12 +106,37 @@ export async function readWorkerTranscript(args: {
     return { ok: false, reason: 'transcript_missing', warnings: [] }
   }
   const limit = clampWorkerTranscriptLimit(args.limit)
-  const resolvedPath = filePath
-  const read = () => readResolvedWorkerTranscript(resolvedPath, decode, limit, args)
-  // A first read of an unchanged file serves its settled page; any other read scans.
-  return args.offset === undefined && args.expectedSourceFingerprint === undefined
-    ? readInitialWorkerTranscriptReusing(resolvedPath, [limit, decode], read)
-    : read()
+  const readFrom = (path: string): Promise<WorkerTranscriptReadResult> => {
+    const read = () => readResolvedWorkerTranscript(path, decode, limit, args)
+    // A first read of an unchanged file serves its settled page; any other read scans.
+    return args.offset === undefined && args.expectedSourceFingerprint === undefined
+      ? readInitialWorkerTranscriptReusing(path, [limit, decode], read)
+      : read()
+  }
+  const result = await readFrom(filePath)
+  if (result.ok || result.reason === 'source_changed' || !mayBeArchived) {
+    return result
+  }
+  // Archiving can move the file between finding it and opening it.
+  const moved = await findArchivedCodexTranscript(args.sessionId).catch(() => null)
+  return moved && moved !== filePath ? readFrom(moved) : result
+}
+
+function readsWslTranscript(args: { transcriptPath?: string; wslDistro?: string }): boolean {
+  return Boolean(
+    args.wslDistro?.trim() || (args.transcriptPath && needsWslHostResolution(args.transcriptPath))
+  )
+}
+
+/** Orca archives a finished worker's thread, and a reference may hold only the thread's id. */
+async function findArchivedCodexTranscript(threadId: string): Promise<string | null> {
+  for (const sessionsDir of hostCodexSessionsDirs()) {
+    const archived = await findCodexArchivedRollout(sessionsDir, threadId)
+    if (archived) {
+      return archived
+    }
+  }
+  return null
 }
 
 function serializedTranscriptBytes(messages: readonly NativeChatMessage[]): number {
@@ -119,6 +156,12 @@ function clipMessageContent(message: NativeChatMessage, maxChars: number): Nativ
     if (block.type === 'tool-result' && block.output.length > maxChars) {
       clipped = true
       return { ...block, output: `${sliceAtCodeUnitLimit(block.output, maxChars)}… (truncated)` }
+    }
+    if (block.type === 'tool-call' && JSON.stringify(block.input ?? null).length > maxChars) {
+      clipped = true
+      const budget = { remaining: maxChars, nodes: MAX_WORKER_TRANSCRIPT_INPUT_NODES }
+      const state = { warnings: new Set<string>(), clipped: false }
+      return { ...block, input: boundToolInput(block.input, budget, 0, state) }
     }
     return block
   })
@@ -159,7 +202,15 @@ function expandOversizedLeadingGroup(
       high = mid - 1
     }
   }
-  return { messages: fitted ?? kept, limited: true, warnings: [...warnings] }
+  if (fitted) {
+    return { messages: fitted, limited: true, warnings: [...warnings] }
+  }
+  // Too many children even without content, and the cursor cannot stop mid-line: say what is missing.
+  const newest = boundWorkerTranscriptNewest(kept, filePath)
+  warnings.add(
+    `${kept.length - newest.messages.length} earlier message(s) in one oversized transcript record were omitted.`
+  )
+  return { messages: newest.messages, limited: true, warnings: [...warnings] }
 }
 
 async function readResolvedWorkerTranscript(
@@ -200,21 +251,25 @@ async function readResolvedWorkerTranscript(
     ) {
       return { ok: false, reason: 'source_changed', warnings: [] }
     }
+    // Before the bounds, which could clip the output that keeps a script row.
+    const rows = withoutRecordedCodexScripts(page.messages, args.agent)
     const forwardBoundCandidate =
       args.offset === undefined
         ? undefined
-        : forwardBound && forwardBound.messages.length === page.messages.length
+        : forwardBound &&
+            rows === page.messages &&
+            forwardBound.messages.length === page.messages.length
           ? forwardBound
-          : boundWorkerTranscriptMessages(page.messages, filePath)
+          : boundWorkerTranscriptMessages(rows, filePath)
     const bounded =
       forwardBoundCandidate === undefined
-        ? boundWorkerTranscriptNewest(page.messages, filePath)
-        : forwardBoundCandidate.messages.length >= page.messages.length
+        ? boundWorkerTranscriptNewest(rows, filePath)
+        : forwardBoundCandidate.messages.length >= rows.length
           ? forwardBoundCandidate
-          : expandOversizedLeadingGroup(page.messages, forwardBoundCandidate, filePath)
+          : expandOversizedLeadingGroup(rows, forwardBoundCandidate, filePath)
     // A newest-first bound drops the page's oldest messages, which shifts the reply's index.
-    const dropped = page.messages.length - bounded.messages.length
-    const replyIndex = (page.turn?.replyIndex ?? -1) - dropped
+    const reply = page.messages[page.turn?.replyIndex ?? -1]
+    const replyIndex = reply ? rows.indexOf(reply) - (rows.length - bounded.messages.length) : -1
     const turn =
       page.turn?.state === 'completed'
         ? replyIndex >= 0

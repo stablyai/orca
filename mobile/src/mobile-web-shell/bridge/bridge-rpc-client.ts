@@ -1,3 +1,4 @@
+import { BRIDGE_WORKSPACE_PEER_ROUTES_GRANT } from './page-lifecycle/workspace-peer-route-support'
 import type {
   BridgeRpcClient,
   BridgeRpcClientOptions
@@ -13,7 +14,6 @@ import type { SendRequestOptions } from '../../transport/rpc/unvalidated-rpc-req
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import {
-  BRIDGE_MAX_SUBSCRIPTIONS,
   bridgePendingRequestCap,
   isBridgeFrameWithinCap,
   utf8ByteLength
@@ -34,7 +34,6 @@ import {
 import {
   BridgeClientCapExceededError,
   BridgeClientClosedError,
-  BridgeClientNotNativeVerbError,
   BridgeClientNotReadyError,
   BridgeRequestOversizedError,
   BridgeSendFailedError,
@@ -44,6 +43,7 @@ import {
 import { createBridgeInboundFrameReader } from './client-state/bridge-client-inbound-frames'
 import { createBridgeClientNotifications } from './client-state/bridge-client-notifications'
 import { createBridgeClientTerminalKeys } from './client-state/bridge-client-terminal-keys'
+import { createBridgeClientBackSwipe } from './client-state/bridge-client-back-swipe'
 import { createPageBackConsumers } from './page-lifecycle/page-back-consumers'
 import { BridgeClientRequests } from './client-state/bridge-client-requests'
 import { createBridgeReplyInParts } from './client-state/bridge-client-reply-in-parts'
@@ -52,6 +52,7 @@ import {
   readBridgeRpcEnvelope
 } from './client-state/bridge-client-rpc-envelope'
 import { BridgeClientSubscriptions } from './client-state/bridge-client-subscriptions'
+import { nativeVerbCaller } from './client-state/native-verb-caller'
 import { isBridgeNativeMethod } from './native-capabilities/bridge-native-verbs'
 import { routeParamClearFrame } from './page-lifecycle/bridge-route-update'
 import { BRIDGE_PROTOCOL_VERSION, BRIDGE_RPC_ENVELOPE_GRANT } from './protocol/bridge-frame-fields'
@@ -66,6 +67,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
   const cache = new BridgeConnectionCache()
   let closed = false
   let idCounter = 0
+  let reportedHref: string | undefined
 
   const report = (diagnostic: BridgeRpcClientDiagnostic) => options.onDiagnostic?.(diagnostic)
 
@@ -74,7 +76,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
   function sendFrame(frame: BridgeClientMessage): 'sent' | 'oversized' | 'port-failed' {
     try {
       const json = JSON.stringify(frame)
-      if (!isBridgeFrameWithinCap(json)) {
+      if (!isBridgeFrameWithinCap(json, options.frameOverheadBytes)) {
         // Count UTF-8 bytes like Swift utf8.count and Kotlin UTF_8 size; JS code units undercount non-ASCII requests.
         report({ kind: 'send-oversized', bytes: utf8ByteLength(json) })
         return 'oversized'
@@ -91,7 +93,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
 
   const posted = (frame: BridgeClientMessage): boolean => sendFrame(frame) === 'sent'
 
-  // Use a deterministic counter for recorded replay; one page/client makes it unique across active exchanges.
+  // One page has one client, so a counter is unique across active exchanges.
   function nextId(): string {
     idCounter += 1
     return idCounter.toString(36).padStart(BRIDGE_ID_CHARS, '0')
@@ -140,6 +142,9 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     }
   })
 
+  // A swipe the page follows ends here instead of in a `back` frame; a committed one goes Back the same way.
+  const backSwipe = createBridgeClientBackSwipe(back.press)
+
   const appPresence = createBridgeAppPresence({
     requestIds: () => requests.ids(),
     hasRequest: (id) => requests.has(id),
@@ -162,11 +167,20 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     acceptConnectionPath: (connection) => acceptState(cache.applyPath(connection)),
     acceptBack: back.press,
     // Only a page booted before its screen, with no init yet, is parked; the shell answers its ready on adoption.
-    acceptParked: handshake.stop,
+    acceptParked: (pathname) => {
+      handshake.stop()
+      if (pathname !== null) {
+        options.onParked?.(pathname)
+      }
+    },
     acceptAppInactive: appPresence.acceptAppInactive,
-    acceptAppResumed: appPresence.acceptAppResumed,
+    acceptAppResumed: (round, reloading) => {
+      backSwipe.resumed()
+      appPresence.acceptAppResumed(round, reloading)
+    },
     acceptConnectorReturn: emitPageConnectorReturn,
-    acceptTerminalKey: (key, inputOwner) => terminalKeys.accept(key, inputOwner)
+    acceptTerminalKey: (key, inputOwner) => terminalKeys.accept(key, inputOwner),
+    acceptBackSwipe: backSwipe.accept
   })
 
   function receive(json: string): void {
@@ -176,19 +190,22 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     try {
       readInboundFrame(json)
     } catch (error) {
-      // Catch listener failures after frame receipt; letting them escape would reject iOS native post for a delivered frame. Report without retrying (ruling 34 addendum).
+      // Catch listener failures after frame receipt; letting them escape would reject iOS native post for a delivered frame. Report without retrying.
       report({ kind: 'inbound-listener-threw', error })
     }
   }
 
-  function sendRequest(...args: [string, unknown?, SendRequestOptions?]): Promise<RpcResponse> {
+  function sendRequest(
+    method: string,
+    params?: unknown,
+    requestOptions?: SendRequestOptions
+  ): Promise<RpcResponse> {
     // Missing session is a synchronous mount-order bug; in-flight cap refusal instead rejects like the shell’s response.
     requireSession()
     if (closed) {
       // Return a rejected promise: deferred operations hand it back directly, so synchronous throws would bypass callers’ promise catches.
       return Promise.reject(new BridgeClientClosedError())
     }
-    const [method, params, requestOptions] = args
     const cap = bridgePendingRequestCap(isBridgeNativeMethod(method))
     if (requests.size >= cap) {
       return Promise.reject(new BridgeClientCapExceededError(`over ${cap} requests in flight`))
@@ -204,8 +221,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
         type: 'request',
         id,
         method,
-        // Preserve absent params for replayed arity. JSON cannot carry explicit undefined, so that spelling necessarily arrives as the absent form.
-        ...(args.length > 1 ? { params } : {}),
+        params,
         ...frameOptions
       })
       if (outcome !== 'sent') {
@@ -228,12 +244,8 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     subscribeOptions?: Parameters<RpcClient['subscribe']>[3]
   ): () => void {
     requireSession()
-    if (closed) {
+    if (closed || subscriptions.refuseIfFull(onData)) {
       return () => undefined
-    }
-    // Subscribe returns only cleanup, so local refusal throws; asynchronous shell refusal instead reports through the stream diagnostic.
-    if (subscriptions.size >= BRIDGE_MAX_SUBSCRIPTIONS) {
-      throw new BridgeClientCapExceededError(`over ${BRIDGE_MAX_SUBSCRIPTIONS} subscriptions`)
     }
     const { onBinaryFrame, envelope: fields } = subscribeOptions ?? {}
     const envelope = readBridgeRpcEnvelope(fields, hasGrant)
@@ -302,6 +314,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     getShellHostStatus: () => shellSession.current()?.hostStatus ?? null,
     isShellHostStatusComplete: () => shellSession.current()?.hostStatusComplete === true,
     carriesRpcEnvelope: () => hasGrant(BRIDGE_RPC_ENVELOPE_GRANT),
+    supportsWorkspacePeerRoutes: () => hasGrant(BRIDGE_WORKSPACE_PEER_ROUTES_GRANT),
     // Allow listener registration before init so providers can observe the first state change; it reads no unprimed value.
     onStateChange: (listener) => cache.onStateChange(listener),
     notifyForeground: notifications.notifyForeground,
@@ -309,27 +322,20 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     notifyNavigate: notifications.notifyNavigate,
     notifyNavigateBack: notifications.notifyNavigateBack,
     notifyExternalLink: notifications.notifyExternalLink,
-    callNativeVerb: (verb, params, signal) => {
-      // Validate the typed verb at runtime too; widened callers must not turn this into an untracked raw desktop RPC port.
-      if (!isBridgeNativeMethod(verb)) {
-        return Promise.reject(new BridgeClientNotNativeVerbError(verb))
-      }
-      return sendRequest(verb, params, signal ? { signal } : undefined).then((reply) => {
-        // Native refusals reject as error frames and never forward to desktop, so the return has no RpcFailure arm.
-        if (!reply.ok) {
-          throw new Error(reply.error.message)
-        }
-        return reply
-      })
-    },
+    notifyThreadPutAside: notifications.notifyThreadPutAside,
+    callNativeVerb: nativeVerbCaller(sendRequest),
     notifyStorageWrite: (key, value) =>
       shellSession.writeStorage(key, value, notifications.notifyStorageWrite),
     notifyHaptics: notifications.notifyHaptics,
     notifyPageFault: notifications.notifyPageFault,
     notifyPagePainted: notifications.notifyPagePainted,
-    notifyPageLocation: (href) => {
-      appPresence.navigated()
-      notifications.notifyPageLocation(href)
+    notifyPageLocation: (href, trail) => {
+      // The stack can change under the same place.
+      if (href !== reportedHref) {
+        reportedHref = href
+        appPresence.navigated()
+      }
+      notifications.notifyPageLocation(href, trail)
     },
     claimBack: back.claim,
     claimConnectorReturns: connectorReturnClaims.set,
@@ -337,6 +343,8 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     close,
     ...shellSessionListeners(shellSession),
     claimTerminalKeyRail: terminalKeys.claim,
+    followBackSwipe: backSwipe.follow,
+    backSwipePopsStack: back.popsStack,
     getShellSession: shellSession.current,
     nativeRequestRoom: () => bridgePendingRequestCap(true) - requests.size,
     clearRouteParam: (param, value) => posted(routeParamClearFrame(param, value))

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { BROWSER_CLIENT_HOST_PAGE_INVENTORY_URL_MAX_LENGTH } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import { BROWSER_CLIENT_HOST_PAGE_INVENTORY_URL_MAX_LENGTH } from '#shared/browser/client-hosting/browser-client-host-protocol'
 import {
   createBrowserClientPageInventory,
   updateBrowserClientPageInventoryCurrentUrl

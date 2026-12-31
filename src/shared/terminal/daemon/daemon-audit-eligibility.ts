@@ -24,13 +24,13 @@ export const DAEMON_EVIDENCE_SOURCE_VALUES = [
   'windows_named_pipe'
 ] as const
 
-export const DAEMON_PROCESS_PRESENT_REASON_VALUES = [
+const DAEMON_PROCESS_PRESENT_REASON_VALUES = [
   'linux_identity_match',
   'macos_identity_match',
   'windows_identity_match'
 ] as const
 
-export const DAEMON_PROCESS_GONE_REASON_VALUES = [
+const DAEMON_PROCESS_GONE_REASON_VALUES = [
   'linux_boot_changed',
   'linux_start_ticks_mismatch',
   'linux_zombie',
@@ -39,7 +39,7 @@ export const DAEMON_PROCESS_GONE_REASON_VALUES = [
   'windows_process_missing'
 ] as const
 
-export const DAEMON_PROCESS_UNKNOWN_REASON_VALUES = [
+const DAEMON_PROCESS_UNKNOWN_REASON_VALUES = [
   'command_line_mismatch',
   'command_line_unavailable',
   'exact_identity_unavailable',
@@ -51,7 +51,7 @@ export const DAEMON_PROCESS_UNKNOWN_REASON_VALUES = [
   'windows_process_start_time_unavailable'
 ] as const
 
-export const DAEMON_AUDIT_GONE_REASON_VALUES = [
+const DAEMON_AUDIT_GONE_REASON_VALUES = [
   ...DAEMON_PROCESS_GONE_REASON_VALUES,
   'windows_named_pipe_missing'
 ] as const

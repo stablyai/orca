@@ -3,7 +3,7 @@
 
 /** Native executable binaries across POSIX and Windows (`.exe`) for format/arch verification. */
 export function isOrcadNativeBinaryArtifact(filename: string): boolean {
-  return /(?:^|\/)(?:(?:orcad|rg|spawn-helper|orca-provider-exec|orca-process-query|journal-file-lock|orca-terminal-host|orca-sidecar)|(?:orcad|rg|orca|orca-terminal-host|orca-sidecar|journal-file-lock)\.exe)$/.test(
+  return /(?:^|\/)(?:(?:orcad|rg|spawn-helper|orca-provider-exec|orca-process-query|journal-file-lock|orca-terminal-host|orca-sidecar|orca-worktree-cow-clone)|(?:orcad|rg|orca|orca-terminal-host|orca-sidecar|journal-file-lock)\.exe)$/.test(
     filename
   )
 }
@@ -41,6 +41,7 @@ const STANDALONE_COMMON_FILES: readonly string[] = [
   'workspace-space-scan-worker-entry.js',
   'stt-worker.js',
   'google-pdf-text-worker-entry.js',
+  'google-pdf-character-maps.br',
   'browser-cookie-source-sites-worker-entry.js',
   'computer-sidecar.js',
   'computer-use-linux/runtime.py',
@@ -57,6 +58,19 @@ const STANDALONE_COMMON_FILES: readonly string[] = [
   'ripgrep/licenses/UNLICENSE',
   'native-chat-visuals/.claude-plugin/plugin.json',
   'native-chat-visuals/skills/orca-chat-visuals/SKILL.md',
+  'resources/plugins/declarative/orca-components-data.d.ts',
+  'resources/plugins/declarative/orca-components-layout.d.ts',
+  'resources/plugins/declarative/orca-components.d.ts',
+  'resources/plugins/declarative/orca-runtime.mjs',
+  'resources/plugins/declarative/orca-test-hooks.mjs',
+  'resources/plugins/declarative/orca-test-register.mjs',
+  'resources/plugins/declarative/orca-testing.mjs',
+  'resources/plugins/declarative/orca.d.ts',
+  'resources/plugins/types/orca-frame.d.ts',
+  'resources/plugins/types/orca-host.d.ts',
+  'resources/plugins/types/orca-services.d.ts',
+  'resources/plugins/types/orca-testing.d.ts',
+  'resources/plugins/types/orca-worker.d.ts',
   'out/mobile-web/manifest.json'
 ]
 
@@ -91,6 +105,9 @@ export function orcadStandaloneTargetNativeArtifacts(target: string): string[] {
     )
   } else {
     files.push('bin/orca-provider-exec')
+    if (target.startsWith('linux-') && target.endsWith('-glibc')) {
+      files.push('bin/orca-worktree-cow-clone')
+    }
     if (target.startsWith('darwin-')) {
       files.push('bin/orca-process-query', 'orcad.libsqlite3.dylib')
     }

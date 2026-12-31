@@ -2,7 +2,7 @@ import type { HostStatusReply } from '../../transport/hosts/host-status-reply-sc
 import type {
   ConnectorLinkDeepLink,
   ConnectorLinkSource
-} from '../../../../src/shared/connectors/connector-return-link-url'
+} from '#shared/connectors/connector-return-link-url'
 import type {
   BridgeTerminalToolbar,
   BridgeTerminalKeyId,
@@ -54,11 +54,11 @@ type MountedView = { sessionId: string; handle: OrcaMobileWebShellViewHandle }
 type MountedHost = { sessionId: string; host: BridgeHost }
 type EstablishedBack = { sessionId: string; back: BridgeSessionBack }
 
-export type MobileWebShellBridgeMessageEvent = {
+type MobileWebShellBridgeMessageEvent = {
   readonly nativeEvent: MobileWebShellBridgeMessagePayload
 }
 
-export type MobileWebShellBridgeView = {
+type MobileWebShellBridgeView = {
   // Keep bridgeEnabled tied to ready, not client arrival: toggling it reloads native. Without a client, let the page retry ready until a host can answer.
   readonly bridgeEnabled: boolean
   readonly viewRef: (handle: OrcaMobileWebShellViewHandle | null) => void
@@ -73,7 +73,7 @@ export type MobileWebShellBridgeView = {
   readonly publishStorage: () => void
   readonly publishRoute: (route: BridgeInitRoute) => void
   readonly publishSafeAreaInsets: (insets: BridgeSafeAreaInsets) => void
-  readonly publishKeyboardInset: (height: number) => void
+  readonly publishKeyboardInset: BridgeHost['publishKeyboardInset']
   /** Hands the mounted host a moved fold; dropped with no host, as the insets are. */
   readonly publishFoldDivision: (division: BridgeFoldDivision | null) => void
   /** Tells the mounted host the key rail shows or hides; dropped with no host. */
@@ -103,6 +103,7 @@ export type MobileWebShellBridgeArgs = {
   /** What the first `init` of a new host carries; later moves go through `publishTerminalKeyRail`. */
   terminalKeyRail: BridgeTerminalKeyRail
   colorScheme: BridgeColorScheme
+  fontScale: number
   uiLocale: BridgeUiLocale
   /** The route patterns the page keeps for itself; everything else comes back as `navigate`. */
   pageRoutes: readonly string[]
@@ -126,7 +127,7 @@ export type MobileWebShellBridgeArgs = {
   onPagePainted: () => void
   // Document resets explicitly publish false so retired pages cannot retain Back.
   onPageBackClaim: (claimed: boolean) => void
-  onPageLocation: (href: string) => void
+  onPageLocation: (href: string, trail?: string[]) => void
   onPageSwapSafe: (safe: boolean, round: number) => void
   /** The page shows a terminal with its key row, or stopped; false again on each new document. */
   onTerminalKeyRailClaim: (
@@ -135,7 +136,7 @@ export type MobileWebShellBridgeArgs = {
     toolbar?: BridgeTerminalToolbar
   ) => void
   onConnectorReturnClaim?: (sources: readonly ConnectorLinkSource[], reassert: boolean) => void
-  /** The page applied a one-shot route param and asks for it to be erased (ruling 34). */
+  /** The page applied a one-shot route param and asks for it to be erased. */
   onRouteParamClear: (param: BridgeClearableRouteParam, value: string) => void
   onRouteRefused: (issue: string) => void
   onBinaryFramesDropped: (total: number) => void
@@ -151,7 +152,7 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
   const hostRef = useRef<MountedHost | null>(null)
   // Preserve Back across same-document client rebuilds, stamped by session so the next document cannot inherit it.
   const establishedBackRef = useRef<EstablishedBack | null>(null)
-  // Hold fresh props in a ref so renders cannot rebuild the host and settle pending work; paneKey updates publish init without remounting (ruling 33.1).
+  // Hold fresh props in a ref so renders cannot rebuild the host and settle pending work; paneKey updates publish init without remounting.
   const argsRef = useRef(args)
   // Read identity lazily without rebuilding a live host just to refresh a string.
   const clientIdRef = useRef(clientId)
@@ -191,6 +192,7 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
       foldDivision: latest.foldDivision,
       terminalKeyRail: latest.terminalKeyRail,
       colorScheme: latest.colorScheme,
+      fontScale: latest.fontScale,
       uiLocale: latest.uiLocale,
       pageRoutes: latest.pageRoutes,
       pageRouteGrants: latest.pageRouteGrants,
@@ -237,17 +239,18 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
     }
   }, [buildId, client, sessionId, snapshot, args.pageGeometry])
 
-  // A rebuilt host already starts from the latest scheme, language and verdict; each publish re-sends init only when its value changed under a live page.
-  const { colorScheme, uiLocale } = args
+  // A rebuilt host already starts from the latest scheme, text size, language and verdict; each publish re-sends init only when its value changed under a live page.
+  const { colorScheme, fontScale, uiLocale } = args
   const verdictOpen = args.hostStatus != null
   useEffect(() => {
     const mounted = hostRef.current
     if (mounted !== null && mounted.sessionId === sessionId) {
       mounted.host.publishColorScheme(colorScheme)
+      mounted.host.publishFontScale(fontScale)
       mounted.host.publishUiLocale(uiLocale)
       mounted.host.publishHostStatus()
     }
-  }, [colorScheme, uiLocale, verdictOpen, sessionId])
+  }, [colorScheme, fontScale, uiLocale, verdictOpen, sessionId])
 
   // Fenced on the session like Back, so a host left from a past session hears nothing.
   usePageAppPresence(args.hostId, (frame) => {
@@ -276,7 +279,8 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
           publishRoute: (route: BridgeInitRoute) => current()?.publishRoute(route),
           publishSafeAreaInsets: (insets: BridgeSafeAreaInsets) =>
             current()?.publishSafeAreaInsets(insets),
-          publishKeyboardInset: (height: number) => current()?.publishKeyboardInset(height),
+          publishKeyboardInset: (height: number, motionMs?: number) =>
+            current()?.publishKeyboardInset(height, motionMs),
           publishFoldDivision: (division: BridgeFoldDivision | null) =>
             current()?.publishFoldDivision(division),
           publishTerminalKeyRail: (keys: BridgeTerminalKeyRail) =>

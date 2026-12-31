@@ -1,7 +1,7 @@
 import { useLayoutEffect, type RefObject } from 'react'
 import type { Terminal } from '@xterm/xterm'
 import { deferCoveredDomRows } from '@/lib/pane-manager/terminal-rendering/terminal-hidden-dom-renderer'
-import { focusNativeChatPromptCard } from '../../native-chat/prompts/use-native-chat-prompt-card-focus'
+import { focusNativeChatPromptCard } from '@/lib/text-input/focus/use-native-chat-prompt-card-focus'
 
 /** Commit focus to the visible chat cover before making xterm inert, preventing later terminal.focus from sending keys to a hidden agent. */
 export function useCoveredTerminalFocusHandoff(
@@ -16,10 +16,11 @@ export function useCoveredTerminalFocusHandoff(
     }
     const ownerDocument = cover.ownerDocument
     // Focus first: making a focused element inert drops focus to <body>.
-    if (terminalElement.contains(ownerDocument.activeElement)) {
-      if (!focusNativeChatPromptCard(cover, null)) {
-        cover.focus({ preventScroll: true })
-      }
+    if (
+      terminalElement.contains(ownerDocument.activeElement) &&
+      !focusNativeChatPromptCard(cover, null)
+    ) {
+      cover.focus({ preventScroll: true })
     }
     terminalElement.inert = true
     const resumeDomRows = deferCoveredDomRows(terminal)

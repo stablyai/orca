@@ -1,16 +1,16 @@
-import { parseWslUncPath, toLinuxPath } from '../../../shared/file-access/wsl-paths'
+import { parseWslUncPath, toLinuxPath } from '#shared/file-access/wsl-paths'
 import {
   getOpenCodeCliCapabilities,
   type OpenCodeCliCapabilities
-} from '../../../shared/agent-launch/startup/opencode-cli-version'
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
-import { resolveCommandOnLocalPath } from '../../ipc/command-path/command-path-resolver'
+} from '#shared/agent-launch/startup/opencode-cli-version'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { resolveCommandOnLocalPath } from '../../command-path/command-path-resolver'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
-import { probeOpenCodeCliVersion } from './opencode-cli-version'
+import { peekOpenCodeCliVersion, probeOpenCodeCliVersion } from './opencode-cli-version'
 import {
   getAgentLaunchCommandToken,
   getAgentLaunchExecutableName
-} from '../../../shared/agent-launch/startup/agent-command-line-intent'
+} from '#shared/agent-launch/startup/agent-command-line-intent'
 
 export function getOpenCodeLaunchExecutable(
   command: string | undefined,
@@ -30,7 +30,7 @@ export async function probeOpenCodeLaunchCapabilities(options: {
   agent?: TuiAgent
   env: NodeJS.ProcessEnv
   cwd?: string
-  wsl?: { distro?: string }
+  wsl?: { distro?: string; cachedOnly?: boolean }
   hostIdentity?: string
 }): Promise<OpenCodeCliCapabilities | null> {
   const executable = getOpenCodeLaunchExecutable(options.command, options.agent)
@@ -62,7 +62,7 @@ export async function probeOpenCodeLaunchCapabilities(options: {
       return getOpenCodeCliCapabilities(null)
     }
     const distro = wslPath?.distro ?? options.wsl.distro
-    return probeOpenCodeCliVersion({
+    const probe = {
       executablePath: executable,
       env: guestEnv,
       cwd,
@@ -80,7 +80,10 @@ export async function probeOpenCodeLaunchCapabilities(options: {
         })
         return result.environmentResolved ? result : { ...result, code: null }
       }
-    })
+    }
+    return options.wsl.cachedOnly
+      ? (peekOpenCodeCliVersion(probe) ?? null)
+      : probeOpenCodeCliVersion(probe)
   }
   const executablePath = await resolveCommandOnLocalPath(executable, {
     env: options.env,

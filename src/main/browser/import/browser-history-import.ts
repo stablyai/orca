@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import type { BrowserHistoryEntry } from '../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserHistoryEntry } from '#shared/browser/workspaces/browser-workspace-types'
 import { readForeignBrowserHistory } from '../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
 import type { BrowserHistorySqliteFormat } from '../../foreign-sqlite-readers/browser-history-result'
 import {
@@ -10,7 +10,7 @@ import {
 } from '../cookies/sources/browser-cookie-source-profiles'
 import { translateMain } from '../../i18n/main-i18n'
 
-export type BrowserHistoryReadResult =
+type BrowserHistoryReadResult =
   | { ok: true; entries: BrowserHistoryEntry[]; skippedCount: number }
   | { ok: false; error: string }
 
@@ -33,8 +33,24 @@ async function resolveHistorySource(
   return { dbPath: join(root, browser.selectedProfile, 'History'), format: 'chromium' }
 }
 
+export async function countBrowserHistory(
+  browser: DetectedBrowser,
+  rendererId: number
+): Promise<number | undefined> {
+  const source = await resolveHistorySource(browser)
+  if (!source) {
+    return undefined
+  }
+  const result = await readForeignBrowserHistory(source.dbPath, source.format, undefined, {
+    rendererId,
+    purpose: 'preview'
+  })
+  return result.status === 'count' ? result.count : undefined
+}
+
 export async function readBrowserHistory(
-  browser: DetectedBrowser
+  browser: DetectedBrowser,
+  rendererId: number
 ): Promise<BrowserHistoryReadResult> {
   const source = await resolveHistorySource(browser)
   if (!source) {
@@ -47,7 +63,10 @@ export async function readBrowserHistory(
       )
     }
   }
-  const result = await readForeignBrowserHistory(source.dbPath, source.format)
+  const result = await readForeignBrowserHistory(source.dbPath, source.format, undefined, {
+    rendererId,
+    purpose: 'import'
+  })
   switch (result.status) {
     case 'ok':
       return { ok: true, entries: result.entries, skippedCount: result.skippedCount }
@@ -78,6 +97,7 @@ export async function readBrowserHistory(
           { browser: browser.label }
         )
       }
+    case 'count':
     case 'error':
       return {
         ok: false,

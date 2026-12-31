@@ -5,18 +5,18 @@ import {
   botItemQuestionPairing,
   type BotItemQuestionPairing,
   type BotItemQuestionParseCache
-} from '../../../../../../src/shared/bots/bot-item-question-answers'
-import { botItemNamedAnswers } from '../../../../../../src/shared/bots/bot-item-answer-lines'
-import type { BotItemDecision } from '../../../../../../src/shared/bots/bot-item-ask'
+} from '#shared/bots/items/bot-item-question-answers'
+import { botItemNamedAnswers } from '#shared/bots/items/bot-item-answer-lines'
+import type { BotItemDecision } from '#shared/bots/items/bot-item-ask'
 import {
   botItemCommentImages,
   parseBotItemEventId,
   type BotItem,
   type BotItemCommentImage,
   type BotItemEvent
-} from '../../../../../../src/shared/bots/bot-items'
+} from '#shared/bots/items/bot-items'
 
-export type MobileBotQuestionAnswer = {
+type MobileBotQuestionAnswer = {
   key: string
   /** Names the send it came from, where the sender gave one. */
   requestId: string | null

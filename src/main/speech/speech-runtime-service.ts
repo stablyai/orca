@@ -1,6 +1,6 @@
 import type { ModelManager } from './model-manager'
 import type { SttService } from './stt-service'
-import type { VoiceSettings } from '../../shared/speech/speech-types'
+import type { VoiceSettings } from '#shared/speech/speech-types'
 
 /** Hosts inject Chromium/Node download factories; missing services reject per call rather than appearing to transcribe. */
 
@@ -23,6 +23,7 @@ let factoriesLoader: (() => Promise<SpeechServiceFactories>) | null = null
 let factoriesPromise: Promise<void> | null = null
 let modelManager: ModelManager | null = null
 let sttService: SttService | null = null
+let shutDown = false
 
 export function setSpeechServiceFactories(next: SpeechServiceFactories | null): void {
   factories = next
@@ -88,6 +89,9 @@ export function getSpeechSttService(store: SpeechSettingsStore): SttService {
       getSpeechModelManager(store),
       () => store.getSettings().voice?.speechGpu !== 'off'
     )
+    if (shutDown) {
+      void sttService.shutDown()
+    }
   }
   return sttService
 }
@@ -95,4 +99,10 @@ export function getSpeechSttService(store: SpeechSettingsStore): SttService {
 /** The service only if something already created it, so a host with voice off never builds one. */
 export function findSpeechSttService(): SttService | null {
   return sttService
+}
+
+/** For app exit; a service created later (a warm-up still loading) starts no speech process either. */
+export function shutDownSpeechSttService(): Promise<void> {
+  shutDown = true
+  return sttService?.shutDown() ?? Promise.resolve()
 }

@@ -1,4 +1,5 @@
 // Builds the in-place status-card updater, turn-end settlement, and Stop helper for Lark status cards.
+import { isSystemNote } from '#shared/agent-session/journal/journal-connector-reply'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
@@ -25,7 +26,6 @@ import type { ClaimedLarkStatusCard, LarkTurnUi } from './lark-status-cards'
 import { recordLarkSentReply } from './lark-topic-history'
 import {
   buildDirectLarkTurnReply,
-  resolveLarkAnswerFooter,
   resolveLarkSettledStatusKind,
   resolveLarkSettledTurnFields
 } from './lark-turn-progress'
@@ -61,9 +61,17 @@ export async function deliverLarkTurnReply(params: {
   stateStore: LarkStateStore
   appId: string
   target: LarkDeliveryTarget
-  fill: { outcome: string; answerDeliveryId: string; tookMs?: number; filledAt: number }
+  fill: {
+    outcome: string
+    answerDeliveryId: string
+    tookMs?: number
+    filledAt: number
+    turnStartedAt?: number
+  }
   /** Null when the turn left nothing to say: only its card folds. */
   markdown: string | null
+  /** A quiet turn left work running, which the group's stream says. */
+  worksOn?: boolean
   replyInThreadDisabled: Set<string>
   claimed?: ClaimedLarkStatusCard
   persistPatch?: boolean
@@ -77,31 +85,31 @@ export async function deliverLarkTurnReply(params: {
   const replyOpts = { replyInThreadDisabled, uuid: answerDeliveryId }
   const updater = (folded = false) =>
     buildLarkStatusCardUpdater(client, stateStore, appId, patchId, claimed, folded)
-  if (outcome === 'cancelled' || outcome === 'withdrawn') {
+  if (!isSystemNote(fill) && (outcome === 'cancelled' || outcome === 'withdrawn')) {
     const settled = resolveLarkSettledTurnFields(fill, claimed)
     const update = updater()
     if (update && (await update(buildSettledStatusCard({ kind: 'stopped', ...settled })))) {
       return
     }
-    await deliverLarkCard(
-      client,
-      target,
-      buildSettledStatusCard({ kind: 'stopped', ...settled, footerText: target.botName }),
-      replyOpts
-    )
+    const stopped = buildSettledStatusCard({ kind: 'stopped', ...settled })
+    await deliverLarkCard(client, target, stopped, replyOpts)
     return
   }
   // Before the fold, so the answer follows it at once.
   const answer =
-    outcome === 'no_answer' || markdown === null
+    outcome === 'no_answer' || isSystemNote(fill) || markdown === null
       ? undefined
       : await larkMentionText(client, target, markdown)
+  if (params.worksOn && !claimed) {
+    await deliverLarkCard(client, target, buildSettledStatusCard({ kind: 'background' }), replyOpts)
+    return
+  }
   let folded = false
   if (claimed && !claimed.alreadyPatched) {
     folded = await updater(true)!(
       buildSettledStatusCard({
-        kind: resolveLarkSettledStatusKind(outcome),
-        ...resolveLarkSettledTurnFields(fill, claimed)
+        kind: params.worksOn ? 'background' : resolveLarkSettledStatusKind(outcome),
+        ...(params.worksOn ? {} : resolveLarkSettledTurnFields(fill, claimed))
       })
     )
     if (markdown === null && !folded && stateStore.hasPendingStatusCard(appId, claimed.messageId)) {
@@ -121,10 +129,13 @@ export async function deliverLarkTurnReply(params: {
     })
     return
   }
-  const footerText = resolveLarkAnswerFooter(target.botName, fill, folded)
-  const written = { appId, botName: target.botName, requests: params.requests ?? [] }
+  const { botName } = target
+  // The folded card above already shows the time.
+  const tookMs = !folded && outcome === 'answered' ? fill.tookMs : undefined
+  const words = { ...answer, tookMs, botName }
+  const written = { appId, botName, requests: params.requests ?? [] }
   const sentId = await sendOwnLarkAnswer(written, () =>
-    deliverLarkAnswer(client, target, { ...answer, footerText }, { ...replyOpts, ...legacyInPlace })
+    deliverLarkAnswer(client, target, words, { ...replyOpts, ...legacyInPlace })
   )
   recordLarkSentReply(sentId, answer.plain)
 }
@@ -150,7 +161,8 @@ export async function deliverDirectLarkTurnEnd(params: {
       stateStore,
       params.getBotNameForApp,
       appId,
-      event.conversation.externalId
+      event.conversation.externalId,
+      event.answers
     )
   const direct = target
     ? buildDirectLarkTurnReply(event, target.botName, ended?.startedAt, nowMs)

@@ -1,9 +1,5 @@
 import { translate } from '@/i18n/i18n'
 import type { PreloadApi } from '../../../../../preload/api-types'
-import type {
-  ClaudeRateLimitAccountsState,
-  CodexRateLimitAccountsState
-} from '../../../../../shared/agent-accounts/managed-account-types'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { fetchAccountsSnapshot } from './web-rate-limits-api'
 import { renameUnsupportedOnOldHost } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
@@ -162,23 +158,10 @@ export function createClaudeAccountsApi(): PreloadApi['claudeAccounts'] {
           )
         )
       ),
-    pickConfigDir: () =>
-      Promise.reject(
-        new Error(
-          translate(
-            'auto.components.web.preloadApi.accounts.configFolderHostOnly',
-            'Config folders can be changed only in the desktop app on the computer running Orca.'
-          )
-        )
-      ),
     remove: ({ accountId }) =>
-      callRuntimeResult<ClaudeRateLimitAccountsState>(
-        'accounts.removeClaude',
-        { accountId },
-        ACCOUNT_MUTATION_TIMEOUT_MS
-      ),
+      callRuntimeResult('accounts.removeClaude', { accountId }, ACCOUNT_MUTATION_TIMEOUT_MS),
     rename: ({ accountId, displayName }) =>
-      callRuntimeResult<ClaudeRateLimitAccountsState>(
+      callRuntimeResult(
         'accounts.renameClaude',
         { accountId, displayName },
         ACCOUNT_MUTATION_TIMEOUT_MS
@@ -192,12 +175,12 @@ export function createClaudeAccountsApi(): PreloadApi['claudeAccounts'] {
           new Error(
             translate(
               'auto.components.web.preloadApi.accounts.claudeWslDefaultUnavailable',
-              'Switching a WSL lane back to the system default is only available in the desktop app.'
+              'Switching a WSL lane back to the Claude CLI login is only available in the desktop app.'
             )
           )
         )
       }
-      return callRuntimeResult<ClaudeRateLimitAccountsState>(
+      return callRuntimeResult(
         'accounts.selectClaude',
         // This window's switcher moves running sessions itself; the host window must not too.
         { accountId, movesRunningSessions: true },
@@ -217,13 +200,9 @@ export function createCodexAccountsApi(): PreloadApi['codexAccounts'] {
     onPendingLoginUrlChanged: () => () => {},
     reauthenticate: rejectHostOnlySignIn,
     remove: ({ accountId }) =>
-      callRuntimeResult<CodexRateLimitAccountsState>(
-        'accounts.removeCodex',
-        { accountId },
-        ACCOUNT_MUTATION_TIMEOUT_MS
-      ),
+      callRuntimeResult('accounts.removeCodex', { accountId }, ACCOUNT_MUTATION_TIMEOUT_MS),
     rename: ({ accountId, displayName }) =>
-      callRuntimeResult<CodexRateLimitAccountsState>(
+      callRuntimeResult(
         'accounts.renameCodex',
         { accountId, displayName },
         ACCOUNT_MUTATION_TIMEOUT_MS
@@ -233,16 +212,12 @@ export function createCodexAccountsApi(): PreloadApi['codexAccounts'] {
     // Why: a WSL lane needs the targeted RPC, or a null selection would clear the host lane.
     select: ({ accountId, runtime, wslDistro }) =>
       runtime === 'wsl'
-        ? callRuntimeResult<CodexRateLimitAccountsState>(
+        ? callRuntimeResult(
             'accounts.selectCodexForTarget',
             { accountId, target: { runtime: 'wsl', wslDistro: wslDistro ?? null } },
             ACCOUNT_MUTATION_TIMEOUT_MS
           )
-        : callRuntimeResult<CodexRateLimitAccountsState>(
-            'accounts.selectCodex',
-            { accountId },
-            ACCOUNT_MUTATION_TIMEOUT_MS
-          ),
+        : callRuntimeResult('accounts.selectCodex', { accountId }, ACCOUNT_MUTATION_TIMEOUT_MS),
     // PTY host owns launch-account records; return no stale panes instead of rejecting the sweep.
     listStalePanes: () => Promise.resolve([]),
     // No web-owned lane records; empty results let every pane use derivation.

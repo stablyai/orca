@@ -3,11 +3,14 @@ import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import BrowserAddressBar from '../address-bar/BrowserAddressBar'
 import { BrowserChromeToolbar } from './browser-chrome-toolbar'
 import { BrowserToolbarMenuDropdown } from './browser-toolbar-menu-dropdown'
-import type { BrowserSessionProfile } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserSessionProfile } from '#shared/browser/workspaces/browser-workspace-types'
 import type { BrowserPageCookieImportRoute } from '@/store/slices/browser/browser-slice-contract'
-import type { DetectedBrowserEntry } from '../profile-routing/browser-toolbar-import-cookies-item'
-import type { BrowserCookieImportSource } from '../profile-routing/browser-cookie-import-picker-rows'
-import { rememberBrowserCookieImportLastUsed } from '../profile-routing/browser-cookie-import-last-used'
+import type { DetectedImportBrowser } from '@/lib/browser/cookies/browser-data-import-model'
+import {
+  chrome,
+  SEEDED_BROWSERS,
+  setupImportExample
+} from '@/components/browser-pane/import/browser-import-fixtures'
 
 const noop = (): void => {}
 const LOCAL_PAGE_ROUTE = { kind: 'local' } satisfies BrowserPageCookieImportRoute
@@ -56,93 +59,15 @@ const MANY_PROFILES: BrowserSessionProfile[] = [
   }))
 ]
 
-const CHROME_PROFILE_NAMES = [
-  'Person 1',
-  'Work',
-  'Personal',
-  'Design',
-  'Testing',
-  'Side project',
-  'Client A',
-  'Client B',
-  'Research',
-  'Demo',
-  'Staging',
-  'Old'
-]
-
-const MANY_BROWSERS: DetectedBrowserEntry[] = [
-  {
-    family: 'chrome',
-    label: 'Google Chrome',
-    profiles: CHROME_PROFILE_NAMES.map((name, index) => ({
-      name,
-      directory: index === 0 ? 'Default' : `Profile ${index}`
-    })),
-    selectedProfile: 'Default'
-  },
-  {
-    family: 'edge',
-    label: 'Microsoft Edge',
-    profiles: [
-      { name: 'Person 1', directory: 'Default' },
-      { name: 'Work', directory: 'Profile 1' }
-    ],
-    selectedProfile: 'Default'
-  },
-  {
-    family: 'comet',
-    label: 'Comet',
-    profiles: [{ name: 'Person 1', directory: 'Default' }],
-    selectedProfile: 'Default'
-  },
-  {
-    family: 'safari',
-    label: 'Safari',
-    profiles: [{ name: 'Default', directory: 'Default' }],
-    selectedProfile: 'Default'
-  }
-]
-
-const ONE_PROFILE: DetectedBrowserEntry[] = [
-  {
-    family: 'chrome',
-    label: 'Google Chrome',
-    profiles: [{ name: 'Person 1', directory: 'Default' }],
-    selectedProfile: 'Default'
-  }
-]
-
-/** What the picker's last import was, as it reads it from this window's storage on open. */
-function seedLastUsed(source: BrowserCookieImportSource | null): void {
-  if (source) {
-    rememberBrowserCookieImportLastUsed(source)
-  } else {
-    window.localStorage.removeItem('orca.browser.cookieImport.lastUsedSource')
-  }
-}
-
-/** Shows what an import would do in place of the real one, for the interaction check. */
-function FixtureImportLog({ entries }: { entries: string[] }): React.JSX.Element {
-  return (
-    <output
-      data-testid="fixture-import-log"
-      className="block px-2 pt-2 text-xs text-muted-foreground"
-    >
-      {entries.at(-1) ?? ''}
-    </output>
-  )
-}
-
 function Toolbar({
-  detectedBrowsers = MANY_BROWSERS,
+  detectedBrowsers = SEEDED_BROWSERS,
   detectedBrowsersLoaded = true,
   onFetchDetectedBrowsers = noop,
   pageRoute = LOCAL_PAGE_ROUTE,
   profiles = PROFILES,
   effectiveProfileId = 'default'
 }: {
-  detectedBrowsers?: DetectedBrowserEntry[]
+  detectedBrowsers?: DetectedImportBrowser[]
   detectedBrowsersLoaded?: boolean
   onFetchDetectedBrowsers?: () => void
   pageRoute?: BrowserPageCookieImportRoute
@@ -152,8 +77,6 @@ function Toolbar({
   const inputRef = useRef<HTMLInputElement>(null)
   const [open, setOpen] = useState(false)
   const [pickerOpen, setPickerOpen] = useState(false)
-  const [imports, setImports] = useState<string[]>([])
-  const log = (entry: string): void => setImports((previous) => [...previous, entry])
   return (
     <div className="h-[560px]">
       <BrowserChromeToolbar
@@ -199,7 +122,6 @@ function Toolbar({
               onNewProfile: noop
             }}
             cookieImport={{
-              browserPageId: 'fixture-page',
               effectiveProfileId,
               detectedBrowsers,
               detectedBrowsersLoaded,
@@ -208,10 +130,7 @@ function Toolbar({
               pageRoute,
               readPageSite: () => 'github.com',
               pickerOpen,
-              onPickerOpenChange: setPickerOpen,
-              onImportFromBrowser: (family, profile) =>
-                log(`browser:${family}${profile ? `:${profile}` : ''}`),
-              onImportFromFile: () => log('file')
+              onPickerOpenChange: setPickerOpen
             }}
             pageActions={{
               onFind: noop,
@@ -230,7 +149,6 @@ function Toolbar({
           />
         )}
       />
-      <FixtureImportLog entries={imports} />
     </div>
   )
 }
@@ -250,7 +168,7 @@ function RemoteToolbarWithDelayedProbe(): React.JSX.Element {
 
   return (
     <Toolbar
-      detectedBrowsers={loaded ? MANY_BROWSERS : []}
+      detectedBrowsers={loaded ? SEEDED_BROWSERS : []}
       detectedBrowsersLoaded={loaded}
       onFetchDetectedBrowsers={() => setRequested(true)}
       pageRoute={{
@@ -296,27 +214,13 @@ async function openImportPicker(frame: HTMLElement): Promise<void> {
   await settle()
 }
 
-function typeInPicker(frame: HTMLElement, text: string): void {
-  const input = frame.ownerDocument.querySelector<HTMLInputElement>(
-    '[data-testid="browser-cookie-import-picker"] input'
-  )
-  if (!input) {
-    return
-  }
-  // React tracks the value itself; set it through the native setter so onChange sees the edit.
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, text)
-  input.dispatchEvent(new Event('input', { bubbles: true }))
-}
-
-const LAST_USED: BrowserCookieImportSource = { family: 'chrome', profile: 'Profile 1' }
-
 export const remoteImportPickerDelayedProbe = defineFixture({
   width: 640,
-  setup: () => seedLastUsed(null),
   render: () => <RemoteToolbarWithDelayedProbe />
 })
 
 export const menuOpen = defineFixture({
+  setup: setupImportExample,
   width: 640,
   render: () => <Toolbar />,
   interact: openMenu
@@ -324,44 +228,26 @@ export const menuOpen = defineFixture({
 
 export const importPickerOpen = defineFixture({
   width: 640,
-  setup: () => seedLastUsed(LAST_USED),
+  setup: setupImportExample,
   render: () => <Toolbar />,
   interact: openImportPicker
 })
 
-export const importPickerFiltered = defineFixture({
+export const importPickerProfiles = defineFixture({
   width: 640,
-  setup: () => seedLastUsed(LAST_USED),
-  render: () => <Toolbar />,
+  setup: setupImportExample,
+  render: () => <Toolbar detectedBrowsers={[chrome(8)]} />,
   interact: async (frame) => {
     await openImportPicker(frame)
-    typeInPicker(frame, 'client')
+    frame.ownerDocument.querySelector<HTMLButtonElement>('[data-import-row]')?.click()
     await settle()
   }
-})
-
-export const importPickerNoMatches = defineFixture({
-  width: 640,
-  setup: () => seedLastUsed(LAST_USED),
-  render: () => <Toolbar />,
-  interact: async (frame) => {
-    await openImportPicker(frame)
-    typeInPicker(frame, 'zzz')
-    await settle()
-  }
-})
-
-export const importPickerNoLastUsed = defineFixture({
-  width: 640,
-  setup: () => seedLastUsed(null),
-  render: () => <Toolbar />,
-  interact: openImportPicker
 })
 
 export const importPickerOneProfile = defineFixture({
   width: 640,
-  setup: () => seedLastUsed(null),
-  render: () => <Toolbar detectedBrowsers={ONE_PROFILE} />,
+  setup: setupImportExample,
+  render: () => <Toolbar detectedBrowsers={[chrome(1)]} />,
   interact: openImportPicker
 })
 
@@ -372,6 +258,7 @@ export const profileSubOpen = defineFixture({
 })
 
 export const narrowMenuOpen = defineFixture({
+  setup: setupImportExample,
   width: 320,
   render: () => <Toolbar />,
   interact: openMenu
@@ -379,7 +266,7 @@ export const narrowMenuOpen = defineFixture({
 
 export const narrowImportPickerOpen = defineFixture({
   width: 320,
-  setup: () => seedLastUsed(LAST_USED),
+  setup: setupImportExample,
   render: () => <Toolbar />,
   interact: openImportPicker
 })

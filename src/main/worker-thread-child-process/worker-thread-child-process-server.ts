@@ -7,11 +7,13 @@ import { boundWorkerChildOutputAfterExit } from './worker-thread-bounded-output-
 import { assertTreeRootUnchanged } from './worker-thread-tree-root-identity'
 import { applyWorkerGitEnvRecipe } from './worker-thread-git-env'
 import type {
-  WorkerThreadChildErrorPayload,
   WorkerThreadServerEvent,
   WorkerThreadChildRequest
 } from './worker-thread-child-process-protocol'
-import { spawnWorkerThreadProviderOwner } from './worker-thread-provider-owner-server'
+import {
+  spawnWorkerThreadProviderOwner,
+  toErrorPayload
+} from './worker-thread-provider-owner-server'
 import { discoveryQueue } from './worker-thread-child-process-protocol'
 
 // Worker-thread half; must stay electron-free (plain-Node entry guard).
@@ -22,18 +24,16 @@ export type WorkerThreadChildPort = {
   postMessage(event: WorkerThreadServerEvent, transferList?: ArrayBuffer[]): void
 }
 
-function toErrorPayload(error: unknown): WorkerThreadChildErrorPayload {
-  if (!(error instanceof Error)) {
-    return { message: String(error) }
-  }
-  const { code, errno, syscall, path }: NodeJS.ErrnoException = error
-  return {
-    message: error.message,
-    ...(typeof code === 'string' ? { code } : {}),
-    ...(typeof errno === 'number' ? { errno } : {}),
-    ...(typeof syscall === 'string' ? { syscall } : {}),
-    ...(typeof path === 'string' ? { path } : {})
-  }
+function limitChildRunTime(child: ChildProcessWithoutNullStreams, runTimeoutMs: number): void {
+  const timer = setTimeout(() => {
+    // Another launch may have blocked this thread past the limit; poll once for an exit it held back.
+    setImmediate(() => {
+      if (child.exitCode === null && child.signalCode === null) {
+        child.kill()
+      }
+    })
+  }, runTimeoutMs)
+  child.once('exit', () => clearTimeout(timer))
 }
 
 export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): void {
@@ -77,7 +77,7 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
           ...spec,
           ...(resolvedProgram !== undefined ? { program: resolvedProgram } : {}),
           env,
-          stdio: ['pipe', 'pipe', 'pipe']
+          stdio: ['pipe', 'pipe', spec.overlappedStderr ? 'overlapped' : 'pipe']
         },
         selection
       )
@@ -145,6 +145,9 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
     child.stdin?.on('error', postError)
     child.on('error', postError)
     child.on('exit', (code, signal) => port.postMessage({ type: 'exit', id, code, signal }))
+    if (spec.runTimeoutMs !== undefined) {
+      limitChildRunTime(child, spec.runTimeoutMs)
+    }
     if (spec.boundOutputAfterExit) {
       boundWorkerChildOutputAfterExit(child)
     }

@@ -9,7 +9,7 @@ import { asHangObservations } from './hang-observations'
 import type { MainToHangWatchdogWorkerMessage } from './hang-watchdog-worker-protocol'
 import { runWatchdog } from './main-thread-hang-watchdog-entry'
 
-// Perf contract guarding STA-29111 (PR 1): healthy watchdog ticks perform 0 disk writes at N=10
+// Perf contract guarding STA-29111: healthy watchdog ticks perform 0 disk writes at N=10
 // and 10N=100, multi-minute hang ticks stay bounded at <= 1 write per 30 s after the initial 60 s
 // window, failed marker writes back off across write/drain/retry paths, and 0 external probes spawn
 // before the marker write settles.
@@ -173,9 +173,10 @@ describe('hang watchdog disk-write and spawn scale contract', () => {
       ]).toEqual([1, 16, 16])
       expect(spawnsBeforeMarkerSettled).toBe(0)
     } finally {
-      send({ type: 'shutdown' })
-      // Shutdown records the open stall; cleanup must not race that write.
+      // Resolve the stall before shutdown switches to the sync marker and stops waiting for renames.
+      send({ type: 'heartbeat' })
       await stores[0]?.waitSettled(5_000)
+      send({ type: 'shutdown' })
     }
   })
 

@@ -2,12 +2,13 @@ import { useSubmitAttempt, useFieldError } from '@/components/ui/field-error'
 import { Loader2 } from 'lucide-react'
 import { useId, useState } from 'react'
 import { toast } from 'sonner'
-import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { SshTarget } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
+import type { PublicKnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import type { ManagedOrcadPreloadApi } from '../../../../../../preload/api/runtime/managed-orcad-api'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
+import { errorMessage } from '#shared/errors/error-message'
 import { Button } from '../../../ui/button'
 import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
@@ -20,6 +21,7 @@ type RuntimeSshAccessControlProps = {
   environment: PublicKnownRuntimeEnvironment
   targets: SshTarget[]
   onChanged: () => void
+  onDirtyChange?: (dirty: boolean) => void
   /** Rendered before the submit button, e.g. a dialog's Cancel. */
   footerStart?: React.ReactNode
 }
@@ -30,10 +32,13 @@ export function RuntimeSshAccessControl({
   environment,
   targets,
   onChanged,
+  onDirtyChange,
   footerStart
 }: RuntimeSshAccessControlProps): React.JSX.Element {
   const t = useTranslate()
   const [targetId, setTargetId] = useState(targets.length === 1 ? (targets[0]?.id ?? '') : '')
+  // The preselection at mount: a target list that loads later must not redefine what counts as an edit.
+  const [initialTargetId] = useState(targetId)
   const [remotePort, setRemotePort] = useState(DEFAULT_REMOTE_PORT)
   const [busy, setBusy] = useState(false)
   const port = Number(remotePort)
@@ -46,6 +51,18 @@ export function RuntimeSshAccessControl({
   const portFieldId = useId()
   const linked = environment.sshAccess
   const pending = environment.pendingSshAccessOperation
+  const setTarget = (nextTargetId: string): void => {
+    setTargetId(nextTargetId)
+    onDirtyChange?.(
+      !linked && (nextTargetId !== initialTargetId || remotePort !== DEFAULT_REMOTE_PORT)
+    )
+  }
+  const setPort = (nextRemotePort: string): void => {
+    setRemotePort(nextRemotePort)
+    onDirtyChange?.(
+      !linked && (targetId !== initialTargetId || nextRemotePort !== DEFAULT_REMOTE_PORT)
+    )
+  }
 
   const run = async (call: () => Promise<unknown>): Promise<void> => {
     setBusy(true)
@@ -53,9 +70,7 @@ export function RuntimeSshAccessControl({
       await call()
       onChanged()
     } catch (error) {
-      toast.error(
-        readIpcErrorDetail(error) ?? (error instanceof Error ? error.message : String(error))
-      )
+      toast.error(readIpcErrorDetail(error) ?? errorMessage(error))
     } finally {
       setBusy(false)
     }
@@ -175,7 +190,7 @@ export function RuntimeSshAccessControl({
           id={targetFieldId}
           options={targets}
           value={targetId}
-          onChange={setTargetId}
+          onChange={setTarget}
           placeholder={t(
             'auto.components.settings.managedServers.access.chooseHost',
             'Choose a host'
@@ -191,7 +206,7 @@ export function RuntimeSshAccessControl({
           {...portError.props}
           value={remotePort}
           inputMode="numeric"
-          onChange={(event) => setRemotePort(event.target.value)}
+          onChange={(event) => setPort(event.target.value)}
         />
         {portError.hint}
       </div>

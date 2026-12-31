@@ -1,7 +1,7 @@
 import {
   BROWSER_INPUT_GUARD,
   BROWSER_INPUT_GUARD_ACK
-} from '../../../shared/browser/element-grab/browser-input-guard'
+} from '#shared/browser/element-grab/browser-input-guard'
 import {
   GRAB_NATIVE_KEY_POLICY,
   GRAB_NATIVE_KEY_REPORT,
@@ -10,13 +10,13 @@ import {
   guestFocusTakesTyping,
   type GrabChordPolicy,
   type GrabNativeKeyPolicy
-} from '../../../shared/browser/element-grab/browser-grab-native-keys'
-import { keybindingMatchesInput } from '../../../shared/keybindings/matching-input'
+} from '#shared/browser/element-grab/browser-grab-native-keys'
+import { keybindingMatchesInput } from '#shared/keybindings/matching-input'
 import {
   isBrowserGuestToolKey,
   isBrowserGrabActionKey
-} from '../../../shared/browser/element-grab/browser-grab-types'
-import { layoutLetterFromKeyEvent } from '../../../shared/keybindings/layout-letter'
+} from '#shared/browser/element-grab/browser-grab-types'
+import { layoutLetterFromKeyEvent } from '#shared/keybindings/layout-letter'
 
 function pageHasTextSelection(): boolean {
   const selection = window.getSelection()
@@ -187,16 +187,14 @@ export function installBrowserGuestNativeToolKeys(port: {
       const primaryMod = isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey
       if (primaryMod && !event.shiftKey && !event.repeat) {
         const cutKey = layoutLetterFromKeyEvent(event)
-        if (cutKey === 'x') {
-          if (!pageHasTextSelection()) {
-            event.preventDefault()
-            event.stopImmediatePropagation()
-            port.send(GRAB_NATIVE_KEY_REPORT, {
-              token: policy.token,
-              revision: policy.revision,
-              key: 'cut'
-            })
-          }
+        if (cutKey === 'x' && !pageHasTextSelection()) {
+          event.preventDefault()
+          event.stopImmediatePropagation()
+          port.send(GRAB_NATIVE_KEY_REPORT, {
+            token: policy.token,
+            revision: policy.revision,
+            key: 'cut'
+          })
         }
         return
       }

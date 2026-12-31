@@ -1,11 +1,11 @@
 import type { AppState } from '../../types'
-import type { DiffComment } from '../../../../../shared/file-review/diff-comment-types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import type { StoreObserverHost } from '../../store-observer-installers'
 import { findCopyRows } from './worktree-diff-comments-selector'
 import { findOwnedFolder, type DiffCommentOwner } from './diff-comment-owner'
 import { readDiffCommentsFromHost } from './diff-comment-host-write'
-import { diffCommentSendKey } from '@/components/notes/delivery/notes-send-in-flight'
-import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
+import { diffCommentSendKey } from '@/store/slices/diff-comments/notes-send-in-flight'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import {
   selectDetectedWorktreesByRepo,
   selectFolderWorkspaces,
@@ -20,7 +20,8 @@ const failedWritesByCopy = new Map<string, FailedWrites>()
 const trackedKeysByRepo = new Map<string, Set<string>>()
 
 function noteVersion(owner: DiffCommentOwner, note: DiffComment): string {
-  return `${diffCommentSendKey(owner, note)}@${note.sentAt ?? ''}`
+  // The send key ignores a Markdown note's path, but a rename is a new write.
+  return `${diffCommentSendKey(owner, note)}@${note.sentAt ?? ''}@${note.filePath}`
 }
 
 function track(key: string, failed: FailedWrites): void {
@@ -77,14 +78,14 @@ export function resolveDiffCommentsBaseAfterFailure(args: {
       const known = floorById.get(note.id) ?? (requestedById.has(note.id) ? note : undefined)
       return known ? [known] : []
     })
-    // Why: a base without these would add back what another client deleted; a note changed here since still returns.
+    // Why: a base without these would add back what another client deleted; a note edited (not just moved) here since still returns.
     const deletedElsewhere = floor.filter((note) => {
       const shown = requestedById.get(note.id)
       return (
         shown !== undefined &&
         !heldIds.has(note.id) &&
         !failed.removedIds.has(note.id) &&
-        noteVersion(owner, shown) === noteVersion(owner, note)
+        noteVersion(owner, { ...shown, filePath: note.filePath }) === noteVersion(owner, note)
       )
     })
     return [...base, ...deletedElsewhere]

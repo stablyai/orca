@@ -208,6 +208,20 @@ async function matchesDigest(file: string, expectedDigest: string): Promise<bool
   }
 }
 
+/** True for a copy still as Orca made it: by its recorded digest, or the same as its source. */
+export async function isUneditedProfileCopy(
+  target: string,
+  old: string,
+  orcaCopy: Buffer | undefined,
+  recordedDigest: string | undefined
+): Promise<boolean> {
+  return (
+    (recordedDigest !== undefined && (await matchesDigest(target, recordedDigest))) ||
+    (await sameBytes(target, old)) ||
+    (orcaCopy !== undefined && (await sameBytes(target, orcaCopy)))
+  )
+}
+
 async function realpathOrNull(path: string): Promise<string | null> {
   return realpath(path).catch(() => null)
 }
@@ -293,8 +307,6 @@ async function releaseEntry(
     await rm(`${target}${HISTORY_LINK_SUFFIX}`, { force: true })
     return
   }
-  const copy = orcaCopies[name]
-  const expectedDigest = copiedFileDigests[name]
   // Match provisioning's statSync: a dangling symlink in `next` is absent, so drop the old copy.
   const nextIsFile = await stat(join(next, name)).then(
     (stats) => stats.isFile(),
@@ -302,9 +314,7 @@ async function releaseEntry(
   )
   if (
     !nextIsFile &&
-    ((expectedDigest !== undefined && (await matchesDigest(target, expectedDigest))) ||
-      (await sameBytes(target, old)) ||
-      (copy !== undefined && (await sameBytes(target, copy))))
+    (await isUneditedProfileCopy(target, old, orcaCopies[name], copiedFileDigests[name]))
   ) {
     await unlink(target)
   }

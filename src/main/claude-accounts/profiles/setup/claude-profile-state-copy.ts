@@ -10,8 +10,13 @@ import {
   ClaudeProfileSurfaceError,
   type ClaudeProfileSurfaceOutcome
 } from '../claude-profile-report'
-import { readCopiedServers, saveCopiedServers } from './claude-profile-copied-servers'
 import {
+  nextCopiedServers,
+  readCopiedServers,
+  saveCopiedServers
+} from './claude-profile-copied-servers'
+import {
+  malformedProjectRecords,
   mergeClaudeProfileState,
   recordClaudeProfileState,
   retireClaudeProfileState,
@@ -53,9 +58,19 @@ export async function copyClaudeProfileState(
   if (input.kind === 'absent' && (!previous || !existing)) {
     return 'absent'
   }
-  const shared = input.kind === 'present' ? selectSharedClaudeProfileState(input.value) : {}
+  const personal = input.kind === 'present' ? input.value : {}
+  const shared = selectSharedClaudeProfileState(personal)
   const copiedServers = await readCopiedServers(copiedServersPath)
-  const record = recordClaudeProfileState(shared)
+  const nextCopied = nextCopiedServers(copiedServers, personal, shared)
+  const malformed = previous ? malformedProjectRecords(previous, personal) : {}
+  const given = recordClaudeProfileState(shared)
+  const record = { ...given, projects: { ...given.projects, ...malformed } }
+  const retirable = previous && {
+    ...previous,
+    projects: Object.fromEntries(
+      Object.entries(previous.projects).filter(([path]) => !Object.hasOwn(malformed, path))
+    )
+  }
   const writeRecord = async (value: ClaudeProfileStateRecord): Promise<void> => {
     const staged = `${recordPath}.${process.pid}.${randomUUID()}.tmp`
     try {
@@ -79,14 +94,14 @@ export async function copyClaudeProfileState(
   if (!existing) {
     const staged = `${target}.${process.pid}.${randomUUID()}.tmp`
     try {
-      const config = mergeClaudeProfileState({}, shared, copiedServers)
+      const config = mergeClaudeProfileState({}, shared, copiedServers, nextCopied)
       writeFileSync(staged, `${JSON.stringify(config, null, 2)}\n`, {
         flag: 'wx',
         mode: 0o600
       })
       // Publish atomically without replacing a file Claude created concurrently.
       if (publishFileWithoutOverwrite(staged, target)) {
-        await saveCopiedServers(copiedServersPath, copiedServers, shared)
+        await saveCopiedServers(copiedServersPath, copiedServers, nextCopied)
         return await saveRecord('synced')
       }
     } finally {
@@ -95,8 +110,8 @@ export async function copyClaudeProfileState(
   }
   // Preserve keys Claude added only in this account folder; drop what only the old source gave.
   const outcome = await updateClaudeGlobalConfig(target, (current) => {
-    const retired = previous ? retireClaudeProfileState(current, previous, shared) : current
-    const config = mergeClaudeProfileState(retired, shared, copiedServers)
+    const retired = retirable ? retireClaudeProfileState(current, retirable, shared) : current
+    const config = mergeClaudeProfileState(retired, shared, copiedServers, nextCopied)
     return JSON.stringify(config) === JSON.stringify(current)
       ? { kind: 'unchanged' }
       : { kind: 'changed', config }
@@ -107,6 +122,6 @@ export async function copyClaudeProfileState(
       `Profile Claude state is ${outcome}`
     )
   }
-  await saveCopiedServers(copiedServersPath, copiedServers, shared)
+  await saveCopiedServers(copiedServersPath, copiedServers, nextCopied)
   return saveRecord(outcome === 'updated' ? 'merged' : 'unchanged')
 }

@@ -1,8 +1,14 @@
 // Live turn-activity state and turn-end status/reply resolution for Lark.
-import type { JournalConnectorReplyOutcome } from '../../shared/agent-session/journal/journal-connector-reply'
-import { connectorReplyTurnOutcome } from '../../shared/agent-session/journal/journal-connector-reply-turn'
-import type { ConnectorFailure } from '../../shared/connectors/connector-cloud-contract'
-import type { ConnectorTurnActivityStep } from '../../shared/connectors/connector-turn-activity-contract'
+import {
+  isSystemNote,
+  type JournalConnectorReplyOutcome
+} from '#shared/agent-session/journal/journal-connector-reply'
+import { connectorReplyTurnOutcome } from '#shared/agent-session/journal/journal-connector-reply-turn'
+import type { ConnectorFailure } from '#shared/connectors/connector-cloud-contract'
+import type {
+  ConnectorTurnActivity,
+  ConnectorTurnActivityStep
+} from '#shared/connectors/connector-turn-activity-contract'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import {
   localReplyText,
@@ -13,11 +19,14 @@ import { LARK_STEP_TITLE_MAX_CHARS, clipCardChars } from './lark-progress-cards'
 export type LarkTurnActivityState = {
   currentActivity?: string
   currentIsCommand?: boolean
+  currentOwn?: ConnectorTurnActivity['own']
   planSteps?: ConnectorTurnActivityStep[]
   lastPatchedKey?: string
   pendingPatch?: { messageId: string; key: string; count: number }
   trailingPatchTimer?: ReturnType<typeof setTimeout>
   failedPatchRetries?: number
+  /** Rate limits in a row, and how long the last one holds the next patch back. */
+  rateLimit?: { count: number; waitMs: number }
 }
 
 const MAX_TRACKED_PLAN_STEPS = 20
@@ -25,12 +34,15 @@ const MAX_TRACKED_PLAN_STEPS = 20
 /** Records the latest live activity line and bounded explicit plan snapshot on a running turn. */
 export function recordLarkTurnActivity(
   state: LarkTurnActivityState,
-  event: { text?: string; command?: true; steps?: readonly ConnectorTurnActivityStep[] }
+  event: Pick<ConnectorTurnActivity, 'text' | 'command' | 'own'> & {
+    steps?: readonly ConnectorTurnActivityStep[]
+  }
 ): void {
   const text = event.text ? clipCardChars(event.text, LARK_STEP_TITLE_MAX_CHARS) : ''
   if (text) {
     state.currentActivity = text
     state.currentIsCommand = event.command === true
+    state.currentOwn = event.own
   }
   state.planSteps = event.steps?.length
     ? event.steps.slice(0, MAX_TRACKED_PLAN_STEPS).map((step) => ({
@@ -41,7 +53,7 @@ export function recordLarkTurnActivity(
 }
 
 export function resolveLarkSettledStatusKind(outcome: string): 'done' | 'failed' | 'stopped' {
-  if (outcome === 'stop_covered') {
+  if (outcome === 'stop_covered' || outcome === 'cancelled') {
     return 'stopped'
   }
   if (
@@ -56,26 +68,15 @@ export function resolveLarkSettledStatusKind(outcome: string): 'done' | 'failed'
 }
 
 export function resolveLarkSettledTurnFields(
-  fill: { tookMs?: number; filledAt: number },
+  fill: { tookMs?: number; filledAt: number; turnStartedAt?: number },
   claimed?: { createdAt?: number }
 ): { tookMs?: number } {
+  // A group's card comes late in its turn.
+  const startedAt = (isSystemNote(fill) ? undefined : fill.turnStartedAt) ?? claimed?.createdAt
   const derivedMs =
-    claimed?.createdAt !== undefined && fill.filledAt > claimed.createdAt
-      ? fill.filledAt - claimed.createdAt
-      : undefined
+    startedAt !== undefined && fill.filledAt > startedAt ? fill.filledAt - startedAt : undefined
   const tookMs = fill.tookMs ?? derivedMs
   return tookMs !== undefined ? { tookMs } : {}
-}
-
-/** Resolves the footer text for a new final answer card (omits duration when the folded card above shows it). */
-export function resolveLarkAnswerFooter(
-  botName: string,
-  fill: { outcome: string; tookMs?: number },
-  hasFoldedStatusCard: boolean
-): string {
-  return !hasFoldedStatusCard && fill.outcome === 'answered' && fill.tookMs !== undefined
-    ? `${botName} · Took ${Math.max(1, Math.round(fill.tookMs / 1_000))}s`
-    : botName
 }
 
 /** Maps a direct (no-journal) turn-ended event through the same outcome/copy helpers as the outbox path. */

@@ -1,12 +1,20 @@
-import { withoutBlockedFullAccessWords } from '../../../../shared/agent-launch/permissions/agent-full-access-args'
+import { withoutBlockedFullAccessWords } from '#shared/agent-launch/permissions/agent-full-access-args'
 import type { ClaudeLateDispatchOutcome } from '../claude-structured-dispatch-state'
 import type { AgentSessionAcquisition } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import { claudeChatConnectionOpener } from '../../relay/claude-kept-agent-connection'
+import {
+  launchedAgentCliOwner,
+  type AgentCliOwner
+} from '../../../agent-cli-update/agent-cli-own-install'
+import {
+  claudeChatConnectionOpener,
+  keptClaudeAgentRelay
+} from '../../relay/claude-kept-agent-connection'
 import { allowedClaudeLaunchOptions } from '../launch/claude-structured-permission-options'
 import { claudeLaunchPermissions } from '../permissions/claude-structured-inbound-control'
 import * as replay from '../turns/claude-replay-turn-resolution'
 import { claudeFrameSendFacts } from '../turns/claude-command-lifecycle'
 import { claudeSessionStateEndsTurn } from '../turns/claude-session-state-turn-over'
+import { reportClaudeHeldSends } from '../dispatch/claude-held-send-reports'
 import { settleClaudeTurnEndWaiters } from '../turns/claude-request-end-wait'
 import * as proof from '../startup/claude-structured-init-proof'
 import { withClaudeConfigDirEnv } from '../launch/claude-config-dir-pin'
@@ -35,6 +43,7 @@ import { observeClaudeRootInit } from '../permissions/claude-permission-mode-lad
 import { claudeBypassRefused } from '../permissions/claude-full-access-refusal'
 import {
   acceptsClaudeAcquisitionMessage,
+  reportClaudeSystemDefaultSignIn,
   withoutKeptClaudeUsage,
   withClaudeAcquisitionUsage
 } from './claude-structured-acquisition-frames'
@@ -63,13 +72,16 @@ export async function acquireClaudeSession(
       : outcome.endsClaudeStartup(error) && startup.fail(error))
     initProof.reject(error)
   }
+  // Until proven, and for a kept agent, nobody can say whose Claude Code runs.
+  let cliOwner: AgentCliOwner = 'unknown'
   const delivery = { attempt, initProof, callbacks, sessionId, sessions }
   const translator = journal.createClaudeSessionJournalTranslator(
     input.events,
     String(input.fence),
     delivery,
     () => (liveSession && sessions.get(sessionId) === liveSession ? liveSession : null),
-    (message) => startup.accept(claudeStartupResultError(message))
+    (message) => startup.accept(claudeStartupResultError(message)),
+    () => cliOwner
   )
   const contextActivity = translator?.contextActivity ?? 0
   const recordTurnEnd = claudeTurnResumePointWriter(sessionId, sessions, deps)
@@ -108,16 +120,21 @@ export async function acquireClaudeSession(
     }
     observedLeafUuid = readClaudeTranscriptEntryUuid(message) ?? observedLeafUuid
     const leafAtFrame = observedLeafUuid
+    const idle = claudeSessionStateEndsTurn(message)
     if (liveSession) {
       liveSession.leafUuid = observedLeafUuid
       observations.observeClaudeSessionFrameFacts(liveSession, message)
       if (message.type === 'result' && sessions.get(sessionId) === liveSession) {
         reportClaudeOptions(liveSession, sessions, input, deps.requestTimeoutMs, attempt, callbacks)
       }
-      if (claudeSessionStateEndsTurn(message) && sessions.get(sessionId) === liveSession) {
+      if (idle && sessions.get(sessionId) === liveSession) {
         settleClaudeTurnEndWaiters(liveSession)
       }
     }
+    const commandAnswer =
+      liveSession && (idle || (message.type === 'result' && isRootClaudeFrame(message)))
+        ? replay.claudeCommandAnswer(liveSession, message)
+        : undefined
     // Publish the echoed turn before settling its send to avoid transient idle status.
     const settlements: ClaudeLateDispatchOutcome[] = []
     const turnOrigin = liveSession
@@ -156,6 +173,7 @@ export async function acquireClaudeSession(
             ...(requestedAt === null || requestedAt === undefined ? {} : { requestedAt }),
             ...(turnOrigin?.clientMessageId ? { clientMessageId: turnOrigin.clientMessageId } : {}),
             ...sendFacts,
+            ...(commandAnswer && { commandAnswer }),
             ...observedAt
           })
           // Final snapshots and the turn settlement must reach the journal before its leaf can move.
@@ -216,6 +234,14 @@ export async function acquireClaudeSession(
       )
     )
     attempt.connection = connection
+    // A kept agent never ran this launch's command.
+    if (!keptClaudeAgentRelay(connection)) {
+      void launchedAgentCliOwner({
+        command: launch.pathToClaudeCodeExecutable,
+        prefixArgs: launch.prefixArgs,
+        custom: launch.configuredProgram !== undefined
+      }).then((owner) => (cliOwner = owner))
+    }
     naming?.attach(connection)
     unbindReadingControl = journal.bindClaudeConnectionJournalControls(
       input.events,
@@ -267,6 +293,8 @@ export async function acquireClaudeSession(
     })
     session.reportedOptions = observedOptions
     liveSession = session
+    reportClaudeSystemDefaultSignIn(input, session)
+    reportClaudeHeldSends(session, () => deps.onHeldSendsChanged?.({ sessionId }))
     session.firstRootInit = firstRootInit
     session.orderedPermissionMode = permissions.orderedMode
     session.liveFullAccess = permissions.liveFullAccess

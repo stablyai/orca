@@ -1,15 +1,14 @@
 import { runtimeTargetForWorktreeOwner } from '../listing/worktree-owner-target'
-import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import { normalizeWorkspaceAttachmentUpdate } from '../../../../../../shared/workspace-attachments/workspace-attachments'
+import type { Worktree } from '#shared/worktree/types'
+import { normalizeWorkspaceAttachmentUpdate } from '#shared/workspace-attachments/workspace-attachments'
 import type { WorktreeSlice } from '../worktree-slice-contract'
-import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
 import { deriveGitIdentityDisplayName } from './detached-head-display-name'
 import {
   hostedReviewClearUpdates,
   type HostedReviewClearUpdates
-} from '../../../../../../shared/worktree/hosted-review/hosted-review-branch-ownership'
+} from '#shared/worktree/hosted-review/hosted-review-branch-ownership'
 import { observeDetachedHostedReviewOwner } from './detached-hosted-review-owners'
 import {
   applyHostedReviewLinkClear,
@@ -23,7 +22,7 @@ import {
 import {
   canonicalHostedReviewBranchIdentity,
   CLEARED_HOSTED_REVIEW_LINK_UPDATES
-} from '../../../../../../shared/worktree/hosted-review/hosted-review-links'
+} from '#shared/worktree/hosted-review/hosted-review-links'
 import {
   reviewClearTombstoneKey,
   worktreeCopyOwnerKey,
@@ -31,14 +30,12 @@ import {
 } from './worktree-copy-review-clear'
 import { persistWorktreeMeta } from './worktree-meta-persist'
 import { withRepoHostOwnership } from '../listing/worktree-host-ownership'
-import { getRepoRegistrationHostIds } from '../../../../../../shared/repository/repo-host-identity'
+import { getRepoRegistrationHostIds } from '#shared/repository/repo-host-identity'
 import { isRuntimeSelectorNotFoundError } from '../listing/runtime-worktree-rpc-errors'
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import { worktreeGitRows } from '@/lib/workspace/ownership/worktree-git-rows'
 import { selectDetectedWorktreesByRepo } from '../../../workspaces/catalog/workspace-record-fields'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 /** The one host registering `repoId`, which its listings stamp rows with; else undefined. */
 function soleRegistrationHostId(
@@ -50,8 +47,8 @@ function soleRegistrationHostId(
 }
 
 export function createUpdateWorktreeGitIdentity(
-  set: WorktreeSliceSet,
-  get: WorktreeSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): WorktreeSlice['updateWorktreeGitIdentity'] {
   return (worktreeId, identity, ownerHostId) => {
     let shouldPersistHostedReviewClear = false

@@ -116,14 +116,6 @@ export function getRendererLanguageDetection(): UiLanguageDetection {
   return rendererDetection ?? getBrowserLanguageDetection()
 }
 
-export function shouldShowLanguageSwitcher(detection: UiLanguageDetection): boolean {
-  return (
-    detection.source === 'browser-fallback' ||
-    detection.status !== 'supported' ||
-    detection.locale !== 'en'
-  )
-}
-
 export function resolveUiLocale(
   language: UiLanguage,
   systemLocale: string | undefined = DEFAULT_UI_LOCALE

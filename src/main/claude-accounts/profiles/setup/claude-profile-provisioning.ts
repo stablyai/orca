@@ -1,22 +1,11 @@
-import {
-  markerName,
-  planOwnedBindingRemoval
-} from '../../../claude/agent-view/agent-view-binding-plan'
-import {
-  parseClaudeAgentViewBindings,
-  removeClaudeAgentViewBindings
-} from '../../../claude/agent-view/agent-view-keybindings'
+import { markerName } from '../../../claude/agent-view/agent-view-binding-plan'
 import { createHash } from 'node:crypto'
 import { readdirSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { resolveClaudeGlobalConfigFileAsync } from '../../../claude/configuration/claude-folder-trust-file-async'
 import { CLAUDE_PROFILE_HISTORY_DIRS, mergeClaudeProfileDirectory } from './claude-profile-history'
-import {
-  readClaudeProfileObject,
-  resolveClaudeDefaultHome,
-  type ClaudeProfileRead
-} from '../claude-profile-paths'
+import { readClaudeProfileObject, resolveClaudeDefaultHome } from '../claude-profile-paths'
 import { lstatIfPresent } from './claude-profile-prompt-history'
 import {
   createClaudeProfileReport,
@@ -24,6 +13,7 @@ import {
   warnClaudeProfile,
   type ClaudeProfileReport
 } from '../claude-profile-report'
+import { personalKeybindings } from './claude-profile-keybindings'
 import { syncClaudeProfileSettings } from './claude-profile-settings'
 import type { ClaudeProfileSettingsWrite } from './claude-profile-settings-digests'
 import { copyClaudeProfileState } from './claude-profile-state-copy'
@@ -34,7 +24,8 @@ import {
   linkClaudeProfileSkills,
   privateProfileFiles,
   PRIVATE_FILES,
-  SETTINGS_FILES
+  SETTINGS_FILES,
+  type ClaudeProfileCopyRecord
 } from './claude-profile-sharing'
 
 export const CLAUDE_PROFILE_MEMORY_IMPORT = '@~/.claude/CLAUDE.md\n'
@@ -143,22 +134,6 @@ function isSharedEntry(name: string): boolean {
   )
 }
 
-function personalKeybindings(
-  source: Buffer,
-  marker: ClaudeProfileRead<Record<string, unknown>>
-): Buffer {
-  if (marker.kind !== 'present') {
-    return source
-  }
-  const raw = source.toString('utf8')
-  const config = parseClaudeAgentViewBindings(raw)
-  if (!config) {
-    return source
-  }
-  const { removals } = planOwnedBindingRemoval(config, marker.value)
-  return removals.length ? Buffer.from(removeClaudeAgentViewBindings(raw, removals)) : source
-}
-
 /** Call after ownership checks on the execution host; preserve account-bound state and credentials. */
 export async function provisionClaudeProfile(args: {
   profileHome: string
@@ -177,6 +152,8 @@ export async function provisionClaudeProfile(args: {
   onSettingsWrite?: (write: ClaudeProfileSettingsWrite) => void
   /** Filled with SHA-256 digests of regular files Orca copied, so folder switches drop stale copies. */
   copiedFiles?: Record<string, string>
+  /** True for a file still as Orca copied it from the folder this account is leaving. */
+  isPreviousCopy?: (name: string) => Promise<boolean>
 }): Promise<ClaudeProfileReport> {
   const platform = args.platform ?? process.platform
   const defaultHome = resolveClaudeDefaultHome(args.userHome, args.userConfigDir)
@@ -185,7 +162,8 @@ export async function provisionClaudeProfile(args: {
   const imported = resolve(defaultHome) === resolve(args.userHome, '.claude')
   let names: string[] = []
   try {
-    names = readdirSync(defaultHome)
+    // Bun lists a folder unsorted.
+    names = readdirSync(defaultHome).sort()
   } catch (error) {
     if (!isDefinitiveAbsence(error)) {
       warnClaudeProfile(report, 'profile', error)
@@ -203,9 +181,18 @@ export async function provisionClaudeProfile(args: {
   }
   const isPrivateFile = privateProfileFiles(defaultHome, privatePaths, settingsPaths)
   // Always visit skills: links in the account folder can outlive the personal folder.
-  for (const name of new Set([...names.filter(isSharedEntry), 'skills'])) {
+  const entries = new Set([...names.filter(isSharedEntry), 'skills'])
+  // The marker describes the keybindings.json beside it: visit it last, once that file is settled.
+  if (entries.delete(markerName)) {
+    entries.add(markerName)
+  }
+  for (const name of entries) {
     const heldName = args.skipManagedHooks ? name.toLowerCase() : undefined
-    if (heldName === markerName) {
+    // A kept keybindings.json keeps its own marker.
+    if (
+      heldName === markerName ||
+      (name === markerName && report.surfaces['keybindings.json'] === 'user-owned')
+    ) {
       continue
     }
     const source = join(defaultHome, name)
@@ -224,7 +211,7 @@ export async function provisionClaudeProfile(args: {
       const entry = statSync(source, { throwIfNoEntry: false })
       const personalOnly = heldName === 'keybindings.json'
       if (!personalOnly && entry?.isDirectory()) {
-        const outcome = linkClaudeProfileDirectory(source, target, platform)
+        const outcome = await linkClaudeProfileDirectory(source, target, platform)
         // Why: a pane's `claude` can run before setup and create e.g. plugins/installed_plugins.json.
         return outcome === 'user-owned' && args.firstSetup && lstatIfPresent(target)?.isDirectory()
           ? mergeClaudeProfileDirectory(
@@ -245,19 +232,43 @@ export async function provisionClaudeProfile(args: {
       ) {
         return 'absent'
       }
+      const memoryImport = name === 'CLAUDE.md' && imported
+      const withoutShortcut = (raw: Buffer, home: string): Buffer =>
+        personalKeybindings(raw, readClaudeProfileObject(join(home, markerName)))
       let render: ((raw: Buffer) => Buffer) | undefined
       if (personalOnly) {
-        render = (raw) =>
-          personalKeybindings(raw, readClaudeProfileObject(join(defaultHome, markerName)))
-      } else if (name === 'CLAUDE.md' && imported) {
+        render = (raw) => withoutShortcut(raw, defaultHome)
+      } else if (memoryImport) {
         render = () => Buffer.from(CLAUDE_PROFILE_MEMORY_IMPORT)
       }
-      const recordCopy = args.copiedFiles
-        ? (bytes: Buffer) => {
-            args.copiedFiles![name] = createHash('sha256').update(bytes).digest('hex')
+      const record: ClaudeProfileCopyRecord = {
+        path: join(dirname(args.profileHome), `${name}.copied`),
+        missing: (await args.isPreviousCopy?.(name))
+          ? 'copy'
+          : // Orca only ever wrote the import line, so any other memory is the user's.
+            memoryImport
+            ? 'edited'
+            : args.firstSetup
+              ? 'copy'
+              : 'compare-times'
+      }
+      if (name.toLowerCase() === 'keybindings.json') {
+        // Adding and removing Orca's shortcut can leave other whitespace behind.
+        record.userText = (raw, home) =>
+          withoutShortcut(raw, home).toString('utf8').replace(/\s/g, '')
+      }
+      return copyClaudeProfileFile(
+        source,
+        target,
+        render,
+        // The marker is Orca's own state, so it holds no edits to keep.
+        name === markerName ? undefined : record,
+        (bytes) => {
+          if (args.copiedFiles) {
+            args.copiedFiles[name] = createHash('sha256').update(bytes).digest('hex')
           }
-        : undefined
-      return copyClaudeProfileFile(source, target, render, recordCopy)
+        }
+      )
     })
   }
   for (const name of SETTINGS_FILES) {

@@ -2,21 +2,21 @@
 // Read that file (no Claude process) before the death settlement, so a finished turn isn't cut.
 
 import { join } from 'node:path'
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphore'
-import { isLegacyAgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { activeProviderContext } from '../../../shared/agent-session/conversation-context/agent-session-provider-context'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
+import { isLegacyAgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { activeProviderContext } from '#shared/agent-session/conversation-context/agent-session-provider-context'
 import {
   CLAUDE_STRUCTURED_HANDLE_NAMESPACE,
   claudeProviderHandleLeafUuid,
   isAgentSessionProviderHandleInNamespace
-} from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { agentJournalItemKey as itemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { agentJournalItemKey as itemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   agentJournalTurnBody,
   readAgentJournalTurn
-} from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+} from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import type { StructuredAgentSessionGoneRun } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
 import { createAtRestHistorySink } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-at-rest-history-sink'
@@ -28,7 +28,7 @@ import { catchUpClaudeTranscript } from './claude-transcript-catch-up'
 import { claudeTurnPromptUuid } from './claude-turn-prompt-uuid'
 import { scanClaudeUsageLimitProof } from './claude-usage-limit-proof'
 import type { ClaudeTranscriptTurnEnd } from './claude-transcript-turn-end'
-import { isStructuredAgentSessionCommandTurnId } from '../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
+import { isStructuredAgentSessionCommandTurnId } from '#shared/agent-session/view/structured-agent-session-command-turn-identity'
 import { claudeTranscriptPromptUuids } from './claude-transcript-item-reader'
 import { readClaudeTranscriptTail, type ClaudeTranscriptTail } from './claude-transcript-tail'
 
@@ -166,7 +166,7 @@ export async function catchUpClaudeGoneRun(
       claudeConfigDir: found.home,
       transcriptPath: found.filePath,
       ...(cwd ? { cwd } : {}),
-      sink: createAtRestHistorySink(journal, record.currentFence),
+      sink: createAtRestHistorySink(input),
       timeoutMs: IMPORT_MS,
       assertCurrent,
       signal,

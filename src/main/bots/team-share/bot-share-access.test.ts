@@ -3,20 +3,18 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import nacl from 'tweetnacl'
 import { describe, expect, it, vi } from 'vitest'
-import type { Bot } from '../../../shared/bot-types'
-import { botHomeActsFor, botShareAskerOf } from '../../../shared/bots/bot-home-of'
-import type { BotShare } from '../../../shared/bots/bot-team-shares'
+import type { Bot } from '#shared/bot-types'
+import { botHomeActsFor, botShareAskerOf } from '#shared/bots/chats/bot-home-of'
+import type { BotShare } from '#shared/bots/sharing/bot-team-shares'
 import { postSlackMirrorMessage } from '../../external-conversations/slack-mirror-cloud'
-import { journalCloseLabel } from '../bot-memory-journal'
-import { askedByLine } from '../bot-owner-writes'
-import { botTurnAskerLine, botTurnAudienceOf } from '../bot-turn-audience'
-import { makeTestBot } from '../bot.test-fixture'
-import { installOrcaServerSignIn } from '../../orca-profiles/orca-server-sign-in-slot'
+import { journalCloseLabel } from '../soul-memory/bot-memory-journal'
+import { askedByLine } from '../access/bot-owner-writes'
+import { botTurnAskerLine, botTurnAudienceOf } from '../turns/bot-turn-audience'
+import { makeTestBot } from '../core/bot.test-fixture'
 import { typedByOf } from '../../runtime/rpc/callers/rpc-caller-typed-by'
-import { ownerActor } from '../../runtime/rpc/methods/bots-items-owner-person'
+import { ownerActor } from '../../runtime/rpc/methods/bots/items/owner-person'
 import { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
 import { botShareAsker } from './bot-share-chats'
-import { hostOwnerName } from './bot-share-scoped-view'
 import { botShareListedBots, removeBotShare, type BotShareDevices } from './bot-share-access'
 
 const alice: BotShare = {
@@ -30,78 +28,6 @@ const alice: BotShare = {
 const bob: BotShare = { kind: 'invite', shareId: 'share-bob', email: 'bob@example.com', addedAt: 1 }
 
 describe('teammate access from the share list', () => {
-  it('lists a teammate the shared bot alone, never whom else it is shared with', () => {
-    const shared = makeTestBot({ id: 'bot-1', shares: [alice, bob] })
-    const other = makeTestBot({ id: 'bot-2', shares: [bob] })
-    const listed = botShareListedBots([shared, other], { botId: 'bot-1', accountId: 'acct-alice' })
-    expect(listed.map((bot) => bot.id)).toEqual(['bot-1'])
-    expect(JSON.stringify(listed)).not.toMatch(/example\.com|share-alice|share-bob/)
-  })
-
-  it('names a teammate only those who joined, by name else email, the owner by name else email too', () => {
-    const unnamed: BotShare = {
-      kind: 'account',
-      shareId: 'share-carol',
-      accountId: 'acct-carol',
-      email: 'carol@example.com',
-      addedAt: 1,
-      acceptedAt: 1
-    }
-    const pending: BotShare = {
-      kind: 'account',
-      shareId: 'share-dan',
-      accountId: 'acct-dan',
-      name: 'Dan',
-      email: 'dan@example.com',
-      addedAt: 1
-    }
-    const shared = makeTestBot({
-      id: 'bot-1',
-      chatSessionId: 'owner-home',
-      shares: [{ ...alice, acceptedAt: 1, homeSessionId: 'alice-home' }, unnamed, pending]
-    })
-    const [listed] = botShareListedBots([shared], { botId: 'bot-1', accountId: 'acct-carol' }, null)
-    expect(listed!.shareViewer).toEqual({
-      accountId: 'acct-carol',
-      ownerName: null,
-      // So a view of the owner's workspace knows its Home tab.
-      ownerHomeSessionId: 'owner-home',
-      teammates: [
-        { accountId: 'acct-alice', name: 'Alice', joined: true, homeSessionId: 'alice-home' },
-        { accountId: 'acct-carol', name: 'carol@example.com', joined: true }
-      ]
-    })
-    expect(JSON.stringify(listed)).not.toMatch(/alice@example\.com|dan@example\.com|acct-dan/)
-  })
-
-  it('names the owner to a teammate by display name, else email, else null when neither is set', () => {
-    const setStatus = (status: Record<string, unknown>) =>
-      installOrcaServerSignIn(
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the owner's name reads only status().
-        {
-          status: () => status,
-          dispose: () => {}
-        } as never
-      )
-    try {
-      setStatus({ state: 'signed-in', displayName: 'Sam', email: 'host@example.com' })
-      expect(hostOwnerName()).toBe('Sam')
-      setStatus({ state: 'signed-in', displayName: null, email: 'host@example.com' })
-      expect(hostOwnerName()).toBe('host@example.com')
-      setStatus({ state: 'signed-in', displayName: '   ', email: 'host@example.com' })
-      expect(hostOwnerName()).toBe('host@example.com')
-      setStatus({ state: 'signed-in', displayName: null, email: null })
-      expect(hostOwnerName()).toBeNull()
-      // Old status record without an email field.
-      setStatus({ state: 'signed-in' })
-      expect(hostOwnerName()).toBeNull()
-      setStatus({ state: 'signed-out', email: 'host@example.com' })
-      expect(hostOwnerName()).toBeNull()
-    } finally {
-      installOrcaServerSignIn(null)
-    }
-  })
-
   it('lists a teammate the bot’s row, avatar, people and connectors, never the links’ account; the owner’s Home by its id alone', () => {
     const shared = makeTestBot({
       id: 'bot-1',
@@ -266,9 +192,11 @@ describe('teammate access from the share list', () => {
     ).not.toContain('carol@example.com')
 
     const actor = ownerActor(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ownerActor reads caller, callerScope, and runtime.bots only.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ownerActor reads caller, callerScope, and runtime.parts.bots.records only.
       {
-        runtime: { bots: { assertEnabled: () => {}, list: () => [shared] } },
+        runtime: {
+          parts: { bots: { records: { assertEnabled: () => {}, list: () => [shared] } } }
+        },
         caller: { kind: 'paired-device', deviceId: 'dev-carol' },
         callerScope: { kind: 'bot-share', botId: 'bot-1', accountId: 'acct-carol' }
       } as never
@@ -281,16 +209,26 @@ describe('teammate access from the share list', () => {
     process.env.ORCA_TEST_TEAM_SHARING = '1'
     try {
       const server = new OrcaRuntimeRpcServer({
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: pairedDeviceTypist reads only runtime.bots.list().
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: pairedDeviceTypist reads only runtime.parts.bots.records.list().
         runtime: {
-          bots: { list: () => [shared] },
-          configureNotificationDismissalStore: () => {},
-          onBotsWritten: () => () => {},
-          republishClientHostedBrowserRows: () => {}
+          parts: {
+            bots: {
+              onBotsWritten: () => () => {},
+              records: {
+                list: () => [shared],
+                shareRoles: { onAccessChanged: () => () => {}, endSignIns: () => {} }
+              }
+            },
+            events: { mobileNotifications: { configureDismissalStore: () => {} } },
+            host: { setHasPairedRemoteClients: () => {} },
+            browser: { republishClientHostedBrowserRows: () => {} },
+            sidebar: {},
+            window: {}
+          }
         } as never,
         userDataPath: dir
       })
-      server['loadPairingIdentity']()
+      server['parts'].identity.load()
       const device = await server.getBotShareDevices()!.add({
         botId: 'bot-1',
         accountId: 'acct-carol',
@@ -300,7 +238,12 @@ describe('teammate access from the share list', () => {
       const typedBy = typedByOf({
         caller: { kind: 'paired-device', deviceId: device.deviceId },
         runtime: {
-          pairedDeviceAccount: (deviceId, claim) => server.pairedDeviceTypist(deviceId, claim)
+          parts: {
+            host: {
+              pairedDeviceAccount: (deviceId, claim) => server.pairedDeviceTypist(deviceId, claim)
+            },
+            bots: {}
+          }
         }
       })
       const posted: unknown[] = []

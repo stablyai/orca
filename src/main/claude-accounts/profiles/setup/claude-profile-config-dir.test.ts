@@ -11,6 +11,7 @@ import {
   realpathSync,
   rmSync,
   symlinkSync,
+  utimesSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -217,6 +218,24 @@ describe('Claude account config folder', () => {
       expect(existsSync(join(home, 'CLAUDE.md'))).toBe(false)
     }
   )
+
+  it('replaces a copy made before copies were recorded, and keeps one the user edited', async () => {
+    const { userHome, personal, home, setUp } = fixture()
+    const customA = join(userHome, '.claude-a')
+    mkdirSync(customA, { recursive: true })
+    expect((await setUp()).outcome).toBe('prepared')
+    rmSync(join(dirname(home), 'CLAUDE.md.copied'))
+    // The account's copy is newer than the chosen folder's file, as for a long-used folder.
+    writeFileSync(join(personal, 'CLAUDE.md'), 'personal memory\n')
+    utimesSync(join(personal, 'CLAUDE.md'), new Date(0), new Date(0))
+    expect((await setUp(personal)).outcome).toBe('prepared')
+    expect(readFileSync(join(home, 'CLAUDE.md'), 'utf8')).toBe('personal memory\n')
+
+    writeFileSync(join(home, 'CLAUDE.md'), 'edited in the account\n')
+    writeFileSync(join(customA, 'CLAUDE.md'), 'memory from A\n')
+    expect((await setUp(customA)).outcome).toBe('prepared')
+    expect(readFileSync(join(home, 'CLAUDE.md'), 'utf8')).toBe('edited in the account\n')
+  })
 
   it('refuses a folder switch when the new folder has malformed settings.json and keeps the old source', async () => {
     const { work, personal, home, setUp } = fixture()

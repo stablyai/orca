@@ -1,9 +1,9 @@
-import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   isWslHookRelayConnectionId,
   WSL_HOOK_RELAY_CONNECTION_PREFIX
-} from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
-import { toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
+} from '#shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+import { toWindowsWslPath } from '#shared/file-access/wsl-paths'
 import {
   blockedWslDistroForPath,
   runAsWslUserAct,
@@ -34,7 +34,7 @@ export function nativeChatTranscriptDistro(
 
 /**
  * Opening or paging a chat is a user act: start its stopped distro so the gated transcript reads
- * that follow can run (E9). Later watch and poll reads stay background and never start it.
+ * that follow can run. Later watch and poll reads stay background and never start it.
  */
 export async function wakeNativeChatTranscriptDistro(distro: string | null): Promise<void> {
   if (

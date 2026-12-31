@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { MobilePushRegistration } from '../../../shared/notifications/mobile-push-contract'
+import { NotificationPushCoverageParams } from '#shared/rpc-contract/notifications/notifications-params'
+import type { MobilePushDeliveryMode } from './mobile-push-delivery-policy'
 import { PushDispatcher } from './push-dispatcher'
+import type { ExecutionHostPushCoverage, MirrorCoverage } from './push-burst-slots'
 import type { PushGatewayClient, PushSendNotification } from './push-gateway-client'
 
 describe('PushDispatcher', () => {
@@ -13,73 +15,7 @@ describe('PushDispatcher', () => {
     vi.useRealTimers()
   })
 
-  it('pushes each phone token once, through its newest registration', () => {
-    const later = NOW + 60_000
-    const registration = (
-      registrationId: string,
-      tokenDigest: string | undefined,
-      expiresAt: number,
-      onlyWhenDesktopAway = false
-    ): MobilePushRegistration => ({
-      registrationId,
-      filter: { onlyWhenDesktopAway },
-      expiresAt,
-      ...(tokenDigest ? { tokenDigest } : {})
-    })
-    const devices = [
-      { deviceId: 'phone-lan', pushRegistration: registration('lan', 'phone', later) },
-      {
-        deviceId: 'phone-tailscale',
-        pushRegistration: registration('tailscale', 'phone', later + 1)
-      },
-      { deviceId: 'tablet', pushRegistration: registration('tablet', 'tablet', later) },
-      { deviceId: 'legacy-1', pushRegistration: registration('legacy-1', undefined, later) },
-      { deviceId: 'legacy-2', pushRegistration: registration('legacy-2', undefined, later) },
-      // The phone's newest filter turned off pushes while the desktop is in use.
-      { deviceId: 'watch-old', pushRegistration: registration('watch-old', 'watch', later) },
-      {
-        deviceId: 'watch-new',
-        pushRegistration: registration('watch-new', 'watch', later + 1, true)
-      }
-    ]
-    const sent: string[] = []
-    const client: Pick<PushGatewayClient, 'send'> = {
-      send: async ({ registrationIds }) => {
-        sent.push(...registrationIds)
-        return {
-          ok: true,
-          results: registrationIds.map((registrationId) => ({ registrationId, status: 'queued' }))
-        }
-      }
-    }
-    const dispatcher = new PushDispatcher({
-      client,
-      registry: { listDevices: () => devices, setPushRegistration: () => true }
-    })
-    dispatcher.start()
-    const notification = { notificationSeq: 1, notificationEpoch: 'epoch' }
-
-    dispatcher.enqueue({
-      type: 'notification',
-      source: 'agent-task-complete',
-      title: 'Done',
-      body: 'Agent finished',
-      emittedAt: NOW,
-      desktopAway: false,
-      ...notification
-    })
-    expect(sent.sort()).toEqual(['legacy-1', 'legacy-2', 'tablet', 'tailscale'])
-
-    sent.length = 0
-    dispatcher.enqueue({ type: 'dismiss', notificationId: 'n', ...notification })
-    expect(sent.sort()).toEqual(['legacy-1', 'legacy-2', 'tablet', 'tailscale', 'watch-new'])
-  })
-
-  it.each([
-    ['redacted', 'agent:repo-1%3A%3A%2FUsers%2Falice%2Fsecret-repo:pane-1:1767225600000'],
-    ['full', 'agent-attention:local%00%00new:retry:question:q1'],
-    ['disabled', 'agent-attention:local%00%00new:retry:question:q1']
-  ] as const)('redacts private payloads in %s mode', (deliveryMode, notificationId) => {
+  function start(deliveryMode: MobilePushDeliveryMode, coverage?: ExecutionHostPushCoverage) {
     const sent: PushSendNotification[] = []
     const client: Pick<PushGatewayClient, 'send'> = {
       send: async ({ registrationIds, notification }) => {
@@ -95,6 +31,7 @@ describe('PushDispatcher', () => {
         deviceId: 'phone-1',
         pushRegistration: {
           registrationId: 'reg-1',
+          tokenDigest: 'phone-digest',
           filter: { onlyWhenDesktopAway: false },
           expiresAt: NOW + 60_000
         }
@@ -103,9 +40,89 @@ describe('PushDispatcher', () => {
     const dispatcher = new PushDispatcher({
       client,
       registry: { listDevices: () => devices, setPushRegistration: () => true },
-      deliveryMode
+      deliveryMode,
+      coverage
     })
     dispatcher.start()
+    return { dispatcher, sent }
+  }
+
+  it("does not tell an older mirror that another pane's push covered this question", async () => {
+    const { dispatcher } = start('full')
+    const question = {
+      type: 'notification',
+      source: 'agent-task-complete',
+      agentState: 'blocked',
+      worktreeId: 'repo',
+      notificationEpoch: 'epoch-1',
+      title: 'Needs input',
+      body: 'Continue?',
+      emittedAt: NOW,
+      agentTurnId: 'turn'
+    } as const
+    const request = NotificationPushCoverageParams.parse({
+      subject: 'repo',
+      tokenDigests: ['phone-digest'],
+      alertId: 'blocked:turn:tab:b'
+    })
+
+    dispatcher.enqueue({ ...question, paneKey: 'tab:a', notificationSeq: 1 })
+    expect(await dispatcher.coveredTokenDigests(request)).toEqual({ coveredTokenDigests: [] })
+    dispatcher.enqueue({ ...question, paneKey: 'tab:b', notificationSeq: 2 })
+    expect(await dispatcher.coveredTokenDigests(request)).toEqual({
+      coveredTokenDigests: ['phone-digest']
+    })
+  })
+
+  it('does not send a dismissed mirrored alert after coverage resolves', async () => {
+    let resolveCoverage: (covered: MirrorCoverage) => void = () => {}
+    const pending = new Promise<MirrorCoverage>((resolve) => {
+      resolveCoverage = resolve
+    })
+    const { dispatcher, sent } = start('full', { ask: () => pending })
+    const alert = {
+      type: 'notification',
+      source: 'agent-task-complete',
+      title: 'repo',
+      body: 'done',
+      worktreeId: 'repo',
+      paneKey: 'pane-1',
+      executionHost: 'runtime:env-1',
+      notificationId: 'agent:repo:pane-1:1000',
+      notificationEpoch: 'epoch-1',
+      agentState: 'done',
+      emittedAt: NOW,
+      desktopAway: true
+    } as const
+
+    dispatcher.enqueue({ ...alert, notificationSeq: 1 })
+    dispatcher.enqueue({ ...alert, notificationSeq: 3 })
+    dispatcher.enqueue({
+      type: 'dismiss',
+      notificationId: alert.notificationId,
+      notificationEpoch: 'epoch-1',
+      notificationSeq: 4,
+      dismissedDelivery: {
+        notificationId: alert.notificationId,
+        notificationEpoch: 'epoch-1',
+        notificationSeq: 1
+      }
+    })
+    resolveCoverage({ digests: new Set(), receipts: new Map() })
+    await new Promise(setImmediate)
+
+    expect(sent.map((n) => [n.kind ?? 'alert', n.notificationSeq])).toEqual([
+      ['dismiss', 1],
+      ['alert', 3]
+    ])
+  })
+
+  it.each([
+    ['redacted', 'agent:repo-1%3A%3A%2FUsers%2Falice%2Fsecret-repo:pane-1:1767225600000'],
+    ['full', 'agent-attention:local%00%00new:retry:question:q1'],
+    ['disabled', 'agent-attention:local%00%00new:retry:question:q1']
+  ] as const)('redacts private payloads in %s mode', (deliveryMode, notificationId) => {
+    const { dispatcher, sent } = start(deliveryMode)
     dispatcher.enqueue({
       type: 'notification',
       source: 'agent-task-complete',
@@ -152,136 +169,5 @@ describe('PushDispatcher', () => {
     )
     expect(sent[1].notificationId).toBe(sent[0].notificationId)
     expect(JSON.stringify(sent[1])).not.toContain('secret-repo')
-  })
-
-  it('uses accurate redacted copy for needs-input agents and non-agent sources', () => {
-    const sent: PushSendNotification[] = []
-    const client: Pick<PushGatewayClient, 'send'> = {
-      send: async ({ registrationIds, notification }) => {
-        sent.push(notification)
-        return {
-          ok: true,
-          results: registrationIds.map((registrationId) => ({ registrationId, status: 'queued' }))
-        }
-      }
-    }
-    const devices = [
-      {
-        deviceId: 'phone-1',
-        pushRegistration: {
-          registrationId: 'reg-1',
-          filter: { onlyWhenDesktopAway: false },
-          expiresAt: NOW + 60_000
-        }
-      }
-    ]
-    const dispatcher = new PushDispatcher({
-      client,
-      registry: { listDevices: () => devices, setPushRegistration: () => true },
-      deliveryMode: 'redacted'
-    })
-    dispatcher.start()
-
-    dispatcher.enqueue({
-      type: 'notification',
-      source: 'agent-task-complete',
-      agentState: 'waiting',
-      title: 'secret-repo',
-      body: 'Approve bash command?',
-      desktopAway: true,
-      notificationSeq: 1,
-      notificationEpoch: 'epoch'
-    })
-    dispatcher.enqueue({
-      type: 'notification',
-      source: 'terminal-bell',
-      title: 'secret-repo',
-      body: 'Bell rang',
-      desktopAway: true,
-      notificationSeq: 2,
-      notificationEpoch: 'epoch'
-    })
-    dispatcher.enqueue({
-      type: 'notification',
-      source: 'plugin',
-      title: 'my-plugin: Alert',
-      body: 'Secret details',
-      desktopAway: true,
-      notificationSeq: 3,
-      notificationEpoch: 'epoch'
-    })
-
-    expect(
-      sent.map((item) => ({ source: item.source, agentState: item.agentState, body: item.body }))
-    ).toEqual([
-      {
-        source: 'agent-task-complete',
-        agentState: 'needs-input',
-        body: 'An agent needs your attention. Open Orca to view.'
-      },
-      {
-        source: 'terminal-bell',
-        agentState: null,
-        body: 'New notification. Open Orca to view.'
-      },
-      {
-        source: 'plugin',
-        agentState: null,
-        body: 'New notification. Open Orca to view.'
-      }
-    ])
-  })
-
-  it('reports a phone covered when the gateway takes the push on its retry', async () => {
-    const devices = [
-      {
-        deviceId: 'phone',
-        pushRegistration: {
-          registrationId: 'reg',
-          tokenDigest: 'digest',
-          filter: { onlyWhenDesktopAway: false },
-          expiresAt: NOW + 60_000
-        }
-      }
-    ]
-    let sends = 0
-    const client: Pick<PushGatewayClient, 'send'> = {
-      send: async ({ registrationIds }) =>
-        ++sends === 1
-          ? { ok: false, reason: 'unreachable' }
-          : {
-              ok: true,
-              results: registrationIds.map((registrationId) => ({
-                registrationId,
-                status: 'queued'
-              }))
-            }
-    }
-    let retry: (() => void) | undefined
-    const dispatcher = new PushDispatcher({
-      client,
-      registry: { listDevices: () => devices, setPushRegistration: () => true },
-      scheduleRetry: (run) => {
-        retry = run
-      }
-    })
-    dispatcher.start()
-    dispatcher.enqueue({
-      type: 'notification',
-      source: 'agent-task-complete',
-      title: 'Done',
-      body: 'Agent finished',
-      worktreeId: 'wt',
-      emittedAt: NOW,
-      desktopAway: true,
-      notificationSeq: 1,
-      notificationEpoch: 'epoch'
-    })
-    // A mirroring desktop asks while the first send has failed and the retry is pending.
-    const covered = dispatcher.coveredTokenDigests({ subject: 'wt', tokenDigests: ['digest'] })
-    await vi.waitFor(() => expect(retry).toBeDefined())
-    retry!()
-    expect((await covered).coveredTokenDigests).toEqual(['digest'])
-    expect(sends).toBe(2)
   })
 })

@@ -1,9 +1,5 @@
-import type {
-  WorkspaceStatus,
-  WorkspaceStatusDefinition
-} from '../../../../../../shared/worktree/types'
-import '../../workspace-status/presentation/workspace-status'
-import { getWorkspaceStatusFromGroupKey } from '../../../../../../shared/workspace/status/workspace-statuses'
+import type { WorkspaceStatus, WorkspaceStatusDefinition } from '#shared/worktree/types'
+import { getWorkspaceStatusFromGroupKey } from '#shared/workspace/status/workspace-statuses'
 import { getDragGroupSectionKey } from './groups'
 import { getWorktreeLineageDropTargetIdentity } from './worktree-lineage-drag-drop'
 import type { WorktreeSidebarStatusDropTarget } from './worktree-sidebar-drop-preview'

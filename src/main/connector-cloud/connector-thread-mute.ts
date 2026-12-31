@@ -4,19 +4,26 @@
 import type {
   ConnectorConversation,
   ConnectorDeliveryResult
-} from '../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
 import {
   isSlackChannelThread,
   parseSlackPlace,
   slackPlaceOfRef,
   type SlackConversationLike,
   type SlackPlace
-} from '../../shared/connectors/slack-mirror-state'
+} from '#shared/connectors/slack-mirror-state'
+import {
+  isLeaveThreadCloudSource,
+  type LeaveThreadCloudSource
+} from '#shared/connector-cloud-features'
 import type { RequestDelivery } from './connector-deliveries'
 import { ThreadMuteUnconfirmedError } from './connector-thread-mute-saves'
 import { refused, type Delivery } from '../external-conversations/external-conversation-types'
-import { isBotItemAskChoicePostId } from '../bots/bot-item-question-origin-card'
-import { parseDiscordGuildThread } from '../external-conversations/external-conversation-leave-eligibility'
+import { isBotItemAskChoicePostId } from '../bots/items/bot-item-question-origin-card'
+import {
+  isTeamsChannelPlace,
+  parseDiscordGuildThread
+} from '../external-conversations/external-conversation-leave-eligibility'
 
 /** What a request to a bot's thread does: a muted thread silences a known-unmentioned request; a
  *  current explicit mention unmutes and goes on. */
@@ -109,7 +116,7 @@ export type ThreadMuteDeps = {
   saving?: (key: ConnectorConversation) => Promise<unknown> | undefined
   /** Whether the cloud marks a reply that @mentions the bot for `source`. Without it nothing could
    *  bring the bot back, so a muted thread's replies go on as if it weren't. */
-  mentionsKnown?: (source?: 'slack' | 'discord') => boolean
+  mentionsKnown?: (source?: LeaveThreadCloudSource) => boolean
 }
 
 const ACCEPTED = { outcome: 'accepted' } as const
@@ -132,20 +139,23 @@ export function handleThreadMute(
   carriedBefore?: Promise<boolean>
 ): ThreadMuteOutcome | null {
   const key = delivery.conversation
-  const isDiscord = key.source === 'discord'
-  if (key.source !== 'slack' && !isDiscord) {
+  const isSlack = key.source === 'slack'
+  if (!isLeaveThreadCloudSource(key.source)) {
     return null
   }
-  if (isDiscord && !parseDiscordGuildThread(key)) {
+  if (key.source === 'discord' && !parseDiscordGuildThread(key)) {
     return null
   }
-  const parsed = isDiscord ? null : parseSlackPlace(key.externalId)
+  if (key.source === 'teams' && !isTeamsChannelPlace(delivery.asker?.place)) {
+    return null
+  }
+  const parsed = isSlack ? parseSlackPlace(key.externalId) : null
   let readThread: ReturnType<ThreadMuteDeps['read']> | undefined
-  if (!isDiscord && parsed !== null) {
+  if (isSlack && parsed !== null) {
     if (!isBotSlackChannelThread(key, false)) {
       return null
     }
-  } else if (!isDiscord) {
+  } else if (isSlack) {
     readThread = deps.read(key)
     if (!readThread || readThread === 'not_bot') {
       return null
@@ -228,12 +238,13 @@ async function decideNow(
 // A cloud known not to mark mentions lets every reply through; a bare @mention it still names
 // brings the bot back for good, so the mute isn't restored once the cloud marks mentions again.
 const mutes = (deps: ThreadMuteDeps, delivery: RequestDelivery): boolean => {
-  const source = delivery.conversation.source === 'discord' ? 'discord' : 'slack'
+  const { source } = delivery.conversation
   // A legacy start never said whether it was an explicit mention. Preserve its admission so an
   // updated desktop does not drop a legitimate wake while its cloud rolls out this field.
   return (
     (delivery.kind !== 'start' || delivery.mentioned !== undefined) &&
-    (deps.mentionsKnown?.(source) !== false || threadMuteStep(true, delivery) === 'unmute_and_send')
+    (deps.mentionsKnown?.(isLeaveThreadCloudSource(source) ? source : 'slack') !== false ||
+      threadMuteStep(true, delivery) === 'unmute_and_send')
   )
 }
 
