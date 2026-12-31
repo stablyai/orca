@@ -191,9 +191,6 @@ export class PaneRestartAttempt {
   }
 
   assertMayCreate(): void {
-    if (this.session.manualMove?.current() === false) {
-      throw new Error('pane_restart_superseded')
-    }
     try {
       this.worker?.assertCreate()
     } catch (error) {
