@@ -32080,7 +32080,6 @@
       "worker": "工作者",
       "thread": "{{source}} 话题",
       "workers": "工作者",
-      "running": "{{value0}} 个运行中",
       "stop": "停止",
       "stopWorker": "停止 {{value0}}",
       "agent": "智能体",

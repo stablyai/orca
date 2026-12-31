@@ -32206,7 +32206,6 @@
       "worker": "ワーカー",
       "thread": "{{source}} スレッド",
       "workers": "ワーカー",
-      "running": "{{value0}} 件実行中",
       "stop": "停止",
       "stopWorker": "{{value0}} を停止",
       "agent": "Agent",

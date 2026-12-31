@@ -32783,7 +32783,6 @@
       "worker": "Trabajador",
       "thread": "Hilo de {{source}}",
       "workers": "Trabajadores",
-      "running": "{{value0}} en ejecución",
       "stop": "Detener",
       "stopWorker": "Detener {{value0}}",
       "agent": "Agente",

@@ -254,6 +254,7 @@ export function useWorkerStop(
  *  surface that opened it could not show the whole title. */
 export function WorkerActivityDetails({
   title,
+  status,
   agent: agentId,
   progressNote,
   summary,
@@ -262,6 +263,8 @@ export function WorkerActivityDetails({
   origin
 }: {
   title?: string
+  /** How it stands now, where the surface that opened it doesn't show it. */
+  status?: string
   agent?: string
   progressNote?: string
   summary?: string
@@ -280,6 +283,7 @@ export function WorkerActivityDetails({
   return (
     <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
       {title ? <dd className="col-span-2 break-words font-medium">{title}</dd> : null}
+      {status ? <Detail label={t('bots.activity.status', 'Status')} value={status} /> : null}
       {agent ? <Detail label={t('bots.activity.agent', 'Agent')} value={agent} /> : null}
       {progressNote ? (
         <Detail label={t('bots.activity.progress', 'Progress')} value={progressNote} wrap />

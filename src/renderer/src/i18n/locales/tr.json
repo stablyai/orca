@@ -31901,7 +31901,6 @@
       "worker": "Alt ajan",
       "thread": "{{source}} ileti dizisi",
       "workers": "Çalışanlar",
-      "running": "{{value0}} çalışıyor",
       "stop": "Durdur",
       "stopWorker": "{{value0}} öğesini durdur",
       "agent": "Ajan",

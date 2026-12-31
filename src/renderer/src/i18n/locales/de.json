@@ -32010,7 +32010,6 @@
       "worker": "Worker",
       "thread": "{{source}}-Thread",
       "workers": "Worker",
-      "running": "{{value0}} aktiv",
       "stop": "Stoppen",
       "stopWorker": "{{value0}} stoppen",
       "agent": "Agent",

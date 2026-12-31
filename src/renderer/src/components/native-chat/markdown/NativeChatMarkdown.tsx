@@ -48,6 +48,11 @@ import { isBoldOnlyParagraph } from './native-chat-bold-paragraph'
 import { useNativeChatInsightQuotes, withInsightCallouts } from './native-chat-insight-callout'
 import { remarkNativeChatListItemNumbers } from './native-chat-markdown-list-item-numbers'
 import { createNativeChatItemLinkExtension } from './native-chat-markdown-item-links'
+import { createNativeChatWorkerLinkExtension } from './native-chat-markdown-worker-links'
+import {
+  NativeChatWorkerNamesContext,
+  type NativeChatWorkerName
+} from '../native-chat-workers-context'
 import { NativeChatLinkPeek } from '../links/previews/NativeChatLinkPeek'
 import {
   createNativeChatMentionExtension,
@@ -100,8 +105,11 @@ type NativeChatMarkdownProps = Omit<
   fadeAnimates?: boolean
   /** False keeps Markdown images and embedded media as links instead of auto-loading URLs. */
   renderImages?: boolean
+  /** The agent's own words: names of workers this chat started open them. */
+  linkWorkers?: boolean
 }
 
+const NO_WORKER_NAMES: readonly NativeChatWorkerName[] = []
 const NO_NAMES: readonly string[] = []
 
 const renderNativeChatCarouselImage: CommentMarkdownCarouselImageRenderer = (image) => (
@@ -114,7 +122,8 @@ function withFileDestinations(
   mentionNames: readonly string[] | null,
   everyone = true,
   slackMentions = false,
-  slackPeople: ChatPeople | null = null
+  slackPeople: ChatPeople | null = null,
+  workerNames: readonly NativeChatWorkerName[] = NO_WORKER_NAMES
 ): CommentMarkdownExtension {
   const names = mentionNames ?? (slackMentions || slackPeople ? NO_NAMES : null)
   const mentions = names
@@ -129,13 +138,15 @@ function withFileDestinations(
   const items = createNativeChatItemLinkExtension(
     mentions?.components.span ?? visualExtension?.components.span
   )
+  const workers = createNativeChatWorkerLinkExtension(workerNames, items.components.span)
   return {
     remarkPlugins: [
       ...(visualExtension?.remarkPlugins ?? []),
       remarkCodexFileCitations,
       remarkNativeChatFileDestinations,
       ...(mentions?.remarkPlugins ?? []),
-      ...items.remarkPlugins
+      ...items.remarkPlugins,
+      ...workers.remarkPlugins
     ],
     rehypePlugins: [...(visualExtension?.rehypePlugins ?? []), rehypeChatEmojiShortcodes],
     extraFlowSyntaxMarkers: visualExtension?.remarkPlugins.length
@@ -149,10 +160,11 @@ function withFileDestinations(
         'dataNativeChatFileText',
         ...(visualExtension?.sanitizeAttributes.span ?? []),
         ...(mentions?.sanitizeAttributes.span ?? []),
-        ...(items.sanitizeAttributes.span ?? [])
+        ...(items.sanitizeAttributes.span ?? []),
+        ...(workers.sanitizeAttributes.span ?? [])
       ]
     },
-    components: { ...visualExtension?.components, ...mentions?.components, ...items.components }
+    components: { ...visualExtension?.components, ...mentions?.components, ...workers.components }
   }
 }
 
@@ -265,7 +277,10 @@ function createNativeChatImageExtension(
   slackMentions: boolean,
   slackPeople: ChatPeople | null,
   renderImages: boolean,
-  documentVariant: boolean
+  {
+    documentVariant,
+    workerNames
+  }: { documentVariant: boolean; workerNames: readonly NativeChatWorkerName[] }
 ): CommentMarkdownExtension {
   const Anchor = createDocumentCommentMarkdownComponents(onLinkClick, undefined, renderImages).a
   const chat = withFileDestinations(
@@ -273,7 +288,8 @@ function createNativeChatImageExtension(
     mentionNames,
     everyone,
     slackMentions,
-    slackPeople
+    slackPeople,
+    workerNames
   )
   const base = documentVariant ? withInsightCallouts(chat) : chat
   return {
@@ -355,6 +371,7 @@ export function NativeChatMarkdown({
   slackMentions = false,
   fadeAnimates = true,
   renderImages = true,
+  linkWorkers = false,
   ...props
 }: NativeChatMarkdownProps): React.JSX.Element {
   const onLinkClick = useNativeChatLinkClick()
@@ -365,6 +382,8 @@ export function NativeChatMarkdown({
   // A Slack message's drawn form has its tokens drawn already.
   const chatSlackPeople = useContext(NativeChatSlackPeopleContext)
   const slackPeople = slackMentions ? null : chatSlackPeople
+  const chatWorkerNames = useContext(NativeChatWorkerNamesContext)
+  const workerNames = linkWorkers ? chatWorkerNames : NO_WORKER_NAMES
   const extension = useMemo(() => {
     const base = createNativeChatImageExtension(
       visualExtension,
@@ -374,7 +393,7 @@ export function NativeChatMarkdown({
       slackMentions,
       slackPeople,
       renderImages,
-      variant === 'document'
+      { documentVariant: variant === 'document', workerNames }
     )
     return imageCount ? withImageTags(base, imageCount) : base
   }, [
@@ -386,7 +405,8 @@ export function NativeChatMarkdown({
     slackMentions,
     slackPeople,
     variant,
-    visualExtension
+    visualExtension,
+    workerNames
   ])
   const fileLinkExists = useNativeChatFileLinkExists(
     linkifyFilePaths && onLinkClick !== undefined,

@@ -32054,7 +32054,6 @@
       "worker": "工作者",
       "thread": "{{source}} 討論串",
       "workers": "工作者",
-      "running": "{{value0}} 個執行中",
       "stop": "停止",
       "stopWorker": "停止 {{value0}}",
       "agent": "代理程式",

@@ -32165,7 +32165,6 @@
       "worker": "워커",
       "thread": "{{source}} 스레드",
       "workers": "워커",
-      "running": "{{value0}}개 실행 중",
       "stop": "중지",
       "stopWorker": "{{value0}} 중지",
       "agent": "에이전트",

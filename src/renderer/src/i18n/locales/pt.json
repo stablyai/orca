@@ -32691,7 +32691,6 @@
       "worker": "Worker",
       "thread": "Thread do {{source}}",
       "workers": "Workers",
-      "running": "{{value0}} em execução",
       "stop": "Parar",
       "stopWorker": "Parar {{value0}}",
       "agent": "Agente",

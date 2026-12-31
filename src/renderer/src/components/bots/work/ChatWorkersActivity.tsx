@@ -2,26 +2,52 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useFocusedChatWorkers } from '@/lib/focused-chat-workers'
 import { openOrchestrationWorker } from '@/lib/open-orchestration-worker'
 import { canStopOrchestrationWorker } from '@/lib/stop-orchestration-worker'
-import { sessionWorkerLook } from '@/lib/orchestration-session-worker-status'
+import { selectWorkerChatBeside } from '@/lib/worker-chat-beside'
+import {
+  closeWorkerChatPanel,
+  openWorkerBesideChat,
+  useOpenedWorker
+} from '@/lib/worker-chat-panel'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import {
   sessionWorkerIsRunning,
   sessionWorkerNeverStarted,
   type OrchestrationSessionWorker
 } from '#shared/orchestration-session-workers'
-import { ActivitySection, workersHeading } from './ActivitySection'
+import { ActivitySection } from './ActivitySection'
 import { WorkerActivityRow } from './WorkerActivityRow'
+import { WorkerChatPane } from './WorkerChatPane'
+import { CHAT_WORKER_GROUPS, chatWorkerGroupLabel, groupChatWorkers } from './chat-worker-groups'
 
-/** The focused chat's workers: open ones (counted only while working), then those that ended; all under "Workers" once none is open. */
+/** The focused chat's workers by what they need, or the one opened from the list, beside the chat. */
 export function ChatWorkersActivity(): React.JSX.Element | null {
   const t = useTranslate()
   const { tab, target, workers } = useFocusedChatWorkers(true)
+  const opened = useOpenedWorker(tab?.entityId)
+  const openedWorker = opened ? workers.find((worker) => worker.dispatchId === opened) : undefined
+  const openedTab = useAppStoreFields(
+    ['unifiedTabsByWorktree', 'groupsByWorktree', 'activeWorktreeId'],
+    (state) => selectWorkerChatBeside(state, openedWorker)
+  )
   if (!tab || workers.length === 0) {
     return null
   }
+  if (openedWorker && openedTab) {
+    return (
+      <WorkerChatPane
+        key={openedWorker.dispatchId}
+        tab={openedTab}
+        title={openedWorker.title}
+        onBack={closeWorkerChatPanel}
+        onOpenTab={() => {
+          closeWorkerChatPanel()
+          void openOrchestrationWorker(openedWorker, target)
+        }}
+      />
+    )
+  }
   const chatName = tab.customLabel ?? tab.label
   const origin = t('bots.activity.startedIn', 'Started in {{name}}', { name: chatName })
-  const running = workers.filter(sessionWorkerIsRunning)
-  const ended = workers.filter((worker) => !sessionWorkerIsRunning(worker))
   const row = (worker: OrchestrationSessionWorker): React.JSX.Element => (
     <WorkerActivityRow
       key={worker.dispatchId}
@@ -38,29 +64,23 @@ export function ChatWorkersActivity(): React.JSX.Element | null {
       onOpen={
         sessionWorkerNeverStarted(worker)
           ? undefined
-          : () => openOrchestrationWorker(worker, target)
+          : () => openWorkerBesideChat(tab.entityId, worker, target)
       }
     />
   )
+  const groups = groupChatWorkers(workers)
   return (
     <div className="scrollbar-sleek flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2 py-3">
-      {running.length > 0 ? (
-        <>
+      {CHAT_WORKER_GROUPS.map((group) =>
+        groups[group].length > 0 ? (
           <ActivitySection
-            title={workersHeading(
-              running.filter((worker) => sessionWorkerLook(worker).group === 'working').length
-            )}
+            key={group}
+            title={chatWorkerGroupLabel(group, t)}
+            count={groups[group].length}
           >
-            {running.map(row)}
+            {groups[group].map(row)}
           </ActivitySection>
-          {ended.length > 0 ? (
-            <ActivitySection title={t('bots.activity.completed', 'Completed')}>
-              {ended.map(row)}
-            </ActivitySection>
-          ) : null}
-        </>
-      ) : (
-        <ActivitySection title={workersHeading(0)}>{ended.map(row)}</ActivitySection>
+        ) : null
       )}
     </div>
   )
