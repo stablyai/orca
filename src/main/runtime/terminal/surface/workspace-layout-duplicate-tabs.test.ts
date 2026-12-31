@@ -31,6 +31,7 @@ it('drops a saved diff tab without a view beside the live tab of the same diff',
   ])
   const store: ProjectionStore = {
     getWorkspaceSession: () => session,
+    getWorkspaceSessionHostIds: () => [LOCAL_EXECUTION_HOST_ID],
     getAllWorkspaceSessionPartitionIds: () => [LOCAL_EXECUTION_HOST_ID],
     getHeldLayouts: () => ({ [GIT_KEY]: { views: { live: diffView } } })
   }
