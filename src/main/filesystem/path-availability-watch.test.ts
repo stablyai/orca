@@ -12,11 +12,13 @@ const looks = vi.hoisted((): Record<'took' | 'startedAt', number[]> => ({
   took: [],
   startedAt: []
 }))
-const drive = vi.hoisted(() => ({
-  connected: false,
-  storeAway: false,
-  hangingReads: [] as (() => void)[]
-}))
+const drive = vi.hoisted(
+  (): { connected: boolean; storeAway: boolean; hangingReads: (() => void)[] } => ({
+    connected: false,
+    storeAway: false,
+    hangingReads: []
+  })
+)
 vi.mock('node:fs/promises', async (original) => ({
   ...(await original<typeof FsPromises>()),
   realpath: async (path: string) => {
