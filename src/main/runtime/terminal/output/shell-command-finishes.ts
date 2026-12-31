@@ -71,8 +71,12 @@ export class ShellCommandFinishes {
     void workers.recheckHookAgentPresenceForPty(ptyId)
     orchestration.retirePtyAgentLaunchAuthority(ptyId, true)
     const pty = records.ptysById.get(ptyId)
-    if (pty?.customCliAgentId) {
-      delete pty.customCliAgentId
+    const tracker = output.titleTrackers.get(ptyId)
+    if (tracker) {
+      tracker.lastCommandFinishSequence = records.nextTitleObservationSequence()
+    }
+    if (pty?.customCliLaunch) {
+      delete pty.customCliLaunch
       this.deps.tabs.touchMobileSessionSnapshotsForPty(ptyId)
     }
     input.releaseScreenIdle(ptyId, null)

@@ -156,6 +156,7 @@ export class PtyTerminalSplits {
     if (!controller?.spawn) {
       throw new Error('runtime_unavailable')
     }
+    const launchStart = this.starts.launchRecords.startNow()
     const result = await spawnInAdmittedPane(this.host.getStore(), controller, splitArgs)
     this.starts.spawned.bind(result, preAllocatedHandle, list, workspace.connectionId)
     const createdPty = this.starts.spawned.record(result.id)
@@ -165,7 +166,11 @@ export class PtyTerminalSplits {
       createdPty.launchCommandAgent = resolveLaunchCommandPaneAgent(opts.command)
       if (!result.isReattach) {
         recordFreshLaunch(createdPty)
-        createdPty.customCliAgentId = customCliAgentIdFromEnv(opts.env)
+        this.starts.launchRecords.recordCustomCli(
+          createdPty,
+          customCliAgentIdFromEnv(opts.env),
+          launchStart
+        )
         awaitTerminalLaunchPaint(createdPty, opts.command)
       }
       this.host.watchLaunchComposer(result.id, createdPty.launchCommandAgent)

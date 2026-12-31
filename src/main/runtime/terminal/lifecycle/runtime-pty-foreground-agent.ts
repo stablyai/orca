@@ -1,3 +1,4 @@
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
 import { recognizeAgentProcess } from '#shared/agent-status/process/agent-process-recognition'
 import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
@@ -24,6 +25,35 @@ type Dependencies = {
 const NATIVE_CLAUDE_VERSION_NAME = /^\d+\.\d+\.\d+$/
 // Main attaches 4 surviving sessions at a time; past this a stuck attach no longer delays the scan.
 const PENDING_ATTACH_WAIT_MS = 10_000
+
+// A markerless shell (notably cmd /K) is also in front before the command starts.
+// A name alone cannot prove exit: wait for the host to confirm the shell is alone.
+async function customCliReturnedToShell(
+  ptyId: string,
+  launch: NonNullable<RuntimePtyWorktreeRecord['customCliLaunch']>,
+  read: PtyForegroundProcessRead
+): Promise<boolean> {
+  if (!read.process) {
+    return false
+  }
+  if (!isShellProcess(read.process.replace(/^-/, ''))) {
+    launch.sawProgram = true
+    return false
+  }
+  if (!launch.sawProgram) {
+    return false
+  }
+  try {
+    const proof = read.controller.confirmShellForeground?.(ptyId)
+    if (!proof) {
+      return false
+    }
+    const result = await withTimeoutResult(proof, TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS)
+    return result.ok && result.value === true
+  } catch {
+    return false
+  }
+}
 
 export class RuntimePtyForegroundAgent {
   private readonly refreshes = new Map<string, PtyForegroundAgentRefresh>()
@@ -171,10 +201,16 @@ export class RuntimePtyForegroundAgent {
     if (!controller || !pty?.connected || pty.launchAgent) {
       return false
     }
+    const custom = pty.customCliLaunch
     const result = await this.read(ptyId, afterTitle)
     if (!result || result.controller !== this.deps.getController() || !result.available) {
       return false
     }
+    const returned =
+      custom &&
+      !pty.connectionId &&
+      !pty.isWsl &&
+      (await customCliReturnedToShell(ptyId, custom, result))
     const { agent, superseded } = await this.agentOfRead(ptyId, result, { supersedesScan: true })
     // The confirm scan awaits: a launch, disconnect or forget() in the meantime owns the pane instead.
     if (
@@ -182,14 +218,23 @@ export class RuntimePtyForegroundAgent {
       result.controller !== this.deps.getController() ||
       this.deps.getPty(ptyId) !== pty ||
       !pty.connected ||
-      pty.launchAgent ||
-      pty.foregroundAgent === agent
+      pty.launchAgent
     ) {
+      return false
+    }
+    const cleared = returned && pty.customCliLaunch === custom
+    if (cleared) {
+      delete pty.customCliLaunch
+    }
+    const changed = pty.foregroundAgent !== agent
+    if (!changed && !cleared) {
       return false
     }
     pty.foregroundAgent = agent
     this.deps.touchSnapshot(ptyId)
-    this.deps.releaseScreenIdle(ptyId, agent)
+    if (changed) {
+      this.deps.releaseScreenIdle(ptyId, agent)
+    }
     return true
   }
 

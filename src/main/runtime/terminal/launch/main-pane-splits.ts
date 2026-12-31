@@ -110,6 +110,7 @@ export class MainPaneSplits {
     const preAllocatedHandle = opts.preAllocatedHandle ?? this.host.createHandle()
     const launch: { workspace?: TerminalWorkspaceLaunchScope } = {}
     // Main writes the pane, and its frame draws it starting, before the slow launch and cwd lookups.
+    const launchStart = this.starts.launchRecords.startNow()
     const result = await spawnInAdmittedPane(this.host.getStore(), controller, {
       ...this.starts.inputs.firstPaneSize({
         workspaceId: source.worktreeId,
@@ -165,7 +166,11 @@ export class MainPaneSplits {
     }
     if (!result.isReattach) {
       recordFreshLaunch(createdPty)
-      createdPty.customCliAgentId = customCliAgentIdFromEnv(opts.env)
+      this.starts.launchRecords.recordCustomCli(
+        createdPty,
+        customCliAgentIdFromEnv(opts.env),
+        launchStart
+      )
       awaitTerminalLaunchPaint(createdPty, opts.command)
     }
     recordPtySurface(this.starts.identity, createdPty)

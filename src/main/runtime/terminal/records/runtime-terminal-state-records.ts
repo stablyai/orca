@@ -161,7 +161,7 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
   launchIncarnationId: PtyIncarnationId | null
   launchAgent: TuiAgent | null
   /** Live command's display identity, independent of hook authority. */
-  customCliAgentId?: string
+  customCliLaunch?: { id: string; sawProgram?: boolean }
   /** Whether the process still runs an Orca launch; missing when main can't tell. */
   launchEvidence?: LaunchEvidence
   /** Identify flagged unmanaged --command panes before foreground reads; null for adopted/restored panes. */
@@ -240,6 +240,8 @@ export type RuntimePtyTabCloseAuthority = {
 }
 
 export type RuntimePtyTitleTrackerEntry = {
+  /** A short command can finish before the provider returns its PTY id. */
+  lastCommandFinishSequence?: number
   tracker: TerminalTitleTracker
   applyingChunk: boolean
   lastMobileTitleGateKey: string | null

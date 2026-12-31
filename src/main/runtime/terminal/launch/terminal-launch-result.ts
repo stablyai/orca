@@ -103,7 +103,6 @@ export function recordTerminalLaunchMetadata(
   const nextToken = launch.launchToken ?? null
   writeLaunchIdentity(pty, nextToken, nextToken ? pty.incarnationId : null)
   pty.launchAgent = launch.launchAgent ?? null
-  pty.customCliAgentId = launch.customCliAgentId
   pty.foregroundAgent = null
   recordFreshLaunch(pty, {
     agent: pty.launchAgent ?? undefined,

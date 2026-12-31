@@ -170,7 +170,7 @@ function projectTerminalTab(
     ...(terminalPty?.incarnationId ? { incarnationId: terminalPty.incarnationId } : {}),
     ...(terminalTheme ? { terminalTheme } : {}),
     ...(tab.launchAgent ? { launchAgent: tab.launchAgent } : {}),
-    ...(terminalPty?.customCliAgentId ? { customCliAgentId: terminalPty.customCliAgentId } : {}),
+    ...(terminalPty?.customCliLaunch ? { customCliAgentId: terminalPty.customCliLaunch.id } : {}),
     ...framedStatus,
     ...(Number.isFinite(turnCompletedAt) ? { turnCompletedAt } : {}),
     ...savedTerminalTabFields(tab),
