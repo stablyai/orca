@@ -35,11 +35,7 @@ export function getConflictResolutions(entry: GitStatusEntry): ConflictResolutio
   if (entry.status === 'deleted') {
     return ['keep_deletion']
   }
-  // Deleting a submodule would take the work inside it along.
-  if (
-    !entry.submodule &&
-    (entry.conflictKind === 'deleted_by_us' || entry.conflictKind === 'deleted_by_them')
-  ) {
+  if (entry.conflictKind === 'deleted_by_us' || entry.conflictKind === 'deleted_by_them') {
     return ['keep_file', 'keep_deletion']
   }
   return ['mark_resolved']
