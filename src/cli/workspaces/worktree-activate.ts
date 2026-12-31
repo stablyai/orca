@@ -68,8 +68,10 @@ export const WORKTREE_ACTIVATE_HANDLERS: Record<string, CommandHandler> = {
     if (client.environmentSelector) {
       const opened = await resolvePairedWorktree(client, worktree)
       if (await revealPairedWorktreeOnLocalDesktop(client, opened.result.worktreeId)) {
-        const shown = { ...opened, result: { ...opened.result, hostWindow: 'requested' as const } }
-        printResult(shown, json, (value) => formatWorktreeActivate(value, false, null))
+        // The server's window was not asked, so --json carries no hostWindow.
+        printResult(opened, json, (value) =>
+          formatWorktreeActivate({ ...value, hostWindow: 'requested' }, false, null)
+        )
         return
       }
     }
