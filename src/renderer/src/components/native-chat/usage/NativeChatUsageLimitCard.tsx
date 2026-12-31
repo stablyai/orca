@@ -419,7 +419,10 @@ export function NativeChatUsageLimitCard({
                 {/* A full account may still be swapped for a third one from here. */}
                 {pick?.spent && actions?.account ? (
                   <UsageLimitFocusSlot pendingFocus={pendingFocus}>
-                    <span ref={switcher.switcherRef} className="flex @max-[360px]:sr-only">
+                    <span
+                      ref={switcher.switcherRef}
+                      className="flex @max-[360px]:not-has-[:focus-visible]:sr-only"
+                    >
                       {actions.account}
                     </span>
                   </UsageLimitFocusSlot>
