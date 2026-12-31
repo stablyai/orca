@@ -22,6 +22,55 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
     clearJavaSiblingDirCache()
   })
 
+  it.each([
+    ['receipt.py', '.'],
+    ['sub/receipt.py', '..']
+  ])(
+    'prefers the workspace root package binding to a sibling module from %s',
+    async (relativePath, dots) => {
+      const files: Record<string, string> = {
+        '/repo/__init__.py':
+          'DEFAULT_RATE = 0.1\n\ndef discount(total): return total * DEFAULT_RATE',
+        '/repo/discount.py': 'REDUCED_RATE = 0.15'
+      }
+      const resolve = () =>
+        resolveSymbolDefinitions(
+          {
+            worktreePath: '/repo',
+            filePath: `/repo/${relativePath}`,
+            relativePath,
+            languageId: 'python',
+            sourceText: `from ${dots} import discount\ndiscount(160)`,
+            lineText: 'discount(160)',
+            lineNumber: 2,
+            column: 1,
+            symbolName: 'discount',
+            disableWorkspaceSearch: true
+          },
+          {
+            listDir: async () => [{ name: 'discount.py', isDirectory: false }],
+            pathsExist: async (paths) => paths.map((path) => path in files),
+            readFile: async (path) => (files[path] ? { content: files[path] } : null),
+            searchFiles: async () => ({ files: [], totalMatches: 0, truncated: false })
+          }
+        )
+      expect(await resolve()).toMatchObject([{ relativePath: '__init__.py', line: 3 }])
+
+      // Nested definitions do not bind a package attribute.
+      for (const scope of ['def helper():', 'class Coupon:']) {
+        clearDefinitionResolutionCache()
+        files['/repo/__init__.py'] = `${scope}\n    def discount(total): return total`
+        expect(await resolve()).toMatchObject([{ relativePath: 'discount.py', line: 1 }])
+      }
+
+      // A stub alone must not shadow the real source module.
+      clearDefinitionResolutionCache()
+      delete files['/repo/__init__.py']
+      files['/repo/__init__.pyi'] = 'def discount(total: float) -> float: ...'
+      expect(await resolve()).toMatchObject([{ relativePath: 'discount.py', line: 1 }])
+    }
+  )
+
   it('resolves C/C++ paired header/source files (`src/ <-> include/`) and local `#include "..."` while blocking traversal/absolute paths', async () => {
     const files: Record<string, string> = {
       '/repo/include/net/codec.hpp': [
