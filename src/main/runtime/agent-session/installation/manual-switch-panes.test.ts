@@ -400,6 +400,25 @@ it.each([true, false])(
           ]
         : []
     )
+    if (mixed) {
+      panes.push(
+        { agent: provider, paneKey: 'unused', pty: makePty('unused'), session: null },
+        {
+          agent: provider,
+          paneKey: 'quit',
+          pty: makePty('quit'),
+          session: { key: 'session_id', id: 'quit' }
+        }
+      )
+      terminal.paneStillMoves = (pane) => pane.paneKey !== 'quit'
+      vi.mocked(runtime.parts.agents.agentTransitions.latestRow).mockImplementation((paneKey) =>
+        makeRow({
+          paneKey,
+          executionHost: paneKey === 'shared' ? 'shared' : undefined,
+          ...(['unused', 'quit'].includes(paneKey) ? { mainAgent: undefined } : {})
+        })
+      )
+    }
     const result = {}
     const queue = new HostAccountMutationQueue(provider, {
       getSettings: () => settings,

@@ -24,13 +24,10 @@ const keyOf = (subject: Subject): string =>
   'paneKey' in subject ? subject.paneKey : subject.messageId
 
 export type KeptChat = {
-  /** What the line at the message box says; null draws none. */
   account: KeptChatAccount | null
   sending: boolean
   send: () => void
-  /** The messages that line speaks for: they show no error of their own. */
   covered: ReadonlySet<string>
-  /** Whether those can be sent by their own Send; `notSent` while they cannot and are all there is. */
   sendable: boolean
   notSent: boolean
 }
@@ -50,7 +47,6 @@ export function shownQueuedMessages(
     }))
 }
 
-/** A chat or terminal whose own account is gone or signed out, for desktop and phone alike. */
 export function createKeptChatAccountHooks({
   useEffect,
   useMemo,
@@ -59,11 +55,8 @@ export function createKeptChatAccountHooks({
 }: Pick<typeof React, 'useEffect' | 'useMemo' | 'useRef' | 'useState'>) {
   /** `account` is undefined where the host could not answer, and null once it can run again. */
   function useKeptAccountAnswer(
-    /** Stable while it asks the same host. */
     ask: (subject: Subject) => Promise<KeptChatAccount | null>,
-    /** Stable while it names the same message or pane; null asks nothing. */
     subject: Subject | null,
-    /** Changes with the host's accounts, and after each press. */
     asked: string
   ): Answer | null {
     const [answer, setAnswer] = useState<Answer | null>(null)
@@ -85,7 +78,6 @@ export function createKeptChatAccountHooks({
     return subject && answer && keyOf(answer.subject) === keyOf(subject) ? answer : null
   }
 
-  /** The messages that came back for want of the chat's account; `own` for the one it kept. */
   function useKeptWaiting(
     cards: readonly QueuedMessageCard[],
     keeps: boolean,
@@ -192,6 +184,7 @@ export function createKeptChatAccountHooks({
   /** A terminal's line, and the one start of it: on the account and conversation the line named. */
   function useKeptPane(input: {
     pane: KeptPane | null
+    retrySignedOut?: boolean
     asked: string
     ask: (subject: Subject) => Promise<KeptChatAccount | null>
     use: (press: KeptStart) => Promise<unknown>
@@ -226,20 +219,17 @@ export function createKeptChatAccountHooks({
       if (answered?.state === 'signed_out') {
         attempted.current = undefined
       }
-      if (answered?.state !== 'signed_in') {
+      if (answered?.state !== 'signed_in' || input.retrySignedOut === false) {
         return
       }
       const prior = attempted.current
-      if (
-        prior &&
-        prior.conversationId === answered.conversationId &&
-        prior.accountId === answered.accountId
-      ) {
+      const { conversationId, accountId } = answered
+      if (prior && prior.conversationId === conversationId && prior.accountId === accountId) {
         return
       }
       attempted.current = answered
       startRef.current(answered)
-    }, [answered])
+    }, [answered, input.retrySignedOut])
     const account = answered && answered.state !== 'signed_in' ? answered : null
     return {
       account,

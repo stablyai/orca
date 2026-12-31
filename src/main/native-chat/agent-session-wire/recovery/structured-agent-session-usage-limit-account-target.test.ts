@@ -1,3 +1,20 @@
+import { ACCOUNT_SELECTION_METHODS } from '../../../runtime/rpc/methods/accounts/manual-switch-methods'
+import type { RpcContext } from '../../../runtime/rpc/core'
+import { runUsageLimitContinueSweep } from './structured-agent-session-usage-limit-sweep'
+import {
+  applyAccountMove,
+  chatAccountId,
+  type AccountMoveCommand
+} from '../../../runtime/agent-session/records/agent-session-account-move'
+import * as picks from '../../../runtime/agent-session/installation/manual-switch-selection'
+import {
+  watchSelectionReceipts,
+  manualSwitch
+} from '../../../runtime/agent-session/installation/manual-switch-offer'
+import {
+  HostAccountMutationQueue,
+  selectionCommits
+} from '../../../providers/accounts/host-account-mutation-queue'
 import { deriveAccountQuotaDemand } from '#shared/agent-accounts/next-account-in-order'
 import * as support from '../providers/structured-agent-session-provider-support'
 import { discoverChats } from '../../../runtime/agent-session/installation/manual-switch-chats'
@@ -226,48 +243,278 @@ it('targets the selected account only for a moved cut with a current witness', a
   ])
 })
 
-it('keeps the limit on its own account while previewing a move to the selected account', async () => {
+function keptFixture() {
   const root = mkdtempSync(join(tmpdir(), 'claude-cut-'))
   vi.spyOn(routes, 'manualAccountMovesEnabled').mockImplementation((p) => p === 'claude')
   const accounts = createClaudeAccountRouting().install(root, () => {
     throw new Error('no launch')
   })
-  try {
-    const store = new Store({ serializedState: JSON.stringify(getDefaultPersistedState(root)) })
-    accounts.settings.activeClaudeManagedAccountIdsByRuntime = {
-      host: 'b',
-      wsl: {},
-      hostPick: { id: 'b', by: 'person', keep: true }
-    }
-    const homes = new StructuredAgentAccountHomes({
-      requireStore: () => store,
-      getAccounts: () => ({
-        getClaudeConfigDirectory: () => accounts.systemHome.path,
-        prepareHostAgentLaunch: async () => {}
-      }),
-      getCodexLaunchPreparer: () => null,
-      getCodexLaunchHomeReader: () => null,
-      launchEnv: () => ({}),
-      resolveWorktreePath: async () => root
+
+  const store = new Store({ serializedState: JSON.stringify(getDefaultPersistedState(root)) })
+  accounts.settings.activeClaudeManagedAccountIdsByRuntime = {
+    host: 'b',
+    wsl: {},
+    hostPick: { id: 'b', by: 'person', keep: true }
+  }
+  const homes = new StructuredAgentAccountHomes({
+    requireStore: () => store,
+    getAccounts: () => ({
+      getClaudeConfigDirectory: () => accounts.systemHome.path,
+      prepareHostAgentLaunch: async () => {}
+    }),
+    getCodexLaunchPreparer: () => null,
+    getCodexLaunchHomeReader: () => null,
+    launchEnv: () => ({}),
+    resolveWorktreePath: async () => root
+  })
+  const recordFor = (sessionId: string, accountId: 'a' | 'b') => {
+    const accountHome = accountId === 'a' ? accounts.homeA : accounts.homeB
+    return agentSessionRecordFixture({
+      sessionId,
+      provider: 'claude',
+      accountHome,
+      providerHandleChain: [
+        {
+          linkId: sessionId,
+          handle: claudeProviderHandle(sessionId, null),
+          origin: 'created',
+          mintedAtFence: CUT.fence,
+          observedAt: ENDED
+        }
+      ],
+      launchedAccount: { route: 'managed', accountId, accountHome, fence: CUT.fence }
     })
-    const recordFor = (sessionId: string, accountId: 'a' | 'b') => {
-      const accountHome = accountId === 'a' ? accounts.homeA : accounts.homeB
-      return agentSessionRecordFixture({
-        sessionId,
-        provider: 'claude',
-        accountHome,
-        providerHandleChain: [
-          {
-            linkId: sessionId,
-            handle: claudeProviderHandle(sessionId, null),
-            origin: 'created',
-            mintedAtFence: CUT.fence,
-            observedAt: ENDED
+  }
+
+  return { root, accounts, store, recordFor, homes }
+}
+it.each(['desktop', 'paired:web', 'mobile', 'stale', 'changed', 'full', 'twice'])(
+  'pins a stopped chat through Continue with Keep on for %s',
+  async (mode) => {
+    const { root, accounts, store, recordFor, homes } = keptFixture()
+    try {
+      let first = recordFor('first', 'a')
+      const other = recordFor('second', 'a')
+      const old = { ...recordFor('legacy', 'a'), launchedAccount: undefined }
+      const getRecord = (id: string) => (id === 'first' ? first : id === 'legacy' ? old : other)
+      const raw = { ...CUT, chain: 0, turnEndedAt: ENDED, resetsAt: SWITCHED + 7200000 }
+      let current = true
+      let full = mode === 'full'
+      let accepted = false
+      const delivered: unknown[] = []
+      const holds = new UsageLimitAccountHolds()
+      const attempts = new Map()
+      const observed = Promise.withResolvers<void>()
+      const terminal = { hostAccount: () => 'b' }
+      const adapter = { idle: () => true, after: () => Infinity, terminal }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: memory-backed session rows implement the same move command as the record store.
+      const host = {
+        store: {
+          getRecord,
+          hostId: first.location.executionHostId,
+          requireWritableRecord: getRecord,
+          listVisibleSessionIds: () => ['first', 'second', 'legacy'],
+          listBackgroundSessionIds: () => [],
+          isSessionTabVisible: () => true,
+          updateRecord: async (id: string, command: AccountMoveCommand, check: () => void) => {
+            check()
+            first = applyAccountMove(getRecord(id), command)
+            return first
           }
-        ],
-        launchedAccount: { route: 'managed', accountId, accountHome, fence: CUT.fence }
+        },
+        logger: { warn: () => {} },
+        launchAccountHome: homes.resolveForRecord.bind(homes),
+        usageLimitAutoContinue: {
+          isWorkspaceAsleep: () => false,
+          accountWitness: () => 'b',
+          automaticSwitchAdapters: new Map([['claude', adapter]]),
+          accountUsage: async (_provider: string, home: { path: string }) => ({
+            scope: home.path,
+            account: {
+              key: home.path,
+              read: () => reading({ usedPercent: full ? 100 : 5, resetsAt: SWITCHED + 3600000 }),
+              refresh: () => true
+            }
+          })
+        }
+      } as unknown as UsageLimitContinueDeps['host']
+      const deps: UsageLimitContinueDeps = {
+        host,
+        sessions: new Map([
+          ['first', first],
+          ['second', other]
+        ]),
+        now: () => SWITCHED + 20000,
+        readLoadedCut: async () => (accepted ? null : raw),
+        readSavedCut: async () => null,
+        publish: () => {},
+        serialize: (_, run) => run(),
+        moveTarget: selectedMoveTarget(host),
+        send: async (params) => {
+          await params.beforeRun?.()
+          delivered.push([params.envelope.sessionId, params.targetAccount?.accountId])
+          accepted = true
+          const clientMessageId = params.envelope.clientOperationId
+          return {
+            ok: true,
+            replayed: false,
+            fence: 1,
+            cursor: { epoch: 'test', sequence: 1 },
+            value: {
+              clientMessageId,
+              queued: { messageId: clientMessageId, position: 1, state: 'waiting' }
+            }
+          }
+        }
+      }
+      const cold = new UsageLimitColdCuts({
+        ...deps,
+        logger: host.logger,
+        switchReset: holds.withSwitchReset
       })
+
+      const selected = new SelectedAccountChats({
+        deps,
+        holds,
+        attempts,
+        cold,
+        available: () => true,
+        activeCut: (_, cut) => cut,
+        wake: () => observed.resolve(),
+        tick: async () => {}
+      })
+      const sweep = () =>
+        runUsageLimitContinueSweep({
+          deps,
+          holds,
+          cold,
+          attempts,
+          selected,
+          restarts: new Map(),
+          candidates: ['first'],
+          activeCut: (_, cut) => cut,
+          noteLimitedCut: () => {},
+          continuable: () => false,
+          eligible: (_id, _cut): _cut is UsageLimitContinueSendCut => false,
+          publishScheduled: async () => {}
+        })
+      vi.spyOn(support, 'hostCanStartRecord').mockReturnValue(true)
+      vi.spyOn(rooms, 'selectedAccountRoom').mockResolvedValue(() => !full)
+
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: capture only the selection, chat reads and serialized account move used by this receipt.
+      const pick = {
+        provider: 'claude',
+        accountId: 'b',
+        manualSwitchId: 'switch',
+        runtime: {
+          parts: {
+            host: { accounts: { usageRateLimits: () => ({}) } },
+            orchestration: { getExistingOrchestrationDbForReceipts: () => {} }
+          }
+        },
+        current: () => current,
+        running: () => true,
+        credentials: async () => true,
+        adapter,
+        host: {
+          deps: host,
+          serialize: deps.serialize,
+          usageLimitContinue: { selected },
+          reads: { agentStarting: () => false, startWindingDown: () => false }
+        }
+      } as unknown as AccountPick
+      vi.spyOn(picks, 'capturePick').mockImplementation(() => {
+        const next = new AbortController()
+        return { ...pick, controller: next, signal: next.signal }
+      })
+      const queue = new HostAccountMutationQueue('claude', store)
+      const batch: Batch = { rows: new Map() }
+      await discoverChats(pick, batch)
+      expect.soft(batch.unavailable ?? 0).toBe(0)
+      const listed = Promise.withResolvers<void>()
+      watchSelectionReceipts(pick.runtime, store, async (...args) => {
+        await discoverChats(...args)
+        if (args[1].pressed) {
+          if (mode === 'changed') {
+            current = false
+          }
+          listed.resolve()
+        }
+      })
+      const owner = mode === 'mobile' || mode === 'paired:web' ? mode : 'desktop'
+      const method = ACCOUNT_SELECTION_METHODS.find((m) => m.name === 'accounts.selectClaude')!
+      const selectClaude = async () => {
+        const reply = {}
+        selectionCommits.get(store)!(queue, 'b', false, reply)
+        return reply
+      }
+      Object.assign(pick.runtime.parts.host.accounts, { selectClaude })
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: transport identity and the account selector are the handler's only dependencies.
+      const ctx = {
+        runtime: pick.runtime,
+        caller:
+          owner === 'desktop' ? { kind: 'desktop' } : { kind: 'paired-device', deviceId: 'web' },
+        clientKind: owner === 'mobile' ? 'mobile' : 'runtime',
+        callerScope:
+          owner === 'paired:web' ? { kind: 'runtime-paired', browser: true, grants: [] } : undefined
+      } as unknown as RpcContext
+      const press = async (turnItemId: string) =>
+        method.handler(
+          method.params.parse({
+            accountId: 'b',
+            limitedChat: { sessionId: 'first', turnItemId },
+            ...(owner === 'mobile' ? {} : { asksToMove: true, runningSessions: 'ask' })
+          }),
+          ctx
+        )
+      const result = await press(mode === 'stale' ? 'old' : raw.turnItemId)
+      await listed.promise
+      if (mode === 'changed' || mode === 'stale') {
+        await manualSwitch(pick.runtime, owner, {
+          version: 1,
+          accountId: 'b',
+          provider: 'claude',
+          manualSwitchId: 'switch'
+        })
+        await sweep()
+        expect(chatAccountId(first)).toBe('a')
+        expect(delivered).toEqual([])
+        return
+      }
+      await observed.promise
+      if (mode === 'twice') {
+        await press(raw.turnItemId)
+      }
+      if (owner !== 'mobile' && !full) {
+        expect(
+          await manualSwitch(pick.runtime, owner, {
+            version: 1,
+            accountId: 'b',
+            provider: 'claude',
+            manualSwitchId: result.manualSwitchId!
+          })
+        ).toMatchObject({ action: 'offer', count: 1 })
+      }
+      await sweep()
+      if (full) {
+        expect(delivered).toEqual([])
+        expect(chatAccountId(first)).toBe('b')
+        full = false
+        await sweep()
+      }
+      await sweep()
+      expect(delivered).toEqual([['first', 'b']])
+      expect(await homes.resolveForRecord(structuredClone(first))).toEqual(accounts.homeB)
+      expect(await homes.resolveForRecord(structuredClone(other))).toEqual(accounts.homeA)
+    } finally {
+      accounts.uninstall()
+      rmSync(root, { recursive: true, force: true })
     }
+  }
+)
+it('keeps the limit on its own account while previewing a move to the selected account', async () => {
+  const { root, accounts, recordFor, homes } = keptFixture()
+  try {
     const a = recordFor('first', 'a')
     const system = await claudeChatSidecar(
       {

@@ -1,3 +1,4 @@
+import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { useClaudeSwitcherState } from './use-claude-switcher-state'
 import type { ClaudeSwitcherMenuProps } from './ClaudeSwitcherMenu'
@@ -123,10 +124,32 @@ export function ClaudeSwitcherForOwner({
     activeRuntimeEnvironmentId
   )
   const nativeChatPreview = chatAction !== undefined
+  const limited = chatOnHost ? chatAction?.limitedChat?.sessionId : undefined
+  const [chatAccount, setChatAccount] = useState<string | null>()
+  React.useEffect(() => {
+    if (!open || !limited) {
+      return
+    }
+    let current = true
+    void callStructuredAgentSession(runtimeTarget, 'agentSession.options', {
+      sessionId: limited
+    }).then(
+      (result) => {
+        if (current) {
+          setChatAccount(result.limitedClaudeAccountId)
+        }
+      },
+      () => {}
+    )
+    return () => {
+      current = false
+    }
+  }, [open, limited, runtimeTarget])
 
   const handleOpenChange = useCallback(
     (nextOpen: boolean): void => {
       setOpen(nextOpen)
+      setChatAccount(undefined)
       if (nextOpen) {
         if (!hasActiveRuntimeEnvironment) {
           void fetchInactiveClaudeAccountUsage(nativeChatPreview)
@@ -242,7 +265,16 @@ export function ClaudeSwitcherForOwner({
   const selectedGroup = chatOnHost
     ? switchGroups.find((group) => group.runtimeTarget.runtime === 'host')
     : (switchGroups.find((group) => group.key === selectedRuntimeKey) ?? switchGroups[0])
-  const targets = selectedGroup?.targets ?? []
+  const targets = (selectedGroup?.targets ?? []).map((target) =>
+    limited
+      ? {
+          ...target,
+          active:
+            target.id === chatAccount ||
+            (!!chatAccount && !!target.identityIds?.includes(chatAccount))
+        }
+      : target
+  )
   const activeTarget = targets.find((target) => target.active)
   const live = claude && !chatAction ? findLiveUsage(rosterKnown ? targets : [], claude) : undefined
 

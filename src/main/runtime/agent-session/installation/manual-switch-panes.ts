@@ -58,6 +58,7 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
     return !!row && !!terminal.limit?.(row, Date.now())
   }
   batch.running = (ids) => keys.some((key) => ids.has(prefix + key) && !limited(key))
+  const conversations = new Set<string>()
   const chatStayed = batch.stayed
   batch.stayed = (id) => {
     if (!isPane(id)) {
@@ -67,6 +68,7 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
     const pane = terminal.paneForKey?.(paneKey)
     const row = runtime.parts.agents.agentTransitions.latestRow(paneKey)
     return (
+      (counted !== undefined || conversations.has(paneKey)) &&
       pane?.agent === provider &&
       pane.cannotFollowReason !== 'shared_session' &&
       !row?.structuredHost &&
@@ -91,6 +93,19 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
       return
     }
     const { session, pty } = pane
+    const remember = async () => {
+      if (
+        !counted &&
+        provider === 'claude' &&
+        session.id &&
+        !pty.isWsl &&
+        !pty.wslDistro &&
+        terminal.paneAccount(pane) !== target &&
+        (await terminal.paneStillMoves?.(pane)) === true
+      ) {
+        conversations.add(paneKey)
+      }
+    }
     const identity = (source: string | null, dispatchId: string | null) => {
       const db = runtime.parts.orchestration.openedDb
       const generation =
@@ -109,6 +124,7 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
         snapshot: holders
       })
       if (!cut?.eligible) {
+        await remember()
         return
       }
       const key = identity(cut.source, cut.dispatchId)
@@ -154,6 +170,13 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
       isCurrent: () => (starting ? pick.running() : current()) && !limited(paneKey)
     })
     if ('reason' in move) {
+      if (
+        !['unknown_session', 'foreground_unverified', 'not_local', 'shared_session'].includes(
+          move.reason
+        )
+      ) {
+        await remember()
+      }
       return
     }
     const run = async () => paneMoveFailure(await move.move())
