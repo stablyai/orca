@@ -77,7 +77,7 @@ export default function NativeChatDiffCardBody({
   file: NativeChatEditFile
 }): React.JSX.Element | null {
   // A highlighter that cannot load (a stale or offline web client) would never draw the rows.
-  const highlighterFailed = useNativeChatDiffHighlighterFailed()
+  const highlighterFailed = useNativeChatDiffHighlighterFailed(file.path)
   const converted = nativeChatEditFileDiff(file)
   const highlighterReady = useNativeChatDiffHighlighterReady()
   const ready = !highlighterFailed && highlighterReady

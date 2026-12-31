@@ -119,18 +119,15 @@ export function useNativeChatDiffWorkerPool(
 }
 
 const warmed = new Set<string>()
-let highlighterFailed = false
+const failedLanguages = new Set<string>()
 const failureListeners = createListenerSet()
 
-function setHighlighterFailed(failed: boolean): void {
-  if (highlighterFailed !== failed) {
-    highlighterFailed = failed
-    failureListeners.notify()
-  }
+export function highlighterFailedFor(path: string): boolean {
+  return failedLanguages.has(getFiletypeFromFileName(path))
 }
 
-export function useNativeChatDiffHighlighterFailed(): boolean {
-  return useSyncExternalStore(failureListeners.subscribe, () => highlighterFailed)
+export function useNativeChatDiffHighlighterFailed(path: string): boolean {
+  return useSyncExternalStore(failureListeners.subscribe, () => highlighterFailedFor(path))
 }
 
 /** Diffs tokenize only after Orca's highlighter loads, in the page or in the pool, whose workers also fill the page's shared highlighter. */
@@ -155,11 +152,12 @@ export function warmNativeChatDiffHighlighter(path: string): void {
       })
     )
     .then(
-      () => setHighlighterFailed(false),
+      () => failedLanguages.delete(language) && failureListeners.notify(),
       () => {
         // The next open tries again.
         warmed.delete(language)
-        setHighlighterFailed(true)
+        failedLanguages.add(language)
+        failureListeners.notify()
       }
     )
 }

@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { loadChangedFileDiff, toChangedFileDiff } from './load-changed-file-diff'
-import { changedFilesSource, type ChangedFilesTarget } from './open-changed-file'
+import {
+  changedFilesSource,
+  changedFilesSourceKey,
+  type ChangedFilesTarget
+} from './open-changed-file'
 
 const text = (originalContent: string, modifiedContent: string) => ({
   kind: 'text' as const,
@@ -31,6 +35,36 @@ describe('toChangedFileDiff', () => {
     const loaded = toChangedFileDiff(text(original, lines.join('\n')), { path: 'a.ts' }, 'k')
     expect(loaded.kind === 'diff' && loaded.diff.isPartial).toBe(false)
     expect(loaded.kind === 'diff' && loaded.diff.additionLines).toHaveLength(60)
+  })
+})
+
+describe('changedFilesSourceKey', () => {
+  const pullRequest = { repoId: 'r', repoPath: '/repo', prNumber: 12, baseSha: 'b1', headSha: 'h1' }
+  const compare = (
+    status: 'loading' | 'ready',
+    mergeBase: string | null,
+    headOid: string | null
+  ) => ({
+    baseRef: 'main',
+    baseOid: 'b1',
+    compareRef: 'HEAD',
+    headOid,
+    mergeBase,
+    changedFiles: 1,
+    status
+  })
+  const keyOf = (target: Pick<ChangedFilesTarget, 'branchCompare' | 'pullRequest'>) =>
+    changedFilesSourceKey({ worktreeId: 'wt-1', worktreePath: '/repo', ...target })
+
+  it('reads files again once the worktree takes over from GitHub, not for a compare it ignores', () => {
+    const fallback = keyOf({ pullRequest, branchCompare: compare('loading', null, null) })
+    expect(keyOf({ pullRequest, branchCompare: compare('ready', 'm1', 'h1') })).not.toBe(fallback)
+    expect(keyOf({ pullRequest, branchCompare: compare('ready', 'm1', 'unpushed') })).toBe(fallback)
+  })
+
+  it('reads files again when the merge base moves under the same head', () => {
+    const before = keyOf({ pullRequest, branchCompare: compare('ready', 'm1', 'h1') })
+    expect(keyOf({ pullRequest, branchCompare: compare('ready', 'm2', 'h1') })).not.toBe(before)
   })
 })
 

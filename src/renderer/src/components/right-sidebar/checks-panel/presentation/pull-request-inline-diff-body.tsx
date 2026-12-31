@@ -313,7 +313,7 @@ export function PullRequestInlineDiffBody({
   const [asked, setAsked] = useState(changedLines <= MAX_AUTOMATIC_DIFF_CHANGED_LINES)
   const [state, setState] = useState<BodyState>({ kind: 'waiting' })
   const highlighterReady = useNativeChatDiffHighlighterReady()
-  const highlighterFailed = useNativeChatDiffHighlighterFailed()
+  const highlighterFailed = useNativeChatDiffHighlighterFailed(path)
   const body = useRef<HTMLDivElement>(null)
   const loadAgain = useRef<(() => void) | null>(null)
   const latestFile = useRef(file)
@@ -323,8 +323,7 @@ export function PullRequestInlineDiffBody({
 
   useEffect(() => {
     const element = body.current
-    const readDiff = diffs.load
-    if (!asked || !element || !readDiff) {
+    if (!asked || !element) {
       return undefined
     }
     let stopped = false
@@ -336,12 +335,12 @@ export function PullRequestInlineDiffBody({
       }
       started = true
       warmNativeChatDiffHighlighter(path)
-      const next = await readDiff(latestFile.current, wakeWslDistro).catch(
-        (error: unknown): BodyState => ({
+      const next = await diffs
+        .load(latestFile.current, wakeWslDistro)
+        .catch((error: unknown): BodyState => ({
           kind: 'failed',
           error: getDiffSectionLoadErrorMessage(error)
-        })
-      )
+        }))
       if (!stopped) {
         setState(next)
       }
