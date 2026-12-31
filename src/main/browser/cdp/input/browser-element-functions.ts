@@ -153,8 +153,11 @@ export const ELEMENT_MIDDLE_FUNCTION = `function (mayScroll) {
     let frame = this.ownerDocument.defaultView.frameElement;
     for (; frame; frame = frame.ownerDocument.defaultView.frameElement) {
       const outer = frame.getBoundingClientRect();
-      x = outer.x + (frame.clientLeft + x) * (outer.width / frame.offsetWidth || 1);
-      y = outer.y + (frame.clientTop + y) * (outer.height / frame.offsetHeight || 1);
+      const { paddingLeft, paddingTop } = frame.ownerDocument.defaultView.getComputedStyle(frame);
+      const left = frame.clientLeft + parseFloat(paddingLeft);
+      const top = frame.clientTop + parseFloat(paddingTop);
+      x = outer.x + (left + x) * (outer.width / frame.offsetWidth || 1);
+      y = outer.y + (top + y) * (outer.height / frame.offsetHeight || 1);
       inView &&= isInView(frame, x, y);
     }
     return { x, y, inView };
