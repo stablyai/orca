@@ -84,7 +84,8 @@ describe('terminal path helpers', () => {
     for (const list of [
       'src/ lib/ dist/',
       'bin/a lib/b/ c/',
-      'bin/a* lib/',
+      'src/*.a lib/',
+      'bin/a@ lib/',
       'bin/a -o out/',
       'a/b */',
       'temp/My Folder/..'
