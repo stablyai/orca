@@ -72,6 +72,8 @@ function codexConfigUsesNonOpenAiProvider(config: string, cli: CliProviderOverri
 type CliProviderOverrides = {
   provider: string | null
   profile: string | null
+  /** The file in CODEX_HOME that `--profile <name>` layers over `config.toml`. */
+  profileFile: string | null
   /** `-c profiles.<name>.model_provider=...`, by profile name. */
   profileProviders: Map<string, string>
   localProvider: boolean
@@ -82,7 +84,7 @@ function readCliProviderOverrides(args: readonly GenerationArgument[]): CliProvi
   let provider: string | null = null
   let profile: string | null = null
   const profileProviders = new Map<string, string>()
-  let localProvider = false
+  let profileFile: string | null = null
   let found = findOptionOccurrence(tokens, ['-c', '--config'], true, CODEX_VALUE_OPTIONS)
   while (found) {
     const value = found.value ?? ''
@@ -116,6 +118,7 @@ function readCliProviderOverrides(args: readonly GenerationArgument[]): CliProvi
     const value = profileFlag.value?.trim()
     if (value) {
       profile = value
+      profileFile = /^[\w-]+$/.test(value) ? `${value}.config.toml` : null
     }
     profileFlag = findOptionOccurrence(
       tokens,
@@ -125,13 +128,9 @@ function readCliProviderOverrides(args: readonly GenerationArgument[]): CliProvi
       profileFlag.index + profileFlag.consumed
     )
   }
-  if (
-    findOptionOccurrence(tokens, ['--oss'], false, CODEX_VALUE_OPTIONS) !== null ||
-    findOptionOccurrence(tokens, ['--local-provider'], true, CODEX_VALUE_OPTIONS) !== null
-  ) {
-    localProvider = true
-  }
-  return { provider, profile, profileProviders, localProvider }
+  // `--local-provider` alone changes nothing; only `--oss` turns the local provider on.
+  const localProvider = findOptionOccurrence(tokens, ['--oss'], false, CODEX_VALUE_OPTIONS) !== null
+  return { provider, profile, profileFile, profileProviders, localProvider }
 }
 
 /**
@@ -145,11 +144,11 @@ async function codexUsesNonOpenAiProvider(input: {
   platform?: NodeJS.Platform
 }): Promise<boolean> {
   const cli = readCliProviderOverrides(input.args)
-  if (cli.provider !== null) {
-    return cli.provider !== 'openai'
-  }
   if (cli.localProvider) {
     return true
+  }
+  if (cli.provider !== null) {
+    return cli.provider !== 'openai'
   }
   const cliProfileProvider = cli.profileProviders.get(cli.profile ?? '')
   if (cliProfileProvider) {
@@ -179,6 +178,14 @@ async function codexUsesNonOpenAiProvider(input: {
       ? join(envUserHome.trim(), '.codex')
       : getSystemCodexHomePath()
   try {
+    if (cli.profileFile) {
+      const provider = readCodexTopLevelModelProvider(
+        await readCodexHomeFile(codexHome, cli.profileFile)
+      )
+      if (provider !== null) {
+        return provider !== 'openai'
+      }
+    }
     const config = await readCodexHomeFile(codexHome, 'config.toml')
     return codexConfigUsesNonOpenAiProvider(config, cli)
   } catch {

@@ -374,10 +374,11 @@ describe('runGenerationRequest for Codex with custom model providers', () => {
         kind: 'remote',
         cwd: '/repo',
         missingBinaryLocation: 'remote host',
-        execute: async () => ({
+        execute: async (plan) => ({
           stdout: '',
-          stderr:
-            'ERROR: unexpected status 503 Service Unavailable: No available upstream candidate\n',
+          stderr: plan.args.includes('--model')
+            ? 'ERROR: unexpected status 503 Service Unavailable: No available upstream candidate\n'
+            : 'ERROR: own model failed\n',
           exitCode: 1,
           timedOut: false
         })
@@ -390,6 +391,7 @@ describe('runGenerationRequest for Codex with custom model providers', () => {
     expect(bothFailedResult.success).toBe(false)
     if (!bothFailedResult.success) {
       expect(bothFailedResult.errorCode).not.toBe('planModelUnavailable')
+      expect(bothFailedResult.error).toContain('own model failed')
     }
   })
 
