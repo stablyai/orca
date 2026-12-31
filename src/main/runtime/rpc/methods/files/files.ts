@@ -48,20 +48,6 @@ function projectFolderLinkOptions(context: RpcContext): { allowProjectFolderLink
 
 export const FILE_METHODS = [
   defineMethod({
-    name: 'files.list',
-    ...BOT_FOLDER_READ,
-    callers: {
-      phone: 'execution-host',
-      phoneTaskFiles: true,
-      teammate: MEMBER_SCOPED
-    },
-    params: WorktreeSelector,
-    handler: async (params, { runtime, signal }) =>
-      signal === undefined
-        ? runtime.listMobileFiles(params.worktree)
-        : runtime.listMobileFiles(params.worktree, { signal })
-  }),
-  defineMethod({
     name: 'files.searchPaths',
     ...BOT_FOLDER_READ,
     callers: {

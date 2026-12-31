@@ -85,6 +85,21 @@ const ISOLATED_LAZY_CHUNKS = [
     why: 'Everyday repo/worktree catalog and stat queries must not load bots, agents, or remote chunks.'
   },
   {
+    name: `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}chardet`,
+    roots: ['/node_modules/chardet/lib/index.js'],
+    rootsName: 'the chardet rule in MAIN_LAZY_DOMAIN_RULES',
+    why: 'Git diff text encoding detection must not pull misc or unrelated feature domains.'
+  },
+  {
+    name: `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}file-search`,
+    roots: [
+      '/src/main/runtime/rpc/methods/files/files-list-method.ts',
+      '/src/main/runtime/files/search/file-search.ts'
+    ],
+    rootsName: 'the file-search rule in MAIN_LAZY_DOMAIN_RULES',
+    why: 'files.list and file-search helpers must not load bots, agents, or misc chunks.'
+  },
+  {
     name: `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}media-preview`,
     roots: ['/src/main/media/backend-media-preview-reader.ts'],
     rootsName: 'the media-preview rule in MAIN_LAZY_DOMAIN_RULES',
