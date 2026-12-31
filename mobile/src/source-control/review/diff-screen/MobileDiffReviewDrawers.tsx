@@ -14,10 +14,13 @@ import { reviewSheetKey, type ReviewSheet } from '../diff-actions/mobile-diff-re
 import type { useMobileDiffReviewController } from '../use-mobile-diff-review-controller'
 import { mobileDiffReviewStylesSheet } from './mobile-diff-review-screen-styles'
 import { TextField } from '../../../components/composer-input/TextField'
+import { MobileAgentIcon } from '../../../components/icons/MobileAgentIcon'
 import { ListGroup, ListRow } from '../../../components/list/ListGroup'
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
 import { SheetPrimaryButton } from '../../../components/sheets/SheetPrimaryButton'
 import { prSheetStylesSheet } from '../pull-request/pr-tab-styles'
+import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
+import type { MobileReviewNotesTarget } from '../terminal-delivery/review-terminal-reply-schema'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { hostOs } from '../../../platform/host-os'
 import { MobileDiffReviewFilesSheet } from './MobileDiffReviewFilesSheet'
@@ -158,29 +161,44 @@ function useSendActions(
   only: readonly string[] | undefined
 ) {
   const t = useMobileTranslation()
+  const colors = useMobileColors()
   // New Agent Thread on a computer too old to start one from a phone says so as the shared line.
   const hostUpdateLine = useHostUpdateToast().message
   return useMemo<ActionSheetAction[]>(() => {
     const comments = only
       ? controller.unsentComments.filter((comment) => only.includes(comment.id))
       : controller.unsentComments
-    const targetActions =
-      load.kind === 'ready' || load.kind === 'error'
-        ? load.targets.map((target) => ({
-            id: target.id,
-            label:
-              'sessionId' in target
-                ? target.title
-                : t('components.diffReviewDrawers.terminalLabel', '{{title}} ({{id}})', {
-                    title: target.title || t('components.diffReviewDrawers.terminal', 'Terminal'),
-                    id: target.terminal.slice(0, 6)
-                  }),
-            icon: Send,
-            disabled: comments.length === 0,
-            skipAutoClose: true,
-            onPress: () => void controller.sendNotes(target, comments)
-          }))
-        : []
+    const targets = load.kind === 'ready' || load.kind === 'error' ? load.targets : []
+    const chatTitle = (title: string) => title || t('session.terminalTabAgent.chat', 'Chat')
+    const chatTitles = targets.flatMap((target) =>
+      'sessionId' in target ? [chatTitle(target.title)] : []
+    )
+    const targetLabel = (target: MobileReviewNotesTarget) => {
+      const isChat = 'sessionId' in target
+      const title = isChat
+        ? chatTitle(target.title)
+        : target.title || t('components.diffReviewDrawers.terminal', 'Terminal')
+      if (isChat && chatTitles.filter((other) => other === title).length === 1) {
+        return title
+      }
+      return t('components.diffReviewDrawers.terminalLabel', '{{title}} ({{id}})', {
+        title,
+        id: (isChat ? target.sessionId : target.terminal).slice(0, 6)
+      })
+    }
+    const targetActions = targets.map((target) => ({
+      id: target.id,
+      label: targetLabel(target),
+      renderIcon: () =>
+        target.agent ? (
+          <MobileAgentIcon agentId={target.agent} size={22} />
+        ) : (
+          <Send size={22} strokeWidth={1.8} color={colors.textPrimary} />
+        ),
+      disabled: comments.length === 0,
+      skipAutoClose: true,
+      onPress: () => void controller.sendNotes(target, comments)
+    }))
     return [
       ...targetActions,
       {
@@ -212,7 +230,7 @@ function useSendActions(
         onPress: () => void controller.copyNotes(only ? comments : undefined)
       }
     ]
-  }, [controller, hostUpdateLine, load, only, t])
+  }, [colors, controller, hostUpdateLine, load, only, t])
 }
 
 function NoteComposerContent({
