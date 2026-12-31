@@ -5,7 +5,7 @@ const REPLY_OPEN = '<send_user_message_question_reply>'
 const REPLY_CLOSE = '</send_user_message_question_reply>'
 
 /** Turn Codex's tagged question-answer payload into quote/answer markdown; malformed text stays untouched. */
-export function formatCodexQuestionReplyText(text: string): string {
+function formatCodexQuestionReplyText(text: string): string {
   const body = text.trim()
   if (!body.startsWith(REPLY_OPEN) || !body.endsWith(REPLY_CLOSE)) {
     return text
