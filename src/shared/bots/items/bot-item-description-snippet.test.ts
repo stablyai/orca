@@ -79,4 +79,12 @@ describe('botItemDescriptionSnippet', () => {
     )
     expect(botItemDescriptionSnippet(description)).toBe('Write tests Ship x link')
   })
+
+  it('never ends on the first glyph of a combined emoji when truncating', () => {
+    const prefix = `${'a'.repeat(119)} ${'b'.repeat(117)}`
+    const preview = botItemDescriptionSnippet(`${prefix}👨‍👩‍👧‍👦`)
+    // The word-break decision is unchanged, so both words survive and the emoji is dropped whole.
+    expect(preview).toBe(`${prefix}\u2026`)
+    expect(preview.length).toBe(238)
+  })
 })

@@ -132,11 +132,20 @@ export function clipAtWord(value: string, limit: number): string {
   if (line.length <= limit) {
     return line
   }
-  const room = sliceAtCodeUnitLimit(line, Math.max(limit - 1, 0))
+  // The room never ends inside a grapheme cluster, so a cut mid-emoji is dropped whole.
+  const room = sliceAtGraphemeCodeUnitLimit(line, Math.max(limit - 1, 0))
+  // The word-break decision stays on the code-unit room, so backing off a split emoji
+  // cannot drop the word it ended on.
+  const wordRoom = sliceAtCodeUnitLimit(line, Math.max(limit - 1, 0))
   // The room ends on a word when a space follows it; else at its last break past half the room, as an
   // earlier one would leave too little.
-  const lastSpace = line[room.length] === ' ' ? room.length : room.lastIndexOf(' ')
-  const cut = lastSpace > room.length / 2 ? room.slice(0, lastSpace) : room
+  const lastSpace = line[wordRoom.length] === ' ' ? wordRoom.length : wordRoom.lastIndexOf(' ')
+  const cut =
+    room.length < wordRoom.length
+      ? room
+      : lastSpace > wordRoom.length / 2
+        ? wordRoom.slice(0, lastSpace)
+        : wordRoom
   // Escaped: the orcad server bundle must stay ASCII.
   return `${cut.trimEnd().replace(/[\s,;:\u2013\u2014-]+$/u, '')}\u2026`
 }
