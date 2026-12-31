@@ -1,13 +1,10 @@
-import {
-  interactiveOutputCharsByPty,
-  lastInputAtByPty
-} from '../../../pty/delivery/visibility-state'
+import { interactiveOutputCharsByPty, lastInputAtByPty } from './visibility-state'
 import {
   INTERACTIVE_OUTPUT_BUDGET_CHARS,
   INTERACTIVE_OUTPUT_MAX_CHARS,
   INTERACTIVE_OUTPUT_WINDOW_MS,
   INTERACTIVE_REDRAW_MAX_CHARS
-} from '../../../pty/delivery/constants'
+} from './constants'
 
 function isLikelyInteractiveRedraw(data: string): boolean {
   if (data.length <= INTERACTIVE_OUTPUT_MAX_CHARS) {
