@@ -4,6 +4,7 @@ import type { ReactNode, RefObject } from 'react'
 import { Pressable, Text, View, type HostInstance } from 'react-native'
 import { ChevronRight } from 'lucide-react-native'
 import { LIST_ROW_PADDING } from '../../components/list/ListGroup'
+import { DIM_FADE } from '../../components/motion/dim-fade'
 import { triggerMediumImpact } from '../../platform/haptics/haptics'
 import { feedback, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -115,7 +116,7 @@ export function MobileBotNeedsYouCard({
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  dimmed: { opacity: feedback.disabledOpacity },
+  dimmed: { opacity: feedback.disabledOpacity, ...DIM_FADE },
   head: {
     flexDirection: 'row',
     gap: spacing.md,

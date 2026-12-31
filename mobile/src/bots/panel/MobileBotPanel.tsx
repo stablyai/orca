@@ -112,6 +112,8 @@ export function MobileBotPanel(props: {
   const insets = useSafeAreaInsets()
   const panelRef = useRef<HostInstance>(null)
   const keyboardLift = useMobileSessionKeyboardLift(insets.bottom, panelRef)
+  // An item's page rides the keyboard itself, so the panel stays put while the toast still has to clear it.
+  const toastLift = useMobileSessionKeyboardLift(insets.bottom)
   const { bot } = props.routeBot
   const [tab, setTab] = useState<PanelTab>('items')
   const [visited, setVisited] = useState<ReadonlySet<PanelTab>>(new Set(['items']))
@@ -448,7 +450,12 @@ export function MobileBotPanel(props: {
         ]}
       >
         {direct ? detail : <OptionPager pager={pager} main={main} page={detail} fill />}
-        <TransientToast message={message} action={action} bottomInset={shownItem ? boxHeight : 0} />
+        <TransientToast
+          message={message}
+          action={action}
+          bottomInset={insets.bottom + (shownItem ? boxHeight : 0)}
+          lift={toastLift}
+        />
       </View>
       <BottomDrawerModalHost>
         <MobileBotItemSheets
