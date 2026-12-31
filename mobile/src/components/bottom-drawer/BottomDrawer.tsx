@@ -39,6 +39,7 @@ type Props = {
   onClose: () => void
   onDismissChange?: (dismissing: boolean) => void
   onAfterClose?: () => void
+  onLeave?: MountedBottomDrawerProps['onLeave']
   children: ReactNode
   /** False while a commit is in flight: no swipe, backdrop tap or Back closes it. */
   dismissible?: boolean
@@ -53,6 +54,7 @@ type Props = {
   zIndex?: number
   scrollResetKey?: string | null
   edgeToEdge?: boolean
+  fullWidth?: MountedBottomDrawerProps['fullWidth']
   /** Docked full-width below the sheet (within horizontal safe areas); it pads the bottom safe area itself. */
   footer?: ReactNode
   position?: MountedBottomDrawerProps['position']
