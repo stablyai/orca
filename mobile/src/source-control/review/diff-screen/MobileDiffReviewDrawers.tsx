@@ -110,7 +110,7 @@ function ReviewSheetContent({
     case 'completion':
       return <CompletionContent controller={controller} />
     case 'range':
-      return <MobileDiffReviewRangeSheet controller={controller} range={sheet} />
+      return <MobileDiffReviewRangeSheet key={sheet.noteId} controller={controller} range={sheet} />
     case 'files':
       return (
         <MobileDiffReviewFilesSheet

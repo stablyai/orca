@@ -459,6 +459,7 @@ import {
 } from './browser/browser-screencast-params'
 import { BrowserOpenUrlParams, BrowserTabCreateParams } from './browser/browser-tab-create-params'
 import { ChatMoveCheckParams } from './chat-move/chat-move-check'
+import { ChatMoveStartParams, ChatMoveStep } from './chat-move/chat-move-start'
 import { ChatMoveTransferParams } from './chat-move/chat-move-transfer'
 import {
   ClaimLegacyJournalRetirementParams,
@@ -726,7 +727,8 @@ import { DiagnosticsMemoryParams } from './host-management/diagnostics-memory-pa
 import { EnvironmentDoctorParams } from './host-management/environment-doctor-params'
 import {
   ManagedRuntimeAgentParams,
-  ManagedRuntimeCancelParams
+  ManagedRuntimeCancelParams,
+  ManagedRuntimeUnsubscribeParams
 } from './host-management/managed-runtime-install-params'
 import {
   ManagedServerRecover,
@@ -1920,6 +1922,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.wait': Wait,
   'browser.zoom': PageZoom,
   'chatMove.check': ChatMoveCheckParams,
+  'chatMove.start': ChatMoveStartParams,
+  'chatMove.step': ChatMoveStep,
   'chatMove.transfer': ChatMoveTransferParams,
   'clientWrite.answer': ClientWriteAnswer,
   'clipboard.abortImageUpload': AbortImageUpload,
@@ -2327,6 +2331,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'managedRuntime.install': ManagedRuntimeAgentParams,
   'managedRuntime.remove': ManagedRuntimeAgentParams,
   'managedRuntime.subscribe': ManagedRuntimeAgentParams,
+  'managedRuntime.unsubscribe': ManagedRuntimeUnsubscribeParams,
   'managedServer.cancelStop': ManagedServerSelector,
   'managedServer.forget': ManagedServerSelector,
   'managedServer.recover': ManagedServerRecover,

@@ -8,7 +8,7 @@ import { RefreshControl } from '../components/list/RefreshControl'
 import { useAskedRefresh } from '../components/list/use-asked-refresh'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { useAutomationPageStack } from './use-automation-page-stack'
+import { useAutomationPageStack, useOpenAutomation } from './use-automation-page-stack'
 import { useRouteShown } from '../navigation/route-shown'
 import { AutomationPages } from './AutomationPages'
 import { SearchScroll } from '../components/list/SearchScroll'
@@ -133,9 +133,10 @@ export function AutomationManager(props: {
     (run, scope) => openRun(run, scope, true),
     (row) => openDetail(row, false)
   )
-  const missing = useStartOnAutomation(catalog, props.startOnAutomation, (row) =>
+  const unlisted = useStartOnAutomation(catalog, props.startOnAutomation, (row) =>
     props.startOnRuns ? showRuns(row.automation.id) : startRun.open(row)
   )
+  const missing = unlisted || stack.dropped !== null
   const createAttempt = useAutomationCreateAttempt(
     catalog.rows,
     editorOpen && editor !== null && !editor.row,
@@ -167,9 +168,7 @@ export function AutomationManager(props: {
     catalog
   )
   const disabled = !catalog.connected || catalog.busy
-  const row = opened
-    ? (catalog.rows.find((entry) => entry.automation.id === opened.automation.id) ?? opened)
-    : null
+  const row = useOpenAutomation(stack, catalog, onLeave !== undefined)
   // A server may be asleep until something of it is opened; an open editor reads for itself.
   const held = useAutomationTargets(
     props.client,
@@ -317,12 +316,7 @@ export function AutomationManager(props: {
     <>
       {props.renderHeader ? props.renderHeader(tabs, bar) : bar.page ? null : tabs}
       <RouteOfflineBanner
-        host={{
-          name: props.hostName,
-          client: props.client,
-          online: catalog.connected,
-          down: props.serverDown
-        }}
+        host={{ name: props.hostName, client: props.client, down: props.serverDown }}
         hasData={catalog.loaded}
         // Runs have reads of their own.
         asOf={tab === 'runs' ? null : catalog.revision}
@@ -354,6 +348,7 @@ export function AutomationManager(props: {
   const [pulling, pull] = useAskedRefresh(() =>
     runsTab ? history.reload() : catalog.refresh(true)
   )
+  const [detailPulling, pullDetail] = useAskedRefresh(() => catalog.refresh(true))
   const listPage = (
     <View style={styles.screen}>
       {header(listBar)}
@@ -445,6 +440,9 @@ export function AutomationManager(props: {
         style={styles.screen}
         contentContainerStyle={styles.grouped}
         keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl refreshing={detailPulling} onRefresh={pullDetail} enabled={!disabled} />
+        }
       >
         {notes(false, catalog.errorFor(row.automation.id))}
         <AutomationDetail
@@ -483,7 +481,7 @@ export function AutomationManager(props: {
         client={props.client}
         hostId={props.hostId}
         executionHost={props.executionHost}
-        catalog={catalog}
+        catalog={{ ...catalog, error: catalog.saveError }}
         held={held}
         leaveGuard={props.leaveGuard}
         onDraftChange={createAttempt.observeDraft}

@@ -186,5 +186,5 @@ export const WORKSPACE_SESSION_DISPOSITIONS = {
   closedTerminalPanesByPaneKey: { disposition: 'drop-pty-binding', item: 36 }
 } as const satisfies Record<keyof WorkspaceSessionState, WslMoveFieldDisposition>
 
-/** Nested PTY bindings dropped wherever they appear in moved session rows (item 36). */
+/** Nested PTY bindings dropped wherever they appear in moved session rows. */
 export const WSL_MOVE_DROPPED_PTY_BINDING_KEYS = ['ptyId', 'ptyIdsByLeafId'] as const

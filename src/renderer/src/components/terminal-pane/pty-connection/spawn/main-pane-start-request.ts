@@ -38,7 +38,7 @@ type MainPaneStartHandlers = {
   requested?: ReturnType<typeof takeRequestedPaneWake>
   /** Runs once main's start for the pane ends: the pane is bound to its terminal. */
   attach: () => void
-  /** Main handed a twin's start back: start it as today. */
+  /** Main handed a twin's start back: the window starts it itself. */
   today?: () => void
   /** Main refused the start, or showed it failed. */
   refused?: (reason?: string) => void

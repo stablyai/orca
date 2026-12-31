@@ -17,6 +17,7 @@ import { reconcileClaudeAgentViewConfig } from './agent-view-config'
 import { claudeAgentViewPluginDir, ensureClaudeAgentViewPluginAsync } from './agent-view-plugin'
 import { getManagedAgentHookTarget } from '../../../shared/agent-hook-listener/configuration/managed-agent-hook-targets'
 import { detectLocalManagedAgentCliPresence } from '../../agent-hooks/installation/local-agent-cli-presence'
+import { expandHomePrefix } from '#shared/shell/command-resolution/node-cli-command-resolution'
 
 type NavigationSettings = Partial<
   Pick<
@@ -88,7 +89,7 @@ export class ClaudeAgentViewService {
     ) {
       return this.tail
     }
-    const customConfig = settings.agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR
+    const customConfig = expandHomePrefix(settings.agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR ?? '')
     const key = JSON.stringify([enabled, customConfig])
     if (key === this.key) {
       return this.tail

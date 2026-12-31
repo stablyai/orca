@@ -2,6 +2,7 @@ import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 import { translate } from '../../../i18n/mobile-i18n'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
+import type { LineRange } from '../diff-state/mobile-diff-line-changes'
 import type { MobileDiffReviewQueueItem } from '../diff-state/mobile-diff-review-queue'
 import type { StagingQueueHandle } from '../../changes/use-staging-queue'
 import type { ReviewScreenState } from '../diff-state/mobile-diff-review-screen-model'
@@ -243,16 +244,17 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
     saveComposer,
     sendPromptToTerminal,
     loadTerminals,
-    // The sheet's own lines and the terminals it already listed; the draft clears once the note is saved.
+    // The sheet's lines where they are now, and the terminals it already listed; the draft clears once the note is saved.
     sendRange: async (
       sheet: Extract<ReviewSheet, { kind: 'range' }>,
+      range: LineRange,
       terminals?: readonly MobileReviewTerminalTab[]
-    ): Promise<{ ok: true } | { ok: false; error: string | null }> => {
-      const saved = await saveRangeNote(sheet)
+    ): Promise<{ ok: true } | { ok: false; error: string | null; unansweredId?: string }> => {
+      const saved = await saveRangeNote(range, sheet)
       if (!('comment' in saved)) {
-        return { ok: false, error: saved.error }
+        return { ok: false, ...saved }
       }
-      clearSavedNote(saved.comment.body)
+      clearSavedNote(composerBody)
       sheets.closeSheet('range', sheet)
       await sendNoteNow(saved.comment, terminals)
       return { ok: true }

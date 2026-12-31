@@ -6,7 +6,10 @@ import {
   type WebContents,
   type WebFrameMain
 } from 'electron'
+import { SERVER_EVENT } from '#shared/backend/backend-server-calls'
 import type { BackendPortRpc } from '#shared/backend/backend-port-rpc'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { MAX_MEMORY_CLOUD_SESSIONS } from '#shared/orca-profiles/orca-profiles'
 import { pathToFileURL } from 'node:url'
 import { agentTokenUsageDailySchema } from '#shared/telemetry/schemas/telemetry-agent-token-usage-schema'
 import { claudeProfileTranscriptDirs } from '../claude-usage/transcript-file-discovery'
@@ -19,12 +22,15 @@ import { windowOfSender } from '../window/app-window-registry'
 import { desktopRendererHtmlPath } from '../window/desktop-bundle-paths'
 import { isRendererDocumentNavigation } from '../window/security/renderer-document-navigation'
 import {
+  DESKTOP_SECRETS_MEMORY_METHOD,
+  DesktopSecretsMemoryParamsSchema,
   DESKTOP_SECRETS_SEAL_METHOD,
   DESKTOP_SECRETS_STATUS_METHOD,
   DESKTOP_SECRETS_UNSEAL_METHOD
 } from '#shared/backend/desktop-secrets-contract'
 import {
   BACKEND_BROWSER_COMMAND,
+  BACKEND_BROWSER_STREAM,
   BACKEND_BROWSER_ANSWER,
   BACKEND_HEAVY_WORKER_METHOD,
   BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
@@ -83,6 +89,9 @@ export function listBackendWindows(trustedOnly: boolean): WebContents[] {
     )
 }
 
+// The app outlives its individual runtime control ports.
+const sessionSecrets = new BoundedMap<string, string>({ maxEntries: MAX_MEMORY_CLOUD_SESSIONS })
+
 export function createBackendDesktopCapabilities(
   store: UsageWorktreeSource | null,
   secretsHost: DesktopSecretsHost = createDesktopSecretsHost(),
@@ -107,7 +116,8 @@ export function createBackendDesktopCapabilities(
       return heavyWorkers.handle(params)
     }
     if (
-      (method === BACKEND_RUNTIME_STREAM_EVENT_METHOD ||
+      (method === SERVER_EVENT ||
+        method === BACKEND_RUNTIME_STREAM_EVENT_METHOD ||
         method === BACKEND_RUNTIME_CORE_IPC_HOST_METHOD) &&
       onRuntimeControl
     ) {
@@ -115,7 +125,9 @@ export function createBackendDesktopCapabilities(
     }
     if (
       onRuntimeControl &&
-      (method === BACKEND_BROWSER_COMMAND || method === BACKEND_BROWSER_ANSWER)
+      (method === BACKEND_BROWSER_STREAM ||
+        method === BACKEND_BROWSER_COMMAND ||
+        method === BACKEND_BROWSER_ANSWER)
     ) {
       const { handleBrowserCommand } = await import('./backend-browser-command-handler')
       return handleBrowserCommand(
@@ -160,7 +172,27 @@ export function createBackendDesktopCapabilities(
       return getBrowserExtensionInstallStore().list().length > 0
     }
     if (method === DESKTOP_SECRETS_STATUS_METHOD) {
-      return secretsHost.status()
+      const status = await secretsHost.status()
+      return onRuntimeControl && status.electronSyncAvailable && sessionSecrets.size
+        ? { ...status, sessionKeys: sessionSecrets.keys() }
+        : status
+    }
+    if (method === DESKTOP_SECRETS_MEMORY_METHOD && onRuntimeControl) {
+      const request = DesktopSecretsMemoryParamsSchema.parse(params)
+      switch (request.op) {
+        case 'read':
+          return sessionSecrets.get(request.key) ?? null
+        case 'publish':
+          // Cached reads do not cross the port. Replay their order before admitting a new key.
+          for (const key of request.recent ?? []) {
+            sessionSecrets.get(key)
+          }
+          sessionSecrets.set(request.key, request.value)
+          return null
+        case 'delete':
+          sessionSecrets.delete(request.key)
+          return null
+      }
     }
     if (method === DESKTOP_SECRETS_SEAL_METHOD) {
       return secretsHost.seal(params)
