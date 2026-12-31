@@ -141,10 +141,14 @@ function withFileDestinations(
       ...(mentions?.remarkPlugins ?? []),
       ...items.remarkPlugins
     ],
+    preSanitizeRehypePlugins: [
+      ...(visualExtension?.preSanitizeRehypePlugins ?? []),
+      ...(mentions?.preSanitizeRehypePlugins ?? [])
+    ],
     rehypePlugins: [
       ...(visualExtension?.rehypePlugins ?? []),
-      rehypeChatEmojiShortcodes,
-      ...(mentions?.rehypePlugins ?? [])
+      ...(mentions?.rehypePlugins ?? []),
+      rehypeChatEmojiShortcodes
     ],
     extraFlowSyntaxMarkers: visualExtension?.remarkPlugins.length
       ? visualExtension.extraFlowSyntaxMarkers

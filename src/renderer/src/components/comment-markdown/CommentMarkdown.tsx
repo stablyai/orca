@@ -94,6 +94,8 @@ const rehypePlugins: MarkdownPlugins = [...commentMarkdownRehypePlugins, rehypeT
 /** Keep extensions stable per surface; new objects rebuild components and remount their contents. */
 export type CommentMarkdownExtension = {
   remarkPlugins: RemarkPlugins
+  /** Run after `rehype-raw` and before `rehype-sanitize` to preserve excluded HTML provenance. */
+  preSanitizeRehypePlugins?: MarkdownPlugins
   /** Run on the sanitized HTML tree, raw HTML included. */
   rehypePlugins?: MarkdownPlugins
   /** Extra flow syntax requires one of these markers; omitted means unknown grammar. */
@@ -117,6 +119,7 @@ function extensionRehypePlugins(
   }
   return [
     rehypeRaw,
+    ...(extension?.preSanitizeRehypePlugins ?? []),
     [rehypeSanitize, { ...commentMarkdownSanitizeSchema, attributes }],
     // Split checkbox whitespace before extensions run so emoji word-fade offsets stay tied to the tail text node.
     rehypeTaskCheckboxGap,

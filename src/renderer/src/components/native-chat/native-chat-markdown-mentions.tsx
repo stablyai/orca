@@ -2,6 +2,7 @@ import { createContext, useContext, type ComponentPropsWithoutRef, type ReactNod
 import type { Element, ElementContent, Root } from 'hast'
 import type { ExtraProps } from 'react-markdown'
 import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
+import { commentMarkdownAllowedTagNames } from '#shared/markdown/comment-markdown-sanitize-schema'
 import { botGroupMentionSegments } from '#shared/bots/groups/bot-group-mention-segments'
 import {
   BOT_CHAT_MENTION_PREFIX,
@@ -58,7 +59,10 @@ const BOT_SERVER_PROPERTY = 'dataOrcaBotServer'
 const BOT_CLIENT_PROPERTY = 'dataOrcaBotClient'
 const BOT_NAME_PROPERTY = 'dataOrcaBotName'
 const BOT_PLAIN_PROPERTY = 'dataOrcaBotPlain'
-const SKIPPED = new Set([
+// Temporary pre-sanitize marker unwrapped during the post-sanitize mention pass.
+const SKIP_MENTION_PROPERTY = 'dataOrcaSkipMention'
+
+const REMARK_SKIPPED = new Set([
   'code',
   'inlineCode',
   'heading',
@@ -69,7 +73,7 @@ const SKIPPED = new Set([
   'inlineMath'
 ])
 
-// Elements skipped when linkifying bare bot display names on the post-rehype-raw HTML tree.
+// HTML elements whose text must never become `@Name` or bare bot mention controls.
 const SKIPPED_HAST_TAGS = new Set([
   'a',
   'button',
@@ -113,10 +117,9 @@ function mentionNode(
     botId?: string
     server?: string
     client?: string
-    name?: string
   }
 ): MarkdownNode {
-  const { chat, bot = false, botId, server, client, name } = options ?? {}
+  const { chat, bot = false, botId, server, client } = options ?? {}
   return {
     type: 'text',
     value: text,
@@ -127,24 +130,10 @@ function mentionNode(
         ...(chat ? { [BOT_CHAT_PROPERTY]: chat } : {}),
         ...(botId ? { [BOT_ID_PROPERTY]: botId } : {}),
         ...(server ? { [BOT_SERVER_PROPERTY]: server } : {}),
-        ...(client ? { [BOT_CLIENT_PROPERTY]: client } : {}),
-        ...(name ? { [BOT_NAME_PROPERTY]: name } : {})
+        ...(client ? { [BOT_CLIENT_PROPERTY]: client } : {})
       }
     }
   }
-}
-
-function mentionNodes(value: string, names: readonly string[], everyone: boolean): MarkdownNode[] {
-  return botGroupMentionSegments(value, names, everyone).map((segment) => {
-    if (!segment.mention) {
-      return { type: 'text', value: segment.text }
-    }
-    const isBot = segment.match !== 'everyone'
-    return mentionNode(segment.text, {
-      bot: isBot,
-      ...(isBot && segment.text.startsWith('@') ? { name: segment.text.slice(1) } : {})
-    })
-  })
 }
 
 // `[Bot: <name>](bot:<id>)`, a bot picked in a workspace chat, parses as a link; it shows as its chip,
@@ -183,32 +172,88 @@ function slackMention(node: MarkdownNode & { url?: string }): MarkdownNode | nul
     : null
 }
 
-function splitMentions(
-  node: MarkdownNode,
-  names: readonly string[],
-  everyone: boolean,
-  source: string,
-  slackMentions: boolean
-): void {
-  if (SKIPPED.has(node.type) || !node.children) {
+function rewriteBoundMentions(node: MarkdownNode, source: string, slackMentions: boolean): void {
+  if (REMARK_SKIPPED.has(node.type) || !node.children) {
     return
   }
   node.children = node.children.flatMap((child) => {
-    if (child.type === 'text' && child.value !== undefined && !child.data) {
-      return mentionNodes(child.value, names, everyone)
-    }
     const bot = (slackMentions ? slackMention(child) : null) ?? pickedBot(child, source)
     if (bot) {
       return [bot]
     }
-    splitMentions(child, names, everyone, source, slackMentions)
+    rewriteBoundMentions(child, source, slackMentions)
     return [child]
   })
 }
 
+/** Preserves excluded raw-HTML subtree provenance across `rehype-sanitize` when sanitize unwraps
+ *  unsupported tags like `<button>`, `<textarea>`, `<select>`, `<label>`, `<style>`, or `<script>`. */
+function markExcludedRawHtmlPreSanitize(parent: Root | Element): void {
+  for (const child of parent.children) {
+    if (child.type !== 'element') {
+      continue
+    }
+    const tag = child.tagName.toLowerCase()
+    if (SKIPPED_HAST_TAGS.has(tag) && !commentMarkdownAllowedTagNames.has(tag)) {
+      if (child.children.length > 0) {
+        child.children = [
+          {
+            type: 'element',
+            tagName: 'span',
+            properties: { [SKIP_MENTION_PROPERTY]: 'true' },
+            children: child.children
+          }
+        ]
+      }
+      continue
+    }
+    markExcludedRawHtmlPreSanitize(child)
+  }
+}
+
+function hasSkipMentionMarker(node: Element): boolean {
+  return (
+    node.properties[SKIP_MENTION_PROPERTY] !== undefined ||
+    node.properties['data-orca-skip-mention'] !== undefined
+  )
+}
+
+function isPureSkipWrapper(node: Element): boolean {
+  if (node.tagName.toLowerCase() !== 'span' || !hasSkipMentionMarker(node)) {
+    return false
+  }
+  const keys = Object.keys(node.properties)
+  return keys.every((key) => key === SKIP_MENTION_PROPERTY || key === 'data-orca-skip-mention')
+}
+
+function stripSkipMentionMarkers(parent: Root | Element): void {
+  const nextChildren: ElementContent[] = []
+  let changed = false
+  for (const child of parent.children) {
+    if (child.type === 'element') {
+      stripSkipMentionMarkers(child)
+      if (isPureSkipWrapper(child)) {
+        nextChildren.push(...child.children)
+        changed = true
+        continue
+      }
+      if (hasSkipMentionMarker(child)) {
+        delete child.properties[SKIP_MENTION_PROPERTY]
+        delete child.properties['data-orca-skip-mention']
+      }
+    }
+    if (child.type !== 'doctype') {
+      nextChildren.push(child)
+    }
+  }
+  if (changed) {
+    parent.children = nextChildren
+  }
+}
+
 function isSkippedHastElement(node: Element): boolean {
   const tag = node.tagName.toLowerCase()
-  if (SKIPPED_HAST_TAGS.has(tag)) {
+  if (SKIPPED_HAST_TAGS.has(tag) || hasSkipMentionMarker(node)) {
     return true
   }
   const props = node.properties
@@ -233,39 +278,103 @@ function isSkippedHastElement(node: Element): boolean {
   return Array.isArray(className) && className.some((name) => MATH_CLASSES.has(String(name)))
 }
 
-function linkifyPlainBotMentionsInHast(
+function plainTextToHastNodes(value: string, plainBotNames: readonly string[]): ElementContent[] {
+  if (plainBotNames.length === 0) {
+    return [{ type: 'text', value }]
+  }
+  const segments = botPlainNameMentions(value, plainBotNames)
+  if (segments.length === 1 && !segments[0].mention) {
+    return [{ type: 'text', value }]
+  }
+  return segments.map((segment) =>
+    segment.mention
+      ? {
+          type: 'element',
+          tagName: 'span',
+          properties: {
+            [MENTION_PROPERTY]: 'bot-plain',
+            [BOT_PLAIN_PROPERTY]: segment.name
+          },
+          children: [{ type: 'text', value: segment.text }]
+        }
+      : { type: 'text', value: segment.text }
+  )
+}
+
+function textNodeToMentionNodes(
+  value: string,
+  names: readonly string[],
+  everyone: boolean,
+  plainBotNames: readonly string[]
+): ElementContent[] | null {
+  if (names.length === 0 && !everyone) {
+    const plainNodes = plainTextToHastNodes(value, plainBotNames)
+    return plainNodes.length === 1 && plainNodes[0].type === 'text' ? null : plainNodes
+  }
+  const groupSegments = botGroupMentionSegments(value, names, everyone)
+  const nodes: ElementContent[] = []
+  let changed = false
+  for (const segment of groupSegments) {
+    if (!segment.mention) {
+      const plainNodes = plainTextToHastNodes(segment.text, plainBotNames)
+      if (plainNodes.length !== 1 || plainNodes[0].type !== 'text') {
+        changed = true
+      }
+      nodes.push(...plainNodes)
+      continue
+    }
+    changed = true
+    const isBot = segment.match !== 'everyone'
+    nodes.push({
+      type: 'element',
+      tagName: 'span',
+      properties: {
+        [MENTION_PROPERTY]: isBot ? 'bot' : 'true',
+        ...(isBot && segment.text.startsWith('@')
+          ? { [BOT_NAME_PROPERTY]: segment.text.slice(1) }
+          : {})
+      },
+      children: [{ type: 'text', value: segment.text }]
+    })
+  }
+  return changed ? nodes : null
+}
+
+function linkifyMentionsInHast(
   parent: Root | Element,
+  names: readonly string[],
+  everyone: boolean,
   plainBotNames: readonly string[]
 ): void {
   const nextChildren: ElementContent[] = []
   let changed = false
   for (const child of parent.children) {
     if (child.type === 'text') {
-      const segments = botPlainNameMentions(child.value, plainBotNames)
-      if (segments.length === 1 && !segments[0].mention) {
+      const replaced = textNodeToMentionNodes(child.value, names, everyone, plainBotNames)
+      if (replaced) {
+        nextChildren.push(...replaced)
+        changed = true
+      } else {
         nextChildren.push(child)
-        continue
-      }
-      changed = true
-      for (const segment of segments) {
-        if (!segment.mention) {
-          nextChildren.push({ type: 'text', value: segment.text })
-        } else {
-          nextChildren.push({
-            type: 'element',
-            tagName: 'span',
-            properties: {
-              [MENTION_PROPERTY]: 'bot-plain',
-              [BOT_PLAIN_PROPERTY]: segment.name
-            },
-            children: [{ type: 'text', value: segment.text }]
-          })
-        }
       }
       continue
     }
-    if (child.type === 'element' && !isSkippedHastElement(child)) {
-      linkifyPlainBotMentionsInHast(child, plainBotNames)
+    if (child.type === 'element') {
+      if (isPureSkipWrapper(child)) {
+        stripSkipMentionMarkers(child)
+        nextChildren.push(...child.children)
+        changed = true
+        continue
+      }
+      if (isSkippedHastElement(child)) {
+        stripSkipMentionMarkers(child)
+        if (hasSkipMentionMarker(child)) {
+          delete child.properties[SKIP_MENTION_PROPERTY]
+          delete child.properties['data-orca-skip-mention']
+        }
+      } else {
+        linkifyMentionsInHast(child, names, everyone, plainBotNames)
+      }
     }
     if (child.type !== 'doctype') {
       nextChildren.push(child)
@@ -352,9 +461,9 @@ function BotChatMentionChip({
   )
 }
 
-/** Chips room members' `@Name`s in remark and linkifies bare bot display names on the parsed HTML
- *  tree after `rehype-raw`; with `slackMentions`, a Slack message's mentions, code and bold too;
- *  with `slackPeople`, Slack's mention tokens. */
+/** Rewrites bound bot tokens and Slack markup in remark, preserves excluded raw-HTML subtrees
+ *  before sanitize, and chips `@Name` / `@everyone` / bare bot display names in one post-sanitize
+ *  rehype pass. */
 export function createNativeChatMentionExtension(
   names: readonly string[],
   everyone = true,
@@ -363,8 +472,13 @@ export function createNativeChatMentionExtension(
   plainBotNames: readonly string[] = NO_NAMES
 ): Pick<
   CommentMarkdownExtension,
-  'remarkPlugins' | 'rehypePlugins' | 'sanitizeAttributes' | 'components'
+  | 'remarkPlugins'
+  | 'preSanitizeRehypePlugins'
+  | 'rehypePlugins'
+  | 'sanitizeAttributes'
+  | 'components'
 > {
+  const hasHastMentions = names.length > 0 || everyone || plainBotNames.length > 0
   return {
     remarkPlugins: [
       () => (tree: MarkdownNode, file: { value: unknown }) => {
@@ -379,13 +493,15 @@ export function createNativeChatMentionExtension(
         if (slackPeople) {
           showSlackMentionTokens(tree, slackPeople, (text) => mentionNode(text))
         }
-        splitMentions(tree, names, everyone, String(file.value), slackMentions)
+        rewriteBoundMentions(tree, String(file.value), slackMentions)
       }
     ],
-    rehypePlugins:
-      plainBotNames.length > 0
-        ? [() => (tree: Root) => linkifyPlainBotMentionsInHast(tree, plainBotNames)]
-        : [],
+    preSanitizeRehypePlugins: hasHastMentions
+      ? [() => (tree: Root) => markExcludedRawHtmlPreSanitize(tree)]
+      : [],
+    rehypePlugins: hasHastMentions
+      ? [() => (tree: Root) => linkifyMentionsInHast(tree, names, everyone, plainBotNames)]
+      : [],
     sanitizeAttributes: {
       span: [
         MENTION_PROPERTY,
@@ -394,7 +510,8 @@ export function createNativeChatMentionExtension(
         BOT_SERVER_PROPERTY,
         BOT_CLIENT_PROPERTY,
         BOT_NAME_PROPERTY,
-        BOT_PLAIN_PROPERTY
+        BOT_PLAIN_PROPERTY,
+        SKIP_MENTION_PROPERTY
       ]
     },
     components: { span: MentionSpan }
