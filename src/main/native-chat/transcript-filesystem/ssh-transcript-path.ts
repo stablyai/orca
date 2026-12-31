@@ -19,8 +19,14 @@ export function parseSshTranscriptPath(path: string): SshTranscriptLocation | nu
   if (separator <= 0) {
     return null
   }
+  let connectionId: string
+  try {
+    connectionId = decodeURIComponent(rest.slice(0, separator))
+  } catch {
+    return null
+  }
   return {
-    connectionId: decodeURIComponent(rest.slice(0, separator)),
+    connectionId,
     remotePath: rest.slice(separator + 1)
   }
 }
@@ -34,7 +40,9 @@ export function nativeChatTranscriptPathOnExecutionHost(
 ): string | undefined {
   // Only host hook evidence may mint remote paths; client-provided forms cannot attest files.
   const requested =
-    transcriptPath && !parseSshTranscriptPath(transcriptPath) ? transcriptPath : undefined
+    transcriptPath && !transcriptPath.startsWith(SSH_TRANSCRIPT_PATH_PREFIX)
+      ? transcriptPath
+      : undefined
   const rows = statusRows.filter(
     (row) => row.providerSession?.id === sessionId && row.providerSession.transcriptPath
   )
