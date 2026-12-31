@@ -119,9 +119,10 @@ export async function closeBotChatOnRequest(
     ) {
       return WORKING
     }
-    return !options?.allowViewed && host.reads.subscriberCount(sessionId) > 0
-      ? 'Someone is looking at it.'
-      : null
+    const viewed = options?.allowViewed
+      ? host.reads.hasTeammateSubscriber(sessionId)
+      : host.reads.subscriberCount(sessionId) > 0
+    return viewed ? 'Someone is looking at it.' : null
   }
 
   const tabPinned = (): boolean =>

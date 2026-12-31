@@ -398,6 +398,22 @@ describe('orca bot chats close', () => {
       ).toEqual(['A teammate has it open.'])
       tabPeople.clear()
 
+      // Teammate viewing via subscription without a tab still blocks the owner desktop.
+      const leaveMate = await r.host.subscribe({
+        id: 'mate-viewer',
+        sessionId: TASK_CHAT,
+        teammate: true,
+        emit: () => {}
+      })
+      try {
+        expect(
+          await close([TASK_CHAT], undefined, undefined, { caller: { kind: 'desktop' } })
+        ).toEqual(['Someone is looking at it.'])
+        expect(place(TASK_CHAT)).toBe('tab')
+      } finally {
+        leaveMate()
+      }
+
       // Owner paired desktop closes the idle chat even while subscribed.
       expect(
         await close([TASK_CHAT], undefined, undefined, {

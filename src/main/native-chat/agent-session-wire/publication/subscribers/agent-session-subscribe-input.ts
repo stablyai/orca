@@ -47,6 +47,8 @@ export type AgentSessionSubscribeInput = {
   onLiveTextShown?: (set: (shown: boolean) => void) => void
   /** This reader's audience projection of the roster, before fitting and comparison. */
   projectBackgroundTasks?: SubscriberFieldState['projectBackgroundTasks']
+  /** True when the subscriber is a shared-bot teammate rather than the owner. */
+  teammate?: boolean
 }
 
 type AgentSessionSubscriberEmit = (event: AgentSessionSubscribeEvent) => void
@@ -80,6 +82,7 @@ export type Subscriber = {
   hostWork?: SubscriberHostWork
   /** Aborts when the subscriber is dropped, withdrawing its reads still waiting for a reader. */
   stopped?: AbortSignal
+  teammate?: boolean
 } & CurrentRequestsSubscriber &
   SubscriberFieldState
 

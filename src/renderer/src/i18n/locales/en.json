@@ -35200,8 +35200,6 @@
       "closeRefused": "Couldn't close chat",
       "closeFailed": "Couldn't close the chat",
       "closeUpdateHost": "Update {{host}} to close chats",
-      "closeHostOffline": "{{host}} is offline",
-      "closeOffline": "Host is offline",
       "delete": "Delete chat",
       "open": "Open",
       "actions": "Chat actions",

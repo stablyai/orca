@@ -27,7 +27,6 @@ import {
   useDeleteOrcaChat,
   useOrcaChatDeleteHostReason
 } from '@/lib/agent-session/chat-deletion/orca-chat-delete'
-import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import type { Bot } from '#shared/bot-types'
 import {
   botChatOffersClose,
@@ -52,7 +51,6 @@ function BotChatMenuItems({
 }): React.JSX.Element {
   const t = useTranslate()
   const closeHostReason = useBotChatCloseHostReason(bot.hostId)
-  const sharedHost = useSharedBotHostOf(bot.hostId)
   const deleteChat = useDeleteOrcaChat()
   const hostReason = useOrcaChatDeleteHostReason(bot.hostId)
   const memberReason = useMemberChatReason(bot, chat.chatId)
@@ -60,7 +58,7 @@ function BotChatMenuItems({
   const Separator = kind === 'context' ? ContextMenuSeparator : DropdownMenuSeparator
   const closeLabel = t('bots.chats.close', 'Close chat')
   const deleteLabel = t('bots.chats.delete', 'Delete chat')
-  const offersClose = botChatOffersClose(chat) && !bot.shareViewer && !sharedHost
+  const offersClose = botChatOffersClose(chat) && !bot.shareViewer
   return (
     <>
       <Item onSelect={onOpen}>

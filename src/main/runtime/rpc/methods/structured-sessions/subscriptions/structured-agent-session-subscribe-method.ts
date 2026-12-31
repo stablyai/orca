@@ -21,6 +21,7 @@ import {
   registerLiveTextViewer
 } from './structured-agent-session-live-text-viewers'
 import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
+import { actingShareScopeOf } from '../../../../../bots/team-share/teammate-view-caller'
 
 export const STRUCTURED_AGENT_SESSION_SUBSCRIBE_METHOD = defineStreamingMethod({
   name: 'agentSession.subscribe',
@@ -53,6 +54,7 @@ export const STRUCTURED_AGENT_SESSION_SUBSCRIBE_METHOD = defineStreamingMethod({
     // Resolve once registered; the opening snapshot follows on the stream. A racing close disposes it.
     dispose = await host.subscribe({
       ...(projectBackgroundTasks ? { projectBackgroundTasks } : {}),
+      ...(actingShareScopeOf(ctx.callerScope) ? { teammate: true } : {}),
       commandsOnRequest: clientRequestsCommands(ctx),
       readsCurrentRequests: clientReadsCurrentRequests(ctx),
       id: subscriptionId,
