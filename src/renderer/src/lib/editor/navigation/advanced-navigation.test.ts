@@ -131,6 +131,17 @@ describe('closed diff history', () => {
     expect(reveal?.canApply?.()).toBe(false)
   })
 
+  it('drops the pending source reveal when a second Back restores the same file', () => {
+    history.record(b)
+    history.record({ ...diff, line: 40 })
+    history.record(c)
+    navigateEditorHistory('back', editor, c)
+    expect(store.pendingEditorReveal).toMatchObject({ filePath: '/b.ts', line: 40 })
+    navigateEditorHistory('back', editor, b)
+    expect(editor.setPosition).toHaveBeenLastCalledWith({ lineNumber: 8, column: 4 })
+    expect(store.pendingEditorReveal).toBeNull()
+  })
+
   it('remembers the opened macOS path alias and steps past it on Back', async () => {
     const source = { ...b, filePath: '/README.ts', relativePath: 'README.ts' }
     history.record({ ...diff, filePath: '/Readme.ts', relativePath: 'Readme.ts' })

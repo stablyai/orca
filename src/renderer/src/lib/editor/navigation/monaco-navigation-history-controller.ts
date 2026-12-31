@@ -59,6 +59,20 @@ function beginCrossFileRestore(worktreeId: string, filePath: string) {
   return scope
 }
 
+let isRevealedVisitCurrent: (() => boolean) | null = null
+
+// A superseded reveal is never applied; left in the store it would block autofocus on the file's next mount.
+function clearSupersededReveal(): void {
+  if (!isRevealedVisitCurrent || isRevealedVisitCurrent()) {
+    return
+  }
+  const { pendingEditorReveal, setPendingEditorReveal } = useAppStore.getState()
+  if (pendingEditorReveal?.canApply === isRevealedVisitCurrent) {
+    setPendingEditorReveal(null)
+  }
+  isRevealedVisitCurrent = null
+}
+
 function isPendingRestoreFor(worktreeId: string, filePath: string): boolean {
   return (
     pendingRestoreScope !== null &&
@@ -170,6 +184,7 @@ export function recordNavigationHistoryJump(
     editorNavigationHistory.record(origin)
   }
   editorNavigationHistory.record(destination, { forceNewEntry: true })
+  clearSupersededReveal()
 }
 
 /** Subscribes to explicit cursor movements and Quick Open / Go-to-Line jumps to populate history. */
@@ -237,6 +252,7 @@ export function installEditorNavigationHistoryTracking(
       },
       { forceNewEntry: isJump }
     )
+    clearSupersededReveal()
   })
 
   return () => {
@@ -276,6 +292,7 @@ export function navigateEditorHistory(
   if (!target) {
     return false
   }
+  clearSupersededReveal()
 
   const sameFile =
     areSameFilePaths(target.filePath, context.filePath) &&
@@ -361,6 +378,7 @@ export function navigateEditorHistory(
     if (lineRevealNeedsSourceView(restoreScope.filePath, language)) {
       state.setMarkdownViewMode(fileId, 'source')
     }
+    isRevealedVisitCurrent = isCurrentRequest
     state.setPendingEditorReveal({
       fileId,
       filePath: restoreScope.filePath,
