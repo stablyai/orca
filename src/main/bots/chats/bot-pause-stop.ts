@@ -15,9 +15,11 @@ export async function stopPausedBot(
 ): Promise<void> {
   const host = getStructuredAgentSessionHost()
   const open = host ? [...new Set([...host.loadedSessionIds(), ...host.startingSessionIds()])] : []
-  const stops = open
-    .filter((sessionId) => pausedBotOfChat(runtime, sessionId)?.id === bot.id)
-    .map((sessionId) => stopChat(host!, sessionId))
+  const stops = open.map(async (sessionId) => {
+    if (pausedBotOfChat(runtime, sessionId)?.id === bot.id) {
+      await stopChat(host!, sessionId)
+    }
+  })
   for (const stop of await Promise.allSettled(stops)) {
     if (stop.status === 'rejected') {
       console.warn("[bots] could not stop a paused bot's chat", stop.reason)

@@ -10,6 +10,7 @@ import {
   loadedBotGroups
 } from './bot-group-runtime-registry'
 import type { BotGroupRuntime } from './bot-group-runtime'
+import { isGroupStorageBusy } from './bot-group-write-retry'
 import { botGroupSessionMembershipCurrent } from './bot-group-session-access'
 import { pausedBotOfChat } from '../chats/bot-paused-mail'
 
@@ -20,8 +21,14 @@ export function groupMailHeld(
   sessionId: string,
   mailbox?: string
 ): boolean {
-  if (botGroupSessionMembershipCurrent(runtime, sessionId)) {
-    return pausedBotOfChat(runtime, sessionId) !== null
+  try {
+    if (botGroupSessionMembershipCurrent(runtime, sessionId)) {
+      return pausedBotOfChat(runtime, sessionId) !== null
+    }
+  } catch (error) {
+    if (!isGroupStorageBusy(error)) {
+      throw error
+    }
   }
   holdGroupMailForRecheck(runtime, sessionId, mailbox)
   return true

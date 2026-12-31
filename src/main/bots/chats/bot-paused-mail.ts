@@ -61,7 +61,7 @@ export function releaseHeldBotMail(
   }
   const bots = runtime.parts.bots.records.list()
   const db = runtime.parts.orchestration.getOrchestrationDb()
-  for (const record of store.listRecords()) {
+  const resume = async (record: AgentSessionConversationView) => {
     const { sessionId } = record
     const seat = loadedBotGroupMemberBotId(runtime, sessionId) === bot.id
     if (
@@ -72,12 +72,11 @@ export function releaseHeldBotMail(
       runtime.parts.mail.structuredSessionMail.redrive(sessionId)
       const host = getStructuredAgentSessionHost()
       host?.queued.refresh(sessionId)
-      if (seat) {
-        // A seat not open yet runs its waiting posts once opened.
-        host
-          ?.conversation(sessionId)
-          .catch((error) => console.warn('[bots] seat not opened', error))
-      }
+      // A seat not open yet runs its waiting posts once opened.
+      await (seat && host?.conversation(sessionId))
     }
+  }
+  for (const record of store.listRecords()) {
+    resume(record).catch((error) => console.warn('[bots] could not resume a chat', error))
   }
 }
