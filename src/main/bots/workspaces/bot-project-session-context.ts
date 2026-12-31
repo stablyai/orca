@@ -11,6 +11,8 @@ import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace
 import { isCanonicalPathContained } from '../../runtime/workspaces/task-folder/task-folder-symlink'
 import type { WorkspaceLookupsPart } from '../../runtime/workspaces/catalog/workspace-lookups-part'
 import type { BotProjectRuntimeEnvStore } from './bot-project-runtime-env'
+// Re-exported for the wiring file, which is at its line budget.
+export { withBotChatKeyEnv } from '../../api-keys/api-key-bot-launch'
 
 const MAX_PROJECT_INSTRUCTIONS_BYTES = 32_768
 
