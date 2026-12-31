@@ -1,20 +1,33 @@
-import { createHash } from 'node:crypto'
-import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
-import { basename, join, win32 as win32Path } from 'node:path'
+import { mkdir, readFile, stat } from 'node:fs/promises'
+import { createRequire } from 'node:module'
+import { join, win32 as win32Path } from 'node:path'
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import { app, shell } from 'electron'
+import type * as WindowsNotifications from '@orca/windows-notifications'
+import classicIco from '../../../../resources/build/icon.ico?asset'
 import watercolorIco from '../../../../resources/app-icons/orca-watercolor.ico?asset'
 import blueIco from '../../../../resources/app-icons/orca-blue.ico?asset'
 import { CUSTOM_APP_ICON_ID, normalizeAppIconId } from '#shared/app-lifecycle/identity/app-icon'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { getWindowsNotificationAppUserModelId } from '../../notifications/windows-notification-app-user-model-id'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import { getCustomAppIconPath, getCustomAppIconRevision } from './custom-app-icon'
+import {
+  managedStartPath,
+  replaceShortcutIcon,
+  resolveStartIcon,
+  START_ICON_NAME,
+  writeIconFile
+} from './windows-shortcut-icon-files'
 
 const BUILT_IN_ICO_PATHS = { watercolor: watercolorIco, blue: blueIco }
 const WINDOWS_ICO_SIZES: readonly number[] = [256, 128, 64, 48, 32, 16]
 const WINDOWS_ICON_FILE_PREFIX = 'windows-icon-'
 const WINDOWS_ICON_FILE_EXTENSION = '.ico'
 const WINDOWS_SHORTCUT_FILE_NAME = 'Orca.lnk'
+const SHORTCUT_ICON_NAME = 'windows-icon-taskbar.ico'
+const PIN_REFRESH_TIMEOUT_MS = 2000
+const VERSIONED_ICON_NAME = /^windows-icon-(?:[0-9a-f]{16}|custom-\d+(?:\.\d+)?-\d+)\.ico$/i
 const ICO_HEADER_BYTES = 6
 const ICO_DIRECTORY_ENTRY_BYTES = 16
 const ICO_TYPE_ICON = 1
@@ -32,6 +45,7 @@ type IconImageSource = {
 }
 
 type WindowsShortcutStore = {
+  refreshPinnedIcon?: typeof WindowsNotifications.refreshPinnedIcon
   readShortcutLink: (shortcutPath: string) => Electron.ShortcutDetails
   writeShortcutLink: (
     shortcutPath: string,
@@ -57,6 +71,12 @@ type IcoFrame = {
 }
 
 const defaultShortcutStore: WindowsShortcutStore = {
+  refreshPinnedIcon: (shortcut, icon, mode) => {
+    const native: typeof WindowsNotifications = createRequire(__filename)(
+      '@orca/windows-notifications'
+    )
+    return native.refreshPinnedIcon(shortcut, icon, mode)
+  },
   readShortcutLink: (shortcutPath) => shell.readShortcutLink(shortcutPath),
   writeShortcutLink: (shortcutPath, operation, options) =>
     shell.writeShortcutLink(shortcutPath, operation, options)
@@ -127,7 +147,7 @@ function resolveWindowsAppShortcutPaths(): string[] {
   }
   const microsoftDir = win32Path.join(appDataDir, 'Microsoft')
   return [
-    win32Path.join(microsoftDir, 'Windows', 'Start Menu', 'Programs', WINDOWS_SHORTCUT_FILE_NAME),
+    // Let Explorer resolve the pin to its stable resource before updating the Start menu.
     win32Path.join(
       microsoftDir,
       'Internet Explorer',
@@ -135,7 +155,8 @@ function resolveWindowsAppShortcutPaths(): string[] {
       'User Pinned',
       'TaskBar',
       WINDOWS_SHORTCUT_FILE_NAME
-    )
+    ),
+    win32Path.join(microsoftDir, 'Windows', 'Start Menu', 'Programs', WINDOWS_SHORTCUT_FILE_NAME)
   ]
 }
 
@@ -162,16 +183,7 @@ async function ensureWindowsIconFile(
     return null
   }
   await mkdir(iconDir, { recursive: true })
-  const stagingPath = `${filePath}.${process.pid}.tmp`
-  try {
-    await writeFile(stagingPath, ico)
-    await rename(stagingPath, filePath)
-  } catch (error) {
-    await rm(stagingPath, { force: true }).catch(() => {})
-    if (!(await isNonEmptyFile(filePath))) {
-      throw error
-    }
-  }
+  await writeIconFile(filePath, ico)
   return filePath
 }
 
@@ -187,27 +199,19 @@ function isOrcaManagedShortcutIcon(
   iconDir: string
 ): boolean {
   const icon = details.icon?.trim()
-  if (!icon) {
-    return true
-  }
-  return (
-    (pathsEqualWindows(icon, exePath) && (details.iconIndex ?? 0) === 0) ||
-    pathsEqualWindows(win32Path.dirname(icon), iconDir)
-  )
-}
-
-function isShortcutIconCurrent(
-  details: Electron.ShortcutDetails,
-  desiredIcon: string,
-  exePath: string
-): boolean {
   if ((details.iconIndex ?? 0) !== 0) {
     return false
   }
-  const icon = details.icon?.trim()
-  return desiredIcon === exePath
-    ? !icon || pathsEqualWindows(icon, exePath)
-    : pathsEqualWindows(icon, desiredIcon)
+  if (!icon || pathsEqualWindows(icon, exePath)) {
+    return true
+  }
+  const filename = win32Path.basename(icon).toLowerCase()
+  return (
+    (filename === SHORTCUT_ICON_NAME ||
+      START_ICON_NAME.test(filename) ||
+      VERSIONED_ICON_NAME.test(filename)) &&
+    pathsEqualWindows(win32Path.dirname(icon), iconDir)
+  )
 }
 
 function lowerAsciiCodeUnit(code: number): number {
@@ -237,11 +241,8 @@ function includesUtf16LeAsciiIgnoreCase(link: Buffer, text: string): boolean {
   return false
 }
 
-// readShortcutLink blocks on COM; the shell stores icon paths as UTF-16LE, so the bytes rule out most links.
-function mayNeedIconUpdate(link: Buffer, desiredIcon: string, exePath: string): boolean {
-  return desiredIcon === exePath
-    ? includesUtf16LeAsciiIgnoreCase(link, WINDOWS_ICON_FILE_PREFIX)
-    : !includesUtf16LeAsciiIgnoreCase(link, basename(desiredIcon))
+function isPin(path: string): boolean {
+  return win32Path.basename(win32Path.dirname(path)).toLowerCase() === 'taskbar'
 }
 
 type SyncShortcutsParams = {
@@ -254,6 +255,39 @@ type SyncShortcutsParams = {
   shortcutStore: WindowsShortcutStore
 }
 
+let pinRefreshInFlight = false
+let reloadedPin: string | undefined
+
+async function notifyShortcut(
+  store: WindowsShortcutStore,
+  shortcut: string,
+  icon: string,
+  mode: 'previous' | 'current' | 'reloadPin'
+): Promise<boolean> {
+  try {
+    // A timeout frees the queue, but cannot cancel a Shell call on the native worker.
+    if (!pinRefreshInFlight && store.refreshPinnedIcon) {
+      const pending = store.refreshPinnedIcon(shortcut, icon, mode)
+      pinRefreshInFlight = true
+      const result = pending.finally(() => {
+        pinRefreshInFlight = false
+      })
+      if (await withTimeout(result, PIN_REFRESH_TIMEOUT_MS, false)) {
+        return true
+      }
+    }
+    console.warn(
+      '[app-icon] Windows shortcut refresh unavailable or timed out; will retry on next sync'
+    )
+  } catch (error) {
+    console.warn(
+      '[app-icon] failed to refresh Windows shortcut icon; will retry on next sync:',
+      error
+    )
+  }
+  return false
+}
+
 async function syncWindowsShortcuts({
   appUserModelId,
   desiredIcon,
@@ -263,35 +297,107 @@ async function syncWindowsShortcuts({
   shortcutPaths,
   shortcutStore
 }: SyncShortcutsParams): Promise<void> {
-  for (const shortcutPath of shortcutPaths) {
-    const link = await readFile(shortcutPath).catch(() => null)
-    if (!isCurrent()) {
-      return
-    }
-    if (!link || !mayNeedIconUpdate(link, desiredIcon, exePath)) {
+  const defaultPinIcon = join(iconDir, SHORTCUT_ICON_NAME)
+  const hadStableIcon = await isNonEmptyFile(defaultPinIcon)
+  const untouchedClassic = desiredIcon === classicIco && !hadStableIcon
+  const links = await Promise.all(shortcutPaths.map((path) => readFile(path).catch(() => null)))
+  if (
+    !isCurrent() ||
+    (untouchedClassic &&
+      !links.some((link) => link && includesUtf16LeAsciiIgnoreCase(link, WINDOWS_ICON_FILE_PREFIX)))
+  ) {
+    return
+  }
+
+  const readManaged = (path: string) => {
+    const details = shortcutStore.readShortcutLink(path)
+    return pathsEqualWindows(details.target, exePath) &&
+      matchesAppUserModelId(details.appUserModelId, appUserModelId) &&
+      isOrcaManagedShortcutIcon(details, exePath, iconDir)
+      ? details
+      : null
+  }
+  const managed: { path: string; icon?: string }[] = []
+  for (const [index, path] of shortcutPaths.entries()) {
+    if (!links[index]) {
       continue
     }
     try {
-      const existing = shortcutStore.readShortcutLink(shortcutPath)
-      if (
-        !pathsEqualWindows(existing.target, exePath) ||
-        !matchesAppUserModelId(existing.appUserModelId, appUserModelId) ||
-        !isOrcaManagedShortcutIcon(existing, exePath, iconDir) ||
-        isShortcutIconCurrent(existing, desiredIcon, exePath)
-      ) {
-        continue
-      }
-      // Only the icon: 'update' keeps other fields, and reads truncate long ones.
-      const updated = shortcutStore.writeShortcutLink(shortcutPath, 'update', {
-        target: existing.target,
-        icon: desiredIcon,
-        iconIndex: 0
-      })
-      if (!updated) {
-        console.warn('[app-icon] failed to update Windows shortcut icon:', shortcutPath)
+      const details = readManaged(path)
+      if (details) {
+        managed.push({ path, icon: details.icon })
       }
     } catch (error) {
-      console.warn('[app-icon] failed to update Windows shortcut icon:', shortcutPath, error)
+      console.warn('[app-icon] failed to read Windows shortcut:', path, error)
+    }
+  }
+  if (
+    !managed.length ||
+    (untouchedClassic && managed.every(({ icon }) => !icon || pathsEqualWindows(icon, exePath)))
+  ) {
+    return
+  }
+
+  const pin = managed.find(({ path }) => isPin(path))
+  const bytes = await readFile(desiredIcon)
+  // Windows copies Start's resource path when pinning. Keep updating that exact file.
+  const pinIcon = managedStartPath(pin?.icon, iconDir) ?? defaultPinIcon
+  if (pin && !(await replaceShortcutIcon(pinIcon, bytes, isCurrent))) {
+    return
+  }
+
+  for (const { path, icon } of managed) {
+    if (!isCurrent()) {
+      return
+    }
+    try {
+      const pinned = isPin(path)
+      const resource = pinned
+        ? pinIcon
+        : await resolveStartIcon(iconDir, bytes, icon, pinIcon, isCurrent)
+      if (!resource || !isCurrent()) {
+        return
+      }
+      if (!pathsEqualWindows(icon, resource)) {
+        if (hadStableIcon && pinned) {
+          // An installer can reset the link while Explorer still uses our previous resource.
+          await notifyShortcut(shortcutStore, path, resource, 'previous')
+        }
+        if (!isCurrent()) {
+          return
+        }
+        const latest = readManaged(path)
+        if (!latest) {
+          continue
+        }
+        if (pinned) {
+          reloadedPin = undefined
+        }
+        if (
+          !pathsEqualWindows(latest.icon, resource) &&
+          !shortcutStore.writeShortcutLink(path, 'update', {
+            target: latest.target,
+            icon: resource,
+            iconIndex: 0
+          })
+        ) {
+          console.warn('[app-icon] failed to update Windows shortcut icon:', path)
+          continue
+        }
+      }
+      // A previous run may have saved the migrated link while the bridge was unavailable.
+      const reload = pinned && resource === defaultPinIcon && reloadedPin !== path
+      const notified = await notifyShortcut(
+        shortcutStore,
+        path,
+        resource,
+        reload ? 'reloadPin' : 'current'
+      )
+      if (reload && notified) {
+        reloadedPin = path
+      }
+    } catch (error) {
+      console.warn('[app-icon] failed to update Windows shortcut icon:', path, error)
     }
   }
 }
@@ -348,16 +454,14 @@ export function persistWindowsAppIcon(
 
   const resolveDesiredIcon = async (): Promise<string | null> => {
     if (iconId === 'classic') {
-      return exePath
+      return classicIco
     }
     if (iconId !== CUSTOM_APP_ICON_ID) {
-      const ico = await readFile(BUILT_IN_ICO_PATHS[iconId])
-      const hash = createHash('sha256').update(ico).digest('hex').slice(0, 16)
-      return ensureWindowsIconFile(iconDir, hash, async () => ico)
+      return BUILT_IN_ICO_PATHS[iconId]
     }
     const source = await stat(options.customIconPath ?? getCustomAppIconPath()).catch(() => null)
     if (!source) {
-      return exePath
+      return classicIco
     }
     if (!image || image.isEmpty()) {
       return null

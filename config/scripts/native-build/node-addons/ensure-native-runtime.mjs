@@ -338,7 +338,11 @@ function loadNativeModule(moduleName) {
     return
   }
   if (moduleName === '@orca/windows-notifications') {
-    require(moduleName).getFocusAssistState()
+    const notifications = require(moduleName)
+    notifications.getFocusAssistState()
+    if (!notifications.hasNativeExport?.('refreshShortcutIcon')) {
+      throw new Error('stale build without refreshShortcutIcon; rebuild it')
+    }
     return
   }
   if (moduleName === '@orca/windows-power') {
