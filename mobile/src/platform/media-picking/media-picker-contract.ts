@@ -1,4 +1,4 @@
-import { AGENT_SESSION_ATTACHMENT_UPLOAD_MAX_BYTES } from '../../../../src/shared/agent-session/agent-session-attachments'
+import { AGENT_SESSION_ATTACHMENT_UPLOAD_MAX_BYTES } from '#shared/agent-session/agent-session-attachments'
 
 // Keep contracts/errors free of Expo imports so a page-side instanceof cannot pull native picker code into the bundle.
 

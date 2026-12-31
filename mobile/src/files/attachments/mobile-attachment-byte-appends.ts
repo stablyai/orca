@@ -1,4 +1,4 @@
-import { AGENT_SESSION_ATTACHMENT_CHUNK_BYTES } from '../../../../src/shared/agent-session/agent-session-attachments'
+import { AGENT_SESSION_ATTACHMENT_CHUNK_BYTES } from '#shared/agent-session/agent-session-attachments'
 import { encodeBase64Bytes } from '../../transport/encryption/base64-byte-codec'
 
 /** Regroups a file's bytes into host-sized appends; an empty file still sends the one empty append commit needs. */

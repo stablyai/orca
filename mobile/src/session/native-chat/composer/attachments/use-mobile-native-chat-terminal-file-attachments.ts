@@ -1,9 +1,9 @@
-import { createNonSecureContextUuid as createUuidV4 } from '../../../../../../src/shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid as createUuidV4 } from '#shared/identifiers/non-secure-context-uuid'
 import { useCallback } from 'react'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { useMediaPicker } from '../../../../platform/media-picking/media-picker'
 import type { MobilePickedFileSource } from '../../../../platform/media-picking/media-picker-contract'
-import { agentSessionAttachmentTerminalTarget } from '../../../../../../src/shared/agent-session/agent-session-attachments'
+import { agentSessionAttachmentTerminalTarget } from '#shared/agent-session/agent-session-attachments'
 import { uploadMobileAgentSessionAttachmentBytes } from '../../../../files/attachments/mobile-agent-session-attachment-upload'
 import {
   mobileNativeChatDraftDestination,

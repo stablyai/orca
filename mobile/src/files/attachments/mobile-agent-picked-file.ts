@@ -1,11 +1,11 @@
-import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../../src/shared/agent-session/agent-session-attachments'
+import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '#shared/agent-session/agent-session-attachments'
 import {
   detectImageFileExtension,
   detectImageFileSignature,
   IMAGE_SIGNATURE_BYTES
-} from '../../../../src/shared/file-content/image-file-signature'
-import { tiffFirstPage } from '../../../../src/shared/file-content/agent-image-container-structure'
-import { isAgentConvertibleImagePath } from '../../../../src/shared/native-chat/input/composer/agent-inline-image-types'
+} from '#shared/file-content/image-file-signature'
+import { tiffFirstPage } from '#shared/file-content/agent-image-container-structure'
+import { isAgentConvertibleImagePath } from '#shared/native-chat/input/composer/agent-inline-image-types'
 import type { PickedMobileFile } from '../../platform/media-picking/media-picker-contract'
 import { decodeBase64Bytes, encodeBase64Bytes } from '../../transport/encryption/base64-byte-codec'
 import { fitMobileAgentImageBase64 } from './mobile-agent-image-fit'

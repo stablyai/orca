@@ -6,8 +6,8 @@ import { agentReadableLibraryImageOptions } from '../../files/attachments/mobile
 import type { MediaHandleRegistry } from '../../mobile-web-shell/native-capabilities/media-handle-registry'
 import type { NativeMediaDeps } from './native-media'
 import { BridgeNativeVerbRefusedError } from '../../mobile-web-shell/host-bridge/bridge-host-errors'
-import { CLIPBOARD_IMAGE_MAX_SOURCE_BYTES } from '../../../../src/shared/clipboard/clipboard-image'
-import { AGENT_SESSION_ATTACHMENT_CHUNK_BYTES as STAGING_COPY_CHUNK_BYTES } from '../../../../src/shared/agent-session/agent-session-attachments'
+import { CLIPBOARD_IMAGE_MAX_SOURCE_BYTES } from '#shared/clipboard/clipboard-image'
+import { AGENT_SESSION_ATTACHMENT_CHUNK_BYTES as STAGING_COPY_CHUNK_BYTES } from '#shared/agent-session/agent-session-attachments'
 
 // Isolate native imports so handlers can be tested with injected device calls.
 // Android may return an uncopied content: URI; copy it into cache before minting a handle whose release deletes the file.
