@@ -1,4 +1,5 @@
 import type { Bot } from '../../bot-types'
+import { isLocalChatAppSource } from '../../connectors/chat-app-registry'
 import type { BotAccessConnector } from './bot-access-reach'
 import { botChatPeople } from '../chats/bot-chat-people'
 
@@ -20,7 +21,7 @@ export type BotAccessGrant = {
 }
 
 /** What the access confirm states before a grant; each side words it. */
-export type BotAccessGrantFacts = {
+type BotAccessGrantFacts = {
   /** The one person being added; null when several are. */
   person: string | null
   /** What the title calls the one being added: a person's first name, else the whole name; null when several. */
@@ -43,11 +44,11 @@ export function botAccessGrantFacts(grant: BotAccessGrant): BotAccessGrantFacts 
   }
 }
 
-/** Teammates it is shared with can approve too; Telegram and Lark check only Who can ask. */
+/** Teammates it is shared with can approve too; local chat apps check only Who can ask. */
 export const botSharedApproves = (
   bot: Pick<Bot, 'shares'>,
   connector: BotAccessConnector
-): boolean => connector !== 'telegram' && connector !== 'lark' && botChatPeople(bot).length > 0
+): boolean => !isLocalChatAppSource(connector) && botChatPeople(bot).length > 0
 
 /** The sentence that says who can approve once `people` are added. */
 export type BotAccessApproval =

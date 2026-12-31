@@ -1,17 +1,14 @@
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
-import { separateImagePasteFromFollowingText } from '../../../../../../shared/terminal/input/image-paste-following-text'
-import { hasControlByte } from '../../../../../../shared/shell/launch/startup-command-submission'
-import {
-  shellEscapePath,
-  type TerminalTargetShell
-} from '../../../../../../shared/shell/launch/shell-path-quoting'
+import { separateImagePasteFromFollowingText } from '#shared/terminal/input/image-paste-following-text'
+import { hasControlByte } from '#shared/shell/launch/startup-command-submission'
+import { shellEscapePath, type TerminalTargetShell } from '#shared/shell/launch/shell-path-quoting'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
-import { wrapTerminalBracketedPasteText } from '../../../../../../shared/terminal/input/terminal-bracketed-paste-text'
+import { wrapTerminalBracketedPasteText } from '#shared/terminal/input/terminal-bracketed-paste-text'
 import {
   canPasteImageDropPathRaw,
   formatImageDropPasteText,
   isImageDropPath
-} from '../../../../../../shared/terminal/input/image-path-paste'
+} from '#shared/terminal/input/image-path-paste'
 import {
   type CapturedTerminalDropTarget,
   getCurrentTerminalDropTransport

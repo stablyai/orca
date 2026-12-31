@@ -1,7 +1,11 @@
 import type { editor as monacoEditor } from 'monaco-editor'
 import { createRoot, type Root } from 'react-dom/client'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
+import { requestVirtualizedScrollAnchorRecord } from '@/lib/list-interaction/virtualized-scrolling/requestVirtualizedScrollAnchorRecord'
 import { COMBINED_DIFF_VIEWPORT_SELECTOR } from '../editor/combined-diff/scroll-viewport/combined-diff-viewport'
+import { getDiffCommentExcerpt } from './diff-comment-excerpt'
 import { installDiffCommentZoneMouseDownStopper } from './diff-comment-zone-mouse-events'
+import { wasNoteBoxLeftInUse } from './note-edit-focus'
 
 export type ZoneEntry = {
   zoneId: string
@@ -15,6 +19,11 @@ export type ZoneEntry = {
   laidOut: boolean
 }
 
+export type SubmittedDiffComment = Pick<
+  DiffComment,
+  'body' | 'lineNumber' | 'selectedText' | 'startLine'
+>
+
 export type DraftZoneEntry = {
   editor: monacoEditor.ICodeEditor
   zoneId: string
@@ -25,12 +34,10 @@ export type DraftZoneEntry = {
   draft: { lineNumber: number; startLine?: number }
   // The model lines `draft` was placed on; a refresh maps the draft through the edit from these.
   baseLines: string[]
+  // Read once when the box opens; by the time of a save, the noted lines may be gone.
+  selectedText: string | undefined
   body: string
-  createComment: (args: {
-    lineNumber: number
-    startLine?: number
-    body: string
-  }) => Promise<boolean>
+  createComment: (args: SubmittedDiffComment) => Promise<boolean>
   // A save is in flight: the body must not be carried to another card, or the note could post twice.
   submitting: boolean
   disposeMouseDownStopper: () => void
@@ -45,7 +52,7 @@ const DRAFT_ZONE_DEFAULT_HEIGHT = 152
 /** Below Monaco's default of 10000, so notes sit right under their line, above removed code. */
 export const NOTE_ZONE_ORDINAL = 0
 
-export type ResizableZoneEntry = {
+type ResizableZoneEntry = {
   zoneId: string
   domNode: HTMLElement
   delegate: monacoEditor.IViewZone
@@ -76,18 +83,18 @@ export function resizeDiffCommentZone(
   })
 }
 
-export type DraftZoneDelegate = monacoEditor.IViewZone & {
+type DraftZoneDelegate = monacoEditor.IViewZone & {
   readonly focused: boolean
   focusDraft: () => void
 }
 
-export function createDraftZoneDelegate(
+function createDraftZoneDelegate(
   dom: HTMLElement,
   marginDom: HTMLElement,
   lineNumber: number,
   restore?: DraftFocusRestore
 ): DraftZoneDelegate {
-  let focused = false
+  let focused = restore?.focused ?? false
   dom.addEventListener('focusin', () => {
     focused = true
   })
@@ -99,22 +106,35 @@ export function createDraftZoneDelegate(
       }
     })
   })
+  if (restore?.focused) {
+    // A box waiting out of view is in use until something else in its diff is. Its zone is added first.
+    queueMicrotask(() => {
+      dom.closest('.monaco-diff-editor')?.addEventListener(
+        'focusin',
+        () => {
+          focused = dom.contains(document.activeElement)
+        },
+        { once: true }
+      )
+    })
+  }
   let initialized = false
   const focusDraft = (): void => {
     if (initialized) {
       return
     }
     const textarea = dom.querySelector('textarea')
+    if (restore?.focused && restore.selection) {
+      // Also while the box is out of view, so it keeps its caret if the diff leaves again.
+      textarea?.setSelectionRange(...restore.selection)
+    }
     if (!textarea || !textarea.getClientRects().length) {
       return
     }
     initialized = true
     // Restoring the caret must not reclaim focus from another control or scroll the diff.
-    if (!restore || (restore.focused && document.activeElement === document.body)) {
+    if (!restore || (focused && document.activeElement === document.body)) {
       textarea.focus({ preventScroll: true })
-    }
-    if (restore?.focused && restore.selection) {
-      textarea.setSelectionRange(...restore.selection)
     }
   }
   return {
@@ -137,6 +157,8 @@ export function createDraftZoneDelegate(
 export function revealFocusedDiffCommentDraft({ delegate, domNode }: DraftZoneEntry): void {
   if (delegate.focused) {
     domNode.firstElementChild?.scrollIntoView({ block: 'nearest' })
+    // A combined diff that is still restoring its old place would scroll back.
+    requestVirtualizedScrollAnchorRecord(domNode.closest(COMBINED_DIFF_VIEWPORT_SELECTOR))
   }
 }
 
@@ -178,7 +200,7 @@ export function showOpenedDiffCommentDraft(
 
 export type CarriedDiffCommentDraft = Pick<
   DraftZoneEntry,
-  'draft' | 'body' | 'createComment' | 'baseLines'
+  'draft' | 'body' | 'createComment' | 'baseLines' | 'selectedText'
 > & { focused: boolean; selection?: [number, number] }
 type DraftFocusRestore = Pick<CarriedDiffCommentDraft, 'focused' | 'selection'>
 export type OpenDiffCommentDraft = (
@@ -195,7 +217,7 @@ export function createDiffCommentDraftZoneEntry(
   baseLines: string[],
   initialBody: string,
   createComment: DraftZoneEntry['createComment'],
-  restore?: DraftFocusRestore
+  restore?: CarriedDiffCommentDraft
 ): DraftZoneEntry {
   const dom = document.createElement('div')
   dom.className = 'orca-diff-comment-inline'
@@ -215,6 +237,7 @@ export function createDiffCommentDraftZoneEntry(
     root,
     draft,
     baseLines,
+    selectedText: restore ? restore.selectedText : getDiffCommentExcerpt(baseLines, draft),
     body: initialBody,
     createComment,
     submitting: false,
@@ -232,7 +255,8 @@ export function snapshotDiffCommentDraft(entry: DraftZoneEntry): CarriedDiffComm
     body: entry.body,
     createComment: entry.createComment,
     baseLines: entry.baseLines,
-    focused: entry.delegate.focused,
+    selectedText: entry.selectedText,
+    focused: entry.delegate.focused || (textarea !== null && wasNoteBoxLeftInUse(textarea)),
     selection: textarea ? [textarea.selectionStart, textarea.selectionEnd] : undefined
   }
 }

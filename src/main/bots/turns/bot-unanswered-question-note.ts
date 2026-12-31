@@ -8,7 +8,7 @@ import type { BotNeedsYouItem } from '../chats/bot-active-work'
 import type { BotTurnNote } from '../items/bot-idle-items-note'
 
 // From transcripts: 91% of the owner's replies come within 2 other turns of a question.
-export const UNANSWERED_QUESTION_NOTE_EVERY_TURNS = 5
+const UNANSWERED_QUESTION_NOTE_EVERY_TURNS = 5
 
 /** The id items name a chat by: its /clear root. */
 function chatRoot(sessionId: string): string {

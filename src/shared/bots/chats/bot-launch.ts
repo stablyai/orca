@@ -101,6 +101,10 @@ export function optionsModelOffers(
   const dropsEffort = confirmsListedEffortAtSend(agent)
   return Object.fromEntries(
     Object.entries(options).filter(([id, value]) => {
+      // Only a live listing names it, and Claude ignores it on a model without it.
+      if (id === 'ultracode' && agent === 'claude') {
+        return true
+      }
       const kind = offered.find((option) => option.id === id)?.kind
       return (
         kind !== undefined &&
@@ -199,6 +203,10 @@ export function botLaunchWithPicks(
     const encoded = encodeStructuredAgentSessionOptionValue(pick.optionId, pick.value)
     if (encoded !== null) {
       options[pick.optionId] = encoded
+      if (pick.optionId === 'effort' && encoded === 'ultracode') {
+        // An older client turns it on as the level, over whatever was set before.
+        delete options.ultracode
+      }
     }
   }
   const next = botLaunchFromChoices({ ...(model ? { model } : {}), options })

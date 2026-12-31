@@ -4,6 +4,7 @@ import type { PluginPanelBridgeServices } from './plugin-host-panel-method-bindi
 import type { PluginStatusBarState } from '../../status-bar/plugin-status-bar-state'
 import type { PluginRuntimeRpc } from './plugin-host-runtime-call'
 import type { PluginHostRendererActions } from '../../view/plugin-host-renderer-actions'
+import type { PluginWslHosts } from './plugin-wsl-hosts'
 import {
   pluginSettingValueIssue,
   type PluginSettingContribution
@@ -57,6 +58,7 @@ export function bindPluginHostServices(input: {
   desktop?: PluginDesktopFrameServices | null
   panels?: PluginPanelBridgeServices | null
   renderer?: PluginHostRendererActions | null
+  wslHosts?: PluginWslHosts | null
   /** The calling plugin's `contributes.settings`: defaults and value checks. */
   declaredSettings?: readonly PluginSettingContribution[]
   statusBar?: PluginStatusBarState | null
@@ -79,6 +81,7 @@ export function bindPluginHostServices(input: {
       : null,
     runtimeRpc: delegate.callRuntime ?? null,
     renderer: input.renderer ?? null,
+    wslHosts: input.wslHosts ?? null,
     resolveActiveWorktreeContext: async () => {
       const context = await delegate.resolveActiveWorktreeContext()
       if (!context) {

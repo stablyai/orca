@@ -1,4 +1,3 @@
-import { startBackendBrowserScreencast } from './backend-browser-screencast'
 import type { ManagedBrowserProfileOwner } from '#shared/browser/profiles/browser-profile-scope'
 import {
   BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY,
@@ -9,6 +8,7 @@ import type {
   RuntimeBrowserIdentity
 } from '../runtime/browser/installation/runtime-browser-commands-factory'
 import { setManagedBrowserProfileDeleter } from '../runtime/browser-host/profiles/managed-browser-profile-removal'
+import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
 import type { BackendPortRpc } from '#shared/backend/backend-port-rpc'
 import {
   BACKEND_BROWSER_ANSWER,
@@ -27,7 +27,6 @@ import type { RuntimeBrowserCommandHost } from '../runtime/browser/commands/brow
 import { readBrowserHostSnapshot, type BrowserHostSnapshot } from './backend-browser-host'
 
 export type BrowserCommandRequest = {
-  viewer?: { id: string; pairedDeviceId?: string; isBotShare?: boolean }
   snapshot?: BrowserHostSnapshot
   command: BrowserCommandName
   args: unknown[]
@@ -36,12 +35,6 @@ export type BrowserCommandRequest = {
 
 type Extensions = NonNullable<RuntimeBrowserCommandsFactoryOptions['extensions']>
 type BrowserServices = {
-  'browser.pagePromptAnswer': NonNullable<RuntimeBrowserCommandsFactoryOptions['answerPagePrompt']>
-  'browser.screencast.ack': (
-    subscriptionId: string,
-    deviceId: string | undefined,
-    seq: number
-  ) => boolean
   'browser.identity.get': RuntimeBrowserIdentity['get']
   'browser.identity.set': RuntimeBrowserIdentity['set']
   'browser.extensionList': Extensions['list']
@@ -92,9 +85,7 @@ export function backendBrowserServices(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Main dispatches each service to the corresponding desktop provider.
     return sendBrowserCommand(
       control,
-      request.service === 'browser.pagePromptAnswer'
-        ? BACKEND_BROWSER_ANSWER
-        : BACKEND_BROWSER_COMMAND,
+      BACKEND_BROWSER_COMMAND,
       { ...request, caller: currentRpcCallRecord() },
       shutdown
     ) as ReturnType<BrowserServices[K]>
@@ -111,7 +102,6 @@ export function backendBrowserServices(
     set: (...args) => call({ service: 'browser.identity.set', args })
   }
   return {
-    answerPagePrompt: (...args) => call({ service: 'browser.pagePromptAnswer', args }),
     identity: () => identity,
     extensions: {
       list: (...args) => call({ service: 'browser.extensionList', args }),
@@ -159,28 +149,7 @@ export function backendBrowserCommands(
       case 'admit':
         args.length = 1
         break
-      case 'stream': {
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The stream entry is browserScreencast.
-        const [params, stream] = args as Parameters<RuntimeBrowserCommands['browserScreencast']>
-        const {
-          binaryControl: _binary,
-          driverEvents: _driver,
-          fileChoosers: _files,
-          downloadCopyStreams: _copies,
-          prints: _prints,
-          clipboardViewerId: _viewer,
-          ...data
-        } = params
-        const request: BrowserCommandRequest = {
-          command,
-          args: [data],
-          caller: currentRpcCallRecord()
-        }
-        if (host) {
-          request.snapshot = await readBrowserHostSnapshot(host, command, data, livePages)
-        }
-        return startBackendBrowserScreencast(control, shutdown, request, stream)
-      }
+      case 'stream':
       case 'watch':
         // Viewer callbacks stay local until the viewer channel is available.
         browserHostUnavailable()
@@ -190,15 +159,13 @@ export function backendBrowserCommands(
         ? BACKEND_BROWSER_ANSWER
         : BACKEND_BROWSER_COMMAND
     const request: BrowserCommandRequest = { command, args, caller: currentRpcCallRecord() }
+    const lifetime = signal ? AbortSignal.any([shutdown, signal]) : shutdown
     if (host) {
-      request.snapshot = await readBrowserHostSnapshot(host, command, args[0], livePages)
+      throwIfSignalAborted(lifetime)
+      request.snapshot = await readBrowserHostSnapshot(host, command, args[0], livePages, lifetime)
+      throwIfSignalAborted(lifetime)
     }
-    return sendBrowserCommand(
-      control,
-      method,
-      request,
-      signal ? AbortSignal.any([shutdown, signal]) : shutdown
-    )
+    return sendBrowserCommand(control, method, request, lifetime)
   }
 
   const target: RuntimeBrowserCommands = Object.create(null)

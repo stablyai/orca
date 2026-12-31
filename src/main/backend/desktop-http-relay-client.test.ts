@@ -58,6 +58,55 @@ describe('desktop HTTP relay', () => {
     expect((await relayDesktopHttpFetch(params, new AbortController().signal)).status).toBe(200)
   })
 
+  it('does not release usage data through a stale Jira retry after a backend restart', async () => {
+    const sent: string[] = []
+    setDefaultProxySessionResolver(() => ({
+      resolveProxy: async () => 'DIRECT',
+      setProxy: async () => {
+        throw new Error('old proxy failed')
+      },
+      closeAllConnections: async () => {}
+    }))
+    setMainHttpClient({
+      fetch: async (url) => {
+        sent.push(url)
+        return Response.json({})
+      },
+      proxySession: () => null
+    })
+    const signal = new AbortController().signal
+    const applying = applySavedProxySettings({
+      httpProxyUrl: 'http://old.test:3128',
+      httpProxyBypassRules: ''
+    })
+    const jira = relayDesktopHttpFetch(
+      {
+        url: 'https://jira.example.test/rest/api/3/myself',
+        method: 'GET',
+        headers: [],
+        body: null,
+        redirect: 'follow',
+        maxBytes: 1024
+      },
+      signal
+    )
+    beginSavedProxyWaitForBackendRun()
+    const usage = relayTelemetryHttpFetch(VALID_TELEMETRY_PARAMS, signal)
+    setDefaultProxySessionResolver(() => ({
+      resolveProxy: async () => 'DIRECT',
+      setProxy: async () => {}
+    }))
+    expect(await applying).toBe(false)
+    await expect(jira).rejects.toThrow('saved network proxy')
+    expect(sent).toEqual([])
+    await applySavedProxySettings({
+      httpProxyUrl: 'http://new.test:3128',
+      httpProxyBypassRules: ''
+    })
+    await usage
+    expect(sent).toEqual([DESKTOP_TELEMETRY_BATCH_URL])
+  })
+
   it('enforces the fixed POST no-redirect telemetry boundary, waits for saved proxy, retries once on recovery, and aborts cleanly', async () => {
     const fetchSpy = vi.fn(async () => Response.json({ status: 1 }))
     const gate = Promise.withResolvers<void>()

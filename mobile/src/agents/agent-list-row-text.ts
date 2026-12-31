@@ -12,6 +12,7 @@ import { markdownPreviewLine } from '../components/markdown/parsing/markdown-pre
 import type { RuntimeWorktreeAgentRow } from '../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import type { HomeAgentEntry } from '../worktree/catalog/home-worktree-info'
 import type { AgentStatusGroup } from './agent-list-rows'
+import { shortBranchName } from '../worktree/row-presentation/worktree-display-name'
 
 /** The row's name: what the conversation is called, else its task, else what it was asked. */
 export function agentListTitle(agent: RuntimeWorktreeAgentRow): string {
@@ -71,10 +72,12 @@ export function agentListEntryMatches(entry: HomeAgentEntry, query: ComposedSear
     agentListTitle(agent),
     agent.activity?.listed === true ? agent.activity.title : null,
     entry.workspaceName,
-    entry.branch,
+    shortBranchName(entry.branch),
     entry.repo,
     formatAgentTypeLabel(agent.agentType),
     agent.prompt,
     agent.lastAssistantMessage
-  ].some((field) => field != null && includesComposedSearchText(foldSearchText(field), query))
+  ].some(
+    (field) => typeof field === 'string' && includesComposedSearchText(foldSearchText(field), query)
+  )
 }

@@ -1,7 +1,9 @@
+import { redeclarePairedDesktopAccounts } from '../runtime/environments/connections/runtime-environment-request-connections'
+import { refreshSharedHosts } from '../bots/shared-with-me/runtime-environment-shared-hosts'
 import type { OpenAccountBrowser } from '../orca-profiles/cloud-console/cloud-console-link'
 import { ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL } from '#shared/orca-profiles/orca-profile-channels'
 import { broadcastToAllWindows } from '../host/full-window-broadcast-port'
-import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { botAccountSwitchBlocker } from '../bots/chats/bot-account-switch-blocker'
 import { OrcaAccountService } from '../orca-profiles/orca-account-service'
 import { flushUnsavedCloudSessions } from '../orca-profiles/cloud-session/profile-cloud-session-owner'
@@ -38,12 +40,16 @@ export async function installOrcadConnectorHost(
 /** Only the desktop host can start browser sign-in here. */
 export function installOrcadOrcaAccount(
   runtime: {
-    bots: Pick<BotController, 'list'>
-    serveOrcaProfile: (profileId: string) => void
-    getConnectorCloud: () => Pick<
-      ConnectorCloud,
-      'accountChanged' | 'signOutStarted' | 'signOutFinished' | 'signedIn'
-    > | null
+    parts: {
+      bots: {
+        records: Pick<BotController, 'list'>
+        serveOrcaProfile: (profileId: string) => void
+        getConnectorCloud: () => Pick<
+          ConnectorCloud,
+          'accountChanged' | 'signOutStarted' | 'signOutFinished' | 'signedIn'
+        > | null
+      }
+    }
   },
   relay: Pick<OrcadRelay, 'accountChanged' | 'signOutStarted'>,
   registerCleanup: (cleanup: BackendServiceCleanup) => void,
@@ -52,7 +58,7 @@ export function installOrcadOrcaAccount(
   profileId = orcadServedProfileId()
 ): OrcaAccountService {
   if (profileId) {
-    runtime.serveOrcaProfile(profileId)
+    runtime.parts.bots.serveOrcaProfile(profileId)
   }
   const account = new OrcaAccountService({
     openBrowser:
@@ -63,23 +69,28 @@ export function installOrcadOrcaAccount(
         )
       }),
     accountBoundLinks: botAccountSwitchBlocker({
-      bots: () => runtime.bots,
+      bots: () => runtime.parts.bots.records,
       profileId: () => profileId
     }),
     // A sign-out or switch on this server stops its relay and connector at once, as on the desktop.
     hooks: {
       onAuthMutation: () => {
         relay.accountChanged()
-        runtime.getConnectorCloud()?.accountChanged()
+        runtime.parts.bots.getConnectorCloud()?.accountChanged()
+        refreshSharedHosts()
+        redeclarePairedDesktopAccounts()
         broadcastToAllWindows(ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL)
       },
-      onSignedIn: () => runtime.getConnectorCloud()?.signedIn(),
+      onSignedIn: () => runtime.parts.bots.getConnectorCloud()?.signedIn(),
       onBeforeSignOut: () => {
         relay.signOutStarted()
-        runtime.getConnectorCloud()?.signOutStarted()
+        runtime.parts.bots.getConnectorCloud()?.signOutStarted()
+        refreshSharedHosts()
       },
       onAfterSignOut: () => {
-        runtime.getConnectorCloud()?.signOutFinished()
+        runtime.parts.bots.getConnectorCloud()?.signOutFinished()
+        refreshSharedHosts()
+        redeclarePairedDesktopAccounts()
         broadcastToAllWindows(ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL)
       }
     }

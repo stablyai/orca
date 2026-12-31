@@ -69,6 +69,7 @@ export function claudeModelCatalogDiscovery(
 ): AgentModelCatalogDiscovery {
   const probeDeps: ClaudeModelCatalogProbeDeps = {
     ...claudeListingDeps(context),
+    ...(context.deps.claudeCliFlags ? { cliFlags: context.deps.claudeCliFlags } : {}),
     resolveLaunchArgs: () => context.deps.resolveLaunchArgs('claude')
   }
   return {

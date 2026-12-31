@@ -1,4 +1,3 @@
-import { installKeptSharedHosts } from '../../bots/shared-with-me/shared-bot-host-key'
 import { holdLaunchReconnectOptOuts } from '../../ssh/application/ssh-host-user-disconnect'
 import type {
   RetainedRemoteRuntimeSubscription,
@@ -30,7 +29,12 @@ import {
   createRemovedRuntimeEnvironmentReconciler,
   type RemovedRuntimeEnvironmentReconciler
 } from './catalog/runtime-environment-removed-transports'
-import { listRuntimeEnvironmentTransportIds } from './connections/runtime-environment-transport-retirement'
+import { isTeammateViewOwner } from '#shared/workspace/identity/teammate-view-owner-name'
+import { pairedTeammateViewHost } from '#shared/remote-runtime/pairing/paired-teammate-views'
+import {
+  listRuntimeEnvironmentTransportIds,
+  retireRemoteRuntimeTransports
+} from './connections/runtime-environment-transport-retirement'
 import { advanceRuntimeEnvironmentCapabilityIncarnation } from './connections/runtime-environment-capability-evidence'
 import { watchRuntimeEnvironmentPreference } from './catalog/runtime-environment-preference'
 import { isGatedOffWslHost } from '../../wsl/host-lifecycle/wsl-host-gate'
@@ -166,13 +170,14 @@ export function retireStateOfEndedSharedHosts(): Promise<void> {
   return retireRemovedHosts?.() ?? Promise.resolve()
 }
 
-export function startBackendSavedRuntimeEnvironments(
-  store: Store,
-  publishCatalogChanged: () => void,
-  hostInitialization: Promise<void>
-): Promise<void> {
-  installKeptSharedHosts(getUserDataPath())
-  return startSavedRuntimeEnvironments(store, publishCatalogChanged, hostInitialization)
+export function closeSharedHosts(shared: ReadonlySet<string>): void {
+  // A teammate view holds its own socket, separate from the shared agent's.
+  for (const id of listHeldEnvironmentIds()) {
+    if (shared.has(id) || (isTeammateViewOwner(id) && !pairedTeammateViewHost(id))) {
+      retireRemoteRuntimeTransports(id)
+      closeSubscriptionsForEnvironment(id)
+    }
+  }
 }
 
 /** Saved servers' status and removal, owned by main whether or not a window opens (headless serve). */

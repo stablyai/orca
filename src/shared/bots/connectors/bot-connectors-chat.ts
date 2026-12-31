@@ -1,6 +1,6 @@
 // Chat-app capability summaries and Discord / local desktop rows for `orca bot connectors`.
 import { botDiscordServers, type Bot } from '../../bot-types'
-import { CHAT_APPS } from '../../connectors/chat-app-registry'
+import { botIsInTeams, CHAT_APPS } from '../../connectors/chat-app-registry'
 import type {
   BotConnectorService,
   CloudSource,
@@ -51,7 +51,7 @@ export function formatCapabilityDetail(
 }
 
 export function chatAppConnectorServices(
-  bot: Partial<Pick<Bot, 'discordServers'>>,
+  bot: Partial<Pick<Bot, 'discordServers' | 'teamsCompanies'>>,
   local: { cloudFailure?: string; localChat?: readonly LocalChatConnectorState[] },
   cloud?: readonly CloudSource[]
 ): BotConnectorService[] {
@@ -88,6 +88,7 @@ export function chatAppConnectorServices(
     const detail = entry.detail ?? formatCapabilityDetail(entry.verbs, entry.restrictions)
     return {
       source: entry.source,
+      ...(entry.name ? { name: entry.name } : {}),
       tool: entry.tool,
       actsAs: entry.actsAs,
       signedIn: entry.available,
@@ -98,5 +99,17 @@ export function chatAppConnectorServices(
       ...(detail ? { detail } : {})
     }
   })
-  return [...discordServices, ...localServices]
+  const teamsServices: BotConnectorService[] = botIsInTeams(bot)
+    ? [
+        {
+          source: 'teams',
+          tool: `orca ${CHAT_APPS.teams.command}`,
+          actsAs: 'bot',
+          signedIn: true,
+          wakes: true,
+          detail: 'reads and posts in channels, replies in waking chats'
+        }
+      ]
+    : []
+  return [...discordServices, ...teamsServices, ...localServices]
 }

@@ -3,13 +3,13 @@ type SessionTabLike = {
   isActive: boolean
 }
 
-export type ActiveSessionTabSelectionSource =
+type ActiveSessionTabSelectionSource =
   | 'snapshot'
   | 'pending-tab'
   | 'selected-tab'
   | 'navigation-intent'
 
-export type ResolveActiveSessionTabResult<T extends SessionTabLike> = {
+type ResolveActiveSessionTabResult<T extends SessionTabLike> = {
   activeTab: T | null
   selectionSource: ActiveSessionTabSelectionSource
   clearPendingActiveSessionTabId: boolean

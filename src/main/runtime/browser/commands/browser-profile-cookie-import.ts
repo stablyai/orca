@@ -68,6 +68,9 @@ export async function importCookiesIntoRuntimeProfile(
   if (!browser) {
     return browserCookieImportFailure('browserNotFound')
   }
+  if (browser.privacyDenied) {
+    return browserCookieImportFailure('macFullDiskAccess', { browser: browser.label })
+  }
 
   if (params.browserProfile && params.browserProfile !== browser.selectedProfile) {
     const reselected = await det.selectBrowserProfile(browser, params.browserProfile)

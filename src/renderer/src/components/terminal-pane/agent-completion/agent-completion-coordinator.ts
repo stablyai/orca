@@ -1,4 +1,4 @@
-import type { AgentStatus } from '../../../../../shared/agent-status/title/agent-title-core'
+import type { AgentStatus } from '#shared/agent-status/title/agent-title-core'
 import type {
   AgentCompletionCoordinator,
   AgentCompletionCoordinatorOptions,

@@ -1,15 +1,15 @@
-import { setAgentFullAccessPolicy } from '../../../shared/agent-launch/permissions/agent-full-access-policy'
-import { agentCliPolicy, type AgentCliPolicy } from '../../../shared/updater/agent-cli-update-mode'
-import type { OrcaCloudCapabilities } from '../../../shared/orca-profiles/orca-cloud-capabilities'
+import { setAgentFullAccessPolicy } from '#shared/agent-launch/permissions/agent-full-access-policy'
+import { agentCliPolicy, type AgentCliPolicy } from '#shared/updater/agent-cli-update-mode'
+import type { OrcaCloudCapabilities } from '#shared/orca-profiles/orca-cloud-capabilities'
 import {
   managesUpdates,
   ORCA_CLOUD_TEAM_POLICY_FLAGS,
   getGoverningTeamCapabilities,
   type OrcaCloudTeamFeatureFlag
-} from '../../../shared/orca-profiles/orca-cloud-team-policy'
-import type { OrcaManagedAuthGateState } from '../../../shared/orca-profiles/orca-managed-policy'
-import { evaluateManagedAuthGate } from '../../../shared/orca-profiles/orca-managed-auth-gate'
-import type { OrcaProfileSummary } from '../../../shared/orca-profiles/orca-profiles'
+} from '#shared/orca-profiles/orca-cloud-team-policy'
+import type { OrcaManagedAuthGateState } from '#shared/orca-profiles/orca-managed-policy'
+import { evaluateManagedAuthGate } from '#shared/orca-profiles/orca-managed-auth-gate'
+import type { OrcaProfileSummary } from '#shared/orca-profiles/orca-profiles'
 import type { OrcaCloudSession } from '../cloud-session/profile-cloud-session-store'
 import { sessionBelongsToProfile } from '../cloud-session/profile-cloud-session-identity'
 import { getManagedPolicyState } from '../managed-policy/managed-policy-state'
@@ -17,8 +17,11 @@ import { getManagedPolicyState } from '../managed-policy/managed-policy-state'
 type ActiveTeamProfile = {
   root: string
   profile: OrcaProfileSummary
-  session: Pick<OrcaCloudSession, 'identity' | 'capabilities' | 'organizations'> | undefined
+  session:
+    | Pick<OrcaCloudSession, 'identity' | 'capabilities' | 'organizations' | 'computerKey'>
+    | undefined
   known: boolean
+  sessionUnreadable?: boolean
   sessionRevision: number
 }
 
@@ -30,6 +33,10 @@ function getActiveCloudSession(): ActiveTeamProfile['session'] {
   const cloud = active?.profile.cloud
   const session = active?.session
   return cloud && session && sessionBelongsToProfile(session, cloud) ? session : undefined
+}
+
+export function isActiveTeamSessionUnreadable(): boolean {
+  return !!active?.profile.cloud && active.sessionUnreadable === true
 }
 
 export function areActiveTeamCapabilitiesKnown(): boolean {
@@ -51,6 +58,12 @@ export function getActiveOrcaSessionAccount(): string | null {
 /** The active profile's signed-in account, current on every index write; its session may still load. */
 export function getActiveOrcaProfileAccount(): string | null {
   return active?.profile.cloud?.userId ?? null
+}
+
+/** Signed in, and the sign-in service was not told `key` for this computer. */
+export function isComputerKeyUntold(key: string | undefined): boolean {
+  const session = getActiveCloudSession()
+  return session !== undefined && session.computerKey !== key
 }
 
 export function getActiveTeamCapabilities(): OrcaCloudCapabilities | undefined {
@@ -166,7 +179,7 @@ function publishChange(previous: string, reset = false) {
 export function initializeActiveTeamProfile(
   root: string,
   profile: OrcaProfileSummary
-): (session: OrcaCloudSession | undefined) => void {
+): (session: OrcaCloudSession | undefined, unreadable?: boolean) => void {
   // Read at each use, so a rule that arrives or expires applies to the next launch and approval.
   setAgentFullAccessPolicy(() => isTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.agentFullAccess))
   const candidate: ActiveTeamProfile = {
@@ -178,9 +191,9 @@ export function initializeActiveTeamProfile(
   }
   active = candidate
   publishChange('', true)
-  return (session) => {
+  return (session, unreadable = false) => {
     if (active === candidate && candidate.sessionRevision === 0) {
-      observeActiveTeamSession(root, profile.id, session)
+      observeActiveTeamSession(root, profile.id, session, unreadable)
     }
   }
 }
@@ -201,7 +214,8 @@ export function observeActiveTeamProfile(root: string, profile: OrcaProfileSumma
 export function observeActiveTeamSession(
   root: string,
   profileId: string,
-  session: OrcaCloudSession | ActiveTeamProfile['session']
+  session: OrcaCloudSession | ActiveTeamProfile['session'],
+  unreadable = false
 ): void {
   if (active?.root !== root || active.profile.id !== profileId) {
     return
@@ -211,9 +225,11 @@ export function observeActiveTeamSession(
     ? {
         identity: session.identity,
         capabilities: session.capabilities,
-        organizations: session.organizations
+        organizations: session.organizations,
+        computerKey: session.computerKey
       }
     : undefined
+  active.sessionUnreadable = unreadable
   active.sessionRevision++
   publishChange(previous, !session)
 }

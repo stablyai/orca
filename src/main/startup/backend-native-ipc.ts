@@ -1,10 +1,9 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { BackendBootstrap } from '#shared/backend/backend-service-constants'
-import { app, BrowserWindow, ipcMain } from 'electron'
+import { installServeSimControlOriginPolicy } from '../emulator/serve-sim-control-origin'
+import { app, BrowserWindow, ipcMain, session } from 'electron'
 import { normalizeComputerAwakeMode } from '../../shared/app-lifecycle/computer-awake-mode'
 import { broadcastToAllWindows } from '../host/full-window-broadcast-port'
-import { createBackendDesktopCoreCalls } from '../ipc/runtime-client/backend-core-calls'
-import type { BackendSupervisor } from '../backend-desktop/backend-supervisor'
 import { FILESYSTEM_DOWNLOAD_CHANNELS } from '../../shared/backend/backend-filesystem-ipc-channels'
 import { hiddenKeybindingActionIds } from '../../shared/keybindings/hidden-actions'
 import { getUnavailableKeybindingActionIds } from '../../shared/keybindings/keybinding-feature-gates'
@@ -33,15 +32,45 @@ import {
   KEYBINDINGS_IPC_CHANNELS,
   registerLazyKeybindingHandlers
 } from '../ipc/lazy-keybindings-handlers'
+import { registerFloatingWorkspacePickers } from '../ipc/app'
+import { setBunAotRuntimePrestageHandler } from '../bun-runtime/bun-aot-runtime-lifecycle'
+import { createBackendDesktopCoreCalls } from '../ipc/runtime-client/backend-core-calls'
+import {
+  PET_IPC_CHANNELS,
+  EXPORT_IPC_CHANNELS,
+  FEEDBACK_IPC_CHANNELS,
+  registerLazyPetHandlers,
+  registerLazyExportHandlers,
+  registerLazyFeedbackHandlers
+} from '../ipc/register-core-handlers/lazy-rare-ipc-handlers'
+import {
+  GOOGLE_SETUP_IPC_CHANNELS,
+  TERMINAL_RENDER_DESYNC_EVIDENCE_IPC_CHANNELS,
+  registerLazyGoogleSetupHandlers,
+  registerLazyTerminalRenderDesyncEvidenceHandlers
+} from '../ipc/register-core-handlers/lazy-secondary-ipc-handlers'
+import {
+  CUSTOM_APP_ICON_CHANNELS,
+  SETTINGS_IMPORT_CHANNELS,
+  registerLazySettingsImportAndAppIconHandlers
+} from '../ipc/settings/lazy-settings-import-and-app-icon-ipc'
 import { registerNativeAppHandlers } from '../ipc/native-app-handlers'
 import { routeAppRestartRequest } from '../ipc/renderer-requests/app-restart-request'
 import { isFullTrustRendererSender } from '../ipc/renderer-requests/main-renderer-sender-trust'
 import {
+  COMPUTER_USE_PERMISSION_CHANNELS,
+  DIAGNOSTICS_CHANNELS,
+  registerLazyDiagnosticsHandlers,
+  registerLazyComputerUsePermissionHandlers,
   DEVELOPER_PERMISSION_CHANNELS,
   registerLazyDeveloperPermissionHandlers
 } from '../ipc/register-core-handlers/lazy-account-and-diagnostic-ipc-handlers'
 import {
+  OAUTH_LOOPBACK_IPC_CHANNELS,
+  registerLazyOauthLoopbackHandlers,
   CLI_IPC_CHANNELS,
+  DASHBOARD_POPOUT_IPC_CHANNELS,
+  registerLazyDashboardHandlers,
   registerLazyCliHandlers
 } from '../ipc/register-core-handlers/lazy-setup-ipc-handlers'
 import { registerNativeUIHandlers } from '../ipc/ui'
@@ -60,6 +89,7 @@ import {
   UPDATER_IPC_CHANNELS
 } from '../updater/lifecycle/updater-ipc-handlers'
 import { applyAutomaticUpdatesSetting } from '../updater/updater-service-slot'
+import { setCoreDiagnosticsReader } from '../observability/index'
 import { registerBackendDesktopActions } from './backend-desktop-actions'
 import { mainProcessState as state } from './main-process-state'
 import { restartApp } from './quit/app-relaunch'
@@ -70,8 +100,7 @@ export type RegisterBackendNativeIpcOptions = {
   profileUserDataPath?: string
   homePath?: string
   onQuit?: () => void
-  onBeforeRelaunch?: () => void | Promise<void>
-  backend?: BackendSupervisor
+  onBeforeRelaunch?: (reason?: 'windows-administrator') => void | Promise<void>
   registerPluginShortcuts?: (read: () => BackendBootstrap['pluginShortcuts']) => void
   registerFirstSettingsSnapshot?: (listener: (settings: Readonly<GlobalSettings>) => void) => void
 }
@@ -81,10 +110,22 @@ const NATIVE_MEMORY_IPC_CHANNELS = [
   'memory:countHiddenBrowserPages'
 ] as const
 const DIRECT_NATIVE_CHANNELS = [
+  ...PET_IPC_CHANNELS,
+  ...EXPORT_IPC_CHANNELS,
+  ...FEEDBACK_IPC_CHANNELS,
+  ...GOOGLE_SETUP_IPC_CHANNELS,
+  ...TERMINAL_RENDER_DESYNC_EVIDENCE_IPC_CHANNELS,
+  ...DIAGNOSTICS_CHANNELS,
+  ...COMPUTER_USE_PERMISSION_CHANNELS,
+  ...OAUTH_LOOPBACK_IPC_CHANNELS,
+  'diagnostics:readFrameWindowState',
+  'app:pickFloatingMarkdownDocument',
+  'app:pickFloatingWorkspaceDirectory',
   'agentAwake:getStatus',
   'agentAwake:needsScreenOn',
   'app:relaunch',
   'app:restart',
+  ...(process.platform === 'win32' ? ['app:restartAsAdministrator'] : []),
   'orcaProfiles:list',
   'settings:listFonts',
   ...NATIVE_MEMORY_IPC_CHANNELS
@@ -135,6 +176,10 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
   const { nativeSettings, canonicalUserDataPath } = options
   let disposed = false
 
+  installServeSimControlOriginPolicy(
+    session.defaultSession,
+    app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL
+  )
   registerLazyBrowserHubHandlers((hub, registrar) =>
     hub.registerBrowserHandlers(nativeSettings, registrar)
   )
@@ -150,6 +195,7 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
     ...DIRECT_NATIVE_CHANNELS,
     ...KEYBINDINGS_IPC_CHANNELS,
     ...CLI_IPC_CHANNELS,
+    ...DASHBOARD_POPOUT_IPC_CHANNELS,
     ...DEVELOPER_PERMISSION_CHANNELS
   ])
 
@@ -171,8 +217,8 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
     })
   let keybindings = createKeybindings()
   state.core.keybindings = keybindings
-  const { backend } = options
-  const pluginCalls = createBackendDesktopCoreCalls(backend)
+  const { backend } = state
+  const coreCalls = createBackendDesktopCoreCalls(backend)
   let unsubscribeFloatingKeybindingSync: (() => void) | undefined
   let sent: BackendBootstrap['pluginShortcuts']
   const readShortcuts = () => ({
@@ -184,8 +230,10 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
     // Before the first profile snapshot only the core knows whether floating shortcuts are active.
     return unsubscribeFloatingKeybindingSync ? sent : { overrides: sent.overrides }
   })
-  const syncPluginShortcuts = (): void => {
-    if (!backend?.getConnectionState().connected) {
+  let shortcutRetry: ReturnType<typeof setTimeout> | undefined
+  const syncPluginShortcuts = (delay = 1_000): void => {
+    clearTimeout(shortcutRetry)
+    if (disposed || !backend?.getConnectionState().connected) {
       return
     }
     const current = readShortcuts()
@@ -193,11 +241,12 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
       return
     }
     sent = current
-    void pluginCalls
+    void coreCalls
       .setPluginShortcuts(current.overrides, current.floating)
       .catch((error: unknown) => {
-        if (sent === current) {
+        if (!disposed && sent === current) {
           sent = undefined
+          shortcutRetry = setTimeout(() => syncPluginShortcuts(Math.min(delay * 2, 30_000)), delay)
         }
         console.warn('[plugins] shortcut sync failed:', error)
       })
@@ -295,7 +344,22 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
     }
   })
 
+  registerLazyOauthLoopbackHandlers()
+  registerLazyGoogleSetupHandlers()
+  registerLazyTerminalRenderDesyncEvidenceHandlers()
+  registerLazyFeedbackHandlers()
+  registerLazyExportHandlers()
+  registerLazyPetHandlers()
+  registerLazySettingsImportAndAppIconHandlers(nativeSettings)
+  registerFloatingWorkspacePickers(coreCalls.trustFloatingDirectory)
+  setBunAotRuntimePrestageHandler((version) =>
+    coreCalls.prestageBunAotRuntime(version).catch(() => {})
+  )
+  setCoreDiagnosticsReader(coreCalls.flushDiagnostics)
+  registerLazyDiagnosticsHandlers()
+  registerLazyComputerUsePermissionHandlers()
   registerLazyCliHandlers()
+  registerLazyDashboardHandlers(nativeSettings, () => keybindings)
   registerLazyDeveloperPermissionHandlers()
   const registeredWslStubs = process.platform !== 'win32'
   if (registeredWslStubs) {
@@ -309,7 +373,7 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
   registerLazyIpcHandleGroup(NATIVE_MEMORY_IPC_CHANNELS, async (ipc) => {
     const [{ isResourceWindowVisible }, { countHiddenBrowserPages }] = await Promise.all([
       import('../window/visibility/resource-view-admission'),
-      import('../perf-notices/perf-notice-signals')
+      import('../perf-notices/hidden-browser-pages')
     ])
     ipc.handle('memory:resourceWindowVisible', (event) =>
       isResourceWindowVisible(BrowserWindow.fromWebContents(event.sender))
@@ -331,6 +395,16 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
     }
     await restartApp('renderer-request')
   })
+  if (process.platform === 'win32') {
+    ipcMain.handle('app:restartAsAdministrator', async (event) => {
+      if (!isFullTrustRendererSender(event.sender)) {
+        throw new Error('Unauthorized app:restartAsAdministrator sender')
+      }
+      const { prepareBackendAdministratorRestart } =
+        await import('./quit/windows-administrator-restart')
+      await restartApp('windows-administrator', await prepareBackendAdministratorRestart())
+    })
+  }
   ipcMain.handle('app:relaunch', async (event) => {
     if (!isFullTrustRendererSender(event.sender)) {
       throw new Error('Unauthorized app:relaunch sender')
@@ -348,6 +422,7 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
       return
     }
     disposed = true
+    clearTimeout(shortcutRetry)
     unsubscribePluginShortcuts?.()
     unsubscribeNativeSettings()
     unsubscribeFloatingKeybindingSync?.()
@@ -361,6 +436,8 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
     if (state.core.keybindings === keybindings) {
       state.core.keybindings = null
     }
+    setBunAotRuntimePrestageHandler(null)
+    setCoreDiagnosticsReader(null)
     disposeDesktopActions()
     disposeNativeApp()
     disposeNativeUI()
@@ -369,6 +446,8 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
     }
     removeHandlers([
       ...DIRECT_NATIVE_CHANNELS,
+      ...SETTINGS_IMPORT_CHANNELS,
+      ...CUSTOM_APP_ICON_CHANNELS,
       ...FILESYSTEM_DOWNLOAD_CHANNELS,
       ...BROWSER_HUB_IPC_CHANNELS,
       'browser:session:clientRouteImportSources',
@@ -376,6 +455,7 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
       ...CRASH_REPORTING_IPC_CHANNELS,
       ...UPDATER_IPC_CHANNELS,
       ...CLI_IPC_CHANNELS,
+      ...DASHBOARD_POPOUT_IPC_CHANNELS,
       'nativeChat:captureFrame',
       ...DEVELOPER_PERMISSION_CHANNELS,
       ...(registeredWslStubs ? NON_WINDOWS_ALL_CHANNELS : [])

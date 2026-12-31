@@ -1,4 +1,4 @@
-import { normalizeRelativePath } from '../../../../../shared/file-access/cross-platform-path'
+import { normalizeRelativePath } from '#shared/file-access/cross-platform-path'
 
 import type { RuntimeFileOperationArgs } from '../runtime-file-client-types'
 import {
@@ -9,21 +9,25 @@ import {
   withSshMutationExpectation,
   localAccess
 } from '../runtime-file-routing'
+import { isWslDeleteUnconfirmed } from '#shared/file-access/trash-delete-failure'
 import { callRuntimeFileMutation } from './runtime-file-mutation-rpc'
 import { isRuntimeFileWriteRefusal } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
-import type { LocalFileAccess } from '../../../../../shared/file-access/local-file-access'
-import { REMOTE_RUNTIME_MAX_FILE_WRITE_CONTENT_BYTES } from '../../../../../shared/remote-runtime/remote-runtime-memory-limits'
-import { formatFileSize } from '../../../../../shared/text/format-bytes'
+import type { LocalFileAccess } from '#shared/file-access/local-file-access'
+import { REMOTE_RUNTIME_MAX_FILE_WRITE_CONTENT_BYTES } from '#shared/remote-runtime/remote-runtime-memory-limits'
+import { formatFileSize } from '#shared/text/format-bytes'
 import {
   FILE_WRITE_OK,
   FileWriteRefusedError,
   parseFileWriteResult,
   type FileWriteDiskPrecondition,
   type FileWriteResult
-} from '../../../../../shared/file-write/file-write-disk-precondition'
+} from '#shared/file-write/file-write-disk-precondition'
 import { writeRemoteFileIfUnchanged } from './runtime-file-write-disk-precondition'
 import { writeRemoteFileStaged } from './runtime-staged-file-save'
+
+// Why: the host replies once the last file is gone or copied; a big folder takes minutes.
+const DELETE_OR_COPY_TIMEOUT = { timeoutMs: 15_000, responseTimeoutMs: 5 * 60_000 }
 
 /** Null when the content fits one request; otherwise the refusal an older host's frame cap needs. */
 function remoteWriteTooLargeError(content: string): Error | null {
@@ -56,10 +60,10 @@ export async function writeRuntimeFile(
   access?: LocalFileAccess,
   diskPrecondition?: FileWriteDiskPrecondition,
   /** Runs at the last moment before the bytes are sent; throwing aborts the write. */
-  beforeSend?: () => void,
+  beforeSend?: (provenRuntimeId?: string) => void,
   options?: {
     /**
-     * A staged save whose commit reply is lost reads the file back and counts as written when the
+     * A save whose reply is lost reads the file back and counts as written when the
      * host holds the sent text. Not for a restore whose reversal deletes the file: matching text
      * is no proof that it wrote it.
      */
@@ -77,6 +81,7 @@ export async function writeRuntimeFile(
           content,
           connectionId: context.connectionId,
           ...localAccess(context.connectionId, access),
+          ...(options?.recoverLostReply && { recoverLostReply: true }),
           ...(diskPrecondition ? { diskPrecondition } : {})
         })
       )
@@ -112,7 +117,8 @@ export async function writeRuntimeFile(
       params,
       15_000,
       undefined,
-      beforeSend
+      beforeSend,
+      context.expectedEnvironmentRuntimeId
     )
     return FILE_WRITE_OK
   }
@@ -222,7 +228,7 @@ export async function copyRuntimePath(
       sourceRelativePath: sourceArgs.relativePath,
       destinationRelativePath: destinationArgs.relativePath
     }),
-    15_000
+    DELETE_OR_COPY_TIMEOUT
   )
 }
 
@@ -253,8 +259,24 @@ export async function deleteRuntimePath(
       relativePath: remoteArgs.relativePath,
       recursive
     }),
-    15_000
+    recursive ? DELETE_OR_COPY_TIMEOUT : 15_000
   )
+}
+
+/** For an Undo the user asked for: to the Trash, or for good where WSL has none. */
+export async function discardRuntimePath(
+  context: RuntimeFileOperationArgs,
+  targetPath: string,
+  recursive?: boolean
+): Promise<void> {
+  try {
+    await deleteRuntimePath(context, targetPath, recursive)
+  } catch (error) {
+    if (!isWslDeleteUnconfirmed(error)) {
+      throw error
+    }
+    await deleteRuntimePath(context, targetPath, recursive, { permanent: true })
+  }
 }
 
 export async function deleteRuntimeRelativePath(
@@ -278,7 +300,7 @@ export async function deleteRuntimeRelativePath(
       relativePath: normalizeRelativePath(relativePath, context.worktreePath),
       recursive
     }),
-    15_000
+    recursive ? DELETE_OR_COPY_TIMEOUT : 15_000
   )
   return true
 }

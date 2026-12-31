@@ -1,14 +1,14 @@
 import type { BackendRpcDispatch } from '#shared/backend/backend-port-rpc-limits'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { EventEmitter } from 'node:events'
-import { BACKEND_NATIVE_CHAT_HOST_SEND_CHANNELS } from '../../shared/backend/backend-native-chat-ipc-channels'
-import { BACKEND_NOTEBOOK_HOST_SEND_CHANNELS } from '../../shared/backend/backend-notebook-ipc-channels'
+import { BACKEND_NATIVE_CHAT_HOST_SEND_CHANNELS } from '#shared/backend/backend-native-chat-ipc-channels'
+import { BACKEND_NOTEBOOK_HOST_SEND_CHANNELS } from '#shared/backend/backend-notebook-ipc-channels'
 import {
   BACKEND_CONTROL_IPC_INVOKE_CHANNELS,
   BACKEND_CORE_IPC_NOTIFY_CHANNELS,
   type BackendRuntimeCoreIpcInvokeParams,
   type BackendRuntimeCoreIpcNotifyParams
-} from '../../shared/backend/backend-runtime-contract'
+} from '#shared/backend/backend-runtime-contract'
 import type { IpcHandleListener } from '../ipc/lazy-ipc-group'
 import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
 import type { AgentStatusNotifyListener } from '../ipc/agent-hooks/agent-pane-authority-ipc'
@@ -179,7 +179,12 @@ const ALLOWED_CORE_IPC_NOTIFY_CHANNELS = new Set<string>(BACKEND_CORE_IPC_NOTIFY
 export type BackendCoreIpcHost = {
   readonly registrar: AgentHookIpcRegistrar & RendererReplySource
   windowSenders: BackendSyntheticSenderRegistry
-  invoke(params: BackendRuntimeCoreIpcInvokeParams, signal: AbortSignal): Promise<unknown>
+  invoke(
+    params: BackendRuntimeCoreIpcInvokeParams,
+    signal: AbortSignal,
+    owner?: SyntheticSender,
+    ports?: Electron.MessagePortMain[]
+  ): Promise<unknown>
   notify(params: BackendRuntimeCoreIpcNotifyParams): void
   cleanupSender(senderId: number): void
   hasLiveSender(senderId: number): boolean
@@ -237,9 +242,12 @@ export function createBackendCoreIpcHost(options?: {
   const windowSenders = createBackendSyntheticSenderRegistry({ send: options?.sendToRenderer })
   const activeCancellations = new Set<() => void>()
   let disposed = false
-  const createEvent = (sender: SyntheticSender): CoreIpcInvokeEvent =>
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Backend core IPC handlers only read event.sender.
-    ({ sender }) as unknown as CoreIpcInvokeEvent
+  const createEvent = (
+    sender: SyntheticSender,
+    ports?: Electron.MessagePortMain[]
+  ): CoreIpcInvokeEvent =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Backend core IPC handlers read the synthetic sender and optional transferred ports.
+    ({ sender, ports }) as unknown as CoreIpcInvokeEvent
 
   return {
     registrar: {
@@ -273,7 +281,7 @@ export function createBackendCoreIpcHost(options?: {
       }
     },
     windowSenders,
-    async invoke(params, signal): Promise<unknown> {
+    async invoke(params, signal, owner, ports): Promise<unknown> {
       if (disposed) {
         throw new Error('Backend core IPC host is disposed.')
       }
@@ -303,7 +311,8 @@ export function createBackendCoreIpcHost(options?: {
             ? (['workspaceCleanup:cancelScan', first.scanId] as const)
             : null
       const sender =
-        params.senderId === 0 ? senders.getExistingOrEphemeral(0) : senders.get(params.senderId)
+        owner ??
+        (params.senderId === 0 ? senders.getExistingOrEphemeral(0) : senders.get(params.senderId))
       const onAbort = cancelCall
         ? () => {
             const cancel = handlers.get(cancelCall[0])
@@ -330,7 +339,7 @@ export function createBackendCoreIpcHost(options?: {
             options.sendToRenderer
           )
         }
-        return await handler(createEvent(sender), ...params.args)
+        return await handler(createEvent(sender, ports), ...params.args)
       } finally {
         if (onAbort) {
           signal.removeEventListener('abort', onAbort)

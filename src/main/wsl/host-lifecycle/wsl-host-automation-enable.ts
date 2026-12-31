@@ -15,7 +15,7 @@ import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 // The host's automation service message for an id it does not hold.
 export const AUTOMATION_NOT_FOUND = 'Automation not found'
 
-export const ShownAutomationSchema = lazyZodSchema(() =>
+const ShownAutomationSchema = lazyZodSchema(() =>
   z.object({
     automation: z.object({ enabled: z.boolean(), updatedAt: z.number() })
   })
@@ -76,7 +76,11 @@ export async function enableWslHostAutomations(
       onSettled?.(moved.id)
       continue
     }
-    const updated = await request('automation.update', { id: moved.id, updates: { enabled: true } })
+    // A run that came due during the move is the host's now; an older host skips it.
+    const updated = await request('automation.update', {
+      id: moved.id,
+      updates: { enabled: true, keepDueRun: true }
+    })
     if (!updated.ok) {
       throw new Error(`wsl_move_automation_enable_failed:${updated.error.message}`)
     }

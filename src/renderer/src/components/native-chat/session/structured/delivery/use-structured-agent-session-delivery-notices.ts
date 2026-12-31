@@ -3,15 +3,15 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { dispatchWasWithdrawn } from '../../../../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
-import { structuredAgentSessionCommandItemIds } from '../../../../../../../shared/agent-session/view/structured-agent-session-message-projection'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { dispatchWasWithdrawn } from '#shared/agent-session/requests/structured-agent-session-dispatch-rejection'
+import { structuredAgentSessionCommandItemIds } from '#shared/agent-session/view/structured-agent-session-message-projection'
 import { structuredAgentSessionDeliveryNotices } from './structured-agent-session-delivery-notices'
 import type { StructuredAgentSessionPendingSend } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 import { useStructuredAgentSessionStartFailureFacts } from '../../../messages/notices/use-structured-agent-session-start-failure-facts'
 import type { NativeChatDeliveryNotice } from '../../../messages/rows/NativeChatMessageRow'
-import type { AgentSessionFailureFact } from '../../../../../../../shared/agent-session/failures/agent-session-failure'
-import { rowsBesideStreamedText } from '../../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import type { AgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { rowsBesideStreamedText } from '#shared/agent-session/view/structured-agent-session-streamed-text-rows'
 
 /** The structured chat's delivery notices, by the message id each row renders under. */
 export function useStructuredAgentSessionDeliveryNotices(args: {

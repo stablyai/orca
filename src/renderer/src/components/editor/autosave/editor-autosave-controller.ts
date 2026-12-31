@@ -7,9 +7,16 @@ import {
   type EditorSaveFileDetail,
   type EditorSaveQuiesceDetail
 } from '@/lib/editor/autosave/editor-autosave'
-import { editorFileHoldKey, pathMutationHoldKeys } from './editor-autosave-holds'
+import { subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
+import { editorFileHoldKey, pathMutationHoldKeys, recordGitDiscard } from './editor-autosave-holds'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { flushPendingEditorBuffer } from '@/store/slices/editor/buffers/editor-pending-flush'
+import {
+  flushEditorViewsForSave,
+  flushPendingEditorBuffer
+} from '@/store/slices/editor/buffers/editor-pending-flush'
+import { needsSavePromptOnClose } from '@/store/slices/editor/buffers/editor-buffer-close-rule'
+import { editorCloseTarget } from '@/store/slices/editor/tabs/editor-tab-close-target'
+import { editorContentIsReferenced } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { dropEditsOnClose } from '../save/flush/discard-editor-file-changes'
 import {
   autosaveSubscriberInputsEqual,
@@ -17,6 +24,7 @@ import {
 } from './editor-autosave-state-projections'
 import { createEditorSaveQueue } from '../save/queue/editor-save-queue'
 import type { AppStoreApi } from '../save/queue/editor-save-queue-contract'
+import { withEditorFileWriteLock } from '../save/queue/editor-file-write-lock'
 import { editorSaveRefusalMessage } from '../save/queue/editor-save-disk-precondition'
 import { createEditorRestartSaveHandlers } from './editor-restart-save-handlers'
 import { createEditorExternalChangeTabReset } from '../external-changes/editor-external-change-tab-reset'
@@ -24,13 +32,13 @@ import { hasEditorBytesDraft } from '../save/bytes/editor-bytes-documents'
 import {
   ORCA_EDITOR_PREPARE_HOT_EXIT_EVENT,
   ORCA_EDITOR_SAVE_DIRTY_FILES_EVENT
-} from '../../../../../shared/editor/saving/editor-save-events'
-import { ORCA_RENDERER_SHUTDOWN_CHECKPOINT_ABORTED_EVENT } from '../../../../../shared/app-lifecycle/shutdown/renderer-shutdown-events'
+} from '#shared/editor/saving/editor-save-events'
+import { ORCA_RENDERER_SHUTDOWN_CHECKPOINT_ABORTED_EVENT } from '#shared/app-lifecycle/shutdown/renderer-shutdown-events'
 import {
   ORCA_APP_RESTART_ABORTED_EVENT,
   ORCA_UPDATER_QUIT_AND_INSTALL_ABORTED_EVENT
-} from '../../../../../shared/updater/updater-renderer-events'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+} from '#shared/updater/updater-renderer-events'
+import { errorMessage } from '#shared/errors/error-message'
 
 // Hot-exit prep clears scheduled autosaves; re-arm them when the restart or reload is abandoned.
 const HOT_EXIT_ABORT_EVENTS = [
@@ -51,11 +59,28 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
 
   const handleExternalFileChange = createEditorExternalChangeTabReset(store)
 
+  /** Whether closing now would drop text typed while the save was being written. */
+  const wasEditedDuringSave = async (fileId: string, tabId?: string): Promise<boolean> => {
+    const flushed = await flushEditorViewsForSave(store.getState, fileId).catch(() => false)
+    const state = store.getState()
+    if (!tabId) {
+      return !flushed || needsSavePromptOnClose(state, fileId)
+    }
+    const { tab } = editorCloseTarget(state, tabId)
+    // Another tab still shows the file, so closing this one drops nothing.
+    return (
+      tab !== undefined &&
+      !editorContentIsReferenced(state, tab.entityId, tab.id) &&
+      (!flushed || needsSavePromptOnClose(state, tab.entityId))
+    )
+  }
+
   const handleSaveAndClose = async (event: Event): Promise<void> => {
     if (!(event instanceof CustomEvent)) {
       return
     }
-    const { fileId, tabId, onNotClosed, onSavedOpen }: EditorSaveAndCloseDetail = event.detail
+    const { fileId, tabId, pinConfirmed, onNotClosed, onSavedOpen }: EditorSaveAndCloseDetail =
+      event.detail
     const file = store.getState().openFiles.find((openFile) => openFile.id === fileId)
     if (!file) {
       return
@@ -64,7 +89,8 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
     flushPendingEditorBuffer(store.getState(), file.id)
     const draft = store.getState().editorDrafts[fileId]
     // Bytes custom editors keep their edits outside editorDrafts; the queue writes those.
-    if (draft !== undefined || hasEditorBytesDraft(fileId)) {
+    const hasEditsToSave = draft !== undefined || hasEditorBytesDraft(fileId)
+    if (hasEditsToSave) {
       try {
         // Close only after a written result so refusals retain the tab and edits.
         const result = await queueSave(file, draft ?? '')
@@ -84,8 +110,12 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
       onSavedOpen()
       return
     }
+    if (hasEditsToSave && (await wasEditedDuringSave(fileId, tabId))) {
+      onNotClosed?.('edited')
+      return
+    }
     if (tabId) {
-      store.getState().closeUnifiedTab(tabId)
+      store.getState().closeUnifiedTab(tabId, { pinConfirmed })
     } else {
       store.getState().closeFile(fileId)
     }
@@ -146,6 +176,7 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
     detail.claim()
 
     let release: (() => void) | undefined
+    let sectionWrites: Promise<void>[] = []
     try {
       const state = store.getState()
       let matchingFiles: OpenFile[]
@@ -160,9 +191,15 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
         // Hold all workspace views during Git discard; older-host compare fallback cannot reject a write that read just before Git changed disk.
         const keys = pathMutationHoldKeys(state, detail)
         release = holdAutoSave(keys)
+        recordGitDiscard(keys)
+        // Combined diffs write outside the save queue, but take the same lock.
+        sectionWrites = [...keys].map((key) => withEditorFileWriteLock(key, async () => {}))
         matchingFiles = state.openFiles.filter((file) => keys.has(editorFileHoldKey(state, file)))
       }
-      await Promise.all(matchingFiles.map((file) => settleFileSaves(file.id, !discard)))
+      await Promise.all([
+        ...matchingFiles.map((file) => settleFileSaves(file.id, !discard)),
+        ...sectionWrites
+      ])
     } catch (error) {
       // Settle failures must reject discard and release its hold rather than strand it.
       release?.()
@@ -186,6 +223,7 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
     syncAutoSave()
   })
   syncAutoSave()
+  const unsubscribeRole = subscribeToBotChanges(syncAutoSave)
 
   window.addEventListener(ORCA_EDITOR_SAVE_DIRTY_FILES_EVENT, handleSaveDirtyFiles as EventListener)
   window.addEventListener(ORCA_EDITOR_PREPARE_HOT_EXIT_EVENT, handlePrepareHotExit as EventListener)
@@ -202,6 +240,7 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
 
   return () => {
     unsubscribe()
+    unsubscribeRole()
     window.removeEventListener(
       ORCA_EDITOR_SAVE_DIRTY_FILES_EVENT,
       handleSaveDirtyFiles as EventListener

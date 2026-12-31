@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NativeChatSubscriptionFrame } from '../../../../../../../preload/api/native-chat/native-chat-api'
-import type { NativeChatMessage } from '../../../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { getNativeChatSessionTransport } from './native-chat-session-transport'
 
 type SubscribeArgs = Parameters<typeof window.api.nativeChat.subscribe>[0]

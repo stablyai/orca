@@ -2,13 +2,13 @@ import { useCallback, useRef, useState } from 'react'
 import {
   isRemoteBrowserInputOpenedDialogError,
   isRemoteBrowserPageMissingError
-} from './remote-browser-stream-errors'
+} from './stream/remote-browser-stream-errors'
 import { sendPositionedMouseButtonRpc } from './remote-browser-positioned-mouse'
 import { useRemoteBrowserPageKeyboard } from './use-remote-browser-page-keyboard'
 import type { BrowserPageEditCommand } from '../assemble-chrome/context-menu/browser-page-context-menu-items'
 import { RemoteBrowserInputQueue } from './remote-browser-input-queue'
 import type { RemoteBrowserHostMenuPress } from './remote-browser-host-context-menus'
-import type { RemoteBrowserOperationToken } from './remote-browser-stream-tokens'
+import type { RemoteBrowserOperationToken } from './stream/remote-browser-stream-tokens'
 import { useRemoteBrowserPageHover } from './use-remote-browser-page-hover'
 import { useRemoteBrowserSelectPopup } from './remote-browser-select-popup'
 import type {

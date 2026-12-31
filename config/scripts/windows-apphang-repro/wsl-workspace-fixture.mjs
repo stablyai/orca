@@ -117,8 +117,7 @@ export function createCompletedOnboardingProfile(userDataDir) {
         'workspace-creation'
       ],
       featureTipsSeenIds: [],
-      featureInteractions: {},
-      projectOrderManualDefaultNoticeDismissed: true
+      featureInteractions: {}
     }
   }
   writeFileSync(path.join(userDataDir, 'orca-data.json'), `${JSON.stringify(profile, null, 2)}\n`)

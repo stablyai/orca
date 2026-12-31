@@ -1,12 +1,12 @@
 import * as z from 'zod'
 import { lazyZodSchema } from './schema/lazy-zod-schema'
 
-export const LARK_REGIONS = ['feishu', 'lark'] as const
+const LARK_REGIONS = ['feishu', 'lark'] as const
 export type LarkRegion = (typeof LARK_REGIONS)[number]
 
 export const LarkRegionSchema = lazyZodSchema(() => z.enum(LARK_REGIONS))
 
-export const LARK_GROUP_MSG_STATUSES = ['active', 'pending_admin', 'missing', 'unknown'] as const
+const LARK_GROUP_MSG_STATUSES = ['active', 'pending_admin', 'missing', 'unknown'] as const
 export type LarkGroupMsgStatus = (typeof LARK_GROUP_MSG_STATUSES)[number]
 
 export const LarkGroupMsgStatusSchema = lazyZodSchema(() => z.enum(LARK_GROUP_MSG_STATUSES))
@@ -25,7 +25,7 @@ export const LARK_CONNECT_ERRORS = {
 /** The SDK's own App ID check: its WebSocket client silently never starts for any other shape. */
 export const LARK_APP_ID_PATTERN = /^cli_[0-9a-fA-F]{16}$/
 
-export type LarkEndpoints = {
+type LarkEndpoints = {
   region: LarkRegion
   openApiBaseUrl: string
   accountsBaseUrl: string
@@ -54,9 +54,9 @@ export function larkEndpoints(region: LarkRegion): LarkEndpoints {
   return REGION_ENDPOINTS[region]
 }
 
-export const LARK_GROUP_MSG_SCOPE = 'im:message.group_msg' as const
+const LARK_GROUP_MSG_SCOPE = 'im:message.group_msg' as const
 
-export const LARK_BASE_TENANT_SCOPES = [
+const LARK_BASE_TENANT_SCOPES = [
   'im:message:send_as_bot',
   'im:message:update',
   'im:message.p2p_msg:readonly',

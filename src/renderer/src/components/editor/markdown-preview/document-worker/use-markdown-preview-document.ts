@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { supportsMarkdownCodeCssHighlights } from '@/lib/markdown/markdown-code-highlight'
+import { useSupportsMarkdownCodeCssHighlights } from '@/lib/markdown/markdown-code-css-highlights'
 import { MarkdownPreviewDocumentClient } from './markdown-preview-document-client'
 import type { MarkdownPreviewDocument } from './markdown-preview-document-types'
 
 type ReadyDocumentState = {
   content: string
+  useCssHighlights: boolean
   status: 'ready'
   revision: number
   document: MarkdownPreviewDocument
@@ -20,6 +21,7 @@ export function useMarkdownPreviewDocument(
   enabled: boolean,
   beforeSwap?: () => void
 ) {
+  const useCssHighlights = useSupportsMarkdownCodeCssHighlights()
   const [state, setState] = useState<DocumentState>({ content, status: 'loading' })
   const [refreshFailure, setRefreshFailure] = useState<{ content: string; message: string } | null>(
     null
@@ -59,7 +61,10 @@ export function useMarkdownPreviewDocument(
       displayed.current = null
       return cleanup
     }
-    if (displayed.current?.content === content) {
+    if (
+      displayed.current?.content === content &&
+      displayed.current.useCssHighlights === useCssHighlights
+    ) {
       return cleanup
     }
     const fail = (error: Error): void => {
@@ -90,13 +95,14 @@ export function useMarkdownPreviewDocument(
         .request({
           type: 'load',
           content,
-          useCssHighlights: supportsMarkdownCodeCssHighlights()
+          useCssHighlights
         })
         .then((result) => {
           if (active && result.type === 'loaded') {
             const previous = displayed.current
             const ready: ReadyDocumentState = {
               content,
+              useCssHighlights,
               status: 'ready',
               revision: ++revision.current,
               document: result.document,
@@ -121,7 +127,7 @@ export function useMarkdownPreviewDocument(
       load()
     }
     return cleanup
-  }, [content, enabled, beforeSwap])
+  }, [content, enabled, beforeSwap, useCssHighlights])
 
   const visibleState =
     enabled &&

@@ -141,14 +141,16 @@ export class TerminalLaunchesPart implements TerminalLaunches {
       createdWorktree
     )
     // A CLI split can arrive as a layout frame without a split request in the window.
+    const settings =
+      options?.notifyEqualizedSplit && equalize ? this.deps.host.store?.getSettings() : undefined
+    // Chat UI never spends the notice, so without the mode check every split would message the window.
     if (
-      options?.notifyEqualizedSplit &&
-      equalize &&
-      this.deps.host.store?.getSettings().terminalEqualizeSplitsNoticePending
+      settings?.terminalEqualizeSplitsNoticePending &&
+      settings.agentDefaultSurface === 'terminal'
     ) {
       const worktreeId = this.deps.records.handles.get(split.handle)?.worktreeId
       if (worktreeId) {
-        this.deps.window.notifier?.terminalSplitEqualized?.(worktreeId, split.tabId)
+        this.deps.window.notifier?.terminalSplitEqualized(worktreeId, split.tabId)
       }
     }
     this.deps.agents.terminalActivity.noteSplit(split)

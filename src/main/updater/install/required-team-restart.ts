@@ -11,7 +11,7 @@ const DEFAULT_RESTART_DEADLINE_HOURS = 24
 
 export type TeamRestartOptions = {
   scope: () => TeamUpdateRestartScope | undefined
-  hasWorkingAgents: () => boolean | Promise<boolean>
+  hasWorkingAgents: () => boolean
 }
 
 /** The restart a team requires once its version is downloaded: when it is due and what it shows. */

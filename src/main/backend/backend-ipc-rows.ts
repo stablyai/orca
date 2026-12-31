@@ -1,9 +1,10 @@
 import { registerBackendEphemeralVmHandlers } from './backend-ephemeral-vm-ipc-registration'
-import type {
-  BackendWindowRestore,
-  BackendStatusBarVisibilitySnapshot
-} from '#shared/backend/backend-window-host-contract'
+import { registerBackendEmulatorHandlers } from './backend-emulator-ipc-registration'
 import { installBackendNotifications } from './backend-notifications'
+import type {
+  BackendStatusBarVisibilitySnapshot,
+  BackendWindowRestore
+} from '#shared/backend/backend-window-host-contract'
 import type {
   BackendCoreIpcHostSendChannel,
   BackendRuntimeCoreIpcHostParams
@@ -15,6 +16,8 @@ import { registerBackendAccountsIpcHandlers } from './backend-accounts-ipc-regis
 import { registerBackendCatalogIpcHandlers } from './backend-catalog-ipc-registration'
 import type { BackendCoreIpcHost } from './backend-core-ipc-host'
 import { registerBackendCoreIpcHandlers } from './backend-core-ipc-registration'
+import { registerBackendSpeech } from './backend-desktop-groups-ipc-registration'
+import { registerBackendUninstall } from './backend-uninstall-ipc-registration'
 import { registerBackendDesktopCoreCalls } from './backend-desktop-core-ipc-registration'
 import { registerBackendDesktopStateIpcHandlers } from './backend-desktop-state-ipc-registration'
 import { installBackendDesktopSync } from './backend-desktop-sync'
@@ -29,7 +32,7 @@ import { registerBackendLocalToolsIpcHandlers } from './backend-local-tools-ipc-
 import { registerBackendMobileIpcHandlers } from './backend-mobile-ipc-registration'
 import { registerBackendNotebookIpcHandlers } from './backend-notebook-ipc-registration'
 import { registerBackendOrcaProfilesIpcHandlers } from './backend-orca-profiles-ipc-registration'
-import { installBackendPowerSignals } from './backend-power-signals'
+import { registerBackendStarNag } from './backend-star-nag-ipc-registration'
 import { registerBackendSkillsIpcHandlers } from './backend-skills-ipc-registration'
 import { registerBackendTelemetryIpcHandlers } from './backend-telemetry-ipc-registration'
 import type { BackendTelemetryHost } from './backend-telemetry-host'
@@ -57,7 +60,7 @@ export type RegisterBackendIpcRowsOptions = {
     channel: BackendCoreIpcHostSendChannel,
     args: unknown[]
   ) => Promise<void>
-  callHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>
+  callHost: (params: BackendRuntimeCoreIpcHostParams, signal?: AbortSignal) => Promise<unknown>
   notifyHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<void>
   setWindowSurface: (surface: BackendDesktopWindowSurface | null) => void
   applyStatusBarVisibility?: (next: BackendStatusBarVisibilitySnapshot) => void
@@ -105,8 +108,7 @@ export async function registerBackendIpcRows(
   if (services.plugins) {
     registerBackendPluginHandlers(services.plugins, store, coreIpcHost.registrar)
   }
-  registerCleanup(installBackendPowerSignals(ipcOptions))
-  registerCleanup(installBackendWslReask(ipcOptions))
+  registerCleanup(installBackendWslReask({ ...ipcOptions, notifyHost }))
   registerCleanup(registerBackendAccountsIpcHandlers({ ...ipcOptions, notifyHost }))
   registerCleanup(registerBackendLimitsIpcHandlers(ipcOptions))
   registerCleanup(registerBackendLocalToolsIpcHandlers(ipcOptions))
@@ -143,6 +145,8 @@ export async function registerBackendIpcRows(
     }
   })
   registerCleanup(registerBackendOrcaProfilesIpcHandlers(ipcOptions))
+  registerBackendSpeech(ipcOptions)
+  registerCleanup(registerBackendEmulatorHandlers(ipcOptions))
   registerBackendMobileIpcHandlers(coreIpcHost.registrar, services.rpc)
   registerBackendSkillsIpcHandlers(ipcOptions)
   registerCleanup(registerBackendNativeChatIpcHandlers(ipcOptions))
@@ -160,6 +164,7 @@ export async function registerBackendIpcRows(
   })
   senderCleanups.push(relays.onSenderCleanup)
   registerCleanup(relays.dispose)
+  relays.afterFirstWindow(registerBackendStarNag(options, relays.starNagWindows))
   registerCleanup(
     registerBackendWindowGraphIpcHandlers({
       ...ipcOptions,
@@ -176,7 +181,15 @@ export async function registerBackendIpcRows(
   })
   registerCleanup(windowHost.dispose)
   await windowHost.installed
-  registerCleanup(registerBackendDesktopCoreCalls(ipcOptions))
+  registerCleanup(
+    registerBackendDesktopCoreCalls({
+      ...ipcOptions,
+      notifyHost: async (snapshot) => {
+        await callHost(snapshot)
+      }
+    })
+  )
+  registerBackendUninstall(ipcOptions)
   if (telemetry) {
     registerCleanup(
       registerBackendTelemetryIpcHandlers({ store, registrar: coreIpcHost.registrar, telemetry })

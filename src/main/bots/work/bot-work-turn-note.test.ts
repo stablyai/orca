@@ -69,6 +69,29 @@ describe('botWorkTurnNote security boundaries', () => {
     expect(hostileNote.split('\n')).toHaveLength(1)
     expect(hostileNote).not.toContain('--worktree')
     expect(hostileNote).toContain('--on env-1')
+
+    const wslAndCurlyNote = botWorkTurnNote(
+      makeCheck({
+        hostName: 'Neil\u2019s Mac',
+        worktreeId: 'repo-1::\\\\wsl.localhost\\Ubuntu\\home\\me\\app'
+      }),
+      'orca',
+      CHOICES
+    )
+    expect(wslAndCurlyNote).toContain('--on "Neil\u2019s Mac"')
+    expect(wslAndCurlyNote).toContain(
+      `--worktree 'id:repo-1::\\\\wsl.localhost\\Ubuntu\\home\\me\\app'`
+    )
+
+    const hostileHostNote = botWorkTurnNote(
+      makeCheck({
+        host: 'env$(calc)',
+        hostName: 'box$(calc)'
+      }),
+      'orca',
+      CHOICES
+    )
+    expect(hostileHostNote).not.toContain('worker-start')
   })
 
   it('omits raw send command when dispatchId is malformed', () => {

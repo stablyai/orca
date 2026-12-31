@@ -162,20 +162,21 @@ describe('telegram albums', () => {
       timeout: 5_000
     })
 
-  it('keeps two albums and the text after them in order, without holding up another chat', async () => {
+  it('delivers an album before text between its photos without holding up another chat', async () => {
     const a1 = sendItem('a', { caption: '@scout_bot first' })
+    send({ text: '@scout_bot Which photo is clearer?' })
     const b1 = sendItem('b', { caption: '@scout_bot second' })
     const a2 = sendItem('a')
     const b2 = sendItem('b')
     send({ text: '@scout_bot third' })
     send({ chat: DM, text: 'unrelated' })
-    await deliveries(1)
+    await deliveries(5)
     expect(delivered[0]!.prompt).toContain('unrelated')
-    await deliveries(4)
-    expect(delivered.slice(1).map((d) => filesIn(d.prompt))).toEqual([[a1, a2], [b1, b2], []])
-    expect(delivered[3]!.prompt).toContain('third')
+    expect(delivered.slice(1).map((d) => filesIn(d.prompt))).toEqual([[a1, a2], [], [b1, b2], []])
+    expect(delivered[2]!.prompt).toContain('Which photo is clearer?')
+    expect(delivered[4]!.prompt).toContain('third')
     await allHandled()
-    expect(delivered).toHaveLength(4)
+    expect(delivered).toHaveLength(5)
   })
 
   it('loses nothing and answers nothing twice when Orca quits while an album is arriving', async () => {
@@ -196,6 +197,22 @@ describe('telegram albums', () => {
     send({ chat: DM, text: 'after the restart' })
     await allHandled(last)
     expect(delivered).toHaveLength(3)
+  })
+
+  it('keeps text sent between album photos when Orca quits before handling it', async () => {
+    failStarts = 1
+    const album = [sendItem('a', { chat: DM })]
+    send({ chat: DM, text: 'which is clearer?' })
+    album.push(sendItem('a', { chat: DM }))
+    const quitting = vi.spyOn(seamStub, 'send').mockRejectedValue(new Error('quitting'))
+    await vi.waitFor(() => expect(quitting).toHaveBeenCalled(), { timeout: 5_000 })
+    await stopHost(hosts[0]!)
+    quitting.mockRestore()
+    expect(hosts[0]!.stateStore.getOffset(BOT_ID)).toBe(11)
+
+    await allHandled(await startHost())
+    expect(delivered.map((d) => filesIn(d.prompt))).toEqual([album, []])
+    expect(delivered[1]!.prompt).toContain('which is clearer?')
   })
 
   it('hands over a whole album after a restart when Orca quit while downloading it', async () => {

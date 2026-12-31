@@ -17,6 +17,7 @@ type PendingCall = {
 }
 
 type WaitingCall = {
+  transfer?: MessagePort
   method: string
   params: unknown
   bucket: string
@@ -113,6 +114,7 @@ export class BackendRpcOutgoing {
           idleExempt,
           resolve,
           reject,
+          transfer: options?.transfer,
           dispatch: options?.dispatch
         }
         if (!this.sendAcquired(call) && !this.hooks.isClosed()) {
@@ -149,6 +151,7 @@ export class BackendRpcOutgoing {
         this.waiting.set(channel, queue)
       }
       const entry: WaitingCall = {
+        transfer: options?.transfer,
         method,
         params,
         bucket: channel,
@@ -244,7 +247,7 @@ export class BackendRpcOutgoing {
       this.hooks.onTrackedAdded()
     }
     try {
-      this.port.postMessage({ id, method, params })
+      this.port.postMessage({ id, method, params }, req.transfer)
     } catch (error) {
       this.pending.delete(id)
       if (!idleExempt) {
@@ -296,7 +299,8 @@ export class BackendRpcOutgoing {
         return
       }
       this.dequeueWaiter(queue, next)
-      const { method, params, signal, waitSignal, idleExempt, resolve, reject, dispatch } = next
+      const { method, params, signal, waitSignal, idleExempt, resolve, reject, transfer, dispatch } =
+        next
       const alreadyAborted = signal?.aborted === true || waitSignal?.aborted === true
       this.cleanupWaiter(next)
       if (alreadyAborted) {
@@ -304,7 +308,17 @@ export class BackendRpcOutgoing {
         continue
       }
       if (
-        this.sendAcquired({ bucket, method, params, signal, idleExempt, resolve, reject, dispatch })
+        this.sendAcquired({
+          bucket,
+          method,
+          params,
+          signal,
+          idleExempt,
+          resolve,
+          reject,
+          transfer,
+          dispatch
+        })
       ) {
         return
       }

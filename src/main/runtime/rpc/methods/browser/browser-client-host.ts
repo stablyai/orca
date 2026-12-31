@@ -106,7 +106,7 @@ export const BROWSER_CLIENT_HOST_METHODS = [
         ? AbortSignal.any([signal, initializationLifetime.signal])
         : initializationLifetime.signal
       try {
-        runtime.registerSubscriptionCleanup(subscriptionId, cleanup, connectionId)
+        runtime.parts.events.subscriptions.register(subscriptionId, cleanup, connectionId)
         signal?.addEventListener('abort', cleanup, { once: true })
         if (signal?.aborted) {
           cleanup()

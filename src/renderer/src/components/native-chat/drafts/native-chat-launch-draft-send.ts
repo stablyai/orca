@@ -2,16 +2,16 @@ import {
   AGENT_TUI_CLEAR_MAX_LINES,
   countAgentTuiInputLines,
   buildAgentTuiClearInputForText
-} from '../../../../../shared/agent-launch/startup/agent-tui-input-clear'
+} from '#shared/agent-launch/startup/agent-tui-input-clear'
 
-export type NativeChatLaunchDraftSendPlan =
+type NativeChatLaunchDraftSendPlan =
   /** Input line holds a stale injected draft — replace it, clearing every line. */
   | { kind: 'replace-draft'; clearInput: string; seededText: string }
   /** No injected draft is parked on the line; keep the ordinary send path. */
   | { kind: 'default' }
 
 /** Visual wrapping loses logical lines, so replace from the composer copy rather than trusting a screen match. */
-export function planNativeChatLaunchDraftSend(args: {
+function planNativeChatLaunchDraftSend(args: {
   /** Text Orca injected into the TUI line, or null when nothing is parked there. */
   seededText: string | null | undefined
 }): NativeChatLaunchDraftSendPlan {

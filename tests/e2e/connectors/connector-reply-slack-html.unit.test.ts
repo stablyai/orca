@@ -4,12 +4,12 @@ import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { dispatch, type HandlerContext } from '../../../src/cli/dispatch/dispatch'
 import { RuntimeClientError } from '../../../src/cli/runtime/connection/types'
-import type { ConnectorActionArgs } from '../../../src/shared/connector-action-contract'
+import type { ConnectorActionArgs } from '#shared/connector-action-contract'
 import {
   CONNECTOR_REPLY_HTML_PAGE_AS_FILE,
   ConnectorAct,
   ConnectorReply
-} from '../../../src/shared/rpc-contract/connectors/connector-params'
+} from '#shared/rpc-contract/connectors/connector-params'
 import type { ConnectorReplyBody } from '../../../src/main/connector-cloud/connector-replies'
 import { slackReplyBody } from '../../../src/main/connector-cloud/connector-slack-text'
 import type { StructuredAgentSessionHost } from '../../../src/main/native-chat/agent-session-wire/host/structured-agent-session-host'
@@ -74,28 +74,30 @@ function slackThread({
   const posts: ConnectorActionArgs[] = []
   const runtime = {
     parts: {
+      bots: {
+        getExternalConversationSeam: () => ({
+          replyTarget: () => ({
+            key: { source: 'slack', externalId: 'T1:C1:1712.1:UBOT' },
+            bot: { kind: 'bot', botId: bot.id },
+            worktreeId,
+            turnId: 2
+          })
+        }),
+        getConnectorCloud: () => ({
+          cloudFeatures: () => new Set(['actions', 'files.direct', 'reply.files']),
+          reply: async (body: ConnectorReplyBody) => {
+            inline.push(body)
+            formatted.push(slackReplyBody(body))
+            return { ok: true, value: { status: 'posted' } }
+          }
+        }),
+        records: { enabled: () => true, list: () => [bot] }
+      },
       host: {
         getRuntimeId: () => 'test-runtime'
       },
       browser: noClientBrowserPages
-    },
-    bots: { enabled: () => true, list: () => [bot] },
-    getExternalConversationSeam: () => ({
-      replyTarget: () => ({
-        key: { source: 'slack', externalId: 'T1:C1:1712.1:UBOT' },
-        bot: { kind: 'bot', botId: bot.id },
-        worktreeId,
-        turnId: 2
-      })
-    }),
-    getConnectorCloud: () => ({
-      cloudFeatures: () => new Set(['actions', 'files.direct', 'reply.files']),
-      reply: async (body: ConnectorReplyBody) => {
-        inline.push(body)
-        formatted.push(slackReplyBody(body))
-        return { ok: true, value: { status: 'posted' } }
-      }
-    })
+    }
   }
   const rpc = new RpcDispatcher({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reply dispatcher reads only these runtime seams.

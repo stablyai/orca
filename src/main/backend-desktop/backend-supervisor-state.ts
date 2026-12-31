@@ -1,3 +1,4 @@
+import { backendRoleMessages } from '#shared/backend/backend-service-constants'
 import type { BackendWindowRestore } from '#shared/backend/backend-window-host-contract'
 import { app, type BrowserWindow, type WebContents } from 'electron'
 import type { BackendChannelLimits } from '#shared/backend/backend-port-rpc'
@@ -11,6 +12,7 @@ import { backendDocumentRole } from './backend-desktop-capabilities'
 
 export type BackendSupervisorOptions = {
   readPluginShortcuts?: () => BackendBootstrap['pluginShortcuts']
+  readTerminalViewAttributes?: () => BackendBootstrap['terminalViewAttributes']
   readWindowRestore?: () => BackendWindowRestore | undefined
   role?: BackendSupervisorRole
   deferRestart?: () => boolean
@@ -28,7 +30,6 @@ export type BackendSupervisorOptions = {
   onRuntimeControl?: (method: string, params: unknown, signal: AbortSignal) => Promise<unknown>
 }
 
-import { backendRoleMessages } from '#shared/backend/backend-service-constants'
 export { backendRoleMessages }
 
 export function isBackendUnavailable(error: unknown): error is Error {

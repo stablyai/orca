@@ -1,5 +1,6 @@
-import type { SshTarget } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
-import { isSshConfigSourcedTarget } from '../../../../../../shared/remote-runtime/ssh/ssh-target-source'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import { isSshConfigSourcedTarget } from '#shared/remote-runtime/ssh/ssh-target-source'
 
 export type SshTargetGroupId = 'ssh-config' | 'manual'
 
@@ -34,14 +35,14 @@ export function countSshTargetsBySource(
 }
 
 export function filterSshTargets(targets: readonly SshTarget[], query: string): SshTarget[] {
-  const needle = query.trim().toLowerCase()
+  const needle = foldSearchText(query.trim())
   if (!needle) {
     return [...targets]
   }
   return targets.filter((target) =>
     [target.label, target.host, target.username, target.configHost]
       .filter((value): value is string => typeof value === 'string')
-      .some((value) => value.toLowerCase().includes(needle))
+      .some((value) => foldSearchText(value).includes(needle))
   )
 }
 
@@ -85,7 +86,7 @@ export function sshTargetGroupCheckState(
   return count === ids.length ? true : 'indeterminate'
 }
 
-export type SshBulkRemoveSkipReason = 'managed-server' | 'workspaces'
+type SshBulkRemoveSkipReason = 'managed-server' | 'workspaces'
 
 export type SshBulkRemovePlan = {
   removable: SshTarget[]

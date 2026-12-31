@@ -16,7 +16,7 @@ import type { OfflineRuntimeAdmission } from './status/status'
 import { projectRemoteAppStatus } from '../../shared/remote-runtime/session-graph/cli-app-status-projection'
 import { RuntimeRestartWait } from './connection/runtime-restart-wait'
 import { sendLocalRuntimeRequest } from './connection/local-runtime-send'
-import { attachMutationRecovery } from './connection/client-error-recovery'
+import { attachMutationRecovery, localRefusal } from './connection/client-error-recovery'
 import { RuntimeClientError, RuntimeRpcFailureError } from './connection/types'
 import type { OrchestrationContractProbe, RuntimeCallOptions } from './connection/types'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -227,7 +227,7 @@ export class RuntimeClient {
       recover
     })
     if (response.ok === false) {
-      throw recover(new RuntimeRpcFailureError(response), metadata.runtimeId ?? null)
+      throw recover(localRefusal(response), metadata.runtimeId ?? null)
     }
     return response
   }
@@ -328,7 +328,12 @@ export class RuntimeClient {
     return (await loadOpenLocalOrca())(
       // openLocalOrca polls, so a hung app must not hold each read for the full status limit.
       () => getCliStatus(this.userDataPath, 1_000),
-      (options) => this.call<{ requested: boolean }>('desktop.openWindowInBackground', {}, options),
+      (options) =>
+        this.call<RpcResultByMethod['desktop.openWindowInBackground']>(
+          'desktop.openWindowInBackground',
+          {},
+          options
+        ),
       timeoutMs
     )
   }

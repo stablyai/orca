@@ -114,7 +114,7 @@ export function registerPluginManagementHandlers(
             blockedPluginReason
           })
     if (result.ok) {
-      await pluginService.refresh()
+      await pluginService.replaceVersion(result.pluginKey, () => pluginService.refresh())
     }
     return result
   })

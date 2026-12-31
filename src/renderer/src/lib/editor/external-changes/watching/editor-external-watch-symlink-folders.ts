@@ -1,5 +1,5 @@
-import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
-import { isWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   getEditorExternalWatchTargetKey,
   type EditorExternalWatchTarget
@@ -10,7 +10,7 @@ import {
   type HeldWatchRoots
 } from './editor-external-watch-local-roots'
 import { SymlinkWatchPlan, type SymlinkTabFolder } from './editor-external-watch-symlink-plan'
-import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
+import type { FsChangedPayload } from '#shared/file-watch/filesystem-change-event'
 
 // Why: native recursive watches don't follow a symlinked folder, so a tab reached through one needs a watch on its own folder.
 

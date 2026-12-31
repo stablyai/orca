@@ -279,7 +279,7 @@ async function readRefGitEvidence(
   }
   // A deleted remote branch still reads as an upstream 0 ahead; only `--remotes` proves the commits exist there.
   const unpushedCommitCount = await readWorkspaceCleanupUnpushedCommitCount(
-    worktree,
+    effectiveWorktree,
     repo,
     repoRefs,
     missingCheckout,

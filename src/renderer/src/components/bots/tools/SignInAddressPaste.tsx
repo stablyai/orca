@@ -1,5 +1,5 @@
 import { useRequiredField } from '@/components/ui/field-error'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
@@ -17,11 +17,13 @@ export function SignInAddressPaste({
   hint,
   onFinish,
   describeError,
-  memoryKey
+  memoryKey,
+  onDraftChange
 }: {
   hint: string
   /** The sign-in it finishes, for a card in a chat: it stays busy through a switch. */
   memoryKey?: string
+  onDraftChange?: (dirty: boolean) => void
   onFinish: (address: string) => Promise<void>
   describeError: (error: unknown) => string
 }): React.JSX.Element {
@@ -47,6 +49,10 @@ export function SignInAddressPaste({
     }
   }
   const addressError = useRequiredField(address, refusal?.why)
+  useEffect(() => {
+    onDraftChange?.(address.trim() !== '')
+  }, [address, onDraftChange])
+  useEffect(() => () => onDraftChange?.(false), [onDraftChange])
   const finish = () => {
     if (busy || !addressError.validate()) {
       return
