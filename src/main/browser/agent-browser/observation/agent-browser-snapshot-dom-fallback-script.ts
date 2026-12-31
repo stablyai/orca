@@ -57,7 +57,7 @@ export const SNAPSHOT_DOM_FALLBACK_PROBE_SCRIPT = `(scopeSelector, maxItems, max
     if (
       el.closest('[inert], [aria-hidden="true"], [hidden]') ||
       style.display === 'none' ||
-      style.visibility === 'hidden' ||
+      style.visibility !== 'visible' ||
       style.pointerEvents === 'none' ||
       parseFloat(style.opacity) === 0
     ) {
@@ -77,7 +77,7 @@ export const SNAPSHOT_DOM_FALLBACK_PROBE_SCRIPT = `(scopeSelector, maxItems, max
   const isNodeHidden = (el) => {
     if (el.hidden || el.getAttribute('aria-hidden') === 'true') return true;
     const s = window.getComputedStyle(el);
-    return s.display === 'none' || s.visibility === 'hidden' || parseFloat(s.opacity) === 0;
+    return s.display === 'none' || s.visibility !== 'visible' || parseFloat(s.opacity) === 0;
   };
 
   // Bounded subtree scan (at most MAX_LABEL_NODES): gathers visible text, hidden text, and accessible attributes without calling innerText.
