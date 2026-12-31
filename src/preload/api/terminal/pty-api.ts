@@ -1,5 +1,6 @@
 import type { EarlyAttachOutput } from '#shared/terminal/pty/lifecycle/early-attach-output'
 import type { PtyCellSize } from '#shared/terminal/pty/pty-cell-size'
+import type { TerminalBufferKind } from '#shared/terminal/predictive-echo/contracts'
 import type { PtyMainBufferSnapshot } from '#shared/terminal/replay/pty-main-buffer-snapshot'
 import type { TerminalColdRestore } from '#shared/terminal/runtime/runtime-terminal-create-contract'
 import type { RuntimeTerminalAttention } from '#shared/terminal/runtime/runtime-terminal-contracts'
@@ -261,8 +262,12 @@ export type PtyApi = PtyPaneAttachApi &
       id: string,
       opts?: { scrollbackRows?: number }
     ) => Promise<PtyMainBufferSnapshot | null>
-    /** Commands that give a rebuilt view the Kitty images its placeholder cells name. */
-    getPlaceholderImages: (id: string, imageIds: number[]) => Promise<string[]>
+    /** Commands that give one screen of a rebuilt view the Kitty images its placeholder cells name. */
+    getPlaceholderImages: (
+      id: string,
+      imageIds: number[],
+      screen: TerminalBufferKind
+    ) => Promise<string[]>
     getRendererDeliveryDebugSnapshot: () => Promise<{
       pendingPtyCount: number
       pendingChars: number

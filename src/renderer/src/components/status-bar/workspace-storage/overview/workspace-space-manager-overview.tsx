@@ -93,7 +93,7 @@ export function WorkspaceSpaceManagerOverview({
           size="sm"
           onClick={isScanning ? cancelScan : refresh}
           disabled={progress?.state === 'cancelling'}
-          className="mr-1.5 w-24 shrink-0"
+          className="mr-1.5 min-w-24 shrink-0"
         >
           {isScanning ? (
             progress?.state === 'cancelling' ? (

@@ -9,10 +9,10 @@ import { sessionWorktreeRecordRead } from '../../../worktree/catalog/session-wor
 import { sessionWorktreeNotesWrite } from './mobile-review-notes-operations'
 import { triggerSelection, triggerError } from '../../../platform/haptics/haptics'
 import {
-  addMobileDiffComment,
   normalizeMobileDiffComments,
   removeDeliveredMobileDiffComments,
   removeMobileDiffComments,
+  saveNewMobileDiffComment,
   sendableMobileDiffComments
 } from './mobile-diff-comments'
 import { mergeDiffCommentMutation } from '#shared/file-review/diff-comment-mutation'
@@ -23,10 +23,11 @@ import {
   type ReviewNotesSync
 } from './mobile-review-notes-sync'
 import type { DiffComment } from '#shared/file-review/diff-comment-types'
-import type { DiffNotesDelivery } from './mobile-review-comment-state'
+import type { DiffCommentActions, DiffNotesDelivery } from './mobile-review-comment-state'
 import { useReviewNoteAnnouncement } from './use-review-note-announcement'
 import { recomputeOn } from '../../../hooks/recompute-on'
-import { offlineRefusal } from '../../../query/offline-refusal'
+import { loadErrorLine } from '../../../components/feedback/load-error-description'
+import { lostWriteText, offlineRefusal } from '../../../query/offline-refusal'
 
 // Why: a queued request must not wait untimed for a reconnect and stall the notes behind it.
 const NOTES_REQUEST_OPTIONS: SendRequestOptions = { failWhenDisconnected: true }
@@ -97,9 +98,12 @@ export function useMobileSessionDiffComments(
     })
   }, [client, connState, worktreeId, isFloatingWorkspaceRoute, notesSync, showDiffComments])
 
-  // Shows `next` at once, then the host's merged list; on failure drops only this change.
+  // Shows `next` at once, then the host's merged list, which it resolves with; on failure drops only this change.
   const saveDiffComments = useCallback(
-    async (next: DiffComment[], options: SendRequestOptions = NOTES_REQUEST_OPTIONS) => {
+    async (
+      next: DiffComment[],
+      options: SendRequestOptions = NOTES_REQUEST_OPTIONS
+    ): Promise<DiffComment[]> => {
       const sync = notesSync
       const save = { base: diffCommentsRef.current, next }
       sync.pending = [...sync.pending, save]
@@ -132,6 +136,7 @@ export function useMobileSessionDiffComments(
               : rebased
           showDiffComments(sync)
         })
+        return sync.host
       } catch (err) {
         sync.pending = sync.pending.filter((pending) => pending !== save)
         showDiffComments(sync)
@@ -154,20 +159,8 @@ export function useMobileSessionDiffComments(
   }, [loadDiffComments])
 
   const addDiffCommentForFile = useCallback(
-    async (filePath: string, lineNumber: number, body: string): Promise<boolean> => {
+    async (...[note, readLine]: Parameters<DiffCommentActions['onAdd']>): Promise<boolean> => {
       if (diffCommentBusy) {
-        return false
-      }
-      const nextId = `mobile-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
-      const result = addMobileDiffComment(diffCommentsRef.current, {
-        id: nextId,
-        worktreeId,
-        filePath,
-        lineNumber,
-        body,
-        createdAt: Date.now()
-      })
-      if (!result.comment) {
         return false
       }
       const sync = notesSync
@@ -175,15 +168,30 @@ export function useMobileSessionDiffComments(
       setDiffCommentBusy(true)
       triggerSelection()
       try {
-        await saveDiffComments(result.comments)
+        if (connState !== 'connected') {
+          throw new Error(offlineRefusal())
+        }
+        const lineNumber = await readLine()
+        if (lineNumber === null) {
+          return false
+        }
+        const saved = await saveNewMobileDiffComment(
+          diffCommentsRef.current,
+          { ...note, lineNumber, worktreeId, createdAt: Date.now() },
+          (next) => saveDiffComments(next)
+        )
+        if (!saved) {
+          return false
+        }
         announceNoteAdded(sourceTab, () => sync.active)
         return true
       } catch (err) {
         triggerError()
         showToast(
-          err instanceof Error
-            ? err.message
-            : translate('session.useDiffComments.saveNoteFailed', 'Failed to save note'),
+          lostWriteText(err) ??
+            (err instanceof Error
+              ? loadErrorLine(err, translate)
+              : translate('session.useDiffComments.saveNoteFailed', 'Failed to save note')),
           1600
         )
         return false
@@ -194,6 +202,7 @@ export function useMobileSessionDiffComments(
     [
       activeSessionTabIdRef,
       announceNoteAdded,
+      connState,
       diffCommentBusy,
       notesSync,
       saveDiffComments,
@@ -219,9 +228,10 @@ export function useMobileSessionDiffComments(
       } catch (err) {
         triggerError()
         showToast(
-          err instanceof Error
-            ? err.message
-            : translate('session.useDiffComments.deleteNoteFailed', 'Failed to delete note'),
+          lostWriteText(err) ??
+            (err instanceof Error
+              ? loadErrorLine(err, translate)
+              : translate('session.useDiffComments.deleteNoteFailed', 'Failed to delete note')),
           1600
         )
       } finally {
