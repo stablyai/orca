@@ -154,9 +154,12 @@ export function useMobileAgentInstall(
     })
     return agentInstallerProgress(terminalProcessInspect.interpret(reply), agent)
   }
+  const command = missing ? agentSessionInstallCommand(agent, gates?.hostPlatform) : null
+  const page = missing ? agentSessionInstallPage(agent) : null
+  const actionable = missing && Boolean(command || page)
   const agentSoughtAt = useRef(0)
   const lookNow = async (): Promise<void> => {
-    if (!client || !missing) {
+    if (!client || !actionable) {
       return
     }
     if (install?.phase !== 'running') {
@@ -197,18 +200,19 @@ export function useMobileAgentInstall(
   })
   const installing = install?.phase === 'running'
   const watching = useAppActive() && shown
+  const polling = watching && actionable && installing
   useEffect(() => {
     if (watching) {
       look()
     }
   }, [watching, agent])
   useEffect(() => {
-    if (!watching || !installing) {
+    if (!polling) {
       return
     }
     const timer = setInterval(() => look(), LOOK_INTERVAL_MS)
     return () => clearInterval(timer)
-  }, [watching, installing])
+  }, [polling])
 
   if (managedState && client) {
     const card = mobileManagedInstallCard(name, managedState, t)
@@ -242,12 +246,7 @@ export function useMobileAgentInstall(
       }
     )
   }
-  if (!missing) {
-    return null
-  }
-  const command = agentSessionInstallCommand(agent, gates?.hostPlatform)
-  const page = agentSessionInstallPage(agent)
-  if (!command && !page) {
+  if (!actionable) {
     return null
   }
   return {
