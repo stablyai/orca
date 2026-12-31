@@ -45,11 +45,11 @@ export class PairedRuntimeBrowserNetworkRoute {
   private reconnectPromise: Promise<BrowserNetworkRouteAddress> | null = null
   private closePromise: Promise<void> | null = null
   private address: BrowserNetworkRouteAddress | null = null
-  private recovery: { abort: AbortController; promise: Promise<void> } | null = null
+  private recovery: { abort: AbortController; deadline: number; promise: Promise<void> } | null =
+    null
   private readonly recoveryGraceMs: number
   private readonly recoveryRetryDelayMs: number
   private lastTunnelGeneration = 0
-  private suspension = 0
   private started = false
   private closed = false
 
@@ -87,7 +87,6 @@ export class PairedRuntimeBrowserNetworkRoute {
     if (this.closed) {
       return
     }
-    this.suspension++
     this.cancelRecovery()
     const transport = this.transport
     this.transport = null
@@ -143,14 +142,9 @@ export class PairedRuntimeBrowserNetworkRoute {
       throw new Error('Browser network route memory lease is unavailable')
     }
     const { lease, environmentId, connection, executionHost, executionHostRevision } = this.options
-    const suspension = this.suspension
-    const target = typeof connection === 'function' ? await connection() : connection
-    if (this.closed || suspension !== this.suspension) {
-      throw new Error('Browser network route transport was superseded')
-    }
     const transport = new PairedRuntimeBrowserNetworkTransport({
       environmentId,
-      connection: target,
+      connection,
       attach: browserNetworkTunnelAttach(
         lease,
         executionHost ?? {
@@ -160,6 +154,7 @@ export class PairedRuntimeBrowserNetworkRoute {
         }
       ),
       timeoutMs: this.options.timeoutMs ?? 15_000,
+      recoveryDeadline: this.recovery?.deadline,
       subscription: this.options.subscription,
       outboundMemory,
       maxStreamIds: this.options.maxStreamIdsPerTunnel,
@@ -258,13 +253,14 @@ export class PairedRuntimeBrowserNetworkRoute {
       return
     }
     const abort = new AbortController()
+    const deadline = Date.now() + this.recoveryGraceMs
     // Assigned before the first attempt so a synchronous rebuild failure re-enters this guard.
-    const recovery = { abort, promise: Promise.resolve() }
+    const recovery = { abort, deadline, promise: Promise.resolve() }
     this.recovery = recovery
     recovery.promise = retryBrowserNetworkRouteReconnect({
       reconnect: () => this.reconnect(),
       signal: abort.signal,
-      deadline: Date.now() + this.recoveryGraceMs,
+      deadline,
       retryDelayMs: this.recoveryRetryDelayMs,
       recoveryKey: `${this.options.lease.browserHostClientId}:transport`
     })
