@@ -86,25 +86,38 @@ describe('Codex standalone generated images', () => {
 })
 
 describe('Codex question reply transcript rows', () => {
-  const REPLY = `<send_user_message_question_reply>
-${JSON.stringify([
-  {
-    questionItemId: JSON.stringify(['request_user_input_async', 'call_demo', 0]),
-    question: 'Which branch should I use?',
-    answer: 'Use the release branch.'
-  }
-])}
-</send_user_message_question_reply>`
-
-  it('renders a quoted question above the answer in a user transcript row', () => {
-    const message = decodeCodexTranscriptLine(
-      JSON.stringify({ type: 'event_msg', payload: { type: 'user_message', message: REPLY } }),
+  const tagged = (body: string) =>
+    `<send_user_message_question_reply>\n${body}\n</send_user_message_question_reply>`
+  const decodedBlocks = (message: string) =>
+    decodeCodexTranscriptLine(
+      JSON.stringify({ type: 'event_msg', payload: { type: 'user_message', message } }),
       'reply'
+    )?.blocks
+
+  it.each([
+    ['plain answer', 'Use main.', 'Use main.'],
+    ['unclosed fence', '```ts\nconst a = 1', '```ts\nconst a = 1\n```'],
+    ['list marker inside an unclosed fence', '```\n- ```', '```\n- ```\n```'],
+    ['balanced fence in a list', '- ```ts\n  const a = 1\n  ```', '- ```ts\n  const a = 1\n  ```'],
+    ['indented code that looks like a fence', '    ```', '    ```']
+  ])('quotes each question above its answer: %s', (_name, answer, shown) => {
+    const reply = tagged(
+      JSON.stringify([
+        { questionItemId: 'call_demo:0', question: 'Which\rbranch?', answer },
+        { questionItemId: 'call_demo:1', question: 'Which tests?', answer: 'Unit tests.' }
+      ])
     )
-    expect(message?.blocks).toEqual([
-      { type: 'text', text: '> Which branch should I use?\n\nUse the release branch.' }
+    expect(decodedBlocks(reply)).toEqual([
+      { type: 'text', text: `> Which\n> branch?\n\n${shown}\n\n> Which tests?\n\nUnit tests.` }
     ])
   })
+
+  it.each([tagged('{oops}'), tagged('[{"question":"Q","answer":""}]')])(
+    'keeps a malformed reply as written: %s',
+    (reply) => {
+      expect(decodedBlocks(reply)).toEqual([{ type: 'text', text: reply }])
+    }
+  )
 })
 
 describe('Codex legacy prompts with attached images', () => {
