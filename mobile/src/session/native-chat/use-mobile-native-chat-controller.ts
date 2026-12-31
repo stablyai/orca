@@ -1,4 +1,4 @@
-import { asyncQuestionSourceScope } from '../../../../src/shared/native-chat/input/native-chat-ask'
+import { asyncQuestionSourceScope } from '#shared/native-chat/input/native-chat-ask'
 import { useCallback, useLayoutEffect, useMemo, useRef, type MutableRefObject } from 'react'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
@@ -16,8 +16,8 @@ import { useMobileBridgeChatPromptWrites } from './input/prompts/use-mobile-brid
 import { useMobileNativeChatActiveResolution } from './conversation/use-mobile-native-chat-active-resolution'
 import { useClaimTerminalAskDraft } from './input/prompts/mobile-native-chat-prompt-drafts'
 import { useMobileNativeChatPromptController } from './input/prompts/use-mobile-native-chat-prompt-controller'
-import { nativeChatPendingSendPlacement } from '../../../../src/shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
-import { agentStatusAuthorityObservedAt } from '../../../../src/shared/agent-status/contracts/agent-status-freshness'
+import { nativeChatPendingSendPlacement } from '#shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
+import { agentStatusAuthorityObservedAt } from '#shared/agent-status/contracts/agent-status-freshness'
 import { mobileNativeChatScopeKey } from './conversation/mobile-native-chat-scope-key'
 import {
   BARE_GITHUB_REFERENCES_SWITCH,
