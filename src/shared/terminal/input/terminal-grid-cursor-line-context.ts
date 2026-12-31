@@ -116,7 +116,8 @@ export function readTerminalGridCursorLineContext<Cell extends TerminalCursorCel
         activeBuffer: buffer.type,
         cursorInverse:
           buffer.cursorX < (cursorColumns?.textEnd ?? cursorLine.length) &&
-          Boolean(cursorLine.getCell(buffer.cursorX, reusableCell)?.isInverse())
+          Boolean(cursorLine.getCell(buffer.cursorX, reusableCell)?.isInverse()),
+        focusReporting: terminal.modes.sendFocusMode === true
       }
     : {}
   const rows: string[] = []

@@ -2,13 +2,23 @@ import React from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { AgentStateDot } from '../../../../src/renderer/src/components/agent/status/AgentStateDot'
-import {
-  UI_ZOOM_MIN,
-  UI_ZOOM_MAX
-} from '../../../../src/shared/app-lifecycle/windows/ui-zoom-level'
+import { AgentWorkingSpinner } from '../../../../src/renderer/src/components/agent/status/AgentWorkingSpinner'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import { ignoreAnimationIterationEvents } from '../../../../src/renderer/src/app-shell/startup/ignore-animation-iteration-events'
+import { useAppStore } from '../../../../src/renderer/src/store'
+import { UI_ZOOM_MIN, UI_ZOOM_MAX } from '#shared/app-lifecycle/windows/ui-zoom-level'
 import './fixture.css'
 
-type FixtureOptions = { count: number; baseline?: boolean; offset?: number; paired?: boolean }
+type FixtureOptions = {
+  count: number
+  baseline?: boolean
+  offset?: number
+  paired?: boolean
+  /** Draws the 7px badge size, which AgentStateDot never uses. */
+  badge?: boolean
+  /** Turns the "New agent loader" setting on; the pixel baseline matches the ring it replaces. */
+  braille?: boolean
+}
 
 function anchorBaseline(event: React.AnimationEvent<HTMLSpanElement>): void {
   const animation = event.currentTarget.getAnimations()[0]
@@ -17,7 +27,13 @@ function anchorBaseline(event: React.AnimationEvent<HTMLSpanElement>): void {
   }
 }
 
-function Fixture({ count, baseline = false, offset = 0, paired = false }: FixtureOptions) {
+function Fixture({
+  count,
+  baseline = false,
+  offset = 0,
+  paired = false,
+  badge = false
+}: Omit<FixtureOptions, 'braille'>) {
   return (
     <div id="scroller" style={{ height: 700, overflow: 'auto', overflowAnchor: 'none' }}>
       <div style={{ height: offset }} />
@@ -36,7 +52,9 @@ function Fixture({ count, baseline = false, offset = 0, paired = false }: Fixtur
                 justifyContent: 'center'
               }}
             >
-              {baseline || (paired && index % 2 === 0) ? (
+              {badge ? (
+                <AgentWorkingSpinner size={7} />
+              ) : baseline || (paired && index % 2 === 0) ? (
                 <span
                   className={`inline-flex shrink-0 items-center justify-center ${size === 'size-2' ? 'h-3 w-3' : 'h-2.5 w-2.5'}`}
                 >
@@ -62,13 +80,23 @@ function Fixture({ count, baseline = false, offset = 0, paired = false }: Fixtur
   )
 }
 
+function setBraille(on: boolean): void {
+  useAppStore.setState({
+    settings: { ...getDefaultSettings('/home/test'), experimentalNewAgentLoader: on }
+  })
+}
+
+// As the app does before its first root; without it every loop round wakes the page.
+ignoreAnimationIterationEvents()
 const root = createRoot(document.getElementById('root')!)
 Object.assign(window, {
   spinnerBenchmark: {
     zoomExtremes: [1.2 ** UI_ZOOM_MIN, 1.2 ** UI_ZOOM_MAX],
-    render(options: FixtureOptions) {
+    setBraille: (on: boolean) => flushSync(() => setBraille(on)),
+    render({ braille = false, ...options }: FixtureOptions) {
       // Unmount first so every render starts fresh mounts.
       flushSync(() => root.render(null))
+      setBraille(braille)
       flushSync(() => root.render(<Fixture {...options} />))
     }
   }

@@ -195,7 +195,7 @@ export function captureDetachingDiffCommentSubmissions(
 }
 
 /** Shows a recoverable toast when a failed comment submit is queued behind another active draft. */
-export function notifyDisplacedFailedDiffCommentSubmit(args: {
+function notifyDisplacedFailedDiffCommentSubmit(args: {
   queued: QueuedDiffCommentDraft
   onRestore: (queued: QueuedDiffCommentDraft) => void
   onDiscard: (queued: QueuedDiffCommentDraft) => void

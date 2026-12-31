@@ -5,11 +5,11 @@ import { triggerError, triggerSelection } from '../../../../platform/haptics/hap
 import {
   parseGitHubIssueOrPRLink,
   parseGitHubIssueOrPRNumber
-} from '../../../../../../src/shared/github/repositories/links'
+} from '#shared/github/repositories/links'
 import {
   parseGitLabIssueOrMRLink,
   parseGitLabIssueOrMRNumber
-} from '../../../../../../src/shared/new-workspace/gitlab-links'
+} from '#shared/new-workspace/gitlab-links'
 import { linkMobileHostedReview, linkMobilePr } from '../../creation/mobile-pr-link'
 import type { PrSidebarProvider } from '../mobile-pr-sidebar-state'
 import { TextField } from '../../../../components/composer-input/TextField'
@@ -18,7 +18,7 @@ import { SheetPrimaryButton } from '../../../../components/sheets/SheetPrimaryBu
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { prSheetStylesSheet } from '../pr-tab-styles'
 import { useThemedStyles } from '../../../../theme/themed-styles'
-import { isPositiveSafeInteger } from '../../../../../../src/shared/validation/positive-safe-integer'
+import { isPositiveSafeInteger } from '#shared/validation/positive-safe-integer'
 
 type Props = {
   client: RpcClient | null

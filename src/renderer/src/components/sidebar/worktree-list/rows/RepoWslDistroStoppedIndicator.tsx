@@ -3,9 +3,9 @@ import { PowerOff } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { DetectedWorktreeListResult } from '../../../../../../shared/worktree/types'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import type { DetectedWorktreeListResult } from '#shared/worktree/types'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { startWslHostAndReloadProjects } from '@/runtime/hosts/wsl/wsl-host-user-start'
 import {
   handleRepoHeaderActionPointerDown,

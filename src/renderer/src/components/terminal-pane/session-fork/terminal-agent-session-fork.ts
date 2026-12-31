@@ -23,7 +23,7 @@ import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { confirmWorkspaceSetupDecision } from '@/lib/workspace/creation/setup/workspace-setup-trust'
-import { pickApprovedSetupHashes } from '../../../../../shared/worktree/creation/approved-setup-hashes'
+import { pickCheckedSetupApproval } from '../../../../../shared/worktree/creation/approved-setup-hashes'
 import { setupHooksCreateSource } from '../../../../../shared/worktree/setup-hooks-create-source'
 
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
@@ -203,7 +203,7 @@ export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Pro
       displayName: forkDisplayName,
       createdWithAgent: fork.agent ?? undefined,
       // Why: a project two hosts publish refuses a host-less create; the fork belongs on its source's host.
-      options: { executionHostId: creationHostId, ...pickApprovedSetupHashes(confirmedSetup) }
+      options: { executionHostId: creationHostId, ...pickCheckedSetupApproval(confirmedSetup) }
     })
   } catch (error) {
     toast.error(

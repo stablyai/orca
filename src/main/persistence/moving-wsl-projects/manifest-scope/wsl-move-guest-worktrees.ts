@@ -1,4 +1,5 @@
 // A project's worktrees and drive mounts, read inside its distro in one call.
+import { isWslDistroRunning } from '../../../wsl/discovery/wsl-background-distro-gate'
 import { runWslProcess } from '../../../wsl/execution/wsl-runner'
 import type { WslGuestWorktrees } from './wsl-move-drive-workspaces'
 
@@ -39,6 +40,7 @@ export function parseGuestWorktrees(output: string): WslGuestWorktrees | null {
   return { worktrees, mounts }
 }
 
+/** Null too when the distro isn't running: this never starts it. */
 export async function readGuestWorktrees(
   distro: string,
   linuxRepoPath: string,
@@ -49,7 +51,8 @@ export async function readGuestWorktrees(
     script: GUEST_WORKTREES_SCRIPT,
     args: [linuxRepoPath, ...driveLetters],
     loginPath: 'preferred',
-    timeoutMs: READ_TIMEOUT_MS
+    timeoutMs: READ_TIMEOUT_MS,
+    canStart: () => isWslDistroRunning(distro, { startedAfter: performance.now() })
   })
   return result.code === 0 && !result.timedOut && !result.outputTruncated
     ? parseGuestWorktrees(result.stdout)

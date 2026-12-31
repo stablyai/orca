@@ -28,10 +28,29 @@ const OBJECT_TYPE_MEMBERS = `(object_type [
   (property_signature name: (property_identifier) @outline_name)
 ])`
 
-// `A & B & { c: 1 }` nests to the left, one level per `&`, so members are found up to four levels deep.
-const ALIASED_OBJECT_TYPES = [0, 1, 2, 3, 4]
-  .map((depth) => '(intersection_type '.repeat(depth) + OBJECT_TYPE_MEMBERS + ')'.repeat(depth))
-  .join('\n  ')
+// Unions and intersections nest to the left, so members are found up to four levels deep. Nesting the pattern keeps huge unions fast.
+const nestLeft = (type: string, branches: string, depth: number): string =>
+  depth === 0 ? branches : `${branches} (${type} [${nestLeft(type, branches, depth - 1)}])`
+
+const INTERSECTION_OBJECT_TYPES = nestLeft('intersection_type', OBJECT_TYPE_MEMBERS, 4)
+const UNION_OBJECT_BRANCHES = `${INTERSECTION_OBJECT_TYPES} (parenthesized_type [${INTERSECTION_OBJECT_TYPES}])`
+const ALIASED_OBJECT_TYPES = `${INTERSECTION_OBJECT_TYPES} (union_type [${nestLeft('union_type', UNION_OBJECT_BRANCHES, 3)}])`
+
+const OBJECT_FUNCTIONS = `(object (pair
+  key: (property_identifier) @outline_name
+  value: [(arrow_function) (function_expression) (generator_function)]))`
+
+// File scope only, because the outline leaves out local variables.
+const fileScopeObjectFunctions = (object: string): string => `
+  (program (lexical_declaration (variable_declarator value: ${object})))
+  (program (export_statement declaration: (lexical_declaration (variable_declarator value: ${object}))))
+  (program (export_statement value: ${object}))`
+
+const TS_OBJECT_FUNCTIONS = `[
+  ${OBJECT_FUNCTIONS}
+  (as_expression ${OBJECT_FUNCTIONS})
+  (satisfies_expression [${OBJECT_FUNCTIONS} (as_expression ${OBJECT_FUNCTIONS})])
+]`
 
 export const TS_COMMON_DEFINITIONS = `
   (function_declaration name: (identifier) @name)
@@ -47,6 +66,7 @@ export const TS_COMMON_DEFINITIONS = `
   (method_definition name: (property_identifier) @name)
   (method_definition name: (private_property_identifier) @name)
   (abstract_method_signature name: (property_identifier) @name)
+  (class_body (method_signature name: [(property_identifier) (private_property_identifier)] @name))
   (interface_declaration body: (interface_body [(method_signature name: (property_identifier) @outline_name) (property_signature name: (property_identifier) @outline_name)]))
   (type_alias_declaration value: [${ALIASED_OBJECT_TYPES}])
   (public_field_definition name: (property_identifier) @name)
@@ -55,6 +75,7 @@ export const TS_COMMON_DEFINITIONS = `
   (optional_parameter [(accessibility_modifier) (override_modifier) "readonly"] pattern: (identifier) @name)
   (variable_declarator name: (identifier) @name)
   ${DESTRUCTURED_NAMES}
+  ${fileScopeObjectFunctions(TS_OBJECT_FUNCTIONS)}
   (ambient_declaration (function_signature name: (identifier) @name))
   (ambient_declaration (statement_block (function_signature name: (identifier) @name)))
   (ambient_declaration (statement_block (export_statement declaration: (function_signature name: (identifier) @name))))
@@ -78,6 +99,7 @@ export const JS_DEFINITIONS = `
   (field_definition property: (private_property_identifier) @name)
   (variable_declarator name: (identifier) @name)
   ${DESTRUCTURED_NAMES}
+  ${fileScopeObjectFunctions(OBJECT_FUNCTIONS)}
   (assignment_expression
     left: (member_expression
       object: [(identifier) (member_expression)] @_exports

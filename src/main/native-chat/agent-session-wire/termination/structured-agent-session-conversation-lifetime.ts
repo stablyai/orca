@@ -14,7 +14,7 @@ import type { AgentSessionStartFailure } from '../startup/structured-agent-sessi
 import {
   AgentSessionRefusalError,
   agentSessionRefusalError
-} from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
 import { createJournalOpenReadRefusals } from '../../agent-session-journal/replay/journal-open-failure'
 import { releaseLeaseOfEndedStructuredAgentSessionChild } from './structured-agent-session-child-close'
 import {
@@ -38,7 +38,7 @@ import { AGENT_SESSION_NOT_ATTACHED } from '../operations/structured-agent-sessi
 import { deferredStructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
 import { stopClosedChat } from './structured-agent-session-closed-chat-stop'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { confirmStructuredAgentSessionIdle } from './structured-agent-session-detached-jobs'
 import {
   stopWorkspaceSleepChat,
@@ -129,6 +129,7 @@ export function createStructuredAgentSessionConversationLifetime(
       if (!matches()) {
         return null
       }
+      // Sleep keeps the restart offer, so an open one does not refuse it.
       await (admit && admitClosingStructuredAgentSession(host, sessionId, admit))
       readRefusals.forget(sessionId)
       const record = deps().store.getConversation(sessionId)
@@ -216,6 +217,7 @@ export function createStructuredAgentSessionConversationLifetime(
 
   const stopStartingChild = createStructuredAgentSessionStopStartingChild(host)
   return {
+    closeConversation,
     closeForWorkspaceSleep,
     idleSweep,
     stopAgent,
@@ -315,7 +317,10 @@ export function createStructuredAgentSessionConversationLifetime(
       }
       return serialize(sessionId, async () => {
         if (admit) {
-          await admitClosingStructuredAgentSession(host, sessionId, admit, keepPersonInputAfter)
+          await admitClosingStructuredAgentSession(host, sessionId, admit, {
+            keepPersonInputAfter,
+            keepRestartWork: true
+          })
         }
         readRefusals.forget(sessionId)
         if (deps().store.selectWritableRecord(sessionId).kind !== 'unreadable') {

@@ -1,14 +1,14 @@
 import { useAgentStatusSelector } from '@/runtime/agent-status/use-agent-status'
 import { useMemo } from 'react'
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import type { NativeChatSettledTurns } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import type { NativeChatSettledTurns } from '#shared/native-chat/transcript/turns/native-chat-turn-status'
 import {
   nativeChatHookLatestTurnWorkedSeconds,
   nativeChatHookTurnStartedAt,
   createNativeChatTurnTimingSelector,
   nativeChatTerminalSettledTurns
-} from '../../../../../../shared/native-chat/transcript/turns/native-chat-terminal-turn'
-import { resolveNativeChatHookState } from '../../../../../../shared/native-chat/transcript/streaming/native-chat-live-status'
+} from '#shared/native-chat/transcript/turns/native-chat-terminal-turn'
+import { resolveNativeChatHookState } from '#shared/native-chat/transcript/streaming/native-chat-live-status'
 
 /** Keep host live/latest-turn timing and historical transcript durations across pane remounts. */
 export function useNativeChatTerminalTurnTiming(

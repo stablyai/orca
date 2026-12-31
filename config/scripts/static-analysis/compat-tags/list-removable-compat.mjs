@@ -15,7 +15,7 @@ import { countHostsBefore, isDue, isRefused, readCompatTags } from './compat-tag
 const PROTOCOL = 'src/shared/remote-runtime/protocol/protocol-version.ts'
 const PHONE_PROTOCOL = 'mobile/src/transport/connection/protocol-version.ts'
 const HOSTS_BEFORE = 'src/shared/older-versions/hosts-before.ts'
-const SHIPPED = /Protocol (\d+) shipped in (v\d+\.\d+\.\d+)/g
+const SHIPPED = /Protocol (\d+) (?:shipped in|is accepted from) (v\d+\.\d+\.\d+)/g
 // An RPC method may share its name with a capability, so files that list methods are left out.
 const CAPABILITY_SOURCES = ['src/shared', ':!src/shared/rpc-contract', ':!*.test.ts']
 
@@ -54,7 +54,7 @@ function capabilitiesIn(root, release, capabilities) {
   return capabilities.filter((_, index) => found.has(quoted[index]))
 }
 
-/** The first release of the oldest protocol that both the desktop and phones still accept from a host. */
+/** The release from which the oldest protocol still in use is accepted by the desktop app, Orca Web and the CLI. */
 function oldestAcceptedHost(root, constants, phoneConstants) {
   const protocol = Math.min(
     constants.MIN_COMPATIBLE_RUNTIME_SERVER_VERSION,
@@ -66,7 +66,7 @@ function oldestAcceptedHost(root, constants, phoneConstants) {
     )
   )
   if (!shipped.has(protocol)) {
-    throw new Error(`Add "Protocol ${protocol} shipped in <release>." to ${PROTOCOL}.`)
+    throw new Error(`Add "Protocol ${protocol} is accepted from <release>." to ${PROTOCOL}.`)
   }
   return { protocol, release: shipped.get(protocol) }
 }
@@ -82,7 +82,7 @@ async function main(root, [requested]) {
     throw new Error(`No tag ${release} here. Fetch it: git fetch origin tag ${release} --no-tags`)
   }
   console.log(
-    `The oldest host accepted today is ${oldest.release} (protocol ${oldest.protocol}).${requested ? ` If it were ${requested}:` : ''}`
+    `The oldest host the desktop app, Orca Web and the CLI accept today is ${oldest.release} (protocol ${oldest.protocol}). Phones have their own limit: mobile/src/transport/web-bundle/mobile-web-bundle-compat.ts.${requested ? ` If it were ${requested}:` : ''}`
   )
 
   const all = [...constants.RUNTIME_CAPABILITIES]

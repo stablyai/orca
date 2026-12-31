@@ -39,6 +39,7 @@ export function semanticRowsEqual(
     Object.is(before.connectionId, after.connectionId) &&
     Object.is(before.stateStartedAt, after.stateStartedAt) &&
     Object.is(before.turnStartedAt, after.turnStartedAt) &&
+    Object.is(before.personSentAt, after.personSentAt) &&
     Object.is(before.turnEndedAt, after.turnEndedAt) &&
     Object.is(before.turnEndDisposition, after.turnEndDisposition) &&
     (cliWriterTopology(before) === 'shared') === (cliWriterTopology(after) === 'shared') &&

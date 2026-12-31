@@ -14,14 +14,14 @@ import {
   createDoc,
   readDoc,
   replaceInDoc
-} from '../../../../google/google-docs'
+} from '../../../../google/docs/google-docs'
 import {
   appendSheet,
   createSheet,
   readSheet,
   upsertSheet,
   writeSheet
-} from '../../../../google/google-sheets'
+} from '../../../../google/sheets/google-sheets'
 import {
   DocsAppendParams,
   DocsCommentParams,

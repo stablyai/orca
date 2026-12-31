@@ -19,6 +19,9 @@ const ECMASCRIPT_SUFFIXES = [
   '/index.d.ts',
   ''
 ] as const
+const ECMASCRIPT_INDEX_SUFFIXES = ECMASCRIPT_SUFFIXES.filter((suffix) => suffix.startsWith('/'))
+// `.`, `..`, `./foo/` and `./foo/..` name a folder, never a sibling file such as `foo.ts`.
+const DIRECTORY_SPECIFIER = /(?:^|[\\/])\.{0,2}$/
 
 const EXTENSION_CANDIDATES_BY_FAMILY: Record<LanguageFamilyId, readonly string[]> = {
   ecmascript: ECMASCRIPT_SUFFIXES,
@@ -107,6 +110,18 @@ export function isRelativeSpecifier(specifier: string): boolean {
   )
 }
 
+const MAX_ANCESTOR_DEPTH = 64
+
+/** The directories above a worktree-relative file, nearest first, ending with the root (`''`). */
+export function listAncestorDirectories(relativePath: string): string[] {
+  const parts = normalizePosixUnderRoot(relativePath)?.split('/').slice(0, -1) ?? []
+  const dirs: string[] = []
+  for (let depth = parts.length; depth > 0 && dirs.length < MAX_ANCESTOR_DEPTH; depth -= 1) {
+    dirs.push(parts.slice(0, depth).join('/'))
+  }
+  return [...dirs, '']
+}
+
 /** Normalizes a POSIX relative path under the worktree root, rejecting null bytes, absolute/UNC/drive paths, and escapes above root. */
 export function normalizePosixUnderRoot(
   rawPath: string,
@@ -137,6 +152,10 @@ export function normalizePosixUnderRoot(
     return stack.join('/')
   }
   return options?.allowRoot ? '' : null
+}
+
+export function buildEcmascriptIndexCandidates(directory: string): string[] {
+  return ECMASCRIPT_INDEX_SUFFIXES.map((suffix) => `${directory}${suffix}`.replace(/^\//, ''))
 }
 
 /** Expands a normalized worktree-relative base path into ordered TS/JS candidate file paths. */
@@ -180,6 +199,11 @@ export function buildRelativeImportCandidates(
   const normalizedCurrent = currentRelativePath.replace(/\\/g, '/').replace(/^\/+/, '')
   const currentDirParts = normalizedCurrent.split('/').slice(0, -1)
 
+  if (family === 'ecmascript' && DIRECTORY_SPECIFIER.test(specifier)) {
+    const directory = resolvePosixRelativeSpecifier(currentDirParts, specifier, { allowRoot: true })
+    return directory === null ? [] : buildEcmascriptIndexCandidates(directory)
+  }
+
   const resolvedBase =
     family === 'python'
       ? resolvePythonRelativeSpecifier(currentDirParts, specifier)
@@ -210,9 +234,13 @@ export function buildRelativeImportCandidates(
   return result
 }
 
-function resolvePosixRelativeSpecifier(baseDirParts: string[], specifier: string): string | null {
+function resolvePosixRelativeSpecifier(
+  baseDirParts: string[],
+  specifier: string,
+  options?: { allowRoot?: boolean }
+): string | null {
   const combined = [...baseDirParts, ...specifier.replace(/\\/g, '/').split('/')].join('/')
-  return normalizePosixUnderRoot(combined)
+  return normalizePosixUnderRoot(combined, options)
 }
 
 function resolvePythonRelativeSpecifier(baseDirParts: string[], specifier: string): string | null {

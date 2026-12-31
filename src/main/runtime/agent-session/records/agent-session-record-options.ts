@@ -1,5 +1,6 @@
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { AgentSessionOptionsReplacement } from '../../../../shared/agent-session/options/protocol/agent-session-options-replacement'
+import { ULTRACODE_EFFORT } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   AGENT_SESSION_MODEL_SWITCHED_PRESENTATION,
@@ -101,9 +102,12 @@ export function pickAgentSessionOption(
   record: AgentSessionRecord,
   { key, value, models: _models, ...at }: AgentSessionOptionPick
 ): AgentSessionRecord {
+  const { ultracode, ...options } = record.options ?? {}
+  // An older client turns Ultracode on by picking it as the level, over whatever was set before.
+  const replaced = ultracode === undefined || (key === 'effort' && value === ULTRACODE_EFFORT)
   return replaceAgentSessionRecordOptions(record, {
     ...at,
-    options: { ...record.options, [key]: value },
+    options: { ...options, ...(replaced ? {} : { ultracode }), [key]: value },
     ...(key === 'model' ? { pendingModelChange: null } : {})
   })
 }

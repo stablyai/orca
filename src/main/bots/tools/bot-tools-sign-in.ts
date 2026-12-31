@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { pastedReturnAddress } from '#shared/pasted-return-address'
 import { sliceTailAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { BotToolServer } from '#shared/bot-tools'
 import { codexThread, codexToolProblems, isTakenByCodexStdio } from './bot-tools-codex'
@@ -124,7 +125,7 @@ export async function finishBotToolSignIn(
   const callback = signIn?.status === 'pending' ? signIn.callback : null
   let url: URL
   try {
-    url = new URL(address.trim())
+    url = new URL(callback ? pastedReturnAddress(address, callback) : address.trim())
   } catch {
     throw new BotFailureError('toolSignInAddressIncomplete')
   }

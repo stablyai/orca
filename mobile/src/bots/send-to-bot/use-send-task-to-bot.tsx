@@ -1,7 +1,7 @@
 import { useNavigation } from 'expo-router'
 import { type ComponentProps, useCallback, useLayoutEffect, useRef, useState } from 'react'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
-import { chatPaneKey } from '../../../../src/shared/agent-session/view/chat-pane-address'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
 import { KeyedBottomDrawer } from '../../components/bottom-drawer/keyed-bottom-drawer'
 import { useHostProfile } from '../../host-catalog/use-host-profile'
 import { useHostDisplay } from '../../host-descriptors/use-host-display'
@@ -23,8 +23,10 @@ export function useSendTaskToBot(
 ) {
   const { hostId, router } = model
   const { closeProjectRow, projectRowItem } = projectRow
-  const [target, setTarget] = useState<SendTaskTarget | null>(null)
+  const opened = useRef(0)
+  const [target, setTarget] = useState<(SendTaskTarget & { key: number }) | null>(null)
   const [busy, updateBusy] = useState(false)
+  const [hasNote, setHasNote] = useState(false)
   const hostLabel = useHostDisplay(useHostProfile(hostId)).title
   const eligible = projectRowItem !== null && canCreateWorkspaceFromProjectRow(projectRowItem)
   const presentHosts = target !== null
@@ -59,19 +61,22 @@ export function useSendTaskToBot(
     [hostId, nav, routeShown, router, closeProjectRow]
   )
   const onClose = useCallback(() => setTarget(null), [])
-  const sheet = { heading, hostKeys, busy, setBusy, onSent: openChat, onClose }
+  const sheet = { heading, hostKeys, busy, setBusy, setHasNote, onSent: openChat, onClose }
   return {
     offered,
-    open: (next: SendTaskTarget) => setTarget(next),
+    open: (next: SendTaskTarget) => {
+      opened.current += 1
+      setTarget({ ...next, key: opened.current })
+    },
     drawer: (
       <KeyedBottomDrawer
         sheet={target}
         sheetKey={() => 'send-to-bot'}
         onClose={sheet.onClose}
-        dismissible={!busy}
+        dismissible={!busy && !hasNote}
         zIndex={TASK_SECONDARY_DRAWER_Z_INDEX}
       >
-        {(presented) => <SendTaskToBotSheet target={presented} {...sheet} />}
+        {(presented) => <SendTaskToBotSheet key={presented.key} target={presented} {...sheet} />}
       </KeyedBottomDrawer>
     )
   }

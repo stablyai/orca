@@ -18,9 +18,15 @@ import { wireClaudeModels } from '../structured/launch/claude-structured-catalog
 const FOREIGN_MODEL_ID = /[.:@/]/
 
 // Read as the CLI would have listed it, so both kinds of row offer the same choices.
-function optionFor({ id, name, efforts }: PublishedModel): AgentSessionModelOption {
+function optionFor(
+  { id, name, efforts }: PublishedModel,
+  ultracodeAtAnyLevel: boolean
+): AgentSessionModelOption {
   const menu = efforts?.length ? { supportsEffort: true, supportedEffortLevels: efforts } : {}
-  return wireClaudeModels(listedModels({ models: [{ value: id, displayName: name, ...menu }] }))[0]
+  return wireClaudeModels(
+    listedModels({ models: [{ value: id, displayName: name, ...menu }] }),
+    ultracodeAtAnyLevel
+  )[0]
 }
 
 function withModels(listed: AgentSessionModelOption[], models: PublishedModel[]) {
@@ -49,13 +55,15 @@ function withModels(listed: AgentSessionModelOption[], models: PublishedModel[])
     return newer && !bare.has(family) && !taken.has(id) && !taken.has(release) && taken.add(release)
   })
   const byFamily = Map.groupBy(added, ({ family }) => family)
+  const anyLevel = listed.some((row) => row.ultracodeAtAnyLevel)
+  const option = (model: PublishedModel) => optionFor(model, anyLevel)
   // Directly above the row they follow; a family the CLI lacks goes last.
   return [
     ...rows.flatMap((own) => {
       const above = newest.get(own.family) === own ? byFamily.get(own.family) : undefined
-      return [...(above ?? []).map(optionFor), own.row]
+      return [...(above ?? []).map(option), own.row]
     }),
-    ...added.filter(({ family }) => !newest.has(family)).map(optionFor)
+    ...added.filter(({ family }) => !newest.has(family)).map(option)
   ]
 }
 
