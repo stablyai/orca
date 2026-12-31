@@ -2393,7 +2393,7 @@
         "emptyPlain": "空",
         "editValue": "値を編集",
         "windowsPathIgnored": "Linux と macOS はこの Windows パスを無視します。",
-        "ownFolderInstead": "そこではエージェントは通常、そのコンピュータ自体のフォルダか、Orca で選択したアカウントを使用します。",
+        "ownFolderInstead": "そこでは Agent は通常、そのコンピュータ自体のフォルダーか、Orca で選択したアカウントを使用します。",
         "remove": "環境変数を削除",
         "removeShort": "変数を削除",
         "importEmpty": ".env テキストに有効な KEY=VALUE ペアが見つかりませんでした。",
