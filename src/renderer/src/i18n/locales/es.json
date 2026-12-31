@@ -806,6 +806,7 @@
       "updateHost": "Actualiza este servidor para editar su configuración de inicio de agentes.",
       "readFailed": "No se pudo leer la configuración de agentes. Comprueba la conexión con el host e inténtalo de nuevo.",
       "saveFailed": "No se pudo guardar la configuración de agentes. Comprueba la conexión con el host e inténtalo de nuevo.",
+      "choiceSaveUnconfirmed": "Orca no pudo confirmar que tu elección se haya guardado.",
       "hostDefaults": "Valores predeterminados para nuevos agentes en el host seleccionado.",
       "defaultOpensAs": "Abrir {{value0}} como",
       "defaultOpensAsChat": "Chat",
@@ -32326,6 +32327,26 @@
       "replaceDetails": "Se reemplazarán el nombre, el prompt, la programación y el período de gracia de la automatización.",
       "discardNamed": "Se perderán los cambios de «{{name}}».",
       "discardDetails": "Si cierras el editor, se eliminará este borrador."
+    },
+    "batch": {
+      "failed": "No se pudo cambiar {{names}}: {{reason}}",
+      "deleteTitle_one": "¿Eliminar {{count}} automatización?",
+      "deleteTitle_many": "¿Eliminar {{count}} automatizaciones?",
+      "deleteTitle_other": "¿Eliminar {{count}} automatizaciones?",
+      "deleteDescription": "También se elimina su historial de ejecuciones. Los espacios de trabajo se conservan.",
+      "more": "y {{count}} más",
+      "deleteConfirm_one": "Eliminar {{count}} automatización",
+      "deleteConfirm_many": "Eliminar {{count}} automatizaciones",
+      "deleteConfirm_other": "Eliminar {{count}} automatizaciones",
+      "pause_one": "Pausar {{count}} automatización",
+      "pause_many": "Pausar {{count}} automatizaciones",
+      "pause_other": "Pausar {{count}} automatizaciones",
+      "resume_one": "Reanudar {{count}} automatización",
+      "resume_many": "Reanudar {{count}} automatizaciones",
+      "resume_other": "Reanudar {{count}} automatizaciones",
+      "delete_one": "Eliminar {{count}} automatización…",
+      "delete_many": "Eliminar {{count}} automatizaciones…",
+      "delete_other": "Eliminar {{count}} automatizaciones…"
     }
   },
   "codeHost": {
@@ -37868,7 +37889,9 @@
     },
     "looseFilesAcrossDrives": "Orca no pudo vincular algunos archivos fuera de Git entre distintas unidades. Ábrelos en la carpeta del proyecto o crea un espacio de trabajo en la misma unidad que el proyecto.",
     "looseFilesUnavailable": "Orca no pudo vincular algunos archivos fuera de Git a este espacio de trabajo. Ábrelos en la carpeta del proyecto.",
-    "memberOnOtherFilesystem": "«{{member}}» está en {{memberPlace}}, pero la carpeta de este espacio de trabajo está en {{rootPlace}}, donde su checkout no funcionaría. Elige una carpeta de espacios de trabajo en {{memberPlace}} en la configuración de este proyecto, o deja fuera «{{member}}», y vuelve a intentarlo."
+    "memberOnOtherFilesystem": "«{{member}}» está en {{memberPlace}}, pero la carpeta de este espacio de trabajo está en {{rootPlace}}, donde su checkout no funcionaría. Elige una carpeta de espacios de trabajo en {{memberPlace}} en la configuración de este proyecto, o deja fuera «{{member}}», y vuelve a intentarlo.",
+    "wslHomeUnreadable": "No se pudo leer la carpeta personal de la distribución de WSL {{distro}}, donde van los nuevos worktrees de este proyecto. Vuelve a intentarlo o, en la configuración del proyecto, indica en «Ubicación del worktree» una ruta relativa como ../worktrees.",
+    "wslHomeUnreadableRetry": "No se pudo leer la carpeta personal de la distribución de WSL {{distro}}, donde van los nuevos worktrees de este proyecto. Vuelve a intentarlo."
   },
   "orchestration": {
     "progressNote": {

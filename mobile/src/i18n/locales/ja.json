@@ -242,6 +242,7 @@
       "notificationSettingsFailed": "通知設定を更新できませんでした。もう一度お試しください。",
       "progress": "オンボーディングの進行状況",
       "saveChoiceFailed": "選択内容を保存できませんでした。もう一度お試しください。",
+      "saveChoiceUnconfirmed": "Orca は選択内容が保存されたことを確認できませんでした。",
       "stepProgress": "{{total}} ステップ中 {{step}} ステップ目"
     },
     "notifications": {
@@ -3694,6 +3695,7 @@
       "markRead": "既読にする",
       "markUnread": "未読にする",
       "muteNotifications": "通知をミュート",
+      "muteUnconfirmed": "Orca は通知の変更が保存されたことを確認できませんでした。",
       "unmuteNotifications": "通知のミュートを解除",
       "status": "状態",
       "handOff": "引き継ぐ",
@@ -3702,6 +3704,7 @@
       "workspaceKept": "「{{name}}」を保持しました"
     },
     "workspaceDetailsSheet": {
+      "checksCancelled": "チェック：キャンセル済み",
       "checksFailing": "チェック：失敗",
       "checksPassing": "チェック：成功",
       "checksPending": "チェック：保留中",

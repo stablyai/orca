@@ -169,6 +169,7 @@
       "notificationSettingsFailed": "Bildirim ayarları güncellenemedi. Tekrar deneyin.",
       "progress": "Başlangıç adımlarındaki ilerleme",
       "saveChoiceFailed": "Seçiminiz kaydedilemedi. Tekrar deneyin.",
+      "saveChoiceUnconfirmed": "Orca, seçiminizin kaydedildiğini doğrulayamadı.",
       "stepProgress": "{{total}} adımın {{step}}. adımı"
     },
     "notifications": {
@@ -3613,6 +3614,7 @@
       "markUnread": "Okunmadı Olarak İşaretle",
       "deleteFailed": "“{{name}}” silinemedi",
       "muteNotifications": "Bildirimleri sessize al",
+      "muteUnconfirmed": "Orca, bildirim değişikliğinizin kaydedildiğini doğrulayamadı.",
       "unmuteNotifications": "Bildirimlerin sesini aç",
       "status": "Durum",
       "handOff": "Devret",
@@ -3621,6 +3623,7 @@
       "workspaceKept": "“{{name}}” korundu"
     },
     "workspaceDetailsSheet": {
+      "checksCancelled": "Kontroller: İptal edildi",
       "checksFailing": "Kontroller: Başarısız",
       "checksPassing": "Kontroller: Başarılı",
       "checksPending": "Kontroller: Beklemede",

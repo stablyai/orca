@@ -806,6 +806,7 @@
       "updateHost": "请更新此服务器以编辑其智能体启动设置",
       "readFailed": "无法读取智能体设置，请检查主机连接并重试",
       "saveFailed": "无法保存智能体设置，请检查主机连接并重试",
+      "choiceSaveUnconfirmed": "Orca 无法确认你的选择是否已保存",
       "hostDefaults": "所选主机上新智能体的默认设置",
       "defaultOpensAs": "{{value0}} 的打开方式",
       "defaultOpensAsChat": "聊天",
@@ -31607,6 +31608,21 @@
       "replaceDetails": "这将替换自动化的名称、提示词、运行计划和宽限期。",
       "discardNamed": "对“{{name}}”的更改将丢失。",
       "discardDetails": "关闭编辑器将删除此草稿。"
+    },
+    "batch": {
+      "failed": "无法更改 {{names}}：{{reason}}",
+      "deleteTitle_one": "删除 {{count}} 个自动化？",
+      "deleteTitle_other": "删除 {{count}} 个自动化？",
+      "deleteDescription": "其运行历史也会被删除。工作区会保留。",
+      "more": "及另外 {{count}} 个",
+      "deleteConfirm_one": "删除 {{count}} 个自动化",
+      "deleteConfirm_other": "删除 {{count}} 个自动化",
+      "pause_one": "暂停 {{count}} 个自动化",
+      "pause_other": "暂停 {{count}} 个自动化",
+      "resume_one": "恢复 {{count}} 个自动化",
+      "resume_other": "恢复 {{count}} 个自动化",
+      "delete_one": "删除 {{count}} 个自动化…",
+      "delete_other": "删除 {{count}} 个自动化…"
     }
   },
   "codeHost": {
@@ -37189,7 +37205,9 @@
     },
     "looseFilesAcrossDrives": "由于驱动器不同，Orca 无法为部分未由 Git 管理的文件创建链接。请在项目文件夹中打开这些文件，或在项目所在的驱动器上创建工作区。",
     "looseFilesUnavailable": "Orca 无法在此工作区中为部分未由 Git 管理的文件创建链接。请在项目文件夹中打开这些文件。",
-    "memberOnOtherFilesystem": "“{{member}}”位于 {{memberPlace}}，但此工作区的文件夹位于 {{rootPlace}}，其检出在那里无法正常工作。请在此项目的设置中选择 {{memberPlace}} 上的工作区文件夹，或不包含“{{member}}”，然后重试。"
+    "memberOnOtherFilesystem": "“{{member}}”位于 {{memberPlace}}，但此工作区的文件夹位于 {{rootPlace}}，其检出在那里无法正常工作。请在此项目的设置中选择 {{memberPlace}} 上的工作区文件夹，或不包含“{{member}}”，然后重试。",
+    "wslHomeUnreadable": "无法读取 WSL 发行版 {{distro}} 的主文件夹，此项目的新工作树会创建在那里。请重试，或在项目设置的“工作树位置”中填写相对路径，例如 ../worktrees。",
+    "wslHomeUnreadableRetry": "无法读取 WSL 发行版 {{distro}} 的主文件夹，此项目的新工作树会创建在那里。请重试。"
   },
   "orchestration": {
     "progressNote": {

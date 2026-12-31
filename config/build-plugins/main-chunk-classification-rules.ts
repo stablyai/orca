@@ -25,7 +25,9 @@ export const RENDERER_RECOVERY_ROOT_SUFFIXES = [
 export const PACKED_BACKEND_AGENT_SESSION_CHUNK = 'packed-backend-lazy-agent-session'
 export const AGENT_SESSION_STARTUP_RPC_ROOT_SUFFIXES = [
   '/src/main/runtime/rpc/methods/structured-sessions/catalog/structured-agent-session-agents.ts',
-  '/src/main/runtime/rpc/methods/structured-sessions/structured-agent-session.ts'
+  '/src/main/runtime/rpc/methods/structured-sessions/structured-agent-session.ts',
+  '/src/main/native-chat/agent-model-catalog/agent-model-catalog-persistence.ts',
+  '/src/main/native-chat/agent-model-catalog/agent-model-catalog-service.ts'
 ] as const
 
 // The database class and the services an existing database starts at boot; inside
@@ -107,12 +109,24 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/startup/wsl-startup/wsl-cli-reconciliation-startup-barrier.ts',
   '/src/main/host/serve-keychain-guard.ts',
   '/src/main/window/clipboard/clipboard-remote-file-copy.ts',
+  '/src/main/window/clipboard/clipboard-ipc-handlers.ts',
   '/src/main/computer/macos-permissions/macos-permission-status-leftover-reap.ts',
   '/src/main/cli/appimage/appimage-copy-pre-extraction.ts',
   '/src/main/runtime/push/desktop-push-service.ts',
   '/src/main/runtime/mobile-cloud-relay/desktop-relay-service.ts',
   '/src/main/notifications/execution-host-push-coverage.ts',
+  '/src/main/notifications/notification-delivery-service.ts',
+  '/src/main/notifications/notification-chat-facts.ts',
+  '/src/main/ipc/notifications/native-notification-delivery.ts',
+  '/src/main/ipc/notifications/notification-authorization-status.ts',
+  '/src/main/ipc/notifications/notification-permission-probe.ts',
   '/src/main/star-nag/service.ts',
+  '/src/main/star-nag/secondary-run-recorder.ts',
+  '/src/main/hang-watchdog/previous-native-hang-telemetry.ts',
+  '/src/main/hang-watchdog/unrecovered-stall-report.ts',
+  '/src/main/crash-reporting/reports/windows-abrupt-exit.ts',
+  '/src/main/window/desktop-integration/system-fonts.ts',
+  '/src/main/macos-update-requirement/macos-upgrade-support.ts',
   '/src/main/plugins/installation/plugin-git-temp-sweep.ts',
   '/src/main/ipc/skills/skills.ts',
   '/src/main/workspaces/removal/worktree-trash.ts',
@@ -122,11 +136,16 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/opencode/status-hooks/opencode-status-plugin-startup-refresh.ts',
   '/src/main/orcad/artifact-slots/orcad-artifact-cache-retention.ts',
   '/src/main/codex/history/index/codex-state-db-backfill-recovery.ts',
+  '/src/main/codex/history/backfill/codex-session-backfill.ts',
+  '/src/main/codex/history/index/codex-session-index-heal.ts',
   '/src/main/codex/configuration/homes/codex-home-paths.ts',
   '/src/main/mcp-servers/agent-files/mcp-agent-file-sync.ts',
   '/src/main/theme/external-palette-watcher.ts',
   // Desktop maintenance and worker recovery.
   '/src/main/agent-hooks/installation/managed-agent-hook-controls.ts',
+  '/src/main/agent-hooks/installation/local-agent-hook-footprint.ts',
+  '/src/main/agent-hooks/installation/agent-hook-settings-transition.ts',
+  '/src/shared/browser/automation/orca-browser-cli-commands.ts',
   '/src/main/agent-cli-update/agent-cli-auto-update.ts',
   '/src/main/agent-acp/acp-text-task-homes-at-launch.ts',
   '/src/main/memory/hydrate-local-pty-registry.ts',
@@ -147,6 +166,7 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   // Plugin guests and filesystem downloads share these helpers with the on-demand browser.
   '/src/main/browser/guest-lifecycle/input/shortcuts/browser-guest-shortcut-forwarding.ts',
   '/src/main/window/editing/editable-context-menu.ts',
+  '/src/main/window/editing/editable-context-menu-popup.ts',
   '/src/main/filesystem/downloads/filesystem-download-promotion.ts',
   '/src/main/ipc/mobile.ts',
   '/src/main/ipc/preflight/preflight.ts',

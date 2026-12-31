@@ -803,6 +803,7 @@
       "updateHost": "Agent の起動設定を編集するには、このサーバーを更新してください。",
       "readFailed": "Agent 設定を読み込めませんでした。ホストへの接続を確認して再試行してください。",
       "saveFailed": "Agent 設定を保存できませんでした。ホストへの接続を確認して再試行してください。",
+      "choiceSaveUnconfirmed": "Orca は選択内容が保存されたことを確認できませんでした。",
       "hostDefaults": "選択したホストで起動する新規 Agent の既定値。",
       "defaultOpensAs": "{{value0}}の開き方",
       "defaultOpensAsChat": "チャット",
@@ -31690,6 +31691,21 @@
       "replaceDetails": "オートメーションの名前、プロンプト、スケジュール、実行漏れの猶予時間が置き換わります。",
       "discardNamed": "「{{name}}」への変更は失われます。",
       "discardDetails": "エディターを閉じると、この下書きは削除されます。"
+    },
+    "batch": {
+      "failed": "{{names}} を変更できませんでした: {{reason}}",
+      "deleteTitle_one": "{{count}} 件の自動化を削除しますか？",
+      "deleteTitle_other": "{{count}} 件の自動化を削除しますか？",
+      "deleteDescription": "実行履歴も削除されます。ワークスペースは残ります。",
+      "more": "他 {{count}} 件",
+      "deleteConfirm_one": "{{count}} 件の自動化を削除",
+      "deleteConfirm_other": "{{count}} 件の自動化を削除",
+      "pause_one": "{{count}} 件の自動化を一時停止",
+      "pause_other": "{{count}} 件の自動化を一時停止",
+      "resume_one": "{{count}} 件の自動化を再開",
+      "resume_other": "{{count}} 件の自動化を再開",
+      "delete_one": "{{count}} 件の自動化を削除…",
+      "delete_other": "{{count}} 件の自動化を削除…"
     }
   },
   "codeHost": {
@@ -37162,7 +37178,9 @@
     },
     "looseFilesAcrossDrives": "ドライブが異なるため、Orca は Git 管理外の一部のファイルをリンクできませんでした。プロジェクトフォルダーで開くか、プロジェクトと同じドライブにワークスペースを作成してください。",
     "looseFilesUnavailable": "Orca は Git 管理外の一部のファイルをこのワークスペースにリンクできませんでした。プロジェクトフォルダーで開いてください。",
-    "memberOnOtherFilesystem": "「{{member}}」は {{memberPlace}} にありますが、このワークスペースのフォルダーは {{rootPlace}} にあり、そこではチェックアウトが動作しません。このプロジェクトの設定で {{memberPlace}} 上のワークスペースフォルダーを選択するか、「{{member}}」を除外してから、もう一度お試しください。"
+    "memberOnOtherFilesystem": "「{{member}}」は {{memberPlace}} にありますが、このワークスペースのフォルダーは {{rootPlace}} にあり、そこではチェックアウトが動作しません。このプロジェクトの設定で {{memberPlace}} 上のワークスペースフォルダーを選択するか、「{{member}}」を除外してから、もう一度お試しください。",
+    "wslHomeUnreadable": "このプロジェクトの新しいワークツリーの作成先である WSL ディストリビューション {{distro}} のホームフォルダーを読み取れませんでした。もう一度試すか、プロジェクトの設定の「ワークツリーの場所」に ../worktrees のような相対パスを指定してください。",
+    "wslHomeUnreadableRetry": "このプロジェクトの新しいワークツリーの作成先である WSL ディストリビューション {{distro}} のホームフォルダーを読み取れませんでした。もう一度お試しください。"
   },
   "orchestration": {
     "progressNote": {
