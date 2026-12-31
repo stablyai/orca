@@ -203,6 +203,8 @@ export function patchCachedPRChecks(
           mergeable:
             refreshedOwner.mergeable ?? (refreshedOwner.mergeStateStatus ? 'UNKNOWN' : undefined),
           mergeStateStatus: refreshedOwner.mergeStateStatus,
+          // Why: marked ready, drafted, closed or merged on GitHub without a new commit; the merge state above already follows.
+          state: refreshedOwner.state,
           reviewDecision: refreshedOwner.reviewDecision,
           autoMergeEnabled: refreshedOwner.autoMergeEnabled
         })
