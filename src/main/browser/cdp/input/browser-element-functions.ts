@@ -147,13 +147,13 @@ export const ELEMENT_MIDDLE_FUNCTION = `function () {
     let frame = this.ownerDocument.defaultView.frameElement;
     for (; frame; frame = frame.ownerDocument.defaultView.frameElement) {
       const outer = frame.getBoundingClientRect();
-      const scale = outer.width / frame.offsetWidth || 1;
-      x = outer.x + (frame.clientLeft + x) * scale;
-      y = outer.y + (frame.clientTop + y) * scale;
+      x = outer.x + (frame.clientLeft + x) * (outer.width / frame.offsetWidth || 1);
+      y = outer.y + (frame.clientTop + y) * (outer.height / frame.offsetHeight || 1);
       inView &&= isInView(frame, x, y);
     }
     return { x, y, inView };
   };
+  if (this.getClientRects().length === 0) return 'it is not visible';
   const place = locate();
   if (place.inView) return place;
   this.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
