@@ -1,8 +1,8 @@
 import type { DiffSectionBom } from './diff-section-bom-history'
-import { hasByteOrderMark } from '../../../../../../shared/text/byte-order-mark'
-import type { GitDiffResult } from '../../../../../../shared/git/diff/git-diff-compare-types'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
-import type { LargeDiffRenderLimit } from '../../../../../../shared/source-control/diff/large-diff-render-limit'
+import { hasByteOrderMark } from '#shared/text/byte-order-mark'
+import type { GitDiffResult } from '#shared/git/diff/git-diff-compare-types'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
+import type { LargeDiffRenderLimit } from '#shared/source-control/diff/large-diff-render-limit'
 import type { acquireEditorFileOperation } from '@/lib/editor/file-operations/editor-file-operation-owner'
 
 export type DiffSection = {

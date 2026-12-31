@@ -1,5 +1,5 @@
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { isFloatingTerminalOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-index'
 import type { AppState } from '../../types'
 

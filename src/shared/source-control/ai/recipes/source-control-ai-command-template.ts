@@ -15,7 +15,7 @@ import type {
 } from '../settings/source-control-ai-settings-types'
 import type { TuiAgent } from '../../../agent-launch/catalog/tui-agent'
 
-export function commandTemplateFromInstruction(instruction: string | null | undefined): string {
+function commandTemplateFromInstruction(instruction: string | null | undefined): string {
   const trimmed = instruction?.trim()
   return trimmed ? ['{basePrompt}', '', trimmed].join('\n') : '{basePrompt}'
 }

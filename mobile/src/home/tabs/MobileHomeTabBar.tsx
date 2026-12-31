@@ -9,17 +9,20 @@ import Animated, {
 import { AgentSpinnerActiveContext } from '../../agents/presentation/agent-spinner-visibility'
 import { pressFeedbackStyle } from '../../components/controls/press-feedback'
 import { CountBadge } from '../../components/feedback/CountBadge'
+import { SecondTabTapsContext, type SecondTabTaps } from '../../components/nav-bar/second-tab-tap'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
-import { useSoftKeyboard } from '../../platform/keyboard/keyboard-occlusion'
 import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useCappedType } from '../../theme/use-capped-type'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { HOME_TAB_ICONS, MoreIcon, type HomeTabIconProps } from './home-tab-icons'
 import { HOME_BAR_SLOTS, type HomeDestinationId } from './home-tab-order'
 import { HOME_EASE_OUT, type HomeBarItemId, type HomeTabId } from './home-tabs'
 
 const HOME_RAIL_TAB_HEIGHT = 56
+/** Five labels share the phone's width. */
+const LABEL_MAX_TEXT_SCALE = 1.2
 /** Five tabs with the gaps between them; a shorter strip keeps the bar at the bottom. */
 export const HOME_RAIL_MIN_HEIGHT = 5 * HOME_RAIL_TAB_HEIGHT + 4 * spacing.sm
 
@@ -31,6 +34,7 @@ export function useHomeTabLabels(): Record<HomeBarItemId, string> {
     feed: t('home.tabs.feed', 'Feed'),
     bots: t('home.tabs.bots', 'Bots'),
     agents: t('home.tabs.sessions', 'Threads'),
+    workspaces: t('homeSessions.segments.workspaces', 'Workspaces'),
     usage: t('home.tabs.usage', 'Usage'),
     activity: t('home.tabs.activity', 'Activity'),
     automations: t('home.tabs.automations', 'Automations'),
@@ -44,7 +48,7 @@ export function MobileHomeTabBar(props: {
   order: readonly HomeDestinationId[]
   active: HomeTabId
   bottomInset: number
-  /** Things that need you, per destination; More carries the sum of those it holds. */
+  /** Things that need you, per destination; More carries those it holds. */
   badges: HomeTabBadges
   moreOpen: boolean
   onSelect: (id: HomeBarItemId) => void
@@ -56,8 +60,16 @@ export function MobileHomeTabBar(props: {
   const styles = useThemedStyles(stylesSheet)
   const { rail = false } = props
   const labels = useHomeTabLabels()
+  // A tab holds about ten letters, so the longest names have a shorter one here.
+  const shortLabels: Partial<typeof labels> = {
+    workspaces: t('home.tabBar.workspaces', 'Workspaces'),
+    activity: t('home.tabBar.activity', 'Activity'),
+    automations: t('home.tabBar.automations', 'Automations'),
+    artifacts: t('home.tabBar.artifacts', 'Artifacts')
+  }
   const inMore = props.order.slice(HOME_BAR_SLOTS)
   const tabs: HomeBarItemId[] = ['feed', ...props.order.slice(0, HOME_BAR_SLOTS)]
+  const badgeInMore = (id: HomeDestinationId) => (inMore.includes(id) ? (props.badges[id] ?? 0) : 0)
   return (
     <View
       // Why lg: some Android tablets report a gesture inset smaller than the visible pill (#41969).
@@ -73,7 +85,8 @@ export function MobileHomeTabBar(props: {
         <TabButton
           key={tab}
           icon={HOME_TAB_ICONS[tab]}
-          label={labels[tab]}
+          label={shortLabels[tab] ?? labels[tab]}
+          fullLabel={labels[tab]}
           selected={tab === props.active && !props.moreOpen}
           rail={rail}
           badge={props.badges[tab] ?? 0}
@@ -86,7 +99,8 @@ export function MobileHomeTabBar(props: {
         selected={props.moreOpen || inMore.some((id) => id === props.active)}
         expanded={props.moreOpen}
         rail={rail}
-        badge={inMore.reduce((sum, id) => sum + (props.badges[id] ?? 0), 0)}
+        // Activity counts the same asks as Threads and Bots, so they never add up.
+        badge={Math.max(badgeInMore('activity'), badgeInMore('agents') + badgeInMore('bots'))}
         onPress={props.onMore}
       />
     </View>
@@ -96,6 +110,8 @@ export function MobileHomeTabBar(props: {
 function TabButton(props: {
   icon: (props: HomeTabIconProps) => React.JSX.Element
   label: string
+  /** What a screen reader says when the label is a short form. */
+  fullLabel?: string
   selected: boolean
   badge: number
   onPress: () => void
@@ -105,12 +121,14 @@ function TabButton(props: {
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
+  const label = useCappedType(type.tabLabel, LABEL_MAX_TEXT_SCALE)
   const Icon = props.icon
+  const { fullLabel = props.label } = props
   const tint = props.selected ? colors.textPrimary : colors.textMuted
   return (
     <Pressable
       accessibilityRole="tab"
-      accessibilityLabel={props.badge > 0 ? `${props.label}, ${props.badge}` : props.label}
+      accessibilityLabel={props.badge > 0 ? `${fullLabel}, ${props.badge}` : fullLabel}
       accessibilityState={{
         selected: props.selected,
         ...(props.expanded !== undefined && { expanded: props.expanded })
@@ -126,7 +144,7 @@ function TabButton(props: {
         <Icon size={24} color={tint} active={props.selected} />
         <TabBadge count={props.badge} />
       </View>
-      <Text style={[styles.label, { color: tint }]} numberOfLines={1}>
+      <Text style={[label, { color: tint }]} numberOfLines={1}>
         {props.label}
       </Text>
     </Pressable>
@@ -136,24 +154,19 @@ function TabButton(props: {
 export function HomeTabPane(props: {
   visible: boolean
   spinnerActive: boolean
+  secondTaps: SecondTabTaps | null
   children: ReactNode
 }) {
   const styles = useThemedStyles(stylesSheet)
   return (
     <View style={props.visible ? styles.fill : styles.hidden}>
-      <AgentSpinnerActiveContext value={props.spinnerActive}>
-        {props.children}
-      </AgentSpinnerActiveContext>
+      <SecondTabTapsContext value={props.secondTaps}>
+        <AgentSpinnerActiveContext value={props.spinnerActive}>
+          {props.children}
+        </AgentSpinnerActiveContext>
+      </SecondTabTapsContext>
     </View>
   )
-}
-
-// The keyboard covers the tab bar, so it steps out and a tab's bottom search bar sits right on the keyboard.
-export function HomeTabBarUnderKeyboard(props: { focused: boolean; children: ReactNode }) {
-  const styles = useThemedStyles(stylesSheet)
-  const keyboardUp = useSoftKeyboard().visible
-  // Hidden, not unmounted, so its badges don't replay their entrance; a keyboard above Home leaves it be.
-  return <View style={props.focused && keyboardUp && styles.hidden}>{props.children}</View>
 }
 
 const BADGE_IN_MS = 150
@@ -162,8 +175,7 @@ const BADGE_FROM_SCALE = 0.9
 
 /**
  * Needs-you count on a tab: it fades in growing from 0.9, fades out when the count reaches 0, and
- * stays still while the count changes. Shared values, not layout animations: the tab bar hides with
- * display none under the keyboard, which a layout animation would read as an unmount and a remount.
+ * stays still while the count changes.
  */
 function TabBadge({ count }: { count: number }) {
   const styles = useThemedStyles(stylesSheet)
@@ -215,7 +227,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   tab: {
     flex: 1,
+    minWidth: 0,
     minHeight: 44,
+    paddingHorizontal: 2,
     alignItems: 'center',
     gap: 3,
     paddingTop: 2
@@ -223,7 +237,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   rail: { flex: 1, justifyContent: 'center', gap: spacing.sm },
   railTab: { height: HOME_RAIL_TAB_HEIGHT, alignItems: 'center', justifyContent: 'center', gap: 3 },
   icon: { width: 30, height: 26, alignItems: 'center', justifyContent: 'center' },
-  label: type.tabLabel,
   // The pill starts 3 pt right of the glyph's centre and rises 5 pt over its top, so the glyph stays readable;
   // the anchor offsets the 2 pt ring and runs past the 30 pt icon box so "99+" never wraps.
   badgeAnchor: {

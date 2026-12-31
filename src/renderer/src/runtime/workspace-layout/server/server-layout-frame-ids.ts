@@ -9,19 +9,19 @@ import {
   filterUnknownServerTabKinds,
   serverLayoutForDesktop,
   serverTabIdOf
-} from '../../../../../shared/workspace-layout/published-layout/server-layout-ids'
-import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+} from '#shared/workspace-layout/published-layout/server-layout-ids'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import {
   applyWorkspaceLayoutRecordChange,
   diffPublishedLayouts,
   indexPublishedLayout,
   type IndexedLayoutRecords,
   type WorkspaceLayoutRecordChange
-} from '../../../../../shared/workspace-layout/published-layout/workspace-layout-records'
+} from '#shared/workspace-layout/published-layout/workspace-layout-records'
 import type {
   WorkspaceLayoutChangeFrame,
   WorkspaceLayoutRecordsFrame
-} from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+} from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 
 export { serverTabIdOf }
 

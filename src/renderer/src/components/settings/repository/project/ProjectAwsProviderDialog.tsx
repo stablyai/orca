@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import type { ProjectAwsSecretsManagerConnector } from '../../../../../../shared/project/project-types'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import type { ProjectAwsSecretsManagerConnector } from '#shared/project/project-types'
+import { errorMessage } from '#shared/errors/error-message'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { useTranslate } from '@/i18n/use-translate'

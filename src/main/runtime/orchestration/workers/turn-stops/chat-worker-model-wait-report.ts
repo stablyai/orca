@@ -1,4 +1,4 @@
-import type { AgentJournalItemBody } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
 import {
   reportWorkerModelWait,
@@ -27,7 +27,7 @@ export function clearChatWorkerModelWaitStalls(state: ChatWorkerModelWaitReportS
   state.clearStalls.clear()
 }
 
-export type ChatWorkerModelWaitElapsedState = ChatWorkerModelWaitReportState & {
+type ChatWorkerModelWaitElapsedState = ChatWorkerModelWaitReportState & {
   turnKey: string
   turnItemId?: string
   activityAt: number

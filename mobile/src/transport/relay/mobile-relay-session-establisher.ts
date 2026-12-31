@@ -2,10 +2,10 @@ import type { MobileEndpointSupervisorDependencies } from '../connection/mobile-
 import {
   dialRelayThroughDirectorFallback,
   RelayDialAbortedError
-} from '../../../../src/shared/remote-runtime/relay/client/relay-director-fallback'
+} from '#shared/remote-runtime/relay/client/relay-director-fallback'
 import { isPhoneDirectorResolutionFailure } from './mobile-relay-director-fallback'
-import { RelayHostOfflineStreak } from '../../../../src/shared/remote-runtime/relay/client/relay-host-offline-streak'
-import { RelayResolveTimeoutBudget } from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
+import { RelayHostOfflineStreak } from '#shared/remote-runtime/relay/client/relay-host-offline-streak'
+import { RelayResolveTimeoutBudget } from '#shared/remote-runtime/relay/client/relay-director-resolve'
 import { persistResumeConfirmation } from './mobile-relay-credential-rotation'
 import { isExplicitCredentialRejection } from './relay-credential-eligibility'
 import { relayHostReachabilityForFailure } from './relay-host-reachability-latch'
@@ -13,14 +13,14 @@ import { isDirectorRefusal } from './relay-director-refusal-streak'
 import type { MobileRelayCredentialBundle } from '../../host-credentials/mobile-relay-credential-bundle'
 import type { RelayReconnectController } from './mobile-relay-reconnect-controller'
 import type { StableLogicalRpcClient } from '../connection/stable-logical-rpc-client'
-import type { MobileRelayEndpoint } from '../../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
-import { RELAY_HOST_CLOSE_REASON } from '../../../../src/shared/remote-runtime/relay/relay-host-close-reason'
+import type { MobileRelayEndpoint } from '#shared/remote-runtime/relay/mobile-relay-credential-contract'
+import { RELAY_HOST_CLOSE_REASON } from '#shared/remote-runtime/relay/relay-host-close-reason'
 import { waitForAuthenticated } from './replacement-session-authentication'
 import { waitForRelaySessionWithOpeningHedge } from './relay-opening-hedge'
 import { waitForResumeConfirmationWithAbort } from './mobile-relay-resume-confirmation'
 import type { ScheduleTimer } from '../../platform/timer-scheduler'
-import { encodeBase64Url } from '../../../../src/shared/text/base64-url'
-import { toError } from '../../../../src/shared/errors/to-error'
+import { encodeBase64Url } from '#shared/text/base64-url'
+import { toError } from '#shared/errors/to-error'
 
 type EstablishResult = { ok: true } | { ok: false; error: Error }
 

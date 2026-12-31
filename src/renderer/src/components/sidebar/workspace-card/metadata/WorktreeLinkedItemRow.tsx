@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import type { WorkspaceAttachment, Worktree } from '../../../../../../shared/worktree/types'
+import type { WorkspaceAttachment, Worktree } from '#shared/worktree/types'
 import { WorkspaceAttachmentOrigins } from '../review/WorkspaceAttachmentOrigins'
 import {
   workspaceAttachmentLabel,

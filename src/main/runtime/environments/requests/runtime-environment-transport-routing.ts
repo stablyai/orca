@@ -39,6 +39,7 @@ import {
 } from '../connectivity/runtime-environment-manual-disconnect'
 import { traceTrackedRpcCall } from '../../../observability/slow-rpc-trace'
 import { sendDesktopOneShotRequest } from './desktop-staged-reply-policy'
+import { refuseTooOldServer } from './too-old-server-refusal'
 
 const DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS = 15_000
 const ENVIRONMENT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -63,15 +64,23 @@ export type CallOptions = {
   /** An explicit act, not an inferred gesture: it may reconnect a host whose server is down. */
   personAsked?: boolean
   directSendQueuedAt?: number
+  /** The call is a phone's or another app's, which decides for itself how old a server may be. */
+  relayed?: true
 }
 
+/** A window's calls skip this: the window checks the server's age itself. */
 export async function callRuntimeEnvironment(
   ...args: Parameters<typeof callPairedRuntimeEnvironment>
 ): Promise<Rpc.RuntimeRpcResponse<unknown>> {
   const [userDataPath, selector, method, params, ...rest] = args
   const rawParams = prepareSharedHostOutboundParams(selector, method, params)
-  return answerSharedHostFirst(selector, method, rawParams, (sent, sentParams) =>
-    callPairedRuntimeEnvironment(userDataPath, selector, sent, sentParams, ...rest)
+  return answerSharedHostFirst(
+    selector,
+    method,
+    rawParams,
+    async (sent, sentParams) =>
+      (rest[3]?.relayed ? null : await refuseTooOldServer(userDataPath, selector, sent)) ??
+      callPairedRuntimeEnvironment(userDataPath, selector, sent, sentParams, ...rest)
   )
 }
 
