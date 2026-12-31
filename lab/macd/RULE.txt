@@ -412,6 +412,12 @@ SILENT 4 Added before any run, asked for by the coordinator. #93937 now also ask
           Repeat of B, arm64, job 164077494651: Node 3 of 3 passed, Bun FAILED 3 of 3, same point. The explanation above was WRONG: with names, the ended process is "orca-process-query",
           the older service's own helper, which ends after 60 s without work (process-query-worker-lane.ts, IDLE_EXIT_MS). 45 s of start and 15 s of Restart on Bun pass that, 9 s on Node don't;
           BASE shows the same. Terminal host, login and shell all live, and the shell tells the same PID, in all 6. The repeat is used up; not judged as passed, and nothing changed on my own.
+          RULE CHANGED AFTER SEEING RESULTS, decided by the coordinator, written before the run: row B no longer counts one process. Reason: the count was meant to protect the user's shell;
+          "orca-process-query" isn't part of it. Seen in job 164077494651 (PIDs 15016, 17298, 19340, on main 3497 and 11709): v1.4.327 ends it by its own 60 s idle timer, on main alike.
+          Left out is only a process whose program name is exactly "orca-process-query" AND whose parent is the older service itself; it is logged. For BASE and FIX alike there must still be,
+          all alive: the terminal host, login, and the shell, by name; the shell tells the same PID before and after; the reattached terminal answers.
+          LAST repeat of B: if it fails for any reason, the row counts as failed. Tree: the one that would be merged, main bb3fbcbfb58d as BASE, FIX 47986098048f = that main (it holds #98456) + #93937
+          (33f8b4c48a19) + #94528 (05a0291dbf05) with its conflicts resolved. B: FIX three rounds, BASE one; also "A moved aside", one round each, rule unchanged. Both chips.
           "It answers after all" beside an older service isn't a row here; the PR's own test holds it, with real services: asked again, nothing ended.
 
 PANES   Added before any run. The same PR in a signed full build of it (FIX=1), on Node only, next to published v1.4.327 (no pass or fail: what it does today, and Retry after

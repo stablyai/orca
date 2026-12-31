@@ -36,7 +36,7 @@ import {
   waitForCurrentToEnd,
   type ChatHost
 } from './launchd-moved-aside'
-import { askShellPid, lookOlder, nameOf } from './launchd-older-service'
+import { askShellPid, isQueryHelper, lookOlder, nameOf } from './launchd-older-service'
 import {
   JIT_VERSION,
   prepareCopy,
@@ -404,10 +404,15 @@ async function main(): Promise<void> {
       await prepareCopy('node')
     } else if (name === 'shells') {
       state.shellPid = await askShellPid(state.ids[0]!)
-      // The shell's start-up helpers end by themselves; they are no part of the terminal.
       await delay(5000)
-      state.shells = below(state.pid)
-      say('shells', { shellPid: state.shellPid, names: state.shells.map(nameOf) })
+      const all = below(state.pid)
+      const leftOut = all.filter((pid) => isQueryHelper(pid, state.pid))
+      state.shells = all.filter((pid) => !leftOut.includes(pid))
+      say('shells', {
+        shellPid: state.shellPid,
+        names: state.shells.map(nameOf),
+        leftOut: leftOut.map(nameOf)
+      })
     } else if (name === 'older') {
       const { running } = now()
       say('older', { ...(await lookOlder()), running })

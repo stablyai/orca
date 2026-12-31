@@ -25,6 +25,14 @@ export const nameOf = (pid: number): string =>
     .split('\n')
     .map((l) => l.trim())
     .find((l) => l.startsWith(`${pid} `)) ?? `${pid} gone`
+/** RULE.txt, last repeat of B: a service's own query helper, exactly this program and its direct child. It ends after 60 s idle. */
+export function isQueryHelper(pid: number, service: number): boolean {
+  const line = run('/bin/ps', ['axww', '-o', 'pid=,ppid=,comm='])
+    .split('\n')
+    .map((l) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(l))
+    .find((m) => Number(m?.[1]) === pid)
+  return Number(line?.[2]) === service && line?.[3]?.split('/').at(-1) === 'orca-process-query'
+}
 /** Same process, same shells, and its terminal still answers here with what it printed before. */
 export async function lookOlder(): Promise<Record<string, unknown>> {
   const path = join(profile.userData, OLDER_STATE)

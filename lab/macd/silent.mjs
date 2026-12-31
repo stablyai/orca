@@ -148,6 +148,9 @@ export function olderFaults(r) {
     older.shellsAlive !== older.shells ||
     !older.shellPid ||
     older.shellNow !== older.shellPid ||
+    older.shells < 3 ||
+    !['orca-terminal-host', 'login'].every((n) => older.names.some((x) => x.endsWith(`/${n}`))) ||
+    !older.names.some((x) => x.startsWith(`${older.shellPid} `) && !x.endsWith(' gone')) ||
     !older.reattached ||
     !older.terminal ||
     older.pid === works.service
@@ -177,14 +180,23 @@ export function olderFaults(r) {
 }
 export function silent({ one, say, verdict }) {
   for (const [name, row] of Object.entries(ROWS)) {
-    const only = { 1: 'moved', 2: 'aside', 3: 'older' }[process.env.HANG_EXTRA]
-    if (only && !row[only]) {
+    const only = { 1: ['moved'], 2: ['aside'], 3: ['older'], 4: ['older', 'aside'] }[
+      process.env.HANG_EXTRA
+    ]
+    if (only && !only.some((kind) => row[kind])) {
       continue
     }
     for (const runtime of row.bunOnly ? ['bun-jit'] : ['node', 'bun-jit']) {
       const seen = { base: [], fix: [] }
       for (const arm of ['base', 'fix']) {
-        for (let round = 0; round < (arm === 'fix' || row.asBase ? row.rounds : 1); round++) {
+        for (
+          let round = 0;
+          round <
+          ((arm === 'fix' || row.asBase) && !(row.aside && process.env.HANG_EXTRA === '4')
+            ? row.rounds
+            : 1);
+          round++
+        ) {
           const r = one(
             arm,
             runtime,
