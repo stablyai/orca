@@ -291,7 +291,7 @@ it('reports deleted local-only ignored files on unforced removal and stays silen
     const textOut = await runRm(`id:${withEnvText.id}`, { json: false })
     expect(textOut.stdout).toBe('removed: true')
     expect(textOut.stderr).toBe(
-      'warning: removed 1 local-only file the main checkout has no copy of:\n  .env'
+      'warning: found 1 local-only file before removal (no copy in main checkout):\n  .env'
     )
     expect(existsSync(withEnvText.path)).toBe(false)
 

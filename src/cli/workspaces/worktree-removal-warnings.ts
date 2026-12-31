@@ -78,21 +78,17 @@ export function printRemovedLocalOnlyFilesWarning(
   if (json || !reported) {
     return
   }
-  const noun = reported.count === 1 ? 'local-only file' : 'local-only files'
+  const noun = reported.count === 1 ? 'file' : 'files'
   const header = removed
-    ? `warning: removed ${reported.count} ${noun} the main checkout has no copy of:`
-    : `warning: removal will delete ${reported.count} ${noun} the main checkout has no copy of:`
+    ? `warning: found ${reported.count} local-only ${noun} before removal (no copy in main checkout):`
+    : `warning: found ${reported.count} local-only ${noun} before removal (no copy in main checkout; removal pending):`
   const lines = [header, ...reported.paths.map((path) => `  ${terminalSafeLine(path)}`)]
   const remaining = reported.count - reported.paths.length
   if (remaining > 0) {
     lines.push(`  and ${remaining} more`)
   }
   if (!reported.complete) {
-    lines.push(
-      removed
-        ? '  the check stopped early; more may have been removed'
-        : '  the check stopped early; more may be deleted'
-    )
+    lines.push('  the pre-removal check stopped early; more local-only files may have been present')
   }
   console.error(lines.join('\n'))
 }

@@ -134,12 +134,13 @@ it('warns in pending tense with sanitized paths and attaches result.localOnlyFil
   const textOut = await runRmFromOwnTerminal(`id:${WORKTREE_ID}`, capable, { atRiskLocalFiles })
   expect(textOut.stderr).toBe(
     [
-      'warning: removal will delete 3 local-only files the main checkout has no copy of:',
+      'warning: found 3 local-only files before removal (no copy in main checkout; removal pending):',
       '  .env spoofed',
       '  and 2 more',
-      '  the check stopped early; more may be deleted'
+      '  the pre-removal check stopped early; more local-only files may have been present'
     ].join('\n')
   )
+  expect(textOut.stderr).toContain('removal pending')
   expect(textOut.stderr).not.toContain('removed')
   expect(textOut.stderr).not.toContain('\u001b')
 
