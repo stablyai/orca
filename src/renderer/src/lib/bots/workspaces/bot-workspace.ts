@@ -5,6 +5,7 @@ import { groupedBy } from '../../../../../shared/collections/grouped-by'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import {
   hostlessChatsAreLocal,
+  recordedWorkspaceOwner,
   workspaceIsProvenLocal
 } from '@/lib/workspace/ownership/recorded-workspace-owner'
 import { getSelectedFolderTwinHostId } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
@@ -171,7 +172,14 @@ export function usePausedBotInFront(workspaceId: string | null): Bot | null {
       const tab = selectFocusedChatTab(state, workspaceId)
       if (tab) {
         const hostlessLocal = hostlessChatsAreLocal(state, tab.worktreeId)
-        return findBotForChatTab(bots, workspaceId, tab.executionHostId, hostlessLocal)
+        const known = findBotForChatTab(bots, workspaceId, tab.executionHostId, hostlessLocal)
+        // A chat saved without its computer: the one computer recorded for its folder owns it.
+        const owner =
+          known || tab.executionHostId ? null : recordedWorkspaceOwner(state, tab.worktreeId)
+        const restored = state.restoredRuntimeHostIdByWorkspaceSessionKey?.[tab.worktreeId]
+        return owner && (!restored || restored === owner)
+          ? findBotByWorkspace(bots, workspaceId, owner)
+          : known
       }
       const hostId = getSelectedFolderTwinHostId(state, workspaceId)
       return hostId || bots.length === 1 ? findBotByWorkspace(bots, workspaceId, hostId) : null
