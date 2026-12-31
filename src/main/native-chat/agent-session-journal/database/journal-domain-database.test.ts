@@ -239,6 +239,15 @@ it.runIf(process.platform !== 'win32')(
     )
     expect(readlinkSync(filename)).toBe(initializerOutside)
     expect(readdirSync(otherDisk)).toEqual([])
+
+    // The folder exists (this process's own, so it is never abandoned): the target is only missing, keep the link.
+    const liveFolder = join(stateDirectory, `.journal-domain-import-${process.pid}-stale1`)
+    mkdirSync(liveFolder)
+    const missingTarget = join(liveFolder, '.l2s.snapshot.db0001')
+    rmSync(filename)
+    symlinkSync(missingTarget, filename)
+    await expect(initializeJournalDomainDatabase(stateDirectory)).rejects.toThrow(missingTarget)
+    expect(readlinkSync(filename)).toBe(missingTarget)
   }
 )
 

@@ -79,12 +79,6 @@ export async function initializeJournalDomainDatabase(stateDirectory: string): P
     } finally {
       db.close()
     }
-    // A closed database leaves no WAL; a non-empty one holds rows the moved main file would not carry.
-    if (statSync(`${filename}-wal`, { throwIfNoEntry: false })?.size) {
-      throw new Error(
-        'chat initialization left unfolded WAL; refusing to publish a partial database'
-      )
-    }
     // Staged beside the destination, not in the temporary folder: a link's backing file must outlive that folder.
     const staged = join(
       stateDirectory,
