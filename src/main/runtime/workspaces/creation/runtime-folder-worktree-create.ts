@@ -86,19 +86,19 @@ export async function createRuntimeFolderWorktree(args: {
   const settings = deps.store.getSettings()
   const instanceId = randomUUID()
   const worktreeId = getRuntimeFolderWorkspaceInstanceId(repo, instanceId)
+  const cliCreated = request.cliProvenance?.kind === 'created-by-cli'
   const displayNameRequest = resolveWorktreeCreateDisplayNameRequest(
     request.displayName,
     request.displayNameKind,
     request.name,
-    request.cliProvenance?.kind === 'created-by-cli',
+    cliCreated,
     request.nameWasGenerated === true
   )
   const resolvedFolderDisplayName = displayNameRequest.value
   // CLI --display-name is only a label; other callers also name the task folder from theirs.
-  const taskFolderName =
-    request.cliProvenance?.kind === 'created-by-cli'
-      ? request.name
-      : resolvedFolderDisplayName || request.name
+  const taskFolderName = cliCreated
+    ? resolveWorktreeCreateDisplayNameRequest(request.name, 'user', request.name, true).value
+    : resolvedFolderDisplayName
   const materializedTaskFolder = await maybeMaterializePlainFolderTaskFolder({
     store: deps.store,
     repo,
@@ -107,7 +107,7 @@ export async function createRuntimeFolderWorktree(args: {
       refreshLocalBaseRefOnWorktreeCreate:
         request.refreshLocalBaseRefOnWorktreeCreate ?? settings.refreshLocalBaseRefOnWorktreeCreate
     },
-    requestedName: request.branchNameOverride || taskFolderName,
+    requestedName: request.branchNameOverride || taskFolderName || request.name,
     branchNameOverride: request.branchNameOverride,
     baseBranch: request.baseBranch,
     memberBaseBranches: request.memberBaseBranches,
