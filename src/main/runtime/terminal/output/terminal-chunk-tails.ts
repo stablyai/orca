@@ -39,7 +39,8 @@ export class TerminalChunkTails {
     const { ptyId, data } = chunk
     const pty = registry().ensurePtyRecord(ptyId)
     const leaves = records.getLeavesForPty(ptyId)
-    const pendingAnsiBefore = pty?.tailPendingAnsi ?? null
+    // What the live output is read from; the stored lines can end in another state while a seed covers it.
+    const pendingAnsiBefore = pty?.tailSeed?.livePendingAnsi ?? pty?.tailPendingAnsi ?? null
     // Compared before the PTY's tail moves on.
     const mirrorsPty = pty && leaves.length > 0 ? prepareLeafTailMirrorMatches(pty, leaves) : null
     const normalized = pty ? this.appendToPty(pty, chunk) : null
