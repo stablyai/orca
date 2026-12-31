@@ -1,8 +1,10 @@
 import type { McpServerStatus } from '@anthropic-ai/claude-agent-sdk'
+import { isAbsolute } from 'node:path'
 import { asPlainRecord } from '#shared/validation/plain-record'
 import {
   claudeFolderMcpConfig,
   readClaudeManagedMcpConfig,
+  readClaudePluginMcpServers,
   readClaudeProjectMcpServers,
   readClaudeUserMcpConfig
 } from '../../configuration/claude-mcp-config-files'
@@ -48,6 +50,17 @@ export function createHeadersHelperCheck(launch: ClaudeMcpLaunch | undefined) {
     switch (scope) {
       case 'dynamic':
         return usesHelper(launch?.mcpServers?.[row.name])
+      case 'plugin': {
+        // Claude reports pluginDir on the status row, outside the SDK's typed config.
+        const dir = asPlainRecord(row)?.pluginDir
+        const name = row.name.split(':')[2]
+        if (typeof dir !== 'string' || !isAbsolute(dir) || !name) {
+          return true
+        }
+        const servers = await once(`plugin:${dir}`, () => readClaudePluginMcpServers(dir))
+        const definition = asPlainRecord(servers?.[name])
+        return typeof definition?.url !== 'string' || usesHelper(definition)
+      }
       case 'user':
       case 'local':
       case 'project':

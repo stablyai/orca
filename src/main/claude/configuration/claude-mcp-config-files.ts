@@ -3,7 +3,7 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
-import { asPlainRecord } from '#shared/validation/plain-record'
+import { asPlainRecord, isPlainRecord } from '#shared/validation/plain-record'
 import {
   openLocalRegularFile,
   readLocalFileBounded
@@ -63,6 +63,28 @@ export async function claudeFolderMcpConfig(config: ClaudeMcpConfig | null, cwd:
 
 export const readClaudeProjectMcpConfig = (folder: string) =>
   readConfig(join(folder, '.mcp.json'), MAX_PROJECT_CONFIG_BYTES)
+
+/** Claude loads a plugin's .mcp.json first, then applies manifest entries in order. */
+export async function readClaudePluginMcpServers(folder: string): Promise<ClaudeMcpConfig | null> {
+  const [config, manifest] = await Promise.all([
+    readClaudeProjectMcpConfig(folder),
+    readConfig(join(folder, '.claude-plugin', 'plugin.json'), MAX_PROJECT_CONFIG_BYTES)
+  ])
+  if (!config || !manifest) {
+    return null
+  }
+  const servers = asPlainRecord(config.mcpServers) ?? config
+  const declared = manifest.mcpServers
+  if (declared === undefined || declared === './.mcp.json') {
+    return servers
+  }
+  const entries: unknown[] = Array.isArray(declared) ? declared : [declared]
+  // A referenced file or bundle could override any server. Don't follow plugin-supplied paths.
+  if (!entries.every(isPlainRecord)) {
+    return null
+  }
+  return Object.fromEntries([servers, ...entries].flatMap((entry) => Object.entries(entry)))
+}
 
 /** Claude also loads each parent folder's `.mcp.json`; for one name the nearest file wins. */
 export async function readClaudeProjectMcpServers(cwd: string): Promise<ClaudeMcpConfig> {

@@ -36,6 +36,11 @@ const gate = () => {
 }
 const T = 'team-skills'
 const PLUG = 'plugin:acme-tools:other-skills'
+const signed = {
+  type: 'http' as const,
+  url: 'http://127.0.0.1/x',
+  headers: { Authorization: 'Bearer t' }
+}
 const listings: Record<string, McpSkillsListing> = {
   [T]: listed(sk('code-review')),
   'other-skills': listed(sk('code-review')),
@@ -156,7 +161,7 @@ describe('ClaudeMcpSkills policy, concurrency & namespacing', () => {
       expect(s.withRows([]) ?? []).toHaveLength(expected)
     }
     const strict = await refreshed(
-      [http(T, 'connected', 'user'), http(PLUG, 'connected', 'plugin')],
+      [http(T, 'connected', 'user'), srv(PLUG, signed, 'connected', 'plugin')],
       {
         settings: pol({ strictPluginOnlyCustomization: true })
       }
@@ -252,11 +257,17 @@ describe('ClaudeMcpSkills policy, concurrency & namespacing', () => {
       await save(file, {
         mcpServers: { enterprise: helper, stream: { ...open, type: 'streamable-http' } }
       })
-      const signed = {
-        type: 'http' as const,
-        url: open.url,
-        headers: { Authorization: 'Bearer t' }
-      }
+      const pluginDir = join(root, 'plugin')
+      await mkdir(join(pluginDir, '.claude-plugin'), { recursive: true })
+      await save(join(pluginDir, '.mcp.json'), { protected: helper, public: open, override: open })
+      await save(join(pluginDir, '.claude-plugin', 'plugin.json'), {
+        mcpServers: { override: helper }
+      })
+      const plugin = (name: string) => ({
+        ...http(`plugin:kit:${name}`, 'connected', 'plugin'),
+        scope: 'dynamic',
+        pluginDir
+      })
       const probed: string[] = []
       await refreshed(
         [
@@ -269,6 +280,10 @@ describe('ClaudeMcpSkills policy, concurrency & namespacing', () => {
           http('stream', 'connected', 'enterprise'),
           http('policy', 'connected', 'managed'),
           http('dynamic', 'connected', 'dynamic'),
+          plugin('protected'),
+          plugin('public'),
+          plugin('override'),
+          http(PLUG, 'connected', 'plugin'),
           srv('user', signed, 'connected', 'user')
         ],
         {
@@ -279,7 +294,13 @@ describe('ClaudeMcpSkills policy, concurrency & namespacing', () => {
           )
         }
       )
-      expect(probed.toSorted()).toEqual(['policy', 'shared', 'signed', 'stream'])
+      expect(probed.toSorted()).toEqual([
+        'plugin:kit:public',
+        'policy',
+        'shared',
+        'signed',
+        'stream'
+      ])
     } finally {
       await rm(root, { recursive: true, force: true })
     }
