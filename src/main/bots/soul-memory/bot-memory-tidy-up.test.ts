@@ -302,6 +302,15 @@ it.each([
       answer(1)
     ],
     read: ['Rule 0', 'Noted.']
+  },
+  {
+    chat: 'whose prompt no turn names, after an oversized turn',
+    rows: [
+      ...askedTurns([giant.repeat(3)]),
+      message('ask-1', 'user', 'Rule 0', { kind: 'thread' }),
+      turnRecord('turn-1', { turnId: 't1', state: 'completed', userItemId: 'turn-1' })
+    ],
+    read: ['Rule 0']
   }
 ])('reads the newest turns $chat, instead of failing', async ({ rows, read: expected }) => {
   const db = new Database(':memory:')

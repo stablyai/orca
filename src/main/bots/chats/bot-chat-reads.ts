@@ -212,6 +212,9 @@ export function botChatReads(runtime: ChatHostRuntime): BotChatReads {
       }
       // The turn ahead comes along above, and may be the large one.
       newest ??= (await read({ latestTurns: 1, withoutTurnAhead: true }))?.snapshot ?? null
+      if (newest) {
+        console.warn('[bots] read only the newest turns of a large chat', sessionId)
+      }
       return newest
     },
     turnItems: async (sessionId, turns, signal, takesOver, neverReached) => {
