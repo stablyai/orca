@@ -44,6 +44,20 @@ function claudeComposer(beforeCursor = '', afterCursor = ''): string {
 const unfocusedComposer: typeof claudeComposer = (beforeCursor, afterCursor) =>
   `\x1b[?1049h\x1b[?1004h\x1b[?25l${claudeComposer(beforeCursor, afterCursor)}`
 
+/** The draft's last line starts with a prompt sign, as a command copied from a terminal does. */
+const copiedPromptComposer: typeof claudeComposer = (beforeCursor) =>
+  beforeCursor
+    ? `${claudeComposer(beforeCursor).replace('❯ ', '❯ why\r\n  ❯ ')}\x1b[23;${beforeCursor.length + 5}H`
+    : claudeComposer()
+
+/** A draft taller than the box: no prompt sign, and an empty last row, as Claude Code 2.1.358 paints it. */
+const scrolledComposer: typeof claudeComposer = (beforeCursor) =>
+  beforeCursor
+    ? unfocusedComposer(beforeCursor)
+        .replace(`${RULE}\r\n❯ `, `─── ↑ 6 more ${RULE}\r\n  `)
+        .replace(`\r\n${RULE}`, `\r\n\r\n─── ↓ 7 more ${RULE}`)
+    : unfocusedComposer()
+
 async function claudeWithMail(composer = claudeComposer, launchAgent: TuiAgent = 'claude') {
   vi.useFakeTimers()
   const db = createDatabase('orca-unsent-draft-mail-hold-')
@@ -84,15 +98,16 @@ async function claudeWithMail(composer = claudeComposer, launchAgent: TuiAgent =
 
 it.each([
   { box: 'focused', composer: claudeComposer },
-  { box: 'full-screen, unfocused', composer: unfocusedComposer }
+  { box: 'full-screen, unfocused', composer: unfocusedComposer },
+  { box: 'scrolled', composer: scrolledComposer },
+  { box: 'copied-prompt', composer: copiedPromptComposer }
 ])('never submits a draft left unsent in a $box box, however old', async ({ composer }) => {
   const claude = await claudeWithMail(composer)
+  const facts = claude.runtime.parts.records.terminalRunFacts
   try {
-    claude.runtime.parts.records.terminalRunFacts.recordInput(
-      PTY_ID,
-      'driving',
-      'do not deploy unless '
-    )
+    // Left by earlier mail: a draft that can't be read must not pass for it.
+    facts.noteTypedMailNotice(PTY_ID, 'You have 1 message.')
+    facts.recordInput(PTY_ID, 'driving', 'do not deploy unless ')
     await claude.paint(composer('do not deploy unless '))
     const deliveredAt = claude.sendMail()
 

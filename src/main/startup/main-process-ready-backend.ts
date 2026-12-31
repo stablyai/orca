@@ -100,7 +100,8 @@ export async function initializeBackendOwnedMainProcessReady(
   preservePreviousHangDetection(canonicalUserDataPath)
   const hangWatchdog = installMainThreadHangWatchdog({ userDataPath: canonicalUserDataPath })
   installBackendAppIdentityAndCertificates()
-  const profile = await startBackendDesktop(canonicalUserDataPath)
+  const firstWindowOpen = Promise.withResolvers<void>()
+  const profile = await startBackendDesktop(canonicalUserDataPath, firstWindowOpen.promise)
   // The backend can serve paired layout writes before the primary window opens.
   const windowListReady = appWindowList.initialize(profile.profileDirectory)
   await Promise.all([
@@ -172,7 +173,7 @@ export async function initializeBackendOwnedMainProcessReady(
     nativeSettings,
     backend
   })
-  const browserRows = installBackendBrowserRows(backend)
+  const browserRows = installBackendBrowserRows(backend, () => state.agentBrowserBridge)
   void sweepOrphanedAgentBrowserSessionsIfPresent(app.getPath('userData'), async () =>
     (await import('../backend-desktop/backend-browser-command-host')).ensureDesktopBrowserBridge()
   )
@@ -377,7 +378,9 @@ export async function initializeBackendOwnedMainProcessReady(
     Promise.all([
       backendBrowser.ensureLocalHubStartedBeforeWindow(),
       nativeUiWrites.seedMainWindowPlace(windowListReady)
-    ]).then(() => (quitTeardownStartGate.hasStarted() ? null : options.openMainWindow()))
+    ])
+      .then(() => (quitTeardownStartGate.hasStarted() ? null : options.openMainWindow()))
+      .finally(firstWindowOpen.resolve)
   ])
   if (i18nResult.status === 'rejected') {
     throw i18nResult.reason

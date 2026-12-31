@@ -1,4 +1,13 @@
-import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode
+} from 'react'
 import { View, type StyleProp, type ViewStyle } from 'react-native'
 import { SECOND_TAP_MS } from '../motion/sheet-motion-values'
 import { HoldTapsContext } from './tap-hold'
@@ -25,8 +34,33 @@ export function useHoldTaps(): () => void {
   return useContext(HoldTapsContext)
 }
 
-/** A sheet that shrinks as a finger comes down on its top row leaves the tap outside it. For a moment
- *  `covered` still counts everything up to where it stood. */
+/** Rests a bar's buttons for as long as a double tap takes. */
+export function useTapRest() {
+  const until = useRef(0)
+  const rest = useCallback(() => {
+    until.current = performance.now() + SECOND_TAP_MS
+  }, [])
+  const isResting = useCallback(() => performance.now() < until.current, [])
+  return { rest, isResting }
+}
+
+/** For buttons that change what they do in place, such as Save into Overwrite: a tap right after a press, or
+ *  right after `action` changed, was meant for what they did before. */
+export function usePressOnce(action: string | undefined) {
+  const { rest, isResting } = useTapRest()
+  useLayoutEffect(() => rest, [action, rest])
+  return (press: () => void) => () => {
+    const ignored = isResting()
+    // An ignored tap counts too, so a hand that keeps tapping presses nothing.
+    rest()
+    if (!ignored) {
+      press()
+    }
+  }
+}
+
+/** A tap can beat a rising sheet to its place, or come down on its top row just as it shrinks: `covered`
+ *  counts all it will take up, and for a moment all it did. */
 export function useShrinkingSheet() {
   const last = useRef({ width: 0, height: 0, stood: 0, shrankAt: -Infinity })
   return useMemo(() => {
@@ -43,10 +77,9 @@ export function useShrinkingSheet() {
         current.height = height
       },
       covered: ({ fromCenter, overFoot }: { fromCenter: number; overFoot: number }) =>
-        isRecent() &&
         Math.abs(fromCenter) <= last.current.width / 2 &&
         overFoot >= 0 &&
-        overFoot <= last.current.stood
+        overFoot <= (isRecent() ? last.current.stood : last.current.height)
     }
   }, [])
 }

@@ -176,6 +176,10 @@ class RichMarkdownTokenizer extends Tokenizer {
   // Marked nests brackets in a link label one level deep, so the [[…]] envelope of inline HTML unlinked
   // it. Escaped outer brackets fit, and marked unescapes them before it lexes the link text.
   link(source: string): Tokens.Link | Tokens.Image | undefined {
+    // A `!` right before inline HTML or a doc link is text; an image would swallow the envelope as its alt.
+    if (source.startsWith(`!${this.envelopePrefix}`)) {
+      return undefined
+    }
     const token = super.link(source)
     const label = token ? undefined : INLINE_HTML_LINK_LABEL.exec(source)?.[0]
     if (!label?.includes('[[')) {
