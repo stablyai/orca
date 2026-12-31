@@ -41,7 +41,8 @@ export async function closeBotChatOnRequest(
   runtime: OrcaRuntimeService,
   bot: Bot,
   chatId: string,
-  askingChatId?: string
+  askingChatId?: string,
+  options?: { allowViewed?: boolean }
 ): Promise<BotChatCloseOutcome> {
   const host = getStructuredAgentSessionHost()
   const store = readAgentSessionRecordStore()
@@ -118,7 +119,9 @@ export async function closeBotChatOnRequest(
     ) {
       return WORKING
     }
-    return host.reads.subscriberCount(sessionId) > 0 ? 'Someone is looking at it.' : null
+    return !options?.allowViewed && host.reads.subscriberCount(sessionId) > 0
+      ? 'Someone is looking at it.'
+      : null
   }
 
   const tabPinned = (): boolean =>

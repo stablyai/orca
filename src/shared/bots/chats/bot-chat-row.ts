@@ -4,6 +4,9 @@ import type { AgentSessionLastTurn } from '../../agent-session/lifecycle/records
 /** How a chat is printed and named in `--chat`; `--chat` takes it with or without the prefix. */
 export const BOT_CHAT_ID_PREFIX = 'chat:'
 
+// Why: older paired servers reject paired-desktop callers on `bots.chats.close`.
+export const BOT_CHAT_CLOSE_RUNTIME_CAPABILITY = 'bots.chats.close.desktop.v1' as const
+
 /** One of a bot's chats, as `orca bot chats` lists it; `id` is its Orca session id, for `--chat`. */
 export type BotChatRow = {
   id: string

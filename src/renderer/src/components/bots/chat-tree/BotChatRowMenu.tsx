@@ -1,8 +1,9 @@
 // A bot chat row's menu, the same from its ⋯ and a right-click, in the Chats tab and the sidebar:
-// Open, Share chat, then Delete chat (stopping it when it runs), off with the reason while it can't go. The live
-// Home, where the agent's mail and connectors land, has no Delete.
+// Open, Share chat, Close chat (when eligible, keeping history), then Delete chat (stopping it
+// when it runs), off with the reason while it can't go. The live Home, where the agent's mail and
+// connectors land, has neither Share, Close nor Delete.
 import type React from 'react'
-import { ArrowUpRight, Ellipsis, Trash2 } from 'lucide-react'
+import { Archive, ArrowUpRight, Ellipsis, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   ContextMenu,
@@ -26,11 +27,14 @@ import {
   useDeleteOrcaChat,
   useOrcaChatDeleteHostReason
 } from '@/lib/agent-session/chat-deletion/orca-chat-delete'
-import type { Bot } from '../../../../../shared/bot-types'
+import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import type { Bot } from '#shared/bot-types'
 import {
+  botChatOffersClose,
   botChatOffersDelete,
   type BotChatTreeChat
-} from '../../../../../shared/bots/chat-tree/bot-chat-tree'
+} from '#shared/bots/chat-tree/bot-chat-tree'
+import { closeBotChat, useBotChatCloseHostReason } from './use-close-bot-chat'
 import { BotChatShareMenu } from './BotChatShareMenu'
 
 type MenuKind = 'dropdown' | 'context'
@@ -47,12 +51,16 @@ function BotChatMenuItems({
   onOpen: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const closeHostReason = useBotChatCloseHostReason(bot.hostId)
+  const sharedHost = useSharedBotHostOf(bot.hostId)
   const deleteChat = useDeleteOrcaChat()
   const hostReason = useOrcaChatDeleteHostReason(bot.hostId)
   const memberReason = useMemberChatReason(bot, chat.chatId)
   const Item = kind === 'context' ? ContextMenuItem : DropdownMenuItem
   const Separator = kind === 'context' ? ContextMenuSeparator : DropdownMenuSeparator
-  const label = t('bots.chats.delete', 'Delete chat')
+  const closeLabel = t('bots.chats.close', 'Close chat')
+  const deleteLabel = t('bots.chats.delete', 'Delete chat')
+  const offersClose = botChatOffersClose(chat) && !bot.shareViewer && !sharedHost
   return (
     <>
       <Item onSelect={onOpen}>
@@ -60,11 +68,19 @@ function BotChatMenuItems({
         {t('bots.chats.open', 'Open')}
       </Item>
       <BotChatShareMenu bot={bot} chat={chat} kind={kind} />
+      {offersClose ? (
+        <CloseItem
+          label={closeLabel}
+          reason={closeHostReason}
+          kind={kind}
+          onClose={() => void closeBotChat(bot, chat.chatId)}
+        />
+      ) : null}
       {botChatOffersDelete(chat) ? (
         <>
           <Separator />
           <DeleteItem
-            label={label}
+            label={deleteLabel}
             reason={memberReason ?? hostReason}
             kind={kind}
             onDelete={() => void deleteChat({ hostId: bot.hostId, sessionId: chat.chatId })}
@@ -72,6 +88,33 @@ function BotChatMenuItems({
         </>
       ) : null}
     </>
+  )
+}
+
+function CloseItem({
+  label,
+  reason,
+  kind,
+  onClose
+}: {
+  label: string
+  reason: string | null
+  kind: MenuKind
+  onClose: () => void
+}): React.JSX.Element {
+  const Item = kind === 'context' ? ContextMenuItem : DropdownMenuItem
+  return (
+    <MenuItemBlockedReason
+      reason={reason}
+      label={label}
+      side={kind === 'context' ? 'right' : 'left'}
+      render={(blocked) => (
+        <Item {...blocked} onSelect={reason ? undefined : onClose}>
+          <Archive className="size-3.5" />
+          {label}
+        </Item>
+      )}
+    />
   )
 }
 
