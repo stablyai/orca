@@ -163,7 +163,7 @@ export async function actAsBot(request: ActRequest, context: RpcContext, turn?: 
   if (proactiveCard && args.postAt !== undefined) {
     throw new ConnectorActError('connector_invalid_request', 'Cards cannot be scheduled with --at.')
   }
-  enforceScopedSource(source, ref, args.workspace)
+  enforceScopedSource(source, ref, args.workspace, verb)
   const localAnswer = await dispatchLocalConnectorAction(
     { bot, sessionId, source, verb, ref, args },
     context,

@@ -17,12 +17,14 @@ type ListedBot = BotConnectors & Pick<Bot, 'id'> & { hostId?: ExecutionHostId }
 /** "Won't run: needs the Slack connector" when the bot lacks a connector its events come through,
  *  or its host's Orca Cloud doesn't take webhooks. `webhooks` is the host's word; an older host
  *  says nothing, and then its webhooks are taken to fire. `signedOut`: this computer is signed out
- *  of Orca, so its bots hear nothing through Orca Cloud. */
+ *  of Orca, so its bots hear nothing through Orca Cloud. `teamsEvents`: false where the host's Orca
+ *  Cloud sends none of Teams. */
 export function automationWontFire<B extends ListedBot>(
   automation: Parameters<typeof automationUnheardSources>[0],
   bots: readonly B[],
   webhooks?: boolean,
-  signedOut = false
+  signedOut = false,
+  teamsEvents?: boolean
 ): { bot: B; label: string; needsConnector: boolean } | null {
   // Signed out, the real reason, not a missing connector or unsupported webhooks.
   const owner = bots.find((entry) => entry.id === automation.bot?.botId)
@@ -42,7 +44,11 @@ export function automationWontFire<B extends ListedBot>(
   }
   const unheard = automationUnheardSources(
     automation,
-    webhooks === undefined ? bots : bots.map((bot) => ({ ...bot, webhooks }))
+    bots.map((bot) => ({
+      ...bot,
+      ...(webhooks === undefined ? {} : { webhooks }),
+      ...(teamsEvents === undefined ? {} : { teamsEvents })
+    }))
   )
   if (!unheard) {
     return null
