@@ -241,7 +241,7 @@ async function runModelRefusalFallback(
     hostDeps: { agents, launchAccountHome: async () => home },
     wrapAdapter: (scripted) => ({
       ...scripted,
-      usageLimitWork: () => (selectedId() === 'b' ? 'command' : undefined),
+      usageLimitWork: () => (selectedId() === 'b' ? { command: true, schedule: false } : undefined),
       acquire: async (input) => {
         const res = await scripted.acquire(input)
         const cursor = JSON.stringify({ v: 1, auth: 'agy-login', model: MODEL })
