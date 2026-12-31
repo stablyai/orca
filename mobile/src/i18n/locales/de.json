@@ -10481,6 +10481,18 @@
         "notYet": "Schließe zuerst die Einrichtung ab, um auszuwählen, wer {{name}} in Teams fragen kann.",
         "noMatchDetail": "Nur Personen aus einem Team, in dem du mit {{name}} bist, können hinzugefügt werden. Alle anderen erhalten eine private Nachricht mit dem Hinweis, dich um Zugriff zu bitten."
       }
+    },
+    "delete": {
+      "chats": "{{name}} und alle seine Chats werden endgültig gelöscht.",
+      "chatsShared": "{{name}} und die Chats aller Personen mit ihm werden endgültig gelöscht.",
+      "trash": "Seine Dateien kommen in den Papierkorb.",
+      "recycleBin": "Seine Dateien kommen in den Papierkorb.",
+      "noTrash": "Seine Dateien bleiben auf dem anderen Computer.",
+      "inUse": "Sein Ordner bleibt, weil ein Projekt oder Arbeitsbereich darin liegt.",
+      "notItsOwn": "Sein Ordner bleibt, weil ihn vielleicht noch etwas anderes benutzt.",
+      "changed": "Etwas hat sich geändert. {{name}} wurde noch nicht gelöscht.",
+      "agentCopies_one": "{{agents}} behält eine eigene Kopie der Chats.",
+      "agentCopies_other": "{{agents}} behalten eigene Kopien der Chats."
     }
   },
   "hostMutation": {

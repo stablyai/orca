@@ -12,6 +12,8 @@ import {
   type BotUpdateParams
 } from '../../../shared/rpc-contract/bots-params'
 import { withBotAccount } from '#shared/bots/settings/bot-accounts'
+import type { BotDeleted, BotDeletePlan } from '#shared/bots/deletion/bot-delete-plan'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { BotConnectionChange } from '#shared/rpc-contract/bots-connector-setup-params'
 import type { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { callRememberedRuntimeWrite } from '@/runtime/rpc/calls/remembered-runtime-write'
@@ -445,7 +447,17 @@ export { readBotAvatarPng, readBotAvatarUpload, uploadBotAvatar } from './bot-av
 export const deleteBot = async (
   bot: BotRef,
   params: Omit<BotDeleteParams, 'botId'> = {}
-): Promise<void> => {
-  await callBotRpc(bot, 'bots.delete', { ...params, botId: bot.id })
+): Promise<BotDeleted> => {
+  const deleted = await callBotRpc(bot, 'bots.delete', { ...params, botId: bot.id })
   await refreshBotHost(bot.hostId)
+  return deleted
 }
+
+/** What a whole delete will do; null on a host that only knows how to keep the folder and chats. */
+export const readBotDeletePlan = (bot: BotRef): Promise<BotDeletePlan | null> =>
+  callBotRpc(bot, 'bots.deletePlan', { botId: bot.id }).catch((error: unknown) => {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_330)) {
+      return null
+    }
+    throw error
+  })
