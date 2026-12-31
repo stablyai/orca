@@ -90,6 +90,7 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   /** Required, and asserted at install time — an absent policy must not degrade to a guess. */
   resolveClaudeAuthPolicy: () => Promise<ClaudeStructuredAuthPolicy> | ClaudeStructuredAuthPolicy
   assertQueuedMessageAllowed?: StructuredAgentSessionHostDeps['assertQueuedMessageAllowed']
+  chatPaused?: StructuredAgentSessionHostDeps['chatPaused']
   restartContinued?: StructuredAgentSessionHostDeps['restartContinued']
   usageLimitAutoContinue?: StructuredAgentSessionHostDeps['usageLimitAutoContinue']
   isWorkspaceGone?: StructuredAgentSessionHostDeps['isWorkspaceGone']
@@ -190,6 +191,7 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   /** The account home a structured launch would pin right now, for catalog
    *  reads with no session record. Absent disables the catalog surface. */
   resolveAgentAccountHome?: RuntimeAgentAccountHomeResolver
+  openCodeProfileStatus?: StructuredAgentSessionHostDeps['openCodeProfileStatus']
   resolveSwitchAccountHome?: StructuredAgentSessionHostDeps['resolveSwitchAccountHome']
   canSwitchAntigravityAccount?: StructuredAgentSessionHostDeps['canSwitchAntigravityAccount']
   /** See `StructuredAgentSessionHostDeps.launchAccountHome`. */

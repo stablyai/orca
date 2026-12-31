@@ -13,7 +13,7 @@ import {
   NativeChatDisclosureContext
 } from '../disclosure/native-chat-disclosure-store'
 
-export type NativeChatReasoningTailFollow = {
+type NativeChatReasoningTailFollow = {
   scrollerRef: React.RefObject<HTMLDivElement | null>
   contentRef: React.RefObject<HTMLDivElement | null>
   onScroll: (event: React.UIEvent<HTMLDivElement>) => void

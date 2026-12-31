@@ -35,14 +35,14 @@ type KnownFolders = WslMoveSavedFolders & { from: 'reported' | 'saved' }
 type CensusSession = Pick<SessionInfo, 'sessionId' | 'isAlive' | 'cwd' | 'wslDistro'>
 
 /** An in-process terminal: `cwd` is where it started, and nothing reports a later move. */
-export type WslMoveFallbackSession = {
+type WslMoveFallbackSession = {
   id: string
   cwd: string
   worktreeId?: string
   wslDistro?: string | null
 }
 
-export type WslMoveExitProofSources = {
+type WslMoveExitProofSources = {
   /** Null unless every daemon generation answered. */
   listSessions: () => Promise<readonly CensusSession[] | null>
   /** Degraded-mode PTYs absent from daemon censuses. */

@@ -1,4 +1,5 @@
 import type { PendingOutputRecord } from '../../protocol/daemon-rpc-contract'
+import { TERMINAL_HISTORY_LOG_MAX_BYTES } from './terminal-history-file-limits'
 
 // Length-prefixed frames let recovery stop at a torn append while retaining complete records.
 
@@ -14,7 +15,7 @@ const FRAME_CLEAR = 0x04
 // On Bun, writing unpaired surrogates directly costs more than copying encoded bytes.
 const WRITE_OUTPUT_DIRECTLY = !('bun' in process.versions)
 
-export type TerminalHistoryLogBatch = {
+type TerminalHistoryLogBatch = {
   seq: number
   records: PendingOutputRecord[]
 }
@@ -24,6 +25,10 @@ export type TerminalHistoryLogContents = {
   batches: TerminalHistoryLogBatch[]
   /** A torn final frame leaves the complete prefix safe to replay. */
   truncatedTail: boolean
+  /** The batch that lost its end to the cut. */
+  cutBatchSeq?: number
+  /** What follows the complete prefix is the start of a record, as an append that stopped halfway leaves it. */
+  endsInRecordStart?: boolean
 }
 
 export function encodeLogHeader(generation: number): Buffer {
@@ -104,10 +109,14 @@ export function decodeTerminalHistoryLog(buffer: Buffer): TerminalHistoryLogCont
   let current: TerminalHistoryLogBatch | null = null
   let offset = LOG_HEADER_BYTES
   let truncatedTail = false
+  let cutBatchSeq: number | undefined
+  let endsInRecordStart = false
 
   while (offset < buffer.length) {
     if (offset + 5 > buffer.length) {
       truncatedTail = true
+      cutBatchSeq = buffer.readUInt8(offset) === FRAME_BATCH ? undefined : current?.seq
+      endsInRecordStart = isFrameKind(buffer.readUInt8(offset))
       break
     }
     const kind = buffer.readUInt8(offset)
@@ -116,6 +125,11 @@ export function decodeTerminalHistoryLog(buffer: Buffer): TerminalHistoryLogCont
     const payloadEnd = payloadStart + payloadLength
     if (payloadEnd > buffer.length) {
       truncatedTail = true
+      cutBatchSeq = kind === FRAME_BATCH ? undefined : current?.seq
+      endsInRecordStart =
+        kind === FRAME_OUTPUT
+          ? payloadLength <= TERMINAL_HISTORY_LOG_MAX_BYTES
+          : (kind === FRAME_BATCH || kind === FRAME_RESIZE) && payloadLength === 4
       break
     }
 
@@ -158,7 +172,24 @@ export function decodeTerminalHistoryLog(buffer: Buffer): TerminalHistoryLogCont
     offset = payloadEnd
   }
 
-  return { generation, batches, truncatedTail }
+  // No append writes a batch without records.
+  if (!truncatedTail && current?.records.length === 0) {
+    truncatedTail = true
+    cutBatchSeq = current.seq
+    endsInRecordStart = true
+  }
+
+  return {
+    generation,
+    batches,
+    truncatedTail,
+    ...(cutBatchSeq ? { cutBatchSeq } : {}),
+    ...(endsInRecordStart ? { endsInRecordStart } : {})
+  }
+}
+
+function isFrameKind(kind: number): boolean {
+  return kind >= FRAME_BATCH && kind <= FRAME_CLEAR
 }
 
 function clampU16(value: number): number {

@@ -8,7 +8,11 @@ const { mainHttpFetchMock, netRequestMock } = vi.hoisted(() => ({
 
 vi.mock('electron', () => ({ net: { request: netRequestMock } }))
 vi.mock('../../network/http-client', () => ({
-  getMainHttpClient: () => ({ fetch: mainHttpFetchMock, proxySession: () => null })
+  getMainHttpClient: () => ({
+    request: netRequestMock,
+    fetch: mainHttpFetchMock,
+    proxySession: () => null
+  })
 }))
 
 const ORIGINAL_PLATFORM = process.platform

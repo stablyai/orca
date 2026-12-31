@@ -1,4 +1,4 @@
-import { createRawMarkdownCodeSpanScanner } from '../../../../../src/shared/markdown/markdown-code-span-runs'
+import { createRawMarkdownCodeSpanScanner } from '#shared/markdown/markdown-code-span-runs'
 import { oddBsAt } from './html-emphasis-delimiter'
 import { flanking } from './markdown-emphasis-boundaries'
 import { getDelimStream, type InlineDelimiterStream } from './markdown-inline-delimiters'

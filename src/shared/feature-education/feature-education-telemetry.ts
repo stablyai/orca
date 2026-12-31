@@ -51,7 +51,7 @@ export const TERMINAL_PANE_SPLIT_SOURCES = [
   'unknown'
 ] as const
 
-export type FeatureEducationSource = (typeof FEATURE_EDUCATION_SOURCES)[number]
+type FeatureEducationSource = (typeof FEATURE_EDUCATION_SOURCES)[number]
 export type ContextualTourOutcome = (typeof CONTEXTUAL_TOUR_OUTCOMES)[number]
 export type SetupGuideSource = (typeof SETUP_GUIDE_SOURCES)[number]
 export type SetupGuideCloseOutcome = (typeof SETUP_GUIDE_CLOSE_OUTCOMES)[number]

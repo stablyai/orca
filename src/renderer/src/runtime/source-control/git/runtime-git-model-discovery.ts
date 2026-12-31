@@ -1,4 +1,4 @@
-import { TEXT_GENERATION_CLIENT_TIMEOUT_MS } from '../../../../../shared/text-generation/text-generation-client-timeout'
+import { TEXT_GENERATION_CLIENT_TIMEOUT_MS } from '#shared/text-generation/text-generation-client-timeout'
 import {
   resolveLocalWorktreePath,
   type RuntimeDiscoverCommitMessageModelsResult,

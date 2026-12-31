@@ -6,7 +6,7 @@ import {
   PLUGIN_VIEW_REQUEST_CHANNEL,
   type PluginViewReply,
   type PluginViewRequestBody
-} from '../../../shared/plugins/view/plugin-view-protocol'
+} from '#shared/plugins/view/plugin-view-protocol'
 import { pluginViewReplySchema } from './plugin-view-reply-schema'
 
 export const PLUGIN_VIEW_RENDERER_UNAVAILABLE = 'renderer_unavailable'

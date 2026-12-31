@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Bot } from '#shared/bot-types'
 import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
-import type { LocalActionContext } from '../local-connectors/chat-actions'
+import { NoSuchLocalPlaceError, type LocalActionContext } from '../local-connectors/chat-actions'
 import { handleLarkAttach } from './lark-action-attach'
 import { LarkApiError } from './lark-http-transport'
 import { sendLarkFiles } from './lark-outbound-files'
@@ -15,6 +15,7 @@ import { tellNamesakesApart } from '#shared/bots/access/bot-people-found'
 import { invalidateLarkDirectory, listLarkCandidatePeople } from './lark-people-directory'
 import { LarkStateStore } from './lark-state-store'
 import { larkChatActions } from './lark-actions'
+import { clearLarkChatMembers } from './lark-chat-members'
 import { normalizeLarkEmoji } from './lark-emoji'
 
 const APP_ID = 'cli_test_app'
@@ -30,6 +31,7 @@ const TEST_BOT = {
 
 function makeFakeRig(overrides: Record<string, unknown> = {}) {
   invalidateLarkDirectory(APP_ID)
+  clearLarkChatMembers()
   const stateStore = new LarkStateStore(':memory:')
   stateStore.recordSeenPerson(APP_ID, 'ou_nora', 'Nora')
   stateStore.upsertThread({
@@ -139,7 +141,8 @@ function makeFakeRig(overrides: Record<string, unknown> = {}) {
   const context = {
     bot: TEST_BOT,
     runtime: { parts: { bots: { larkHost: host } } },
-    wakingTarget: null
+    wakingTarget: null,
+    readIsFor: async () => ({ kind: 'owner' })
   } as unknown as LocalActionContext
   return { client, host, context, stateStore }
 }
@@ -363,6 +366,63 @@ describe('Feishu / Lark local actions', () => {
     })
   })
 
+  it('says who is in a group results may go to, and refuses one the bot is not in', async () => {
+    clearLarkChatMembers(APP_ID)
+    const { context } = makeFakeRig({
+      authedGet: vi.fn(async () => ({
+        data: { users: [{ member_id: 'ou_nora', name: 'Nora' }], has_more: false }
+      }))
+    })
+    const find = (written: string) =>
+      larkChatActions.resultPlace(context.runtime, TEST_BOT, written)
+    const place = await find('Ops Group')
+    expect(place).toMatchObject({
+      ref: `lark:${APP_ID}:${CHAT_ID}`,
+      label: 'Ops Group (Lark group)'
+    })
+    expect((await find(`feishu:${CHAT_ID}`)).ref).toBe(place.ref)
+    expect(await place.hasPerson({ workspaceId: APP_ID, userId: 'ou_nora' })).toBe(true)
+    expect(await place.hasPerson({ workspaceId: APP_ID, userId: 'ou_alex' })).toBe(false)
+    // The same id in another app is another person.
+    expect(await place.hasPerson({ workspaceId: 'cli_other', userId: 'ou_nora' })).toBe(false)
+    await expect(find(`lark:${APP_ID}:oc_private`)).rejects.toThrow(
+      "isn't in the Feishu / Lark group"
+    )
+  })
+
+  it('never takes one of two groups of a name because the other is far down the list', async () => {
+    const pages = Array.from({ length: 7 }, (_, page) =>
+      Array.from({ length: 100 }, (__, i) => ({
+        chatId: `oc_${page}x${i}`,
+        name: `G ${page} ${i}`
+      }))
+    )
+    pages[0]![3]!.name = 'Launch'
+    pages[6]![3]!.name = 'Launch'
+    let last = pages.length
+    const listChats = vi.fn(async ({ pageToken }: { pageToken?: string }) => {
+      const page = Number(pageToken ?? 0)
+      if (page >= last) {
+        throw new Error('no answer')
+      }
+      const hasMore = page + 1 < pages.length
+      return { items: pages[page]!, hasMore, ...(hasMore ? { pageToken: String(page + 1) } : {}) }
+    })
+    const { context } = makeFakeRig({ listChats })
+    const find = (written: string) =>
+      larkChatActions.resultPlace(context.runtime, TEST_BOT, written)
+    await expect(find('Launch')).rejects.toThrow(`lark:${APP_ID}:oc_6x3`)
+    expect((await find('feishu:oc_6x9')).ref).toBe(`lark:${APP_ID}:oc_6x9`)
+    await expect(find('Lunch')).rejects.toBeInstanceOf(NoSuchLocalPlaceError)
+    // Not every group could be listed: that is no "no", and no lone match either.
+    last = 3
+    for (const written of ['Launch', 'Lunch']) {
+      const refused = find(written)
+      await expect(refused).rejects.toThrow('ref')
+      await expect(refused).rejects.not.toBeInstanceOf(NoSuchLocalPlaceError)
+    }
+  })
+
   it('enforces own-message-only on edit and delete and supports emoji add/remove', async () => {
     const { context, client } = makeFakeRig()
     expect(normalizeLarkEmoji('👍')).toBe('THUMBSUP')
@@ -424,6 +484,52 @@ describe('Feishu / Lark local actions', () => {
       otherRig.context
     )
     expect(delOther).toMatchObject({ ok: false, refusal: 'not_own' })
+  })
+
+  it('pins and unpins a message, and says why a group takes no pin', async () => {
+    const asked: string[] = []
+    let refusal: { code: number; msg: string } | null = null
+    const { context, host } = makeFakeRig()
+    const client = new LarkRestClient({
+      appId: APP_ID,
+      appSecret: 'sec_test',
+      region: 'lark',
+      fetchImpl: async (input, init) => {
+        const { pathname } = new URL(String(input))
+        if (pathname.endsWith('/internal')) {
+          return Response.json({ code: 0, tenant_access_token: 't', expire: 7200 })
+        }
+        asked.push(
+          `${init?.method} ${pathname} ${typeof init?.body === 'string' ? init.body : ''}`.trim()
+        )
+        return refusal
+          ? Response.json(refusal, { status: 400 })
+          : Response.json({ code: 0, data: {} })
+      }
+    })
+    Object.assign(host, { getRestClient: () => client })
+    const pin = (args: { remove?: true }) =>
+      larkChatActions.act({ verb: 'pin', ref: `lark:${APP_ID}:${CHAT_ID}::om_own`, args }, context)
+
+    expect(await pin({})).toMatchObject({ ok: true, result: { target: { label: 'pinned' } } })
+    expect(await pin({ remove: true })).toMatchObject({
+      ok: true,
+      result: { target: { label: 'unpinned' } }
+    })
+    expect(asked).toEqual([
+      'POST /open-apis/im/v1/pins {"message_id":"om_own"}',
+      'DELETE /open-apis/im/v1/pins/om_own'
+    ])
+
+    refusal = { code: 230046, msg: 'No Permission to Pin/Unpin messages in the chat.' }
+    expect(await pin({})).toMatchObject({
+      message:
+        'Only the owner and admins of that Feishu / Lark group can pin messages. Nothing changed.'
+    })
+    refusal = { code: 230027, msg: 'Lack of necessary permissions.' }
+    expect(await pin({})).toMatchObject({
+      message: expect.stringContaining('groups with people from outside the company')
+    })
   })
 
   it.each([
@@ -590,7 +696,12 @@ describe('Feishu / Lark local actions', () => {
       { kind: 'chat', appId: APP_ID, chatId: CHAT_ID },
       'Ops Group',
       { filePath, text: 'Here is the report', postId: 'upload-503' },
-      { bot, runtime: { parts: { bots: {} } }, wakingTarget: null }
+      {
+        bot,
+        runtime: { parts: { bots: {} } },
+        wakingTarget: null,
+        readIsFor: async () => ({ kind: 'owner' })
+      }
     )
 
     expect(client.lastErrors()).toMatchObject([{ path: '/open-apis/im/v1/files', httpStatus: 503 }])

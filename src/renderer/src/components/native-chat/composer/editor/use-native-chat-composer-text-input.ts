@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import { flushSync } from 'react-dom'
 import { notifyNativeChatComposerState } from '@/store/native-chat/mounted-composers/native-chat-composer-mount'
+import { noteNativeChatImeTyping } from '@/store/native-chat/mounted-composers/native-chat-composer-ime-hold'
 import { useMacHangulSendChord } from '@/lib/text-input/ime/mac-hangul-send-chord'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { NativeChatComposerFieldProps } from '../../native-chat-composer-field-props'
@@ -58,10 +59,12 @@ export function useNativeChatComposerTextInput({
       // Settle the interrupted composition before the new one takes browser ownership.
       flushSync(() => settleImeValue(textareaRef.current!))
     }
+    noteNativeChatImeTyping(draftScopeKey, 'ime')
     deferredImeClear.begin(textareaRef.current!)
     imeEnterGesture.setComposing(true)
   })
   const compositionEnd = useLatestHandler((event: React.CompositionEvent<HTMLDivElement>) => {
+    noteNativeChatImeTyping(draftScopeKey, 'ime')
     const compositionWasActive = imeEnterGesture.isComposing()
     imeEnterGesture.setComposing(false)
     if (compositionWasActive) {

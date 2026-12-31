@@ -2,10 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type React from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
-import { initialContentForNewFile } from '../../../../../../shared/editor/notebooks/new-ipynb-content'
-import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
-import { getUtf8ByteLength } from '../../../../../../shared/text/utf8-byte-limits'
-import { renamedFileName } from '../../../../../../shared/file-names/renamed-file-name'
+import { initialContentForNewFile } from '#shared/editor/notebooks/new-ipynb-content'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
+import { getUtf8ByteLength } from '#shared/text/utf8-byte-limits'
+import { renamedFileName } from '#shared/file-names/renamed-file-name'
 import { basename, dirname, getRelativePathInsideRoot, joinPath } from '@/lib/path'
 import { renameFileOnDisk } from '@/lib/editor/file-operations/rename-file'
 import type { InlineInput } from './file-explorer-inline-input-row'
@@ -17,7 +17,7 @@ import {
 } from '@/lib/files/explorer/fileExplorerUndoRedo'
 import {
   createRuntimePath,
-  deleteRuntimePath
+  discardRuntimePath
 } from '@/runtime/files/mutations/runtime-file-mutation-client'
 import {
   captureFileExplorerOperationGuard,
@@ -169,6 +169,7 @@ export function useFileExplorerInlineInput({
         depth: node.depth,
         existingName: node.name,
         existingPath: node.path,
+        existingIsDirectory: node.isDirectory,
         operationOwner: node.operationOwner
       }),
     []
@@ -245,7 +246,7 @@ export function useFileExplorerInlineInput({
               undo: async () => {
                 const context = currentContext()
                 await assertCreatedPathUnchanged(context, fullPath, kind)
-                await deleteRuntimePath(context, fullPath, kind === 'directory')
+                await discardRuntimePath(context, fullPath, kind === 'directory')
                 await refreshDir(parentForRefresh)
               },
               redo: async () => {

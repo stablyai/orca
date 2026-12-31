@@ -1,4 +1,3 @@
-import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { shallow } from '@/store/shallow'
 import { sameAgentLaunchPickerModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -8,30 +7,23 @@ import { Terminal } from 'lucide-react'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
-import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
-import { sayStartPageSessionOption } from '../native-chat/session/options/controls/native-chat-session-option-labels-text'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { AgentMenuLoadingRows } from './launch-menu/AgentMenuLoadingRows'
-import { rowLabel } from './launch-menu/agent-menu-row-presentation'
 import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { useAgentPickerDraftScope } from './agent-launch-picker-drafts'
 import type { AgentLaunchPickerMenu } from './AgentLaunchPickerMenu'
 import type { AgentPickerRailVariant } from './AgentPickerAgentRail'
-import { isAgentMenuZeroReady } from '../../../../shared/agent-launch/picker/agent-launch-picker-listing'
-import { AgentLaunchPickerTrigger, agentSurfaceName } from './AgentLaunchPickerTriggerLabel'
+import { isAgentMenuZeroReady } from '#shared/agent-launch/picker/agent-launch-picker-listing'
+import { AgentLaunchPickerTrigger } from './AgentLaunchPickerTriggerLabel'
 import { useAgentLaunchPickerTypedQuery } from './use-agent-launch-picker-typed-query'
 import type { AgentLaunchDefaultsFields } from './AgentLaunchDefaultsFields'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import type { AgentPickerChoice } from './agent-picker-search-rows'
 import { agentPickerBlankTerminalMatches } from '@/lib/agent-catalog/agent-picker-search'
-import {
-  agentLaunchSetupState,
-  agentLaunchSetupSummaryParts,
-  rememberPickedAgentModel,
-  usePickedAgentModel
-} from './agent-launch-setup-state'
+import { rememberPickedAgentModel } from './agent-launch-setup-state'
+import { useAgentLaunchPickerFieldText } from './use-agent-launch-picker-field-text'
 import { useAgentLaunchPickerInventory } from './use-agent-launch-picker-inventory'
 import { closedAgentPickerReads } from './use-closed-agent-picker-inventory'
 import {
@@ -46,7 +38,7 @@ import {
   agentPickerDraft,
   type AgentPickerDraft,
   type AgentPickerEntry
-} from '../../../../shared/agent-launch/picker/agent-launch-picker'
+} from '#shared/agent-launch/picker/agent-launch-picker'
 
 const AGENT_LAUNCH_PICKER_SIDE_OFFSET = 4
 const AGENT_LAUNCH_PICKER_COLLISION_PADDING = 8
@@ -164,7 +156,6 @@ export const AgentLaunchPicker = memo(
     Pick<ComponentProps<typeof DropdownMenuContent>, 'onCloseAutoFocus'>) {
     const t = useTranslate()
     const isSwitcher = variant === 'switcher'
-    const languageRevision = useUiLanguageRevision()
     const ownDraftScope = useAgentPickerDraftScope()
     const trigger = useRef<HTMLButtonElement>(null)
     const searchInput = useRef<HTMLInputElement>(null)
@@ -239,7 +230,6 @@ export const AgentLaunchPicker = memo(
         onCatalogOpen?.(tuiAgent)
       }
     }, [open, suppliedEntries, tuiAgent, onCatalogOpen])
-    const chosen = !LaunchDefaultsFields && !suppliedEntries && (chip ? 'options' : true)
     const entry = entries.find((entry) => entry.agent === agent)
     const draft = entry
       ? ((value?.agent === entry.agent ? value : undefined) ??
@@ -263,53 +253,6 @@ export const AgentLaunchPicker = memo(
       },
       [onPick, recordPick]
     )
-    // Why keyed on the draft's content and UI language: forms re-derive an equal draft on every
-    // render, the summary rebuilds the agent's model catalog, and its labels are translated.
-    const summaryKey =
-      entry && draft && !setupDisabled && triggerLabel === undefined
-        ? JSON.stringify([languageRevision, draft])
-        : null
-    const pickedModel = usePickedAgentModel(
-      entry?.agent,
-      entry?.rows[0]?.executionHostId,
-      draft?.choices.model
-    )
-    const summary = useMemo((): { model?: string; options: string[]; parts: string[] } => {
-      if (!entry || !summaryKey) {
-        return { options: [], parts: [] }
-      }
-      const [, parsed]: [unknown, AgentPickerDraft] = JSON.parse(summaryKey)
-      const modelId = parsed.choices.model
-      const listed =
-        entry.catalog.origin !== 'unknown' &&
-        entry.catalog.models.some((model) => model.id === modelId)
-      const state = agentLaunchSetupState(
-        pickedModel && !listed
-          ? {
-              ...entry,
-              catalog: {
-                origin: 'probe',
-                fetchedAt: 0,
-                models: [
-                  ...(entry.catalog.origin === 'unknown' ? [] : entry.catalog.models),
-                  pickedModel
-                ]
-              }
-            }
-          : entry,
-        parsed
-      )
-      const { model, level, fast, speedLabel } = agentLaunchSetupSummaryParts(
-        entry,
-        state,
-        defaultModelLabel,
-        chosen,
-        chip ? sayStartPageSessionOption : undefined
-      )
-      const speed = fast || chip ? speedLabel : undefined
-      const options = [level, speed].filter((part): part is string => Boolean(part))
-      return { model, options, parts: model ? [model, ...options] : options }
-    }, [entry, summaryKey, pickedModel, defaultModelLabel, chosen, chip])
     const surface =
       entry && !setupDisabled && !selectAgentOnTab && !entry.textGeneration
         ? cli
@@ -318,31 +261,21 @@ export const AgentLaunchPicker = memo(
         : cli
           ? 'terminal'
           : undefined
-    const selectLabel = t('agentPicker.select', 'Select agent')
-    const surfaceAside = chip || triggerLabel !== undefined || !agent ? undefined : surface
-    const baseLabel = entry?.label ?? (agent ? getAgentLabel(agent) : selectLabel)
-    const agentLabel = !agent
-      ? (emptyLabel ?? selectLabel)
-      : surfaceAside
-        ? baseLabel
-        : surface === 'terminal' && tuiAgent
-          ? rowLabel({ kind: 'cli', agent: tuiAgent }, t)
-          : surface === 'chat'
-            ? `${baseLabel} ${t('agentPicker.chatTag', '(Chat)')}`
-            : baseLabel
-    const terminalPill = chip && agent && triggerLabel === undefined && surface === 'terminal'
-    const shownLabel = triggerLabel ?? (terminalPill ? (summary.model ?? baseLabel) : agentLabel)
-    const shownDetail = triggerLabel
-      ? triggerDetail
-      : terminalPill
-        ? summary.options.join(' ')
-        : agent
-          ? summary.parts.join(' · ')
-          : undefined
-    const triggerName =
-      shownLabel === selectLabel
-        ? selectLabel
-        : `${selectLabel}, ${[shownLabel, shownDetail].filter(Boolean).join(' ')}${surfaceAside ? `, ${agentSurfaceName(surfaceAside, t)}` : terminalPill ? `, ${t('agentPicker.inTerminal', 'in terminal')}` : ''}`
+    const { label, detail, spokenName, surfaceAside, terminalPill } = useAgentLaunchPickerFieldText(
+      {
+        agent,
+        entry,
+        draft,
+        surface,
+        chip,
+        setupDisabled,
+        labelOverride: triggerLabel,
+        overrideDetail: triggerDetail,
+        emptyLabel,
+        defaultModelLabel,
+        chosenOnly: !LaunchDefaultsFields && !suppliedEntries && (chip ? 'options' : true)
+      }
+    )
     const close = useCallback(() => setOpen(false), [setOpen])
     useEffect(() => AgentLaunchPickerPopupBody.preload(), [])
     const searchable = setupDisabled || entries.length > 0
@@ -372,7 +305,7 @@ export const AgentLaunchPicker = memo(
           <AgentLaunchPickerTrigger
             triggerRef={trigger}
             chip={chip}
-            triggerName={triggerName}
+            triggerName={spokenName}
             disabled={disabled}
             open={open}
             settled={settled || !!getPendingEntries}
@@ -380,12 +313,12 @@ export const AgentLaunchPicker = memo(
               triggerIcon ??
               (agent ? <AgentVariantIcon agent={agent} size={chip ? 12 : 14} /> : null)
             }
-            label={shownLabel}
-            detail={shownDetail}
+            label={label}
+            detail={detail}
             effortOf={{ agent, model: chatModel, effort }}
             muted={Boolean(triggerIcon)}
             surface={surfaceAside}
-            terminalBadge={Boolean(terminalPill)}
+            terminalBadge={terminalPill}
             isDefault={defaultChoice !== null && defaultAgent === defaultChoice}
             onSetDefault={
               !disabled && settled && onSetDefault && defaultChoice !== null
@@ -501,7 +434,9 @@ export const AgentLaunchPicker = memo(
             ) : model.state === 'loading' ? (
               <AgentMenuLoadingRows count={model.placeholderCount} variant="launch" />
             ) : (
-              <DropdownMenuItem disabled>{selectLabel}</DropdownMenuItem>
+              <DropdownMenuItem disabled>
+                {t('agentPicker.select', 'Select agent')}
+              </DropdownMenuItem>
             )}
           </DropdownMenuContent>
         </DropdownMenu>

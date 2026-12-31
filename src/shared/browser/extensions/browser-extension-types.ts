@@ -59,7 +59,7 @@ export const BROWSER_EXTENSIONS_CHANGED_CHANNEL = 'browserExtensions:changed'
 
 export type BrowserExtensionListParams = { profileId?: string }
 /** What the CLI lists: no icon data or permission lists, which would bloat agent context. */
-export type BrowserExtensionSummary = Pick<
+type BrowserExtensionSummary = Pick<
   BrowserExtensionListing,
   'id' | 'name' | 'version' | 'source' | 'path' | 'enabled' | 'loadError'
 >

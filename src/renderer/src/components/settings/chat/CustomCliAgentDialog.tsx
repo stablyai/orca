@@ -1,7 +1,8 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useContext, useEffect, useId, useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { customAcpAgentIdFromName } from '#shared/acp/custom-acp-agents'
 import type { CustomCliAgentConfig } from '#shared/agent-launch/custom-cli-agents'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { Button } from '../../ui/button'
@@ -19,6 +20,9 @@ import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
 import { Textarea } from '../../ui/textarea'
+import { useMcpHostPlatform } from '../mcp-servers/mcp-server-agents'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
+import { CustomAgentDirtyContext } from './CustomAcpAgentDialog'
 import { CustomCliAdvancedFields } from './CustomCliAdvancedFields'
 import {
   getBuiltInCliProfilePresets,
@@ -28,9 +32,10 @@ import {
   type CustomCliAgentFormState
 } from './custom-cli-agent-form'
 
-export type CustomCliAgentFormProps = {
+type CustomCliAgentFormProps = {
   initial?: CustomCliAgentConfig | null
   existingIds: readonly string[]
+  target: RuntimeClientTarget
   onSave: (agent: CustomCliAgentConfig) => Promise<void> | void
   onClose: () => void
   onCancel?: () => void
@@ -230,12 +235,14 @@ function CustomCliCoreFields({
 export function CustomCliAgentForm({
   initial,
   existingIds,
+  target,
   onSave,
   onClose,
   onCancel,
   embedded = false
 }: CustomCliAgentFormProps): React.JSX.Element {
   const t = useTranslate()
+  const platform = useMcpHostPlatform(target)
   const baseId = useId()
   const isEditing = Boolean(initial)
   const [form, setForm] = useState<CustomCliAgentFormState>(() =>
@@ -245,13 +252,21 @@ export function CustomCliAgentForm({
   const [error, setError] = useState<string | null>(null)
   const [advancedOpen, setAdvancedOpen] = useState(() => hasCustomCliAdvancedFields(initial))
   const mountedRef = useRef(true)
+  const [initialForm] = useState(() => initialCustomCliAgentFormState(initial))
+  const onDirtyChange = useContext(CustomAgentDirtyContext)
 
   useEffect(() => {
     mountedRef.current = true
     return () => {
       mountedRef.current = false
+      onDirtyChange?.(false)
     }
-  }, [])
+  }, [onDirtyChange])
+  useEffect(() => {
+    const current = { ...form, idTouched: false }
+    const baseline = { ...initialForm, idTouched: false }
+    onDirtyChange?.(JSON.stringify(current) !== JSON.stringify(baseline))
+  }, [form, initialForm, onDirtyChange])
 
   const otherIds = isEditing ? existingIds.filter((id) => id !== initial?.id) : existingIds
   const derivedId =
@@ -290,7 +305,7 @@ export function CustomCliAgentForm({
     if (saving) {
       return
     }
-    const result = parseCustomCliAgentForm(form, derivedId, otherIds, t, initial)
+    const result = parseCustomCliAgentForm(form, derivedId, otherIds, t, platform, initial)
     if (!result.ok) {
       setError(result.error)
       return
@@ -399,25 +414,39 @@ export function CustomCliAgentDialog({
   onOpenChange,
   initial,
   existingIds,
+  target,
   onSave
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   initial?: CustomCliAgentConfig | null
   existingIds: readonly string[]
+  target: RuntimeClientTarget
   onSave: (agent: CustomCliAgentConfig) => Promise<void> | void
 }): React.JSX.Element {
+  const [dirty, setDirty] = useState(false)
+  const guardOutsideDismiss = preventOutsideDismissWhenDirty(() => dirty)
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {open ? (
-        <DialogContent surface="security" scrollable className="sm:max-w-lg">
-          <CustomCliAgentForm
-            key={initial?.id ?? 'new'}
-            initial={initial}
-            existingIds={existingIds}
-            onSave={onSave}
-            onClose={() => onOpenChange(false)}
-          />
+        <DialogContent
+          surface="security"
+          scrollable
+          className="sm:max-w-lg"
+          onPointerDownOutside={guardOutsideDismiss}
+          onInteractOutside={guardOutsideDismiss}
+        >
+          <CustomAgentDirtyContext.Provider value={setDirty}>
+            <CustomCliAgentForm
+              key={initial?.id ?? 'new'}
+              initial={initial}
+              existingIds={existingIds}
+              target={target}
+              onSave={onSave}
+              onClose={() => onOpenChange(false)}
+            />
+          </CustomAgentDirtyContext.Provider>
         </DialogContent>
       ) : null}
     </Dialog>

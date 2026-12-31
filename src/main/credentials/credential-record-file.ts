@@ -1,0 +1,80 @@
+import { chmod, mkdir, readFile, unlink } from 'node:fs/promises'
+import { dirname } from 'node:path'
+import * as z from 'zod'
+import { isFileMissing } from '#shared/errors/errno-code'
+import type { IntegrationCredentialService } from '#shared/secure-storage/integration-credential-errors'
+import { credentialFileIsAbsent, inCredentialFileOrder } from './credential-file-io'
+import {
+  CredentialDecryptionError,
+  readStoredCredentialToken,
+  restrictCredentialFileToOwner,
+  writeEncryptedCredential
+} from './integration-credential-file'
+
+/**
+ * Login records by key in one encrypted, owner-only file: `{ version: 1, [listKey]: records }`.
+ * There is no file while there are no records.
+ */
+export class CredentialRecordFile<T> {
+  private readonly fileSchema: z.ZodType<Record<string, unknown>>
+  private readonly recordsSchema: z.ZodType<Record<string, T>>
+
+  constructor(
+    readonly path: string,
+    private readonly service: IntegrationCredentialService,
+    private readonly listKey: string,
+    recordSchema: z.ZodType<T>
+  ) {
+    this.fileSchema = z.looseObject({ version: z.literal(1) })
+    this.recordsSchema = z.record(z.string().min(1), recordSchema)
+  }
+
+  /** Runs a read or a read-change-write; none of this file starts before the last one ended. */
+  serialized<R>(operation: () => Promise<R>): Promise<R> {
+    return inCredentialFileOrder(`${this.path}.mutation`, operation)
+  }
+
+  async read(): Promise<Record<string, T>> {
+    if (await credentialFileIsAbsent(this.path)) {
+      return {}
+    }
+    const raw = await readFile(this.path)
+    const token = await readStoredCredentialToken(this.service, raw)
+    if (!token) {
+      return {}
+    }
+    let parsedJson: unknown
+    try {
+      parsedJson = JSON.parse(token)
+    } catch {
+      throw new CredentialDecryptionError(this.service)
+    }
+    const file = this.fileSchema.safeParse(parsedJson)
+    const records = this.recordsSchema.safeParse(file.data?.[this.listKey])
+    if (!records.success) {
+      throw new CredentialDecryptionError(this.service)
+    }
+    return records.data
+  }
+
+  async write(records: Record<string, T>): Promise<void> {
+    if (Object.keys(records).length === 0) {
+      try {
+        await unlink(this.path)
+      } catch (error) {
+        if (!isFileMissing(error)) {
+          throw error
+        }
+      }
+      return
+    }
+    const dir = dirname(this.path)
+    await mkdir(dir, { recursive: true, mode: 0o700 })
+    try {
+      await chmod(dir, 0o700)
+    } catch {}
+    const payload = JSON.stringify({ version: 1, [this.listKey]: records })
+    await writeEncryptedCredential(this.service, this.path, payload)
+    await restrictCredentialFileToOwner(this.path)
+  }
+}

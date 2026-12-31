@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import {
   execOrcadRemote,
+  readOrcadRemote,
   withoutAbortSignal,
   type OrcadRemoteExecTarget
 } from '../install/orcad-remote-runtime-control'
@@ -220,7 +221,7 @@ export async function orcadActivationFenceExists(
 ): Promise<boolean> {
   const lockDir = orcadActivationFenceLockDir(options.host, options.remoteHome)
   const answer = (
-    await execOrcadRemote(options, probeInstallLockExistsCommand(options.host, lockDir))
+    await readOrcadRemote(options, probeInstallLockExistsCommand(options.host, lockDir))
   ).trim()
   if (answer !== 'LOCKED' && answer !== 'OPEN') {
     throw new Error('The activation fence probe returned no verifiable answer.')
@@ -263,11 +264,7 @@ function activationCleanupTarget(options: OrcadActivationLockOptions): OrcadActi
 }
 
 /** Rename then check ownership, restoring foreign entries so stalled release cannot delete a successor's state. */
-export function posixReleaseFenceCommand(
-  fence: OrcadFence,
-  journal: string,
-  lockRoot: string
-): string {
+function posixReleaseFenceCommand(fence: OrcadFence, journal: string, lockRoot: string): string {
   const lock = quotePosixShell(fence.lockDir)
   const journalPath = quotePosixShell(journal)
   const stamp = quotePosixShell(journalFenceStamp(fence.token))

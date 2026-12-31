@@ -4,15 +4,15 @@ import type {
   ListDetectedWorktreesArgs,
   LocalDetectedWorktreeRequest,
   ProviderRequestId
-} from '../../../../../../shared/worktree/catalog/detected-worktree-provider-contract'
+} from '#shared/worktree/catalog/detected-worktree-provider-contract'
 
-export type WaiterLeaseId = string & {
+type WaiterLeaseId = string & {
   readonly __waiterLeaseId: unique symbol
 }
 
-export type DetectedWorktreeRefreshReleaseReason = 'superseded' | 'invalidated' | 'stopped'
+type DetectedWorktreeRefreshReleaseReason = 'superseded' | 'invalidated' | 'stopped'
 
-export type DetectedWorktreeRefreshReleaseOutcome =
+type DetectedWorktreeRefreshReleaseOutcome =
   | 'retained'
   | 'cancel-started'
   | 'cancel-failed'
@@ -26,11 +26,11 @@ export type DetectedWorktreeRefreshLease = {
   release(reason: DetectedWorktreeRefreshReleaseReason): DetectedWorktreeRefreshReleaseOutcome
 }
 
-export type DetectedWorktreeRefreshProviderInput =
+type DetectedWorktreeRefreshProviderInput =
   | Omit<LocalDetectedWorktreeRequest, 'providerRequestId'>
   | Omit<DirectSshDetectedWorktreeRequest, 'providerRequestId'>
 
-export type DetectedWorktreeRefreshLeaseRegistryOptions = {
+type DetectedWorktreeRefreshLeaseRegistryOptions = {
   startProviderRequest(
     request: ListDetectedWorktreesArgs
   ): Promise<HostQualifiedDetectedWorktreeResult>
@@ -56,7 +56,7 @@ type ProviderInvocation = {
   joinable: boolean
 }
 
-export type DetectedWorktreeRefreshLeaseRegistry = {
+type DetectedWorktreeRefreshLeaseRegistry = {
   acquire(
     publicKey: string,
     input: DetectedWorktreeRefreshProviderInput,

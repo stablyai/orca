@@ -3,7 +3,7 @@ import type { SectionRepo } from '../../worktree/workspace-list/workspace-list-t
 import { sectionRepoColor } from '../../worktree/repositories/workspace-filter-repos'
 import { readMobileRepoIcon, type MobileHostRepoIcon } from '../host-screen-reply-schema'
 
-export type RepoLook = { color: string; icon: MobileHostRepoIcon | null }
+type RepoLook = { color: string; icon: MobileHostRepoIcon | null }
 
 function buildRepoLookById(
   repoById: ReadonlyMap<string, SectionRepo>

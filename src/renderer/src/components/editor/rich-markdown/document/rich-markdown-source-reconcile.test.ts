@@ -4,7 +4,7 @@ import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-h
 import { createRichMarkdownExtensions } from '../schema/rich-markdown-extensions'
 import { normalizeEmptyListItems } from '../schema/rich-markdown-normalize'
 import { createRichMarkdownEditorCodec } from './rich-markdown-source-transport'
-import { reconcileSerializedMarkdown } from './rich-markdown-source-reconcile'
+import { reconcileSerializedMarkdown } from '#shared/markdown/rich-markdown-source/rich-markdown-source-reconcile'
 
 function createEditor(source: string): Editor {
   const codec = createRichMarkdownEditorCodec()
@@ -282,6 +282,27 @@ describe('reconcileSerializedMarkdown', () => {
       ).toBe(originalSource.replace(`${mark}b`, `${mark === '-  ' ? '   ' : '    '}${mark}b`))
     }
   )
+
+  it('leaves the other wrapped items as they are when an item leaves the list', () => {
+    const originalSource = '* a\n  a\n* b\n  b\n* c\n  c\n'
+    const editor = createEditor(originalSource)
+    try {
+      const baseCanonical = editor.getMarkdown()
+      editor.commands.setTextSelection(10)
+      editor.commands.liftListItem('listItem')
+
+      expect(
+        reconcileSerializedMarkdown({
+          originalSource,
+          baseCanonical,
+          edited: editor.getMarkdown(),
+          roundTrip: realRoundTrip
+        })
+      ).toBe('* a\n  a\n\nb\nb\n\n* c\n  c\n')
+    } finally {
+      editor.destroy()
+    }
+  })
 
   it('keeps steps under a quote a list when the list around them becomes bullets', () => {
     const originalSource = '1. a\n   > q\n   2. b\n   3. c\n'

@@ -5,7 +5,7 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { CLIENT_ENVIRONMENT_PREFIX, isClientEnvironment } from './client-ask-environment'
 
-export type ClientAskReply = { id: string; body: string; payload: string | null }
+type ClientAskReply = { id: string; body: string; payload: string | null }
 
 type SentClientAsk = {
   threadId: string | null

@@ -1,4 +1,4 @@
-import { isFiniteNumber } from '../../../../src/shared/validation/finite-number'
+import { isFiniteNumber } from '#shared/validation/finite-number'
 
 const BROWSER_SCREENCAST_KIND = 0x62
 const BROWSER_SCREENCAST_VERSION = 1

@@ -28,7 +28,7 @@ export function useSortableTabRename({
   const committedOrCancelledRef = useRef(false)
 
   const handleRenameOpen = useCallback(() => {
-    if (!renamable) {
+    if (!renamable || isEditing) {
       return
     }
     committedOrCancelledRef.current = false
@@ -37,7 +37,7 @@ export function useSortableTabRename({
     initialValueRef.current = initial
     setRenameValue(initial)
     setIsEditing(true)
-  }, [customTitle, title, renamable])
+  }, [customTitle, title, renamable, isEditing])
 
   const commitRename = useCallback(() => {
     if (committedOrCancelledRef.current) {

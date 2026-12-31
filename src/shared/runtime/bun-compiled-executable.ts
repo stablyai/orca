@@ -7,7 +7,7 @@ export function isBunVirtualPath(scriptPath: string | undefined): boolean {
 
 declare const Bun: { main?: unknown } | undefined
 
-function readBunMain(): string | undefined {
+export function readBunMain(): string | undefined {
   // oxlint-disable-next-line unicorn/no-typeof-undefined -- Bun is an optional runtime global; direct comparison throws ReferenceError in Node/Electron.
   return typeof Bun !== 'undefined' && typeof Bun.main === 'string' ? Bun.main : undefined
 }

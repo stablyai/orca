@@ -17,7 +17,7 @@ import {
   workspaceIdentityOf,
   type WindowClaim
 } from '#shared/window-ownership/window-claims'
-import { desiredOwners } from '#shared/window-ownership/window-owner-resolution'
+import { desiredOwners } from '#shared/window-ownership/window-ownership.test-fixture'
 import type {
   OwnershipMoveFailedNotice,
   OwnershipReleaseRequest,

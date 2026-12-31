@@ -19,6 +19,7 @@ import {
 import {
   cancelBotToolSignInAttempt,
   finishBotToolSignInAttempt,
+  isBotToolSignInOpen,
   startBotToolSignInAttempt,
   waitBotToolSignInAttempt
 } from '../../../../../bots/tool-oauth/bot-tool-sign-in-attempts'
@@ -71,9 +72,10 @@ export const BOT_TOOLS_OWNED_SIGN_IN_METHODS = [
             ? { callerLoopbackPort: params.callerLoopbackPort }
             : undefined
         )
-        endSignInWithAccess(context, () =>
-          cancelBotToolSignInAttempt(owner, attempt.flowId, { evenExchanging: true })
-        )
+        endSignInWithAccess(context, {
+          isOpen: () => isBotToolSignInOpen(attempt.flowId),
+          end: () => cancelBotToolSignInAttempt(owner, attempt.flowId, { evenExchanging: true })
+        })
         return attempt
       })
     }

@@ -1,6 +1,6 @@
 import type { OrchestrationSendResult } from '#shared/orchestration/mailbox/orchestration-send-result'
 import type { z } from 'zod'
-import { parseBotAddress } from '../../../../../../shared/bot-roster'
+import { parseBotAddress } from '#shared/bot-roster'
 import {
   BOT_REQUEST_UNREAD_NOTE_PAIRED,
   sentRequestAwaitsWord
@@ -33,7 +33,7 @@ import {
 import {
   type ClientAskPayload,
   PeerMailMessageType
-} from '../../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
+} from '#shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import { recordReceiptBeforeNudge } from './mutation-replay-nudge'
 import type { SendParams } from './send-params'
 import type { SendRecipientWarning } from './recipient-routing'
@@ -86,7 +86,7 @@ export async function sendClientAsk(args: {
   }
   const caller = peerMailLocalCaller({ ...args, from: params.from })
   const groupMailBinding = prepareGroupMailBinding(runtime, args.orchestrationCaller)
-  const { askers, recordAsk } = await peerMailSendingAskers(
+  const { sendingFor, recordAsk } = await peerMailSendingAskers(
     runtime,
     args.orchestrationCaller,
     caller,
@@ -142,7 +142,7 @@ export async function sendClientAsk(args: {
     ...(params.priority ? { priority: params.priority } : {}),
     ...(params.threadId ? { threadId: params.threadId } : {}),
     sender: peerMailSender(runtime, caller.address),
-    ...(askers ? { askers } : {}),
+    ...sendingFor,
     rootSession: clientAskRootSession(db, caller.address)
   }
   const bindGroupMail = await groupMailBinding
