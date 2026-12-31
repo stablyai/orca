@@ -23,6 +23,7 @@ import {
   useBottomDrawerModalHost,
   useBottomDrawerModalHostBackClaim
 } from '../bottom-drawer/bottom-drawer-modal-host-scope'
+import { BACKDROP_BUTTON } from '../bottom-drawer/bottom-drawer-styles'
 import { HoldTapsContext, useTapHold } from '../bottom-drawer/tap-hold'
 import { GLASS_ON, glassSurface } from '../glass/glass-surface'
 import { MotionView } from '../motion/css-transition'
@@ -157,7 +158,7 @@ function MountedAlertCard({
     >
       <MotionView ref={scrim.ref} style={[styles.scrim, scrim.style]}>
         <Pressable
-          style={StyleSheet.absoluteFill}
+          style={BACKDROP_BUTTON}
           disabled={!dismissible}
           onPress={() => {
             // The second half of the double tap that opened the alert lands here.

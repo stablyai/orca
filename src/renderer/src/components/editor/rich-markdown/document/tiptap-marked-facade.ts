@@ -22,6 +22,7 @@ import {
   getItemContentIndent,
   ORDERED_LIST_MARKER_PATTERN
 } from '../lists/rich-markdown-ordered-list-lines'
+import { paragraphInlineTokens } from '../schema/rich-markdown-paragraph-tokens'
 import { decodeProseEntities } from '../schema/rich-markdown-prose-entities'
 import { findProseUrlEnd } from '#shared/text/prose-url-boundary'
 
@@ -56,6 +57,14 @@ const TRANSPORT_ENVELOPE = /\[\[ORCA_RICH_MD:[a-f0-9]{32}:/
 
 function isListToken(token: Tokens.Generic | undefined): token is Tokens.List {
   return token?.type === 'list' && Array.isArray(token.items)
+}
+
+// The preview's email shape; its domain may not end in a digit, `-` or `_`, so react@18.2.0 is a package version.
+const EMAIL_AUTOLINK = /^[-.\w+]+@([-\w]+(?:\.[-\w]+)+)/
+
+function isEmailAutolink(source: string): boolean {
+  const domain = EMAIL_AUTOLINK.exec(source)?.[1]
+  return domain !== undefined && !/[-\d_]$/.test(domain)
 }
 
 // Tiptap splits mixed lists by reading `raw`, and takes a checkbox with no text on its line for a task.
@@ -125,6 +134,14 @@ class RichMarkdownTokenizer extends Tokenizer {
     return headingFromTail === undefined
       ? undefined
       : super.lheading(source.slice(0, source.length - headingFromTail))
+  }
+
+  paragraph(source: string): Tokens.Paragraph | undefined {
+    const token = super.paragraph(source)
+    if (token?.tokens) {
+      paragraphInlineTokens.add(token.tokens)
+    }
+    return token
   }
 
   // Marked v18 lazy quotes call list directly then read raw, bypassing Tiptap’s no-break-space list tokenizer.
@@ -223,6 +240,9 @@ class RichMarkdownTokenizer extends Tokenizer {
   // GFM ends a bare url at whitespace or `<`; end it at an envelope, and at CJK prose punctuation as chat does.
   url(source: string): Tokens.Link | undefined {
     const token = super.url(this.urlBeforeEnvelope.exec(source)?.[0] ?? source)
+    if (token?.href.startsWith('mailto:') && !isEmailAutolink(source)) {
+      return undefined
+    }
     const end = token ? findProseUrlEnd(token.raw) : -1
     return end === -1 ? token : super.url(source.slice(0, end))
   }
@@ -234,12 +254,30 @@ export function createTiptapMarkedFacade(transportKey: string): typeof marked {
   // Tiptap 3.22.5 parses via new instance.Lexer, so that constructor must retain the injected private registry.
   class RegistryLexer extends Lexer {
     private readonly registeredExtensions = this.options.extensions
-    inlineTokens(source: string, tokens?: Token[]): Token[] {
+    private insideParagraph = false
+
+    inlineTokens(source: string, tokens: Token[] = []): Token[] {
+      const outer = this.insideParagraph
+      // Emphasis and links lex their text into a list of their own.
+      if (outer) {
+        paragraphInlineTokens.add(tokens)
+      }
+      this.insideParagraph = paragraphInlineTokens.has(tokens)
+      try {
+        return this.inlineTokensWithCursors(source, tokens)
+      } finally {
+        this.insideParagraph = outer
+      }
+    }
+
+    private inlineTokensWithCursors(source: string, tokens: Token[]): Token[] {
       const previous = this.options.extensions
       // Nested links and marks parse a new string, even when the parent has active cursors.
       const starts = this.registeredExtensions?.startInline
       const startInline =
-        source.length > 4096 ? starts?.map(createMarkdownTokenizerStartCursor) : starts
+        source.length > 4096
+          ? starts?.map((start) => createMarkdownTokenizerStartCursor(start, source))
+          : starts
       if (!previous || !startInline || startInline === previous.startInline) {
         return super.inlineTokens(source, tokens)
       }
@@ -276,7 +314,7 @@ export function createTiptapMarkedFacade(transportKey: string): typeof marked {
           const marker = getMarkdownTokenizerStartMarker(start)
           return !marker || source.includes(marker)
         })
-        .map(createMarkdownTokenizerStartCursor)
+        .map((start) => createMarkdownTokenizerStartCursor(start, source))
       this.options.extensions = { ...extensions, startBlock }
       try {
         return super.blockTokens(source, tokens, lastParagraphClipped)

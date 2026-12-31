@@ -45,4 +45,11 @@ describe('botItemDescriptionSnippet', () => {
       'Add __init__.py to the package and move snapshots out of __tests__/ Guard the CLI with if __name__ == "__main__", this is Not Optional'
     )
   })
+
+  it('leaves out the box of a task-list item and keeps a link named x', () => {
+    const description = ['- [ ] Write tests', '1. [x] Ship', '- [x](https://orca.dev) link'].join(
+      '\n'
+    )
+    expect(botItemDescriptionSnippet(description)).toBe('Write tests Ship x link')
+  })
 })

@@ -137,6 +137,7 @@ export async function readTurnEndedItems(
   since: number | null
 ): Promise<TurnEndedRows> {
   const { snapshot } = await reads.operationWindow({
+    caller: 'turn-context',
     ...(since === null ? {} : { afterSequence: since }),
     turnIds: [turnId],
     anchorsOnly: true,

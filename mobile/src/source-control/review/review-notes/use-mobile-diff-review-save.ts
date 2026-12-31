@@ -14,7 +14,7 @@ import {
   reviewDescriptorFromItem,
   type ReviewScreenState
 } from '../diff-state/mobile-diff-review-screen-model'
-import { offlineRefusal } from '../../../query/offline-refusal'
+import { lostWriteText, offlineRefusal } from '../../../query/offline-refusal'
 
 type ReviewSaveInput = {
   client: RpcClient | null
@@ -109,9 +109,13 @@ export function useMobileDiffReviewSave(input: ReviewSaveInput) {
         }
         triggerError()
         setActionError(
-          err instanceof Error
-            ? err.message
-            : translate('session.useDiffReviewCommentActions.saveFailed', 'Failed to save review')
+          lostWriteText(err) ??
+            (err instanceof Error
+              ? err.message
+              : translate(
+                  'session.useDiffReviewCommentActions.saveFailed',
+                  'Failed to save review'
+                ))
         )
         throw err
       }

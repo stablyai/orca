@@ -1,6 +1,6 @@
 import {
   createManagedCommandMatcher,
-  removeManagedCommands
+  stripManagedHookEntries
 } from '../../../agent-hooks/installation/commands/managed-hook-command-matching'
 import { writeHooksJson } from '../../../agent-hooks/installation/configuration/hooks-json-write'
 import type { HookDefinition } from '../../../agent-hooks/installation/configuration/hook-config-schema'
@@ -30,25 +30,7 @@ export function sweepRealHomeCodexHook(
   }
   const isManagedCommand = createManagedCommandMatcher(getCodexManagedScriptFileName())
   const nextHooks: Record<string, HookDefinition[]> = { ...config.hooks }
-  let removedAny = false
-  for (const [eventName, definitions] of Object.entries(nextHooks)) {
-    if (!Array.isArray(definitions)) {
-      continue
-    }
-    const cleaned = removeManagedCommands(definitions, isManagedCommand)
-    if (
-      cleaned.length !== definitions.length ||
-      cleaned.some((definition, index) => definition !== definitions[index])
-    ) {
-      removedAny = true
-    }
-    if (cleaned.length === 0) {
-      delete nextHooks[eventName]
-    } else {
-      nextHooks[eventName] = cleaned
-    }
-  }
-  if (removedAny) {
+  if (stripManagedHookEntries(nextHooks, isManagedCommand)) {
     const hooksWritePath = resolveHooksJsonWritePath(hooksJsonPath)
     mutateRealHomeHooksPreservingUserTrust({
       sourcePaths: home.keySourcePaths,
