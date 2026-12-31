@@ -38,9 +38,10 @@ import { ClaudeOverflowTerminalRows } from './claude-overflow-terminal-rows'
 
 const MAX_TASK_ROWS = 64
 
-/** An unverifiable row settled without its ending, which may still arrive. */
-const awaitsClaudeTaskEnding = ({ block }: ClaudeBackgroundTaskRow): boolean =>
-  block.state === 'unverifiable' || !isSettledBackgroundTaskState(block.state)
+/** Losing contact allows a late ending. An unreadable notification is already final. */
+const awaitsClaudeTaskEnding = (row: ClaudeBackgroundTaskRow): boolean =>
+  !row.terminalNotificationReceived &&
+  (row.block.state === 'unverifiable' || !isSettledBackgroundTaskState(row.block.state))
 
 export type ClaudeBackgroundTaskRowsDeps = {
   sink: StructuredAgentSessionEventSink

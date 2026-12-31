@@ -138,6 +138,20 @@ describe('captured Claude command frames', () => {
     expect(ended.every((edge) => edge.type === 'ended' && edge.outcome === 'succeeded')).toBe(true)
   })
 
+  it('keeps an unreadable notification final when Claude replays an earlier success', () => {
+    const task = { type: 'system', task_id: 'bash-1', tool_use_id: 'toolu_1' }
+    const patch = { ...task, subtype: 'task_updated', patch: { status: 'completed' } }
+    const { tasks } = replay([
+      bashCall,
+      { ...bashStarted, is_backgrounded: true },
+      answered('toolu_1'),
+      patch,
+      { ...task, subtype: 'task_notification', status: 'unknown' },
+      patch
+    ])
+    expect(tasks.at(-1)).toMatchObject({ parentToolUseId: 'toolu_1', state: 'unverifiable' })
+  })
+
   it('keeps an old completion from hiding a failed write after Claude reuses a task ID', () => {
     const task = { type: 'system', task_id: 'reused' }
     const start = { ...task, subtype: 'task_started', task_type: 'local_bash' }
@@ -149,6 +163,13 @@ describe('captured Claude command frames', () => {
       { ...done, tool_use_id: 'old' },
       call('write'),
       { ...start, run_id: 'second', tool_use_id: 'write', is_backgrounded: false },
+      // Losing the first run from a replayed list must not end the foreground write.
+      {
+        type: 'system',
+        subtype: 'background_tasks_changed',
+        tasks: [{ task_id: 'reused', run_id: 'first', task_type: 'local_bash' }]
+      },
+      { type: 'system', subtype: 'background_tasks_changed', tasks: [] },
       { ...task, subtype: 'task_updated', run_id: 'second', patch: { is_backgrounded: true } },
       result('write', 'Started'),
       done,

@@ -14,7 +14,7 @@ import type { ClaudeBackgroundTaskDescriptor } from './claude-background-task-id
 export type ClaudeTaskInvocation = {
   toolUseId?: string
   /** A shell can move to the background. Later frames may identify the run without the tool. */
-  command?: { taskType: string; runId?: string }
+  command?: { taskType: string; runId?: string; backgrounded: boolean }
   parentTaskId?: string
   /** Only current provider evidence may correct durable producer attribution. */
   reportedParentTaskId?: string
@@ -33,6 +33,8 @@ export type ClaudeTaskInvocation = {
   /** Synthetic wake and roster evidence cannot establish a new send boundary. */
   started?: boolean
 }
+
+type Launch = { toolUseId?: string; runId?: string }
 
 type Selection = {
   invocation: ClaudeTaskInvocation
@@ -58,8 +60,22 @@ function commandLaunch(
   return frame.owned_by_subagent !== true &&
     typeof taskType === 'string' &&
     classifyClaudeBackgroundTaskKind(taskType) === 'command'
-    ? { taskType, runId }
+    ? { taskType, runId, backgrounded: frame.is_backgrounded !== false }
     : undefined
+}
+
+function matchesListedLaunch(
+  prior: Launch,
+  toolUseId: string,
+  command: NonNullable<ClaudeTaskInvocation['command']>
+): boolean {
+  if (prior.toolUseId && prior.toolUseId !== toolUseId) {
+    return false
+  }
+  if (prior.runId && command.runId) {
+    return prior.runId === command.runId
+  }
+  return prior.toolUseId !== undefined || command.backgrounded
 }
 
 /** Acquisition-local provider facts; saved ownership never establishes a live task. */
@@ -68,8 +84,8 @@ export class ClaudeTaskInvocations {
   private readonly tasks = new Map<string, Task>()
   private readonly notifications = new BoundedMap<string, string>({ maxEntries: 64 })
   private readonly observations = new WeakMap<object, Map<string, Selection>>()
-  /** Tasks on Claude's last background list. */
-  private listed = new Set<string>()
+  /** A list can arrive before the start that identifies the command. */
+  private listed = new Map<string, Launch>()
   private readonly unlisted = new WeakMap<object, string[]>()
 
   constructor(
@@ -106,19 +122,16 @@ export class ClaudeTaskInvocations {
     this.observations.set(message, selections)
     const roster = message.subtype === 'background_tasks_changed'
     const entries = roster && Array.isArray(message.tasks) ? message.tasks : [message]
-    if (roster) {
-      this.observeListed(message)
-    }
+    const listed = roster ? new Map<string, Launch>() : undefined
     for (const entry of entries) {
       const frame = record(entry)
       const id = frame && taskId(frame)
       if (!frame || !id) {
         continue
       }
-      if (frame.start_listed === true) {
-        this.listed.add(id)
-      }
       const run = taskAliasId(frame.tool_use_id) ?? taskAliasId(record(frame.patch)?.tool_use_id)
+      const launch = { toolUseId: run, runId: taskAliasId(frame.run_id) }
+      listed?.set(id, launch)
       const start = message.subtype === 'task_started'
       const agentStart = start && isClaudeSubagentTask(frame)
       const mayResume =
@@ -127,9 +140,8 @@ export class ClaudeTaskInvocations {
         frame.skip_transcript !== true
       const selection = this.select(id, run, start, mayResume)
       const { invocation, acceptsStart } = selection
-      const runId = taskAliasId(frame.run_id)
       // A late update for a reused task ID must not end the new command.
-      if (selection.current && this.isStaleCommandUpdate(id, run, runId)) {
+      if (selection.current && this.isStaleCommandUpdate(id, run, launch.runId)) {
         const stale = { ...selection, acceptsStart: false, replayed: true } as const
         selections.set(id, stale)
         if (roster) {
@@ -146,19 +158,8 @@ export class ClaudeTaskInvocations {
         }
         this.notifications.set(notification, id)
       }
-      if (start && acceptsStart && !rosterStart && !invocation.started) {
-        const task = this.tasks.get(id)!
-        task.startedAt = this.sends.size
-        if (invocation.started === false && task.resumedAt !== undefined) {
-          task.resumedAt = this.sends.size
-        }
-        if (run) {
-          invocation.started = true
-          const command = commandLaunch(frame, runId)
-          if (command) {
-            invocation.command = command
-          }
-        }
+      if (acceptsStart) {
+        this.observeLaunch(id, invocation, launch, frame, message.subtype, rosterStart)
       }
       if ((!start && !roster) || acceptsStart) {
         invocation.observed ||= selection.current
@@ -204,22 +205,85 @@ export class ClaudeTaskInvocations {
         this.observations.set(frame, new Map([[id, selection]]))
       }
     }
+    if (listed) {
+      this.observeListed(message, listed, selections)
+    }
+  }
+
+  private observeLaunch(
+    id: string,
+    invocation: ClaudeTaskInvocation,
+    launch: Launch,
+    frame: Record<string, unknown>,
+    subtype: unknown,
+    rosterStart: boolean
+  ): void {
+    const { toolUseId, runId } = launch
+    if (subtype === 'task_started' && !rosterStart && !invocation.started) {
+      if (frame.start_listed === true) {
+        this.listed.set(id, launch)
+      }
+      const task = this.tasks.get(id)!
+      task.startedAt = this.sends.size
+      if (invocation.started === false && task.resumedAt !== undefined) {
+        task.resumedAt = this.sends.size
+      }
+      if (toolUseId) {
+        invocation.started = true
+        const command = commandLaunch(frame, runId)
+        if (command) {
+          const prior = this.listed.get(id)
+          if (prior && !matchesListedLaunch(prior, toolUseId, command)) {
+            this.listed.delete(id)
+          }
+          invocation.command = command
+        }
+      }
+    }
+    // A bare listing can precede the patch that confirms the move.
+    const command = invocation.command
+    if (command && (toolUseId || (runId && runId === command.runId))) {
+      command.backgrounded ||=
+        subtype === 'background_tasks_changed' ||
+        (subtype === 'task_started' && frame.is_backgrounded === true) ||
+        (subtype === 'task_updated' && record(frame.patch)?.is_backgrounded === true)
+    }
   }
 
   /** Each list is the full set, so a task that left it has ended even when that ending was lost.
    *  Claude before 2.1.292 sends the list first, so a terminal frame may still follow. One never
    *  listed proves nothing: its start may be newer. */
-  private observeListed(message: Record<string, unknown>): void {
-    const ids = Array.isArray(message.tasks)
-      ? message.tasks.map((entry) => taskId(record(entry) ?? {}))
-      : [null]
-    const next = new Set(ids.filter((id) => id !== null))
-    if (next.size < ids.length) {
+  private observeListed(
+    message: Record<string, unknown>,
+    next: Map<string, Launch>,
+    selections: Map<string, Selection>
+  ): void {
+    if (!Array.isArray(message.tasks) || next.size !== message.tasks.length) {
+      return
+    }
+    let complete = true
+    for (const [id, launch] of next) {
+      const current = this.get(id)
+      if (!current?.command || current.monitor || selections.get(id)?.acceptsStart) {
+        continue
+      }
+      // A stale entry cannot prove another command left. A named run may start next.
+      complete = false
+      if (!current.ended || (!launch.toolUseId && !launch.runId)) {
+        next.delete(id)
+      }
+    }
+    if (!complete) {
+      for (const [id, launch] of next) {
+        this.listed.set(id, launch)
+      }
       return
     }
     this.unlisted.set(
       message,
-      [...this.listed].filter((id) => !next.has(id))
+      [...this.listed.keys()].filter(
+        (id) => !next.has(id) && this.get(id)?.command?.backgrounded !== false
+      )
     )
     this.listed = next
   }
