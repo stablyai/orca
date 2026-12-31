@@ -299,12 +299,12 @@ it.each(['command', 'owed wake-up', 'no account'] as const)(
     // The limited turn starts a background pass at once, so everything it reads must be set by now.
     clock += 1000
     await appendUsageLimitedTurn(rig.journal(), { fence: 1, resetsAt: NOW + 3600000, at: NOW + 1 })
+    const { turnItemId } = (await rig.journal().reads.usageLimitCut())!
     await host.usageLimitContinue.tick()
     const verdict = host.usageLimitContinue.awaitLimitSwitch(id, turnItemId)
     if (scenario !== 'command') {
       if (scenario === 'owed wake-up') {
         await eventually(() => expect(selected).toBe('b'))
-        const { turnItemId } = (await rig.journal().reads.usageLimitCut())!
         clock += 1000
         await host.usageLimitContinue.tick()
         expect(await Promise.race([verdict, 'pending'])).toBe('pending')
