@@ -14,6 +14,11 @@ export function useNativeChatDelayedFlag(
     if (on === shown) {
       return
     }
+    // A timer here could be cancelled by the next run, which would then skip its delay.
+    if (!on && lingerMs === 0) {
+      setShownKey(null)
+      return
+    }
     const timer = setTimeout(() => setShownKey(on ? key : null), on ? delayMs : lingerMs)
     return () => clearTimeout(timer)
   }, [delayMs, key, lingerMs, on, shown])
