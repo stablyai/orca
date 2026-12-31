@@ -54,16 +54,23 @@ function outputText(call: CodexCollabAgentToolCall, helperName?: CodexHelperName
   if (call.status === null || call.status === 'inProgress') {
     return null
   }
+  const statusText = CALL_STATUS_TEXT.get(call.status) ?? call.status
   // Spawn/close snapshots predate the action, so report the action instead.
   switch (call.tool) {
     case 'spawnAgent':
-      return call.receiverThreadIds.length > 0 ? 'Spawned' : 'Agent spawn failed'
+      if (call.status === 'completed') {
+        return call.receiverThreadIds.length > 0 ? 'Spawned' : 'Agent spawn failed'
+      }
+      return call.status === 'failed' ? 'Agent spawn failed' : statusText
     case 'sendInput':
-      return 'Sent input'
+      return call.status === 'completed' ? 'Sent input' : statusText
     case 'closeAgent':
-      return 'Closed'
+      return call.status === 'completed' ? 'Closed' : statusText
     case 'resumeAgent':
-      return (call.states[0] && statusSummary(call.states[0])) ?? 'Error - Agent resume failed'
+      return (
+        (call.states[0] && statusSummary(call.states[0])) ??
+        (call.status === 'interrupted' ? statusText : 'Error - Agent resume failed')
+      )
   }
   const reports = call.states.flatMap((state) => {
     const text =
@@ -74,9 +81,7 @@ function outputText(call: CodexCollabAgentToolCall, helperName?: CodexHelperName
   })
   if (reports.length === 0) {
     // Timed-out waits and v2 wait completions can report no helper states.
-    return call.tool === 'wait'
-      ? 'Finished waiting'
-      : (CALL_STATUS_TEXT.get(call.status) ?? call.status)
+    return call.tool === 'wait' && call.status === 'completed' ? 'Finished waiting' : statusText
   }
   if (reports.length === 1 && call.receiverThreadIds.length === 1) {
     return reports[0].text

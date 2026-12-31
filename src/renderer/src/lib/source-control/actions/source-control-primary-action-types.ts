@@ -8,7 +8,7 @@ import type {
 } from '#shared/source-control/decisions/source-control-primary-action-decision-types'
 
 // Exclude dropdown-only compound kinds so primary dispatch remains exhaustive over actions it can emit.
-export type PrimaryActionKind = SourceControlPrimaryActionKind
+type PrimaryActionKind = SourceControlPrimaryActionKind
 
 // Track dropdown remote operations too: Force Push maps to primary Push, while Fetch preserves its natural primary label.
 export type RemoteOpKind = SourceControlRemoteOpKind

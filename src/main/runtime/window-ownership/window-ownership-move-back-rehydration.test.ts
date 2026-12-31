@@ -15,19 +15,16 @@ vi.mock('electron', () => ({
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import {
-  MAIN_WINDOW_KEY,
-  workspaceIdentityOf
-} from '../../../shared/window-ownership/window-claims'
-import type { BrowserWorkspace } from '../../../shared/browser/workspaces/browser-workspace-types'
-import type { Tab, TabGroup } from '../../../shared/workspace-layout/tab-groups/tab-types'
-import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
+} from '#shared/execution-host/execution-host'
+import { MAIN_WINDOW_KEY, workspaceIdentityOf } from '#shared/window-ownership/window-claims'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
+import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import type {
   PersistedBrowserPage,
   WorkspaceSessionState
-} from '../../../shared/workspace-session/workspace-session-state-types'
-import { wt } from '../../../shared/window-ownership/window-ownership.test-fixture'
+} from '#shared/workspace-session/workspace-session-state-types'
+import { wt } from '#shared/window-ownership/window-ownership.test-fixture'
 import { createRendererShutdownCheckpointService } from '../../core-desktop/renderer-shutdown-checkpoint-service'
 import { registerSessionHandlers } from '../../ipc/session'
 import { setActiveSink } from '../../observability/tracer'

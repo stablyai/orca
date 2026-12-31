@@ -15,14 +15,14 @@ import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 
-export type StructuredAgentSessionTeardownPhase = {
+type StructuredAgentSessionTeardownPhase = {
   name: string
   run: () => Promise<void> | void
 }
 
-export const RESUME_MARKER_RECORD_TIMEOUT_MS = 2_000
+const RESUME_MARKER_RECORD_TIMEOUT_MS = 2_000
 
-export const EVICTION_MARGIN_MS = 1_000
+const EVICTION_MARGIN_MS = 1_000
 
 /** Cover drain and supervised graceful exit within quit’s deadline; supervisors own later tree cleanup. */
 export const CHILD_EVICTION_TIMEOUT_MS =
@@ -46,7 +46,7 @@ async function withPhaseTimeout(run: () => Promise<void>, timeoutMs: number): Pr
   }
 }
 
-export function structuredAgentSessionHostTeardownPhases(collaborators: {
+function structuredAgentSessionHostTeardownPhases(collaborators: {
   idleSweep: { dispose: () => Promise<void> | void }
   runtimeState: {
     stopLeaseRenewal: () => Promise<void> | void

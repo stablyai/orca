@@ -12,7 +12,7 @@ import { SkillDisclosureTrigger } from './SkillDisclosureTrigger'
 function SensitiveFileList({ preview }: { preview: SkillSharePreview }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <ul className="scrollbar-sleek mt-2 max-h-40 space-y-1 overflow-y-auto rounded-md border border-border p-2">
+    <ul className="scrollbar-sleek scrollbar-sleek-persistent mt-2 max-h-40 space-y-1 overflow-y-auto rounded-md border border-border p-2">
       {sensitiveShareFiles(preview).map((file) => (
         <li key={file.path} className="flex items-baseline gap-2 text-[11px]">
           <span className="min-w-0 flex-1 break-all font-mono" title={file.path}>

@@ -1,16 +1,16 @@
 import type { ComposerGroups } from '../composer-groups'
 
 import { useState, useCallback } from 'react'
-import type { CreateWorktreeArgs } from '../../../../../shared/worktree/create-types'
+import type { CreateWorktreeArgs } from '#shared/worktree/create-types'
 import {
   getWorkspaceSourceProvider,
   isGitLabIssueUrl
-} from '../../../../../shared/new-workspace/workspace-source'
+} from '#shared/new-workspace/workspace-source'
 import {
   type SmartNameMode,
   isBlockingJiraUrlIntent
-} from '../../../../../shared/new-workspace/smart-workspace-source-results'
-import type { GitPushTarget } from '../../../../../shared/worktree/types'
+} from '#shared/new-workspace/smart-workspace-source-results'
+import type { GitPushTarget } from '#shared/worktree/types'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { useComposerBaseBranch } from '../workspace-start-point/parent-branch-start-point'

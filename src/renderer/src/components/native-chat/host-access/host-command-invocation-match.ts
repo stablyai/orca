@@ -1,16 +1,16 @@
-import { isShellProcess } from '../../../../../shared/agent-status/process/shell-process-detection'
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
 import {
   recognizeAgentProcess,
   recognizeAgentProcessFromCommandLine
-} from '../../../../../shared/agent-status/process/agent-process-recognition'
+} from '#shared/agent-status/process/agent-process-recognition'
 import {
   scanInterpreterArgv,
   tokenizeCommandLine
-} from '../../../../../shared/agent-status/process/agent-command-line-entrypoint'
+} from '#shared/agent-status/process/agent-command-line-entrypoint'
 import {
   isClientOnlyUnverifiableInspection,
   type TerminalProcessInspection
-} from '../../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
+} from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
 
 export type ExpectedCommandInvocation = {
   program: string

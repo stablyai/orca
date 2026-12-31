@@ -1,5 +1,7 @@
 import { StyleSheet } from 'react-native'
 import { COMPOSER_CONTROL_SIZE } from '../../../components/composer-input/composer-input-styles'
+import { GLASS_EDGE_LIT, glassSurface } from '../../../components/glass/glass-surface'
+import { DIM_FADE } from '../../../components/motion/dim-fade'
 import { feedback, radii, spacing, type, typography } from '../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../theme/themed-styles'
 
@@ -10,12 +12,21 @@ export const TOOLBAR_HEIGHT = COMPOSER_CONTROL_SIZE + 2 * (TOOLBAR_INSET + TOOLB
 /** The pill's inset from the screen sides and its gap to the home indicator, as the chat composer's. */
 export const TOOLBAR_MARGIN = spacing.md
 export const TOOLBAR_LEADING_OFFSET = TOOLBAR_MARGIN + TOOLBAR_EDGE + TOOLBAR_INSET
+/** Out to the pill's edge, and halfway to the next item. */
+export const TOOLBAR_KEY_REACH = {
+  top: TOOLBAR_INSET,
+  bottom: TOOLBAR_INSET,
+  left: spacing.xxs / 2,
+  right: spacing.xxs / 2
+}
 
 /** A D-pad key: a 44 pt touch target, as the HIG asks of every control. */
 const DIRECTION_PAD_KEY = 44
 const DIRECTION_PAD_GAP = spacing.xs
 export const DIRECTION_PAD_WIDTH = 3 * DIRECTION_PAD_KEY + 2 * DIRECTION_PAD_GAP
 const DIRECTION_PAD_HANDLE_HEIGHT = 28
+/** The handle and lock reach this far over the terminal, for a 44 pt target on a 28 pt row. */
+const DIRECTION_PAD_HANDLE_REACH = DIRECTION_PAD_KEY - DIRECTION_PAD_HANDLE_HEIGHT
 /** The Shortcuts panel's inset, the toolbar's margin, so its keys line up with the pill's edge. */
 export const PANEL_PADDING = spacing.md
 const PANEL_KEY_HEIGHT = 44
@@ -23,16 +34,16 @@ const PANEL_KEY_HEIGHT = 44
 export const DIRECTION_PAD_HEIGHT =
   DIRECTION_PAD_HANDLE_HEIGHT + spacing.xs + 3 * DIRECTION_PAD_KEY + 2 * DIRECTION_PAD_GAP
 
-export const terminalToolbarStylesSheet = themedStyleSheet((colors) => ({
+export const terminalToolbarStylesSheet = themedStyleSheet((colors, scheme) => ({
   // The chat composer's pill: its surface, edge and corner, so the terminal reads as the same app.
   pill: {
     height: TOOLBAR_HEIGHT,
     marginHorizontal: TOOLBAR_MARGIN,
     marginBottom: spacing.sm,
+    ...glassSurface('bar', scheme, { backgroundColor: colors.composerSurface }),
     borderWidth: TOOLBAR_EDGE,
-    borderColor: colors.composerBorder,
-    backgroundColor: colors.composerSurface,
-    borderRadius: radii.floating,
+    borderColor: GLASS_EDGE_LIT ? 'transparent' : colors.composerBorder,
+    borderRadius: radii.button,
     padding: TOOLBAR_INSET,
     flexDirection: 'row',
     alignItems: 'center'
@@ -40,7 +51,9 @@ export const terminalToolbarStylesSheet = themedStyleSheet((colors) => ({
   items: {
     flex: 1,
     minWidth: 0,
-    height: COMPOSER_CONTROL_SIZE
+    // The pill's whole height, since the row clips what its keys reach for.
+    height: COMPOSER_CONTROL_SIZE + 2 * TOOLBAR_INSET,
+    marginVertical: -TOOLBAR_INSET
   },
   // Items that fit spread across the pill, so no hole opens before the mic on a wide phone.
   itemsContent: {
@@ -115,7 +128,8 @@ export const terminalToolbarStylesSheet = themedStyleSheet((colors) => ({
     opacity: feedback.pressedOpacity
   },
   disabled: {
-    opacity: feedback.disabledOpacity
+    opacity: feedback.disabledOpacity,
+    ...DIM_FADE
   },
   // Dictation or an upload covers the items in place, so the pill never changes size.
   status: {
@@ -132,10 +146,12 @@ export const terminalToolbarStylesSheet = themedStyleSheet((colors) => ({
   },
   panel: {
     flex: 1,
-    borderWidth: TOOLBAR_EDGE,
-    borderColor: colors.composerBorder,
-    backgroundColor: colors.composerSurface,
-    borderRadius: radii.floating,
+    ...glassSurface('bar', scheme, {
+      borderWidth: TOOLBAR_EDGE,
+      borderColor: colors.composerBorder,
+      backgroundColor: colors.composerSurface
+    }),
+    borderRadius: radii.group,
     overflow: 'hidden'
   },
   panelContent: {
@@ -206,22 +222,23 @@ export const terminalToolbarStylesSheet = themedStyleSheet((colors) => ({
     alignSelf: 'flex-start'
   },
   // The floating pad.
+  padLayer: { zIndex: 30 },
   pad: {
     position: 'absolute',
     width: DIRECTION_PAD_WIDTH,
-    alignItems: 'center',
-    zIndex: 30
+    alignItems: 'center'
   },
   padHandleRow: {
     height: DIRECTION_PAD_HANDLE_HEIGHT,
     width: '100%',
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'flex-end',
     marginBottom: spacing.xs
   },
   padHandleHit: {
     width: 72,
-    height: DIRECTION_PAD_HANDLE_HEIGHT,
+    height: DIRECTION_PAD_KEY,
+    paddingTop: DIRECTION_PAD_HANDLE_REACH,
     alignItems: 'center',
     justifyContent: 'center'
   },
@@ -237,8 +254,10 @@ export const terminalToolbarStylesSheet = themedStyleSheet((colors) => ({
   padLock: {
     position: 'absolute',
     right: 0,
-    width: DIRECTION_PAD_HANDLE_HEIGHT,
-    height: DIRECTION_PAD_HANDLE_HEIGHT,
+    bottom: 0,
+    width: DIRECTION_PAD_KEY,
+    height: DIRECTION_PAD_KEY,
+    paddingTop: DIRECTION_PAD_HANDLE_REACH,
     alignItems: 'center',
     justifyContent: 'center'
   },
@@ -260,12 +279,12 @@ export const terminalToolbarStylesSheet = themedStyleSheet((colors) => ({
     justifyContent: 'center'
   },
   // Arrows sit raised, on the control fill; the other keys sit back, on the pill's surface.
-  padArrow: {
+  padArrow: glassSurface('control', scheme, {
     backgroundColor: colors.composerControl,
     borderColor: colors.floatingCardBorder
-  },
-  padAction: {
+  }),
+  padAction: glassSurface('control', scheme, {
     backgroundColor: colors.composerSurface,
     borderColor: colors.composerBorder
-  }
+  })
 }))

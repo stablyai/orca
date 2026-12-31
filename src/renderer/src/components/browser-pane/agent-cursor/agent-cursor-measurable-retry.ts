@@ -6,7 +6,7 @@ type DeferredPoint = {
   receivedAt: number
 }
 
-export type DeferredCursorReplay = {
+type DeferredCursorReplay = {
   defer: (event: BrowserAgentCursorEvent, receivedAt?: number) => void
   retryNow: () => void
   clear: () => void

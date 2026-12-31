@@ -58,6 +58,14 @@ enum NativeCrashLog {
     }
   }
 
+  // RCTFatalException embeds the error message in its name. Only return fixed system names.
+  static func knownNativeException(_ name: String?) -> String? {
+    [
+      "NSInvalidArgumentException", "NSInternalInconsistencyException", "NSRangeException",
+      "NSGenericException", "NSUnknownKeyException", "com.apple.coreaudio.avfaudio",
+    ].first { $0 == name }
+  }
+
   /// MetricKit may omit thread attribution. Preserve the first stack as a labeled fallback.
   /// Offsets are into the binary's text segment, which is what `atos` needs beside the dSYM.
   static func crashedThreadFrames(callStackTree: Data) -> (

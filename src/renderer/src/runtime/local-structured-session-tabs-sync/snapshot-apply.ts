@@ -1,7 +1,7 @@
 import type {
   RuntimeMobileSessionTabsRemovedResult,
   RuntimeMobileSessionTabsResult
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { markStructuredAgentSessionLaunchesPublished } from '../../lib/agent-session/launch/structured-agent-session-launch-publication'
 import type { WorktreeRuntimeOwnerState } from '../../lib/workspace/ownership/worktree-runtime-owner-state'
 import { getExecutionHostIdForWorktree } from '../../lib/workspace/ownership/worktree-runtime-owner'
@@ -44,9 +44,9 @@ import { projectLocalStructuredSessionTabs } from './snapshot-projection'
 import {
   hostSnapshotAffirmsAgentSessions,
   hostSnapshotAffirmsWorktreeContents
-} from '../../../../shared/remote-runtime/session-graph/host-session-snapshot-authority'
+} from '#shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import { retireAbsentStructuredAgentSessionLaunchCancellationTombstones } from '../../lib/agent-session/launch/structured-agent-session-launch-registry'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   beginStructuredAgentSessionAuthoritativeInventory,
   startStructuredAgentLaunchCancellationCleanup
@@ -156,6 +156,7 @@ export function applyLocalStructuredSessionTabSnapshots<
   let mergedPatch: Partial<WebSessionTabsSyncState> = {}
   let patchApplied = false
   let registriesGrew = false
+  let drawnSnapshotsByWorktree: Map<string, RuntimeMobileSessionTabsResult> | null = null
   // Received sender scopes apply before any tab check below can drop their frame.
   const received = next.agentSenderPublicationsByHost ?? {}
   const publications = receivedAgentSenderPublications(received, 'local', snapshots)
@@ -237,12 +238,7 @@ export function applyLocalStructuredSessionTabSnapshots<
         // Frames draw drawn workspaces and consume pending focus intents when the tab arrives.
         syncDrawnWebSessionTabsSnapshotLedgers(current, projected, owner, now, applyOptions)
         // Main's frames own this workspace's tabs, so the patch (tab structure only here) is dropped.
-        for (const change of drawnChatLabelChanges(
-          current.unifiedTabsByWorktree[snapshot.worktree] ?? [],
-          effectiveSnapshot
-        )) {
-          options.onDrawnChatLabel?.(change)
-        }
+        ;(drawnSnapshotsByWorktree ??= new Map()).set(snapshot.worktree, effectiveSnapshot)
       } else {
         working ??= { ...next }
         batchContext ??= { changedAgentPaneKeys, changedRecords: new Set(), openFilesIndex: null }
@@ -292,6 +288,16 @@ export function applyLocalStructuredSessionTabSnapshots<
   if (working && batchContext && (patchApplied || batchContext.changedRecords.size > 0)) {
     publishPresentationRecords(batchContext, mergedPatch)
     next = { ...working, ...mergedPatch }
+  }
+  if (drawnSnapshotsByWorktree && options.onDrawnChatLabel) {
+    for (const [worktreeId, effectiveSnapshot] of drawnSnapshotsByWorktree) {
+      for (const change of drawnChatLabelChanges(
+        next.unifiedTabsByWorktree[worktreeId] ?? [],
+        effectiveSnapshot
+      )) {
+        options.onDrawnChatLabel(change)
+      }
+    }
   }
   releaseCursorsOfRemovedWorktrees(next, registriesGrew)
   return next

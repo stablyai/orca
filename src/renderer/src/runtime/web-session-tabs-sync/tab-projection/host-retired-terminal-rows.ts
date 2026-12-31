@@ -9,7 +9,7 @@ import { isMirroredTerminalSurfaceId } from './terminal-surfaces'
 
 type RetiredSurface = NonNullable<RuntimeMobileSessionTabsResult['retiredTerminalSurfaces']>[number]
 
-export type HostRetiredTerminals = {
+type HostRetiredTerminals = {
   ptyIds: ReadonlySet<string>
   surfaces: readonly RetiredSurface[]
 }

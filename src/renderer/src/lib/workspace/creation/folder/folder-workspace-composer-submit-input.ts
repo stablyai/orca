@@ -3,7 +3,6 @@ import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspa
 import type { AgentStartupSettings } from '../../../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
 import type { AgentLaunchInputViews } from '../../../../../../shared/agent-launch/choices/agent-launch-choices'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { LaunchSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
@@ -37,7 +36,7 @@ export type SubmitFolderWorkspaceCreateParams = {
   comment?: string
   /** Images sent with that prompt, for a launch that opens a chat. */
   promptImages?: WorktreeCreationRequest['promptImages']
-  quickAgent: TuiAgent | null
+  quickAgent: string | null
   launchChoice?: AgentLaunchChoice
   legacyLaunchInputs?: AgentLaunchInputViews
   launchInputs?: AgentLaunchInputViews

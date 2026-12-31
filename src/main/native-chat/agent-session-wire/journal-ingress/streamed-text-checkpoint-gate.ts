@@ -1,16 +1,16 @@
-export const STREAMED_TEXT_CHECKPOINT_MIN_GROWTH_CHARS = 1024
-export const STREAMED_TEXT_CHECKPOINT_GROWTH_FACTOR = 1.5
+const STREAMED_TEXT_CHECKPOINT_MIN_GROWTH_CHARS = 1024
+const STREAMED_TEXT_CHECKPOINT_GROWTH_FACTOR = 1.5
 export const STREAMED_TEXT_CHECKPOINT_MIN_INTERVAL_MS = 2_000
-export const STREAMED_TEXT_CHECKPOINT_MAX_DIRTY_AGE_MS = 10_000
+const STREAMED_TEXT_CHECKPOINT_MAX_DIRTY_AGE_MS = 10_000
 
-export function nextStreamedTextCheckpointLength(checkpointLength: number): number {
+function nextStreamedTextCheckpointLength(checkpointLength: number): number {
   return Math.max(
     checkpointLength + STREAMED_TEXT_CHECKPOINT_MIN_GROWTH_CHARS,
     Math.ceil(checkpointLength * STREAMED_TEXT_CHECKPOINT_GROWTH_FACTOR)
   )
 }
 
-export type StreamedTextCheckpointGateInput = {
+type StreamedTextCheckpointGateInput = {
   checkpointLength: number
   textLength: number
   lastCheckpointAt: number | undefined
@@ -20,9 +20,7 @@ export type StreamedTextCheckpointGateInput = {
 }
 
 /** 0 means persist now; positive ms means defer until growth cooldown or max dirty age; null means nothing unsaved. */
-export function streamedTextCheckpointDelayMs(
-  input: StreamedTextCheckpointGateInput
-): number | null {
+function streamedTextCheckpointDelayMs(input: StreamedTextCheckpointGateInput): number | null {
   if (input.checkpointLength <= 0) {
     return 0
   }
@@ -58,7 +56,7 @@ export function defaultStreamedTextCheckpointSchedule(run: () => void, ms: numbe
 }
 
 /** Shared single-timer trailing-edge cooldown scheduler for checkpoints gated only by the min interval. */
-export class StreamedTextCheckpointCooldown {
+class StreamedTextCheckpointCooldown {
   private readonly deadlines = new Map<string, number>()
   private cancelTimer: (() => void) | null = null
   private scheduledAt: number | null = null

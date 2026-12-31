@@ -22,7 +22,7 @@ import {
   type PreparedPluginAppearance
 } from './plugin-appearance-colors'
 
-export type PluginAppearanceSettingsStore = {
+type PluginAppearanceSettingsStore = {
   getSettings(): GlobalSettings
   updateSettings(updates: Partial<GlobalSettings>): void
 }

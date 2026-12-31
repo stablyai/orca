@@ -317,6 +317,7 @@ export function SplitPaneLanding({
                 ) : null}
                 {worktreePath ? (
                   <LandingFileResults
+                    groupId={groupId}
                     worktreeId={worktreeId}
                     worktreePath={worktreePath}
                     query={query}

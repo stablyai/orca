@@ -23,7 +23,7 @@ import type { PrepareClaudeAuth } from '../../../pty/host-env/types'
 
 type LeaderLaunch = { env: Record<string, string>; envToDelete: string[] }
 
-export type ClaudeAgentTeamLeadsHost = {
+type ClaudeAgentTeamLeadsHost = {
   /** The commands a team's panes run on real terminals. */
   terminals: Omit<AgentTeamsTerminalApi, 'probeTerminalSource'>
   getHandleForPaneKey(paneKey: string): string | null

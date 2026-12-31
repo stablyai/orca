@@ -6,8 +6,8 @@ import type { MobileConnectionPath } from './stable-logical-rpc-client'
 import type { ConnectionState } from './connection-state'
 import type { HostProfile } from '../../host-catalog/host-profile'
 
-/** Re-dials one host. `null` where this document cannot dial: the page's shell owns the connection. */
-export type ForceReconnect = ((hostId: string) => Promise<void>) | null
+/** Re-dials one host. A page asks its shell to dial at once. */
+export type ForceReconnect = (hostId: string) => Promise<void>
 
 export type RpcClientContextValue = {
   acquire: (
@@ -21,6 +21,8 @@ export type RpcClientContextValue = {
   releaseAndCloseIfUnused: (hostId: string, acquisition: HostClientAcquisition) => void
   closeIfUnused: (hostId: string) => void
   forceReconnect: ForceReconnect
+  /** False in a page: its app keeps a refused connection, which a nudge can't clear. */
+  redialsRefused: boolean
   refreshHostClient: (hostId: string) => void
   forgetHostClient: (hostId: string) => void
   disconnectHostClient: (hostId: string) => void

@@ -6,7 +6,7 @@ import {
   OWNER_ACTS_FOR,
   type AutomationTriggeredBy,
   type BotRequestAsker
-} from '../../../../../shared/bots/access/bot-acts-for'
+} from '#shared/bots/access/bot-acts-for'
 
 export const BOT_CONVERSATION_ACTS_FOR_SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS bot_conversation_acts_for (
