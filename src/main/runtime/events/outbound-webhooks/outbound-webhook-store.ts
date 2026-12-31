@@ -249,6 +249,12 @@ export class OutboundWebhookStore {
       const url = unsealValue(item.url)
       const secret = unsealValue(item.secret)
       const unreadable = url === null || secret === null
+      // Clear stale secret_unreadable pause once both credentials decrypt again (never clear device_revoked).
+      const pausedReason = unreadable
+        ? 'secret_unreadable'
+        : item.pausedReason === 'secret_unreadable'
+          ? null
+          : (item.pausedReason ?? null)
       this.records.set(item.id, {
         id: item.id,
         name: item.name ?? null,
@@ -260,7 +266,7 @@ export class OutboundWebhookStore {
         events: [...item.events],
         filters: { ...item.filters },
         enabled: unreadable ? false : Boolean(item.enabled),
-        pausedReason: unreadable ? 'secret_unreadable' : (item.pausedReason ?? null),
+        pausedReason,
         createdByDeviceId: item.createdByDeviceId ?? null,
         operationId: item.operationId ?? null,
         createdAt: item.createdAt,

@@ -79,8 +79,15 @@ function mapTerminalEventType(row: AgentStatusIpcPayload): {
     if (outcome === 'cancellation') {
       return { type: 'agent.cancelled', state: 'done', outcome, isAttention: false }
     }
-    // Suppress superseded, unconfirmed, or unknown terminal rests.
-    return null
+    if (outcome === 'superseded' || outcome === 'unconfirmed') {
+      return null
+    }
+    // TerminalAgentTurnNews already filtered out non-turn rests; a plain `done` row without a
+    // provider outcome (e.g. Kimi Stop) is a finished turn, unless marked interrupted.
+    if (row.interrupted) {
+      return { type: 'agent.failed', state: 'done', outcome: 'interruption', isAttention: false }
+    }
+    return { type: 'agent.completed', state: 'done', isAttention: false }
   }
   return null
 }
