@@ -31,7 +31,9 @@ function withQuotedRubyHeredocs(language: MonarchLanguage): MonarchLanguage {
   }
 }
 
-export function registerRubyLanguage(monaco: Pick<typeof Monaco, 'languages'>): void {
+export function registerRubyLanguage(monaco: {
+  languages: Pick<typeof Monaco.languages, 'registerTokensProviderFactory'>
+}): void {
   // A later factory replaces the one Monaco's own Ruby contribution registered.
   monaco.languages.registerTokensProviderFactory('ruby', {
     create: async () => {
