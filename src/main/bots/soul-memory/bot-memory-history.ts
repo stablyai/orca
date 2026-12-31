@@ -30,7 +30,7 @@ const FILE_SUFFIX = '.json'
 // A history file's staged write, as durableWriteTempPath (and before it writeFileAtomically) names it.
 const STAGED_FILE = /\.json\.\d+\.(\d+\.[0-9a-f]+|[0-9a-f-]{36})\.tmp$/
 
-export type BotMemoryHistoryIo = {
+type BotMemoryHistoryIo = {
   /** Null only when the bot has no history; any other failure rejects, so nothing writes over it. */
   read: (botId: string) => Promise<string | null>
   /** Null text removes the bot's history. */

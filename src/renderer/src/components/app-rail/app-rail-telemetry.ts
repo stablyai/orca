@@ -3,7 +3,7 @@ import type { EventProps } from '#shared/telemetry/telemetry-event-classificatio
 import type { APP_RAIL_WIDTH_BUCKETS } from '#shared/telemetry/schemas/telemetry-app-rail-event-schemas'
 
 type AppRailWidthBucket = (typeof APP_RAIL_WIDTH_BUCKETS)[number]
-export type AppRailAutoHideSource = EventProps<'app_rail_auto_hide_toggled'>['source']
+type AppRailAutoHideSource = EventProps<'app_rail_auto_hide_toggled'>['source']
 
 const SAMPLE_RATE = 0.2
 // Decided once per launch rather than per click, so a session's hide and later unhide land together (or not at all)

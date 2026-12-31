@@ -21,19 +21,19 @@ const TOUCH_SCROLL_START_SLOP = 6
 const SCROLL_START_SLOP = 14
 const LONG_PRESS_MS = 550
 
-export type BrowserPointerSample = BrowserPoint & { pointerId: number; now: number }
-export type BrowserPointerDownInput = BrowserPointerSample & {
+type BrowserPointerSample = BrowserPoint & { pointerId: number; now: number }
+type BrowserPointerDownInput = BrowserPointerSample & {
   pointerType: string
   button: number
   isPrimary: boolean
 }
-export type BrowserNativeWheelInput = BrowserPoint & {
+type BrowserNativeWheelInput = BrowserPoint & {
   deltaX: number
   deltaY: number
   ctrlKey: boolean
   now: number
 }
-export type BrowserPointerControllerDeps = {
+type BrowserPointerControllerDeps = {
   getGeometry: () => BrowserFrameGeometry | null
   getZoom: () => BrowserZoomState
   isPageCovered: () => boolean

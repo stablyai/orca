@@ -22,16 +22,16 @@ import {
   type AsyncQuestionContributor,
   newestShownAsyncQuestionRow,
   scanPendingAsks
-} from '../../../../../shared/native-chat/input/native-chat-ask'
+} from '#shared/native-chat/input/native-chat-ask'
 import {
   takeNewAsyncQuestions,
   type SeenAsyncQuestions
-} from '../../../../../shared/native-chat/input/questions/native-chat-new-async-questions'
-import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+} from '#shared/native-chat/input/questions/native-chat-new-async-questions'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { nativeChatPromptDismissals as dismissals } from '@/store/native-chat/prompts/native-chat-prompt-dismissals'
-import { shownStructuredAgentSessionAsyncQuestions } from '../../../../../shared/agent-session/view/structured-agent-session-async-questions'
+import { shownStructuredAgentSessionAsyncQuestions } from '#shared/agent-session/view/structured-agent-session-async-questions'
 import type { StructuredAgentSessionAsyncQuestionSkip } from './use-structured-agent-session-async-question-skip'
-import { projectionBesideStreamedText } from '../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import { projectionBesideStreamedText } from '#shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import {
   heldSteerQueuedCards,
   isPendingNativeChatUserMessage,

@@ -9,7 +9,7 @@ const SUMMARY_MODE_PREFIX = /^ (?:(?:create|delete) mode \d{6}|mode change \d{6}
 
 // Why: git prints a stat or summary path field as `prefix{old => new}suffix` when both paths share
 // directories (diff.c pprint_rename); the field may contain spaces, so read it by the line's shape.
-function readGitPathField(lineText: string): { start: number; field: string } | null {
+export function readGitPathField(lineText: string): { start: number; field: string } | null {
   // Only --numstat puts the path last, with no alignment padding after it.
   const numstat = GIT_NUMSTAT_PREFIX.exec(lineText)
   if (numstat) {
@@ -101,7 +101,7 @@ function isUntabbedNumstatRow(lineText: string): boolean {
 }
 
 // Git prints a directory named "~" literally, even when the shell would expand it.
-function gitPathText(path: string): string {
+export function gitPathText(path: string): string {
   return /^~[\\/]/.test(path) ? `./${path}` : path
 }
 

@@ -161,9 +161,13 @@ function HostRemoveDialogBody({
     await runWithFinally(
       async () => {
         try {
+          let told = false
           if (target.kind === 'wsl') {
-            await removeWslHost(target.environmentId)
-            dropOverridesForHost()
+            const removal = await removeWslHost(target.environmentId)
+            told = removal.told
+            if (!removal.kept) {
+              dropOverridesForHost()
+            }
           } else {
             const confirmedDiscards = confirmUnsavedDiscard(useAppStore.getState, unsavedTargets)
             // Main refuses a managed server's host before any workspace is forgotten, and on
@@ -195,11 +199,13 @@ function HostRemoveDialogBody({
           if (mountedRef.current) {
             onOpenChange(false)
           }
-          toast.success(
-            t('auto.components.sidebar.HostRemoveDialog.1a2b3c4d5e', 'Removed {{value0}}', {
-              value0: label
-            })
-          )
+          if (!told) {
+            toast.success(
+              t('auto.components.sidebar.HostRemoveDialog.1a2b3c4d5e', 'Removed {{value0}}', {
+                value0: label
+              })
+            )
+          }
         } catch (err) {
           toast.error(
             readIpcErrorDetail(err) ??

@@ -87,7 +87,7 @@ export function isRuntimeConnectionChangedError(error: unknown): boolean {
   )
 }
 
-export type RuntimeFileMutationPlan<TResult> =
+type RuntimeFileMutationPlan<TResult> =
   | { method?: RpcMethodName; params: unknown; expectedEnvironmentRuntimeId?: string }
   | { result: TResult }
   | { missingCapability: Error }

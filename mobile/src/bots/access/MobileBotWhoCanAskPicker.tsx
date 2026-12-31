@@ -1,13 +1,13 @@
 // Who can ask › Add people: the desktop's BotWhoCanAskPicker as a page. Who can ask already comes first,
 // ticked; ticking adds and unticking takes out, once saved.
 import { useEffect, useState } from 'react'
-import type { BotMember } from '../../../../src/shared/bot-types'
+import type { BotMember } from '#shared/bot-types'
 import {
   foundAsMember,
   tellNamesakesApart,
   type BotPeopleFound,
   type BotPersonFound
-} from '../../../../src/shared/bots/access/bot-people-found'
+} from '#shared/bots/access/bot-people-found'
 import {
   memberTickChanges,
   memberTickRoom,
@@ -15,8 +15,13 @@ import {
   openMemberTicks,
   type BotMemberChanges,
   type BotMemberTicks
-} from '../../../../src/shared/bots/access/bot-member-ticks'
-import { memberSearchText } from '../../../../src/shared/bots/access/bot-member-search-text'
+} from '#shared/bots/access/bot-member-ticks'
+import { memberSearchText } from '#shared/bots/access/bot-member-search-text'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '#shared/quick-open/quick-open-path-search'
 import { MobileSearchField } from '../../components/controls/MobileSearchField'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
@@ -89,8 +94,8 @@ export function MobileBotWhoCanAskPicker(props: {
   const { connector } = props
   const [query, setQuery] = useState('')
   const [pressed, setPressed] = useState<BotMemberTicks>(props.initialTicks)
-  const needle = memberSearchText(query).toLowerCase()
-  const idle = needle === '' ? connector.idleHint : undefined
+  const needle = toComposedSearchQuery(foldSearchText(memberSearchText(query)))
+  const idle = needle.lower === '' ? connector.idleHint : undefined
   const { search, seen, retry } = useMemberSearch(connector, query, idle !== undefined)
   const { listed } = connector
   const [opened] = useState(listed)
@@ -114,8 +119,7 @@ export function MobileBotWhoCanAskPicker(props: {
     ticks,
     found,
     isOwner: (id) => connector.ownerIds.includes(id),
-    matches: (member) =>
-      whoCanAskName(member).toLowerCase().normalize('NFC').includes(needle.normalize('NFC'))
+    matches: (member) => includesComposedSearchText(foldSearchText(whoCanAskName(member)), needle)
   })
   const shown = [
     ...rows.first,
@@ -163,12 +167,12 @@ export function MobileBotWhoCanAskPicker(props: {
       title={searchError}
       action={{ label: t('bots.whoCanAsk.retry', 'Try again'), onPress: retry }}
     />
-  ) : needle === '' && rows.found.length === 0 && connector.emptyHint && !findsColleagues ? (
+  ) : needle.lower === '' && rows.found.length === 0 && connector.emptyHint && !findsColleagues ? (
     <NoMatch {...connector.emptyHint} />
   ) : shown.length === 0 && found.length > 0 ? (
     // Only the owner was found, who isn't in the list.
     <MobileStateView title={t('bots.whoCanAsk.allAdded', 'They can already ask')} />
-  ) : needle === '' ||
+  ) : needle.lower === '' ||
     // One that finds only exact usernames says so, whoever else a part of a name fits.
     (shown.length > 0 && (found.length > 0 || !connector.idleHint)) ? null : (
     <NoMatch
@@ -190,11 +194,16 @@ export function MobileBotWhoCanAskPicker(props: {
       <SheetHeader
         title={t('bots.whoCanAsk.addPeople', 'Add people')}
         subtitle={connector.title}
-        leading={{ label: t('bots.whoCanAsk.cancel', 'Cancel'), onPress: props.onCancel }}
+        leading={{
+          label: t('bots.whoCanAsk.cancel', 'Cancel'),
+          symbol: 'close',
+          onPress: props.onCancel
+        }}
         trailing={
           differs
             ? {
                 label: t('common.save', 'Save'),
+                symbol: 'check',
                 onPress: () =>
                   props.onSave(
                     { ...changes, added: tellNamesakesApart(changes.added, everyone) },

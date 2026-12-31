@@ -3,7 +3,7 @@ import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 
 type WorkItemsCache = Record<string, CacheEntry<readonly GitHubWorkItem[]>>
 
-export type TaskPageDialogWorkItemKey = {
+type TaskPageDialogWorkItemKey = {
   id: string
   repoId: string
   url: string
@@ -11,7 +11,7 @@ export type TaskPageDialogWorkItemKey = {
 } | null
 
 /** Prefers the row's current source binding: a retained older binding can hold an outdated copy of the same row. */
-export function findTaskPageDialogWorkItem(
+function findTaskPageDialogWorkItem(
   workItemsCache: WorkItemsCache,
   dialogWorkItemKey: TaskPageDialogWorkItemKey,
   binding?: string

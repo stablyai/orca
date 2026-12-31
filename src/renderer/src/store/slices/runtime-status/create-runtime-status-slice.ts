@@ -1,14 +1,14 @@
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { notifyPairedServerChanged } from '@/lib/remote-pairing/paired-server-change'
 import { NO_PAIRED_DEVICE_IDS } from './paired-device-id-slot'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { knownRuntimeHostIds } from '@/runtime/hosts/known-runtime-host-ids'
 import { createRuntimeEnvironmentStatusRetention } from './runtime-environment-status-retention'
 import type { AppStoreGet } from '../../types'
 import type { RuntimeStatusSlice, RuntimeStatusStoreSetState } from './runtime-status-types'
 import { stageHostStatuses } from './host-status-transaction-draft'
 
-import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import { runtimeEnvironmentStatusesEqual } from './runtime-environment-status-equality'
 import {
   clearRecentRuntimeCompatibilityFailure,
@@ -21,7 +21,7 @@ import {
   dismissRuntimeDisconnectedToast,
   showRuntimeDisconnectedToast
 } from './runtime-environment-disconnect-toast'
-import { reconcileCatalogRows } from '../../../../../shared/collections/catalog-row-reconcile'
+import { reconcileCatalogRows } from '#shared/collections/catalog-row-reconcile'
 import {
   createRuntimeStatusHydration,
   createUnprobedRuntimeStatusProbe,
@@ -36,7 +36,8 @@ import {
 } from '@/runtime/web-session-tabs-sync/closing/web-session-close-replay'
 import {
   ensureBrowserClientHostOnRuntimeContact,
-  ensureBrowserClientHostsForRestoredPages
+  ensureBrowserClientHostsForRestoredPages,
+  reclaimBrowserClientHostOnFirstContact
 } from '@/runtime/browser/client-hosting/restored-client-hosted-browser-host-attach'
 import { applyRuntimeHostStatusSnapshot, snapshotOutrunsCatalog } from './runtime-status-snapshot'
 import { refreshRuntimeEnvironmentCatalog } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
@@ -44,8 +45,8 @@ import {
   classifyPeerReplacements,
   replacedRuntimeEnvironmentIds
 } from './runtime-environment-peer-replacement'
-import { isTeammateViewOwner } from '../../../../../shared/workspace/identity/teammate-view-owner-name'
-import { isRelayedThroughAny } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { isTeammateViewOwner } from '#shared/workspace/identity/teammate-view-owner-name'
+import { isRelayedThroughAny } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import { relayedHostsOfRetiredMachines } from './relayed-hosts-of-retired-machines'
 import { pruneRemovedHostFilters } from './retired-visible-workspace-hosts'
 
@@ -264,6 +265,7 @@ export const createRuntimeStatusSlice: (
     // An outage past the browser-host lease grace drops this desktop's hosting, so regained contact
     // must re-claim it just like a restart does.
     const contactRegained = previous?.status === null && status.status !== null
+    const firstContact = previous === undefined && status.status !== null
     // Reachable status clears offline compatibility failures before reuse-flagged refetches can pin them.
     if (status.status !== null) {
       clearRecentRuntimeCompatibilityFailure(environmentId, status.status)
@@ -324,6 +326,8 @@ export const createRuntimeStatusSlice: (
     })
     if (runtimeRestarted || contactRegained) {
       void ensureBrowserClientHostOnRuntimeContact(get(), environmentId)
+    } else if (firstContact) {
+      reclaimBrowserClientHostOnFirstContact(get(), environmentId)
     }
     if (options?.suppressDisconnectToast) {
       dismissRuntimeDisconnectedToast(environmentId)

@@ -5,7 +5,7 @@ import {
   SPLIT_PANE_START_TIMEOUT_MS
 } from '../launch/terminal-split-wait-timeout'
 
-export type TerminalPaneWaitHost = {
+type TerminalPaneWaitHost = {
   getLeaves(): Iterable<RuntimeLeafRecord>
   getLeaf(tabId: string, leafId: string): RuntimeLeafRecord | undefined
   issueHandle(leaf: RuntimeLeafRecord): string

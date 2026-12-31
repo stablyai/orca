@@ -1,15 +1,15 @@
 import {
   normalizeCodexAccountSelectionTarget,
   type NormalizedCodexAccountSelectionTarget
-} from '../../../shared/agent-accounts/codex/codex-selection-lane'
+} from '#shared/agent-accounts/codex/codex-selection-lane'
 import type {
   CodexRateLimitResetOutcome,
   CodexRateLimitResetResult,
   ProviderRateLimits,
   RateLimitRuntimeTarget,
   RateLimitState
-} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { errorMessage } from '#shared/errors/error-message'
 import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settings-proxy'
 import { withUsageReadingAccount } from '../providers/usage-reading-account'
 import type { ActiveReadings } from './active-readings'

@@ -21,11 +21,11 @@ export function appendRemovedRows(batch: RemovedRows, rows: RemovedRows): void {
   })
 }
 
-export type WorkspaceCleanupRemovalSettlement =
+type WorkspaceCleanupRemovalSettlement =
   | { status: 'fulfilled'; result: WorkspaceCleanupRemoveResult }
   | { status: 'rejected'; error: unknown }
 
-export type WorkspaceCleanupRemovalWaitResult =
+type WorkspaceCleanupRemovalWaitResult =
   | WorkspaceCleanupRemovalSettlement
   | { status: 'unresolved'; settlement: Promise<WorkspaceCleanupRemovalSettlement> }
 

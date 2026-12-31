@@ -23,7 +23,7 @@ import {
   readPersistedVisitedWorkflows
 } from './feature-wall-completion-persistence'
 
-export type PersistedFeatureWallCompletionState = {
+type PersistedFeatureWallCompletionState = {
   visitedWorkflows: Set<FeatureWallWorkflowId>
   visitedAgentSteps: Set<AgentsStepId>
   visitedWorkbenchSteps: Set<WorkbenchStepId>

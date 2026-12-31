@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import { runProcess } from '@orca/process-host'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -9,27 +8,25 @@ import {
   runGrokSubprocess,
   type GrokCliCommandOptions
 } from './grok-cli-binary'
-import { grokRejectedUsageCommand, parseGrokCliUsageStdout } from './grok-usage-result'
+import {
+  grokRefusedPlanUsage,
+  grokRejectedUsageCommand,
+  parseGrokCliUsageStdout
+} from './grok-usage-result'
 
 export type { GrokCliCommandOptions } from './grok-cli-binary'
 
-// Grok Build usage may return valid data after the shorter session-refresh deadline.
 const GROK_USAGE_TIMEOUT_MS = 15_000
-const GROK_SESSION_REFRESH_TIMEOUT_MS = 8_000
-const REFRESH_COOLDOWN_MS = 5 * 60 * 1000
-const MAX_REFRESH_COOLDOWN_ENTRIES = 16
 
 export type GrokCliUsageOutcome =
   | { kind: 'ok'; limits: ProviderRateLimits }
-  | { kind: 'unsupported' }
+  | { kind: 'unsupported'; reason?: 'plan' }
   | { kind: 'error'; message: string }
 
 type SharedRun<T> = { controller: AbortController; consumers: number; promise: Promise<T> }
 type RunSlot<T> = { current: SharedRun<T> | null }
 
 const usageRunSlot: RunSlot<GrokCliUsageOutcome> = { current: null }
-const refreshRunSlot: RunSlot<boolean> = { current: null }
-const refreshCooldownUntil = new Map<string, number>()
 
 async function joinSharedRun<T>(
   slotRef: RunSlot<T>,
@@ -108,7 +105,7 @@ export async function fetchGrokCliUsage(
         if (resolved.kind === 'probe-failed') {
           return { kind: 'error', message: 'Grok CLI capability check failed' }
         }
-        if (resolved.kind === 'missing' || !resolved.capabilities.usage) {
+        if (resolved.kind === 'missing' || !resolved.supportsUsage) {
           return { kind: 'unsupported' }
         }
         const proc = await runGrokSubprocess(
@@ -120,6 +117,9 @@ export async function fetchGrokCliUsage(
           return { kind: 'error', message: 'Grok usage request timed out' }
         }
         if (proc.code !== 0) {
+          if (grokRefusedPlanUsage(`${proc.stderr}\n${proc.stdout}`)) {
+            return { kind: 'unsupported', reason: 'plan' }
+          }
           if (grokRejectedUsageCommand(proc.stderr)) {
             markGrokUsageSubcommandUnsupported(resolved.program)
             return { kind: 'unsupported' }
@@ -135,71 +135,4 @@ export async function fetchGrokCliUsage(
       }
     }
   )
-}
-
-function recordRefreshCooldown(tokenHash: string, now: number): void {
-  if (
-    !refreshCooldownUntil.has(tokenHash) &&
-    refreshCooldownUntil.size >= MAX_REFRESH_COOLDOWN_ENTRIES
-  ) {
-    for (const [k, until] of refreshCooldownUntil) {
-      if (until <= now) {
-        refreshCooldownUntil.delete(k)
-      }
-    }
-    const oldest =
-      refreshCooldownUntil.size >= MAX_REFRESH_COOLDOWN_ENTRIES
-        ? refreshCooldownUntil.keys().next().value
-        : undefined
-    if (oldest !== undefined) {
-      refreshCooldownUntil.delete(oldest)
-    }
-  }
-  refreshCooldownUntil.set(tokenHash, now + REFRESH_COOLDOWN_MS)
-}
-
-/** Trigger a bounded, capability- and cooldown-gated CLI call to refresh expired xAI tokens (#36679). */
-export async function refreshGrokCliSession(
-  session: GrokAuthSession,
-  options: GrokCliCommandOptions = {}
-): Promise<boolean> {
-  if (options.signal?.aborted) {
-    return false
-  }
-  const tokenHash = createHash('sha256').update(session.accessToken).digest('hex')
-  // Join an in-flight refresh BEFORE checking cooldown so concurrent callers wait for the active refresh.
-  if (!refreshRunSlot.current && (refreshCooldownUntil.get(tokenHash) ?? 0) > Date.now()) {
-    return false
-  }
-  return joinSharedRun(refreshRunSlot, options.signal, false, async (signal) => {
-    try {
-      if ((refreshCooldownUntil.get(tokenHash) ?? 0) > Date.now()) {
-        return false
-      }
-      const resolved = await resolveGrokBinary(options, signal)
-      if (signal.aborted || resolved.kind !== 'ok') {
-        return false
-      }
-      // `grok models` makes an authenticated request that rotates auth.json; `sessions list` is a legacy fallback.
-      const args = resolved.capabilities.models
-        ? ['models']
-        : resolved.capabilities.sessions
-          ? ['sessions', 'list']
-          : null
-      if (!args) {
-        return false
-      }
-      const proc = await runGrokSubprocess(
-        options.runCommand ?? runProcess,
-        { ...resolved, args, timeoutMs: GROK_SESSION_REFRESH_TIMEOUT_MS },
-        signal
-      )
-      if (!signal.aborted) {
-        recordRefreshCooldown(tokenHash, Date.now())
-      }
-      return !signal.aborted && !proc.timedOut && !proc.signal
-    } catch {
-      return false
-    }
-  })
 }

@@ -7,7 +7,7 @@ import java.io.InputStream
 // debuggerd/proto/tombstone.proto. Skip memory, registers, messages and absolute addresses.
 private const val MAX_TRACE_BYTES = 256 * 1024
 private const val MAX_LIBRARY_PATH_BYTES = 1024
-private val architectures = listOf("arm", "arm64", "x86", "x86_64", "riscv64")
+internal val nativeArchitectures = listOf("arm", "arm64", "x86", "x86_64", "riscv64")
 // Only libraries shipped with the app. Common Android abort frames would group unrelated signals.
 private val libraries = setOf(
   "libappmodules.so", "libbarhopper_v3.so", "libc++_shared.so", "libdatastore_shared_counter.so",
@@ -44,7 +44,7 @@ internal fun nativeSignalFrames(stream: InputStream, maxFrames: Int): String {
       varint(1) -> architecture = input.readEnum()
       varint(6) -> tid = input.readUInt32()
       delimited(16) -> input.message(allowPrefix = true) {
-        val arch = architectures.getOrNull(architecture) ?: return ""
+        val arch = nativeArchitectures.getOrNull(architecture) ?: return ""
         input.threadEntry(tid, arch, maxFrames)?.let { return it }
       }
       else -> if (!input.skipField(tag)) return ""
@@ -90,20 +90,25 @@ private fun CodedInputStream.backtrace(arch: String, maxFrames: Int): String {
 
 private fun CodedInputStream.frame(): String? {
   var pc = -1L
-  var library: String? = null
+  var path: String? = null
   while (true) {
     when (val tag = readTag()) {
       0 -> break
       varint(1) -> pc = readUInt64()
       delimited(6) -> message {
         if (bytesUntilLimit <= MAX_LIBRARY_PATH_BYTES) {
-          val path = String(readRawBytes(bytesUntilLimit), Charsets.UTF_8)
-          library = path.substringAfterLast('/').substringAfterLast('!').takeIf { it in libraries }
+          path = String(readRawBytes(bytesUntilLimit), Charsets.UTF_8)
         }
       }
       else -> if (!skipField(tag)) return null
     }
   }
-  if (bytesUntilLimit != 0 || library == null || pc !in 0..0x1FFFFFFFL) return null
+  if (bytesUntilLimit != 0 || path == null) return null
+  return nativeAppFrame(path, pc)
+}
+
+internal fun nativeAppFrame(path: String, pc: Long): String? {
+  val library = path.substringAfterLast('/').substringAfterLast('!')
+  if (library !in libraries || pc !in 0..0x1FFFFFFFL) return null
   return "$library 0x${pc.toString(16)}"
 }

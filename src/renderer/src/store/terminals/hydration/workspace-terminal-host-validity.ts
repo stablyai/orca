@@ -26,7 +26,7 @@ import {
   worktreeMatchesHost
 } from '../../slices/worktrees/listing/worktree-host-ownership'
 
-export type HydratedWorkspaceHostValidityContext = {
+type HydratedWorkspaceHostValidityContext = {
   readonly repos: readonly Repo[]
   readonly catalogWorktreesByRepo: Readonly<Record<string, readonly Worktree[]>>
   readonly hydratedWorktreesByRepo: Readonly<Record<string, readonly Worktree[]>>
@@ -45,7 +45,7 @@ export type HydratedWorkspaceHostValidityContext = {
  * Bare `validWorktreeIds` merges rows and placeholders across hosts, so a paired twin or
  * placeholder can mask a removed local worktree unless host rows and scan authority are checked.
  */
-export function isHydratedWorkspaceValidForHost(
+function isHydratedWorkspaceValidForHost(
   worktreeId: string,
   hostId: ExecutionHostId,
   context: HydratedWorkspaceHostValidityContext

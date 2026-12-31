@@ -1,8 +1,5 @@
 import { expect, it } from 'vitest'
-import type {
-  NativeChatMessage,
-  NativeChatTextBlock
-} from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatMessage, NativeChatTextBlock } from '#shared/native-chat/native-chat-types'
 import { mobileNativeChatTurnBars } from './mobile-native-chat-bot-turn-edges'
 import { mobileNativeChatFoldBase, mobileNativeChatTurnFold } from './mobile-native-chat-turn-fold'
 import { mobileNativeChatTurnLineSides } from './mobile-native-chat-turn-line-sides'
@@ -26,6 +23,7 @@ function failedTurnLine(notice: Partial<NativeChatTextBlock>) {
     turnKeys,
     receipts: null,
     markerAnswers: undefined,
+    stoppedTurnKeys: new Set(),
     botAnswers: false
   })
   const sides = mobileNativeChatTurnLineSides({
@@ -38,7 +36,7 @@ function failedTurnLine(notice: Partial<NativeChatTextBlock>) {
     completedByTurn: {
       ask: { startedAt: 1, thinking: false, workedSeconds: 0, verdict: 'failure' }
     },
-    fold: mobileNativeChatTurnFold(rows, turnKeys, base, new Set(['ask']), new Set()),
+    fold: mobileNativeChatTurnFold(rows, turnKeys, base, new Set(['ask']), new Set(), new Set()),
     wouldFoldRows: base.wouldFoldRows,
     expandedTurnKeys: new Set(),
     rows,
