@@ -161,6 +161,7 @@ describe('a renamed chat status row model', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double; the rename reads only the model fields and carries the rest
     const previous = {
       sessionId: SESSION,
+      agent: record.provider,
       model: 'claude-opus-4',
       reportedModel: 'claude-opus-4',
       savedModel: 'claude-haiku-4'

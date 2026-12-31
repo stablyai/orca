@@ -40,6 +40,8 @@ it('reports the model a message switches to at once, whatever fails later', asyn
       closed: false,
       spawned: Promise.resolve(),
       stderrTail: () => '',
+      pauseReading: noop,
+      resumeReading: noop,
       request: async (method: string) => {
         steps.push(method)
         if (method === failing) {
