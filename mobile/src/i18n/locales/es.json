@@ -2217,9 +2217,9 @@
       "untracked": "Sin seguimiento",
       "viewed": "Visto",
       "renamedFrom": "Renombrado desde {{oldPath}}",
-      "threadsWhenInSync_many": "Sus {{count}} comentarios de GitHub aparecerán aquí cuando esta rama coincida con la pull request.",
-      "threadsWhenInSync_one": "Su comentario de GitHub aparecerá aquí cuando esta rama coincida con la pull request.",
-      "threadsWhenInSync_other": "Sus {{count}} comentarios de GitHub aparecerán aquí cuando esta rama coincida con la pull request."
+      "threadsWhenInSync_many": "Sus {{count}} comentarios de GitHub aparecerán aquí cuando esta rama coincida con el pull request.",
+      "threadsWhenInSync_one": "Su comentario de GitHub aparecerá aquí cuando esta rama coincida con el pull request.",
+      "threadsWhenInSync_other": "Sus {{count}} comentarios de GitHub aparecerán aquí cuando esta rama coincida con el pull request."
     },
     "diffReviewFooter": {
       "nextFile": "Archivo siguiente",
@@ -2346,7 +2346,7 @@
     "prSidebar": {
       "loading": "Cargando pull request…",
       "notPermitted": "Acceso no permitido: tu cuenta de GitHub no está conectada.",
-      "retryLoading": "Reintentar cargar la pull request",
+      "retryLoading": "Reintentar cargar el pull request",
       "notPermittedGitLab": "Sin permiso: tu cuenta de GitLab no está conectada.",
       "loadingMr": "Cargando merge request…",
       "retryLoadingMr": "Reintentar cargar merge request"
@@ -4079,8 +4079,8 @@
       "details": "Detalles"
     },
     "prActionsSection": {
-      "unlinkFailed": "No se pudo desvincular la pull request.",
-      "mergeConfirmTitle": "¿Hacer merge de la pull request?",
+      "unlinkFailed": "No se pudo desvincular el pull request.",
+      "mergeConfirmTitle": "¿Hacer merge del pull request?",
       "mergeButton": "Hacer merge",
       "closeConfirmMessage": "Se cerrará #{{number}} sin hacer merge.",
       "closeConfirmTitle": "¿Cerrar el pull request?",
@@ -4184,8 +4184,8 @@
     },
     "tab": {
       "updated": "actualizado {{time}}",
-      "moreActions": "Más acciones de la pull request",
-      "unlinkConfirmTitle": "¿Desvincular la pull request?",
+      "moreActions": "Más acciones del pull request",
+      "unlinkConfirmTitle": "¿Desvincular el pull request?",
       "unlinkConfirmMessage": "#{{number}} seguirá abierta en GitHub; este espacio de trabajo dejará de hacerle seguimiento.",
       "createPullRequest": "Crear pull request",
       "mergedInto": "Mergeado en {{base}}",
@@ -4290,12 +4290,12 @@
       "severityTrivial": "Trivial",
       "thread": "Hilo",
       "backToComments": "Volver a los comentarios",
-      "threadGone": "Este hilo ya no está en la pull request.",
+      "threadGone": "Este hilo ya no está en el pull request.",
       "threadSubtitle_many": "{{author}} · {{count}} mensajes",
       "threadSubtitle_one": "{{author}} · {{count}} mensaje",
       "threadSubtitle_other": "{{author}} · {{count}} mensajes",
       "replyPlaceholder": "Responder…",
-      "back": "Volver a la pull request",
+      "back": "Volver al pull request",
       "noPullRequest": "Ahora esta rama no tiene ninguna pull request.",
       "fixWith": "Corregir con {{agent}}",
       "live": "En directo",
@@ -4371,7 +4371,7 @@
       "checksNeedAction_many": "{{count}} verificaciones requieren acción"
     },
     "prSidebarCreateEmptyState": {
-      "branchRequired": "Haz checkout de una rama antes de crear una pull request.",
+      "branchRequired": "Haz checkout de una rama antes de crear un pull request.",
       "branchNotLinked": "La rama {{branch}} no está vinculada a ningún PR abierto.",
       "currentBranchNotLinked": "La rama actual no está vinculada a ningún PR abierto.",
       "linkExistingPullRequest": "Vincular pull request",
@@ -4866,7 +4866,7 @@
       "promptNotSent": "El agente se inició, pero no se envió el prompt."
     },
     "prSidebarState": {
-      "loadFailed": "No se pudo cargar la pull request"
+      "loadFailed": "No se pudo cargar el pull request"
     },
     "queuedCardText": {
       "showLessHint": "Muestra menos contenido del mensaje",
@@ -5397,7 +5397,7 @@
       "copyLink": "Copiar enlace"
     },
     "usePrTextAction": {
-      "updateFailed": "No se pudo actualizar la pull request."
+      "updateFailed": "No se pudo actualizar el pull request."
     },
     "smartKeys": {
       "always": "Siempre",
@@ -5960,8 +5960,8 @@
     "header": {
       "backToSession": "Volver a la sesión",
       "close": "Cerrar el control de código fuente",
-      "openNumberedPrWeb": "Abrir la pull request #{{number}} en la web",
-      "openPrWeb": "Abrir la pull request en la web",
+      "openNumberedPrWeb": "Abrir el pull request #{{number}} en la web",
+      "openPrWeb": "Abrir el pull request en la web",
       "refresh": "Actualizar el control de código fuente",
       "title": "Control de código fuente",
       "moreActions": "Más acciones de control de código fuente"
@@ -5992,10 +5992,10 @@
       "pushSucceeded": "El push se completó, pero no se pudo crear {{shortLabel}}: {{error}}"
     },
     "hostedReviewCreateIntent": {
-      "branchChanged": "La rama cambió mientras se preparaba la pull request.",
+      "branchChanged": "La rama cambió mientras se preparaba el pull request.",
       "generateMessageFailed": "No se pudo generar un mensaje de commit. Añade uno en Control de código fuente y vuelve a intentarlo.",
-      "resolveConflicts": "Resuelve los conflictos antes de crear una pull request.",
-      "resolveOrStageChanges": "Resuelve los conflictos o agrega los cambios al stage antes de crear una pull request.",
+      "resolveConflicts": "Resuelve los conflictos antes de crear un pull request.",
+      "resolveOrStageChanges": "Resuelve los conflictos o agrega los cambios al stage antes de crear un pull request.",
       "reviewCommitMessage": "Revisa el mensaje de commit y vuelve a intentar Crear PR."
     },
     "hostedReviewGitPreparation": {
@@ -6010,7 +6010,7 @@
       "pushFailed": "No se pudo hacer push de los commits"
     },
     "hostedReviewService": {
-      "createFailed": "No se pudo crear la pull request",
+      "createFailed": "No se pudo crear el pull request",
       "pushBeforeCreateFailed": "El push falló. Resuelve el error de push y vuelve a intentarlo."
     },
     "hubTab": {
@@ -6072,13 +6072,13 @@
       "emptyDescription": "No se generó ninguna descripción de pull request"
     },
     "prLink": {
-      "updatePullRequestFailed": "No se pudo actualizar la pull request vinculada",
+      "updatePullRequestFailed": "No se pudo actualizar el pull request vinculado",
       "updateReviewFailed": "No se pudo actualizar la revisión vinculada"
     },
     "primaryAction": {
       "commit": "Commit",
       "forcePush": "Force Push",
-      "forcePushFromDesktop": "Haz force push de la rama de esta pull request desde el escritorio",
+      "forcePushFromDesktop": "Haz force push de la rama de este pull request desde el escritorio",
       "publishBranch": "Publicar rama",
       "commitFiles_many": "Hacer commit de {{count}} archivos",
       "commitFiles_one": "Hacer commit de {{count}} archivo",
@@ -6213,7 +6213,7 @@
       "emptyJiraSummary": "{{label}} devolvió un resumen vacío.",
       "emptyJiraSummaryWithDetail": "{{label}} devolvió un resumen vacío. Salida de la CLI: {{detail}}",
       "commitMessageUnparseable": "No se pudo analizar el mensaje de commit generado.",
-      "pullRequestDetailsUnparseable": "No se pudieron analizar los detalles generados de la pull request.",
+      "pullRequestDetailsUnparseable": "No se pudieron analizar los detalles generados del pull request.",
       "jiraSummaryEmptyAfterSanitization": "El resumen generado quedó vacío tras la limpieza.",
       "jiraDescriptionRequired": "La descripción es obligatoria.",
       "jiraAccountDisconnected": "Vuelve a conectar la cuenta de Jira seleccionada en este host.",
@@ -6254,7 +6254,7 @@
       "generateFailed": "No se pudo generar el mensaje de commit"
     },
     "useMobileCreatePrRunner": {
-      "branchRequired": "Haz checkout de una rama antes de crear una pull request."
+      "branchRequired": "Haz checkout de una rama antes de crear un pull request."
     },
     "useMobileGitRequests": {
       "actionFailed": "No se pudo realizar la acción de control de código fuente",
@@ -6374,7 +6374,7 @@
     "reviewErrors": {
       "failedToLoadJobLog": "Error al cargar el registro del trabajo",
       "requestFailed": "Error en la solicitud",
-      "unableToLoadPrDetails": "No se pueden cargar los detalles de la pull request.",
+      "unableToLoadPrDetails": "No se pueden cargar los detalles del pull request.",
       "connectionChanged": "Cambió la conexión del servidor de Orca. Inténtalo de nuevo.",
       "targetCheckTimedOut": "Se agotó el tiempo de espera al confirmar el servidor de Orca en ejecución.",
       "desktopUpdateRequired": "Actualiza Orca de escritorio para editar este elemento o cargar las opciones de su repositorio."
@@ -6494,7 +6494,7 @@
     },
     "composerSource": {
       "baseFailed": "No se pudo resolver la rama base.",
-      "forkPushWarning": "Esta PR tiene desactivada la opción \"Allow edits from maintainers\"; GitHub podría rechazar el push al fork."
+      "forkPushWarning": "Este PR tiene desactivada la opción \"Allow edits from maintainers\"; GitHub podría rechazar el push al fork."
     },
     "detailCommentRenderers": {
       "commentPlaceholder": "Agregar un comentario",
@@ -6605,7 +6605,7 @@
       "mergePullRequestTitle": "Fusionar pull request",
       "mergeRequestMergeMessage": "Elige cómo hacer merge de esta merge request.",
       "mergeRequestTitle": "Solicitud de fusión",
-      "pullRequestMergeMessage": "Elige cómo hacer merge de esta pull request.",
+      "pullRequestMergeMessage": "Elige cómo hacer merge de este pull request.",
       "retryLoadingIssues": "Reintentar cargar los issues de {{source}}",
       "retrying": "Reintentando…",
       "sourceFallback": "La fuente de issues preferida, upstream, no está disponible para {{repo}}. Se usa origin.",
@@ -8683,7 +8683,7 @@
         "waitWoke": "La espera {{name}} se activó",
         "waitWokeOn": "La espera {{name}} se activó: {{event}}",
         "setWait": "configuró la espera {{name}}",
-        "onPr": "en la PR #{{number}}",
+        "onPr": "en el PR #{{number}}",
         "workerStarted": "Worker iniciado:",
         "workerFailed": "Worker detenido:",
         "workerFinished": "Worker finalizado:",
@@ -8734,7 +8734,7 @@
         "fileInOtherWorkspace": "{{path}} no está en la carpeta de este bot. Ábrelo desde Archivos en el espacio de trabajo al que pertenece.",
         "automation": "Automatización",
         "automationOn": "Activará el agente para este elemento",
-        "watchingPr": "Vigilando la PR #{{number}}"
+        "watchingPr": "Vigilando el PR #{{number}}"
       },
       "open": {
         "failed": "No se pudo abrir este elemento.",
