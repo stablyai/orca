@@ -496,6 +496,21 @@ describe('terminal path helpers', () => {
     ).not.toBeNull()
   })
 
+  it('leaves a wrapped Node frame inside an OSC 8 link to the hyperlink target', async () => {
+    const terminal = new Terminal({ cols: 24, rows: 3, allowProposedApi: true })
+    const frame =
+      '    at read (\x1b]8;;file:///C:/work/a.mjs#L4C1\x07file:///C:/work/a.mjs#test:2:9\x1b]8;;\x07)'
+    await new Promise<void>((resolve) => terminal.write(frame, resolve))
+    const readings = findTerminalFileLinksAtBufferPosition(
+      terminal.buffer.active,
+      { x: 7, y: 2 },
+      terminal.cols,
+      true
+    )
+    terminal.dispose()
+    expect(readings).toEqual({ links: [], guesses: [], repoRootGuesses: [] })
+  })
+
   it.each([
     [['see src/components/Butt', `${' '.repeat(11)}on.tsx:2`, '     3  src/a.ts:4'], 2],
     [['→src/components/Butt', `${' '.repeat(11)}on.tsx:1`, '23', '4 errors'], 123],
