@@ -1,7 +1,7 @@
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
-} from '../../../../shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 import { canonicalOrcaSessionId } from '../addressing/session-lineage/canonical-orca-session-id'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import type { DispatchContextRow } from '../db/orchestration-records'

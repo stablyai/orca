@@ -28,7 +28,7 @@ import {
 } from './journal-sql-status-requests'
 import { readJournalSqlOpenAsyncQuestion } from './journal-sql-status-async-questions'
 import { structuredAgentSessionAwaitedPrompt } from '../../../../shared/agent-session/view/structured-agent-session-awaited-prompt'
-import { pendingPromptKindsOf } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import { pendingPromptKindsOf } from '#shared/agent-session/view/structured-agent-session-projection'
 import { agentSessionCurrentContextBody } from '../../../../shared/agent-session/conversation-context/agent-session-context-clear'
 import { readJournalSqlQuietReplyEndedAt } from './journal-sql-quiet-answer'
 

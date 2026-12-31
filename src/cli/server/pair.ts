@@ -3,7 +3,7 @@ import { getOptionalStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
-import { OUTBOUND_WEBHOOKS_RUNTIME_CAPABILITY } from '../../shared/outbound-webhooks/outbound-webhook-types'
+import { OUTBOUND_WEBHOOKS_RUNTIME_CAPABILITY } from '#shared/outbound-webhooks/outbound-webhook-types'
 import { PAIRING_OFFER_CREATOR_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/pairing/pairing-offer-creator-capability'
 import {
   PAIRING_CREATE_OFFER_METHOD,

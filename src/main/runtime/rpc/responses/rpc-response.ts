@@ -70,7 +70,7 @@ import {
 import { ACCOUNTS_MANAGED_BY_DESKTOP_ERROR_CODE } from '../../../../shared/agent-launch/startup/host-account-launch-env'
 import { withReleasedPaneOwnerCode } from '../../../../shared/terminal/pty/lifecycle/pane-owner-unasked-daemon'
 import { errorMessage } from '../../../../shared/errors/error-message'
-import { OUTBOUND_WEBHOOK_ERROR_CODES } from '../../../../shared/outbound-webhooks/outbound-webhook-types'
+import { OUTBOUND_WEBHOOK_ERROR_CODES } from '#shared/outbound-webhooks/outbound-webhook-types'
 import { stripRequestSentData } from '../../../../shared/remote-runtime/remote-runtime-client-error'
 
 export function successResponse(id: string, meta: RpcEnvelopeMeta, result: unknown): RpcSuccess {

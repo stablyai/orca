@@ -13,8 +13,7 @@ import type { SecretStore } from '#shared/secure-storage/secret-store'
 import {
   OutboundWebhookAuthGate,
   type WebhookAuthSnapshotCheck,
-  type WebhookDeviceAuthProvider,
-  type WebhookDeviceAuthReader
+  type WebhookDeviceAuthProvider
 } from './outbound-webhook-auth'
 import {
   OutboundWebhookDeliveryEngine,
@@ -41,7 +40,7 @@ import {
   type WebhookDestinationPolicy
 } from './outbound-webhook-url-guard'
 
-export type { WebhookAuthSnapshotCheck, WebhookDeviceAuthProvider, WebhookDeviceAuthReader }
+export type { WebhookAuthSnapshotCheck, WebhookDeviceAuthProvider }
 
 const DEFAULT_ATTEMPT_TIMEOUT_MS = 10_000
 
