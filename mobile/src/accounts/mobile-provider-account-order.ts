@@ -1,11 +1,8 @@
 import * as z from 'zod'
 import type { ProviderAccountOrder } from '../../../src/shared/agent-accounts/provider-account-order'
 import { ProviderAccountOrderSchema } from '../../../src/shared/settings/provider-account-order-schema'
-import {
-  normalizePausedAccounts,
-  type PausedAccounts
-} from '../../../src/shared/settings/paused-accounts'
-import { hostAcceptsSettingWrite } from '../../../src/shared/settings/host-owned-settings'
+import { normalizePausedAccounts, type PausedAccounts } from '#shared/settings/paused-accounts'
+import { hostAcceptsSettingWrite } from '#shared/settings/host-owned-settings'
 import { defineHostQuery } from '../query/host-query'
 import { connectionHostSettingsRead } from '../query/host-settings-query'
 import { settingsSignal } from '../query/settings-query-signal'

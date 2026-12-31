@@ -1,5 +1,5 @@
-import type { OrderedAccountProvider } from '../../../../src/shared/agent-accounts/provider-account-order'
-import { MANAGED_ACCOUNT_DISPLAY_NAME_MAX_LENGTH } from '../../../../src/shared/agent-accounts/managed-account-display-names'
+import type { OrderedAccountProvider } from '#shared/agent-accounts/provider-account-order'
+import { MANAGED_ACCOUNT_DISPLAY_NAME_MAX_LENGTH } from '#shared/agent-accounts/managed-account-display-names'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 
 async function send(client: RpcClient, method: string, params: unknown): Promise<unknown> {
