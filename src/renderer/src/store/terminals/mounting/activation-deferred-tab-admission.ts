@@ -1,10 +1,10 @@
 /** Mount hidden siblings on idle frames so activation paints at visible-pane cost while preserving its warm working set. */
 
 // Match the former eager limit: over-cap worktrees keep hidden tabs unmounted, preserving steady-state pane/GPU/heap usage.
-export const ACTIVATION_DEFERRED_ADMISSION_LIMIT = 4
+const ACTIVATION_DEFERRED_ADMISSION_LIMIT = 4
 
 // The timeout guarantees admission even when continuous output prevents idle frames.
-export const ACTIVATION_DEFERRED_ADMISSION_IDLE_TIMEOUT_MS = 250
+const ACTIVATION_DEFERRED_ADMISSION_IDLE_TIMEOUT_MS = 250
 
 // Keyed by restriction identity: any reveal or new plan replaces the set, so a stale mark can't outlive it.
 const drainedRestrictions = new WeakSet<ReadonlySet<string>>()

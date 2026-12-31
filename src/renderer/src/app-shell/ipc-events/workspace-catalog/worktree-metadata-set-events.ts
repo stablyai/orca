@@ -4,14 +4,14 @@ import {
   cancelBufferedSleptRemoteMirroredPtyDrops,
   dropSleptRemoteMirroredPtyIds
 } from '@/runtime/web-session-tabs-sync/snapshots/slept-remote-pty-drop-batch'
-import { toRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import {
   getRepoExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { RuntimeClientEvent } from '../../../../../shared/remote-runtime/session-graph/runtime-client-events'
-import { readWorkspaceMetadataSet } from '../../../../../shared/worktree/metadata/workspace-metadata-set'
+} from '#shared/execution-host/execution-host'
+import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
+import { readWorkspaceMetadataSet } from '#shared/worktree/metadata/workspace-metadata-set'
 import { useAppStore } from '@/store/index'
 import {
   noteWorkspaceMetadataRecord,

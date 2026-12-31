@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { ImagePreviewEscapeContext } from '@/components/editor/document-images/image-preview-escape-context'
+import { ImagePreviewEscapeContext } from '@/components/ui/image-preview-escape-context'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate, type Translate } from '@/i18n/use-translate'

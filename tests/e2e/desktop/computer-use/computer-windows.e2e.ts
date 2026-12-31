@@ -7,7 +7,7 @@ import type {
   ComputerListAppsResult,
   ComputerListWindowsResult,
   ComputerSnapshotResult
-} from '../../../../src/shared/computer/computer-use-runtime-types'
+} from '#shared/computer/computer-use-runtime-types'
 import {
   ensureNotepadLaunched,
   findRoleIndex,

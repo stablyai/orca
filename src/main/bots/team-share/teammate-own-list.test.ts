@@ -416,11 +416,12 @@ describe('teammate browser tabs', () => {
 
     it('has no current page, never the owner’s, when their list cannot be found', async () => {
       const { r, answer, owners, before } = await homeWithEngine(1)
-      vi.spyOn(r.runtime.parts.host.store!, 'getBots').mockReturnValue([])
+      const getBots = vi.spyOn(r.runtime.parts.host.store!, 'getBots').mockReturnValue([])
       const current = await answer('mate-desk', 'browser.tabCurrent', {})
       expect(current).not.toContain('owner-engine')
       expect(current).toBe('browser_no_tab')
-      vi.restoreAllMocks()
+      // Only this one: the rig's own mocks keep its runtime off the agent programs on PATH.
+      getBots.mockRestore()
       expect(await owners()).toBe(before)
     })
   })

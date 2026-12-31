@@ -4,12 +4,14 @@ import { ClaudeAccountSwitchNotices } from '../../session-lifecycle/projection/c
 import { ClaudeRunningPaneMoves } from '../../session-lifecycle/projection/claude-running-pane-account-move'
 import { McpStaleTerminals } from '../../session-lifecycle/projection/mcp-stale-terminal-restart'
 import type { AgentUsageLimitsDeps } from '../agent-usage-limits-contract'
+import { tellPaneHeld } from './held-pane-notice'
 
 export type AccountPaneMoves = ReturnType<typeof createAccountPaneMoves>
 
 /** What restarts running panes after the account or the settings they launched with changed. */
 export function createAccountPaneMoves({
   window,
+  events,
   host,
   ptyHost,
   agents,
@@ -25,7 +27,7 @@ export function createAccountPaneMoves({
     getSettings,
     getAccounts: () => host.accounts.getClaudeAccountsSnapshot(),
     tellWindowPaneHeld: (ptyId, worktreeId) =>
-      window.notifier?.agentHeldForUnsentText(ptyId, { agent: 'claude', worktreeId })
+      tellPaneHeld({ window, events }, ptyId, { agent: 'claude', worktreeId })
   })
   const claudeSwitchNotices = new ClaudeAccountSwitchNotices(claude, {
     getSettings,

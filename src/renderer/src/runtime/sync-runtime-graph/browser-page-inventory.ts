@@ -1,15 +1,15 @@
-import type { BrowserPageInventoryEntry } from '../../../../shared/browser/runtime/browser-page-inventory'
-import { getBrowserPageRuntimeEnvironmentId } from '../../../../shared/browser/browser-page-runtime-owner'
+import type { BrowserPageInventoryEntry } from '#shared/browser/runtime/browser-page-inventory'
+import { getBrowserPageRuntimeEnvironmentId } from '#shared/browser/browser-page-runtime-owner'
 import type {
   BrowserPage,
   BrowserWorkspace
-} from '../../../../shared/browser/workspaces/browser-workspace-types'
-import { isDocPreviewUrl } from '../../../../shared/document-preview/doc-preview-scheme'
+} from '#shared/browser/workspaces/browser-workspace-types'
+import { isDocPreviewUrl } from '#shared/document-preview/doc-preview-scheme'
 import type { MobileSessionWorktreeInputs } from './types'
 import type {
   RuntimeMobileSessionTabsPublication,
   RuntimeMobileSessionTabsSnapshot
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 
 /** The server that runs a browser tab's page, or null for this desktop's own. A page a server's frame
  *  drew names no server; only a desktop-only tab there is this desktop's. */

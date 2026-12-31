@@ -16,7 +16,7 @@ export function soleLinkField(input: string): string {
 
 // Stops at wrappers (`<url>`, quotes, `[text](url)`) and leaves trailing sentence punctuation and bold or italic marks out.
 const HTTP_URL_IN_TEXT_RE =
-  /https?:\/\/(?:\[[\da-f:.]+\]|[^\s/<>()[\]"'`])+\/[^\s<>()[\]"'`]*[^\s<>()[\]"'`,.;:!?}*_]/gi
+  /https?:\/\/(?:\[[\da-f:.]+\]|[^\s|/<>()[\]"'`])+\/[^\s|<>()[\]"'`]*[^\s|<>()[\]"'`,.;:!?}*_]/gi
 
 /** Parse text that is, or contains, a link the parser accepts; the first one wins. */
 export function findLinkInText<Link>(

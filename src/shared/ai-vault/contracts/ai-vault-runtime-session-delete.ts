@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { AI_VAULT_AGENTS } from './ai-vault-types'
+import { AiVaultAgentSchema } from './ai-vault-agent-schema'
 import {
   AI_VAULT_SESSION_DELETE_REJECTION_CODES,
   type AiVaultDeleteSessionArgs,
@@ -14,11 +14,11 @@ const AiVaultDeleteSessionResultSchema = lazyZodSchema(() =>
     z.object({ outcome: z.literal('deleted') }),
     z.object({
       outcome: z.literal('rejected'),
-      agent: z.enum(AI_VAULT_AGENTS),
+      agent: AiVaultAgentSchema,
       // A newer host may add codes; every rejection renders as one failure message.
       reason: z.enum(AI_VAULT_SESSION_DELETE_REJECTION_CODES).catch('invalid-path')
     }),
-    z.object({ outcome: z.literal('failed'), agent: z.enum(AI_VAULT_AGENTS), error: z.string() })
+    z.object({ outcome: z.literal('failed'), agent: AiVaultAgentSchema, error: z.string() })
   ])
 )
 

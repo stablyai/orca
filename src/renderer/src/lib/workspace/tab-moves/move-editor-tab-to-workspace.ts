@@ -1,12 +1,15 @@
 import { captureEditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
 import { pendingTabsOfFileAnswered } from '@/lib/editor/file-operations/migrate-restored-editor-file-owner'
 import { requestEditorSaveQuiesce } from '@/lib/editor/autosave/editor-autosave'
+import { editorTabFileAccess } from '@/lib/files/access/local-file-access'
+import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
 import { getWorkspacePath } from '@/lib/workspace/ownership/workspace-path'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { contentRekeyOutcome } from '@/runtime/workspace-layout/intents/layout-owner-content-rekeys'
 import { sendLayoutCommandToOwner } from '@/runtime/workspace-layout/commands/layout-owner-command'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { RestoredEditorOwnerMigration } from '@/store/slices/editor/types/restored-editor-owner'
 import {
   planRestoredEditorMove,
@@ -19,10 +22,38 @@ import type { TabMoveFailure } from './move-tab-to-workspace'
 
 type Moved = { tabId: string } | { failed: TabMoveFailure }
 
+/** The target holds this absolute-path tab's file only through a link out, so a relative path would lose its access. */
+async function linkLeavesWorkspace(
+  state: AppState,
+  file: OpenFile,
+  workspaceKey: string
+): Promise<boolean> {
+  const root = getWorkspacePath(state, workspaceKey)
+  if (
+    !root ||
+    file.relativePath !== file.filePath ||
+    !relativePathInsideRoot(root, file.filePath) ||
+    editorTabFileAccess(state, file)?.kind !== 'user-file'
+  ) {
+    return false
+  }
+  try {
+    const stat = await statUserOpenedPath(
+      { target: { kind: 'local' }, worktreeId: workspaceKey, worktreePath: root },
+      file.filePath
+    )
+    return stat.escapesWorktree
+  } catch {
+    // Unknown, so the tab keeps the access it has.
+    return true
+  }
+}
+
 function migrationOf(
   state: AppState,
   fileId: string,
-  { workspaceKey, hostId }: TabWorkspaceSpot
+  { workspaceKey, hostId }: TabWorkspaceSpot,
+  keepAbsolute: boolean
 ): RestoredEditorOwnerMigration | null {
   const file = state.openFiles.find((entry) => entry.id === fileId)
   const root = getWorkspacePath(state, workspaceKey)
@@ -40,7 +71,7 @@ function migrationOf(
       fileId,
       targetWorktreeId: workspaceKey,
       // A path outside the workspace stands for itself.
-      targetRelativePath: inside || file.filePath,
+      targetRelativePath: (!keepAbsolute && inside) || file.filePath,
       targetExecutionHostId: hostId,
       targetRuntimeEnvironmentId: environmentId,
       targetOperationProvenance: captureEditorFileOperationProvenance(
@@ -89,9 +120,11 @@ export async function moveEditorTabToWorkspace(
   }
   const release = (): void =>
     void useAppStore.getState().setRestoredEditorOwnerMigrationPending(fileId, false)
+  let keepAbsolute: boolean
   try {
     await requestEditorSaveQuiesce({ fileId })
     await pendingTabsOfFileAnswered(tab.worktreeId, fileId)
+    keepAbsolute = await linkLeavesWorkspace(before, source, workspaceKey)
   } catch {
     release()
     return { failed: 'call_failed' }
@@ -102,7 +135,7 @@ export async function moveEditorTabToWorkspace(
     release()
     return { failed: 'unsaved_elsewhere' }
   }
-  const args = migrationOf(state, fileId, spot)
+  const args = migrationOf(state, fileId, spot, keepAbsolute)
   if (!args) {
     release()
     return { failed: 'other_partition' }

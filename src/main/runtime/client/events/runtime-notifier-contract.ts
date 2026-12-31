@@ -1,3 +1,4 @@
+import type { SessionTabCloseConsent } from '#shared/workspace-layout/client-views/session-tab-close'
 import type { EmulatorTabSplit } from '../../../../shared/emulator/emulator-tab-contracts'
 import type { AgentHookNotice } from '../../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -25,7 +26,7 @@ import type {
 import type { TerminalPaneSplitSource } from '../../../../shared/feature-education/feature-education-telemetry'
 import type { RendererTerminalSplitRequest } from '../../../../shared/workspace-layout/terminal-topology/renderer-terminal-split-request'
 import type { TerminalRevealIdentity } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-reveal-identity'
-import type { TerminalPaneRevealTarget } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
+import type { TerminalRevealTarget } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
 import type {
   TerminalLeafMoveResult,
   TerminalPaneMoveToNewTabRequest
@@ -83,6 +84,7 @@ export type RuntimeNotifier = {
   orchestrationSessionWorkersChanged(sessionId: string): void
   peerMailReturned(): void
   mcpServersChanged(): void
+  threadsChanged(): void
   workspaceCleanupRunFinished(run: WorkspaceCleanupRunFinishedEvent['run']): void
   codexHistorySizeChanged(): void
   activateWorktree(
@@ -173,14 +175,14 @@ export type RuntimeNotifier = {
   setPaneTitle(tabId: string, leafId: string, title: string | null, worktreeId: string): boolean
   focusTerminal(tabId: string, worktreeId: string, leafId?: string | null): boolean | void
   /** Raises the window onto a pane it shows; resolves false when the window does not know the worktree. */
-  revealTerminalPane(target: TerminalPaneRevealTarget): Promise<boolean>
+  revealTerminalPane(target: TerminalRevealTarget): Promise<boolean>
   /** `userInitiated` lets a chat tab move the window to another worktree; `inPlace` selects it in its own
    *  worktree without showing that worktree. */
   focusEditorTab(tabId: string, worktreeId: string, options?: FocusEditorTabOptions): void
   closeSessionTab(
     tabId: string,
     worktreeId: string,
-    options?: { force?: boolean }
+    options?: SessionTabCloseConsent
   ): void | Promise<void>
   moveSessionTab(worktreeId: string, move: RuntimeMobileSessionTabMove): void
   /** The window moves a client's pane to a new tab, since it owns the layout; rejects when it cannot answer. */

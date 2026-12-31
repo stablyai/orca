@@ -5,7 +5,7 @@ import { providerRelayChannelBound } from '../../../provider-relay/provider-rela
 import {
   writeRefused,
   type WriteSettlement
-} from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+} from '#shared/terminal/pty/lifecycle/pty-write-settlement'
 import {
   heldNewerDaemonGenerations,
   installNewerDaemonRelayingCheck,
@@ -38,7 +38,7 @@ class NewerDaemonRelayClient extends DaemonClient {
   override request<T = unknown>(
     type: string,
     payload: unknown,
-    timeoutMs?: number,
+    timeoutMs?: number | null,
     signal?: AbortSignal
   ): Promise<T> {
     if (!NEWER_DAEMON_RELAY_REQUESTS.has(type)) {

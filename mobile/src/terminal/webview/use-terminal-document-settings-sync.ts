@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
-import type { RuntimeMobileTerminalTheme } from '../../../../src/shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { RuntimeMobileTerminalTheme } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import {
   DEFAULT_PREDICTIVE_ECHO_MODE,
   DEFAULT_PREDICTIVE_ECHO_STYLE
-} from '../../../../src/shared/terminal/predictive-echo/settings'
+} from '#shared/terminal/predictive-echo/settings'
 import { useTerminalPredictiveEchoSettings } from '../preferences/use-terminal-predictive-echo-settings'
 import type { TerminalFontStyle } from '../preferences/terminal-font-style'
 import type {
@@ -15,9 +15,7 @@ import { getMobilePalette, type MobilePalette } from '../../theme/mobile-theme'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 /** The selection menu's colours from the app's current scheme. */
-export function terminalChromeColors(
-  palette: MobilePalette = getMobilePalette()
-): TerminalChromeColors {
+function terminalChromeColors(palette: MobilePalette = getMobilePalette()): TerminalChromeColors {
   return {
     surface: palette.bgRaised,
     text: palette.textPrimary,

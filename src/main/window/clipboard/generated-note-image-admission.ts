@@ -8,7 +8,7 @@ import { admitNativeChatMediaWork } from '../capture/native-chat-media-admission
  *  than the image, with a valid filter byte on every row. */
 const inflateAsync = promisify(inflate)
 
-export async function isAdmissibleGeneratedNoteImage(bytes: unknown): Promise<boolean> {
+async function isAdmissibleGeneratedNoteImage(bytes: unknown): Promise<boolean> {
   const layout = generatedNoteImageLayout(bytes)
   if (!layout) {
     return false
@@ -36,7 +36,7 @@ export async function isAdmissibleGeneratedNoteImage(bytes: unknown): Promise<bo
 /** Runs `work` after every earlier notes-image save and video frame capture has finished: one
  *  admission for both, so at most one decoded check, write or capture is in flight however many
  *  viewers send at once. */
-export function queueGeneratedNoteImageSave<T>(work: () => Promise<T>): Promise<T> {
+function queueGeneratedNoteImageSave<T>(work: () => Promise<T>): Promise<T> {
   return admitNativeChatMediaWork(work)
 }
 

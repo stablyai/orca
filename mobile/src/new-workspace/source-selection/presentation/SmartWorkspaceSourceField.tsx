@@ -28,21 +28,27 @@ type Props = {
   onOpenExternalUrl: (url: string) => void
 }
 
-function SelectionIcon({ kind }: { kind: SmartNameSelection['kind'] }) {
+export function SelectionIcon({
+  kind,
+  size = 18
+}: {
+  kind: SmartNameSelection['kind']
+  size?: number
+}) {
   const colors = useMobileColors()
   if (kind === 'github-pr') {
-    return <GitPullRequest size={18} color={colors.textSecondary} />
+    return <GitPullRequest size={size} color={colors.textSecondary} />
   }
   if (kind === 'gitlab-mr') {
-    return <GitMerge size={18} color={colors.textSecondary} />
+    return <GitMerge size={size} color={colors.textSecondary} />
   }
   if (kind === 'github-issue' || kind === 'gitlab-issue') {
-    return <CircleDot size={18} color={colors.textSecondary} />
+    return <CircleDot size={size} color={colors.textSecondary} />
   }
   if (kind === 'branch') {
-    return <GitBranch size={18} color={colors.textSecondary} />
+    return <GitBranch size={size} color={colors.textSecondary} />
   }
-  return <TaskProviderLogo provider="linear" size={18} color={colors.textSecondary} />
+  return <TaskProviderLogo provider={kind} size={size} color={colors.textSecondary} />
 }
 
 /** The picked issue, PR or branch a workspace is created from; nothing until one is picked. */

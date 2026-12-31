@@ -5,7 +5,7 @@ import * as z from 'zod'
 export const APP_PAGE_RECORD_KEY = 'orca:appPage:v1'
 
 /** Launches a page may end without drawing before it is given up on: one can be the system closing the app. */
-export const APP_PAGE_MAX_UNDRAWN_LAUNCHES = 2
+const APP_PAGE_MAX_UNDRAWN_LAUNCHES = 2
 
 const slotSchema = z.enum(['a', 'b'])
 const buildSchema = z.string().regex(/^[a-f0-9]{64}$/)

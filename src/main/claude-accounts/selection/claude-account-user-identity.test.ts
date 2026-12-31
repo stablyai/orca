@@ -12,10 +12,10 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { ClaudeManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
-import { createEmptyRateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
-import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { ClaudeManagedAccount } from '#shared/agent-accounts/managed-account-types'
+import { createEmptyRateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-state-factory'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { accountMoveSchedule } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-account-cache'
 import { switchFreeIdentity } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { applyAutomaticAccountSwitchSettingsUpdate } from '../../persistence/applying-settings/automatic-account-switch-settings-update'
@@ -200,7 +200,14 @@ function savedAccounts(rows: Partial<ClaudeManagedAccount>[], configDir?: string
     env: { CLAUDE_CONFIG_DIR: configDir }
   })
   const service = new ClaudeAccountService(
-    { getSettings, updateSettings },
+    {
+      getSettings,
+      updateSettings,
+      updateSettingsAndFlush: async (patch, options) => {
+        updateSettings({ ...patch, ...options?.deriveUpdates?.(settings) })
+        return settings
+      }
+    },
     {
       evictInactiveClaudeCache: vi.fn(),
       refreshForClaudeAccountChange: vi.fn(async () => createEmptyRateLimitState())

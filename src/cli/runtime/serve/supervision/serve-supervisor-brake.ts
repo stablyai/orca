@@ -1,13 +1,13 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-export const SERVE_SUPERVISOR_FAILURE_WINDOW_MS = 15 * 60_000
+const SERVE_SUPERVISOR_FAILURE_WINDOW_MS = 15 * 60_000
 /** This many failures inside the window and the supervisor gives up until a new build or --force. */
-export const SERVE_SUPERVISOR_FAILURE_LIMIT = 6
-export const SERVE_SUPERVISOR_BACKOFF_BASE_MS = 1_000
-export const SERVE_SUPERVISOR_BACKOFF_MAX_MS = 30_000
-export const SERVE_SUPERVISOR_STANDBY_BASE_MS = 5_000
-export const SERVE_SUPERVISOR_STANDBY_MAX_MS = 60_000
+const SERVE_SUPERVISOR_FAILURE_LIMIT = 6
+const SERVE_SUPERVISOR_BACKOFF_BASE_MS = 1_000
+const SERVE_SUPERVISOR_BACKOFF_MAX_MS = 30_000
+const SERVE_SUPERVISOR_STANDBY_BASE_MS = 5_000
+const SERVE_SUPERVISOR_STANDBY_MAX_MS = 60_000
 export const SERVE_GAVE_UP_ADVICE =
   'Fix the cause, then run `orca serve service install` again (or, outside a service, `orca serve --supervise --force` once).'
 
@@ -19,7 +19,7 @@ export type ServeSupervisorBrake = {
   gaveUp: { at: number; reason: string } | null
 }
 
-export type SupervisedExitAction =
+type SupervisedExitAction =
   | { kind: 'restart'; delayMs: number }
   | { kind: 'give-up'; reason: string }
 
@@ -27,7 +27,7 @@ export function serveSupervisorBrakePath(userDataPath: string): string {
   return join(userDataPath, 'serve-supervisor-brake.json')
 }
 
-export function emptyServeSupervisorBrake(build: string): ServeSupervisorBrake {
+function emptyServeSupervisorBrake(build: string): ServeSupervisorBrake {
   return { schemaVersion: 1, build, failures: [], gaveUp: null }
 }
 
@@ -83,7 +83,7 @@ function jitter(ms: number, random: () => number): number {
   return Math.round(ms * (0.8 + 0.4 * random()))
 }
 
-export function parseServeSupervisorBrake(value: unknown): ServeSupervisorBrake | null {
+function parseServeSupervisorBrake(value: unknown): ServeSupervisorBrake | null {
   if (typeof value !== 'object' || value === null) {
     return null
   }

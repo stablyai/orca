@@ -13,7 +13,7 @@ import type {
  * Well above the host's 10s pre-auth reaper and one 15s caller wait, so a slow older host is not cut off. */
 const SHARED_CONTROL_READY_DEADLINE_MS = 30_000
 
-export function scheduleSharedControlStableReset(args: {
+function scheduleSharedControlStableReset(args: {
   delayMs: number
   getState: () => SharedControlConnectionState
   isOpen: () => boolean

@@ -2,7 +2,7 @@ import { useAppStore } from '@/store/index'
 import {
   isAgentCliUpdateAgent,
   type AgentCliUpdateAgent
-} from '../../../../shared/agent-launch/installation/agent-cli-update'
+} from '#shared/agent-launch/installation/agent-cli-update'
 
 export type AgentCliUpdateFailureRequest = {
   hostKey: string

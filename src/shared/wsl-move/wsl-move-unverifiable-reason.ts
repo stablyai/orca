@@ -14,7 +14,9 @@ export const WSL_MOVE_UNVERIFIABLE_REASON_VALUES = [
   /** These last as long as the terminal: a shell Orca doesn't know, no tab, one key for two. */
   'no_shell',
   'no_pane',
-  'shared_key'
+  'shared_key',
+  /** Checked: only OpenCode's background service still runs. Here, as older builds drop unknown causes. */
+  'opencode_service'
 ] as const
 
 export type WslMoveUnverifiableReason = (typeof WSL_MOVE_UNVERIFIABLE_REASON_VALUES)[number]

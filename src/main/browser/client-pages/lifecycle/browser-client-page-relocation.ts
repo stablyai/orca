@@ -1,9 +1,9 @@
-import { ORCA_BROWSER_BLANK_URL } from '../../../../shared/browser/browser-blank-page'
-import { BROWSER_CLIENT_HOST_PAGE_INVENTORY_URL_MAX_LENGTH as MAX_URL } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import { ORCA_BROWSER_BLANK_URL } from '#shared/browser/browser-blank-page'
+import { BROWSER_CLIENT_HOST_PAGE_INVENTORY_URL_MAX_LENGTH as MAX_URL } from '#shared/browser/client-hosting/browser-client-host-protocol'
 import {
   normalizeBrowserNavigationUrl as normUrl,
   redactKagiSessionToken as redact
-} from '../../../../shared/browser/navigation/browser-url'
+} from '#shared/browser/navigation/browser-url'
 import { getBrowserPageIdleDiscard } from '../../guest-lifecycle/browser-page-idle-discard'
 import {
   abortClientPageUnloadProbe as abortProbe,
@@ -47,7 +47,7 @@ export class ExecutionTracker {
   clear = (): void => this.active.forEach((e) => (e.waiters.forEach((n) => n()), e.waiters.clear()))
 }
 
-export type WakePlanDeps = {
+type WakePlanDeps = {
   waking: Map<string, WakeEntry>
   freed: Map<string, FreedPage>
   probing: ReadonlyMap<string, ClientPageUnloadProbe>
@@ -56,6 +56,7 @@ export type WakePlanDeps = {
   reopening: Map<string, Promise<void>>
   aborted: () => boolean
   signal: () => AbortSignal
+  waitDeferred: (id: string, signal: AbortSignal) => Promise<void>
   remake: (id: string, targetId: number | undefined) => Promise<void>
   recreate: (id: string, freed: FreedPage, entry: WakeEntry, targetId: number) => Promise<void>
 }
@@ -76,7 +77,7 @@ const canSelect = (host: SaverHost, id: number): boolean => {
     return false
   }
 }
-export function resolveRelocationUrl(liveRaw?: string, recordedRaw?: string, pendingRaw?: string) {
+function resolveRelocationUrl(liveRaw?: string, recordedRaw?: string, pendingRaw?: string) {
   const [live, recorded, pending] = [safeUrl(liveRaw), safeUrl(recordedRaw), safeUrl(pendingRaw)]
   const fallback = pending ?? recorded
   // A guest moved before its navigation commits can still report about:blank.
@@ -108,12 +109,53 @@ export function startTrackedWakeEntry(
   entry.promise = run(entry).finally(() => waking.get(id) === entry && waking.delete(id))
   return (waking.set(id, entry), entry)
 }
+function resolveFreedOrDeferred(
+  d: WakePlanDeps,
+  id: string,
+  t?: number,
+  g?: number,
+  r = false,
+  f = false,
+  w = false
+) {
+  const [host, freed] = [d.host, d.freed.get(id)]
+  const bad = t !== undefined && !canSelect(host, t)
+  if (freed) {
+    const own = freed.rendererWebContentsId
+    const badOwn = t !== undefined && own !== undefined && own !== t
+    const blk =
+      !matchesGen(freed.inventory.pageHostGeneration, g) ||
+      bad ||
+      (f && (host.failedPages.has(id) || badOwn))
+    return blk ? null : settleOk(d.remake(id, t))
+  }
+  const def = host.deferredPages.get(id)
+  if (w || !def || !matchesGen(def.pageHostGeneration, g) || bad) {
+    return null
+  }
+  const sig = d.signal()
+  const next = () => (sig.aborted ? false : (resolveWakePlan(d, id, t, g, r, f, true) ?? false))
+  return d.waitDeferred(id, sig).then(next, () => false)
+}
+function canJoinRestrictedWake(d: WakePlanDeps, id: string, ex: WakeEntry, t?: number, g?: number) {
+  const [live, freed] = [d.host.pages.get(id), d.freed.get(id)]
+  const gen = live?.generation ?? freed?.inventory.pageHostGeneration
+  const own = ex.targetRendererWebContentsId ?? freed?.rendererWebContentsId
+  const okL = !live?.retiring && (!live || t === undefined || onTarget(live, t))
+  const okO = t === undefined || own === undefined || own === t
+  return Boolean(
+    gen !== undefined && matchesGen(gen, g) && !d.host.failedPages.has(id) && okL && okO
+  )
+}
+
 export function resolveWakePlan(
   deps: WakePlanDeps,
   id: string,
   targetId?: number,
   expectedGen?: number,
-  retried = false
+  retried = false,
+  freedOnly = false,
+  waitedForDeferred = false
 ): Promise<boolean> | null {
   const { host } = deps
   try {
@@ -126,6 +168,11 @@ export function resolveWakePlan(
   }
   const existing = deps.waking.get(id)
   if (existing) {
+    if (freedOnly) {
+      return canJoinRestrictedWake(deps, id, existing, targetId, expectedGen)
+        ? settleOk(existing.promise)
+        : null
+    }
     const gen = host.pages.get(id)?.generation ?? deps.freed.get(id)?.inventory.pageHostGeneration
     if (gen !== undefined && !matchesGen(gen, expectedGen)) {
       return null
@@ -142,15 +189,23 @@ export function resolveWakePlan(
       : existing.promise
           .catch(() => {})
           .then(() =>
-            done() ? true : (resolveWakePlan(deps, id, targetId, expectedGen, true) ?? false)
+            done()
+              ? true
+              : (resolveWakePlan(deps, id, targetId, expectedGen, true, false, waitedForDeferred) ??
+                false)
           )
   }
-  const freed = deps.freed.get(id)
-  if (freed) {
-    return !matchesGen(freed.inventory.pageHostGeneration, expectedGen) ||
-      (targetId !== undefined && !canSelect(host, targetId))
-      ? null
-      : settleOk(deps.remake(id, targetId))
+  const freedOrDeferred = resolveFreedOrDeferred(
+    deps,
+    id,
+    targetId,
+    expectedGen,
+    retried,
+    freedOnly,
+    waitedForDeferred
+  )
+  if (freedOrDeferred || freedOnly || deps.freed.has(id)) {
+    return freedOrDeferred
   }
   const live = host.pages.get(id)
   const creating = host.creatingPages.get(id)

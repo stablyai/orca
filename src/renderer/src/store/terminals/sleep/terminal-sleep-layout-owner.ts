@@ -1,6 +1,6 @@
-import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import { isWorkspaceSleepRecord } from '../../../../../shared/workspace/lifecycle/workspace-sleep'
+import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { isWorkspaceSleepRecord } from '#shared/workspace/lifecycle/workspace-sleep'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import {
@@ -63,7 +63,7 @@ export function recordPaneSleepThroughLayoutOwner(
 type HeldRecordsState = Pick<AppState, 'tabsByWorktree'>
 
 /** Diff records only for held tabs; stale captures cannot recreate closed tabs/workspaces. Host-run sleep records are already main-owned. */
-export function changedSleepingRecords(
+function changedSleepingRecords(
   state: HeldRecordsState,
   previous: SleepingRecords,
   next: SleepingRecords

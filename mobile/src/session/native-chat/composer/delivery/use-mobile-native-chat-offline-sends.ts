@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef } from 'react'
-import type { StructuredAgentSessionTargetSelection } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { StructuredAgentSessionTargetSelection } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { MobileNativeChatSendIntent } from './mobile-native-chat-send'
 import type { MobileNativeChatInputLockReason } from '../../MobileNativeChatView'
 import { useSettledMobileNativeChatInputLock } from '../field/use-mobile-native-chat-input-lease'
@@ -65,7 +65,8 @@ export function useMobileNativeChatOfflineQueue(args: {
 }): MobileNativeChatOfflineQueue {
   const { scope, inputLockReason, held, send, readTargetSelection } = args
   const lockReason = useSettledMobileNativeChatInputLock(inputLockReason)
-  const offline = inputLockReason === 'disconnected'
+  // Settling counts too: a chat that is just back takes a send as the drain does, not into a stale chat.
+  const offline = inputLockReason === 'disconnected' || lockReason === 'disconnected'
   // Wait out the settle too, so a connection that blinks back doesn't send into a stale chat.
   const ready = inputLockReason === null && lockReason === null && !held
   const sends = useMobileNativeChatOfflineSends(scope)
@@ -109,6 +110,7 @@ export function useMobileNativeChatOfflineQueue(args: {
           ...(queued.goal ? { goal: true } : {}),
           ...(queued.targetSelection ? { targetSelection: queued.targetSelection } : {}),
           queued,
+          fromOfflineQueue: true,
           onHandBack: putBack
         })
       } finally {
@@ -180,6 +182,7 @@ export function useMobileNativeChatOfflineQueue(args: {
           readMobileNativeChatBoxQuestion(scope)
         )
       }
+      intent?.onQueued?.()
       // A queued message is a sent one to the user, so the terminal's History offers it too.
       recordTerminalInputHistory(text, 'chat')
       return true

@@ -1,5 +1,6 @@
 import { quotePosixShellDoubleQuotedApostrophe } from '../../../shared/shell/launch/shell-argument-quoting'
 import { statSync } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import path from 'node:path'
 import type { LinuxRootPackageType } from '../../../shared/updater/update-status-types'
 
@@ -60,12 +61,31 @@ export function resolveTrustedExecutable(name: string): string | null {
   return null
 }
 
+async function hasTrustedExecutableAsync(name: string): Promise<boolean> {
+  for (const directory of TRUSTED_EXECUTABLE_DIRECTORIES) {
+    const candidate = path.posix.join(directory, name)
+    try {
+      const stats = await stat(candidate)
+      if (stats.isFile() && (stats.mode & 0o111) !== 0) {
+        return true
+      }
+    } catch {}
+  }
+  return false
+}
+
 /** Repackaged installs can inherit a deb/rpm marker without a matching package manager. */
-export function hasTrustedPackageManagerFor(packageType: LinuxRootPackageType): boolean {
+export async function hasTrustedPackageManagerFor(
+  packageType: LinuxRootPackageType
+): Promise<boolean> {
   const candidates = packageType === 'deb' ? DEB_PACKAGE_MANAGERS : RPM_PACKAGE_MANAGERS
-  return candidates.some((candidate) =>
-    candidate.every((step) => resolveTrustedExecutable(step.name) !== null)
-  )
+  for (const candidate of candidates) {
+    const steps = await Promise.all(candidate.map((step) => hasTrustedExecutableAsync(step.name)))
+    if (steps.every(Boolean)) {
+      return true
+    }
+  }
+  return false
 }
 
 /** Produces a command for the user to run and confirm in their terminal. */
