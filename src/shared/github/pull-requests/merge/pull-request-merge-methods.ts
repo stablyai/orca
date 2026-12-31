@@ -14,6 +14,14 @@ type GitHubPRMergeMethodPresentation = {
   methods: GitHubPRMergeMethod[]
 }
 
+// The immediate branch's rules cannot establish the target of a possibly stacked PR.
+export function mergeMethodsForStackLookup(
+  settings: GitHubPRMergeMethodSettings,
+  stackChecked: boolean
+): GitHubPRMergeMethodSettings {
+  return stackChecked ? settings : { ...settings, checkedBaseRef: undefined }
+}
+
 function allMethodsAllowed(): Record<GitHubPRMergeMethod, boolean> {
   return {
     squash: true,
