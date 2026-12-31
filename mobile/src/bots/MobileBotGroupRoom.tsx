@@ -162,7 +162,8 @@ export function MobileBotGroupRoom({
   // The list's copy stands in until a room has been read.
   const anyRoomGroup = transcript.group ?? listed?.group
   const homeId = anyRoomGroup && botHomeWorktreeId(anyRoomGroup)
-  useMobileBotGroupRead(client, homeId, data?.messages, visible && connected)
+  const roomShown = visible && connected && transcript.loaded && !itemsOpen
+  useMobileBotGroupRead(client, homeId, data?.messages, roomShown)
   // Until every member has loaded, the request shown can give way to an earlier member's.
   const allLoaded = readers.every((turn) => loaded.has(turn.sessionId))
   // Null until the paired desktop reports it, so the execution host applies its own.
