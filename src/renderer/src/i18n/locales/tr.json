@@ -1261,6 +1261,16 @@
         "codeBlock": "Kod bloğu",
         "math": "Matematik"
       },
+      "page": {
+        "titlePlaceholder": "Adsız sayfa",
+        "starterTodo": "Yapılacaklar listesi",
+        "starterTracker": "Proje takibi",
+        "starterWeekly": "Haftalık durum raporu",
+        "starterFeedback": "Geri bildirim takibi",
+        "moreTemplates": "Diğer şablonlar",
+        "templateReadError": "Şablon okunamadı.",
+        "templatesDescription": "Eklenecek Markdown şablonunu seçin."
+      },
       "tableCellCheckbox": {
         "label": "Onay kutusunu değiştir"
       }
@@ -28668,6 +28678,13 @@
     "remove": "Kaldır"
   },
   "terminal": {
+    "accountRefusal": {
+      "removed": "{{agent}} hesabı kaldırıldı",
+      "removedDetail": "Bu terminalin konuşması da onunla birlikte silindi.",
+      "unreadable": "{{agent}} hesabı okunamadı",
+      "tryAgain": "Tekrar dene",
+      "trying": "Tekrar deneniyor…"
+    },
     "codexRestart": {
       "sharedWindowsHistory": "Orca, seçili hesapla Codex'i güvenli şekilde yeniden başlatamıyor. “Yeniden Başlat” seçeneğini tekrar deneyin veya yeni bir Codex bölmesi açın.",
       "title": "Codex hesabı değiştirildi",
@@ -34610,7 +34627,7 @@
         "slackRefusedReason": "Slack uygulamanın kurulmasına izin vermedi: {{reason}}",
         "unknownBot": "Bu bot henüz Orca Cloud’da görünmüyor. Bir dakika sonra yeniden deneyin.",
         "wrongWorkspace": "Bu botun Slack uygulaması başka bir çalışma alanında. Önce uygulamayı Slack’ten kaldırın.",
-        "workspaceLimit": "Bu bot zaten {{count}} Slack çalışma alanında; bir bot en fazla bu kadar çalışma alanında olabilir. Birinden kaldırıp tekrar deneyin.",
+        "workspaceLimit": "Bu bot, henüz kurulu olmadığı çalışma alanları da dahil, {{count}} Slack çalışma alanı sınırına ulaştı. Botu çalışma alanlarından teker teker kaldırın ve her seferinde yeniden deneyin.",
         "notInstalled": "Önce bu botu Slack’e ekleyin.",
         "signedOut": "Slack’i bağlamak için Orca Cloud’da oturum açın.",
         "unreachable": "Orca Cloud’a ulaşılamadı. Bağlantınızı kontrol edip yeniden deneyin.",
@@ -34795,6 +34812,7 @@
       "emptySubtitle": "{{name}} botuna istediğinizi sorun. Önemli bilgileri sonraki sohbetlerde de hatırlar.",
       "nothingToReport": "Bildirilecek bir şey yok",
       "mentionPaused": "Duraklatıldı",
+      "mentionNameOnHost": "{{host}} üzerindeki {{name}}",
       "mentionUnreachable": "Ulaşılamaz",
       "mentionPlaceholder": "Sorunuzu yazın, @ veya /",
       "mentionLabel": "Bahsedilen bot: {{name}}",

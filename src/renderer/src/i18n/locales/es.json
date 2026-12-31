@@ -28142,6 +28142,16 @@
         "insert": "Insertar",
         "codeBlock": "Bloque de código",
         "math": "Matemáticas"
+      },
+      "page": {
+        "titlePlaceholder": "Página sin título",
+        "starterTodo": "Lista de tareas",
+        "starterTracker": "Seguimiento del proyecto",
+        "starterWeekly": "Informe semanal",
+        "starterFeedback": "Seguimiento de comentarios",
+        "moreTemplates": "Más plantillas",
+        "templateReadError": "No se pudo leer la plantilla.",
+        "templatesDescription": "Elige una plantilla de Markdown para insertar."
       }
     },
     "fileLoad": {
@@ -29224,6 +29234,13 @@
     "remove": "Quitar"
   },
   "terminal": {
+    "accountRefusal": {
+      "removed": "Cuenta de {{agent}} eliminada",
+      "removedDetail": "La conversación de esta terminal se eliminó con ella.",
+      "unreadable": "No se pudo leer la cuenta de {{agent}}",
+      "tryAgain": "Intentar de nuevo",
+      "trying": "Intentando de nuevo…"
+    },
     "codexRestart": {
       "sharedWindowsHistory": "Orca no puede reiniciar Codex de forma segura con la cuenta seleccionada. Vuelve a elegir «Reiniciar» o abre un nuevo panel de Codex.",
       "title": "Cuenta de Codex cambiada",
@@ -32886,6 +32903,7 @@
       "emptySubtitle": "Pregúntale lo que quieras a {{name}}. Recuerda lo importante entre chats.",
       "nothingToReport": "Nada que informar",
       "mentionPaused": "En pausa",
+      "mentionNameOnHost": "{{name}} en {{host}}",
       "mentionUnreachable": "Inaccesible",
       "mentionPlaceholder": "Pregunta lo que quieras, @ o /",
       "mentionLabel": "Bot mencionado: {{name}}",
@@ -34779,7 +34797,7 @@
         "slackRefusedReason": "Slack se negó a configurar la app: {{reason}}",
         "unknownBot": "Orca Cloud aún no conoce este bot. Vuelve a intentarlo en un minuto.",
         "wrongWorkspace": "La app de Slack de este bot está en otro espacio de trabajo. Primero quítala de Slack.",
-        "workspaceLimit": "Este bot ya está en {{count}} espacios de trabajo de Slack, el máximo posible. Quítalo de uno e inténtalo de nuevo.",
+        "workspaceLimit": "Este bot ha alcanzado el límite de {{count}} espacios de trabajo de Slack, incluidos aquellos donde aún no está instalado. Quítalo de un espacio de trabajo cada vez y vuelve a intentarlo después de cada uno.",
         "notInstalled": "Primero agrega este bot a Slack.",
         "signedOut": "Inicia sesión en Orca Cloud para conectar Slack.",
         "unreachable": "No se pudo conectar con Orca Cloud. Revisa tu conexión y vuelve a intentarlo.",

@@ -68,7 +68,9 @@ export const SELECT_ALL_ELEMENT_FUNCTION = `function () {
   this.focus();
   const active = this.getRootNode().activeElement;
   const selectable = typeof this.select === 'function';
-  const focused = (selectable || this.isContentEditable) && (active === this || this.contains(active));
+  // Monaco takes its text through an EditContext, which leaves the element itself not editable.
+  const editable = selectable || this.isContentEditable || Boolean(this.editContext);
+  const focused = editable && (active === this || this.contains(active));
   if (selectable) { this.select(); return focused; }
   const selection = this.ownerDocument.defaultView?.getSelection?.();
   if (!selection) return 'its text selection is unavailable';
