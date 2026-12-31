@@ -210,6 +210,13 @@ export type OpenDiffCommentDraft = (
   restore?: CarriedDiffCommentDraft
 ) => boolean
 
+const editorsWithOpenDraft = new WeakSet<monacoEditor.ICodeEditor>()
+
+/** Whether this editor shows an unsent note, including one whose save is still in flight. */
+export function hasOpenDiffCommentDraft(editor: monacoEditor.ICodeEditor): boolean {
+  return editorsWithOpenDraft.has(editor)
+}
+
 export function createDiffCommentDraftZoneEntry(
   editor: monacoEditor.ICodeEditor,
   accessor: monacoEditor.IViewZoneChangeAccessor,
@@ -228,6 +235,7 @@ export function createDiffCommentDraftZoneEntry(
   const root = createRoot(dom)
   const delegate = createDraftZoneDelegate(dom, marginDom, draft.lineNumber, restore)
   const zoneId = accessor.addZone(delegate)
+  editorsWithOpenDraft.add(editor)
   return {
     editor,
     zoneId,
@@ -262,6 +270,7 @@ export function snapshotDiffCommentDraft(entry: DraftZoneEntry): CarriedDiffComm
 }
 
 export function teardownDiffCommentDraftZone(entry: DraftZoneEntry, focusEditor: boolean): void {
+  editorsWithOpenDraft.delete(entry.editor)
   if (entry.editor.getModel()) {
     entry.editor.changeViewZones((accessor) => accessor.removeZone(entry.zoneId))
   }

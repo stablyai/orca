@@ -17,7 +17,7 @@ export function hasUnsavedEdit(section: DiffSection | undefined): boolean {
   return Boolean(section?.dirty || section?.saveConflict)
 }
 
-type ReloadedDiffSectionContent = Pick<
+export type ReloadedDiffSectionContent = Pick<
   DiffSection,
   'diffResult' | 'error' | 'largeDiffRenderLimit' | 'originalContent' | 'modifiedContent'
 >

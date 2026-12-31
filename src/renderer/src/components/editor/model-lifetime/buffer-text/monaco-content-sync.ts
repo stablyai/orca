@@ -72,7 +72,7 @@ function modelAndIncomingText(
   return [current, normalizeToModelEol(content, model, current)]
 }
 
-function attachedEditors(editorInstance: editor.ICodeEditor): readonly editor.ICodeEditor[] {
+export function attachedEditors(editorInstance: editor.ICodeEditor): readonly editor.ICodeEditor[] {
   return editorModelRegistry.get()?.editor.getEditors() ?? [editorInstance]
 }
 
@@ -276,6 +276,22 @@ function captureAppendSelections(
   }
 }
 
+/** Every editor on the model: panes share it, and Monaco moves the other carets off their text. */
+function captureViewStates(
+  editorInstance: editor.ICodeEditor,
+  model: editor.ITextModel
+): (follow?: (viewState: editor.ICodeEditorViewState) => editor.ICodeEditorViewState) => void {
+  const snapshots = attachedEditors(editorInstance).flatMap((attachedEditor) => {
+    const viewState = attachedEditor.getModel() === model ? attachedEditor.saveViewState() : null
+    return viewState ? [{ attachedEditor, viewState }] : []
+  })
+  return (follow = (viewState) => viewState) => {
+    for (const { attachedEditor, viewState } of snapshots) {
+      attachedEditor.restoreViewState(follow(viewState))
+    }
+  }
+}
+
 function replaceModelContent(
   editorInstance: editor.IStandaloneCodeEditor,
   model: editor.ITextModel,
@@ -292,15 +308,16 @@ function replaceModelContent(
     resetModelText(model, content)
     return
   }
-  const viewState = mode === 'undoable' ? editorInstance.saveViewState() : null
+  const restoreViewStates =
+    mode === 'undoable' ? captureViewStates(editorInstance, model) : undefined
   const eol = model.getEOL()
   const oldLines = model.getLinesContent()
   const hunks = changedLines(oldLines, adoptFileByteOrderMark(model, content).split(eol))
   const edits = hunks.flatMap((hunk) => hunkEdits(oldLines, eol, hunk))
   applyModelEdits(editorInstance, model, edits, mode, withUndoStops)
-  if (viewState) {
+  if (restoreViewStates) {
     const follow = viewStateFollower(oldLines, hunks)
-    editorInstance.restoreViewState(follow(viewState))
+    restoreViewStates(follow)
     updateEditorViewStatesOfModel(model.uri.toString(), follow)
   }
 }
@@ -363,10 +380,10 @@ export function syncContentUpdate(
     const fullRange = model.getFullModelRange()
     const appended = normalizedContent.slice(currentContent.length)
     // Monaco moves a caret at the very end behind the appended text, also onto another line.
-    const viewState =
+    const restoreViewStates =
       mode === 'undoable' && appended.startsWith(model.getEOL())
-        ? editorInstance.saveViewState()
-        : null
+        ? captureViewStates(editorInstance, model)
+        : undefined
     const restoreAppendSelections =
       mode === 'undoable' ? captureAppendSelections(editorInstance, model) : undefined
     applyModelEdits(
@@ -386,9 +403,7 @@ export function syncContentUpdate(
       mode,
       true
     )
-    if (viewState) {
-      editorInstance.restoreViewState(viewState)
-    }
+    restoreViewStates?.()
     restoreAppendSelections?.()
     return
   }

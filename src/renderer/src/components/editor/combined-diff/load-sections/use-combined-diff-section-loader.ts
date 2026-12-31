@@ -9,6 +9,7 @@ import {
   getStoredTextDiffResult
 } from '../../diff/large-files/large-diff-section-content'
 import { removeDiffSectionMeasuredHeight } from '../../diff/sections/diff-section-height-cache'
+import { diffSectionModelPathBase } from '../../diff/sections/diff-section-model-path'
 import type { CombinedDiffEntrySet } from '../resolve-changes/use-combined-diff-entry-set'
 import { fetchCombinedDiffSection } from './fetch-combined-diff-section'
 import {
@@ -16,6 +17,7 @@ import {
   getDiffSectionLoadErrorResult
 } from './combined-diff-section-load-timeout'
 import { getInitialCombinedDiffSectionLoadIndices } from './combined-diff-initial-section-load'
+import { reloadedContentGeneration } from './combined-diff-content-generation'
 import { hasUnsavedEdit, isUnchangedDiffSectionReload } from './combined-diff-section-load-state'
 import { isRetiredReload, takeIndexPin } from './combined-diff-index-pin'
 import type { CombinedDiffSectionLoadRegistry } from './combined-diff-section-load-registry'
@@ -64,6 +66,7 @@ export function useCombinedDiffSectionLoader({
     loadSectionRef,
     loadedIndicesRef,
     loadingIndicesRef,
+    modifiedEditorsRef,
     pendingIndexOidReloadsRef,
     requestSectionReloadRef,
     sectionLoadTokensRef,
@@ -198,16 +201,14 @@ export function useCombinedDiffSectionLoader({
       const current = sectionsRef.current[index]
       // Identical revalidation must not swap Monaco models or remeasure an unchanged row.
       const wasShowingContent = current !== undefined && !current.loading
-      if (
-        wasShowingContent &&
-        isUnchangedDiffSectionReload(current, {
-          diffResult: storedResult,
-          error,
-          largeDiffRenderLimit,
-          originalContent: storedContent.originalContent,
-          modifiedContent: storedContent.modifiedContent
-        })
-      ) {
+      const reloaded = {
+        diffResult: storedResult,
+        error,
+        largeDiffRenderLimit,
+        originalContent: storedContent.originalContent,
+        modifiedContent: storedContent.modifiedContent
+      }
+      if (wasShowingContent && isUnchangedDiffSectionReload(current, reloaded)) {
         const metadataChanged =
           current.encodingKey !== readEncodingKey ||
           JSON.stringify(current.operation?.provenance) !== JSON.stringify(operation?.provenance)
@@ -235,7 +236,14 @@ export function useCombinedDiffSectionLoader({
         })
         return
       }
-      if (wasShowingContent) {
+      const contentGeneration = reloadedContentGeneration(
+        current,
+        reloaded,
+        modifiedEditorsRef.current.get(index),
+        (section, generation) =>
+          diffSectionModelPathBase(section, file.worktreeId, file.id, generation)
+      )
+      if (contentGeneration !== current?.contentGeneration) {
         setSectionHeights((prev) => removeDiffSectionMeasuredHeight(prev, index))
       }
       setSections((prev) => {
@@ -259,10 +267,7 @@ export function useCombinedDiffSectionLoader({
                 largeDiffRenderLimit,
                 baselineStale: undefined,
                 unreadSinceReopen: undefined,
-                // Changed content needs a fresh generation because model paths otherwise retain the old snapshot.
-                contentGeneration: wasShowingContent
-                  ? (s.contentGeneration ?? 0) + 1
-                  : s.contentGeneration
+                contentGeneration
               }
             : s
         )
@@ -277,6 +282,7 @@ export function useCombinedDiffSectionLoader({
       commitCompare?.commitOid,
       commitCompare?.parentOid,
       file.filePath,
+      file.id,
       file.runtimeEnvironmentId,
       file.worktreeId,
       isAllMode,

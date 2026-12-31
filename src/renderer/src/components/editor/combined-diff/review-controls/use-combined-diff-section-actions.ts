@@ -17,7 +17,6 @@ import { appStoreActions } from '@/store/actions'
 
 export type CombinedDiffSectionActions = {
   handleSectionSaveRef: DiffSectionItemProps['handleSectionSaveRef']
-  modifiedEditorsRef: DiffSectionItemProps['modifiedEditorsRef']
   openAlternateDiff: () => void
   openSection: (index: number) => void
   openSectionPreview: (section: DiffSection) => void
@@ -35,6 +34,7 @@ export function useCombinedDiffSectionActions({
   isBranchMode,
   isCommitMode,
   isVisible,
+  modifiedEditorsRef,
   sections,
   sectionsRef,
   setSections
@@ -50,6 +50,7 @@ export function useCombinedDiffSectionActions({
   isBranchMode: boolean
   isCommitMode: boolean
   isVisible: boolean
+  modifiedEditorsRef: DiffSectionItemProps['modifiedEditorsRef']
   sections: DiffSection[]
   sectionsRef: React.RefObject<DiffSection[]>
   setSections: React.Dispatch<React.SetStateAction<DiffSection[]>>
@@ -59,9 +60,10 @@ export function useCombinedDiffSectionActions({
   const openFile = appStoreActions.openFile
   const openBranchDiff = appStoreActions.openBranchDiff
   const openCommitDiff = appStoreActions.openCommitDiff
-  const { handleSectionSaveRef, modifiedEditorsRef } = useCombinedDiffSectionSave({
+  const { handleSectionSaveRef } = useCombinedDiffSectionSave({
     file,
     isVisible,
+    modifiedEditorsRef,
     sections,
     sectionsRef,
     setSections
@@ -189,7 +191,6 @@ export function useCombinedDiffSectionActions({
 
   return {
     handleSectionSaveRef,
-    modifiedEditorsRef,
     openSection,
     openSectionPreview,
     openAlternateDiff

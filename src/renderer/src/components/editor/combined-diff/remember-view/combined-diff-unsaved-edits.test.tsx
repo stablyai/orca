@@ -3,9 +3,13 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import * as monaco from 'monaco-editor/esm/vs/editor/editor.api.js'
 import { useCallback, useState } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { editorModelRegistry } from '@/lib/editor/monaco/editor-model-registry'
 import { useAppStore } from '@/store'
+import { stubCanvasMeasureText } from '@/test-support/monaco/canvas-measure-text-stub'
 import { makeOpenFile } from '@/store/slices/editor/types/open-file.test-fixture'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
+import { useDiffCommentDraftZone } from '../../../diff-comments/diff-comment-draft-zone'
+import { diffSectionModelPathBase } from '../../diff/sections/diff-section-model-path'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 import { useCombinedDiffSectionLoadRegistry } from '../load-sections/combined-diff-section-load-registry'
 import { useCombinedDiffSectionLoader } from '../load-sections/use-combined-diff-section-loader'
@@ -132,7 +136,8 @@ async function openReview(file = reviewFile) {
       sections,
       viewStateKey: file.id
     })
-    return { sections, setSections, loadSection, requestSectionReload }
+    const { modifiedEditorsRef } = registry
+    return { sections, setSections, loadSection, requestSectionReload, modifiedEditorsRef }
   })
   await waitFor(() =>
     expect(view.result.current.sections).toMatchObject([
@@ -173,8 +178,10 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   clearCombinedDiffViewMemory()
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
   useAppStore.setState(useAppStore.getInitialState(), true)
+  monaco.editor.getEditors().forEach((editor) => editor.dispose())
   monaco.editor.getModels().forEach((model) => model.dispose())
 })
 
@@ -186,6 +193,69 @@ it('keeps unsaved edits when the edited file itself is staged', async () => {
     { ...draft, area: 'unstaged' },
     { path: other.path }
   ])
+})
+
+/** Shows text in the first row's editor, then lets an agent change the file. */
+async function reloadUnderEditor(
+  text: string,
+  prepare?: (editor: monaco.editor.IStandaloneCodeEditor) => void
+) {
+  stubCanvasMeasureText()
+  const { result } = await openReview()
+  // The canvas stub cannot paint an overview ruler.
+  const editor = monaco.editor.create(document.createElement('div'), {
+    model: monaco.editor.createModel(text, 'plaintext'),
+    overviewRulerLanes: 0
+  })
+  result.current.modifiedEditorsRef.current.set(0, editor)
+  prepare?.(editor)
+  // Focus would paint the editor, which the canvas stub cannot do either.
+  vi.spyOn(editor, 'hasTextFocus').mockReturnValue(true)
+  vi.stubGlobal('api', {
+    git: { diff: async () => ({ ...savedDiff, modifiedContent: 'agent\n' }) }
+  })
+  act(() => result.current.requestSectionReload(0))
+  await waitFor(() =>
+    expect(result.current.sections[0]).toMatchObject({ modifiedContent: 'agent\n' })
+  )
+  return result.current.sections[0]
+}
+
+function openNote(editor: monaco.editor.IStandaloneCodeEditor): void {
+  const { result } = renderHook(() =>
+    useDiffCommentDraftZone({ editor, onCreateComment: async () => true })
+  )
+  act(() => result.current.onAddCommentClickRef.current({ lineNumber: 1, top: 0 }))
+}
+
+// Data loss: panes share a row's model, so taking the new text here would drop the other pane's draft.
+it('gives a row a new editor when its editor shows a draft typed in another pane', async () => {
+  expect(await reloadUnderEditor(draft.modifiedContent)).toMatchObject({ contentGeneration: 1 })
+})
+
+// Data loss: a kept editor leaves an open note on its old line number, so it is stored on other code.
+it('gives a row a new editor while a note is open in it', async () => {
+  const section = await reloadUnderEditor(savedDiff.modifiedContent, openNote)
+  expect(section).toMatchObject({ contentGeneration: 1 })
+})
+
+// Data loss: the new editor showed the other pane's draft as the agent's text, so a save undid the agent's change.
+it('gives a row a new editor apart from a draft another pane typed under the next model path', async () => {
+  const unregister = editorModelRegistry.register(monaco)
+  try {
+    const row = { area: edited.area, key: 'unstaged:edited.ts' }
+    const path = diffSectionModelPathBase(row, reviewFile.worktreeId, reviewFile.id, 1)
+    const otherPane = monaco.editor.createModel(
+      draft.modifiedContent,
+      'plaintext',
+      monaco.Uri.parse(`${path}:modified`)
+    )
+    const section = await reloadUnderEditor(savedDiff.modifiedContent, openNote)
+    expect(section).toMatchObject({ key: row.key, contentGeneration: 2 })
+    expect(otherPane.getValue()).toBe(draft.modifiedContent)
+  } finally {
+    unregister()
+  }
 })
 
 /** Stages the edited file under its draft, then undoes the draft; the staged copy is now the old side. */

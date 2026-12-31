@@ -163,6 +163,27 @@ it.each(['update', 'mount'])(
   }
 )
 
+// Data loss: the pane that read the file first moved the other pane's caret, so typing went into other code.
+it.each([
+  { change: 'appended lines', line: 2, after: 'one\ntwo\nend', result: 'one\ntwo!\nend' },
+  { change: 'a re-indented file', line: 1, after: '  one\n  two', result: '  one!\n  two' }
+])('types at the same word when another pane first takes $change', ({ line, after, result }) => {
+  const { model, editorInstance: otherPane } = createEditor('one\ntwo')
+  const typingPane = monaco.editor.create(document.createElement('div'), { model })
+  editors.push(typingPane)
+  typingPane.setPosition({ lineNumber: line, column: 'one'.length + 1 })
+
+  const unregister = editorModelRegistry.register(monaco)
+  try {
+    syncContentUpdate(otherPane, after)
+  } finally {
+    unregister()
+  }
+  typingPane.trigger('keyboard', 'type', { text: '!' })
+
+  expect(model.getValue()).toBe(result)
+})
+
 it.each([
   { name: 'LF over CRLF', model: 'one\r\ntwo\r\n', disk: 'one\nTWO\n', eol: '\n' },
   { name: 'CRLF over LF', model: 'one\ntwo\n', disk: 'one\r\nTWO\r\n', eol: '\r\n' },

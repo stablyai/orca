@@ -1,3 +1,4 @@
+import type { editor } from 'monaco-editor'
 import { useEffect, useRef } from 'react'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 import {
@@ -23,6 +24,8 @@ export type CombinedDiffSectionLoadRegistry = {
   loadSectionRef: React.RefObject<(index: number) => Promise<void>>
   loadedIndicesRef: React.RefObject<Set<number>>
   loadingIndicesRef: React.RefObject<Set<number>>
+  /** Mounted editors of the editable sections. */
+  modifiedEditorsRef: React.RefObject<Map<number, editor.IStandaloneCodeEditor>>
   pendingIndexOidReloadsRef: React.RefObject<Map<number, string>>
   reloadTimersRef: React.RefObject<Map<number, number>>
   renderedIndicesRef: React.RefObject<Set<number>>
@@ -39,6 +42,7 @@ export function useCombinedDiffSectionLoadRegistry(
   const loadedIndicesRef = useRef<Set<number>>(new Set())
   const loadingIndicesRef = useRef<Set<number>>(new Set())
   const deferredLoadRequestsRef = useRef<Set<number>>(new Set())
+  const modifiedEditorsRef = useRef<Map<number, editor.IStandaloneCodeEditor>>(new Map())
   // Status-triggered reloads target the index oid that triggered them; explicit reloads carry none.
   const pendingIndexOidReloadsRef = useRef<Map<number, string>>(new Map())
   const sectionsRef = useRef<DiffSection[]>([])
@@ -78,6 +82,7 @@ export function useCombinedDiffSectionLoadRegistry(
     loadSectionRef,
     loadedIndicesRef,
     loadingIndicesRef,
+    modifiedEditorsRef,
     pendingIndexOidReloadsRef,
     reloadTimersRef,
     renderedIndicesRef,

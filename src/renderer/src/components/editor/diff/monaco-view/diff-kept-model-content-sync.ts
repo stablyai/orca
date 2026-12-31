@@ -48,12 +48,13 @@ export function syncKeptDiffModelsOnMount(
 function showOutsideText(
   modifiedEditor: editor.IStandaloneCodeEditor,
   model: editor.ITextModel,
-  text: string
+  text: string,
+  diskText: boolean
 ): void {
   const key = model.uri.toString()
   beginProgrammaticContentSync(key)
   try {
-    syncContentUpdate(modifiedEditor, text)
+    syncContentUpdate(modifiedEditor, text, 'undoable', { diskText })
   } finally {
     endProgrammaticContentSync(key)
   }
@@ -63,11 +64,13 @@ function showOutsideText(
  * Brings a formatted save or an agent's change into the modified model.
  * Why layout: @monaco-editor/react replaces the whole text in a passive effect, which leaves the
  * caret at the end of the file, so the next typed words land there. It now finds the text in place.
+ * With `diskText`, the model also takes the line ending of the file.
  */
 export function useDiffModelContentUpdate(
   modifiedEditor: editor.IStandaloneCodeEditor | null,
   modelKey: string,
-  modelText: string
+  modelText: string,
+  diskText = false
 ): void {
   const shownRef = useRef({ modelKey, modelText })
   useLayoutEffect(() => {
@@ -83,7 +86,7 @@ export function useDiffModelContentUpdate(
       // syncContentUpdate would take a U+FEFF that is text here for the file's marker.
       !hasByteOrderMark(modelText)
     ) {
-      showOutsideText(modifiedEditor, model, modelText)
+      showOutsideText(modifiedEditor, model, modelText, diskText)
     }
-  }, [modifiedEditor, modelKey, modelText])
+  }, [modifiedEditor, modelKey, modelText, diskText])
 }
