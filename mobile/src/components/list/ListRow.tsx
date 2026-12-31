@@ -378,7 +378,13 @@ const listRowStylesSheet = themedStyleSheet((colors) => ({
     color: colors.textMuted,
     fontVariant: ['tabular-nums']
   },
-  title: { ...type.rowTitle, fontWeight: '400', color: colors.textPrimary },
+  // Set, or a Hebrew or Arabic name would leave its row's start and its second line.
+  title: {
+    ...type.rowTitle,
+    fontWeight: '400',
+    color: colors.textPrimary,
+    textAlign: 'left'
+  },
   titleCompact: { fontSize: type.chatRow.fontSize, lineHeight: type.chatRow.lineHeight },
   titleContent: { fontWeight: '500' },
   titlePrefix: { color: colors.textMuted, fontVariant: ['tabular-nums'] },
@@ -388,6 +394,7 @@ const listRowStylesSheet = themedStyleSheet((colors) => ({
   subtitle: {
     ...type.rowSubtitle,
     color: colors.textSecondary,
+    textAlign: 'left',
     flexShrink: 1
   },
   subtitleMono: { fontFamily: typography.monoFamily },

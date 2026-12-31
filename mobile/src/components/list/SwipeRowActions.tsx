@@ -27,6 +27,7 @@ import {
   takeLastSwiped,
   uncoveredStyle
 } from './swiped-row'
+import { useTapAfterFlick } from './use-tap-after-flick'
 
 // Measured from iOS 27's own lists: round buttons, evenly apart, on whatever the row slid off.
 const ACTION_SIZE = 50
@@ -448,6 +449,7 @@ function SwipeActionButton({
 }) {
   const styles = useThemedStyles(stylesSheet)
   const Icon = action.icon
+  const tap = useTapAfterFlick(onPress)
   const inward = side === 'leading' ? 1 : -1
   const full = actionsWidth(count)
   const rest = ACTION_GAP + place * (ACTION_SIZE + ACTION_GAP)
@@ -471,7 +473,7 @@ function SwipeActionButton({
         ]}
         hitSlop={ACTION_GAP / 2}
         disabled={disabled}
-        onPress={onPress}
+        {...tap}
         accessibilityRole="button"
         accessibilityLabel={action.accessibilityLabel}
       >
