@@ -23973,7 +23973,19 @@
         "stopDetailStopped": "The app stopped on {{machine}}.",
         "stopDetailClosed": "The app was closed on {{machine}}.",
         "stopDetail": "This response was interrupted on {{machine}}.",
-        "stopDetailContinued": "The agent was asked to continue."
+        "stopDetailContinued": "The agent was asked to continue.",
+        "compactionBefore": "Before · {{countText}} tokens",
+        "compactionAfter": "After · {{countText}} tokens",
+        "compactionAuto": "Automatic",
+        "compactionManual": "Manual",
+        "compactionKept": "First retained entry · {{entry}}",
+        "compactionReported": "Counts reported at compaction",
+        "compactionUsage": "Usage at start and last update during compaction",
+        "compactionEstimate": "The size after compaction is estimated.",
+        "compactionNoAfter": "After · not reported",
+        "compactionSummary": "Compaction summary",
+        "compactionTruncated": "Only the beginning of the summary was saved.",
+        "compactionUnavailable": "No readable summary is available for this compaction."
       },
       "composer": {
         "send": "Send",

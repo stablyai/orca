@@ -43,6 +43,11 @@ const Block = openDiscriminatedUnion(
       type: z.literal('text'),
       text: z.string(),
       presentation: z.string().optional(),
+      // Imported text blocks predate the positive-integer requirement for status rows.
+      compaction: StatusRowSchemas.AgentJournalCompactionTokensSchema.extend({
+        tokensBefore: z.number().optional(),
+        tokensAfter: z.number().optional()
+      }).optional(),
       tone: z.string().optional(),
       providerFrame: ProviderFrame.optional()
     }),

@@ -222,12 +222,12 @@ export function decodePiSessionEntryLine(
   if (!record) {
     return null
   }
-  if (record.type === 'compaction' || record.type === 'branch_summary') {
+  if (record.type === 'branch_summary') {
     return piSummaryMessage(record, fallbackId)
   }
   return asRecord(record.message)?.role === 'system'
     ? null
-    : decodeOmpChatTranscriptLine(line, fallbackId)
+    : decodeOmpChatTranscriptLine(line, fallbackId, 'Pi')
 }
 
 function piSummaryMessage(
@@ -235,7 +235,7 @@ function piSummaryMessage(
   fallbackId: string
 ): NativeChatMessage | null {
   const summary = typeof record.summary === 'string' ? record.summary : ''
-  if (record.type === 'branch_summary' && !summary) {
+  if (!summary) {
     return null
   }
   const timestamp = timestampMs(record.timestamp)

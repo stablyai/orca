@@ -1,5 +1,12 @@
 import { Pressable, Text, View } from 'react-native'
-import { AlertCircle, ArrowLeftRight, Minimize2, type LucideIcon } from 'lucide-react-native'
+import {
+  AlertCircle,
+  ArrowLeftRight,
+  Minimize2,
+  ChevronDown,
+  ChevronRight,
+  type LucideIcon
+} from 'lucide-react-native'
 import { MobileEdgeFade } from '../../../components/list/MobileEdgeFade'
 import { useWorkingShimmer } from '../../../components/motion/use-working-motion'
 import { pressedStyle, spacing } from '../../../theme/mobile-theme'
@@ -9,6 +16,10 @@ import { MobileAgentIcon } from '../../../components/icons/MobileAgentIcon'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { useMobileTranslation, useMobileUiLocale } from '../../../i18n/use-mobile-translation'
 import { nativeChatCompactionWords } from './notices/native-chat-notice-copy'
+import { useMobileNativeChatDisclosure } from './viewport/mobile-native-chat-disclosure-store'
+import { nativeChatCompactionDetails } from '#shared/native-chat/native-chat-context-usage-summary'
+import { INLINE_TEXT_SELECTION } from '../../../platform/text-selection/inline-text-selection'
+
 import { harnessSwitchedWords } from './notices/native-chat-notice-line-text'
 import { useSharedNowSnapshot } from '../../../hooks/use-now'
 import { intlLocaleFor } from '../../../i18n/ui-intl-locale'
@@ -190,20 +201,138 @@ function FadingRule({
 export function MobileNativeChatCompactionDivider({
   look,
   failureText,
+  messageId,
   fontScale
 }: {
   look: Extract<NativeChatNoticeLook, { kind: 'compaction' }>
   failureText: string
+  messageId?: string
   fontScale: number
 }): React.JSX.Element {
   const t = useMobileTranslation()
-  return look.failure ? (
-    <MobileNativeChatCompactionMarker label={failureText} fontScale={fontScale} state="failed" />
-  ) : (
-    <MobileNativeChatCompactionMarker
-      {...nativeChatCompactionWords(look, t)}
-      fontScale={fontScale}
-    />
+  const locale = intlLocaleFor(useMobileUiLocale())
+  const styles = useThemedStyles(mobileNativeChatDividerStylesSheet)
+  const colors = useMobileColors()
+  const [open, setOpen] = useMobileNativeChatDisclosure(
+    messageId ? `compaction:${messageId}` : undefined,
+    false
+  )
+  if (look.failure) {
+    return (
+      <MobileNativeChatCompactionMarker label={failureText} fontScale={fontScale} state="failed" />
+    )
+  }
+  const label = Object.values(nativeChatCompactionWords(look, t)).filter(Boolean).join(' · ')
+  const Icon = open ? ChevronDown : ChevronRight
+  const evidence = look.evidence
+  const provenance = [
+    evidence?.provider,
+    evidence?.model,
+    look.idle
+      ? undefined
+      : evidence?.trigger === 'auto'
+        ? t('chat.notice.compactionAuto', 'Automatic')
+        : evidence?.trigger === 'manual'
+          ? t('chat.notice.compactionManual', 'Manual')
+          : null,
+    evidence?.firstKeptId
+      ? t('chat.notice.compactionKept', 'First retained entry · {{entry}}', {
+          entry: evidence.firstKeptId
+        })
+      : null
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  const measurement = !look.tokensAfter
+    ? look.tokensBefore
+      ? t('chat.notice.compactionNoAfter', 'After · not reported')
+      : null
+    : evidence?.measurement === 'usage'
+      ? t('chat.notice.compactionUsage', 'Usage at start and last update during compaction')
+      : evidence?.measurement === 'estimated'
+        ? t('chat.notice.compactionEstimate', 'The size after compaction is estimated.')
+        : evidence?.measurement === 'boundary'
+          ? t('chat.notice.compactionReported', 'Counts reported at compaction')
+          : null
+  const details = open ? nativeChatCompactionDetails(look, locale) : null
+  return (
+    <View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ expanded: open }}
+        accessibilityHint={
+          open ? undefined : t('chat.notice.opensDetails', 'Shows the whole notice')
+        }
+        onPress={() => setOpen(!open)}
+        style={styles.divider}
+      >
+        <View style={styles.rule} />
+        <Icon size={14} color={colors.textMuted} />
+        <Text style={[styles.dividerLabel, chatMetaType(fontScale), styles.label]}>{label}</Text>
+        <View style={styles.rule} />
+      </Pressable>
+      {details && (
+        <View style={styles.details}>
+          {provenance ? (
+            <Text
+              selectable={INLINE_TEXT_SELECTION}
+              style={[styles.dividerLabel, chatMetaType(fontScale)]}
+            >
+              {provenance}
+            </Text>
+          ) : null}
+          {details.before && (
+            <Text style={[styles.dividerLabel, chatMetaType(fontScale)]}>
+              {t('chat.notice.compactionBefore', 'Before · {{countText}} tokens', {
+                countText: details.before
+              })}
+            </Text>
+          )}
+          {details.after && (
+            <Text style={[styles.dividerLabel, chatMetaType(fontScale)]}>
+              {t('chat.notice.compactionAfter', 'After · {{countText}} tokens', {
+                countText: details.after
+              })}
+            </Text>
+          )}
+          {details.change && (
+            <Text style={[styles.dividerLabel, chatMetaType(fontScale)]}>{details.change}</Text>
+          )}
+          {measurement && (
+            <Text style={[styles.dividerLabel, chatMetaType(fontScale)]}>{measurement}</Text>
+          )}
+          {look.summary ? (
+            <>
+              <Text style={[styles.dividerLabel, chatMetaType(fontScale)]}>
+                {t('chat.notice.compactionSummary', 'Compaction summary')}
+              </Text>
+              <Text
+                selectable={INLINE_TEXT_SELECTION}
+                style={[styles.summary, chatMetaType(fontScale)]}
+              >
+                {look.summary}
+              </Text>
+              {look.summaryTruncated && (
+                <Text style={[styles.dividerLabel, chatMetaType(fontScale)]}>
+                  {t(
+                    'chat.notice.compactionTruncated',
+                    'Only the beginning of the summary was saved.'
+                  )}
+                </Text>
+              )}
+            </>
+          ) : (
+            <Text style={[styles.dividerLabel, chatMetaType(fontScale)]}>
+              {t(
+                'chat.notice.compactionUnavailable',
+                'No readable summary is available for this compaction.'
+              )}
+            </Text>
+          )}
+        </View>
+      )}
+    </View>
   )
 }
 
@@ -294,6 +423,9 @@ export const mobileNativeChatDividerStylesSheet = themedStyleSheet((colors, sche
   // Live, it holds the live line's 32 pt pitch like the line's other states.
   live: { minHeight: TURN_LINE_HEIGHT },
   boundary: { gap: spacing.xxs },
+  label: { flexShrink: 1, textAlign: 'center' },
+  details: { padding: spacing.md, gap: spacing.sm, backgroundColor: colors.chatPanel },
+  summary: { color: colors.textPrimary },
   // Tighter than other dividers so everyday model names fit beside both icons at 390px.
   switchDivider: { gap: spacing.sm },
   dividerLabel: { color: colors.textMuted },
