@@ -3,7 +3,7 @@
 // savepoint; bot handoffs from before this existed are backfilled once, in bounded pages.
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
-import { parseOrcaSessionAddress } from '../../../../shared/agent-session/identity/orca-session-address'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import { currentRunCoordinatorOrcaSessionId } from '../db/runs/run-coordinator-orca-session'
 import { workerSeatGrabSql } from '../db/runs/run-coordinator-mail-routing'
 import { runLifecycleWriteTransaction } from '../db/lifecycle-write-transaction-runner'
@@ -14,10 +14,10 @@ import { workerDockSourceOfSession } from './worker-dock-source'
 /** How long after its newest handoff a relation keeps the sender's island watching. */
 export const WORKER_DOCK_RELATION_WINDOW_MS = 24 * 60 * 60_000
 /** A relation this old goes, unless a worker it counts still runs. */
-export const WORKER_DOCK_RELATION_RETENTION_MS = 30 * 24 * 60 * 60_000
+const WORKER_DOCK_RELATION_RETENTION_MS = 30 * 24 * 60 * 60_000
 const PRUNE_EVERY_MS = 60 * 60_000
 /** Earlier bot requests read per backfill page, newest first; each page commits on its own. */
-export const WORKER_DOCK_BACKFILL_PAGE = 500
+const WORKER_DOCK_BACKFILL_PAGE = 500
 
 /** Whether a Dispatch was started for a handoff mail of the relation's sender. */
 export const workerDockHandedOverSql = (relation: string, dispatch: string) =>
@@ -25,13 +25,13 @@ export const workerDockHandedOverSql = (relation: string, dispatch: string) =>
      AND handoff.from_handle = '${ORCA_SESSION_ADDRESS_PREFIX}' || ${relation}.source)`
 
 /** Running workers of a relation's target that the relation counts (before aging, which is JS's). */
-export const workerDockRelationWorkersSql = (relation: string) => `
+const workerDockRelationWorkersSql = (relation: string) => `
   SELECT f.dispatch_id FROM worker_dock_facts f INDEXED BY worker_dock_source_state_time
   JOIN dispatch_contexts c ON c.id = f.dispatch_id
   WHERE f.source = ${relation}.target AND f.state IN ('starting', 'ready', 'stopping')
     AND ${workerDockHandedOverSql(relation, 'c')}`
 
-export type WorkerDockDelegationMail = {
+type WorkerDockDelegationMail = {
   from: string
   to: string
   type?: string

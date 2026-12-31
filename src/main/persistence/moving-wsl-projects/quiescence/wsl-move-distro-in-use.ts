@@ -1,11 +1,8 @@
 /** Whether the move orchestrator still has a reason to keep a distro's record. */
-import { readWslHostDeployments } from '../../../../shared/remote-runtime/host-store/runtime-environment-registry'
-import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import {
-  toWslDistroUncPath,
-  type WslMappedDrive
-} from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+import { readWslHostDeployments } from '#shared/remote-runtime/host-store/runtime-environment-registry'
+import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { toWslDistroUncPath, type WslMappedDrive } from '#shared/wsl-move/wsl-mapped-drive-paths'
 import type { Store } from '../../loading-store/store'
 import { isLocalWslMoveRow, wslMoveHostDistro } from './wsl-move-scope-guard'
 import { defaultWslOrcadEnvironmentId } from '../../../wsl/orcad/wsl-orcad-deploy'

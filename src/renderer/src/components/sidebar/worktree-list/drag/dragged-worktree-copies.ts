@@ -1,16 +1,12 @@
 import { selectWorktreesByRepo } from '../../../../store/workspaces/catalog/workspace-record-fields'
-import type {
-  WorkspaceStatus,
-  WorkspaceStatusDefinition,
-  Worktree
-} from '../../../../../../shared/worktree/types'
-import type { WorktreeMeta } from '../../../../../../shared/worktree/meta-types'
-import { folderWorkspaceToWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import type { WorkspaceStatus, WorkspaceStatusDefinition, Worktree } from '#shared/worktree/types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import { folderWorkspaceToWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import type { AppState } from '../../../../store/types'
 import type { WorktreeMetaBatchUpdate } from '../../../../store/slices/worktrees/metadata/worktree-meta-update-options'
 import { getIndexedAllWorktrees } from '../../../../store/slices/worktrees/listing/worktree-catalog-index'
-import { getWorkspaceStatus } from '../../../../../../shared/workspace/status/workspace-statuses'
+import { getWorkspaceStatus } from '#shared/workspace/status/workspace-statuses'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 
 /** The cards a drag picked up, by host: a twin on another host shares each card's id. */

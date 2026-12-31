@@ -2,13 +2,12 @@ import { useCallback } from 'react'
 import {
   GIT_WRITE_RPC_METHODS,
   GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS
-} from '../../../../src/shared/git/commands/git-write-rpc-timeout'
+} from '#shared/git/commands/git-write-rpc-timeout'
 import {
   type GitUpstreamDivergedProbeMode,
   shouldForcePushWithLeaseForUpstream
-} from '../../../../src/shared/git/remotes/git-upstream-status'
-import { errorMessage } from '../../../../src/shared/errors/error-message'
-import type { GitPushTarget } from '../../../../src/shared/worktree/types'
+} from '#shared/git/remotes/git-upstream-status'
+import type { GitPushTarget } from '#shared/worktree/types'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { RpcResponse, RpcSuccess } from '../../transport/rpc/rpc-wire-types'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -16,25 +15,31 @@ import { translate } from '../../i18n/mobile-i18n'
 import { hostCopyCodedText } from '../../session/native-chat/host-copy-text'
 import type { MobileGitReply, SendMobileGitRequest } from './mobile-git-request'
 import { sendMobileGitCommit } from './send-mobile-git-commit'
-import { gitStatusHostPayloadSchema, gitUpstreamStatusSchema } from './git-status-reply-schema'
-import { isMobileGitUnavailable } from '../changes/mobile-git-status'
+import { gitUpstreamStatusSchema } from './git-status-reply-schema'
 import { localizedForcePushWithLease } from '../workflows/mobile-source-control-count-copy'
 import type { MobileGitUpstreamStatus } from './git-status-reply-schema'
 import type {
   GitCommitResult,
   GitRequestError
 } from '../changes/mobile-source-control-screen-state'
+import { offlineRefusal } from '../../query/offline-refusal'
 
 type Params = {
   client: RpcClient | null
   connState: ConnectionState
   worktreeId: string
   onSyncStopped: (upstream: MobileGitUpstreamStatus) => void
+  onRemoteRefsMoved: () => void
 }
 
-function waitingForHost(): Error {
-  return new Error(translate('common.waitingForHost', 'Waiting for host…'))
-}
+// The branch's base can be the default branch's remote copy or the upstream, and each of these can move one.
+const MOVES_REMOTE_REFS: ReadonlySet<string> = new Set([
+  'git.fetch',
+  'git.pull',
+  'git.fastForward',
+  'git.push',
+  'git.rebaseFromBase'
+])
 
 function acceptGitReply<T>(response: RpcResponse): T {
   if (!response.ok) {
@@ -48,14 +53,20 @@ function acceptGitReply<T>(response: RpcResponse): T {
   return (response as RpcSuccess).result as T
 }
 
-export function useMobileGitRequests({ client, connState, worktreeId, onSyncStopped }: Params) {
+export function useMobileGitRequests({
+  client,
+  connState,
+  worktreeId,
+  onSyncStopped,
+  onRemoteRefsMoved
+}: Params) {
   const sendGitRequest: SendMobileGitRequest = useCallback(
     async <Method extends string>(
       method: Method,
       params?: Record<string, unknown>
     ): Promise<MobileGitReply<Method>> => {
       if (!client || connState !== 'connected') {
-        throw waitingForHost()
+        throw new Error(offlineRefusal())
       }
       const response = await client.sendRequest(
         method,
@@ -67,15 +78,18 @@ export function useMobileGitRequests({ client, connState, worktreeId, onSyncStop
           ? { responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
           : undefined
       )
+      if (MOVES_REMOTE_REFS.has(method)) {
+        onRemoteRefsMoved()
+      }
       return acceptGitReply<MobileGitReply<Method>>(response)
     },
-    [client, connState, worktreeId]
+    [client, connState, onRemoteRefsMoved, worktreeId]
   )
 
   const sendCommitRequest = useCallback(
     async (message: string): Promise<{ recovered: boolean }> => {
       if (!client || connState !== 'connected') {
-        throw waitingForHost()
+        throw new Error(offlineRefusal())
       }
       const { reply, recovered } = await sendMobileGitCommit(client, worktreeId, message)
       const result = acceptGitReply<GitCommitResult>(reply)
@@ -114,22 +128,9 @@ async function readUpstreamStatusForSync(
   divergedProbeMode: GitUpstreamDivergedProbeMode,
   pushTarget: GitPushTarget | undefined
 ): Promise<MobileGitUpstreamStatus> {
-  let reply: unknown
-  try {
-    reply = await sendGitRequest('git.upstreamStatus', { divergedProbeMode, pushTarget })
-  } catch (err) {
-    const code = err instanceof Error ? (err as GitRequestError).code : undefined
-    const message = errorMessage(err)
-    if (!isMobileGitUnavailable(code, message)) {
-      throw err
-    }
-    const status = gitStatusHostPayloadSchema.safeParse(await sendGitRequest('git.status'))
-    if (!status.success || !status.data.upstreamStatus) {
-      throw branchStatusUnavailable()
-    }
-    return status.data.upstreamStatus
-  }
-  const upstream = gitUpstreamStatusSchema.safeParse(reply)
+  const upstream = gitUpstreamStatusSchema.safeParse(
+    await sendGitRequest('git.upstreamStatus', { divergedProbeMode, pushTarget })
+  )
   if (!upstream.success) {
     throw branchStatusUnavailable()
   }

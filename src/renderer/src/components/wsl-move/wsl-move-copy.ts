@@ -9,7 +9,7 @@ import {
   WSL_MOVE_MAPPED_DRIVE_UNVERIFIABLE_DETAIL,
   type WslMoveProgressStep,
   type WslMoveRefusal
-} from '../../../../shared/wsl-move/wsl-move-driver-types'
+} from '#shared/wsl-move/wsl-move-driver-types'
 
 /** Moving a project leaves its existing chats local. */
 export function wslMoveChatsStayCopy(t: Translate = translate): string {
@@ -62,6 +62,12 @@ export function wslMoveRefusalMessage(
         return t(
           'wslMove.refusal.startFailed',
           'Orca lost contact with the move. Open this dialog again to see where it stands.'
+        )
+      }
+      if (refusal.detail === 'not-main-window') {
+        return t(
+          'wslMove.refusal.notMainWindow',
+          'Moves to a WSL host start in Orca’s main window. If this project is open in its own window, move it back there first.'
         )
       }
       return t(

@@ -16,9 +16,9 @@ import { useMobileNativeChatLowerRegion } from '../../lower-region/mobile-native
  * room too for three when one carries a two-line failure caption, so three are never cut. Rows keep
  * one line at every width, so narrow phones share the cap.
  */
-export const QUEUE_LIST_MAX_HEIGHT = 212
+const QUEUE_LIST_MAX_HEIGHT = 212
 
-export type MobileQueueDragViewport = {
+type MobileQueueDragViewport = {
   scrollRef: AnimatedRef<Animated.ScrollView>
   scrollOffsetY: SharedValue<number>
   scrollContentHeight: SharedValue<number>

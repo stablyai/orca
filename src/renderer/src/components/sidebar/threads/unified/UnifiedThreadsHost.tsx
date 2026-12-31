@@ -1,8 +1,9 @@
 import { newestClosed } from '../snooze/closed-snoozes'
 import { useSnoozedThreads } from '../snooze/use-snoozed-threads'
 import { usePhoneSnoozes } from '../snooze/use-phone-snoozes'
+import { shareSnoozes } from '../snooze/shared-snoozes'
 import { useAcknowledgeWake } from '../snooze/use-acknowledge-wake'
-import { useCallback, useLayoutEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { directCopyIdentity } from '#shared/remote-runtime/relay/relayed-wsl-listed-copies'
 import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { useRelayedWslCopies } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-copies-in-use'
@@ -227,6 +228,11 @@ export default function UnifiedThreadsHost(): null {
     present
   })
   usePhoneSnoozes(profile, history, snoozed, directHosts)
+  useEffect(() => {
+    if (profile && ready && tabsRestored) {
+      shareSnoozes(profile, snoozed, closedSnoozes)
+    }
+  }, [profile, ready, tabsRestored, snoozed, closedSnoozes])
   const earlier = useMemo(
     () =>
       listsEarlier

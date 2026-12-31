@@ -1,4 +1,4 @@
-export type ServeSimTouchType = 'begin' | 'move' | 'end'
+type ServeSimTouchType = 'begin' | 'move' | 'end'
 
 export type ServeSimTouchFrame = {
   type: ServeSimTouchType
@@ -7,7 +7,7 @@ export type ServeSimTouchFrame = {
   edge?: number
 }
 
-export const SERVE_SIM_TOUCH_MESSAGE_TAG = 0x03
+const SERVE_SIM_TOUCH_MESSAGE_TAG = 0x03
 
 export function encodeServeSimTouchFrame(touch: ServeSimTouchFrame): Uint8Array<ArrayBuffer> {
   const json = new TextEncoder().encode(JSON.stringify(touch))

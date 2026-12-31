@@ -109,7 +109,7 @@ export class TerminalCreation {
     this.replay.cancelWait()
   }
 
-  /** For a create the host put off. It never ran, so the next open sends its own. */
+  /** For a create the host put off or never received. It never ran, so the next open sends its own. */
   forgetReplay(): void {
     this.firstCreate = undefined
   }

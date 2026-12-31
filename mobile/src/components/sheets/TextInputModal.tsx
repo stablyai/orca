@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Text, View, type KeyboardTypeOptions } from 'react-native'
 import type { LucideIcon } from 'lucide-react-native'
 import { spacing } from '../../theme/mobile-theme'
@@ -27,7 +27,11 @@ type SheetProps = {
   /** Part of the text selected when the field opens, e.g. a file's name without its extension; wins over selectTextOnFocus. */
   initialSelection?: { start: number; end: number }
   allowEmpty?: boolean
+  /** A name gets capitals and spell check; code (a file, a link, a pairing code) is left as typed. */
+  kind?: 'name' | 'code'
   keyboardType?: KeyboardTypeOptions
+  /** A control in the field, after the text. */
+  trailing?: ReactNode
   /** Shown under the field; the text stays so the user can retry. */
   error?: string | null
   /** A save in flight: Save is disabled so it can't be sent twice. */
@@ -96,7 +100,9 @@ export function TextInputSheetContent({
   selectTextOnFocus = false,
   initialSelection,
   allowEmpty = false,
+  kind = 'code',
   keyboardType,
+  trailing,
   error,
   busy = false,
   notice,
@@ -140,12 +146,13 @@ export function TextInputSheetContent({
         onChangeText={onChangeText}
         placeholder={placeholder}
         autoFocus
-        autoCapitalize="none"
-        autoCorrect={false}
+        autoCapitalize={kind === 'name' ? 'sentences' : 'none'}
+        autoCorrect={kind === 'name'}
         selectTextOnFocus={selectTextOnFocus && !initialSelection}
         selection={selection}
         onSelectionChange={selection ? () => setSelection(undefined) : undefined}
         keyboardType={keyboardType}
+        trailing={trailing}
         returnKeyType="done"
         onSubmitEditing={handleSubmit}
         style={groupFieldStyles.underHeader}

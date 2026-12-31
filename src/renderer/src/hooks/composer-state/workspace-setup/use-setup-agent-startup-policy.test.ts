@@ -3,7 +3,7 @@ import { act, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Repo } from '#shared/repository/repo-types'
 import { buildSetupAgentStartupHookSettings } from '#shared/workspace-setup/repo-hook-settings-defaults'
-import type { RepoUpdate } from '@/store/repos/repo-state'
+import type { RepoUpdate } from '#shared/rpc-contract/projects/repo-update'
 import { useAppStore } from '@/store/index'
 // updateRepo loads this on first use, which can outlast waitFor on a busy CI machine.
 import '@/store/repos/repo-deferred-actions'

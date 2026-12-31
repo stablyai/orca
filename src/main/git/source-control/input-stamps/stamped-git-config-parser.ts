@@ -1,9 +1,9 @@
 import { access } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import * as path from 'node:path'
-import { iterateNulDelimitedFields } from '../../../../shared/git/commands/nul-delimited-fields'
-import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
-import { ownRetainedString } from '../../../../shared/text/own-retained-string'
+import { iterateNulDelimitedFields } from '#shared/git/commands/nul-delimited-fields'
+import { resolveWorktreeHostPath } from '#shared/git/metadata/git-metadata-path'
+import { ownRetainedString } from '#shared/text/own-retained-string'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import { resolveGitCommonDir, resolveGitDir } from '../resolve-git-dir'
 

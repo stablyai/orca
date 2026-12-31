@@ -20,7 +20,7 @@ export type ExactPersistedTerminalSurface = {
 
 export type ExactTerminalSurface = ExactPersistedTerminalSurface & { terminalHandle: string }
 
-export type TerminalSurfaceIdentityHost = {
+type TerminalSurfaceIdentityHost = {
   getWorkspaceSession(worktreeId: string): WorkspaceSessionState | null
   getOwnWorkspaceSession(worktreeId: string): WorkspaceSessionState | null
   isGraphReady(): boolean

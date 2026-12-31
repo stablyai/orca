@@ -1,11 +1,7 @@
 import { isTeammateViewOwner } from '#shared/workspace/identity/teammate-view-owner-name'
 import { join } from 'node:path'
 import { ipcMain } from 'electron'
-import { evaluateRuntimeCompat } from '#shared/remote-runtime/protocol/protocol-compat'
-import {
-  MIN_COMPATIBLE_RUNTIME_SERVER_VERSION,
-  RUNTIME_PROTOCOL_VERSION
-} from '#shared/remote-runtime/protocol/protocol-version'
+import { evaluateRuntimeStatusCompat } from '#shared/remote-runtime/protocol/protocol-compat'
 import {
   DesktopReceiptInbox,
   notSent,
@@ -74,13 +70,7 @@ export function registerDesktopReceipts(runtime: OrcaRuntimeService) {
       transport !== 'ready' ||
       !socket?.isReady() ||
       !status.capabilities?.includes('agent-cli-receipts.v1') ||
-      evaluateRuntimeCompat({
-        clientProtocolVersion: RUNTIME_PROTOCOL_VERSION,
-        minCompatibleServerProtocolVersion: MIN_COMPATIBLE_RUNTIME_SERVER_VERSION,
-        serverProtocolVersion: status.runtimeProtocolVersion ?? status.protocolVersion,
-        serverMinCompatibleClientProtocolVersion:
-          status.minCompatibleRuntimeClientVersion ?? status.minCompatibleMobileVersion
-      }).kind === 'blocked'
+      evaluateRuntimeStatusCompat(status).kind === 'blocked'
     ) {
       return void inbox.connect(env).catch(warn)
     }

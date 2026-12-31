@@ -248,6 +248,7 @@ export function projectOpenThreads(
             ...deleted,
             key: row.key,
             host: row.host,
+            workspace: row.workspace,
             provider: row.provider
           })
           removed.push(deleted.key)

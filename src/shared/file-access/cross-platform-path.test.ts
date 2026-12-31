@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   isPathInsideOrEqual,
   normalizeRuntimePathForComparison,
+  rebasePathInsideRoot,
   relativePathInsideRoot,
   resolveRuntimePath
 } from './cross-platform-path'
@@ -136,5 +137,17 @@ describe('resolveRuntimePath', () => {
     )
     // Control: forward-slash-rooted targets keep their existing host-absolute meaning.
     expect(resolveRuntimePath('C:\\repo', '/home/alice/file.txt')).toBe('/home/alice/file.txt')
+  })
+})
+
+describe('rebasePathInsideRoot', () => {
+  it('preserves a trailing literal backslash in a POSIX destination directory', () => {
+    expect(rebasePathInsideRoot('/repo/old/file.md', '/repo/old', '/repo/new\\')).toBe(
+      '/repo/new\\/file.md'
+    )
+    expect(rebasePathInsideRoot('C:\\old\\file.md', 'C:\\old', 'C:\\new\\')).toBe(
+      'C:\\new\\file.md'
+    )
+    expect(rebasePathInsideRoot('/repo/old/file.md', '/repo/old', '/')).toBe('/file.md')
   })
 })

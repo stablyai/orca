@@ -16,7 +16,7 @@ import type { NotificationAttentionAcknowledgement } from '#shared/notifications
 
 type FileTarget = Awaited<ReturnType<RuntimeWorkspaceFileTargets['resolveFileTarget']>>
 
-export type WorkspaceChatRecordsHost = {
+type WorkspaceChatRecordsHost = {
   getStore(): RuntimeStore | null
   hasSavedRecords(): boolean
   openRecords(): Promise<AgentSessionRecordStore>
@@ -122,24 +122,34 @@ export class WorkspaceChatRecords {
     )
   }
 
-  /** One chat goes to another workspace on its host; it keeps starting in the folder its conversation belongs to. */
+  /** The workspace a chat's record names now; null when this build can't read or change the record. */
+  async workspaceOf(sessionId: string): Promise<string | null> {
+    const store = peekActiveAgentSessionRecordStore() ?? (await this.host.openRecords())
+    return store.readOnly || store.isSessionUnreadable(sessionId)
+      ? null
+      : (store.getConversation(sessionId)?.location.workspaceId ?? null)
+  }
+
+  /** One chat goes to another workspace on its host; it keeps starting in the folder its conversation belongs to.
+   *  Only `moved` says this call wrote it there; a throw after `onWriting` may have. */
   async moveChat(
     sessionId: string,
     fromWorkspaceId: string,
-    toWorkspaceId: string
-  ): Promise<'moved' | 'busy' | 'elsewhere'> {
+    toWorkspaceId: string,
+    onWriting?: () => void
+  ): Promise<'moved' | 'already-there' | 'busy' | 'elsewhere'> {
     const store = peekActiveAgentSessionRecordStore() ?? (await this.host.openRecords())
     const record = store.getConversation(sessionId)
     if (!record) {
       // A chat this build can't read keeps its tab where its record says.
-      return store.isSessionUnreadable(sessionId) ? 'busy' : 'moved'
+      return store.isSessionUnreadable(sessionId) ? 'busy' : 'already-there'
     }
     if (store.readOnly) {
       return 'busy'
     }
     const { location } = record
     if (location.workspaceId === toWorkspaceId) {
-      return 'moved'
+      return 'already-there'
     }
     const target = await this.locations.resolve(`id:${toWorkspaceId}`)
     if (
@@ -157,6 +167,7 @@ export class WorkspaceChatRecords {
       }
       await store.pinLaunchDirectory(sessionId, source.path)
     }
+    onWriting?.()
     const updated = await store.rekeyWorkspaceLocations([
       {
         sessionId,

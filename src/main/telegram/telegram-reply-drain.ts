@@ -1,5 +1,6 @@
 // Drains a Telegram bot's owed replies: every page, one post per answer, resumable after a failure.
 import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
+import { localItemCards } from '../bots/items/bot-item-local-cards'
 import type { Bot } from '../../shared/bot-types'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { dropStaleBindingReplies } from '../local-connectors/disconnect-replies'
@@ -11,8 +12,12 @@ import {
 import {
   isLocalDirectDeliveryId,
   localOwnedTurnReplyProse,
-  localReplyText
+  localPostsSettled,
+  localReplyText,
+  sentOutboxPost
 } from '../external-conversations/local-connector-replies'
+import { mapTelegramActionError } from './telegram-action-refs'
+import { noteTelegramPost } from './telegram-own-posts'
 import {
   parseTelegramConversationExternalId,
   type TelegramConversationTarget
@@ -148,6 +153,8 @@ export async function handleTelegramTurnEndReply(input: {
 
 /** Reads every page; false when a failure stopped it (a retry is then scheduled). */
 export async function drainTelegramOutboxForBot(p: DrainTelegramOutboxParams): Promise<boolean> {
+  // The account can move to another bot while a post is on its way.
+  const botId = p.getBot()?.id
   await p.stateStore.load().catch(() => undefined)
   const installationId = p.installationId ?? p.getInstallationId?.(p.telegramBotId)
   const isCurrent =
@@ -182,7 +189,7 @@ export async function drainTelegramOutboxForBot(p: DrainTelegramOutboxParams): P
       }
     }
     for (const [key, group] of groups) {
-      const outcome = await drainAnswer(p, key, p.progress.get(key), group)
+      const outcome = await drainAnswer(p, key, p.progress.get(key), group, botId)
       if (outcome === 'stop') {
         return false
       }
@@ -197,7 +204,8 @@ async function drainAnswer(
   p: DrainTelegramOutboxParams,
   answerKey: string,
   progress: AnswerProgress,
-  group: JournalConnectorReplyRow[]
+  group: JournalConnectorReplyRow[],
+  botId: string | undefined
 ): Promise<'done' | 'next' | 'stop'> {
   const saved = p.stateStore.getAnswerProgress(p.telegramBotId, answerKey)
   if (saved) {
@@ -223,8 +231,15 @@ async function drainAnswer(
   const clearAcks = () => {
     void p.clearAckReactions?.(group.map((r) => r.deliveryId))?.catch(() => undefined)
   }
-  const ack = () =>
-    p.journal.sent(group.map((r) => ({ account: r.account, deliveryId: r.deliveryId })))
+  const settled = (refusal: string | null) =>
+    localPostsSettled(
+      group.map((r) => r.deliveryId),
+      refusal
+    )
+  const ack = async () => {
+    await p.journal.sent(group.map((r) => ({ account: r.account, deliveryId: r.deliveryId })))
+    localItemCards()?.replySent(first.account, externalId)
+  }
   try {
     const botName = p.getBot()?.name ?? 'Orca'
     const sentence =
@@ -242,7 +257,7 @@ async function drainAnswer(
         parseTelegramDeliveryMessageId(fill.answerDeliveryId, target) ??
         parseTelegramDeliveryMessageId(first.deliveryId, target) ??
         progress.slot?.meta.replyToMessageId
-      await deliverTelegramAnswer({
+      const sent = await deliverTelegramAnswer({
         client: p.client,
         stateStore: p.stateStore,
         externalId,
@@ -264,6 +279,10 @@ async function drainAnswer(
             .catch(() => undefined)
         }
       })
+      const post = botId && p.getBot()?.id === botId && sentOutboxPost(first, botId, sentence)
+      if (post) {
+        await noteTelegramPost(p.stateStore, externalId, sent.at(-1)?.message_id, post)
+      }
     }
     progress.posted = true
     if (sentence) {
@@ -278,6 +297,7 @@ async function drainAnswer(
         .catch(() => undefined)
     }
     await ack()
+    settled(null)
     clearAcks()
     notifyLocalLeaveLineTaken('telegram', externalId, fill.turnStartedAt)
     return 'done'
@@ -289,6 +309,9 @@ async function drainAnswer(
       return 'next'
     }
     if (isPermanentSendFailure(error)) {
+      const { message } = mapTelegramActionError(error, 'that group')
+      const partly = message.replace('Nothing sent.', 'Only its first part was posted.')
+      settled(progress.chunksSent > 0 ? partly : message)
       await ack().catch(() => p.onRetryAfter?.(15_000))
       clearAcks()
       return 'next'
