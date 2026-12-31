@@ -16,7 +16,7 @@ import {
 
 const NO_ROWS: readonly Worktree[] = []
 // New Workspace lists these as places to start and checks their paths/branches; reuse recent rows instead of re-fetching on open.
-export const NEW_WORKSPACE_ROWS_STALE_MS = 60_000
+const NEW_WORKSPACE_ROWS_STALE_MS = 60_000
 
 /** Refreshes cached worktree rows only when absent/stale past 60s, on structural events, or after stream gaps. */
 function subscribeHostWorktreeRowsRefresh(

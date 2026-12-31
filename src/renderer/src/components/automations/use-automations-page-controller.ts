@@ -32,7 +32,8 @@ export function useAutomationsPageController() {
     context: destination.automationDispatchContext,
     legacyTarget: destination.automationHostTargetFor,
     authorityForRow: destination.automationAuthorityForRow,
-    reloadToken: local.runHistoryReloadToken
+    reloadToken: local.runHistoryReloadToken,
+    setRelativeNow: local.setRelativeNow
   })
   const destinationForm = useAutomationsPageDestinationForm({
     store,

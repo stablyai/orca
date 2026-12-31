@@ -2,14 +2,17 @@ import {
   NATIVE_CHAT_INTERRUPTED_STATUS_TEXT,
   type NativeChatBlock,
   type NativeChatMessage
-} from '../../../shared/native-chat/native-chat-types'
-import { NATIVE_CHAT_NOTICE_COPY } from '../../../shared/native-chat/transcript/notices/native-chat-notice'
+} from '#shared/native-chat/native-chat-types'
+import { NATIVE_CHAT_NOTICE_COPY } from '#shared/native-chat/transcript/notices/native-chat-notice'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
-import { extractString } from '../../../shared/text/trimmed-string'
+import { extractString } from '#shared/text/trimmed-string'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { timestampMs } from '../../ai-vault/parsing/session-record-time'
 import { blockText, claudeContentBlocks, toolResultOutput } from './transcript-record-blocks'
-import { CODEX_EVENT_TURN_ABORTED } from './transcript-turn-markers'
+import { providerDiagnostic } from '#shared/agent-session/failures/agent-session-failure'
+import { readCodexErrorMessage } from '../../codex/app-server/codex-structured-thread-facts'
+import { redactCodexCommand } from '../../codex/history/rollouts/codex-command-presentation'
+import { CODEX_EVENT_TURN_ABORTED, CODEX_EVENT_TURN_COMPLETE } from './transcript-turn-markers'
 import { codexCompletedItemMessage, codexGeneratedImage } from './codex-completed-item-message'
 
 /** Paginated completed items own visible messages; response tools retain their legacy format. */
@@ -148,6 +151,20 @@ function codexEventMessage(
   timestamp: number | null,
   historyImport: boolean
 ): NativeChatMessage | null {
+  if (payload.type === CODEX_EVENT_TURN_COMPLETE && !historyImport) {
+    const message = readCodexErrorMessage(payload)
+    const text = message && providerDiagnostic(redactCodexCommand(message), 'person')?.text
+    if (!text) {
+      return null
+    }
+    return {
+      id,
+      role: 'system',
+      blocks: [{ type: 'text', text, tone: 'error' }],
+      timestamp,
+      source: 'transcript'
+    }
+  }
   if (payload.type === CODEX_EVENT_TURN_ABORTED) {
     return {
       id,
@@ -257,9 +274,7 @@ function codexTurnItemBlocks(content: unknown): NativeChatBlock[] {
     }
     if (item.type === 'image' || item.type === 'Image' || item.type === 'input_image') {
       const url = extractString(item.image_url) ?? extractString(item.url)
-      if (url) {
-        blocks.push({ type: 'image-ref', url })
-      }
+      blocks.push(url ? { type: 'image-ref', url } : { type: 'image-ref' })
       continue
     }
     if (item.type === 'local_image' || item.type === 'LocalImage') {

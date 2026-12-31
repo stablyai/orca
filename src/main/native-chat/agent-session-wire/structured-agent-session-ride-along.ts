@@ -31,7 +31,7 @@ import {
 } from './structured-agent-session-replacement-catch-up'
 import { usageLimitedWorkflowNotes } from './recovery/structured-agent-session-usage-limit-workflows'
 
-export type StructuredAgentSessionRideAlong = {
+type StructuredAgentSessionRideAlong = {
   /** Claims what rides, after the pending write. A fresh agent started for this send reads the host's
    *  context again, so it never gets what its start already gave it. */
   claim: (fence: number, turnScope: AgentJournalTurnScope, personal?: boolean) => Promise<void>

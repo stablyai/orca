@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { salvagedOptional, salvagingArray } from '../../../../src/shared/validation/zod-salvage'
+import { salvagedOptional, salvagingArray } from '#shared/validation/zod-salvage'
 import {
   CHECK_STATUS,
   MERGEABLE_STATE,
@@ -15,15 +15,12 @@ import {
 } from '../../source-control/review/github-operations/github-pr-entity-reply-schema'
 import { MR_STATES } from '../../source-control/review/pull-request/mobile-gitlab-mr-schemas'
 import {
-  assignableUserListSchema,
   detailCheckListSchema,
   detailCommentListSchema,
-  detailFileListSchema,
-  reviewSummaryListSchema,
   signedImageUrls
 } from '../task-provider-entity-reply-schema'
 
-// Consumers default every field; preserve reviewDecision null for their own row-fallback policy.
+// Consumers default every field.
 export const githubWorkItemDetailSchema = z
   .looseObject({
     body: prText('body'),
@@ -47,17 +44,12 @@ export const githubWorkItemDetailSchema = z
         autoMergeEnabled: prFlag('autoMergeEnabled'),
         checksSummary: prCheckSummary('checksSummary'),
         labels: prStringList('labels'),
-        reviewDecision: prNullableText('reviewDecision'),
-        reviewRequests: salvagedOptional('reviewRequests', assignableUserListSchema),
-        latestReviews: salvagedOptional('latestReviews', reviewSummaryListSchema)
+        reviewDecision: prNullableText('reviewDecision')
       })
     ),
     assignees: prStringList('assignees'),
     headSha: prText('headSha'),
-    baseSha: prText('baseSha'),
-    pullRequestId: prText('pullRequestId'),
-    checks: salvagedOptional('checks', detailCheckListSchema),
-    files: salvagedOptional('files', detailFileListSchema)
+    checks: salvagedOptional('checks', detailCheckListSchema)
   })
   .nullable()
 

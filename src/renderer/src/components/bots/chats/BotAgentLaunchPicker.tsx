@@ -19,22 +19,22 @@ import {
   agentPickerDraft,
   type AgentPickerDraft,
   type AgentPickerEntry
-} from '../../../../../shared/agent-launch/picker/agent-launch-picker'
-import { agentMenuRowTooOld } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
+} from '#shared/agent-launch/picker/agent-launch-picker'
+import { agentMenuRowTooOld } from '#shared/agent-launch/picker/agent-launch-picker-rows'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
-import { agentChatPermissionModes } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
+import { agentChatPermissionModes } from '#shared/agent-launch/permissions/agent-chat-permission-support'
 import {
   isAgentChatPermissionMode,
   type AgentChatPermissionMode
-} from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import { isBotAgent, type BotAgent } from '../../../../../shared/bot-types'
+} from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import { isBotAgent, type BotAgent } from '#shared/bot-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { keptSetupCatalog } from '../../../../../shared/agent-launch/picker/agent-launch-kept-setup-catalog'
-import { botLaunchFromChoices, type BotLaunch } from '../../../../../shared/bots/chats/bot-launch'
+} from '#shared/execution-host/execution-host'
+import { keptSetupCatalog } from '#shared/agent-launch/picker/agent-launch-kept-setup-catalog'
+import { botLaunchFromChoices, type BotLaunch } from '#shared/bots/chats/bot-launch'
 import {
   botDefaultPermissionBadgeLabel,
   botKeptDefaultPermission
@@ -66,7 +66,7 @@ function permissionOn(
 }
 
 /** What a pick in the bot's picker keeps: the choices made, and nothing for what follows the defaults. */
-export function botAgentSetupFromDraft(agent: BotAgent, draft: AgentPickerDraft): BotAgentSetup {
+function botAgentSetupFromDraft(agent: BotAgent, draft: AgentPickerDraft): BotAgentSetup {
   const launch = botLaunchFromChoices(draft.choices)
   const { permissionMode } = draft.choices
   return {
@@ -105,17 +105,28 @@ const chatDefaultFieldDot = (
   <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-muted-foreground/60" />
 )
 
-/** Each agent the host can run a bot on, as a chat that keeps its setup, and those too old to. */
-function useBotAgentPickerEntries(
-  observed: AgentPickerEntry[],
-  choices: readonly BotAgent[],
-  setup: BotAgentSetup,
-  carried: AgentChatPermissionMode | undefined,
-  withPermission: boolean,
-  hostPermission: BotHostPermissionState,
-  hostLabel: string | null,
+type BotAgentPickerInput = {
+  observed: AgentPickerEntry[]
+  choices: readonly BotAgent[]
+  setup: BotAgentSetup
+  carried: AgentChatPermissionMode | undefined
+  withPermission: boolean
+  hostPermission: BotHostPermissionState
+  hostLabel: string | null
   computerLabel: string | null
-) {
+}
+
+/** Each agent the host can run a bot on, as a chat that keeps its setup, and those too old to. */
+function useBotAgentPickerEntries({
+  observed,
+  choices,
+  setup,
+  carried,
+  withPermission,
+  hostPermission,
+  hostLabel,
+  computerLabel
+}: BotAgentPickerInput) {
   const t = useTranslate()
   const projections = useMemo(() => new WeakMap<AgentPickerEntry, Projection>(), [])
   const badgeLabel = botDefaultPermissionBadgeLabel(t)
@@ -197,7 +208,7 @@ function useBotAgentPickerEntries(
 }
 
 /** A "Same as <bot>" row under the card: the choice that follows the bot rather than naming an agent. */
-export type BotAgentLaunchInherit = {
+type BotAgentLaunchInherit = {
   label: string
   /** What it runs now, under the label: "Claude Code · Opus 5.5". */
   detail?: string
@@ -326,16 +337,16 @@ function BotAgentLaunchPickerInner({
     menuOpen,
     catalogAgent ?? (isTuiAgent(value.agent) ? value.agent : undefined)
   )
-  const { entries, draftForEntry } = useBotAgentPickerEntries(
+  const { entries, draftForEntry } = useBotAgentPickerEntries({
     observed,
     choices,
-    value,
+    setup: value,
     carried,
     withPermission,
     hostPermission,
     hostLabel,
     computerLabel
-  )
+  })
   const { model: hintedModel, observeModel } = defaultModelHint ?? {}
   const openEntry = menuOpen ? entries.find((entry) => entry.agent === value.agent) : undefined
   useEffect(() => {

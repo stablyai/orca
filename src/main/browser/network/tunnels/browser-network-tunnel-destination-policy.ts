@@ -3,13 +3,12 @@ import { BlockList, isIP } from 'node:net'
 import { networkInterfaces, type NetworkInterfaceInfo } from 'node:os'
 
 /** Host-side escape hatch: `1` restores the unrestricted pre-policy behavior. */
-export const BROWSER_TUNNEL_ALLOW_ALL_DESTINATIONS_ENV =
-  'ORCA_BROWSER_TUNNEL_ALLOW_ALL_DESTINATIONS'
-export const BROWSER_TUNNEL_DESTINATION_BLOCKED = 'destination_blocked'
+const BROWSER_TUNNEL_ALLOW_ALL_DESTINATIONS_ENV = 'ORCA_BROWSER_TUNNEL_ALLOW_ALL_DESTINATIONS'
+const BROWSER_TUNNEL_DESTINATION_BLOCKED = 'destination_blocked'
 
 // not_loopback: a paired port forward named a host off the server's own loopback.
 /** `not_shared`: a host port a workspace teammate's forward does not reach (teammate-emulator-forwards.ts). */
-export type BrowserTunnelDestinationBlockReason =
+type BrowserTunnelDestinationBlockReason =
   | 'link_local'
   | 'orca_listener'
   | 'not_loopback'
@@ -48,7 +47,7 @@ const METADATA_HOSTNAMES = new Set([
 ])
 
 /** inet_aton forms (`2852039166`, `0xa9.0xfe.0xa9fe`, `169.254.43518`) that isIP rejects but resolvers accept. */
-export function inetAtonIPv4(host: string): string | null {
+function inetAtonIPv4(host: string): string | null {
   const parts = host.split('.')
   if (parts.length > 4) {
     return null
@@ -164,7 +163,7 @@ export function isBrowserTunnelPolicyDisabled(env: Record<string, string | undef
   return env[BROWSER_TUNNEL_ALLOW_ALL_DESTINATIONS_ENV] === '1'
 }
 
-export function browserTunnelAddressBlockReason(
+function browserTunnelAddressBlockReason(
   address: string,
   port: number
 ): BrowserTunnelDestinationBlockReason | null {

@@ -1,7 +1,7 @@
 /** Why a distro's move stopped trying on its own, and what gets past it. */
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { WslMoveOrchestratorParkReason } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import type { WslMoveOrchestratorParkReason } from '#shared/wsl-move/wsl-move-orchestrator-types'
 
 /** Short and calm: these wait for the user, and nothing was lost. */
 export function wslMovePausedReason(
