@@ -32166,6 +32166,8 @@
       "thread": "{{source}} 스레드",
       "workers": "워커",
       "stop": "중지",
+      "pinWorker": "{{value0}} 고정",
+      "unpinWorker": "{{value0}} 고정 해제",
       "stopWorker": "{{value0}} 중지",
       "agent": "에이전트",
       "progress": "진행 상황",

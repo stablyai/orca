@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Pin, PinOff } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { AgentStateDot, type AgentDotState } from '@/components/agent/status/AgentStateDot'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
@@ -63,6 +64,8 @@ type WorkerActivityRowProps = {
   /** The host that owns the worker's Dispatch, where Stop is sent. */
   target: RuntimeClientTarget
   onStopped?: () => void
+  /** Offers to pin the worker to the top of its list. */
+  pin?: { pinned: boolean; toggle: () => void }
 }
 
 function Elapsed({
@@ -102,6 +105,28 @@ function Detail({
       <dt className="text-muted-foreground">{label}</dt>
       <dd className={cn('min-w-0', wrap ? 'break-words' : 'truncate')}>{value}</dd>
     </>
+  )
+}
+
+function PinButton({
+  pinned,
+  toggle,
+  title
+}: {
+  pinned: boolean
+  toggle: () => void
+  title: string
+}): React.JSX.Element {
+  const t = useTranslate()
+  const label = pinned
+    ? t('bots.activity.unpinWorker', 'Unpin {{value0}}', { value0: title })
+    : t('bots.activity.pinWorker', 'Pin {{value0}}', { value0: title })
+  return (
+    <span className="mt-1.5 mr-1 flex h-5 items-center opacity-0 transition-opacity group-hover/worker:opacity-100 focus-within:opacity-100">
+      <Button type="button" variant="ghost" size="icon-xs" aria-label={label} onClick={toggle}>
+        {pinned ? <PinOff /> : <Pin />}
+      </Button>
+    </span>
   )
 }
 
@@ -216,6 +241,7 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
             </Button>
           </span>
         ) : null}
+        {props.pin ? <PinButton {...props.pin} title={props.title} /> : null}
       </div>
       <HoverCardContent {...placement.content} variant="workspace-details">
         <WorkerActivityDetails

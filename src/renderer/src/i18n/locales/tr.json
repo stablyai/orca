@@ -31902,6 +31902,8 @@
       "thread": "{{source}} ileti dizisi",
       "workers": "Çalışanlar",
       "stop": "Durdur",
+      "pinWorker": "{{value0}} öğesini sabitle",
+      "unpinWorker": "{{value0}} sabitlemesini kaldır",
       "stopWorker": "{{value0}} öğesini durdur",
       "agent": "Ajan",
       "progress": "İlerleme",

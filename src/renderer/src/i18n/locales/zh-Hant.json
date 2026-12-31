@@ -32055,6 +32055,8 @@
       "thread": "{{source}} 討論串",
       "workers": "工作者",
       "stop": "停止",
+      "pinWorker": "固定 {{value0}}",
+      "unpinWorker": "取消固定 {{value0}}",
       "stopWorker": "停止 {{value0}}",
       "agent": "代理程式",
       "progress": "進度",

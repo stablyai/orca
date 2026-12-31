@@ -32081,6 +32081,8 @@
       "thread": "{{source}} 话题",
       "workers": "工作者",
       "stop": "停止",
+      "pinWorker": "置顶 {{value0}}",
+      "unpinWorker": "取消置顶 {{value0}}",
       "stopWorker": "停止 {{value0}}",
       "agent": "智能体",
       "progress": "进度",

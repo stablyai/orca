@@ -4,10 +4,11 @@ import {
   type OrchestrationSessionWorker
 } from '#shared/orchestration-session-workers'
 
-type ChatWorkerGroup = 'needsYou' | 'working' | 'idle' | 'ended'
+type ChatWorkerGroup = 'pinned' | 'needsYou' | 'working' | 'idle' | 'ended'
 
-/** Most urgent first; each group keeps the host's order. */
+/** Pinned, then most urgent first; each group keeps the host's order. */
 export const CHAT_WORKER_GROUPS: readonly ChatWorkerGroup[] = [
+  'pinned',
   'needsYou',
   'working',
   'idle',
@@ -19,6 +20,8 @@ export function chatWorkerGroupLabel(
   t: (key: string, fallback: string) => string
 ): string {
   switch (group) {
+    case 'pinned':
+      return t('auto.components.sidebar.worktree.list.groups.4aeefc5996', 'Pinned')
     case 'needsYou':
       return t('bots.activity.needsYou', 'Needs you')
     case 'working':
@@ -39,16 +42,18 @@ export function chatWorkerGroup(worker: OrchestrationSessionWorker): ChatWorkerG
 }
 
 export function groupChatWorkers(
-  workers: readonly OrchestrationSessionWorker[]
+  workers: readonly OrchestrationSessionWorker[],
+  pinned: ReadonlySet<string>
 ): Record<ChatWorkerGroup, OrchestrationSessionWorker[]> {
   const groups: Record<ChatWorkerGroup, OrchestrationSessionWorker[]> = {
+    pinned: [],
     needsYou: [],
     working: [],
     idle: [],
     ended: []
   }
   for (const worker of workers) {
-    groups[chatWorkerGroup(worker)].push(worker)
+    groups[pinned.has(worker.dispatchId) ? 'pinned' : chatWorkerGroup(worker)].push(worker)
   }
   return groups
 }

@@ -8,6 +8,7 @@ import {
   openWorkerBesideChat,
   useOpenedWorker
 } from '@/lib/worker-chat-panel'
+import { toggleWorkerPin, useWorkerPins } from '@/lib/worker-pins'
 import { useWorkerSearch } from '@/lib/worker-search'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import {
@@ -24,7 +25,8 @@ import { CHAT_WORKER_GROUPS, chatWorkerGroupLabel, groupChatWorkers } from './ch
 /** The focused chat's workers by what they need, or the one opened from the list, beside the chat. */
 export function ChatWorkersActivity(): React.JSX.Element | null {
   const t = useTranslate()
-  const { tab, target, workers } = useFocusedChatWorkers(true)
+  const { tab, target, workers: feed } = useFocusedChatWorkers(true)
+  const { pinned, workers } = useWorkerPins(tab?.entityId, target, feed)
   const opened = useOpenedWorker(tab?.entityId)
   const search = useWorkerSearch(tab?.entityId, target, workers)
   const openedWorker = opened
@@ -66,6 +68,10 @@ export function ChatWorkersActivity(): React.JSX.Element | null {
       worker={worker}
       canStop={canStopOrchestrationWorker(target)}
       target={target}
+      pin={{
+        pinned: pinned.has(worker.dispatchId),
+        toggle: () => toggleWorkerPin(tab.entityId, worker)
+      }}
       onOpen={
         sessionWorkerNeverStarted(worker)
           ? undefined
@@ -73,7 +79,7 @@ export function ChatWorkersActivity(): React.JSX.Element | null {
       }
     />
   )
-  const groups = groupChatWorkers(search.shown)
+  const groups = groupChatWorkers(search.shown, pinned)
   const openFirst = (): void => {
     const first = CHAT_WORKER_GROUPS.flatMap((group) => groups[group]).find(
       (worker) => !sessionWorkerNeverStarted(worker)

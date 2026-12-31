@@ -32207,6 +32207,8 @@
       "thread": "{{source}} スレッド",
       "workers": "ワーカー",
       "stop": "停止",
+      "pinWorker": "{{value0}} をピン留め",
+      "unpinWorker": "{{value0}} のピン留めを解除",
       "stopWorker": "{{value0}} を停止",
       "agent": "Agent",
       "progress": "進捗",

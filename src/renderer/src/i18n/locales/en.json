@@ -32584,6 +32584,8 @@
       "thread": "{{source}} thread",
       "workers": "Workers",
       "stop": "Stop",
+      "pinWorker": "Pin {{value0}}",
+      "unpinWorker": "Unpin {{value0}}",
       "stopWorker": "Stop {{value0}}",
       "agent": "Agent",
       "progress": "Progress",

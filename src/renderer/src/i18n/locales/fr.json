@@ -32784,6 +32784,8 @@
       "thread": "Fil {{source}}",
       "workers": "Workers",
       "stop": "Arrêter",
+      "pinWorker": "Épingler {{value0}}",
+      "unpinWorker": "Désépingler {{value0}}",
       "stopWorker": "Arrêter {{value0}}",
       "agent": "Agent",
       "progress": "Progression",

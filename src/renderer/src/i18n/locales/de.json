@@ -32011,6 +32011,8 @@
       "thread": "{{source}}-Thread",
       "workers": "Worker",
       "stop": "Stoppen",
+      "pinWorker": "{{value0}} anheften",
+      "unpinWorker": "Anheftung von {{value0}} aufheben",
       "stopWorker": "{{value0}} stoppen",
       "agent": "Agent",
       "progress": "Fortschritt",

@@ -32692,6 +32692,8 @@
       "thread": "Thread do {{source}}",
       "workers": "Workers",
       "stop": "Parar",
+      "pinWorker": "Fixar {{value0}}",
+      "unpinWorker": "Desafixar {{value0}}",
       "stopWorker": "Parar {{value0}}",
       "agent": "Agente",
       "progress": "Progresso",

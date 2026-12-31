@@ -33213,6 +33213,8 @@
       "thread": "Обсуждение в {{source}}",
       "workers": "Исполнители",
       "stop": "Остановить",
+      "pinWorker": "Закрепить: {{value0}}",
+      "unpinWorker": "Открепить: {{value0}}",
       "stopWorker": "Остановить: {{value0}}",
       "agent": "Агент",
       "progress": "Ход работы",

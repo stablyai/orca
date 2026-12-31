@@ -32784,6 +32784,8 @@
       "thread": "Hilo de {{source}}",
       "workers": "Trabajadores",
       "stop": "Detener",
+      "pinWorker": "Fijar {{value0}}",
+      "unpinWorker": "Desanclar {{value0}}",
       "stopWorker": "Detener {{value0}}",
       "agent": "Agente",
       "progress": "Progreso",
