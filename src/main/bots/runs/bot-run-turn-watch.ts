@@ -30,7 +30,8 @@ import {
 } from './bot-run-background-work'
 import {
   createLimitFollower,
-  type LimitContinuationHost
+  type LimitContinuationHost,
+  type LimitFollowKind
 } from '../../automations/observation/limit-continuation'
 import { followCarriedSend } from './bot-run-send-follow'
 import { chatClosedOnItsOwnTurn, watchChatClosingOnItsOwnTurn } from './bot-run-chat-own-close'
@@ -50,7 +51,7 @@ export type BotRunUnavailable =
   /** Its turn's end could not be read. */
   | 'unread'
 
-export type BotTurnEnd = { followedLimit?: true } & (
+export type BotTurnEnd = { followedLimit?: LimitFollowKind } & (
   | {
       outcome: AgentJournalTurnOutcome
       turnItemId?: string
@@ -402,7 +403,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
                 shared && 'outcome' in end && end.outcome === 'success'
                   ? unavailable('shared')
                   : end
-              return limit?.followed ? { ...result, followedLimit: true } : result
+              return limit?.followed ? { ...result, followedLimit: limit.followed } : result
             }
           }
           while (!ended && seen() === before) {

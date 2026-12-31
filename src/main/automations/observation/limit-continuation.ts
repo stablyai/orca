@@ -8,9 +8,11 @@ export type LimitContinuationHost = Pick<
   'journalReads' | 'usageLimitContinue'
 >
 
+export type LimitFollowKind = 'wait' | 'switch'
+
 export function createLimitFollower(host: LimitContinuationHost, sessionId: string) {
   const turns: string[] = []
-  let followed = false
+  let followed: LimitFollowKind | undefined
   return {
     get lastTurn() {
       return turns.at(-1)
@@ -32,10 +34,14 @@ export function createLimitFollower(host: LimitContinuationHost, sessionId: stri
       // Before the link: the cut goes once its send is saved.
       const verdict = await host.usageLimitContinue.awaitLimitSwitch(sessionId, last)
       const switching = verdict === 'held' || verdict === 'moved'
-      const owed = switching ? await host.usageLimitContinue.disposition(sessionId, last) : 'ended'
+      const owed = await host.usageLimitContinue.disposition(sessionId, last)
       const reads = await host.journalReads(sessionId)
       const sent = await reads.turnContinuation(turns)
-      followed ||= switching || Boolean(sent)
+      if (switching || sent?.usageLimitContinuation?.resetFromSwitch) {
+        followed ??= 'switch'
+      } else if (owed === 'pending' || sent) {
+        followed = 'wait'
+      }
       return sent && sent.clientMessageId !== sentAs ? sent : owed === 'pending' ? 'waiting' : null
     }
   }
@@ -44,10 +50,11 @@ export function createLimitFollower(host: LimitContinuationHost, sessionId: stri
 export function reportLimitRun(
   agent: string | undefined,
   run: 'chat' | 'bot',
-  result: 'completed' | 'failed' | 'not_delivered' | 'timed_out'
+  result: 'completed' | 'failed' | 'not_delivered' | 'timed_out',
+  way: LimitFollowKind
 ) {
   const provider = toAutomaticSwitchTelemetryProvider(agent)
   if (provider) {
-    track('automation_limit_run_ended', { provider, run, result })
+    track('automation_limit_run_ended', { provider, run, result, way })
   }
 }

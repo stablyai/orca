@@ -88,12 +88,24 @@ type Chat = {
   afterQueued?: () => void
   failureDetail?: string | Error
   refusedContinue?: boolean
+  disposition?: 'pending' | 'ended'
+  continuation?: AgentJournalSnapshot['submissions'][number] | null
 }
 
 function observeAfterRestart(chat: Chat, sentByRun: boolean) {
+  let limitChanged: ((id?: string) => void) | undefined
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the host reads the observer calls
   setStructuredAgentSessionHost({
-    usageLimitContinue: { onDispositionChange: () => () => {}, awaitLimitSwitch: async () => null },
+    usageLimitContinue: {
+      onDispositionChange: (listener: (id?: string) => void) => {
+        limitChanged = listener
+        return () => {
+          limitChanged = undefined
+        }
+      },
+      awaitLimitSwitch: async () => null,
+      disposition: async () => chat.disposition ?? 'ended'
+    },
     reads: {
       automationRun: async (_sessionId: string, messageId: string, inputIds: readonly string[]) => {
         chat.reads = (chat.reads ?? 0) + 1
@@ -112,7 +124,12 @@ function observeAfterRestart(chat: Chat, sentByRun: boolean) {
     },
 
     journalReads: async () => ({
-      turnContinuation: async () => (chat.refusedContinue ? chat.snapshot.submissions[1] : null),
+      turnContinuation: async () =>
+        chat.continuation !== undefined
+          ? chat.continuation
+          : chat.refusedContinue
+            ? chat.snapshot.submissions[1]
+            : null,
       usageLimitSweepCut: async () => null,
       requestFailure: async () => {
         if (chat.failureDetail instanceof Error) {
@@ -152,8 +169,13 @@ function observeAfterRestart(chat: Chat, sentByRun: boolean) {
       _sessionId: string,
       observer: { next: (hint: unknown) => void }
     ) => {
-      chat.publish = (hint) =>
+      chat.publish = (hint) => {
+        if (hint === 'disposition') {
+          limitChanged?.('chat-1')
+          return
+        }
         observer.next({ journal: chat.journal ?? null, source: 'local', ...Object(hint) })
+      }
       queueMicrotask(() => chat.publish?.({ kind: 'snapshot' }))
       return () => {}
     }
@@ -319,4 +341,45 @@ it('still times out a chat that is still running when Orca restarts past the 6-h
   expect(chat.reads).toBeGreaterThanOrEqual(1)
   expect(result.status).toBe('dispatch_failed')
   expect(result.errorCode).toBe('agentNoResultWithin6h')
+})
+
+it('suspends the 6-hour limit while waiting for a usage reset and arms a fresh one on continue', async () => {
+  vi.useFakeTimers({
+    now: NOW + 60_000,
+    toFake: ['Date', 'setTimeout', 'clearTimeout']
+  })
+  const H = 60 * 60 * 1000
+  const limited = chatWith(derivedId, 'failure')
+  const chat: Chat = { snapshot: limited, working: false, disposition: 'pending' }
+  const seen = watch(chat)
+  await observerIdle()
+  await vi.advanceTimersByTimeAsync(7 * H)
+  await observerIdle()
+  expect(seen.settled).toBeUndefined()
+
+  const resumedAt = Date.now()
+  const continued = chatWith('continue-1', 'success')
+  continued.submissions[0]!.continuesTurnItemId = 'turn-1'
+  continued.submissions[0]!.handedOverAt = resumedAt
+  continued.items[0]!.itemId = 'turn-2'
+  continued.items[1]!.turnScope = { kind: 'turn', turnItemId: 'turn-2' }
+  const merge = (next: AgentJournalSnapshot): AgentJournalSnapshot => ({
+    ...next,
+    submissions: [...limited.submissions, ...next.submissions],
+    items: [...limited.items, ...next.items]
+  })
+  chat.snapshot = merge(stillRunning(continued))
+  chat.continuation = continued.submissions[0]
+  chat.disposition = 'ended'
+  chat.publish?.('disposition')
+  await observerIdle()
+  await vi.advanceTimersByTimeAsync(5 * H)
+  await observerIdle()
+  expect(seen.settled).toBeUndefined()
+
+  chat.snapshot = merge(continued)
+  chat.publish?.(commitOf([continued.items[0]]))
+  await observerIdle()
+  expect(seen.settled?.status).toBe('completed')
+  expect(seen.settled?.outputSnapshot?.content.trim()).toBe('Report sent.')
 })

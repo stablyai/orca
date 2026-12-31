@@ -25,15 +25,17 @@ export function touchAutomation(state: PersistedState, automationId: string, now
 export function foldAutomationEvent(
   operations: AutomationRunOperations,
   automationId: string,
-  event: AutomationRunEvent
+  event: AutomationRunEvent,
+  runId?: string
 ): AutomationRun | null {
-  const active = (operations.state.automationRuns ?? []).find(
+  const active = (operations.state.automationRuns ?? []).findLast(
     (run) =>
       run.automationId === automationId &&
       run.trigger === 'event' &&
       event.subject !== undefined &&
       run.event?.subject === event.subject &&
-      !isFinalAutomationRunStatus(run.status)
+      !isFinalAutomationRunStatus(run.status) &&
+      (runId === undefined || run.id === runId)
   )
   return active ? foldOccurrence(operations, active, event.occurredAt, event) : null
 }

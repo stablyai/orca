@@ -142,7 +142,7 @@ export function createAutomationRunWriter(
           event
         )
       ),
-    foldEvent: (automationId, event) =>
-      folded(automationId, store.parts.automations.foldAutomationEvent(automationId, event))
+    foldEvent: (automationId, event, runId) =>
+      folded(automationId, store.parts.automations.foldAutomationEvent(automationId, event, runId))
   }
 }

@@ -64,6 +64,7 @@ export class StructuredAgentSessionUsageLimitContinue {
   private readonly limitReached: limitTelemetry.AutomaticSwitchLimitReachedDeduper
   private readonly startedAt: number
   private readonly reset: NativeChatResetContinueTracker
+  private readonly owed = new Map<string, string>()
   private readonly told = new Set<(sessionId?: string) => void>()
 
   recoverUnopenedRoots = (ids?: readonly string[]) =>
@@ -132,6 +133,8 @@ export class StructuredAgentSessionUsageLimitContinue {
           candidates,
           scopedIds,
           onSwept,
+          owed: this.owed,
+          onOwedChange: this.switchSettled,
           activeCut: this.activeCut,
           noteLimitReached: this.noteLimitReached,
           noteLimitedCut: this.noteLimitedCut,
@@ -204,6 +207,7 @@ export class StructuredAgentSessionUsageLimitContinue {
     this.limitedProviders.clear()
     this.limitReached.clear()
     this.reset.clear()
+    this.owed.clear()
     this.cold.clear()
     this.attempts.clear()
     this.restarts.clear()
@@ -256,6 +260,7 @@ export class StructuredAgentSessionUsageLimitContinue {
       told: this.told,
       attempts: this.attempts,
       hasRecord: (id) => !!this.deps.host.store.getRecord(id),
+      owed: this.owed,
       retainables: [this.selected, this.limitedProviders, this.cold, this.holds, sw, this.reset]
     })
   }

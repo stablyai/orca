@@ -88,6 +88,7 @@ export function retainUsageLimitShown(args: {
   onHidden?: (id: string) => void
   told: ReadonlySet<(sessionId?: string) => void>
   attempts: Map<string, send.UsageLimitTrackedAttempt>
+  owed?: Map<string, string>
   hasRecord: (id: string) => boolean
   retainables: readonly ({ retain(shown: ReadonlySet<string>): void } | undefined)[]
 }): Set<string> {
@@ -110,6 +111,7 @@ export function retainUsageLimitShown(args: {
       args.attempts.delete(id)
     }
   }
+  args.owed?.forEach((_, id) => shown.has(id) || args.owed!.delete(id))
   args.retainables.forEach((c) => c?.retain(shown))
   return shown
 }
@@ -135,6 +137,9 @@ export async function runUsageLimitContinueSweep(args: {
   candidates: Iterable<string>
   scopedIds?: ReadonlySet<string>
   onSwept?: (id: string) => void
+  /** The cut Orca would still continue in each chat; a change wakes whoever waits for it. */
+  owed?: Map<string, string>
+  onOwedChange?: (id: string) => void
   activeCut: (id: string, read: HostUsageLimitCut | null) => HostUsageLimitCut | null
   noteLimitReached?: (id: string, read: HostUsageLimitCut | null) => void
   noteLimitedCut: (id: string, read: HostUsageLimitCut | null) => void
@@ -160,6 +165,17 @@ export async function runUsageLimitContinueSweep(args: {
     (id, cut) => continuable(id, cut) && holds.spentHost(id, cut, deps.now())
   )
   const due: send.UsageLimitDueEntry[] = []
+  const syncOwed = (id: string, next: string | undefined): void => {
+    if (!args.owed || args.owed.get(id) === next) {
+      return
+    }
+    if (next === undefined) {
+      args.owed.delete(id)
+    } else {
+      args.owed.set(id, next)
+    }
+    args.onOwedChange?.(id)
+  }
   for (const id of candidates) {
     if (!deps.sessions.has(id) && !cold.has(id)) {
       continue
@@ -257,6 +273,10 @@ export async function runUsageLimitContinueSweep(args: {
       continuable(id, { ...cut, chain: 0 })
     )
     const canTry = cont && disp.canRetryUsageLimitAttempt(attempt)
+    syncOwed(
+      id,
+      cut && canTry && holds.schedulable(id, cut, deps.now()) ? attemptIdentity(cut) : undefined
+    )
     if (read && (cont || chainLim)) {
       resetContinue?.observe(id, read, true)
     }
@@ -340,6 +360,11 @@ export async function runUsageLimitContinueSweep(args: {
     send: (id, _cut, entry) =>
       entry.kind === 'mail' ? entry.wake() : (entry.send?.() ?? sendContinue(id, entry.cut))
   })
+  for (const entry of due) {
+    if (entry.kind === 'continue' && !disp.canRetryUsageLimitAttempt(attempts.get(entry.id))) {
+      syncOwed(entry.id, undefined)
+    }
+  }
   resetContinue?.finishPass(scopedIds)
   return movedAny ? 'moved' : stale ? 'stale' : undefined
 }

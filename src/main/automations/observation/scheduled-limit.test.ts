@@ -6,7 +6,12 @@ import {
   agentJournalItemKey
 } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import { makeTestBot } from '../../bots/core/bot.test-fixture'
+import { deliverBotRunResult } from '../../bots/runs/bot-run-results'
 import { botTurnStartFailureFlags } from '../../bots/turns/bot-turn-failure-fields'
+import type { OwnerNotice } from '../../runtime/push/notifications/runtime-mobile-notification-controller'
 import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION
@@ -17,9 +22,14 @@ import {
   appendRunningTurn,
   appendUsageLimitedTurn
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limited-turn.test-fixture'
+import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { foldAutomationEvent } from '../../persistence/scheduling-automations/automation-run-occurrence-folding'
 import { watchBotTurnEnds } from '../../bots/runs/bot-run-turn-watch'
+import { runForEvent } from '../automation-trigger-runs'
+import { watchAndDeliverBotRun } from '../bot-run-watch-delivery'
+import { earlierRunWaitsInChat } from '../dispatch/earlier-run-waits'
 
-async function setup(hops: number, onSwitch?: () => void) {
+async function setup(hops: number, onSwitch?: () => void, options?: { enabled?: boolean }) {
   let n = 0
   let clock = NOW + 1000
   const homes = ['/A', '/B', '/C']
@@ -33,8 +43,8 @@ async function setup(hops: number, onSwitch?: () => void) {
     usageLimitAutoContinue: {
       accountWitness: () => home().path,
       isAccountSwitchingEnabled: () => true,
-      isAutomaticAccountSwitchingOn: () => true,
-      isEnabled: () => true,
+      isAutomaticAccountSwitchingOn: () => hops > 0,
+      isEnabled: () => options?.enabled ?? true,
       isWorkspaceAsleep: () => false,
       subscribe: () => () => {},
       automaticSwitchAdapters: new Map([
@@ -267,14 +277,375 @@ it('stops watching immediately during a switch and settles a held run when the h
     await t.rig.dispose()
   }
 })
-it('does not count a usage failure without a switch as a failed switch', async () => {
-  const t = await setup(0)
+it('does not count a usage failure without auto-continue as a followed limit', async () => {
+  const t = await setup(0, undefined, { enabled: false })
   try {
     await t.turn(t.id, 'a', 'limit', NOW + 500)
     vi.spyOn(t.host.usageLimitContinue, 'awaitLimitSwitch').mockResolvedValue('stays')
     const result = await t.bot()
     expect(result).toMatchObject({ outcome: 'failure' })
     expect(result.followedLimit).toBeUndefined()
+  } finally {
+    await t.rig.dispose()
+  }
+})
+
+const HOUR = 3_600_000
+const settledOrOpen = <T>(p: Promise<T>) =>
+  Promise.race([p, new Promise<'open'>((resolve) => setTimeout(() => resolve('open'), 150))])
+
+it.each(['overdue', 'five refusals', 'unconfirmed send'] as const)(
+  'ends a waiting run once and promptly when the chat gives up (%s)',
+  async (reason) => {
+    const t = await setup(0)
+    try {
+      let wakes = 0
+      const stopWake = t.host.usageLimitContinue.onDispositionChange(() => {
+        wakes += 1
+      })
+      const end = t.bot()
+      await t.turn(t.id, 'a', 'limit', NOW + 500)
+      await t.host.usageLimitContinue.tick()
+      const wakesAfterFirstPass = wakes
+      await t.host.usageLimitContinue.tick()
+      await t.host.usageLimitContinue.tick()
+      // Unchanged waits must not wake listeners on every pass.
+      expect(wakes).toBe(wakesAfterFirstPass)
+      expect(await settledOrOpen(end)).toBe('open')
+
+      // oxlint-disable-next-line typescript/no-explicit-any -- test fault injection on continue send dep
+      const deps = (t.host.usageLimitContinue as any).deps
+      if (reason === 'overdue') {
+        t.clock(NOW + HOUR + 24 * HOUR + 60_000)
+        await t.host.usageLimitContinue.tick()
+      } else if (reason === 'five refusals') {
+        deps.send = async () => ({ ok: false, refusal: { code: 'x', message: 'no' } })
+        for (let i = 1; i <= 5; i++) {
+          t.clock(NOW + HOUR + i * 20 * 60_000)
+          await t.host.usageLimitContinue.tick()
+        }
+      } else {
+        deps.send = async () => {
+          throw new Error('lost')
+        }
+        t.clock(NOW + HOUR + 60_000)
+        await t.host.usageLimitContinue.tick()
+      }
+      expect(await end).toMatchObject({ outcome: 'failure', followedLimit: 'wait' })
+      if (reason === 'overdue') {
+        expect(t.rig.dispatch).toHaveBeenCalledTimes(1)
+      }
+      stopWake()
+    } finally {
+      await t.rig.dispose()
+    }
+  }
+)
+
+it('rejoins a wait after restart, sends one continue, and returns its answer', async () => {
+  const t = await setup(0)
+  try {
+    const first = t.bot()
+    await t.turn(t.id, 'a', 'limit', NOW + 500)
+    await t.host.usageLimitContinue.tick()
+    expect(await settledOrOpen(first)).toBe('open')
+
+    await t.rig.crashRestartHostFromDisk()
+    const { host } = t.rig
+    host.deps.launchAccountHome = async () => ({
+      variable: 'CLAUDE_CONFIG_DIR' as const,
+      path: '/A'
+    })
+    await host.tabs.setSessionTabVisibility(SESSION, true)
+    const afterRestart = watchBotTurnEnds(host, {
+      waitForBackgroundWork: true,
+      followsLimit: host
+    }).next({ ...t.send })
+    await host.usageLimitContinue.tick()
+    expect(await settledOrOpen(afterRestart)).toBe('open')
+
+    t.clock(NOW + HOUR + 60_000)
+    const before = t.rig.dispatch.mock.calls.length
+    await eventually(async () => {
+      await host.usageLimitContinue.tick()
+      if (host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase === 'starting') {
+        t.rig.proveOpen()
+      }
+      expect(t.rig.dispatch.mock.calls.length).toBe(before + 1)
+    })
+    const msg = t.rig.dispatch.mock.calls.at(-1)![0].clientMessageId
+    const { journal } = await host.conversation(SESSION)
+    const fence = t.rig.store.getRecord(SESSION)!.lease.runtimeFence
+    await t.rig.settleAccepted(msg, 'b')
+    const turnItemId = agentJournalItemKey({ provider: 'orca', clientMessageId: 'b' })
+    await appendRunningTurn(journal, {
+      fence,
+      name: 'b',
+      at: NOW + HOUR + 60_500,
+      userItemId: agentJournalSubmissionKey(msg)
+    })
+    await journal.appendItem(
+      { provider: 'orca', clientMessageId: 'b-r' },
+      { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'answer b' }] },
+      { fence, turnScope: { kind: 'turn', turnItemId } }
+    )
+    await journal.appendItem(
+      { provider: 'orca', clientMessageId: 'b' },
+      {
+        kind: 'turn',
+        turnId: 'b',
+        providerTurnId: 'b',
+        state: 'completed',
+        outcome: 'success',
+        startedAt: NOW + HOUR + 60_500,
+        completedAt: NOW + HOUR + 61_000,
+        userItemId: agentJournalSubmissionKey(msg)
+      },
+      { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+    host.collaboratorsForTests().clientDelivery.publishJournal(SESSION, journal)
+    await host.collaboratorsForTests().clientDelivery.drainStatusWrites()
+    expect(await afterRestart).toMatchObject({
+      outcome: 'success',
+      message: 'answer b',
+      followedLimit: 'wait'
+    })
+    expect(t.rig.dispatch.mock.calls.length - before).toBe(1)
+  } finally {
+    await t.rig.dispose()
+  }
+})
+
+it('skips later slots while a run waits at a limit, also for new-chat schedules and after a skip', async () => {
+  const t = await setup(0)
+  try {
+    setStructuredAgentSessionHost(t.host)
+    const waitingRun = {
+      id: 'run-1',
+      trigger: 'scheduled',
+      status: 'dispatched',
+      chatSessionId: SESSION
+    }
+    const priorSkip = {
+      id: 'run-2',
+      trigger: 'scheduled',
+      status: 'skipped_unavailable',
+      chatSessionId: null
+    }
+    const asks = (bot?: object, runs: unknown[] = [waitingRun]) =>
+      earlierRunWaitsInChat(
+        { listAutomationRuns: () => runs } as never,
+        { id: 'auto-1', bot } as never,
+        {} as never
+      )
+    await t.host.usageLimitContinue.tick()
+    expect(await asks()).toBe(false)
+    await t.turn(t.id, 'a', 'limit', NOW + 500)
+    await t.host.usageLimitContinue.tick()
+    expect(await asks()).toBe(true)
+    expect(await asks({ runsIn: 'new' })).toBe(true)
+    expect(await asks({ runsIn: 'new' }, [priorSkip, waitingRun])).toBe(true)
+    t.clock(NOW + HOUR + 60_000)
+    expect(await asks({ runsIn: 'new' })).toBe(true)
+    await t.continued(2)
+    expect(await asks({ runsIn: 'new' })).toBe(false)
+  } finally {
+    setStructuredAgentSessionHost(null)
+    await t.rig.dispose()
+  }
+})
+
+it('starts a new run for an event during a limit wait instead of folding into the waiting run', async () => {
+  const t = await setup(0)
+  try {
+    setStructuredAgentSessionHost(t.host)
+    const now = Date.now()
+    const automation = {
+      id: 'auto-ev',
+      name: 'PR watch',
+      enabled: true,
+      createdAt: now,
+      dtstart: now,
+      workspaceId: 'ws-1',
+      on: [{ id: 'tr-1', source: 'github', event: 'comment', rev: 0 }]
+    } as unknown as Automation
+    const state = {
+      automations: [automation],
+      automationRuns: [
+        {
+          id: 'run-ev-1',
+          automationId: 'auto-ev',
+          trigger: 'event',
+          status: 'dispatched',
+          chatSessionId: SESSION,
+          scheduledFor: now,
+          createdAt: now,
+          event: {
+            triggerId: 'tr-1',
+            source: 'github',
+            event: 'comment',
+            key: 'ev-1',
+            subject: 'PR#42',
+            occurredAt: now
+          }
+        }
+      ] as unknown as AutomationRun[]
+    }
+    const dispatched: string[] = []
+    const ctx = {
+      store: {
+        listAutomations: () => state.automations,
+        listAutomationRuns: (id: string) =>
+          state.automationRuns.filter((r) => r.automationId === id).toReversed(),
+        parts: { automations: {} }
+      },
+      runs: {
+        foldEvent: async (
+          id: string,
+          ev: Parameters<typeof foldAutomationEvent>[2],
+          runId?: string
+        ) =>
+          foldAutomationEvent(
+            {
+              state: state as never,
+              flush: () => {},
+              recordManualRun: () => {},
+              getWorkspaceDisplayName: () => null
+            },
+            id,
+            ev,
+            runId
+          ),
+        createRun: async (
+          _auto: Automation,
+          scheduledFor: number,
+          trigger: 'event',
+          ev: AutomationRun['event']
+        ) => {
+          const next = {
+            id: `run-${state.automationRuns.length + 1}`,
+            automationId: 'auto-ev',
+            trigger,
+            status: 'pending',
+            chatSessionId: null,
+            scheduledFor,
+            createdAt: scheduledFor,
+            event: ev
+          } as unknown as AutomationRun
+          state.automationRuns.push(next)
+          return next
+        },
+        repeatSkip: async () => null
+      },
+      wakeGateDelayMs: 0,
+      inLane: <T>(_id: string, op: () => Promise<T>) => op(),
+      describeRefusal: async () => null,
+      resolveTarget: () => ({ ok: true as const }),
+      dispatch: async (_a: Automation, run: AutomationRun) => {
+        dispatched.push(run.id)
+        return run
+      },
+      launch: () => {},
+      once: null
+    }
+    const ev = (key: string) => ({
+      triggerId: 'tr-1',
+      source: 'github' as const,
+      event: 'comment' as const,
+      key,
+      subject: 'PR#42',
+      occurredAt: Date.now()
+    })
+    // While actively working (not waiting at a limit), the event still folds.
+    const folded = await runForEvent(ctx as never, 'auto-ev', ev('ev-2'))
+    expect(folded?.id).toBe('run-ev-1')
+    expect(dispatched).toEqual([])
+
+    // Once waiting at a usage limit, a new event gets its own run.
+    await t.turn(t.id, 'a', 'limit', NOW + 500)
+    await t.host.usageLimitContinue.tick()
+    const fresh = await runForEvent(ctx as never, 'auto-ev', ev('ev-3'))
+    expect(fresh?.id).toBe('run-2')
+    expect(dispatched).toEqual(['run-2'])
+
+    // Even with many waiting runs on the same subject, admitting the next event reads only one chat.
+    state.automationRuns[1] = {
+      ...state.automationRuns[1]!,
+      status: 'dispatched',
+      chatSessionId: SESSION
+    }
+    const readsSpy = vi.spyOn(t.host, 'journalReads')
+    const third = await runForEvent(ctx as never, 'auto-ev', ev('ev-4'))
+    expect(third?.id).toBe('run-3')
+    expect(readsSpy).toHaveBeenCalledTimes(1)
+    readsSpy.mockRestore()
+  } finally {
+    setStructuredAgentSessionHost(null)
+    await t.rig.dispose()
+  }
+})
+
+it('sends no owner notice when the wait begins and pushes to phone if the waited run later fails', async () => {
+  const t = await setup(0)
+  try {
+    const bot = makeTestBot({ id: 'bot-1', name: 'Ada', chatSessionId: 'home-1' })
+    const automation = {
+      id: 'auto-1',
+      name: 'Morning check',
+      dtstart: NOW,
+      bot: { botId: bot.id, runsIn: 'new', resultsTo: 'none' }
+    } as unknown as Automation
+    const run = {
+      id: 'run-1',
+      trigger: 'scheduled',
+      createdAt: NOW,
+      scheduledFor: NOW
+    } as unknown as AutomationRun
+    const notices: OwnerNotice[] = []
+    const turns = watchBotTurnEnds(t.host, { waitForBackgroundWork: true, followsLimit: t.host })
+    const watched = watchAndDeliverBotRun({
+      turns,
+      send: { ...t.send },
+      results: {
+        deliver: (result) =>
+          deliverBotRunResult(
+            {
+              sendToChat: async () => {},
+              noteToChat: async () => {},
+              homeOf: () => 'owner',
+              postAsBot: async () => ({ ok: true, value: {} }),
+              cloudSignedOut: () => false,
+              noteToRun: async () => {},
+              replyInThread: async () => ({ ok: true, value: {} }),
+              turnForOf: async () => 'owner',
+              notify: (notice) => notices.push(notice)
+            },
+            result
+          )
+      },
+      sessions: { release: async () => {} },
+      automation,
+      run,
+      bot,
+      runsIn: 'new',
+      resultsTo: 'none',
+      ownsConversation: false
+    })
+    await t.turn(t.id, 'a', 'limit', NOW + 500)
+    await t.host.usageLimitContinue.tick()
+    expect(await settledOrOpen(watched)).toBe('open')
+    expect(notices).toEqual([])
+
+    // Giving up later fails the run once and re-enables phone push on the failure notice.
+    t.clock(NOW + HOUR + 24 * HOUR + 60_000)
+    await t.host.usageLimitContinue.tick()
+    expect((await watched).status).toBe('dispatch_failed')
+    expect(notices).toHaveLength(1)
+    expect(notices[0]).toMatchObject({
+      title: "Ada couldn't finish",
+      body: '"Morning check" ended before it finished.'
+    })
+    expect(notices[0]!.phone).toBeUndefined()
   } finally {
     await t.rig.dispose()
   }
