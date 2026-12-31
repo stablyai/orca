@@ -1,4 +1,7 @@
-import { advanceWholeEscapeTail } from '../protocol/escape/terminal-partial-escape-tail'
+import {
+  advanceWholeEscapeTail,
+  mayBeCappedPartialEscapeTail
+} from '../protocol/escape/terminal-partial-escape-tail'
 import { CoveredOutputSignals } from './terminal-covered-output-signals'
 
 // More than a viewer queues, and short enough to read at once.
@@ -45,13 +48,14 @@ export class UnreadTerminalOutput {
     private readonly currentNumbering: () => number
   ) {
     this.numbering = currentNumbering()
+    this.endSeq = seq
     this.startIn(openEscape, seq)
   }
 
   append = (
     data: string,
     meta?: { seq?: number; rawLength?: number; transformed?: boolean },
-    escapeTail?: { after: string }
+    escapeTail?: { before: string; after: string }
   ): void => {
     if (typeof meta?.seq !== 'number') {
       return
@@ -69,7 +73,10 @@ export class UnreadTerminalOutput {
       isRewritten: meta.transformed === true || rawLength !== data.length
     })
     this.endSeq = meta.seq
-    this.openEscape = escapeTail ? escapeTail.after : advanceWholeEscapeTail(this.openEscape, data)
+    this.openEscape =
+      escapeTail?.before === this.openEscape
+        ? escapeTail.after
+        : advanceWholeEscapeTail(this.openEscape, data)
     this.chars += data.length + BLOCK_CHARS
     if (this.chars > MAX_CHARS) {
       this.trim()
@@ -102,6 +109,44 @@ export class UnreadTerminalOutput {
     const scan = new UnreadOutputScan(needsAll ? blocks : blocks.slice(Math.max(from, 0)))
     scan.readTo(seq)
     return scan.openEscape
+  }
+
+  /**
+   * After a reattach only an image knows an escape that began before this did. What this has up to the end of the image
+   * must then be the end of that escape.
+   */
+  noteImageEscape(escape: string, seq: number): void {
+    const { blocks } = this
+    const startSeq = blocks[0]?.startSeq ?? this.endSeq
+    if (!escape || seq < startSeq || seq > this.endSeq || this.openEscapeAt(seq)) {
+      return
+    }
+    const scan = new UnreadOutputScan(blocks)
+    scan.readTo(seq)
+    const { text } = scan
+    const start = escape.endsWith(text) ? escape.slice(0, escape.length - text.length) : ''
+    let open = ''
+    if (start && advanceWholeEscapeTail(start, text) === escape) {
+      open = start
+    } else if (mayBeCappedPartialEscapeTail(escape) && advanceWholeEscapeTail(escape, text)) {
+      // Too long to be kept whole.
+      open = escape
+    } else {
+      return
+    }
+    this.startIn(open, startSeq)
+    for (const [index, block] of blocks.entries()) {
+      const followsGap = index > 0 && block.followsGap
+      this.openEscape = followsGap ? '' : this.openEscape
+      this.blocks.push({
+        ...block,
+        startsInEscape: this.openEscape !== '',
+        followsGap,
+        read: undefined
+      })
+      this.openEscape = advanceWholeEscapeTail(this.openEscape, block.data)
+      this.chars += block.data.length + BLOCK_CHARS
+    }
   }
 
   /** So little that reading it takes no notable time. */

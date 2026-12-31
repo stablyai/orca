@@ -727,3 +727,36 @@ it('joins no output from both sides of a pause, and keeps what the older part ne
     'newer'
   ])
 })
+
+it.each([
+  ['saw begin', true],
+  ['reattached inside of', false]
+])('leaves whole an escape that the server %s before the viewer came', async (_how, sawBegin) => {
+  const { state, events, runtime, open } = connectionWithSixBytesOfCredit()
+  state.ackTotalWindowBytes = 8 * 1024 * 1024
+  const { ingestion, output, screens } = runtime.parts
+  const print = (text: string): void => void ingestion.onPtyData('term-1', text, NOW)
+  if (sawBegin) {
+    print('hello \x1b]0;t')
+  } else {
+    const attached = { value: 11, generation: 'continued', connection: 1 } as const
+    screens.synchronizePtyOutputSequenceFromProvider('term-1', attached)
+  }
+  const stream = await open(1)
+  const numbering = output.outputSequences.numberingOf('term-1')
+  // The image shows output that this log has, but not from its beginning.
+  print('it')
+  stream.outputBatcher.flush()
+  events.length = 0
+  continueBehindImage(state, stream, { seq: 13, pendingEscapeTailAnsi: '\x1b]0;tit', numbering })
+  print('le')
+  stream.outputBatcher.flush()
+  expect(events).toEqual([[1, 'le']])
+
+  print('\x07end')
+  const signals = { seq: 19, numbering }
+  stream.unreadOutput!.reader.settledSeq = 13
+  continueBehindImage(state, stream, signals)
+  state.flushAckPendingOutput(stream)
+  expect(events[1]).toEqual([1, `${LEAVE_SEQUENCE}\x1b]0;title\x07`])
+})
