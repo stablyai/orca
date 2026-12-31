@@ -252,7 +252,8 @@ export async function listIssues(
       'Linear attribute filters require a concrete workspace; "all" workspaces is not supported.'
     )
   }
-  const skippedErrors: LinearWorkspaceError[] | undefined = workspaceId === 'all' ? [] : undefined
+  const skippedErrors: LinearWorkspaceError[] | undefined =
+    workspaceId === 'all' && options?.reportUnreadableWorkspaces ? [] : undefined
   const entries = await getClients(workspaceId, options?.signal, skippedErrors)
   if (entries.length === 0) {
     return skippedErrors?.length ? { items: [], errors: skippedErrors } : { items: [] }

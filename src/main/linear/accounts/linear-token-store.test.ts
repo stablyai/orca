@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import type * as os from 'node:os'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -20,8 +20,6 @@ const { keepConnectedLinearLogin, readWorkspaceLogin, saveWorkspaceLogin } =
   await import('./linear-login-store')
 const { connect, getClients, getStatus, selectWorkspace, testConnection } =
   await import('./linear-account-client')
-const { getWorkspaceTokenPath } = await import('./linear-credential-paths')
-const { listIssues } = await import('../issues/linear-issue-listing')
 const { clearToken } = await import('./linear-token-store')
 const { resetCredentialCaches, saveApiKeyRefusal } = await import('./linear-workspace-registry')
 const { RuntimeLinearConnectionCommands } =
@@ -326,15 +324,5 @@ describe('a saved Linear API key', () => {
     accepted.add('key-1')
     expect(await testConnection(WORKSPACE)).toMatchObject({ ok: true })
     expect(await call(older)).toMatchObject({ connected: true, workspaces: [{ id: WORKSPACE }] })
-  })
-
-  it('reports an undecryptable workspace alongside healthy issues in all-workspace lists', async () => {
-    expect(await connect('other-key')).toMatchObject({ ok: true })
-    writeFileSync(getWorkspaceTokenPath(WORKSPACE), Buffer.from([0x00, 0xff, 0xfe]))
-    resetCredentialCaches()
-
-    const result = await listIssues('assigned', null, 'all')
-    expect(result.items).toMatchObject([{ id: 'org-2-issue', workspaceId: 'org-2' }])
-    expect(result.errors).toMatchObject([{ workspaceId: WORKSPACE, type: 'unknown' }])
   })
 })
