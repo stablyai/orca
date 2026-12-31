@@ -1,28 +1,16 @@
 import { useEffect } from 'react'
 import { useMarkdownCodeHighlightMode } from '@/lib/markdown/use-markdown-code-highlight-mode'
-import { revealMarkdownNavigationDetails } from '../../markdown/navigation/markdown-navigation-details'
 import type { MarkdownPreviewFoundation } from '../surface/use-markdown-preview-foundation'
 import {
   applyMarkdownPreviewSearchHighlights,
   clearMarkdownPreviewSearchHighlights,
   setActiveMarkdownPreviewSearchMatch
 } from './markdown-preview-search'
+import { revealMatchInsideDetails } from './markdown-preview-match-details'
 import { getMarkdownPreviewAnchorScrollTop } from '../viewport/markdown-preview-anchor-navigation'
 
-export function revealMarkdownPreviewMatchContainer(match: Range): HTMLElement | null {
-  const parent = match.startContainer.parentElement
-  if (parent?.closest('details:not([open])')) {
-    // Direct body text has no wrapper, and navigation starts at the target's parent.
-    if (parent instanceof HTMLDetailsElement) {
-      parent.open = true
-    }
-    revealMarkdownNavigationDetails(parent)
-  }
-  return parent
-}
-
 function revealMatch(match: Range): void {
-  const parent = revealMarkdownPreviewMatchContainer(match)
+  const parent = match.startContainer.parentElement
   parent?.scrollIntoView({ block: 'center', inline: 'nearest' })
   const preview = parent?.closest<HTMLElement>('.markdown-preview')
   // Text in closed details can have bounds, and other unrendered text has no height.
@@ -48,6 +36,7 @@ export function useMarkdownPreviewDomSearch(
 ): void {
   const {
     bodyRef,
+    rootRef,
     searchInstanceRef,
     isSearchOpen,
     matchesRef,
@@ -110,8 +99,17 @@ export function useMarkdownPreviewDomSearch(
       activeMatchIndex
     )
     const active = matchesRef.current[activeMatchIndex]
-    if (active) {
-      revealMatch(active)
+    if (active && rootRef.current) {
+      return revealMatchInsideDetails(rootRef.current, active, () => revealMatch(active))
     }
-  }, [activeMatchIndex, disabled, matchCount, matchesRef, searchInstanceRef, searchRevision])
+    return undefined
+  }, [
+    activeMatchIndex,
+    disabled,
+    matchCount,
+    matchesRef,
+    rootRef,
+    searchInstanceRef,
+    searchRevision
+  ])
 }

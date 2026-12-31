@@ -20,7 +20,7 @@ import {
   type MarkdownPreviewSearchInstance
 } from './markdown-preview-search'
 import { useMarkdownPreviewAnnotations } from '../review/markdown-preview-annotation-context'
-import { revealMarkdownPreviewMatchContainer } from './use-markdown-preview-dom-search'
+import { revealMatchInsideDetails } from './markdown-preview-match-details'
 
 type SearchReveal = {
   client: MarkdownPreviewDocumentClient
@@ -104,6 +104,7 @@ export function useMarkdownPreviewSearchReveal({
     const previous = reveal.current
     const same =
       previous?.client === client && previous.query === query && previous.match === activeMatch
+    let cancelReveal: (() => void) | undefined
     if (
       activeMatch &&
       range &&
@@ -111,37 +112,41 @@ export function useMarkdownPreviewSearchReveal({
       !virtualizer.isScrolling &&
       !(same && previous.settled)
     ) {
-      const parent = revealMarkdownPreviewMatchContainer(range)
-      const bounds = range.getBoundingClientRect()
-      const viewport = container.getBoundingClientRect()
-      const scroller = parent?.closest('pre, .markdown-table-scroll')
-      const scrollerBounds = scroller?.getBoundingClientRect()
-      const horizontalOffset = scrollerBounds
-        ? bounds.left < scrollerBounds.left || bounds.width > scrollerBounds.width
-          ? Math.floor(bounds.left - scrollerBounds.left)
-          : Math.max(0, Math.ceil(bounds.right - scrollerBounds.right))
-        : 0
-      if (horizontalOffset && scroller) {
-        scroller.scrollTo({ left: scroller.scrollLeft + horizontalOffset })
-      }
-      if (
-        same &&
-        bounds.bottom > viewport.top &&
-        bounds.top < viewport.bottom &&
-        !horizontalOffset
-      ) {
-        reveal.current = { client, query, match: activeMatch, settled: true }
-        container.dispatchEvent(new Event(VIRTUALIZED_SCROLL_ANCHOR_RECORD_EVENT))
-      } else {
-        scrollMarkdownPreviewTo(
-          container,
-          getMarkdownPreviewAnchorScrollTop(container, range, 'center'),
-          scrollMarks
-        )
-        reveal.current = { client, query, match: activeMatch, settled: false }
-      }
+      cancelReveal = revealMatchInsideDetails(container, range, () => {
+        const bounds = range.getBoundingClientRect()
+        const viewport = container.getBoundingClientRect()
+        const scroller = range.startContainer.parentElement?.closest('pre, .markdown-table-scroll')
+        const scrollerBounds = scroller?.getBoundingClientRect()
+        const horizontalOffset = scrollerBounds
+          ? bounds.left < scrollerBounds.left || bounds.width > scrollerBounds.width
+            ? Math.floor(bounds.left - scrollerBounds.left)
+            : Math.max(0, Math.ceil(bounds.right - scrollerBounds.right))
+          : 0
+        if (horizontalOffset && scroller) {
+          scroller.scrollTo({ left: scroller.scrollLeft + horizontalOffset })
+        }
+        if (
+          same &&
+          bounds.bottom > viewport.top &&
+          bounds.top < viewport.bottom &&
+          !horizontalOffset
+        ) {
+          reveal.current = { client, query, match: activeMatch, settled: true }
+          container.dispatchEvent(new Event(VIRTUALIZED_SCROLL_ANCHOR_RECORD_EVENT))
+        } else {
+          scrollMarkdownPreviewTo(
+            container,
+            getMarkdownPreviewAnchorScrollTop(container, range, 'center'),
+            scrollMarks
+          )
+          reveal.current = { client, query, match: activeMatch, settled: false }
+        }
+      })
     }
-    return () => clearMarkdownPreviewSearchHighlights(searchInstance)
+    return () => {
+      cancelReveal?.()
+      clearMarkdownPreviewSearchHighlights(searchInstance)
+    }
   }, [
     activeMatch,
     annotations,
