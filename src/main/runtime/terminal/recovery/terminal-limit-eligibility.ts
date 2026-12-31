@@ -29,7 +29,7 @@ import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-se
 import { savedChatAuthIsPersonal } from '../../../antigravity/chat/antigravity-chat-route'
 import { antigravitySignInHoldsNativeLogin } from '../../../antigravity/chat/antigravity-chat-sign-in'
 
-export type LimitScope = 'claude' | 'fable' | 'codex' | AgyQuotaGroup
+type LimitScope = 'claude' | 'fable' | 'codex' | AgyQuotaGroup
 export type LimitUsage = Pick<
   RateLimitService,
   | 'cachedAccountUsage'
@@ -42,7 +42,7 @@ type Reading = ReturnType<typeof latestAccountReading>
 type Auth = { lastAuthenticatedAt: number; signedOutAt?: number }
 type Primitive = string | number | boolean | null | undefined
 
-export const scopeProvider = (scope: LimitScope) =>
+const scopeProvider = (scope: LimitScope) =>
   scope === 'fable' ? 'claude' : scope === 'claude' || scope === 'codex' ? scope : 'antigravity'
 
 export function limitScope(provider: string, model?: string, group?: string): LimitScope {
@@ -62,7 +62,7 @@ const freshThrough = (reading: NonNullable<Reading>) => reading.updatedAt + STAL
 const freshEnd = (reading: Reading, spent: number | null | undefined) =>
   reading && spent !== undefined ? Math.min(spent ?? Infinity, freshThrough(reading)) : 0
 
-export function managedBackup(
+function managedBackup(
   reading: Reading,
   account: Auth,
   model: 'fableWeekly' | undefined,

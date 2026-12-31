@@ -7,7 +7,7 @@ import type { PushGatewayResult } from './push-gateway-response'
 import type { PushGatewayClient, PushSendResult } from './push-gateway-client'
 
 /** What the phone's "send test notification" reports for the gateway's answer to its one registration. */
-export function pushTestResult(
+function pushTestResult(
   result: PushGatewayResult<{ results: readonly PushSendResult[] }>,
   registrationId: string
 ): MobilePushTestResult {
@@ -30,7 +30,7 @@ export function pushTestResult(
 }
 
 /** A wrong host clock blocks the sign-in registration needs, so the phone can say so. */
-export function unregisteredTestResult(clockSkewMs: number | null): MobilePushTestResult {
+function unregisteredTestResult(clockSkewMs: number | null): MobilePushTestResult {
   return { accepted: false, reason: 'not_registered', ...clockSkew(clockSkewMs ?? undefined) }
 }
 

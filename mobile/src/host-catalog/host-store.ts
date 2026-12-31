@@ -1,4 +1,4 @@
-import type { MobileRelayEndpoint } from '../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
+import type { MobileRelayEndpoint } from '#shared/remote-runtime/relay/mobile-relay-credential-contract'
 import { HostProfileSchema } from './host-profile'
 import type { HostCatalogEntry, HostProfile, StoredHostProfile } from './host-profile'
 

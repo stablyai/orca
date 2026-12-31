@@ -25,7 +25,7 @@ export type CachedEntryIdentity = {
   kind: 'file' | 'directory' | 'symlink' | 'other'
 }
 
-export type RemoveCachedLinuxPackageOptions = {
+type RemoveCachedLinuxPackageOptions = {
   canMutate?: () => boolean
   expectedEntry?: CachedEntryIdentity
 }

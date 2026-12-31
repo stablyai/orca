@@ -56,7 +56,7 @@ export function createCodexRolloutDeleteKeptCounts(): CodexRolloutDeleteKeptCoun
  * Workspace-local fork index: reads only the target workspace's rollouts and same-thread archived
  * revert siblings by filename, never walking unrelated sessions.
  */
-export async function buildWorkspaceLocalReferences(
+async function buildWorkspaceLocalReferences(
   targets: readonly RolloutTarget[],
   homes: readonly string[],
   historyModes: Map<string, RolloutHistoryMode>,
@@ -177,7 +177,7 @@ export async function buildWorkspaceLocalReferences(
  * Checks whether all targets are explicitly `history_mode: 'legacy'` (which cannot be fork
  * ancestors); stops at the first paginated/unspecified target to avoid redundant reads.
  */
-export async function allTargetsAreExplicitlyLegacy(
+async function allTargetsAreExplicitlyLegacy(
   targets: readonly RolloutTarget[],
   historyModes: Map<string, RolloutHistoryMode>,
   signal?: AbortSignal

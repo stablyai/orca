@@ -1,5 +1,5 @@
-import { orderLinearStatusSections } from '../../../../src/shared/linear/status-section-order'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../src/shared/github/repositories/repository-identity'
+import { orderLinearStatusSections } from '#shared/linear/status-section-order'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
 import {
   getLinearPriorityLabel,
   getLinearPriorityRank

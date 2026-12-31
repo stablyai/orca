@@ -4,7 +4,7 @@ import { useCallback, useMemo, useContext } from 'react'
 import { mobileNativeChatRowId } from '../viewport/mobile-native-chat-reading-place'
 import { useMobileFoldedRequestMail } from '../bot-cards/mobile-bot-request-folded-mail'
 import { View } from 'react-native'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { RowBoundary } from '../../../../components/feedback/RowBoundary'
 import { MobileBotUpdateGroupRow } from '../messages/MobileBotUpdateGroupRow'
 import { MobileNativeChatUnreadableLine } from '../messages/MobileNativeChatUnreadableRow'
@@ -19,7 +19,7 @@ import {
 import { mobileBotRowRole, mobileBotUpdateGroups } from './mobile-bot-update-groups'
 
 export function useMobileBotUpdateList(
-  { listMessages, resolveRow, presentation }: MobileNativeChatTurnDisclosureResult,
+  { listMessages, resolveRow, drawnRuns }: MobileNativeChatTurnDisclosureResult,
   renderItem: ReturnType<typeof useMobileNativeChatRowRenderer>,
   {
     keyOf,
@@ -73,7 +73,7 @@ export function useMobileBotUpdateList(
       return true
     })
     const runs = new Map<number, readonly NativeChatMessage[]>()
-    if (presentation.workRuns.heads.size) {
+    if (drawnRuns.size) {
       rows.forEach((row, index) => {
         const run = resolveRow(indices[index]!, row).workRun
         if (run) {
@@ -83,7 +83,7 @@ export function useMobileBotUpdateList(
     }
     const indexOf = new Map(listMessages.map((row, index) => [row.id, index]))
     return { indices, rows, runs, indexOf }
-  }, [groups, listMessages, targetGroup, presentation.workRuns.heads, resolveRow])
+  }, [groups, listMessages, targetGroup, drawnRuns, resolveRow])
   const resolve = useCallback(
     (index: number, row: NativeChatMessage) => resolveRow(projection?.indices[index] ?? index, row),
     [projection, resolveRow]
@@ -140,6 +140,6 @@ export function useMobileBotUpdateList(
   return {
     list: projection
       ? { rows: projection.rows, runs: projection.runs, resolveRow: resolve, renderItem: render }
-      : { rows: listMessages, runs: presentation.workRuns.heads, resolveRow, renderItem: render }
+      : { rows: listMessages, runs: drawnRuns, resolveRow, renderItem: render }
   }
 }

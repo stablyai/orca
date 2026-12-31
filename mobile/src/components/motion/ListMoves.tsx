@@ -1,57 +1,52 @@
-import { Component, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
-import { View, type HostInstance } from 'react-native'
-import { readRowTops, slideRows, type ListRows } from './list-moves'
+import { Component, type RefObject } from 'react'
+import { StyleSheet, View } from 'react-native'
+import { createListMotion } from './list-moves'
 
 type Props = {
-  rows: ListRows
-  /** The list's data: a new one is a change to move the rows for. */
+  /** What the list draws: another one is a change to move its rows for. None: its rows just swap, as
+   *  search results do. */
   data: unknown
+  /** The rows are beside this, not in a list just before it. */
+  inline?: boolean
   /** Set while the list is being put in place, so its rows land where they belong. */
   still?: RefObject<boolean>
 }
 
-/** Goes after a list, whose rows are each in a `ListMovesRow`: a change slides them instead of jumping. */
+/**
+ * Goes right after a list, or after plain rows as `inline`: when `data` changes, rows that moved slide to
+ * their place, new ones fade in and the ones that left fold away. Only what is on screen moves.
+ */
 export class ListMoves extends Component<Props> {
-  // Only a snapshot reads where the rows were drawn before the change.
-  override getSnapshotBeforeUpdate(previous: Props): ReadonlyMap<string, number> | null {
-    return previous.data === this.props.data || this.props.still?.current
-      ? null
-      : readRowTops(this.props.rows)
+  private readonly motion = createListMotion(this.props.inline === true)
+
+  // Only a snapshot sees where the rows were drawn before the change.
+  override getSnapshotBeforeUpdate(previous: Props): boolean {
+    const { data, still } = this.props
+    const moves =
+      this.motion !== null &&
+      previous.data !== data &&
+      previous.data !== undefined &&
+      data !== undefined &&
+      !still?.current
+    if (moves) {
+      this.motion?.read()
+    }
+    return moves
   }
 
-  override componentDidUpdate(
-    _previous: Props,
-    _state: unknown,
-    before: ReadonlyMap<string, number> | null
-  ): void {
-    if (before) {
-      slideRows(this.props.rows, before)
+  override componentDidUpdate(_previous: Props, _state: unknown, moves: boolean): void {
+    if (moves) {
+      this.motion?.play()
     }
   }
 
-  override render(): null {
-    return null
+  override componentWillUnmount(): void {
+    this.motion?.stop()
+  }
+
+  override render() {
+    return this.motion ? <View ref={this.motion.mark} style={styles.mark} /> : null
   }
 }
 
-export function ListMovesRow({
-  id,
-  rows,
-  children
-}: {
-  id: string
-  rows: ListRows
-  children: ReactNode
-}) {
-  const ref = useRef<HostInstance>(null)
-  useLayoutEffect(() => {
-    const node = ref.current
-    rows.set(id, node)
-    return () => {
-      if (rows.get(id) === node) {
-        rows.delete(id)
-      }
-    }
-  }, [id, rows])
-  return <View ref={ref}>{children}</View>
-}
+const styles = StyleSheet.create({ mark: { display: 'none' } })

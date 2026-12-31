@@ -14,7 +14,7 @@ import {
   PROVIDER_TURN_FAILURE_KINDS
 } from '../db/dispatch-context/dispatch-worker-result'
 
-export type RelayedMessage = {
+type RelayedMessage = {
   from: string
   /** Set unless the worker's Orca says it worked the sender out; an older one says nothing. */
   senderUnverified: boolean

@@ -1,11 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useLayoutEffect } from 'react'
-import { doesBotNoticeAffectPurposes } from '../../../../src/shared/bots/core/bot-change-scope'
-import { createPairedHostReadLimiter } from '../../../../src/shared/bots/hosts/paired-host-read-limiter'
+import { doesBotNoticeAffectPurposes } from '#shared/bots/core/bot-change-scope'
+import { createPairedHostReadLimiter } from '#shared/bots/hosts/paired-host-read-limiter'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { defineHostQuery, type HostQueryRead, useHostQuery } from '../../query/host-query'
 import {
   hostQueryKey,

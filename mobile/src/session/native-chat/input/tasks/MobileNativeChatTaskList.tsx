@@ -18,11 +18,10 @@ import {
   occurrenceKeyed,
   type NativeChatTask,
   type NativeChatTaskList as TaskList
-} from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list'
+} from '#shared/native-chat/input/task-lists/native-chat-task-list'
 import { nativeChatTaskListCopy } from './native-chat-task-list-copy'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { pressedStyle } from '../../../../theme/mobile-theme'
-import { useMobileNativeChatOpenedDetail } from '../../visual/mobile-native-chat-opened-detail'
 import {
   toolStylesSheet,
   toolType
@@ -155,16 +154,7 @@ function FullList({
           <ChevronRight size={14 * fontScale} color={colors.textMuted} strokeWidth={2} />
         </DisclosureChevron>
       </Pressable>
-      {open ? <OpenedChecklist list={list} fontScale={fontScale} /> : null}
-    </View>
-  )
-}
-
-function OpenedChecklist({ list, fontScale }: { list: TaskList; fontScale: number }) {
-  const onLayout = useMobileNativeChatOpenedDetail()
-  return (
-    <View onLayout={onLayout}>
-      <MobileNativeChatChecklist list={list} fontScale={fontScale} />
+      {open ? <MobileNativeChatChecklist list={list} fontScale={fontScale} /> : null}
     </View>
   )
 }

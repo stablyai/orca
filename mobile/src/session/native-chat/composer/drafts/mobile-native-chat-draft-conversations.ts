@@ -23,8 +23,8 @@ export type DraftConversations = {
   sessions: Map<string, string>
   // By tab id, when it was first missing with something unsent, which waits for its conversation to be opened again.
   closedAt: Map<string, number>
-  // Tabs the user closed here, whose text goes with them.
-  closedHere: Set<string>
+  // Tabs the user closed here, whose text goes with them, and whether a list has come without each.
+  closedHere: Map<string, boolean>
 }
 
 export const newDraftConversations = (): DraftConversations => ({
@@ -32,7 +32,7 @@ export const newDraftConversations = (): DraftConversations => ({
   openTabs: new Set(),
   sessions: new Map(),
   closedAt: new Map(),
-  closedHere: new Set()
+  closedHere: new Map()
 })
 
 export function setOpenDraftTabs(
@@ -42,6 +42,14 @@ export function setOpenDraftTabs(
   conversations.listedChats = listedChatsOf(tabs)
   conversations.openTabs = new Set(tabs.map((tab) => tab.id))
   conversations.openTabs.forEach((id) => conversations.closedAt.delete(id))
+  // One listed again after it was gone was opened again; until then the close is still under way.
+  for (const [id, gone] of conversations.closedHere) {
+    if (!conversations.openTabs.has(id)) {
+      conversations.closedHere.set(id, true)
+    } else if (gone) {
+      conversations.closedHere.delete(id)
+    }
+  }
 }
 
 export function recordDraftConversations(

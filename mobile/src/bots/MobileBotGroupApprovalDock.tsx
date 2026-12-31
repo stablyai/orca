@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react'
 import { Keyboard, Platform, Pressable, Text, useWindowDimensions, View } from 'react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
-import { RisenSheetRows } from '../components/bottom-drawer/second-tap-guard'
 import { MovingRows, useDockRoom } from '../components/list/moving-rows'
+import { MotionView } from '../components/motion/css-transition'
 import { MobileNativeChatPermission } from '../session/native-chat/input/prompts/MobileNativeChatPermission'
 import { MobileNativeChatQuestion } from '../session/native-chat/input/prompts/MobileNativeChatQuestion'
 import { mobileChatPermissionKey } from '../session/native-chat/input/prompts/mobile-native-chat-permission'
@@ -15,7 +15,7 @@ import {
   activeMobileNativeChatPrompt,
   useMobilePromptTypingDeferral
 } from '../session/native-chat/input/prompts/use-mobile-prompt-typing-deferral'
-import type { BotGroup } from '../../../src/shared/bots/groups/bot-group'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
 import type { PhoneBot } from './core/host-bots-operations'
 import type { MobileBotGroupSession } from './MobileBotGroupReader'
 import { groupStylesSheet } from './mobile-bot-group-styles'
@@ -34,6 +34,8 @@ export function MobileBotGroupApprovalDock({
   bots,
   sessions,
   composer,
+  keyboardLift,
+  floor,
   onShownSession
 }: {
   group: Pick<BotGroup, 'members'>
@@ -50,6 +52,9 @@ export function MobileBotGroupApprovalDock({
     photos: { images: readonly unknown[]; uploading: boolean }
     mic: { micActive?: boolean; micStarting?: boolean; micProcessing?: boolean }
   }
+  /** As the room's column rides the keyboard. */
+  keyboardLift: number
+  floor: number
   onShownSession?: (sessionId: string | null) => void
 }) {
   const styles = useThemedStyles(groupStylesSheet)
@@ -91,8 +96,8 @@ export function MobileBotGroupApprovalDock({
   const { width, height } = useWindowDimensions()
   const keepFocusRef = useKeyboardPersistingTaps('always')
   // As in the chat, a typed answer may take the whole conversation area.
-  const answering = keyboardOpen && !composerFocused && !request?.permission
-  const { room, probe } = useDockRoom(answering ? 1 : 0.6)
+  const answering = keyboardLift > 0 && !composerFocused && !request?.permission
+  const { room, cap, probe } = useDockRoom({ typing: answering, pad: floor + keyboardLift })
   // In a browser, useWindowDimensions already leaves the keyboard out; innerHeight still counts it.
   const windowHeight = Platform.OS === 'web' ? window.innerHeight : height
   const folded =
@@ -104,7 +109,7 @@ export function MobileBotGroupApprovalDock({
   // Folding only hides the card, so picks, a typed answer and a pending send stay.
   const card = request && requestMember && (
     // Its own card per request, so the next can't take a tap meant for this one.
-    <RisenSheetRows key={activePrompt?.id} style={styles.dockCard}>
+    <View key={activePrompt?.id} style={styles.dockCard}>
       {/* The dock below caps it. */}
       <MobileNativeChatPromptCardSlot collapsed={folded} answering>
         <Pressable
@@ -148,7 +153,7 @@ export function MobileBotGroupApprovalDock({
           />
         ) : null}
       </MobileNativeChatPromptCardSlot>
-    </RisenSheetRows>
+    </View>
   )
   return (
     <>
@@ -167,7 +172,7 @@ export function MobileBotGroupApprovalDock({
           />
         </View>
       ) : null}
-      <View testID="group-approval-dock" style={[styles.dock, answering && styles.dockAnswering]}>
+      <MotionView testID="group-approval-dock" style={[styles.dock, cap]}>
         <MovingRows room={room}>
           {card ? (
             <View key="card" style={styles.dockCard}>
@@ -175,7 +180,7 @@ export function MobileBotGroupApprovalDock({
             </View>
           ) : null}
         </MovingRows>
-      </View>
+      </MotionView>
       <ActionSheetModal
         visible={listing}
         title={t('bots.groups.pendingRequests', 'Pending requests')}

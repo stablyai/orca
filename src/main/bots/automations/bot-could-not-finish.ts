@@ -10,7 +10,7 @@ import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session
 import { botOwnerNoticeText } from '../core/bot-owner-notice-copy'
 import { isOwnerWork, workPersonOfAutomation } from '../team-share/work-person'
 
-export type BotOwnerNotice = Pick<OwnerNotice, 'title' | 'body' | 'phone'>
+type BotOwnerNotice = Pick<OwnerNotice, 'title' | 'body' | 'phone'>
 
 export type BotOwnerNoticeDeps = {
   /** The runtime's owner notice: a banner and a phone push, under the notifications switch. */
@@ -82,7 +82,7 @@ export function notifyBotCouldNotFinish(
  * A refused bot run's owner hears of it only when the bot can't run as set up: its folder is gone.
  * Paused, off, or removed bots skip quietly.
  */
-export function botRunRefusalAlerts(
+function botRunRefusalAlerts(
   deps: BotOwnerNoticeDeps,
   bots: () => readonly Bot[]
 ): (automation: Pick<Automation, 'name' | 'bot'>, error: string) => void {
@@ -99,7 +99,7 @@ export function botRunRefusalAlerts(
 }
 
 /** A run that never got its session: a launch step timed out, or Orca stopped before it started. */
-export function botRunNotLaunchedAlerts(
+function botRunNotLaunchedAlerts(
   deps: BotOwnerNoticeDeps,
   bots: () => readonly Bot[]
 ): (automation: Pick<Automation, 'name' | 'bot'>) => void {

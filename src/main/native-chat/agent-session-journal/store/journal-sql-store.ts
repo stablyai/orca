@@ -42,7 +42,7 @@ import type { JournalDomainEditLeaseOutcome } from '../queued-messages/journal-d
 /** Every writer command a live handle sends; the open command belongs to the database. */
 export type JournalSqlStoreOperation = Exclude<JournalWriterOperation, { kind: 'open' }>
 
-export type JournalSqlStorePreparation = automatic.JournalAutomaticAnswers & {
+type JournalSqlStorePreparation = automatic.JournalAutomaticAnswers & {
   forkInstall?: JournalForkInstall
   facts?: Omit<JournalWriterHostFacts, 'identity'>
   receipt?: JournalOperationReceipt

@@ -28,7 +28,7 @@ export type BotItemWorkerLinksDeps = {
   linksOf: (item: BotItemRecord) => Promise<readonly BotItemLinkView[] | undefined>
   sendOwedMail: () => Promise<void>
   /** These items changed; their bots' panels re-read. */
-  changed: (store: BotItemsRemote, uids: readonly string[]) => Promise<void>
+  changed: (store: BotItemsRemote, uids: readonly string[], itemWritten: boolean) => Promise<void>
   warn: (error: unknown) => void
 }
 
@@ -77,7 +77,11 @@ export class BotItemWorkerLinks {
         ? []
         : [...new Set(ids.flatMap(lineageOf))].filter((ref) => linkedRefs.has(ref))
     const linked = refs.length > 0 ? await store.remote.linksTo('dispatch', refs) : []
-    await this.deps.changed(store.remote, [...touched, ...linked.map((link) => link.itemUid)])
+    await this.deps.changed(
+      store.remote,
+      [...touched, ...linked.map((link) => link.itemUid)],
+      touched.length > 0
+    )
   }
 
   private async link(

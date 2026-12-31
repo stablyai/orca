@@ -208,6 +208,8 @@ export function recordAgentHookSetupEnded(
   }
 }
 
+export const needsFirstTerminalAgentStart = (): boolean => !firstStartChecked && session !== null
+
 export function noteFirstTerminalAgentStart(paneKey: string, agent: AgentHookWriteTarget): void {
   if (firstStartChecked || !session) {
     return

@@ -4,16 +4,13 @@ import { translate } from '../i18n/mobile-i18n'
 import { useEffect, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
 import { Zap } from 'lucide-react-native'
-import type { AutomationOwnerPrecondition } from '../../../src/shared/automations/ownership/automation-owner-precondition'
-import {
-  hostAnswersThreads,
-  type AutomationEventSource
-} from '../../../src/shared/automation-event-triggers'
+import type { AutomationOwnerPrecondition } from '#shared/automations/ownership/automation-owner-precondition'
+import { hostAnswersThreads, type AutomationEventSource } from '#shared/automation-event-triggers'
 import {
   botEventsHaveThreads,
   missingBotResultsPlace
-} from '../../../src/shared/automations/bot-automation-target-edit'
-import type { BotAgent } from '../../../src/shared/bot-types'
+} from '#shared/automations/bot-automation-target-edit'
+import type { BotAgent } from '#shared/bot-types'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { FieldTextInput } from '../components/composer-input/FieldTextInput'
@@ -27,6 +24,7 @@ import { useBackClaim } from '../navigation/use-back-claim'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
+import { pairedHostIdOfBotsKey } from '../bots/core/host-bots-read'
 import type { PhoneBot } from '../bots/core/host-bots-operations'
 import { eventLabel } from '../bots/core/mobile-bot-sheet-copy'
 import { readBotAgentChoices } from '../bots/create/new-bot-host-reads'
@@ -113,13 +111,18 @@ export function BotAutomationEditor(props: {
     []
   )
   const { client, automationId, expectedOwner } = props
-  const textKey = durableDraftRowKey('botAutomation', '', `${props.hostKey}:${automationId}`)
+  const textKey = durableDraftRowKey(
+    pairedHostIdOfBotsKey(props.hostKey) ?? '',
+    'botAutomation',
+    '',
+    `${props.hostKey}:${automationId}`
+  )
 
   useEffect(() => {
     if (!client) {
       return
     }
-    let active = true
+    const reading = new AbortController()
     void runningBotAutomationSave(textKey)
       .then(() =>
         Promise.all([
@@ -131,7 +134,7 @@ export function BotAutomationEditor(props: {
         ])
       )
       .then(([reply]) => {
-        if (active) {
+        if (!reading.signal.aborted) {
           const { automation } = automationShowRead.interpret(reply)
           // A new connection re-reads it; the edits and the record they are measured from both stay,
           // so a save sends only what was edited here.
@@ -142,14 +145,19 @@ export function BotAutomationEditor(props: {
         }
       })
       .catch((failure: unknown) => {
-        if (active) {
+        if (!reading.signal.aborted) {
           setError(automationErrorMessage(failure, translate))
         }
       })
-    void readBotAgentChoices(client).then((choices) => active && setAgents(choices))
-    return () => {
-      active = false
-    }
+    void readBotAgentChoices(client, reading.signal).then(
+      (choices) => {
+        if (!reading.signal.aborted) {
+          setAgents(choices)
+        }
+      },
+      () => undefined
+    )
+    return () => reading.abort()
   }, [client, automationId, expectedOwner, textKey, reload])
 
   const listed = error ? undefined : props.sheet?.listed
@@ -253,6 +261,7 @@ export function BotAutomationEditor(props: {
         ? {
             leading: {
               label: t('automations.mobile.cancel', 'Cancel'),
+              symbol: 'close',
               onPress: back,
               disabled: busy
             }
@@ -266,6 +275,7 @@ export function BotAutomationEditor(props: {
           })}
       trailing={{
         label: t('common.save', 'Save'),
+        symbol: 'check',
         onPress: () => void save(),
         disabled: disabled || !changed || !draft?.name.trim(),
         busy

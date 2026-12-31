@@ -30,17 +30,14 @@ import type {
 } from './terminal-worker-approval-hold'
 import { TerminalWorkerApprovalHolds } from './terminal-worker-approval-holds'
 
-export type TerminalWorkerApprovalsDeps = Omit<
-  TerminalWorkerApprovalHoldsDeps,
-  'readToolRecord' | 'now'
-> &
+type TerminalWorkerApprovalsDeps = Omit<TerminalWorkerApprovalHoldsDeps, 'readToolRecord' | 'now'> &
   Partial<Pick<TerminalWorkerApprovalHoldsDeps, 'readToolRecord' | 'now'>> &
   Pick<
     AntigravityTerminalApprovalHoldsDeps,
     'readAgentType' | 'isPaneWorking' | 'sendKey' | 'readRuledScreen'
   >
 
-export type RuntimeTerminalApprovalsHost = {
+type RuntimeTerminalApprovalsHost = {
   workerTurnStopReportDeps: WorkerTurnStopReportDeps
   terminalWorkerResolution: Pick<
     TerminalWorkerTurnStopsDeps,

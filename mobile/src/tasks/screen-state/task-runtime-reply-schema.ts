@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { salvagedOptional, salvagingArray } from '../../../../src/shared/validation/zod-salvage'
+import { salvagedOptional, salvagingArray } from '#shared/validation/zod-salvage'
 
 // Guarded capabilities may be absent; keep idempotency policy unknown for the caller’s distinct absent/null/object cases.
 export const taskRuntimeStatusSchema = z.looseObject({
@@ -39,12 +39,22 @@ export const taskLinearStatusSchema = z
     connected: salvagedOptional('connected', z.boolean()),
     selectedWorkspaceId: salvagedOptional('selectedWorkspaceId', z.string().nullable()),
     activeWorkspaceId: salvagedOptional('activeWorkspaceId', z.string().nullable()),
-    workspaces: salvagedOptional('workspaces', salvagingArray(z.looseObject({ id: z.string() })))
+    credentialError: salvagedOptional('credentialError', z.string()),
+    workspaces: salvagedOptional(
+      'workspaces',
+      salvagingArray(
+        z.looseObject({
+          id: z.string(),
+          credentialError: salvagedOptional('credentialError', z.string())
+        })
+      )
+    )
   })
   .catch({
     connected: undefined,
     selectedWorkspaceId: undefined,
     activeWorkspaceId: undefined,
+    credentialError: undefined,
     workspaces: undefined
   })
 

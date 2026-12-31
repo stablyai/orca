@@ -9,7 +9,7 @@ import type { StructuredAgentSessionRestartAudience } from './structured-agent-s
 import type { RecoveryDismissal } from '../../../runtime/agent-session/records/recovery/agent-session-recovery-capsule-entries'
 import { restartCutOfMarker } from './structured-agent-session-restart-witnesses'
 
-export type StructuredAgentSessionDismissedCut = {
+type StructuredAgentSessionDismissedCut = {
   sessionId: string
   cut: StructuredAgentSessionRestartCut
 }

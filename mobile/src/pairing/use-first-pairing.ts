@@ -3,7 +3,7 @@ import { useRouter } from 'expo-router'
 import {
   isPairingInviteFresh,
   type PairingOffer
-} from '../../../src/shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+} from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import type { ConnectionLogEntry } from '../diagnostics/connection/connection-log-types'
 import { formatConnectionLogHistory } from '../diagnostics/connection-diagnostics-report'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'

@@ -1,5 +1,5 @@
-import { AGENT_SESSION_INITIAL_HISTORY_LIMIT } from '../../../../../src/shared/agent-session/agent-session-history-limits'
-import type { AgentSessionHistoryPage } from '../../../../../src/shared/agent-session/agent-session-wire'
+import { AGENT_SESSION_INITIAL_HISTORY_LIMIT } from '#shared/agent-session/agent-session-history-limits'
+import type { AgentSessionHistoryPage } from '#shared/agent-session/agent-session-wire'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { callAgentSession } from './mobile-structured-agent-session-rpc'
 

@@ -5,7 +5,7 @@ import {
   playableMobileFileMedia,
   type MobileFileMedia
 } from '../media/mobile-file-media'
-import { buildImageDataUri } from '../../../../src/shared/file-preview/image-data-uri'
+import { buildImageDataUri } from '#shared/file-preview/image-data-uri'
 import { classifyMobileArtifact } from '../preview/mobile-artifact-kind'
 import { readMobileHtmlFileViaChunks } from '../preview/mobile-html-chunk-read'
 import { isCachedHtmlPagePastSingleRead } from '../preview/mobile-html-page-cache'

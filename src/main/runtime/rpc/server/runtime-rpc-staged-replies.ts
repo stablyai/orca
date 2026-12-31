@@ -23,9 +23,9 @@ const STAGED_REPLY_IDLE_MS = 60_000
 const MAX_CALLER_READ_REPLIES_PER_DEVICE = 4
 
 /** The socket a request arrived on. Only its identity is used: its close frees what its caller was reading. */
-export type CallerSocket = { readonly readyState: number }
+type CallerSocket = { readonly readyState: number }
 
-export type StagedReply = {
+type StagedReply = {
   deviceId: string
   text: string
   bytes: number

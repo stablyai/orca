@@ -1,13 +1,7 @@
 import * as z from 'zod'
-import { expandCompactSkillDiscovery } from '../../../../../../src/shared/skills/discovery/compact-skill-discovery'
-import type {
-  DiscoveredSkill,
-  SkillDiscoverySource
-} from '../../../../../../src/shared/skills/discovery/skills'
-import {
-  salvagedOptional,
-  salvagingArray
-} from '../../../../../../src/shared/validation/zod-salvage'
+import { expandCompactSkillDiscovery } from '#shared/skills/discovery/compact-skill-discovery'
+import type { DiscoveredSkill, SkillDiscoverySource } from '#shared/skills/discovery/skills'
+import { salvagedOptional, salvagingArray } from '#shared/validation/zod-salvage'
 
 const skillProviders = z.array(z.enum(['codex', 'claude', 'agent-skills']))
 

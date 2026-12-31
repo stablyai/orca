@@ -7,8 +7,8 @@ import * as z from 'zod'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../../src/shared/execution-host/execution-host'
-import { normalizeRuntimePathForComparison } from '../../../../../src/shared/file-access/cross-platform-path'
+} from '#shared/execution-host/execution-host'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { ChevronDown, GitFork } from 'lucide-react-native'
 import { AutoHeight } from '../../../components/motion/AutoHeight'
 import { DisclosureChevron } from '../../../components/list/DisclosureChevron'

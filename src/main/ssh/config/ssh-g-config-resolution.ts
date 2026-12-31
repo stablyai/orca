@@ -22,6 +22,7 @@ export type SshResolvedConfig = {
   forwardAgentSocket?: string
   /** Includes system GSSAPI defaults except HOME-divergent -F resolution, which skips site config. */
   gssapiAuthentication?: boolean
+  compression?: boolean
   proxyCommand?: string
   proxyUseFdpass: boolean
   proxyJump?: string
@@ -350,6 +351,7 @@ function buildSshResolvedConfig(
     forwardAgent,
     forwardAgentSocket,
     gssapiAuthentication: map.get('gssapiauthentication') === 'yes',
+    compression: map.get('compression') === 'yes',
     proxyCommand,
     proxyUseFdpass: map.get('proxyusefdpass') === 'yes',
     proxyJump,

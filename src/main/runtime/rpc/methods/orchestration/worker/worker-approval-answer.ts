@@ -48,7 +48,7 @@ import {
 } from '#shared/agent-session/identity/orca-session-address'
 import { replaceWrappedDispatchCapabilities } from '../../../../orchestration/terminal-authority/views/worker-terminal-redaction'
 
-export type WorkerApprovalAnswerReceipt = {
+type WorkerApprovalAnswerReceipt = {
   approvalId: string
   dispatchId: string
   decision: WorkerApprovalAnswerDecision

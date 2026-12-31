@@ -36,7 +36,7 @@ import {
 
 const ANSWER_TIMEOUT_MS = 15_000
 /** Startup grace for plugin sync; longer sync can still be interrupted and retain staging. */
-export const CODEX_SKILLS_PROBE_SETTLE_MS = 70_000
+const CODEX_SKILLS_PROBE_SETTLE_MS = 70_000
 const MAX_FOLDERS_PER_REQUEST = 8
 
 export type CodexAtRestSkillsDeps = CodexStructuredInvocationDeps & {

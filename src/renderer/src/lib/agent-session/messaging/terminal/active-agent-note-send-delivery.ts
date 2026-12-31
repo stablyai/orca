@@ -7,7 +7,6 @@ import {
   BRACKETED_PASTE_END
 } from '#shared/terminal/input/terminal-bracketed-paste-text'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import '../paste/agent-paste-draft'
 import {
   resolvePasteIngestHostPlatform,
   waitForAgentPasteEnterDelay

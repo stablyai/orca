@@ -3,7 +3,7 @@ import { useRef, useState } from 'react'
 import { useLocalSearchParams } from 'expo-router'
 import { View } from 'react-native'
 import { ChevronLeft } from 'lucide-react-native'
-import { normalizeExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import { normalizeExecutionHostId } from '#shared/execution-host/execution-host'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { firstParam } from '../navigation/route-param-reader'
 import { HostUpdateServerContext } from '../host-update-notice/HostUpdateNotice'
@@ -13,7 +13,7 @@ import { useHostDisplay } from '../host-descriptors/use-host-display'
 import { useHostProfile } from '../host-catalog/use-host-profile'
 import { useHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
 import { NavBar, NavBarTitleButton } from '../components/nav-bar/NavBar'
-import { NavBarButton } from '../components/nav-bar/NavBarButton'
+import { backButton, NavBarButton } from '../components/nav-bar/NavBarButton'
 import { PickerModal, type PickerOption } from '../components/sheets/PickerModal'
 import { useBottomDrawerFollowUp } from '../components/bottom-drawer/use-bottom-drawer-follow-up'
 import { useAutomationServer } from './use-automation-server'
@@ -114,13 +114,7 @@ export function MobileAutomationsScreen() {
             bar.page ? (
               <NavBar
                 grouped
-                leading={
-                  <NavBarButton
-                    icon={ChevronLeft}
-                    accessibilityLabel={t('automations.mobile.back', 'Back')}
-                    onPress={bar.page.onBack}
-                  />
-                }
+                leading={backButton(bar.page.onBack, t('automations.mobile.back', 'Back'))}
                 title={bar.page.title}
                 subtitle={bar.page.subtitle}
                 trailing={bar.trailing}
@@ -152,6 +146,7 @@ export function MobileAutomationsScreen() {
                   ) : undefined
                 }
                 trailing={bar.trailing}
+                create={bar.create}
                 accessory={tabs}
               />
             )

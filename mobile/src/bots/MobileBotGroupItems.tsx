@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
-import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { itemChatTarget } from './items/item-chat-target'
 import { ScrollView, View } from 'react-native'
 import { Inbox, ListFilter } from 'lucide-react-native'
-import { BOT_ITEM_GROUP_IDS, type BotItemGroupId } from '../../../src/shared/bots/bot-item-groups'
-import type { BotItem } from '../../../src/shared/bots/items/bot-items'
-import { botItemWalkOf } from '../../../src/shared/bots/items/bot-item-walk'
+import { BOT_ITEM_GROUP_IDS, type BotItemGroupId } from '#shared/bots/bot-item-groups'
+import type { BotItem } from '#shared/bots/items/bot-items'
+import { botItemWalkOf } from '#shared/bots/items/bot-item-walk'
 import { BottomDrawer, OptionPager, useOptionPager } from '../components/bottom-drawer/BottomDrawer'
 import { useBottomDrawerModalHostBackClaim } from '../components/bottom-drawer/bottom-drawer-modal-host-scope'
 import { TransientToast, useTransientToast } from '../components/feedback/TransientToast'
@@ -28,6 +28,7 @@ import type { MobileNativeChatHostOutage } from '../session/native-chat/status/m
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { useCalmOnline } from '../transport/connection/calm-connection-state'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { hostBotsKey } from './core/host-bots-read'
 import type { PhoneBot } from './core/host-bots-operations'
@@ -224,7 +225,8 @@ export function MobileBotGroupItems({
   )
 
   const state = groupItemsState(read, needsYou.length, online, waitingForHost)
-  const disabled = !online || failed
+  const steady = useCalmOnline(online, client)
+  const disabled = !steady || failed
   let body: ReactNode
   if (state === 'offline') {
     body = <MobileOfflineState hostName={hostName} />
@@ -416,7 +418,7 @@ export function MobileBotGroupItems({
         bot={itemBot}
         showToast={showToast}
         reads={memberItemReads(read.reads, itemBot.id)}
-        online={online}
+        online={steady}
         hostName={hostName}
         onBack={pager.close}
         setSheet={setSheet}
@@ -456,7 +458,7 @@ export function MobileBotGroupItems({
         <MobileBotItemSheets
           sheet={sheet}
           setSheet={setSheet}
-          online={online}
+          online={steady}
           hostName={hostName}
           onSelect={null}
           onOpenChat={openChat}

@@ -16,7 +16,7 @@ import type {
 import type { PluginEventDeliveryContext } from '../events/plugin-event-delivery'
 import type { PluginWorkerHandle } from '../workers/parent-process/plugin-host-process-types'
 
-export type PluginDevHookService = PluginDevFolderLookup & {
+type PluginDevHookService = PluginDevFolderLookup & {
   options: { isPluginSystemEnabled: () => boolean }
   eventDelivery: PluginEventDeliveryContext
 }

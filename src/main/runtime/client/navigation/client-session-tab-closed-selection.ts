@@ -77,7 +77,7 @@ export function projectWithoutClosedClientSessionTabs(
   }
 }
 
-export function forgetClosedClientSessionSelection(
+function forgetClosedClientSessionSelection(
   selection: ClientSessionTabSelection,
   existingClosedTabIds: ReadonlySet<string>,
   tabIds: readonly string[]
@@ -100,7 +100,7 @@ export function forgetClosedClientSessionSelection(
   }
 }
 
-export type ClosedClientWorktreeIndex = {
+type ClosedClientWorktreeIndex = {
   byIdentity: Map<string, Map<string, Set<string>>>
   identitiesByClient: Map<string, Set<string>>
 }

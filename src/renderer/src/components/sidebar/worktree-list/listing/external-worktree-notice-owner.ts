@@ -4,14 +4,26 @@ import {
 } from '#shared/execution-host/execution-host'
 import { resolveRuntimePath } from '#shared/file-access/cross-platform-path'
 import type { Repo } from '#shared/repository/repo-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { DetectedWorktreeListResult } from '#shared/worktree/types'
 import { normalizeExternalWorktreeInboxPath } from '#shared/worktree/visibility/external-worktree-inbox'
 import {
   worktreeHostMatchOptions,
   worktreeMatchesHost
 } from '@/store/slices/worktrees/listing/worktree-host-ownership'
+import type { AppState } from '@/store/types'
 
 type DetectedByRepo = Readonly<Record<string, DetectedWorktreeListResult | undefined>>
+
+/** What both notices about worktrees made outside Orca are worked out from. */
+export type ExternalWorktreeNoticeInputs = {
+  repos: readonly Repo[]
+  visibleReposForRows: readonly Repo[]
+  detectedWorktreesByRepo: AppState['detectedWorktreesByRepo']
+  filterRepoIds: readonly string[]
+  visibilitySettings: Pick<GlobalSettings, 'worktreeVisibilityDefaults'> | null
+  visibilityDefaultsByHost: AppState['worktreeVisibilityDefaultsByHost']
+}
 
 const memberCheckoutsByScan = new WeakMap<DetectedByRepo, ReadonlySet<string>>()
 

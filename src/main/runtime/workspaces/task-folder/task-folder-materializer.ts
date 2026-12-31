@@ -13,7 +13,7 @@ import { copyWorktreeIncludedFiles } from './task-folder-include-copy'
 import { removeSymlinkOrJunction } from './task-folder-symlink'
 import { isTaskFolderGitDirty, runTaskFolderGit, taskFolderBranchExists } from './task-folder-git'
 
-export type CreateTaskFolderOptions = {
+type CreateTaskFolderOptions = {
   id?: string
   projectId: string
   taskRootPath: string

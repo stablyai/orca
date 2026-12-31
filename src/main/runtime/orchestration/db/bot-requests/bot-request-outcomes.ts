@@ -8,7 +8,7 @@ import type { OrchestrationDb } from '../orchestration-db'
 import { noteQuestionEdge } from '../messages/question-edges'
 import { BOT_REQUEST_QUALIFIED_COLUMNS, type BotRequestRow } from './bot-request-store'
 
-export const BOT_REQUEST_OUTCOMES = ['answered', 'posted', 'unanswered', 'dropped'] as const
+const BOT_REQUEST_OUTCOMES = ['answered', 'posted', 'unanswered', 'dropped'] as const
 export type BotRequestOutcome = (typeof BOT_REQUEST_OUTCOMES)[number]
 
 export const BOT_REQUEST_OUTCOME_SCHEMA_SQL = `
@@ -29,12 +29,23 @@ export class BotRequestOutcomeStore {
 
   /** Records an outcome unless one stands; true when this one was recorded. */
   recordBotRequestOutcome(messageId: string, outcome: BotRequestOutcome): boolean {
-    const recorded =
-      this.db
-        .prepare('INSERT OR IGNORE INTO bot_request_outcomes (message_id, outcome) VALUES (?, ?)')
-        .run(messageId, outcome).changes > 0
+    const recorded = this.insertOutcomes([messageId], outcome) > 0
     this.settleAwaitedQuestion(messageId)
     return recorded
+  }
+
+  /** Closes open handoffs without telling their senders. A handoff never awaits, so no question settles. */
+  recordHandoffsUnanswered(messageIds: readonly string[]): void {
+    this.insertOutcomes(messageIds, 'unanswered')
+  }
+
+  private insertOutcomes(messageIds: readonly string[], outcome: BotRequestOutcome) {
+    return this.db
+      .prepare(
+        `INSERT OR IGNORE INTO bot_request_outcomes (message_id, outcome)
+       SELECT value, ? FROM json_each(?)`
+      )
+      .run(outcome, JSON.stringify(messageIds)).changes
   }
 
   /** Any outcome ends what its asker may still be owed, so nothing decided later sends it again. */
@@ -83,11 +94,24 @@ export class BotRequestOutcomeStore {
   }
 
   getBotRequestOutcome(messageId: string): BotRequestOutcome | null {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the CHECK above pins outcome to BotRequestOutcome; the adapter exposes unknown.
-    const row = this.db
-      .prepare('SELECT outcome FROM bot_request_outcomes WHERE message_id = ?')
-      .get(messageId) as { outcome: BotRequestOutcome } | undefined
-    return row?.outcome ?? null
+    return this.getBotRequestOutcomeEnd(messageId)?.outcome ?? null
+  }
+
+  listHeldBotHandoffs(only?: string) {
+    const rows = this.db
+      .prepare(`SELECT DISTINCT json_extract(r.record,'$.limitSession') AS chat,
+    json_extract(r.record,'$.limitTurn') AS turn FROM open_bot_requests o
+    CROSS JOIN bot_requests r ON r.message_id=o.message_id
+    WHERE r.purpose='handoff' AND turn IS NOT NULL AND (?1 IS NULL OR chat=?1)`)
+      .all(only ?? null)
+    return rows.map((row) => ({ chat: String(row.chat), turn: String(row.turn) }))
+  }
+
+  saveHandoffLimit(ids: readonly string[], sessionId: string, turnId: string) {
+    this.db
+      .prepare(`UPDATE bot_requests SET record=json_set(record,'$.limitSession',?,'$.limitTurn',?)
+        WHERE message_id IN (SELECT value FROM json_each(?))`)
+      .run(sessionId, turnId, JSON.stringify(ids))
   }
 
   /** The outcome and, for an answered handoff whose work ended, when it ended. */
@@ -101,49 +125,47 @@ export class BotRequestOutcomeStore {
     return row ? { outcome: row.outcome, endedAt: row.ended_at } : null
   }
 
-  /** An answered handoff's work ended: its turn ended with nothing running for it. The first end stands. */
-  recordBotHandoffEnded(messageId: string): void {
+  /** The work of these answered handoffs ended: nothing runs for them any more. The first end stands. */
+  recordBotHandoffsEnded(messageIds: readonly string[]): void {
     this.db
       .prepare(
         `UPDATE bot_request_outcomes SET ended_at = datetime('now')
-       WHERE message_id = ? AND ended_at IS NULL AND outcome IN ('answered', 'posted')`
+       WHERE message_id IN (SELECT value FROM json_each(?))
+         AND ended_at IS NULL AND outcome IN ('answered', 'posted')`
       )
-      .run(messageId)
+      .run(JSON.stringify(messageIds))
   }
 
-  /** Requests to a bot that no one has read yet and that have no outcome, with their mail. */
-  listUnreadBotRequests(toBotId: string): { request: BotRequestRow; message: MessageRow }[] {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the join selects bot_requests columns, as BotRequestRow names them, and the message id.
-    const rows = this.db
-      .prepare(
-        `SELECT ${BOT_REQUEST_QUALIFIED_COLUMNS} FROM bot_requests r INDEXED BY idx_bot_requests_to_bot
-       JOIN messages m INDEXED BY idx_messages_unread_id ON m.id = r.message_id
-       LEFT JOIN bot_request_outcomes o ON o.message_id = r.message_id
-       WHERE r.to_bot_id = ? AND m.read = 0 AND o.message_id IS NULL`
-      )
-      .all(toBotId) as BotRequestRow[]
+  private requestsWithMail(sql: string, toBotId: string) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: both joins select the qualified bot request columns.
+    const rows = this.db.prepare(sql).all(toBotId) as BotRequestRow[]
     return rows.flatMap((request) => {
       const message = this.orchestration.inbox.getMessageById(request.message_id)
       return message ? [{ request, message }] : []
     })
+  }
+
+  /** Requests to a bot that no one has read yet and that have no outcome, with their mail. */
+  listUnreadBotRequests(toBotId: string): { request: BotRequestRow; message: MessageRow }[] {
+    return this.requestsWithMail(
+      `SELECT ${BOT_REQUEST_QUALIFIED_COLUMNS} FROM bot_requests r INDEXED BY idx_bot_requests_to_bot
+       JOIN messages m INDEXED BY idx_messages_unread_id ON m.id = r.message_id
+       LEFT JOIN bot_request_outcomes o ON o.message_id = r.message_id
+       WHERE r.to_bot_id = ? AND m.read = 0 AND o.message_id IS NULL`,
+      toBotId
+    )
   }
 
   /** Open handoffs to a bot with no outcome recorded yet (read or unread), with their mail. */
   listOpenBotHandoffs(toBotId: string): { request: BotRequestRow; message: MessageRow }[] {
     // CROSS JOIN keeps open_bot_requests as the outer loop so settled history is never scanned.
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the join selects bot_requests columns, as BotRequestRow names them.
-    const rows = this.db
-      .prepare(
-        `SELECT ${BOT_REQUEST_QUALIFIED_COLUMNS} FROM open_bot_requests obr
+    return this.requestsWithMail(
+      `SELECT ${BOT_REQUEST_QUALIFIED_COLUMNS} FROM open_bot_requests obr
        CROSS JOIN bot_requests r ON r.message_id = obr.message_id
        LEFT JOIN bot_request_outcomes o ON o.message_id = r.message_id
-       WHERE r.to_bot_id = ? AND r.purpose = 'handoff' AND o.message_id IS NULL`
-      )
-      .all(toBotId) as BotRequestRow[]
-    return rows.flatMap((request) => {
-      const message = this.orchestration.inbox.getMessageById(request.message_id)
-      return message ? [{ request, message }] : []
-    })
+       WHERE r.to_bot_id = ? AND r.purpose = 'handoff' AND o.message_id IS NULL`,
+      toBotId
+    )
   }
 
   /** True when an open outgoing question or non-group handoff from these chat handles answers `parentId`. */

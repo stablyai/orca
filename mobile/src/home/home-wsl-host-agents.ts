@@ -1,7 +1,7 @@
 // Agents of the servers a desktop relays to on Home, listed under that desktop and labelled with the server.
 // Its own WSL hosts also add their workspace counts to its card.
-import { groupedBy } from '../../../src/shared/collections/grouped-by'
-import type { MobileRelayHost } from '../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
+import { groupedBy } from '#shared/collections/grouped-by'
+import type { MobileRelayHost } from '#shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import { liveHostAgents } from '../agents/agent-list-rows'
 import type { DirectPairing } from '../host-descriptors/direct-pairing-installations'
 import type { ConnectionState } from '../transport/connection/connection-state'

@@ -19,7 +19,7 @@ import type {
   ViewStyle,
   ScrollViewInstance
 } from 'react-native'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import type { MobileNativeChatRowKeys } from '../projection/mobile-native-chat-row-keys'
 import { MobileNativeChatPageScroll } from './MobileNativeChatPageScroll'
 import {
@@ -341,7 +341,7 @@ export function MobileNativeChatPageList({
     onSettledRef.current = (s) => slide.still(() => settled(s))
   }, [drawAndFetch, foldStepsLeft, keepPlace, sendPin, slack, slide, topTrip])
 
-  useMobileNativeChatPageListHandle(ref, {
+  const { markRows } = useMobileNativeChatPageListHandle(ref, {
     scroller,
     write,
     sendPin,
@@ -353,7 +353,8 @@ export function MobileNativeChatPageList({
     redraw,
     notePlace,
     slide,
-    cancelTopTrip: topTrip.cancel
+    drawAndFetch,
+    topTrip
   })
 
   useMobileNativeChatPageItemJump({
@@ -514,7 +515,7 @@ export function MobileNativeChatPageList({
         <rowSlide.MobileNativeChatTurnEndMark
           scope={rowKeys.scope}
           turnEnds={held ? held.turnEnds : turnEnds}
-          mark={slide.mark}
+          mark={markRows}
         />
         {header}
         {rows.length === 0 ? (

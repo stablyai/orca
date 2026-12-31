@@ -8,15 +8,18 @@ import { FailedLabel } from '../../components/feedback/FailedLabel'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { LIST_LEADING_SLOT } from '../../components/list/ListRow'
 import { SwipeRowActions, type SwipeRowAction } from '../../components/list/SwipeRowActions'
+import { LitRow } from '../../components/list/LitRow'
 import { ArrivalFade } from '../../components/motion/ArrivalFade'
 import { isFolderWorkspaceRemoval } from '../../host-screen/workspace-actions/workspace-delete-loss'
 import type { Translate } from '../../i18n/mobile-i18n'
+import { useIsBeside, useNothingBeside } from '../../navigation/open-beside'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { triggerMediumImpact } from '../../platform/haptics/haptics'
 import { spokenPullRequest } from '../../source-control/review/pull-request/checks/pr-checks-presentation'
 import { spacing, type, type MobilePalette } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useTitleLine } from '../../theme/use-title-line'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { agentListTitle } from '../../agents/agent-list-row-text'
 import { formatAgentTypeLabel } from '../../../../src/shared/agent-status/presentation/agent-type-label'
@@ -102,6 +105,8 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
   unsavedName?: string
   /** The paired computer the row came from, handed back with each act: a kept row object can't be looked up. */
   computerId?: string
+  /** The finger has stayed on the row, a moment before its tap ends. */
+  onPressIn?: (item: Worktree) => void
   onPress: (item: Worktree, computerId?: string) => void
   onLongPress?: (item: Worktree, computerId?: string) => void
   /** Home's swipe; it only asks. A computer's page swipes to `swipe` instead. */
@@ -115,6 +120,8 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
 }) {
   const { item, view, swipe } = props
   const status = settledStatus(props.status, item)
+  const beside = useIsBeside(props.computerId, item.worktreeId)
+  const active = useNothingBeside() && item.isActive === true
   // What reaches a row already on screen, as a live read's agents do a stored one, fades into its place.
   const mounted = useRef(false)
   useEffect(() => {
@@ -125,6 +132,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
+  const titleLine = useTitleLine()
   const sleeping = status !== null && !isWorktreeActive(item)
   const name = item.displayName || item.repo
   const prState = item.linkedPR?.state ?? ''
@@ -240,13 +248,8 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
       }
     >
       {(guardPress, guardDragRelease) => (
-        <View
-          style={[
-            styles.cell,
-            props.onBase && styles.cellOnBase,
-            item.isActive && styles.cellActive
-          ]}
-        >
+        <View style={[styles.cell, props.onBase && styles.cellOnBase, active && styles.cellActive]}>
+          {beside ? <LitRow /> : null}
           {depth > 0 ? <LineageRail depth={depth} fades={props.lastChild === true} /> : null}
           {childCount > 0 && onToggleLineage && !view.lineageCollapsed ? (
             // Open children hang off a line that starts just under this row's state.
@@ -254,11 +257,13 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
           ) : null}
           <AgentAgedPressable
             accessibilityRole="button"
+            aria-current={beside || undefined}
             at={at ?? 0}
             spokenLabel={(when) =>
               when ? (spokenBase ? `${spokenBase}, ${when}` : when) : spokenBase
             }
             disabled={props.isReadOnly}
+            onPressIn={() => props.onPressIn?.(item)}
             onPress={guardPress(() => props.onPress(item, computerId))}
             onLongPress={longPress}
             {...(onDelete && homeRowActions(name, longPress, deleteAction, t))}
@@ -270,7 +275,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
               pressed && styles.pressed
             ]}
           >
-            <View style={styles.lane}>
+            <View style={[styles.lane, titleLine]}>
               <AgentSpinner
                 status={status}
                 workingMode={item.workingMode}
@@ -304,7 +309,8 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
                         style={[
                           styles.face,
                           props.onBase && styles.cellOnBase,
-                          item.isActive && styles.cellActive,
+                          active && styles.cellActive,
+                          beside && styles.faceLit,
                           index > 0 && styles.faceStacked
                         ]}
                       >
@@ -395,6 +401,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   cellOnBase: { backgroundColor: colors.bgBase },
   // The desktop's open workspace, as the card rows mark it.
   cellActive: { backgroundColor: colors.bgPanel },
+  faceLit: { backgroundColor: colors.bgRaised },
   row: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -406,7 +413,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   dimmed: { opacity: 0.6 },
   lane: {
     width: LIST_LEADING_SLOT,
-    height: type.rowTitle.lineHeight,
     marginTop: 11,
     alignItems: 'center',
     justifyContent: 'center'

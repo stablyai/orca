@@ -20,7 +20,7 @@ import type { BrowserPageCreationPlacement } from '#shared/browser/client-hostin
 import type { RuntimeBrowserCommandHost } from '../commands/browser-command-contracts'
 
 /** Only a command run on the desktop's own computer may open a page on that computer's network. */
-export function assertOpensOnThisDevice(
+function assertOpensOnThisDevice(
   host: Pick<RuntimeBrowserCommandHost, 'getAvailableAuthoritativeWindowId'>,
   isPairedOrRemoteCaller: boolean
 ): void {

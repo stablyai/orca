@@ -6,11 +6,13 @@ import type {
 import { connectorRefusalSentence } from '#shared/connectors/connector-failure-copy'
 import { ConnectorAckReactions } from '../external-conversations/connector-ack-reactions'
 import type { BotItemChatCard } from '../bots/items/bot-item-local-cards'
+import { directCommandOf } from '../external-conversations/external-conversation-direct-command'
 import { rewatchLocal } from '../external-conversations/external-conversation-watch-audiences'
 import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { dispatchLarkActivityPatch } from './lark-activity-patch'
 import {
   addLarkPickupReaction,
+  buildConnectorAsker,
   notifyLarkDispatchFailed,
   replyLarkNote,
   resolveLarkDeliveryTarget
@@ -22,7 +24,7 @@ import { isLarkSendPermissionError } from './lark-send-permission'
 import { prepareLarkDispatchInput } from './lark-quoted-message'
 import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
 import { sendLarkFiles } from './lark-outbound-files'
-import { asLarkAsker, noteLarkRequest } from './lark-own-answers'
+import { asLarkAsker } from './lark-own-answers'
 import {
   answerLarkPrompt,
   handleLarkPromptSeamEvent,
@@ -227,7 +229,16 @@ export class LarkBridge {
             replyToMessageId
           )
       )
-    const card = mentioned ? await openTurn() : undefined
+    // Orca answers `!new` itself: no turn, so no card.
+    const command = directCommandOf(
+      { source: 'lark', externalId },
+      {
+        asker: buildConnectorAsker({ ...routed, text: prepared.text }),
+        reply: { account: appId },
+        images: prepared.images
+      }
+    )
+    const card = mentioned && command !== 'new' ? await openTurn() : undefined
     const turn = card?.deliveryIds.includes(messageId) ? card : undefined
     if (turn) {
       this.admitting.add(turn)
@@ -257,9 +268,8 @@ export class LarkBridge {
         await refused()
         throw error
       })
-    if (delivery.outcome === 'accepted') {
+    if (delivery.outcome === 'accepted' && !delivery.answered) {
       markAccepted()
-      noteLarkRequest(externalId, messageId)
       this.turns.quiet.arm(externalId, mentioned ? [] : [messageId])
       if (card && !turn) {
         void ((await this.turns.joined(card, messageId)) || (await openTurn()))

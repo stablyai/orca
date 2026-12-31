@@ -20,7 +20,7 @@ import {
   readMobileRelayCredentialBundle,
   type MobileRelayCredentialBundle
 } from '../host-credentials/mobile-relay-credential-bundle'
-import { withTimeout } from '../../../src/shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 
 const relayCredentialReads = new Map<string, Promise<MobileRelayCredentialBundle | null>>()
 

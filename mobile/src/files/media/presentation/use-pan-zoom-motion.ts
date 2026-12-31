@@ -1,9 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type {
-  PanZoomPoint,
-  PanZoomSize,
-  PanZoomView
-} from '../../../../../src/shared/document-preview/pan-zoom-view'
+import type { PanZoomPoint, PanZoomSize, PanZoomView } from '#shared/document-preview/pan-zoom-view'
 import { EASE_OUT_CSS } from '../../../components/motion/sheet-motion-values'
 import { useReduceMotion } from '../../../platform/accessibility/use-reduced-motion'
 import { type AxisMotion, glideAxis, sampleTimes, springAxis } from './pan-zoom-motion'

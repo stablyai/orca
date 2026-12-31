@@ -86,11 +86,7 @@ export type AgentSessionReserveRequest = {
   leaseTtlMs?: number
 }
 
-export type AgentSessionReserveDisposition =
-  | 'created'
-  | 'reserved'
-  | 'retry-reservation'
-  | 'replayed'
+type AgentSessionReserveDisposition = 'created' | 'reserved' | 'retry-reservation' | 'replayed'
 
 export type AgentSessionReserveResult = {
   record: AgentSessionRecord
@@ -125,7 +121,7 @@ export function requireAgentSessionRecordForReplay(
   return requireWritableAgentSessionRecord(state, replayedId)
 }
 
-export function admitPendingAgentSessionReservationReplay(
+function admitPendingAgentSessionReservationReplay(
   record: AgentSessionRecord,
   request: AgentSessionReserveRequest
 ): AgentSessionRecord {

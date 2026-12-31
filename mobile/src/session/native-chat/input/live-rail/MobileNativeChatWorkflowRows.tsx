@@ -14,10 +14,10 @@ import type {
   WorkflowRunAgentState,
   WorkflowRunPhase,
   WorkflowRunPhaseState
-} from '../../../../../../src/shared/agent-status/presentation/workflow-run-view'
-import { formatAgentToolPreviewLine } from '../../../../../../src/shared/agent-status/presentation/agent-tool-preview'
-import { formatContextTokenCount } from '../../../../../../src/shared/native-chat/native-chat-context-usage-summary'
-import { subagentEntryRunsOn } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-entry-detail'
+} from '#shared/agent-status/presentation/workflow-run-view'
+import { formatAgentToolPreviewLine } from '#shared/agent-status/presentation/agent-tool-preview'
+import { formatContextTokenCount } from '#shared/native-chat/native-chat-context-usage-summary'
+import { subagentEntryRunsOn } from '#shared/native-chat/transcript/subagents/native-chat-subagent-entry-detail'
 import { mobileNativeChatSessionOptionSay } from '../session-options/native-chat-session-option-copy'
 import { mobileNativeChatSubagentGroupSay } from '../../transcript/messages/native-chat-subagent-group-copy'
 import { liveRailClock } from './mobile-native-chat-live-rail-copy'

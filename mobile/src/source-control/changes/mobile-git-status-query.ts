@@ -1,8 +1,8 @@
 import * as z from 'zod'
 import { hashKey, type QueryClient } from '@tanstack/react-query'
 import { translate } from '../../i18n/mobile-i18n'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
-import { getRepoIdFromWorktreeId, worktreeIdsEqual } from '../../../../src/shared/worktree/id'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { getRepoIdFromWorktreeId, worktreeIdsEqual } from '#shared/worktree/id'
 import { defineHostQuery, type HostQueryRead, type HostSignalEvent } from '../../query/host-query'
 import { takeUserOpen, userOpenKey } from '../../query/user-open-intent'
 import { hostQueryKey, type HostQueryTarget } from '../../query/host-query-key'
@@ -19,7 +19,7 @@ import {
   readMobileGitRefusal
 } from './mobile-git-status'
 import { SELECTOR_RETRY_COUNT, SELECTOR_RETRY_DELAY_MS } from './mobile-source-control-screen-state'
-import { sleep } from '../../../../src/shared/timers/sleep'
+import { sleep } from '#shared/timers/sleep'
 
 /** The key a tap or a pushed route notes for this workspace's Source Control opening. */
 export function gitStatusOpenKey(worktreeId: string): string {
@@ -93,17 +93,22 @@ async function readGitStatus(
   }
 }
 
-// The desktop's own repos only: its watcher never sees a relayed server's.
-function namesThisStatus(event: HostSignalEvent, target: HostQueryTarget): boolean {
-  if (event.type !== 'gitStatusChanged' || target.exec !== LOCAL_EXECUTION_HOST_ID) {
-    return false
-  }
-  const worktreeId = target.worktree ?? ''
-  if (getRepoIdFromWorktreeId(worktreeId) !== event.repoId) {
-    return false
-  }
-  return event.worktreeIds?.some((id) => worktreeIdsEqual(id, worktreeId)) ?? true
+/** Whether a Git event is about this worktree. */
+export function gitEventNames(
+  event: Extract<HostSignalEvent, { type: 'gitStatusChanged' }>,
+  worktreeId: string
+): boolean {
+  return (
+    event.repoId === getRepoIdFromWorktreeId(worktreeId) &&
+    (event.worktreeIds?.some((id) => worktreeIdsEqual(id, worktreeId)) ?? true)
+  )
 }
+
+// The desktop's own repos only: its watcher never sees a relayed server's.
+const namesThisStatus = (event: HostSignalEvent, target: HostQueryTarget): boolean =>
+  event.type === 'gitStatusChanged' &&
+  target.exec === LOCAL_EXECUTION_HOST_ID &&
+  gitEventNames(event, target.worktree ?? '')
 
 // Commits, staging and checkouts signal; working-tree edits, SSH and serve don't, so focus and foreground still revalidate once older than 3 s.
 export const gitStatusQuery = defineHostQuery({

@@ -58,14 +58,19 @@ export function requestIdsOfMail(db: OrchestrationDb, messageId: string): readon
     .flatMap(({ id }) => (typeof id === 'string' ? [id] : []))
 }
 
-/** Whom the worker that sent a mail was started for, by its Dispatch's stamp; null for mail of anyone
- *  else, of a worker on another computer, or of one whose stamp names nobody. An answer to
+/** Whom the worker that sent a mail was started for, by its Dispatch's stamp, or the teammate whose Orca
+ *  sent it; null for mail of anyone else, of a worker on another computer, or of one whose stamp names nobody. An answer to
  *  a request, or Orca's word of one, is for whom the request was. Orca's own mail of an item says itself whom it is for, or adds nobody
  *  (items-mail.ts): no caller can send as its sender. */
 export function workerMailIsFor(db: OrchestrationDb, messageId: string): BotRequestAsker[] | null {
   const mail = db.inbox.getMessageById(messageId)
   if (!mail) {
     return null
+  }
+  // First: the sender's label and payload are the paired Orca's own words.
+  const teammate = db.peerMail.getPeerMailMessage(messageId)?.teammate_asker
+  if (teammate) {
+    return stampedActsFor(`[${teammate}]`)
   }
   if (mail.from_handle === BOT_ITEM_MAIL_SENDER) {
     const isFor = parsePayload(mail.payload)?.isFor

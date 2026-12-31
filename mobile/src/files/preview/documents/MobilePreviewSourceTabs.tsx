@@ -97,7 +97,6 @@ export function MobilePreviewSourceTabs({ mode, onModeChange, previewLabel, sour
         onSelect={onModeChange}
         fill
         tabs
-        style={styles.modeSwitch}
       />
     </View>
   )

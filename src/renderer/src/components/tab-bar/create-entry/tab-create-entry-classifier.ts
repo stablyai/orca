@@ -1,8 +1,10 @@
-import type { TaskFolderMemberCheckout } from '../../../../../shared/project/task-folder/task-folder-types'
+import type { TaskFolderMemberCheckout } from '#shared/project/task-folder/task-folder-types'
 import {
   getPreparedQuickOpenFiles,
-  isQuickOpenQueryTooLarge
-} from '../../../../../shared/quick-open/quick-open-path-search'
+  isQuickOpenQueryTooLarge,
+  lowerQuickOpenText,
+  type QuickOpenIndexedFile
+} from '#shared/quick-open/quick-open-path-search'
 import {
   parseQuickOpenQueryTarget,
   preferListedQuickOpenTarget,
@@ -10,14 +12,17 @@ import {
 } from '#shared/quick-open/quick-open-query-target'
 import type { RuntimeFileListState } from '../../file-actions/quick-open/quick-open-file-list'
 import { translate } from '@/i18n/i18n'
+import { basename } from '@/lib/path'
 import type { Translate } from '@/i18n/use-translate'
 import { getTabEntryOmniboxPlaceholder } from './tab-create-entry-copy'
 import {
   DEFAULT_SEARCH_ENGINE,
+  SCOPED_CODE_NAME,
   type SearchEngine
-} from '../../../../../shared/browser/navigation/browser-url'
+} from '#shared/browser/navigation/browser-url'
+import { withoutPastedUrlWrapping } from '#shared/browser/navigation/pasted-url-wrapping'
 import { detectLanguage } from '#shared/editor-language/editor-language-detect'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   findExistingFileMatches,
   isFileNamedBy,
@@ -149,6 +154,32 @@ function locationOf(target: QuickOpenQueryTarget): { location?: QuickOpenQueryTa
   return target.line === undefined ? {} : { location: target }
 }
 
+function findQuotedFiles(
+  pathQuery: string,
+  files: readonly QuickOpenIndexedFile[],
+  limit: number
+): ExistingFileMatch[] {
+  const path = lowerQuickOpenText(pathQuery.trim().replaceAll('\\', '/')).replace(/^\.\//, '')
+  const filename = basename(path)
+  const direct: ExistingFileMatch[] = []
+  const nested: ExistingFileMatch[] = []
+  for (const { path: relativePath, lowerPath, lowerFilename } of files) {
+    const matches = lowerPath === path ? direct : nested
+    if (lowerFilename !== filename || matches.length >= limit) {
+      continue
+    }
+    const file: ExistingFileMatch = {
+      kind: 'existing-file',
+      matchKind: path === filename && path !== lowerPath ? 'exact-basename' : 'exact-path',
+      relativePath
+    }
+    if (isFileNamedBy(pathQuery, file)) {
+      matches.push(file)
+    }
+  }
+  return [...direct, ...nested].slice(0, limit)
+}
+
 function findFilesAtTarget(
   query: string,
   files: string[],
@@ -156,20 +187,46 @@ function findFilesAtTarget(
 ): { target: QuickOpenQueryTarget; existingFiles: ExistingFileMatch[] } {
   const indexedFiles = getPreparedQuickOpenFiles(files)
   const filesAsTyped = findExistingFileMatches(query, indexedFiles, limit)
-  // A file with exactly the typed name comes before a line in a file with a shorter one.
+  // A literal filename takes precedence over surrounding quotes and line suffixes.
   const target = filesAsTyped.some(isExactFileMatch)
     ? { pathQuery: query }
     : preferListedQuickOpenTarget(query, parseQuickOpenQueryTarget(query), files)
-  return {
-    target,
-    existingFiles:
-      target.line === undefined
-        ? filesAsTyped
-        : findExistingFileMatches(target.pathQuery, indexedFiles, limit).map((file) => ({
-            ...file,
-            location: target
-          }))
+  if (target.line !== undefined) {
+    return {
+      target,
+      existingFiles: findExistingFileMatches(target.pathQuery, indexedFiles, limit).map((file) => ({
+        ...file,
+        location: target
+      }))
+    }
   }
+  if (target.pathQuery !== query) {
+    const namedFiles = findQuotedFiles(target.pathQuery, indexedFiles, limit)
+    if (namedFiles.length > 0) {
+      return { target, existingFiles: namedFiles }
+    }
+  }
+  return { target, existingFiles: filesAsTyped }
+}
+
+/** The files at a line of a listed file, as in `Makefile:30`; null for any other text. */
+function findListedFileLine(
+  query: string,
+  fileList: RuntimeFileListState,
+  limit: number
+): ReturnType<typeof findFilesAtTarget> | null {
+  if (fileList.loading || fileList.loadError) {
+    return null
+  }
+  // Why: this runs on each keystroke, so text that holds no line never scans the file list.
+  if (parseQuickOpenQueryTarget(query).line === undefined) {
+    return null
+  }
+  const found = findFilesAtTarget(query, fileList.files, limit)
+  const namesListedFile =
+    found.target.line !== undefined &&
+    found.existingFiles.some((file) => isFileNamedBy(found.target.pathQuery, file))
+  return namesListedFile ? found : null
 }
 
 export function classifyTabEntryQuery(
@@ -228,8 +285,38 @@ export function getTabEntryOptions(
     }
   }
 
-  const explicitUrl = classifyExplicitUrl(trimmed, t)
-  if (explicitUrl) {
+  if (SCOPED_CODE_NAME.test(trimmed)) {
+    // Why: `std::vector` looks like a URL, `Foo::bar.baz` like a new file and `T::new` like a Windows drive.
+    const status = fileListStatusOption(fileList, t)
+    const { target, existingFiles } = findFilesAtTarget(
+      trimmed,
+      status ? [] : fileList.files,
+      limit
+    )
+    const scopedName = lowerQuickOpenText(trimmed)
+    // `std::max(1,2)` may be a call, so only a file that the text really names comes before the search.
+    const namedFiles = existingFiles.filter(
+      (file) =>
+        isFileNamedBy(target.pathQuery, file) ||
+        lowerQuickOpenText(basename(file.relativePath)).includes(scopedName)
+    )
+    const otherFiles = existingFiles.filter((file) => !namedFiles.includes(file))
+    // Reserve a search slot even when file names fill the list.
+    return toOptions(
+      [...namedFiles.slice(0, Math.max(limit - 1, 1)), search, ...otherFiles],
+      limit,
+      status
+    )
+  }
+
+  const explicitUrl = classifyExplicitUrl(withoutPastedUrlWrapping(trimmed), t)
+  // Why: a name such as `Makefile` or `main.c` reads as a URL scheme before a colon, which is
+  // refused; `make` and compilers print exactly that for a file in their own folder.
+  const listedFileLine =
+    explicitUrl?.kind === 'blocked'
+      ? findListedFileLine(trimmed, fileList, Math.max(clampActionLimit(limit), 1))
+      : null
+  if (explicitUrl && !listedFileLine) {
     return explicitUrl.kind === 'blocked'
       ? [blockedOption('invalid-url', explicitUrl.message)]
       : toOptions([explicitUrl], limit)
@@ -276,11 +363,8 @@ export function getTabEntryOptions(
   }
 
   const actionLimit = clampActionLimit(limit)
-  const { target, existingFiles } = findFilesAtTarget(
-    trimmed,
-    fileList.files,
-    Math.max(actionLimit, 1)
-  )
+  const { target, existingFiles } =
+    listedFileLine ?? findFilesAtTarget(trimmed, fileList.files, Math.max(actionLimit, 1))
   const namesLine = target.line !== undefined
   const exactExistingFiles = existingFiles.filter(isExactFileMatch)
 

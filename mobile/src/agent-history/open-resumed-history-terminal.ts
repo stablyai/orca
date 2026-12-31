@@ -5,7 +5,7 @@ import {
   type ShellSessionHandoff
 } from '../navigation/route-handoff'
 import { stringifyRouteHref } from '../navigation/route-href'
-import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   useWorkspaceExecutionHost,
   workspaceRouteHref
@@ -15,7 +15,7 @@ import {
   useSessionScreenHandlers,
   type SessionScreenHandlers
 } from '../session/session-screen-handlers'
-import { terminalTabPaneKey } from '../../../src/shared/remote-runtime/session-graph/session-tab-pane-key'
+import { terminalTabPaneKey } from '#shared/remote-runtime/session-graph/session-tab-pane-key'
 
 /** Shows a terminal resumed from history in its session, selecting it rather than the session's previous tab. */
 function openResumedHistoryTerminal(args: {

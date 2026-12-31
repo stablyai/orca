@@ -4,14 +4,14 @@
 import { createContext, memo, useContext, useMemo } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ShieldCheck, ShieldMinus, ShieldQuestion, ShieldX } from 'lucide-react-native'
-import { anchorNativeChatTimedRows } from '../../../../../../src/shared/native-chat/transcript/native-chat-timed-row-anchors'
+import { anchorNativeChatTimedRows } from '#shared/native-chat/transcript/native-chat-timed-row-anchors'
 import {
   workerApprovalRecord,
   type WorkerApprovalRecordSentence,
   type WorkerApprovalRecordTone
-} from '../../../../../../src/shared/orchestration/approvals/worker-approval-record'
-import { readShellApprovalDetail } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-shell-detail'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+} from '#shared/orchestration/approvals/worker-approval-record'
+import { readShellApprovalDetail } from '#shared/agent-session/requests/prompts/agent-session-approval-shell-detail'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { RowBoundary } from '../../../../components/feedback/RowBoundary'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'

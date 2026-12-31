@@ -4,7 +4,7 @@ import { PLUGIN_MANIFEST_FILENAME } from '#shared/plugins/manifest/plugin-manife
 import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
 
 // Bound startup/preview metadata reads independently of artifact payload sizes.
-export const PLUGIN_MANIFEST_MAX_BYTES = 1024 * 1024
+const PLUGIN_MANIFEST_MAX_BYTES = 1024 * 1024
 
 /** The manifest text with any BOM kept, for strict checks that must reject what older Orca cannot read. */
 export async function readPluginManifestFileText(rootDir: string): Promise<string> {

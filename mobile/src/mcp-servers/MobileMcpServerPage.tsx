@@ -1,17 +1,19 @@
 // One server's page: how it connects (its account, or its command or address), where it's on, a
 // switch per installed agent, and Remove. A server from a plugin is the plugin's to change or remove.
 import { useRef, useState, type ReactNode } from 'react'
-import type { HostInstance } from 'react-native'
+import { View, type HostInstance } from 'react-native'
 import { KeyRound, LogOut, MoreHorizontal, RefreshCw } from 'lucide-react-native'
-import type { BotToolInput } from '../../../src/shared/bot-tools'
-import { botToolSignInUnreadable } from '../../../src/shared/bot-tool-sign-in'
+import type { BotToolInput } from '#shared/bot-tools'
+import { botToolSignInUnreadable } from '#shared/bot-tool-sign-in'
 import { ListRow } from '../components/list/ListGroup'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
+import { Presence } from '../components/motion/AutoHeight'
 import { SheetPrimaryButton } from '../components/sheets/SheetPrimaryButton'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import { SettingsSection } from '../settings/settings-screen-frame'
+import { spacing } from '../theme/mobile-theme'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { PhoneMcpServer, PhoneMcpServerList } from './mcp-server-operations'
@@ -37,11 +39,14 @@ export function MobileMcpServerPage(props: {
   list: PhoneMcpServerList
   agents: readonly string[] | null
   agentsFailed: boolean
+  /** Null while they are read again. */
+  onRetryAgents: (() => void) | null
   workspaceNames: ReadonlyMap<string, string> | null
   online: boolean
   banner?: ReactNode
   actions: Actions
-  onBack: () => void
+  /** Null while the list stands beside this page. */
+  onBack: (() => void) | null
   onWorkspaces: () => void
   onSignIn: () => void
   onFooterHeight: (height: number) => void
@@ -113,6 +118,7 @@ export function MobileMcpServerPage(props: {
       onPress={props.onWorkspaces}
     />
   )
+  const noAccount = !signIn && !keyMissing
   const isHttpDetails = details !== null && 'url' in details.server
   return (
     <McpPageFrame
@@ -178,40 +184,43 @@ export function MobileMcpServerPage(props: {
           {unreadable || keyMissing ? null : workspacesRow}
         </SettingsSection>
       ) : null}
-      {details ? (
-        <SettingsSection first={!signIn && !keyMissing}>
-          {mcpDetailRows(details, t)}
-          {canRecoverSecret ? (
-            <ListRow
-              key="reenter-secret"
-              title={
-                isHttpDetails
-                  ? t('mcpServers.reenterHeader', 'Re-enter headers')
-                  : t('mcpServers.reenterEnv', 'Re-enter environment value')
-              }
-              leading={<KeyRound size={17} color={colors.textMuted} />}
-              disabled={locked}
-              onPress={() =>
-                setEditingSecret({
-                  key:
-                    'url' in details.server
-                      ? (details.server.headers[0]?.key ?? presetHeader?.key ?? '')
-                      : (details.server.env[0]?.key ?? '')
-                })
-              }
-            />
-          ) : null}
-        </SettingsSection>
-      ) : null}
+      <Presence>
+        {details ? (
+          <View style={noAccount && { paddingBottom: spacing.lg }}>
+            <SettingsSection first={noAccount}>
+              {mcpDetailRows(details, t)}
+              {canRecoverSecret ? (
+                <ListRow
+                  key="reenter-secret"
+                  title={
+                    isHttpDetails
+                      ? t('mcpServers.reenterHeader', 'Re-enter headers')
+                      : t('mcpServers.reenterEnv', 'Re-enter environment value')
+                  }
+                  leading={<KeyRound size={17} color={colors.textMuted} />}
+                  disabled={locked}
+                  onPress={() =>
+                    setEditingSecret({
+                      key:
+                        'url' in details.server
+                          ? (details.server.headers[0]?.key ?? presetHeader?.key ?? '')
+                          : (details.server.env[0]?.key ?? '')
+                    })
+                  }
+                />
+              ) : null}
+            </SettingsSection>
+          </View>
+        ) : null}
+      </Presence>
       {!signIn || unreadable || keyMissing ? (
-        <SettingsSection first={!signIn && !keyMissing && !details}>
-          {workspacesRow}
-        </SettingsSection>
+        <SettingsSection first={noAccount}>{workspacesRow}</SettingsSection>
       ) : null}
       <McpServerAgentsSection
         server={server}
         agents={agents}
         agentsFailed={props.agentsFailed}
+        onRetry={props.onRetryAgents}
         agentProblems={list.agentProblems}
         locked={locked}
         actions={actions}
@@ -229,7 +238,7 @@ export function MobileMcpServerPage(props: {
             title={t('mcpServers.removeServer', 'Remove server')}
             destructive
             disabled={locked}
-            onPress={() => actions.remove(server, props.onBack)}
+            onPress={() => actions.remove(server, () => props.onBack?.())}
           />
         </SettingsSection>
       )}

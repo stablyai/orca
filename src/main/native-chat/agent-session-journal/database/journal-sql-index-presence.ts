@@ -1,9 +1,6 @@
 import type Database from '../../../sqlite/sync-database'
 
-export type JournalIndexedTable =
-  | 'journal_items'
-  | 'journal_submission_attempts'
-  | 'journal_queue_cards'
+type JournalIndexedTable = 'journal_items' | 'journal_submission_attempts' | 'journal_queue_cards'
 
 const journalIndexesByDb = new WeakMap<
   Database.Database,

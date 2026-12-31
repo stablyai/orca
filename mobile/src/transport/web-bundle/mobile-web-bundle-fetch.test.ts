@@ -3,18 +3,18 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   MOBILE_WEB_BUNDLE_PACK_FRAME_BYTES,
   MOBILE_WEB_BUNDLE_PACK_STREAM_METHOD
-} from '../../../../src/shared/mobile-web-bundle/bundle-rpc-contract'
-import { computeMobileWebBundleId } from '../../../../src/shared/mobile-web-bundle/manifest-contract'
+} from '#shared/mobile-web-bundle/bundle-rpc-contract'
+import { computeMobileWebBundleId } from '#shared/mobile-web-bundle/manifest-contract'
 import {
   decodeMobileWebBundlePackFrame,
   encodeMobileWebBundlePackFrame,
   encodeMobileWebBundlePackRecordHeader,
   MobileWebBundlePackEncoding
-} from '../../../../src/shared/mobile-web-bundle/pack-stream-protocol'
+} from '#shared/mobile-web-bundle/pack-stream-protocol'
 import {
   encodeTerminalStreamFrame,
   TerminalStreamOpcode
-} from '../../../../src/shared/terminal/stream/terminal-stream-protocol'
+} from '#shared/terminal/stream/terminal-stream-protocol'
 import { createFakeGenerationFileSystem } from '../../mobile-web-shell/generations/generation-file-system-fake'
 import { createGenerationStore } from '../../mobile-web-shell/generations/generation-store'
 import { deriveHostCacheKey } from '../../mobile-web-shell/generations/host-cache-key'

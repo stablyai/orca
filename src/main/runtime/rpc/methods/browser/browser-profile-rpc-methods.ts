@@ -23,7 +23,7 @@ import {
 } from '#shared/rpc-contract/browser/browser-params'
 
 /** Clearing a profile's cookies signs the person out everywhere; only their own click in Settings may. */
-export function refuseAgentCookieClear(context: Pick<RpcContext, 'caller'>): void {
+function refuseAgentCookieClear(context: Pick<RpcContext, 'caller'>): void {
   // An orcad's browser engine hears only from that orcad, which refused agents before forwarding.
   if (isAgentRpcCaller(context.caller) && !isBrowserEngineSidecarLaunch()) {
     throw new InvalidArgumentError(

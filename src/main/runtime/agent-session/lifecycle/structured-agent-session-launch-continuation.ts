@@ -17,8 +17,7 @@ import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { isUnplannedAgentSessionOrcaStop } from '#shared/agent-session/lifecycle/stopping/agent-session-orca-stop'
 import type { KeptAgentRebind } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-kept-agent'
 
-export const STRUCTURED_AGENT_SESSION_LAUNCH_CONTINUATION_OWNER =
-  'trusted-local:launch-continuation'
+const STRUCTURED_AGENT_SESSION_LAUNCH_CONTINUATION_OWNER = 'trusted-local:launch-continuation'
 
 type RestartContinuationAnswer = Awaited<
   ReturnType<StructuredAgentSessionRestartResume['continueAfterRestart']>
@@ -44,7 +43,7 @@ export type StructuredAgentSessionLaunchContinuation = {
   noHost?: true
 }
 
-export type StructuredAgentSessionLaunchContinuationDeps = {
+type StructuredAgentSessionLaunchContinuationDeps = {
   restartResume: Pick<
     StructuredAgentSessionRestartResume,
     'adoptCrashCuts' | 'continueAfterRestart' | 'passOverAutomatic' | 'list' | 'listFailures'
