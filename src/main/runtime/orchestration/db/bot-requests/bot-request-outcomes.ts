@@ -2,13 +2,13 @@
 // with no answer, or dropped unread. The first outcome stands, but for an answer, which may follow
 // any; Orca tells the sender at most once, and passes on one answer.
 import type Database from '../../../../sqlite/sync-database'
-import { ORCHESTRATION_UNBOUND_RUN_ID } from '../../../../../shared/orchestration/orchestration-rpc-contract'
+import { ORCHESTRATION_UNBOUND_RUN_ID } from '#shared/orchestration/orchestration-rpc-contract'
 import type { MessageRow } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import { noteQuestionEdge } from '../messages/question-edges'
 import { BOT_REQUEST_QUALIFIED_COLUMNS, type BotRequestRow } from './bot-request-store'
 
-export const BOT_REQUEST_OUTCOMES = ['answered', 'posted', 'unanswered', 'dropped'] as const
+const BOT_REQUEST_OUTCOMES = ['answered', 'posted', 'unanswered', 'dropped'] as const
 export type BotRequestOutcome = (typeof BOT_REQUEST_OUTCOMES)[number]
 
 export const BOT_REQUEST_OUTCOME_SCHEMA_SQL = `
@@ -67,7 +67,7 @@ export class BotRequestOutcomeStore {
       .run(messageId)
     this.settleAwaitedQuestion(messageId)
     if (mailbox && (before === 'unanswered' || before === 'dropped')) {
-      const request = this.orchestration.getMessageById(messageId)
+      const request = this.orchestration.inbox.getMessageById(messageId)
       if (
         request &&
         retireBotRequestNotice(this.orchestration, messageId, request.thread_id ?? messageId, {
@@ -123,7 +123,7 @@ export class BotRequestOutcomeStore {
       )
       .all(toBotId) as BotRequestRow[]
     return rows.flatMap((request) => {
-      const message = this.orchestration.getMessageById(request.message_id)
+      const message = this.orchestration.inbox.getMessageById(request.message_id)
       return message ? [{ request, message }] : []
     })
   }
@@ -141,7 +141,7 @@ export class BotRequestOutcomeStore {
       )
       .all(toBotId) as BotRequestRow[]
     return rows.flatMap((request) => {
-      const message = this.orchestration.getMessageById(request.message_id)
+      const message = this.orchestration.inbox.getMessageById(request.message_id)
       return message ? [{ request, message }] : []
     })
   }
@@ -195,14 +195,15 @@ export function retireBotRequestNotice(
   const notice = db.db
     .prepare(`SELECT m.id, m.read FROM messages m INDEXED BY idx_thread
     LEFT JOIN peer_mail_messages peer ON peer.message_id=m.id
-    WHERE m.thread_id=? AND m.reply_to=? AND m.type='status' AND m.payload=?
+    WHERE m.thread_id=? AND m.reply_to=? AND m.type='status'
+      AND CASE WHEN json_valid(m.payload) THEN json_extract(m.payload, '$.botRequestNotice') END=?
       AND m.to_handle=? AND m.run_id=?
       AND peer.conversation_id IS ? AND (peer.conversation_id IS NOT NULL OR m.from_handle=?)
     ORDER BY m.rowid DESC LIMIT 1`)
     .get(
       threadId,
       requestId,
-      botRequestNoticePayload(requestId),
+      requestId,
       route.to,
       route.runId ?? ORCHESTRATION_UNBOUND_RUN_ID,
       'conversationId' in route ? route.conversationId : null,
@@ -211,7 +212,9 @@ export function retireBotRequestNotice(
   if (typeof notice?.id !== 'string') {
     return false
   }
-  db.db.prepare('UPDATE messages SET payload=NULL WHERE id=?').run(notice.id)
-  db.markAsReadAndDelivered([notice.id], { kind: 'reply' })
+  // It stays the request's, for the turn it may have opened.
+  const retired = `UPDATE messages SET payload=NULLIF(json_remove(payload, '$.botRequestNotice'), '{}') WHERE id=?`
+  db.db.prepare(retired).run(notice.id)
+  db.inbox.markAsReadAndDelivered([notice.id], { kind: 'reply' })
   return notice.read === 1
 }

@@ -4,7 +4,7 @@
 // in Orca Cloud with a share credential whose hash the host installed there.
 import * as z from 'zod'
 import { isDevicePublicKeyB64 } from '../../remote-runtime/pairing/device-key-proof'
-import { BotShareIdSchema } from '../bot-team-shares'
+import { BotShareIdSchema } from './bot-team-shares'
 import { AgentCardSchema } from './agent-card-contract'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
@@ -13,9 +13,7 @@ const Name = lazyZodSchema(() => z.string().min(1).max(200))
 // Canonical padded base64 of 32 bytes: a Curve25519 key the host seals the phone's offer to.
 const SealKey = lazyZodSchema(() => z.string().regex(/^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$/))
 // SHA-256 of the phone's share credential, base64url, as the contract's ShareCredentialHashSchema.
-export const BotShareCredentialHashSchema = lazyZodSchema(() =>
-  z.string().regex(/^[A-Za-z0-9_-]{43}$/)
-)
+const BotShareCredentialHashSchema = lazyZodSchema(() => z.string().regex(/^[A-Za-z0-9_-]{43}$/))
 
 /** The host's method a teammate's computer calls for its phone; refused to a phone's own key. */
 export const BOT_SHARE_PROVISION_PHONE_METHOD = 'botShare.provisionPhone'

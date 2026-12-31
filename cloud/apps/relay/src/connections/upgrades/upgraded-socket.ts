@@ -78,11 +78,7 @@ export function awaitFirstFrame(
     admission.settle(source)
     if (binary) {
       observability.recordAuth(false)
-      closeRelayWebSocket(
-        socket,
-        RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL,
-        'first frame must be text'
-      )
+      closeRelayWebSocket(socket, RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL, 'first frame must be text')
       return
     }
     void callback(raw).catch((error: unknown) =>

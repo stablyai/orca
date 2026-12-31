@@ -2,6 +2,18 @@ import { basename, dirname, extname, isAbsolute, join } from 'node:path'
 
 export const SAFE_THREAD_ID = /^[A-Za-z0-9-]{1,64}$/
 
+const ROLLOUT_NAME =
+  /^rollout-.+-[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}(?:_[\da-f-]{36})?\.jsonl(?:\.zst)?$/i
+
+// Shared homes can name one rollout differently. Its full name includes any revert suffix.
+export function sameRollout(current: string | undefined, path: string): boolean {
+  if (!current || current === path) {
+    return current === path
+  }
+  const name = basename(current)
+  return isAbsolute(path) && name === basename(path) && ROLLOUT_NAME.test(name)
+}
+
 export function normalizedTranscriptPath(transcriptPath: string | undefined): string | undefined {
   const normalizedPath = transcriptPath?.trim()
   return normalizedPath && isAbsolute(normalizedPath) && extname(normalizedPath) === '.jsonl'

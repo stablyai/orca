@@ -38,11 +38,7 @@ import {
   wantedCodexTarget,
   type CodexPreparedLaunchAccount
 } from './codex-structured-launch-account'
-export {
-  classifyPreparedCodexLaunchAccount,
-  codexRunAccount,
-  type CodexPreparedLaunchAccount
-} from './codex-structured-launch-account'
+export { codexRunAccount } from './codex-structured-launch-account'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { moveCodexThreadIntoAccountHome } from '../../history/resume/codex-thread-account-move'
 import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -101,7 +97,7 @@ export type CodexStructuredInvocationDeps = Pick<
 }
 
 /** The resolver's own shape, so a renamed field can't silently read as absent. */
-export type CodexStructuredInvocation = StructuredAgentCommand & {
+type CodexStructuredInvocation = StructuredAgentCommand & {
   environment: NodeJS.ProcessEnv | undefined
 }
 
@@ -253,7 +249,7 @@ export function codexStructuredLaunchPart(
     const threadConfig = basis.readOnly
       ? codexReadOnlyThreadConfig(basis.readOnly)
       : tools.servers.length > 0
-        ? await import('../../../bots/bot-tools-codex').then(
+        ? await import('../../../bots/tools/bot-tools-codex').then(
             async ({ codexBotToolsThreadConfig, readCodexStdioToolNames }) =>
               codexBotToolsThreadConfig(
                 tools,
@@ -285,7 +281,13 @@ export function codexStructuredLaunchPart(
         ...(configuredProgram ? { customCommand: true } : {}),
         // A token this app's tool relay issued for this run ends with it, so the agent does too.
         ...(tools.appBound ? { appBoundGrants: true as const } : {}),
-        args: launchArgs.codexAppServerArgs(prefixArgs, codexHome, args, Boolean(basis.readOnly)),
+        args: launchArgs.codexAppServerArgs(
+          prefixArgs,
+          codexHome,
+          args,
+          Boolean(basis.readOnly),
+          launchAccount.route === 'managed'
+        ),
         codexHome: accountHome.path,
         launchAccount,
         ...(checkNamed ? { checkNamed } : {}),

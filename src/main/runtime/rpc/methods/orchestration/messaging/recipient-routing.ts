@@ -1,17 +1,14 @@
 import { selectBareRecipientOwner, runMismatch } from './recipient-owner-selection'
 import { ownerRunReadableIn } from './recipient-owner-run-readable'
-import type { LegacyAdoptedMailboxOwner } from '../../../../orchestration/db/runs/run-lookup'
+import type { LegacyAdoptedMailboxOwner } from '../../../../orchestration/db/runs/run-store'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-import type {
-  DispatchContextRow,
-  DispatchStatus
-} from '../../../../orchestration/db/orchestration-records'
+import type { DispatchContextRow } from '../../../../orchestration/db/orchestration-records'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { resolveOrchestrationParty } from '../../../../orchestration/addressing/orchestration-party'
 import { isEquivalentPaneKey } from '../../../../orchestration/db/pane-key-match'
 import type { OrchestrationCoordinatorKey } from '../../../../orchestration/addressing/orchestration-caller-identity'
-import { ORCHESTRATION_CONTRACT_VERSION as CURRENT_CONTRACT_VERSION } from '../../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { ORCHESTRATION_CONTRACT_VERSION as CURRENT_CONTRACT_VERSION } from '#shared/orchestration/orchestration-runtime-capabilities'
 import { readAgentSessionRecordStore } from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
 import {
   readSessionRecipient,
@@ -19,26 +16,27 @@ import {
   type TerminalAgentRecipient,
   type SessionRecipientRefusal
 } from './session-recipient'
+import { dispatchReadsMail } from '../../../../orchestration/db/dispatch-mailbox-selection'
+import { unreadDispatchRefusal } from './unread-dispatch-refusal'
 import { reportFollowUpAction } from '../../../../orchestration/workers/reports/report-follow-up-action'
-import { formatReportFollowUpNext } from '../../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
+import { formatReportFollowUpNext } from '#shared/orchestration/mailbox/orchestration-report-follow-up'
 import {
   legacyAttachedRecipient,
   refusedRecipient as refused,
   type LegacyAttachmentRefusal
 } from './legacy-attachment-recipient-refusal'
-import { isStructuredWorkerHandle } from '../../../../../../shared/orchestration/workers/structured-worker-handle'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 import type { SendRecipientWarning } from './send-recipient-warning'
 
-const ACTIVE_DISPATCH_STATUSES: readonly DispatchStatus[] = ['pending', 'dispatched']
-
-/** Reject settled Dispatch mailboxes: no active reader remains and check never reroutes their mail. Federation checks its own liveness. */
+/** Reject settled or stopped Dispatch mailboxes: no active reader remains and check never reroutes their mail. Federation checks its own liveness. */
 export function assertDispatchMailboxDeliverable(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   dispatchId: string
 ): void {
-  const dispatch = db.getDispatchContextById(dispatchId)
-  if (!dispatch || ACTIVE_DISPATCH_STATUSES.includes(dispatch.status)) {
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
+  const refusal = dispatch ? unreadDispatchRefusal(db, dispatch) : null
+  if (!dispatch || !refusal) {
     return
   }
   const workerRun = currentDispatchAssigneeRun(runtime, db, dispatch)
@@ -46,13 +44,13 @@ export function assertDispatchMailboxDeliverable(
   if (workerRun && workerRun.id !== dispatch.run_id) {
     throw new OrchestrationError(
       'dispatch_inactive',
-      `Dispatch ${dispatchId} is ${dispatch.status}; its worker will never read that mailbox. Send to run:${workerRun.id} instead, or start a new Dispatch for follow-up work.`
+      `${refusal} Send to run:${workerRun.id} instead, or start a new Dispatch for follow-up work.`
     )
   }
   const followUp = reportFollowUpAction(db, dispatchId)
   throw new OrchestrationError(
     'dispatch_inactive',
-    `Dispatch ${dispatchId} is ${dispatch.status}; its worker will never read that mailbox.${
+    `${refusal}${
       followUp
         ? ` ${formatReportFollowUpNext(followUp)}${
             followUp.kind === 'send' && !followUp.active
@@ -73,16 +71,16 @@ export function currentDispatchAssigneeRun(
 ) {
   const key = dispatchAssigneeCoordinatorKey(
     dispatch,
-    () => Boolean(db.getFederatedDispatch(dispatch.id)),
-    (handle) => runtime.getLiveTerminalPaneKey(handle),
-    (handle) => runtime.getTerminalProcessIncarnation(handle)
+    () => Boolean(db.federatedDispatches.getFederatedDispatch(dispatch.id)),
+    (handle) => runtime.parts.records.getLiveTerminalPaneKey(handle),
+    (handle) => runtime.parts.records.getTerminalProcessIncarnation(handle)
   )
   return !key
     ? undefined
     : key.orcaSessionId !== null
-      ? db.getCurrentRunForCoordinator(key)
+      ? db.runs.getCurrentRunForCoordinator(key)
       : key.paneKey
-        ? db.getCurrentRunForPane(key.paneKey)
+        ? db.runs.getCurrentRunForPane(key.paneKey)
         : undefined
 }
 
@@ -124,15 +122,24 @@ export function dispatchAssigneeCoordinatorKey(
   return { terminalHandle: dispatch.assignee_handle, paneKey, orcaSessionId: null }
 }
 
+type ResolvedRecipient = {
+  to: string
+  runId: string | undefined
+  redirectedDispatchId?: string
+  warning?: SendRecipientWarning
+}
+
+type RunBoundRecipient = Required<ResolvedRecipient> & { runId: string }
+
 // Nested coordinators receive new mail where their current Run check waits.
 export function resolveRunBoundDispatchRecipient(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   dispatchId: string,
   explicitRunId?: string
-): { to: string; runId: string; warning: SendRecipientWarning } | undefined {
-  const dispatch = db.getDispatchContextById(dispatchId)
-  if (!dispatch || !ACTIVE_DISPATCH_STATUSES.includes(dispatch.status)) {
+): RunBoundRecipient | undefined {
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
+  if (!dispatch || !dispatchReadsMail(dispatch)) {
     return undefined
   }
   const boundRun = currentDispatchAssigneeRun(runtime, db, dispatch)
@@ -143,7 +150,7 @@ export function selectRunBoundDispatchRecipient(
   dispatch: Pick<DispatchContextRow, 'id' | 'run_id'>,
   boundRun: { id: string } | undefined,
   explicitRunId?: string
-): { to: string; runId: string; warning: SendRecipientWarning } | undefined {
+): RunBoundRecipient | undefined {
   if (!boundRun || boundRun.id === dispatch.run_id) {
     return undefined
   }
@@ -159,6 +166,7 @@ export function selectRunBoundDispatchRecipient(
   return {
     to: `run:${boundRun.id}`,
     runId: boundRun.id,
+    redirectedDispatchId: dispatch.id,
     warning: {
       code: 'recipient_run_bound_redirect',
       recipient,
@@ -176,7 +184,7 @@ export function resolveReplyRecipient(params: {
   senderCoordinates?: (runId: string) => boolean
   terminalRecipient: TerminalAgentRecipient
   noSenderToRefuse?: true
-}): { to: string; runId: string | undefined; warning?: SendRecipientWarning } {
+}): ResolvedRecipient {
   const { runtime, db, originalFrom, originalRunId } = params
   const unchanged = { to: originalFrom, runId: originalRunId }
   if (originalFrom.startsWith('run:')) {
@@ -185,12 +193,11 @@ export function resolveReplyRecipient(params: {
   if (originalFrom.startsWith('dispatch:')) {
     const dispatchId = originalFrom.slice('dispatch:'.length)
     // Federation owns its own recipient and liveness checks.
-    if (db.getFederatedDispatch(dispatchId)) {
+    if (db.federatedDispatches.getFederatedDispatch(dispatchId)) {
       return unchanged
     }
     assertDispatchMailboxDeliverable(runtime, db, dispatchId)
-    const runBound = resolveRunBoundDispatchRecipient(runtime, db, dispatchId)
-    return runBound ?? unchanged
+    return resolveRunBoundDispatchRecipient(runtime, db, dispatchId) ?? unchanged
   }
   const recipient = resolveBareOrchestrationRecipient({
     runtime,
@@ -206,25 +213,18 @@ export function resolveReplyRecipient(params: {
       effectsApplied: false
     })
   }
-  return {
-    to: recipient.to,
-    // Unset for a hand-back; the original's Run would route the reply back to its coordinator.
-    runId: recipient.runId,
-    ...(recipient.warning ? { warning: recipient.warning } : {})
-  }
+  // Keep runId unset for a hand-back or the reply would route back to its coordinator.
+  const { to, runId, redirectedDispatchId, warning } = recipient
+  return { to, runId, redirectedDispatchId, warning }
 }
 
 export type { SendRecipientWarning }
 
 export type BareRecipientResolution =
-  | {
-      ok: true
-      to: string
-      runId: string | undefined
-      warning?: SendRecipientWarning
-    }
+  | (ResolvedRecipient & { ok: true })
   | {
       ok: false
+      chatMove?: true
       code:
         | 'terminal_not_found'
         | 'recipient_ambiguous'
@@ -260,20 +260,21 @@ export function resolveBareOrchestrationRecipient(params: {
   const paneKey =
     party.terminalHandle === null
       ? undefined
-      : (runtime.getLiveTerminalPaneKey(party.terminalHandle) ?? undefined)
-  const dispatches = () => db.getActiveDispatchMailboxOwners(handle, paneKey)
+      : (runtime.parts.records.getLiveTerminalPaneKey(party.terminalHandle) ?? undefined)
+  const dispatches = () => db.dispatchLookup.getActiveDispatchMailboxOwners(handle, paneKey)
   const resolution = selectBareRecipientOwner({
     ...params,
     handle,
     boundRuns: () =>
       party.orcaSessionId !== null
-        ? db.runsBoundToCoordinator(party)
+        ? db.runs.runsBoundToCoordinator(party)
         : paneKey
-          ? db.runsBoundToPane(paneKey)
+          ? db.runs.runsBoundToPane(paneKey)
           : [],
     dispatches,
     legacyAttachment: () => legacyAttachedRecipient(db, params, party.terminalHandle, paneKey),
-    ownerRunIds: () => db.getRunMailboxOwnerIdsForHandle(handle, params.legacyAdoptedMailboxOwner),
+    ownerRunIds: () =>
+      db.runs.getRunMailboxOwnerIdsForHandle(handle, params.legacyAdoptedMailboxOwner),
     readsOwnMail: session
       ? party.terminalHandle === null
       : party.orcaSessionId === null && !isStructuredWorkerHandle(handle),

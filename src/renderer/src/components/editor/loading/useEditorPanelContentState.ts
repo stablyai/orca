@@ -3,6 +3,7 @@ import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { useAppStore } from '@/store/index'
 import type {
   DiffContent,
+  EditorPanelFileContentLoader,
   FileContent,
   OutstandingDiffRead,
   ReloadContentOptions
@@ -12,6 +13,9 @@ import {
   usePruneClosedEditorContent
 } from '../external-changes/useEditorPanelExternalContentEvents'
 import { useEditorPanelFileLoadRetry } from './useEditorPanelFileLoadRetry'
+import { useRefusedContentReload } from './useRefusedContentReload'
+import { useRefusedReadRepoll } from './useRefusedReadRepoll'
+import { useReadOfChosenFile } from './useReadOfChosenFile'
 import { useLocalLogTail } from './log-tail/useLocalLogTail'
 import { useEditorPanelFileContentLoader } from './useEditorPanelFileContentLoader'
 import { useEditorPanelDiffContentLoader } from './useEditorPanelDiffContentLoader'
@@ -135,14 +139,19 @@ export function useEditorPanelContentState({
     [invalidateDiffContent, invalidateFileContent]
   )
 
+  const loadFileContentRef = useRef<EditorPanelFileContentLoader | null>(null)
   const loadFileContent = useEditorPanelFileContentLoader({
     fileLoadRetryAttemptsRef,
     fileReadGenerationCounterRef,
     fileReadGenerationRef,
+    loadFileContentRef,
     openFilesRef,
     outstandingFileReadsRef,
     setFileContents
   })
+  useLayoutEffect(() => {
+    loadFileContentRef.current = loadFileContent
+  }, [loadFileContent])
 
   const loadDiffContent = useEditorPanelDiffContentLoader({
     diffReadGenerationCounterRef,
@@ -152,21 +161,33 @@ export function useEditorPanelContentState({
   })
 
   // Route explicit reloads by mode so diff banners refresh diff bodies instead of plain-file caches.
+  const reloadDiff = useCallback(
+    (file: OpenFile, options?: ReloadContentOptions): void => {
+      setDiffContents((prev) => {
+        if (!prev[file.id]) {
+          return prev
+        }
+        const next = { ...prev }
+        delete next[file.id]
+        return next
+      })
+      void loadDiffContent(file, {
+        force: true,
+        ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
+      })
+    },
+    [loadDiffContent]
+  )
   const reloadContent = useCallback(
     (file: OpenFile, options?: ReloadContentOptions): void => {
+      if (options?.retryChanges) {
+        if (diffContentsRef.current[file.id]?.loadError) {
+          reloadDiff(file, options)
+        }
+        return
+      }
       if (file.mode === 'diff') {
-        setDiffContents((prev) => {
-          if (!prev[file.id]) {
-            return prev
-          }
-          const next = { ...prev }
-          delete next[file.id]
-          return next
-        })
-        void loadDiffContent(file, {
-          force: true,
-          ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
-        })
+        reloadDiff(file, options)
         return
       }
       // Why: the WSL retry may already have reloaded it when the host turned ready; a second read would flash.
@@ -187,12 +208,19 @@ export function useEditorPanelContentState({
         ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
       })
     },
-    [loadDiffContent, loadFileContent]
+    [loadFileContent, reloadDiff]
   )
 
   useLocalLogTail({ openFiles, fileContents, setFileContents, reloadContent })
 
+  const refusalsForgotten = useRefusedContentReload({
+    fileLoadRetryAttemptsRef,
+    setFileContents,
+    setDiffContents
+  })
+
   useEditorPanelActiveTabContentLoad({
+    refusalsForgotten,
     activeFile,
     selectedConflictReviewFile,
     isVisible,
@@ -209,12 +237,34 @@ export function useEditorPanelContentState({
   })
 
   useEditorPanelFileLoadRetry({
-    activeFile: isVisible ? activeFile : null,
+    activeFile,
+    isVisible,
     fileContents,
     fileLoadRetryAttemptsRef,
     loadFileContent,
     openFilesRef,
     setFileContents
+  })
+
+  useRefusedReadRepoll({
+    shownFile: selectedConflictReviewFile ?? activeFile,
+    isVisible,
+    fileContents,
+    diffContents,
+    loadFileContent,
+    loadDiffContent
+  })
+
+  useReadOfChosenFile({
+    activeContentFileIdRef,
+    diffContentsRef,
+    fileContentsRef,
+    fileReadGenerationRef,
+    isVisibleRef,
+    openFilesRef,
+    outstandingFileReadsRef,
+    reloadContent,
+    reloadDiff
   })
 
   useEditorPanelContentReloadTriggers({

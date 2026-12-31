@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import type { SmartWorkspaceNameSelection } from '../name-field/smart-workspace-name-field-model'
+import type { SmartWorkspaceNameSelection } from '@/lib/workspace/creation/smart-workspace-name-field-model'
 import {
   PROPERTY_INPUT_CLASS,
   PROPERTY_KEY_CLASS,

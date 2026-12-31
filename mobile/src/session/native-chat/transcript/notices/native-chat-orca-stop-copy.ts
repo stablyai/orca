@@ -1,4 +1,4 @@
-import type { NativeChatOrcaStopSay } from '../../../../../../src/shared/native-chat/transcript/continuation/native-chat-orca-stop-words'
+import type { NativeChatOrcaStopSay } from '#shared/native-chat/transcript/continuation/native-chat-orca-stop-words'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 
 export function nativeChatOrcaStopSay(t: Translate): NativeChatOrcaStopSay {
@@ -7,19 +7,19 @@ export function nativeChatOrcaStopSay(t: Translate): NativeChatOrcaStopSay {
       update: () =>
         t(
           'chat.orcaStop.update',
-          'Orca on {{machine}} restarted for an update while this response was in progress.',
+          'The app on {{machine}} restarted for an update while this response was in progress.',
           { machine }
         ),
       quit: () =>
         t(
           'chat.orcaStop.quit',
-          'Orca on {{machine}} was closed while this response was in progress.',
+          'The app on {{machine}} was closed while this response was in progress.',
           { machine }
         ),
       crash: () =>
         t(
           'chat.orcaStop.crash',
-          'Orca on {{machine}} stopped unexpectedly while this response was in progress.',
+          'The app on {{machine}} restarted while this response was in progress.',
           { machine }
         ),
       reboot: () =>
@@ -34,7 +34,7 @@ export function nativeChatOrcaStopSay(t: Translate): NativeChatOrcaStopSay {
       remote: () =>
         t(
           'chat.orcaStop.remote',
-          'Orca on {{machine}} stopped while this response was in progress.',
+          'The app on {{machine}} stopped while this response was in progress.',
           { machine }
         ),
       canContinue: () => t('chat.orcaStop.canContinue', 'You can continue in this conversation.'),

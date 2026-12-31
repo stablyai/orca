@@ -10,18 +10,20 @@ import {
   type BotWakingPlace
 } from '../../../../../bots/access/bot-request-asker'
 import { requestAskersOf } from '../../../../../bots/access/bot-request-askers-of'
-import { requireStructuredHost } from '../../../../../bots/bot-chat-session'
+import { requireStructuredHost } from '../../../../../bots/chats/bot-chat-session'
 import {
+  isCardSource,
   isSuppressedSlackAskTurn,
   verifyDirectSlackOrigin,
   type BotItemSlackOrigin
-} from '../../../../../bots/bot-item-slack-origin'
+} from '../../../../../bots/items/bot-item-slack-origin'
 import {
   isRootTurnRecord,
   isRootUserMessage,
   turnMessages
-} from '../../../../../bots/bot-turn-messages'
+} from '../../../../../bots/turns/bot-turn-messages'
 import { chatPaneKey } from '../../../../../external-conversations/external-conversation-chat'
+import { localReplyAccount } from '../../../../../external-conversations/local-connector-replies'
 import { getProfileUserDataPath } from '../../../../../orca-profiles/profile-storage-paths'
 import {
   knownHostInstallationId,
@@ -37,7 +39,7 @@ async function readNewestTurn(
   chatId: string | null,
   fallback: 'slack' | 'always' | false = false
 ) {
-  const seam = runtime.getExternalConversationSeam()
+  const seam = runtime.parts.bots.getExternalConversationSeam()
   const link = seam?.linkForSession?.(sessionId) ?? null
   const target = seam?.replyTarget(chatPaneKey(sessionId)) ?? null
   const conversation = target
@@ -48,7 +50,7 @@ async function readNewestTurn(
     : undefined
   const reads = await (await requireStructuredHost(runtime)).journalReads(sessionId)
   const base = { latestTurns: 1, turnShape: true, anchorsOnly: true }
-  const retry = fallback === 'always' || (fallback === 'slack' && link?.source === 'slack')
+  const retry = fallback === 'always' || (fallback === 'slack' && isCardSource(link?.source))
   const { snapshot } = await reads.operationWindow({ ...base, indexedOnly: true }).catch((err) => {
     if (retry && err instanceof Error && err.name === 'JournalWindowNotIndexed') {
       return reads.operationWindow(base)
@@ -112,9 +114,12 @@ export async function readBotTurnStart(
     turn.readBack !== true &&
     (recorded !== undefined || turn.automationRun === true)
   let slackOrigin: BotItemSlackOrigin | null = null
-  if (mode && r.link?.source === 'slack') {
+  if (mode && r.link && isCardSource(r.link.source)) {
     try {
-      const accountId = runtime.getConnectorCloud?.()?.signedInAccount() ?? null
+      const accountId =
+        localReplyAccount(r.link) ??
+        runtime.parts.bots.getConnectorCloud()?.signedInAccount() ??
+        null
       const dir = accountId ? getProfileUserDataPath() : null
       const hostId = dir
         ? (knownHostInstallationId(dir) ?? (await loadOrCreateHostInstallationId(dir)))

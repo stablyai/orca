@@ -12,7 +12,7 @@ import {
 } from '../../../src/shared/execution-host/execution-host'
 import type { MobileLineageStores } from '../worktree/agent-lineage/mobile-workspace-lineage'
 import type { HostBotListing } from './host-bot-listing'
-import type { BotChatFold } from '../../../src/shared/bots/bot-chat-tree'
+import type { BotChatFold } from '../../../src/shared/bots/chat-tree/bot-chat-tree'
 import type { HostBotChatTrees } from './chat-tree/bot-chat-tree-reads'
 import { botStatusNeedsAttention } from '../../../src/shared/bots/sidebar/bot-collapsed-preview'
 import {
@@ -41,6 +41,8 @@ export type HostBotSectionInputs = {
   showPaused?: boolean
   /** The Paused section lists its bots; folded, it is its header alone. */
   pausedOpen?: boolean
+  /** The rows' places last time, and those a capped list drew, kept until the bots' state is live. */
+  heldRows?: { places: ReadonlyMap<string, number>; capped: ReadonlySet<string> }
   /** What this computer's bots are for, by id, read while searching; a bot also matches by it. */
   purposes?: ReadonlyMap<string, string>
   /** How the list draws a row, e.g. this phone's highlight. */

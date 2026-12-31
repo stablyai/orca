@@ -1,6 +1,9 @@
 import type { TerminalFileOpenDeps } from '@/components/terminal-pane/links/files/terminal-file-open-deps'
-import { nativeChatPathBase } from '../../../../../../shared/native-chat/file-access/native-chat-path-base'
-import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../../../../lib/workspace/ownership/worktree-runtime-owner'
+import { nativeChatPathBase } from '#shared/native-chat/file-access/native-chat-path-base'
+import {
+  getKnownExecutionHostIdForWorktree,
+  runtimeEnvironmentIdOrLocalUnlessTwin
+} from '../../../../lib/workspace/ownership/worktree-runtime-owner'
 import type { AppState } from '../../../../store/types'
 import type { WslMovedChatFolder } from './wsl-moved-chat-folder'
 import type { NativeChatWebLinkSourceResolver } from './use-native-chat-link-actions'
@@ -8,13 +11,14 @@ import {
   workspaceOwnerKeys,
   type WorktreeRuntimeOwnerState
 } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
+import { findNativeChatMovedCheckout } from '../../pane/routing/native-chat-moved-checkout'
 import {
   resolveNativeChatSessionFolder,
   resolveNativeChatTabDirectoryResolution,
   type NativeChatTabDirectoryState
 } from '../../pane/routing/native-chat-tab-directory'
 
-import { createNativeChatTabOwnerSelector } from '../../pane/ownership/native-chat-tab-owner'
+import { createNativeChatTabOwnerSelector } from '@/lib/agent-session/tab-identity/native-chat-tab-owner'
 
 export type NativeChatFileLinkContext = {
   worktreeId: string
@@ -23,7 +27,8 @@ export type NativeChatFileLinkContext = {
   /** The chat's own tab (terminal or agent-session); editor opens place beside its group. */
   sourceTabId?: string
   /** Where relative paths resolve when not worktreePath: a group member's own folder, a
-   *  multi-repo Task Folder root, or the sub-folder an adopted chat runs in. Opens stay in worktreeId. */
+   *  multi-repo Task Folder root, the sub-folder an adopted chat runs in, or the folder a chat moved
+   *  from another workspace still runs in. Opens stay in worktreeId. */
   pathBase?: string
   /** An item view's bot: opens in the window that shows the bot's workspace when another does. */
   openInOwnerWindow?: TerminalFileOpenDeps['openInOwnerWindow']
@@ -104,11 +109,16 @@ export function resolveNativeChatFileLinkContextForOwner(
   }
   const worktreePath = directory.directory
 
-  const pathBase = nativeChatPathBase(
-    worktreePath,
-    resolveNativeChatSessionFolder(state, terminalTabId, worktreeId),
-    directory.taskFolderRoot
+  const sessionFolder = resolveNativeChatSessionFolder(state, terminalTabId, worktreeId)
+  const movedCheckout = findNativeChatMovedCheckout(
+    state,
+    terminalTabId,
+    worktreeId,
+    getKnownExecutionHostIdForWorktree(state, worktreeId)
   )
+  const pathBase = movedCheckout
+    ? sessionFolder
+    : nativeChatPathBase(worktreePath, sessionFolder, directory.taskFolderRoot)
   return {
     worktreeId,
     worktreePath,

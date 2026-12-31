@@ -1,5 +1,5 @@
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
-import { botFailureMessage, botFailureOutdatedPeer } from './core/bot-failure-message'
+import { botErrorText, botFailureOutdatedPeer } from './core/bot-failure-message'
 import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useState } from 'react'
@@ -15,8 +15,9 @@ import { MobileBotFaceStack } from './avatars/MobileBotFaceStack'
 import { mobileBotAvatarSource } from './host-bot-row-facts'
 import type { PhoneBot } from './core/host-bots-operations'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import type { BotGroup } from '../../../src/shared/bots/bot-group'
+import type { BotGroup } from '../../../src/shared/bots/groups/bot-group'
 import { groupCreate, groupUpdate } from './bot-group-operations'
+import { sendBotCreate } from './core/send-bot-create'
 import { useBotPurposes } from './create/use-bot-purposes'
 import { groupStylesSheet } from './mobile-bot-group-styles'
 import {
@@ -27,6 +28,7 @@ import {
   botGroupUnchanged
 } from '../../../src/shared/bots/groups/bot-group-pick'
 import { sliceAtCodeUnitLimit } from '../../../src/shared/text/surrogate-safe-text-slice'
+import { pressedStyle } from '../theme/mobile-theme'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../theme/themed-styles'
 
@@ -92,6 +94,14 @@ export function MobileBotGroupMembers({
       name,
       picked.map((bot) => bot.id)
     )
+  // By id, since `picked` is empty until the bot list has loaded.
+  const hasUnsavedDraft = group
+    ? !botGroupUnchanged(
+        { name: group.name, botIds: savedIds },
+        name,
+        botGroupPickOrder(savedIds, selected)
+      )
+    : name.trim() !== '' || selected.length > 0
   const defaultId = group?.replyMode.kind === 'bot' ? group.replyMode.botId : null
   const toggle = (id: string) => {
     setSelected((current) =>
@@ -114,23 +124,20 @@ export function MobileBotGroupMembers({
               botIds
             })
           )
-        : groupCreate.interpret(await groupCreate.request(client, { name: name.trim(), botIds }))
+        : groupCreate.interpret(
+            await sendBotCreate(client, groupCreate.operation.method, (host, clientWriteId) =>
+              groupCreate.request(host, { name: name.trim(), botIds, clientWriteId })
+            )
+          )
       onSaved(result.group)
     } catch (error) {
-      setError(botFailureMessage(error) ?? String(error))
+      setError(botErrorText(error))
       setOutdatedPeer(botFailureOutdatedPeer(error))
       setBusy(false)
     }
   }
   return (
-    <BottomDrawer
-      visible
-      onClose={() => {
-        if (!busy) {
-          onClose()
-        }
-      }}
-    >
+    <BottomDrawer visible dismissible={!busy && !hasUnsavedDraft} onClose={onClose}>
       <SheetHeader
         title={
           group
@@ -174,11 +181,17 @@ export function MobileBotGroupMembers({
         <TextField
           value={name}
           onChangeText={setName}
+          editable={!busy}
           placeholder={t('bots.groups.namePlaceholder', 'Name your group')}
           maxLength={BOT_GROUP_NAME_MAX_LENGTH}
         />
         {suggestion ? (
-          <Pressable accessibilityRole="button" onPress={() => setName(suggestion)}>
+          <Pressable
+            accessibilityRole="button"
+            disabled={busy}
+            onPress={() => setName(suggestion)}
+            style={({ pressed }) => pressed && pressedStyle}
+          >
             <Text style={[styles.label, styles.centered, styles.suggestion]}>
               {t('bots.groups.useSuggestion', 'Use “{{name}}”', { name: suggestion })}
             </Text>

@@ -1,4 +1,4 @@
-import type { SettingsFileStatus } from '../../shared/settings/settings-file/settings-file-types'
+import type { SettingsFileStatus } from '#shared/settings/settings-file/settings-file-types'
 import type { Store } from '../persistence/loading-store/store'
 import type {
   SettingsFileAppliedListener,

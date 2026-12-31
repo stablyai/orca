@@ -1,13 +1,14 @@
-import { checkAgentLaunchModelPreferences } from '../../../../../../../shared/agent-launch/choices/agent-launch-model-preferences'
-import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
+import { checkAgentLaunchModelPreferences } from '#shared/agent-launch/choices/agent-launch-model-preferences'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   findCatalogModel,
   getAgentSessionOptionLaunchCatalog
-} from '../../../../../../../shared/agent-session/options/agent-session-option-catalog'
-import { botLaunchSeedOptions } from '../../../../../../../shared/bots/chats/bot-launch'
-import { botOfHome } from '../../../../../../bots/bot-home-membership'
+} from '#shared/agent-session/options/agent-session-option-catalog'
+import { botLaunchSeedOptions } from '#shared/bots/chats/bot-launch'
+import { botOfHome } from '../../../../../../bots/workspaces/bot-home-membership'
 import { getStructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
+import type { AgentWorkersPart } from '../../../../../orchestration/workers/agent-workers-part'
 import {
   sessionCallerOf,
   type OrchestrationEntryCaller
@@ -23,7 +24,7 @@ function isListedModel(agent: string, model: string | undefined): boolean {
 
 /** Another host may lack a model added on this one, and would fail only at its first turn. */
 export async function withoutBotModelUnlistedOffHost(
-  runtime: Pick<OrcaRuntimeService, 'startsOrchestrationAgentOnNativeHost'>,
+  workers: Pick<AgentWorkersPart, 'startsOrchestrationAgentOnNativeHost'>,
   params: WorkerStartInput,
   resolveTarget: () => Promise<{ repo?: string; worktree?: string }>
 ): Promise<WorkerStartInput> {
@@ -32,7 +33,7 @@ export async function withoutBotModelUnlistedOffHost(
     !modelFromBotChat ||
     !isTuiAgent(agent) ||
     isListedModel(agent, model) ||
-    (await runtime.startsOrchestrationAgentOnNativeHost(agent, await resolveTarget()))
+    (await workers.startsOrchestrationAgentOnNativeHost(agent, await resolveTarget()))
   ) {
     return params
   }
@@ -45,12 +46,12 @@ export async function withoutBotModelUnlistedOffHost(
 
 /** A fresh worker a bot's chat starts runs on that chat's agent, model and effort, unless the start names its own. */
 export function withBotWorkerLaunchDefaults(
-  runtime: Pick<OrcaRuntimeService, 'bots' | 'requireStore' | 'resolveOrchestrationAgentLauncher'>,
+  { parts }: OrcaRuntimeService,
   caller: OrchestrationEntryCaller | undefined,
   params: WorkerStartInput
 ): WorkerStartInput {
   const session = sessionCallerOf(caller)
-  const bot = botOfHome(runtime.bots, session)
+  const bot = botOfHome(parts.bots.records, session)
   if (!session || !bot || params.retryOf || params.terminal) {
     return params
   }
@@ -60,7 +61,7 @@ export function withBotWorkerLaunchDefaults(
     : { agent: bot.agent, options: botLaunchSeedOptions(bot.launch) }
   const agent = params.agent ?? chat.agent
   // A paired server resolves its own aliases, so only the agent's id is known to match there.
-  const launcher = params.on ? agent : resolveLauncher(runtime, agent)
+  const launcher = params.on ? agent : resolveLauncher(parts.workers, agent)
   if (!isTuiAgent(chat.agent) || launcher !== chat.agent) {
     return params
   }
@@ -84,7 +85,16 @@ export function withBotWorkerLaunchDefaults(
   const keepsEffort =
     !params.effort &&
     params.model === model &&
-    !('refusal' in checkAgentLaunchModelPreferences({ agent: chat.agent, model, effort })) &&
-    !agentCommandOverrideRefusal(runtime, chat.agent, { model, effort })
+    !(
+      'refusal' in
+      checkAgentLaunchModelPreferences({
+        agent: chat.agent,
+        model,
+        effort,
+        // The start checks this itself, for the model the caller named.
+        openCodeModelLaunchSupported: true
+      })
+    ) &&
+    !agentCommandOverrideRefusal(parts.host, chat.agent, { model, effort })
   return { ...params, agent, ...(keepsEffort ? { effort } : {}) }
 }

@@ -1,5 +1,7 @@
-import { routeNativeChatHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
-import type { NativeChatHrefRoute } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
+import {
+  routeNativeChatHref,
+  type NativeChatHrefRoute
+} from '#shared/native-chat/file-access/native-chat-href-routing'
 import { toWindowsHostDrivePath } from '../../../../../../shared/file-links/file-uri-path'
 import { normalizeWindowsHostMsysCwd } from '../../../../../../shared/file-links/file-link-path-normalization'
 import {
@@ -8,7 +10,7 @@ import {
   resolveExplicitFileLinkTargetPath
 } from '../../../../../../shared/file-links/explicit-file-link-target'
 import type { NativeChatFileLinkContext } from './native-chat-file-link-context'
-import { wslMovedChatPathText } from './wsl-moved-chat-folder'
+import { isWslMovedChatPathKnown, wslMovedChatPathText } from './wsl-moved-chat-folder'
 
 export type NativeChatResolvedFileLink = {
   absolutePath: string
@@ -16,6 +18,7 @@ export type NativeChatResolvedFileLink = {
   column: number | null
   /** The link names a directory by its trailing separator; the popover can say "Open folder". */
   isDirectoryHint?: true
+  htmlHash?: string
 }
 
 function hasDirectorySeparator(pathText: string): boolean {
@@ -67,7 +70,15 @@ export function resolveNativeChatFileLink(
   href: string | undefined,
   context: NativeChatFileLinkContext | null
 ): NativeChatResolvedFileLink | null {
-  if (!context || context.wslMove?.hostRoot === null) {
+  const link = resolveInChatFolder(href, context)
+  return link && isWslMovedChatPathKnown(link.absolutePath, context?.wslMove) ? link : null
+}
+
+function resolveInChatFolder(
+  href: string | undefined,
+  context: NativeChatFileLinkContext | null
+): NativeChatResolvedFileLink | null {
+  if (!context || context.wslMove?.isProjectListed === false) {
     return null
   }
   const base = normalizeWindowsHostMsysCwd(
@@ -89,5 +100,6 @@ export function resolveNativeChatFileLink(
         }
       : null
   }
-  return resolvePathText(route.pathText, route.line, route.column, base)
+  const target = resolvePathText(route.pathText, route.line, route.column, base)
+  return target && route.anchor ? { ...target, htmlHash: `#${route.anchor}` } : target
 }

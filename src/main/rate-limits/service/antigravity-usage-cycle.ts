@@ -63,10 +63,10 @@ export class AntigravityUsageCycle {
     if (!isStillValid() || read === 'unconfirmed') {
       return
     }
-    readings.set('antigravity', withFetchingStatus(previousAntigravity, 'antigravity'))
+    readings.set('antigravity', withFetchingStatus(readings.current.antigravity, 'antigravity'))
     const raw = await readingFetch.fetchAntigravityReadingForTarget({
       signal: antigravitySignal,
-      beforeUsage: readingFetch.beforeUsage(read),
+      beforeUsage: readingFetch.beforeUsage(read instanceof readingFetch.Unreadable ? null : read),
       target,
       targetKey,
       networkProxySettings: this.deps.networkProxySettings(),
@@ -77,7 +77,10 @@ export class AntigravityUsageCycle {
     if (!raw || !isStillValid()) {
       return
     }
-    const antigravity = await this.attributeReading(read, raw, options)
+    const antigravity =
+      read instanceof readingFetch.Unreadable
+        ? readingFetch.unattributedAntigravityReading(raw, target, read)
+        : await this.attributeReading(read, raw, options)
     if (!antigravity || !isStillValid()) {
       return
     }
@@ -94,7 +97,7 @@ export class AntigravityUsageCycle {
     target: RateLimitRuntimeTarget,
     signal: AbortSignal,
     isStillValid: () => boolean
-  ): Promise<readingFetch.AntigravityAccountRead | 'unconfirmed' | null> {
+  ): Promise<readingFetch.AntigravityAccountRead | 'unconfirmed' | readingFetch.Unreadable | null> {
     const { accounts, backoff, readings } = this.deps
     const recorder = accounts.recorder
     if (!recorder) {
@@ -108,6 +111,9 @@ export class AntigravityUsageCycle {
     )
     if (!isStillValid()) {
       return null
+    }
+    if (res.unreadable) {
+      return res.unreadable
     }
     if (res.snapshot) {
       accounts.publish(res.snapshot.accounts, targetKey, nameGeneration, snapshotGen)

@@ -79,8 +79,12 @@ export async function recordReportedHardCap(
   reportedHardCap: number
 ): Promise<void> {
   const stored = limit.reported_hard_cap
-  if (stored !== null && stored !== undefined) {
-    if (capInteger(limit, 'reported_hard_cap') === reportedHardCap) return
+  if (
+    stored !== null &&
+    stored !== undefined &&
+    capInteger(limit, 'reported_hard_cap') === reportedHardCap
+  ) {
+    return
   }
   await transaction.query(
     `UPDATE relay_cell_connection_limits SET reported_hard_cap = ? WHERE cell_id = ?`,
@@ -108,7 +112,9 @@ export async function writeCellConnectionLimit(
 ): Promise<void> {
   const { connectionHardCap, connectionUnobservedBound } = cell
   // An uncapped config leaves any existing row alone, as before.
-  if (connectionHardCap === undefined || connectionUnobservedBound === undefined) return
+  if (connectionHardCap === undefined || connectionUnobservedBound === undefined) {
+    return
+  }
   const current = (
     await transaction.queryLocked(
       `SELECT hard_cap, unobserved_bound FROM relay_cell_connection_limits WHERE cell_id = ?`,
@@ -152,6 +158,8 @@ export async function writeCellConnectionLimit(
 
 function capInteger(row: SqlRow, field: string): number {
   const value = Number(row[field])
-  if (!Number.isSafeInteger(value)) throw new Error(`invalid_${field}`)
+  if (!Number.isSafeInteger(value)) {
+    throw new Error(`invalid_${field}`)
+  }
   return value
 }

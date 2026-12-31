@@ -1,14 +1,14 @@
 import { setImmediate } from 'node:timers/promises'
-import { findFoldedText } from '../../../shared/locale-lowercase-index'
+import { findFoldedText } from '#shared/locale-lowercase-index'
 import {
   NATIVE_CHAT_FIND_SEGMENT_BREAK,
   scanNativeChatFindMatches
-} from '../../../shared/native-chat/find/native-chat-find-match-count'
+} from '#shared/native-chat/find/native-chat-find-match-count'
 import type {
   NativeChatFindEntry,
   NativeChatFindInput,
   NativeChatFindResult
-} from '../../../shared/native-chat/find/native-chat-session-find'
+} from '#shared/native-chat/find/native-chat-session-find'
 import {
   JOURNAL_FIND_TEXTS_PAGE,
   type JournalFindRow,
@@ -38,7 +38,7 @@ async function countRows(
   signal?.throwIfAborted()
   const rows = opened.rows
   const start = firstOnly ? firstFrom(rows, anchor) : 0
-  const variants = foldSearchVariants === true
+  const variants = foldSearchVariants ?? false
   const folded = findFoldedText(query, variants)
   if (!folded || folded.includes(NATIVE_CHAT_FIND_SEGMENT_BREAK)) {
     return { counts: firstOnly ? [] : rows.map(() => 0), complete: true }

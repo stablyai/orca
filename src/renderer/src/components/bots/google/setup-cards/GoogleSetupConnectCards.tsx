@@ -6,7 +6,7 @@ import {
   useNativeChatViewState
 } from '../../../native-chat/pane/ownership/native-chat-view-memory'
 import { toast } from 'sonner'
-import { botErrorMessage } from '../../bot-presentation'
+import { botErrorMessage } from '../../core/bot-presentation'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'

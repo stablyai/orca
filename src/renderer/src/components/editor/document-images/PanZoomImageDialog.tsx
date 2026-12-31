@@ -5,7 +5,7 @@ import { Check, ChevronLeft, ChevronRight, Copy, Maximize, X, ZoomIn, ZoomOut } 
 import { toast } from 'sonner'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { Tooltip, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
@@ -14,9 +14,11 @@ import {
   clipboardImageCopyErrorDescription,
   imageCopyFailedMessage
 } from '@/lib/clipboard/images/clipboard-image-copy'
-import { IMAGE_VIEWER_ZOOM_STEP } from '../viewer-viewport/image-viewer-zoom'
+import { IMAGE_VIEWER_ZOOM_STEP } from '@/lib/editor/view-state/image-viewer-zoom'
 import { imageClipboardPngDataUrl } from './image-png-export'
-import type { PanZoomSize } from '../../../../../shared/document-preview/pan-zoom-view'
+import type { PanZoomSize } from '#shared/document-preview/pan-zoom-view'
+import { ImagePreviewTooltipContent } from '@/components/ui/ImagePreviewTooltipContent'
+import { ImagePreviewEscapeContext } from '@/components/ui/image-preview-escape-context'
 import { PanZoomImageSurface } from './PanZoomImageSurface'
 import { usePanZoomViewport } from '../viewer-viewport/use-pan-zoom-viewport'
 import { useViewerZoomCommands } from '../viewer-viewport/use-viewer-zoom-commands'
@@ -92,9 +94,9 @@ function ToolbarButton({
           {children}
         </Button>
       </TooltipTrigger>
-      <TooltipContent side="bottom" sideOffset={4}>
+      <ImagePreviewTooltipContent side="bottom" sideOffset={4}>
         {label}
-      </TooltipContent>
+      </ImagePreviewTooltipContent>
     </Tooltip>
   )
 }
@@ -180,28 +182,30 @@ export function PanZoomImageDialog({
         }}
       >
         <DialogTitle className="sr-only">{title}</DialogTitle>
-        {/* Mount with dialog content, and again per image, so each starts fitted. */}
-        <PanZoomImageCanvas
-          key={imageKey ?? src ?? title}
-          src={src}
-          size={size}
-          title={title}
-          showTitle={showTitle}
-          background={background}
-          fallback={fallback}
-          loadingFallback={loadingFallback}
-          leadingToolbarActions={leadingToolbarActions}
-          toolbarActions={toolbarActions}
-          onPrevious={onPrevious}
-          onNext={onNext}
-          stepStatus={stepStatus}
-          gallery={gallery}
-          canCopy={canCopy}
-          onImageError={onImageError}
-          onImageLoad={onImageLoad}
-          onClose={close}
-          closeOnBackdrop={!busy}
-        />
+        <ImagePreviewEscapeContext value={busy ? null : close}>
+          {/* Mount with dialog content, and again per image, so each starts fitted. */}
+          <PanZoomImageCanvas
+            key={imageKey ?? src ?? title}
+            src={src}
+            size={size}
+            title={title}
+            showTitle={showTitle}
+            background={background}
+            fallback={fallback}
+            loadingFallback={loadingFallback}
+            leadingToolbarActions={leadingToolbarActions}
+            toolbarActions={toolbarActions}
+            onPrevious={onPrevious}
+            onNext={onNext}
+            stepStatus={stepStatus}
+            gallery={gallery}
+            canCopy={canCopy}
+            onImageError={onImageError}
+            onImageLoad={onImageLoad}
+            onClose={close}
+            closeOnBackdrop={!busy}
+          />
+        </ImagePreviewEscapeContext>
         {liveContent}
       </DialogContent>
     </Dialog>

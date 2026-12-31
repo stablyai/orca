@@ -8,12 +8,8 @@ import {
   readSavedCursorRegister,
   serializeWithAbsoluteCursor
 } from '../terminal-serialize-absolute-cursor'
-import {
-  ABORT_TRUNCATED_CONTROL_STRING,
-  buildSnapshotReplayPrologue
-} from '../../protocol/input-modes/terminal-mode-reset-profiles'
 
-export type ParityTerminal = {
+type ParityTerminal = {
   terminal: Terminal
   serializeAddon: SerializeAddon
 }
@@ -111,18 +107,6 @@ export function visibleRowStyles(terminal: Terminal): string[] {
     effectiveRowStyles(buffer.getLine(buffer.baseY + y))
   )
 }
-
-export function cursorPosition(terminal: Terminal): { x: number; y: number } {
-  return { x: terminal.buffer.active.cursorX, y: terminal.buffer.active.cursorY }
-}
-
-// Reuse production preambles: duplicated pre-#14241 bytes invalidated fuzz/parity checks (#12101). Fresh harness terminals start on normal.
-export const SNAPSHOT_REPLAY_PREAMBLE_NORMAL = `${ABORT_TRUNCATED_CONTROL_STRING}${buildSnapshotReplayPrologue(
-  { targetAlternateScreen: false, paneOnAlternateScreen: false }
-)}`
-export const SNAPSHOT_REPLAY_PREAMBLE_ALT = `${ABORT_TRUNCATED_CONTROL_STRING}${buildSnapshotReplayPrologue(
-  { targetAlternateScreen: true, paneOnAlternateScreen: false }
-)}`
 
 type ParityMainSnapshot = {
   data: string

@@ -25,11 +25,15 @@ import {
   getVisibleWorktreeTerminalActivityTabs,
   getStructuredChatWorktreeIds,
   getWorktreeIdsWithLivePty
-} from './visible-worktree-activity-inputs'
+} from '@/lib/workspace/sidebar-visibility/visible-worktree-activity-inputs'
 import type { WorkspaceSortBy as SortBy } from '../../../../../../shared/workspace-view/workspace-row-sort'
 import type { SidebarWorktreeFilters } from './use-filters'
-import { useReusedArrayIdentity } from './use-reused-array-identity'
-import { useSleepingSweepRetention } from './use-sleeping-sweep-retention'
+import { useReusedArrayIdentity } from '@/lib/list-interaction/use-reused-array-identity'
+import { useSleepingSweepRetention } from '@/lib/workspace/sidebar-visibility/use-sleeping-sweep-retention'
+import {
+  selectUnusedBareStores,
+  UNUSED_BARE_STORE_FIELDS
+} from '@/lib/workspace/sidebar-visibility/unused-bare-stores'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useRelayedWslCopies } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-copies-in-use'
 import { useBotHiddenWorktreeIdentities } from '@/components/bots/workspaces/use-bot-listed-worktree-identities'
@@ -125,6 +129,9 @@ export function useVisibleSidebarWorktrees(args: {
   // With sleeping workspaces shown, visibility filtering short-circuits isSleeping and never reads activity maps.
   const needsActivityMaps = !showSleepingWorkspaces
   const ownershipIndex = useWindowOwnershipIndex()
+  const unusedBareStores = useAppStoreFields(UNUSED_BARE_STORE_FIELDS, (s) =>
+    selectUnusedBareStores(s, ownershipIndex)
+  )
   const thisWindowKey = currentWindowKey()
   const needsWindowOwnership = needsActivityMaps || hidePoppedOutWorkspaces
   const windowOwnershipForList = needsWindowOwnership ? ownershipIndex : undefined
@@ -201,6 +208,7 @@ export function useVisibleSidebarWorktrees(args: {
           hidePoppedOutWorkspaces,
           botListedWorktreeIdentities: ignoreBotListed ? undefined : botListedWorktreeIdentities,
           relayedWslCopies,
+          unusedBareStores,
           hideDefaultBranchWorkspace,
           hideAutomationGeneratedWorkspaces,
           hideCliCreatedWorkspaces,
@@ -236,6 +244,7 @@ export function useVisibleSidebarWorktrees(args: {
       ignoreBotListed,
       botListedWorktreeIdentities,
       relayedWslCopies,
+      unusedBareStores,
       filterRepoIds,
       showSleepingWorkspaces,
       hideDefaultBranchWorkspace,

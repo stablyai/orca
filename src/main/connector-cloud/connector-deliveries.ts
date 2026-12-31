@@ -4,15 +4,15 @@ import {
   ConnectorDeliveryId,
   type ConnectorConversation,
   type ConnectorDeliveryResult
-} from '../../shared/connectors/connector-cloud-contract'
-import { opaqueSlackPlaceFromRef, parseSlackPlace } from '../../shared/connectors/slack-place'
+} from '#shared/connectors/connector-cloud-contract'
+import { opaqueSlackPlaceFromRef, parseSlackPlace } from '#shared/connectors/slack-place'
 import { teamSharingOn } from '../bots/team-share/team-sharing-switch'
-import { isBotItemAskChoicePostId } from '../bots/bot-item-question-origin-card'
-import { connectorThreadNote } from '../../shared/connector-asker-prompt'
+import { isBotItemAskChoicePostId } from '../bots/items/bot-item-question-origin-card'
+import { connectorThreadNote } from '#shared/connector-asker-prompt'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { placeLaunchTarget } from './connector-places'
-import { UNKNOWN_SHARE_REFUSAL } from '../../shared/connector-share-contract'
+import { UNKNOWN_SHARE_REFUSAL } from '#shared/connector-share-contract'
 import type { ConnectorMachine } from './connector-machine'
 import { mutedDeliveryResult } from './connector-thread-mute'
 import type { Delivery } from '../external-conversations/external-conversation-types'
@@ -111,7 +111,12 @@ export function dispatchDelivery(
   // delivery (an accept after its resolve) never runs before it.
   switch (delivery.kind) {
     case 'trigger':
-      return doneOnly(deliveryId, machine.runTrigger, delivery, 'automation_not_listening')
+      return doneOnly(
+        deliveryId,
+        machine.runTrigger,
+        { ...delivery, account: host.account },
+        'automation_not_listening'
+      )
     case 'webhook_notice':
       return doneOnly(deliveryId, machine.webhookNotice, delivery, 'webhook_not_found')
     case 'share_resolved':

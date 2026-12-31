@@ -7,6 +7,7 @@ import { listEnabledWorkspaceCleanupRules } from '../workspaces/cleanup/workspac
 import type { Store } from './loading-store/store'
 import { StoreRuntimeState } from './loading-store/store-runtime-state'
 import { keepBotWorkspacesCleanupOffForExistingProfiles } from './loading-store/profile-loading/bot-workspaces-cleanup-cohort'
+import { ProfileLoadFindings } from './loading-store/profile-loading/profile-load-findings'
 import { LoadedCohortMigrationOperations } from './loading-store/profile-loading/loaded-cohort-migrations'
 import { LoadedStateParsingOperations } from './loading-store/profile-loading/loaded-state-parsing'
 import {
@@ -58,7 +59,7 @@ function reloadSavedStateForDirtyCheck() {
     new LoadedCohortMigrationOperations(runtime)
   )
   const state = loader.loadFromAuthority(readPersistedStateJson())
-  return { state, loadNeedsSave: runtime.loadNeedsSave }
+  return { state, loadNeedsSave: runtime.load.needsSave }
 }
 
 describe('bot workspaces cleanup existing-profile cohort', () => {
@@ -159,13 +160,13 @@ describe('bot workspaces cleanup existing-profile cohort', () => {
         ['ssh:ssh-1', sshEnabled]
       ])
 
-      const cohortRuntime = { loadNeedsSave: false }
+      const cohortRuntime = { load: new ProfileLoadFindings() }
       const secondPass = keepBotWorkspacesCleanupOffForExistingProfiles(
         persisted,
         persisted,
         cohortRuntime
       )
-      expect(cohortRuntime.loadNeedsSave).toBe(false)
+      expect(cohortRuntime.load.needsSave).toBe(false)
       expect(secondPass).toBe(persisted)
       expect(secondPass.repos).toBe(persisted.repos)
 
@@ -225,13 +226,13 @@ describe('bot workspaces cleanup existing-profile cohort', () => {
     await closeTestStores()
 
     const persisted = readPersistedState()
-    const cohortRuntime = { loadNeedsSave: false }
+    const cohortRuntime = { load: new ProfileLoadFindings() }
     const secondPass = keepBotWorkspacesCleanupOffForExistingProfiles(
       persisted,
       persisted,
       cohortRuntime
     )
-    expect(cohortRuntime.loadNeedsSave).toBe(false)
+    expect(cohortRuntime.load.needsSave).toBe(false)
     expect(secondPass).toBe(persisted)
     expect(secondPass.repos).toBe(persisted.repos)
 

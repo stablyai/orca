@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { vi } from 'vitest'
 import type { Mock } from 'vitest'
-import type { AgentBrowserBridge } from '../agent-browser-bridge'
+import { RegisteredBrowserPages } from '../session-routing/registered-browser-pages'
 import type { BrowserManager } from '../../guest-lifecycle/manager/browser-manager'
 
 export type ExecFileCallback = (error: unknown, stdout?: string, stderr?: string) => void
@@ -89,6 +89,7 @@ export type MockWebContents = {
   getType: Mock<() => string>
   sendInputEvent: Mock<(event: Electron.KeyboardInputEvent) => void>
   setIgnoreMenuShortcuts: Mock<(ignore: boolean) => void>
+  session: EventEmitter
   debugger: MockWebContentsDebugger
 }
 
@@ -117,6 +118,7 @@ export function mockWebContents(
     getType: vi.fn(() => 'window'),
     sendInputEvent: vi.fn(),
     setIgnoreMenuShortcuts: vi.fn(),
+    session: new EventEmitter(),
     debugger: {
       isAttached: vi.fn(() => true),
       attach: vi.fn(),
@@ -128,12 +130,9 @@ export function mockWebContents(
   }
 }
 
-// Dynamic require('electron') bypasses the module mock; override the protected lookup.
-export function overrideBridgeWebContentsLookup(
-  bridgePrototype: AgentBrowserBridge,
-  webContentsFromIdMock: Mock
-): void {
-  Object.defineProperty(bridgePrototype, 'getWebContents', {
+// Dynamic require('electron') bypasses the module mock; override the page lookup.
+export function overrideBridgeWebContentsLookup(webContentsFromIdMock: Mock): void {
+  Object.defineProperty(RegisteredBrowserPages.prototype, 'getWebContents', {
     configurable: true,
     enumerable: true,
     writable: true,
@@ -168,7 +167,7 @@ export function agentBrowserCommandOf(
   }
   let start = 0
   while (args[start]?.startsWith('--')) {
-    start += 2
+    start += args[start] === '--json' ? 1 : 2
   }
   return args.slice(start).filter((arg) => arg !== '--json')
 }

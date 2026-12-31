@@ -2,11 +2,8 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { useRef, useState } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type {
-  GitStatusEntry,
-  GitUpstreamStatus
-} from '../../../../../../shared/git/status/git-status-types'
-import type { GitPushTarget } from '../../../../../../shared/worktree/types'
+import type { GitStatusEntry, GitUpstreamStatus } from '#shared/git/status/git-status-types'
+import type { GitPushTarget } from '#shared/worktree/types'
 import { useAppStore } from '@/store/index'
 import type { ChecksPanelGitStatusSnapshot } from './checks-panel-git-status-snapshot'
 
@@ -42,8 +39,8 @@ type FixtureFields<T> = T extends (...args: never[]) => unknown
     ? { [Key in keyof T]?: FixtureFields<T[Key]> }
     : T
 
-function panelModel(value: FixtureFields<EffectsInput>): EffectsInput {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: supplies every field the git status effects read; the rest of the panel model is unused here.
+function panelGroups(value: FixtureFields<EffectsInput>): EffectsInput {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: supplies every field the git status effects read; the rest of the groups are unused here.
   return value as EffectsInput
 }
 
@@ -87,35 +84,33 @@ function useChecksPanelGitStatusHost(pushTarget: GitPushTarget | null): () => vo
   const gitStatusSnapshotRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const eligibilityHeadOidRef = useRef<string | null>(null)
   useChecksPanelGitStatusEffects(
-    panelModel({
-      activeConnectionId: null,
-      activeWorktreeId: WORKTREE_ID,
-      activeWorktreePath: '/fixture/repo',
-      activeWorktreePushTarget: pushTarget,
-      branch: 'feature',
-      eligibilityHeadOidRef,
-      eligibilityRefreshNonce: 0,
-      getHostedReviewCreationEligibility,
-      gitStatusInvalidation,
-      gitStatusReadyForPanelContext: false,
-      gitStatusRefreshNonce,
-      gitStatusSnapshot,
-      gitStatusSnapshotRetryTimerRef,
-      isFolder: false,
-      isPanelVisible: true,
-      localExecutionScope: 'host',
-      ownerTarget: OWNER_TARGET,
-      panelContextKey: CONTEXT_KEY,
-      panelContextKeyRef,
-      remoteStatusInvalidation,
-      repo: REPO,
-      repoConnectionId: null,
-      runtimeEnvironmentId: null,
-      setGitStatusProbeErrorContextKey,
-      setGitStatusRefreshNonce,
-      setGitStatusSnapshot,
-      setHostedReviewCreationSnapshot,
-      updateWorktreeGitIdentity
+    panelGroups({
+      workspace: {
+        activeConnectionId: null,
+        activeWorktreeId: WORKTREE_ID,
+        activeWorktreePath: '/fixture/repo',
+        activeWorktreePushTarget: pushTarget,
+        branch: 'feature',
+        localExecutionScope: 'host',
+        ownerTarget: OWNER_TARGET,
+        repo: REPO,
+        repoConnectionId: null,
+        runtimeEnvironmentId: null
+      },
+      panel: { isPanelVisible: true, panelContextKey: CONTEXT_KEY, panelContextKeyRef },
+      creation: { eligibilityRefreshNonce: 0, setHostedReviewCreationSnapshot },
+      gitStatus: {
+        gitStatusInvalidation,
+        gitStatusRefreshNonce,
+        gitStatusSnapshot,
+        gitStatusSnapshotRetryTimerRef,
+        remoteStatusInvalidation,
+        setGitStatusProbeErrorContextKey,
+        setGitStatusRefreshNonce,
+        setGitStatusSnapshot
+      },
+      review: { isFolder: false },
+      eligibility: { eligibilityHeadOidRef, gitStatusReadyForPanelContext: false }
     })
   )
   return () => setGitStatusRefreshNonce((value) => value + 1)
@@ -138,6 +133,7 @@ function reads(): { status: number; upstream: number } {
 beforeEach(() => {
   vi.useFakeTimers()
   useAppStore.setState(useAppStore.getInitialState(), true)
+  useAppStore.setState({ updateWorktreeGitIdentity, getHostedReviewCreationEligibility })
   mocks.getRuntimeGitStatus.mockReset().mockImplementation(async () => ({
     entries: worktree.entries,
     conflictOperation: 'unknown',

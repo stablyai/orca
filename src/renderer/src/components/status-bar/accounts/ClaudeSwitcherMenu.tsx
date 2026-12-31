@@ -2,7 +2,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type React from 'react'
 import { useMemo } from 'react'
 import { ProviderDetailsMenu } from '../usage/ProviderDetailsMenu'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   accountOwnerFor,
   wslHostDistroForTarget
@@ -21,7 +21,6 @@ export type ClaudeSwitcherMenuProps = {
   iconOnly?: boolean
   asSubmenu?: boolean
   triggerContent?: React.ReactNode
-  renderTriggerContent?: (rowAction: React.ReactNode) => React.ReactNode
 } & (
   | { chatAction: ChatAccountAction; ownerUsage?: never }
   /** The status bar's owner observation: rows list that owner's accounts and readings. */

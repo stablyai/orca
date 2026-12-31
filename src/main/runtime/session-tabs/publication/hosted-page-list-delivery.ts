@@ -1,12 +1,14 @@
-import type { ClientHostedPageReconciliationWindow } from '../../browser/client-pages/client-hosted-page-reconciliation-window'
-import type { ClientHostedPageObservation } from '../../construction/runtime-identity-state'
+import type {
+  ClientHostedPageObservation,
+  ClientHostedPageReconciliationWindow
+} from '../../browser/client-pages/client-hosted-page-reconciliation-window'
 import type { SessionTabListName } from '../../client/navigation/client-session-tab-selection'
 import type { MobileSessionTabListeners } from './mobile-session-tab-listeners'
 import type { SessionTabsPublication } from './session-tabs-publication'
 import { tabListOfPty } from '../person/person-workspace-target'
 import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 
-export type HostedPageListDeliveryHost = {
+type HostedPageListDeliveryHost = {
   readonly reconciliation: Pick<ClientHostedPageReconciliationWindow, 'markReconciled' | 'observe'>
   readonly listeners: MobileSessionTabListeners
   readonly publication: SessionTabsPublication

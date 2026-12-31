@@ -3,14 +3,14 @@ import type { WorktreeSlice } from '../worktree-slice-contract'
 import {
   getActiveSidebarWorkspaceId,
   parseWorkspaceKey
-} from '../../../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/workspace/identity/workspace-scope'
 import {
   getCyclicWorktreeLineageChildIds,
   isValidResolvedWorktreeLineageEdge
-} from '../../../../../../shared/worktree/lineage/resolved-worktree-lineage'
-import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/worktree/lineage/resolved-worktree-lineage'
+import type { WorktreeLineage } from '#shared/worktree/lineage-types'
+import type { Worktree } from '#shared/worktree/types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { getIndexedWorktreesById } from '../listing/worktree-catalog-index'
 import { worktreeOwnerHostIds } from '@/lib/workspace/ownership/workspace-catalog-owner-index'
 import { selectWorktreesByRepo } from '../../../workspaces/catalog/workspace-record-fields'
@@ -140,6 +140,7 @@ export function createSetWorktreesPinnedAndReveal(
       get().revealWorktreeInSidebar(revealWorktreeId, {
         behavior: 'smooth',
         highlight: true,
+        unfoldSection: true,
         ...(revealHostId ? { executionHostId: revealHostId } : {})
       })
     }

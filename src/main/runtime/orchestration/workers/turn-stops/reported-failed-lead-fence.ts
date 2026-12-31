@@ -1,4 +1,4 @@
-import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { hasRelayedWorkerReport } from '../../db/worker-presence/worker-presence-store'
 import type { WorkerRest } from './worker-presence-report'
@@ -24,7 +24,7 @@ export function reportedFailedLeadFence(
   const id = stopReportId(dispatchId, fence)
   const reported =
     target.kind === 'local'
-      ? db.getMessageById(id) !== undefined
+      ? db.inbox.getMessageById(id) !== undefined
       : hasRelayedWorkerReport(db, dispatchId, id)
   return reported ? fence : null
 }

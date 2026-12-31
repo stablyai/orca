@@ -45,7 +45,7 @@ export function MobileNativeChatCardButton({
 }: {
   action: MobileNativeChatCardAction
   kind?: 'filled' | 'soft'
-  /** Splits its row with the buttons beside it; else it is as wide as its words. */
+  /** Splits its row with the button beside it; else it has the row to itself. */
   shares?: boolean
   fontScale?: number
 }): React.JSX.Element {
@@ -72,12 +72,7 @@ export function MobileNativeChatCardButton({
         <MotionView
           style={[swapping && styles.swapping, cssTransition(['opacity'], SWAP_MS, EASE_OUT)]}
         >
-          <Text
-            numberOfLines={1}
-            style={[styles.label, { color: ink }, scaledType(15, fontScale, 5)]}
-          >
-            {shown}
-          </Text>
+          <Text style={[styles.label, { color: ink }, scaledType(15, fontScale, 5)]}>{shown}</Text>
         </MotionView>
       }
       spinnerColor={ink}
@@ -89,12 +84,20 @@ const stylesSheet = themedStyleSheet((colors) => ({
   button: {
     minHeight: CHAT_CARD_BUTTON,
     paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xsm,
     borderRadius: radii.control,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center'
   },
-  shares: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0 },
+  // Less side padding, so a short label keeps to one line in half a 320 pt phone's card.
+  shares: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 0,
+    minWidth: 0,
+    paddingHorizontal: spacing.xsm
+  },
   filled: { backgroundColor: colors.textPrimary },
   soft: { backgroundColor: colors.translucentFill },
   label: { fontWeight: '600', textAlign: 'center' },

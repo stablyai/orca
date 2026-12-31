@@ -6,12 +6,12 @@ import type { SessionRelevantField } from './workspace-session'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
-} from '../../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   attachHostSessionShadow,
   type HostSessionWriteMode,
@@ -26,7 +26,7 @@ import {
 import {
   buildWorktreeIdByTabId,
   extendWorktreeIdByTabId
-} from '../../../../../shared/workspace-session/workspace-session-host-records'
+} from '#shared/workspace-session/workspace-session-host-records'
 import {
   windowAcknowledgedSessionEntries,
   type AcknowledgedWorkspaceSessionEntries
@@ -49,7 +49,7 @@ import {
   withTeammateViewGlobalsRouted,
   withoutTeammateViewSlices
 } from './workspace-session-view-routing'
-import type { WindowViewRecord } from '../../../../../shared/workspace-layout/persistence/window-view-record'
+import type { WindowViewRecord } from '#shared/workspace-layout/persistence/window-view-record'
 import { settleWindowLayoutCopies, withMainOwnedView } from './main-owned-session-saves'
 import {
   completeSecondarySelectionFields,
@@ -154,23 +154,34 @@ export function patchWorkspaceSessionByHost(
     patch
   )
   const local = (slices[LOCAL_EXECUTION_HOST_ID] ?? patch) as WorkspaceSessionPatch
+  let isSkipped = false
+  const onSkipped = (): void => {
+    isSkipped = true
+  }
   const localSlice = patchHostSlice(
     api,
     local,
     LOCAL_EXECUTION_HOST_ID,
     acknowledged,
+    onSkipped,
     (diffPatch) => completeSecondarySelectionFields(diffPatch, state)
   )
   const localWrite = localSlice.then(() => {})
   const hostWrites = nonLocalHostSessionEntries(slices).map(([hostId, slice]) =>
-    patchHostSlice(api, withoutNonLocalMainOwnedGlobals(slice), hostId, acknowledged).catch(
-      (err: unknown) => {
-        console.warn(`[session] host partition patch failed for ${hostId}:`, err)
-        throw err
-      }
-    )
+    patchHostSlice(
+      api,
+      withoutNonLocalMainOwnedGlobals(slice),
+      hostId,
+      acknowledged,
+      onSkipped
+    ).catch((err: unknown) => {
+      console.warn(`[session] host partition patch failed for ${hostId}:`, err)
+      throw err
+    })
   )
-  const written = settleSessionWrites([localSlice, ...hostWrites])
+  const written = settleSessionWrites([localSlice, ...hostWrites]).then(() =>
+    isSkipped ? { isSkipped } : undefined
+  )
   settleAcknowledgement?.(written)
   // Why: a host failure must not surface as an unhandled rejection on the upload chain's promise.
   localWrite.catch(() => {})

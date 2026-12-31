@@ -3,7 +3,7 @@ import { CornerDownLeft } from 'lucide-react'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useBotWorkspaceActivityStatus } from '../../home-chat/use-bot-home-status'
-import { BOT_SIDEBAR_ROW_CLASS_NAME } from '../../BotSidebarRow'
+import { BOT_SIDEBAR_ROW_CLASS_NAME } from './BotSidebarRow'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { botRefKey } from '@/lib/bot-hosts'
@@ -16,19 +16,19 @@ import {
   useWindowOwnershipIndex
 } from '@/lib/workspace/ownership/window-ownership-index'
 import { cn } from '@/lib/class-names'
-import type { Bot } from '../../../../../../shared/bot-types'
-import type { BotGroup } from '../../../../../../shared/bots/bot-group'
-import { botGroupFaces } from '../../../../../../shared/bots/groups/bot-group-face-layout'
-import { foldBotStatus } from '../../../../../../shared/bots/sidebar/bot-row-status'
-import { botGroupMemberBots } from '../../../../../../shared/bots/groups/bot-group-roster'
+import type { Bot } from '#shared/bot-types'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
+import { botGroupFaces } from '#shared/bots/groups/bot-group-face-layout'
+import { foldBotStatus } from '#shared/bots/sidebar/bot-row-status'
+import { botGroupMemberBots } from '#shared/bots/groups/bot-group-roster'
 import {
   botPurposeSnippet,
   splitBotSearchText,
   type BotSearchMatch,
   type BotSearchRange
-} from '../../../../../../shared/bots/sidebar/bot-sidebar-search'
-import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
-import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/bots/sidebar/bot-sidebar-search'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   BotAvatarStatusBadge,
   botAvatarBadgeCutout,
@@ -36,8 +36,8 @@ import {
 } from '../../avatars/bot-avatar-status-badge'
 import { BotAvatar } from '../../avatars/BotAvatar'
 import { BotGroupFaces } from '../../groups/BotGroupFaces'
-import { BotGroupContextMenuBody, BotRowContextMenuBody } from '../../BotRowContextMenu'
-import { botSidebarEntryKey } from '../../bot-sidebar-entry-keys'
+import { BotGroupContextMenuBody, BotRowContextMenuBody } from './BotRowContextMenu'
+import { botSidebarEntryKey } from '../../hosts/bot-sidebar-entry-keys'
 import { BotTeamShareDialogHost } from '../../team-share/BotTeamShareDialogHost'
 
 export type BotSearchEntry =

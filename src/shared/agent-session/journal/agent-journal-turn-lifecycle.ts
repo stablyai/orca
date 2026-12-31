@@ -1,7 +1,7 @@
 import type { AgentJournalTurnOutcome } from '../../agent-status/lifecycle/agent-turn-outcome'
 import type { AgentSessionContextUsage } from '../conversation-context/agent-session-context-usage'
 
-export const AGENT_JOURNAL_TURN_LIFECYCLE_STATES = [
+const AGENT_JOURNAL_TURN_LIFECYCLE_STATES = [
   'running',
   'completed',
   'interrupted',
@@ -35,6 +35,14 @@ export type AgentJournalTurnLifecycle = {
   /** On a turn a conversation command opened: the provider turn that carried out the command,
    *  once the provider opened one. Nothing else re-derives it after the command settles. */
   providerTurnId?: string
+  /** Helpers announced on this turn. An empty array means reread their spawns on the next rebuild. */
+  codexSpawnedHelpers?: { id: string; label: string | null }[]
   /** Root turn whose background task notification opened this turn; chained notifications keep the root. */
   originTurnItemId?: string
+  /** Tool calls whose background work opened this turn or reported during it. Empty when any is
+   *  unknown; absent on rows from older hosts. */
+  originCallIds?: string[]
+  /** Replaces originTurnItemId when one reply answers several: the root turns whose background
+   *  results it answers, and this turn's own key when it also answers anything else. */
+  answeredTurnItemIds?: string[]
 }

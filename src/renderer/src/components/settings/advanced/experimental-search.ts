@@ -1,4 +1,4 @@
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translate } from '@/i18n/i18n'
@@ -132,22 +132,51 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
           ['settings.experimental.macTerminalHostIdentity.kw.terminal', 'terminal']
         ])
       },
-      slackQuestionCards: {
+      shallowCloneRepack: {
         title: translate(
-          'settings.experimental.slackQuestionCards.title',
-          'Slack question cards for Bots'
+          'settings.experimental.shallowCloneRepack.title',
+          'Tidy Git storage in shallow clones'
         ),
         description: translate(
-          'settings.experimental.slackQuestionCards.description',
-          'Bots ask in Slack with a card when an item needs your answer.'
+          'settings.experimental.shallowCloneRepack.description',
+          'Combine Git’s pack files when a clone with partial history collects too many, so Git stays fast. Orca already does this for full clones. Needs Git 2.56 or later.'
         ),
         keywords: searchKeywords([
           ['auto.components.settings.experimental.search.0d24759f14', 'experimental'],
-          ['settings.experimental.slackQuestionCards.kw.slack', 'slack'],
-          ['settings.experimental.slackQuestionCards.kw.question', 'question'],
-          ['settings.experimental.slackQuestionCards.kw.cards', 'cards'],
-          ['settings.experimental.slackQuestionCards.kw.bots', 'bots'],
-          ['settings.experimental.slackQuestionCards.kw.items', 'items']
+          ['settings.experimental.shallowCloneRepack.kw.git', 'git'],
+          ['settings.experimental.shallowCloneRepack.kw.repack', 'repack'],
+          ['settings.experimental.shallowCloneRepack.kw.maintenance', 'maintenance'],
+          ['settings.experimental.shallowCloneRepack.kw.disk', 'disk']
+        ])
+      },
+      unifiedSidebar: {
+        title: translate('settings.experimental.unifiedSidebar.title', 'Unified sidebar'),
+        description: translate(
+          'settings.experimental.unifiedSidebar.description',
+          'Threads and workspaces share one sidebar list, and New opens a start page instead of the create dialog. Replaces the Threads section. Thread history stays on this computer.'
+        ),
+        keywords: searchKeywords([
+          ['auto.components.settings.experimental.search.0d24759f14', 'experimental'],
+          ['settings.experimental.unifiedSidebar.kw.sidebar', 'sidebar'],
+          ['settings.experimental.unifiedSidebar.kw.threads', 'threads'],
+          ['settings.experimental.unifiedSidebar.kw.workspaces', 'workspaces'],
+          ['settings.experimental.unifiedSidebar.kw.projects', 'projects'],
+          ['settings.experimental.unifiedSidebar.kw.archive', 'archive'],
+          ['settings.unifiedSidebar.newChatsStartIn', 'New chats start in']
+        ])
+      },
+      newAgentLoader: {
+        title: translate('settings.experimental.newAgentLoader.title', 'New agent loader'),
+        description: translate(
+          'settings.experimental.newAgentLoader.description',
+          'Show moving dots instead of a spinning ring while an agent works.'
+        ),
+        keywords: searchKeywords([
+          ['auto.components.settings.experimental.search.0d24759f14', 'experimental'],
+          ['settings.experimental.newAgentLoader.kw.loader', 'loader'],
+          ['settings.experimental.newAgentLoader.kw.spinner', 'spinner'],
+          ['settings.experimental.newAgentLoader.kw.animation', 'animation'],
+          ['settings.experimental.newAgentLoader.kw.working', 'working']
         ])
       }
     }) satisfies Record<string, SettingsSearchEntry>
@@ -155,7 +184,7 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
 
 /** Experiments new users no longer see. Their rows and search entries stay only for people who
  *  already turned them on, so nobody loses a feature they use. */
-export type OptInOnlyExperimentKey = 'agentDashboard'
+type OptInOnlyExperimentKey = 'agentDashboard'
 
 export type OptInOnlyExperimentVisibility = Record<OptInOnlyExperimentKey, boolean>
 

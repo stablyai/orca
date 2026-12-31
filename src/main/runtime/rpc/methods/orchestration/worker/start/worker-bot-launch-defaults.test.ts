@@ -1,18 +1,18 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { formatOrcaSessionAddress } from '../../../../../../../shared/agent-session/identity/orca-session-address'
-import { testOrcaSessionId } from '../../../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
-import { refuse } from '../../../../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { formatOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
+import { refuse } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
-} from '../../../../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
-import type { Bot } from '../../../../../../../shared/bot-types'
+} from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import type { Bot } from '#shared/bot-types'
 import {
   ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
   ORCHESTRATION_FEDERATION_RUNTIME_CAPABILITY,
   ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
-} from '../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
-import { makeTestBot } from '../../../../../../bots/bot.test-fixture'
+} from '#shared/orchestration/orchestration-runtime-capabilities'
+import { makeTestBot } from '../../../../../../bots/core/bot.test-fixture'
 import type { StructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredAgentRuntimeMetadata } from '../../../../../agent-session/installation/structured-agent-runtime-metadata'
@@ -70,7 +70,7 @@ async function startFromChat(start: Start) {
       'Test stops at chat creation.'
     )
   })
-  vi.spyOn(runtime.bots, 'list').mockReturnValue([
+  vi.spyOn(runtime.parts.bots.records, 'list').mockReturnValue([
     makeTestBot({
       folderWorkspaceId: HOME,
       agent: 'claude',
@@ -78,36 +78,37 @@ async function startFromChat(start: Start) {
     })
   ])
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub supplies only the settings read by worker and chat seeding.
-  vi.spyOn(runtime, 'requireStore').mockReturnValue({
+  vi.spyOn(runtime.parts.host, 'requireStore').mockReturnValue({
     getSettings: () => ({
       nativeChatPermissionMode: 'ask',
       agentCmdOverrides: start.claudeCommand ? { claude: start.claudeCommand } : {}
     })
   } as never)
-  vi.spyOn(runtime, 'getStructuredAgentSessionCreateSupport').mockImplementation(async (place) =>
-    start.chatSupported === false ||
-    (start.newWorkspaceTakesChats === false && place === `id:${NEW_WORKSPACE}`)
-      ? { supported: false, reason: 'agent' }
-      : { supported: true }
+  vi.spyOn(runtime.parts.chatHost, 'getStructuredAgentSessionCreateSupport').mockImplementation(
+    async (place) =>
+      start.chatSupported === false ||
+      (start.newWorkspaceTakesChats === false && place === `id:${NEW_WORKSPACE}`)
+        ? { supported: false, reason: 'agent' }
+        : { supported: true }
   )
-  vi.spyOn(runtime, 'startsOrchestrationAgentOnNativeHost').mockResolvedValue(
+  vi.spyOn(runtime.parts.workers, 'startsOrchestrationAgentOnNativeHost').mockResolvedValue(
     start.onNativeHost ?? true
   )
-  vi.spyOn(runtime, 'probeOrchestrationOpenCodeModelLaunchSupport').mockRejectedValue(
+  vi.spyOn(runtime.parts.workers, 'probeOrchestrationOpenCodeModelLaunchSupport').mockRejectedValue(
     new OrchestrationError('capability_unsupported', 'OpenCode version not verified.')
   )
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: worker start reads only the repo's identity and host fields.
   vi.spyOn(runtime, 'showRepo').mockResolvedValue({ id: 'repo', path: '/repo' } as never)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: worker start reads only the workspace it created.
-  vi.spyOn(runtime, 'createManagedWorktree').mockResolvedValue({
+  vi.spyOn(runtime.parts.workspaceCreation, 'createManagedWorktree').mockResolvedValue({
     worktree: { id: NEW_WORKSPACE, displayName: 'new' }
   } as never)
-  vi.spyOn(runtime, 'listTerminals').mockResolvedValue({
+  vi.spyOn(runtime.parts.queries, 'listTerminals').mockResolvedValue({
     terminals: [],
     totalCount: 0,
     truncated: false
   })
-  vi.spyOn(runtime, 'resolveOrchestrationWorkerServer').mockResolvedValue({
+  vi.spyOn(runtime.parts.orchestration, 'resolveOrchestrationWorkerServer').mockResolvedValue({
     environmentId: 'env_server',
     name: 'server',
     peerFingerprint: 'fp_server',
@@ -115,7 +116,7 @@ async function startFromChat(start: Start) {
     pairingRevision: 1
   })
   const callServer = vi
-    .spyOn(runtime, 'callOrchestrationWorkerServer')
+    .spyOn(runtime.parts.orchestration, 'callOrchestrationWorkerServer')
     .mockImplementation(async (_server, method) => {
       if (method === 'status.get') {
         return {
@@ -129,8 +130,8 @@ async function startFromChat(start: Start) {
       }
       throw new Error('Test stops at the start sent to the server.')
     })
-  vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue()
-  vi.spyOn(runtime, 'resolveStructuredAgentSessionCreateIntent').mockImplementation(
+  vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue()
+  vi.spyOn(runtime.parts.chatHost, 'resolveStructuredAgentSessionCreateIntent').mockImplementation(
     async ({ envelope, agent }) => ({
       envelope: { ...envelope, expectedRuntimeFence: null, payloadFingerprint: '' },
       provider: agent,
@@ -189,7 +190,7 @@ async function startFromChat(start: Start) {
         model: seeded.options?.model,
         effort: seeded.options?.effort
       },
-      terminal: vi.mocked(runtime.createTerminal).mock.lastCall?.[1],
+      terminal: vi.mocked(runtime.parts.launches.createTerminal).mock.lastCall?.[1],
       sentToServer: callServer.mock.calls.find(
         ([, method]) => method === 'orchestration.federationAttachStart'
       )?.[2]

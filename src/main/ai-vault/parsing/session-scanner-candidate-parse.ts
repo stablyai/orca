@@ -1,3 +1,4 @@
+import { recoverClaudeJournalTurns } from '../scanners/orca-journal/session-scanner-orca-journal-sources'
 import { isTranscriptSourceFailure } from './session-scanner-jsonl-reader'
 import {
   physicalSessionCandidates,
@@ -5,7 +6,7 @@ import {
   type SessionFileChoice,
   type SessionParseResult
 } from '../session-scanner-types'
-import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 import { isTextTaskRequestSession } from './text-task-request-sessions'
 import { candidateFileTime } from '../scanners/antigravity/antigravity-transcript-candidates'
 import {
@@ -14,9 +15,9 @@ import {
   isAiVaultSessionRecoverableEmpty,
   type AiVaultScanIssue,
   type AiVaultSession
-} from '../../../shared/ai-vault/contracts/ai-vault-types'
-import { aiVaultScanIssueText } from '../../../shared/ai-vault/scanning/ai-vault-scan-issue-copy'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+} from '#shared/ai-vault/contracts/ai-vault-types'
+import { aiVaultScanIssueText } from '#shared/ai-vault/scanning/ai-vault-scan-issue-copy'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { ScannedSessionCollection } from './session-root-dedup'
 import type { AntigravityWorkspaceResolver } from '../scanners/antigravity/session-scanner-antigravity-history'
 import { activeAntigravityScanTitle } from '../scanners/antigravity/antigravity-workspace-scan'
@@ -219,6 +220,21 @@ export async function parseSessionCandidate(
       context.listed
     )
     let session = cached
+    let journalIssue: AiVaultScanIssue | undefined
+    if (session?.agent === 'claude' && !isAiVaultSessionResumableContent(session)) {
+      try {
+        session = await recoverClaudeJournalTurns(session, platform)
+      } catch (error) {
+        throwIfAiVaultScanCancelled(signal)
+        // A failed journal read must not discard the native title or subagent transcripts.
+        journalIssue = {
+          executionHostId,
+          agent: session.agent,
+          path: session.filePath,
+          ...scanIssueTextFromError(error)
+        }
+      }
+    }
     if (session && candidate.antigravityHistoryPath && antigravityWorkspaceResolver) {
       session = await antigravityWorkspaceResolver.enrich(session, candidate.antigravityHistoryPath)
       const admitted =
@@ -251,7 +267,7 @@ export async function parseSessionCandidate(
     }
     return {
       session: listed,
-      issue: unreadableTranscriptIssue(candidate, session, executionHostId)
+      issue: journalIssue ?? unreadableTranscriptIssue(candidate, session, executionHostId)
     }
   } catch (err) {
     return {

@@ -1,13 +1,14 @@
+import { isValidCustomAcpAgentId } from '#shared/acp/custom-acp-agents'
 import type { ResumeInvocation } from './resume-invocations'
-import type { StructuredAgentId } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
-import type { AgentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import { isCursorAcpSessionStorePath } from '../../../shared/ai-vault/session-display/cursor-acp-session-path'
+import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import { isCursorAcpSessionStorePath } from '#shared/ai-vault/session-display/cursor-acp-session-path'
 import {
   isOrcaJournalSessionPath,
   splitOrcaJournalSessionPath
-} from '../../../shared/ai-vault/session-display/orca-journal-session-path'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+} from '#shared/ai-vault/session-display/orca-journal-session-path'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   STRUCTURED_AGENT_RUNTIME_METADATA,
   structuredAgentRuntimeMetadata
@@ -185,7 +186,13 @@ for (const { definition, sessionHistory } of STRUCTURED_AGENT_RUNTIME_METADATA) 
 }
 
 export function historyRowOwners(rowAgent: string): readonly StructuredAgentId[] {
-  return HISTORY_ROW_OWNERS.get(rowAgent) ?? []
+  const builtIn = HISTORY_ROW_OWNERS.get(rowAgent)
+  if (builtIn) {
+    return builtIn
+  }
+  return structuredAgentRuntimeMetadata(rowAgent) !== null || isValidCustomAcpAgentId(rowAgent)
+    ? [rowAgent]
+    : []
 }
 /** Match path-derived ownership only within the request's local or WSL distro namespace. */
 export function ownershipMatchesResumePath(

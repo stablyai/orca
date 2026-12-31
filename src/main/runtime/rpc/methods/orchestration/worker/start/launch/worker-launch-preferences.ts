@@ -4,18 +4,21 @@ import {
   isStructuredOnlyWorkerLaunchPreferences,
   structuredOnlyModelLaunchRefusal
 } from '../../../../../../../../shared/agent-launch/choices/agent-launch-model-preferences'
-import { yieldAgentChoicesToArgs } from '../../../../../../../../shared/agent-launch/choices/agent-choice-layers'
-import { AGENT_COMMAND_OVERRIDE_CONFLICT } from '../../../../../../../../shared/agent-launch/startup/tui-agent-launch-command'
+import { yieldAgentChoicesToArgs } from '#shared/agent-launch/choices/agent-choice-layers'
+import { AGENT_COMMAND_OVERRIDE_CONFLICT } from '#shared/agent-launch/startup/tui-agent-launch-command'
 import {
   resolveStartupShell,
   tokenizeStartupCommand
-} from '../../../../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
+} from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import type { AgentLaunchSurface } from '#shared/agent-launch/contracts/agent-launch-surface'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-config'
-import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
+import type { RuntimeHostPart } from '../../../../../../construction/runtime-host-part'
+import type { AgentMailPart } from '../../../../../../orchestration/mailbox/agent-mail-part'
 import type { AgentMessageSender } from '../../../../../../../../shared/agent-session/journal/agent-session-message-source'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
+import { structuredWorkerSession } from '../../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 
 export type OrchestrationWorkerLaunchSelection = {
   agent: TuiAgent | null
@@ -26,6 +29,8 @@ export type OrchestrationWorkerLaunchSelection = {
 export type OrchestrationWorkerLaunchReceipt = {
   requested: OrchestrationWorkerLaunchSelection
   effective: (OrchestrationWorkerLaunchSelection & { savedArguments?: string[] }) | null
+  /** Where a reused worker's model and effort were read; absent for a launch and on older hosts. */
+  effectiveSource?: 'session' | 'unavailable'
 }
 
 export type ResolvedWorkerLaunch = {
@@ -63,23 +68,27 @@ export function structuredWorkerLaunchReceipt(
   }
 }
 
-/** A reuse start launches nothing; the agent already running there is its effective agent, so
- *  mail from a start that never binds still names it. */
+/** A reuse start launches nothing: what already runs there is its effective launch, so mail from a
+ *  start that never binds still names it. A terminal's model can change unseen, so it is unavailable. */
 export function reusedWorkerLaunchReceipt(
-  runtime: Pick<OrcaRuntimeService, 'orchestrationSenderNames'>,
+  mail: Pick<AgentMailPart, 'orchestrationSenderNames'>,
   receipt: OrchestrationWorkerLaunchReceipt,
   party: AgentMessageSender['party']
 ): OrchestrationWorkerLaunchReceipt {
-  if (receipt.effective?.agent) {
-    return receipt
+  const liveAgent = mail.orchestrationSenderNames.liveAgentOf(party)
+  const session = party.orcaSessionId
+    ? structuredWorkerSession({ sessionId: party.orcaSessionId })
+    : undefined
+  const running = session?.kind === 'here' ? session.record : undefined
+  return {
+    ...receipt,
+    effective: {
+      agent: receipt.effective?.agent ?? (isTuiAgent(liveAgent) ? liveAgent : null),
+      model: running?.options?.model ?? null,
+      effort: running?.options?.effort ?? null
+    },
+    effectiveSource: running ? 'session' : 'unavailable'
   }
-  const running = runtime.orchestrationSenderNames.liveAgentOf(party)
-  return isTuiAgent(running)
-    ? {
-        ...receipt,
-        effective: { ...(receipt.effective ?? receipt.requested), agent: running }
-      }
-    : receipt
 }
 
 export function createPendingWorkerLaunchReceipt(args: {
@@ -181,11 +190,11 @@ export function resolveWorkerLaunchPreferences(
 
 /** Why a terminal cannot add these preferences to the user's own command for the agent, which already sets one. */
 export function agentCommandOverrideRefusal(
-  runtime: Pick<OrcaRuntimeService, 'requireStore'>,
+  host: Pick<RuntimeHostPart, 'requireStore'>,
   agent: TuiAgent,
   { model, effort }: { model?: string; effort?: string }
 ): string | undefined {
-  const override = runtime.requireStore().getSettings().agentCmdOverrides?.[agent]
+  const override = host.requireStore().getSettings().agentCmdOverrides?.[agent]
   if (!override) {
     return undefined
   }
@@ -238,8 +247,10 @@ export function resolveFederatedWorkerLaunchPreferences(args: {
     inheritedLaunchPreferences?: boolean
   }
   createsWorktree: boolean
+  surface?: AgentLaunchSurface
   capabilities?: readonly string[]
   serverName: string
+  listedEfforts?: readonly string[]
 }): {
   model: string | undefined
   effort: string | undefined
@@ -254,8 +265,10 @@ export function resolveFederatedWorkerLaunchPreferences(args: {
     const checked = checkAgentLaunchModelPreferences({
       agent: tuiAgent,
       createsWorktree,
+      ...(args.surface ? { surface: args.surface } : {}),
       model,
-      effort
+      effort,
+      listedEfforts: args.listedEfforts
     })
     if ('refusal' in checked) {
       if (!params.inheritedLaunchPreferences) {

@@ -1,7 +1,7 @@
 import { execFile, type ChildProcess } from 'node:child_process'
 import { closeSync } from 'node:fs'
 import { spawnProcess } from '@orca/process-host'
-import { psLocaleEnvironment } from '../../shared/process-observation/tables/ps-locale-environment'
+import { psLocaleEnvironment } from '#shared/process-observation/tables/ps-locale-environment'
 import { isCompletedCwdLsof, isCompletedTargetedListenerLsof } from './darwin-lsof-completion'
 import { DarwinNetstatListeners } from './darwin-netstat-listeners'
 import { openDarwinPortScanLock } from './darwin-port-scan-lock'

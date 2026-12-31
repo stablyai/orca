@@ -1,4 +1,4 @@
-export type AgentStatusLegacyIngressDestination = '2B' | '6'
+type AgentStatusLegacyIngressDestination = '2B' | '6'
 
 export type AgentStatusLegacyIngressCaller =
   | 'main-status-update'
@@ -8,7 +8,7 @@ export type AgentStatusLegacyIngressCaller =
   | 'relay-status-cache'
   | 'shared-bounded-status-cache'
 
-export type AgentStatusLegacyIngressManifestEntry = {
+type AgentStatusLegacyIngressManifestEntry = {
   caller: AgentStatusLegacyIngressCaller
   sourcePath: string
   reason: string
@@ -18,10 +18,7 @@ export type AgentStatusLegacyIngressManifestEntry = {
   allowedModes: readonly AgentStatusLegacyIngressModeKind[]
 }
 
-export type AgentStatusLegacyIngressModeKind =
-  | 'current-producer'
-  | 'older-peer'
-  | 'persisted-hydration'
+type AgentStatusLegacyIngressModeKind = 'current-producer' | 'older-peer' | 'persisted-hydration'
 
 function entry(
   value: AgentStatusLegacyIngressManifestEntry
@@ -30,10 +27,10 @@ function entry(
 }
 
 /** Every writable legacy ingress. Entries may only disappear as their destination gate lands. */
-export const AGENT_STATUS_LEGACY_INGRESS_MANIFEST = Object.freeze([
+const AGENT_STATUS_LEGACY_INGRESS_MANIFEST = Object.freeze([
   entry({
     caller: 'main-status-update',
-    sourcePath: 'src/main/agent-hooks/server/server-status-application.ts',
+    sourcePath: 'src/main/agent-hooks/server/rows/hook-status-rows.ts',
     reason: 'Hook, OSC, and unsupported-peer observations still use pane ownership in 2A.',
     owner: 'main-agent-hooks',
     destination: '2B',
@@ -42,7 +39,7 @@ export const AGENT_STATUS_LEGACY_INGRESS_MANIFEST = Object.freeze([
   }),
   entry({
     caller: 'main-status-cleanup',
-    sourcePath: 'src/main/agent-hooks/server/server-cleanup.ts',
+    sourcePath: 'src/main/agent-hooks/server/rows/hook-status-rows.ts',
     reason: 'Legacy provider-session remnants preserve resume identity during pane cleanup.',
     owner: 'main-agent-hooks',
     destination: '2B',
@@ -51,7 +48,7 @@ export const AGENT_STATUS_LEGACY_INGRESS_MANIFEST = Object.freeze([
   }),
   entry({
     caller: 'main-pane-alias-transfer',
-    sourcePath: 'src/main/agent-hooks/server/server-authority-aliases.ts',
+    sourcePath: 'src/main/agent-hooks/server/rows/hook-status-rows.ts',
     reason: 'A verified pane remint transfers the existing legacy row without minting a run.',
     owner: 'main-agent-hooks',
     destination: '2B',
@@ -60,7 +57,7 @@ export const AGENT_STATUS_LEGACY_INGRESS_MANIFEST = Object.freeze([
   }),
   entry({
     caller: 'main-status-hydration',
-    sourcePath: 'src/main/agent-hooks/server/last-status-restore.ts',
+    sourcePath: 'src/main/agent-hooks/server/persistence/last-status-restore.ts',
     reason: 'Persisted pane evidence is quarantined until host evidence confirms ownership.',
     owner: 'main-agent-hooks',
     destination: '6',

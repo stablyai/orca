@@ -9,17 +9,17 @@ import {
   SharedBotPhoneGrant,
   SharedBotsPhoneList,
   type SharedBotPhoneShare
-} from '../../../../src/shared/bots/sharing/bot-share-phone'
-import { openBotTeamShareOffer } from '../../../../src/shared/bots/bot-team-share-seal'
+} from '#shared/bots/sharing/bot-share-phone'
+import { openBotTeamShareOffer } from '#shared/bots/sharing/bot-team-share-seal'
 import {
   hashRelayCredential,
   mintRelayCredential
-} from '../../../../src/shared/remote-runtime/relay/relay-credential-hash'
+} from '#shared/remote-runtime/relay/relay-credential-hash'
 import { MOBILE_PAIRED_E2EE_PRIMITIVES as PRIMITIVES } from '../../transport/encryption/mobile-paired-e2ee-primitives'
 import type { UnvalidatedRpcRequestPort } from '../../transport/rpc/unvalidated-rpc-request-port'
 import type { PhoneSharedAgent, PhoneSharedAgentStore } from './phone-shared-agent-store'
-import type { SharedHostRelayCredential } from '../../../../src/shared/remote-runtime/relay/client/shared-host-relay-connection'
-import type { SharedBotHostView } from '../../../../src/shared/bots/shared-with-me/shared-bot-hosts'
+import type { SharedHostRelayCredential } from '#shared/remote-runtime/relay/client/shared-host-relay-connection'
+import type { SharedBotHostView } from '#shared/bots/shared-with-me/shared-bot-hosts'
 
 type Computer = { pairedHostId: string; client: UnvalidatedRpcRequestPort }
 
@@ -55,7 +55,7 @@ export function awaitingKeyView(share: SharedBotPhoneShare): SharedBotHostView {
 // A computer away doesn't hold its follow (and every later one) until it is back.
 const LIST_READ_OPTIONS = { timeoutMs: 15_000, budgetSpansConnect: true }
 
-export type ComputerSharesRead =
+type ComputerSharesRead =
   | { kind: 'ok'; list: SharedBotsPhoneList }
   | { kind: 'refused' }
   | { kind: 'unavailable' }

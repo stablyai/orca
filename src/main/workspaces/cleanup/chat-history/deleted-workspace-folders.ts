@@ -1,10 +1,10 @@
 import { lstat, readdir, readlink, realpath, stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, sep } from 'node:path'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { isWslBackedPath } from '../../../wsl/filesystem/wsl-mapped-drive-last-known'
-import { splitWorktreeId } from '../../../../shared/worktree/id'
-import { buildKnownOrcaWorkspaceLayouts } from '../../../../shared/worktree/visibility/ownership'
+import { splitWorktreeId } from '#shared/worktree/id'
+import { buildKnownOrcaWorkspaceLayouts } from '#shared/worktree/visibility/ownership'
 import { isPathAbsentError } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import { readAllWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { listWorkspaceCleanupOwnedRepos } from '../workspace-cleanup-run-evidence'
@@ -36,7 +36,7 @@ async function provenIdentityOf(path: string): Promise<Identity | null | undefin
 /** What Orca still lists: checkouts, folder projects, bots, workspaces and renamed workspaces' earlier paths. */
 function listedPaths(store: RuntimeStore, botsRoot?: string | null): string[] {
   const paths = store.getRepos().map((repo) => repo.path)
-  for (const folderWorkspace of store.getFolderWorkspaces?.() ?? []) {
+  for (const folderWorkspace of store.getFolderWorkspaces()) {
     paths.push(folderWorkspace.folderPath)
   }
   paths.push(...listedBotHomePaths(store, botsRoot))

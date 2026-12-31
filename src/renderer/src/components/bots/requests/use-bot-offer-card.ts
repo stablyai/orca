@@ -5,20 +5,20 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useTranslate } from '@/i18n/use-translate'
 import { createBot, openBotHomeTabById } from '@/lib/bot-catalog'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { botHostHas } from '@/lib/bot-host-status'
-import { BOTS_TEMPLATES_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
+import { BOTS_TEMPLATES_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import {
   botCreateOfferState,
   proposalCreateParams,
   type BotCreateOfferRecord
-} from '../../../../../shared/bots/create/bot-proposal'
+} from '#shared/bots/create/bot-proposal'
 import {
   UNRESOLVED_OWNER_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { BotCreateParams } from '../../../../../shared/rpc-contract/bots-params'
-import type { BotOfferSourceState } from '../../../../../shared/rpc-contract/bot-remote-offer-params'
+} from '#shared/execution-host/execution-host'
+import type { BotCreateParams } from '#shared/rpc-contract/bots-params'
+import type { BotOfferSourceState } from '#shared/rpc-contract/bot-remote-offer-params'
 import {
   acceptBotOffer,
   botOfferHostError,
@@ -30,7 +30,7 @@ import {
   recoverBotOffer,
   type BotOfferRoute
 } from './bot-offer-acceptance'
-import { botErrorMessage } from '../bot-presentation'
+import { botErrorMessage } from '../core/bot-presentation'
 import { useOwnInstallation } from '../hosts/use-paired-server-client-mentions'
 import type { BotOfferDialogAcceptance } from './use-bot-offer-host-choice'
 

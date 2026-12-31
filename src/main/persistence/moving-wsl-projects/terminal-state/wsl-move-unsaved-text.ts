@@ -2,15 +2,15 @@
 import {
   omitStoredFields,
   pickStoredFields
-} from '../../../../shared/workspace-layout/persistence/stored-record-fields'
-import { EDITOR_DRAFT_FIELDS } from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import { holdsUnsavedText as fileHoldsUnsavedText } from '../../../../shared/workspace-session/repeated-editor-files'
-import { editorFileKey } from '../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
-import type { WslMoveUnsavedFile } from '../../../../shared/wsl-move/wsl-move-typing-lock'
+} from '#shared/workspace-layout/persistence/stored-record-fields'
+import { EDITOR_DRAFT_FIELDS } from '#shared/workspace-layout/persistence/workspace-layout-beside'
+import { holdsUnsavedText as fileHoldsUnsavedText } from '#shared/workspace-session/repeated-editor-files'
+import { editorFileKey } from '#shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import type { WslMoveUnsavedFile } from '#shared/wsl-move/wsl-move-typing-lock'
 import type {
   PersistedOpenFile,
   WorkspaceSessionState
-} from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 
 type OpenFiles = NonNullable<WorkspaceSessionState['openFilesByWorktree']>
 

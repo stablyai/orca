@@ -1,7 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotGroup, BotGroupRemoteMember } from '../../../../../shared/bots/bot-group'
+import type { BotGroup, BotGroupRemoteMember } from '../../../../../shared/bots/groups/bot-group'
 import { savedRemoteMemberBot } from '../../../../../shared/bots/groups/bot-group-roster'
 import {
   parseRoutableExecutionHostId,
@@ -14,7 +14,7 @@ import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-r
 // group's saved remote members map to and from the catalog's bots.
 
 /** A room here can hold this computer's bots and paired computers' bots, never an SSH host's. */
-export function mixable(hostId: ExecutionHostId): boolean {
+function mixable(hostId: ExecutionHostId): boolean {
   const parsed = parseRoutableExecutionHostId(hostId)
   return parsed?.kind === 'local' || parsed?.kind === 'runtime'
 }

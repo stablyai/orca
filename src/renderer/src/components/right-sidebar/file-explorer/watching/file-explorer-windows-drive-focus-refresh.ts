@@ -9,10 +9,10 @@ import {
 import type {
   FileExplorerTreeRefreshOptions,
   FileExplorerTreeRefreshOutcome
-} from '../tree/file-explorer-types'
+} from '@/lib/files/explorer/file-explorer-types'
 
 /** Refreshes once per window focus, skipping a focus that lands while one is still running. */
-export function bindWindowsDriveFocusRefresh(
+function bindWindowsDriveFocusRefresh(
   target: Pick<Window, 'addEventListener' | 'removeEventListener'>,
   refresh: () => Promise<unknown>
 ): () => void {

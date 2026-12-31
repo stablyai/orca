@@ -3,8 +3,9 @@
 import { createDraftOverlay } from '@/store/status-transaction/draft-overlay'
 import { withoutOtherDesktopsOwnTabs } from './other-desktop-browser-tabs'
 import { readBrowserClientHostId } from '../../browser/client-hosting/browser-client-host-identity'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { AppState } from '@/store/types'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
 import {
   buildLayoutFrameSlices,
@@ -21,7 +22,7 @@ import {
   frameRowLiveBindingsPatch
 } from './frame-row-live-bindings'
 import type { FrameTitleChanges } from './frame-title-changes'
-import type { WorkspaceLayoutChangeFrame } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import type { WorkspaceLayoutChangeFrame } from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import {
   type LocalRetirements,
   type LocalWorkspace,
@@ -36,17 +37,21 @@ import { splitWorkspaceSessionByHost } from '@/lib/workspace/persistence/workspa
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type {
   DesktopLayoutView,
   LayoutContentFacts
-} from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import { loadWorkspaceLayoutWithoutReport } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load'
-import { nameBasedLoadContext } from '../../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
+} from '#shared/workspace-layout/persistence/workspace-layout-beside'
+import { loadWorkspaceLayoutWithoutReport } from '#shared/workspace-layout/persistence/workspace-layout-load'
+import { nameBasedLoadContext } from '#shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import type { LayoutFrameSource } from './layout-frame-stream'
-import { arrivingEditorFiles } from '@/store/workspace-layout/frames/frame-editor-draft-patch'
+import {
+  arrivingEditorFiles,
+  marksWorkspaceMissing
+} from '@/store/workspace-layout/frames/frame-editor-draft-patch'
 import { withPendingTabFacts } from '../intents/layout-owner-pending-tab-facts'
 import { heldWithLocalEmptyGroups } from '../server/empty-group-holders'
+import { filesDrawnWithoutText, withUnknownTextsFirst } from '../server/stored-texts-known-here'
 
 export { frameRetiredLocalRowBindingsPatch }
 
@@ -62,7 +67,9 @@ export type LayoutFrameBuildHolds = {
   /** A paired server's frames bring an unsaved text only when its tab arrives from another window. */
   draftsOnArrivalOnly?: boolean
   arrivingFiles?: LayoutFrameSource['arrivingFiles']
-  isShownInAnotherWindow?: (workspaceKey: string) => boolean
+  isShownInAnotherWindow?: (workspaceKey: string, isFileElsewhere?: boolean) => boolean
+  /** The layout last drawn here named no other window that shows the file. */
+  showedFileAlone?: (workspaceKey: string, filePath: string) => boolean
 }
 
 export type LayoutFrameBuildPatch = Partial<AppState>
@@ -110,22 +117,52 @@ function patchFromSlices(
   viewAndFacts: { view: DesktopLayoutView; facts: LayoutContentFacts },
   holds: LayoutFrameBuildHolds
 ): LayoutFrameBuildPatch {
-  const built = buildLayoutFrameSlices(sliceInput(cache, keys, viewAndFacts, holds))
+  const slices = buildLayoutFrameSlices(sliceInput(cache, keys, viewAndFacts, holds))
+  const built = holds.draftsOnArrivalOnly ? withUnknownTextsFirst(state, slices) : slices
+  const isKeptByKeepMissingTexts = ({ worktreeId, runtimeEnvironmentId }: OpenFile): boolean =>
+    !runtimeEnvironmentId && marksWorkspaceMissing(cache[worktreeId])
   return buildLayoutFrameStorePatch(
     state,
     built,
     keys,
     holds.keepsTerminalLayout,
     holds.newRowFields,
-    heldWithLocalEmptyGroups(state, keys, holds.held),
+    heldWithLocalEmptyGroups(
+      state,
+      keys,
+      holds.held,
+      (key) =>
+        key in cache &&
+        !built.groupsByWorktree[key]?.length &&
+        // Its tabs may sit in another window, in a main group with the root's id.
+        !holds.isShownInAnotherWindow?.(key)
+    ),
     holds.draftsOnArrivalOnly &&
       arrivingEditorFiles(
         state.unifiedTabsByWorktree,
         built.unifiedTabsByWorktree,
         keys,
-        holds.arrivingFiles
+        holds.arrivingFiles,
+        filesDrawnWithoutText(state, built.editorDrafts)
       ),
-    holds.isShownInAnotherWindow
+    (file) => {
+      const { worktreeId, filePath } = file
+      const layout = cache[worktreeId]
+      return (
+        !layout ||
+        isKeptByKeepMissingTexts(file) ||
+        (holds.isShownInAnotherWindow?.(
+          worktreeId,
+          layout.filesInOtherWindows?.includes(filePath)
+        ) ??
+          false)
+      )
+    },
+    // Both lists: two windows can lose the same file in one update, and then only the owner keeps its text.
+    (file) =>
+      !isKeptByKeepMissingTexts(file) &&
+      cache[file.worktreeId]?.filesInOtherWindows?.includes(file.filePath) === false &&
+      holds.showedFileAlone?.(file.worktreeId, file.filePath) === true
   )
 }
 
@@ -138,7 +175,10 @@ export function fullLayoutFrameBuildPatch(
 ): LayoutFrameBuildPatch {
   const built = new Set(keys)
   const own = splitWorkspaceSessionByHost(
-    { ...buildWorkspaceSessionPayload(state), ...buildUnifiedTabSessionData(state) },
+    {
+      ...buildWorkspaceSessionPayload(state, { keepsPairedDesktopTabs: true }),
+      ...buildUnifiedTabSessionData(state)
+    },
     (key) => (built.has(key) ? LOCAL_EXECUTION_HOST_ID : OTHER_WORKSPACES)
   )[LOCAL_EXECUTION_HOST_ID]!
   const { facts, desktopView } = loadWorkspaceLayoutWithoutReport(
@@ -166,7 +206,7 @@ export function workspaceLayoutFrameBuildPatch(
 
 /** What one flush builds; a `rebound` workspace whose bindings only a build shows joins `workspaceBuilt`.
  *  Rebound workspaces' tab title changes land in `titles`. */
-export type LayoutFrameFlushBuilds = {
+type LayoutFrameFlushBuilds = {
   fullBuilt: readonly string[]
   workspaceBuilt: string[]
   rebound: readonly string[]

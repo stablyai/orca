@@ -1,5 +1,6 @@
 import type { EditorDiscardGeneration } from '../../save/flush/editor-discard-epoch'
 import { handleRichMarkdownViewportReveal } from '../viewport/rich-markdown-viewport'
+import { restoreRichMarkdownSelection } from '../viewport/rich-markdown-selection-restore'
 import type { Editor, UseEditorOptions } from '@tiptap/react'
 import type { EditorView } from '@tiptap/pm/view'
 import { handleRichMarkdownCut } from '../clipboard/rich-markdown-cut-handler'
@@ -35,6 +36,7 @@ import { getRichMarkdownSpellcheckAttribute } from './rich-markdown-spellcheck'
 import type { MutableRefObject, Dispatch, SetStateAction } from 'react'
 import type { DiffComment } from '../../../../../../shared/file-review/diff-comment-types'
 import type { RichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
+import { keepLoadedCodeEmphasis } from '../document/rich-markdown-code-emphasis'
 import type { RichMarkdownHtmlSuperscriptLinkContext } from '../citations/rich-markdown-html-superscript-link-context'
 import { openSelectedHtmlSuperscriptLink } from '../links/rich-markdown-selected-link-actions'
 
@@ -43,6 +45,8 @@ export type EditorConfigParams = {
   htmlSuperscriptLinkContext: RichMarkdownHtmlSuperscriptLinkContext
   content: string
   filePath: string
+  scrollCacheKey: string
+  viewStateId: string
   worktreeId: string
   worktreeRoot: string | null
   externalSshTargetId?: string
@@ -96,7 +100,7 @@ export type EditorConfigParams = {
   setDocLinkMenu: Dispatch<SetStateAction<DocLinkMenuState | null>>
 }
 
-export type StableEditorConfigParams = Pick<
+type StableEditorConfigParams = Pick<
   EditorConfigParams,
   | 'codec'
   | 'htmlSuperscriptLinkContext'
@@ -166,10 +170,14 @@ export function createRichMarkdownEditorConfig(
     }
   })
 
+  const heldTabKeys = new Set<string>()
+
   return {
     immediatelyRender: false,
     content: initialContent,
     contentType: 'markdown' as const,
+    // Nothing listens for Tiptap's delete event, and computing it froze the window after a large paste.
+    enableCoreExtensions: { delete: false },
     editorProps: {
       handleScrollToSelection: handleRichMarkdownViewportReveal,
       attributes: {
@@ -211,6 +219,11 @@ export function createRichMarkdownEditorConfig(
         return false
       },
       handleKeyDown: (view, event) => {
+        // The key that opened the tab must not type over the restored selection while it is held.
+        if (event.repeat && heldTabKeys.has(event.key)) {
+          return true
+        }
+        heldTabKeys.delete(event.key)
         const current = readParams()
         return createRichMarkdownKeyHandler({
           ...current,
@@ -244,9 +257,21 @@ export function createRichMarkdownEditorConfig(
       current.lastCommittedMarkdownRef.current = current.content
       // Seed raw/canonical reconciliation so the first edit preserves source style instead of canonicalizing the whole file.
       current.originalSourceRef.current = current.content
+      keepLoadedCodeEmphasis(nextEditor.state.doc)
       current.baseCanonicalRef.current = nextEditor.getMarkdown()
+      restoreRichMarkdownSelection(nextEditor, current.scrollCacheKey)
       current.isInitializingRef.current = false
       current.cancelAutoFocusRef.current?.()
+      const active = document.activeElement
+      if (
+        active?.getAttribute('data-tab-id') === current.viewStateId &&
+        active.getAttribute('data-active') === 'true'
+      ) {
+        // The tab still has focus. Apply the restored selection before the next keystroke.
+        heldTabKeys.add('Enter').add(' ')
+        nextEditor.view.focus()
+        return
+      }
       current.cancelAutoFocusRef.current = autoFocusRichEditor(nextEditor, current.rootRef.current)
     },
     onBeforeCreate: ({ editor: nextEditor }) => {
@@ -283,6 +308,10 @@ export function createRichMarkdownEditorConfig(
     },
     onSelectionUpdate: ({ editor: nextEditor }) => {
       const current = readParams()
+      // Restoring a caret after "/" or "[[" must not open a menu.
+      if (current.isInitializingRef.current) {
+        return
+      }
       syncSlashMenu(nextEditor, current.rootRef.current, current.setSlashMenu)
       syncDocLinkMenu(nextEditor, current.rootRef.current, current.setDocLinkMenu)
       current.syncAnnotationTarget(nextEditor)

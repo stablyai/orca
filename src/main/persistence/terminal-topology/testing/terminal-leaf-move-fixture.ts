@@ -2,11 +2,11 @@ import { mkdtempSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { vi } from 'vitest'
-import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { closeTestStores, createSqliteTestStore } from '../../persistence-test-harness'
 import { Store } from '../../loading-store/store'
-import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 
 // Import only after the test mocks electron.
 
@@ -22,7 +22,7 @@ const stores: Store[] = []
 
 export async function closeMoveTestStores(): Promise<void> {
   for (const store of stores.splice(0)) {
-    store.freezeWrites()
+    store.parts.storage.freezeWrites()
   }
   await closeTestStores()
   vi.restoreAllMocks()
@@ -53,11 +53,11 @@ export function sleeping(paneKey: string, tabId: string): SleepingAgentSessionRe
 }
 
 export async function seedSplitSource(store: Store, hostId?: string): Promise<void> {
-  await store.persistPtyBinding(
+  await store.parts.ptyBindings.persistPtyBinding(
     { worktreeId: WT, tabId: SOURCE, leafId: LEFT, ptyId: 'pty-left', incarnationId: 'inc-left' },
     hostId
   )
-  await store.persistPtyBinding(
+  await store.parts.ptyBindings.persistPtyBinding(
     { worktreeId: WT, tabId: SOURCE, leafId: MOVED, ptyId: 'pty-agent', incarnationId: 'inc-1' },
     hostId
   )
