@@ -100,7 +100,7 @@ export function parseHangStallTrailFields(
   }
 }
 type HangTierFields = Pick<HangObservation, 'tier' | 'escalatedAt'>
-export function parseHangTierFields(data: Record<string, unknown>): HangTierFields {
+function parseHangTierFields(data: Record<string, unknown>): HangTierFields {
   const escalatedAt = data.escalatedAt
   return {
     ...(data.kind === 'heartbeat-stall' && (data.tier === 'stall' || data.tier === 'hang')

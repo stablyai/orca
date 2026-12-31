@@ -34,9 +34,9 @@ import {
   cancelPendingLocalPtySpawns
 } from './local-pty-spawn-state'
 
-export const LOCAL_PTY_PHYSICAL_EXIT_TIMEOUT_MS = 8_000
+const LOCAL_PTY_PHYSICAL_EXIT_TIMEOUT_MS = 8_000
 export const LOCAL_PTY_GRACEFUL_FORCE_TIMEOUT_MS = 5_000
-export const LOCAL_PTY_FORCE_KILL_RETRY_MS = 250
+const LOCAL_PTY_FORCE_KILL_RETRY_MS = 250
 
 export function createPtyPhysicalExit(id: string): void {
   ptyPhysicalExits.set(id, new PhysicalExitTracker())

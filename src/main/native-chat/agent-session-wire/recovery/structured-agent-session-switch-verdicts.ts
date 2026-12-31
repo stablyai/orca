@@ -1,6 +1,9 @@
 import { automaticSwitchCutIdentity } from '../../../providers/accounts/automatic-account-switch'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
-import type { HostUsageLimitCut } from './structured-agent-session-usage-limit-chain'
+import {
+  matchesUsageLimitReply,
+  type HostUsageLimitCut
+} from './structured-agent-session-usage-limit-chain'
 import { usageLimitCutContinuable } from './structured-agent-session-usage-limit-disposition'
 import {
   eligibleAccountSwitchCut,
@@ -29,6 +32,7 @@ import type { AutomaticAccountSwitchContinuedResult as ContResult } from '#share
 export { eligibleAccountSwitchCut }
 export type { AccountSwitchVerdict, AccountSwitchHold }
 
+type Release = ContResult | 'waiting' | 'blocked'
 type CutRef = Pick<HostUsageLimitCut, 'turnItemId' | 'resetsAt' | 'signedOut'> | null | undefined
 
 /** Owns in-memory per-cut switch verdicts, hold predicates, waiters, and release reconciliation. */
@@ -76,14 +80,14 @@ export function createAccountSwitchVerdicts(
       insert(key, { sessionId, turnItemId, verdict, waiters: new Set() })
       return
     }
-    const wasPending = existing.verdict === undefined
+    const wasPending = existing.verdict === undefined || existing.verdict === 'held'
     existing.switched = false
     existing.verdict = verdict
     pending.delete(key)
     dropSettledForSession(existing.sessionId, key)
     settledBySession.set(existing.sessionId, key)
     resolveWaiters(existing, verdict)
-    if (wasPending && verdict === 'stays' && released) {
+    if (wasPending && verdict !== 'moved' && released) {
       released.add(existing.sessionId)
     }
   }
@@ -98,6 +102,7 @@ export function createAccountSwitchVerdicts(
       insert(key, { sessionId, turnItemId, switched: true, waiters: new Set() })
       return true
     }
+    existing.blockedSince = undefined
     existing.switched = true
     if (existing.verdict !== undefined) {
       existing.verdict = undefined
@@ -120,20 +125,28 @@ export function createAccountSwitchVerdicts(
     return undefined
   }
 
+  const holdExpired = (entry: SwitchVerdictEntry) =>
+    now() - (entry.blockedSince ??= now()) >= 60_000
+
   const abandonSwitched = async (
     keys: Iterable<string>,
     keepKey?: string,
-    result: ContResult | 'waiting' = 'not_continued'
+    result: Release = 'not_continued'
   ) => {
     const released = new Set<string>()
     for (const key of keys) {
       const entry = key === keepKey ? undefined : entries.get(key)
       if (entry) {
-        continued.emit(key, result)
+        // Recheck open work on each regular sweep before reporting a persistent hold.
+        if (result === 'blocked' && !holdExpired(entry)) {
+          continue
+        }
+        continued.emit(key, result === 'blocked' ? 'waiting' : result)
       }
-      if (entry && entry.verdict === undefined && entry.switched) {
+      if (entry && (entry.switched || (entry.verdict === 'held' && result !== 'waiting'))) {
         entry.switchedAbandoned = true
-        record(key, entry.sessionId, entry.turnItemId, 'stays', released)
+        const verdict = result === 'blocked' ? 'held' : 'stays'
+        record(key, entry.sessionId, entry.turnItemId, verdict, released)
       }
     }
     if (released.size > 0) {
@@ -145,10 +158,11 @@ export function createAccountSwitchVerdicts(
     await Promise.all([...released].map((id) => Promise.resolve(reobserveTurnEnd(id)).catch(warn)))
   }
 
-  const wait = (entry: SwitchVerdictEntry): Promise<AccountSwitchVerdict> =>
-    entry.verdict !== undefined
-      ? Promise.resolve(entry.verdict)
-      : new Promise((resolve) => entry.waiters.add(resolve))
+  const wait = (entry: SwitchVerdictEntry) =>
+    entry.verdict ??
+    (entry.blockedSince !== undefined && holdExpired(entry)
+      ? 'held'
+      : new Promise<AccountSwitchVerdict>((resolve) => entry.waiters.add(resolve)))
 
   const undecided = (id: string, entry?: SwitchVerdictEntry) => undecidedSwitchHold(deps, id, entry)
   const holdsEnd = (id: string, cut: HostUsageLimitCut | null | undefined): AccountSwitchHold => {
@@ -158,7 +172,9 @@ export function createAccountSwitchVerdicts(
     const key = cutKeyOf(id, cut)
     const existing = entries.get(key)
     if (existing) {
-      return existing.verdict === 'stays' ? false : (existing.verdict ?? undecided(id, existing))
+      return existing.verdict === undefined
+        ? undecided(id, existing)
+        : existing.verdict === 'moved' && 'moved'
     }
     // Once a continuation is accepted, the journal no longer reports a usage-limit cut, so match by turn id.
     const byTurnKey = !cut.signedOut ? byTurn.get(turnKey(id, cut.turnItemId)) : undefined
@@ -192,8 +208,7 @@ export function createAccountSwitchVerdicts(
     if (existing) {
       return wait(existing)
     }
-    const matchesTurn = cut?.turnItemId === turnItemId || cut?.signedOut?.turnItemId === turnItemId
-    if (!cut || !matchesTurn || !holdsEnd(id, cut)) {
+    if (!cut || !matchesUsageLimitReply(cut, turnItemId) || !holdsEnd(id, cut)) {
       return null
     }
     const entry = entries.get(cutKeyOf(id, cut))
@@ -284,9 +299,9 @@ export function createAccountSwitchVerdicts(
     cut == null ? undefined : entries.get(cutKeyOf(id, cut))
   const isMoved = (id: string, cut: CutRef) => {
     const e = entryFor(id, cut)
-    return e?.verdict === 'moved' || e?.switched === true
+    return e?.verdict === 'moved' || e?.verdict === 'held' || e?.switched === true
   }
-  const releaseSwitched = (id: string, cut: NonNullable<CutRef>, result?: ContResult | 'waiting') =>
+  const releaseSwitched = (id: string, cut: NonNullable<CutRef>, result?: Release) =>
     abandonSwitched([cutKeyOf(id, cut)], undefined, result)
   const failSwitched = (id: string, cut: NonNullable<CutRef>, reason: 'superseded' | 'failed') =>
     releaseSwitched(id, cut, reason === 'failed' ? 'failed_other' : 'not_continued')
@@ -299,6 +314,15 @@ export function createAccountSwitchVerdicts(
     bind: (next: AccountSwitchRuntimeHooks) => void (hooks = next),
     active,
     cancelling: (id: string, cut: HostUsageLimitCut) => hooks.cancelling(id, cut),
+    deferSchedule(id: string, cut: HostUsageLimitCut): 'defer' {
+      holdsEnd(id, cut)
+      const entry = entryFor(id, cut)
+      // Release notices only. The next sweep must still be able to choose an account.
+      if (entry && holdExpired(entry)) {
+        resolveWaiters(entry, 'held')
+      }
+      return 'defer'
+    },
     hasPending: () => pending.size > 0,
     snapshotPending: (): ReadonlySet<string> => new Set(pending),
     holdsEnd,
