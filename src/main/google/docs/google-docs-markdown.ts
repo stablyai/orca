@@ -171,6 +171,46 @@ function startsTable(header = '', next = ''): boolean {
 // A blank line, quote, heading, list item or rule.
 const TABLE_END = /^(?:$|>|#{1,6}\s|(?:[-*+]|\d+[.)])(?:\s|$)|([-*_])[ \t]*(?:\1[ \t]*){2,}$)/
 
+const QUOTE_MARKS = /^(?:>\s?)+/
+const QUOTED_ITEM = /^\s*(?:[-*+]|\d{1,9}[.)])\s/
+const QUOTED_ITEM_MARKS = /^(?:\s*(?:[-*+]|\d{1,9}[.)])\s)+/
+const QUOTED_BLOCK = /^\s*(?:#{1,6}\s|[-*+]\s|1[.)]\s|\|)/
+
+/** Tells the lines of a quote that stand alone from those that wrap the line above. */
+function createQuotedLines() {
+  // How the paragraph being collected began, without its quote marks.
+  let above = ''
+  // Code in a quote stays one code span, so its lines are never read as blocks.
+  let fence = createMarkdownFenceTracker()
+  return {
+    startParagraph(line: string): void {
+      above = line.replace(QUOTE_MARKS, '')
+    },
+    next(line: string): 'blank' | 'separate' | undefined {
+      if (!line.startsWith('>')) {
+        fence = createMarkdownFenceTracker()
+        return undefined
+      }
+      const quoted = line.replace(QUOTE_MARKS, '')
+      const wasInCode = fence.insideFence
+      // Code in a quoted list item is indented, or opens right after the item's marker.
+      fence.consume((wasInCode ? quoted : quoted.replace(QUOTED_ITEM_MARKS, '')).trim())
+      if (wasInCode) {
+        return undefined
+      }
+      if (quoted === '') {
+        return 'blank'
+      }
+      return QUOTED_BLOCK.test(quoted) ||
+        /^(?:#{1,6}\s|\|)/.test(above) ||
+        // As in CommonMark, only `1.` starts a list in the middle of a paragraph.
+        (QUOTED_ITEM.test(quoted) && QUOTED_ITEM.test(above))
+        ? 'separate'
+        : undefined
+    }
+  }
+}
+
 /** Whether a `===` or `---` line may make this line a heading: not a quote or a short table row. */
 function isUnderlinable(trimmed: string, inTable: boolean, above = ''): boolean {
   return (
@@ -227,6 +267,7 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
   // Only a paragraph outside a quote or table takes a `===` or `---` line under it as its heading mark.
   let underlinable = false
   let inTable = false
+  const quotedLines = createQuotedLines()
   const write = (line: string, style: ParagraphStyle, raw: boolean) => {
     const start = length + (out.length ? 1 : 0)
     const shown = raw ? line : inline(line, start, spans)
@@ -282,6 +323,7 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
       inTable = tableDelimiter || (inTable && !TABLE_END.test(trimmed))
     }
     const tableRow = trimmed.startsWith('|') || (inTable && trimmed.includes('|'))
+    const quotedLine = quotedLines.next(trimmed)
     const underline = index > frontMatterEnd && /^ {0,3}(?:(=+)|-+)[ \t]*$/.exec(line)
     if (
       underline &&
@@ -295,6 +337,7 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
       open = false
     } else if (
       !trimmed ||
+      quotedLine === 'blank' ||
       divider ||
       tableDelimiter ||
       // A blank table row, like the empty header of a headerless table.
@@ -336,7 +379,8 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
       !tableRow &&
       !startsTable(trimmed, lines[index + 1]) &&
       // A quote or an empty item under a list item doesn't wrap it.
-      !(open === 'item' && /^(?:>|(?:[-*+]|\d+[.)])$)/.test(trimmed))
+      !(open === 'item' && /^(?:>|(?:[-*+]|\d+[.)])$)/.test(trimmed)) &&
+      (hardBreak || quotedLine !== 'separate')
     ) {
       // A vertical tab is Docs' line break inside the same paragraph.
       const above = hardBreak === 'backslash' ? pending.line.slice(0, -1) : pending.line
@@ -347,6 +391,7 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
     } else {
       push(trimmed.replace(/^>\s?/, ''))
       open = tableRow ? false : 'paragraph'
+      quotedLines.startParagraph(trimmed)
       underlinable = isUnderlinable(trimmed, inTable, lines[index - 1])
     }
     if (divider || (trimmed && !item)) {
