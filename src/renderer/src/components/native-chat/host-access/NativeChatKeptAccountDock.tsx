@@ -113,7 +113,7 @@ const buttonSize = (place: KeptAccountWordsProps['place']) =>
 
 function Removed({ account, place, busy, onUse }: KeptAccountWordsProps): React.JSX.Element {
   const t = useTranslate()
-  const name = account.label ?? t('accounts.claude.systemDefault', 'System default')
+  const name = account.label ?? t('accounts.managedData.system', 'System default')
   return (
     <>
       <p
