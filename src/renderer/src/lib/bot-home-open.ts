@@ -177,11 +177,18 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
       return null
     })
   if (!isBotHomeTabOwnedLocally(bot)) {
-    const routed = await routeBotHomeTabToOwner(bot, readChatSessionId, options?.current, {
-      draft: options?.draft
-    })
-    if (routed !== null) {
-      return routed
+    const pending = options?.requireChat ? watchChatOpenIntent() : undefined
+    const current = () => !pending?.moved() && options?.current?.() !== false
+    try {
+      const routed = await routeBotHomeTabToOwner(bot, readChatSessionId, current, {
+        requireChat: options?.requireChat,
+        draft: options?.draft
+      })
+      if (routed !== null) {
+        return routed && (!pending || current())
+      }
+    } finally {
+      pending?.stop()
     }
   }
   const intent = watchChatOpenIntent()

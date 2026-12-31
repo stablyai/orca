@@ -176,7 +176,7 @@ export async function routeBotHomeTabToOwner(
   bot: RoutableBotHome & { readonly chatSessionId?: string | null },
   resolveSessionId: () => Promise<string | null>,
   isCurrent?: () => boolean,
-  options?: { readonly draft?: string; readonly itemId?: string }
+  options?: { readonly draft?: string; readonly itemId?: string; readonly requireChat?: boolean }
 ): Promise<boolean | null> {
   if (isBotHomeTabOwnedLocally(bot)) {
     return null
@@ -186,18 +186,26 @@ export async function routeBotHomeTabToOwner(
   if (isCurrent?.() === false) {
     return false
   }
-  const draft = options?.draft && options.draft.length > 0 ? options.draft : undefined
-  const itemId = options?.itemId && options.itemId.length > 0 ? options.itemId : undefined
-  if (
-    chatSessionId &&
-    routeBotOpen(bot, {
-      kind: 'chat',
-      sessionId: chatSessionId,
-      ...(draft ? { draft } : {}),
-      ...(itemId ? { itemId } : {})
-    })
-  ) {
-    return true
+  const delivery = chatSessionId && routeBotChatToOwner(bot, chatSessionId, options)
+  if (delivery) {
+    return options?.requireChat ? delivery : true
   }
-  return routeWorkspaceSelectionToOwner(homeWorkspaceKey, bot.hostId)
+  const selected = routeWorkspaceSelectionToOwner(homeWorkspaceKey, bot.hostId)
+  return selected && !options?.requireChat
+}
+
+/** 当前窗口自行打开时返回 null。跨窗口请求等主进程确认投递后再通知调用方。 */
+export function routeBotChatToOwner(
+  bot: RoutableBotHome,
+  sessionId: string,
+  options?: { readonly draft?: string; readonly itemId?: string }
+): Promise<boolean> | null {
+  const { promise, resolve } = Promise.withResolvers<boolean>()
+  const target = {
+    kind: 'chat' as const,
+    sessionId,
+    ...(options?.draft ? { draft: options.draft } : {}),
+    ...(options?.itemId ? { itemId: options.itemId } : {})
+  }
+  return routeBotOpen(bot, target, resolve) ? promise : null
 }

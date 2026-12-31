@@ -6,7 +6,7 @@ import { targetBotChatLatest } from '@/lib/agent-session/open/bot-link-item-targ
 import { botTarget, callBotRpc, type BotOnHost, type BotRef } from '@/lib/bot-hosts'
 import { readHostBots } from '@/lib/bot-catalog-snapshot'
 import { activateAndRevealFolderWorkspaceWithOutcome } from '@/lib/workspace/activation/worktree-activation'
-import { isFromOwnerRouting, routeBotOpen } from '@/lib/workspace/ownership/route-bot-open'
+import { isFromOwnerRouting, routeBotChatToOwner } from '@/lib/workspace/ownership/route-bot-open'
 import { showChatOpenUnavailable } from '@/lib/agent-session/open/chat-open-failure-toast'
 import { translate } from '@/i18n/i18n'
 import {
@@ -24,7 +24,8 @@ import { selectWorkspaceShown } from '@/lib/workspace/creation/worktree-creation
 import { revealTerminalPane } from '@/lib/workspace/activation/reveal-terminal-pane'
 import {
   isTabOwnedByThisWindow,
-  splitWindowsElsewhere
+  splitWindowsElsewhere,
+  workspaceRefForRenderer
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
@@ -120,7 +121,7 @@ export async function openBotChatTab(
     typeof chat === 'string' ? { sessionId: chat } : chat
   const retry = (): Promise<boolean> =>
     openBotChatTab(bot, tabGroupId ? { sessionId, tabGroupId, bestEffort: true } : sessionId)
-  if (signal?.aborted) {
+  if (signal?.aborted || intent.moved()) {
     intent.stop()
     return false
   }
@@ -131,15 +132,19 @@ export async function openBotChatTab(
         : readHostBots(bot.hostId).find(
             (entry) => entry.folderWorkspaceId === bot.folderWorkspaceId
           )?.id
-    if (
+    const delivery =
       botId &&
-      routeBotOpen(
+      routeBotChatToOwner(
         { id: botId, hostId: bot.hostId, folderWorkspaceId: bot.folderWorkspaceId },
-        { kind: 'chat', sessionId }
+        sessionId
       )
-    ) {
-      intent.stop()
-      return true
+    if (delivery) {
+      try {
+        const delivered = await delivery
+        return delivered && !signal?.aborted && !intent.moved()
+      } finally {
+        intent.stop()
+      }
     }
     if (
       !intent.moved() &&
@@ -298,6 +303,18 @@ async function showBotSession(
   )
 }
 
+function watchRunOpen() {
+  const intent = watchChatOpenIntent()
+  const stop = () => {
+    window.removeEventListener('keydown', stop, true)
+    window.removeEventListener('pointerdown', stop, true)
+    intent.stop()
+  }
+  window.addEventListener('keydown', stop, true)
+  window.addEventListener('pointerdown', stop, true)
+  return { moved: intent.moved, stop }
+}
+
 async function openTerminalRun(
   bot: Bot,
   run: NonNullable<BotChatTreeChat['run']>
@@ -339,6 +356,19 @@ async function openTerminalRun(
       : pane.tabId
   const target = { worktreeId, tabId, leafId: pane.leafId, executionHostId }
   const ownedHere = isTabOwnedByThisWindow(worktreeId, tabId, ownerHostId)
+  if (!ownedHere && typeof window !== 'undefined' && window.api?.ownership?.select) {
+    const intent = watchRunOpen()
+    try {
+      const ref = workspaceRefForRenderer(worktreeId, ownerHostId)
+      const result = await window.api.ownership.select(ref, { focus: true, tabId })
+      return result.ok && !intent.moved()
+    } catch (error: unknown) {
+      console.warn('[bots] Failed to select the terminal in its owner window:', error)
+      return false
+    } finally {
+      intent.stop()
+    }
+  }
   if (!environmentId && ownedHere) {
     const root = state.terminalLayoutsByTabId[tabId]?.root
     if (!hasTab(tabId) || (root && !terminalLayoutContainsLeaf(root, pane.leafId))) {
@@ -352,14 +382,7 @@ async function openTerminalRun(
     return true
   }
   // Only a tab_not_found reply can open the run record, and never after further input.
-  const intent = watchChatOpenIntent()
-  const stop = () => {
-    window.removeEventListener('keydown', stop, true)
-    window.removeEventListener('pointerdown', stop, true)
-    intent.stop()
-  }
-  window.addEventListener('keydown', stop, true)
-  window.addEventListener('pointerdown', stop, true)
+  const intent = watchRunOpen()
   try {
     const before = useAppStore.getState()
     const { activeTabId, pendingAutomationRunNavigation } = before
@@ -384,7 +407,7 @@ async function openTerminalRun(
     }
     return outcome === 'applied'
   } finally {
-    stop()
+    intent.stop()
   }
 }
 

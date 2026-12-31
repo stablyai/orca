@@ -188,15 +188,23 @@ export function ThreadRows({
   const nav = useContext(TaskContext)
   const holder = useRef<HTMLDivElement>(null)
   const jump = nav?.jump
+  // 首次打开主聊天时，当前 Bot 的列表可能已用正式 ID 替换占位行。
+  const jumpId =
+    jump?.id === ''
+      ? views.find(({ chat }) => chat.origin === 'home' && !chat.closed)?.chat.chatId
+      : jump?.id
   const nodes = nav?.nodes
   const last = useRef<typeof jump>(undefined)
   useEffect(() => {
-    // Terminal runs and a pending Home never appear as a front chat tab with this ID.
     if (!jump || !nodes || last.current === jump) {
       return
     }
-    const target = nodes.get(jump.id)
-    if (!target || (jump.id && !target.chat.run && !isFront(target.chat, front))) {
+    const target = jumpId === undefined ? undefined : nodes.get(jumpId)
+    // 主聊天成功打开后，前台标签可能稍后才同步。终端任务也没有对应的聊天标签。
+    if (
+      !target ||
+      (target.chat.origin !== 'home' && !target.chat.run && !isFront(target.chat, front))
+    ) {
       jump.finish()
       return
     }
@@ -210,14 +218,14 @@ export function ThreadRows({
       p = nodes.get(p)?.parent
     }
     const row = holder.current?.querySelector<HTMLElement>(
-      `[data-bot-sidebar-chat="${CSS.escape(jump.id)}"]`
+      `[data-bot-sidebar-chat="${CSS.escape(target.chat.chatId)}"]`
     )
     if (row || !revealing) {
       row?.scrollIntoView({ block: 'nearest' })
       last.current = jump
       jump.finish()
     }
-  }, [jump, front, nodes, bot, folds, views])
+  }, [jump, jumpId, front, nodes, bot, folds, views])
   if (!nav) {
     return null
   }
@@ -239,7 +247,13 @@ export function ThreadRows({
     const lines = view.lines
     const foldable = view.foldable || !!workers.length || !!node.children.length || !!node.page
     const open = foldable && byId.get(id)?.fold !== 'folded'
-    if (node.chat.origin === 'home' && !foldable && !node.status && !isFront(node.chat, front)) {
+    if (
+      node.chat.origin === 'home' &&
+      !foldable &&
+      !node.status &&
+      jumpId !== id &&
+      !isFront(node.chat, front)
+    ) {
       return null
     }
     const local = children(id)
