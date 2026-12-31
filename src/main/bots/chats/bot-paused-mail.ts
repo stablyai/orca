@@ -47,8 +47,8 @@ export function pausedBotOfChat(
     : null
 }
 
-/** On resume a bot's chats and group seats take the mail they held as after any busy period: each gets its idle
- *  edge's redrive, and its queue looks again at the cards it walked past. */
+/** On resume a bot's chats and seats take the mail they held as after any busy period: each gets its
+ *  idle edge's redrive, and its queue looks again at the cards it walked past. */
 export function releaseHeldBotMail(
   runtime: BotMailRuntime & {
     parts: { mail: { structuredSessionMail: Pick<StructuredSessionMail, 'redrive'> } }

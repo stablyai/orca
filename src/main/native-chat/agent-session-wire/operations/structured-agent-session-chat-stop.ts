@@ -202,6 +202,10 @@ export function mutateWithChatStop<TValue>(
     )
   }
   const stop = async (ctx: AgentSessionTurnContext): Promise<ChatStopOutcome> => {
+    // Capture once on the lane; the acceptance receipt owns the exact-cut withdrawal.
+    if (endsContinue) {
+      withdrawnCut = usageLimitStopWithdrawal(await ctx.journal.reads.usageLimitSweepCut())
+    }
     const operations = context.acquireAborts.captureOperations(sessionId)
     const flight = context.startFlights.get(sessionId)
     if (params.surface.onlyRunning && !reached && operations.length === 0 && !flight) {
@@ -209,10 +213,6 @@ export function mutateWithChatStop<TValue>(
       if (!work.working() && !work.hasActionablePrompt()) {
         return { ok: true, value: { cancelled: false } }
       }
-    }
-    // Capture once on the lane; the acceptance receipt owns the exact-cut withdrawal.
-    if (endsContinue) {
-      withdrawnCut = usageLimitStopWithdrawal(await ctx.journal.reads.usageLimitSweepCut())
     }
     const endsSession = !(
       params.surface.sparesListedTasks && (await stopSparesBackgroundTasks(context, ctx))
