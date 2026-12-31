@@ -90,7 +90,7 @@ type ProductionBrowserClientHostStart = PairedRuntimeBrowserClientHostStart &
       viewHost?: string
       viewer: BrowserRouteViewer
       registerHostedServer(environmentId: string, viewHost?: string): () => void
-      hostedBrowserChange(id: string, page: string, held: boolean, refresh: () => void): void
+      hostedBrowserChange(id: string, page: string, held: boolean, refresh?: () => void): void
       hostedLease(
         server: PairedRuntimeBrowserClientHostStart,
         pages: BrowserClientPageCommandExecutor
@@ -144,16 +144,21 @@ const browserClientHosts =
       const pageMetadata = new BrowserClientPageMetadataLeaseSource()
       const releaseViewer = recordClientHostViewer(input.environmentId, input.viewer)
       let host: PairedRuntimeBrowserClientHost | undefined
-      const { sockets, environmentId } = input
-      const release = sockets?.registerHostedServer(environmentId, sockets.viewHost)
-      if (release) {
-        releaseHostedServer.set(environmentId, release)
+      const id = input.environmentId
+      let sockets = input.sockets
+      if (sockets) {
+        releaseHostedServer.set(id, sockets.registerHostedServer(id, sockets.viewHost))
       }
       return new PairedRuntimeBrowserClientHostComposition({
         onClosing: () => {
-          if (!clientHostRouteIdentities.has(environmentId)) {
-            forgetRoute(environmentId)
+          if (!clientHostRouteIdentities.has(id)) {
+            forgetRoute(id)
+          } else if (sockets) {
+            for (const page of executor?.hostedPageIds() ?? []) {
+              sockets.hostedBrowserChange(id, page, false)
+            }
           }
+          sockets = undefined
           releaseViewer()
           routes.release()
         },
@@ -163,7 +168,7 @@ const browserClientHosts =
           executor = new BrowserClientPageCommandExecutor({
             onMembershipChange: sockets
               ? (page, held) =>
-                  sockets.hostedBrowserChange(environmentId, page, held, () => {
+                  sockets?.hostedBrowserChange(id, page, held, () => {
                     void host?.refreshPageInventory().catch(reportBrowserClientHostError)
                   })
               : undefined,
@@ -273,10 +278,9 @@ export async function startPairedRuntimeBrowserClientHost(options: {
       options.authorityRuntimeId
     )
   }
-  const sockets = options.sockets
   // Only the core has the kept shares in backend mode.
-  const viewer = sockets
-    ? sockets.viewer
+  const viewer = options.sockets
+    ? options.sockets.viewer
     : sharedHostKey(options.environment.id)
       ? 'teammate'
       : 'own-computer'
