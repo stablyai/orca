@@ -18,7 +18,7 @@ import type {
 const AGENT_LAUNCH_TAB_PUBLISH_TIMEOUT_MS = 10_000
 
 /** Asks the window to show a launch's tab under the host's ids; resolves with where it landed. */
-export function requestAgentLaunchTabPublishFromRenderer(
+function requestAgentLaunchTabPublishFromRenderer(
   mainWindow: RendererRelayWindow,
   request: Omit<AgentLaunchTabPublishRequest, 'requestId'>,
   replySource: RendererReplySource

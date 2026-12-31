@@ -269,7 +269,7 @@ export function refileSshLeases(
     : {}
 }
 
-export function rekeyMovedLeafProfileRecords(
+function rekeyMovedLeafProfileRecords(
   state: Pick<PersistedState, 'ui' | 'sshRemotePtyLeases'>,
   move: TerminalLeafMoveRequest
 ): { ui?: PersistedState['ui']; sshRemotePtyLeases?: SshRemotePtyLease[] } {

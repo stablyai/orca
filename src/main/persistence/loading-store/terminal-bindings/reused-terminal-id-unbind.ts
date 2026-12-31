@@ -1,7 +1,7 @@
 // Local terminal counters reset on restart; unbind older stamped incarnations when a new process reuses an ID.
 import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 
-export type ReusedTerminalBinding = {
+type ReusedTerminalBinding = {
   ptyId: string
   incarnationId: string
   tabId: string
