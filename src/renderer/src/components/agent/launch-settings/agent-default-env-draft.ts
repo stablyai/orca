@@ -42,8 +42,8 @@ export function parseAgentDefaultEnvDraft(value: string): AgentDefaultEnvDraftPa
     const separatorIndex = pair.indexOf('=')
     if (separatorIndex <= 0) {
       inComment ||= pair.startsWith('#')
-      // Only shell prefixes and `# notes` are safe to drop; any other word is lost input.
-      if (inComment || /^(?:export|set|env)$/i.test(pair)) {
+      // Only shell prefixes, separators and `# notes` are safe to drop; any other word is lost input.
+      if (inComment || /^(?:export|set|env|&&|;|\\)$/i.test(pair)) {
         continue
       }
       return { env: {}, invalidReason: 'stray-word' }
