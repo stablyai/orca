@@ -406,7 +406,7 @@ function AgentListRowContent(props: AgentListRowProps) {
           >
             {({ pressed }) => (
               <>
-                {beside ? <LitRow /> : null}
+                {beside ? <LitRow onGroup={!props.simple} /> : null}
                 {pressed && !dragged ? <PressWash /> : null}
                 {rowContent}
               </>
