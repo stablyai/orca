@@ -27,7 +27,10 @@ export function useNativeChatRestoreFindAnchor({
 }: {
   slots: readonly NativeChatTranscriptSlot[]
   scrollRef: React.RefObject<HTMLDivElement | null>
-  virtualizer: Pick<Virtualizer<HTMLDivElement, HTMLDivElement>, 'measurementsCache' | 'resizeItem'>
+  virtualizer: Pick<
+    Virtualizer<HTMLDivElement, Element>,
+    'measurementsCache' | 'options' | 'resizeItem'
+  >
   alignToViewportTop: (row: HTMLElement, edge?: NativeChatAlignEdge, inset?: number) => void
   alignIndex: (index: number, edge: NativeChatAlignEdge, drawnAbove: number) => void
   /** Changes once the reader scrolls on from the restored place, or another jump takes the view. */
@@ -118,9 +121,12 @@ export function useNativeChatRestoreFindAnchor({
       if (landed) {
         return
       }
-      // How far into the row to land depends on its height, so first bring its start into view.
       if (settles) {
-        alignIndex(index, 'start', Math.max(0, -offset))
+        // The row can still count at its height from before the regroup, so aim by its estimate until
+        // it is drawn. An offset past that brings its start into view.
+        const height = virtualizer.options.estimateSize(index)
+        virtualizer.resizeItem(index, height)
+        alignIndex(index, 'start', offset < height ? -offset : 0)
         ownAlign = heldAlign()
         return
       }
