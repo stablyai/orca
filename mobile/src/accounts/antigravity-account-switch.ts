@@ -1,6 +1,6 @@
 import { antigravitySwitchedAccountId } from '../../../src/shared/agent-accounts/antigravity/antigravity-cli-login'
 import { ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS } from '../../../src/shared/agent-accounts/antigravity/antigravity-account-types'
-import { cliLoginLabel } from '../../../src/shared/agent-accounts/cli-login-label'
+import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
 import { getOptionalEmailAccountInlineLabel } from '../../../src/shared/agent-accounts/managed-account-display-names'
 import type { Translate } from '../i18n/mobile-i18n'
 import { callAgentSession } from '../session/native-chat/agent-session/mobile-structured-agent-session-rpc'
