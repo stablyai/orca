@@ -18,7 +18,8 @@ import { openExternalLink } from '../platform/external-links/external-link'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { asksForPhoneWidth } from './artifact-phone-layout'
 
-const OPEN_TIMEOUT_MS = 20_000
+// How long a page may go without another byte; a large one on a slow connection takes longer in all.
+const STALL_TIMEOUT_MS = 20_000
 // A page already in waits this long at most for its layout, then shows as it is.
 const LAYOUT_TIMEOUT_MS = 1_000
 const { crossfadeMs } = MOTION_ROLES.contentSwap
@@ -54,6 +55,7 @@ export function ArtifactViewer({
   // Null until the page has said which width it was made for.
   const [wide, setWide] = useState(html ? null : false)
   const [state, setState] = useState<'loading' | 'loaded' | 'ready' | 'failed'>('loading')
+  const [progress, setProgress] = useState(0)
   const preview = new URL(shareUrl)
   preview.searchParams.set('embed', '1')
   const uri = preview.toString()
@@ -74,7 +76,7 @@ export function ArtifactViewer({
 
   useEffect(() => {
     if (state === 'loading') {
-      const timer = setTimeout(() => setState('failed'), OPEN_TIMEOUT_MS)
+      const timer = setTimeout(() => setState('failed'), STALL_TIMEOUT_MS)
       return () => clearTimeout(timer)
     }
     if (state === 'loaded') {
@@ -85,7 +87,7 @@ export function ArtifactViewer({
       return () => clearTimeout(timer)
     }
     return undefined
-  }, [state])
+  }, [state, progress])
 
   const inPage = state === 'loaded' || state === 'ready'
   useEffect(() => {
@@ -175,6 +177,12 @@ export function ArtifactViewer({
             onOpenWindow={() => undefined}
             onShouldStartLoadWithRequest={(request) =>
               request.isTopFrame === false || request.url.split('#')[0] === uri.split('#')[0]
+            }
+            // Once the page is in, more progress would only put off showing it.
+            onLoadProgress={
+              state === 'loading'
+                ? ({ nativeEvent }) => setProgress(nativeEvent.progress)
+                : undefined
             }
             onLoad={() => setState((current) => (current === 'loading' ? 'loaded' : current))}
             onMessage={() => {
