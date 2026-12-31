@@ -33176,7 +33176,7 @@
       "recipeResultNotJsonObject": "stdout рецепта должен содержать ровно один объект JSON.",
       "recipeResultPairingCodeInvalid": "Поле pairingCode в результате рецепта не является допустимым кодом сопряжения Orca.",
       "recipeResultProjectRootNotAbsolute": "Поле projectRoot в результате рецепта должно содержать абсолютный путь в среде выполнения.",
-      "provisionedRootResultRequired": "Рецепты с подготовкой корня проекта должны возвращать schemaVersion 2 с checkoutMode «provisioned-root».",
+      "provisionedRootResultRequired": "Рецепты с подготовкой корня проекта должны возвращать schemaVersion 2 с checkoutMode \"provisioned-root\".",
       "provisionedRootNotConfigured": "Результат рецепта запрашивает режим работы с подготовленным корнем проекта, но рецепт для этого не настроен.",
       "destroyExited": "Уничтожение завершилось с кодом {{exitCode}}.",
       "destroyFailed": "Уничтожение завершилось ошибкой.",
