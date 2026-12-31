@@ -1,7 +1,6 @@
 // The orchestration reader thread: read-only queries over the orchestration database, off the runtime's
 // thread. One request at a time (the client serializes them); each read's snapshot begins when it
 // arrives, so it sees every commit main finished before sending it.
-import { BotRequestOutcomeStore } from '../bot-requests/bot-request-outcomes'
 import { parentPort } from 'node:worker_threads'
 import Database from '../../../../sqlite/sync-database'
 import { SqliteIdleShrinkTimer } from '../../../../sqlite/row-cache/sqlite-idle-shrink-timer'
@@ -29,6 +28,7 @@ import {
 import { readServerOwnedWorkerRows } from '../../../../bots/work/bot-work-server-owned-worker-rows'
 import { readWorkerDockReasons } from '../../dock/worker-dock-reasons'
 import { readInboxReply } from '../messages/inbox-reply-read'
+import { HELD_BOT_HANDOFFS_SQL } from '../bot-requests/bot-request-open-index'
 import { readWorkerHandoffs } from '../bot-requests/worker-handoff-reports'
 import { readMailboxesHoldingMail } from '../messages/mailboxes-holding-mail'
 import {
@@ -105,7 +105,7 @@ function runRead(
 ): unknown {
   switch (request.read) {
     case 'heldBotHandoffs':
-      return BotRequestOutcomeStore.readHeldBotHandoffs(connection, request.args)
+      return connection.db.prepare(HELD_BOT_HANDOFFS_SQL).all(request.args.only ?? null)
     case 'peerWorkerReportPage':
       return readPeerWorkerReportPage(connection, request.args)
     case 'consumedWorkerReports':

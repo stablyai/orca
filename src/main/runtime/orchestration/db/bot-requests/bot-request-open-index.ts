@@ -1,6 +1,11 @@
 // Indexed side table of unsettled outgoing bot questions/handoffs so handover checks never scan message history.
 import type Database from '../../../../sqlite/sync-database'
 
+export const HELD_BOT_HANDOFFS_SQL = `SELECT DISTINCT json_extract(r.record,'$.limitSession') AS chat,
+    json_extract(r.record,'$.limitTurn') AS turn FROM open_bot_requests o
+    CROSS JOIN bot_requests r ON r.message_id=o.message_id
+    WHERE r.purpose='handoff' AND turn IS NOT NULL AND (?1 IS NULL OR chat=?1)`
+
 const OPEN_PURPOSES = "('question', 'handoff')"
 const TRIGGERS_SQL = `
   CREATE INDEX IF NOT EXISTS idx_open_bot_requests_msg ON open_bot_requests(message_id);
