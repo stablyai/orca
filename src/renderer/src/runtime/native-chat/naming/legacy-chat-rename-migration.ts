@@ -13,7 +13,7 @@ import {
 import { uploadLegacyStructuredChatRename } from './structured-chat-rename'
 
 /** Remaining saved aliases are the migration debt; only active requests need bookkeeping. */
-export function installLegacyChatRenameMigration(): () => void {
+function installLegacyChatRenameMigration(): () => void {
   const inFlight = new Map<string, Promise<unknown>>()
   const contacts = new Map<string, () => void>()
   let previousCandidates = ''

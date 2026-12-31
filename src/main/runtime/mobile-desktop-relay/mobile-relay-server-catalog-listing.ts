@@ -22,7 +22,7 @@ type ServerWatch = {
   ready: boolean
 }
 
-export type HostTrackerCallbacks = {
+type HostTrackerCallbacks = {
   onServerReturned: (environmentId: string) => void
   onEnvironmentRetired: (environmentId: string) => void
   onFencesPruned: (fences: ReadonlyMap<string, string>) => void

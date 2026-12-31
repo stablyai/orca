@@ -66,7 +66,7 @@ export function claudeFullAccessRefusalReason(
 }
 
 /** Nothing has said yet whether Claude allows this Full access launch's bypass. */
-export function claudeBypassUnknown(session: ClaudeBypassFacts): boolean {
+function claudeBypassUnknown(session: ClaudeBypassFacts): boolean {
   return (
     session.launchIntent?.permissionMode === 'bypassPermissions' &&
     session.bypassDisabled === undefined &&

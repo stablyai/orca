@@ -1,5 +1,5 @@
-import { createSessionSearchClient } from '../../shared/ai-vault/search/ai-vault-search-client'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { createSessionSearchClient } from '#shared/ai-vault/search/ai-vault-search-client'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   formatSessionSearchResponse,
   formatSessionSearchStatus
@@ -9,7 +9,7 @@ import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { printResult } from '../output/command-result-output'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { parseSearchCommand } from './search-command-arguments'
+import { assertSearchAgentsExist, parseSearchCommand } from './search-command-arguments'
 
 const MALFORMED_CURSOR_MESSAGE =
   'The host did not recognise that --cursor value. Cursors belong to one query on one host; re-run the search without --cursor.'
@@ -40,6 +40,7 @@ export const SEARCH_HANDLERS: Record<string, CommandHandler> = {
       printResult(envelope(await search.searchStatus()), json, formatSessionSearchStatus)
       return
     }
+    await assertSearchAgentsExist(client, command.request.filters?.agents)
     const response = await search.searchSessions(command.request)
     if (response.kind === 'malformed-cursor') {
       throw new RuntimeClientError('invalid_argument', MALFORMED_CURSOR_MESSAGE)

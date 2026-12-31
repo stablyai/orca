@@ -29,7 +29,7 @@ export type TabConversationRecordSources = {
   conversationKeysForTab: (tabId: string) => Iterable<string>
 }
 
-export type ResolveTabConversationOptions = {
+type ResolveTabConversationOptions = {
   runningAgentsOnly?: boolean
   includeLastReported?: boolean
   skipHostNamedTabs?: boolean

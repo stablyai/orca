@@ -1,7 +1,7 @@
 import type { AgentSessionCloseObserver } from '../providers/structured-agent-session-adapter-stop'
 import type { StructuredAgentSessionObservedWork } from '../observations/structured-agent-session-observed-work'
 import { heldStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-host-current-work'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import type {
   StructuredAgentSessionEvictedBy,
   StructuredAgentSessionStopCause
@@ -12,8 +12,8 @@ import type { StructuredAgentSessionHostRuntimeState } from '../host/structured-
 import { structuredAgentSessionConversationFence } from '../host/structured-agent-session-provider-child'
 import type { JournalStopSettle } from '../../agent-session-journal/queued-messages/queued-message-pause-marks'
 import { sentSinceStop } from '../delivery/structured-agent-session-queued-stop'
-import type { AgentSessionResumeTrigger } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
-import type { SubmissionRejectionFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionResumeTrigger } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
+import type { SubmissionRejectionFact } from '#shared/agent-session/failures/agent-session-failure'
 
 /** Personal Stop already records its event; other host stops record cause, while quit uses cut-turn rows. */
 export type StructuredAgentSessionStopEnding =

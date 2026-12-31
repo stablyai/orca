@@ -12,7 +12,7 @@ import {
 } from './drafts/mobile-native-chat-draft-inputs'
 import { MobileNativeChatComposerAllocation } from './field/MobileNativeChatComposerAllocation'
 import { useRef } from 'react'
-import { Keyboard, View, type HostInstance, type TextInputInstance } from 'react-native'
+import { View, type HostInstance, type TextInputInstance } from 'react-native'
 import Animated from 'react-native-reanimated'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { MobileNativeChatComposerSuggestions } from './menus/MobileNativeChatComposerMenu'
@@ -52,6 +52,8 @@ import { useMobileNativeChatOrcaCommands } from './commands/use-mobile-native-ch
 import type { MobileNativeChatComposerProps as Props } from './mobile-native-chat-composer-props'
 import { MobileNativeChatMcpTray } from '../mcp/MobileNativeChatMcpTray'
 import { MobileNativeChatEdgeTabs } from './hidden-characters/MobileNativeChatEdgeTabs'
+import { useKeyboardLeaving } from '../../../platform/keyboard/keyboard-leaving'
+import { dismissKeyboard } from '../../../platform/keyboard/keyboard-occlusion'
 import { tuiAgentDisplayName } from '../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 import { useThemedStyles } from '../../../theme/themed-styles'
 
@@ -116,7 +118,10 @@ export function MobileNativeChatComposer({
   const groupRef = useRef<HostInstance>(null)
   // This composer's ✕, which its own held mic may be released over.
   const cancelRef = useRef<HostInstance>(null)
-  const { focused, fieldFocusProps } = useMobileComposerFocus(draftScopeKey)
+  const { focused: holdsFocus, fieldFocusProps } = useMobileComposerFocus(draftScopeKey)
+  const keyboardLeaving = useKeyboardLeaving()
+  // The box folds with the keyboard, not when the field lets go of the focus after it.
+  const focused = holdsFocus && !keyboardLeaving
   const pickerState = useMobileNativeChatPickerPresentation(
     sessionOptions?.controller.optionPickerRequest
   )
@@ -173,6 +178,7 @@ export function MobileNativeChatComposer({
     roomMentions,
     mentionBots,
     onNeedFiles,
+    focused,
     fileReference,
     skillDiscovery,
     onNeedSkills,
@@ -231,7 +237,7 @@ export function MobileNativeChatComposer({
         // Why: the turn is now the agent's — the keyboard would cover the reply.
         // A rejected send keeps it up so the handed-back draft stays editable.
         if (!editSession && !keepFocus) {
-          Keyboard.dismiss()
+          dismissKeyboard()
         }
       }
     )
@@ -311,7 +317,13 @@ export function MobileNativeChatComposer({
         {orca.usageSheet}
         {goal.strip}
         {readOnly ? null : (
-          <MobileNativeChatEdgeTabs {...{ value, onChangeText, fieldRef, hidden, editSession }} />
+          <MobileNativeChatEdgeTabs
+            {...{ value, fieldRef, hidden, editSession }}
+            onChangeText={(text) => {
+              onChangeText(text)
+              menu.placeCaret(text.length)
+            }}
+          />
         )}
         <Animated.View style={[styles.bar, collapse.frame]} testID="native-chat-composer">
           <View
@@ -375,6 +387,7 @@ export function MobileNativeChatComposer({
                   onAttachFiles={structured?.onAttachFiles}
                   structured={structured !== null}
                   isAttaching={isAttaching}
+                  field={{ focused, ref: fieldRef }}
                   disabled={disabled || offline}
                   menu={menu}
                   plan={modes.plan}

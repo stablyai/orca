@@ -1,15 +1,15 @@
-import { structuredAgentSessionTabId } from '../../src/shared/agent-session/view/structured-agent-session-projection'
+import { structuredAgentSessionTabId } from '#shared/agent-session/view/structured-agent-session-projection'
 import {
   RUNTIME_PROTOCOL_VERSION,
   MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION
-} from '../../src/shared/remote-runtime/protocol/protocol-version'
-import type { AgentSessionSubscribeEvent } from '../../src/shared/agent-session/agent-session-wire'
-import type { AgentJournalItemBody } from '../../src/shared/agent-session/journal/agent-session-journal-types'
-import type { RuntimeMobileSessionTabsResult } from '../../src/shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/protocol/protocol-version'
+import type { AgentSessionSubscribeEvent } from '#shared/agent-session/agent-session-wire'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   RuntimeWorktreeAgentRow,
   RuntimeWorktreePsSummary
-} from '../../src/shared/worktree/catalog/runtime-worktree-contracts'
+} from '#shared/worktree/catalog/runtime-worktree-contracts'
 import type { RpcRequest, RpcResponse } from './mock-server-rpc-handlers'
 
 type Respond = (response: RpcResponse) => void

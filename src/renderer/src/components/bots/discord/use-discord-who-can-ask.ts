@@ -15,7 +15,7 @@ import { signedOutConnectorFace } from '../connectors/orca-cloud-sign-in'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { botDiscordErrorMessage } from './bot-discord-copy'
 
-export type DiscordCardFace = {
+type DiscordCardFace = {
   description: string
   status: { label: string; tone: IntegrationCardStatusTone } | null
   linked: boolean
@@ -77,7 +77,7 @@ export function discordCardFace(
   return mk(desc, null, 'neutral', true, true)
 }
 
-export function discordRoleMeta(
+function discordRoleMeta(
   memberId: string,
   liveRoles: readonly ConnectorDiscordRole[] | null
 ): { color?: number; deleted?: boolean } {

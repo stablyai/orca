@@ -1,4 +1,4 @@
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { isUsageLimitChatOpen } from './structured-agent-session-usage-limit-disposition'
 
 type TrackerStore = Parameters<typeof isUsageLimitChatOpen>[0] & {

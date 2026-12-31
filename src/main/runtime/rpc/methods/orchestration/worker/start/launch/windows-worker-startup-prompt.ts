@@ -51,7 +51,7 @@ export async function resolveWorkerPlacementStartupPrompt(args: {
 }
 
 /** Resolve the single-line brief pointer for fresh native-Windows terminal starts of argv/flag-capable agents other than Codex. */
-export async function resolveWindowsWorkerStartupPrompt(args: {
+async function resolveWindowsWorkerStartupPrompt(args: {
   runtime: StartupPromptRuntime
   dispatchId: string
   agent: TuiAgent | undefined

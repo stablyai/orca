@@ -77,7 +77,7 @@ export function workspaceSelectionView(
 }
 
 /** The window's view of one main-owned workspace. */
-export function windowWorkspaceView(
+function windowWorkspaceView(
   state: AppState,
   worktreeId: string,
   publication: MobileSessionPublicationInputs,

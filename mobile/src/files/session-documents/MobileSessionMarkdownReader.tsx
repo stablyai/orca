@@ -1,6 +1,5 @@
 import type { MobileSessionGroups } from '../../session/mobile-session-groups'
 import { useMemo, useState } from 'react'
-import { View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { MobileRichMarkdownEditor } from '../../components/rich-markdown/MobileRichMarkdownEditor'
 import { markdownReaderStatusText } from './mobile-markdown-reader-status'
@@ -38,6 +37,7 @@ import { triggerError } from '../../platform/haptics/haptics'
 import type { MobileSessionTab } from '../../session/tabs/mobile-session-tabs'
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import { LoadedContent } from '../../components/motion/LoadedContent'
 
 type ReadyMarkdownDoc = Extract<MarkdownDocState, { status: 'ready' }>
 
@@ -305,7 +305,7 @@ export function MarkdownReader({
             : null
 
   return (
-    <View style={styles.markdownEditor}>
+    <LoadedContent style={styles.markdownEditor}>
       <MobileRichMarkdownEditor
         key={documentId}
         content={orphanedSelfDraft ? orphanedSelfDraft.content : ready!.localContent}
@@ -319,7 +319,7 @@ export function MarkdownReader({
         onEditingChange={setEditing}
       />
       <Presence>{bar && !editing ? <MobileMarkdownNoteBar {...bar} /> : null}</Presence>
-    </View>
+    </LoadedContent>
   )
 }
 

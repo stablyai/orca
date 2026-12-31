@@ -19,7 +19,7 @@ export function createPaneWslDistroNotFoundDetector(
   return wslRuntimeOf(projectRuntime) ? createWslDistroNotFoundDetector() : undefined
 }
 
-export type PaneWslDistroNotFoundExit = {
+type PaneWslDistroNotFoundExit = {
   exitCode: number
   /** The exit is this pane's own fresh spawn on this desktop, not a reattach or a remote host's. */
   freshLocalSpawn: boolean

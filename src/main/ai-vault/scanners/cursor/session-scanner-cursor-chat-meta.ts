@@ -26,7 +26,7 @@ const CURSOR_PROJECTS_DIR = 'projects'
 // Bound retained indexes as custom and WSL homes change.
 const CURSOR_CHAT_META_INDEX_CACHE_MAX = 8
 
-export type CursorChatMeta = {
+type CursorChatMeta = {
   title: string | null
   cwd: string | null
   createdAt: string | null

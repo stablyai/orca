@@ -1,5 +1,5 @@
-import type { AutomationRunUsage } from '../../shared/automations/history/automation-run'
-import type { AutomationUsageInput } from '../../shared/backend/backend-service-contract'
+import type { AutomationRunUsage } from '#shared/automations/history/automation-run'
+import type { AutomationUsageInput } from '#shared/backend/backend-service-contract'
 import type { ClaudeUsagePersistedState, ClaudeUsageSession } from './types'
 import { estimateCostUsd, withoutFastLabel } from './claude-model-pricing'
 import {

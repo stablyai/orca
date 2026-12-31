@@ -13,7 +13,7 @@ import {
 import { sayNativeChatApprovalTranslated } from '@/i18n/native-chat-approval-localized-copy'
 import type { InteractivePromptCard } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
 
-export function useNativeChatInteractivePromptCard({
+function useNativeChatInteractivePromptCard({
   paneKey,
   messages,
   transcriptSettled,

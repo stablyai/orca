@@ -16,7 +16,7 @@ import {
 } from '@/lib/clipboard/images/clipboard-image-copy'
 import { IMAGE_VIEWER_ZOOM_STEP } from '@/lib/editor/view-state/image-viewer-zoom'
 import { imageClipboardPngDataUrl } from './image-png-export'
-import type { PanZoomSize } from '../../../../../shared/document-preview/pan-zoom-view'
+import type { PanZoomSize } from '#shared/document-preview/pan-zoom-view'
 import { ImagePreviewTooltipContent } from '@/components/ui/ImagePreviewTooltipContent'
 import { ImagePreviewEscapeContext } from '@/components/ui/image-preview-escape-context'
 import { PanZoomImageSurface } from './PanZoomImageSurface'
