@@ -11,7 +11,7 @@ import type { JiraUser } from '#shared/jira/jira-types'
 
 const USER_SEARCH_DEBOUNCE_MS = 250
 
-export function JiraUserOptionList({
+function JiraUserOptionList({
   users,
   onSelect
 }: {

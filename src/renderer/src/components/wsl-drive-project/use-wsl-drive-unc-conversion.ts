@@ -17,7 +17,7 @@ import {
   type WslDriveUncConversionProblem
 } from './wsl-drive-unc-conversion-copy'
 
-export type WslDriveUncConversionStep =
+type WslDriveUncConversionStep =
   | { kind: 'idle' }
   | { kind: 'review' }
   /** `worktrees`: the WSL Git worktrees the user agreed to point at Windows paths. */

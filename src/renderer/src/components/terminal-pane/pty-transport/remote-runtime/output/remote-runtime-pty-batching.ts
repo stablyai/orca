@@ -18,13 +18,13 @@ export type RemoteRuntimePtyBatcher = {
   clear: () => void
 }
 
-export type RemoteRuntimeViewportBatcher = {
+type RemoteRuntimeViewportBatcher = {
   queue: (cols: number, rows: number) => void
   flush: () => void
   clear: () => void
 }
 
-export type RemoteRuntimePtyTextBatcherOptions = {
+type RemoteRuntimePtyTextBatcherOptions = {
   maxPendingBytes?: number
   maxBytes?: number
   /** False keeps input trailing even when idle; defaults to sending idle input at once. */

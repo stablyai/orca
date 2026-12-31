@@ -1,4 +1,4 @@
-import { sliceAtCodeUnitLimit } from '../../../src/shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 // A page that asks a server for this phone's pairing names that server on pair-confirm. A deep link
 // could name anything, so only a name the shell takes off a page's navigation reaches the screen,

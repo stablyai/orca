@@ -23,7 +23,7 @@ import { useSourceControlPanelFoundation } from './use-panel-foundation'
 import { useChangeScopeSync } from './use-change-scope-sync'
 
 /** Whitespace twins: Pull merges both; a paused merge or rebase owns the panel instead. */
-export function resolveDivergedTwinsNextStep(args: {
+function resolveDivergedTwinsNextStep(args: {
   conflictOperation: GitConflictOperation
   remoteStatus: GitUpstreamStatus | undefined
   orcaRebase: OrcaRebaseMarker | null

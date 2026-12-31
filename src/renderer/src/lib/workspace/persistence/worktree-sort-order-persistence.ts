@@ -6,7 +6,7 @@ import {
   type WorktreeSortOrderHostGroup
 } from './worktree-sort-order-host-split'
 
-export type PersistedSortOrderEntry = Pick<WorktreeSortOrderHostGroup, 'orderedIds' | 'rowHostIds'>
+type PersistedSortOrderEntry = Pick<WorktreeSortOrderHostGroup, 'orderedIds' | 'rowHostIds'>
 export type PersistedSortOrderByHost = Map<string, PersistedSortOrderEntry>
 
 function sameStringList(a: readonly string[], b: readonly string[]): boolean {

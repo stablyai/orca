@@ -25,7 +25,7 @@ export type HostContribution = {
   host: string | null
 }
 
-export type MergedHostMap = {
+type MergedHostMap = {
   values: Map<string, string | null>
   singleCounts: Map<string, number>
   multiCounts: Map<string, Map<string | null, number>>

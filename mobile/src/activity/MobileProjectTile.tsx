@@ -1,6 +1,6 @@
 import { Text, View } from 'react-native'
-import { softMarkColors } from '../../../src/shared/repository/appearance/repo-badge-color'
-import { monogramFontScale } from '../../../src/shared/repository/appearance/repo-monogram'
+import { softMarkColors } from '#shared/repository/appearance/repo-badge-color'
+import { monogramFontScale } from '#shared/repository/appearance/repo-monogram'
 import { MobileRepoIcon } from '../components/icons/MobileRepoIcon'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'

@@ -14,7 +14,6 @@ import type {
   TerminalLayoutSnapshot,
   TerminalTab
 } from '#shared/workspace-layout/terminal-tab-types'
-import '@/components/terminal-pane/pty-transport/delivery/pty-dispatcher'
 import {
   restorePtyDataHandlersAfterFailedShutdown,
   unregisterPtyDataHandlers,
@@ -34,7 +33,7 @@ import { terminalShutdownBindings } from './terminal-shutdown-state'
 import { copyOnWriteRecord } from './terminal-shutdown-record'
 import type { AppStoreGet, AppStoreSet } from '../../types'
 
-export type TerminalShutdownGuardController = {
+type TerminalShutdownGuardController = {
   commitHandlerSnapshots: () => void
   markShutdownPending: () => void
   rollbackShutdown: () => void

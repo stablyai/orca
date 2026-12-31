@@ -6,7 +6,7 @@ import {
 /** 0-15 index the themed ANSI palette; strings are explicit CSS colors. */
 export type AnsiColor = number | string
 
-export type AnsiStyle = {
+type AnsiStyle = {
   fg?: AnsiColor
   bg?: AnsiColor
   bold?: boolean

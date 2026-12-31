@@ -10,7 +10,7 @@ export function getSelectedRepoFingerprint(selectedRepoIds: ReadonlySet<string>)
   return JSON.stringify([...selectedRepoIds].sort())
 }
 
-export function getVisibleProjectTableCacheKey(
+function getVisibleProjectTableCacheKey(
   currentCacheKey: string | null,
   selectedRepoFingerprint: string
 ): string | null {

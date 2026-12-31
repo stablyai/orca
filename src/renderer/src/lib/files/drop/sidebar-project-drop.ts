@@ -9,12 +9,12 @@ import type { WslHostWindowsPathAccess } from '@/lib/files/os-open/windows-path-
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
-export type SidebarProjectDropPathResolution =
+type SidebarProjectDropPathResolution =
   | { status: 'ready'; path: string }
   | { status: 'empty' }
   | { status: 'multiple'; count: number }
 
-export type SidebarProjectDropAffordance =
+type SidebarProjectDropAffordance =
   | { visible: false }
   | { visible: true; tone: 'ready' | 'blocked' | 'busy'; label: string; description: string }
 

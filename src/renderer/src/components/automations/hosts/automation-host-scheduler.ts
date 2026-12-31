@@ -49,7 +49,7 @@ export type AutomationHostFetchTarget = {
   priority?: boolean
 }
 
-export type AutomationHostSchedulerTransport = {
+type AutomationHostSchedulerTransport = {
   listScoped: (
     authority: AutomationAuthorityRef,
     selector: AutomationListScopeSelector
@@ -73,7 +73,7 @@ export type AutomationHostSchedulerOptions = {
   elapsed?: () => number
 }
 
-export type AutomationHostRefreshOptions = {
+type AutomationHostRefreshOptions = {
   /** Skips freshness and cooldown, and supersedes anything already in flight. */
   force?: boolean
   /** Manual All-host refresh: leaves entries whose last error cannot succeed on a retry. */

@@ -41,8 +41,7 @@ export async function mergeGitHubHostedReview(args: {
         prRepo: args.prRepo ?? null,
         expectedHeadSha: args.expectedHeadSha
       },
-      // GitHub stack merges can take several asynchronous minutes.
-      { timeoutMs: 4 * 60_000 }
+      { timeoutMs: 30_000 }
     )
   }
   return window.api.gh.mergePR({

@@ -1,7 +1,7 @@
 import { AlertCircle, Minimize2 } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 
-export type NativeChatCompactionRowState = 'running' | 'compacted' | 'failed'
+type NativeChatCompactionRowState = 'running' | 'compacted' | 'failed'
 
 /** A compaction marks where the agent's history was summarized: a centered label between two
  *  short fading rules, so it reads as a quiet break without a line across the transcript. Each

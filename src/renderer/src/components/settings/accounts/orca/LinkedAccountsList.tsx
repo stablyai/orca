@@ -21,7 +21,7 @@ import {
   CONNECTOR_LINK_SOURCES,
   type ConnectorLink,
   type ConnectorLinkSource
-} from '../../../../../../shared/connectors/connector-links-contract'
+} from '#shared/connectors/connector-links-contract'
 
 /** One service's sign-in trip: `null` where this window can't start one; `canLink` false where the
  *  host's cloud has no sign-in for the service. */
@@ -276,7 +276,7 @@ export function LinkedAccountsList({
   const t = useTranslate()
   const title = t('settings.linkedAccounts.title', 'Linked accounts')
   const linksBySource = useMemo(() => Map.groupBy(links, (link) => link.source), [links])
-  // Teams has no Link button ("It's me" there does it), so without a link there is nothing to show.
+  // Teams has no Link button ("Link Orca account" in Teams does it), so without a link there is nothing to show.
   const sources = offered.filter((source) => source !== 'teams' || linksBySource.has(source))
   // One row per link, or one placeholder row for a service with none or a sign-in waiting.
   const rowCount = sources.reduce((count, source) => {

@@ -15,7 +15,7 @@ type NativeChatTerminalPaneShortcutActions = Pick<
   NativeChatContextMenuActions,
   'onSplitRight' | 'onSplitDown' | 'canEqualizePaneSizes' | 'onEqualizePaneSizes'
 >
-export type NativeChatPaneShortcutInput = TextShortcutInput & {
+type NativeChatPaneShortcutInput = TextShortcutInput & {
   target?: EventTarget | null
   nativeEvent?: TextShortcutInput
 }

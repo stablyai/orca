@@ -23,13 +23,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover'
 import { Button } from '../../../ui/button'
 
-export function WorkspaceSpaceSizeBar({
-  value,
-  max
-}: {
-  value: number
-  max: number
-}): React.JSX.Element {
+function WorkspaceSpaceSizeBar({ value, max }: { value: number; max: number }): React.JSX.Element {
   const pct = max > 0 ? Math.max(2, Math.min(100, (value / max) * 100)) : 0
   return (
     <div className="h-1.5 overflow-hidden rounded-full bg-muted">
@@ -98,19 +92,21 @@ export function WorkspaceSpaceBreakdownList({
             </div>
           </div>
           <div className="shrink-0 text-right">
+            {/* Why: a failed scan carries 0 placeholders, not an empty workspace, as the table row shows. */}
             <div className="text-sm font-semibold tabular-nums">
-              {formatBytes(worktree.sizeBytes)}
+              {worktree.status === 'ok' ? formatBytes(worktree.sizeBytes) : '—'}
             </div>
             <div className="text-[11px] text-muted-foreground">
-              {t(
-                'auto.components.status.bar.WorkspaceSpaceManagerPanel.topLevelItems',
-                '{{formattedCount}} top-level items',
-                {
-                  count: topLevelItemCount,
-                  formattedCount: formatCompactCount(topLevelItemCount),
-                  defaultValue_one: '{{formattedCount}} top-level item'
-                }
-              )}
+              {worktree.status === 'ok' &&
+                t(
+                  'auto.components.status.bar.WorkspaceSpaceManagerPanel.topLevelItems',
+                  '{{formattedCount}} top-level items',
+                  {
+                    count: topLevelItemCount,
+                    formattedCount: formatCompactCount(topLevelItemCount),
+                    defaultValue_one: '{{formattedCount}} top-level item'
+                  }
+                )}
             </div>
           </div>
         </div>
