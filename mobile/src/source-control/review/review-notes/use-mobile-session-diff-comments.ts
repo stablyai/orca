@@ -23,9 +23,10 @@ import {
   type ReviewNotesSync
 } from './mobile-review-notes-sync'
 import type { DiffComment } from '#shared/file-review/diff-comment-types'
-import type { DiffNotesDelivery } from './mobile-review-comment-state'
+import type { DiffCommentActions, DiffNotesDelivery } from './mobile-review-comment-state'
 import { useReviewNoteAnnouncement } from './use-review-note-announcement'
 import { recomputeOn } from '../../../hooks/recompute-on'
+import { loadErrorLine } from '../../../components/feedback/load-error-description'
 import { lostWriteText, offlineRefusal } from '../../../query/offline-refusal'
 
 // Why: a queued request must not wait untimed for a reconnect and stall the notes behind it.
@@ -154,7 +155,7 @@ export function useMobileSessionDiffComments(
   }, [loadDiffComments])
 
   const addDiffCommentForFile = useCallback(
-    async (filePath: string, lineNumber: number, body: string): Promise<boolean> => {
+    async (note: Parameters<DiffCommentActions['onAdd']>[0]): Promise<boolean> => {
       if (diffCommentBusy) {
         return false
       }
@@ -165,7 +166,7 @@ export function useMobileSessionDiffComments(
       try {
         const saved = await saveNewMobileDiffComment(
           diffCommentsRef.current,
-          { worktreeId, filePath, lineNumber, body, createdAt: Date.now() },
+          { ...note, worktreeId, createdAt: Date.now() },
           saveDiffComments
         )
         if (!saved) {
@@ -178,7 +179,7 @@ export function useMobileSessionDiffComments(
         showToast(
           lostWriteText(err) ??
             (err instanceof Error
-              ? err.message
+              ? loadErrorLine(err, translate)
               : translate('session.useDiffComments.saveNoteFailed', 'Failed to save note')),
           1600
         )
@@ -217,7 +218,7 @@ export function useMobileSessionDiffComments(
         showToast(
           lostWriteText(err) ??
             (err instanceof Error
-              ? err.message
+              ? loadErrorLine(err, translate)
               : translate('session.useDiffComments.deleteNoteFailed', 'Failed to delete note')),
           1600
         )

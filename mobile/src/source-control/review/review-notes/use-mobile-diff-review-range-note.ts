@@ -1,12 +1,16 @@
 import { useCallback } from 'react'
 import type { DiffComment } from '#shared/file-review/diff-comment-types'
+import { translate } from '../../../i18n/mobile-i18n'
+import { loadErrorLine } from '../../../components/feedback/load-error-description'
 import { lostWriteText } from '../../../query/offline-refusal'
 import {
   saveNewMobileDiffComment,
   unansweredNoteId,
   type NewMobileDiffComment
 } from './mobile-diff-comments'
-import type { LineRange } from '../diff-state/mobile-diff-line-moves'
+import { isRpcDeliveryUnknown } from '../../../transport/rpc/rpc-delivery-ambiguity'
+import type { LineRange } from '../diff-state/mobile-diff-line-changes'
+import type { ReviewSheet } from '../diff-actions/mobile-diff-review-sheets'
 import type { MobileDiffReviewQueueItem } from '../diff-state/mobile-diff-review-queue'
 import type { ReviewScreenState } from '../diff-state/mobile-diff-review-screen-model'
 
@@ -32,19 +36,20 @@ export function useMobileDiffReviewRangeNote(input: Input) {
   return useCallback(
     async (
       range: LineRange,
-      pickedAt: LineRange
+      { picked, noteId }: Extract<ReviewSheet, { kind: 'range' }>
     ): Promise<{ comment: DiffComment } | { error: string | null; unansweredId?: string }> => {
       const body = composerBody.trim()
       if (!body || !currentItem || screenState.kind !== 'ready' || currentItem.scope === 'commit') {
         return { error: null }
       }
       const note: NewMobileDiffComment = {
+        id: noteId,
         worktreeId,
         filePath: currentItem.filePath,
         oldPath: currentItem.oldPath,
         ...(range.startLine < range.line ? { startLine: range.startLine } : {}),
         lineNumber: range.line,
-        pickedAt,
+        pickedAt: picked,
         body,
         createdAt: Date.now(),
         scope: currentItem.scope,
@@ -57,8 +62,9 @@ export function useMobileDiffReviewRangeNote(input: Input) {
       } catch (err) {
         // The screen's banner sits under the open sheet, so the sheet shows why nothing was sent.
         return {
-          error: lostWriteText(err) ?? (err instanceof Error ? err.message : null),
-          unansweredId: unansweredNoteId(note) ?? undefined
+          error: lostWriteText(err) ?? loadErrorLine(err, translate),
+          // A refusal is an answer, whatever became of an earlier save.
+          unansweredId: (isRpcDeliveryUnknown(err) && unansweredNoteId(note)) || undefined
         }
       }
     },

@@ -6,10 +6,12 @@ import { createDeliveredDiffCommentMatcher } from '../../../../../src/shared/fil
 import { DiffCommentSchema } from '../../../../../src/shared/file-review/diff-comment-schema'
 import { formatDiffComments } from '#shared/file-review/diff-comments-format'
 import { isRecord } from '../../../../../src/shared/validation/record'
-import type { LineRange } from '../diff-state/mobile-diff-line-moves'
+import type { LineRange } from '../diff-state/mobile-diff-line-changes'
 import { isRpcDeliveryUnknown } from '../../../transport/rpc/rpc-delivery-ambiguity'
 
 export type NewMobileDiffComment = {
+  /** Stays the note's own through every try to save it, so changed words never leave a second copy. */
+  id: string
   worktreeId: string
   filePath: string
   oldPath?: string
@@ -23,6 +25,10 @@ export type NewMobileDiffComment = {
   scope?: DiffReviewScope
   diffIdentity?: string
   unstagedDiffContentId?: string
+}
+
+export function newMobileDiffCommentId(): string {
+  return `mobile-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
 }
 
 function normalizeScope(value: unknown): DiffReviewScope | undefined {
@@ -100,8 +106,8 @@ function createMobileDiffComment(id: string, input: NewMobileDiffComment): DiffC
   return comment ?? null
 }
 
-// New notes whose save lost its answer. The computer may hold them, so the same words on the same lines sent
-// again go under the same id and can't be there twice.
+// New notes whose save lost its answer, by id: their lines and latest words. The computer may hold them, so the
+// same words on the same lines picked again go under the same id and can't be there twice.
 const unanswered = new Map<string, string>()
 
 function unansweredKey(note: NewMobileDiffComment): string {
@@ -115,7 +121,8 @@ function unansweredKey(note: NewMobileDiffComment): string {
 
 /** The id a new note waits under for its lost answer. */
 export function unansweredNoteId(input: NewMobileDiffComment): string | null {
-  return unanswered.get(unansweredKey(input)) ?? null
+  const key = unansweredKey(input)
+  return [...unanswered].find(([, waiting]) => waiting === key)?.[0] ?? null
 }
 
 /** Adds a new note and saves the list; null when there is nothing to save. */
@@ -124,30 +131,35 @@ export async function saveNewMobileDiffComment(
   input: NewMobileDiffComment,
   save: (comments: DiffComment[]) => Promise<void>
 ): Promise<DiffComment | null> {
-  const id =
-    unansweredNoteId(input) ??
-    `mobile-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+  const id = unansweredNoteId(input) ?? input.id
   const comment = createMobileDiffComment(id, input)
   if (!comment) {
     return null
   }
-  // Its first save got through: the note moves to where its lines are now.
+  // An earlier save got through: the note takes its words and moves to where its lines are now.
   const saved = comments.find((known) => known.id === id)
-  const { startLine, lineNumber, diffIdentity, unstagedDiffContentId } = comment
+  const { startLine, lineNumber, body, diffIdentity, unstagedDiffContentId } = comment
   const note = saved
-    ? { ...saved, startLine, lineNumber, diffIdentity, unstagedDiffContentId }
+    ? {
+        ...saved,
+        startLine,
+        lineNumber,
+        diffIdentity,
+        unstagedDiffContentId,
+        ...(saved.body === body ? {} : { body, updatedAt: input.createdAt, sentAt: undefined })
+      }
     : comment
   try {
     await save(
       saved ? comments.map((known) => (known === saved ? note : known)) : [...comments, note]
     )
   } catch (error) {
-    if (isRpcDeliveryUnknown(error)) {
-      unanswered.set(unansweredKey(input), id)
+    if (isRpcDeliveryUnknown(error) || unanswered.has(id)) {
+      unanswered.set(id, unansweredKey(input))
     }
     throw error
   }
-  unanswered.delete(unansweredKey(input))
+  unanswered.delete(id)
   return note
 }
 
