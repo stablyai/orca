@@ -1,0 +1,47 @@
+name: Slack partial answers and account switch holds
+on:
+  push:
+    branches: [brennanb2025/qa-97987-partial]
+permissions:
+  contents: read
+jobs:
+  replay:
+    timeout-minutes: 25
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: electron
+      - name: Build desktop
+        shell: bash
+        run: |
+          set -eu
+          pnpm build:main-bundle > "$RUNNER_TEMP/build.log" 2>&1 || { grep -Ei 'error|budget|exceed|failed|ratchet|cap|main-|chunk' "$RUNNER_TEMP/build.log" | sed -E 's#(/[^ ]*/|[A-Za-z]:[^ ]*\\)#.../#g' | cut -c 1-340 | tail -32; exit 1; }
+          node build.cjs
+          node prepare.cjs
+      - if: runner.os == 'Linux'
+        run: bash linux.sh
+      - if: runner.os == 'Windows'
+        run: node runner.cjs
+      - if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -eu
+          k="$RUNNER_TEMP/test.keychain-db"
+          security create-keychain -p fixture "$k"
+          trap 'security delete-keychain "$k"' EXIT
+          security list-keychains -d user -s "$k"
+          security default-keychain -d user -s "$k"
+          security unlock-keychain -p fixture "$k"
+          security add-generic-password -s test -a fixture -w invented "$k"
+          test "$(security find-generic-password -s test -a fixture -w "$k")" = invented
+          node runner.cjs
