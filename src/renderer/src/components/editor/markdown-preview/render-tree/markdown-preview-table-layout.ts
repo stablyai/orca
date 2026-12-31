@@ -1,4 +1,4 @@
-import type { Element, Root } from 'hast'
+import type { Element, ElementContent, Root } from 'hast'
 import { SKIP, visitParents } from 'unist-util-visit-parents'
 import { getMarkdownPreviewTreeText } from './markdown-preview-tree-content'
 
@@ -11,6 +11,8 @@ const COLUMN_CHROME_PX = 30
 const TARGET_LINES = 2
 // Header cells render in bold uppercase.
 const HEADER_SCALE = 1.2
+// Room for capitals and inline-code padding, which are wider than `ch`.
+const WORD_SCALE = 1.2
 
 function isWideCodeUnit(code: number): boolean {
   return (
@@ -38,6 +40,34 @@ function cellText(cell: Element): string {
     .trim()
     .slice(0, COLUMN_MAX_CH * TARGET_LINES)
     .replace(/\s+/g, ' ')
+}
+
+/** Width of the longest run the browser can't wrap; wide characters wrap anywhere. */
+function longestWordUnits(cell: Element): number {
+  let longest = 0
+  let word = 0
+  const visit = (node: ElementContent): void => {
+    if (node.type === 'element') {
+      if (node.tagName === 'br') {
+        word = 0
+      }
+      node.children.forEach(visit)
+    } else if (node.type === 'text') {
+      for (let index = 0; index < node.value.length && longest < COLUMN_MAX_CH; index += 1) {
+        const code = node.value.charCodeAt(index)
+        const wide = isWideCodeUnit(code)
+        if (wide || code === 0x20 || (code >= 0x09 && code <= 0x0d)) {
+          word = 0
+          longest = Math.max(longest, wide ? 2 : 0)
+        } else {
+          word += 1
+          longest = Math.max(longest, word)
+        }
+      }
+    }
+  }
+  visit(cell)
+  return longest
 }
 
 function columnWidth(header: string, body: string[]): number {
@@ -72,7 +102,7 @@ function rowCells(row: Element): Element[] {
 }
 
 /** Readable width per column in `ch`, or null when the rows don't form a plain grid.
- *  Fixed layouts ignore image sizes, so their image columns get the full column width. */
+ *  Fixed layouts ignore image and word sizes, so those columns get their room here. */
 export function markdownPreviewColumnWidths(
   rows: Element[],
   layout: 'auto' | 'fixed'
@@ -90,13 +120,15 @@ export function markdownPreviewColumnWidths(
   }
   const imageWidth = layout === 'fixed' ? COLUMN_MAX_CH : IMAGE_COLUMN_MIN_CH
   return header.map((cell, index) => {
-    const width = columnWidth(
-      cellText(cell),
-      body.map((cells) => cellText(cells[index]))
-    )
-    return hasImage(cell) || body.some((cells) => hasImage(cells[index]))
-      ? Math.max(width, imageWidth)
-      : width
+    const columnCells = body.map((cells) => cells[index])
+    const width = columnWidth(cellText(cell), columnCells.map(cellText))
+    const imageFloor = hasImage(cell) || columnCells.some(hasImage) ? imageWidth : 0
+    const wordFloor =
+      layout === 'fixed'
+        ? columnCells.reduce((units, bodyCell) => Math.max(units, longestWordUnits(bodyCell)), 0) *
+          WORD_SCALE
+        : 0
+    return Math.max(width, imageFloor, Math.min(COLUMN_MAX_CH, Math.ceil(wordFloor)))
   })
 }
 
