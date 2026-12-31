@@ -6,6 +6,7 @@ import type { OrcadDecommissionResult } from '#shared/remote-runtime/orcad-lifec
 import { ORCAD_MANAGED_REMOTE_PORT } from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import {
   countOrcadTerminals,
+  isAnsweredOrcadTerminalCensus,
   type OrcadTerminalCensus
 } from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import type { RuntimeTerminalListResult } from '#shared/terminal/runtime/runtime-terminal-contracts'
@@ -68,20 +69,25 @@ async function refusalBeforeEnding(
     return null
   }
   const restarting = steps.refuseFirstFor === 'restart'
+  let chatsSeen = 0
   // A chat closed just now takes a moment to leave the count.
-  const census = await settledCensus(steps, ({ liveSessions, liveRelays }) =>
-    liveSessions === null ? !restarting : !liveRelays
-  )
-  if (census.liveSessions === null) {
-    return restarting
-      ? {
-          stopped: false,
-          verdict: 'unverifiable',
-          ...wslHostServerStopReason('restartCountUnanswered')
-        }
-      : null
+  const census = await settledCensus(steps, (read) => {
+    if (read.liveSessions === null) {
+      return !restarting && !isAnsweredOrcadTerminalCensus(read)
+    }
+    chatsSeen = read.liveRelays ?? 0
+    return chatsSeen === 0
+  })
+  const uncounted = census.liveSessions === null
+  if (uncounted && restarting) {
+    return {
+      stopped: false,
+      verdict: 'unverifiable',
+      ...wslHostServerStopReason('restartCountUnanswered')
+    }
   }
-  const count = census.liveRelays ?? 0
+  // Only a count clears a chat seen before; a missing one doesn't.
+  const count = uncounted ? chatsSeen : (census.liveRelays ?? 0)
   const code = restarting ? 'restartChatsRunning' : 'removeChatsRunning'
   return count > 0
     ? { stopped: false, verdict: 'live', ...wslHostServerStopReason(code, { count }) }
