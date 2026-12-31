@@ -177,7 +177,8 @@ export function useMobilePrTab(input: Input) {
     workspaceLabel: launchWorkspaceLabel,
     hostCapabilities,
     hostStatusPending: statusPending,
-    hostStatusReadable: statusReadable
+    hostStatusReadable: statusReadable,
+    scopeKey: `${prScope.worktreeId}\0${prScope.branch ?? ''}\0${prScope.resource ?? ''}`
   })
   const actions = input.shared?.actions ?? ownActions
   const triage = input.shared?.triage ?? ownTriage

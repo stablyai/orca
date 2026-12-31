@@ -50,6 +50,12 @@ type Input = {
   hostCapabilities: readonly string[]
   hostStatusPending: boolean
   hostStatusReadable: boolean
+  /** The PR on screen; a switch leaves the last PR's launch feedback behind. */
+  scopeKey: string
+}
+
+function isWaitingNotice(notice: StoredLaunchNotice): boolean {
+  return 'kind' in notice && notice.kind === 'waitingForDesktop'
 }
 
 export function useMobilePrAiTriage(input: Input) {
@@ -61,24 +67,17 @@ export function useMobilePrAiTriage(input: Input) {
     workspaceLabel,
     hostCapabilities,
     hostStatusPending,
-    hostStatusReadable
+    hostStatusReadable,
+    scopeKey
   } = input
-  const [busyKey, setBusyKey] = useState<PrAiTriageKey | null>(null)
-  // Scope feedback by button so launches cannot display another action’s prompt-copy state.
-  const [notices, setNotices] = useState<Partial<Record<PrAiTriageKey, StoredLaunchNotice>>>({})
-  useRefusalExpiry(
-    Object.values(notices).some(
-      (notice) => 'kind' in notice && notice.kind === 'waitingForDesktop'
-    ),
-    connState === 'connected',
-    () =>
-      setNotices((current) =>
-        Object.fromEntries(
-          Object.entries(current).filter(
-            ([, notice]) => !('kind' in notice && notice.kind === 'waitingForDesktop')
-          )
-        )
-      )
+  const [busy, setBusy] = useState<{ scopeKey: string; key: PrAiTriageKey } | null>(null)
+  const busyKey = busy?.scopeKey === scopeKey ? busy.key : null
+  // Scope feedback by PR and button so launches cannot display another PR's or action's prompt-copy state.
+  const [notices, setNotices] = useState<Readonly<Record<string, StoredLaunchNotice>>>({})
+  useRefusalExpiry(Object.values(notices).some(isWaitingNotice), connState === 'connected', () =>
+    setNotices((current) =>
+      Object.fromEntries(Object.entries(current).filter(([, notice]) => !isWaitingNotice(notice)))
+    )
   )
   // Lock synchronously because async busy state cannot stop same-frame double-tap launches.
   const inFlightRef = useRef(false)
@@ -88,8 +87,8 @@ export function useMobilePrAiTriage(input: Input) {
     statusReadable: hostStatusReadable
   })
 
-  const setNotice = useCallback((key: PrAiTriageKey, notice: StoredLaunchNotice) => {
-    setNotices((current) => ({ ...current, [key]: notice }))
+  const setNotice = useCallback((scope: string, key: PrAiTriageKey, notice: StoredLaunchNotice) => {
+    setNotices((current) => ({ ...current, [`${scope}\0${key}`]: notice }))
   }, [])
 
   const launch = useCallback(
@@ -97,14 +96,15 @@ export function useMobilePrAiTriage(input: Input) {
       if (inFlightRef.current || busyKey !== null) {
         return false
       }
+      const scope = scopeKey
       if (!client || connState !== 'connected') {
-        setNotice(key, { kind: 'waitingForDesktop' })
+        setNotice(scope, key, { kind: 'waitingForDesktop' })
         triggerError()
         return false
       }
       inFlightRef.current = true
-      setBusyKey(key)
-      setNotice(key, NO_LAUNCH_NOTICE)
+      setBusy({ scopeKey: scope, key })
+      setNotice(scope, key, NO_LAUNCH_NOTICE)
       triggerSelection()
       try {
         const prompt = await buildPrompt()
@@ -119,7 +119,7 @@ export function useMobilePrAiTriage(input: Input) {
         if (!notice.succeeded) {
           triggerError()
         }
-        setNotice(key, {
+        setNotice(scope, key, {
           success: notice.success,
           error: notice.error,
           hostUpdate: notice.hostUpdate,
@@ -131,6 +131,7 @@ export function useMobilePrAiTriage(input: Input) {
       } catch (err) {
         triggerError()
         setNotice(
+          scope,
           key,
           err instanceof Error
             ? { ...NO_LAUNCH_NOTICE, error: err.message }
@@ -139,16 +140,16 @@ export function useMobilePrAiTriage(input: Input) {
         return false
       } finally {
         inFlightRef.current = false
-        setBusyKey(null)
+        setBusy((current) => (current?.scopeKey === scope && current.key === key ? null : current))
       }
     },
-    [busyKey, client, connState, hostCapabilities, setNotice, workspaceLabel, worktreeId]
+    [busyKey, client, connState, hostCapabilities, scopeKey, setNotice, workspaceLabel, worktreeId]
   )
 
   return {
     availability,
     noticeFor: (key: PrAiTriageKey): PrAiTriageLaunchNotice => {
-      const notice = notices[key] ?? NO_LAUNCH_NOTICE
+      const notice = notices[`${scopeKey}\0${key}`] ?? NO_LAUNCH_NOTICE
       if (!('kind' in notice)) {
         return notice
       }
@@ -160,7 +161,10 @@ export function useMobilePrAiTriage(input: Input) {
             : t('session.usePrAiTriage.launchFailed', 'Failed to launch agent')
       }
     },
-    isBusy: useCallback((key: PrAiTriageKey) => busyKey === key, [busyKey]),
+    isBusy: useCallback(
+      (key: PrAiTriageKey) => busy?.scopeKey === scopeKey && busy.key === key,
+      [busy, scopeKey]
+    ),
     launch
   }
 }

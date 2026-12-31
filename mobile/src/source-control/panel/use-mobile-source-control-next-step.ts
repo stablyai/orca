@@ -14,7 +14,10 @@ import {
   buildPrFixChecksPrompt,
   buildResolveConflictsPrompt as buildReviewConflictsPrompt
 } from '../review/agent-launch/pr-ai-triage-prompt'
-import type { PrSidebarState } from '../review/pull-request/mobile-pr-sidebar-state'
+import {
+  prSidebarResourceKey,
+  type PrSidebarState
+} from '../review/pull-request/mobile-pr-sidebar-state'
 import { buildResolveConflictsPrompt } from '#shared/source-control/recovery/source-control-conflict-prompts'
 import { resolveGitHubPRMergeMethods } from '#shared/github/pull-requests/merge/pull-request-merge-methods'
 import type { GitHubPRMergeMethod } from '#shared/github/pull-requests/pull-request-types'
@@ -105,7 +108,10 @@ export function useMobileSourceControlNextStep({
     workspaceLabel: state.worktreeLabel,
     hostCapabilities,
     hostStatusPending: statusPending,
-    hostStatusReadable: statusReadable
+    hostStatusReadable: statusReadable,
+    scopeKey: `${worktreeId}\0${status?.branch ?? ''}\0${
+      readyPr ? prSidebarResourceKey(readyPr.pr, provider, readyPr.gitlabProject) : ''
+    }`
   })
   // The confirm keeps the head it opened on, so a push read while it is up is not merged unseen.
   const [mergeIntent, setMergeIntent] = useState<{
