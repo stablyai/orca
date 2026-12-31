@@ -214,6 +214,7 @@ async function runFinishRuntimeLocalWorktreeRemoval(
           await cleanupStoredWorktreeCompanions(args.store, args.target.id, canonicalPath, {
             discardSubmoduleWork: args.allowUnverifiedPtyStop,
             keepCompanionChanges: args.keepCompanionChanges,
+            beforeCompanionDelete: args.beforeCompanionDelete,
             force: args.force,
             deleteBranch: args.deleteBranch,
             hostId: getRepoExecutionHostId(repo)
@@ -232,6 +233,7 @@ async function runFinishRuntimeLocalWorktreeRemoval(
       await cleanupStoredWorktreeCompanions(args.store, args.target.id, canonicalPath, {
         discardSubmoduleWork: args.allowUnverifiedPtyStop,
         keepCompanionChanges: args.keepCompanionChanges,
+        beforeCompanionDelete: args.beforeCompanionDelete,
         force: args.force,
         deleteBranch: args.deleteBranch,
         hostId: getRepoExecutionHostId(repo)

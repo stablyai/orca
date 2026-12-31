@@ -130,7 +130,7 @@ function Sidebar({
     }
   }, [agentDashboardDrawerOpen, setAgentDashboardDrawerOpen, showAgentDashboard])
 
-  const { containerRef, onResizeStart } = useWorkspaceSidebarResize(sidebarOpen)
+  const { containerRef, isResizing, onResizeStart } = useWorkspaceSidebarResize(sidebarOpen)
 
   const drawerCoversSeam =
     workspaceBoardRenderedOpen || (showAgentDashboard && agentDashboardDrawerOpen)
@@ -387,7 +387,12 @@ function Sidebar({
         </div>
 
         {sidebarOpen && (
-          <SidebarResizeSeam drawerCoversSeam={drawerCoversSeam} onResizeStart={onResizeStart} />
+          <SidebarResizeSeam
+            drawerCoversSeam={drawerCoversSeam}
+            containerRef={containerRef}
+            isResizing={isResizing}
+            onResizeStart={onResizeStart}
+          />
         )}
       </div>
 

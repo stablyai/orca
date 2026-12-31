@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
+import { useReposHiddenOutsideSpace } from '@/lib/spaces/space-scope'
 import { useShallow } from '@/store/shallow'
 import { useProjectHostSetupProjection } from '@/store/projects/use-project-host-setup-projection'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -31,8 +32,8 @@ export function useThreadListRows(
   const t = useTranslate()
   const { active, snoozed, archived, workspaces, shownWorkspaces, repoMap, present } = list
   const { offlineCopies } = list
-  const { hostIds, projectFilter, records, folded, spaceRepos: repos, projectGroups } = list
-  const { emptyRepoIds } = list
+  const { hostIds, projectFilter, records, folded, projectGroups, emptyRepoIds } = list
+  const repos = useReposHiddenOutsideSpace(list.repos)
   const { threadGroupBy } = view
   const lanes = useThreadListLanes(threadGroupBy, repoMap, active, shownWorkspaces)
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set())

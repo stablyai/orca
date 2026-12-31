@@ -236,7 +236,7 @@ const WorktreeList = React.memo(function WorktreeList({
     hasFilters,
     visibleWorktreeCount: visibleWorktrees.length,
     visibleFolderWorkspaceCount: listedFolders.length,
-    placeholderRepoCount: rowModel.placeholderRepoIds.size,
+    placeholderRepoCount: rowModel.placeholderRepos.size,
     importedWorktreeCardCount: externalWorktreeCards.importedWorktreesByRepo.size
   })
   useProjectsCollapseShortcut(

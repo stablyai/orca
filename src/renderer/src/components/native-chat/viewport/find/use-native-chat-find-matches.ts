@@ -227,7 +227,7 @@ export function useNativeChatFindMatches({
     }
     let frame: number | null = null
     let timer: ReturnType<typeof setTimeout> | null = null
-    const runSearch = (): void => {
+    const cancelPendingSearch = (): void => {
       if (frame !== null) {
         cancelAnimationFrame(frame)
         frame = null
@@ -236,6 +236,9 @@ export function useNativeChatFindMatches({
         clearTimeout(timer)
         timer = null
       }
+    }
+    const runSearch = (): void => {
+      cancelPendingSearch()
       search()
     }
     let column = root.querySelector(TRANSCRIPT_COLUMN_SELECTOR)
@@ -257,10 +260,23 @@ export function useNativeChatFindMatches({
             Array.from(record.removedNodes).some((node) => holdsMatch(node, matchNodesRef.current))
         )
       if (now) {
-        if (frame == null) {
+        const openedPrompt = changed.some(
+          ({ attributeName, target }) =>
+            attributeName === NATIVE_CHAT_FIND_FOLD_ATTRIBUTE &&
+            target instanceof Element &&
+            !target.hasAttribute(attributeName)
+        )
+        if (openedPrompt) {
+          // ResizeObserver measures the expanded row after frame callbacks. Center the match
+          // on the next frame so the list doesn't scroll again for the same growth.
+          cancelPendingSearch()
+          frame = requestAnimationFrame(() => {
+            frame = requestAnimationFrame(runSearch)
+          })
+        } else if (frame == null) {
           frame = requestAnimationFrame(runSearch)
         }
-      } else if (timer == null) {
+      } else if (timer == null && frame == null) {
         timer = setTimeout(runSearch, TEXT_GROWTH_SEARCH_DELAY_MS)
       }
     })
@@ -288,12 +304,7 @@ export function useNativeChatFindMatches({
     return () => {
       observer.disconnect()
       root.removeEventListener('animationend', onAnimationEnd)
-      if (frame !== null) {
-        cancelAnimationFrame(frame)
-      }
-      if (timer !== null) {
-        clearTimeout(timer)
-      }
+      cancelPendingSearch()
     }
   }, [isVisible, query, rootRef, search])
 

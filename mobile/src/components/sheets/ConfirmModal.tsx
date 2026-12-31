@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react'
-import { View, Text } from 'react-native'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { View, Text, type HostInstance } from 'react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerMediumImpact } from '../../platform/haptics/haptics'
 import { spacing, radii, type } from '../../theme/mobile-theme'
@@ -8,6 +8,7 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { RisenSheetRows, useHoldTaps } from '../bottom-drawer/second-tap-guard'
 import { glassFillEdge } from '../glass/glass-surface'
 import { MobilePendingButton } from '../controls/MobilePendingButton'
+import { useTapAfterFlick } from '../list/use-tap-after-flick'
 import { AlertCard } from './AlertCard'
 
 type ContentProps = {
@@ -61,6 +62,29 @@ export function ConfirmContent({
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const holdTaps = useHoldTaps()
+  const cancelText = cancelLabel ?? t('common.cancel', 'Cancel')
+  const confirmText = confirmLabel ?? t('common.confirm', 'Confirm')
+  const [crowded, setStacked] = useState(false)
+  const stacked = crowded && cancelLabel !== null
+  // Pulling a sheet with unsaved text brings the question up, and its answer comes right behind.
+  const cancel = useTapAfterFlick(() => {
+    holdTaps()
+    onCancelPress?.()
+    onCancel()
+  }, confirmInSheet?.busy === true)
+  const confirm = useTapAfterFlick(
+    () => {
+      holdTaps()
+      if (destructive) {
+        triggerMediumImpact()
+      }
+      onConfirm?.()
+      if (!confirmInSheet) {
+        onCancel()
+      }
+    },
+    confirmInSheet !== undefined && (confirmInSheet.busy || !confirmInSheet.ready)
+  )
   const messageStyle = [styles.message, styles.text, media ? styles.centred : null]
   const messageLines = typeof message === 'string' || !message ? null : keyedMessageLines(message)
   return (
@@ -86,43 +110,77 @@ export function ConfirmContent({
         )}
         {details}
       </View>
-      <RisenSheetRows style={styles.buttons}>
+      {/* Keyed, so when another question takes this one's place a tap on this one can't answer it. */}
+      <RisenSheetRows
+        key={[title, message, confirmLabel].flat().join('\n')}
+        style={[styles.buttons, stacked && styles.stacked]}
+      >
+        {cancelLabel === null ? null : (
+          <AnswersRuler cancel={cancelText} confirm={confirmText} onCrowdedChange={setStacked} />
+        )}
         {cancelLabel === null ? null : (
           <MobilePendingButton
-            label={cancelLabel ?? t('common.cancel', 'Cancel')}
+            label={cancelText}
             numberOfLines={0}
             disabled={confirmInSheet?.busy}
-            onPress={() => {
-              holdTaps()
-              onCancelPress?.()
-              onCancel()
-            }}
+            {...cancel}
             spinnerColor={colors.textPrimary}
-            style={[styles.button, styles.quietButton]}
+            style={[styles.button, stacked && styles.stackedButton, styles.quietButton]}
             labelStyle={styles.quietText}
           />
         )}
         <MobilePendingButton
-          label={confirmLabel ?? t('common.confirm', 'Confirm')}
+          label={confirmText}
           numberOfLines={0}
           pending={confirmInSheet?.busy}
           disabled={confirmInSheet?.ready === false}
-          onPress={() => {
-            holdTaps()
-            if (destructive) {
-              triggerMediumImpact()
-            }
-            onConfirm?.()
-            if (!confirmInSheet) {
-              onCancel()
-            }
-          }}
+          {...confirm}
           spinnerColor={destructive ? colors.statusRed : colors.onAccent}
-          style={[styles.button, destructive ? styles.quietButton : styles.confirmButton]}
+          style={[
+            styles.button,
+            stacked && styles.stackedButton,
+            destructive ? styles.quietButton : styles.confirmButton
+          ]}
           labelStyle={destructive ? styles.destructiveText : styles.confirmText}
         />
       </RisenSheetRows>
     </>
+  )
+}
+
+/** Hidden copies at their natural width, which find out whether both answers fit side by side on one line. */
+function AnswersRuler({
+  cancel,
+  confirm,
+  onCrowdedChange
+}: {
+  cancel: string
+  confirm: string
+  onCrowdedChange: (crowded: boolean) => void
+}) {
+  const styles = useThemedStyles(stylesSheet)
+  const row = useRef<HostInstance>(null)
+  const widest = useRef<HostInstance>(null)
+  const measure = () => {
+    const width = (ref: typeof row) => ref.current?.getBoundingClientRect?.().width ?? 0
+    const available = width(row)
+    if (available > 0) {
+      onCrowdedChange(2 * width(widest) > available)
+    }
+  }
+  // Before the first paint; onLayout follows later width and text size changes.
+  useLayoutEffect(measure, [cancel, confirm])
+  return (
+    <View ref={row} style={styles.ruler} pointerEvents="none" aria-hidden onLayout={measure}>
+      <View ref={widest} style={styles.rulerLabels} onLayout={measure}>
+        <Text style={styles.quietText} numberOfLines={1}>
+          {cancel}
+        </Text>
+        <Text style={styles.confirmText} numberOfLines={1}>
+          {confirm}
+        </Text>
+      </View>
+    </View>
   )
 }
 
@@ -201,6 +259,20 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
     flexDirection: 'row',
     gap: spacing.sm
   },
+  // As iOS stacks an alert's answers: the action on top, Cancel under it.
+  stacked: { flexDirection: 'column-reverse' },
+  stackedButton: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' },
+  ruler: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    height: 0,
+    flexDirection: 'row',
+    overflow: 'hidden',
+    opacity: 0
+  },
+  // A button's own padding, and half of the gap between the two.
+  rulerLabels: { flexShrink: 0, paddingHorizontal: spacing.md + spacing.sm / 2 },
   button: {
     flex: 1,
     minHeight: 48,

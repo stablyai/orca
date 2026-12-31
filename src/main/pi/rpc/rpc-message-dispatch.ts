@@ -39,7 +39,7 @@ export async function dispatchPiRpcMessage(
       ...agentSessionFailureWords(
         error instanceof PiRpcPromptError || error instanceof ClaudeDispatchContentError
           ? error.failure
-          : agentSessionFailureFact('attachmentUnreadable'),
+          : agentSessionFailureFact('attachmentUnreadable', { neverReachedAgent: true }),
         { agentName: 'Pi', surface: 'rejection' }
       )
     }
