@@ -70,7 +70,7 @@ function expectLifecycle(output: string, secondExitCode = 1): void {
   ])
 }
 
-describe.skipIf(process.platform === 'win32')('daemon bash PROMPT_COMMAND composition', () => {
+describe.skipIf(process.platform === 'win32')('bash PROMPT_COMMAND composition', () => {
   let tempHome: string
 
   beforeEach(() => {
@@ -81,13 +81,36 @@ describe.skipIf(process.platform === 'win32')('daemon bash PROMPT_COMMAND compos
     rmSync(tempHome, { recursive: true, force: true })
   })
 
-  itWithBash('honors extdebug command vetoes with private-only lifecycle hooks', () => {
+  itWithBash.each([
+    ['local PTY', 'false', getBashShellReadyRcfileContent],
+    ['local PTY', 'true', getBashShellReadyRcfileContent],
+    ['daemon', 'false', getDaemonBashShellReadyRcfileContent],
+    ['daemon', 'true', getDaemonBashShellReadyRcfileContent]
+  ] as const)(
+    'keeps set -e alive after a DEBUG trap in %s returns %s',
+    (_name, result, getRcfile) => {
+      const output = runInteractiveBash(
+        `trap 'if [[ "$BASH_COMMAND" == ": probe" ]]; then echo TRAP_RAN; ${result}; fi' DEBUG`,
+        tempHome,
+        'set -e\n: probe\necho SURVIVED\nexit 0\n',
+        getRcfile()
+      )
+      expect(output).toContain('TRAP_RAN\n')
+      expect(output.replaceAll('\x07', '\n').split('\n')).toContain('SURVIVED')
+      expect(output).not.toContain('pop_var_context')
+    }
+  )
+
+  itWithBash.each([
+    ['local PTY', getBashShellReadyRcfileContent],
+    ['daemon', getDaemonBashShellReadyRcfileContent]
+  ])('honors extdebug command vetoes in %s with lifecycle hooks', (_name, getRcfile) => {
     const output = runInteractiveBash(
       `shopt -s extdebug
 trap 'if [[ "$BASH_COMMAND" == "echo SKIP_ME" ]]; then false; fi' DEBUG`,
       tempHome,
       'echo SKIP_ME\necho CONTROL\nexit 0\n',
-      getDaemonBashShellReadyRcfileContent(),
+      getRcfile(),
       'bash',
       {
         ORCA_SHELL_FEATURES: 'codex',
@@ -120,6 +143,7 @@ trap 'if [[ "$BASH_COMMAND" == "echo SKIP_ME" ]]; then false; fi' DEBUG`,
   })
 
   itWithBash.each([
+    ['local', false, false],
     ['codex', false, false],
     ['codex', true, false],
     ['ready', false, false],
@@ -131,7 +155,10 @@ trap 'if [[ "$BASH_COMMAND" == "echo SKIP_ME" ]]; then false; fi' DEBUG`,
     (features, legacy, functrace) => {
       const legacyGate = 'BASH_VERSINFO[0] > 5 || (BASH_VERSINFO[0] == 5 && BASH_VERSINFO[1] >= 1)'
       const profile = `unset HISTFILE; PS1='DEBUG_PROMPT> '\n${functrace ? 'set -T' : ''}\ntrap 'printf "DEBUG_STATUS:%s:%s\\n" "$?" "$BASH_COMMAND"' DEBUG`
-      const wrapper = getDaemonBashShellReadyRcfileContent()
+      const wrapper =
+        features === 'local'
+          ? getBashShellReadyRcfileContent()
+          : getDaemonBashShellReadyRcfileContent()
       const output = runInteractiveBash(
         profile,
         tempHome,
@@ -139,7 +166,7 @@ trap 'if [[ "$BASH_COMMAND" == "echo SKIP_ME" ]]; then false; fi' DEBUG`,
         legacy ? wrapper.replaceAll(legacyGate, '0') : wrapper,
         'bash',
         {
-          ORCA_SHELL_FEATURES: features,
+          ORCA_SHELL_FEATURES: features === 'local' ? 'ready' : features,
           _ORCA_SHELL_LIFECYCLE_BINDING: 'debug-status-fixture',
           _ORCA_SHELL_LIFECYCLE_STATE: join(tempHome, 'state')
         }

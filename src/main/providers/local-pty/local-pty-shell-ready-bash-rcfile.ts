@@ -95,6 +95,7 @@ __orca_osc133_prompt_done() {
   trap '__orca_osc133_preexec "$_"' DEBUG
 }
 __orca_osc133_preexec() {
+  local __orca_preexec_status=$?
   if [[ -n "\${__orca_prompt_status_capture_command:-}" && "$BASH_COMMAND" == "$__orca_prompt_status_capture_command" ]]; then
     unset __orca_initial_prompt
     __orca_in_legacy_prompt_wrapper=1
@@ -123,7 +124,10 @@ __orca_osc133_preexec() {
   case "\${FUNCNAME[1]:-}" in __orca_osc133_*|__orca_prompt_mark|__orca_restore_prompt_status) return 0 ;; esac
   case "$BASH_COMMAND" in __orca_osc133_precmd|__orca_osc133_prompt_done|__orca_prompt_mark) return 0 ;; esac
   [[ -n "\${__orca_in_command:-}" ]] || __orca_osc133_observe running
-  __orca_run_user_debug_trap
+  __orca_run_user_debug_trap "$__orca_preexec_status" || {
+    local __orca_debug_result=$?
+    if shopt -q extdebug; then return "$__orca_debug_result"; fi
+  }
   [[ -z "\${__orca_in_prompt_command:-}" ]] || return 0
   [[ -z "\${__orca_in_command:-}" ]] || return 0
   # The startup hook publishes its own command start after echoing the submitted line.
