@@ -116,8 +116,13 @@ describe('redactor — labeled key-value', () => {
     ['token:\nconfig: password="my private words"', '[redacted:labeled-kv]'],
     ['token:\nconfig: Bearer password="my private words"', '[redacted:labeled-kv]'],
     ['CLIENT_SECRET=first second=private', 'CLIENT_SECRET=[redacted:env-value]'],
+    ['CLIENT_SECRET=Bearer "one two" second=private', 'CLIENT_SECRET=[redacted:env-value]'],
+    ['CLIENT_SECRET=TOKEN="one two" second=private', 'CLIENT_SECRET=[redacted:env-value]'],
+    ['CLIENT_SECRET=="one two" second=private', 'CLIENT_SECRET=[redacted:env-value]'],
     ['DATABASE_URL="Bearer opaque" status=401', 'DATABASE_URL=[redacted:env-value] status=401'],
     ['GITHUB_TOKEN=   \nError: ECONNREFUSED', 'GITHUB_TOKEN=   \nError: ECONNREFUSED'],
+    ['password=\nERROR: connection refused', 'password=\nERROR: connection refused'],
+    ['token:\nerror: request failed', 'token:\nerror: request failed'],
     [
       'Error: missing token:\n  at async checkAuth (/app/auth.ts:12)',
       'Error: missing token:\n  at async checkAuth (/app/auth.ts:12)'

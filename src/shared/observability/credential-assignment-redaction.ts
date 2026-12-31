@@ -7,7 +7,7 @@ const NEXT_LINE = String.raw`${HORIZONTAL_SPACE}${LINE_END.source}\s*`
 export const NEXT_DIAGNOSTIC = String.raw`${NEXT_LINE}(?:(?:[A-Z]\w*)?(?:Error|Exception):[ \t]+|at[ \t]+(?:(?:async|new)[ \t]+)?\S+[ \t]+\()`
 const CREDENTIAL_ASSIGNMENT = new RegExp(
   String.raw`(?<![\w-])(?:\\?["'])?([\w-]+)(?:\\?["'])?\s*[:=](?!${NEXT_DIAGNOSTIC})\s*`,
-  'g'
+  'gi'
 )
 // A padded token can look like an empty assignment. Stop before any diagnostic on the next line.
 // Quotes must close around the name: `"secret=a b"` is the outer label's value.
@@ -186,8 +186,10 @@ export function redactCredentialAssignments(
       continue
     }
     const span = credentialValueSpan(input, valueStart)
-    const quote = input.slice(valueStart, valueStart + span.quoteSize)
     const env = ENV_LABEL.test(match[0]) && !LINE_END.test(match[0])
+    // An inner quote after a scheme or nested label cannot end an unquoted .env value.
+    const quote =
+      env && valueStart !== start ? '' : input.slice(valueStart, valueStart + span.quoteSize)
     const separated = !span.quoteSize && input[span.end - 1] === ','
     const envMarker = env && (separated || input.slice(start, span.end) === '[redacted:env-value]')
     // Keep .env markers and adjacent fields stable on the next pass.
