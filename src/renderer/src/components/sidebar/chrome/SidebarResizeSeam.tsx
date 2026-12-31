@@ -1,11 +1,16 @@
 import React, { useLayoutEffect, useRef } from 'react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import { getNextSidebarResizeWidth } from '@/hooks/useSidebarResize'
 import { PanelDragHandleBand } from '@/components/pane-resize/PaneSplitResizeHandle'
-import { WORKSPACE_LIST_REGION_ID } from '@/components/app-rail/app-rail-layout'
+import {
+  selectRailPageHidesWorkspaceList,
+  WORKSPACE_LIST_REGION_ID
+} from '@/components/app-rail/app-rail-layout'
+import { recordRailPageListFocusLoss } from '@/components/app-rail/rail-page-list-focus-loss'
 import {
   WORKSPACE_SIDEBAR_MIN_WIDTH,
   WORKSPACE_SIDEBAR_MAX_WIDTH,
@@ -54,6 +59,19 @@ export function SidebarResizeSeam({
     observer.observe(shell, { box: 'border-box' })
     return () => observer.disconnect()
   }, [containerRef, width])
+
+  // A rail page unmounts this seam with the list, before the list's own focus check can see it.
+  useLayoutEffect(() => {
+    const handle = handleRef.current
+    return () => {
+      if (
+        document.activeElement === handle &&
+        selectRailPageHidesWorkspaceList(useAppStore.getState())
+      ) {
+        recordRailPageListFocusLoss()
+      }
+    }
+  }, [])
 
   return (
     <div
