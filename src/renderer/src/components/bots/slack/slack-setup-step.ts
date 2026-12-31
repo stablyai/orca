@@ -12,7 +12,7 @@ import {
   type SlackAdminStep,
   type SlackOrcaStep
 } from '#shared/bots/slack-orca-setup'
-import { otherSlackTeams } from '#shared/bots/connectors/bot-slack-setup-teams'
+import { otherSlackTeams, slackRows } from '#shared/bots/connectors/bot-slack-setup-teams'
 import {
   BOT_SLACK_WORKSPACE_LIMIT,
   slackTeamState,
@@ -114,7 +114,7 @@ export async function initialSlackSetupStep(
   // Add a connector on a bot already in Slack means another workspace.
   if (resume === undefined && teamId === undefined && botSlackApps(bot).length > 0) {
     // Said before a workspace is picked or a token pasted; the host refuses it too.
-    if (botSlackApps(bot).length >= BOT_MAX_CONNECTOR_WORKSPACES) {
+    if (slackRows(bot).teamIds.length >= BOT_MAX_CONNECTOR_WORKSPACES) {
       return { kind: 'failed', code: BOT_SLACK_WORKSPACE_LIMIT }
     }
     const teamIds = slackSetupTeamIds(state, otherSlackTeams(readHostBots(bot.hostId), bot))

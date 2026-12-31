@@ -12,6 +12,7 @@ import {
   type BotSlackApp,
   type BotSlackLink
 } from '#shared/bot-types'
+import { slackRows } from '#shared/bots/connectors/bot-slack-setup-teams'
 import { CONNECT_ACCOUNT_CHANGED } from '#shared/connectors/connector-cloud-contract'
 import type { RuntimeBotsPart } from '../../../../agent-session/runtime-bots-part'
 
@@ -22,15 +23,15 @@ function nextSlackApps(bot: Pick<Bot, 'slack' | 'slackApps'>, set: BotSlackApp):
     : [...apps, set]
 }
 
-/** Whether `teamId` would be past the workspaces the cloud is told of. */
+/** Whether `teamId` would be past the workspaces the cloud is told of; one still waiting for approval counts. */
 export function pastSlackLimit(
   runtime: { parts: { bots: Pick<RuntimeBotsPart, 'records'> } },
   botId: string,
   teamId: string
 ): boolean {
   const bot = runtime.parts.bots.records.list().find((saved) => saved.id === botId)
-  const told = bot ? botSlackApps(bot).slice(0, BOT_MAX_CONNECTOR_WORKSPACES) : []
-  return told.length === BOT_MAX_CONNECTOR_WORKSPACES && !told.some((app) => app.teamId === teamId)
+  const told = bot ? slackRows(bot).teamIds.slice(0, BOT_MAX_CONNECTOR_WORKSPACES) : []
+  return told.length === BOT_MAX_CONNECTOR_WORKSPACES && !told.includes(teamId)
 }
 
 type SlackRecordChange =
