@@ -305,7 +305,10 @@ function getActionPresentation(
     return {
       detail: '',
       icon,
-      label: option.option.label,
+      label:
+        option.option.kind === 'new-markdown'
+          ? t('tabBar.createRow.newMarkdownInWorkspace', 'New Markdown in Workspace')
+          : option.option.label,
       showDetail: false
     }
   }

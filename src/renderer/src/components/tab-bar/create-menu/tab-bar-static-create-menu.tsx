@@ -129,7 +129,10 @@ export function TabBarStaticCreateMenu({
       ? [
           {
             id: 'markdown',
-            label: t('auto.components.tab.bar.TabBar.3d5d6c960d', 'New Markdown'),
+            label:
+              newTabMenuSurface === 'floating-panel'
+                ? t('auto.components.tab.bar.TabBar.3d5d6c960d', 'New Markdown')
+                : t('tabBar.createRow.newMarkdownInWorkspace', 'New Markdown in Workspace'),
             icon: <FilePlus className={ICON_CLASS} />,
             actionId: 'tab.newMarkdown',
             run: onNewFileTab

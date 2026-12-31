@@ -301,6 +301,10 @@ function CustomizerRow({
   const recorderRef = useRef<HTMLDivElement>(null)
   const selectedByKeyboard = useRef(false)
   const actionId = item.actionId
+  const label =
+    actionId === 'tab.newMarkdown'
+      ? t('auto.components.tab.bar.TabBar.3d5d6c960d', 'New Markdown')
+      : item.label
   const bindings = actionId ? editor.effectiveBindingsForAction(actionId) : []
   const error = actionId ? editor.errors[actionId] : undefined
   const stopRowSelect = (event: React.SyntheticEvent) => event.stopPropagation()
@@ -376,7 +380,7 @@ function CustomizerRow({
           {item.icon}
         </span>
         <span className={cn('min-w-0 flex-1 truncate', !isVisible && 'text-muted-foreground')}>
-          {item.label}
+          {label}
           {item.detail ? (
             <span className="ml-1.5 text-2xs text-muted-foreground">{item.detail}</span>
           ) : null}
@@ -386,7 +390,7 @@ function CustomizerRow({
             <ShortcutRecorderButton
               compact
               actionId={actionId}
-              title={item.label}
+              title={label}
               platform={editor.platform}
               isDigitIndex={false}
               binding={bindings[0] ?? null}
