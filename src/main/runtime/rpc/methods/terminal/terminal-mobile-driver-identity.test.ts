@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { AGENT_TUI_CLEAR_INPUT_MAX } from '#shared/agent-launch/startup/agent-tui-input-clear'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import { RpcDispatcher } from '../../dispatcher'
 import { CLIENT_WRITE_METHODS } from '../client-writes/client-write-methods'
@@ -84,6 +85,54 @@ describe('mobile terminal driver identity boundary', () => {
     }
   })
 
+  it('types and submits a message asked for whole though its phone leaves after the clear', async () => {
+    const phone = await viewingPhone((data) => data === AGENT_TUI_CLEAR_INPUT_MAX)
+    try {
+      await phone.sendNotes({
+        client: { id: 'dev-mobile-1', type: 'mobile' },
+        clearInput: true,
+        precedingWrites: [{ text: 'photo.png', settleMs: 0 }]
+      })
+
+      expect(phone.writes).toEqual([AGENT_TUI_CLEAR_INPUT_MAX, 'photo.png', NOTES, '\r'])
+      expect(await phone.askForAnswer()).toMatchObject({
+        ok: true,
+        result: { send: { accepted: true } }
+      })
+    } finally {
+      await phone.runtime.parts.exits.onPtyExit('pty-1', 0)
+    }
+  })
+
+  it('stops an answer at Escape, so its later keys never reach the prompt', async () => {
+    const client = { id: 'dev-mobile-1', type: 'mobile' }
+    let phone!: Awaited<ReturnType<typeof viewingPhone>>
+    let escaped: Promise<unknown> | undefined
+    phone = await viewingPhone((data) => {
+      if (data === '1') {
+        escaped = phone.sendNotes({ client, text: '\x1b', enter: false, clientWriteId: undefined })
+      }
+      return false
+    })
+    try {
+      await phone.sendNotes({
+        client,
+        text: '2',
+        enter: false,
+        precedingWrites: [{ text: '1', settleMs: 50 }]
+      })
+      await escaped
+
+      expect(phone.writes).toEqual(['1', '\x1b'])
+      expect(await phone.askForAnswer()).toMatchObject({
+        ok: true,
+        result: { send: { accepted: false } }
+      })
+    } finally {
+      await phone.runtime.parts.exits.onPtyExit('pty-1', 0)
+    }
+  })
+
   it('types nothing for a remembered send whose phone disconnects while the launch composer holds it', async () => {
     const phone = await viewingPhone()
     const held = Promise.withResolvers<void>()
@@ -150,13 +199,13 @@ async function viewingPhone(disconnectsAfter: (data: string) => boolean = () => 
     runtime,
     writes,
     disconnect,
-    sendNotes: () =>
+    sendNotes: (extra: object = {}) =>
       dispatcher.dispatch(
         {
           id: 'req-1',
           authToken: '',
           method: 'terminal.send',
-          params: { terminal, text: NOTES, enter: true, clientWriteId: 'write-1' }
+          params: { terminal, text: NOTES, enter: true, clientWriteId: 'write-1', ...extra }
         },
         { ...caller, signal: socket.signal }
       ),

@@ -1,3 +1,4 @@
+import { useNativeChatMovedPlace } from './move/use-native-chat-moved-place'
 import { QueuedMessagesBlockedReason } from './queue/NativeChatQueuedMessageRowTools'
 import { useContext } from 'react'
 import { useNativeChatStructuredSessionController } from './use-native-chat-structured-session-controller'
@@ -67,6 +68,7 @@ import { useStructuredAgentSessionDeliveryNotices } from '@/components/native-ch
 import { dispatchWasWithdrawn } from '../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import { useNativeChatHostOutage } from '@/components/native-chat/host-access/use-native-chat-host-outage'
 import { useNativeChatHostOutageNotice } from '@/components/native-chat/host-access/use-native-chat-host-outage-notice'
+import { usePausedBotSendHold } from '@/components/native-chat/host-access/use-paused-bot-send-hold'
 import { useNativeChatHostSendGate } from '@/components/native-chat/host-access/use-native-chat-host-send-gate'
 import { useStructuredAgentSessionStartFailureFacts } from '@/components/native-chat/messages/notices/use-structured-agent-session-start-failure-facts'
 import { pendingPromptsAllUnanswerableHere } from '../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
@@ -111,12 +113,20 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     activeAgent,
     hostOutage === null
   )
+  const movedPlace = useNativeChatMovedPlace(props, ownerWorktreeId)
   const agentLabel = structuredAgentLabel(activeAgent)
   const startingActivity = useNativeChatStartingActivity(
     hostExecution.startingMcpServers,
     agentLabel
   )
-  const hostSendGate = useNativeChatHostSendGate(props.target, activeAgent, hostOutage)
+  const home = ownerWorktreeId ? { worktreeId: ownerWorktreeId, target: props.target } : null
+  const pausedReason = usePausedBotSendHold(home, props.sessionId)
+  const hostSendGate = useNativeChatHostSendGate(
+    props.target,
+    activeAgent,
+    hostOutage,
+    pausedReason
+  )
   const hostHeld = hostSendGate.sendBlockedReason !== null
   const submits = useSubmitReveal(
     controller,
@@ -160,6 +170,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   const paneCommands = useStructuredNativeChatPaneCommands({
     pane: activeProps,
     sessionContext: controller,
+    handOff,
     ownerWorktreeId,
     composerRef,
     rewind: controller.rewind.surface
@@ -238,7 +249,8 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     harnessSwitch,
     onError: reportComposerError,
     reveal: submits,
-    sendBlockedReason: hostSendGate.sendBlockedReason ?? install.sendBlockedReason
+    sendBlockedReason:
+      movedPlace?.sendBlockedReason ?? hostSendGate.sendBlockedReason ?? install.sendBlockedReason
   })
   const continuation = useNativeChatInterruptedContinuation({
     ...controller,
@@ -251,10 +263,9 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     transport
   })
 
-  const home = ownerWorktreeId ? { worktreeId: ownerWorktreeId, target: props.target } : null
   const bot = useNativeChatBotHome(session, controller, transport, home, hostExecution)
 
-  const { setup, notices } = useNativeChatStructuredPaneNotices({
+  const { setup, notices: paneNotices } = useNativeChatStructuredPaneNotices({
     props: activeProps,
     ownerWorktreeId,
     provisionalLaunch,
@@ -273,6 +284,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     hostNotice,
     kickoffSignIn: bot.signInOwed
   })
+  const notices = movedPlace?.notices ?? paneNotices
   const usageProviderProps = {
     recovery: controller,
     pane: activeProps,
@@ -423,6 +435,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                     agentName: agentLabel,
                     statedFailures: startFailures,
                     steerHeld: bot.stopControls.stopping || hostHeld,
+                    botPaused: pausedReason !== null,
                     hideSwitchBadge: hidePreWorkSwitchUi,
                     retrySwitches: switchesAgent,
                     focusComposer,

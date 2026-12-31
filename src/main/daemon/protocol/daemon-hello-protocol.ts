@@ -14,7 +14,7 @@ export type HelloMessage = {
   windowsProviderRelay?: true
 }
 
-type DaemonRuntime = 'bun' | 'node'
+export type DaemonRuntime = 'bun' | 'node'
 
 export type DaemonEndpointIdentity = {
   pid: number
@@ -34,7 +34,7 @@ export type DaemonEndpointIdentity = {
   providerRelayAcks?: true
   /** Holds a loopback tool relay front for the agents it keeps (`toolRelayFrontOpen`). */
   toolRelayFront?: true
-  /** Supports attachment-scoped byte-credit delivery windows (`relayCredit`, `attachmentId`). */
+  /** Supports attachment-scoped byte-credit delivery windows (`initialCreditBytes` and `attachmentId` on `relayAttach`). */
   providerRelayFlowControl?: true
   /** Holds Pi `extension_ui_request` dialogs until `extension_ui_response` or `agent_end`. */
   providerRelayTypedDialogs?: true
@@ -63,11 +63,13 @@ export type HelloResponse = {
   resizeModel?: string
   /** Opt-in screen projection support, advertised on the authenticated control connection. */
   visibleProjectionSnapshots?: true
+  numberedInput?: true
   /** Empty `write` requests with `claimFocus: true` wait for `?1004` focus recovery without recording input. */
   inputFocusClaim?: true
 }
 
 export const CONTROL_HELLO_CAPABILITIES = {
   visibleProjectionSnapshots: true,
+  numberedInput: true,
   inputFocusClaim: true
 } as const

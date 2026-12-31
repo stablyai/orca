@@ -1,5 +1,7 @@
 import { SIDEBAR_BOTS_MIN_HEIGHT, computeSidebarBotsMaxHeight } from '#shared/sidebar-bots-height'
 
+/** Three rows of the Projects list (`min-h-30`). */
+export const PROJECTS_KEPT_HEIGHT = 120
 const PROJECTS_LIST_SELECTOR = ':scope > [data-sidebar-projects-list]:not(.hidden)'
 
 export function renderedHeight(element: HTMLElement): number {
@@ -30,6 +32,10 @@ export function threadsSection(section: HTMLElement): HTMLElement | null {
   return section.hasAttribute('data-sidebar-threads-split') ? section : siblingSection(section)
 }
 
+export function botsSection(section: HTMLElement): HTMLElement | null {
+  return section.hasAttribute('data-sidebar-bots-split') ? section : siblingSection(section)
+}
+
 /** A folded section has no seam. */
 export function isSectionOpen(section: HTMLElement): boolean {
   return section.isConnected && section.querySelector(':scope > [role=separator]') !== null
@@ -57,4 +63,20 @@ export function measureSidebarBotsMaxHeight(section: HTMLElement): number {
     list ? renderedHeight(list) - overflow : Infinity,
     siblingSpare
   )
+}
+
+/** Tallest Bots may be dragged beside Projects: past its own rows it stops where Projects keeps three. */
+export function measureBotsMaxHeightBesideProjects(section: HTMLElement): number {
+  const max = measureSidebarBotsMaxHeight(section)
+  const list = visibleProjectsList(section)
+  const viewport = section.parentElement
+  if (!list || !viewport) {
+    return max
+  }
+  const rows = section.querySelector('.bot-sidebar-scrollbar')
+  const hiddenRows = rows ? rows.scrollHeight - rows.clientHeight : 0
+  const overflow = viewport.scrollHeight - viewport.clientHeight
+  const spare = renderedHeight(list) - overflow - PROJECTS_KEPT_HEIGHT
+  const limit = Math.floor(renderedHeight(section) + Math.max(hiddenRows, spare))
+  return Math.min(max, Math.max(section.offsetHeight, limit))
 }
