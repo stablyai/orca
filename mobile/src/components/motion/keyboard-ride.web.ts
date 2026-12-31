@@ -236,6 +236,12 @@ function createKeyboardRide(
       watching = requestAnimationFrame(watch)
     }
   }
+  // A chat hidden with the keyboard up comes back with the padding it had then.
+  const found = column.style.paddingBottom
+  writePadding()
+  if (column.style.paddingBottom !== found) {
+    announce()
+  }
   return { to, settle, dragSettled: writePadding }
 }
 
