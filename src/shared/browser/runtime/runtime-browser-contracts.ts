@@ -196,6 +196,10 @@ export type BrowserTabInfo = {
   openerBrowserPageId?: string
   /** False for a restored tab whose page has not loaded; a command aimed at it loads it. */
   loaded?: boolean
+  /** An agent opened it since Orca started: the asking one, or another. Unset on the user's tabs. */
+  openedBy?: 'you' | 'agent'
+  /** The browser tab the user last selected in its workspace. */
+  userCurrent?: true
 }
 
 export type BrowserTabListResult = { tabs: BrowserTabInfo[] }

@@ -16,6 +16,7 @@ import {
 import { toolChangeErrorText } from '../bots/core/bot-failure-message'
 import { useToolAddSend } from '../bots/tools/use-tool-add-send'
 import { PushLevels } from '../components/bottom-drawer/BottomDrawer'
+import { AppLogo } from '../components/icons/AppLogo'
 import { useBottomDrawerModalHostBackClaim } from '../components/bottom-drawer/bottom-drawer-modal-host-scope'
 import { MobileNoMatchState } from '../components/feedback/MobileStateView'
 import { LIST_LEADING_INSET, ListRow } from '../components/list/ListGroup'
@@ -31,7 +32,6 @@ import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { MobileMcpCustomServerPage, type McpCustomPreset } from './MobileMcpCustomServerPage'
 import { mcpServerAdd, type PhoneMcpServer } from './mcp-server-operations'
-import { McpAppLogo } from './mcp-server-row-parts'
 import { mcpCatalogEntryOf } from './mcp-server-words'
 
 type Page = { kind: 'catalog' } | { kind: 'filter' } | { kind: 'custom'; preset?: McpCustomPreset }
@@ -271,7 +271,7 @@ function CatalogRow(props: {
   const { entry, added, busy, problem } = props
   return (
     <ListRow
-      leading={<McpAppLogo slug={entry.id} />}
+      leading={<AppLogo slug={entry.id} />}
       title={entry.name}
       subtitle={problem ?? botMcpAppLine(entry, t)}
       subtitleColor={problem ? colors.statusRed : undefined}
