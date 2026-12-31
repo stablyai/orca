@@ -61,23 +61,22 @@ export function setWslMoveReloadSessions(read: typeof readReloadSession): void {
   readReloadSession = read
 }
 
-const textKey = (worktreeId: string, fileKey: string): string => `${worktreeId}\0${fileKey}`
-
 /** The files whose text no save carries, or of which main does not hold this very text. */
 export function unsavedFilesNotKept(files: readonly WslMoveUnsavedFile[]): WslMoveUnsavedFile[] {
-  const textsByHost = new Map<ExecutionHostId | undefined, Map<string, string | undefined>>()
+  const sessions = new Map<ExecutionHostId | undefined, ReloadSession | undefined>()
+  const textsByWorktree = new Map<string, ReadonlyMap<string, string | undefined>>()
   const heldText = ({ hostId, worktreeId, fileKey }: WslMoveUnsavedFile): string | undefined => {
-    let texts = textsByHost.get(hostId)
+    const key = `${hostId ?? ''}\0${worktreeId}`
+    let texts = textsByWorktree.get(key)
     if (!texts) {
-      const byWorktree = Object.entries(readReloadSession(hostId)?.openFilesByWorktree ?? {})
-      texts = new Map(
-        byWorktree.flatMap(([id, rows]) =>
-          rows.map((row) => [textKey(id, editorFileKey(row)), row.dirtyDraftContent])
-        )
-      )
-      textsByHost.set(hostId, texts)
+      if (!sessions.has(hostId)) {
+        sessions.set(hostId, readReloadSession(hostId))
+      }
+      const rows = sessions.get(hostId)?.openFilesByWorktree?.[worktreeId] ?? []
+      texts = new Map(rows.map((row) => [editorFileKey(row), row.dirtyDraftContent]))
+      textsByWorktree.set(key, texts)
     }
-    return texts.get(textKey(worktreeId, fileKey))
+    return texts.get(fileKey)
   }
   return files.filter(
     (file) => !file.inSession || (file.text !== undefined && heldText(file) !== file.text)
@@ -94,7 +93,7 @@ export function unsavedFilesReloadLoses(
   const lost = new Set(unsavedFilesNotKept(files))
   const claimed = new Set<string>()
   return files.filter((file) => {
-    const claim = textKey(file.worktreeId, file.fileKey)
+    const claim = `${file.worktreeId}\0${file.fileKey}`
     const isRepeated = claimed.has(claim)
     claimed.add(claim)
     return isRepeated || lost.has(file)

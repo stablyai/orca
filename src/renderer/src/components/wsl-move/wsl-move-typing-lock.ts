@@ -9,7 +9,8 @@ import type {
 } from '#shared/wsl-move/wsl-move-typing-lock'
 import {
   LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId
+  parseExecutionHostId,
+  type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import { editorFileKey } from '#shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
@@ -32,9 +33,14 @@ import {
   persistWorkspaceSessionByHost
 } from '@/lib/workspace/persistence/workspace-session-host-persistence'
 import { resolveWorktreeDisplayName } from '@/lib/workspace/display/worktree-default-display-name'
-import { flushPureClientDesktopOverlays } from '@/runtime/workspace-layout/server/pure-client-overlay-flush'
+import {
+  flushPureClientDesktopOverlays,
+  sendsPureClientOverlayOf
+} from '@/runtime/workspace-layout/server/pure-client-overlay-flush'
+import { isSkippedMainOwnedPartition } from '@/lib/workspace/persistence/secondary-window-session-patch'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
 
 /** Why the window takes no input: main is about to replace this page. Null when it does. */
@@ -63,9 +69,18 @@ function setLocked(reason: WslMoveTypingLockReason | null): void {
   flushSync(() => useWslMoveTypingLock.setState({ reason }))
 }
 
+/** Whether a save under the lock can store the file's text for its host. */
+function canSave(file: OpenFile, hostId: ExecutionHostId): boolean {
+  return (
+    !isSkippedMainOwnedPartition(hostId) ||
+    (!!file.runtimeEnvironmentId && sendsPureClientOverlayOf(file.runtimeEnvironmentId))
+  )
+}
+
 /**
  * A reload replaces the whole page, so every project's files count, moved or not. `payload`: what
- * the window saves; null when it saves nothing, as after a failed load of its session.
+ * the window saves; null when it saves nothing, as after a failed load of its session. Before a
+ * save (not `justSaved`) main compares only the texts that save cannot store, afterwards all.
  */
 function unsavedFilesOf(
   payload: WorkspaceSessionState | null,
@@ -89,12 +104,12 @@ function unsavedFilesOf(
     const text = file.mode === 'edit' ? textOf(worktreeId, fileKey) : undefined
     const unsaved = { worktreeId, fileKey, path, inSession: text !== undefined }
     const hostId = hostIdByWorktreeId(worktreeId)
-    const onServer = parseExecutionHostId(hostId)?.kind === 'runtime'
-    if (text === undefined || (!justSaved && !onServer)) {
+    // Opened here before its project moved: only this computer's session has the text.
+    const openedHere =
+      !file.runtimeEnvironmentId && parseExecutionHostId(hostId)?.kind === 'runtime'
+    if (text === undefined || (!justSaved && !openedHere && canSave(file, hostId))) {
       return unsaved
     }
-    // Opened here before its project moved: only this computer's session has the text.
-    const openedHere = onServer && !file.runtimeEnvironmentId
     const isLocal = openedHere || hostId === LOCAL_EXECUTION_HOST_ID
     return { ...unsaved, text, ...(isLocal ? {} : { hostId }) }
   })
@@ -150,7 +165,6 @@ export async function followWslMoveTypingLock(
     return
   }
   if (request.phase === 'check') {
-    await sendServerTexts(useAppStore.getState())
     const state = useAppStore.getState()
     const unsavedFiles = unsavedFilesOf(
       shouldPersistWorkspaceSession(state) ? buildWorkspaceSessionPayload(state) : null,
