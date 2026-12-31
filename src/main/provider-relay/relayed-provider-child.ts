@@ -23,7 +23,7 @@ import {
 /** How long an attach waits for its preamble's stream events after the reply. */
 const PREAMBLE_WAIT_MS = 10_000
 
-export type RelayedProviderChildOptions = {
+type RelayedProviderChildOptions = {
   channel: ProviderRelayChannel
   relayId: string
   pid: number

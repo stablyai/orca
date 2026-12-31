@@ -19,7 +19,7 @@ import type { LegacyRelayLivePane } from '../bridge/legacy-relay-bridge-leases'
 
 const MAX_IDENTITY_LENGTH = 512
 
-export const LEGACY_RELAY_CLI_UNVERIFIED =
+const LEGACY_RELAY_CLI_UNVERIFIED =
   "Orca could not confirm this terminal is one of this host's supervised Orca terminals, so its " +
   'orca command was refused. Run it in a new terminal on this host.'
 

@@ -27,7 +27,7 @@ import type {
   SessionSearchIndexStore
 } from '../storage/session-search-store-types'
 
-export type SessionSearchIndexPassOptions = {
+type SessionSearchIndexPassOptions = {
   signal?: AbortSignal
   /** Snapshot of indexed rows; a missing key means the path has no row. */
   rows: ReadonlyMap<string, SessionSearchFileRow>

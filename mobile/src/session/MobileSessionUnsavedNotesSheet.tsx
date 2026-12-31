@@ -3,36 +3,36 @@ import { useRef, useState } from 'react'
 import { Save, Trash2 } from 'lucide-react-native'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import type { DirtyMarkdownDraft } from '../files/session-documents/session-document-state'
+import type { UnsavedNotes } from '../files/session-documents/session-document-state'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
 import { failToast } from '../components/feedback/fail-toast'
 
 type MarkdownTab = Extract<MobileSessionTab, { type: 'markdown' }>
 
-export type MobileSessionLeaveDraftsSheetController = Pick<
+export type MobileSessionUnsavedNotesSheetController = Pick<
   MobileSessionGroups,
   'tabState' | 'documents' | 'feedback' | 'markdownActions'
 >
 
-/** Leaving with unsaved notes: Save, Don't save or Cancel, and nothing is lost unless you say so. */
-export function MobileSessionLeaveDraftsSheet({
+/** Leaving or closing with unsaved notes: Save, Don't save or Cancel, and nothing is lost unless you say so. */
+export function MobileSessionUnsavedNotesSheet({
   controller
 }: {
-  controller: MobileSessionLeaveDraftsSheetController
+  controller: MobileSessionUnsavedNotesSheetController
 }) {
   const t = useMobileTranslation()
-  const { leaveDrafts, setLeaveDrafts } = controller.documents
-  const { leaveSession, leaveSessionDroppingDrafts, saveMarkdownTab } = controller.markdownActions
+  const { unsavedNotes, setUnsavedNotes } = controller.documents
+  const { dropMarkdownDrafts, saveMarkdownTab } = controller.markdownActions
   const { sessionTabs } = controller.tabState
   const { showToast } = controller.feedback
   const [saving, setSaving] = useState(false)
-  // Bumped on every close, so a save that settles after Cancel neither leaves nor reopens anything.
+  // Bumped on every close, so a save that settles after Cancel neither goes on nor reopens anything.
   const attemptRef = useRef(0)
-  const drafts = leaveDrafts ?? []
+  const drafts = unsavedNotes?.drafts ?? []
   const single = drafts.length === 1 ? drafts[0] : null
 
-  // Leave only once every note saved; a failure keeps you here with its error on the note.
-  const saveAndLeave = async (pending: readonly DirtyMarkdownDraft[]) => {
+  // Go on only once every note saved; a failure keeps you here with its error on the note.
+  const save = async ({ drafts: pending, proceed }: UnsavedNotes) => {
     const attempt = attemptRef.current
     const saved = await Promise.all(
       pending.map((draft) => {
@@ -47,9 +47,9 @@ export function MobileSessionLeaveDraftsSheet({
       return
     }
     setSaving(false)
-    setLeaveDrafts(null)
+    setUnsavedNotes(null)
     if (saved.every(Boolean)) {
-      leaveSession()
+      proceed()
       return
     }
     const failed = pending.filter((_, index) => !saved[index])
@@ -68,7 +68,7 @@ export function MobileSessionLeaveDraftsSheet({
 
   return (
     <ActionSheetModal
-      visible={leaveDrafts != null}
+      visible={unsavedNotes != null}
       centeredTitle
       title={
         single
@@ -87,8 +87,10 @@ export function MobileSessionLeaveDraftsSheet({
           // Stays open on its spinner until every save settles.
           skipAutoClose: true,
           onPress: () => {
-            setSaving(true)
-            void saveAndLeave(drafts)
+            if (unsavedNotes) {
+              setSaving(true)
+              void save(unsavedNotes)
+            }
           }
         },
         {
@@ -98,8 +100,9 @@ export function MobileSessionLeaveDraftsSheet({
           destructive: true,
           disabled: saving,
           onPress: () => {
-            setLeaveDrafts(null)
-            leaveSessionDroppingDrafts(drafts)
+            setUnsavedNotes(null)
+            dropMarkdownDrafts(drafts)
+            unsavedNotes?.proceed()
           }
         }
       ]}
@@ -107,7 +110,7 @@ export function MobileSessionLeaveDraftsSheet({
       onClose={() => {
         attemptRef.current += 1
         setSaving(false)
-        setLeaveDrafts(null)
+        setUnsavedNotes(null)
       }}
     />
   )
