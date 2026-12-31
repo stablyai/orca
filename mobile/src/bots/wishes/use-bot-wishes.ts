@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { BotWishPage } from '../../../../src/shared/bots/wishes/bot-wish'
+import type { BotWishPage } from '#shared/bots/wishes/bot-wish'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { readBotWishes } from './bot-wish-operations'
 

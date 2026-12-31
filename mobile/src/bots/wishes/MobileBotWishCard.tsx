@@ -1,7 +1,7 @@
 // A request for the bot's soul or memory in Needs you: who asks and for what, the change, then its answers.
 import { Fragment, useMemo, useState } from 'react'
 import { Text, View } from 'react-native'
-import type { BotWishPage } from '../../../../src/shared/bots/wishes/bot-wish'
+import type { BotWishPage } from '#shared/bots/wishes/bot-wish'
 import {
   botWishAbout,
   botWishCard,
@@ -9,11 +9,11 @@ import {
   botWishListTitle,
   botWishRests,
   type BotWishAnswer
-} from '../../../../src/shared/bots/wishes/bot-wish-card'
+} from '#shared/bots/wishes/bot-wish-card'
 import {
   botWishTextChangeRows,
   type BotWishTextChangeLine
-} from '../../../../src/shared/bots/wishes/bot-wish-text-change'
+} from '#shared/bots/wishes/bot-wish-text-change'
 import { LIST_ROW_PADDING } from '../../components/list/ListGroup'
 import { stylesSheet as markdownStylesSheet } from '../../components/markdown/mobile-markdown-styles'
 import { TextInputModal } from '../../components/sheets/TextInputModal'

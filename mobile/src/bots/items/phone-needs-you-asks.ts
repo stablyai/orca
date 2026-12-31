@@ -32,8 +32,8 @@ import {
   botOthersWorkScope,
   type BotOthersWork
 } from '../../../../src/shared/bots/sharing/bot-others-work'
-import type { BotWishPage } from '../../../../src/shared/bots/wishes/bot-wish'
-import { botWishKey, botWishRests } from '../../../../src/shared/bots/wishes/bot-wish-card'
+import type { BotWishPage } from '#shared/bots/wishes/bot-wish'
+import { botWishKey, botWishRests } from '#shared/bots/wishes/bot-wish-card'
 import { useBotWishes, type BotWishes } from '../wishes/use-bot-wishes'
 import { isOthersAsk } from './phone-ask-owner'
 import type { PhoneBotItems } from './use-phone-bot-items'

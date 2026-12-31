@@ -1,9 +1,9 @@
 // Requests for a bot's soul or memory on its host, for its owner and its team's admins; anybody else, and
 // an older host, has none.
 import * as z from 'zod'
-import type { BotWishPage } from '../../../../src/shared/bots/wishes/bot-wish'
-import type { BotWishAnswer } from '../../../../src/shared/bots/wishes/bot-wish-card'
-import { salvagingArray } from '../../../../src/shared/validation/zod-salvage'
+import type { BotWishPage } from '#shared/bots/wishes/bot-wish'
+import type { BotWishAnswer } from '#shared/bots/wishes/bot-wish-card'
+import { salvagingArray } from '#shared/validation/zod-salvage'
 import { readHostMethodReply } from '../../host-screen/sidebar-feed/host-sidebar-feed-operations'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
