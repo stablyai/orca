@@ -60,35 +60,34 @@ type DirectSliceProjection = {
   nextRefs: ReadonlyMap<string, ReadonlySet<string>>
 }
 
-const hasEntries = (record: object): boolean => Object.keys(record).length > 0
-
 type ClaimedPanes = { leafIds: Set<string>; ptyIds: Set<string> }
 
-function canProjectPanes(leafIds: readonly string[], stored: TerminalLayoutSnapshot): boolean {
-  // The full load decides whether a lone pane's title only repeats the tab name.
-  if (stored.root?.type === 'leaf' && stored.titlesByLeafId?.[stored.root.leafId] !== undefined) {
-    return false
-  }
-  const storedLeafIds = collectLayoutLeafIdsInOrder(stored.root)
-  return (
-    leafIds.length === storedLeafIds.length &&
-    leafIds.every((leafId, index) => leafId === storedLeafIds[index])
-  )
+/** Only the full load decides whether a lone pane's title just repeats the tab name. */
+function hasLonePaneTitle({ root, titlesByLeafId }: TerminalLayoutSnapshot): boolean {
+  return root?.type === 'leaf' && titlesByLeafId?.[root.leafId] !== undefined
 }
 
-/** Null when one of these panes or its terminal is already claimed in this slice. */
-function claimPaneLeaves(
+function sameOrder(left: readonly string[], right: readonly string[]): boolean {
+  return left.length === right.length && left.every((value, index) => value === right[index])
+}
+
+/** Adds the panes to `into`; false when one of them or its terminal is already claimed in this slice. */
+function addPanes(
   leafIds: readonly string[],
+  stored: TerminalLayoutSnapshot,
   committedLeaves: WorkspaceLayout['leaves'],
   context: WorkspaceLayoutLoadContext,
-  claimed: ClaimedPanes
-): Record<string, LayoutLeaf> | null {
-  const leaves: Record<string, LayoutLeaf> = {}
+  claimed: ClaimedPanes,
+  into: {
+    leaves: Record<string, LayoutLeaf>
+    scrollback: Map<string, LayoutContentFacts['scrollback'][string]>
+  }
+): boolean {
   for (const leafId of leafIds) {
     const committedLeaf = committedLeaves?.[leafId]
     const ptyId = committedLeaf?.ptyId
     if (claimed.leafIds.has(leafId) || (ptyId !== undefined && claimed.ptyIds.has(ptyId))) {
-      return null
+      return false
     }
     claimed.leafIds.add(leafId)
     if (ptyId !== undefined) {
@@ -96,11 +95,15 @@ function claimPaneLeaves(
     }
     const ptyGeneration = context.ptyGenerationOf?.(leafId)
     const leaf = ptyGeneration !== undefined ? { ...committedLeaf, ptyGeneration } : committedLeaf
-    if (leaf && hasEntries(leaf)) {
-      leaves[leafId] = leaf
+    if (leaf && Object.keys(leaf).length > 0) {
+      into.leaves[leafId] = leaf
+    }
+    const paneScrollback = readStoredPaneScrollback(stored, leafId)
+    if (paneScrollback) {
+      into.scrollback.set(leafId, paneScrollback)
     }
   }
-  return leaves
+  return true
 }
 
 type ProjectedTabs = Pick<
@@ -127,8 +130,8 @@ function projectTabs(
   const terminalRows = new Map<string, LayoutContentFacts['terminalRows'][string]>()
   const scrollback = new Map<string, LayoutContentFacts['scrollback'][string]>()
   const leaves: Record<string, LayoutLeaf> = {}
-  const lastFocusedAt: DesktopLayoutView['lastFocusedAt'][string] = {}
-  const tabLabels: LayoutContentFacts['tabLabels'][string] = {}
+  let lastFocusedAt: ProjectedTabs['lastFocusedAt']
+  let tabLabels: ProjectedTabs['tabLabels']
   for (const [index, tab] of tabs.entries()) {
     const entry = entries[index]!
     // Reject rewritten entityIds (e.g. check-details owner-scope rewrite from held views) so base loads stay name-based.
@@ -140,41 +143,38 @@ function projectTabs(
       return null
     }
     if (entry.lastFocusedAt !== undefined) {
+      lastFocusedAt ??= {}
       lastFocusedAt[entry.id] = entry.lastFocusedAt
     }
     if (tab.kind !== 'terminal') {
+      tabLabels ??= {}
       tabLabels[entry.id] = entry.label
       continue
     }
     const row = rowById.get(tab.entityId)
     const layout = session.terminalLayoutsByTabId?.[tab.entityId]
+    if (!row || !layout || hasLonePaneTitle(layout)) {
+      return null
+    }
     const leafIds = collectLayoutLeafIdsInOrder(tab.panes.root)
-    if (!row || !layout || !canProjectPanes(leafIds, layout)) {
+    if (
+      !sameOrder(leafIds, collectLayoutLeafIdsInOrder(layout.root)) ||
+      !addPanes(leafIds, layout, committedLeaves, context, claimed, { leaves, scrollback })
+    ) {
       return null
     }
-    const tabLeaves = claimPaneLeaves(leafIds, committedLeaves, context, claimed)
-    if (!tabLeaves) {
-      return null
-    }
-    Object.assign(leaves, tabLeaves)
     panes.set(row.id, {
       activeLeafId: layout.activeLeafId,
       expandedLeafId: layout.expandedLeafId
     })
     terminalRows.set(row.id, readStoredTerminalRowFacts(row, entry))
-    for (const leafId of leafIds) {
-      const paneScrollback = readStoredPaneScrollback(layout, leafId)
-      if (paneScrollback) {
-        scrollback.set(leafId, paneScrollback)
-      }
-    }
   }
   if (terminalRows.size !== rows.length) {
     return null
   }
   return {
-    ...(hasEntries(lastFocusedAt) ? { lastFocusedAt } : {}),
-    ...(hasEntries(tabLabels) ? { tabLabels } : {}),
+    ...(lastFocusedAt ? { lastFocusedAt } : {}),
+    ...(tabLabels ? { tabLabels } : {}),
     panes,
     terminalRows,
     scrollback,
@@ -198,13 +198,19 @@ function projectBrowserTabs(
   return browserTabs
 }
 
-function readEditorDrafts(
-  files: readonly PersistedOpenFile[]
-): DesktopLayoutView['editorDrafts'][string] {
-  const drafts: DesktopLayoutView['editorDrafts'][string] = {}
+/** Undefined without drafts; null when the full load must sort out a preview tab. */
+function projectEditorDrafts(
+  files: readonly PersistedOpenFile[],
+  tabs: readonly LayoutTab[]
+): DesktopLayoutView['editorDrafts'][string] | undefined | null {
+  let drafts: DesktopLayoutView['editorDrafts'][string] | undefined
   for (const file of files) {
+    if (file.isPreview !== true && tabs.some((tab) => tab.kind === 'editor' && tab.isPreview)) {
+      return null
+    }
     const draft = readStoredEditorDraft(file)
     if (draft) {
+      drafts ??= {}
       drafts[editorFileKey(file)] = draft
     }
   }
@@ -219,13 +225,12 @@ function projectCommittedWorkspace(
   context: WorkspaceLayoutLoadContext,
   claimed: ClaimedPanes
 ): WorkspacePartialSlice | null {
+  if (committedWorkspace.groups.some((group) => group.tabOrder.length === 0)) {
+    return null
+  }
   const tabs = tabsInOrder(committedWorkspace)
   const entries = session.unifiedTabs?.[key] ?? []
-  if (
-    committedWorkspace.groups.some((group) => group.tabOrder.length === 0) ||
-    tabs.length !== committedWorkspace.tabs.length ||
-    entries.length !== tabs.length
-  ) {
+  if (tabs.length !== committedWorkspace.tabs.length || entries.length !== tabs.length) {
     return null
   }
   const editorViews = loadEditorViews({ context, key }, tabs)
@@ -243,22 +248,26 @@ function projectCommittedWorkspace(
   )
   const openFiles = session.openFilesByWorktree?.[key]
   const storedBrowserTabs = session.browserTabsByWorktree?.[key]
-  const hasPreviewTab = tabs.some((tab) => tab.kind === 'editor' && tab.isPreview)
   if (
     !projectedTabs ||
     (openFiles !== undefined) !== (committedWorkspace.editorFiles !== undefined) ||
-    (storedBrowserTabs !== undefined) !== (committedWorkspace.browserTabs !== undefined) ||
-    (hasPreviewTab && openFiles?.some((file) => file.isPreview !== true))
+    (storedBrowserTabs !== undefined) !== (committedWorkspace.browserTabs !== undefined)
   ) {
     return null
   }
-  const browserTabs = projectBrowserTabs(storedBrowserTabs ?? [], tabs)
-  if (!browserTabs) {
+  const editorDrafts = projectEditorDrafts(openFiles ?? [], tabs)
+  if (editorDrafts === null) {
     return null
   }
-  const editorDrafts = readEditorDrafts(openFiles ?? [])
+  const browserTabs = storedBrowserTabs?.length
+    ? projectBrowserTabs(storedBrowserTabs, tabs)
+    : undefined
+  if (browserTabs === null) {
+    return null
+  }
+  const storedGroups = session.tabGroups?.[key] ?? []
   const groups: DesktopLayoutView['groups'][string] = {}
-  readStoredGroupViews(session.tabGroups?.[key] ?? [], new Map(), groups)
+  readStoredGroupViews(storedGroups, new Map(), groups)
   const groupLayout = pruneGroupLayout(
     session.tabGroupLayouts?.[key],
     new Set(committedWorkspace.groups.map((group) => group.id))
@@ -272,16 +281,17 @@ function projectCommittedWorkspace(
     ...(committedWorkspace.editorFiles ? { editorFiles: committedWorkspace.editorFiles } : {}),
     ...(committedWorkspace.browserTabs ? { browserTabs: committedWorkspace.browserTabs } : {}),
     ...(editorViews ? { editorViews } : {}),
-    ...(hasEntries(leaves) ? { leaves } : {}),
-    ...(committedWorkspace.closedTerminalTabs && hasEntries(committedWorkspace.closedTerminalTabs)
+    ...(Object.keys(leaves).length > 0 ? { leaves } : {}),
+    ...(committedWorkspace.closedTerminalTabs &&
+    Object.keys(committedWorkspace.closedTerminalTabs).length > 0
       ? { closedTerminalTabs: committedWorkspace.closedTerminalTabs }
       : {})
   }
   return {
     workspace,
-    ...(hasEntries(groups) ? { groups } : {}),
-    ...(hasEntries(editorDrafts) ? { editorDrafts } : {}),
-    ...(hasEntries(browserTabs) ? { browserTabs } : {}),
+    ...(storedGroups.length > 0 ? { groups } : {}),
+    ...(editorDrafts ? { editorDrafts } : {}),
+    ...(browserTabs ? { browserTabs } : {}),
     ...tabSlice
   }
 }
