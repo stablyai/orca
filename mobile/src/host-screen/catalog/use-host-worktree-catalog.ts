@@ -39,12 +39,7 @@ import {
   refetchServerRowsAfterInFlight
 } from './host-list-queries'
 import { catalogErrorCode } from './catalog-error-code'
-import {
-  clearsActionError,
-  holdActionError,
-  sheetHidesActionNotice,
-  type FetchWorktreesOptions
-} from './held-action-error'
+import type { FetchWorktreesOptions } from './held-action-error'
 
 export function useHostWorktreeCatalog(args: {
   client: RpcClient | null
@@ -83,6 +78,7 @@ export function useHostWorktreeCatalog(args: {
     setServerWorkspaces,
     setSleptIds,
     setWorktrees,
+    setWritesSeen,
     showNewWorktree
   } = state
   const queryClient = useQueryClient()
@@ -136,16 +132,8 @@ export function useHostWorktreeCatalog(args: {
 
   // Set by a read the new-workspace sheet asked for; other reads wait for the sheet to close.
   const applyDuringModalRef = useRef(false)
-  // Confirmed catalog reads that leave the action error in place.
-  const heldActionErrorReads = useRef(0)
-  // A reapplied cached read (e.g. on sheet close) is not a new answer, so it neither clears nor spends.
-  const appliedCatalogReadAt = useRef(0)
   // The first page drawn while the full catalog was out, until a confirmed catalog replaces it.
   const firstPageRef = useRef<Worktree[] | null>(null)
-  // A hold belongs to the host whose removal failed; another host's reads must not spend it.
-  useEffect(() => {
-    heldActionErrorReads.current = 0
-  }, [hostId])
   // Even unchanged replies reassert host truth over optimistic local edits.
   useEffect(() => {
     const confirmedSnapshot = catalog.data
@@ -161,12 +149,7 @@ export function useHostWorktreeCatalog(args: {
     // Confirmed rows may keep the first page's array; a later failed read must not clear them.
     firstPageRef.current = null
     setCatalogError(null)
-    // A confirmed catalog proves a transient action failure is no longer current.
-    const newRead = catalog.dataUpdatedAt !== appliedCatalogReadAt.current
-    appliedCatalogReadAt.current = catalog.dataUpdatedAt
-    if (newRead && clearsActionError(heldActionErrorReads) && !sheetHidesActionNotice(state)) {
-      state.setActionError('')
-    }
+    setWritesSeen(confirmedSnapshot.writesSeen ?? 0)
     // Reuse identical snapshot arrays to avoid rebuilding SectionList/sorts on the tap path; compare once.
     let nextRows = confirmed
     setWorktrees((current) =>
@@ -262,7 +245,6 @@ export function useHostWorktreeCatalog(args: {
         return
       }
       applyDuringModalRef.current ||= options.allowDuringModal === true
-      holdActionError(heldActionErrorReads, query, options)
       // After any read in flight: it may predate the change this read is for.
       refetchHostQueryAfterInFlight(queryClient, query)
     },

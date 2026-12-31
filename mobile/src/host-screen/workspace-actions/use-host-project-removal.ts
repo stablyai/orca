@@ -99,7 +99,6 @@ export function useHostProjectRemoval(args: {
       }
       const startedOn = currentHostId.current
       const stillHere = () => currentHostId.current === startedOn
-      let failed = false
       try {
         repoRemove.interpret(
           await repoRemove.request(
@@ -129,7 +128,6 @@ export function useHostProjectRemoval(args: {
         if (!stillHere()) {
           return
         }
-        failed = true
         triggerError()
         const reason = errorMessage(error)
         setActionError(
@@ -140,7 +138,7 @@ export function useHostProjectRemoval(args: {
           refetchHostFamiliesAfterInFlight(queryClient, startedOn, HOME_ROW_FAMILIES)
         }
         if (stillHere()) {
-          void fetchWorktrees({ serverRows: true, keepActionError: failed })
+          void fetchWorktrees({ serverRows: true })
         }
       }
     },
