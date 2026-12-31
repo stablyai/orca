@@ -25,21 +25,15 @@ export async function reconnectBrowserHostLeaseUntil(options: {
       break
     }
     const { availability, delay } = options
+    const retry = nextBrowserHostReconnectDelay({
+      baseDelayMs: options.retryDelayMs,
+      attempt,
+      remainingMs: beforeDelay,
+      browserHostClientId: options.browserHostClientId
+    })
     const stop = availability?.watch(() => delay.release())
-    try {
-      await delay.wait(
-        availability && !availability.ready()
-          ? beforeDelay
-          : nextBrowserHostReconnectDelay({
-              baseDelayMs: options.retryDelayMs,
-              attempt,
-              remainingMs: beforeDelay,
-              browserHostClientId: options.browserHostClientId
-            })
-      )
-    } finally {
-      stop?.()
-    }
+    await delay.wait(availability && !availability.ready() ? beforeDelay : retry)
+    stop?.()
     attempt += 1
     if (options.isClosed()) {
       return

@@ -29,6 +29,7 @@ type PairedRuntimeBrowserNetworkRouteOptions = {
   recoveryGraceMs?: number
   recoveryRetryDelayMs?: number
   onError?: (error: Error) => void
+  onTunnelChange?: (ready: boolean) => void
   /** The route stayed dark after bounded recovery; its pages cannot reach the network. */
   onUnavailable?: (error: Error) => void
 }
@@ -166,6 +167,7 @@ export class PairedRuntimeBrowserNetworkRoute {
       onReady: (readyTransport, generation) => {
         if (this.transport === readyTransport) {
           this.lastTunnelGeneration = Math.max(this.lastTunnelGeneration, generation)
+          this.options.onTunnelChange?.(true)
         }
       },
       onFailure: (failed, error, cleanupFailures) =>
@@ -212,6 +214,7 @@ export class PairedRuntimeBrowserNetworkRoute {
     }
     const transport = this.transport
     this.transport = null
+    this.options.onTunnelChange?.(false)
     for (const failure of transport?.close(
       new Error('Browser network route stream IDs exhausted')
     ) ?? []) {
@@ -250,6 +253,7 @@ export class PairedRuntimeBrowserNetworkRoute {
     if (this.closed || !this.started || this.recovery) {
       return
     }
+    this.options.onTunnelChange?.(false)
     const abort = new AbortController()
     // Assigned before the first attempt so a synchronous rebuild failure re-enters this guard.
     const recovery = { abort, promise: Promise.resolve() }

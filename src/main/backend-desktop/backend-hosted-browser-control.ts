@@ -79,10 +79,7 @@ export function hostedBrowserReady(control: BackendPortRpc): void {
 export function hostedBrowserEvent(control: BackendPortRpc, params: unknown): unknown {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Private backend control port, scoped to its own handles.
   const event = params as HostedEvent
-  if (control !== current) {
-    return false
-  }
-  return listeners.get(event.id)?.receive(event) ?? false
+  return control === current && (listeners.get(event.id)?.receive(event) ?? false)
 }
 
 function disconnected() {
@@ -116,11 +113,16 @@ export function openHostedHandle(listener: Listener) {
       return result as T
     },
     async close() {
-      if (!live()) {
+      if (!listeners.delete(id)) {
         return
       }
-      listeners.delete(id)
-      await control.call(HOSTED_BROWSER, { op: 'close', id })
+      try {
+        await control.call(HOSTED_BROWSER, { op: 'close', id })
+      } catch (error) {
+        if (current === control) {
+          throw error
+        }
+      }
     }
   }
 }
