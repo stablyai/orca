@@ -133,7 +133,8 @@ export function TabBarCreateRowCustomizer({
         node.focus({ preventScroll: true })
         // Why: a keyboard move can carry the focused row past the scrollable submenu's edge.
         if (pending.reveal) {
-          node.scrollIntoView({ block: 'nearest' })
+          // 'end' on the first row scrolls to the top, so its heading isn't cut.
+          node.scrollIntoView({ block: id === ids[0] ? 'end' : 'nearest' })
         }
       }
     }
@@ -283,6 +284,7 @@ function CustomizerRow({
         aria-checked={isVisible}
         style={{ transform: CSS.Translate.toString(transform), transition }}
         variant="sortable"
+        className="scroll-my-1.5"
         data-dragging={isDragging ? '' : undefined}
         onPointerMove={(event) => {
           // Why: Radix focuses rows under the pointer, which would pull keys away from a live recorder.
