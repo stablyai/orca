@@ -211,3 +211,17 @@ it.each([
 
   expect(writes[0].json).toMatchObject({ start: { dateTime: start }, end: { dateTime: end } })
 })
+
+it.each([
+  ['RRULE:FREQ=WEEKLY;BYDAY=TU', '2026-10-13', '2026-10-13'],
+  ['RRULE:FREQ=WEEKLY;BYDAY=TU,TH', '2026-10-08', '2026-10-08'],
+  ['RRULE:FREQ=WEEKLY;BYDAY=TU', '2026-10-07', '2026-10-06'],
+  ['RRULE:FREQ=MONTHLY;BYDAY=1TU', '2026-10-13', '2026-10-06']
+])('a series under %s given a start on %s begins on %s', async (rule, given, first) => {
+  const meeting = newYork('2026-10-06T10:00:00-04:00', '2026-10-06T11:00:00-04:00')
+  const { writes, update } = storedEvent({ ...meeting, occurrence: meeting, rule })
+
+  await update({ ref: 'meeting_1', series: true, start: `${given}T15:00` })
+
+  expect(writes[0].json).toMatchObject({ start: { dateTime: `${first}T19:00:00.000Z` } })
+})

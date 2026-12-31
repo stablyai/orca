@@ -2,15 +2,20 @@
 // series' times as its first occurrence's.
 import type { CalendarEvent } from './google-calendar-read'
 import type { EventTime } from './google-event-time'
-import { addDays, addZonedDays, zonedDate, zonedWallMs } from './google-time-zone'
+import { addDays, addZonedDays, weekdayOf, zonedDate, zonedWallMs } from './google-time-zone'
 
 const instant = (event: CalendarEvent) => Date.parse(event.start.dateTime ?? '')
 
 // A rule that names its own days (BYDAY) would contradict a first occurrence moved off them.
 const NAMES_DAYS = /[;:]BY(?:DAY|MONTH|YEARDAY|WEEKNO)/i
+// The rule's days when they are plain weekdays: 2TU or BYMONTHDAY needs more than the weekday to match.
+const WEEKDAYS_ONLY =
+  /^RRULE:(?!.*BY(?:MONTH|YEARDAY|WEEKNO|SETPOS)).*BYDAY=((?:[A-Z]{2},?)+)(?:;|$)/i
+const WEEKDAY_CODES = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA']
 
 /** The given times moved to the series' first day, on the same clock. They count from the first day or
- *  the occurrence's, whichever is nearer; under a rule that names days, a start changes only the time. */
+ *  the occurrence's, whichever is nearer. Under a rule that names days, a start changes only the time,
+ *  unless it is nearer the first day and on a weekday the rule names. */
 export function timesOnFirstOccurrence({
   series,
   occurrence,
@@ -34,9 +39,16 @@ export function timesOnFirstOccurrence({
     Date.parse(event.start.date ?? zonedDate(instant(event), zones.series))
   const first = dayOf(series)
   const named = dayOf(occurrence)
-  const given = Date.parse(anchor.kind === 'day' ? anchor.date : zonedDate(anchor.ms, zones.given))
+  const givenDate = anchor.kind === 'day' ? anchor.date : zonedDate(anchor.ms, zones.given)
+  const given = Date.parse(givenDate)
   let from = Math.abs(given - first) <= Math.abs(given - named) ? first : named
-  if (start && series.recurrence?.some((rule) => NAMES_DAYS.test(rule))) {
+  const weekday = WEEKDAY_CODES[weekdayOf(givenDate)]
+  const keepsDays = series.recurrence?.some(
+    (rule) =>
+      NAMES_DAYS.test(rule) &&
+      !(from === first && WEEKDAYS_ONLY.exec(rule)?.[1].toUpperCase().split(',').includes(weekday))
+  )
+  if (start && keepsDays) {
     from = given
   }
   const days = (first - from) / 86_400_000
