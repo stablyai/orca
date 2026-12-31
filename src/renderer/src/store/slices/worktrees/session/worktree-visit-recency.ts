@@ -91,24 +91,18 @@ export function createPruneLastVisitedTimestamps(
         validVisitKeys.add(getWorktreeVisitKey(worktree.id, worktree.hostId))
       }
       for (const [repoId, list] of Object.entries(selectWorktreesByRepo(s))) {
+        // A worktree created during startup can be listed before the next scan sees it.
+        list.forEach(addValidWorktree)
         // An empty list is the not-yet-hydrated shape, not an authoritative "no worktrees".
         if (selectDetectedWorktreesByRepo(s)[repoId] || list.length === 0) {
           continue
         }
         validIdsByRepo.set(repoId, new Set(list.map((worktree) => worktree.id)))
-        list.forEach(addValidWorktree)
       }
       for (const [repoId, result] of Object.entries(selectDetectedWorktreesByRepo(s))) {
         if (result.authoritative) {
-          const detectedIds = new Set(result.worktrees.map((worktree) => worktree.id))
-          validIdsByRepo.set(repoId, detectedIds)
+          validIdsByRepo.set(repoId, new Set(result.worktrees.map((worktree) => worktree.id)))
           result.worktrees.forEach(addValidWorktree)
-          // A worktree created during startup can be listed before the next scan sees it.
-          for (const worktree of selectWorktreesByRepo(s)[repoId] ?? []) {
-            if (!detectedIds.has(worktree.id)) {
-              addValidWorktree(worktree)
-            }
-          }
           result.keptWorktreeIds?.forEach((id) => keptIds.add(id))
         }
       }
@@ -125,7 +119,7 @@ export function createPruneLastVisitedTimestamps(
         }
         // Legacy bare keys remain valid when any host still publishes the id;
         // qualified keys must match the exact host-qualified row.
-        if (getWorktreeIdFromVisitKey(key) === key ? listedIds.has(id) : validVisitKeys.has(key)) {
+        if (id === key ? listedIds.has(id) : validVisitKeys.has(key)) {
           next[key] = ts
         } else {
           changed = true
