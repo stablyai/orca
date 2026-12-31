@@ -134,6 +134,15 @@ export async function whoAsks(
   })
 }
 
+/** A check command runs on this computer, so an automation of no bot takes one only from whoever may add one. */
+export async function refuseCheckFromAnother(
+  context: RpcContext,
+  caller: string | undefined
+): Promise<void> {
+  const whom = await whoAsks(context, caller, undefined)
+  refuseIf(whom && isAnother(whom), NO_CHECK)
+}
+
 /** An automation someone who may only ask has made keeps them; a teammate's (`home`) already is theirs. */
 export async function withWhomItIsFor(
   context: RpcContext,

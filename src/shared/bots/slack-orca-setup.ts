@@ -1,5 +1,5 @@
 // Setting up a bot in Slack where one approval of Orca serves the whole workspace (the cloud's `viaOrca`):
-// what the desktop and the phone do next. Without such a workspace, all of it says today's way.
+// what the desktop and the phone do next. Without such a workspace, the bot needs its own approval in Slack.
 import {
   slackTeamState,
   type BotSlackResult,
@@ -35,7 +35,7 @@ export type SlackOrcaStep = {
 export type SlackAddingStep = { kind: 'adding'; teamId: string }
 /** Slack's answer to adding the bot got lost: the person looks in Slack, then Orca tries again. */
 type LostStep = { kind: 'uncertain'; teamId: string }
-/** Orca is allowed there, yet Slack wants this bot approved by itself, as today. */
+/** Orca is allowed there, yet Slack wants this bot approved by itself. */
 type OwnApprovalStep = { kind: 'prepare'; teamId: string; update: false; ownApproval: true }
 /** Orca is allowed there, and Slack lets it ask the admin for this bot, or did. */
 export type SlackAdminStep = {
@@ -55,6 +55,7 @@ const ADDING_POLL_MS = 3_000
 // Longer than the cloud takes to add a bot, even one whose adding broke off.
 const ADDING_POLL_FOR_MS = 5 * 60_000
 const NO_ANSWER = 'slack_unavailable'
+const REFUSED = 'slack_refused'
 
 /** "Only once" holds while Orca is in none of their workspaces, but for this one's open link. */
 const screenNow = (
@@ -111,7 +112,7 @@ export function inAnySlackWorkspace(
     : listed
 }
 
-/** Where a setup opened now begins; null: today's way. */
+/** Where a setup opened now begins; null: no Orca step to resume there, so the caller goes by the bot's own state in Slack. */
 export function slackOrcaStart(
   state: ConnectorBotSlackStateResponse,
   teamId: string
@@ -204,10 +205,17 @@ export function slackOrcaShown(
     : step
 }
 
+/** A refusal's reason: the workspace has as many apps as its Slack plan allows. */
+export const SLACK_APP_LIMIT = 'app_limit'
+
 /** A refusal's reason that is Orca's own limit on bots it adds; connecting only this one still works. */
 export function slackOrcaLimit(reason: string | undefined): boolean {
   return reason === 'too_many_new_bots' || reason === 'too_many_bots'
 }
+
+/** Whether a refusal with this reason offers to connect only this bot. */
+export const slackOffersOnly = (reason: string | undefined): boolean =>
+  reason === SLACK_APP_LIMIT || slackOrcaLimit(reason)
 
 type SettleOptions = {
   /** The bot's Slack as last read before this setup; null: not read. */
@@ -245,6 +253,9 @@ export async function settleSlackSetup(
     }
     const { value } = result
     if (!('state' in value)) {
+      if (value.appLimit) {
+        return { ok: false, error: REFUSED, detail: SLACK_APP_LIMIT }
+      }
       if (value.adminApproval) {
         const approval = value.adminApproval
         const checked = options.press === 'check' && approval === 'requested'
