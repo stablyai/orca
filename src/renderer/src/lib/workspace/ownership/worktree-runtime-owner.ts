@@ -14,7 +14,7 @@ import {
   hasIndexedDetectedWorktree
 } from './worktree-runtime-owner-index'
 import { getActiveWorkspaceExecutionHostId } from './active-workspace-host'
-import { getSingleFocusedRuntimeEnvironmentId } from './single-runtime-legacy-owner'
+import { setupTerminalEnvironmentId } from './single-runtime-legacy-owner'
 import { isEphemeralSetupTerminalWorktreeId } from '#shared/workspace-setup/ephemeral-setup-terminal-worktree-id'
 import { getPairedWebClientEnvironmentId } from '../../../app-shell/platform/paired-web-client-host'
 import {
@@ -108,7 +108,7 @@ export function getExecutionHostIdForWorktree(
   // Why: a setup terminal has no row and spawns on the focused runtime (resolveTerminalHostOwnership).
   const setupEnvironmentId =
     worktreeId && isEphemeralSetupTerminalWorktreeId(worktreeId)
-      ? getSingleFocusedRuntimeEnvironmentId(state)
+      ? setupTerminalEnvironmentId(state, worktreeId)
       : null
   return setupEnvironmentId
     ? toRuntimeExecutionHostId(setupEnvironmentId)
