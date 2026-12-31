@@ -32,7 +32,6 @@ import { LarkApiError } from './lark-http-transport'
 import { larkMentionText } from './lark-mentions'
 import { escapeCardMarkdown, truncateUtf8 } from './lark-progress-cards'
 import { larkReplyAccount, parseLarkConversationExternalId } from './lark-message-text'
-import { noteLarkRequest } from './lark-own-answers'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkPendingPrompt, LarkRouter } from './lark-router'
 import type { LarkStateStore } from './lark-state-store'
@@ -387,9 +386,6 @@ export async function answerLarkPrompt(input: {
       return false
     }
     input.onAnswered(prompt)
-    if (prompt.answeredByMessage) {
-      noteLarkRequest(prompt.externalId, deliveryId)
-    }
     void patchResolvedLarkPromptCard(input.client, prompt, optionId, name)
     return true
   } finally {

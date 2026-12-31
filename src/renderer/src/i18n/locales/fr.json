@@ -16229,7 +16229,6 @@
           "restartAsWslHost": {
             "button": "Redémarrer en tant qu'hôte WSL",
             "title": "Redémarrer en tant qu'hôte WSL ?",
-            "description": "Ferme tous les terminaux et agents sur {{host}}, y compris ceux ouverts par un hôte SSH, puis redémarre le serveur d'Orca en tant qu'hôte WSL.",
             "cancel": "Annuler",
             "action": "Fermer les terminaux et redémarrer"
           },
@@ -32327,6 +32326,26 @@
       "replaceDetails": "Le nom, le prompt, la planification et le délai de grâce de l’automatisation seront remplacés.",
       "discardNamed": "Les modifications apportées à « {{name}} » seront perdues.",
       "discardDetails": "La fermeture de l’éditeur supprimera ce brouillon."
+    },
+    "batch": {
+      "failed": "Impossible de modifier {{names}} : {{reason}}",
+      "deleteTitle_one": "Supprimer {{count}} automatisation ?",
+      "deleteTitle_many": "Supprimer {{count}} automatisations ?",
+      "deleteTitle_other": "Supprimer {{count}} automatisations ?",
+      "deleteDescription": "Supprime aussi leur historique d’exécution. Les espaces de travail sont conservés.",
+      "more": "et {{count}} de plus",
+      "deleteConfirm_one": "Supprimer {{count}} automatisation",
+      "deleteConfirm_many": "Supprimer {{count}} automatisations",
+      "deleteConfirm_other": "Supprimer {{count}} automatisations",
+      "pause_one": "Mettre {{count}} automatisation en pause",
+      "pause_many": "Mettre {{count}} automatisations en pause",
+      "pause_other": "Mettre {{count}} automatisations en pause",
+      "resume_one": "Reprendre {{count}} automatisation",
+      "resume_many": "Reprendre {{count}} automatisations",
+      "resume_other": "Reprendre {{count}} automatisations",
+      "delete_one": "Supprimer {{count}} automatisation…",
+      "delete_many": "Supprimer {{count}} automatisations…",
+      "delete_other": "Supprimer {{count}} automatisations…"
     }
   },
   "codeHost": {
@@ -33962,7 +33981,8 @@
       "waitingForUntil": "Attend {{label}} · jusqu’à {{time}}",
       "connecting": "Connexion…",
       "share": "Partager…",
-      "permissionNeeded": "Autorisation requise"
+      "permissionNeeded": "Autorisation requise",
+      "deleteDescriptionNoPath": "Son dossier reste sur {{host}}, avec son âme et sa mémoire."
     },
     "items": {
       "chatDeletedFallback": "Le chat d’origine a été supprimé. Ouvre Home Chat à la place.",
@@ -36872,13 +36892,36 @@
       "deleteTitle_one": "Supprimer {{count}} bot ?",
       "deleteTitle_many": "Supprimer {{count}} bots ?",
       "deleteTitle_other": "Supprimer {{count}} bots ?",
-      "deleteDescription": "Leurs dossiers restent sur le disque, avec leur âme et leur mémoire : {{names}}.",
       "deleteConfirm_one": "Supprimer {{count}} bot",
       "deleteConfirm_many": "Supprimer {{count}} bots",
       "deleteConfirm_other": "Supprimer {{count}} bots",
       "andMore": "{{names}} et {{count}} de plus",
       "muteCount": "Couper les notifications ({{count}})",
-      "unmuteCount": "Réactiver les notifications ({{count}})"
+      "unmuteCount": "Réactiver les notifications ({{count}})",
+      "trash": "Leurs fichiers sont déplacés vers la Corbeille.",
+      "recycleBin": "Leurs fichiers sont déplacés vers la Corbeille.",
+      "noTrash": "Leurs fichiers restent sur cet ordinateur.",
+      "deleted": "Supprimés : {{names}}.",
+      "notDeleted": "Non supprimés : {{names}}.",
+      "unclear_other": "Impossible de confirmer la suppression de {{names}}.",
+      "unclear_one": "Impossible de confirmer la suppression de {{names}}.",
+      "unclear_many": "Impossible de confirmer la suppression de {{names}}.",
+      "chats_one": "Ce bot et toutes ses discussions seront supprimés définitivement.",
+      "chats_many": "Ces {{count}} bots et toutes leurs discussions seront supprimés définitivement.",
+      "chats_other": "Ces {{count}} bots et toutes leurs discussions seront supprimés définitivement.",
+      "chatsShared_one": "Ce bot et les discussions de tout le monde avec lui seront supprimés définitivement.",
+      "chatsShared_many": "Ces {{count}} bots et les discussions de tout le monde avec eux seront supprimés définitivement.",
+      "chatsShared_other": "Ces {{count}} bots et les discussions de tout le monde avec eux seront supprimés définitivement.",
+      "botsOnly_one": "Ce bot sera supprimé définitivement.",
+      "botsOnly_many": "Ces {{count}} bots seront supprimés définitivement.",
+      "botsOnly_other": "Ces {{count}} bots seront supprimés définitivement.",
+      "bothBins": "Leurs fichiers sont déplacés vers la Corbeille.",
+      "filesStay": "Leurs fichiers restent où ils sont.",
+      "someFilesStay": "Certains de leurs fichiers restent où ils sont.",
+      "olderStay": "Leurs discussions et fichiers restent.",
+      "olderExcept": "Leurs discussions sont aussi supprimées, sauf sur les ordinateurs avec un Orca plus ancien.",
+      "changed": "Quelque chose a changé. Ces bots n'ont pas encore été supprimés.",
+      "olderExceptShared": "Les discussions de tout le monde avec eux sont aussi supprimées, sauf sur les ordinateurs avec un Orca plus ancien."
     },
     "sideChats": "Chats annexes",
     "imessage": {
@@ -37190,6 +37233,20 @@
       "askAdmin": "Seul un administrateur peut faire cela. Demandez à {{names}}.",
       "adminOnly": "Seul un administrateur peut faire cela.",
       "teamPaused": "L’ordinateur de cet agent ne peut pas vérifier votre équipe pour le moment. Vous pourrez de nouveau utiliser l’agent dès qu’il le pourra."
+    },
+    "delete": {
+      "chats": "{{name}} et toutes ses discussions seront supprimés définitivement.",
+      "chatsShared": "{{name}} et les discussions de tout le monde avec lui seront supprimés définitivement.",
+      "trash": "Ses fichiers sont déplacés vers la Corbeille.",
+      "recycleBin": "Ses fichiers sont déplacés vers la Corbeille.",
+      "noTrash": "Ses fichiers restent sur cet ordinateur.",
+      "inUse": "Son dossier reste, car il contient un projet ou un espace de travail.",
+      "notItsOwn": "Son dossier reste, car autre chose l'utilise peut-être.",
+      "changed": "Quelque chose a changé. {{name}} n'a pas encore été supprimé.",
+      "agentCopies_one": "{{agents}} garde sa propre copie des discussions.",
+      "agentCopies_other": "{{agents}} gardent leurs propres copies des discussions.",
+      "agentCopies_many": "{{agents}} gardent leurs propres copies des discussions.",
+      "copiesLeft": "Certaines discussions sont peut-être encore dans {{agents}}."
     }
   },
   "plugins": {
