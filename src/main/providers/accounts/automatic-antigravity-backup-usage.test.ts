@@ -62,7 +62,7 @@ it.runIf(process.platform === 'linux').each(recheckCases)(
     try {
       const h = await createAgyHarness(root, {
         withRateLimits: true,
-        now: timeout ? () => Date.now() : undefined,
+        now: timeout ? () => Math.min(Date.now(), NOW + 14_999) : undefined,
         accounts: [
           storedAccount('a', SOURCE),
           storedAccount('b', DESTINATION),

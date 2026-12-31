@@ -96,10 +96,12 @@ export async function switchAntigravityAfterLimit(
       hostShellEnvironmentRevision() === envRev
 
     const deadlineAt = now + SWITCH_LOCAL_OP_TIMEOUT_MS
+    let timedOut = false
     const bound = <T>(p: Promise<T>) =>
-      boundedSwitchAwait(p, deadlineAt, deps.now).catch((e: unknown) =>
-        e === SWITCH_BOUNDED_TIMEOUT ? input.stop?.('timeout') : Promise.reject(e)
-      )
+      boundedSwitchAwait(p, deadlineAt, deps.now).catch((e: unknown) => {
+        timedOut = e === SWITCH_BOUNDED_TIMEOUT
+        return timedOut ? input.stop?.('timeout') : Promise.reject(e)
+      })
     const readSnapshot = () => bound(readSwitchSnapshot(service, settings, deps.now))
     const initial = await readSnapshot()
     const env = initial && stillValid() ? await bound(deps.launchEnvironment(settings)) : undefined
@@ -191,8 +193,7 @@ export async function switchAntigravityAfterLimit(
         const { accountCooldowns, accountFallbackCooldowns } = deps.settings()
         settings = { ...settings, accountCooldowns, accountFallbackCooldowns }
         const latest = await readSnapshot()
-        const snapshotStillApplies = () =>
-          latest ? latest.selectedAccountId === source : deps.now() >= deadlineAt
+        const snapshotStillApplies = () => (latest ? latest.selectedAccountId === source : timedOut)
         if (!current() || !snapshotStillApplies()) {
           return run.settle(input.stop?.('person_or_newer_work'))
         }
