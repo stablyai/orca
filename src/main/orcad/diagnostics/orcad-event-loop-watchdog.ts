@@ -74,7 +74,7 @@ export type OrcadEventLoopWatchdog = {
   stop: () => void
   worker: Worker
   beatIntervalMs: number
-  onBeat?: () => void
+  probe?: { tick: () => void; flush: () => void }
 }
 
 export function startOrcadEventLoopWatchdog(options: {
@@ -126,7 +126,7 @@ export function startOrcadEventLoopWatchdog(options: {
   const timer = setInterval(() => {
     Atomics.add(beats, 0, 1)
     try {
-      watchdog.onBeat?.()
+      watchdog.probe?.tick()
     } catch {
       // Optional diagnostics must never interrupt the heartbeat.
     }
@@ -138,6 +138,9 @@ export function startOrcadEventLoopWatchdog(options: {
     stop: () => {
       clearInterval(timer)
       void worker.terminate()
+      const { probe } = watchdog
+      watchdog.probe = undefined
+      probe?.flush()
     }
   }
   return watchdog
