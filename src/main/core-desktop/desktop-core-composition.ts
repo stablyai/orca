@@ -1,19 +1,17 @@
+import { sweepOrphanedAgentBrowserSessionsIfPresent } from '../browser/agent-browser/helper-process/sweep-orphaned-sessions'
 import { registerAgentCliConsent } from '../runtime/host-runtime-capabilities'
 import { agentCliAutoUpdate } from '../runtime/construction/runtime-agent-cli-auto-update'
 import { randomUUID } from 'node:crypto'
-import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { getOwnedAgentBrowserSocketDirectory } from '../browser/agent-browser/helper-process/agent-browser-process-environment'
 import type { DesktopCore } from './desktop-core'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import type { AgentBrowserBridge } from '../browser/agent-browser/agent-browser-bridge'
 import type { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import {
   DESKTOP_RPC_CALLER,
   LOCAL_CLI_RPC_CALLER
 } from '../runtime/rpc/callers/rpc-caller-identity'
-import { BrowserExpectedUrlMismatch } from '../../shared/browser/client-hosting/browser-expected-url'
+import { BrowserExpectedUrlMismatch } from '#shared/browser/client-hosting/browser-expected-url'
 import { BrowserClientPageCommandError } from '../browser/client-pages/execution/browser-client-page-command-failure'
 import { startDesktopAgentHooks } from '../agent-hooks/installation/managed-agent-hook-startup'
 import { bindFirstCliLaunch } from '../agent-hooks/installation/first-cli-launch-hook-notice'
@@ -42,13 +40,11 @@ import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { installHookStatusSessionTabsRepublish } from '../agent-hooks/runtime/hook-status-session-tabs-republish'
 import { installRepoMaintenanceIdleGate } from '../workspaces/catalog/repo-maintenance-idle-gate'
 import { startSkillTransactionRecovery } from '../skills/transaction-state/lazy-skill-transaction-startup-recovery'
-import { initCohortClassifier } from '../telemetry/cohort-classifier'
 import {
   createAutomationRunsDailyOutcomeReporter,
   createOrchestrationDailyOutcomeReporter
 } from '../telemetry/daily-outcome-reporters'
 import { setOrchestrationPreRetirementHook } from '../runtime/orchestration/db/maintenance/orchestration-db-maintenance'
-import { initOnboardingCohortClassifier } from '../telemetry/onboarding-cohort-classifier'
 import { StatsCollector } from '../stats/collector'
 import { UsageWorktreeHistory } from '../usage/worktree-attribution/usage-worktree-history'
 import { feedAgentSessionStats } from '../stats/agent-session-stats-feed'
@@ -81,9 +77,6 @@ function startCoreObservers(core: DesktopCore, store: Store, deps: DesktopCoreCo
     () => core.runtime?.parts.tabs
   )
   core.skillTransactionRecovery = startSkillTransactionRecovery(paths.userData)
-  // Hydrate repo count before IPC/window tracking; cohort classification reads it synchronously.
-  initCohortClassifier(store)
-  initOnboardingCohortClassifier(store)
   core.stats = new StatsCollector()
   feedAgentSessionStats(core.stats, agentHookServer)
   feedPRRefreshStats(core.stats, () => store.getRepos())
@@ -95,31 +88,6 @@ function startCoreObservers(core: DesktopCore, store: Store, deps: DesktopCoreCo
   const usage = native.startUsageBackend(usageWorktrees)
   core.claudeUsage = usage.claudeUsage
   core.codexUsage = usage.codexUsage
-}
-
-async function sweepOrphanedAgentBrowserSessionsIfPresent(
-  userDataPath: string,
-  ensureBridge: () => Promise<AgentBrowserBridge | null>
-): Promise<void> {
-  if (process.env.ORCA_DISABLE_AGENT_BROWSER_SWEEP === '1') {
-    return
-  }
-  const socketDir = getOwnedAgentBrowserSocketDirectory({
-    inheritedEnv: process.env,
-    platform: process.platform,
-    userDataPath
-  })
-  if (!socketDir) {
-    return
-  }
-  try {
-    if ((await readdir(socketDir)).length === 0) {
-      return
-    }
-    await (await ensureBridge())?.sweepOrphanedSessions()
-  } catch {
-    // Missing socket directory or transient sweep failure: nothing to reclaim on startup.
-  }
 }
 
 function startBrowserAutomation(
@@ -269,7 +237,7 @@ export async function composeDesktopCore(
     isPackaged: paths.isPackaged
   })
   installFirstWorkRenameHookSubscription(firstWorkRenameDeps(store, runtime))
-  await setupMainProcessPlugins(core, store)
+  await setupMainProcessPlugins(core, store, native.loadPluginStartupHost)
   startBrowserAutomation(core, runtime, native, paths.userData)
   const { promise: providerMaintenanceReady, resolve: releaseProviderMaintenance } =
     Promise.withResolvers<void>()

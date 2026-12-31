@@ -1,8 +1,16 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
+import type {
+  BrowserImportFolderPreview,
+  BrowserImportPreview,
+  BrowserImportSourcesApi
+} from '#shared/browser/import/browser-data-import-types'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
 import {
   buildBrowserImportGroups,
+  type BrowserImportSourceOption,
   type DetectedImportBrowser
 } from '@/lib/browser/cookies/browser-data-import-model'
 import { useAppStore } from '@/store/index'
@@ -10,6 +18,9 @@ import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
 import type { BrowserDataImportDialogProps } from './BrowserDataImportDialog'
+
+// Settings switches to a fallback host before the store has cleared the old browser list.
+export const BrowserImportHostReady = createContext(true)
 
 const EMPTY_BROWSERS: readonly DetectedImportBrowser[] = []
 
@@ -42,8 +53,10 @@ function useInstalledSources(
   cookiesOnlyRemote: boolean
 ) {
   const mountedRef = useMountedRef()
+  const hostReady = useContext(BrowserImportHostReady)
+  const ready = propBrowsers !== undefined || hostReady
   const storeBrowsers = useAppStoreKey('detectedBrowsers', (detectedBrowsers) =>
-    propBrowsers ? null : detectedBrowsers
+    propBrowsers || !ready ? null : detectedBrowsers
   )
   const storeLoaded = useAppStoreKey('detectedBrowsersLoaded', (detectedBrowsersLoaded) =>
     propBrowsers ? true : detectedBrowsersLoaded
@@ -52,7 +65,7 @@ function useInstalledSources(
     propBrowsers ? undefined : host?.machine
   )
   const detectedBrowsers = propBrowsers ?? storeBrowsers ?? EMPTY_BROWSERS
-  const detectedBrowsersLoaded = propLoaded ?? storeLoaded
+  const detectedBrowsersLoaded = ready && (propLoaded ?? storeLoaded)
 
   const groups = useMemo(
     () => buildBrowserImportGroups(detectedBrowsers, sourceMachine, cookiesOnlyRemote),
@@ -69,28 +82,44 @@ function useInstalledSources(
     setSearchFailed(false)
     await appStoreActions.fetchDetectedBrowsers()
     // Settling without a result means the search itself never ran.
-    if (mountedRef.current && !useAppStore.getState().detectedBrowsersLoaded) {
+    const state = useAppStore.getState()
+    if (mountedRef.current && !state.detectedBrowsersLoaded) {
       setSearchFailed(true)
     }
   }, [mountedRef])
 
   useEffect(() => {
-    void searchForBrowsers()
-  }, [searchForBrowsers])
+    if (ready) {
+      void searchForBrowsers()
+    }
+  }, [ready, searchForBrowsers])
 
   return {
     groups,
-    detectedBrowsers,
     sourceMachine,
     detectedBrowsersLoaded,
-    searchFailed,
+    searchFailed: ready && searchFailed,
     searchForBrowsers
   }
 }
 
+function importRoute({ pageRoute, destinationRoute }: BrowserDataImportDialogProps) {
+  return pageRoute && pageRoute.kind !== 'local' ? pageRoute : destinationRoute
+}
+
+// Different hosts commonly share the same profile id. Changing a display label is harmless.
+export function browserImportTargetKey(props: BrowserDataImportDialogProps): string {
+  const route = importRoute(props)
+  if (!route || route.kind === 'local') {
+    return JSON.stringify([props.profileId, 'local'])
+  }
+  const host = route.kind === 'ssh' ? route.sshTargetId : route.environmentId
+  const page = route.kind === 'client-host' ? route.browserPageId : null
+  return JSON.stringify([props.profileId, route.kind, host, page])
+}
+
 export function useBrowserImportSources(props: BrowserDataImportDialogProps) {
-  const { pageRoute, destinationRoute } = props
-  const route = pageRoute && pageRoute.kind !== 'local' ? pageRoute : destinationRoute
+  const route = importRoute(props)
   const cookiesOnlyRemote = route?.kind === 'client-host' || route?.kind === 'remote-runtime'
   const sshTargetId = route?.kind === 'ssh' ? route.sshTargetId : undefined
   const remoteHostLabel = route && route.kind !== 'local' ? route.hostLabel : null
@@ -107,7 +136,113 @@ export function useBrowserImportSources(props: BrowserDataImportDialogProps) {
     policy: { ...policy, history: true },
     route,
     cookiesOnlyRemote,
+    blockedByPolicy: cookiesOnlyRemote && !policy.cookies,
     sshTargetId,
     remoteHostLabel
+  }
+}
+
+export type BrowserImportSources = ReturnType<typeof useBrowserImportSources>
+
+// Drop abandoned selections before they queue more work on the desktop’s shared worker.
+const installedPreviews = new PrioritySemaphore(1)
+const PREVIEW_SLOT_TIMEOUT_MS = 60_000
+
+async function previewInstalledBrowser(
+  signal: AbortSignal,
+  api: BrowserImportSourcesApi,
+  family: string,
+  directory: string,
+  mode?: 'extensionNames'
+) {
+  const requestId = `preview:${createNonSecureContextUuid()}`
+  const cancel = () => void api.release(requestId).catch(() => {})
+  const release = await installedPreviews.acquire(0, signal)
+  // Bound the wait for the next selection without discarding a late result for the current one.
+  const deadline = setTimeout(release, PREVIEW_SLOT_TIMEOUT_MS)
+  try {
+    signal.throwIfAborted()
+    signal.addEventListener('abort', cancel, { once: true })
+    return await api.previewBrowser(family, directory, mode, requestId)
+  } finally {
+    signal.removeEventListener('abort', cancel)
+    clearTimeout(deadline)
+    release()
+  }
+}
+
+export function useBrowserImportPreview(
+  source: BrowserImportSourceOption,
+  api: BrowserImportSources['api'],
+  showExtensions: boolean
+) {
+  const [preview, setPreview] = useState<
+    (BrowserImportPreview & Pick<BrowserImportFolderPreview, 'issue' | 'pendingHistory'>) | null
+  >(null)
+  const [version, setVersion] = useState(0)
+  const { browserFamily, profileDirectory } = source
+  const folder = browserFamily === 'folder'
+  const enabled = api && browserFamily !== 'file' && !source.machine
+  useEffect(() => {
+    if (!enabled || !api) {
+      return
+    }
+    const controller = new AbortController()
+    const { signal } = controller
+    const request = folder
+      ? api.previewFolder(profileDirectory, 'allow-pending').then((result) => {
+          if (signal.aborted || !result.pendingHistory) {
+            return result
+          }
+          setPreview(result)
+          return api.previewFolder(profileDirectory)
+        })
+      : previewInstalledBrowser(signal, api, browserFamily, profileDirectory)
+    void request
+      .then((result) => {
+        if (!signal.aborted) {
+          setPreview(result)
+        }
+      })
+      .catch(() => {
+        if (!signal.aborted) {
+          setPreview(folder ? { issue: 'unreadable' } : {})
+        }
+      })
+    return () => controller.abort()
+  }, [api, enabled, browserFamily, profileDirectory, folder, version])
+  const loadingNames = showExtensions && preview?.needsExtensionNames
+  useEffect(() => {
+    if (!api || !loadingNames || !preview) {
+      return
+    }
+    const controller = new AbortController()
+    const { signal } = controller
+    // A profile may have changed. Only update labels for IDs originally offered.
+    void previewInstalledBrowser(signal, api, browserFamily, profileDirectory, 'extensionNames')
+      .catch((): BrowserImportPreview => ({}))
+      .then(({ extensions }) => {
+        if (signal.aborted) {
+          return
+        }
+        const names = new Map(extensions?.map(({ id, name }) => [id, name]))
+        setPreview({
+          ...preview,
+          needsExtensionNames: false,
+          extensions: preview.extensions?.map(({ id, name }) => {
+            const label = names.get(id) ?? name
+            return { id, name: /^__MSG_.+__$/.test(label) ? id : label }
+          })
+        })
+      })
+    return () => controller.abort()
+  }, [api, browserFamily, profileDirectory, loadingNames, preview])
+  return {
+    preview: preview ?? {},
+    pending: Boolean((enabled && !preview) || preview?.pendingHistory || loadingNames),
+    retry: () => {
+      setPreview(null)
+      setVersion((v) => v + 1)
+    }
   }
 }

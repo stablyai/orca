@@ -342,6 +342,7 @@ export default function RichMarkdownEditor({
 
   return (
     <RichMarkdownEditorSurface
+      scrollCacheKey={scrollCacheKey}
       commentOwner={commentOwner}
       editor={editor}
       editorFontZoomLevel={editorFontZoomLevel}

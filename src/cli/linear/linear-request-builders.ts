@@ -1,19 +1,19 @@
 import { readCommandBody } from '../arguments/command-body-input'
-import { hasImpossibleLeadingDate } from '../../shared/validation/calendar-date'
+import { hasImpossibleLeadingDate } from '#shared/validation/calendar-date'
 import type {
   LinearIssueInclude,
   LinearIssueListRequest,
   LinearIssueRequest,
   LinearIssueTaskUpdateRequest,
   LinearWriteTargetRequest
-} from '../../shared/linear/agent-access'
+} from '#shared/linear/agent-access'
 import {
   LINEAR_CHILDREN_MAX_DEPTH,
   LINEAR_WRITE_BODY_CAP,
   clampLinearIssueDepth
-} from '../../shared/linear/agent-access'
-import { LINEAR_PRIORITY_LABELS } from '../../shared/linear/priority-label'
-import { isLinearUuid } from '../../shared/linear/uuid'
+} from '#shared/linear/agent-access'
+import { LINEAR_PRIORITY_LABELS } from '#shared/linear/priority-label'
+import { isLinearUuid } from '#shared/linear/uuid'
 import {
   getOptionalNonNegativeIntegerFlag,
   getOptionalStringFlag,

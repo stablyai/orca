@@ -171,7 +171,9 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     return false
   })
   const handleFocus = useEffectEvent((view: EditorView, focused: boolean): boolean => {
-    if (!composition.resetting) {
+    // An open sheet takes the focus back before this runs; asking for it again would never end.
+    const taken = focused && document.activeElement !== view.dom
+    if (!composition.resetting && !taken) {
       if (focused) {
         // Register with RN Web so Keyboard.dismiss() blurs this contenteditable field too.
         TextInput.State?.focusTextInput?.(asTextInput(view.dom))
@@ -223,6 +225,15 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
       }
     })
     const { dom } = instance.view
+    // Android WebView puts the caret of a bare focus() at the start; ProseMirror's focus restores its own.
+    const focus = dom.focus.bind(dom)
+    dom.focus = (options) => {
+      const wasFocused = document.activeElement === dom
+      focus(options)
+      if (!wasFocused && document.activeElement === dom && !composition.resetting) {
+        instance.view.focus()
+      }
+    }
     // Capture-phase keydown runs ahead of ProseMirror, which skips Android Chrome Enter and composing keys.
     const onKeyDown = (event: KeyboardEvent) =>
       void (!event.defaultPrevented && keyDown(instance.view, event))

@@ -6,7 +6,7 @@ import { isPlainRecord } from '../validation/plain-record'
 import { isNonEmptyString, parseExactHostId } from './window-claim-codec'
 import { isPositiveSafeInteger } from '../validation/positive-safe-integer'
 
-export const BOT_OPEN_SETTINGS_PLACES = [
+const BOT_OPEN_SETTINGS_PLACES = [
   'agent',
   'permissions',
   'computer',
@@ -23,7 +23,7 @@ export const BOT_OPEN_SETTINGS_PLACES = [
   ...BOT_WORK_TOPICS
 ] as const
 
-export type BotOpenSettingsPlace = (typeof BOT_OPEN_SETTINGS_PLACES)[number]
+type BotOpenSettingsPlace = (typeof BOT_OPEN_SETTINGS_PLACES)[number]
 
 const BOT_OPEN_SETTINGS_PLACE_SET: ReadonlySet<string> = new Set(BOT_OPEN_SETTINGS_PLACES)
 

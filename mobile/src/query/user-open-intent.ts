@@ -10,7 +10,7 @@ import { useEffect } from 'react'
 const pending = new Map<string, number>()
 
 /** How recent an open must be for the read it causes to count as that open. */
-export const USER_OPEN_WINDOW_MS = 10_000
+const USER_OPEN_WINDOW_MS = 10_000
 
 export function userOpenKey(surface: string, worktreeId: string, detail = ''): string {
   return `${surface}\0${worktreeId}\0${detail}`

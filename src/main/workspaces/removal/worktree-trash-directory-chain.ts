@@ -50,7 +50,7 @@ function foldCanonicalPath(canonicalPath: string): string {
     .normalize('NFC')
 }
 
-export async function readRealDirectoryIdentity(targetPath: string): Promise<string | null> {
+async function readRealDirectoryIdentity(targetPath: string): Promise<string | null> {
   try {
     // Strip trailing slashes first: POSIX lstat("link/") follows the symlink instead of inspecting it.
     const stats = await lstatBigInt(toHostRemovalPath(normalizeSweepPath(targetPath)))

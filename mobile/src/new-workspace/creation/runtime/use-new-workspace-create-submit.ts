@@ -141,6 +141,10 @@ export function useNewWorkspaceCreateSubmit(args: {
   }
 }): {
   creating: boolean
+  /** Still reading what it needs: nothing was sent yet, so it can be left. */
+  preparing: boolean
+  /** The form closed while it prepared, so nothing is made. */
+  abandon: () => void
   setupTrustPrompt: SheetSetupTrustPrompt | null
   create: () => Promise<void>
   approveSetupTrust: (alwaysTrust: boolean) => Promise<void>
@@ -149,6 +153,8 @@ export function useNewWorkspaceCreateSubmit(args: {
 } {
   const createInFlightRef = useRef(false)
   const [creating, setCreating] = useState(false)
+  const [requested, setRequested] = useState(false)
+  const abandoned = useRef(false)
   const setupTrust = useNewWorkspaceSetupTrust({
     ...args,
     createInFlight: () => createInFlightRef.current,
@@ -297,7 +303,11 @@ export function useNewWorkspaceCreateSubmit(args: {
         repoChoices: createRepoId === selectedRepo.id ? args.repoChoices : undefined,
         parent: folder?.parent
       }
+      if (abandoned.current) {
+        return
+      }
       createRequested = true
+      setRequested(true)
       sent = args.send?.(!!prompt, setupRepo.displayName)
       const result = selection
         ? await createWorkspaceFromComposerSource({
@@ -309,6 +319,7 @@ export function useNewWorkspaceCreateSubmit(args: {
             workspaceName: trimmedName || undefined,
             note: args.note.trim() || undefined,
             nameIsAutoManaged: args.composer.isNameAutoManaged,
+            jiraIssueKeyCasing: latestRuntimeSettings?.jiraIssueKeyCasing,
             branchIntentSupported: args.getBranchIntentSupport(
               selection.kind === 'branch' && selection.reuse ? 'open-existing-v2' : 'create-new'
             )
@@ -372,11 +383,16 @@ export function useNewWorkspaceCreateSubmit(args: {
       admission?.settle(outcome)
       createInFlightRef.current = false
       setCreating(false)
+      setRequested(false)
     }
   }
 
   return {
     creating,
+    preparing: creating && !requested,
+    abandon: () => {
+      abandoned.current = true
+    },
     setupTrustPrompt: setupTrust.prompt,
     create,
     approveSetupTrust: setupTrust.approve,

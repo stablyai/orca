@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import { projectAutomationList } from '../../../../../shared/automations/ownership/automation-list-scope'
-import type { Automation } from '../../../../../shared/automations/automation-definition'
+import { projectAutomationList } from '#shared/automations/ownership/automation-list-scope'
+import type { Automation } from '#shared/automations/automation-definition'
 import { countAutomationsOnSshHosts } from './ssh-host-automations'
 
 function automation(id: string, overrides: Partial<Automation> = {}): Automation {

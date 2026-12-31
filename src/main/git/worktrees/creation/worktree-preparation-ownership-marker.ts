@@ -80,7 +80,7 @@ export function parsePreparationCheckoutIdentity(raw: string): PreparationChecko
 }
 
 /** Resolve the sibling `.orca-prep.json` marker path for a checkout directly under `.orca-preparing/`. */
-export function resolvePreparationOwnershipMarkerPath(
+function resolvePreparationOwnershipMarkerPath(
   worktreePath: string,
   options: GitMetadataPathOptions = {}
 ): { markerHostPath: string; preparationId: string } | null {

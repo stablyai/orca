@@ -15,7 +15,7 @@ import {
   PICKER_ROW_SUBTITLE_CLASS,
   PICKER_ROW_TITLE_CLASS
 } from '@/components/new-workspace/type-ahead/type-ahead-combobox-styles'
-import type { SparsePreset } from '../../../../shared/worktree/create-types'
+import type { SparsePreset } from '#shared/worktree/create-types'
 
 type SparsePresetChooserProps = {
   presets: SparsePreset[]

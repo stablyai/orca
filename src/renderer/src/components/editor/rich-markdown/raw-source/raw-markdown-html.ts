@@ -19,7 +19,7 @@ import {
   hasBacktick,
   hasClosingFenceSuffix,
   skipMarkdownLineBreak
-} from '../../../../../../shared/markdown/markdown-fence-scanner'
+} from '#shared/markdown/markdown-fence-scanner'
 
 function isEscaped(content: string, index: number): boolean {
   let backslashCount = 0

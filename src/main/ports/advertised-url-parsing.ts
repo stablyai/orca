@@ -1,8 +1,8 @@
 /* eslint-disable no-control-regex -- Terminal control-sequence parsing intentionally matches raw control bytes. */
-import { isCanonicalIpv4Loopback } from '../../shared/network/loopback-address'
-import { isPrivateIpv6Address } from '../../shared/network/private-ipv6-address'
-import { ESCAPE_SEQUENCE_PATTERN } from '../../shared/terminal/protocol/escape/ansi-escape-sequences'
-import { ownRetainedString } from '../../shared/text/own-retained-string'
+import { isCanonicalIpv4Loopback } from '#shared/network/loopback-address'
+import { isPrivateIpv6Address } from '#shared/network/private-ipv6-address'
+import { ESCAPE_SEQUENCE_PATTERN } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
+import { ownRetainedString } from '#shared/text/own-retained-string'
 import type {
   AdvertisedUrl,
   AdvertisedUrlChangeEvent,
@@ -30,7 +30,9 @@ const CONTROL_PATTERN = /[\x00-\x08\x0b-\x1f\x7f]/g
 const URL_CANDIDATE_PATTERN = /\bhttps?:\/\/[^\s<>"'`]+/gi
 
 export type CacheKey = string
-export type ListenerScanState = { kind: 'absent' } | { kind: 'present'; pid?: number }
+type ObservedListener = { kind: 'present'; pid?: number; host?: string }
+export type ObservedListeners = ReadonlyMap<number, ObservedListener>
+export type ListenerScanState = { kind: 'absent' } | ObservedListener
 
 export function cacheKey(worktreeId: string, port: number): CacheKey {
   return `${worktreeId}::${port}`
@@ -288,15 +290,19 @@ export function formatHostForOrigin(url: URL): string {
 
 export function observedListenersByPort(
   observations: readonly AdvertisedUrlListenerObservation[]
-): Map<number, number | undefined> {
-  const observed = new Map<number, number | undefined>()
-  for (const observation of observations) {
-    const existing = observed.get(observation.port)
-    if (!observed.has(observation.port)) {
-      observed.set(observation.port, observation.pid)
-    } else if (existing !== observation.pid) {
-      // Multiple host-specific listeners on one port make PID attribution ambiguous; keep presence only.
-      observed.set(observation.port, undefined)
+): ObservedListeners {
+  const observed = new Map<number, ObservedListener>()
+  for (const { port, pid, host, terminalPtyId } of observations) {
+    const address = terminalPtyId === undefined ? undefined : host
+    const existing = observed.get(port)
+    if (!existing) {
+      observed.set(port, { kind: 'present', pid, host: address })
+    } else if (existing.pid !== pid) {
+      // Independent listeners on one port provide no single PID to validate against.
+      observed.set(port, { kind: 'present' })
+    } else if (existing.host !== address) {
+      // One process can bind both IPv4 and IPv6.
+      existing.host = undefined
     }
   }
   return observed
