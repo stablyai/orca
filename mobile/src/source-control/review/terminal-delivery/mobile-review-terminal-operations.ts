@@ -85,6 +85,7 @@ export async function sendReviewChatMessage(
     clientMessageId: structuredSessionOperationId(),
     ...(terms.keepsQueue && terms.queues ? { delivery: 'queue-if-active' as const } : {})
   }
+  unconfirmedChatSends.set(sendKey, message)
   const send = () =>
     sendMobileStructuredAgentSessionMessage({
       client,
@@ -106,7 +107,6 @@ export async function sendReviewChatMessage(
     outcome = await send()
   }
   if (outcome === 'unknown') {
-    unconfirmedChatSends.set(sendKey, message)
     throw new Error(unconfirmedSendMessage())
   }
   unconfirmedChatSends.delete(sendKey)
