@@ -5,6 +5,9 @@ import { prepareMobileHostedReviewCreateIntent } from './mobile-hosted-review-cr
 import { runMobileHostedReviewCreateIntent } from './mobile-hosted-review-create-intent-runner'
 
 vi.mock('expo-localization', () => ({ getLocales: () => [{ languageTag: 'en-US' }] }))
+vi.mock('../../../transport/connection/runtime-status-probe', () => ({
+  readConnectionStatusProbe: () => expect.unreachable('Unexpected connection probe')
+}))
 
 function ok(result: unknown): RpcResponse {
   return { id: 'r', ok: true, result, _meta: { runtimeId: 'rt' } }
@@ -20,7 +23,7 @@ function cappedStatus(area: 'unstaged' | 'staged') {
   })
 }
 
-function createWithCappedListing(replies: RpcResponse[]) {
+function prepareWithReplies(replies: RpcResponse[]) {
   const sendRequest = vi.fn<RpcClient['sendRequest']>(async (method) => {
     const reply = replies.shift()
     if (!reply) {
@@ -37,9 +40,42 @@ function createWithCappedListing(replies: RpcResponse[]) {
   return { outcome, sendRequest }
 }
 
+describe('Create PR after a fast-forward', () => {
+  it.each(['new path', 'capped before', 'capped after', 'partial after'])(
+    'requires another review before staging or committing: %s',
+    async (scenario) => {
+      const listed = { path: 'listed.ts', status: 'modified', area: 'unstaged' }
+      const after = {
+        branch: 'feature/x',
+        entries:
+          scenario === 'new path'
+            ? [listed, { path: 'z.env', status: 'untracked', area: 'untracked' }]
+            : [listed],
+        didHitLimit: scenario === 'capped after',
+        readError: scenario === 'partial after' ? 'fatal: index file corrupt' : undefined
+      }
+      const { outcome, sendRequest } = prepareWithReplies([
+        ok({
+          branch: 'feature/x',
+          entries: [listed],
+          upstreamStatus: { hasUpstream: true, ahead: 0, behind: 1 },
+          didHitLimit: scenario === 'capped before'
+        }),
+        ok({ ok: true }),
+        ok(after)
+      ])
+
+      await expect(outcome).resolves.toMatchObject({ ok: false, committed: false, status: after })
+      const methods = sendRequest.mock.calls.map(([method]) => method)
+      expect(methods).not.toContain('git.bulkStage')
+      expect(methods).not.toContain('git.commit')
+    }
+  )
+})
+
 describe('Create PR with a capped change listing', () => {
   it('stages every change on the host, not only the listed paths', async () => {
-    const { outcome, sendRequest } = createWithCappedListing([
+    const { outcome, sendRequest } = prepareWithReplies([
       cappedStatus('unstaged'),
       ok({ ok: true, stagedScope: 'all' }),
       cappedStatus('staged'),
@@ -56,7 +92,7 @@ describe('Create PR with a capped change listing', () => {
   })
 
   it('commits nothing when an older host ignores the scope', async () => {
-    const { outcome, sendRequest } = createWithCappedListing([
+    const { outcome, sendRequest } = prepareWithReplies([
       cappedStatus('unstaged'),
       ok({ ok: true }),
       cappedStatus('staged'),
