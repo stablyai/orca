@@ -312,7 +312,7 @@ export function readHasBot(): boolean | null {
 
 /** Whether any bot is listed, or one still may be: a connected host's first read hasn't ended. */
 export function readBotsListedOrPending(): boolean {
-  return flattened.length > 0 || readHasBot() === null
+  return flattened.length > 0 || liveHostIds.some((id) => !entryOf(id)?.firstReadEnded)
 }
 
 /**
