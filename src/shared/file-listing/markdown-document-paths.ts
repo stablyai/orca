@@ -9,6 +9,14 @@ import {
 import { normalizeRelativePath } from '../file-search/text-search-paths'
 import { basename as pathBasename, extname, isAbsolute, posix, relative, resolve } from 'node:path'
 import type { FileDocument, MarkdownDocument } from './file-document'
+
+// Hoisting avoids per-comparison ICU construction; pin en so hosts under any LANG order one listing the same way.
+const markdownDocumentPathCollator = new Intl.Collator('en')
+
+export function compareMarkdownDocumentPaths(a: string, b: string): number {
+  return markdownDocumentPathCollator.compare(a, b)
+}
+
 export function isMarkdownDocumentName(name: string): boolean {
   return isMarkdownExtension(extname(name))
 }
@@ -97,5 +105,5 @@ export function markdownDocumentsFromRelativePaths(
       documents.push(document)
     }
   }
-  return documents.sort((a, b) => a.relativePath.localeCompare(b.relativePath))
+  return documents.sort((a, b) => compareMarkdownDocumentPaths(a.relativePath, b.relativePath))
 }
