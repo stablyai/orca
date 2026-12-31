@@ -14,7 +14,7 @@ export type HelloMessage = {
   windowsProviderRelay?: true
 }
 
-type DaemonRuntime = 'bun' | 'node'
+export type DaemonRuntime = 'bun' | 'node'
 
 export type DaemonEndpointIdentity = {
   pid: number

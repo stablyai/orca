@@ -1900,6 +1900,7 @@
       "title": "Yüklenemedi",
       "generic": "Bir sorun oluştu. Tekrar deneyin.",
       "unreachable": "Bilgisayarınıza ulaşılamadı. Tekrar deneyin.",
+      "stillLoading": "Orca bilgisayarınızda hâlâ yükleniyor. Birazdan tekrar deneyin.",
       "denied": "Bilgisayarınız Orca’ya bunun için izin vermedi.",
       "exists": "Bu adda bir öğe zaten var.",
       "missing": "Bu artık bilgisayarınızda değil.",
@@ -2133,7 +2134,7 @@
       "serverTooLarge": "{{name}}: listelenemeyecek kadar çok çalışma alanı"
     },
     "hostProtocolGate": {
-      "checkingCompatibility": "Sunucu uyumluluğu kontrol ediliyor"
+      "checkingCompatibility": "Bilgisayar kontrol ediliyor"
     },
     "hostRouteNoticeBanner": {
       "dismissNotice": "Bildirimi kapat"
@@ -5188,7 +5189,7 @@
     },
     "presentation": {
       "loadingTabs": "Sekmeler yükleniyor",
-      "tapToRetry": "{{status}} — yeniden denemek için dokunun"
+      "tapToRetry": "{{status}} · Yeniden dene"
     },
     "documentReaders": {
       "markdownFailed": "Markdown yüklenemedi",
@@ -6734,7 +6735,7 @@
   },
   "webShell": {
     "shellStateScreen": {
-      "checkingHost": "Sunucu kontrol ediliyor",
+      "checkingHost": "Bilgisayar kontrol ediliyor",
       "connectToDownload": "Uygulamanın son sürümünü indirmek için bu sunucuya bağlanın",
       "documentLoadFailed": "İndirilen uygulama açılamadı.",
       "downloadFailed": "Uygulamanın son sürümü bu sunucudan indirilemedi.",
@@ -8031,7 +8032,7 @@
       "checking": "Google denetleniyor…",
       "hostChoice": {
         "continue": "Devam et",
-        "description": "{{bot}} botunun Gmail, Takvim ve Drive hesaplarınıza nasıl giriş yapacağını seçin.",
+        "description": "{{bot}} botunun Gmail, Takvim ve Drive hesaplarınızda nasıl oturum açacağını seçin.",
         "self": "Kendi sunucunuzda",
         "selfNote": "Kendi Google uygulamanız.",
         "orca": "Orca’da barındırılıyor",
@@ -10525,7 +10526,7 @@
     "cloneLost": "{{host}} ile bağlantı kesildi",
     "cloneLostMessage": "{{name}} orada hâlâ klonlanıyor olabilir. Bittiğinde projelerinizde görünür.",
     "hostUnavailable": "Bu bilgisayara ulaşılamıyor",
-    "cloneAccessFailed": "Bu repository bulunamadı ya da özel. {{host}} üzerinde {{service}} hesabına giriş yapıp yeniden deneyin.",
+    "cloneAccessFailed": "Bu repository bulunamadı ya da özel. {{host}} üzerinde {{service}} hesabında oturum açıp yeniden deneyin.",
     "cloneFailedLine": "{{name}} klonlanamadı."
   },
   "queueBatch": {

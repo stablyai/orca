@@ -2007,6 +2007,7 @@
       "title": "No se pudo cargar",
       "generic": "Algo salió mal. Vuelve a intentarlo.",
       "unreachable": "No se pudo conectar con tu equipo. Vuelve a intentarlo.",
+      "stillLoading": "Orca todavía se está cargando en tu ordenador. Vuelve a intentarlo en un momento.",
       "denied": "Tu equipo no le dio permiso a Orca para esto.",
       "exists": "Ya existe algo con este nombre.",
       "missing": "Esto ya no está en tu equipo.",
@@ -2268,7 +2269,7 @@
       "serverTooLarge": "{{name}}: demasiados espacios de trabajo para listar"
     },
     "hostProtocolGate": {
-      "checkingCompatibility": "Comprobando la compatibilidad del host"
+      "checkingCompatibility": "Comprobando el ordenador"
     },
     "hostRouteNoticeBanner": {
       "dismissNotice": "Descartar aviso"
@@ -5384,7 +5385,7 @@
     },
     "presentation": {
       "loadingTabs": "Cargando pestañas",
-      "tapToRetry": "{{status}} — toca para reintentar"
+      "tapToRetry": "{{status}} · Reintentar"
     },
     "documentReaders": {
       "markdownFailed": "No se pudo cargar el Markdown",
@@ -6974,7 +6975,7 @@
       "megabytes": "{{received}} de {{total}} MB"
     },
     "shellStateScreen": {
-      "checkingHost": "Comprobando el host",
+      "checkingHost": "Comprobando el ordenador",
       "connectToDownload": "Conéctate a este host para descargar la última versión de la aplicación",
       "documentLoadFailed": "No se pudo abrir la aplicación descargada.",
       "downloadFailed": "No se pudo descargar la última versión de la aplicación desde este host.",
@@ -7021,7 +7022,7 @@
       "existingHint": "Los nuevos commits se añaden a esta rama.",
       "newHint": "Crear una nueva rama local",
       "newName": "Nombre de la nueva rama",
-      "title": "Rama para este árbol de trabajo"
+      "title": "Rama para este worktree"
     },
     "activity": {
       "permission": "Necesita permiso"
