@@ -1,11 +1,10 @@
 import type { Editor } from '@tiptap/react'
 import { Fragment, type Node as PmNode, type Schema } from '@tiptap/pm/model'
-import { TextSelection, type Transaction } from '@tiptap/pm/state'
-import { areJoinableLists, continueListNumbers } from '../lists/rich-markdown-ordered-task-list'
+import { Selection, TextSelection, type Transaction } from '@tiptap/pm/state'
+import { joinListsAt, LIST_NODE_NAMES } from '../lists/rich-markdown-ordered-task-list'
 
 const BLOCKED_CONTAINER_TYPES = new Set(['listItem', 'taskItem', 'tableCell', 'tableHeader'])
 const PARAGRAPH_JOIN_NEIGHBOR_TYPES = new Set(['paragraph', 'heading'])
-const LIST_TYPES = new Set(['bulletList', 'orderedList', 'taskList'])
 
 function isEmptyParagraph(node: PmNode | null | undefined): boolean {
   return node?.type.name === 'paragraph' && node.content.size === 0
@@ -15,23 +14,9 @@ function hasSoftNewline(node: PmNode): boolean {
   return node.textContent.includes('\n')
 }
 
-function setSelectionNear(tr: Transaction, pos: number, bias = 1): void {
+function setSelectionNear(tr: Transaction, pos: number): void {
   const clampedPos = Math.max(0, Math.min(pos, tr.doc.content.size))
-  tr.setSelection(TextSelection.near(tr.doc.resolve(clampedPos), bias))
-}
-
-/** Two lists of one kind would be saved as two, each with its own numbers. */
-function joinListsAt(tr: Transaction, pos: number): void {
-  const { nodeBefore, nodeAfter } = tr.doc.resolve(pos)
-  if (
-    !nodeBefore ||
-    !LIST_TYPES.has(nodeBefore.type.name) ||
-    !areJoinableLists(nodeBefore, nodeAfter)
-  ) {
-    continueListNumbers(tr, pos)
-    return
-  }
-  tr.join(pos)
+  tr.setSelection(TextSelection.near(tr.doc.resolve(clampedPos)))
 }
 
 type TextblockBoundary = {
@@ -194,8 +179,15 @@ export function deleteAdjacentEmptyParagraph(editor: Editor, direction: 'backwar
       // Delete only the blank block to avoid Backspace join converting preceding soft newlines to hardBreaks.
       const tr = editor.state.tr.delete(currentStart, currentEnd)
       joinListsAt(tr, currentStart)
-      // After a list, "near" would be the next block.
-      setSelectionNear(tr, currentStart - 1, LIST_TYPES.has(before.type.name) ? -1 : 1)
+      // After a list, "near" would be the next block. A selected rule or formula would be typed over.
+      const listEnd = LIST_NODE_NAMES.has(before.type.name)
+        ? Selection.findFrom(tr.doc.resolve(currentStart - 1), -1)
+        : null
+      if (listEnd instanceof TextSelection) {
+        tr.setSelection(listEnd)
+      } else {
+        setSelectionNear(tr, currentStart - 1)
+      }
       editor.view.dispatch(tr)
       return true
     }

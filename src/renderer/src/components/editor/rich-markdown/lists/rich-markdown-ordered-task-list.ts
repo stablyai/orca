@@ -17,7 +17,7 @@ export type OrderedTaskListAttrs = {
 // line break before the text. A bare marker also counts, so an empty task added in the editor is still a task when the file is reopened.
 const taskMarker = /^\[([ xX])\](?:[ \t\n]+|$)/
 const numberedMarker = /^\s*\d+([.)])/
-const LIST_NODE_NAMES = new Set(['bulletList', 'orderedList', 'taskList'])
+export const LIST_NODE_NAMES = new Set(['bulletList', 'orderedList', 'taskList'])
 
 /** Numbering of a task list node, with defaults for a bullet checklist or missing attributes. */
 export function readOrderedTaskListAttrs(attrs: unknown): OrderedTaskListAttrs {
@@ -58,6 +58,20 @@ export function continueListNumbers(tr: Transaction, listPos: number): void {
     const { start } = readOrderedTaskListAttrs(nodeBefore.attrs)
     tr.setNodeAttribute(listPos, 'start', start + nodeBefore.childCount)
   }
+}
+
+/** Two lists of one kind would be saved as two, each with its own numbers. */
+export function joinListsAt(tr: Transaction, pos: number): void {
+  const { nodeBefore, nodeAfter } = tr.doc.resolve(pos)
+  if (
+    !nodeBefore ||
+    !LIST_NODE_NAMES.has(nodeBefore.type.name) ||
+    !areJoinableLists(nodeBefore, nodeAfter)
+  ) {
+    continueListNumbers(tr, pos)
+    return
+  }
+  tr.join(pos)
 }
 
 /** Tiptap rebuilds nested items without attributes when it converts a list, but reuses their paragraphs. */
@@ -239,7 +253,11 @@ export function setTaskListNumbering(
       type: next ? 'ordered' : null,
       start: 1
     })
-    continueListNumbers(tr, list.pos)
+    joinListsAt(tr, list.pos)
+    const joined = findParentNode((node) => node.type === list.node.type)(tr.selection)
+    if (joined) {
+      joinListsAt(tr, joined.pos + joined.node.nodeSize)
+    }
   }
   return true
 }

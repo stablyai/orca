@@ -184,6 +184,12 @@ describe('numbered checklists', () => {
     expect(runAt(bulleted, 'b', (editor) => editor.commands.toggleOrderedList())).toBe(
       '1. [ ] a\n2. [x] b'
     )
+    // Next to a numbered checklist it joins that list instead of starting again at 1.
+    expect(
+      runAt('1. [ ] aa\n2. [ ] bb\n- [x] cc\n', 'cc', (editor) =>
+        editor.commands.toggleOrderedList()
+      )
+    ).toBe('1. [ ] aa\n2. [ ] bb\n3. [x] cc')
   })
 
   it('leaves a numbered checklist alone when text or bullets next to it become a checklist', () => {
@@ -236,6 +242,10 @@ describe('numbered checklists', () => {
     // The cursor stays in the list before the gap, so another Backspace cannot remove a tick.
     expect(runAt('1. aa\n2. cc\n\ngap\n\n1. [x] bb\n2. [ ] dd\n', 'gap', deleteGapAndType)).toBe(
       '1. aa\n2. ccQ\n\n3. [x] bb\n4. [ ] dd'
+    )
+    // A rule that ends the list is not selected, so typing cannot replace it.
+    expect(runAt('- aa\n\n  ---\n\ngap\n\nend\n', 'gap', deleteGapAndType)).toBe(
+      '- aa\n  \n  ---\n\nQend'
     )
   })
 
