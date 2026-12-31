@@ -147,7 +147,7 @@ it('replays private commands exactly after retention without accepting a differe
   }
 })
 
-it('keeps a closing generation out of recovery until its lost reply is replayed', async () => {
+it('replays a lost navigation and close without recovering the closing generation', async () => {
   const ledger = new BrowserHostCommandLedger({ authority })
   const dispatcher = new BrowserClientHostCommandDispatcher({
     authority,
@@ -161,6 +161,8 @@ it('keeps a closing generation out of recovery until its lost reply is replayed'
       command: { type: 'createPage', browserProfileId: 'default', executionHostKey: 'host' }
     })
     ledger.settle({ ...create.event, result: await dispatcher.dispatch(create.event) })
+    const navigate = ledger.issue({ ...page, command: { type: 'navigate', url: ordinary } })
+    const loaded = dispatcher.dispatch(navigate.event)
     const close = ledger.issue({
       ...page,
       command: { type: 'closePage', targetAuthority: { ...authority, pageHostGeneration: 1 } }
@@ -170,12 +172,14 @@ it('keeps a closing generation out of recovery until its lost reply is replayed'
     detach()
     const replayed: BrowserClientHostCommandEvent[] = []
     ledger.attach((command) => replayed.push(command))
-    expect(dispatcher.dispatch(replayed[0])).toBe(reply)
+    expect(dispatcher.dispatch(replayed[0])).toBe(loaded)
+    expect(dispatcher.dispatch(replayed[1])).toBe(reply)
     expect(() => dispatcher.dispatch({ ...close.event, commandId: 'other' })).toThrow(
       'browser_host_page_generation_stale'
     )
     expect(ledger.hasOutstandingPageClose('page-a', 1)).toBe(true)
     expect(ledger.hasOutstandingPageClose('page-a', 2)).toBe(false)
+    ledger.settle({ ...navigate.event, result: await loaded })
     ledger.settle({ ...close.event, result: await reply })
     await expect(close.result).resolves.toEqual({ status: 'completed' })
     expect(ledger.hasOutstandingPageClose('page-a', 1)).toBe(false)

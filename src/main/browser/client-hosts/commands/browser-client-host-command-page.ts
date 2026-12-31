@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { sameBrowserClientPageAuthority } from './browser-client-host-command-authority'
 import { browserCommandUrlDigest, retainBrowserCommandEvent } from './browser-command-retention'
 import type { BrowserClientHostCommandEvent } from '#shared/browser/client-hosting/browser-client-host-protocol'
@@ -41,8 +42,9 @@ export function selectCommandPage(
   if (older || (page.retired && command.pageHostGeneration === page.generation)) {
     const previous = page.records.get(command.commandSequence)
     if (
-      command.command.type === (older ? 'switchProfile' : 'closePage') &&
-      previous?.result?.status === 'completed' &&
+      previous?.result &&
+      (!older ||
+        (command.command.type === 'switchProfile' && previous.result.status === 'completed')) &&
       previous.event.pageHostGeneration === command.pageHostGeneration &&
       previous.event.commandId === command.commandId &&
       commandsMatch(previous, command)
@@ -105,6 +107,9 @@ function commandsMatch(record: CommandRecord, incoming: BrowserClientHostCommand
   if (first.command.type !== second.command.type) {
     return false
   }
+  if (first.command.type === 'automation') {
+    return isDeepStrictEqual(first.command, second.command)
+  }
   if (first.command.type === 'switchProfile' && second.command.type === 'switchProfile') {
     return (
       first.command.nextPageHostGeneration === second.command.nextPageHostGeneration &&
@@ -116,21 +121,26 @@ function commandsMatch(record: CommandRecord, incoming: BrowserClientHostCommand
   }
   if (first.command.type === 'createPage' && second.command.type === 'createPage') {
     return (
+      first.command.workspaceId === second.command.workspaceId &&
       first.command.browserProfileId === second.command.browserProfileId &&
       first.command.executionHostKey === second.command.executionHostKey &&
+      isDeepStrictEqual(first.command.profile, second.command.profile) &&
       first.command.initialUrl === second.command.initialUrl &&
       Boolean(first.command.deferred) === Boolean(second.command.deferred)
     )
   }
   if (first.command.type === 'restorePage' && second.command.type === 'restorePage') {
     return (
+      first.command.workspaceId === second.command.workspaceId &&
       first.command.browserProfileId === second.command.browserProfileId &&
       first.command.executionHostKey === second.command.executionHostKey &&
+      isDeepStrictEqual(first.command.profile, second.command.profile) &&
       first.command.url === second.command.url
     )
   }
   if (first.command.type === 'reclaimPage' && second.command.type === 'reclaimPage') {
     return (
+      first.command.workspaceId === second.command.workspaceId &&
       first.command.browserProfileId === second.command.browserProfileId &&
       first.command.executionHostKey === second.command.executionHostKey &&
       sameBrowserClientPageAuthority(

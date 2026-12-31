@@ -68,7 +68,7 @@ export async function recoverUnavailableRuntimeBrowserClientPages(options: {
   authority: RecoveryAuthority
   pages: RuntimeBrowserPageRegistry
   /** A replayed close still needs its placement to accept the reply. */
-  isClosing: (page: RuntimeBrowserClientPage) => boolean
+  isClosing: (id: string, generation: number) => boolean
   /** Placements as of the attach inventory. Omitting it recovers against unfenced live state. */
   pagePlacementsAtAttach?: ReadonlyMap<string, RuntimeBrowserClientPage['placement']>
   notifyPageList(page: ClientPageList): void
@@ -105,7 +105,7 @@ export async function recoverUnavailableRuntimeBrowserClientPages(options: {
             options.lease
           )) &&
         !isActiveExactPage(page, inventoryByPageId.get(page.browserPageId), options.lease) &&
-        !options.isClosing(page)
+        !options.isClosing(page.browserPageId, page.placement.pageHostGeneration)
     )
   if (options.lease.hostCapabilities?.includes(BROWSER_CLIENT_PAGE_INITIALIZATION_CAPABILITY)) {
     batchBrowserPageInitializationNotifications(options.notifyPageList, (notifyPageList) => {
