@@ -1,5 +1,6 @@
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
+import { focusPaneIfFocusUnclaimed } from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
 import { requestNativeChatCoverPaste } from './native-chat-cover-paste'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
@@ -142,6 +143,7 @@ export const pasteTerminalPaneMenuClipboard = async (
     requestNativePasteForUnreadWindowsClipboard(result, pane)
     return
   }
-  // Refocus after completed paste only; a rejected async target must not steal focus from a newer control.
-  pane.terminal.focus()
+  if (context.managerRef.current?.getActivePane()?.terminal === pane.terminal) {
+    focusPaneIfFocusUnclaimed(pane)
+  }
 }
