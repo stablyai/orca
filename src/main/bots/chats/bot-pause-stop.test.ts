@@ -1,10 +1,19 @@
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import {
+  agentJournalItemKey,
+  agentJournalSubmissionKey
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionConversationCommandFields } from '#shared/agent-session/conversation-context/agent-session-conversation-command'
 import { envelope } from '../../external-conversations/external-conversation-chat'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   HOST_TEST_LOCATION,
+  HOST_TEST_NOW,
+  HOST_TEST_THREAD as THREAD,
   hostTestMessage,
   hostTestOperationId
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
@@ -16,12 +25,17 @@ import { createTestParams } from '../../native-chat/agent-session-wire/host/test
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { makeTestBot } from '../core/bot.test-fixture'
-import { botPauseStopped, stopPausedBot } from './bot-pause-stop'
+import { SqlAgentSessionJournal } from '../../native-chat/agent-session-journal/store/journal-sql-store'
+import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
+import { room, setup } from '../groups/bot-group-recovery.test-fixture'
+import { botMailOwner } from '../groups/bot-group-runtime'
+import { stopPausedBot } from './bot-pause-stop'
 import { pausedBotOfChat, releaseHeldBotMail } from './bot-paused-mail'
 
 const CHAT = '00000000-0000-4000-8000-0000000000a1'
 let dispose: (() => Promise<void>) | undefined
 afterEach(async () => {
+  vi.restoreAllMocks()
   await dispose?.()
   dispose = undefined
 })
@@ -39,6 +53,8 @@ async function pausableChat() {
   } as unknown as OrcaRuntimeService
   const rig = await createQueuedMessageTestRig({
     sessionId: CHAT,
+    agent: 'claude',
+    restartable: true,
     location: {
       ...HOST_TEST_LOCATION,
       workspaceId: folderWorkspaceKey('pip-home'),
@@ -63,9 +79,7 @@ it('stops the running turn on pause and starts nothing until the bot is resumed'
   expect(rig.cancelTurn).not.toHaveBeenCalled()
 
   bot.paused = true
-  void stopPausedBot(runtime, bot)
-  // What Resume waits for, so this Stop can't end what starts after it.
-  await botPauseStopped(bot.id)
+  await stopPausedBot(runtime, bot)
   expect(rig.cancelTurn).toHaveBeenCalledOnce()
 
   const fence = rig.store.getRecord(CHAT)!.lease.runtimeFence
@@ -101,28 +115,157 @@ it('stops the running turn on pause and starts nothing until the bot is resumed'
   expect(await again.result).toMatchObject({ ok: true })
 })
 
-it('keeps the first message of a new chat as a waiting card when the pause lands as its tab opens', async () => {
-  const { bot, rig } = await pausableChat()
-  const id = '00000000-0000-4000-8000-0000000000a2'
-  const firstMessage = { clientMessageId: hostTestOperationId(), body: hostTestMessage('Water') }
-  const params = {
-    ...createTestParams(firstMessage, {}, id),
-    location: {
-      ...HOST_TEST_LOCATION,
-      workspaceId: folderWorkspaceKey('pip-home'),
-      workspaceKind: 'folder' as const
-    }
-  }
-  const created = await rig.host.create(QUEUED_RIG_CALLER, params, {
-    firstMessage,
-    publishTab: async () => {
-      bot.paused = true
-    }
-  })
-  expect(created).toMatchObject({ ok: true })
-  await rig.host.collaboratorsForTests().conversationDelivery.loop.wake(id)
-  expect(await rig.drafts(id)).toEqual([{ messageId: expect.any(String), state: 'waiting' }])
-  expect(await rig.submission(firstMessage.clientMessageId, id)).toMatchObject({
-    dispatchState: 'rejected'
-  })
+it('never ends a message sent right after Resume, however late the Stop is', async () => {
+  const { bot, runtime, rig } = await pausableChat()
+  await rig.workingSend()
+  // Keeps the chat busy, so the Stop acts only after the bot was resumed and written to.
+  const busy = Promise.withResolvers<void>()
+  void rig.host.serialize(CHAT, () => busy.promise)
+  bot.paused = true
+  const stopped = stopPausedBot(runtime, bot)
+  bot.paused = false
+  releaseHeldBotMail(runtime, bot)
+  const next = rig.workingSend({ fence: rig.store.getRecord(CHAT)!.lease.runtimeFence })
+  busy.resolve()
+  await stopped
+  const id = await next
+  expect(rig.cancelTurn).toHaveBeenCalledOnce()
+  expect((await rig.submission(id))?.dispatchState).toBe('pending')
 })
+
+async function pausableSeat() {
+  const bot = makeTestBot({ id: 'scout' })
+  const group = room()
+  const seat = group.members[0].sessionId
+  const redrive = vi.fn()
+  const { groups, store } = setup({
+    bots: { records: { enabled: () => true, list: () => [bot] } },
+    parts: { mail: { structuredSessionMail: { redrive } } }
+  })
+  store.put(group)
+  const { runtime } = groups
+  const rig = await createQueuedMessageTestRig({
+    sessionId: seat,
+    restartable: true,
+    hostDeps: { chatPaused: (id) => pausedBotOfChat(runtime, id) !== null }
+  })
+  setStructuredAgentSessionHost(rig.host)
+  dispose = async () => {
+    setStructuredAgentSessionHost(null)
+    await rig.dispose()
+  }
+  const working = await rig.workingSend()
+  return { bot, seat, redrive, runtime, rig, working }
+}
+
+it("holds a group seat's posts and worker reports until Resume", async () => {
+  const { bot, seat, redrive, runtime, rig } = await pausableSeat()
+  const post = rig.send('and the ferns?', 'queue-if-active')
+  await post.result
+  const mail = botMailOwner(runtime)
+  expect(mail.mailHeld(seat, 'run:release')).toBe(false)
+
+  bot.paused = true
+  await stopPausedBot(runtime, bot)
+  expect(rig.cancelTurn).toHaveBeenCalledOnce()
+  expect(mail.mailHeld(seat, 'run:release')).toBe(true)
+  expect(await rig.drafts()).toEqual([{ messageId: post.id, state: 'waiting' }])
+
+  bot.paused = false
+  releaseHeldBotMail(runtime, bot)
+  expect(mail.mailHeld(seat, 'run:release')).toBe(false)
+  expect(redrive).toHaveBeenCalledWith(seat)
+  await eventually(async () => expect(await rig.handoff(post.id)).toBeDefined())
+})
+
+it('leaves the usage-limit hold of a chat at rest, and its continue, as they were', async () => {
+  const { bot, seat, runtime, rig, working } = await pausableSeat()
+  await rig.settleAccepted(working, 'working')
+  const { queuedMessages, reads } = rig.journal()
+  const turn = { provider: 'codex', threadId: THREAD, turnId: 'limited', ordinal: 0 } as const
+  const turnRow = (
+    end: { state: 'running' } | { state: 'completed'; completedAt: number; outcome: 'failure' }
+  ) =>
+    rig.journal().appendItem(
+      turn,
+      {
+        kind: 'turn',
+        turnId: turn.turnId,
+        startedAt: HOST_TEST_NOW,
+        userItemId: agentJournalSubmissionKey(working),
+        ...end
+      },
+      { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+  await turnRow({ state: 'running' })
+  await rig.send('and the ferns?', 'queue-if-active').result
+  await rig.journal().appendItem(
+    { provider: 'orca', clientMessageId: 'limit' },
+    {
+      kind: 'status',
+      ...agentSessionFailureWords(
+        agentSessionFailureFact('usageLimitReached', {
+          usageLimit: { resetsAt: HOST_TEST_NOW + 3_600_000 }
+        }),
+        { surface: 'row' }
+      )
+    },
+    { fence: 1, turnScope: { kind: 'turn', turnItemId: agentJournalItemKey(turn) } }
+  )
+  await turnRow({ state: 'completed', completedAt: HOST_TEST_NOW, outcome: 'failure' })
+  const held = await queuedMessages.pauses()
+  const cut = await reads.usageLimitCut()
+  expect(held).toMatchObject([{ reason: 'failed', room: 'waits' }])
+  expect(cut).toBeTruthy()
+
+  bot.paused = true
+  await stopPausedBot(runtime, bot)
+  bot.paused = false
+  releaseHeldBotMail(runtime, bot)
+  await rig.host.serialize(seat, async () => {})
+  expect(await rig.journal().queuedMessages.pauses()).toEqual(held)
+  expect(await rig.journal().reads.usageLimitCut()).toEqual(cut)
+  expect(rig.cancelTurn).not.toHaveBeenCalled()
+})
+
+it.each([
+  { saved: true, cards: 1 },
+  { saved: false, cards: 0 }
+])(
+  'never runs the first message of a new chat when the pause lands as its tab opens (hold saved: $saved)',
+  async ({ saved, cards }) => {
+    const { bot, rig } = await pausableChat()
+    const write = SqlAgentSessionJournal.prototype.write
+    vi.spyOn(SqlAgentSessionJournal.prototype, 'write').mockImplementation(function (
+      this: SqlAgentSessionJournal,
+      ...args
+    ) {
+      return !saved && args[0].kind === 'hold-unsent'
+        ? Promise.reject(new Error('disk full'))
+        : write.apply(this, args)
+    })
+    const id = '00000000-0000-4000-8000-0000000000a2'
+    const firstMessage = { clientMessageId: hostTestOperationId(), body: hostTestMessage('Water') }
+    const params = {
+      ...createTestParams(firstMessage, {}, id),
+      location: {
+        ...HOST_TEST_LOCATION,
+        workspaceId: folderWorkspaceKey('pip-home'),
+        workspaceKind: 'folder' as const
+      }
+    }
+    const created = await rig.host.create(QUEUED_RIG_CALLER, params, {
+      firstMessage,
+      publishTab: async () => {
+        bot.paused = true
+      }
+    })
+    expect(created).toMatchObject({ ok: true })
+    await rig.host.collaboratorsForTests().conversationDelivery.loop.wake(id)
+    expect(await rig.drafts(id)).toHaveLength(cards)
+    expect(rig.dispatch).not.toHaveBeenCalled()
+    expect(await rig.submission(firstMessage.clientMessageId, id)).toMatchObject({
+      dispatchState: 'rejected'
+    })
+  }
+)

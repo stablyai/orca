@@ -203,12 +203,16 @@ export async function foundConversation(
   const founding = agentSessionConversationView(candidate.record)
   const register = async () => {
     // A pause that landed since the send: the message waits as a card in the new chat's queue.
-    if (!replayed && options.firstMessage && deps.chatPaused?.(sessionId, founding)) {
-      await holdClosedStructuredAgentSessionSends(deps, sessionId, session.journal, {
+    const kept =
+      replayed ||
+      !options.firstMessage ||
+      !deps.chatPaused?.(sessionId, founding) ||
+      (await holdClosedStructuredAgentSessionSends(deps, sessionId, session.journal, {
         mark: 'always'
-      })
-    }
-    await settleOpeningThenRegister(session.journal, replayed ? {} : options, fence, unsaved, keep)
+      }))
+    // One that could not be kept waiting is withdrawn, so it never runs while paused.
+    const opening = kept ? options : { ...options, beforeDelivery: () => false }
+    await settleOpeningThenRegister(session.journal, replayed ? {} : opening, fence, unsaved, keep)
   }
   let installation: Awaited<ReturnType<typeof importAdoptedTranscript>>
   try {

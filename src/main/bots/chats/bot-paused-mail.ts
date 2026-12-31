@@ -6,19 +6,21 @@ import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-w
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import type { StructuredSessionMail } from '../../runtime/orchestration/mailbox/routing/structured-session-mail'
 import type { BotController } from '../core/bot-controller'
+import { loadedBotGroupMemberBotId } from '../groups/bot-group-runtime-registry'
+import type { RuntimeKey } from '../../runtime/construction/runtime-key'
 import { isBotOwnChat } from './bot-own-chat'
 import { botOfSession } from './bot-session-tabs'
 import type { RuntimeOrchestrationPart } from '../../runtime/orchestration/runtime-orchestration-part'
 
-type BotMailRuntime = {
+type BotMailRuntime = RuntimeKey & {
   parts: {
     bots: { records: Pick<BotController, 'list'> }
     orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'>
   }
 }
 
-/** The paused bot `sessionId` is an own chat of: nothing starts there and its mail waits unread until
- *  the bot is resumed. Workers running in the bot's home go on and keep taking theirs.
+/** The paused bot `sessionId` is an own chat or group seat of: nothing starts there and its mail waits
+ *  unread until the bot is resumed. Workers running in the bot's home go on and keep taking theirs.
  *  `founding` is the record of a chat not saved yet. */
 export function pausedBotOfChat(
   runtime: BotMailRuntime,
@@ -26,6 +28,10 @@ export function pausedBotOfChat(
   founding?: AgentSessionConversationView
 ): Bot | null {
   const { records } = runtime.parts.bots
+  const seatBotId = loadedBotGroupMemberBotId(runtime, sessionId)
+  if (seatBotId) {
+    return records.list().find((bot) => bot.id === seatBotId && bot.paused) ?? null
+  }
   const bot = founding
     ? botOfHomeWorkspace(records.list(), founding.location.workspaceId)
     : botOfSession(records, sessionId)
@@ -41,7 +47,7 @@ export function pausedBotOfChat(
     : null
 }
 
-/** On resume a bot's chats take the mail they held as after any busy period: each gets its idle
+/** On resume a bot's chats and group seats take the mail they held as after any busy period: each gets its idle
  *  edge's redrive, and its queue looks again at the cards it walked past. */
 export function releaseHeldBotMail(
   runtime: BotMailRuntime & {
@@ -56,12 +62,22 @@ export function releaseHeldBotMail(
   const bots = runtime.parts.bots.records.list()
   const db = runtime.parts.orchestration.getOrchestrationDb()
   for (const record of store.listRecords()) {
+    const { sessionId } = record
+    const seat = loadedBotGroupMemberBotId(runtime, sessionId) === bot.id
     if (
-      botOfHomeWorkspace(bots, record.location.workspaceId)?.id === bot.id &&
-      isBotOwnChat(record, db, store)
+      seat ||
+      (botOfHomeWorkspace(bots, record.location.workspaceId)?.id === bot.id &&
+        isBotOwnChat(record, db, store))
     ) {
-      runtime.parts.mail.structuredSessionMail.redrive(record.sessionId)
-      getStructuredAgentSessionHost()?.queued.refresh(record.sessionId)
+      runtime.parts.mail.structuredSessionMail.redrive(sessionId)
+      const host = getStructuredAgentSessionHost()
+      host?.queued.refresh(sessionId)
+      if (seat) {
+        // A seat not open yet runs its waiting posts once opened.
+        host
+          ?.conversation(sessionId)
+          .catch((error) => console.warn('[bots] seat not opened', error))
+      }
     }
   }
 }
