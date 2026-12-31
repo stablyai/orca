@@ -1,4 +1,3 @@
-import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type {
   AppMemory,
   ChatAgentMemory,
@@ -16,7 +15,7 @@ export type RuntimeHostResourceResult =
   | { status: 'unreachable' }
   | { status: 'update-required' }
 
-export type RuntimeHostResourceCall = (environmentId: string) => Promise<unknown>
+type RuntimeHostResourceCall = (environmentId: string) => Promise<unknown>
 
 /** Null when the reply arrives after the asking view stopped wanting it, so it is never parsed. */
 export async function readRuntimeHostResources(
@@ -31,10 +30,8 @@ export async function readRuntimeHostResources(
     }
     const snapshot = parseRuntimeHostSnapshot(reply)
     return snapshot ? { status: 'sampled', snapshot } : { status: 'update-required' }
-  } catch (error) {
-    return isMethodMissing(error, HOSTS_BEFORE.v1_4_40)
-      ? { status: 'update-required' }
-      : { status: 'unreachable' }
+  } catch {
+    return { status: 'unreachable' }
   }
 }
 

@@ -13,10 +13,10 @@ import { foldWhitespace } from '../../text/whitespace-folding'
 const FALLBACK_PUSH_FAILURE_SUMMARY = 'Push failed.'
 export const LINT_PUSH_FAILURE_SUMMARY = 'Lint failed during push.'
 export const PRE_PUSH_FAILURE_SUMMARY = 'Pre-push hook failed.'
-export const PUSH_FAILURE_SUMMARY_SCAN_CODE_UNITS = 64 * 1024
+const PUSH_FAILURE_SUMMARY_SCAN_CODE_UNITS = 64 * 1024
 
 const PUSH_FAILURE_PROMPT_OUTPUT_LIMIT = 12_000
-export const PUSH_FAILURE_PROMPT_FILE_LIMIT = 40
+const PUSH_FAILURE_PROMPT_FILE_LIMIT = 40
 const PUSH_FAILURE_REPLY_INSTRUCTION =
   'Reply with the root cause, files changed, validation run, final git status, and anything left for the user.'
 
@@ -192,10 +192,7 @@ export function buildFixPushFailurePrompt({
   return appendPushFailureCustomInstruction(prompt, customInstruction ?? '')
 }
 
-export function appendPushFailureCustomInstruction(
-  prompt: string,
-  customInstruction: string
-): string {
+function appendPushFailureCustomInstruction(prompt: string, customInstruction: string): string {
   const trimmedInstruction = customInstruction.trim()
   if (!trimmedInstruction) {
     return prompt

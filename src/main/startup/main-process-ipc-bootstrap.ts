@@ -1,8 +1,9 @@
 import type { TerminalRestoreStep } from '#shared/backend/backend-desktop-core-contract'
-import { ipcMain } from 'electron'
+import { ipcMain, type WebContents } from 'electron'
+import { abortWhenRendererGone } from '../ipc/renderer-requests/renderer-lifetime-abort'
 import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
 import { mainProcessState as state } from './main-process-state'
-import { parseOpenInMainWindowRequest } from '../../shared/window-ownership/main-window-view-request'
+import { parseOpenInMainWindowRequest } from '#shared/window-ownership/main-window-view-request'
 import { registerDesktopCoreOwnerIpcHandlers } from '../ipc/desktop-core-owner-setting-ipc'
 import { isFullTrustRendererSender } from '../ipc/renderer-requests/main-renderer-sender-trust'
 import { sendToAllFullWindows } from '../window/app-window-routing'
@@ -18,16 +19,27 @@ import {
 } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { subscribeAgentSessionUploadRemoval } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 
-async function restoreTerminals(step: TerminalRestoreStep): Promise<void> {
-  if (state.core.runtime) {
-    const { restoreTerminalsForWindow } =
-      await import('./pty-startup/legacy-worker-renderer-recovery')
-    return restoreTerminalsForWindow(state.core.runtime, step, state)
-  }
-  if (state.backend?.role === 'runtime') {
-    const { createBackendDesktopCoreCalls } =
-      await import('../ipc/runtime-client/backend-core-calls')
-    await createBackendDesktopCoreCalls(state.backend).restoreTerminals(step)
+async function restoreTerminals(sender: WebContents, step: TerminalRestoreStep): Promise<void> {
+  const lifetime = state.backend?.role === 'runtime' ? abortWhenRendererGone(sender) : null
+  try {
+    if (step === 'prepare') {
+      await Promise.all([
+        state.firstWindowStartupServicesReady,
+        state.managedWslCliStartupBarrierReady
+      ])
+    }
+    if (state.core.runtime) {
+      const { restoreTerminalsForWindow } =
+        await import('./pty-startup/legacy-worker-renderer-recovery')
+      return await restoreTerminalsForWindow(state.core.runtime, step, state)
+    }
+    if (lifetime) {
+      const { createBackendDesktopCoreCalls } =
+        await import('../ipc/runtime-client/backend-core-calls')
+      await createBackendDesktopCoreCalls(state.backend).restoreTerminals(step, lifetime.signal)
+    }
+  } finally {
+    lifetime?.dispose()
   }
 }
 
@@ -43,13 +55,9 @@ export function registerMainProcessIpcHandlers(): void {
   ipcMain.handle('app:awaitGitEnvironmentStartupBarrier', async () => {
     await Promise.all([state.shellPathReady, state.managedWslCliStartupBarrierReady])
   })
-  ipcMain.handle('app:prepareTerminalStartupRestoration', async () => {
-    await Promise.all([
-      state.firstWindowStartupServicesReady,
-      state.managedWslCliStartupBarrierReady
-    ])
-    await restoreTerminals('prepare')
-  })
+  ipcMain.handle('app:prepareTerminalStartupRestoration', (event) =>
+    restoreTerminals(event.sender, 'prepare')
+  )
   // Only hosts holding a saved/new structured chat have local rows for the renderer to mirror.
   ipcMain.handle('app:holdsStructuredAgentSessions', () => structuredAgentSessionsHeld())
   onStructuredAgentSessionsHeldChanged((held) => {
@@ -59,8 +67,11 @@ export function registerMainProcessIpcHandlers(): void {
   subscribeAgentSessionUploadRemoval((uploadDir) => {
     sendToAllFullWindows('app:agentSessionUploadRemoved', uploadDir)
   })
-  ipcMain.handle('app:recoverLegacyWorkerTerminalsForRendererStartup', async (_event, options) => {
-    return restoreTerminals(options?.afterReconnect === true ? 'afterReconnect' : 'beforeReconnect')
+  ipcMain.handle('app:recoverLegacyWorkerTerminalsForRendererStartup', async (event, options) => {
+    return restoreTerminals(
+      event.sender,
+      options?.afterReconnect === true ? 'afterReconnect' : 'beforeReconnect'
+    )
   })
   // Legacy Settings pull now rides the unified pendingOpenMainView queue.
   ipcMain.handle('ui:consumePendingOpenSettings', () => false)

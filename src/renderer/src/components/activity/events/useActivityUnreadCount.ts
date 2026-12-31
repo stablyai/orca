@@ -1,10 +1,10 @@
 import { useState } from 'react'
 
-import { migrationUnsupportedToAgentStatusEntry } from '../../../../../shared/agent-status/presentation/migration-unsupported-agent-entry'
+import { migrationUnsupportedToAgentStatusEntry } from '#shared/agent-status/presentation/migration-unsupported-agent-entry'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { createAgentStatusEpochSelector } from '@/lib/agent-status/evidence/agent-status-epoch-selector'
 import type { AppState } from '@/store/types'
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import { agentAttentionTurnAt } from '#shared/agent-status/presentation/agent-turn-unread'
 
 import { freshActivityLiveAgentState, isHistoricalActivityState } from './activity-event-state'

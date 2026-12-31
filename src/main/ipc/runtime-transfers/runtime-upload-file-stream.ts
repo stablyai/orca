@@ -5,7 +5,7 @@ import { wslFileDistro, wslReader } from '../../wsl/filesystem/wsl-unc-read-limi
 import type {
   RuntimeUploadFileStreamRequest,
   StagedRuntimeUploadFileIdentity
-} from '../../../shared/file-import/runtime-upload-staging-contract'
+} from '#shared/file-import/runtime-upload-staging-contract'
 import { formatByteCeiling, REMOTE_IMPORT_MAX_FILE_BYTES } from './runtime-import-limits'
 import {
   isRuntimeEnvironmentManuallyDisconnected,

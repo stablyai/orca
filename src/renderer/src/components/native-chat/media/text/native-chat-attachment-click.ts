@@ -2,12 +2,12 @@ import type { MouseEvent } from 'react'
 import type { CommentMarkdownLinkClickHandler } from '@/components/comment-markdown/comment-markdown-element-renderers'
 import { isTerminalLinkActionActivation } from '@/components/terminal-pane/links/gestures/terminal-link-activation'
 import { useAppStore } from '@/store/index'
-import { createNativeChatFileHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
-import { isChatAttachmentStorePath } from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
+import { createNativeChatFileHref } from '#shared/native-chat/file-access/native-chat-href-routing'
+import { isChatAttachmentStorePath } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
 import { isHtmlFilePath } from '@/lib/files/open/local-html-file-destinations'
 import { nativeChatPlainLinkClickBehavior } from '../../links/actions/native-chat-link-click-behavior'
 
-export type ChatAttachmentClickTarget = {
+type ChatAttachmentClickTarget = {
   path: string
   /** Live unsaved paste text; always opens in the preview, never as a file link. */
   text?: string

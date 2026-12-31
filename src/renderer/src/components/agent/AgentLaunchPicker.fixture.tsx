@@ -12,9 +12,9 @@ import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/ne
 import type {
   AgentPickerDraft,
   AgentPickerEntry
-} from '../../../../shared/agent-launch/picker/agent-launch-picker'
-import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+} from '#shared/agent-launch/picker/agent-launch-picker'
+import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 
 const level = (value: string, label: string) => ({ value, label })
 const CLAUDE_EFFORTS = [

@@ -1,4 +1,7 @@
-import { latestNativeChatUsageLimitCut } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import {
+  isNativeChatUsageLimitContinue,
+  latestNativeChatUsageLimitCut
+} from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { join } from 'node:path'
 import * as readiness from '../delivery/structured-agent-session-input-readiness'
 import { expect, it, vi } from 'vitest'
@@ -14,6 +17,7 @@ import { reading } from '../recovery/structured-agent-session-usage-limit-accoun
 it.each(['renewed', 'unchanged', 'unstable', 'quit', 4, 5, 6, 7] as const)(
   'honors the destination and the retry budget for %s',
   async (changeAt) => {
+    const command = typeof changeAt === 'number' || changeAt === 'quit'
     const renewed = changeAt === 'renewed'
     let clock = NOW
     let selected = 'a'
@@ -28,6 +32,8 @@ it.each(['renewed', 'unchanged', 'unstable', 'quit', 4, 5, 6, 7] as const)(
       },
       usageLimitAutoContinue: {
         isEnabled: () => true,
+        isAutomaticAccountSwitchingOn: () => command,
+        isAccountSwitchingEnabled: () => command,
         isWorkspaceAsleep: () => false,
         subscribe: () => () => {},
         launchAccountId: () => selected,
@@ -67,14 +73,14 @@ it.each(['renewed', 'unchanged', 'unstable', 'quit', 4, 5, 6, 7] as const)(
     const resetsAt = NOW + 3600000
     await appendUsageLimitedTurn(rig.journal(), { fence: 1, resetsAt, at: NOW + 1 })
     const child = host.collaboratorsForTests().sessions.get(id)?.child
-    if (renewed) {
+    if (renewed || command) {
       host.publishChildWorkEvidence(id, [
         {
           type: 'live',
           observedAt: NOW,
           child: {
             handle: { idKind: 'task_id', id: 'background' },
-            kind: 'agent',
+            kind: command ? 'command' : 'agent',
             residency: 'background',
             state: 'working',
             stoppable: true
@@ -82,7 +88,8 @@ it.each(['renewed', 'unchanged', 'unstable', 'quit', 4, 5, 6, 7] as const)(
         }
       ])
       expect(host.hasChildWorkOpen(id)).toBe(true)
-    } else {
+    }
+    if (!renewed) {
       selected = 'c'
     }
     let checks = 0
@@ -112,6 +119,9 @@ it.each(['renewed', 'unchanged', 'unstable', 'quit', 4, 5, 6, 7] as const)(
     const pass = async () => {
       clock += 60000
       await host.usageLimitContinue.tick()
+      if (command && host.collaboratorsForTests().sessions.get(id)?.child !== child) {
+        host.publishChildWorkEvidence(id, [{ type: 'session-ended', observedAt: clock }])
+      }
     }
     if (changeAt === 'quit') {
       let ended: Promise<void> | undefined
@@ -151,7 +161,7 @@ it.each(['renewed', 'unchanged', 'unstable', 'quit', 4, 5, 6, 7] as const)(
       } finally {
         spy.mockRestore()
       }
-      rig.crashRestartHostProcess()
+      await rig.crashRestartHostFromDisk()
       expect(await rig.submission(messageId)).toMatchObject({
         dispatchState: 'rejected',
         reason: 'This message was not delivered.',
@@ -160,6 +170,9 @@ it.each(['renewed', 'unchanged', 'unstable', 'quit', 4, 5, 6, 7] as const)(
           neverReachedAgent: true,
           refusal: { details: { reason: 'continuationSuperseded' } }
         }
+      })
+      expect(await rig.journal().reads.usageLimitSweepCut()).toMatchObject({
+        retryStoppedCommands: true
       })
       expect(await rig.drafts()).toHaveLength(0)
       expect(rig.dispatch).toHaveBeenCalledTimes(1)
@@ -197,6 +210,11 @@ it.each(['renewed', 'unchanged', 'unstable', 'quit', 4, 5, 6, 7] as const)(
       await pass()
       expect(rig.dispatch).toHaveBeenCalledTimes(2)
     })
+    if (command) {
+      expect(rig.dispatch.mock.calls[1][0].body.blocks).toEqual([
+        { type: 'text', text: expect.stringContaining('Your background commands were stopped') }
+      ])
+    }
     if (renewed) {
       expect(checks).toBe(0)
       expect(host.collaboratorsForTests().sessions.get(id)?.child).toBe(child)
@@ -305,5 +323,13 @@ it.each(['command', 'owed wake-up', 'no account'] as const)(
       expect(store.requireWritableRecord(id).launchedAccount?.accountId).toBe('b')
       expect(rig.dispatch.mock.calls[1]?.[0].sessionId).toBe(id)
     })
+    const { body } = rig.dispatch.mock.calls[1][0]
+    expect(body.blocks).toEqual([
+      {
+        type: 'text',
+        text: 'Continue where you left off. Retry with the same models you were using, including for subagents. Your background commands were stopped, so restart any you still need.'
+      }
+    ])
+    expect(isNativeChatUsageLimitContinue(body)).toBe(true)
   }
 )

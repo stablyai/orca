@@ -3,7 +3,7 @@ import {
   releaseBrowserAutomationVisibility
 } from '@/store/slices/browser/pages/browser-automation-visibility-store'
 import { requestBackgroundTerminalWorktreeMount } from '@/store/terminals/mounting/background-terminal-worktree-mount'
-import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 

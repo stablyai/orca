@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { probeAcpRegistryAgent } from '@/runtime/native-chat/agent-catalogs/acp-registry-client'
+import { useMcpHostPlatform } from '../mcp-servers/mcp-server-agents'
 
 type CustomAcpProbeSectionProps = {
   target: RuntimeClientTarget
@@ -138,6 +139,7 @@ export function CustomAcpProbeSection({
   onAppendEnvVars
 }: CustomAcpProbeSectionProps): React.JSX.Element {
   const t = useTranslate()
+  const platform = useMcpHostPlatform(target)
   const [probingSignature, setProbingSignature] = useState<string | null>(null)
   const [resultState, setResultState] = useState<{
     signature: string
@@ -158,7 +160,13 @@ export function CustomAcpProbeSection({
   }, [])
 
   const trimmedCommand = command.trim()
-  const inputSignature = JSON.stringify({ target, command: trimmedCommand, argsText, envText })
+  const inputSignature = JSON.stringify({
+    target,
+    platform,
+    command: trimmedCommand,
+    argsText,
+    envText
+  })
   const probing = probingSignature === inputSignature
   const result = resultState?.signature === inputSignature ? resultState.result : null
   const localError = localErrorState?.signature === inputSignature ? localErrorState.error : null
@@ -188,7 +196,7 @@ export function CustomAcpProbeSection({
     setProbingSignature(signature)
     await probeAcpRegistryAgent(target, {
       command: trimmedCommand,
-      args: parseCustomAcpArgsText(argsText),
+      args: parseCustomAcpArgsText(argsText, platform),
       ...(Object.keys(env).length > 0 ? { env } : {})
     })
       .then((response) => {

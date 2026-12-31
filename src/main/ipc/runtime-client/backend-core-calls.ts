@@ -1,3 +1,6 @@
+import { z } from 'zod'
+import type { CoreDiagnostics } from '../../observability'
+import { RelayHistoryRecordSchema } from '../../observability/relay-history'
 import {
   BACKEND_DESKTOP_CORE_CHANNEL,
   BACKEND_RUNTIME_CONTROL_INVOKE_METHOD
@@ -21,28 +24,20 @@ import {
   type PermitShellNetworkPathsResult,
   type StoreLocalChatAttachmentResult
 } from '#shared/backend/backend-desktop-core-contract'
-import { backendRoleMessages } from '../../backend-desktop/backend-supervisor-state'
+import {
+  backendRoleMessages,
+  isBackendUnavailable
+} from '../../backend-desktop/backend-supervisor-state'
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 
-function isBackendUnavailable(error: unknown): error is Error {
-  if (!(error instanceof Error)) {
-    return false
-  }
-  const { disconnected, startFailed, unavailableTimeout } = backendRoleMessages('runtime')
-  return [
-    disconnected,
-    startFailed,
-    unavailableTimeout,
-    'Orca disconnected. Try again after it reconnects.'
-  ].includes(error.message)
-}
-
 export type BackendDesktopCoreClient = {
+  trustFloatingDirectory(path: string): Promise<void>
   authorizeLocalPath(path: string): Promise<AuthorizeLocalPathResult>
   storeLocalChatAttachment(name: string, bytes: Uint8Array): Promise<StoreLocalChatAttachmentResult>
   saveNativeUiState(updates: MainOwnedUiUpdates): Promise<void>
-  prepareRestart(): Promise<void>
-  restoreTerminals(step: TerminalRestoreStep): Promise<void>
+  prepareRestart(reason?: 'windows-administrator'): Promise<void>
+  restoreTerminals(step: TerminalRestoreStep, signal: AbortSignal): Promise<void>
+  flushDiagnostics(cutoffMs: number, signal: AbortSignal): Promise<CoreDiagnostics>
   settleCloudSessions(): Promise<void>
   permitShellNetworkPaths(paths: readonly string[]): Promise<PermitShellNetworkPathsResult>
   getSshTarget(connectionId: string): Promise<GetSshTargetResult>
@@ -57,18 +52,35 @@ export type BackendDesktopCoreClient = {
 export function createBackendDesktopCoreCalls(
   backend: BackendRuntimeControlClient | null | undefined
 ): BackendDesktopCoreClient {
-  const invoke = async (call: BackendDesktopCoreCall): Promise<unknown> => {
+  const invoke = async (call: BackendDesktopCoreCall, signal?: AbortSignal): Promise<unknown> => {
     if (!backend) {
       throw new Error(backendRoleMessages('runtime').disconnected)
     }
-    return backend.callRuntimeControl(BACKEND_RUNTIME_CONTROL_INVOKE_METHOD, {
+    const params = {
       channel: BACKEND_DESKTOP_CORE_CHANNEL,
       senderId: 0,
       args: [call]
-    })
+    }
+    return call.call === 'restoreTerminals' && signal
+      ? backend.readRuntimeControl(BACKEND_RUNTIME_CONTROL_INVOKE_METHOD, params, signal)
+      : backend.callRuntimeControl(BACKEND_RUNTIME_CONTROL_INVOKE_METHOD, params, signal)
   }
 
   return {
+    async flushDiagnostics(cutoffMs, signal) {
+      const result = await invoke({ call: 'flushDiagnostics', cutoffMs }, signal)
+      return z
+        .object({
+          history: RelayHistoryRecordSchema.nullable(),
+          traces: z.array(z.string())
+        })
+        .parse(result)
+    },
+    async trustFloatingDirectory(path) {
+      if ((await invoke({ call: 'trustFloatingDirectory', args: { path } })) !== true) {
+        throw new Error('Backend did not confirm the floating workspace directory.')
+      }
+    },
     async authorizeLocalPath(path) {
       const raw = await invoke({ call: 'authorizeLocalPath', args: { path } })
       const parsed = AuthorizeLocalPathResultSchema.safeParse(raw)
@@ -93,9 +105,9 @@ export function createBackendDesktopCoreCalls(
       }
     },
 
-    async restoreTerminals(step) {
+    async restoreTerminals(step, signal) {
       try {
-        if ((await invoke({ call: 'restoreTerminals', args: { step } })) !== true) {
+        if ((await invoke({ call: 'restoreTerminals', args: { step } }, signal)) !== true) {
           throw new Error('Backend did not confirm terminal restoration.')
         }
       } catch (error) {
@@ -113,8 +125,8 @@ export function createBackendDesktopCoreCalls(
       }
     },
 
-    async prepareRestart() {
-      if ((await invoke({ call: 'prepareRestart' })) !== true) {
+    async prepareRestart(reason) {
+      if ((await invoke({ call: 'prepareRestart', reason })) !== true) {
         throw new Error('Backend did not confirm restart state preservation.')
       }
     },
