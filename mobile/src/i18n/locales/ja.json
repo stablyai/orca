@@ -2066,10 +2066,10 @@
     "codexResetCreditAction": {
       "activeAccountHint": "アクティブな Codex アカウントに対し、獲得したリセット枠を 1 回使用します",
       "earnedReset": "獲得済みの Codex レート制限リセット枠",
-      "resetting": "リセット中…",
+      "resetting": "使用中…",
       "resettingLabel": "Codex のレート制限をリセット中",
       "scopedHint": "{{scopeLabel}} に対し、獲得したリセット枠を 1 回使用します",
-      "useReset": "リセット枠を使用",
+      "useReset": "使用",
       "useResetLabel": "Codex レート制限リセット枠を使用"
     },
     "customKeyModal": {
@@ -9840,6 +9840,7 @@
       "nothingToReport": "報告することはありません",
       "mentionOwnChats": "自分のほかのチャット",
       "mentionPaused": "一時停止中",
+      "mentionNameOnHost": "{{host}} の {{name}}",
       "mentionChatsLoadFailed": "チャットを読み込めませんでした"
     },
     "tabs": {
