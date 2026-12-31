@@ -212,7 +212,9 @@ export class ProviderRelayChannel {
   }
 
   write(relayId: string, data: string): Promise<unknown> {
-    return this.client.request('relayWrite', { relayId, data }, RELAY_REQUEST_TIMEOUT_MS)
+    // A slow daemon still writes this line; failing the write here breaks a healthy agent's input.
+    // Wait for the reply, and let a lost connection fail it. The daemon does not retry on timeout.
+    return this.client.request('relayWrite', { relayId, data }, null)
   }
 
   /** Batched with this connection's other acks due at the same time. */

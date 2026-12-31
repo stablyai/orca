@@ -18,7 +18,8 @@ type DaemonRpcRequestOptions = {
   id: string
   type: string
   payload: unknown
-  timeoutMs: number
+  /** Null waits for the reply: only a lost connection or the caller's signal settles the request. */
+  timeoutMs: number | null
   signal?: AbortSignal
   /** Bound late-response waits after unmatched cancellation, including attach-only requests with no reply coming. */
   unmatchedCancelGraceMs: number
@@ -58,7 +59,8 @@ export function requestDaemonRpc<T>(opts: DaemonRpcRequestOptions): Promise<T> {
     type,
     ...(requestPayload !== undefined ? { payload: requestPayload } : {})
   })
-  const clientDeadlineMs = performance.now() + opts.timeoutMs
+  const clientDeadlineMs =
+    opts.timeoutMs === null ? Number.POSITIVE_INFINITY : performance.now() + opts.timeoutMs
 
   return new Promise<T>((resolve, reject) => {
     let sent = false
@@ -158,15 +160,18 @@ export function requestDaemonRpc<T>(opts: DaemonRpcRequestOptions): Promise<T> {
         })
     }
     // A reply that arrived while this process was frozen must settle before the timeout does.
-    const cancelDeadline = startResponsiveDeadline(opts.timeoutMs, () => {
-      const error = createTimeoutError()
-      if (typeof createSessionId === 'string') {
-        cancelCreate(error)
-      } else {
-        cancelInspection()
-        rejectAndDrop(error)
-      }
-    })
+    const cancelDeadline =
+      opts.timeoutMs === null
+        ? () => {}
+        : startResponsiveDeadline(opts.timeoutMs, () => {
+            const error = createTimeoutError()
+            if (typeof createSessionId === 'string') {
+              cancelCreate(error)
+            } else {
+              cancelInspection()
+              rejectAndDrop(error)
+            }
+          })
     const onAbort = (): void => {
       removeAbortListener()
       cancelInspection()
