@@ -192,6 +192,11 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
     [isOpen]
   )
 
+  const hasUnsavedEdits =
+    displayNameInput !== initial.displayName ||
+    commentInput !== initial.comment ||
+    attachmentEdits.linkedItems !== undefined
+
   return (
     <Dialog
       open={isOpen}
@@ -203,13 +208,9 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
     >
       <DialogContent
         ref={setDialogElement}
+        data-unsaved-draft={hasUnsavedEdits || undefined}
         className="max-h-[calc(100vh-3rem)] grid-rows-[auto_minmax(0,1fr)_auto] sm:max-w-[640px]"
-        onInteractOutside={preventOutsideDismissWhenDirty(
-          () =>
-            displayNameInput !== initial.displayName ||
-            commentInput !== initial.comment ||
-            attachmentEdits.linkedItems !== undefined
-        )}
+        onInteractOutside={preventOutsideDismissWhenDirty(() => hasUnsavedEdits)}
         onEscapeKeyDown={(event) => {
           const search = linkInputRef.current
           if (

@@ -208,6 +208,7 @@ function createStopReports(
 ) {
   return new RestartWorkerStopReporter({
     runtimeId: host.runtimeId,
+    runtime: host.service,
     launch: chats.structuredAgentSessionLaunchContinuation,
     messageWaiters: input.messageWaiters,
     reportDeps: workers.workerTurnStopReportDeps,

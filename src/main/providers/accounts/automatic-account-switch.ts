@@ -22,7 +22,7 @@ import type {
 } from './automatic-account-switch-deps'
 import { claudeRecoveryLogin } from './next-account-sign-in'
 import { standingRefusals } from './account-refusals'
-import { resolveNextHostAccount } from './next-account-resolution'
+import { recheckCoolingDownLogins, resolveNextHostAccount } from './next-account-resolution'
 import { logNoAccountOnce } from './next-account-skip-log'
 import {
   MANAGED_ACCOUNT_LANES,
@@ -262,12 +262,18 @@ export async function switchAccountAfterLimit(
       assertCurrent()
       reread = !read.ok ? 'timeout' : 'candidate' in next ? 'helped' : 'no_help'
     }
+    // With nobody to take over, wait where usage comes back, not on an account without a plan.
+    const waitOn =
+      'reason' in next && withoutPlan ? limitedAccountToWaitOn(affected, next.skipped) : undefined
+    const limited = accounts.find((account) => account.id === waitOn)
+    if ('reason' in next && !limited) {
+      const checked = await timed(recheckCoolingDownLogins(next))
+      assertCurrent()
+      next = checked.ok ? checked.value : next
+    }
     logNoAccountOnce(provider, next)
-    if ('reason' in next && withoutPlan) {
-      // With nobody to take over, wait where usage comes back, not on an account without a plan.
-      const waitOn = limitedAccountToWaitOn(affected, next.skipped)
-      const limited = accounts.find((account) => account.id === waitOn)
-      next = limited ? { candidate: { id: limited.id, label: labelOf(limited) } } : next
+    if (limited) {
+      next = { candidate: { id: limited.id, label: labelOf(limited) } }
     }
     const handledIds = affected.map((entry) =>
       onward && id !== null ? automaticSwitchOutMarker(cutIdOf(entry), id) : cutIdOf(entry)

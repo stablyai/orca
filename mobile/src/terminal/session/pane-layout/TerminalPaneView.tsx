@@ -284,6 +284,7 @@ export function TerminalPaneView({
           style={[StyleSheet.absoluteFill, jumpFollow, dockRide('transform')]}
         >
           <MobileNativeChatFloatingControls
+            staysOver
             showJumpToTail={visible && scrolledUp}
             onJumpToTail={() => webViewRef.current?.scrollToBottom()}
           />
