@@ -76,7 +76,6 @@ export async function observeAutomationChatRun(
   return new Promise((resolve, reject) => {
     let release: (() => void) | undefined
     let stopTurnEnds: (() => void) | undefined
-    let deadline: ReturnType<typeof setTimeout> | undefined
     const state: ChatRunState = { settled: false, turnItemId: null }
     let epoch = ''
     const limit = createLimitFollower(host, sessionId)
@@ -120,20 +119,15 @@ export async function observeAutomationChatRun(
       }
     }
     const abort = (): void => finish(undefined, new Error('request_aborted'))
-    // Armed after the first read so a run that finished while Orca was off settles with its result.
-    const armDeadline = (): void => {
-      if (deadline !== undefined || state.settled) {
-        return
-      }
-      deadline = setTimeout(
-        () =>
-          finish({
-            status: 'dispatch_failed',
-            ...automationRunFailure('agentNoResultWithin6h', { agent })
-          }),
-        Math.max(1, (run.dispatchedAt ?? run.createdAt) + 6 * 60 * 60 * 1000 - Date.now())
-      )
-    }
+    const deadline = setTimeout(
+      () =>
+        finish({
+          status: 'dispatch_failed',
+          ...automationRunFailure('agentNoResultWithin6h', { agent })
+        }),
+      // An overdue run gets a minute after a restart for its chat's saved result to be read.
+      Math.max(60_000, (run.dispatchedAt ?? run.createdAt) + 6 * 60 * 60 * 1000 - Date.now())
+    )
     const reread = createChatRunReader({
       host,
       sessionId,
@@ -143,8 +137,7 @@ export async function observeAutomationChatRun(
       limit,
       state,
       finish,
-      noticeWatcher,
-      armDeadline
+      noticeWatcher
     })
     signal.addEventListener('abort', abort, { once: true })
     if (signal.aborted) {
@@ -203,8 +196,7 @@ function createChatRunReader({
   limit,
   state,
   finish,
-  noticeWatcher,
-  armDeadline
+  noticeWatcher
 }: {
   host: NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>
   sessionId: string
@@ -215,7 +207,6 @@ function createChatRunReader({
   state: ChatRunState
   finish: (result?: AutomationRunCompletionObservation, error?: unknown) => void
   noticeWatcher: ReturnType<typeof createAutomationChatRunNoticeWatcher>
-  armDeadline: () => void
 }) {
   let reading = false
   let dirty = false
@@ -309,9 +300,6 @@ function createChatRunReader({
           return
         }
       } while (dirty && !state.settled)
-      if (!state.settled) {
-        armDeadline()
-      }
     } catch (error) {
       if (!dirty) {
         finish(undefined, error)

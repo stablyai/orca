@@ -285,13 +285,37 @@ it('settles a finished chat with its true result when Orca restarts past the 6-h
   expect(result.outputSnapshot?.content.trim()).toBe('Report sent.')
 })
 
+it('settles an overdue chat whose end arrives 300 ms after the first read says running', async () => {
+  vi.useFakeTimers({
+    now: NOW + 7 * 60 * 60 * 1000,
+    toFake: ['Date', 'setTimeout', 'clearTimeout']
+  })
+  const ended = chatWith(derivedId, 'success')
+  const chat: Chat = { snapshot: stillRunning(ended), working: true }
+  const pending = observeAfterRestart(chat, true)
+  await observerIdle()
+  await vi.advanceTimersByTimeAsync(300)
+  chat.snapshot = ended
+  chat.publish?.(commitOf([ended.items[0]]))
+  const result = await pending
+  expect(result.status).toBe('completed')
+  expect(result.error).toBeNull()
+  expect(result.outputSnapshot?.content.trim()).toBe('Report sent.')
+})
+
 it('still times out a chat that is still running when Orca restarts past the 6-hour limit', async () => {
-  vi.setSystemTime(NOW + 7 * 60 * 60 * 1000)
+  vi.useFakeTimers({
+    now: NOW + 7 * 60 * 60 * 1000,
+    toFake: ['Date', 'setTimeout', 'clearTimeout']
+  })
   const chat: Chat = {
     snapshot: stillRunning(chatWith(derivedId, 'success')),
     working: true
   }
-  const result = await observeAfterRestart(chat, true)
+  const pending = observeAfterRestart(chat, true)
+  await observerIdle()
+  await vi.advanceTimersByTimeAsync(60_000)
+  const result = await pending
   expect(chat.reads).toBeGreaterThanOrEqual(1)
   expect(result.status).toBe('dispatch_failed')
   expect(result.errorCode).toBe('agentNoResultWithin6h')
