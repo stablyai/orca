@@ -2,8 +2,8 @@ import {
   AddDataAccountParams,
   RemoveDataAccountParams,
   SelectDataAccountParams
-} from '../../../../../shared/rpc-contract/accounts/accounts-params'
-import { dismissAutomaticAccountSwitchCuts } from '../../../../../shared/settings/host-owned-settings'
+} from '#shared/rpc-contract/accounts/accounts-params'
+import { dismissAutomaticAccountSwitchCuts } from '#shared/settings/host-owned-settings'
 import { ensurePersistedStructuredAgentSessionHostUnlessRefused } from '../../../agent-session/installation/structured-agent-session-host-refusal'
 import { defineMethod, notShared } from '../../core'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'

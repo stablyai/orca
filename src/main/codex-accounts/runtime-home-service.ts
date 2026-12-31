@@ -1,5 +1,5 @@
-import type { CodexAccountSelectionTarget } from '../../shared/agent-accounts/codex/codex-selection-lane'
-import type { CodexManagedAccount } from '../../shared/agent-accounts/managed-account-types'
+import type { CodexAccountSelectionTarget } from '#shared/agent-accounts/codex/codex-selection-lane'
+import type { CodexManagedAccount } from '#shared/agent-accounts/managed-account-types'
 import type { Store } from '../persistence/loading-store/store'
 import type { TargetAccount } from '../runtime/agent-session/launch/structured-agent-account-route'
 import { LegacyCodexHomeMigration } from './runtime-home/legacy-host/legacy-codex-home-migration'

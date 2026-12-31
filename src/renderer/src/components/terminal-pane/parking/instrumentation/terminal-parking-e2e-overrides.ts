@@ -29,7 +29,7 @@ export function getTerminalParkingPolicyOverrides(): TerminalColdParkPolicyOverr
   }
 }
 
-export function registerTerminalParkingDebugHandle(): void {
+function registerTerminalParkingDebugHandle(): void {
   if (!e2eConfig.exposeStore || typeof window === 'undefined') {
     return
   }

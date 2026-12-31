@@ -1,8 +1,8 @@
-import { isKnownRasterImageMimeType } from '../../../../shared/file-preview/raster-image-preview-limits'
+import { isKnownRasterImageMimeType } from '#shared/file-preview/raster-image-preview-limits'
 
-export const REPO_ICON_FETCH_MAX_BYTES = 64 * 1024
-export const REPO_ICON_FETCH_MAX_REDIRECTS = 3
-export const REPO_ICON_FETCH_TIMEOUT_MS = 5_000
+const REPO_ICON_FETCH_MAX_BYTES = 64 * 1024
+const REPO_ICON_FETCH_MAX_REDIRECTS = 3
+const REPO_ICON_FETCH_TIMEOUT_MS = 5_000
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
 

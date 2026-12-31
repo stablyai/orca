@@ -122,7 +122,7 @@ async function commit(from: string, target: LaunchMoveTarget, journal?: Draft): 
           !recoveringChats.get(to) ||
           !live(target) ||
           memory.records.get(from) !== source ||
-          saved?.savedAt !== source?.savedAt ||
+          (source ? !persistence.stillHolds(saved, source) : saved) ||
           (destination?.owner && !sameOwner(destination.owner, owner))
         ) {
           return
