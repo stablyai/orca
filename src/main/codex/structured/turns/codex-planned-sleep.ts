@@ -10,7 +10,7 @@ import type {
 const MAX_SLEEP_MS = 12 * 60 * 60_000
 
 /** A sleep writes no journal row, so its planned end is kept here. Whatever the model starts next
- *  drops it, so an old plan never hides a hang. */
+ *  ends it, so an old plan never hides a hang. */
 export function noteCodexPlannedSleep(
   session: Pick<CodexSession, 'threadId' | 'sleepingUntil' | 'connection'>,
   event: Extract<CodexStructuredSessionEvent, { type: 'notification' }>,
@@ -29,12 +29,11 @@ export function noteCodexPlannedSleep(
   }
   const item = readCodexNotificationThreadItem(event.params, readCodexThreadItem)
   const sleeps = item?.type === 'sleep'
-  if (started) {
-    const ms = sleeps ? Number(item.durationMs) : 0
-    // A replayed start says nothing about when the sleep began.
-    session.sleepingUntil =
-      ms > 0 && ms <= MAX_SLEEP_MS && !isCodexHistoricalReplay(session) ? now + ms : undefined
-  } else if (sleeps && session.sleepingUntil !== undefined) {
+  // A replayed start says nothing about when the sleep began.
+  const ms = started && sleeps && !isCodexHistoricalReplay(session) ? Number(item.durationMs) : 0
+  if (ms > 0 && ms <= MAX_SLEEP_MS) {
+    session.sleepingUntil = now + ms
+  } else if ((started || sleeps) && session.sleepingUntil !== undefined) {
     session.sleepingUntil = Math.min(session.sleepingUntil, now)
   }
 }

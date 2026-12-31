@@ -309,10 +309,9 @@ export class ChatWorkerModelWait {
       return
     }
     const sleepEnd = this.deps.chatSleepingUntil?.(sessionId) ?? 0
-    if (sleepEnd > this.now()) {
-      this.recordActivity(watch)
-    } else {
-      watch.activityAt = Math.max(watch.activityAt, sleepEnd)
+    if (sleepEnd > watch.activityAt) {
+      watch.activityAt = Math.min(sleepEnd, this.now())
+      clearChatWorkerModelWaitStalls(watch)
     }
     const waited = this.now() - watch.activityAt
     const remaining = this.waitLimit(watch) - waited
