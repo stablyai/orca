@@ -428,3 +428,17 @@ it("skips the chat's slot when the run's prompt started into a person's turn tha
     vi.useRealTimers()
   }
 })
+
+it('opens no chat for a slot when no run is open in it', async () => {
+  const done = makeAutomationRun({ status: 'completed', chatSessionId: SESSION })
+  const t = await setup(0)
+  try {
+    setStructuredAgentSessionHost(t.host)
+    const opened = [vi.spyOn(t.host, 'journalReads'), vi.spyOn(t.host, 'conversation')]
+    expect(await slotSkipped([done], 'chat')).toBe(false)
+    expect(opened.map((spy) => spy.mock.calls.length)).toEqual([0, 0])
+  } finally {
+    setStructuredAgentSessionHost(null)
+    await t.rig.dispose()
+  }
+})
