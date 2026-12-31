@@ -24,7 +24,7 @@ function errorCode(error: unknown): unknown {
   return error instanceof Error && 'code' in error ? error.code : undefined
 }
 
-function isReplyLost(error: unknown): boolean {
+export function isReplyLost(error: unknown): boolean {
   const code = errorCode(error)
   return (
     !isRuntimeRequestUnsent(error) &&
