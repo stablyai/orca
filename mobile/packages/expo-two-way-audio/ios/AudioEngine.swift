@@ -104,20 +104,24 @@ class AudioEngine {
         let outputs = session.currentRoute.outputs.map { $0.portType.rawValue }
         let options: AVAudioSession.CategoryOptions =
             RecordingRoutePolicy.allowsBluetoothHFP(outputPortTypes: outputs) ? [.allowBluetoothHFP] : []
-        try session.setCategory(.record, mode: .default, options: options)
+        let applyRecordCategory = {
+            try session.setCategory(.record, mode: .default, options: options)
 
-        // iOS mutes haptics while input runs by default; dictation taps the user on start and stop.
-        do {
-            try session.setAllowHapticsAndSystemSoundsDuringRecording(true)
-        } catch {
-            print("Could not allow haptics during recording: \(error.localizedDescription)")
+            // iOS mutes haptics while input runs by default; dictation taps the user on start and stop.
+            do {
+                try session.setAllowHapticsAndSystemSoundsDuringRecording(true)
+            } catch {
+                print("Could not allow haptics during recording: \(error.localizedDescription)")
+            }
         }
 
-        guard activate, !isTornDown else { return }
-        // The activation and its owner update are one critical section so a delayed
-        // teardown retry can never deactivate a session a newer engine just activated.
+        // Category, activation, and the ownership update share one critical section: a delayed
+        // teardown retry can never restore playback between the category write and setActive(true),
+        // and every successful activation claims a fresh owner token.
         Self.sessionOwnerLock.lock()
         defer { Self.sessionOwnerLock.unlock() }
+        try applyRecordCategory()
+        guard activate, !isTornDown else { return }
         try session.setActive(true)
         Self.sessionOwnerCounter &+= 1
         sessionOwner = Self.sessionOwnerCounter
@@ -247,11 +251,10 @@ class AudioEngine {
         }
         if val {
             do {
-                if rebuildOnStart == .mediaReset {
-                    try setupAudioSession(activate: false)
-                }
-                // System keyboard dictation can leave an existing engine's session inactive.
-                try AVAudioSession.sharedInstance().setActive(true)
+                // System keyboard dictation and an interruption can leave the session inactive or
+                // in the playback category, so every resume path sets the record category and
+                // reactivates the session through the same locked activation helper.
+                try setupAudioSession()
                 if rebuildOnStart != nil {
                     try setupAndStart()
                 } else if !avAudioEngine.isRunning {
