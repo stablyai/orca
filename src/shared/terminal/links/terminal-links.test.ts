@@ -42,6 +42,14 @@ describe('terminal path helpers', () => {
     ])
   })
 
+  it('reads the padded line in a Python configparser error', () => {
+    const text =
+      "configparser.DuplicateOptionError: While reading from 'settings.ini' [line  3]: option 'port' in section 'server' already exists"
+    expect(readingsAt(text, text.indexOf('settings.ini'))).toEqual([
+      { pathText: 'settings.ini', line: 3, column: null }
+    ])
+  })
+
   it('opens a pip requirement error at the line before the path', () => {
     expect(extractTerminalFileLinks('    ^ (from line 3 of requirements.txt)')).toMatchObject([
       { pathText: 'requirements.txt', line: 3, column: null }
