@@ -11,6 +11,7 @@ const OP_LINK_BEHAVIOR: Record<BotItemsOp, BotItemsDispatchLinkBehavior> = {
   get: 'neutral',
   getStatus: 'neutral',
   byNumber: 'neutral',
+  replayAdd: 'neutral',
   newestNumber: 'neutral',
   links: 'neutral',
   events: 'neutral',

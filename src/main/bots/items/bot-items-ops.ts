@@ -9,6 +9,7 @@ const BOT_ITEMS_READ_OPS = [
   'get',
   'getStatus',
   'byNumber',
+  'replayAdd',
   'newestNumber',
   'links',
   'events',

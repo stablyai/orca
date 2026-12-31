@@ -132,6 +132,38 @@ describe('items write floor', () => {
     )
   })
 
+  it('keeps the original creation key after a close and a restart, without creating another item', () => {
+    const { path } = itemsFile()
+    const request = {
+      ownerBotId: BOT.botId,
+      chatId: BOT.chatId,
+      source: { kind: 'home' as const, title: null },
+      title: 'Review the proposal',
+      status: 'planned' as const,
+      links: [],
+      idempotency: { keyHash: 'review', requestHash: 'original' }
+    }
+    const store = BotItemsStore.open(path)
+    try {
+      const { uid } = store.add(request, BOT)
+      store.set(uid, { title: 'Reviewed', status: 'done', note: 'Approved.' }, BOT)
+    } finally {
+      store.dispose()
+    }
+    const reopened = BotItemsStore.open(path)
+    try {
+      const replay = reopened.add(request, BOT)
+      expect(replay).toMatchObject({ created: false, eventId: null })
+      expect(reopened.get(replay.uid)).toMatchObject({
+        number: 2,
+        title: 'Reviewed',
+        status: 'done'
+      })
+    } finally {
+      reopened.dispose()
+    }
+  })
+
   it('keeps writing a file one additive step ahead, leaves its schema alone, and its rows round-trip', () => {
     const { path, uid: kept } = itemsFile()
     migrateAs(path, [...BOT_ITEMS_MIGRATIONS, ADDITIVE])
