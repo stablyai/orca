@@ -6389,6 +6389,7 @@
       "orderBy": "Ordonner par",
       "title": "Filtre et affichage",
       "done": "Terminé",
+      "reset": "Réinitialiser",
       "repositories": "Dépôts",
       "sort": "Trier",
       "project": "Projet",
@@ -6844,13 +6845,9 @@
       "addProjectFailed": "Échec de l'ajout du projet.",
       "addRepoBeforeCreateWorkspace": "Ajoutez le dépôt de l'élément de projet à Orca avant de créer un espace de travail.",
       "expectedProjectUrlOrOwnerNumber": "URL de projet ou format propriétaire/numéro attendu.",
-      "itemNotEditableOnMobile": "Cet élément de projet ne peut pas être modifié depuis mobile.",
       "loadProjectViewFailed": "Échec du chargement de la vue du projet",
-      "mergePullRequestFailed": "Échec du merge de la pull request",
       "noSupportedViews": "Ce projet ne possède aucune vue prise en charge.",
       "selectProjectFailed": "Échec de la sélection du projet",
-      "updateGitHubItemFailed": "Échec de la mise à jour de l'élément GitHub",
-      "updateItemFailed": "Échec de la mise à jour de l'élément",
       "updateStatusFailed": "Échec de la mise à jour du statut"
     },
     "workspaceCreationErrors": {

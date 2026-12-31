@@ -8,6 +8,7 @@ import {
 } from 'react'
 import {
   hasUnsentReviewText,
+  savedReviewTextKey,
   useUnsentReviewText
 } from '@/lib/source-control/review/comments/use-unsent-review-text'
 import { useMountedRef } from '@/hooks/useMountedRef'
@@ -49,7 +50,9 @@ export function useGitLabItemDialogState(detailsOwner: string | null) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [refreshNonce, setRefreshNonce] = useState(0)
-  const comment = useUnsentReviewText(`gitlab\0${detailsOwner}\0comment`)
+  const comment = useUnsentReviewText(
+    savedReviewTextKey(detailsOwner && `gitlab\0${detailsOwner}`, 'comment')
+  )
   const inlineCommentKey = `gitlab\0${detailsOwner}\0inline`
   const inlineComment = useUnsentReviewText(inlineCommentKey)
   const [resolvingThreadId, setResolvingThreadId] = useState<string | null>(null)
