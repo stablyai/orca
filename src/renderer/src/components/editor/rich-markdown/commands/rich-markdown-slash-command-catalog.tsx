@@ -265,7 +265,11 @@ export const slashCommands: SlashCommand[] = [
     },
     run: (editor) => {
       const { from } = editor.state.selection
-      editor.chain().insertInlineMath({ latex: 'x' }).command(editMathFrom(from)).run()
+      editor
+        .chain()
+        .insertInlineMath({ latex: 'x' })
+        .command(editMathFrom('inlineMath', from))
+        .run()
     }
   },
   {
@@ -295,7 +299,7 @@ export const slashCommands: SlashCommand[] = [
       editor
         .chain()
         .insertBlockMath({ latex: 'x' })
-        .command(editMathFrom(from - 1))
+        .command(editMathFrom('blockMath', from - 1))
         .run()
     }
   },

@@ -18,12 +18,12 @@ import type { EncodeText } from './rich-markdown-prose-entities'
 /** Transaction meta that opens the LaTeX field for the formula the transaction selects. */
 export const EDIT_MATH_META = 'editMath'
 
-/** Selects the first formula at or after `from` and opens its LaTeX field. */
-export function editMathFrom(from: number): Command {
+/** Selects the first formula of this type at or after `from` and opens its LaTeX field. */
+export function editMathFrom(type: 'inlineMath' | 'blockMath', from: number): Command {
   return ({ tr }) => {
     let found = false
     tr.doc.nodesBetween(from, Math.min(from + 3, tr.doc.content.size), (node, pos) => {
-      if (!found && (node.type.name === 'inlineMath' || node.type.name === 'blockMath')) {
+      if (!found && node.type.name === type) {
         found = true
         tr.setSelection(NodeSelection.create(tr.doc, pos)).setMeta(EDIT_MATH_META, true)
       }

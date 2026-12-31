@@ -84,7 +84,7 @@ export function RichMarkdownMathField({
       const options = { latex: next.latex, pos }
       const chain = editor.chain()
       const updated = inline ? chain.updateInlineMath(options) : chain.updateBlockMath(options)
-      updated.command(editMathFrom(pos)).run()
+      updated.command(editMathFrom(inline ? 'inlineMath' : 'blockMath', pos)).run()
     }
   }
 
