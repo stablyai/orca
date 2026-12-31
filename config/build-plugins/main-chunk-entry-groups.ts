@@ -181,11 +181,26 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: 'packed-backend-lazy-browser-shared', priority: 23.901 },
   ...PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.filter(
     (name) => name !== `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}plugins`
-  ).map((name, index) => ({
-    name,
-    // Keep every domain above misc as the list grows.
-    priority: 23.9 - index / PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.length
-  })),
+  ).flatMap((name, index) => {
+    const entry = {
+      name,
+      // Keep every domain above misc as the list grows.
+      priority: 23.9 - index / PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.length
+    }
+    if (name !== `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}agents`) {
+      return [entry]
+    }
+    // Per-provider adapter chunks sit directly below agents and above integrations/bots/misc
+    // so shared agent helpers stay in agents and adapter chunks never cascade into bots/misc.
+    const providerPriority = entry.priority - 0.01
+    return [
+      entry,
+      { name: `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}agent-codex`, priority: providerPriority },
+      { name: `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}agent-claude`, priority: providerPriority },
+      { name: `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}agent-acp`, priority: providerPriority },
+      { name: `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}agent-alt`, priority: providerPriority }
+    ]
+  }),
   { name: `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}misc`, priority: 22.5 },
   // Keep plugin chunks below misc so shared helpers never get pulled into plugins and force non-plugin chunks to require them.
   { name: `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}plugins`, priority: 22.4 },

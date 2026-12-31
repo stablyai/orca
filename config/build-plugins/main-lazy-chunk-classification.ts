@@ -36,7 +36,7 @@ export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}agents`,
     pattern:
-      /\/src\/(?:main|shared)\/(?:native-chat|acp|claude|claude-accounts|codex|codex-accounts|antigravity|copilot|cursor|droid|grok|hermes|opencode|pi|zcode|muse|deepseek|kimi|gemini|agent-session|agent-accounts|agent-hooks|agent-launch|agent-status)\/|\/src\/main\/(?:runtime\/agent-session\/installation\/|ipc\/(?:accounts|agent-hooks|agent-attachments)\/|ipc\/(?:native-chat|lazy-native-chat-handlers)\.ts$|runtime\/rpc\/methods\/(?:structured-sessions|agent-session|agent-hooks|accounts|mcp-servers|native-chat|agent-conversations|agent-launch|acp-registry)\/|runtime\/rpc\/methods\/(?:chat-move[^/]*|structured-agent-session-[^/]*)\.ts$)|\/src\/main\/window\/capture\/native-chat-frame-capture\.ts$/
+      /\/src\/(?:main|shared)\/(?:native-chat|acp|claude|claude-accounts|codex|codex-accounts|antigravity|copilot|cursor|droid|grok|hermes|opencode|pi|zcode|muse|deepseek|kimi|gemini|agent-session|agent-accounts|agent-hooks|agent-launch|agent-status)\/|\/src\/main\/(?:runtime\/agent-session\/(?:installation|launch|naming|model-catalog)\/|ipc\/(?:accounts|agent-hooks|agent-attachments)\/|ipc\/(?:native-chat|lazy-native-chat-handlers)\.ts$|runtime\/rpc\/methods\/(?:structured-sessions|agent-session|agent-hooks|accounts|mcp-servers|native-chat|agent-conversations|agent-launch|acp-registry)\/|runtime\/rpc\/methods\/(?:chat-move[^/]*|structured-agent-session-[^/]*)\.ts$)|\/src\/main\/window\/capture\/native-chat-frame-capture\.ts$/
   },
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}integrations`,

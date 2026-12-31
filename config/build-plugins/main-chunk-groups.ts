@@ -7,6 +7,10 @@ import { maxUnpackedMainChunks } from './main-chunk-budget.json'
 import { MAIN_BUILD_ENTRY_POINTS } from './main-build-entry-points'
 import { classifyMainBuildModule, type MainChunkGraphSets } from './main-chunk-classification'
 import {
+  partitionLazyProviderAdapterChunks,
+  PROVIDER_ADAPTER_LAZY_CHUNKS
+} from './main-chunk-provider-adapters'
+import {
   AGENT_SESSION_STARTUP_RPC_ROOT_SUFFIXES,
   ORCHESTRATION_DB_ROOT_SUFFIXES,
   WORKSPACE_CLEANUP_RUNNER_ROOT_SUFFIXES,
@@ -62,9 +66,13 @@ export const MAX_UNPACKED_MAIN_CHUNKS = maxUnpackedMainChunks
 export const MAX_PRE_WHEN_READY_CHUNKS = 27
 // One packed catalog per non-English language. English uses caller fallbacks.
 const LAZY_CATALOG_COUNT = SUPPORTED_UI_LOCALES.filter((locale) => locale !== 'en').length
-// Allow packed lazy domain chunks (main-only + shared backend) alongside the fixed main chunks (+5 `-desktop` halves, +1 orchestration-db, +1 workspace cleanup runner, +1 daemon-emulation, +1 page parser, +1 electron-backend-entry, +1 worker-zodfree-lazy).
+// Allow packed lazy domain chunks (main-only + shared backend) + per-provider agent adapter chunks alongside the fixed main chunks.
 export const MAX_TOTAL_MAIN_CHUNKS =
-  61 + MAIN_LAZY_DOMAIN_RULES.length + PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.length + LAZY_CATALOG_COUNT
+  61 +
+  MAIN_LAZY_DOMAIN_RULES.length +
+  PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.length +
+  PROVIDER_ADAPTER_LAZY_CHUNKS.length +
+  LAZY_CATALOG_COUNT
 
 const UNPACKED_ENTRY_SET = new Set<string>(UNPACKED_MAIN_ENTRY_NAMES)
 const CLI_ENTRY_SET = new Set<string>(CLI_MAIN_ENTRY_NAMES)
@@ -278,6 +286,9 @@ export function createMainChunkGrouping(): MainChunkGrouping {
           chunkNameByModuleId.set(id, 'packed-backend-lazy-browser-shared')
         }
       }
+
+      // Isolate per-provider structured session adapters so opening a chat loads only its own provider.
+      partitionLazyProviderAdapterChunks(allModuleIds, getModuleInfo, chunkNameByModuleId)
     }
   }
 

@@ -973,9 +973,9 @@
 1 src/main/runtime/agent-session/bots/bot-records.ts
 1 src/main/runtime/agent-session/bots/bot-removal.ts
 2 src/main/runtime/agent-session/environment/structured-session-child-env.ts
+1 src/main/runtime/agent-session/installation/codex-runtime-adapter-factory.ts # createCodexAtRestSkillCatalog moved here unchanged from structured-agent-runtime-registrations.ts
 3 src/main/runtime/agent-session/installation/manual-switch-limited-agents.ts
 6 src/main/runtime/agent-session/installation/runtime-structured-agent-session-bootstrap.ts
-1 src/main/runtime/agent-session/installation/structured-agent-runtime-registrations.ts
 1 src/main/runtime/agent-session/installation/structured-agent-session-host-assembly.ts
 1 src/main/runtime/agent-session/installation/structured-agent-session-runtime.ts
 1 src/main/runtime/agent-session/lifecycle/structured-agent-session-close.ts
