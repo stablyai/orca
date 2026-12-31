@@ -38,9 +38,7 @@ import { mobileForkAccessibleName } from './fork/mobile-fork-marked-name'
 import { stylesSheet } from './mobile-session-styles'
 import { useThemedStyles } from '../theme/themed-styles'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { sessionTabPaneKey } from '#shared/remote-runtime/session-graph/session-tab-pane-key'
 import { useSessionHeaderActions } from './use-session-header-actions'
-import { SessionThreadsButton } from './threads/SessionThreadsButton'
 import { useIsStepping, useOpensBeside } from '../navigation/open-beside'
 import { useHostSidebarReveal } from '../layout/host-sidebar-reveal'
 import { RouteBesideHostListContext } from '../navigation/route-shown'
@@ -170,7 +168,6 @@ export function MobileSessionHeader({
   const statusDot = answering ? { state: 'reconnecting' as const } : presentation.statusDot
   const { routeBot, botStatus } = controller.bot
   const { terminalResume } = controller.subscriptions
-  const { activeSessionTab } = controller.selection
   const { activeSessionTabId } = controller.tabState
   // A switched-back terminal shows its last screen at once; only a slow catch-up shows the refresh line.
   const catchingUp = useSyncExternalStore(terminalResume.subscribe, terminalResume.anyCatchingUp)
@@ -316,13 +313,6 @@ export function MobileSessionHeader({
               trailing={trailing}
               style={barStyles.inChrome}
             />
-            {inRail ? (
-              <SessionThreadsButton
-                hostId={hostId}
-                openPaneKey={sessionTabPaneKey(activeSessionTab)}
-                onLeave={controller.markdownActions.requestLeaveSession}
-              />
-            ) : null}
             {showRefreshLine ? <NavBarRefreshLine /> : null}
           </SafeAreaView>
         </View>
