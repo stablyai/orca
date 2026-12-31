@@ -1,5 +1,6 @@
 import { splitMarkdownDocLinkText } from '../../markdown/documents/markdown-doc-links'
 import type { MarkdownTocItem } from '../../markdown/navigation/markdown-table-of-contents'
+import { isMarkdownInlineHtml } from '../../markdown/source-scanning/markdown-inline-html-scanner'
 import { ASCII_PUNCTUATION_ESCAPE } from '../../markdown/source-scanning/markdown-link-destination'
 import { foldWhitespace } from '../../../../../../shared/text/whitespace-folding'
 
@@ -22,6 +23,13 @@ function headingText(node: Node): string {
     const latex = node.getAttribute('data-latex') ?? ''
     return `$${latex.replace(ASCII_PUNCTUATION_ESCAPE, '$1')}$`
   }
+  // A tag shows as its source here and adds nothing to the TOC title; tag-like text such as `<T: X>` does.
+  if (
+    node.matches('[data-raw-markdown-html-inline]') &&
+    isMarkdownInlineHtml(node.textContent ?? '')
+  ) {
+    return ''
+  }
   return Array.from(node.childNodes, headingText).join('')
 }
 
@@ -35,11 +43,6 @@ function matchingTitle(value: string): string {
   )
 }
 
-// Raw HTML tags render as their source text here, which the displayed title leaves out.
-function itemMatchingTitle(item: MarkdownTocItem): string {
-  return matchingTitle(item.richEditorTitle ?? item.title)
-}
-
 export function findRichMarkdownTocHeadingTarget(
   container: ParentNode,
   items: readonly MarkdownTocItem[],
@@ -50,15 +53,18 @@ export function findRichMarkdownTocHeadingTarget(
     return undefined
   }
 
-  const title = itemMatchingTitle(target)
+  const title = matchingTitle(target.title)
   const sameTitleIndex = items
-    .filter((item) => itemMatchingTitle(item) === title)
+    .filter((item) => matchingTitle(item.title) === title)
     .findIndex((item) => item.id === target.id)
   let remaining = Math.max(0, sameTitleIndex)
   for (const candidate of container.querySelectorAll<HTMLElement>(
     RICH_MARKDOWN_TOC_HEADING_SELECTOR
   )) {
-    if (matchingTitle(headingText(candidate)) === title) {
+    // A heading made only of HTML is listed by its source.
+    const candidateTitle =
+      matchingTitle(headingText(candidate)) || matchingTitle(candidate.textContent ?? '')
+    if (candidateTitle === title) {
       if (remaining === 0) {
         return candidate
       }

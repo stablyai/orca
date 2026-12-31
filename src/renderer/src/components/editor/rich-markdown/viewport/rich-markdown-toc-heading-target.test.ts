@@ -14,6 +14,8 @@ it('finds headings with inline HTML or tag-like text in the editor by their prev
   const markdown = [
     '## Press <kbd>Ctrl</kbd>+<kbd>K</kbd>',
     '## A<span title="x > y">B</span>',
+    '## A<span title="x < y">C</span>',
+    '## One <br> two',
     '## impl<T: Display> for Foo',
     '## Use <React.Fragment> here',
     '## <img src="logo.png">',
@@ -49,11 +51,13 @@ it('finds headings with inline HTML or tag-like text in the editor by their prev
     expect(found).toEqual([
       { id: 'press-ctrlk', title: 'Press Ctrl+K', heading: 0 },
       { id: 'ab', title: 'AB', heading: 1 },
-      { id: 'implt-display-for-foo', title: 'impl<T: Display> for Foo', heading: 2 },
-      { id: 'use-reactfragment-here', title: 'Use <React.Fragment> here', heading: 3 },
-      { id: '', title: '<img src="logo.png">', heading: 4 },
-      { id: 'note-1', title: 'Note 1', heading: 5 },
-      { id: 'note-1-1', title: 'Note 1', heading: 6 }
+      { id: 'ac', title: 'AC', heading: 2 },
+      { id: 'one--two', title: 'One two', heading: 3 },
+      { id: 'implt-display-for-foo', title: 'impl<T: Display> for Foo', heading: 4 },
+      { id: 'use-reactfragment-here', title: 'Use <React.Fragment> here', heading: 5 },
+      { id: '', title: '<img src="logo.png">', heading: 6 },
+      { id: 'note-1', title: 'Note 1', heading: 7 },
+      { id: 'note-1-1', title: 'Note 1', heading: 8 }
     ])
   } finally {
     editor.destroy()
