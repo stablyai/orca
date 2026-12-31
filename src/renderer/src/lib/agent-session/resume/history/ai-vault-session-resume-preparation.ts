@@ -1,4 +1,9 @@
-import { isDataAccountRefusal } from '#shared/agent-launch/environment/managed-data-account-resume'
+import {
+  findDataAccountRefusal,
+  isDataAccountRefusal,
+  type DataAccountRefusal
+} from '#shared/agent-launch/environment/managed-data-account-resume'
+import { TUI_AGENT_DISPLAY_NAMES } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import { AiVaultChatForkSourceSchema } from '../../../../../../shared/ai-vault/contracts/ai-vault-chat-fork-contract'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 
@@ -92,11 +97,30 @@ export async function prepareAiVaultTerminalResumeRequest(
     )
   } catch (error) {
     const detail = readIpcErrorDetail(error)
-    if (isDataAccountRefusal(detail)) {
-      throw new Error(detail)
+    const refusal = isDataAccountRefusal(detail) ? findDataAccountRefusal(detail) : null
+    if (refusal) {
+      throw new Error(dataAccountRefusalText(refusal))
     }
     throw error
   }
+}
+
+/** The refusal's own sentence in the app's language; hosts send it in English. */
+function dataAccountRefusalText({ provider, reason }: DataAccountRefusal): string {
+  const agent = TUI_AGENT_DISPLAY_NAMES[provider]
+  if (reason === 'unreadable') {
+    return translate('terminal.accountRefusal.unreadable', "Couldn't read the {{agent}} account", {
+      agent
+    })
+  }
+  const removed = translate('terminal.accountRefusal.removed', '{{agent}} account removed', {
+    agent
+  })
+  const detail = translate(
+    'terminal.accountRefusal.removedDetail',
+    "This terminal's conversation was deleted with it."
+  )
+  return `${removed}\n${detail}`
 }
 
 /** Prepare Switch to Terminal under the chosen account. CLI-forking agents copy at launch (copied:false); chat-forking agents need a host-created independent copy first (copied:true). */

@@ -6026,6 +6026,7 @@
             "wslStartRetryHint": "WSL 响应时间过长。WSL 就绪后，点击“重试”会重新启动此终端，并运行仍在等待的命令（如有）。",
             "retryUnavailable": "暂时无法重新连接，请稍后重试",
             "ownerUnaskedDaemon": "较旧的终端服务可能仍在运行此终端，因此 Orca 没有启动第二个副本。请退出并重新打开 Orca 以尝试重新连接。",
+            "ownerSilentDaemon": "终端服务没有响应。此终端可能仍在其中运行。请重启该服务以重新使用终端。重启会终止你打开的终端和智能体。",
             "retryStillHeld": "仍被保留。请退出并重新打开 Orca。",
             "retryRunningElsewhere": "此智能体会话已在另一个标签页中运行。",
             "openNewTerminal": "打开新终端",
@@ -9766,9 +9767,6 @@
           "62ab430f94": "请从浏览器开发者工具 → 网络 → 任意 opencode.ai 请求中粘贴完整的 Cookie 请求头，其中应包含 __Host-console_session（例如",
           "37b4b4a3f7": "__Host-console_session=…",
           "0335bd31d5": "请粘贴完整的 opencode.ai Cookie 请求头（包括 __Host-console_session），以获取速率限制信息",
-          "codexLoginLinkPending": "请在要用于登录 Codex 的浏览器或配置文件中打开此链接。",
-          "codexLoginLinkCopy": "复制链接",
-          "codexLoginLinkOpen": "打开",
           "opencodeGo": {
             "apiKey": {
               "description": "可选的覆盖设置。Orca 优先检查 /connect 保存的密钥，其次检查 OPENCODE_API_KEY。",
@@ -25679,7 +25677,7 @@
           "gitUnknown": "无法读取 Git 状态",
           "wslStopped": "WSL 发行版未运行",
           "archiveUnavailable": "无法归档",
-          "archiveScript": "有归档脚本",
+          "archiveScript": "可能有归档脚本",
           "removing": "正在移除中",
           "waiting": "等待中",
           "notRemovable": "主工作区或文件夹项目",
@@ -26319,6 +26317,7 @@
         "checkingRelay": "正在检查…",
         "adoptedTitle": "要重启正在运行的终端服务吗？",
         "adoptedDescription": "Orca 已连接到现有的终端服务。重启该服务会终止其所有终端和智能体，包括没有打开标签页的终端和智能体。未保存的工作将会丢失。",
+        "silentDescription": "终端服务没有响应。重启会终止该服务运行的终端和智能体，包括没有打开标签页的，以及服务停止响应后你打开的终端和智能体。未保存的工作将会丢失。远程主机上的终端不受影响。",
         "killAllSessionsDescription": "结束所有终端会话及其智能体，包括没有打开标签页的会话。未保存的工作将会丢失",
         "someSessionsUnchecked": "无法检查部分会话。",
         "restartDescription": "重启会结束已打开终端中正在运行的所有内容，包括智能体。未保存的工作将会丢失。远程主机上的终端不会受到影响。"
@@ -28585,7 +28584,13 @@
     "sessionType": "会话类型",
     "showAllSessions": "显示所有会话",
     "subagentSessions": "子智能体会话",
-    "taskAssigned": "已指派任务"
+    "taskAssigned": "已指派任务",
+    "oldFolder": {
+      "title": "在原始文件夹中恢复？",
+      "description": "此聊天曾在 {{folder}} 中运行。其工作区之后可能已移到 Windows 驱动器。如果已移动，在那里启动的智能体会更改你在工作区中看不到的文件。",
+      "handOff": "要在你的工作区中继续，请使用“{{action}}”。",
+      "confirm": "在原始文件夹中恢复"
+    }
   },
   "common": {
     "new": "新建",
@@ -29135,6 +29140,13 @@
     "failed": "无法打开文件"
   },
   "terminal": {
+    "accountRefusal": {
+      "removed": "{{agent}} 账户已移除",
+      "removedDetail": "此终端的对话已随之删除。",
+      "unreadable": "无法读取 {{agent}} 账户",
+      "tryAgain": "重试",
+      "trying": "正在重试…"
+    },
     "codexRestart": {
       "sharedWindowsHistory": "Orca 无法使用所选账号安全地重启 Codex。请再次尝试“重新启动”，或打开新的 Codex 窗格。",
       "title": "已切换 Codex 账户",
@@ -33608,6 +33620,7 @@
       "emptySubtitle": "向 {{name}} 提出任何问题。它会在各个聊天之间记住重要的事",
       "nothingToReport": "没有需要汇报的内容",
       "mentionPaused": "已暂停",
+      "mentionNameOnHost": "{{host}} 上的 {{name}}",
       "mentionUnreachable": "无法联系",
       "mentionPlaceholder": "有问题尽管问，@ 或 /",
       "mentionLabel": "提及的 bot：{{name}}",
@@ -35335,7 +35348,7 @@
         "slackRefusedReason": "Slack 拒绝设置该应用：{{reason}}",
         "unknownBot": "Orca Cloud 尚未识别此 bot。请过一分钟后重试",
         "wrongWorkspace": "此 bot 的 Slack 应用位于另一个工作区。请先将其从 Slack 中移除",
-        "workspaceLimit": "此 bot 已加入 {{count}} 个 Slack 工作区，达到上限。请先将它从其中一个工作区移除，然后重试",
+        "workspaceLimit": "此 bot 已达到 {{count}} 个 Slack 工作区的上限，包括尚未安装的工作区。请每次将它从一个工作区中移除，然后重试",
         "notInstalled": "请先将此 bot 添加到 Slack",
         "signedOut": "登录 Orca Cloud 以连接 Slack",
         "unreachable": "无法连接到 Orca Cloud。请检查网络连接，然后重试",

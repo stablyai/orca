@@ -20,11 +20,13 @@ import { registerJsonlLanguage } from '../../monaco-languages/register-jsonl'
 import { registerLeanLanguage } from '../../monaco-languages/register-lean'
 import { registerMakeLanguage } from '../../monaco-languages/register-make'
 import { registerMarkdownLanguage } from '../../monaco-languages/register-markdown'
+import { registerMissingCommentMarkers } from '@/lib/monaco-languages/register-missing-comment-markers'
 import { registerNimLanguage } from '../../monaco-languages/register-nim'
 import { registerJuliaLanguage } from '@/lib/monaco-languages/register-julia'
 import { registerKotlinLanguage } from '@/lib/monaco-languages/register-kotlin'
 import { registerPythonLanguage } from '../../monaco-languages/register-python'
 import { registerPhpLanguage } from '@/lib/monaco-languages/register-php'
+import { registerOcamlLanguage } from '@/lib/monaco-languages/register-ocaml'
 import { registerPrismaLanguage } from '@/lib/monaco-languages/register-prisma'
 import { registerQuartoLanguage } from '../../monaco-languages/register-quarto'
 import { registerRubyLanguage } from '@/lib/monaco-languages/register-ruby'
@@ -135,6 +137,7 @@ runMonacoSetupSteps([
   ['Python language registration', () => registerPythonLanguage(monaco)],
   ['Ruby language registration', () => registerRubyLanguage(monaco)],
   ['PHP language registration', () => registerPhpLanguage(monaco)],
+  ['OCaml language registration', () => registerOcamlLanguage(monaco)],
   ['Prisma language registration', () => registerPrismaLanguage(monaco)],
   ['Rust language registration', () => registerRustLanguage(monaco)],
   ['Scala language registration', () => registerScalaLanguage(monaco)],
@@ -143,12 +146,7 @@ runMonacoSetupSteps([
   ['Swift language registration', () => registerSwiftLanguage(monaco)],
   ['JSONL language registration', () => registerJsonlLanguage(monaco)],
   ['dotenv language registration', () => registerDotenvLanguage(monaco)],
-  // Why: Monaco's built-in Dockerfile config has no comment marker, so Toggle Line Comment did nothing.
-  [
-    'Dockerfile comments',
-    () =>
-      monaco.languages.setLanguageConfiguration('dockerfile', { comments: { lineComment: '#' } })
-  ],
+  ['missing comment markers', () => registerMissingCommentMarkers(monaco)],
   ['Quarto language registration', () => registerQuartoLanguage(monaco)],
   ['Markdown language registration', () => registerMarkdownLanguage(monaco)],
   ['shell Markdown alias registration', () => registerShellMarkdownAliases(monaco)],

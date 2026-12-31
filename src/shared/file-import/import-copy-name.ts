@@ -15,6 +15,7 @@ const TYPED_FOLDER_EXTENSIONS = new Set([
   'lproj',
   'playground',
   'rtfd',
+  'swiftpm',
   'xcassets',
   'xcdatamodeld',
   'xcframework',

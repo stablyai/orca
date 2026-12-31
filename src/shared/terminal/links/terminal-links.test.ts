@@ -52,6 +52,14 @@ describe('terminal path helpers', () => {
     ])
   })
 
+  it('reads the line in a Python syntax error printed on one line', () => {
+    const text = 'Sorry: IndentationError: unexpected indent (app.py, line 2)'
+    expect(readingsAt(text, text.indexOf('app.py'))).toEqual([
+      { pathText: 'app.py', line: 2, column: null }
+    ])
+    expect(extractTerminalFileLinks('see (notes.txt, line 2)')).toMatchObject([{ line: null }])
+  })
+
   it('opens a pip requirement error at the line before the path', () => {
     expect(extractTerminalFileLinks('    ^ (from line 3 of requirements.txt)')).toMatchObject([
       { pathText: 'requirements.txt', line: 3, column: null }
@@ -117,6 +125,16 @@ describe('terminal path helpers', () => {
       line: null,
       column: null
     })
+  })
+
+  it('offers a grep context line of a file in the current directory next to the whole word', () => {
+    expect(readingsAt('app.ts-1-const port = 3000', 0)).toEqual([
+      { pathText: 'app.ts-1-const', line: null, column: null },
+      { pathText: 'app.ts', line: 1, column: null }
+    ])
+    expect(extractTerminalFileLinks('app.ts-1-const port = 3000')).toMatchObject([
+      { pathText: 'app.ts-1-const' }
+    ])
   })
 
   it('fills a missing column only in Simplified Chinese PowerShell diagnostics', () => {
@@ -355,7 +373,9 @@ describe('terminal path helpers', () => {
     ['/home/u/src/Program.cs(12,5,12,9): error CS0103', 3, '/home/u/src/Program.cs', 12, 5],
     ['see math.ts(12,5,12,9) for details', 5, 'math.ts', null, null],
     ['see a.js (12:x)', 5, 'a.js', null, null],
-    ['  at file:///home/u/a.mjs?mtime=17:7:31', 5, '/home/u/a.mjs', 7, 31]
+    ['  at file:///home/u/a.mjs?mtime=17:7:31', 5, '/home/u/a.mjs', 7, 31],
+    ['    at read (file:///home/u/a.mjs#test:2:9)', 18, '/home/u/a.mjs', 2, 9],
+    ['    at file:///home/u/a.mjs?v=1#test:4:1', 8, '/home/u/a.mjs', 4, 1]
   ])(
     'reads the line and column MSVC, dotnet, VB, Bicep, Nim, FreePascal, GHC, Rollup and Node print after %s',
     (lineText, column, pathText, line, lineColumn) => {
@@ -474,6 +494,21 @@ describe('terminal path helpers', () => {
         allowedUncHost: 'fileserver'
       })
     ).not.toBeNull()
+  })
+
+  it('leaves a wrapped Node frame inside an OSC 8 link to the hyperlink target', async () => {
+    const terminal = new Terminal({ cols: 24, rows: 3, allowProposedApi: true })
+    const frame =
+      '    at read (\x1b]8;;file:///C:/work/a.mjs#L4C1\x07file:///C:/work/a.mjs#test:2:9\x1b]8;;\x07)'
+    await new Promise<void>((resolve) => terminal.write(frame, resolve))
+    const readings = findTerminalFileLinksAtBufferPosition(
+      terminal.buffer.active,
+      { x: 7, y: 2 },
+      terminal.cols,
+      true
+    )
+    terminal.dispose()
+    expect(readings).toEqual({ links: [], guesses: [], repoRootGuesses: [] })
   })
 
   it.each([

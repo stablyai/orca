@@ -177,7 +177,7 @@ export type PtyApi = PtyPaneAttachApi &
     reportRendererDeliveryState: (
       report: PtyRendererDeliveryStateReport
     ) => Promise<PtyRendererDeliveryHealthReply>
-    onDeliveryReset?: (listener: () => void) => () => void
+    onDeliveryReset?: (listener: (restarted: boolean) => void) => () => void
     /** This window keeps what is typed into the terminal until its shell has it, also while the backend is away. */
     keepsInput?: (id: string) => boolean
     onInputAvailability?: (listener: (available: boolean) => void) => () => void
@@ -222,6 +222,8 @@ export type PtyApi = PtyPaneAttachApi &
         steadyState?: boolean
         jobMembershipOnly?: boolean
         foregroundOnly?: boolean
+        /** A person is closing this terminal, so the check waits for a restarting backend. */
+        closing?: boolean
       }
     ) => Promise<TerminalProcessInspection>
     cancelRunningWorkCheck: (checkId: string) => void
