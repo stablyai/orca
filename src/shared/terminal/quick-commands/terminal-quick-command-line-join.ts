@@ -16,7 +16,6 @@ const WINDOWS_QUOTED_ARGUMENT_START_RE = /["'](?<=(?:^|(?<!`)(?:``)*[ \t;&|(){},
 const WINDOWS_STOP_PARSING_RE = /(?<=\s)--%(?=\s|$)/y
 const ENDS_WITH_ESCAPE_RE = /(?<!\\)(?:\\\\)*\\$/
 const ENDS_WITH_BACKTICK_ESCAPE_RE = /(?<!`)(?:``)*`$/
-const LINE_CONTINUATION_RE = /(?<!\\)((?:\\\\)*)\\\n/g
 const ENDS_WITH_WINDOWS_CONTINUATION_RE = /(?<!`)(?:``)*[ \t]`$/
 const THEN_KEYWORD_RE = /(?:^|[;&|(])[^\S\n]*then\b/m
 // Shell grammar rejects `;` after an unescaped operator, or after a word that opens a block.
@@ -39,8 +38,12 @@ const DOUBLE_BRACKET_OPEN_RE =
 const PARAMETER_DEFAULT_START_RE = /\$\{\w+(?:\[[^\]]*\])?:?[-+=?]/y
 const DOUBLE_BRACKET_CLOSE_RE = /(?<=^|[\s)])\]\](?=[\s;&|)<>`]|$)/y
 const OPENS_CASE_RE = /(?:^|[;&|({])\s*(?:(?:then|do|else)\s+)?case\s(?:(?!\sin\s).)*\sin$/
+// `for x`, `select x` or `case x` with its `in` on the next line. Stops at a later `; case`, which matches itself.
+const IN_ON_NEXT_LINE_RE =
+  /(?:^|[;&|(]|\(\))\s*(?:(?:then|do|else|if|elif|while|until|time|!|\{)\s+)*(?:(?:for|select)\s+\w+|(case)\s(?:(?!\sin\s|[;&|(]\s*case[^\S\n]).)+)\nin(?=[\s;]|$)/
+const ENDS_WITH_BACKTICK_RE = /(?<!\\)(?:\\\\)*`$/
 const ENDS_CASE_BRANCH_RE = /(?<!\\)(?:\\\\)*;(?:;&?|&)$/
-const CASE_PATTERN_RE = /^(?!esac\b)\(?[^()]*\)$/
+const CASE_PATTERN_RE = /^(?!esac\b)(?:in\s+)?\(?[^()]*\)$/
 // zsh runs `function f` and a `(` below it as two commands. PowerShell's `[Console]::Clear()` is a call, not a header.
 const FUNCTION_BODY_ON_NEXT_LINE_RE =
   /^(?:function\s+[^\s()]+\n\{|(?:function\s+)?[^\s()'"$=[{]+\s*\(\)\n[{(])/
@@ -450,6 +453,22 @@ function splitOutsideQuotes(script: string): string[] {
   return lines
 }
 
+/** Joins lines at a trailing `\`. In single quotes it is text, kept when line breaks can be. */
+function joinPosixContinuations(lines: string[], keepQuotedLineBreaks: boolean): string {
+  const openSyntax = keepQuotedLineBreaks ? findOpenSyntax(lines, undefined, true) : []
+  const isMisread = HOLDS_TEXT.has(openSyntax.at(-1))
+  return lines
+    .map((line, index) =>
+      index < lines.length - 1 &&
+      ENDS_WITH_ESCAPE_RE.test(line) &&
+      (isMisread || openSyntax[index] !== "'")
+        ? line.slice(0, -1)
+        : `${line}\n`
+    )
+    .join('')
+    .slice(0, -1)
+}
+
 /** PowerShell continues at a backtick after an unescaped blank, but in quotes the backtick is text.
  * The next indent goes too: a typed Tab completes. */
 function joinWindowsContinuations(lines: string[]): string {
@@ -496,7 +515,7 @@ export function joinShellLines(
           comment ? '' : match
         )
   const continuedScript = isPosixHost
-    ? script.replace(LINE_CONTINUATION_RE, '$1')
+    ? joinPosixContinuations(script.split('\n'), keepQuotedLineBreaks)
     : isPowerShell && !keepsBacktickBreaks
       ? joinWindowsContinuations(script.split('\n'))
       : script
@@ -519,7 +538,6 @@ export function joinShellLines(
   const hasThen = THEN_KEYWORD_RE.test(unquotedScript)
   // In fish, `case x in` and `function f` are complete commands.
   const isFish = FISH_END_RE.test(unquotedScript) && !ESAC_RE.test(unquotedScript)
-  const opensCase = lines.map((line) => OPENS_CASE_RE.test(line))
   const readsQuotedDefaults = isPosixHost && keepQuotedLineBreaks
   const arithmeticStarts = new Set<number>()
   if (!isPowerShell) {
@@ -528,6 +546,19 @@ export function joinShellLines(
   const openSyntax = isPowerShell
     ? findWindowsOpenSyntax(lines)
     : findOpenSyntax(lines, undefined, readsQuotedDefaults, arithmeticStarts)
+  // PowerShell and cmd have no such headers; a guessed PowerShell can still be a POSIX shell.
+  const readsSplitHeaders = shellFamily !== 'cmd' && (!isPowerShell || keepsBacktickBreaks)
+  const splitHeaders = lines.map((line, index) =>
+    readsSplitHeaders && HOLDS_COMMANDS.has(openSyntax[index])
+      ? IN_ON_NEXT_LINE_RE.exec(`${line.replace(QUOTED_TEXT_RE, 'x')}\n${lines[index + 1]}`)
+      : null
+  )
+  const opensCase = lines.map(
+    (line, index) =>
+      OPENS_CASE_RE.test(line) ||
+      splitHeaders[index]?.[1] !== undefined ||
+      (line === 'in' && splitHeaders[index - 1]?.[1] !== undefined)
+  )
   const casePatternLines = findCasePatternLines(lines, opensCase)
   return lines
     .map((line, index) => {
@@ -546,6 +577,12 @@ export function joinShellLines(
         (!isFish &&
           !QUOTES.has(openSyntax[index]) &&
           (opensCase[index] ||
+            splitHeaders[index] !== null ||
+            // On an unknown host, a backtick at a line end can be a PowerShell continuation.
+            (isPosixHost &&
+              !keepsBacktickBreaks &&
+              openSyntax[index] === '`' &&
+              ENDS_WITH_BACKTICK_RE.test(line)) ||
             casePatternLines[index] ||
             FUNCTION_BODY_ON_NEXT_LINE_RE.test(`${line}\n${lines[index + 1]}`)))
       return `${line}${rejectsSemicolon ? ' ' : '; '}`
