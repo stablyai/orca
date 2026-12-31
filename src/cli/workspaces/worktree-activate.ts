@@ -5,6 +5,7 @@ import { folderIdOfSelector } from '#shared/workspace/identity/workspace-scope'
 import { refuseFolderWorkspaceActivation } from './folder-workspace-mutations'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
 import type { WorktreeActivateResult } from '#shared/rpc-contract/workspaces/worktree-rpc-results'
+import { revealPairedWorktreeOnLocalDesktop } from '../terminals/paired-terminal-desktop-reveal'
 import { refuseRelayedWslWindowCommand } from '../hosts/relayed-wsl-refusal'
 
 function formatWorktreeActivate(
@@ -36,6 +37,15 @@ export const WORKTREE_ACTIVATE_HANDLERS: Record<string, CommandHandler> = {
     const folderId = folderIdOfSelector(worktree)
     if (folderId !== undefined) {
       refuseFolderWorkspaceActivation(folderId, followUpServerFlag(flags))
+    }
+    if (client.environmentSelector) {
+      // Resolves the id and wakes a sleeping VM without moving the server's window.
+      const opened = await client.call('worktree.activate', { worktree, navigation: 'caller' })
+      if (await revealPairedWorktreeOnLocalDesktop(client, opened.result.worktreeId)) {
+        const shown = { ...opened, result: { ...opened.result, hostWindow: 'requested' as const } }
+        printResult(shown, json, (value) => formatWorktreeActivate(value, false, null))
+        return
+      }
     }
     const result = await client.call('worktree.activate', {
       worktree,
