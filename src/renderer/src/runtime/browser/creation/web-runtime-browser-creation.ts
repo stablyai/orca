@@ -111,6 +111,14 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     // Its own check covers a tab closed during this wait too.
     await awaitFrameDrawnTargetGroup(context, targetGroup)
     restageWebRuntimeBrowserCreation(context, placement.kind === 'client')
+    if (page !== args && context.staged?.clientHosted === false) {
+      // The tab was staged with the old address: show New Tab only if the new one is blank.
+      if (pendingInitialOpen.isRemoteBrowserInitialOpenUrl(page.url)) {
+        pendingInitialOpen.markRemoteBrowserPendingInitialOpen(context.staged.pageId)
+      } else {
+        pendingInitialOpen.clearRemoteBrowserPendingInitialOpen(context.staged.pageId)
+      }
+    }
     context.createAttempted = true
     const navigateAfterCreate =
       args.waitForRegistration === true && args.url && args.url !== 'about:blank'
