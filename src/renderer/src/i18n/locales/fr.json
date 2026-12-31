@@ -30914,7 +30914,8 @@
       "pageSearch": "Rechercher dans cette page",
       "editorNavigateBack": "Naviguer en arrière",
       "editorNavigateForward": "Naviguer en avant",
-      "editorGoToSymbolInWorkspace": "Atteindre le symbole dans l’espace de travail"
+      "editorGoToSymbolInWorkspace": "Atteindre le symbole dans l’espace de travail",
+      "botPageChatPaneToggle": "Afficher/masquer le volet de discussion du bot"
     },
     "group": {
       "global": "Global",
@@ -37128,6 +37129,13 @@
       "askAdmin": "Seul un administrateur peut faire cela. Demandez à {{names}}.",
       "adminOnly": "Seul un administrateur peut faire cela.",
       "teamPaused": "L’ordinateur de cet agent ne peut pas vérifier votre équipe pour le moment. Vous pourrez de nouveau utiliser l’agent dès qu’il le pourra."
+    },
+    "layout": {
+      "hideChatPane": "Masquer le volet de discussion",
+      "maximizePluginTab": "Agrandir l’onglet du plugin",
+      "restoreSplitLayout": "Restaurer la vue scindée",
+      "showChat": "Afficher le chat",
+      "showChatPane": "Afficher le volet de discussion"
     }
   },
   "plugins": {

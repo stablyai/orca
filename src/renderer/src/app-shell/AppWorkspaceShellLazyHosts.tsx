@@ -43,6 +43,7 @@ import {
   getRightSidebarTabLabel,
   RightSidebarPanelLoadingState
 } from '@/components/right-sidebar/RightSidebarPanelLoadingState'
+import { CollapsedSidebarHeaderSpacer } from './chrome/CollapsedSidebarHeaderSpacer'
 import type { AppChromeLayout } from './chrome/use-app-chrome-layout'
 import { useGitHubInstallMountWanted } from '@/lib/bots/connectors/bot-github-install-presence'
 
@@ -118,7 +119,10 @@ function RightSidebarLoadingFallback({
   onResizingChange,
   onRetry
 }: {
-  layout: Pick<AppChromeLayout, 'appRailWidth' | 'showSidebar' | 'sidebarOpen' | 'sidebarWidth'>
+  layout: Pick<
+    AppChromeLayout,
+    'appRailWidth' | 'botSidePaneMaximized' | 'showSidebar' | 'sidebarOpen' | 'sidebarWidth'
+  >
   onResizingChange?: (resizing: boolean) => void
   onRetry?: () => void
 }): React.JSX.Element {
@@ -152,6 +156,8 @@ function RightSidebarLoadingFallback({
   const panelWidth = clampRightSidebarPanelWidth(savedWidth, viewportWidth, reservedWidth)
   const resizeHandleRef = useRef<HTMLDivElement | null>(null)
   const announceDraftWidth = useWidthReadout(resizeHandleRef)
+  const maximized = layout.botSidePaneMaximized
+  const flushLeft = maximized && !layout.sidebarOpen && layout.appRailWidth === 0
   const { containerRef, isResizing, onResizeStart } = useSidebarResize<HTMLDivElement>({
     isOpen: true,
     width: panelWidth,
@@ -159,6 +165,11 @@ function RightSidebarLoadingFallback({
     maxWidth,
     deltaSign: -1,
     renderedExtraWidth: activityBarWidth,
+    applyRenderedSize: maximized
+      ? (container) => {
+          container.style.width = ''
+        }
+      : undefined,
     setWidth: setRightSidebarWidth,
     onDraftWidthChange: announceDraftWidth,
     onResizeEnd: () => onResizingChange?.(false)
@@ -185,7 +196,12 @@ function RightSidebarLoadingFallback({
     <div
       ref={containerRef}
       data-right-sidebar-open=""
-      className="relative flex-shrink-0 flex flex-row overflow-visible"
+      data-right-sidebar-maximized={maximized ? '' : undefined}
+      data-right-sidebar-flush-left={flushLeft ? '' : undefined}
+      className={cn(
+        'relative flex flex-row',
+        maximized ? 'flex-1 min-w-0 overflow-hidden' : 'flex-shrink-0 overflow-visible'
+      )}
     >
       <div
         data-right-sidebar-panel-column=""
@@ -199,6 +215,7 @@ function RightSidebarLoadingFallback({
               : 'right-sidebar-header-side-inset'
           )}
         >
+          {maximized && !layout.sidebarOpen ? <CollapsedSidebarHeaderSpacer /> : null}
           <span className="min-w-0 truncate text-2xs font-semibold uppercase tracking-wider text-foreground">
             {tabTitle}
           </span>
@@ -231,17 +248,19 @@ function RightSidebarLoadingFallback({
           )}
         </RightSidebarPanelCard>
       </div>
-      <RightSidebarResizeHandle
-        handleRef={resizeHandleRef}
-        isResizing={isResizing}
-        width={panelWidth}
-        maxWidth={maxWidth}
-        onResizeStart={(event) => {
-          onResizingChange?.(true)
-          onResizeStart(event)
-        }}
-        onWidthChange={setRightSidebarWidth}
-      />
+      {!maximized ? (
+        <RightSidebarResizeHandle
+          handleRef={resizeHandleRef}
+          isResizing={isResizing}
+          width={panelWidth}
+          maxWidth={maxWidth}
+          onResizeStart={(event) => {
+            onResizingChange?.(true)
+            onResizeStart(event)
+          }}
+          onWidthChange={setRightSidebarWidth}
+        />
+      ) : null}
       {activityBarPosition === 'side' ? (
         <div className="flex flex-col items-center w-10 min-w-[40px] bg-app-canvas side-activity-bar-windows-inset" />
       ) : null}
@@ -258,7 +277,12 @@ export function RightSidebarLazyHost({
 }: {
   layout: Pick<
     AppChromeLayout,
-    'appRailWidth' | 'showSidebar' | 'sidebarOpen' | 'sidebarWidth' | 'rightSidebarOpen'
+    | 'appRailWidth'
+    | 'botSidePaneMaximized'
+    | 'showSidebar'
+    | 'sidebarOpen'
+    | 'sidebarWidth'
+    | 'rightSidebarOpen'
   >
   children: React.ReactNode
 }): React.JSX.Element | null {

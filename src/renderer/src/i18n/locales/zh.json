@@ -30435,7 +30435,8 @@
       "pageSearch": "在此页面中搜索",
       "editorNavigateBack": "后退导航",
       "editorNavigateForward": "前进导航",
-      "editorGoToSymbolInWorkspace": "转到工作区中的符号"
+      "editorGoToSymbolInWorkspace": "转到工作区中的符号",
+      "botPageChatPaneToggle": "切换 Bot 聊天栏"
     },
     "group": {
       "global": "全局",
@@ -36369,6 +36370,13 @@
       "askAdmin": "只有管理员可以执行此操作。请联系{{names}}。",
       "adminOnly": "只有管理员可以执行此操作。",
       "teamPaused": "此智能体所在的电脑目前无法核对你的团队。恢复后，你就可以继续使用它。"
+    },
+    "layout": {
+      "hideChatPane": "隐藏聊天栏",
+      "maximizePluginTab": "最大化插件标签页",
+      "restoreSplitLayout": "恢复分屏视图",
+      "showChat": "显示聊天",
+      "showChatPane": "显示聊天栏"
     }
   },
   "speechModelUpdate": {

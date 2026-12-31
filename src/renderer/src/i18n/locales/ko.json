@@ -30341,7 +30341,8 @@
       "pageSearch": "이 페이지 검색",
       "editorNavigateBack": "뒤로 이동",
       "editorNavigateForward": "앞으로 이동",
-      "editorGoToSymbolInWorkspace": "워크스페이스에서 기호로 이동"
+      "editorGoToSymbolInWorkspace": "워크스페이스에서 기호로 이동",
+      "botPageChatPaneToggle": "봇 채팅 창 전환"
     },
     "group": {
       "global": "글로벌",
@@ -36471,6 +36472,13 @@
       "askAdmin": "관리자만 할 수 있습니다. {{names}}에게 요청하세요.",
       "adminOnly": "관리자만 할 수 있습니다.",
       "teamPaused": "이 에이전트의 컴퓨터가 지금 팀을 확인할 수 없습니다. 확인할 수 있게 되면 다시 사용할 수 있습니다."
+    },
+    "layout": {
+      "hideChatPane": "채팅 창 숨기기",
+      "maximizePluginTab": "플러그인 탭 최대화",
+      "restoreSplitLayout": "분할 보기 복원",
+      "showChat": "채팅 표시",
+      "showChatPane": "채팅 창 표시"
     }
   },
   "plugins": {

@@ -30878,7 +30878,8 @@
       "pageSearch": "Diese Seite durchsuchen",
       "editorNavigateBack": "Zurück navigieren",
       "editorNavigateForward": "Vorwärts navigieren",
-      "editorGoToSymbolInWorkspace": "Zu Symbol im Arbeitsbereich wechseln"
+      "editorGoToSymbolInWorkspace": "Zu Symbol im Arbeitsbereich wechseln",
+      "botPageChatPaneToggle": "Bot-Chat-Bereich ein-/ausblenden"
     },
     "group": {
       "global": "Global",
@@ -36327,6 +36328,13 @@
       "askAdmin": "Das kann nur ein Admin. Frag {{names}}.",
       "adminOnly": "Das kann nur ein Admin.",
       "teamPaused": "Der Computer dieses Agenten kann dein Team gerade nicht prüfen. Sobald er es wieder kann, kannst du den Agenten wieder nutzen."
+    },
+    "layout": {
+      "hideChatPane": "Chat-Bereich ausblenden",
+      "maximizePluginTab": "Plugin-Tab maximieren",
+      "restoreSplitLayout": "Geteilte Ansicht wiederherstellen",
+      "showChat": "Chat anzeigen",
+      "showChatPane": "Chat-Bereich anzeigen"
     }
   },
   "plugins": {

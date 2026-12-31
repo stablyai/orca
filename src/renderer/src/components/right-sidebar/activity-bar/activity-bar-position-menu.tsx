@@ -1,6 +1,11 @@
 import React, { useState } from 'react'
 import { Power } from 'lucide-react'
 import { toast } from 'sonner'
+import { isBotPageChatHidden } from '#shared/bots/layout/bot-page-layout'
+import {
+  isPersonWorkspaceKey,
+  physicalWorkspaceOf
+} from '#shared/workspace/identity/person-workspace-key'
 import type { ActivityBarPosition } from '#shared/ui-chrome/ui-chrome-types'
 import {
   ContextMenuContent,
@@ -12,7 +17,9 @@ import {
 } from '@/components/ui/context-menu'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useShallow } from '@/store/shallow'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { isTabWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import type { ActivityBarItem } from './activity-bar-buttons'
 import { moveStripActivity, reorderActivityOrders } from './activity-bar-arrangement'
 import { scheduleActivityBarFocusHandoff } from './activity-bar-focus-handoff'
@@ -46,6 +53,54 @@ export type ActivityBarPositionMenuProps = {
   isBotPage?: boolean
   /** Top layout: moves run only among the tabs in the strip, not those under More. */
   stripItemIds?: ReadonlySet<string>
+}
+
+function BotPageLayoutMenuItem({
+  selected,
+  activeTab,
+  onSelectTab
+}: {
+  selected: ActivityBarItem | undefined
+  activeTab: string | null
+  onSelectTab: (tab: ActivityBarItem['id']) => void
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  const { workspaceKey, chatHidden } = useAppStoreFields(
+    ['activeWorktreeId', 'botPageLayout'],
+    useShallow((state) => {
+      if (
+        isTabWindow() ||
+        !state.activeWorktreeId ||
+        isPersonWorkspaceKey(state.activeWorktreeId)
+      ) {
+        return { workspaceKey: null, chatHidden: false }
+      }
+      const key = physicalWorkspaceOf(state.activeWorktreeId)
+      return { workspaceKey: key, chatHidden: isBotPageChatHidden(state.botPageLayout, key) }
+    })
+  )
+  if (!workspaceKey) {
+    return null
+  }
+  return (
+    <>
+      <ContextMenuItem
+        onSelect={() => {
+          if (!chatHidden && selected && selected.id !== activeTab) {
+            onSelectTab(selected.id)
+          }
+          appStoreActions.setBotPageChatHidden(workspaceKey, !chatHidden)
+        }}
+      >
+        {chatHidden
+          ? t('bots.layout.showChatPane', 'Show chat pane')
+          : selected?.pluginKey
+            ? t('bots.layout.maximizePluginTab', 'Maximize plugin tab')
+            : t('bots.layout.hideChatPane', 'Hide chat pane')}
+      </ContextMenuItem>
+      <ContextMenuSeparator />
+    </>
+  )
 }
 
 export function ActivityBarPositionMenu({
@@ -99,6 +154,9 @@ export function ActivityBarPositionMenu({
   const canHide = Boolean(selected?.pluginKey && !hidden.includes(selected.id))
   return (
     <ContextMenuContent data-activity-bar-menu="">
+      {isBotPage ? (
+        <BotPageLayoutMenuItem selected={selected} activeTab={activeTab} onSelectTab={selectTab} />
+      ) : null}
       {selected && (showMoves || canHide) && (
         <>
           {showMoves && (

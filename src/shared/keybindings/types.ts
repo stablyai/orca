@@ -45,6 +45,7 @@ export type KeybindingActionId =
   | 'dashboard.toggle'
   | 'sidebar.left.toggle'
   | 'sidebar.right.toggle'
+  | 'botPage.chatPane.toggle'
   | 'sidebar.explorer.toggle'
   | 'sidebar.search.toggle'
   | 'sidebar.sourceControl.toggle'

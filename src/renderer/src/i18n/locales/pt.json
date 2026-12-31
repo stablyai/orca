@@ -30930,7 +30930,8 @@
       "botItemBack": "Voltar aos itens",
       "editorNavigateBack": "Navegar para trás",
       "editorNavigateForward": "Navegar para frente",
-      "editorGoToSymbolInWorkspace": "Ir para símbolo no espaço de trabalho"
+      "editorGoToSymbolInWorkspace": "Ir para símbolo no espaço de trabalho",
+      "botPageChatPaneToggle": "Alternar painel de chat do bot"
     },
     "group": {
       "global": "Global",
@@ -37035,6 +37036,13 @@
       "askAdmin": "Só um administrador pode fazer isso. Peça a {{names}}.",
       "adminOnly": "Só um administrador pode fazer isso.",
       "teamPaused": "O computador deste agente não consegue verificar sua equipe no momento. Você poderá usar o agente novamente quando ele conseguir."
+    },
+    "layout": {
+      "hideChatPane": "Ocultar painel de chat",
+      "maximizePluginTab": "Maximizar aba do plugin",
+      "restoreSplitLayout": "Restaurar visualização dividida",
+      "showChat": "Mostrar chat",
+      "showChatPane": "Mostrar painel de chat"
     }
   },
   "speechModelUpdate": {

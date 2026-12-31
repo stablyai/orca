@@ -291,7 +291,13 @@ export function AppWorkspaceShell(props: {
         data-bot-window={layout.botWindowMode ? '' : undefined}
       >
         {/* Keep the non-workspace titlebar from spanning the right sidebar. */}
-        <div className="flex flex-col flex-1 min-w-0 min-h-0">
+        <div
+          className={
+            layout.botSidePaneMaximized
+              ? 'flex flex-col shrink-0 min-w-0 min-h-0'
+              : 'flex flex-col flex-1 min-w-0 min-h-0'
+          }
+        >
           {/* Workspace tab groups reach the top; other pages retain the titlebar. */}
           {!layout.leftTitlebarChromeLayout.shouldMount ? (
             <div className="titlebar">
@@ -323,7 +329,16 @@ export function AppWorkspaceShell(props: {
               list={<WorktreeSidebar layout={layout} scrollRefs={sidebarScrollRefs} />}
             />
             {/* Keeps the card's frame-colored shadow off the sidebar (main.css). */}
-            <div className="flex flex-1 min-w-0 min-h-0 overflow-clip" data-shell-card-slot="">
+            <div
+              className={
+                layout.botSidePaneMaximized
+                  ? 'hidden min-w-0 min-h-0 overflow-clip'
+                  : 'flex flex-1 min-w-0 min-h-0 overflow-clip'
+              }
+              inert={layout.botSidePaneMaximized || undefined}
+              aria-hidden={layout.botSidePaneMaximized || undefined}
+              data-shell-card-slot=""
+            >
               <div
                 className="flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden"
                 data-workspace-shell-content=""
@@ -360,7 +375,9 @@ export function AppWorkspaceShell(props: {
                     }
                   >
                     {layout.shouldMountTerminalWorkbench ? (
-                      <TerminalWorkbenchContainer isVisible={layout.terminalWorkbenchVisible}>
+                      <TerminalWorkbenchContainer
+                        isVisible={layout.terminalWorkbenchVisible && !layout.botSidePaneMaximized}
+                      >
                         <Suspense fallback={null}>
                           <RecoverableRenderErrorBoundary
                             boundaryId="terminal.workbench"
