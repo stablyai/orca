@@ -195,7 +195,7 @@ async function inspect(receipt: Receipt, previous?: Offer, admitted?: Tracking) 
         liveCount += Number(row.live)
       }
     }
-    const sleeping = sleepingPanes(pick, previous?.sleeping)
+    const sleeping = sleepingPanes(pick, previous?.sleeping, keys)
     if ((!keys.size && !sleeping.size) || !pick.current()) {
       return none
     }
