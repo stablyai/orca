@@ -12,7 +12,7 @@ const JOURNAL_TEMPORARY = /^[A-Za-z0-9_-]{1,128}\.json\.(\d+)\.\d+\.[0-9a-f]+\.t
 // Spares a write another instance may still be finishing.
 const TEMPORARY_SWEEP_MIN_AGE_MS = 60_000
 
-export type MigrationJournalDirectory<T extends { migrationId: string }> = {
+type MigrationJournalDirectory<T extends { migrationId: string }> = {
   directory: (userDataPath: string) => string
   /** Throws rather than skipping an unreadable record. */
   list: (userDataPath: string) => T[]
