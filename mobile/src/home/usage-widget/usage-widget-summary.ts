@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { parseJsonOrNull } from '#shared/json/parse-json-or-null'
 import type { AccountsSnapshot, ProviderRateLimits } from '../../accounts/accounts-snapshot'
 import { resolveUsageWindowRows } from '../../accounts/usage/usage-window-rows'
 import type { Translate } from '../../i18n/mobile-i18n'
@@ -183,18 +184,11 @@ export function parseUsageWidgetSummary(
   raw: string | null,
   t: Translate
 ): UsageWidgetSummary | null {
-  if (!raw) {
-    return null
+  const value = parseJsonOrNull(raw ?? '')
+  const parsed = UsageWidgetSummarySchema.safeParse(value)
+  if (parsed.success) {
+    return parsed.data
   }
-  try {
-    const value: unknown = JSON.parse(raw)
-    const parsed = UsageWidgetSummarySchema.safeParse(value)
-    if (parsed.success) {
-      return parsed.data
-    }
-    const legacy = LegacySummarySchema.safeParse(value)
-    return legacy.success ? fromLegacy(legacy.data, t) : null
-  } catch {
-    return null
-  }
+  const legacy = LegacySummarySchema.safeParse(value)
+  return legacy.success ? fromLegacy(legacy.data, t) : null
 }

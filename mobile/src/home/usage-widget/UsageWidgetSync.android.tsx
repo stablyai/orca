@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useEffect, useRef, useState } from 'react'
 import { OrcaUsageWidget } from '../../../modules/orca-usage-widget/src'
-import { normalizeUsagePercentageDisplay } from '../../../../src/shared/agent-usage/display/usage-percentage-display'
+import { normalizeUsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
 import {
   setUsagePercentageDisplay,
   USAGE_PERCENTAGE_DISPLAY_KEY,

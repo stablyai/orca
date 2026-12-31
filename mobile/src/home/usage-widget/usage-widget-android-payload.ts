@@ -1,5 +1,5 @@
-import type { UsagePercentageDisplay } from '../../../../src/shared/agent-usage/display/usage-percentage-display'
-import { getProviderDisplayName } from '../../../../src/shared/agent-usage/display/usage-provider-windows'
+import type { UsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
+import { getProviderDisplayName } from '#shared/agent-usage/display/usage-provider-windows'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { formatCompactUnit } from '../../worktree/agent-lineage/agent-row-display'
 import type { UsageWidgetSummary } from './usage-widget-summary'

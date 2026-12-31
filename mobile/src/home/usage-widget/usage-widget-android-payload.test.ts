@@ -1,5 +1,5 @@
 import { afterAll, expect, it } from 'vitest'
-import { SUPPORTED_UI_LOCALES } from '../../../../src/shared/i18n/ui-locale'
+import { SUPPORTED_UI_LOCALES } from '#shared/i18n/ui-locale'
 import { activateMobileUiLocale, translate } from '../../i18n/mobile-i18n'
 import { formatCompactUnit } from '../../worktree/agent-lineage/agent-row-display'
 import {
