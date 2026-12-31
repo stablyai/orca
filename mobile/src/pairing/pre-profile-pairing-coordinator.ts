@@ -1,7 +1,7 @@
 import { Platform } from 'react-native'
 import { connect, type ConnectOptions } from '../transport/rpc/direct-rpc-connect'
 import { resolvePairingHostIdentity, savePairedHost } from '../host-catalog/host-store'
-import type { PairingOffer } from '../../../src/shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+import type { PairingOffer } from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import { isPairingRelayRpcUnavailable } from './pairing-relay-rpc-unavailable'
 import {
   relayCredentialProvision,

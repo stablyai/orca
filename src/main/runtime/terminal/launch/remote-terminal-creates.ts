@@ -10,7 +10,7 @@ import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-c
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import { PTY_CONTROLLER_LIST_TIMEOUT_MS } from '../lifecycle/pty-controller-inventory-budget'
 
-export type RemoteTerminalCreatesHost = {
+type RemoteTerminalCreatesHost = {
   resolveLaunchScope(
     selector: string,
     options: { wslUserAct?: boolean }

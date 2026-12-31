@@ -62,7 +62,7 @@ type WriteAdmissionContext = Pick<
   'controller' | 'view' | 'snapshot' | 'ready' | 'providerStarting' | 'isCurrentContext'
 >
 
-export function admitsStructuredAgentSessionOption(
+function admitsStructuredAgentSessionOption(
   context: WriteAdmissionContext,
   id: string,
   value: SessionOptionValue

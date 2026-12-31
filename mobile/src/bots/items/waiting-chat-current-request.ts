@@ -1,10 +1,10 @@
 // What a waiting chat asks now, read for its Needs you row without opening the chat: the write fence
 // from one history read and the prompt from the host's current requests.
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
-import type { AgentJournalRenderItem } from '../../../../src/shared/agent-session/journal/agent-session-journal-types'
-import { AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY } from '../../../../src/shared/agent-session/requests/agent-session-current-requests-capability'
-import { createAgentSessionCurrentRequestsReader } from '../../../../src/shared/agent-session/requests/agent-session-current-requests-reader'
-import { createNonSecureContextUuid } from '../../../../src/shared/identifiers/non-secure-context-uuid'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY } from '#shared/agent-session/requests/agent-session-current-requests-capability'
+import { createAgentSessionCurrentRequestsReader } from '#shared/agent-session/requests/agent-session-current-requests-reader'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { structuredAgentSessionHostSupport } from '../../session/native-chat/agent-session/mobile-structured-agent-session-host-support'
 import {
@@ -19,7 +19,7 @@ import type {
 } from '../../session/native-chat/input/prompts/mobile-structured-agent-prompts'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useRouteRelaysCapability } from '../../worktree/execution-hosts/workspace-server-context'
-import { subscribeToNothing } from '../../../../src/shared/collections/subscribe-to-nothing'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export type WaitingChatRequest = {
   fence: number

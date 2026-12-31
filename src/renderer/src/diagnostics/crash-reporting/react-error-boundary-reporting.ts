@@ -57,7 +57,7 @@ async function collectRendererErrorContext(): Promise<RendererErrorContext> {
   }
 }
 
-export function buildReactErrorBoundaryReportArgs({
+function buildReactErrorBoundaryReportArgs({
   boundaryId,
   surface,
   error,

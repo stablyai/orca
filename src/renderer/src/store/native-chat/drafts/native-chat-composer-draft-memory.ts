@@ -1,5 +1,5 @@
 import type { LoadBookkeeping } from './native-chat-composer-draft-load'
-import type { AgentPickerRetainedSetup } from '../../../../../shared/agent-launch/picker/agent-launch-picker-authority'
+import type { AgentPickerRetainedSetup } from '#shared/agent-launch/picker/agent-launch-picker-authority'
 import {
   currentDraftScope,
   captureLaunchDraftDestination,
@@ -7,7 +7,7 @@ import {
   nativeChatLaunchPromptDraftOwner,
   retainLaunchDraftSource
 } from './native-chat-launch-draft-source'
-import type { AgentPickerDraft } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
+import type { AgentPickerDraft } from '#shared/agent-launch/picker/agent-launch-picker'
 
 import { sameNativeChatComposerDraftDocument } from './native-chat-composer-draft-comparison'
 import type { NativeChatComposerDraftAddition } from './native-chat-composer-draft-addition'
@@ -34,6 +34,106 @@ export type UnconfirmedDraftChange = {
 }
 
 export const records = new Map<string, DraftRecord>()
+// Sweep callers pass `<store>/<upload id>` and every attachment sits directly inside it.
+const draftScopesByImageDir = new Map<string, Map<string, number>>()
+
+export function draftScopesWithLocalImageIn(
+  uploadDir: string
+): ReadonlyMap<string, number> | undefined {
+  return draftScopesByImageDir.get(uploadDir)
+}
+
+function eligibleLocalImagePath(image: NativeChatComposerDraftImage): string | undefined {
+  if (image.unavailableName !== undefined || image.connectionId) {
+    return undefined
+  }
+  return image.path || undefined
+}
+
+function adjustDraftImageDir(scope: string, path: string, delta: number): void {
+  const slash = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))
+  if (slash < 0) {
+    return
+  }
+  const dir = path.slice(0, slash)
+  let scopes = draftScopesByImageDir.get(dir)
+  const next = (scopes?.get(scope) ?? 0) + delta
+  if (next > 0) {
+    if (!scopes) {
+      scopes = new Map()
+      draftScopesByImageDir.set(dir, scopes)
+    }
+    scopes.set(scope, next)
+  } else if (scopes) {
+    scopes.delete(scope)
+    if (scopes.size === 0) {
+      draftScopesByImageDir.delete(dir)
+    }
+  }
+}
+
+function updateDraftImageDirIndex(
+  scope: string,
+  previous?: readonly NativeChatComposerDraftImage[],
+  next?: readonly NativeChatComposerDraftImage[]
+): void {
+  if (previous === next || (!previous?.length && !next?.length)) {
+    return
+  }
+  const prevList = previous ?? []
+  const nextList = next ?? []
+  let start = 0
+  const minLen = Math.min(prevList.length, nextList.length)
+  while (
+    start < minLen &&
+    eligibleLocalImagePath(prevList[start]) === eligibleLocalImagePath(nextList[start])
+  ) {
+    start++
+  }
+  let prevEnd = prevList.length
+  let nextEnd = nextList.length
+  while (
+    prevEnd > start &&
+    nextEnd > start &&
+    eligibleLocalImagePath(prevList[prevEnd - 1]) === eligibleLocalImagePath(nextList[nextEnd - 1])
+  ) {
+    prevEnd--
+    nextEnd--
+  }
+  if (start === prevEnd && start === nextEnd) {
+    return
+  }
+  if (start === prevEnd || start === nextEnd) {
+    const delta = start === prevEnd ? 1 : -1
+    const list = start === prevEnd ? nextList : prevList
+    const end = start === prevEnd ? nextEnd : prevEnd
+    for (let i = start; i < end; i++) {
+      const path = eligibleLocalImagePath(list[i])
+      if (path) {
+        adjustDraftImageDir(scope, path, delta)
+      }
+    }
+    return
+  }
+  const deltas = new Map<string, number>()
+  for (let i = start; i < prevEnd; i++) {
+    const path = eligibleLocalImagePath(prevList[i])
+    if (path) {
+      deltas.set(path, (deltas.get(path) ?? 0) - 1)
+    }
+  }
+  for (let i = start; i < nextEnd; i++) {
+    const path = eligibleLocalImagePath(nextList[i])
+    if (path) {
+      deltas.set(path, (deltas.get(path) ?? 0) + 1)
+    }
+  }
+  for (const [path, delta] of deltas) {
+    if (delta !== 0) {
+      adjustDraftImageDir(scope, path, delta)
+    }
+  }
+}
 export type NativeChatDraftPosition = (
   | { at: 'loaded' | 'end' }
   | { at: 'selection'; from: number; to: number }
@@ -77,6 +177,7 @@ export function installNativeChatDraftRecord(
   } else {
     records.delete(scope)
   }
+  updateDraftImageDirIndex(scope, previous?.images, draft?.images)
   reconcileNativeChatStagedDraft(scope, draft)
 }
 
@@ -158,6 +259,25 @@ export const load: LoadBookkeeping = {
   deletionsBeforeLoad: []
 }
 
+let draftInventoryVersion = 0
+const draftInventoryListeners = new Set<() => void>()
+
+export function subscribeToNativeChatComposerDraftInventory(listener: () => void): () => void {
+  draftInventoryListeners.add(listener)
+  return () => {
+    draftInventoryListeners.delete(listener)
+  }
+}
+
+export function getNativeChatComposerDraftInventoryVersion(): number {
+  return draftInventoryVersion
+}
+
+export function notifyNativeChatComposerDraftInventory(): void {
+  draftInventoryVersion += 1
+  draftInventoryListeners.forEach((listener) => listener())
+}
+
 let lastSavedAt = 0
 
 /** Monotonic within a run, so drafts changed in the same millisecond still age in order. */
@@ -211,6 +331,7 @@ export function clearDraftMemoryForTests(): void {
     retireNativeChatDraftPosition(draft)
   }
   records.clear()
+  draftScopesByImageDir.clear()
   dirtyScopes.clear()
   unconfirmed.clear()
   deferredRemovals.clear()

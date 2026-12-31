@@ -15,7 +15,7 @@ export type RuntimeHostResourceResult =
   | { status: 'unreachable' }
   | { status: 'update-required' }
 
-export type RuntimeHostResourceCall = (environmentId: string) => Promise<unknown>
+type RuntimeHostResourceCall = (environmentId: string) => Promise<unknown>
 
 /** Null when the reply arrives after the asking view stopped wanting it, so it is never parsed. */
 export async function readRuntimeHostResources(

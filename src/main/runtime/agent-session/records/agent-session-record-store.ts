@@ -1,16 +1,16 @@
 import { readSavedMove, movedRecord, type ChatMoveCommand } from './agent-session-move'
 import { recordHomeTitles, type TeammateHomeBots } from './agent-session-record-home-names'
-import type * as usageLimitContinue from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
+import type * as usageLimitContinue from '#shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import { AgentSessionClearIndex } from './agent-session-record-lineage'
 import { backfillAgentSessionPermissionModes } from '../ownership/agent-session-permission-backfill'
 import { createAgentSessionConversationReceipts } from './agent-session-conversation-receipts'
 import type {
   AgentSessionExecutionLocation,
   AgentSessionRecord
-} from '../../../../shared/agent-session/lifecycle/agent-session-record'
+} from '#shared/agent-session/lifecycle/agent-session-record'
 import { readAgentSessionWorkspaceAttention } from './agent-session-workspace-attention'
 import type { AgentSessionConversationKeys } from './agent-session-conversation-key-index'
-import type { AgentSessionOptionsReplacement } from '../../../../shared/agent-session/options/protocol/agent-session-options-replacement'
+import type { AgentSessionOptionsReplacement } from '#shared/agent-session/options/protocol/agent-session-options-replacement'
 import type { AtRestAgentSessionOptionsReplacement } from './agent-session-record-options'
 import type { AgentSessionRecordCommand } from './agent-session-record-command'
 import type { DeletedChat, DeletedChats } from '../../../native-chat/chat-deletion/deleted-chats'

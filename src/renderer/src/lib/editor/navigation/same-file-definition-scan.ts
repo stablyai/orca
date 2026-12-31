@@ -1,5 +1,10 @@
 import type { Node, Tree } from '@vscode/tree-sitter-wasm'
-import { findGoPackageQualifier, type GoPackageQualifier } from './go-package-qualifier'
+import {
+  findGoLocalDeclaration,
+  findGoPackageQualifier,
+  type GoPackageQualifier
+} from './go-package-qualifier'
+import { findJavaLocalDeclaration } from './java-local-definition'
 import type { TreeSitterGrammarId } from './language-grammar-registry'
 import {
   findNameBindings,
@@ -14,6 +19,7 @@ import type {
   SymbolDefinitionTarget
 } from './symbol-definition-resolver'
 import { findModuleQualifier, type ModuleQualifier } from './module-qualifier'
+import { findRustLocalDeclaration } from './rust-local-definition'
 import {
   bindsPythonName,
   collectSymbolCaptures,
@@ -144,6 +150,11 @@ export async function scanSameFileDefinitions(
     grammarId,
     sourceText,
     (tree, grammar) => {
+      const rustLocal =
+        grammarId === 'rust' ? findRustLocalDeclaration(tree, symbolName, lineNumber, column) : null
+      if (rustLocal) {
+        return { sites: [], importStatementsText: null, localBinding: nodeToSite(rustLocal) }
+      }
       const captures = collectSymbolCaptures(tree, grammar, symbolName, { grammarId, lineNumber })
       if (!captures) {
         return unavailable
@@ -162,6 +173,24 @@ export async function scanSameFileDefinitions(
           : null
       if (localBinding) {
         return { sites: [], importStatementsText: null, localBinding: nodeToSite(localBinding) }
+      }
+      if (grammarId === 'go' && !moduleScopeOnly) {
+        const user = findNameNodeAtCursor(tree, symbolName, lineNumber, column)
+        const local = user && findGoLocalDeclaration(user)
+        if (local) {
+          // Hover shows the line of a listed `var` or `const`, but has none for a parameter.
+          const isListed = captures.definitionNodes.some((node) => node.id === local.id)
+          return isListed
+            ? { sites: [nodeToSite(local)], importStatementsText: null }
+            : { sites: [], importStatementsText: null, localBinding: nodeToSite(local) }
+        }
+      }
+      const javaLocal =
+        grammarId === 'java' && !moduleScopeOnly
+          ? findJavaLocalDeclaration(tree, symbolName, lineNumber, column)
+          : null
+      if (javaLocal) {
+        return { sites: [], importStatementsText: null, localBinding: nodeToSite(javaLocal) }
       }
       // `app::Color c;` and `Color::Red` name a type, never the method in `app::Theme::Color() {}`.
       const isCppType =

@@ -1,13 +1,13 @@
 // Who can ask › Add people: the desktop's BotWhoCanAskPicker as a page. Who can ask already comes first,
 // ticked; ticking adds and unticking takes out, once saved.
 import { useEffect, useState } from 'react'
-import type { BotMember } from '../../../../src/shared/bot-types'
+import type { BotMember } from '#shared/bot-types'
 import {
   foundAsMember,
   tellNamesakesApart,
   type BotPeopleFound,
   type BotPersonFound
-} from '../../../../src/shared/bots/access/bot-people-found'
+} from '#shared/bots/access/bot-people-found'
 import {
   memberTickChanges,
   memberTickRoom,
@@ -15,8 +15,8 @@ import {
   openMemberTicks,
   type BotMemberChanges,
   type BotMemberTicks
-} from '../../../../src/shared/bots/access/bot-member-ticks'
-import { memberSearchText } from '../../../../src/shared/bots/access/bot-member-search-text'
+} from '#shared/bots/access/bot-member-ticks'
+import { memberSearchText } from '#shared/bots/access/bot-member-search-text'
 import { MobileSearchField } from '../../components/controls/MobileSearchField'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
@@ -190,11 +190,16 @@ export function MobileBotWhoCanAskPicker(props: {
       <SheetHeader
         title={t('bots.whoCanAsk.addPeople', 'Add people')}
         subtitle={connector.title}
-        leading={{ label: t('bots.whoCanAsk.cancel', 'Cancel'), onPress: props.onCancel }}
+        leading={{
+          label: t('bots.whoCanAsk.cancel', 'Cancel'),
+          symbol: 'close',
+          onPress: props.onCancel
+        }}
         trailing={
           differs
             ? {
                 label: t('common.save', 'Save'),
+                symbol: 'check',
                 onPress: () =>
                   props.onSave(
                     { ...changes, added: tellNamesakesApart(changes.added, everyone) },

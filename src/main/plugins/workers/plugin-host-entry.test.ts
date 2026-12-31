@@ -4,12 +4,12 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { pluginEvent } from '../../../shared/plugins/frames/plugin-protocol'
+import { pluginEvent } from '#shared/plugins/frames/plugin-protocol'
 import {
   PLUGIN_CONNECTION_SHUTDOWN_GRACE_MS,
   PLUGIN_WORKER_SHUTDOWN_GRACE_MS,
   WORKER_EVENTS
-} from '../../../shared/plugins/workers/plugin-host-protocol'
+} from '#shared/plugins/workers/plugin-host-protocol'
 import { pluginWorkerLaunchOptions } from './parent-process/plugin-worker-env'
 
 function parentSource(backend: boolean, holdsConnection: boolean): string {

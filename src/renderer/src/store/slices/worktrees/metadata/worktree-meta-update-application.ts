@@ -42,7 +42,7 @@ export function withoutErasedRequiredWorktreeFields(
 }
 
 /** Applies normalized worktree metadata onto a row, preserving `worktree` identity when unchanged. */
-export function applyWorktreeMetaToRow<
+function applyWorktreeMetaToRow<
   T extends Pick<Worktree, 'branch' | 'displayName' | 'displayNameMode'> &
     Partial<WorktreeMeta> &
     Record<string, unknown>
