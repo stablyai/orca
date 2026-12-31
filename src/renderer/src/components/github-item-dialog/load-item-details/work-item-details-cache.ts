@@ -253,7 +253,7 @@ export function markUserActionWorkItemDetailsRead(
   userActionDetailsReads.add(read)
 }
 
-// An issue's saved body drops `pending` so a read started before it settles superseded.
+// A saved body drops `pending` so a read started before it settles superseded.
 // A retired ordinary read owes one replacement; a retired Refresh read is retried by its own loop.
 export function patchCachedWorkItemBody(
   cacheKey: string,
@@ -264,14 +264,13 @@ export function patchCachedWorkItemBody(
   if (!prev?.details) {
     return
   }
-  const supersedesRead = prev.details.item.type === 'issue'
   const retiresOrdinaryRead =
-    supersedesRead && prev.pending !== undefined && !userActionDetailsReads.has(prev.pending)
+    prev.pending !== undefined && !userActionDetailsReads.has(prev.pending)
   touchWorkItemDetailsCache(cacheKey, {
     ...prev,
     details: { ...prev.details, body, ...representation },
     fetchedAt: prev.fetchedAt && Date.now(),
-    pending: supersedesRead ? undefined : prev.pending,
+    pending: undefined,
     rereadOwed: retiresOrdinaryRead ? true : prev.rereadOwed,
     error: undefined,
     errorCode: undefined

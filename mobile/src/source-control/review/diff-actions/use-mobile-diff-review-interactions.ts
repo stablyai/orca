@@ -130,6 +130,7 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
     worktreeId,
     screenState,
     currentItem,
+    sheet,
     readLatestDiff,
     composerBody,
     saveReviewNotes
@@ -259,7 +260,10 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
       }
       clearSavedNote(composerBody)
       sheets.closeSheet('range', sheet)
-      await sendNoteNow(saved.comment, targets)
+      // Closed while it was saved: the note stays on its line, unsent.
+      if (!saved.closed) {
+        await sendNoteNow(saved.comment, targets)
+      }
       return { ok: true }
     },
     // Staging drops the file from the uncommitted queue; land on the file after it, wrapping from the last.

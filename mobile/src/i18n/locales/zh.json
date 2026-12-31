@@ -1999,7 +1999,7 @@
       "resetting": "正在重置…",
       "resettingLabel": "正在重置 Codex 速率限制",
       "scopedHint": "为 {{scopeLabel}} 使用一次已获得的重置额度",
-      "useReset": "使用重置额度",
+      "useReset": "使用",
       "useResetLabel": "使用 Codex 速率限制重置额度"
     },
     "customKeyModal": {
@@ -8605,6 +8605,7 @@
       "nothingToReport": "没有需要汇报的内容",
       "mentionOwnChats": "你的其他聊天",
       "mentionPaused": "已暂停",
+      "mentionNameOnHost": "{{host}} 上的 {{name}}",
       "mentionChatsLoadFailed": "无法加载聊天"
     },
     "access": {
@@ -9201,7 +9202,7 @@
         "slackRefusedReason": "Slack 拒绝设置该应用：{{reason}}",
         "unknownBot": "Orca Cloud 尚未识别此 bot。请过一分钟后重试",
         "wrongWorkspace": "此 bot 的 Slack 应用位于另一个工作区。请先将其从 Slack 中移除",
-        "workspaceLimit": "此 bot 已在 {{count}} 个 Slack 工作区中，达到上限。请先将其从其中一个工作区移除，然后重试",
+        "workspaceLimit": "此 bot 已达到 {{count}} 个 Slack 工作区的上限，包括尚未安装的工作区。请每次将它从一个工作区中移除，然后重试",
         "notInstalled": "请先将此 bot 添加到 Slack",
         "unreachable": "无法连接到 Orca Cloud。请检查网络连接，然后重试",
         "appLimit": "此 Slack 工作区已达到应用数量上限。请在 Slack 中移除应用以腾出空间，或升级 Slack 套餐，然后重试。",

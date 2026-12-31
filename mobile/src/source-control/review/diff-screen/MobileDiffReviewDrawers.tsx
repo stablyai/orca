@@ -255,9 +255,9 @@ function NoteComposerContent({
             ? t('components.diffReviewDrawers.editNote', 'Edit note')
             : t('components.diffReviewDrawers.fileNote', 'File note')
         }
-        {...(controller.currentItem
-          ? { subtitle: getRuntimePathBasename(controller.currentItem.filePath) }
-          : {})}
+        subtitle={getRuntimePathBasename(
+          composer.mode === 'edit' ? composer.comment.filePath : composer.item.filePath
+        )}
         leading={{ label: t('common.cancel', 'Cancel'), symbol: 'close', onPress: onCancel }}
         trailing={{
           label: t('common.save', 'Save'),

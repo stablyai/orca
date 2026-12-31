@@ -53,6 +53,9 @@ type MessageBoxProps = Omit<
   style?: StyleProp<ViewStyle>
 }
 
+// The box of a field, for a list that keeps it over the keyboard.
+const MESSAGE_BOX = { dataSet: { messageBox: '' } }
+
 // Multi-line text in the chat composer's box, with its controls in a row underneath.
 export function MessageBox({
   value,
@@ -93,6 +96,7 @@ export function MessageBox({
   const maxHeight = lines ? linesHeight(lines.max, lineHeight) : MESSAGE_MAX_HEIGHT
   return (
     <View
+      {...MESSAGE_BOX}
       style={[
         styles.box,
         // A box with its own controls is the chat composer; a bare one is a grouped row, like TextField.

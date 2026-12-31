@@ -39,27 +39,22 @@ export function MobileDiffReviewRangeSheet({
   const prSheetStyles = useThemedStyles(prSheetStylesSheet)
   const t = useMobileTranslation()
   const { picked } = range
+  const [openedOn] = useState(controller.currentItem)
   // Only the file the lines were picked in; another file's lines never take this note.
   const item = controller.currentItem?.key === picked.itemKey ? controller.currentItem : null
-  const closeSheet = controller.closeSheet
-  useEffect(() => {
-    if (!item) {
-      closeSheet('range', range)
-    }
-  }, [closeSheet, item, range])
   const { agent, agentName, targets } = useNotesTargets(controller)
   const [destination, setDestination] = useState<'agent' | 'github'>('agent')
   const [busy, setBusy] = useState(false)
   const [postError, setPostError] = useActionError(controller.connState === 'connected')
   const body = controller.composerBody.trim()
-  // An agent's edit moves the lines while the note is written, or takes them away: then it has nowhere to go.
+  // An agent moves the lines while the note is written, or takes them or their file away: then it has nowhere to go.
   const { diffState } = controller
   const placed = useMemo(
-    () => (diffState.kind === 'ready' ? placePickedLines(picked, diffState.lines) : null),
-    [diffState, picked]
+    () => (item && diffState.kind === 'ready' ? placePickedLines(picked, diffState.lines) : null),
+    [diffState, item, picked]
   )
   const lines = placed ?? picked
-  const linesGone = item !== null && placed === null
+  const linesGone = placed === null
   const onGitHub = gitHubCommentRange(controller.github, item, lines) !== null
   const toGitHub = onGitHub && destination === 'github'
   // GitHub stopped taking these lines (the branch moved, say): Send waits for the agent row, never posts elsewhere.
@@ -126,7 +121,7 @@ export function MobileDiffReviewRangeSheet({
     <KeyboardAvoidingView behavior={hostOs() === 'ios' ? 'padding' : undefined}>
       <SheetHeader
         title={title}
-        {...(item ? { subtitle: getRuntimePathBasename(item.filePath) } : {})}
+        {...(openedOn ? { subtitle: getRuntimePathBasename(openedOn.filePath) } : {})}
         leading={{
           label: t('common.cancel', 'Cancel'),
           symbol: 'close',
