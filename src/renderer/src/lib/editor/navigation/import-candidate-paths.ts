@@ -208,6 +208,15 @@ export function buildRelativeImportCandidates(
     return directory === null ? [] : buildEcmascriptIndexCandidates(directory)
   }
 
+  // Dots alone name the enclosing package, even when it is the workspace root.
+  if (family === 'python' && /^\.+$/.test(specifier)) {
+    const init = resolvePythonRelativeSpecifier(currentDirParts, `${specifier}__init__`)
+    if (!init) {
+      return []
+    }
+    return passive ? [`${init}.py`] : [`${init}.py`, `${init}.pyi`]
+  }
+
   const resolvedBase =
     family === 'python'
       ? resolvePythonRelativeSpecifier(currentDirParts, specifier)

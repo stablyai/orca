@@ -231,9 +231,11 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
     expect(wildcardMatch?.candidates).toContain('src/main/java/com/acme/p11/Mode.java')
   })
 
-  it('follows a renamed relative export only when the package does not rebind it', async () => {
+  it('resolves Python aliases in the enclosing package without following a rebound export', async () => {
     const implementation = 'def _build(): return 1\n\nclass Other:\n    def _build(self): pass'
     const files: Record<string, string> = {
+      '/repo/__init__.py': 'class Other:\n    def build(self): pass\n\ndef build(): return 1',
+      '/repo/build.py': 'VALUE = 2',
       '/repo/pkg/__init__.py':
         'from .impl import (_other as other, _build as build)\n\ndef local():\n    build = 42\n    def build(): pass',
       '/repo/pkg/impl.py': implementation,
@@ -245,14 +247,14 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
       '/repo/updated/__init__.py': 'from .impl import _build as build\nbuild += 1',
       '/repo/updated/impl.py': '_build = 1'
     }
-    const resolveIn = (pkg: string) =>
+    const resolveIn = (pkg: string, from = '.') =>
       resolveSymbolDefinitions(
         {
           worktreePath: '/repo',
           filePath: `/repo/${pkg}/caller.py`,
           relativePath: `${pkg}/caller.py`,
           languageId: 'python',
-          sourceText: 'from . import build as make\nmake()',
+          sourceText: `from ${from} import build as make\nmake()`,
           lineText: 'make()',
           lineNumber: 2,
           column: 1,
@@ -265,6 +267,9 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
           searchFiles: async () => ({ files: [], totalMatches: 0, truncated: false })
         }
       )
+    expect(await resolveIn('pkg', '..')).toMatchObject([
+      { relativePath: '__init__.py', line: 4, column: 5 }
+    ])
     expect(await resolveIn('conditional')).toEqual([])
     expect(await resolveIn('deleted')).toEqual([])
     expect(await resolveIn('updated')).toEqual([])

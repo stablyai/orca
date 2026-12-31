@@ -24,12 +24,13 @@ const BLADE_TEMPLATE_PATH = /\.blade\.php$/i
 export function pythonPackageImportsName(
   initContent: string,
   name: string,
-  initRelativePath: string
+  initRelativePath: string,
+  moduleImports?: string | null
 ): boolean {
   const importText = stripPythonTripleQuotedStrings(initContent)
   return (
     PYTHON_STAR_IMPORT.test(importText) ||
-    findPythonNamedBinding(importText, name, initRelativePath) === 'reexport'
+    findPythonNamedBinding(moduleImports ?? importText, name, initRelativePath) === 'reexport'
   )
 }
 

@@ -108,11 +108,11 @@ export async function resolveDirectImportDefinitions(
     if (resolvedImport && localImport.isNamespace) {
       return [toModuleStartTarget(resolvedImport)]
     }
-    if (
+    const pythonPackage =
       family === 'python' &&
-      !params.passive &&
-      resolvedImport?.relativePath.endsWith('/__init__.pyi')
-    ) {
+      resolvedImport &&
+      PYTHON_PACKAGE_INIT_PATH.test(resolvedImport.relativePath)
+    if (pythonPackage && !params.passive && resolvedImport.relativePath.endsWith('.pyi')) {
       const { importedName } = localImport
       const pythonSubmoduleCandidates = buildRelativeImportCandidates(
         resolvedImport.relativePath,
@@ -122,11 +122,13 @@ export async function resolveDirectImportDefinitions(
       return resolvePythonFromImport(
         { candidates: [resolvedImport.relativePath], importedName, pythonSubmoduleCandidates },
         params,
-        followPythonReexport
+        // Do not pick a platform branch by following re-exports from a root stub.
+        resolvedImport.relativePath === '__init__.pyi' ? null : followPythonReexport
       )
     }
     const targetGrammar = resolvedImport ? resolveGrammarForFile(resolvedImport.relativePath) : null
     let targetContent: string | null = null
+    let moduleImports: string | null = null
     if (resolvedImport && targetGrammar) {
       const fileData = await host.readFile(resolvedImport.filePath).catch(() => null)
       if (signal?.aborted) {
@@ -163,11 +165,14 @@ export async function resolveDirectImportDefinitions(
               return renamed
             }
           }
-          const sites = await params.findDefs(
-            targetGrammar.id,
-            fileData.content,
-            localImport.importedName
-          )
+          let sites: SymbolDefinitionSite[]
+          if (pythonPackage) {
+            const scan = await scanPythonModule(targetContent, localImport.importedName)
+            moduleImports = scan.importStatementsText
+            sites = withLineContent(scan.sites, targetContent)
+          } else {
+            sites = await params.findDefs(targetGrammar.id, targetContent, localImport.importedName)
+          }
           if (signal?.aborted) {
             return []
           }
@@ -182,14 +187,15 @@ export async function resolveDirectImportDefinitions(
       !params.passive &&
       family === 'python' &&
       localImport.specifier.startsWith('.') &&
-      (!resolvedImport || PYTHON_PACKAGE_INIT_PATH.test(resolvedImport.relativePath)) &&
+      (!resolvedImport || pythonPackage) &&
       !(
         targetContent &&
         resolvedImport &&
         pythonPackageImportsName(
           targetContent,
           localImport.importedName,
-          resolvedImport.relativePath
+          resolvedImport.relativePath,
+          moduleImports
         )
       )
     ) {
@@ -387,18 +393,13 @@ async function resolvePythonPackageAlias(
   if (!data || data.isBinary || data.content.length > MAX_PARSE_BYTES || signal?.aborted) {
     return []
   }
-  // A class method with the original name cannot be imported from the module.
-  const { sites } = await scanSameFileDefinitions(
-    'python',
-    data.content,
-    alias.importedName,
-    1,
-    1,
-    {
-      moduleScopeOnly: true
-    }
-  )
+  const { sites } = await scanPythonModule(data.content, alias.importedName)
   return signal?.aborted
     ? []
     : withLineContent(sites, data.content).map((site) => ({ ...target, ...site }))
+}
+
+// A method or nested function does not bind the package export.
+function scanPythonModule(content: string, name: string) {
+  return scanSameFileDefinitions('python', content, name, 1, 1, { moduleScopeOnly: true })
 }
