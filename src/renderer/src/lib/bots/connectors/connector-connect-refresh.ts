@@ -3,11 +3,11 @@ import type { ConnectorConnectSource } from '#shared/connectors/connector-cloud-
 import type { ConnectorLinkedAccount } from '#shared/connectors/connector-connect-result'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import { refreshBotDiscord } from './bot-discord-state'
-import { refreshBotGitHub } from './bot-github-state'
-import { refreshBotLinear } from './bot-linear-state'
-import { refreshBotTeams } from './bot-teams-state'
-import { refreshConnectorLinks } from './connector-links-state'
+import { refreshBotDiscord } from '@/lib/bot-discord-state'
+import { refreshBotGitHub } from '@/lib/bot-github-state'
+import { refreshBotLinear } from '@/lib/bot-linear-state'
+import { refreshBotTeams } from '@/lib/bot-teams-state'
+import { refreshConnectorLinks } from '@/lib/connector-links-state'
 
 const REFRESH: Record<
   ConnectorConnectSource,

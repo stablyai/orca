@@ -1,6 +1,7 @@
 import { STRIP_TINTED_TOOLBAR_CLASS } from '@/components/tab-group/panel/tab-group-frame'
 import { ArrowLeft, ArrowRight, RefreshCw, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import {
@@ -85,26 +86,40 @@ export function BrowserNavigationControlRow({
         }}
       >
         {!hideBack ? (
-          <Button
-            size="icon-xs"
-            variant="muted-field-icon"
-            onClick={controls.goBack}
-            disabled={!controls.canGoBack}
-            aria-label={t('browser.navigation.back', 'Back')}
-          >
-            <ArrowLeft className="size-3.5" />
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                size="icon-xs"
+                variant="muted-field-icon"
+                onClick={controls.goBack}
+                disabled={!controls.canGoBack}
+                aria-label={t('browser.navigation.back', 'Back')}
+              >
+                <ArrowLeft className="size-3.5" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" sideOffset={4}>
+              {t('browser.navigation.back', 'Back')}
+            </TooltipContent>
+          </Tooltip>
         ) : null}
         {!hideForward ? (
-          <Button
-            size="icon-xs"
-            variant="muted-field-icon"
-            onClick={controls.goForward}
-            disabled={!controls.canGoForward}
-            aria-label={t('browser.navigation.forward', 'Forward')}
-          >
-            <ArrowRight className="size-3.5" />
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                size="icon-xs"
+                variant="muted-field-icon"
+                onClick={controls.goForward}
+                disabled={!controls.canGoForward}
+                aria-label={t('browser.navigation.forward', 'Forward')}
+              >
+                <ArrowRight className="size-3.5" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" sideOffset={4}>
+              {t('browser.navigation.forward', 'Forward')}
+            </TooltipContent>
+          </Tooltip>
         ) : null}
         {!hideReload
           ? (reloadControl ?? (
