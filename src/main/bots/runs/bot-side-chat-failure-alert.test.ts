@@ -14,7 +14,11 @@ import { JournalSqlScope } from '../../native-chat/agent-session-journal/chat-re
 import { readJournalDomainTurnAttribution } from '../../native-chat/agent-session-journal/chat-reads/journal-domain-turn-attribution'
 import { readJournalDomainOperationWindow } from '../../native-chat/agent-session-journal/operation-window/journal-domain-operation-window'
 import { AgentSessionJournalError } from '../../native-chat/agent-session-journal/writing/journal-write-guards'
-import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { StructuredAgentSessionUsageLimitContinue } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-continue'
+import {
+  getStructuredAgentSessionHost,
+  setStructuredAgentSessionHost
+} from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { StructuredAgentSessionObservedWork } from '../../native-chat/agent-session-wire/observations/structured-agent-session-observed-work'
 import type { StructuredAgentSessionRequestFailure } from '../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
@@ -370,3 +374,35 @@ it('alerts Home Chat once for a side-chat failure and ignores replay and concurr
   expect(mail[0]!.body).not.toContain('secret-token-12345')
   expect(woke).toEqual([{ to: `orca_session_id:${HOME}`, type: 'status' }])
 })
+
+it.each(['refused', 'spent', 'new limit'])(
+  'reports a %s continuation once when the account walk ends',
+  async (kind) => {
+    const root = writeTurn(SIDE, 'root', 'completed', 'failure')
+    const itemId = kind === 'spent' ? writeTurn(SIDE, 'next', 'completed', 'failure') : root
+    const cut = {
+      turnItemId: kind === 'new limit' ? 'later-limit' : root,
+      chain: 0,
+      resetsAt: now + 1000,
+      signedOut:
+        kind === 'new limit'
+          ? undefined
+          : kind === 'spent'
+            ? { cause: 'quota', at: now, turnItemId: itemId }
+            : { at: now }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the switch decision and the latest journal cut are read.
+    const limit = new StructuredAgentSessionUsageLimitContinue({
+      host: { store: { getRecord: () => record(SIDE) } },
+      now: () => now,
+      sessions: new Map(),
+      readLoadedCut: async () => cut,
+      accountSwitch: { bind: () => {}, awaitSwitch: async () => 'stays' }
+    } as never)
+    Object.assign(getStructuredAgentSessionHost()!, { usageLimitContinue: limit })
+    const failure = failedTurn(SIDE, itemId, { errorKind: 'usageLimitReached' })
+    await settleBotRequestFailure(runtime(), failure)
+    await settleBotRequestFailure(runtime(), failure)
+    expect(homeMail().map((m) => m.id)).toEqual([sideChatFailureAlertId(SIDE, failure)])
+  }
+)
