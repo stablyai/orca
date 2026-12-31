@@ -36,7 +36,7 @@ export function askedByLine(write: BotWriteTurn | null): string | null {
 }
 
 /** The longest "asked by" line, so it always fits beside the text it ends (Docs comments cap at 2,048). */
-export const ASKED_BY_MAX_CHARS = 140
+const ASKED_BY_MAX_CHARS = 140
 
 /** Names drop into "and N others" until the line fits; a long first name is cut, keeping the bot. */
 function clippedAskedBy(names: string[], botName: string): string {
