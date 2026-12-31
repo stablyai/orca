@@ -1,5 +1,9 @@
 import type { AgentSessionModelCatalogResult } from '../../../../shared/agent-session/agent-session-wire'
-import { getAgentSessionOptionCatalog } from '../../../../shared/agent-session/options/agent-session-option-catalog'
+import {
+  getAgentSessionOptionCatalog,
+  getAgentSessionOptionLaunchCatalog
+} from '../../../../shared/agent-session/options/agent-session-option-catalog'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { optionCatalogAgent } from '../../../../shared/agent-session/options/option-catalog-agent'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 import { agentPickerModelFromCatalogModel } from '../../../../shared/agent-launch/picker/agent-launch-picker-catalog'
@@ -16,6 +20,17 @@ export function agentPickerListsCliModels(entry: Pick<AgentPickerEntry, 'agent'>
   return (
     !isNativeChatAgent(optionCatalogAgent(entry.agent)) &&
     getAgentSessionOptionCatalog(entry.agent)?.listModels !== undefined
+  )
+}
+
+/** Agents with no model listing whose model IDs only pass through a terminal launch flag (Freehand). */
+export function agentPickerModelIsFlagOnly(agent: TuiAgent): boolean {
+  const catalog = getAgentSessionOptionLaunchCatalog(optionCatalogAgent(agent))
+  return (
+    !isNativeChatAgent(optionCatalogAgent(agent)) &&
+    !agentPickerListsCliModels({ agent }) &&
+    Boolean(catalog?.modelApply.launchArgs) &&
+    (catalog?.models.length ?? 0) === 0
   )
 }
 

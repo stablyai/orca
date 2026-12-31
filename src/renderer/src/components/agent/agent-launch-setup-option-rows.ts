@@ -13,6 +13,7 @@ import {
 import { ULTRACODE_EFFORT } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import { withLaunchEffortDefault } from './agent-launch-setup-default-effort'
 import { terminalIgnoresEffort } from './agent-model-start-detail'
+import { agentPickerModelIsFlagOnly } from './agent-launch-picker-cli-model-catalog'
 import { translate } from '@/i18n/i18n'
 import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
 import type { Translate } from '@/i18n/use-translate'
@@ -277,6 +278,8 @@ export function agentLaunchSetupCatalogState(
               : null
   const commandRefused =
     surface === 'chat' && entry.catalog.unavailable?.reason === 'agentCommandNotRunnable'
+  // Flag-only agents (Freehand) run on their own config model; never show a listing failure or loading note.
+  const flagOnlyModel = agentPickerModelIsFlagOnly(entry.agent) && models.length === 0
   const catalogMessage = catalogPending
     ? t('agentPicker.catalogLoading', 'Loading models…')
     : commandRefused
@@ -295,7 +298,12 @@ export function agentLaunchSetupCatalogState(
             : null))
   // Retry reads the models again in place; an empty or unsupported answer would just repeat.
   const catalogRetryable = missing !== null && !commandRefused
-  return { hasModels, catalogPending, catalogMessage, catalogRetryable }
+  return {
+    hasModels,
+    catalogPending,
+    catalogMessage: flagOnlyModel ? null : catalogMessage,
+    catalogRetryable: flagOnlyModel ? false : catalogRetryable
+  }
 }
 
 export function agentLaunchSetupModelRows(

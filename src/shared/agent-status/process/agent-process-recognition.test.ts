@@ -87,6 +87,8 @@ it.each([
   [`${freehandPython} hello world models`, 'freehand'],
   [`${freehandPython} fix the failing check`, 'freehand'],
   [`${freehandPython} "the check is broken models"`, 'freehand'],
+  // Accepted tradeoff, not an open bug: flattened `fix status failed` and unquoted `fix status failed` give the
+  // same tokens. Filtering first-leftover `status` protects long-lived subcommand servers even though it drops that prompt.
   [`${freehandPython} fix status failed`, null],
   [`${freehandPython} fix the status failed`, 'freehand'],
   [`${freehandPython} fix check`, null],

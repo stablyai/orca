@@ -12,7 +12,8 @@ const FREEHAND_EFFORT: CatalogOption = {
       value,
       label: value
     })),
-    defaultValue: 'high'
+    // Freehand's own config decides the effort when none is sent.
+    defaultValue: ''
   },
   apply: agentChoiceCliApply(
     'freehand',

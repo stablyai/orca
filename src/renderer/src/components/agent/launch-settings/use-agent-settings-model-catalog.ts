@@ -27,6 +27,7 @@ import { useAppStore } from '@/store'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import {
   agentPickerListsCliModels,
+  agentPickerModelIsFlagOnly,
   readAgentPickerCliModelCatalog
 } from '../agent-launch-picker-cli-model-catalog'
 import { resolveWorktreeModelDiscoveryRuntime } from '../../native-chat/session/options/catalog/native-chat-session-option-discovery'
@@ -105,7 +106,12 @@ export function useAgentSettingsModelCatalog(
       : isLocal
         ? { kind: 'local' }
         : null
-    if (!readTarget || !key || !sourceControlActionAgentPicksModel(agent)) {
+    if (
+      !readTarget ||
+      !key ||
+      !sourceControlActionAgentPicksModel(agent) ||
+      agentPickerModelIsFlagOnly(agent)
+    ) {
       return
     }
     let stale = false
@@ -188,6 +194,7 @@ export function useAgentSettingsModelCatalog(
       !demandedModel ||
       !settledCatalog ||
       !sourceControlActionAgentPicksModel(agent) ||
+      agentPickerModelIsFlagOnly(agent) ||
       (isLocal && agentPickerListsCliModels({ agent }))
     ) {
       return

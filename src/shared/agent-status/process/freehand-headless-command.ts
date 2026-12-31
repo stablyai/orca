@@ -191,10 +191,10 @@ function isFreehandInteractiveRepl(argv: readonly string[]): boolean {
   let sawPromptTailWord = false
   while (i < rest.length) {
     if (pattern[i] !== 'O') {
-      // ps command= flattens quoted argv without quotes: `freehand "fix the failing check"` arrives as
-      // `fix the failing check`, and first_message() strips only `fix`. Only the first leftover positional can
-      // reach subparsers dispatch (`hello acp` runs `acp`); later words are prompt tail text even when they name
-      // a subcommand. Unquoted invalid-choice argv exits at once and never persists in snapshots.
+      // macOS ps command= drops quotes: `freehand "fix status failed"` and `freehand fix status failed` arrive as
+      // the same tokens. Only the first leftover positional can dispatch a subcommand (`hello acp` runs `acp`); later
+      // words are prompt text. Tradeoff: a quoted prompt like "fix status failed" can lose REPL identity because
+      // status is a subcommand, but keeping that filter keeps long-lived acp/web servers out of TUI handling.
       if (
         pattern[i] !== 'A' ||
         !hasFirst ||

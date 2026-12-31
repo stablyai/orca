@@ -169,11 +169,12 @@ export function bindStartupDraftPaste(session: StartupDraftPasteSession): void {
       worktreeId: session.deps.worktreeId,
       tabId: session.deps.tabId,
       agent,
-      submitted: false
+      submitted: false,
+      droppedText: session.startupDraftPrompt ?? undefined
     }).onTimeout()
   }
   const onStartupDraftDeadline = (): void => {
-    if (session.startupDraftAgent === 'codex') {
+    if (session.startupDraftAgent === 'codex' || session.startupDraftAgent === 'freehand') {
       return abandonStartupDraft()
     }
     startupDraftHardTimer = null

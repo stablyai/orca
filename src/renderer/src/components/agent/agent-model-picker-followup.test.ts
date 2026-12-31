@@ -5,6 +5,8 @@ import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-
 import { agentPickerModelRowKey } from '#shared/agent-launch/picker/agent-launch-picker-groups'
 import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
 import { agentModelHomeSections } from './agent-model-home-sections'
+import { agentLaunchSetupCatalogState } from './agent-launch-setup-option-rows'
+import { agentPickerModelIsFlagOnly } from './agent-launch-picker-cli-model-catalog'
 import { PENDING_GROUP_ROWS, type AgentModelPickerRow } from './AgentModelPickerSection'
 
 function makeModels(count: number): AgentSessionModelOption[] {
@@ -119,4 +121,49 @@ it('keeps pending group row count, reserved height, and expand/fold controls sta
   expect(withDefault?.rows).toHaveLength(PENDING_GROUP_ROWS)
   expect(withDefault?.rows[0]?.key).toBe(agentPickerModelRowKey('claude'))
   expect(withDefault?.rows.at(-1)?.key).toBe('more:claude')
+})
+
+it('shows no unavailable or loading model note for flag-only Freehand launch setup', () => {
+  const freehand: AgentPickerEntry = {
+    ...makeEntry([]),
+    agent: 'freehand',
+    label: 'Freehand',
+    surfaces: ['terminal'],
+    defaultSurface: 'terminal',
+    catalog: { origin: 'unknown' },
+    catalogRead: undefined
+  }
+  expect(agentLaunchSetupCatalogState(freehand, [], undefined, 'terminal')).toEqual({
+    hasModels: false,
+    catalogPending: false,
+    catalogMessage: null,
+    catalogRetryable: false
+  })
+  expect(
+    agentLaunchSetupCatalogState(freehand, [], 'foo/bar', 'terminal').catalogMessage
+  ).toBeNull()
+
+  // Other agents with an unknown listing still surface their catalog message; listed agents stay clean.
+  const unknownOther: AgentPickerEntry = { ...makeEntry([]), catalogRead: undefined }
+  expect(
+    agentLaunchSetupCatalogState(unknownOther, [], undefined, 'terminal').catalogMessage
+  ).not.toBeNull()
+  expect(
+    agentLaunchSetupCatalogState(
+      makeEntry(makeModels(1)),
+      [{ id: 'model-1' }],
+      undefined,
+      'terminal'
+    )
+  ).toEqual({
+    hasModels: true,
+    catalogPending: false,
+    catalogMessage: null,
+    catalogRetryable: false
+  })
+
+  expect(agentPickerModelIsFlagOnly('freehand')).toBe(true)
+  for (const agent of ['claude', 'codex', 'grok', 'zcode', 'minimax-code', 'muse'] as const) {
+    expect(agentPickerModelIsFlagOnly(agent)).toBe(false)
+  }
 })
