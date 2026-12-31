@@ -16,7 +16,7 @@ import type { JournalAutomaticSubmissionFacts } from '../journal-automatic-submi
 
 export type JournalMailCustody = readonly (readonly [string, QueuedMessageOwed])[]
 
-export type JournalWriterStoreEffect = Extract<JournalWriterEffect, { kind: 'store' }>
+type JournalWriterStoreEffect = Extract<JournalWriterEffect, { kind: 'store' }>
 
 /** Host-memory facts a command needs; the writer never calls back into the host mid-transaction. */
 export type JournalWriterHostFacts = {
@@ -46,7 +46,7 @@ export type JournalWriterHostFacts = {
 
 export type JournalStopSettleFact = { sequence: number; settle: JournalStopSettle }
 
-export type JournalRewoundFacts = {
+type JournalRewoundFacts = {
   cursor: AgentJournalCursor
   cancel: UsageLimitContinueIdentity | null
 }

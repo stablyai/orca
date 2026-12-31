@@ -41,7 +41,7 @@ type StagedSave = {
   idleTimer: ReturnType<typeof setTimeout>
 }
 
-export type StagedFileSavesDeps = {
+type StagedFileSavesDeps = {
   /** The profile's private staging folder; null refuses staged saves. */
   stagingDir: () => string | null
   limits?: typeof STAGED_FILE_SAVE_LIMITS

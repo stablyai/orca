@@ -5,14 +5,14 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
   type ExecutionHostId
-} from '../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   repoMarkKey,
   resolveRepoMarkAppearances
-} from '../../../src/shared/repository/appearance/repo-mark-appearance'
-import { DEFAULT_REPO_BADGE_COLOR } from '../../../src/shared/repository/appearance/repo-badge-color'
-import { suggestRepoMonogram } from '../../../src/shared/repository/appearance/repo-monogram'
-import { getRepoIdFromWorktreeId } from '../../../src/shared/worktree/id'
+} from '#shared/repository/appearance/repo-mark-appearance'
+import { DEFAULT_REPO_BADGE_COLOR } from '#shared/repository/appearance/repo-badge-color'
+import { suggestRepoMonogram } from '#shared/repository/appearance/repo-monogram'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import type { AgentListRow } from '../agents/agent-list-rows'
 import {
   hostRepoCatalogQuery,

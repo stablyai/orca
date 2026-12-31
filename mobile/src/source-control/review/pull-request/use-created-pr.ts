@@ -1,8 +1,8 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
-import type { PRCheckDetail } from '../../../../../src/shared/github/checks/check-types'
-import type { PRInfo } from '../../../../../src/shared/github/pull-requests/pull-request-types'
-import { normalizeHostedReviewHeadRef } from '../../../../../src/shared/source-control/hosted-review/hosted-review-refs'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import { normalizeHostedReviewHeadRef } from '#shared/source-control/hosted-review/hosted-review-refs'
 import { hostQueryKey } from '../../../query/host-query-key'
 import {
   prChecksQuery,
