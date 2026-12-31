@@ -11119,6 +11119,15 @@
   },
   "whatsNew": {
     "title": "Novedades",
-    "page": "Página {{number}} de {{count}}"
+    "page": "Página {{number}} de {{count}}",
+    "threads": {
+      "listTitle": "Hilos, ahora en tu teléfono",
+      "listBody": "Todos los chats de todos tus equipos en una lista. Los que requieren tu atención están arriba.",
+      "doneTitle": "Desliza cuando termines",
+      "doneBody": "Desliza un hilo a la izquierda para marcarlo como hecho y cerrar su pestaña. Pruébalo con este.",
+      "snoozeTitle": "Pospón para más tarde",
+      "snoozeBody": "Vuelve a la hora que elijas, o antes si te necesita.",
+      "open": "Abrir Hilos"
+    }
   }
 }

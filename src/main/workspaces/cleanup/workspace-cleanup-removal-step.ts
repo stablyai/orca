@@ -2,6 +2,7 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { getEffectiveHooksFromConfig } from '../../workspace-hooks/effective-hook-config'
 import { readHooksFileAsync } from '../../workspace-hooks/hooks'
+import { mayHideArchiveScript } from '#shared/workspace-setup/orca-yaml-hidden-archive'
 import {
   evaluateWorkspaceCleanup,
   keepFolderWorkspaceSiblings,
@@ -39,9 +40,11 @@ async function mayHaveArchiveScript(
   repo: WorkspaceCleanupWorkspace['repo'],
   checkoutPath: string
 ): Promise<boolean> {
-  const { hooks, unreadable } = await readHooksFileAsync(checkoutPath)
+  const { hooks, unreadable, text } = await readHooksFileAsync(checkoutPath)
   // A broken orca.yaml may name one; the project's source policy still decides whether it counts.
-  const config = unreadable ? { scripts: { archive: 'unreadable' } } : hooks
+  const unclear =
+    unreadable || (text !== undefined && !hooks?.scripts.archive && mayHideArchiveScript(text))
+  const config = unclear ? { scripts: { archive: 'unreadable' } } : hooks
   return Boolean(getEffectiveHooksFromConfig(repo, config)?.scripts.archive)
 }
 

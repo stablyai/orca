@@ -11119,6 +11119,15 @@
   },
   "whatsNew": {
     "title": "Nouveautés",
-    "page": "Page {{number}} sur {{count}}"
+    "page": "Page {{number}} sur {{count}}",
+    "threads": {
+      "listTitle": "Les discussions, maintenant sur votre téléphone",
+      "listBody": "Toutes les discussions de tous vos ordinateurs dans une seule liste. Celles qui ont besoin de vous sont en haut.",
+      "doneTitle": "Balayez quand vous avez fini",
+      "doneBody": "Balayez une discussion vers la gauche pour la marquer comme terminée et fermer son onglet. Essayez sur celle-ci.",
+      "snoozeTitle": "Reportez à plus tard",
+      "snoozeBody": "Elle revient à l’heure choisie, ou plus tôt si elle a besoin de vous.",
+      "open": "Ouvrir Discussions"
+    }
   }
 }

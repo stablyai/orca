@@ -100,8 +100,14 @@ export function AccountDirectory({
   }
   const codex = useAddAccount(model, 'codex', revealAddition)
   const claude = useAddAccount(model, 'claude', revealAddition)
+  const codexForm =
+    model.codexLoginUrl && !codex.pending ? (
+      <CodexLoginLinkNotice url={model.codexLoginUrl} />
+    ) : (
+      codex.row
+    )
   const signIn = (id: string) =>
-    id === 'accounts-codex' ? codex.row : id === 'accounts-claude' ? claude.row : null
+    id === 'accounts-codex' ? codexForm : id === 'accounts-claude' ? claude.row : null
   const add = (id: string) =>
     id === 'accounts-codex' ? codex.button : id === 'accounts-claude' ? claude.button : null
   const signInNew = (provider: 'claude' | 'codex') =>
@@ -168,7 +174,6 @@ export function AccountDirectory({
       />
       {codex.otherHostPrompt}
       {claude.otherHostPrompt}
-      {!model.isRemoteAccountScope && !codex.pending && <CodexLoginLinkNotice />}
       {!searchingSettings && (
         <div className="flex items-center gap-2">
           <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md border border-border bg-input/30 pl-2.5 pr-1 text-muted-foreground focus-within:ring-2 focus-within:ring-ring/50">
