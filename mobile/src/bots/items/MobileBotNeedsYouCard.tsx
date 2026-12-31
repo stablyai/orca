@@ -20,6 +20,7 @@ export function MobileBotNeedsYouCard({
   leading,
   trailing,
   media,
+  links,
   unreachable = false,
   disabled,
   checked,
@@ -42,6 +43,8 @@ export function MobileBotNeedsYouCard({
   /** Its age, on the first line. */
   trailing?: ReactNode
   media?: ReactNode
+  /** Tappable separately from the head, even when the card has no inline answers. */
+  links?: ReactNode
   /** The phone can't open it where it runs. */
   unreachable?: boolean
   disabled: boolean
@@ -109,6 +112,7 @@ export function MobileBotNeedsYouCard({
           ) : null}
         </View>
       </Pressable>
+      {links}
       {children}
     </View>
   )
