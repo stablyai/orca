@@ -7,7 +7,7 @@ import { NativeChatNewRowsAnnouncement } from './viewport/new-rows/NativeChatNew
 import { useNativeChatNewRowsMarker } from './viewport/new-rows/native-chat-new-rows-marker'
 import { useNativeChatRowTypography } from './viewport/virtualization/use-native-chat-row-typography'
 import { useNativeChatShownRows } from './conversation/slots/use-native-chat-shown-rows'
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { nativeChatShowsTurnDiffSummary } from '#shared/native-chat/settings/native-chat-appearance-settings'
 import { useNativeChatTranscriptProjection } from './conversation/projection/use-native-chat-transcript-projection'
@@ -36,7 +36,10 @@ import {
 } from './conversation/slots/native-chat-transcript-slot-selection'
 import { parentQueueSendsNext } from './conversation/slots/native-chat-transcript-input'
 import { useNativeChatTranscriptSlots } from './conversation/slots/use-native-chat-transcript-slots'
-import { useNativeChatFoldedCutTurn } from './conversation/slots/use-native-chat-folded-cut-turn'
+import {
+  useNativeChatFoldedCutTurn,
+  useNativeChatShownCutTurn
+} from './conversation/slots/use-native-chat-folded-cut-turn'
 import { useNativeChatTranscriptWindow } from './viewport/virtualization/use-native-chat-transcript-window'
 import { nativeChatCatchUp } from './viewport/history/native-chat-catch-up'
 import { useNativeChatKeptPage } from './viewport/history/use-native-chat-kept-page'
@@ -189,11 +192,11 @@ export function NativeChatMessageList({
     turnStatuses,
     reading: historyRetention.reading
   })
-  const [shownCutTurnKey, setShownCutTurnKey] = useState<string>()
-  const foldedCutTurnKey = useNativeChatFoldedCutTurn(
+  const { foldedCutTurnKey, showCutTurn } = useNativeChatFoldedCutTurn(
+    transcriptKey,
     turnRows,
     expandedTurnIds,
-    shownCutTurnKey,
+    hasMore,
     journalItems?.[0]?.sequence
   )
   const displayWorking = working || holdingWork
@@ -317,9 +320,8 @@ export function NativeChatMessageList({
     loadingEarlier: paging,
     loadEarlier
   })
-  if (foldedCutTurnKey !== undefined && showOlderHistory && !olderHistory.isAutoLoadEnabled) {
-    setShownCutTurnKey(foldedCutTurnKey)
-  }
+  const loadingStopped = showOlderHistory && !olderHistory.isAutoLoadEnabled
+  useNativeChatShownCutTurn(loadingStopped ? foldedCutTurnKey : undefined, showCutTurn)
   useNativeChatSelectionHoldsPlace(historyRetention.selecting, catchUp, transcriptScroll.holdPlace)
   const rail = useNativeChatMessageRail({
     scrollRef,
