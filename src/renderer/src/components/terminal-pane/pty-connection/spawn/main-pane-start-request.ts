@@ -172,9 +172,16 @@ export function armHeldPaneStartRetry(
   }
   const retry = (): Promise<PaneOwnerRetryOutcome> =>
     new Promise((resolve) => {
+      const stream = session.transportStreamGeneration
       const sent = startPaneThroughMain(session, {
-        // Every earlier Retry still waits on main's start; they share one attach.
-        attach: () => resolve((attaching ??= attach())),
+        // Retries waiting on the same start share one attach; a refused one is already answered.
+        attach: () => {
+          if (session.runtimeEnvironmentId && stream === session.transportStreamGeneration) {
+            // No wait attached the pane for this start; an attach the server refused before it is still idle.
+            session.transport.reopenAfterHostReturned?.()
+          }
+          resolve((attaching ??= attach()))
+        },
         refused: (next) => {
           if (next && next !== shownReason) {
             clearPaneStartFailure(session, shownReason)

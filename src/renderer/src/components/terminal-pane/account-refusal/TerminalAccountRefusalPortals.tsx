@@ -2,6 +2,7 @@ import { Suspense } from 'react'
 import { createPortal } from 'react-dom'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
+import { offersPaneOwnerRetry } from '../pty-connection/host-ownership/pane-owner-recovery'
 import { terminalErrorForPane } from '../errors/terminal-error-accumulation'
 
 const TerminalAccountRefusalView = lazy(() =>
@@ -35,6 +36,7 @@ export function TerminalAccountRefusalPortals({
               <Suspense fallback={null}>
                 <TerminalAccountRefusalView
                   refusal={refusal}
+                  canRetry={() => offersPaneOwnerRetry(paneTransportsRef.current.get(pane.id))}
                   lightSurface={appearance.titleUsesLightSurface}
                   background={appearance.paneTitleBackground}
                   onRetry={async () => {

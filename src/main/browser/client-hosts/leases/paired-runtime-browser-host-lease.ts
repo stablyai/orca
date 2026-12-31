@@ -169,6 +169,8 @@ export class PairedRuntimeBrowserHostLease {
     if (this.closed || this.reconnectPromise) {
       return
     }
+    // The server replays unanswered commands in order. Old submissions could overtake them.
+    this.commandResultSettler.releaseAll()
     try {
       this.options.onTransportLost?.(error)
     } catch (callbackError) {

@@ -6,10 +6,12 @@ import { TerminalAccountRefusalView } from './TerminalAccountRefusalView'
 /** Both terminal backgrounds side by side, so each app theme also shows the opposite terminal. */
 function Panes({
   refusal,
-  height
+  height,
+  canRetry = true
 }: {
   refusal: DataAccountRefusal
   height: number
+  canRetry?: boolean
 }): React.JSX.Element {
   return (
     <div className="grid grid-cols-2">
@@ -17,6 +19,7 @@ function Panes({
         <div key={theme} className="relative" style={{ height }}>
           <TerminalAccountRefusalView
             refusal={refusal}
+            canRetry={() => canRetry}
             lightSurface={theme.includes('Light')}
             background={DEFAULT_TERMINAL_THEMES[theme].background ?? ''}
             onRetry={() => new Promise(() => {})}
@@ -36,6 +39,13 @@ export const removed = defineFixture({
 export const unreadable = defineFixture({
   width: 1334,
   render: () => <Panes refusal={{ provider: 'opencode', reason: 'unreadable' }} height={768} />
+})
+
+export const unreadableWithoutRetry = defineFixture({
+  width: 1334,
+  render: () => (
+    <Panes refusal={{ provider: 'opencode', reason: 'unreadable' }} height={768} canRetry={false} />
+  )
 })
 
 export const trying = defineFixture({
