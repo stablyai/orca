@@ -80,7 +80,7 @@ export function MobileNativeChatComposerPromptSuggestionSurface({
         <View style={styles.surface}>
           <MobileNativeChatComposerField
             {...fieldProps}
-            styleQuotes
+            styleMarkdown
             dictationPreview={dictationPreview}
             // The pill or ghost overlay draws its own prompt; an empty field sizes to its placeholder.
             placeholder={collapsed || showsGhost ? undefined : fieldPlaceholder}

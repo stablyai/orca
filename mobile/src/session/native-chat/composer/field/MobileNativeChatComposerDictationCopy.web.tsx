@@ -2,9 +2,8 @@ import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'rea
 import { botMentionText } from '#shared/native-chat/input/composer/dom/bot-mention'
 import * as S from '../../../../components/composer-input/composer-input-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { spacing } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import { mobileQuotePrefixes, QUOTE_BORDER } from './mobile-composer-quotes.web'
+import { draftMarkdown } from './mobile-composer-markdown-lines'
 import { MobilePromptPill } from './MobileBotMentionPill.web'
 import {
   IMAGE_REFERENCE_NODE,
@@ -32,7 +31,7 @@ export const FIELD_TEXT_STYLE: CSSProperties = {
 
 export function DictationCopy(props: {
   preview: NonNullable<MobileNativeChatComposerFieldProps['dictationPreview']>
-  styleQuotes: boolean
+  styleMarkdown: boolean
   skillToken: string | null
   bots: MobileNativeChatComposerFieldProps['mentionBots']
   imageCount: number
@@ -56,22 +55,48 @@ export function DictationCopy(props: {
   const hasDraftRanges = skill.length < preview.before.length || heardEnd < full.length
   const markers =
     imageCount > 0 && hasDraftRanges ? imageMarkersAt(full, imageCount) : EMPTY_MARKERS
-  const quotes = props.styleQuotes ? mobileQuotePrefixes(full) : undefined
+  const styles = props.styleMarkdown ? draftMarkdown(full).lines : undefined
   const rows: ReactNode[][] = [[]]
-  let prefix = quotes?.get(0) ?? 0
+  let column = skill.length
   const newLine = () => {
-    if (quotes?.size) {
-      prefix = quotes.get(rows.length) ?? 0
+    column = 0
+    if (styles?.size) {
       rows.push([])
     } else {
       rows[0].push('\n')
     }
   }
-  // A marker can straddle the draft and the live transcript.
-  const visibleText = (text: string) => {
-    const visible = text.slice(prefix)
-    prefix = Math.max(0, prefix - text.length)
-    return visible
+  // A styled run can straddle the draft, a pill and the live transcript.
+  const visibleText = (text: string): ReactNode => {
+    const runs = styles?.get(rows.length - 1)?.runs
+    const start = column
+    column += text.length
+    if (!runs?.length) {
+      return text
+    }
+    const parts: ReactNode[] = []
+    let offset = 0
+    for (const run of runs) {
+      if (run.to <= start || run.from >= column) {
+        continue
+      }
+      const from = Math.max(0, run.from - start)
+      const to = Math.min(text.length, run.to - start)
+      parts.push(text.slice(offset, from))
+      const hidden = run.className === 'mc-md-marker' || run.className === 'mc-md-blank'
+      const repeatedIcon =
+        run.from < start && (run.className === 'mc-md-task' || run.className === 'mc-md-checked')
+      if (!hidden && !repeatedIcon) {
+        parts.push(
+          <span key={from} className={run.className}>
+            {text.slice(from, to)}
+          </span>
+        )
+      }
+      offset = to
+    }
+    parts.push(text.slice(offset))
+    return parts
   }
   if (skill) {
     rows[0].push(
@@ -107,6 +132,7 @@ export function DictationCopy(props: {
             part.type === IMAGE_REFERENCE_NODE
               ? imageMarker(part.attrs?.number).length
               : botMentionText(part.attrs).length
+          column += cursor - start
           nodes.push(
             <MobilePromptPill
               key={start}
@@ -121,7 +147,7 @@ export function DictationCopy(props: {
     }
   }
   draft(skill.length, preview.before.length)
-  const speech = quotes?.size ? preview.text.split('\n') : [preview.text]
+  const speech = styles?.size ? preview.text.split('\n') : [preview.text]
   for (const [index, text] of speech.entries()) {
     if (index > 0) {
       newLine()
@@ -134,12 +160,6 @@ export function DictationCopy(props: {
   }
   rows[rows.length - 1].push(<span key="heard" ref={heard} />)
   draft(heardEnd, full.length)
-  const quoteStyle = {
-    '--mobile-quote-rule': colors.markdownRule,
-    borderInlineStart: QUOTE_BORDER,
-    paddingInlineStart: spacing.md,
-    color: colors.textSecondary
-  }
   return (
     <div
       ref={frame}
@@ -147,11 +167,12 @@ export function DictationCopy(props: {
       style={{ gridArea: '1 / 1', overflow: 'hidden', maxHeight, pointerEvents: 'none' }}
     >
       <div style={{ ...FIELD_TEXT_STYLE, position: 'relative', color: colors.textPrimary }}>
-        {quotes?.size
+        {styles?.size
           ? rows.map((row, index) => (
               <div
                 key={index}
-                style={{ minHeight: S.COMPOSER_LINE_HEIGHT, ...(quotes.has(index) && quoteStyle) }}
+                className={'mc-md-line ' + (styles.get(index)?.className ?? '')}
+                style={{ minHeight: S.COMPOSER_LINE_HEIGHT }}
               >
                 {row}
               </div>
