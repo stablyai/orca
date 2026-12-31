@@ -157,7 +157,7 @@ export async function startDesktopBackendRuntimeHost(args: {
     setTerminalViewAttributes(config.terminalViewAttributes)
   }
   const terminalIpcHost = createBackendTerminalIpcHost(
-    createBackendNoticeSurface(notifyHost, (signal) =>
+    createBackendNoticeSurface(callHost, (signal) =>
       control.call(
         BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
         { op: 'desktopAway' },
