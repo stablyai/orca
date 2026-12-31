@@ -77,8 +77,7 @@ jobs:
           done
 
       # Its own folder: checkout empties the one it uses.
-      - name: Checkout the publication wait
-        if: inputs.wait_for_mac_job != ''
+      - name: Checkout publication scripts
         uses: actions/checkout@v6
         with:
           ref: ${{ github.workflow_sha }}
@@ -115,7 +114,7 @@ jobs:
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
         run: |
           set -euo pipefail
-          draft="$(gh release view "$TAG" --repo "stablyai/orca-$CHANNEL" --json isDraft --jq '.isDraft')"
+          draft="$(node .workflow-tools/config/scripts/release/publication/github-refusals.mjs release view "$TAG" --repo "stablyai/orca-$CHANNEL" --json isDraft --jq '.isDraft')"
           if [[ "$draft" != false ]]; then
             echo "::error::Release $TAG is not live; refusing to publish Linux artifacts."
             exit 1
@@ -160,7 +159,7 @@ jobs:
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
         run: |
           set -euo pipefail
-          assets="$(gh release view "$TAG" --repo "stablyai/orca-$CHANNEL" --json assets --jq '.assets[].name')"
+          assets="$(node .workflow-tools/config/scripts/release/publication/github-refusals.mjs release view "$TAG" --repo "stablyai/orca-$CHANNEL" --json assets --jq '.assets[].name')"
           for required in \
             latest-linux.yml \
             orca-linux.AppImage \
