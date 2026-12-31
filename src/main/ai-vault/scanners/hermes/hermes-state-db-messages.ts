@@ -266,10 +266,12 @@ function bodyColumns(
         : source
   // Only select the original prompt. An image-only turn has an empty string,
   // which SQLite's byte-limited substr on an empty blob turns into NULL.
+  // Multimodal text is matched uncut, so its prompt must be too.
+  const typedAsk = "json_extract(m.display_metadata, '$.typed_ask')"
   const ask = has('display_metadata')
     ? `CASE WHEN m.role = 'user' AND json_valid(m.display_metadata)
         THEN CASE WHEN json_type(m.display_metadata, '$.typed_ask') = 'text'
-          THEN coalesce(${limited("json_extract(m.display_metadata, '$.typed_ask')")}, '') END END`
+          THEN coalesce(CASE WHEN ${MULTIMODAL_ARRAY} THEN ${typedAsk} ELSE ${limited(typedAsk)} END, '') END END`
     : 'NULL'
   return [
     'm.id',
