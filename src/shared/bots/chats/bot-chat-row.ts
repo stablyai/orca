@@ -31,6 +31,11 @@ export type BotChatUnreachable = 'ended' | 'other-host' | 'unverifiable'
 /** What `orca bot chats close` did with one chat; `reason` says in words why it stayed open.
  *  `tab-closed`: it answers a conversation in another app, so only its tab went. */
 export type BotChatCloseOutcome = { chatId: string; title: string | null } & (
-  | { status: 'closed' | 'already-closed' | 'tab-closed' }
+  | {
+      status: 'closed' | 'tab-closed'
+      /** Local worktrees created from this chat that may leave the sidebar when idle. */
+      unpinnedWorktreeIds?: string[]
+    }
+  | { status: 'already-closed' }
   | { status: 'refused'; reason: string }
 )
