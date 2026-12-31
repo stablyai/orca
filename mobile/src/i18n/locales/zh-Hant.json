@@ -4629,7 +4629,6 @@
       "checks": "檢查項目"
     },
     "markdownReader": {
-      "changedOnDesktop": "已在電腦上變更",
       "copyLoaded": "複製已載入內容",
       "loading": "正在載入文件…",
       "discard": "放棄",

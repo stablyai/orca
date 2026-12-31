@@ -3221,10 +3221,10 @@
     "filePreviewResponse": {
       "binaryUnavailable": "Vorschau für Binärdateien nicht verfügbar",
       "bytes": "{{size}} B",
-      "fileChanged": "Datei wurde auf dem Desktop geändert. Vorschau vor dem Speichern neu laden",
+      "fileChanged": "Datei wurde auf deinem Computer geändert. Vorschau vor dem Speichern neu laden",
       "fileNotFound": "Datei nicht gefunden",
       "fileTooLarge": "Datei zu groß für die mobile Vorschau",
-      "filesystemUnreachable": "Dateisystem des Desktops konnte nicht erreicht werden",
+      "filesystemUnreachable": "Dateien auf deinem Computer konnten nicht erreicht werden",
       "kilobytes": "{{size}} KB",
       "loadFailed": "Vorschau konnte nicht geladen werden",
       "megabytes": "{{size}} MB",
@@ -3289,7 +3289,7 @@
       "attachmentNeedsUpdate": "Aktualisiere Orca Mobile, um Chat-Anhänge in einer anderen App zu öffnen."
     },
     "unsavedEditsOffer": {
-      "changedSince": "Auf dem Desktop geändert seit deinen Änderungen von {{time}}",
+      "changedSince": "Auf deinem Computer geändert seit deinen Änderungen von {{time}}",
       "closedSince": "Auf deinem Computer nicht mehr geöffnet. Deine Änderungen von {{time}} sind nur hier.",
       "copyMyEdits": "Meine Änderungen kopieren",
       "discard": "Verwerfen",
@@ -4705,7 +4705,6 @@
       "checks": "Checks"
     },
     "markdownReader": {
-      "changedOnDesktop": "Auf dem Desktop geändert",
       "copyLoaded": "Geladenen Text kopieren",
       "loading": "Dokument wird geladen…",
       "discard": "Verwerfen",
@@ -4869,7 +4868,7 @@
       "copyPath": "Pfad kopieren",
       "discard": "Verwerfen",
       "discardChanges": "Änderungen verwerfen",
-      "discardMessage": "Entwurf auf dem Smartphone durch die neueste Datei vom Desktop ersetzen?",
+      "discardMessage": "Entwurf auf dem Smartphone durch die neueste Datei von deinem Computer ersetzen?",
       "markdownNote": "Markdown-Notiz",
       "newTab": "Neuer Tab",
       "notesCopied": "Notizen kopiert",
@@ -5248,7 +5247,7 @@
       "markdownFailed": "Markdown konnte nicht geladen werden",
       "diffFailed": "Diff-Vorschau konnte nicht geladen werden",
       "fileFailed": "Dateivorschau konnte nicht geladen werden",
-      "outsideWorkspace": "Diese Datei liegt außerhalb des Arbeitsbereichs. Zum Anzeigen auf dem Desktop öffnen."
+      "outsideWorkspace": "Diese Datei liegt außerhalb des Arbeitsbereichs. Zum Anzeigen auf deinem Computer öffnen."
     },
     "linkActionSheet": {
       "openInOrca": "Im Orca-Browser öffnen",

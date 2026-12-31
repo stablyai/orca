@@ -3214,10 +3214,10 @@
     "filePreviewResponse": {
       "binaryUnavailable": "バイナリファイルはプレビューできません",
       "bytes": "{{size}} B",
-      "fileChanged": "デスクトップでファイルが変更されました。プレビューを再読み込みしてから保存してください。",
+      "fileChanged": "コンピューターでファイルが変更されました。プレビューを再読み込みしてから保存してください。",
       "fileNotFound": "ファイルが見つかりません",
       "fileTooLarge": "ファイルが大きすぎるため、モバイルではプレビューできません",
-      "filesystemUnreachable": "デスクトップのファイルシステムにアクセスできませんでした",
+      "filesystemUnreachable": "コンピューターのファイルにアクセスできませんでした",
       "kilobytes": "{{size}} KB",
       "loadFailed": "プレビューを読み込めませんでした",
       "megabytes": "{{size}} MB",
@@ -3282,7 +3282,7 @@
       "attachmentNeedsUpdate": "チャットの添付ファイルを別のアプリで開くには Orca Mobile を更新してください。"
     },
     "unsavedEditsOffer": {
-      "changedSince": "{{time}} の編集以降、デスクトップで変更されました",
+      "changedSince": "{{time}} の編集以降、コンピューターで変更されました",
       "closedSince": "コンピューターではもう開かれていません。{{time}} の編集はここにしかありません",
       "copyMyEdits": "自分の編集をコピー",
       "discard": "破棄",
@@ -4698,7 +4698,6 @@
       "checks": "チェック"
     },
     "markdownReader": {
-      "changedOnDesktop": "デスクトップで変更済み",
       "copyLoaded": "読み込んだ部分をコピー",
       "loading": "ドキュメントを読み込み中…",
       "discard": "破棄",
@@ -4862,7 +4861,7 @@
       "copyPath": "パスのコピー",
       "discard": "破棄",
       "discardChanges": "変更を破棄する",
-      "discardMessage": "スマートフォンの下書きをデスクトップの最新ファイルで置き換えますか？",
+      "discardMessage": "スマートフォンの下書きをコンピューターの最新ファイルで置き換えますか？",
       "markdownNote": "Markdown ノート",
       "newTab": "新規タブ",
       "notesCopied": "メモをコピーしました。",
@@ -5241,7 +5240,7 @@
       "markdownFailed": "Markdown を読み込めませんでした",
       "diffFailed": "差分のプレビューを読み込めませんでした",
       "fileFailed": "ファイルのプレビューを読み込めませんでした",
-      "outsideWorkspace": "このファイルはワークスペースの外にあります。表示するにはデスクトップで開いてください。"
+      "outsideWorkspace": "このファイルはワークスペースの外にあります。表示するにはコンピューターで開いてください。"
     },
     "linkActionSheet": {
       "openInOrca": "Orca ブラウザで開く",
