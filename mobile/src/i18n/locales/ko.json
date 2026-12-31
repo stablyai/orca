@@ -6232,6 +6232,7 @@
       "orderBy": "정렬 순서",
       "title": "필터 및 표시",
       "done": "완료",
+      "reset": "재설정",
       "repositories": "저장소",
       "sort": "정렬",
       "project": "프로젝트",
@@ -6681,13 +6682,9 @@
       "addProjectFailed": "프로젝트를 추가하지 못했습니다.",
       "addRepoBeforeCreateWorkspace": "워크스페이스를 만들기 전에 프로젝트 항목의 저장소를 Orca에 추가하세요.",
       "expectedProjectUrlOrOwnerNumber": "프로젝트 URL 또는 owner/number 형식이어야 합니다.",
-      "itemNotEditableOnMobile": "이 프로젝트 항목은 모바일에서 편집할 수 없습니다.",
       "loadProjectViewFailed": "프로젝트 보기를 불러오지 못했습니다",
-      "mergePullRequestFailed": "PR을 병합하지 못했습니다",
       "noSupportedViews": "이 프로젝트에는 지원되는 보기가 없습니다.",
       "selectProjectFailed": "프로젝트를 선택하지 못했습니다",
-      "updateGitHubItemFailed": "GitHub 항목을 업데이트하지 못했습니다",
-      "updateItemFailed": "항목을 업데이트하지 못했습니다",
       "updateStatusFailed": "상태를 업데이트하지 못했습니다"
     },
     "workspaceCreationErrors": {
@@ -10345,7 +10342,6 @@
       "backToBots": "봇 목록으로 돌아가기",
       "newChat": "새 채팅",
       "yourChats": "내 채팅",
-      "backLabel": "봇",
       "reconnecting": "{{owner}}의 컴퓨터에 다시 연결 중…"
     },
     "newAgentChatUnavailable": "사용할 수 없음",

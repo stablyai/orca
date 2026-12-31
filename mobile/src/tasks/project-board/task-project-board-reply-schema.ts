@@ -24,13 +24,6 @@ const requiredProjectError = z
     message: error.message ?? ''
   }))
 
-const optionalProjectError = salvagedOptional(
-  'error',
-  z.looseObject({ message: projectMessage('message') })
-)
-
-const optionalOk = salvagedOptional('ok', z.boolean())
-
 // Project identity and searchable title are read unguarded; optional metadata must not reject older host rows.
 const projectSummary = z.looseObject({
   owner: z.string(),
@@ -107,9 +100,3 @@ export const taskProjectRefSchema = z.union([
   }),
   z.looseObject({ ok: z.literal(false), error: requiredProjectError })
 ])
-
-// Mutation consumers guard ok/error but assume an envelope; reject null before property access.
-export const taskProjectMutationStatusSchema = z.looseObject({
-  ok: optionalOk,
-  error: optionalProjectError
-})
