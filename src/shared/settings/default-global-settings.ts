@@ -237,6 +237,7 @@ export function buildDefaultSettings(args: {
     alwaysForceDeletePreservedBranches: false,
     skipCloseTerminalWithRunningProcessConfirm: false,
     skipCloseMultipleTabsConfirm: false,
+    skipDeleteThreadConfirm: false,
     skipDeleteAutomationConfirm: false,
     skipDeleteArtifactConfirm: false,
     skipDeleteChatConfirm: false,

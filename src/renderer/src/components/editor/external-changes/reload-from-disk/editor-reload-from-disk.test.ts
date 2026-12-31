@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { FileContent } from '../../loading/editor-panel-content-types'
-import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
+import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
 
 const mocks = vi.hoisted(() => {
   const openFiles: OpenFile[] = []

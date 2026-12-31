@@ -19,11 +19,11 @@ import {
 
 /** A session's stop: its agent, when it ends (Orca's continue, else the reset) and whether Orca
  *  continues it. */
-export type BotUsageLimitCut = { agent: string; at: number; auto: boolean }
+type BotUsageLimitCut = { agent: string; at: number; auto: boolean }
 
 /** What an item waits on when every live worker (by its session) is stopped; null when one isn't, or
  *  none is live. */
-export function botItemUsageLimitWaitText(
+function botItemUsageLimitWaitText(
   liveSessions: readonly (string | null)[],
   cuts: ReadonlyMap<string, BotUsageLimitCut>,
   locale?: string
@@ -49,7 +49,7 @@ export type BotItemUsageLimitStore = Pick<
   'workingDispatchItemUids' | 'viewRows' | 'usageLimitWait' | 'usageLimitWaitUids'
 >
 
-export type BotItemUsageLimitDeps = {
+type BotItemUsageLimitDeps = {
   /** The profile's items store, only once it has a file. */
   store: () => BotItemUsageLimitStore | null
   join: Pick<BotItemLinkJoin, 'readLinkedWorkers' | 'linkView'>
@@ -67,7 +67,7 @@ function waitNoteOf(event: BotItemEventRecord | undefined): string | null {
 
 /** Each In progress or Waiting item with workers waits or goes back as its workers' stops say.
  *  Report each move even if a later write fails. Return true if a concurrent edit needs a new pass. */
-export async function moveItemsOnUsageLimits(
+async function moveItemsOnUsageLimits(
   store: BotItemUsageLimitStore,
   join: BotItemUsageLimitDeps['join'],
   sessionOf: BotItemUsageLimitDeps['sessionOf'],
@@ -162,9 +162,11 @@ export class BotItemUsageLimitWaits {
     }
     let unsubscribe: (() => void) | undefined
     const boot = (): void => {
+      this.clearState()
       unsubscribe?.()
       unsubscribe = getStructuredAgentSessionHost()?.subscribeStatus({
         id: 'bot-item-usage-limit-waits',
+        rowsOnly: true,
         emit: (event) => this.saw(event)
       })
     }
@@ -184,13 +186,30 @@ export class BotItemUsageLimitWaits {
 
   saw(event: AgentSessionStatusEvent, now = Date.now()): void {
     if (event.type === 'snapshot') {
-      this.clearState()
-      event.sessions.forEach((session) => this.recordSummary(session))
-      for (const root of this.summariesByRoot.keys()) {
+      // Naming-only snapshots carry no status rows; ignore them so renames neither drop stops nor scan items.
+      if (
+        event.sessions.length === 0 &&
+        (event.namingActiveSessionIds !== undefined || event.conversationNames !== undefined)
+      ) {
+        return
+      }
+      // Merge snapshots like agent-session-status-snapshot-fold: only `removed` or a host swap drops rows.
+      const touched = new Set<string>()
+      for (const session of event.sessions) {
+        const { root, previousRoot } = this.recordSummary(session)
+        touched.add(root)
+        if (previousRoot) {
+          touched.add(previousRoot)
+        }
+      }
+      for (const root of touched) {
         this.reconcileRoot(root, now)
       }
+      if (now >= this.nextCutExpiryAt) {
+        this.reconcileActiveCuts(now, false)
+      }
       this.refreshNextCutExpiry()
-      // A snapshot always passes: a wait saved before a restart may outlive every stop.
+      // A status snapshot always passes: a wait saved before a restart may outlive every stop.
       this.run()
       return
     }

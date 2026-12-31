@@ -4,16 +4,13 @@ import { translate } from '../i18n/mobile-i18n'
 import { useEffect, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
 import { Zap } from 'lucide-react-native'
-import type { AutomationOwnerPrecondition } from '../../../src/shared/automations/ownership/automation-owner-precondition'
-import {
-  hostAnswersThreads,
-  type AutomationEventSource
-} from '../../../src/shared/automation-event-triggers'
+import type { AutomationOwnerPrecondition } from '#shared/automations/ownership/automation-owner-precondition'
+import { hostAnswersThreads, type AutomationEventSource } from '#shared/automation-event-triggers'
 import {
   botEventsHaveThreads,
   missingBotResultsPlace
-} from '../../../src/shared/automations/bot-automation-target-edit'
-import type { BotAgent } from '../../../src/shared/bot-types'
+} from '#shared/automations/bot-automation-target-edit'
+import type { BotAgent } from '#shared/bot-types'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { FieldTextInput } from '../components/composer-input/FieldTextInput'
@@ -87,8 +84,12 @@ export function BotAutomationEditor(props: {
   present: PresentAutomationSheet
   /** Filled while open, so the page's tab and host switches ask before dropping its edits. */
   leaveGuard?: AutomationLeaveSlot
-  /** In a sheet of its own: Cancel instead of Back, and told while edits or a save are pending. */
-  sheet?: { onChanged: (changed: boolean) => void }
+  /** In a sheet of its own: Cancel instead of Back, told while edits or a save are pending, and
+   *  showing the automation as it was listed until it is read. */
+  sheet?: {
+    listed: MobileAutomation
+    onPending: (pending: 'edits' | 'save' | null) => void
+  }
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -148,15 +149,18 @@ export function BotAutomationEditor(props: {
     }
   }, [client, automationId, expectedOwner, textKey, reload])
 
-  const target = draft?.target ?? null
+  const listed = error ? undefined : props.sheet?.listed
+  const record = saved ?? listed
+  const form = draft ?? (listed && botAutomationDraft(listed))
+  const target = form?.target ?? null
   const bot = target ? (props.bots.find((entry) => entry.id === target.botId) ?? null) : null
-  const events = saved ? savedTriggers(saved) : []
+  const events = record ? savedTriggers(record) : []
   const changed = saved !== null && draft !== null && botAutomationChanged(saved, draft)
   const disabled = busy || !props.online || !draft
-  const onChanged = props.sheet?.onChanged
+  const onPending = props.sheet?.onPending
   useEffect(() => {
-    onChanged?.(changed || busy)
-  }, [changed, busy, onChanged])
+    onPending?.(busy ? 'save' : changed ? 'edits' : null)
+  }, [changed, busy, onPending])
   const askInChat = props.onAskInChat
   const guard = useAutomationLeaveGuard(changed, props.leaveGuard, props.present, () =>
     forgetBotAutomationText(textKey)
@@ -266,7 +270,7 @@ export function BotAutomationEditor(props: {
     />
   )
 
-  if (!draft || !saved) {
+  if (!form || !record) {
     return (
       <View>
         {header}
@@ -344,7 +348,7 @@ export function BotAutomationEditor(props: {
         <SectionHeader title={t('automations.mobile.name', 'Name')} first />
         <FieldTextInput
           style={automationStyles.input}
-          value={draft.name}
+          value={form.name}
           onChangeText={(name) => change({ name })}
           editable={!disabled}
           accessibilityLabel={t('automations.mobile.name', 'Name')}
@@ -352,7 +356,7 @@ export function BotAutomationEditor(props: {
         <SectionHeader title={t('automations.botTarget.prompt', 'What should it do?')} />
         <FieldTextInput
           style={[automationStyles.input, automationStyles.multiline]}
-          value={draft.prompt}
+          value={form.prompt}
           onChangeText={(prompt) => change({ prompt })}
           multiline
           editable={!disabled}
@@ -360,9 +364,9 @@ export function BotAutomationEditor(props: {
         />
         <SectionHeader title={t('automations.botTarget.when', 'When')} />
         <BotAutomationWhenRows
-          draft={draft}
+          draft={form}
           hasEvents={events.length > 0}
-          once={saved.once !== undefined}
+          once={record.once !== undefined}
           change={change}
           present={props.present}
           disabled={disabled}
@@ -374,7 +378,7 @@ export function BotAutomationEditor(props: {
                       t(
                         'automations.botEvents.addDraft',
                         'Change the automation “{{name}}” so it also runs when ',
-                        { name: saved.name }
+                        { name: record.name }
                       )
                     )
                   )
@@ -407,7 +411,7 @@ export function BotAutomationEditor(props: {
                               t(
                                 'automations.botEvents.editDraft',
                                 'Change the automation “{{name}}”: ',
-                                { name: saved.name }
+                                { name: record.name }
                               )
                             )
                           )
@@ -426,7 +430,7 @@ export function BotAutomationEditor(props: {
             botRow={botRow}
             agents={agents}
             threadReplies={props.threadReplies || hostAnswersThreads(events)}
-            hasEventThread={botEventsHaveThreads(draft.eventsOnly, events)}
+            hasEventThread={botEventsHaveThreads(form.eventsOnly, events)}
             present={props.present}
             disabled={disabled}
             onChange={(next) => change({ target: next })}

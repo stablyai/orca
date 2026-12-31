@@ -23,7 +23,7 @@ import { BOT_WORK_NOTE_TIMEOUT_MS } from '../work/bot-work-record'
 import { botSessionCliCommand } from '../chats/bot-session-cli-command'
 import { botNeedsYouInChatNote, botUnansweredQuestionNote } from './bot-unanswered-question-note'
 
-export type BotTurnNoteSources = {
+type BotTurnNoteSources = {
   audience: (sessionId: string) => BotTurnAudience
   /** The agent the chat runs on, which quotes others' words its own way; undefined when unknown. */
   agent: (botId: string, sessionId: string) => BotAgent | undefined

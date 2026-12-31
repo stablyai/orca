@@ -2,15 +2,14 @@ import { MobileSwitch } from '../components/controls/MobileSwitch'
 import { ListRow } from '../components/list/ListGroup'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SettingsSection } from '../settings/settings-screen-frame'
-import type { PhoneMcpServer } from './mcp-server-operations'
 
 /** Whether a command server runs once for every agent. */
 export function McpServerSharedProcessSection({
-  server,
+  on,
   disabled,
   onChange
 }: {
-  server: PhoneMcpServer
+  on: boolean
   disabled: boolean
   onChange: (shared: boolean) => void
 }) {
@@ -26,7 +25,7 @@ export function McpServerSharedProcessSection({
         )}
         accessory={
           <MobileSwitch
-            value={server.sharedProcess}
+            value={on}
             disabled={disabled}
             accessibilityLabel={t('mcpServers.sharedProcess', 'Share one process across agents')}
             onValueChange={onChange}

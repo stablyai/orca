@@ -65,14 +65,26 @@ export class LaunchIdentityIngest {
           typeof previous.receivedAt === 'number' &&
           previous.receivedAt >= event.launchedAt))
     ) {
-      if (
-        sameConversation &&
-        previous.restoredUnconfirmed &&
-        isServerRow(previous) &&
-        // A retried launch (time zero) may have joined a process that survived.
-        previous.receivedAt < event.launchedAt
-      ) {
-        this.parts.rows.write({ ...previous, relaunched: true })
+      if (sameConversation && isServerRow(previous)) {
+        const relaunched = previous.restoredUnconfirmed && previous.receivedAt < event.launchedAt
+        // A late hook from the replaced process can be newer than the launch.
+        const moved =
+          event.launchedAt > 0 &&
+          event.agentType === 'codex' &&
+          event.providerSession.transcriptPath !== undefined &&
+          event.providerSession.transcriptPath !== previous.providerSession?.transcriptPath
+        if (moved || relaunched) {
+          const row = {
+            ...previous,
+            ...(relaunched && { relaunched: true as const }),
+            ...(moved && { providerSession: event.providerSession })
+          }
+          if (this.parts.rows.write(row) && moved) {
+            this.parts.commits.commit(previous, row)
+            this.parts.persistence.schedule()
+            this.parts.publisher.republishAsReplay(row)
+          }
+        }
       }
       return
     }

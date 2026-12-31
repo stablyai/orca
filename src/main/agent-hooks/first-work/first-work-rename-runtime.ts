@@ -1,3 +1,4 @@
+import { isWslHookRelayConnectionId } from '#shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import type { OptionalStorePartsPick } from '../../persistence/loading-store/store-parts'
 import { access } from 'node:fs/promises'
 import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
@@ -18,6 +19,7 @@ import type { RuntimeHostPart } from '../../runtime/construction/runtime-host-pa
 import type { RuntimeEvents } from '../../runtime/events/runtime-events-contract'
 import type { ChatTabsPart } from '../../runtime/session-tabs/chat/chat-tabs-part'
 import type { WorkspaceLookupsPart } from '../../runtime/workspaces/catalog/workspace-lookups-part'
+import type { TerminalRecords } from '../../runtime/terminal/records/terminal-records-contract'
 import type { SessionTabEdits } from '../../runtime/session-tabs/session-tab-edits-contract'
 import { resolveWorktreeMetaOwner } from '../../persistence/host-qualified-worktree-meta'
 import { workspaceMetadataSetRow } from '#shared/worktree/metadata/workspace-metadata-set'
@@ -48,11 +50,12 @@ export function firstWorkRenameDeps(
     OptionalStorePartsPick<{
       scheduling: 'advanceWorkspaceMetadataCursor'
       metadata: 'migrateWorktreeIdentity'
-      sessions: 'getWorktreeIdForTab'
+      sessions: 'getWorkspaceSession' | 'getWorktreeIdForTab'
     }>,
   runtime: {
     parts: {
       host: { accounts: Pick<RuntimeAccountController, 'getCommitMessageAgentEnvironment'> }
+      records: Pick<TerminalRecords, 'windowTabs'>
       events: Pick<
         RuntimeEvents,
         'notifyFolderWorkspaceChanged' | 'notifyBranchRenamed' | 'publishWorkspaceMetadataSet'
@@ -255,7 +258,22 @@ export function firstWorkRenameDeps(
       store.setWorktreeMeta(target, { firstAgentMessageRenameError: error })
       runtime.parts.events.notifyBranchRenamed(getRepoIdFromWorktreeId(worktreeId))
     },
-    resolveWorktreeIdForTab: (tabId) => store.parts!.sessions!.getWorktreeIdForTab!(tabId),
+    resolveWorktreeIdForTab: (tabId, { connectionId, worktreeId: hint }) => {
+      const sessions = store.parts!.sessions!
+      // A relayed SSH tab may share its id with a local window. Keep its saved mapping.
+      if (connectionId && !isWslHookRelayConnectionId(connectionId)) {
+        return sessions.getWorktreeIdForTab!(tabId)
+      }
+      const live = runtime.parts.records.windowTabs.get(tabId)?.worktreeId
+      if (live) {
+        return live
+      }
+      const tabs = hint && sessions.getWorkspaceSession!().tabsByWorktree?.[hint]
+      if (hint && Array.isArray(tabs) && tabs.some((tab) => tab.id === tabId)) {
+        return hint
+      }
+      return sessions.getWorktreeIdForTab!(tabId)
+    },
     onRenamed: (repoIdOrWorktreeId) => {
       if (parseWorkspaceKey(repoIdOrWorktreeId)?.type === 'folder') {
         runtime.parts.events.notifyFolderWorkspaceChanged()

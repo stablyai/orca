@@ -1,13 +1,13 @@
 import {
   getSshTargetIdForExecutionHost,
   type ExecutionHostId
-} from '../../shared/execution-host/execution-host'
-import { isWindowsAbsolutePathLike } from '../../shared/file-access/cross-platform-path'
+} from '#shared/execution-host/execution-host'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
 import {
   readTypedWslHostPath,
   withoutPastedWindowsPathWrapping
-} from '../../shared/file-access/typed-wsl-host-path'
-import { wslDistroWindowsPathAccess } from '../../shared/file-access/windows-path-access'
+} from '#shared/file-access/typed-wsl-host-path'
+import { wslDistroWindowsPathAccess } from '#shared/file-access/windows-path-access'
 import { getDefaultUserDataPath } from '../runtime/profile/metadata'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'

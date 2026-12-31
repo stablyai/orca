@@ -8,6 +8,7 @@ const SWITCHES = {
     pane: 'general',
     sectionId: 'general-skip-close-multiple-tabs-confirm'
   },
+  skipDeleteThreadConfirm: { pane: 'general', sectionId: 'general-skip-delete-thread-confirm' },
   skipDeleteChatConfirm: { pane: 'general', sectionId: 'general-skip-delete-chat-confirm' },
   skipDeleteArtifactConfirm: { pane: 'general', sectionId: 'general-skip-delete-artifact-confirm' },
   skipDeleteAutomationConfirm: {

@@ -1,12 +1,12 @@
 // Route supported layout intents to paired main under its IDs only when frames draw the workspace and layout.intents.v1 is supported. Close/start/name RPCs retain server terminal-side effects. Editor opens preserve window-proposed IDs.
 
-import { isWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
-import { toRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { composeWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
+import { isWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-surface-id'
+import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { translateDrawnGroupRatios } from '../commands/layout-apply-group-ratios'
 
-import type { LayoutApplyReply } from '../../../../../shared/workspace-layout/workspace-layout-command-types'
+import type { LayoutApplyReply } from '#shared/workspace-layout/workspace-layout-command-types'
 import type { AppState } from '@/store/types'
 import type { LayoutApplyHandlers, WindowLayoutCommand } from '../commands/layout-apply-send'
 import { serverLayoutApplyRoute, type ServerLayoutApplyRoute } from './server-layout-apply-routes'
@@ -15,7 +15,7 @@ import {
   ownedEditorFileId,
   parseOwnedEditorFileId,
   reownedDiffEditorFileId
-} from '../../../../../shared/workspace-session/workspace-session-pane-ownership'
+} from '#shared/workspace-session/workspace-session-pane-ownership'
 import { areDesktopOwnBrowserEntries, isDesktopOwnBrowserTab } from './desktop-own-browser-tab'
 import { closesOnServerLayout } from './server-rowless-tab-close'
 import {

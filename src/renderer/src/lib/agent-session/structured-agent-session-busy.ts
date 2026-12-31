@@ -1,8 +1,8 @@
-import { sharedPromiseSettlementWaiters } from '../../../../shared/concurrency/promise-settlement-waiters'
+import { sharedPromiseSettlementWaiters } from '#shared/concurrency/promise-settlement-waiters'
 import { useAppStore } from '@/store'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import { agentChildWorkLiveness } from '../../../../shared/agent-status/child-work/agent-status-child-work-liveness'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import { agentChildWorkLiveness } from '#shared/agent-status/child-work/agent-status-child-work-liveness'
 import { getStructuredAgentSessionLaunchLifecycle } from '@/lib/agent-session/launch/structured-agent-session-launch-registry'
 import { structuredAgentSessionLaunchHasRetainedInput } from '@/lib/agent-session/launch/structured-agent-session-launch-input'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
@@ -13,12 +13,12 @@ import { getStructuredAgentSessionPendingSends } from '@/lib/agent-session/messa
 import { getStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner'
 import { findStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-registry'
 import type { StructuredAgentSessionAdmission } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-contract'
-import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
-import { structuredSessionBackgroundTasksHoldWork } from '../../../../shared/agent-session/view/structured-session-background-tasks-view'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
+import { structuredSessionBackgroundTasksHoldWork } from '#shared/agent-session/view/structured-session-background-tasks-view'
 import type {
   AgentSessionHistoryPage,
   AgentSessionStatusSummary
-} from '../../../../shared/agent-session/agent-session-wire'
+} from '#shared/agent-session/agent-session-wire'
 import { structuredAgentSessionSendSwitchesAgent } from '#shared/agent-session/requests/structured-agent-session-send-delivery'
 
 function summaryBusy(summary: AgentSessionStatusSummary | null | undefined): boolean {
