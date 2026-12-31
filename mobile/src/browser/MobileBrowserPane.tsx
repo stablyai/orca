@@ -26,7 +26,7 @@ import {
   makeBrowserFrameCacheKey,
   peekCachedBrowserFrame
 } from './screencast/mobile-browser-frame-state'
-import { displayBrowserUrl, normalizeBrowserUrl } from './pane-view/browser-url'
+import { normalizeBrowserUrl } from './pane-view/browser-url'
 import { useMobileBrowserCertificateProceed } from './certificate/mobile-browser-certificate-proceed'
 import type { BrowserDialogState } from './screencast/mobile-browser-stream-events'
 import {
@@ -217,7 +217,7 @@ export function MobileBrowserPane({
     zoomRef
   })
 
-  const { focusedRef: focusedAddressRef, setValue: setAddress } = address
+  const { showPage: showPageAddress } = address
   // Navigations resolve true only once the host confirms them; its reply can be empty even then.
   const navigateTo = useCallback(
     async (url: string): Promise<boolean> => {
@@ -233,17 +233,16 @@ export function MobileBrowserPane({
         },
         { showBusy: true, timeoutMs: 30_000 }
       )
+      if (confirmed) {
+        showPageAddress(settled?.url)
+      }
       if (settled?.url !== undefined) {
-        // The user may already be editing the next address when the host replies.
-        if (!focusedAddressRef.current) {
-          setAddress(displayBrowserUrl(settled.url))
-        }
         lastZoomResetUrlRef.current = settled.url
         resetBrowserZoomState()
       }
       return confirmed
     },
-    [focusedAddressRef, resetBrowserZoomState, sendBrowserRequest, setAddress]
+    [resetBrowserZoomState, sendBrowserRequest, showPageAddress]
   )
 
   const navigateToAddress = useCallback(

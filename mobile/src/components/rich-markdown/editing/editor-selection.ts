@@ -17,10 +17,18 @@ export function rememberSelection(scope: RichMarkdownEditorScope) {
   }
 }
 
-function caretBox(scope: RichMarkdownEditorScope): DOMRect | undefined {
-  const { focusNode: node, focusOffset: offset } = scope.getSelection() ?? {}
-  if (!node || offset === undefined || !editorElement(scope).contains(node)) {
+function caretBox(scope: RichMarkdownEditorScope): Pick<DOMRect, 'top' | 'bottom'> | undefined {
+  const selection = scope.getSelection()
+  let node: Node | null | undefined = selection?.focusNode
+  let offset = selection?.focusOffset ?? 0
+  if (!node || !editorElement(scope).contains(node)) {
     return undefined
+  }
+  // A caret between two nodes sits at the end of the first.
+  while (!(node instanceof Text) && node.childNodes.length > 0) {
+    const end = offset > 0
+    node = node.childNodes[end ? offset - 1 : 0]
+    offset = end ? (node instanceof Text ? node.length : node.childNodes.length) : 0
   }
   if (node instanceof Text && node.length > 0) {
     // WebKit gives a bare caret no box, so this measures the letter beside it.
@@ -30,9 +38,12 @@ function caretBox(scope: RichMarkdownEditorScope): DOMRect | undefined {
     letter.setEnd(node, start + 1)
     return Array.from(letter.getClientRects()).at(-1)
   }
-  const at = node.childNodes[offset] ?? node
-  const line = at instanceof Element ? at : at.parentElement
-  return line === editorElement(scope) ? undefined : line?.getBoundingClientRect()
+  const block = node instanceof Element && node.clientHeight > 0 ? node : node.parentElement
+  if (!block || block === editorElement(scope)) {
+    return undefined
+  }
+  const { bottom } = block.getBoundingClientRect()
+  return { top: bottom, bottom }
 }
 
 // About a line of room, so the caret never sits right on the edge.

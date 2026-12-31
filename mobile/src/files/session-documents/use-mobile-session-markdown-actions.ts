@@ -129,21 +129,22 @@ export function useMobileSessionMarkdownActions(
 
   const leaveSession = useLeaveSession(scope.route)
 
-  // Given up in the sheet, so none is offered back next time.
+  // Given up in the sheet, so none is offered back next time. False when the phone still holds one.
   const dropMarkdownDrafts = useCallback(
-    async (drafts: readonly DirtyMarkdownDraft[]) => {
+    async (drafts: readonly DirtyMarkdownDraft[]): Promise<boolean> => {
       const { forgetIndexedMarkdownDraft, discardOrphanedMarkdownDraft } =
         scopeRef.current.tabApplication
-      await Promise.all(
+      const dropped = await Promise.all(
         drafts.map(async ({ tabId, keptOnVersion }) => {
           if (keptOnVersion !== undefined) {
-            await discardOrphanedMarkdownDraft(tabId)
-            return
+            return discardOrphanedMarkdownDraft(tabId)
           }
           dropMarkdownTabDraft(draftScope, tabId)
           forgetIndexedMarkdownDraft(tabId)
+          return true
         })
       )
+      return dropped.every(Boolean)
     },
     [draftScope]
   )
@@ -275,7 +276,11 @@ export function useMobileSessionMarkdownActions(
           return false
         }
         // The reader may be gone by now (another tab is showing), so the saved edits leave the store here.
-        dropMarkdownTabDraft(draftScope, tab.id, kept)
+        dropMarkdownTabDraft(
+          draftScope,
+          tab.id,
+          kept ? { content: draft.content, baseHash: keptOnVersion } : undefined
+        )
         scopeRef.current.tabApplication.forgetIndexedMarkdownDraft(tab.id)
         scopeRef.current.feedback.showToast(translate('session.useMarkdownActions.saved', 'Saved'))
         return true

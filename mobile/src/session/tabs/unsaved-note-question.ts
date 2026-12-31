@@ -21,7 +21,6 @@ export function asksAboutUnsavedNote(
     setDiscardMarkdownTarget(tab)
     return true
   }
-  const doc = markdownDocsRef.current.get(tab.id)
   const ask = (draft: Omit<DirtyMarkdownDraft, 'tabId' | 'title'>) => {
     Keyboard.dismiss()
     setUnsavedNotes({
@@ -33,15 +32,29 @@ export function asksAboutUnsavedNote(
       }
     })
   }
-  if (doc?.status === 'ready' && doc.isDirty) {
+  const asksAboutTyped = () => {
+    const doc = markdownDocsRef.current.get(tab.id)
+    if (doc?.status !== 'ready' || !doc.isDirty) {
+      return false
+    }
     ask({ content: doc.localContent, saving: doc.saving })
+    return true
+  }
+  if (asksAboutTyped()) {
     return true
   }
   if (scope.tabApplication.keepsMarkdownDraft(tab.id) === false) {
     return false
   }
-  void scope.tabApplication
-    .readKeptMarkdownDraft(tab)
-    .then((kept) => (kept ? ask({ content: kept.content, keptOnVersion: kept.baseHash }) : close()))
+  void scope.tabApplication.readKeptMarkdownDraft(tab).then((kept) => {
+    if (asksAboutTyped()) {
+      return
+    }
+    if (kept) {
+      ask({ content: kept.content, keptOnVersion: kept.baseHash })
+    } else {
+      close()
+    }
+  })
   return true
 }

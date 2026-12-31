@@ -9,6 +9,7 @@ import type {
 } from '../files/session-documents/session-document-state'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
 import { failToast } from '../components/feedback/fail-toast'
+import { triggerError } from '../platform/haptics/haptics'
 
 type MarkdownTab = Extract<MobileSessionTab, { type: 'markdown' }>
 
@@ -132,7 +133,13 @@ export function MobileSessionUnsavedNotesSheet({
           disabled: saving,
           onPress: () => {
             setUnsavedNotes(null)
-            void dropMarkdownDrafts(drafts).then(() => unsavedNotes?.proceed())
+            void dropMarkdownDrafts(drafts).then((dropped) => {
+              if (dropped) {
+                unsavedNotes?.proceed()
+              } else {
+                triggerError()
+              }
+            })
           }
         }
       ]}
