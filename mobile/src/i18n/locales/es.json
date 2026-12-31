@@ -2009,7 +2009,8 @@
       "denied": "Tu equipo no le dio permiso a Orca para esto.",
       "exists": "Ya existe algo con este nombre.",
       "missing": "Esto ya no está en tu equipo.",
-      "diskFull": "El disco de tu equipo está lleno."
+      "diskFull": "El disco de tu equipo está lleno.",
+      "needsUpdate": "Actualiza Orca en tu equipo para usar esto."
     },
     "offline": {
       "waitingFor": "Esperando a {{host}}",
@@ -6494,7 +6495,7 @@
     "filterPickers": {
       "allTeams": "Todos los equipos",
       "changeStatus": "Cambiar estado",
-      "statesFailed": "No se pudieron cargar los estados. Vuelve a abrir para intentarlo de nuevo.",
+      "statesFailed": "No se pudieron cargar los estados.",
       "loadingStates": "Cargando estados…",
       "noStates": "No hay estados disponibles",
       "switchWorkspaceFailed": "No se pudo cambiar de espacio de trabajo",

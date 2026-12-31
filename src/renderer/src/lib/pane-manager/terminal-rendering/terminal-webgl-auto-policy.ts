@@ -18,6 +18,9 @@ let cachedDecision: TerminalWebglAutoDecision | null = null
 let cachedDecisionAt = 0
 let lastWindowsLossInvalidationAt = Number.NEGATIVE_INFINITY
 let pendingWindowsRevalidateAt = 0
+let liveWebglContexts = 0
+let watchingWindowsScreen = false
+let windowsDecisionStale = false
 
 const WINDOWS_LOSS_REVALIDATE_COOLDOWN_MS = 5_000
 const WINDOWS_DECISION_TTL_MS = 30_000
@@ -27,6 +30,23 @@ const LINUX_SOFTWARE_RENDERER_PATTERN =
 
 const WINDOWS_SOFTWARE_RENDERER_PATTERN =
   /\b(microsoft basic render|microsoft remote display|remote display adapter|swiftshader|warp|software rasterizer|software adapter|llvmpipe|softpipe|hyper-v video|rdpdd|rdpencdd|rdprefmp)\b/i
+
+export function updateLiveTerminalWebglContextCount(delta: 1 | -1): void {
+  liveWebglContexts += delta
+}
+
+export function observeWindowsWebglContextLost(
+  canvas: EventTarget,
+  isCurrentAddon: () => boolean
+): void {
+  if (isWindowsRendererHost()) {
+    canvas.addEventListener('webglcontextlost', () => {
+      if (isCurrentAddon() && cachedDecision?.allowWebgl) {
+        windowsDecisionStale = true
+      }
+    })
+  }
+}
 
 export function resetTerminalWebglAutoDecision(): void {
   cachedDecision = null
@@ -214,7 +234,11 @@ export function getTerminalWebglAutoDecision(now = Date.now()): TerminalWebglAut
     const windowsHost = isWindowsRendererHost()
     const pendingWindowsRevalidate =
       windowsHost && pendingWindowsRevalidateAt > 0 && now >= pendingWindowsRevalidateAt
-    const expiredWindowsDecision = windowsHost && now - cachedDecisionAt >= WINDOWS_DECISION_TTL_MS
+    const expiredWindowsDecision =
+      windowsHost &&
+      (windowsDecisionStale ||
+        ((!cachedDecision.allowWebgl || liveWebglContexts === 0) &&
+          now - cachedDecisionAt >= WINDOWS_DECISION_TTL_MS))
     if (!pendingWindowsRevalidate && !expiredWindowsDecision) {
       return cachedDecision
     }
@@ -226,6 +250,25 @@ export function getTerminalWebglAutoDecision(now = Date.now()): TerminalWebglAut
   }
 
   if (isWindowsRendererHost()) {
+    if (
+      !watchingWindowsScreen &&
+      typeof window !== 'undefined' &&
+      window.screen instanceof EventTarget
+    ) {
+      const screen = window.screen
+      const displayKey = (): string =>
+        `${screen.width}:${screen.height}:${screen.colorDepth}:${String('isExtended' in screen && screen.isExtended)}`
+      let lastDisplayKey = displayKey()
+      screen.addEventListener('change', () => {
+        const key = displayKey()
+        if (key !== lastDisplayKey) {
+          lastDisplayKey = key
+          windowsDecisionStale = true
+        }
+      })
+      watchingWindowsScreen = true
+    }
+    windowsDecisionStale = false
     cachedDecision = resolveWindowsWebglAutoDecision()
     cachedDecisionAt = now
     return cachedDecision
