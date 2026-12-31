@@ -164,6 +164,9 @@ async function createSetupRunner(
       `Setup is not automatic for ${companionSetup.skippedByPolicy.join(', ')}. Run setup in each linked repository if needed.`
     )
   }
+  if (companionSetup.invalidYamlWarning) {
+    companionWarnings.push(companionSetup.invalidYamlWarning)
+  }
   // Companion paths are baked into the script before the runner is written.
   const wsl =
     companionSetup.steps.length > 0

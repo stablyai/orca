@@ -28,7 +28,7 @@ import type { SetupScriptRunner } from '../../../workspace-hooks/worktree-runner
 import { getEffectiveSetupRunPolicy } from '../../../workspace-hooks/effective-hook-config'
 import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 import { MAX_ORCA_YAML_BYTES } from '#shared/workspace-setup/orca-yaml-file-limit'
-import { parseOrcaYaml } from '#shared/workspace-setup/orca-yaml'
+import { parseOrcaYamlFile } from '#shared/workspace-setup/orca-yaml'
 import { getSetupPathEnv } from '../../../workspace-hooks/setup-hook-env-vars'
 import { getCommittedStoreTrustedOrcaHooks } from '../../client/mutate-trusted-orca-hooks'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
@@ -46,6 +46,7 @@ export type ResolveCompanionSetupResult = {
   steps: CompanionSetupStep[]
   unapprovedMembers?: string[]
   skippedByPolicy?: string[]
+  invalidYamlWarning?: string
 }
 
 function shellSingleQuote(value: string): string {
@@ -71,7 +72,7 @@ async function readCompanionHooks(checkoutPath: string) {
       regularFileOnly: true
     })
     return entry.dev === stats.dev && entry.ino === stats.ino
-      ? parseOrcaYaml(buffer.toString('utf8'))
+      ? parseOrcaYamlFile(buffer.toString('utf8'))
       : null
   } catch {
     return null
@@ -104,16 +105,22 @@ export async function resolveTrustedCompanionSetupSteps(args: {
   const normalizedAnchor = path.resolve(args.anchorCheckoutPath)
   const unapprovedMembers: string[] = []
   const skippedByPolicy: string[] = []
+  const invalidYamlMembers: string[] = []
   const steps: CompanionSetupStep[] = []
 
-  const candidates: { member: TaskFolderMemberCheckout; script: string; hash: string }[] = []
+  const candidates: (
+    | { member: TaskFolderMemberCheckout; script: string; hash: string }
+    | { member: TaskFolderMemberCheckout; script: null; hash?: never }
+  )[] = []
   for (const member of args.members) {
     if (member.kind !== 'git' || path.resolve(member.checkoutPath) === normalizedAnchor) {
       continue
     }
     const hooks = await readCompanionHooks(member.checkoutPath)
     const script = hooks?.scripts?.setup?.trim()
-    if (hooks && script) {
+    if (hooks === undefined) {
+      candidates.push({ member, script: null })
+    } else if (hooks && script) {
       candidates.push({
         member,
         script,
@@ -137,16 +144,25 @@ export async function resolveTrustedCompanionSetupSteps(args: {
       }
     }
 
+    const isLocalCompanion =
+      registeredRepo &&
+      registeredRepo.id !== args.anchorRepo.id &&
+      registeredRepo.path === member.sourcePath &&
+      registeredRepo.kind !== 'folder' &&
+      getRepoExecutionHostId(registeredRepo) === LOCAL_EXECUTION_HOST_ID
+    if (script === null) {
+      if (isLocalCompanion && getEffectiveSetupRunPolicy(registeredRepo) === 'run-by-default') {
+        invalidYamlMembers.push(member.displayName)
+      }
+      continue
+    }
+
     const approval = args.approvals?.find(
       (entry) => entry.repoId === member.repoId && entry.sourcePath === member.sourcePath
     )
     if (
       !approval ||
-      !registeredRepo ||
-      registeredRepo.id === args.anchorRepo.id ||
-      registeredRepo.path !== member.sourcePath ||
-      registeredRepo.kind === 'folder' ||
-      getRepoExecutionHostId(registeredRepo) !== LOCAL_EXECUTION_HOST_ID ||
+      !isLocalCompanion ||
       (approval.hashes !== 'all' && !approval.hashes.includes(hash)) ||
       (!trustedOrcaHooks[registeredRepo.id]?.all &&
         !isOrcaHookContentApproved(trustedOrcaHooks, registeredRepo.id, 'setup', hash))
@@ -169,12 +185,27 @@ export async function resolveTrustedCompanionSetupSteps(args: {
     })
   }
 
-  return { steps, unapprovedMembers, ...(skippedByPolicy.length ? { skippedByPolicy } : {}) }
+  const invalidYamlWarning = invalidYamlMembers.length
+    ? `Could not parse orca.yaml for ${summarizeCompanionNames(invalidYamlMembers)} while checking for shared setup.`
+    : undefined
+  return {
+    steps,
+    unapprovedMembers,
+    ...(skippedByPolicy.length ? { skippedByPolicy } : {}),
+    ...(invalidYamlWarning ? { invalidYamlWarning } : {})
+  }
 }
 
 const MAX_NAMED_COMPANIONS = 3
 
-/** Names the linked repositories whose setup a server create left out. Reads their orca.yaml and runs nothing. */
+function summarizeCompanionNames(names: string[]): string {
+  const shown =
+    names.length > MAX_NAMED_COMPANIONS ? names.slice(0, MAX_NAMED_COMPANIONS - 1) : names
+  const more = names.length - shown.length
+  return `${shown.join(', ')}${more > 0 ? ` and ${more} more` : ''}`
+}
+
+/** Reports setup omissions and config parse failures for a managed create. */
 export async function companionSetupNotRunWarning(
   args: Omit<
     Parameters<typeof resolveTrustedCompanionSetupSteps>[0],
@@ -186,7 +217,8 @@ export async function companionSetupNotRunWarning(
   const {
     steps,
     unapprovedMembers = [],
-    skippedByPolicy = []
+    skippedByPolicy = [],
+    invalidYamlWarning
   } = await resolveTrustedCompanionSetupSteps({
     ...create,
     getCommittedTrust: () => ({
@@ -195,12 +227,10 @@ export async function companionSetupNotRunWarning(
     })
   })
   const names = [...steps.map((step) => step.displayName), ...unapprovedMembers, ...skippedByPolicy]
-  const shown =
-    names.length > MAX_NAMED_COMPANIONS ? names.slice(0, MAX_NAMED_COMPANIONS - 1) : names
-  const more = names.length - shown.length
-  return names.length > 0
-    ? `Setup did not run for ${shown.join(', ')}${more > 0 ? ` and ${more} more` : ''}. Run it in each linked repository if needed.`
+  const notRunWarning = names.length
+    ? `Setup did not run for ${summarizeCompanionNames(names)}. Run it in each linked repository if needed.`
     : undefined
+  return [notRunWarning, invalidYamlWarning].filter(Boolean).join(' ') || undefined
 }
 
 /** Chain the repos' setup scripts in one runner, each in its own scope so `exit 0` ends only its repo. */
