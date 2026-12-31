@@ -23,7 +23,7 @@ type Offer = {
   keys: Map<string, string>
   left: number
   turns: Map<string, string>
-  sleeping: ReturnType<typeof sleepingPanes>
+  sleeping: Awaited<ReturnType<typeof sleepingPanes>>
   running?: Batch['running']
 }
 const lane = (p: Provider) =>
@@ -240,7 +240,7 @@ async function inspect(receipt: Receipt, previous?: Offer, admitted?: Tracking) 
     if (unread && pick.current()) {
       listFailed(receipt, unread)
     }
-    const sleeping = sleepingPanes(pick, previous?.sleeping, keys)
+    const sleeping = await sleepingPanes(pick, previous?.sleeping, keys)
     if ((!keys.size && !sleeping.size) || !pick.current()) {
       return none
     }

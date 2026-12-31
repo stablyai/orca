@@ -1,3 +1,5 @@
+import { readAgentPaneForeground } from '../../session-lifecycle/projection/agent-pane-foreground-read'
+import { isLocalLivePty } from '../../terminal/identity/terminal-pane-account-match'
 import { paneMoveFailure } from './manual-switch-progress'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS as timeout } from '../../session-lifecycle/projection/automatic-pane-move'
@@ -89,7 +91,28 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
       row?.structuredHost ||
       row?.providerSessionOnly ||
       (provider === 'claude' && row?.executionHost === 'shared')
-    if (!pane?.session || pane.agent !== provider || excluded) {
+    if (!pane || pane.agent !== provider || excluded) {
+      return
+    }
+    if (!pane.session) {
+      const { pty } = pane
+      // Without hooks we can report a submitted conversation, but cannot safely resume it.
+      if (
+        !counted &&
+        provider === 'claude' &&
+        pty.launchAgent === 'claude' &&
+        isLocalLivePty(pty) &&
+        runtime.parts.host.requireStore().getSettings().agentStatusHooksEnabled === false &&
+        runtime.parts.records.terminalRunFacts.hasSubmittedText(pty.ptyId, pty.incarnationId) &&
+        (await readAgentPaneForeground(
+          runtime.parts.ptyHost.ptyController,
+          pty.ptyId,
+          'claude'
+        )) === true &&
+        terminal.paneForKey?.(paneKey)?.pty.incarnationId === pty.incarnationId
+      ) {
+        conversations.add(paneKey)
+      }
       return
     }
     const { session, pty } = pane

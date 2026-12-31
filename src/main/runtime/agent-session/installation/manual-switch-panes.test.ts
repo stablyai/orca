@@ -410,6 +410,33 @@ it.each([true, false])(
           session: { key: 'session_id', id: 'quit' }
         }
       )
+      settings.agentStatusHooksEnabled = false
+      runtime.parts.ptyHost.setPtyController({
+        write: () => true,
+        kill: () => true,
+        getForegroundProcess: async (id) => (id === 'exited' ? 'bash' : 'claude')
+      })
+      for (const id of ['untracked', 'draft', 'exited', 'target']) {
+        const pty = makePty(id)
+        pty.launchAgent = provider
+        const launched = { ...pty, incarnationId: id }
+        panes.push({
+          agent: provider,
+          paneKey: id,
+          pty: launched,
+          session: null,
+          cannotFollowReason: 'missing_session'
+        })
+        const facts = runtime.parts.records.terminalRunFacts
+        facts.recordSpawnCommit({ id, incarnationId: id })
+        facts.recordInput(id, 'driving', 'first')
+        if (id !== 'draft') {
+          facts.recordInput(id, 'driving', '\r')
+          facts.recordInput(id, 'driving', 'unsent')
+        }
+      }
+      terminal.paneAccount = ({ paneKey }) =>
+        paneKey === 'target' ? 'b' : paneKey === 'unresolved' ? undefined : 'a'
       terminal.paneStillMoves = (pane) => pane.paneKey !== 'quit'
       vi.mocked(runtime.parts.agents.agentTransitions.latestRow).mockImplementation((paneKey) =>
         makeRow({
@@ -441,7 +468,7 @@ it.each([true, false])(
       await vi.waitFor(async () =>
         expect(
           await manualSwitch(runtime, 'desktop', { ...params, statusId: offer.offerId })
-        ).toMatchObject({ done: true, skipped: { 'not-moved': 1 } })
+        ).toMatchObject({ done: true, skipped: { 'not-moved': 2 } })
       )
     }
     expect(sent).toEqual(mixed ? ['own/own/Continue'] : [])
