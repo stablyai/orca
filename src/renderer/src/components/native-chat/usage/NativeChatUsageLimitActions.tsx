@@ -204,6 +204,7 @@ export function NativeChatUsageLimitActionsProvider({
             iconOnly
             chatAction={{
               target: pane.target,
+              limitedChat: { sessionId: pane.sessionId, turnItemId: view.usageLimitTurnItemId! },
               canSwitch: () => stillSwitchable((result) => result.canSwitchAccount === true)
             }}
           />
@@ -219,6 +220,8 @@ export function NativeChatUsageLimitActionsProvider({
     pane.agent,
     pane.isVisible,
     pane.target,
+    pane.sessionId,
+    view.usageLimitTurnItemId,
     recovery.canSwitchAntigravityAccount,
     stillSwitchable
   ])

@@ -86,11 +86,10 @@ export async function ownerOf(
     }
   }
   owners.delete(undefined)
-  return owners.size
-    ? owners.size === 1
-      ? [...owners][0]
-      : undefined
-    : transcriptOwner(router, session.transcriptPath)
+  if (owners.size > 1) {
+    throw new ClaudeResumeAccountError('cannot_check')
+  }
+  return owners.size ? [...owners][0] : transcriptOwner(router, session.transcriptPath)
 }
 
 /** The kept account of a pane's Claude conversation, and what stopped it there. */

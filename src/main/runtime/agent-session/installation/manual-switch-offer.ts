@@ -1,5 +1,7 @@
 import { beginProgress, progress, type Reason } from './manual-switch-progress'
 import { trackAccountSessionMove } from '../../../telemetry/automatic-account-switch-telemetry'
+import { sleepingPanes } from './manual-switch-sleeping-panes'
+import { AGENT_SESSION_RESTART_CONTINUE_TIMEOUT_MS } from '#shared/agent-session/lifecycle/resume/agent-session-restart-continue-timeout'
 import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
 import { randomUUID } from 'node:crypto'
@@ -21,6 +23,7 @@ type Offer = {
   keys: Map<string, string>
   left: number
   turns: Map<string, string>
+  sleeping: ReturnType<typeof sleepingPanes>
   running?: Batch['running']
 }
 const lane = (p: Provider) =>
@@ -32,6 +35,7 @@ type Receipt = {
   queue: accounts.HostAccountMutationQueue
   pick: Pick
   sessions: typeof discoverChats
+  pressed?: string
   owner?: string
   listing?: Promise<Answer>
   offer?: Offer
@@ -76,17 +80,38 @@ export function watchSelectionReceipts(
       const receipt: Receipt = { queue, pick, sessions, slots, timer, expires, remove }
       active.set(provider, receipt)
       pick.signal.onabort = remove
-      accounts.selectionReceipts.set(result, (owner, id) => {
+      accounts.selectionReceipts.set(result, (owner, id, limitedChat) => {
         if (id !== accountId || receipt.owner || !pick.current()) {
           return
         }
         receipt.owner = owner
+        if (limitedChat && provider === 'claude') {
+          receipt.pressed = limitedChat.sessionId
+          void movePressedChat(receipt, limitedChat).catch(() => listFailed(receipt))
+        }
         return pick.manualSwitchId
       })
     } catch (error) {
       console.warn('[accounts] Cannot offer an account move', error)
     }
   })
+}
+
+async function movePressedChat(receipt: Receipt, { sessionId, turnItemId }: accounts.LimitedChat) {
+  const { pick, queue } = receipt
+  if (!(await queue.waitForIdle(Date.now() + 30_000)) || !pick.current()) {
+    return
+  }
+  const batch: Batch = { rows: new Map(), pressed: sessionId }
+  try {
+    await receipt.sessions(pick, batch)
+    const row = await batch.rows.get(sessionId)?.(true)
+    if (row?.limitTurn === turnItemId && pick.current()) {
+      await row.run?.()
+    }
+  } finally {
+    batch.release?.()
+  }
 }
 
 type Tracking = ReturnType<typeof beginProgress>
@@ -145,8 +170,11 @@ async function execute(
               return checked('busy')
             }
             attempted = true
-            const result = await row.run()
-            checked(result)
+            const result = await withTimeoutResult(
+              row.run(),
+              AGENT_SESSION_RESTART_CONTINUE_TIMEOUT_MS + 30_000
+            )
+            checked(result.ok ? result.value : 'unconfirmed')
             return
           } finally {
             release()
@@ -178,6 +206,9 @@ async function inspect(receipt: Receipt, previous?: Offer, admitted?: Tracking) 
       return none
     }
     await sessions(pick, batch, previous?.keys)
+    if (receipt.pressed) {
+      batch.rows.delete(receipt.pressed)
+    }
     if (admitted && previous) {
       await queue.runMoves(() => execute(receipt, batch, previous.keys, admitted), pick.running)
       return none
@@ -206,13 +237,19 @@ async function inspect(receipt: Receipt, previous?: Offer, admitted?: Tracking) 
     if (unread && pick.current()) {
       listFailed(receipt, unread)
     }
-    if (!keys.size || !pick.current()) {
+    const sleeping = sleepingPanes(pick, previous?.sleeping)
+    if ((!keys.size && !sleeping.size) || !pick.current()) {
       return none
     }
-    trackAccountSessionMove({ provider: pick.provider, stage: 'asked', offered: keys.size })
+    trackAccountSessionMove({
+      provider: pick.provider,
+      stage: 'asked',
+      offered: keys.size + sleeping.size
+    })
     const offerId = randomUUID()
     receipt.offer = {
       left,
+      sleeping,
       id: offerId,
       keys,
       turns,
@@ -220,7 +257,7 @@ async function inspect(receipt: Receipt, previous?: Offer, admitted?: Tracking) 
     }
     receipt.timer.refresh()
     receipt.expires = Date.now() + 300_000
-    const counts = { count: keys.size, liveCount, ...batch.counts?.(keys) }
+    const counts = { count: keys.size + sleeping.size, liveCount, ...batch.counts?.(keys) }
     return { action: 'offer', offerId, accountLabel: pick.accountLabel, ...counts } as const
   } finally {
     batch.release?.()
@@ -288,9 +325,18 @@ export async function manualSwitch(
   clearTimeout(receipt.timer)
   receipt.expires = 0
   receipt.moving = true
-  const tracking = beginProgress(runtime, owner, params, offer.id, offer.keys.size + offer.left)
+  const tracking = beginProgress(
+    runtime,
+    owner,
+    params,
+    offer.id,
+    offer.keys.size + offer.sleeping.size + offer.left
+  )
   for (let i = 0; i < offer.left; i++) {
     tracking.checked('not-moved')
+  }
+  for (const save of offer.sleeping.values()) {
+    tracking.checked(save() ? 'moved' : 'changed')
   }
   void Promise.resolve()
     .then(() => inspect(receipt, offer, tracking))

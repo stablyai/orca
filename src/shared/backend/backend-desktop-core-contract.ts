@@ -1,5 +1,6 @@
 import { CONNECTOR_SOURCES } from '../connectors/external-conversation-link'
 import { z } from 'zod'
+import { BackendPluginShortcutsSchema } from './backend-service-contract'
 import { CLIPBOARD_IMAGE_MAX_SOURCE_BYTES } from '../clipboard/clipboard-image'
 import { APPEARANCE_MENU_KEYS } from '../settings/appearance-menu'
 import { CLIPBOARD_TEXT_READ_MAX_BYTES } from '../clipboard/clipboard-text'
@@ -108,6 +109,18 @@ export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
       args: z.object({ key: z.enum(APPEARANCE_MENU_KEYS) })
     }),
     z.object({
+      call: z.literal('verifyLocalEditorSave'),
+      args: z.object({
+        path: z.string().min(1),
+        userFile: z.boolean(),
+        sha256: z.string().regex(/^[0-9a-f]{64}$/)
+      })
+    }),
+    z.object({
+      call: z.literal('setPluginShortcuts'),
+      args: BackendPluginShortcutsSchema
+    }),
+    z.object({
       call: z.literal('authorizeLocalPath'),
       args: z.object({ path: z.string() })
     }),
@@ -149,6 +162,7 @@ export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
       })
     }),
     z.object({ call: z.literal('listLocalSshTargetIds') }),
+    z.object({ call: z.literal('watchSavedBrowserTabs'), watching: z.boolean() }),
     z.object({
       call: z.literal('openBotDeepLink'),
       args: z.object({

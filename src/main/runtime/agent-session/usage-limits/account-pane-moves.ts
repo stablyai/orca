@@ -25,6 +25,7 @@ export function createAccountPaneMoves({
 
   const claude = new ClaudeRunningPaneMoves(runningAgentPanes, agentPaneRestarts, {
     getSettings,
+    updateSettings: (patch) => host.store?.updateSettings?.(patch),
     getAccounts: () => host.accounts.getClaudeAccountsSnapshot(),
     tellWindowPaneHeld: (ptyId, worktreeId) =>
       tellPaneHeld({ window, events }, ptyId, { agent: 'claude', worktreeId })
