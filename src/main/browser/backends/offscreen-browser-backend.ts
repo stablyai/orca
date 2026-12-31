@@ -61,8 +61,10 @@ export class OffscreenBrowserBackend implements BrowserBackend {
       idleFreeMs?: () => number
     } = {}
   ) {
-    this.idleClock = new OffscreenPageIdleClock(() =>
-      options.isPageSaved ? (options.idleFreeMs?.() ?? 0) : 0
+    this.idleClock = new OffscreenPageIdleClock(
+      () => (options.isPageSaved ? (options.idleFreeMs?.() ?? 0) : 0),
+      Date.now,
+      { hasActiveUnloadProbe: () => this.unloadProbes.size > 0 }
     )
   }
 
@@ -315,6 +317,7 @@ export class OffscreenBrowserBackend implements BrowserBackend {
 
   async destroyAll(): Promise<void> {
     this.shutdownStarted = true
+    this.idleClock.dispose()
     abortAllOffscreenUnloadProbes(this.unloadProbes)
     await cancelAllPendingOffscreenCreates(this.pendingCreates)
     const pageIds = [...this.windowsByPageId.keys()]

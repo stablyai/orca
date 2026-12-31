@@ -15,6 +15,9 @@ import {
 import { noteBrowserPageGuestEvicted } from '../extensions/tabs-and-windows/browser-extension-unloaded-pages'
 import { redactBrowserHistorySnapshot } from '../../../shared/browser/navigation/browser-history-redaction'
 import { rendererPublicationThrottle } from '../../window/visibility/renderer-publication-throttle'
+import { onHostMemorySample } from '../../memory/host-memory-sample-tick'
+import { readSystemMemoryLevel, type SystemMemoryLevel } from '../../memory/system-memory-pressure'
+import { createBrowserPageUrgentDiscard } from '../guest-lifecycle/browser-page-urgent-discard'
 import {
   readBrowserMemorySaverPolicy,
   type BrowserMemorySaverGlobalSettings
@@ -50,43 +53,65 @@ function mustKeepOffscreenPage(
 }
 
 const SETTING_RECHECK_MS = 60 * 60_000
+// Cap live unleased offscreen renderers (matching desktop Memory Saver) while keeping a 5m floor to avoid thrash.
+const MAX_RETAINED_IDLE_OFFSCREEN_PAGES = 6
+const OFFSCREEN_OVERFLOW_IDLE_MIN_MS = 5 * 60_000
+
+type IdleTrackedPage = {
+  idleSince: number
+  onIdle: () => void
+  rearm: () => void
+}
 
 /** Fires once a page has gone the idle time without a command, capture or viewer lease. */
 export class OffscreenPageIdleClock {
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly untracks = new Map<string, () => void>()
+  private readonly idleEntries = new Map<string, IdleTrackedPage>()
+  private readonly urgent: ReturnType<typeof createBrowserPageUrgentDiscard<() => void>>
+  private readonly unsubscribeMemorySamples: () => void
 
   // Read whenever a timer fires, so turning Memory Saver off or changing its hours applies to
   // pages already idle; while it is off, pages recheck the setting hourly.
   constructor(
     private readonly idleMs: () => number,
-    private readonly now: () => number = Date.now
-  ) {}
+    private readonly now: () => number = Date.now,
+    options: {
+      hasActiveUnloadProbe?: () => boolean
+      memoryLevel?: () => SystemMemoryLevel
+      subscribeMemorySamples?: (listener: () => void) => () => void
+    } = {}
+  ) {
+    this.urgent = createBrowserPageUrgentDiscard<() => void>({
+      now: this.now,
+      memoryLevel: options.memoryLevel ?? (() => readSystemMemoryLevel()),
+      ready: () => this.idleMs() > 0 && !(options.hasActiveUnloadProbe?.() ?? false),
+      dispatch: (pageId, onIdle) => this.triggerIdle(pageId, onIdle)
+    })
+    const subscribe = options.subscribeMemorySamples ?? onHostMemorySample
+    this.unsubscribeMemorySamples = subscribe(() => this.urgent.sample())
+  }
 
   track(browserPageId: string, contents: WebContents, onIdle: () => void): void {
     let idleSince = this.now()
     const arm = (): void => {
       this.clear(browserPageId)
       if (rendererPublicationThrottle.isLeased(contents)) {
+        this.idleEntries.delete(browserPageId)
+        this.urgent.delete(browserPageId)
         return
       }
-      const idleMs = this.idleMs()
-      const remaining = idleMs > 0 ? idleSince + idleMs - this.now() : SETTING_RECHECK_MS
-      if (idleMs > 0 && remaining <= 0) {
-        onIdle()
-        return
-      }
-      this.timers.set(
-        browserPageId,
-        setTimeout(() => {
-          this.timers.delete(browserPageId)
-          arm()
-        }, remaining)
-      )
+      this.idleEntries.delete(browserPageId)
+      this.idleEntries.set(browserPageId, { idleSince, onIdle, rearm: arm })
+      this.urgent.set(browserPageId, onIdle, idleSince)
+      this.scheduleTimer(browserPageId, idleSince, onIdle, arm)
+      this.rearmOverflowingEntries(browserPageId)
     }
     const stopObserving = rendererPublicationThrottle.observe(contents, (leased) => {
       if (leased) {
         this.clear(browserPageId)
+        this.idleEntries.delete(browserPageId)
+        this.urgent.delete(browserPageId)
       } else {
         idleSince = this.now()
         arm()
@@ -103,6 +128,8 @@ export class OffscreenPageIdleClock {
     this.untracks.set(browserPageId, () => {
       stopObserving()
       this.clear(browserPageId)
+      this.idleEntries.delete(browserPageId)
+      this.urgent.delete(browserPageId)
       if (!contents.isDestroyed()) {
         contents.off('did-navigate', navigated)
       }
@@ -123,6 +150,80 @@ export class OffscreenPageIdleClock {
   untrack(browserPageId: string): void {
     this.untracks.get(browserPageId)?.()
     this.untracks.delete(browserPageId)
+  }
+
+  dispose(): void {
+    this.unsubscribeMemorySamples()
+    this.urgent.dispose()
+    for (const browserPageId of this.untracks.keys()) {
+      this.untrack(browserPageId)
+    }
+    this.idleEntries.clear()
+  }
+
+  private isOverflowing(browserPageId: string): boolean {
+    if (this.idleEntries.size <= MAX_RETAINED_IDLE_OFFSCREEN_PAGES) {
+      return false
+    }
+    const ordered = [...this.idleEntries.entries()].sort((a, b) => a[1].idleSince - b[1].idleSince)
+    const overflowCount = ordered.length - MAX_RETAINED_IDLE_OFFSCREEN_PAGES
+    for (let i = 0; i < overflowCount; i += 1) {
+      if (ordered[i][0] === browserPageId) {
+        return true
+      }
+    }
+    return false
+  }
+
+  private effectiveIdleMs(browserPageId: string, baseIdleMs: number): number {
+    if (baseIdleMs <= 0 || !this.isOverflowing(browserPageId)) {
+      return baseIdleMs
+    }
+    return Math.min(baseIdleMs, OFFSCREEN_OVERFLOW_IDLE_MIN_MS)
+  }
+
+  private scheduleTimer(
+    browserPageId: string,
+    idleSince: number,
+    onIdle: () => void,
+    rearm: () => void
+  ): void {
+    const idleMs = this.effectiveIdleMs(browserPageId, this.idleMs())
+    const remaining = idleMs > 0 ? idleSince + idleMs - this.now() : SETTING_RECHECK_MS
+    if (idleMs > 0 && remaining <= 0) {
+      this.triggerIdle(browserPageId, onIdle)
+      return
+    }
+    const timer = setTimeout(() => {
+      this.timers.delete(browserPageId)
+      rearm()
+    }, remaining)
+    timer.unref?.()
+    this.timers.set(browserPageId, timer)
+  }
+
+  private rearmOverflowingEntries(excludePageId: string): void {
+    const baseIdleMs = this.idleMs()
+    if (baseIdleMs <= 0 || this.idleEntries.size <= MAX_RETAINED_IDLE_OFFSCREEN_PAGES) {
+      return
+    }
+    const ordered = [...this.idleEntries.entries()].sort((a, b) => a[1].idleSince - b[1].idleSince)
+    const overflowCount = ordered.length - MAX_RETAINED_IDLE_OFFSCREEN_PAGES
+    for (let i = 0; i < overflowCount; i += 1) {
+      const [pageId, entry] = ordered[i]
+      if (pageId === excludePageId || !this.timers.has(pageId)) {
+        continue
+      }
+      this.clear(pageId)
+      this.scheduleTimer(pageId, entry.idleSince, entry.onIdle, entry.rearm)
+    }
+  }
+
+  private triggerIdle(browserPageId: string, onIdle: () => void): void {
+    this.clear(browserPageId)
+    this.idleEntries.delete(browserPageId)
+    this.urgent.delete(browserPageId)
+    onIdle()
   }
 
   private clear(browserPageId: string): void {
