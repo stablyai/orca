@@ -12,7 +12,7 @@ import {
 import { keyboardMotion } from '../../platform/keyboard/keyboard-occlusion'
 import { KEYBOARD_CURVE } from './keyboard-follow'
 import type { KeyboardRideRest } from './keyboard-ride'
-import { KEYBOARD_RIDE_LAID } from './keyboard-ride-laid'
+import { KEYBOARD_RIDE_FIT, KEYBOARD_RIDE_LAID } from './keyboard-ride-laid'
 import { cubicBezierCss } from './sheet-motion-values'
 
 const EASING = cubicBezierCss(KEYBOARD_CURVE)
@@ -65,6 +65,7 @@ function createKeyboardRide(
   let motions: Animation[] = []
   let riding: ReturnType<typeof keyboardMotion> | undefined
   let release: (() => void) | null = null
+  let resizes: ResizeObserver | null = null
 
   const announce = () => scroller.dispatchEvent(new Event(KEYBOARD_RIDE_LAID, { bubbles: true }))
   const writePadding = () => {
@@ -86,7 +87,9 @@ function createKeyboardRide(
   const stop = () => {
     motions.forEach((motion) => motion.cancel())
     motions = []
-    body.style.overflow = ''
+    resizes?.disconnect()
+    resizes = null
+    body.style.overflow = scroller.style.top = ''
   }
   const settle = () => {
     stop()
@@ -121,20 +124,32 @@ function createKeyboardRide(
     const scale = column.getBoundingClientRect().height / column.offsetHeight
     return (first?.getBoundingClientRect().top ?? 0) / scale
   }
-  /** Where it is once the keyboard has stopped. */
-  const endOf = (now: number, lift: number): number => {
-    if (!following || lift === 0) {
-      return now
+  /** How far it still goes once laid out over the keyboard: empty room under it gives way first. */
+  const wayLeft = (): number => {
+    if (!following || laid === target.pad) {
+      return 0
     }
-    if (scroller.scrollHeight > scroller.clientHeight) {
-      return now + lift
+    const now = transcriptTop()
+    const { scrollTop } = scroller
+    const { paddingBottom: padding } = column.style
+    const tryOut = (bottom: string, scrollTo: number) => {
+      column.style.paddingBottom = bottom
+      if (!isFollowing) {
+        scroller.scrollTop = scrollTo
+      }
+      scroller.dispatchEvent(new Event(KEYBOARD_RIDE_FIT, { bubbles: true }))
     }
-    // Too short to fill the screen, it hangs from the top until the keyboard needs its room.
-    const before = laid
-    lay(target.pad)
-    const at = transcriptTop()
-    lay(before)
-    return at
+    tryOut(paddingBottom(target.pad, target.floor, target.below), scrollTop + target.pad - laid)
+    const end = transcriptTop()
+    tryOut(padding, scrollTop)
+    return end - now
+  }
+  /** The box can grow on the way, as it does when tapped, and use up room the ride had counted on. */
+  const keepAiming = (aimed: number) => {
+    resizes = new ResizeObserver(() => {
+      scroller.style.top = `${wayLeft() - aimed}px`
+    })
+    resizes.observe(scroller)
   }
   const to = (next: { pad: number; floor: number; below: number }) => {
     const dragged = takeDraggedKeyboardInset()
@@ -169,15 +184,18 @@ function createKeyboardRide(
     }
     const from = laid - shown
     const lift = laid - next.pad
-    const now = transcriptTop()
-    const scrollerFrom = drawn - now - from
-    const scrollerTo = endOf(now, lift) - now - lift
+    const way = wayLeft()
+    const scrollerFrom = drawn - transcriptTop() - from
+    const scrollerTo = way - lift
     if (Math.abs(scrollerFrom) >= 0.5 || Math.abs(scrollerTo) >= 0.5) {
       body.style.overflow = scroller === body ? '' : 'hidden'
       slide(scroller, scrollerFrom, scrollerTo, timing)
     }
     slide(column, from, lift, timing).onfinish = () => flushSync(land)
     release ??= startKeyboardRide(land)
+    if (following && lift !== 0) {
+      keepAiming(way)
+    }
   }
   return { to, settle, dragSettled: writePadding }
 }
