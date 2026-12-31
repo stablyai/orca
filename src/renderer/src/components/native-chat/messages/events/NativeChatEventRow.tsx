@@ -226,6 +226,7 @@ export function NativeChatEventRow({
   detailsPreview,
   detailsFullKey,
   detailsTail,
+  detailsOpenByDefault,
   detailsFooter,
   disclosureKey,
   defaultOpen = false,
@@ -261,6 +262,8 @@ export function NativeChatEventRow({
   detailsPreview?: React.ReactNode
   detailsFullKey?: string
   detailsTail?: React.ReactNode
+  /** A saved choice that opens these details; a change of it opens or closes them at once. */
+  detailsOpenByDefault?: boolean
   detailsFooter?: React.ReactNode
   /** Where the transcript remembers whether this row's details are open. */
   disclosureKey?: string
@@ -428,7 +431,7 @@ export function NativeChatEventRow({
         ) : null}
       </div>
       {toggles ? (
-        <NativeChatExpandable open={shown}>
+        <NativeChatExpandable open={shown} openByDefault={detailsOpenByDefault}>
           <NativeChatEventDetails
             id={detailsId}
             clamp={clampDetails}

@@ -86,6 +86,7 @@ export function NativeChatAutomationResultRow({
       open={open}
       onToggle={() => setOpen(!open)}
       detailsFullKey={`${disclosureKey}:full`}
+      detailsOpenByDefault={expandedByDefault}
       detailsTail={
         note.untold && sentHere ? null : (
           <div className="mt-1.5 flex flex-col gap-1.5">
