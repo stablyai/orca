@@ -84,10 +84,18 @@ export class UtilityWorkerRelayBudget {
   /** Sends after the worker's own held replies, never behind another worker's; never charged. */
   after(id: number, send: () => void): void {
     const queue = this.workerHeld.get(id)
-    const last =
-      queue && queue.head < queue.items.length
-        ? queue.items.at(-1)
-        : this.held.findLast((entry) => entry.id === id)
+    let last: Held | undefined
+    if (queue && queue.head < queue.items.length) {
+      last = queue.items.at(-1)
+    } else {
+      for (let i = this.held.length - 1; i >= 0; i -= 1) {
+        const entry = this.held[i]
+        if (entry.id === id) {
+          last = entry
+          break
+        }
+      }
+    }
     if (last) {
       last.followers.push(send)
     } else {
@@ -216,11 +224,24 @@ export class UtilityWorkerRelayBudget {
     if (this.held.length === 0) {
       return
     }
-    const dropped = this.held.filter((entry) => entry.id === id)
-    this.held.splice(0, this.held.length, ...this.held.filter((entry) => entry.id !== id))
-    for (const entry of dropped) {
-      for (const send of entry.followers) {
-        send()
+    let write = 0
+    let dropped: Held[] | undefined
+    for (let i = 0; i < this.held.length; i += 1) {
+      const entry = this.held[i]
+      if (entry.id === id) {
+        if (entry.followers.length > 0) {
+          ;(dropped ??= []).push(entry)
+        }
+      } else {
+        this.held[write++] = entry
+      }
+    }
+    this.held.length = write
+    if (dropped) {
+      for (const entry of dropped) {
+        for (const send of entry.followers) {
+          send()
+        }
       }
     }
   }

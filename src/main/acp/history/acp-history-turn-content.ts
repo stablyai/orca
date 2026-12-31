@@ -14,12 +14,23 @@ export type AcpNativeTurn = {
 }
 
 export function acpHistoryHasOutput(body: AgentJournalItemBody): boolean {
-  return (
-    body.kind !== 'turn' &&
-    !(body.kind === 'message' && body.role === 'user') &&
-    (body.kind !== 'message' ||
-      body.blocks.some((block) => block.type !== 'text' || block.text.length > 0))
-  )
+  if (body.kind === 'turn') {
+    return false
+  }
+  if (body.kind !== 'message') {
+    return true
+  }
+  if (body.role === 'user') {
+    return false
+  }
+  const blocks = body.blocks
+  for (let i = 0; i < blocks.length; i += 1) {
+    const block = blocks[i]
+    if (block.type !== 'text' || block.text.length > 0) {
+      return true
+    }
+  }
+  return false
 }
 
 /** Prompts compare by digest of their UTF-16 code units, so lone surrogates stay distinct. */
@@ -29,6 +40,20 @@ export function acpWordsDigest(words: string): string {
 
 /** Leaves attachments out: a replay returns them as links or inlined data. */
 export function acpPromptWords(blocks: readonly NativeChatBlock[]): AcpPromptWords | null {
-  const words = blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
+  let firstText: string | undefined
+  let parts: string[] | undefined
+  for (let i = 0; i < blocks.length; i += 1) {
+    const block = blocks[i]
+    if (block.type === 'text') {
+      if (firstText === undefined) {
+        firstText = block.text
+      } else if (parts === undefined) {
+        parts = [firstText, block.text]
+      } else {
+        parts.push(block.text)
+      }
+    }
+  }
+  const words = parts !== undefined ? parts.join('\n') : (firstText ?? '')
   return words ? { digest: acpWordsDigest(words), length: words.length } : null
 }

@@ -13,7 +13,8 @@ import { CODEX_ROLLOUT_FILE_NAME_PATTERN } from '../../../codex/history/rollouts
 
 // Hosts can scan foreign-platform paths, so handle both separators independently of node:path.
 export function lastPathSegment(filePath: string): string {
-  return filePath.split(/[\\/]/).at(-1) ?? ''
+  const sep = Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\'))
+  return sep === -1 ? filePath : filePath.slice(sep + 1)
 }
 
 // Codex archives idle rollouts as .jsonl.zst and restores the .jsonl on resume, so both names alias one rollout.
@@ -107,15 +108,57 @@ export function codexRolloutHardlinkIdentity(file: {
   return `${dev}:${ino}`
 }
 
+function skipTrailingSeparators(path: string, end: number): number {
+  let cursor = end
+  while (cursor > 0) {
+    const ch = path.charCodeAt(cursor - 1)
+    if (ch !== 47 && ch !== 92) {
+      break
+    }
+    cursor -= 1
+  }
+  return cursor
+}
+
+function segmentStartBefore(path: string, end: number): number {
+  let start = end
+  while (start > 0) {
+    const ch = path.charCodeAt(start - 1)
+    if (ch === 47 || ch === 92) {
+      break
+    }
+    start -= 1
+  }
+  return start
+}
+
 /** Prefer the real host home, then managed homes, so resume uses the canonical authentication lane. */
 export function codexSessionRootRank(codexHome: string | null): number {
   if (codexHome === null) {
     return 0
   }
-  const segments = codexHome.split(/[\\/]/).filter(Boolean)
-  const isSharedRuntimeHome = segments.at(-2) === 'codex-runtime-home' && segments.at(-1) === 'home'
-  const isPerAccountManagedHome = segments.at(-3) === 'codex-accounts' && segments.at(-1) === 'home'
-  return isSharedRuntimeHome || isPerAccountManagedHome ? 1 : 2
+  const end1 = skipTrailingSeparators(codexHome, codexHome.length)
+  if (end1 === 0) {
+    return 2
+  }
+  const start1 = segmentStartBefore(codexHome, end1)
+  if (end1 - start1 !== 4 || !codexHome.startsWith('home', start1)) {
+    return 2
+  }
+  const end2 = skipTrailingSeparators(codexHome, start1)
+  if (end2 === 0) {
+    return 2
+  }
+  const start2 = segmentStartBefore(codexHome, end2)
+  if (end2 - start2 === 18 && codexHome.startsWith('codex-runtime-home', start2)) {
+    return 1
+  }
+  const end3 = skipTrailingSeparators(codexHome, start2)
+  if (end3 === 0) {
+    return 2
+  }
+  const start3 = segmentStartBefore(codexHome, end3)
+  return end3 - start3 === 14 && codexHome.startsWith('codex-accounts', start3) ? 1 : 2
 }
 
 /** Prefer any live copy, since an archived one can be stale, then the preferred home. */

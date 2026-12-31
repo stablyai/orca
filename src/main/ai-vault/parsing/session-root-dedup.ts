@@ -91,18 +91,35 @@ function sessionAliasBeats(candidate: AiVaultSession, best: AiVaultSession): boo
   if (candidate.modifiedAt !== best.modifiedAt) {
     return Date.parse(candidate.modifiedAt) > Date.parse(best.modifiedAt)
   }
-  const candidateCurrent = candidate.filePath.split(/[\\/]/).at(-2) === 'agent_logs'
-  const bestCurrent = best.filePath.split(/[\\/]/).at(-2) === 'agent_logs'
+  const candidateCurrent = parentPathSegmentEquals(candidate.filePath, 'agent_logs')
+  const bestCurrent = parentPathSegmentEquals(best.filePath, 'agent_logs')
   if (candidateCurrent !== bestCurrent) {
     return candidateCurrent
   }
   return candidate.filePath < best.filePath
 }
 
+function parentPathSegmentEquals(filePath: string, expected: string): boolean {
+  const lastSep = Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\'))
+  if (lastSep === -1) {
+    return false
+  }
+  const prevSep =
+    lastSep > 0
+      ? Math.max(filePath.lastIndexOf('/', lastSep - 1), filePath.lastIndexOf('\\', lastSep - 1))
+      : -1
+  const start = prevSep + 1
+  return lastSep - start === expected.length && filePath.startsWith(expected, start)
+}
+
 export function dedupeScannedSessions(sessions: readonly AiVaultSession[]): AiVaultSession[] {
+  const len = sessions.length
+  const keys: (string | null)[] = []
   const bestByKey = new Map<string, AiVaultSession>()
-  for (const session of sessions) {
+  for (let i = 0; i < len; i += 1) {
+    const session = sessions[i]
     const key = sessionAliasKey(session)
+    keys.push(key)
     if (!key) {
       continue
     }
@@ -111,13 +128,15 @@ export function dedupeScannedSessions(sessions: readonly AiVaultSession[]): AiVa
       bestByKey.set(key, session)
     }
   }
-  return sessions.filter((session) => {
-    const key = sessionAliasKey(session)
-    if (!key) {
-      return true
+  const out: AiVaultSession[] = []
+  for (let i = 0; i < len; i += 1) {
+    const key = keys[i]
+    const session = sessions[i]
+    if (!key || bestByKey.get(key) === session) {
+      out.push(session)
     }
-    return bestByKey.get(key) === session
-  })
+  }
+  return out
 }
 
 type SessionWinner = { session: AiVaultSession; indices: number | number[] }

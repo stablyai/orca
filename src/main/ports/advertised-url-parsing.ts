@@ -144,19 +144,39 @@ export function stripTerminalControls(text: string): string {
   return out.replace(CONTROL_PATTERN, '')
 }
 
+function isTrailingUrlPunctCode(code: number): boolean {
+  return (
+    code === 46 ||
+    code === 44 ||
+    code === 59 ||
+    code === 58 ||
+    code === 33 ||
+    code === 63 ||
+    code === 41 ||
+    code === 93 ||
+    code === 125 ||
+    code === 62 ||
+    code === 39 ||
+    code === 34 ||
+    code === 96
+  )
+}
+
 export function extractUrlCandidates(cleaned: string): URL[] {
   const results: URL[] = []
   for (const match of cleaned.matchAll(URL_CANDIDATE_PATTERN)) {
-    let candidate = match[0]
-    if (candidate.length > URL_CANDIDATE_LIMIT) {
+    const raw = match[0]
+    if (raw.length > URL_CANDIDATE_LIMIT) {
       continue
     }
-    while (candidate.length > 0 && /[.,;:!?)\]}>'"`]/.test(candidate.slice(-1))) {
-      candidate = candidate.slice(0, -1)
+    let end = raw.length
+    while (end > 0 && isTrailingUrlPunctCode(raw.charCodeAt(end - 1))) {
+      end -= 1
     }
+    const candidate = end === raw.length ? raw : raw.slice(0, end)
     // A trimmed ] that makes the URL valid again closed an IPv6 host such as http://[::1].
     const url =
-      parseUrl(candidate) ?? (match[0][candidate.length] === ']' ? parseUrl(`${candidate}]`) : null)
+      parseUrl(candidate) ?? (raw.charCodeAt(end) === 93 ? parseUrl(`${candidate}]`) : null)
     if (url) {
       results.push(url)
     }
@@ -185,11 +205,9 @@ export function classifyHost(hostname: string): HostKind {
   if (lower === 'localhost' || lower === '::1' || isCanonicalIpv4Loopback(lower)) {
     return 'loopback'
   }
-  if (isIpv4(lower)) {
-    if (isPrivateIpv4(lower)) {
-      return 'private-ip'
-    }
-    return 'public-ip'
+  const ipv4Kind = classifyIpv4(lower)
+  if (ipv4Kind !== null) {
+    return ipv4Kind
   }
   if (isIpv6(lower)) {
     if (isPrivateIpv6Address(lower)) {
@@ -200,30 +218,50 @@ export function classifyHost(hostname: string): HostKind {
   return 'custom'
 }
 
-function isIpv4(value: string): boolean {
-  const parts = value.split('.')
-  if (parts.length !== 4) {
-    return false
+function classifyIpv4(value: string): 'private-ip' | 'public-ip' | null {
+  let octetIndex = 0
+  let octetValue = 0
+  let octetDigits = 0
+  let first = 0
+  let second = 0
+  for (let i = 0; i <= value.length; i += 1) {
+    if (i === value.length || value.charCodeAt(i) === 46) {
+      if (octetDigits === 0 || octetValue > 255) {
+        return null
+      }
+      if (octetIndex === 0) {
+        first = octetValue
+      } else if (octetIndex === 1) {
+        second = octetValue
+      }
+      octetIndex += 1
+      if (octetIndex > 4) {
+        return null
+      }
+      octetValue = 0
+      octetDigits = 0
+      continue
+    }
+    const digit = value.charCodeAt(i) - 48
+    if (digit < 0 || digit > 9 || octetDigits >= 3) {
+      return null
+    }
+    octetValue = octetValue * 10 + digit
+    octetDigits += 1
   }
-  return parts.every((p) => /^\d{1,3}$/.test(p) && Number(p) <= 255)
-}
-
-function isPrivateIpv4(value: string): boolean {
-  const [a, b] = value.split('.').map((n) => Number(n))
+  if (octetIndex !== 4) {
+    return null
+  }
   // 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16 (link-local)
-  if (a === 10) {
-    return true
+  if (
+    first === 10 ||
+    (first === 172 && second >= 16 && second <= 31) ||
+    (first === 192 && second === 168) ||
+    (first === 169 && second === 254)
+  ) {
+    return 'private-ip'
   }
-  if (a === 172 && b >= 16 && b <= 31) {
-    return true
-  }
-  if (a === 192 && b === 168) {
-    return true
-  }
-  if (a === 169 && b === 254) {
-    return true
-  }
-  return false
+  return 'public-ip'
 }
 
 export function isUnspecifiedHost(hostname: string): boolean {

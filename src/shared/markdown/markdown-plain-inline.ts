@@ -3,7 +3,11 @@ import {
   classifyDelimiter,
   execAt,
   findDunderEnd,
+  hasInlineMarkdownTrigger,
   indexCodeSpans,
+  isEscapableAsciiPunctCode,
+  literalAt,
+  literalTailEnd,
   matchAngleToken,
   matchDelimiters,
   resolveDelimiters,
@@ -12,13 +16,8 @@ import {
 } from './markdown-plain-delimiters'
 
 // Not all CommonMark punctuation: `\@ \/ \: \, \^` etc. are likelier paths, regex or TeX here.
-const ESCAPABLE_ASCII_PUNCT = new Set('\\`*_{}[]()#+-.!~|<>$%&'.split(''))
 const WHITESPACE = /\s/
-const ASCII_ALNUM = /[A-Za-z0-9]/
-const BARE_URL = /https?:\/\/[^\s<>()[\]]*/iy
-const URL_END = /[\s<>]/
 const URL_PARAMETERS = /[?=#]/
-const WINDOWS_PATH = /(?:[A-Za-z]:\\|\\\\[A-Za-z0-9._-]+\\)[^\s<>()]*/y
 const TRUNCATED_URL_TAIL = /^(?:https?:\/\/|mailto:)[^\s)]*$/i
 const FLATTENED_FENCE_LANG = /([a-z][a-z0-9_+.#-]{0,23})(?:\s+|$)/iy
 
@@ -42,40 +41,6 @@ function scanRunEnd(text: string, start: number, ch: string): number {
   return end
 }
 
-/** Windows paths/globs (`C:\repo\*.ts`, `\\server\share`) and bare URLs stay verbatim. */
-function literalAt(text: string, index: number, prevCh: string): string {
-  const ch = text[index]
-  const startsWindowsPath =
-    (ch === '\\' && text[index + 1] === '\\' && (!prevCh || /[\s(*_~"'[=,:]/.test(prevCh))) ||
-    (text[index + 1] === ':' && text[index + 2] === '\\' && !ASCII_ALNUM.test(prevCh))
-  if (startsWindowsPath) {
-    return trimTrailingEmphasisMarks(execAt(WINDOWS_PATH, text, index)?.[0] ?? '')
-  }
-  if ((ch === 'h' || ch === 'H') && !ASCII_ALNUM.test(prevCh)) {
-    return trimTrailingEmphasisMarks(execAt(BARE_URL, text, index)?.[0] ?? '')
-  }
-  return ''
-}
-
-// Shield references in query arrays, IPv6 and balanced paths without swallowing adjacent Markdown.
-function literalTailEnd(text: string, start: number): number {
-  if (text[start] !== '[' && text[start] !== '(') {
-    return start
-  }
-  let parens = 0
-  let brackets = 0
-  let end = start
-  for (; end < text.length; end += 1) {
-    const ch = text[end]
-    if (URL_END.test(ch) || (ch === ')' && !parens) || (ch === ']' && !brackets)) {
-      break
-    }
-    parens += ch === '(' ? 1 : ch === ')' ? -1 : 0
-    brackets += ch === '[' ? 1 : ch === ']' ? -1 : 0
-  }
-  return end
-}
-
 // Slack labels are already plain text. Decode only references outside literal spans and addresses.
 function decodeSlackLabel(label: string): string {
   if (!label.includes('&')) {
@@ -85,7 +50,7 @@ function decodeSlackLabel(label: string): string {
   const parts: string[] = []
   let start = 0
   for (let i = 0; i < label.length;) {
-    const literal = literalAt(label, i, label[i - 1] ?? '')
+    const literal = literalAt(label, i)
     if (literal) {
       i = literalTailEnd(label, i + literal.length)
       continue
@@ -122,7 +87,13 @@ export function linkEndOf(
   text: string,
   openBracket: number,
   rawClose: number,
-  { closeBracket, parenMeta }: ReturnType<typeof precomputeLinks>,
+  {
+    closeBracket,
+    parenMeta
+  }: {
+    closeBracket: ReadonlyMap<number, number>
+    parenMeta: ReadonlyMap<number, ParenMeta>
+  },
   lastStopIndex: number,
   refDefs: ReadonlySet<string> | undefined
 ): number {
@@ -176,23 +147,99 @@ export function stripInlineMarkdown(
   refDefs?: ReadonlySet<string>,
   depth = 0
 ): string {
-  return source ? resolveDelimiters(inlineTokens(source, refDefs, depth)) : ''
+  if (!source) {
+    return ''
+  }
+  if (!hasInlineMarkdownTrigger(source)) {
+    return source
+  }
+  return resolveDelimiters(inlineTokens(source, refDefs, depth))
 }
 
 /** End of the outermost code or emphasis span crossing a proposed cut, or zero. */
 export function inlineMarkdownSpanEnd(source: string, cut: number): number {
-  const spans = indexCodeSpans(source)
+  const spans = source.includes('`') ? indexCodeSpans(source) : undefined
   let codeEnd = 0
-  for (const [start, end] of spans) {
-    if (start >= cut) {
-      break
+  if (spans) {
+    for (const [start, end] of spans) {
+      if (start >= cut) {
+        break
+      }
+      if (end > cut) {
+        codeEnd = end
+      }
     }
-    if (end > cut) {
-      codeEnd = end
-    }
+  }
+  if (!source.includes('*') && !source.includes('_') && !source.includes('~')) {
+    return codeEnd
   }
   const emphasisEnd = matchDelimiters(inlineTokens(source, undefined, 0, spans), cut)
   return Math.max(codeEnd, emphasisEnd)
+}
+
+function findLastLinkStop(
+  text: string,
+  closeBracket: ReadonlyMap<number, number> | undefined
+): number {
+  if (!closeBracket || closeBracket.size === 0) {
+    return -1
+  }
+  let lastStopIndex = text.lastIndexOf(')')
+  for (let i = text.length - 1; i > lastStopIndex; i -= 1) {
+    if (WHITESPACE.test(text[i])) {
+      return i
+    }
+  }
+  return lastStopIndex
+}
+
+function consumeBacktickToken(
+  text: string,
+  index: number,
+  codeSpans: ReadonlyMap<number, number> | undefined,
+  tokens: InlineToken[]
+): number {
+  const runEnd = scanRunEnd(text, index, '`')
+  const runLen = runEnd - index
+  const spanEnd = codeSpans?.get(index)
+  if (spanEnd !== undefined) {
+    tokens.push(codeSpanText(text.slice(runEnd, spanEnd - runLen), runLen))
+    return spanEnd
+  }
+  if (runLen >= 3) {
+    tokens.push(stripFenceLang(text.slice(runEnd)))
+    return -1
+  }
+  if (
+    keepsUnclosedBackticks(
+      runLen,
+      index > 0 ? text[index - 1] : '',
+      runEnd < text.length ? text[runEnd] : ''
+    )
+  ) {
+    tokens.push(text.slice(index, runEnd))
+  }
+  return runEnd
+}
+
+function matchInlineLink(
+  text: string,
+  index: number,
+  code: number,
+  links: ReturnType<typeof precomputeLinks>,
+  lastStopIndex: number,
+  refDefs: ReadonlySet<string> | undefined
+): { openBracket: number; labelClose: number; linkEnd: number } | null {
+  if (code !== 91 && !(code === 33 && text.charCodeAt(index + 1) === 91)) {
+    return null
+  }
+  const openBracket = code === 33 ? index + 1 : index
+  const rawClose = links.closeBracket.get(openBracket)
+  if (rawClose === undefined) {
+    return null
+  }
+  const linkEnd = linkEndOf(text, openBracket, rawClose, links, lastStopIndex, refDefs)
+  return linkEnd === -1 ? null : { openBracket, labelClose: closeIndexOf(rawClose), linkEnd }
 }
 
 function inlineTokens(
@@ -203,38 +250,46 @@ function inlineTokens(
 ): InlineToken[] {
   // Soft line breaks arrive as `\n`; only angle link destinations need them (CommonMark forbids them inside).
   const text = source.includes('\n') ? source.split('\n').join(' ') : source
-  const codeSpans = spans ?? indexCodeSpans(text)
+  const codeSpans = spans ?? (text.includes('`') ? indexCodeSpans(text) : undefined)
   const lastCommentClose = text.includes('<!--') ? text.lastIndexOf('-->') : -1
-  const links = precomputeLinks(text, source, codeSpans, Boolean(refDefs?.size))
-  const { closeBracket } = links
-  let lastStopIndex = closeBracket.size > 0 ? text.lastIndexOf(')') : -1
-  for (let i = text.length - 1; closeBracket.size > 0 && i > lastStopIndex; i -= 1) {
-    if (WHITESPACE.test(text[i])) {
-      lastStopIndex = i
-      break
-    }
-  }
+  const hasRefDefs = Boolean(refDefs?.size)
+  const links =
+    text.includes('[') && (text.includes('(') || hasRefDefs)
+      ? precomputeLinks(text, source, codeSpans, hasRefDefs)
+      : undefined
+  const lastStopIndex = findLastLinkStop(text, links?.closeBracket)
   const markup = maskQuotedGlobMarks(source)
+  const mayHaveWindowsPath = text.includes('\\')
+  const mayHaveBareUrl = text.includes('://')
   const tokens: InlineToken[] = []
+  let plainStart = -1
   let literalStart = 0
   let literalEnd = 0
   let inQuery = false
   let pending: DelimToken['literal']
 
+  function flushPlain(end: number): void {
+    if (plainStart !== -1) {
+      tokens.push(text.slice(plainStart, end))
+      plainStart = -1
+    }
+  }
+
   function pushAngle(index: number): number {
-    if (text[index] === '&' && index < literalEnd && !pending) {
+    if (text.charCodeAt(index) === 38 && index < literalEnd && !pending) {
       return index
     }
     const angle = matchAngleToken(text, index, lastCommentClose)
     if (!angle) {
       return index
     }
+    flushPlain(index)
     if (pending && index < literalEnd) {
       // A query separator after a wildcard still belongs to the URL.
       if (
         !inQuery ||
         angle.replacement !== '&' ||
-        (angle.end >= literalEnd && text[index - 1] !== ';')
+        (angle.end >= literalEnd && text.charCodeAt(index - 1) !== 59)
       ) {
         pending.entities.push({ index: tokens.length, value: angle.replacement })
       }
@@ -246,6 +301,7 @@ function inlineTokens(
   }
 
   function pushDelimiter(index: number, ch: '*' | '_' | '~'): number {
+    flushPlain(index)
     const runEnd = scanRunEnd(text, index, ch)
     if (ch === '_' && runEnd - index === 2) {
       const dunderEnd = findDunderEnd(text, index)
@@ -256,7 +312,7 @@ function inlineTokens(
     }
     const marker: DelimToken | null = classifyDelimiter(text, index, runEnd, ch)
     if (marker?.canClose && index < literalEnd) {
-      if (text[runEnd] === '(' && text[index - 1] !== '=') {
+      if (text.charCodeAt(runEnd) === 40 && text.charCodeAt(index - 1) !== 61) {
         inQuery = false
       }
       pending ??= { start: literalStart, entities: [] }
@@ -269,66 +325,63 @@ function inlineTokens(
   }
 
   for (let index = 0; index < text.length;) {
-    const ch = text[index]
-    const prevCh = text[index - 1] ?? ''
-    const literal = literalAt(text, index, prevCh)
-    if (literal) {
-      tokens.push(literal)
-      pending = undefined
-      index += literal.length
-      if (index >= literalEnd) {
-        literalStart = index - literal.length
-        literalEnd = literalTailEnd(text, index)
-        inQuery = false
+    const code = text.charCodeAt(index)
+    if (mayHaveWindowsPath || mayHaveBareUrl) {
+      const literal = literalAt(text, index, mayHaveWindowsPath, mayHaveBareUrl)
+      if (literal) {
+        flushPlain(index)
+        tokens.push(literal)
+        pending = undefined
+        index += literal.length
+        if (index >= literalEnd) {
+          literalStart = index - literal.length
+          literalEnd = literalTailEnd(text, index)
+          inQuery = false
+        }
+        inQuery ||= index < literalEnd && URL_PARAMETERS.test(literal)
+        continue
       }
-      inQuery ||= index < literalEnd && URL_PARAMETERS.test(literal)
-      continue
     }
-    if (ch === '\\' && index + 1 < text.length && ESCAPABLE_ASCII_PUNCT.has(text[index + 1])) {
+    if (
+      code === 92 &&
+      index + 1 < text.length &&
+      isEscapableAsciiPunctCode(text.charCodeAt(index + 1))
+    ) {
+      flushPlain(index)
       tokens.push(text[index + 1])
       index += 2
       continue
     }
-    if (ch === '`') {
-      const runEnd = scanRunEnd(text, index, '`')
-      const runLen = runEnd - index
-      const spanEnd = codeSpans.get(index)
-      if (spanEnd !== undefined) {
-        tokens.push(codeSpanText(text.slice(runEnd, spanEnd - runLen), runLen))
-        index = spanEnd
-        continue
-      }
-      if (runLen >= 3) {
-        tokens.push(stripFenceLang(text.slice(runEnd)))
+    if (code === 96) {
+      flushPlain(index)
+      const nextIndex = consumeBacktickToken(text, index, codeSpans, tokens)
+      if (nextIndex === -1) {
         break
       }
-      if (keepsUnclosedBackticks(runLen, prevCh, text[runEnd] ?? '')) {
-        tokens.push(text.slice(index, runEnd))
-      }
-      index = runEnd
+      index = nextIndex
       continue
     }
-    if ((ch === '!' && text[index + 1] === '[') || ch === '[') {
-      const openBracket = ch === '!' ? index + 1 : index
-      const rawClose = closeBracket.get(openBracket)
-      if (rawClose !== undefined) {
-        const linkEnd = linkEndOf(text, openBracket, rawClose, links, lastStopIndex, refDefs)
-        if (linkEnd !== -1) {
-          const labelClose = closeIndexOf(rawClose)
-          tokens.push(
-            depth < 8
-              ? stripInlineMarkdown(source.slice(openBracket + 1, labelClose), refDefs, depth + 1)
-              : text.slice(openBracket + 1, labelClose)
-          )
-          index = linkEnd
-          continue
-        }
+    if (links) {
+      const matched = matchInlineLink(text, index, code, links, lastStopIndex, refDefs)
+      if (matched) {
+        flushPlain(index)
+        tokens.push(
+          depth < 8
+            ? stripInlineMarkdown(
+                source.slice(matched.openBracket + 1, matched.labelClose),
+                refDefs,
+                depth + 1
+              )
+            : text.slice(matched.openBracket + 1, matched.labelClose)
+        )
+        index = matched.linkEnd
+        continue
       }
     }
-    if (index < literalEnd && URL_PARAMETERS.test(ch)) {
+    if (index < literalEnd && (code === 63 || code === 61 || code === 35)) {
       inQuery = true
     }
-    if (ch === '<' || ch === '&') {
+    if (code === 60 || code === 38) {
       const end = pushAngle(index)
       if (end !== index) {
         index = end
@@ -336,39 +389,31 @@ function inlineTokens(
       }
     }
     // Flattened summaries turn `\n## Heading` into ` ## Heading`; drop the marks.
-    if (ch === '#' && prevCh && WHITESPACE.test(prevCh)) {
+    if (code === 35 && index > 0 && WHITESPACE.test(text[index - 1])) {
       const headingEnd = headingMarkEnd(text, index)
       if (headingEnd !== -1) {
+        flushPlain(index)
         index = headingEnd
         continue
       }
     }
-    if ((ch === '*' || ch === '_' || ch === '~') && markup[index] === ch) {
-      index = pushDelimiter(index, ch)
+    if ((code === 42 || code === 95 || code === 126) && markup.charCodeAt(index) === code) {
+      index = pushDelimiter(index, code === 42 ? '*' : code === 95 ? '_' : '~')
       continue
     }
-    tokens.push(ch)
+    if (plainStart === -1) {
+      plainStart = index
+    }
     index += 1
   }
+  flushPlain(text.length)
   return tokens
-}
-
-function trimTrailingEmphasisMarks(value: string): string {
-  let end = value.length
-  while (end > 0 && ',.;:!?\'"]'.includes(value[end - 1])) {
-    end -= 1
-  }
-  const punctStart = end
-  while (end > 0 && '*_~'.includes(value[end - 1])) {
-    end -= 1
-  }
-  return end < punctStart ? value.slice(0, end) : value
 }
 
 export function precomputeLinks(
   text: string,
   source: string,
-  codeSpans: ReadonlyMap<number, number>,
+  codeSpans: ReadonlyMap<number, number> | undefined,
   hasRef: boolean
 ) {
   const closeBracket = new Map<number, number>()
@@ -388,7 +433,7 @@ export function precomputeLinks(
         topParen.afterSpace = index
       }
     }
-    const spanEnd = ch === '\\' && index + 1 < text.length ? index + 2 : codeSpans.get(index)
+    const spanEnd = ch === '\\' && index + 1 < text.length ? index + 2 : codeSpans?.get(index)
     if (spanEnd !== undefined) {
       index = spanEnd
       continue

@@ -53,8 +53,24 @@ export function isAiVaultScanCancelledError(error: unknown): boolean {
 export type BuiltInAiVaultAgent = (typeof AI_VAULT_AGENTS)[number]
 export type AiVaultAgent = BuiltInAiVaultAgent | (string & {})
 
+let builtInAiVaultAgentIndexMap: ReadonlyMap<string, number> | undefined
+
+export function builtInAiVaultAgentIndex(value: unknown): number {
+  if (typeof value !== 'string') {
+    return -1
+  }
+  if (!builtInAiVaultAgentIndexMap) {
+    const map = new Map<string, number>()
+    for (let i = 0; i < AI_VAULT_AGENTS.length; i += 1) {
+      map.set(AI_VAULT_AGENTS[i], i)
+    }
+    builtInAiVaultAgentIndexMap = map
+  }
+  return builtInAiVaultAgentIndexMap.get(value) ?? -1
+}
+
 export function isBuiltInAiVaultAgent(value: unknown): value is BuiltInAiVaultAgent {
-  return AI_VAULT_AGENTS.some((agent) => agent === value)
+  return builtInAiVaultAgentIndex(value) >= 0
 }
 
 export function isAiVaultAgent(value: unknown): value is AiVaultAgent {
@@ -216,12 +232,17 @@ export type AiVaultFirstUserPromptResult = {
 export function isAiVaultSessionResumableContent(
   session: Pick<AiVaultSession, 'messageCount' | 'previewMessages'>
 ): boolean {
-  return (
-    session.messageCount > 0 ||
-    session.previewMessages.some(
-      (message) => message.role === 'user' || message.role === 'assistant'
-    )
-  )
+  if (session.messageCount > 0) {
+    return true
+  }
+  const previews = session.previewMessages
+  for (let i = 0; i < previews.length; i += 1) {
+    const role = previews[i].role
+    if (role === 'user' || role === 'assistant') {
+      return true
+    }
+  }
+  return false
 }
 
 export function aiVaultSessionRecoverableSignalCount(

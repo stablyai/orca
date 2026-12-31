@@ -1,6 +1,6 @@
 import {
   AI_VAULT_AGENTS,
-  isBuiltInAiVaultAgent,
+  builtInAiVaultAgentIndex,
   type AiVaultAgent
 } from '#shared/ai-vault/contracts/ai-vault-types'
 import type { AiVaultScanWork } from '#shared/ai-vault/scanning/ai-vault-scan-progress'
@@ -96,8 +96,8 @@ export class AiVaultScanTally {
     }
     // Fixed provider order prevents rows jumping as discovery finishes; custom ACP agents sort alphabetically after built-ins.
     agents.sort((a, b) => {
-      const leftIndex = isBuiltInAiVaultAgent(a.agent) ? AI_VAULT_AGENTS.indexOf(a.agent) : -1
-      const rightIndex = isBuiltInAiVaultAgent(b.agent) ? AI_VAULT_AGENTS.indexOf(b.agent) : -1
+      const leftIndex = builtInAiVaultAgentIndex(a.agent)
+      const rightIndex = builtInAiVaultAgentIndex(b.agent)
       if (leftIndex >= 0 && rightIndex >= 0) {
         return leftIndex - rightIndex
       }

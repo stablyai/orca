@@ -12,6 +12,13 @@ type Scanned = {
   unclosed: boolean
 }
 
+function isWhitespaceCharCode(code: number, char: string): boolean {
+  if (code <= 32) {
+    return code === 32 || code === 9 || code === 10 || code === 13 || code === 12 || code === 11
+  }
+  return code >= 127 && char.trim().length === 0
+}
+
 // Walks one header, dropping comments, keeping quoted text where it stands, and calling `at` for
 // each char outside quotes, comments and angle brackets.
 function scan(
@@ -28,43 +35,50 @@ function scan(
   let comment = 0
   let commentStart = 0
   let blank = true
-  const keep = (part: string) => {
-    if (angle === null) {
-      outside += part
-    } else {
-      angle += part
-    }
-  }
   for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i)
     const char = text[i]
-    if (comment === 0 && char !== '(' && char.trim()) {
+    if (blank && comment === 0 && code !== 40 && !isWhitespaceCharCode(code, char)) {
       blank = false
     }
     if (comment > 0) {
-      if (char === '\\') {
+      if (code === 92) {
         i += 1
       } else {
-        comment += char === '(' ? 1 : char === ')' ? -1 : 0
+        comment += code === 40 ? 1 : code === 41 ? -1 : 0
         if (comment === 0) {
           commentAt?.(commentStart, i + 1)
         }
       }
     } else if (quoted) {
-      if (char === '\\') {
-        keep(text.slice(i, i + 2))
+      if (code === 92) {
+        const pair = text.slice(i, i + 2)
+        if (angle === null) {
+          outside += pair
+        } else {
+          angle += pair
+        }
         i += 1
       } else {
-        keep(char)
-        quoted = char !== '"'
+        if (angle === null) {
+          outside += char
+        } else {
+          angle += char
+        }
+        quoted = code !== 34
       }
-    } else if (char === '(') {
+    } else if (code === 40) {
       comment = 1
       commentStart = i
-    } else if (char === '"') {
+    } else if (code === 34) {
       quoted = true
-      keep(char)
+      if (angle === null) {
+        outside += char
+      } else {
+        angle += char
+      }
     } else if (angle !== null) {
-      if (char === '>') {
+      if (code === 62) {
         lastAngle = angle
         angleAddresses += angle.includes('@') ? 1 : 0
         afterAngle = outside.length
@@ -72,7 +86,7 @@ function scan(
       } else {
         angle += char
       }
-    } else if (char === '<') {
+    } else if (code === 60) {
       angle = ''
     } else {
       outside += char
@@ -140,7 +154,14 @@ export function splitAddresses(header: string | undefined): string[] {
   })
   entries.push(text.slice(start))
   // RFC 5322 allows empty and comment-only entries; they name no one.
-  return entries.map((entry) => entry.trim()).filter((entry) => !scan(entry).blank)
+  const kept: string[] = []
+  for (let i = 0; i < entries.length; i += 1) {
+    const trimmed = entries[i].trim()
+    if (trimmed.length > 0 && !scan(trimmed).blank) {
+      kept.push(trimmed)
+    }
+  }
+  return kept
 }
 
 /**
@@ -181,5 +202,13 @@ export function namesSeveralMailboxes(entry: string): boolean {
 
 /** The real addresses in an address header, lowercased. */
 export function mailboxAddresses(header: string | undefined): string[] {
-  return splitAddresses(header).flatMap((entry) => mailboxAddress(entry) ?? [])
+  const entries = splitAddresses(header)
+  const addresses: string[] = []
+  for (let i = 0; i < entries.length; i += 1) {
+    const address = mailboxAddress(entries[i])
+    if (address !== null) {
+      addresses.push(address)
+    }
+  }
+  return addresses
 }

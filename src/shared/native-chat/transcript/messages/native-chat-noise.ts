@@ -3,14 +3,6 @@ import { isTextBlock, type NativeChatMessage } from '../../native-chat-types'
 import { isNativeChatOrcaCard } from '../../native-chat-orca-card'
 import { isNativeChatProviderTurnStart } from '../turns/native-chat-provider-turn-start'
 
-function messageText(message: NativeChatMessage): string {
-  return message.blocks
-    .filter(isTextBlock)
-    .map((block) => block.text)
-    .join('')
-    .trim()
-}
-
 /** Harness-injected user/system turns are transport machinery, not conversation. */
 export function isNoiseMessage(message: NativeChatMessage): boolean {
   if (isNativeChatOrcaCard(message) || isNativeChatProviderTurnStart(message)) {
@@ -19,13 +11,37 @@ export function isNoiseMessage(message: NativeChatMessage): boolean {
   if (message.role !== 'user' && message.role !== 'system') {
     return false
   }
-  if (message.blocks.some((block) => block.type === 'tool-call' || block.type === 'tool-result')) {
+  const blocks = message.blocks
+  let firstText: string | undefined
+  let combinedText: string | undefined
+  for (let i = 0; i < blocks.length; i += 1) {
+    const block = blocks[i]
+    if (block.type === 'tool-call' || block.type === 'tool-result') {
+      return false
+    }
+    if (isTextBlock(block)) {
+      if (firstText === undefined) {
+        firstText = block.text
+      } else {
+        combinedText = (combinedText ?? firstText) + block.text
+      }
+    }
+  }
+  const raw = combinedText ?? firstText
+  if (!raw) {
     return false
   }
-  return isKnownHarnessInjectedUserTurnText(messageText(message))
+  return isKnownHarnessInjectedUserTurnText(raw.trim())
 }
 
 export function stripNoiseMessages(messages: readonly NativeChatMessage[]): NativeChatMessage[] {
   // Keep restart sends as turn boundaries through folding. Only their status draws.
-  return messages.filter((message) => !message.restartContinuation && !isNoiseMessage(message))
+  const kept: NativeChatMessage[] = []
+  for (let i = 0; i < messages.length; i += 1) {
+    const message = messages[i]
+    if (!message.restartContinuation && !isNoiseMessage(message)) {
+      kept.push(message)
+    }
+  }
+  return kept
 }

@@ -13,21 +13,48 @@ const MAX_DIFF_TO_FULL_RATIO = 0.5
 
 type ComputerTreeDiff = { text: string; changed: number; added: number; removed: number }
 
+function sameLines(left: readonly string[], right: readonly string[]): boolean {
+  if (left.length !== right.length) {
+    return false
+  }
+  for (let i = 0; i < left.length; i += 1) {
+    if (left[i] !== right[i]) {
+      return false
+    }
+  }
+  return true
+}
+
 // Added or moved controls need the full tree so omitted lines cannot hide their location.
 export function diffComputerTreeText(previous: string, next: string): ComputerTreeDiff | null {
   const before = parseComputerTreeText(previous)
   const after = parseComputerTreeText(next)
-  if (before.elements.length === 0 || after.elements.length === 0) {
+  const beforeElements = before.elements
+  const afterElements = after.elements
+  if (beforeElements.length === 0 || afterElements.length === 0) {
     return null
   }
-  const beforeParents = elementParents(before.elements)
-  const afterParents = elementParents(after.elements)
-  const afterIndexes = new Set(after.elements.map((element) => element.index))
-  const retainedBefore = before.elements.filter((element) => afterIndexes.has(element.index))
+  const beforeParents = elementParents(beforeElements)
+  const afterParents = elementParents(afterElements)
+  const afterIndexes = new Set<number>()
+  for (let i = 0; i < afterElements.length; i += 1) {
+    afterIndexes.add(afterElements[i].index)
+  }
+  const removedIndexes: number[] = []
   const body: string[] = []
   let changed = 0
-  for (const [position, element] of after.elements.entries()) {
-    const old = retainedBefore[position]
+  let beforePos = 0
+  for (let position = 0; position < afterElements.length; position += 1) {
+    const element = afterElements[position]
+    let old: ComputerTreeElement | undefined
+    while (beforePos < beforeElements.length) {
+      const candidate = beforeElements[beforePos++]
+      if (afterIndexes.has(candidate.index)) {
+        old = candidate
+        break
+      }
+      removedIndexes.push(candidate.index)
+    }
     if (
       !old ||
       old.index !== element.index ||
@@ -36,21 +63,28 @@ export function diffComputerTreeText(previous: string, next: string): ComputerTr
     ) {
       return null
     }
-    if (old.lines.join('\n') !== element.lines.join('\n')) {
+    if (!sameLines(old.lines, element.lines)) {
       changed += 1
-      body.push(...element.lines.map((line) => `~ ${line}`))
+      for (let i = 0; i < element.lines.length; i += 1) {
+        body.push(`~ ${element.lines[i]}`)
+      }
     }
   }
-  const removedIndexes = before.elements
-    .map((element) => element.index)
-    .filter((index) => !afterIndexes.has(index))
-  if (removedIndexes.length > 0) {
+  while (beforePos < beforeElements.length) {
+    const candidate = beforeElements[beforePos++]
+    if (!afterIndexes.has(candidate.index)) {
+      removedIndexes.push(candidate.index)
+    }
+  }
+  const removed = removedIndexes.length
+  if (removed > 0) {
     body.push(`- ${formatIndexRanges(removedIndexes)}`)
   }
-  const summary = { changed, added: 0, removed: removedIndexes.length }
   if (body.length === 0) {
     return {
-      ...summary,
+      changed,
+      added: 0,
+      removed,
       text: joinComputerTreeText(
         after.header,
         ['No change in the accessibility tree since the previous snapshot.'],
@@ -66,7 +100,9 @@ export function diffComputerTreeText(previous: string, next: string): ComputerTr
     ],
     after.footer
   )
-  return text.length > next.length * MAX_DIFF_TO_FULL_RATIO ? null : { ...summary, text }
+  return text.length > next.length * MAX_DIFF_TO_FULL_RATIO
+    ? null
+    : { changed, added: 0, removed, text }
 }
 
 function elementParents(elements: ComputerTreeElement[]): Map<number, number | undefined> {
@@ -98,11 +134,12 @@ function matchesSubtree(fullText: string, subtreeText: string, rootIndex: number
 }
 
 function formatIndexRanges(indexes: number[]): string {
-  const sorted = [...indexes].sort((a, b) => a - b)
+  const sorted = indexes.slice().sort((a, b) => a - b)
   const ranges: string[] = []
   let start = sorted[0]
   let end = start
-  for (const index of sorted.slice(1)) {
+  for (let i = 1; i < sorted.length; i += 1) {
+    const index = sorted[i]
     if (index === end + 1) {
       end = index
       continue

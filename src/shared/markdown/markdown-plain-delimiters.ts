@@ -22,7 +22,7 @@ type OpenerEntry = { tokenIndex: number; token: DelimToken }
 
 export function isEscapedAt(text: string, index: number): boolean {
   let start = index
-  while (start > 0 && text[start - 1] === '\\') {
+  while (start > 0 && text.charCodeAt(start - 1) === 92) {
     start -= 1
   }
   return (index - start) % 2 === 1
@@ -149,23 +149,105 @@ function adjacentChar(text: string, index: number, dir: -1 | 1): string {
   return dir === -1 ? text.slice(index - step, index) : text.slice(index, index + step)
 }
 
+function isAsciiAlnumCode(code: number): boolean {
+  return (code >= 48 && code <= 57) || (code >= 65 && code <= 90) || (code >= 97 && code <= 122)
+}
+
+function isAsciiAlphaCode(code: number): boolean {
+  return (code >= 65 && code <= 90) || (code >= 97 && code <= 122)
+}
+
+export function isEscapableAsciiPunctCode(code: number): boolean {
+  switch (code) {
+    case 33: // !
+    case 35: // #
+    case 36: // $
+    case 37: // %
+    case 38: // &
+    case 40: // (
+    case 41: // )
+    case 42: // *
+    case 43: // +
+    case 45: // -
+    case 46: // .
+    case 60: // <
+    case 62: // >
+    case 91: // [
+    case 92: // \
+    case 93: // ]
+    case 95: // _
+    case 96: // `
+    case 123: // {
+    case 124: // |
+    case 125: // }
+    case 126: // ~
+      return true
+    default:
+      return false
+  }
+}
+
+function isTrailingEmphasisPunctCode(code: number): boolean {
+  switch (code) {
+    case 33: // !
+    case 34: // "
+    case 39: // '
+    case 44: // ,
+    case 46: // .
+    case 58: // :
+    case 59: // ;
+    case 63: // ?
+    case 93: // ]
+      return true
+    default:
+      return false
+  }
+}
+
+export function hasInlineMarkdownTrigger(source: string): boolean {
+  for (let i = 0; i < source.length; i += 1) {
+    switch (source.charCodeAt(i)) {
+      case 10: // \n
+      case 35: // #
+      case 38: // &
+      case 42: // *
+      case 60: // <
+      case 91: // [
+      case 92: // \
+      case 95: // _
+      case 96: // `
+      case 126: // ~
+        return true
+    }
+  }
+  return false
+}
+
+function isWordCode(code: number): boolean {
+  return code === 95 || isAsciiAlnumCode(code)
+}
+
 /** Match a single-identifier dunder (`__init__`, `__tests__`) in O(len) so neither `__` enters the opener stack. */
 export function findDunderEnd(text: string, start: number): number {
-  if (start > 0 && WORD_CHAR.test(text[start - 1])) {
+  if (start > 0 && isWordCode(text.charCodeAt(start - 1))) {
     return -1
   }
   for (let i = start + 2; i < text.length; i += 1) {
+    const code = text.charCodeAt(i)
     if (
-      ASCII_ALNUM.test(text[i]) ||
-      (text[i] === '_' && i > start + 2 && ASCII_ALNUM.test(text[i + 1] ?? ''))
+      isAsciiAlnumCode(code) ||
+      (code === 95 &&
+        i > start + 2 &&
+        i + 1 < text.length &&
+        isAsciiAlnumCode(text.charCodeAt(i + 1)))
     ) {
       continue
     }
-    if (text[i] !== '_' || text[i + 1] !== '_' || i <= start + 2) {
+    if (code !== 95 || text.charCodeAt(i + 1) !== 95 || i <= start + 2) {
       return -1
     }
     const end = i + 2
-    if (WORD_CHAR.test(text[end] ?? '')) {
+    if (end < text.length && isWordCode(text.charCodeAt(end))) {
       return -1
     }
     // Leave TitleCase emphasis (`__Done__`) to delimiter resolution while preserving dunders (`__init__`, `__FILE__`).
@@ -211,14 +293,15 @@ export function classifyDelimiter(text: string, start: number, end: number, char
 /** O(n) CommonMark delimiter stack with monotonic token-index watermarks (`openersBottom`). */
 export function matchDelimiters(tokens: InlineToken[], boundary?: number): number {
   let spanEnd = 0
-  const openers: OpenerEntry[] = []
-  const openersBottom = new Map<string, number>()
+  let openers: OpenerEntry[] | undefined
+  let openersBottom: Map<string, number> | undefined
   for (let closerIdx = 0; closerIdx < tokens.length; closerIdx += 1) {
     const closer = tokens[closerIdx]
     if (typeof closer === 'string') {
       continue
     }
-    while (closer.canClose && closer.count > 0) {
+    while (closer.canClose && closer.count > 0 && openers !== undefined && openers.length > 0) {
+      openersBottom ??= new Map<string, number>()
       const strong =
         closer.char !== '~' && closer.count === 2
           ? findOpener(openers, closer, closerIdx, openersBottom, true)
@@ -246,6 +329,7 @@ export function matchDelimiters(tokens: InlineToken[], boundary?: number): numbe
       openers.length = opener.count === 0 ? slot : slot + 1
     }
     if (closer.count > 0 && closer.canOpen) {
+      openers ??= []
       openers.push({ tokenIndex: closerIdx, token: closer })
     }
   }
@@ -253,10 +337,34 @@ export function matchDelimiters(tokens: InlineToken[], boundary?: number): numbe
 }
 
 export function resolveDelimiters(tokens: InlineToken[]): string {
-  matchDelimiters(tokens)
-  return tokens
-    .map((t) => (typeof t === 'string' ? t : t.count > 0 ? t.char.repeat(t.count) : ''))
-    .join('')
+  const len = tokens.length
+  if (len === 0) {
+    return ''
+  }
+  let hasDelim = false
+  for (let i = 0; i < len; i += 1) {
+    if (typeof tokens[i] !== 'string') {
+      hasDelim = true
+      break
+    }
+  }
+  if (hasDelim) {
+    matchDelimiters(tokens)
+  }
+  if (len === 1) {
+    const only = tokens[0]
+    return typeof only === 'string' ? only : only.count > 0 ? only.char.repeat(only.count) : ''
+  }
+  let out = ''
+  for (let i = 0; i < len; i += 1) {
+    const t = tokens[i]
+    if (typeof t === 'string') {
+      out += t
+    } else if (t.count > 0) {
+      out += t.char.repeat(t.count)
+    }
+  }
+  return out
 }
 
 function findOpener(
@@ -297,6 +405,76 @@ const AUTOLINK = /<((?:[a-z][a-z0-9+.-]{1,31}:\/\/|mailto:)[^\s<>]+)>/iy
 const SLACK_LABELED_LINK = /<(?:https?:\/\/|mailto:)[^\s<>|]+\|([^<>]+)>/iy
 // Use the same bounded CommonMark grammar in prose and Slack labels.
 const HTML_ENTITY = /&(?:#x[0-9a-f]{1,6}|#\d{1,7}|[a-z][a-z0-9]{0,31});/iy
+const BARE_URL = /https?:\/\/[^\s<>()[\]]*/iy
+const URL_END = /[\s<>]/
+const WINDOWS_PATH = /(?:[A-Za-z]:\\|\\\\[A-Za-z0-9._-]+\\)[^\s<>()]*/y
+
+function trimTrailingEmphasisMarks(value: string): string {
+  let end = value.length
+  while (end > 0 && isTrailingEmphasisPunctCode(value.charCodeAt(end - 1))) {
+    end -= 1
+  }
+  const punctStart = end
+  while (end > 0) {
+    const code = value.charCodeAt(end - 1)
+    if (code !== 42 && code !== 95 && code !== 126) {
+      break
+    }
+    end -= 1
+  }
+  return end < punctStart ? value.slice(0, end) : value
+}
+
+/** Windows paths/globs (`C:\repo\*.ts`, `\\server\share`) and bare URLs stay verbatim. */
+export function literalAt(
+  text: string,
+  index: number,
+  mayHaveWindowsPath = true,
+  mayHaveBareUrl = true
+): string {
+  const code = text.charCodeAt(index)
+  if (mayHaveWindowsPath) {
+    const startsWindowsPath =
+      (code === 92 &&
+        text.charCodeAt(index + 1) === 92 &&
+        (index === 0 || /[\s(*_~"'[=,:]/.test(text[index - 1]))) ||
+      (isAsciiAlphaCode(code) &&
+        text.charCodeAt(index + 1) === 58 &&
+        text.charCodeAt(index + 2) === 92 &&
+        (index === 0 || !isAsciiAlnumCode(text.charCodeAt(index - 1))))
+    if (startsWindowsPath) {
+      return trimTrailingEmphasisMarks(execAt(WINDOWS_PATH, text, index)?.[0] ?? '')
+    }
+  }
+  if (
+    mayHaveBareUrl &&
+    (code === 104 || code === 72) &&
+    (text.charCodeAt(index + 1) | 32) === 116 &&
+    (index === 0 || !isAsciiAlnumCode(text.charCodeAt(index - 1)))
+  ) {
+    return trimTrailingEmphasisMarks(execAt(BARE_URL, text, index)?.[0] ?? '')
+  }
+  return ''
+}
+
+// Shield references in query arrays, IPv6 and balanced paths without swallowing adjacent Markdown.
+export function literalTailEnd(text: string, start: number): number {
+  if (text[start] !== '[' && text[start] !== '(') {
+    return start
+  }
+  let parens = 0
+  let brackets = 0
+  let end = start
+  for (; end < text.length; end += 1) {
+    const ch = text[end]
+    if (URL_END.test(ch) || (ch === ')' && !parens) || (ch === ']' && !brackets)) {
+      break
+    }
+    parens += ch === '(' ? 1 : ch === ')' ? -1 : 0
+    brackets += ch === '[' ? 1 : ch === ']' ? -1 : 0
+  }
+  return end
+}
 
 export function execAt(regex: RegExp, text: string, index: number): RegExpExecArray | null {
   regex.lastIndex = index

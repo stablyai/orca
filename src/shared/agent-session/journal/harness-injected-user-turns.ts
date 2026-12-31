@@ -40,35 +40,83 @@ const HARNESS_INJECTED_TURN_PREFIXES = [
 const HARNESS_CLASSIFY_HEAD_LIMIT = 256
 const HARNESS_CLASSIFY_LEADING_WS_LIMIT = 64
 
-/** Match only observed harness shapes on trimmed, lowercased text; unknown tags remain user input. */
-export function isKnownHarnessInjectedUserTurnText(text: string): boolean {
-  const normalized = normalizedHarnessTurnHead(text)
-  if (!normalized) {
+// Bitmasks for ASCII codes 32..127 that can start a harness tag or prefix (avoids heap table).
+let harnessFirstMask32 = 1 << (60 - 32) // '<'
+let harnessFirstMask64 = 0
+let harnessFirstMask96 = 0
+for (const prefix of HARNESS_INJECTED_TURN_PREFIXES) {
+  const code = prefix.charCodeAt(0)
+  if (code >= 32 && code < 64) {
+    harnessFirstMask32 |= 1 << (code - 32)
+  } else if (code >= 64 && code < 96) {
+    harnessFirstMask64 |= 1 << (code - 64)
+  } else if (code >= 96 && code < 128) {
+    harnessFirstMask96 |= 1 << (code - 96)
+    if (code >= 97 && code <= 122) {
+      harnessFirstMask64 |= 1 << (code - 32 - 64)
+    }
+  }
+}
+
+function canStartHarnessTurn(code: number): boolean {
+  if (code < 32 || code >= 128) {
     return false
   }
-  const tagName = LEADING_TAG_NAME.exec(normalized)?.[1]
-  if (tagName && KNOWN_HARNESS_TAG_NAMES.has(tagName)) {
-    return true
+  if (code < 64) {
+    return (harnessFirstMask32 & (1 << (code - 32))) !== 0
   }
-  return HARNESS_INJECTED_TURN_PREFIXES.some((prefix) => normalized.startsWith(prefix))
+  if (code < 96) {
+    return (harnessFirstMask64 & (1 << (code - 64))) !== 0
+  }
+  return (harnessFirstMask96 & (1 << (code - 96))) !== 0
+}
+
+/** Match only observed harness shapes on trimmed, lowercased text; unknown tags remain user input. */
+export function isKnownHarnessInjectedUserTurnText(text: string): boolean {
+  const start = leadingAsciiWhitespaceEnd(text)
+  if (start >= text.length) {
+    return false
+  }
+  const firstCode = text.charCodeAt(start)
+  if (!canStartHarnessTurn(firstCode)) {
+    return false
+  }
+  const headEnd = Math.min(text.length, start + HARNESS_CLASSIFY_HEAD_LIMIT)
+  const normalized = text.slice(start, headEnd).toLowerCase()
+  if (firstCode === 60) {
+    const tagName = LEADING_TAG_NAME.exec(normalized)?.[1]
+    if (tagName && KNOWN_HARNESS_TAG_NAMES.has(tagName)) {
+      return true
+    }
+  }
+  for (let i = 0; i < HARNESS_INJECTED_TURN_PREFIXES.length; i += 1) {
+    if (normalized.startsWith(HARNESS_INJECTED_TURN_PREFIXES[i])) {
+      return true
+    }
+  }
+  return false
 }
 
 /** True only for the observed post-compaction continuation prompt. */
 export function isCompactContinuationUserTurnText(text: string): boolean {
-  return normalizedHarnessTurnHead(text).startsWith(COMPACT_CONTINUATION_PREFIX)
+  const start = leadingAsciiWhitespaceEnd(text)
+  if (start >= text.length) {
+    return false
+  }
+  if ((text.charCodeAt(start) | 32) !== 116) {
+    return false
+  }
+  const headEnd = Math.min(text.length, start + HARNESS_CLASSIFY_HEAD_LIMIT)
+  return text.slice(start, headEnd).toLowerCase().startsWith(COMPACT_CONTINUATION_PREFIX)
 }
 
-function normalizedHarnessTurnHead(text: string): string {
+function leadingAsciiWhitespaceEnd(text: string): number {
   let start = 0
   const wsScanEnd = Math.min(text.length, HARNESS_CLASSIFY_LEADING_WS_LIMIT)
   while (start < wsScanEnd && isAsciiWhitespace(text.charCodeAt(start))) {
     start += 1
   }
-  if (start >= text.length) {
-    return ''
-  }
-  const headEnd = Math.min(text.length, start + HARNESS_CLASSIFY_HEAD_LIMIT)
-  return text.slice(start, headEnd).toLowerCase()
+  return start
 }
 
 function isAsciiWhitespace(code: number): boolean {
