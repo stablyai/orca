@@ -85,7 +85,7 @@ export function BotRowText({
       : fold && 'row-end-active:mask-[linear-gradient(to_left,transparent_20px,#000_32px)]'
   )
   const nameLine = (
-    <div className={cn('flex min-w-0 items-center gap-1.5', !controls && covered)}>
+    <div className={cn('flex min-w-0 items-center gap-1.5', !controlsEnd && !controls && covered)}>
       <span className="flex min-w-0 flex-1 items-center gap-1.5">{children}</span>
       {value ? (
         <span
@@ -148,9 +148,7 @@ export function BotRowText({
       ) : null}
       {controlsEnd && (
         <span className="flex shrink-0 items-center">
-          <span className="hidden group-hover/row-end:flex group-focus-within/row-end:flex">
-            {menu}
-          </span>
+          <span className="flex can-hover:hidden row-end-active:flex">{menu}</span>
           {fold && 'onToggle' in fold ? (
             <button
               type="button"

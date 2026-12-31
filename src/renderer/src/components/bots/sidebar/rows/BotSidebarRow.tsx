@@ -261,7 +261,7 @@ export function BotSidebarRow({
               >
                 <BotRowText
                   controlsEnd={navigation?.create}
-                  secondLine={line}
+                  secondLine={navigation?.summary ?? line}
                   secondLineEnd={lineEnd}
                   {...(renaming
                     ? null

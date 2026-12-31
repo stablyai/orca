@@ -39,6 +39,7 @@ import { observeBotActiveLine } from './bot-auto-unfold-memory'
 import * as pending from '../../sidebar/worktree-list/navigation/pending-reveal-inputs'
 import { useBotCollapseAll } from './use-bot-collapse-all'
 import { useBotSidebarSearch } from './use-bot-sidebar-search'
+import { TaskSources } from './rows/TaskNavigation'
 import { BotsRevealProvider } from './bots-sidebar-reveal-context'
 import { SidebarBotsEmptyState } from './SidebarBotsEmptyState'
 import { BotSidebarVirtualRows } from './rows/BotSidebarVirtualRows'
@@ -418,5 +419,10 @@ export function SidebarBotsSectionContent({
       </div>
     </BotFolderProvider>
   )
-  return <BotSidebarDragContext value={canReorder ? drag : null}>{section}</BotSidebarDragContext>
+  return (
+    <BotSidebarDragContext value={canReorder ? drag : null}>
+      <TaskSources bots={allBots} />
+      {section}
+    </BotSidebarDragContext>
+  )
 }

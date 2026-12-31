@@ -74,7 +74,6 @@ function BotSidebarRowMenuItems({
   return (
     <>
       {menuHeader}
-      {hostId === 'local' && !actionsDisabled && <TaskNavigationMenu />}
       <ContextMenuItem disabled={actionsDisabled} onSelect={onRename}>
         <Pencil className="size-3.5" />
         {t('bots.row.rename', 'Rename')}
@@ -121,6 +120,7 @@ export function BotRowMenuItems({
   }
   return (
     <>
+      {bot.hostId === 'local' && !bot.shareViewer && !offline && <TaskNavigationMenu />}
       <ContextMenuItem onSelect={() => openBotSettings(bot)}>
         <Settings className="size-3.5" />
         {t('bots.row.settings', 'Bot settings…')}

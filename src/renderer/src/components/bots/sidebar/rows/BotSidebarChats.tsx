@@ -1,4 +1,5 @@
 import { TaskContext, StatusIcon } from './TaskNavigation'
+import { isFront, type Thread } from './chat-navigation'
 import { ThreadRows, visibleChats } from './ThreadRows'
 import { ArrowUpRight } from 'lucide-react'
 import { useBotHostDown } from '@/lib/bot-host-views'
@@ -180,8 +181,8 @@ export function BotSidebarChats({
   })
   const frontRowShown =
     front !== null &&
-    (nav ? view.chats : showOlder ? [...recent, ...older] : recent).some(
-      ({ chat }) => chat.chatId === front.entityId
+    (nav ? view.chats : showOlder ? [...recent, ...older] : recent).some(({ chat }) =>
+      isFront(chat, front.entityId)
     )
   // Before paint, so the bot's card and the row never both draw as current.
   useLayoutEffect(() => {
@@ -264,7 +265,7 @@ export function BotSidebarChats({
       view={folded ? olderRowView(chatView) : chatView}
       folded={folded}
       // The list's one front-tab read marks the current row, so no row subscribes to the tabs itself.
-      active={front?.entityId === chatView.chat.chatId}
+      active={isFront(chatView.chat, front?.entityId)}
       onOlderFocus={setOlderFocused}
       workerLines={workerLines}
       others={down ? null : others}
@@ -327,6 +328,33 @@ export function BotSidebarChats({
   )
 }
 
+function childCount(node: Thread | undefined, lines: readonly Worktree[]) {
+  if (!node) {
+    return lines.length
+  }
+  // Preserve the workspace shortcut and the session action, but count the same work only once.
+  const separate = lines.filter(
+    (line) =>
+      !node.workers.some(
+        ({ worker }) =>
+          worker.worktreeId === line.id &&
+          (worker.hostId ?? node.bot.hostId) === (line.hostId ?? node.bot.hostId) &&
+          (worker.dispatchId || worker.paneKey || worker.run)
+      )
+  )
+  return (
+    node.workers.filter(
+      ({ worker }) => !worker.worktreeId || worker.dispatchId || worker.paneKey || worker.run
+    ).length +
+    node.children.length +
+    separate.length
+  )
+}
+
+function childCountLabel(node: Thread | undefined, lines: readonly Worktree[]) {
+  return String(childCount(node, lines)) + (node?.page ? '+' : '')
+}
+
 function BotSidebarChat({
   bot,
   view,
@@ -359,13 +387,6 @@ function BotSidebarChat({
   const node = nav?.nodes.get(chat.chatId)
   const parent = node?.parent ? nav?.nodes.get(node.parent) : undefined
   const source = parent && parent.bot.id !== bot.id ? parent : undefined
-  const more = chat.finishedTotal > chat.finished.length
-  const count =
-    (node?.workers.filter(
-      ({ worker }) => !worker.worktreeId || worker.dispatchId || worker.paneKey || worker.run
-    ).length ?? 0) +
-    (node?.children.length ?? 0) +
-    lines.length
   const sourceLabel = source
     ? t('bots.navigation.source', 'Open source chat in {{name}}', { name: source.bot.name })
     : undefined
@@ -423,7 +444,11 @@ function BotSidebarChat({
             }
           }}
         >
-          {node?.status ? <StatusIcon state={node.status} /> : <BotChatStatusSlot chat={chat} />}
+          {node?.status ? (
+            <StatusIcon state={node.status} />
+          ) : node?.excluded ? null : (
+            <BotChatStatusSlot chat={chat} />
+          )}
           {source && (
             <button
               type="button"
@@ -446,11 +471,7 @@ function BotSidebarChat({
           <BotRowText
             controlsEnd={nav && foldable ? <span className="size-6" /> : undefined}
             value={
-              nav && foldable
-                ? String(count) + (more ? '+' : '')
-                : waiting && !running
-                  ? null
-                  : beside
+              nav && foldable ? childCountLabel(node, lines) : waiting && !running ? null : beside
             }
             badge={waiting ? <BotNeedsYouBadge count={waiting} /> : null}
             fold={foldable ? { open, name: title, onToggle: () => toggle(open) } : null}

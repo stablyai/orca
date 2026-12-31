@@ -217,14 +217,7 @@ export function BotRow({
           ) : null
         }
         line={
-          navigation ? (
-            navigation.summary
-          ) : isMarker ? null : line ||
-            description ||
-            fold ||
-            upNextNew > 0 ||
-            hostPill ||
-            offline ? (
+          isMarker ? null : line || description || fold || upNextNew > 0 || hostPill || offline ? (
             <BotRowLineView
               line={line?.kind === 'needYouElsewhere' && line.count <= needsYou ? quietLine : line}
               fallback={description}

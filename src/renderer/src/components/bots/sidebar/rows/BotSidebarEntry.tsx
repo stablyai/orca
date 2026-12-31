@@ -205,6 +205,7 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
   )
   if (
     !tasks ||
+    bot.paused ||
     offline ||
     windowMarkerKey ||
     bot.hostId !== 'local' ||

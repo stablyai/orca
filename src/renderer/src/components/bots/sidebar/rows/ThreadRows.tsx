@@ -11,37 +11,62 @@ import { openBotHomeTab } from '@/lib/bot-catalog'
 import { openWorkspaceChatRow } from '../../chats/bot-session-open'
 import { botChatTreeWorkerOpen } from '../../chat-tree/BotChatTreeWorkerRow'
 import { StatusIcon, TaskContext } from './TaskNavigation'
-import type { Session, Thread } from './chat-navigation'
+import { isFront, type Session, type Thread } from './chat-navigation'
 
 type View = BotSidebarChatView<Worktree>
 function Workers({ node, front }: { node: Thread; front?: string }) {
   const t = useTranslate()
-  return node.workers.map(({ worker, status, titles }: Session) => {
-    const open = botChatTreeWorkerOpen(node.bot, worker)
-    const active = !!front && worker.chatSessionId === front
-    const title = worker.title || worker.agent || t('bots.navigation.worker', 'Worker')
-    const [prefix, ...rest] = title.split(/[｜|：]/u)
-    const short =
-      rest.length && node.chat.title.includes(prefix.trim()) ? rest.join(' · ').trim() : title
-    return (
-      <button
-        key={worker.key}
-        type="button"
-        onClick={open}
-        disabled={!open}
-        aria-current={active || undefined}
-        title={titles.join('\n')}
-        className={cn(
-          'flex h-6 w-full items-center gap-1.5 rounded-md px-1 text-xs text-muted-foreground hover:bg-accent',
-          active && 'bg-accent'
-        )}
-      >
-        {status ? <StatusIcon state={status} /> : <SquareTerminal className="size-3 shrink-0" />}
-        <span className="truncate">{short || title}</span>
-        {titles.length > 1 && <span className="shrink-0">×{titles.length}</span>}
-      </button>
-    )
-  })
+  const page = node.page
+  return (
+    <>
+      {node.workers.map(({ worker, status, titles }: Session) => {
+        const open = botChatTreeWorkerOpen(node.bot, worker)
+        const active = !!front && worker.chatSessionId === front
+        const title = worker.title || worker.agent || t('bots.navigation.worker', 'Worker')
+        const [prefix, ...rest] = title.split(/[｜|：]/u)
+        const short =
+          rest.length && node.chat.title.includes(prefix.trim()) ? rest.join(' · ').trim() : title
+        return (
+          <button
+            key={worker.key}
+            type="button"
+            onClick={open}
+            disabled={!open}
+            aria-current={active || undefined}
+            title={titles.join('\n')}
+            className={cn(
+              'flex h-6 w-full items-center gap-1.5 rounded-md px-1 text-xs text-muted-foreground hover:bg-accent',
+              active && 'bg-accent'
+            )}
+          >
+            {status ? (
+              <StatusIcon state={status} />
+            ) : (
+              <SquareTerminal className="size-3 shrink-0" />
+            )}
+            <span className="truncate">{short || title}</span>
+            {titles.length > 1 && <span className="shrink-0">×{titles.length}</span>}
+          </button>
+        )
+      })}
+      {page && (
+        <button
+          type="button"
+          className="min-h-6 text-xs text-muted-foreground hover:underline"
+          disabled={page.loading}
+          onClick={page.next}
+        >
+          {page.failed
+            ? t('bots.items.retry', 'Retry')
+            : page.loading
+              ? t('common.loading', 'Loading…')
+              : t('bots.chats.showMoreCount', 'Show {{count}} more', {
+                  count: page.count
+                })}
+        </button>
+      )}
+    </>
+  )
 }
 
 function Related({ node }: { node: Thread }) {
@@ -69,7 +94,7 @@ function Related({ node }: { node: Thread }) {
             {chat.origin !== 'home' && ` · ${chat.title}`}
           </span>
         </button>
-        {!!(node.workers.length || node.children.length) && (
+        {!!(node.page || node.workers.length || node.children.length) && (
           <button
             type="button"
             aria-label={bot.name}
@@ -104,21 +129,6 @@ function Branch({
   front?: string
   children: React.ReactNode
 }) {
-  const nav = useContext(TaskContext)
-  const chat = node.chat
-  const load = nav?.tree.loadMore
-  const more = chat.finishedTotal > chat.finished.length
-  const requested = useRef<string | null>(null)
-  const cursor = JSON.stringify([chat.chatId, chat.finished.at(-1)?.key, chat.finishedTotal])
-  useEffect(() => {
-    if (!open || !more) {
-      requested.current = null
-    }
-    if (open && more && load && requested.current !== cursor) {
-      requested.current = cursor
-      load(chat.chatId)
-    }
-  }, [open, more, chat.chatId, cursor, load])
   return (
     <div className="relative min-w-0 pl-2 before:absolute before:top-3 before:left-0 before:w-2 before:border-t">
       {children}
@@ -190,7 +200,7 @@ export function ThreadRows({
       return
     }
     const target = nodes.get(jump.id)
-    if (!target || (jump.id && !target.chat.run && jump.id !== front)) {
+    if (!target || (jump.id && !target.chat.run && !isFront(target.chat, front))) {
       return
     }
     let p = nodes.get(jump.id)?.parent
@@ -206,6 +216,7 @@ export function ThreadRows({
     if (row) {
       row.scrollIntoView({ block: 'nearest' })
       last.current = jump
+      jump.finish()
     }
   }, [jump, front, nodes, bot, folds, views])
   if (!nav) {
@@ -227,13 +238,9 @@ export function ThreadRows({
     )
     const shown = { ...node, workers }
     const lines = view.lines
-    const foldable =
-      view.foldable ||
-      !!workers.length ||
-      !!node.children.length ||
-      node.chat.finishedTotal > node.chat.finished.length
+    const foldable = view.foldable || !!workers.length || !!node.children.length || !!node.page
     const open = foldable && byId.get(id)?.fold !== 'folded'
-    if (node.chat.origin === 'home' && !foldable && !node.status && id !== front) {
+    if (node.chat.origin === 'home' && !foldable && !node.status && !isFront(node.chat, front)) {
       return null
     }
     const local = children(id)

@@ -13,10 +13,20 @@ export type Thread = {
   children: Thread[]
   parent?: string
   direct?: State
+  excluded?: boolean
+  page?: { loading: boolean; failed: boolean; count: number; next: () => void }
+  more?: Thread['page']
+  readIssue?: { retry?: () => void }
+  incomplete?: boolean
+  retryPage?: () => void
 }
 export type Session = { worker: Worker; titles: string[]; status?: State }
 
-export function groupSessions(chat: Chat, unread: (worker: Worker) => boolean): Session[] {
+export function groupSessions(
+  chat: Chat,
+  unread: (worker: Worker) => boolean,
+  owned: (worker: Worker) => boolean = () => true
+): Session[] {
   const groups = new Map<string, Session>()
   const seen = new Set<string>()
   for (const w of [...chat.running, ...chat.finished]) {
@@ -32,10 +42,13 @@ export function groupSessions(chat: Chat, unread: (worker: Worker) => boolean): 
     const group = groups.get(key)
     if (group) {
       group.titles.push(w.title)
-      continue
+      if (owned(group.worker) || !owned(w)) {
+        continue
+      }
     }
-    const status: State | undefined =
-      w.state === 'needs-you'
+    const status: State | undefined = !owned(w)
+      ? undefined
+      : w.state === 'needs-you'
         ? 'needsYou'
         : !w.idle && (w.state === 'running' || w.state === 'asking-bot')
           ? 'running'
@@ -44,12 +57,12 @@ export function groupSessions(chat: Chat, unread: (worker: Worker) => boolean): 
             : w.state === 'done' && w.completedSuccessfully && unread(w)
               ? 'completed'
               : undefined
-    groups.set(key, { worker: w, titles: [w.title], status })
+    groups.set(key, { worker: w, titles: group?.titles ?? [w.title], status })
   }
   return [...groups.values()]
 }
 
-export function firstStatus(states: (State | undefined)[]): State | undefined {
+function firstStatus(states: (State | undefined)[]): State | undefined {
   return order.find((s) => states.includes(s))
 }
 
@@ -58,25 +71,44 @@ export function ownState(
   needsYou: boolean,
   workers: Session[],
   result: State | undefined,
-  unread: (worker: Worker) => boolean
+  unread: (worker: Worker) => boolean,
+  skipChat = false
 ): State | undefined {
   return firstStatus([
-    needsYou || chat.live === 'needs-you'
-      ? 'needsYou'
-      : chat.live === 'replying'
-        ? 'running'
-        : chat.unread
-          ? (result ?? 'unread')
-          : chat.unseen
-            ? 'unread'
-            : undefined,
+    skipChat
+      ? undefined
+      : needsYou || chat.live === 'needs-you'
+        ? 'needsYou'
+        : chat.live === 'replying'
+          ? 'running'
+          : chat.unread
+            ? (result ?? 'unread')
+            : chat.unseen
+              ? 'unread'
+              : undefined,
     ...workers.map(({ worker, status }) =>
       status === 'failed' && !unread(worker) ? undefined : status
     )
   ])
 }
 
+export function isFront(chat: Chat, front?: string | null) {
+  return !!front && (chat.chatId === front || chat.liveSessionId === front)
+}
+
 export type Link = { from: string; to: string; at: number }
+function inheritReadState(n: Thread) {
+  const children = n.children
+  n.readIssue =
+    [n, ...children].find((c) => c.readIssue?.retry)?.readIssue ??
+    n.readIssue ??
+    children.find((c) => c.readIssue)?.readIssue
+  n.incomplete = n.incomplete || !!n.page || !!n.readIssue || children.some((c) => c.incomplete)
+  n.retryPage ??=
+    n.page?.failed && !n.page.loading ? n.page.next : children.find((c) => c.retryPage)?.retryPage
+  n.more = n.page ?? children.find((c) => c.more)?.more
+}
+
 export function buildThreads(entries: Thread[], links: Link[]) {
   const nodes = new Map<string, Thread>()
   for (const entry of entries) {
@@ -88,7 +120,14 @@ export function buildThreads(entries: Thread[], links: Link[]) {
   for (const { from, to, at } of links) {
     const parent = nodes.get(from)
     const child = nodes.get(to)
-    if (!parent || !child || parent === child || child.bot.hostId !== parent.bot.hostId) {
+    if (
+      !parent ||
+      !child ||
+      parent.excluded ||
+      child.excluded ||
+      parent === child ||
+      child.bot.hostId !== parent.bot.hostId
+    ) {
       continue
     }
     if (
@@ -138,6 +177,7 @@ export function buildThreads(entries: Thread[], links: Link[]) {
     queue.push(...node.children)
   }
   for (const n of queue.toReversed()) {
+    inheritReadState(n)
     // Count local chats separately. A remote handoff is represented by its local sender.
     n.direct = firstStatus([
       n.status,
@@ -154,7 +194,7 @@ export function withPendingHome(snapshot: Map<string, Thread>, home?: Thread) {
     return snapshot
   }
   const nodes = new Map(snapshot)
-  nodes.set('', { ...home, direct: home.status })
+  nodes.set('', { ...home, direct: home.status, more: home.page })
   return nodes
 }
 

@@ -121,6 +121,10 @@ export type BotChatTreeRead = {
   workspaceTasks?: Record<string, BotWorkspaceTask>
   /** The host could not open its saved chats, so `chats` holds only what is known without them; absent from older hosts. */
   chatsUnread?: boolean
+  /** The chat list is usable but its handoff links could not be read. */
+  delegationsUnavailable?: true
+  /** The dispatch list is usable, but worker identities and results may be missing. */
+  workerDetailsUnavailable?: true
 }
 
 export type BotWorkspaceTask = {

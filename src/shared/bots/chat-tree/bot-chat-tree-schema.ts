@@ -136,7 +136,9 @@ export const BotChatTreeReadSchema: z.ZodType<BotChatTreeRead, unknown> = z.loos
       z.looseObject({ title: z.string(), latest: salvagedOptional('latest', z.string()) })
     )
   ),
-  chatsUnread: salvagedOptional('chatsUnread', z.boolean())
+  chatsUnread: salvagedOptional('chatsUnread', z.boolean()),
+  workerDetailsUnavailable: salvagedOptional('workerDetailsUnavailable', z.literal(true)),
+  delegationsUnavailable: salvagedOptional('delegationsUnavailable', z.literal(true))
 })
 
 /** `bots.chats.search`'s answer; a newer host's chat shape drops a row, not the answer. */

@@ -1,3 +1,4 @@
+import { orchestrationReader } from '../../../../orchestration/db/reader-worker/orchestration-reader-client'
 import { BOTS_CHAT_TREE_CONNECTOR_ORIGINS_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import type { BotChatOrigin, BotChatTreeChat } from '#shared/bots/chat-tree/bot-chat-tree'
 import { SHARE_BY_BOT, SHARE_SCOPED } from '#shared/bots/sharing/bot-share-rpc-methods'
@@ -126,6 +127,9 @@ export const BOT_CHAT_TREE_METHODS = [
       const view = botChatTreeForViewer(parts.tree, viewer, { page: params.chatId !== undefined })
       // Only enrich the owner's response. Builds are shared with search and teammate reads.
       if (!botShareScopeOf(context) && context.caller?.kind === 'desktop' && parts.records) {
+        if (parts.unreadWorkerIds?.size) {
+          view.workerDetailsUnavailable = true
+        }
         const enrich = (worker: BotChatTreeChat['running'][number]) => {
           const record = worker.dispatchId && parts.records?.get(worker.dispatchId)
           return record
@@ -140,15 +144,16 @@ export const BOT_CHAT_TREE_METHODS = [
         const ids = view.chats.filter((c) => c.chatId && !c.closed).map((c) => c.chatId)
         if (params.chatId === undefined && ids.length) {
           const db = runtime.parts.orchestration.getOrchestrationDb()
-          const rows = db.db
-            .prepare(
-              'SELECT source,target,last_at FROM worker_dock_delegations WHERE source IN (SELECT value FROM json_each(?))'
-            )
-            .all(JSON.stringify(ids))
-          for (const row of rows) {
-            const source = String(row.source)
+          const rows = await orchestrationReader()
+            .read(db, 'chatDelegations', ids)
+            .catch((error: unknown) => {
+              view.delegationsUnavailable = true
+              console.warn('[bots] Could not load chat delegations', error)
+              return []
+            })
+          for (const { source, target, at } of rows) {
             const list = links.get(source) ?? []
-            list.push({ target: String(row.target), at: Number(row.last_at) })
+            list.push({ target, at })
             links.set(source, list)
           }
         }
