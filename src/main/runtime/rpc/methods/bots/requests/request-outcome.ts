@@ -4,6 +4,7 @@ import type { BotRequestCardReading } from '#shared/bots/requests/bot-request-ca
 import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import { defineMethod, InvalidArgumentError } from '../../../core'
 import { isBotAnswerTo } from '../../orchestration/messaging/bot-request-outcome'
+import { readBotRequestRecord } from '../../orchestration/messaging/bot-request-record'
 import { readClientAskOutcome } from '../../orchestration/messaging/client-ask-card'
 
 export const BOT_REQUEST_OUTCOME_METHOD = defineMethod({
@@ -38,9 +39,14 @@ export const BOT_REQUEST_OUTCOME_METHOD = defineMethod({
     )
     // The newest answer: an acceptance first, then the result, which the card shows once it lands.
     const answer = replies.findLast((reply) => isBotAnswerTo(reply.payload, messageId))
+    const progress =
+      outcome === null && botRequest.purpose === 'handoff'
+        ? readBotRequestRecord(botRequest.record)?.progress
+        : undefined
     return {
       outcome,
       answer: answer?.body ?? null,
+      ...(progress ? { progress } : {}),
       // Only a bot's chat (from_bot_id set, see botRequestSender) folds the reply mail into the card; a
       // project chat keeps it as the rows its agent was woken by, so a late answer lands at the bottom.
       mailIds: botRequest.from_bot_id ? replies.map((reply) => reply.id) : [],

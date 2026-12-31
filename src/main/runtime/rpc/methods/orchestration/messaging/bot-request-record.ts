@@ -18,12 +18,13 @@ import { selfNamedSenderName } from '../../../../../../shared/orchestration/mail
 /** The record this host wrote for a request; null for mail that isn't one. */
 export function botRequestRecord(db: OrchestrationDb, messageId: string): BotRequestRecord | null {
   const request = db.botRequests.getBotRequest(messageId)
-  if (!request) {
-    return null
-  }
+  return request ? readBotRequestRecord(request.record) : null
+}
+
+export function readBotRequestRecord(record: string): BotRequestRecord | null {
   try {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only sendBotRequest writes this column, from a BotRequestRecord.
-    return JSON.parse(request.record) as BotRequestRecord
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the host writes a BotRequestRecord and may replace only its progress string.
+    return JSON.parse(record) as BotRequestRecord
   } catch {
     return null
   }

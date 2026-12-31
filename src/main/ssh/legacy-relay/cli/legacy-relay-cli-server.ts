@@ -148,6 +148,10 @@ function buildCall(
         }
       }
     case 'orchestration reply':
+      // This bridge builds ordinary mail directly, bypassing the CLI's progress-only route.
+      if (has('progress')) {
+        throw new Error('--progress is available only in the bot chat that received the handoff.')
+      }
       return {
         method: 'orchestration.reply',
         params: {

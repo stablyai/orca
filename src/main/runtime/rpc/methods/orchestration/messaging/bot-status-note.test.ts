@@ -191,6 +191,37 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
       .prepare('SELECT to_handle, thread_id FROM messages WHERE reply_to = ? ORDER BY sequence')
       .get(askId) as { to_handle: string; thread_id: string }
 
+  it('keeps handoff progress out of mail and a late update from replacing the answer', async () => {
+    const { message } = await mail.sent(RANGER_THREAD, {
+      to: 'bot:Docs',
+      type: 'handoff',
+      body: 'Check the citations'
+    })
+    const id = message.id
+    const progress = (chat: string, note: string) => mail.reply(chat, { id, progress: note })
+    await expect(
+      mail.reply(DOCS_CHAT, { id, body: 'Final', progress: 'Reading' })
+    ).rejects.toThrow()
+    await expect(progress(RANGER_CHAT, 'Forged')).rejects.toMatchObject({
+      code: 'invalid_argument'
+    })
+    await progress(DOCS_CHAT, 'Reading')
+    await progress(DOCS_CHAT, 'Two checked')
+    expect(outcomeOf(id)).toMatchObject({
+      outcome: null,
+      answer: null,
+      progress: 'Two checked',
+      mailIds: []
+    })
+    expect(wakesOf(RANGER_HOME_ADDRESS)).toBe(0)
+
+    await mail.reply(DOCS_CHAT, { id, body: 'All verified' })
+    await expect(progress(DOCS_CHAT, 'Late')).rejects.toMatchObject({ code: 'invalid_argument' })
+    expect(outcomeOf(id)).toMatchObject({ outcome: 'answered', answer: 'All verified' })
+    expect(outcomeOf(id)).not.toHaveProperty('progress')
+    expect(wakesOf(RANGER_HOME_ADDRESS)).toBe(1)
+  })
+
   it('keeps two open asks apart: a refusal names its own ask, and each closes only on its own result', async () => {
     const question = await mail.sent(RANGER_THREAD, { to: 'bot:Docs', type: 'question', body: 'q' })
     const handoff = await mail.sent(RANGER_THREAD, { to: 'bot:Docs', type: 'handoff', body: 'h' })

@@ -99,19 +99,32 @@ export const CheckParams = lazyZodSchema(() =>
     })
 )
 
-export const ReplyParams = lazyZodSchema(() =>
-  z.object({
-    id: requiredString('Missing --id'),
-    body: requiredString('Missing --body').refine(
-      (body) => body.trim().length > 0,
-      'Missing --body'
-    ),
-    from: OptionalString,
-    run: OptionalString,
-    // Optional check: mail from a paired server always answers there.
-    on: OptionalString
-  })
-)
+export const ReplyParams = lazyZodSchema(() => {
+  const sender = { id: requiredString('Missing --id'), from: OptionalString }
+  // Progress has no message body: older hosts must reject it, never deliver it as a reply.
+  return z.union([
+    z.object({
+      ...sender,
+      body: requiredString('Missing --body').refine(
+        (body) => body.trim().length > 0,
+        'Missing --body'
+      ),
+      progress: z.never().optional(),
+      run: OptionalString,
+      // Optional check: mail from a paired server always answers there.
+      on: OptionalString
+    }),
+    z.strictObject({
+      ...sender,
+      progress: z
+        .string()
+        .trim()
+        .min(1, 'Missing --body')
+        .max(500, 'Progress must be at most 500 characters.'),
+      run: z.never().optional()
+    })
+  ])
+})
 
 export const InboxParams = lazyZodSchema(() =>
   z.object({

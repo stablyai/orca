@@ -24,6 +24,7 @@ const REQUEST_PIECES: Pieces<keyof typeof REQUEST> = {
   notSentTo: (t) => t('chat.botCards.request.notSentTo', REQUEST.notSentTo),
   asked: (t) => t('chat.botCards.request.asked', REQUEST.asked),
   handedTo: (t) => t('chat.botCards.request.handedTo', REQUEST.handedTo),
+  progress: (t, values) => t('chat.botCards.request.progress', REQUEST.progress, values),
   paused: (t, values) => t('chat.botCards.request.paused', REQUEST.paused, values),
   botsOff: (t) => t('chat.botCards.request.botsOff', REQUEST.botsOff),
   couldNotTake: (t, values) => t('chat.botCards.request.couldNotTake', REQUEST.couldNotTake, values)

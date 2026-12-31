@@ -136,7 +136,12 @@ that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
   one act, send `--type question` or `--type handoff`. While that bot waits on
   your answer to its question or handoff (24 hours, or until its item closes),
   a status to it is refused: reply to it instead. A reply can follow an earlier
-  acceptance, and each reply wakes the asker.
+  acceptance, and each ordinary reply wakes the asker.
+- For a routine update on an open handoff from another bot on this computer,
+  use `ORCA orchestration reply --id <message_id> --progress --body '<note>'`
+  in the receiving chat. It replaces the note on the handoff card (up to 500
+  characters) without waking or steering the sender. The handoff stays open.
+  Omit `--progress` when you have the result or need help.
 
 Never:
 

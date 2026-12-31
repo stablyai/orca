@@ -18,12 +18,13 @@ import { hostConnectionEpoch } from '../../query/host-status-query'
 const HOME_BOTS_REFRESH_FLOOR_MS = 3000
 // A stalled relayed server must not pin its group-list slot open indefinitely.
 const HOME_RELAYED_BOT_GROUPS_TIMEOUT_MS = 8_000
-// A row's dot and line come from Home's worktree read, so a pane's turn needs no list read.
+// Home reads row activity separately. Handoff updates belong to the chat card.
 const LINE_ONLY_KINDS: ReadonlySet<BotChangeKind> = new Set([
   'status',
   'chats',
   'workers',
-  'threads'
+  'threads',
+  'requests'
 ])
 
 /** A paired computer's own bots and each server's it relays, and each computer's group rooms, read on one connection. */
