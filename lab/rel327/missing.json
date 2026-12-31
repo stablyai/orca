@@ -1,38 +1,30 @@
 {
- "atOnce": 4,
- "rule": "rule-lines-2.txt, 40 more Bun rounds, each on a new host",
+ "atOnce": 3,
+ "rule": "rule-node.txt, every case on its own host; M is main",
  "jobs": [
   {
    "arch": "x64",
-   "mode": "bun-faults",
+   "mode": "node-faults",
    "from": "fresh",
-   "part": "B1",
+   "part": "H",
    "build": 53028354122,
    "version": "1.4.329-hourly.202612311200"
   },
   {
-   "arch": "x64",
-   "mode": "bun-faults",
+   "arch": "arm64",
+   "mode": "node-faults",
    "from": "fresh",
-   "part": "B2",
-   "build": 53028354122,
+   "part": "H",
+   "build": 53033628462,
    "version": "1.4.329-hourly.202612311200"
   },
   {
    "arch": "x64",
-   "mode": "bun-faults",
+   "mode": "node-faults",
    "from": "fresh",
-   "part": "B3",
-   "build": 53028354122,
-   "version": "1.4.329-hourly.202612311200"
-  },
-  {
-   "arch": "x64",
-   "mode": "bun-faults",
-   "from": "fresh",
-   "part": "B4",
-   "build": 53028354122,
-   "version": "1.4.329-hourly.202612311200"
+   "part": "M",
+   "build": 53033639802,
+   "version": "1.4.329-hourly.202612311100"
   }
  ]
 }

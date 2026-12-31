@@ -19,3 +19,10 @@ RUN 53035136075, nothing of it counts.
   Cases 1 to 5: the first connect failed in both jobs, before any case. My disk for ~/.orca-remote was mounted so that no program may run from it (Docker's default for --tmpfs). It now may. Nothing else changes.
   Case 6: the time to "Connected" was 358 ms on both sides, but the card says so before the server has started, so the start is not in it. It is now the time from the click until the server answers a request and the Node server is seen on the host.
   The limits and the order stay.
+
+RUN 53039800561, x64 and arm64, cases 1 to 5.
+  Case 1, orcad.js gone: held on both. Case 1, orcad-server.js gone: FAILED on both, and that stands. No reinstall was tried; the "1" in its record is the count from the case before.
+  Cause: the file never came back, so every start ended with ENOENT in orcad-boot.js; no old process, lock or port is involved. The check that asks for a repair runs inside orcad-server.js itself, and #93699 only asks for the launcher.
+  The cases after it met the broken host and say nothing.
+AGAIN, every case on a host and an app of its own, limits as before. Main's own build (a0b43e21a99f, x64) runs the two cases with one file gone. What it means:
+  main stays without a server when orcad-server.js is gone: #93699 is incomplete there and not worse. Main recovers by itself or by one connect by hand: it blocks.

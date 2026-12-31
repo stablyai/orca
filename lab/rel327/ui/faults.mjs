@@ -585,15 +585,20 @@ const dead = (n) => must(!hx('h1', `ls -d /proc/${n.pid} 2>/dev/null`, { ok: fal
 const repairedOnce = async (n, label, daemonPid) => {
   await settle(n, [n.pid], 300000, any)
   dead(n)
+  // After an app restart the log is a new one, so its count stands alone.
+  n.reinstalls = n.appRestarted ? `${installs()} since the app's restart` : installs() - n.installs
+  n.state = r.root(`cd '${n.slot}' && ls -la orcad.js orcad-server.js; ls -A | grep -iE 'lock|pid|readi'; ls -A '${HOSTS}' | grep -i lock; echo listening; ss -Hltnp | grep -i node; echo processes; pgrep -af orcad; tail -n 6 orcad.log`, { ok: false }).split('\n')
   must(!n.byHand, 'no server came back by itself')
-  n.reinstalls = installs() - n.installs
   must(n.reinstalls === 1, `${n.reinstalls} reinstalls`)
   await ended(n, ['node'], label)
   must(n.daemonPid === daemonPid, 'another daemon')
 }
 async function nodeCases() {
+  // CASE picks one: every case gets a host and an app of its own.
+  let k = 0
+  const one = (name, f) => (++k === +(process.env.CASE ?? k) ? step(name, f) : undefined)
   for (const f of ['orcad.js', 'orcad-server.js'])
-    await step(`one file gone: ${f}`, async (n) => {
+    await one(`one file gone: ${f}`, async (n) => {
       const { daemonPid } = r.facts()
       await fresh(n)
       const s = `${HOSTS}/orcad-${r.active()}`
@@ -603,7 +608,7 @@ async function nodeCases() {
       must(r.root(`test -e '${s}/${f}' || echo gone`, { ok: false }) === 'gone', 'VOID: the file is still there')
       await repairedOnce(n, `one-file-${f.replace('.js', '')}`, daemonPid)
     })
-  await step('a file gone under a running server', async (n) => {
+  await one('a file gone under a running server', async (n) => {
     await fresh(n)
     const { serverPid, daemonPid } = r.facts(), s = `${HOSTS}/orcad-${r.active()}`, was = installs()
     lookAt('before', 'before', s)
@@ -629,7 +634,7 @@ async function nodeCases() {
     r.root(`kill ${holder}`)
   })
   const blocked = (name, take, free, proof) =>
-    step(name, async (n) => {
+    one(name, async (n) => {
       const { daemonPid } = r.facts()
       await fresh(n)
       const s = `${HOSTS}/orcad-${r.active()}`
@@ -678,7 +683,7 @@ async function nodeCases() {
     `rm -f '${HOSTS}/ballast' '${HOSTS}/probe'`,
     `echo x > '${HOSTS}/probe' 2>/dev/null && echo written || echo refused`
   )
-  await step('a healthy host stays as it is', async (n) => {
+  await one('a healthy host stays as it is', async (n) => {
     const { daemonPid } = r.facts(), s = `${HOSTS}/orcad-${r.active()}`, was = installs()
     await fresh(n)
     lookAt('well', 'well', s)
@@ -800,7 +805,7 @@ const unreadable = () =>
   if (!bunMode && (part === '6' || part === '7')) await lineRounds(part === '6')
   if (!bunMode && (part === '8' || part === '9')) await lineRounds(part === '8', 0)
   if (!bunMode && /^N\d$/.test(part)) await lineRounds(true, part === 'N0' ? 1 : 11, false)
-  if (!bunMode && part === 'H') await nodeCases()
+  if (!bunMode && /^[HM]$/.test(part)) await nodeCases()
   if (!bunMode && part === 'T') await startTimes()
   if (!bunMode) return
   if (/^B\d$/.test(part)) return void (await bunLineRounds(part === 'B0' ? 1 : 9, reset))
