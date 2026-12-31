@@ -66,6 +66,29 @@ export function retireWaiter(session: ClaudeSession, waiter: ClaudeDispatchWaite
   }
 }
 
+/** A kept agent still owes these: each opens or joins its turn by its echo, as it would have. */
+export function holdKeptClaudeSends(session: ClaudeSession, pending: ReadonlySet<string>): void {
+  if (pending.size === 0) {
+    return
+  }
+  const kept = session.retiredDispatchWaiters.filter(
+    ({ clientMessageId }) => clientMessageId !== null && pending.has(clientMessageId)
+  )
+  if (kept.length === 0) {
+    return
+  }
+  for (const waiter of kept) {
+    forgetRetiredWaiter(session, waiter)
+    session.dispatchWaiters.push({
+      ...waiter,
+      retired: undefined,
+      commandLifecycle: undefined,
+      sentBeforeReopen: true
+    })
+  }
+  session.noteHeldSendsMoved?.()
+}
+
 /** Rebuild lost retired waiters from journaled handed-over sends so post-restart echoes still settle. */
 export function seedRetiredClaudeDispatchWaiters(
   session: ClaudeSession,

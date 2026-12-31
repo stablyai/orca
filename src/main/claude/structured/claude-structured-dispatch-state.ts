@@ -37,6 +37,8 @@ export type ClaudeDispatchWaiter = {
   retired?: boolean
   /** The CLI's last non-terminal `command_lifecycle` state for this send; in memory only. */
   commandLifecycle?: 'queued' | 'started'
+  /** Handed to a kept agent before this app opened, so it may have started unseen. */
+  sentBeforeReopen?: true
   /** Sent as Claude's rename command; only its started window carries the user's new title. */
   renamesSession?: true
   /** Bounded digest/summary for compatibility CLIs that mint UUIDs. */
