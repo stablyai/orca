@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useReducer, useRef, type RefObject } from 'react'
 import type { HostInstance, ScrollViewInstance } from 'react-native'
-import type { BotGroupTranscript } from '../../../src/shared/bots/groups/bot-group-transcript'
+import type { BotGroupTranscript } from '#shared/bots/groups/bot-group-transcript'
 
 export type MobileBotGroupQuestionJump = {
   /** Keeps a drawn post or turn, by its id. */
@@ -8,7 +8,8 @@ export type MobileBotGroupQuestionJump = {
   open: (id: string) => void
 }
 
-export type LoadEarlier = () => Promise<boolean> | undefined
+/** `atRest` settles once the reader's own scroll has, for the page to join then. */
+export type LoadEarlier = (atRest?: () => Promise<void>) => Promise<boolean> | undefined
 
 /** Goes to the post or turn an answer replies to, loading earlier pages until it is drawn. */
 export function useMobileBotGroupQuestionJump(

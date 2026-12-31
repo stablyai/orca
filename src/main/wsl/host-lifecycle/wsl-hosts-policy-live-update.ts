@@ -1,12 +1,12 @@
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { isWslHostsInternalGateOpen } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { isWslHostsInternalGateOpen } from '#shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
 import {
   parseWslHostsPolicy,
   wslHostsPolicyAutoMove,
   WSL_HOSTS_POLICY_MAX_BYTES,
   type WslHostsAutoMove,
   type WslHostsPolicy
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-policy'
+} from '#shared/remote-runtime/wsl-hosts/wsl-hosts-policy'
 import { getMainHttpClient } from '../../network/http-client'
 import {
   readCachedReleaseAssetPolicy,

@@ -7,7 +7,7 @@ import type {
 import {
   timedRelayOperation,
   type RelayRuntimeObserver
-} from '../observability/relay-observability.js'
+} from '../observability/relay-runtime-observer.js'
 
 export function observeRelayDatabase(
   database: RelayDatabase,

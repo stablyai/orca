@@ -5,7 +5,7 @@ import {
   type MobileNativeChatVisualSource
 } from './mobile-native-chat-visual-read'
 
-type MobileNativeChatVisualState =
+export type MobileNativeChatVisualState =
   | { kind: 'loading' }
   | { kind: 'ready'; html: string; revision: string; hasLocalImages: boolean }
   | { kind: 'unavailable' }

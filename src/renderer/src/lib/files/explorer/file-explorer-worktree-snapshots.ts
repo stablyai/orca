@@ -4,10 +4,10 @@ import type { DirCache, FileExplorerTreeRefreshOptions } from './file-explorer-t
 
 // Bounds what Files keeps for workspaces it is not showing: the most recent, listings only. The
 // entry total caps memory when trees are huge; the newest is kept whatever its size.
-export const MAX_WORKTREE_SNAPSHOTS = 32
-export const MAX_WORKTREE_SNAPSHOT_ENTRIES = 50_000
+const MAX_WORKTREE_SNAPSHOTS = 32
+const MAX_WORKTREE_SNAPSHOT_ENTRIES = 50_000
 
-export type FileExplorerWorktreeSnapshots<T> = {
+type FileExplorerWorktreeSnapshots<T> = {
   keep: (key: string, value: T) => void
   peek: (key: string) => T | undefined
   take: (key: string) => T | undefined

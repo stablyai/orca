@@ -12,7 +12,7 @@ import { getRepoSshConnectionId } from '#shared/execution-host/execution-host'
 import type { Repo } from '#shared/repository/repo-types'
 import type { AttachedWorktreeOwner } from '../../folder-workspaces/folder-workspace-attached-worktrees'
 
-export type SourceControlScopePresentation = 'card' | 'panel'
+type SourceControlScopePresentation = 'card' | 'panel'
 
 export type SourceControlScope = AttachedWorktreeOwner & {
   repo: Repo

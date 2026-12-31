@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 export function getProviderRuntimeContextKey(
   settings: Pick<GlobalSettings, 'activeRuntimeEnvironmentId'> | null | undefined

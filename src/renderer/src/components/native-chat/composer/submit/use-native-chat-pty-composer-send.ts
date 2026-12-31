@@ -18,11 +18,13 @@ import {
 } from '../../paste/native-chat-composer-pasted-text-references'
 import { useCallback, type Dispatch, type SetStateAction } from 'react'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { ReadTerminalDraft } from '@/components/terminal-pane/chat/terminal-composer-draft-read'
 import type { NativeChatLaunchDraft } from '@/lib/agent-session/launch/prompt/native-chat-launch-prompt'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '../../../../store/index'
 import { emitNativeChatMessageSent } from '@/lib/agent-session/telemetry/native-chat-telemetry'
 import {
+  backendChatDelivery,
   sendNativeChatMessage,
   sendNativeChatTypedCommand,
   submitNativeChatPrompt,
@@ -47,7 +49,7 @@ import {
 } from '../../session/options/terminal/use-native-chat-local-command-answer'
 
 /** How a terminal chat delivers a send: slash-like text alone is typed as a command; anything with images is a message. */
-export function nativeChatPtySendRoute(
+function nativeChatPtySendRoute(
   classification: NativeChatSendClassification,
   imageCount: number
 ): 'command' | 'message' {
@@ -84,7 +86,7 @@ export function useNativeChatPtyComposerSend(args: {
   isDispatchingSessionOption: boolean
   launchDraft?: NativeChatLaunchDraft | null
   launchDraftResolved: boolean
-  readTerminalDraft?: () => string | null
+  readTerminalDraft?: ReadTerminalDraft
   resolveTarget: () => NativeChatResolvedTarget | null
   classifySend: NativeChatPickerState['classifySend']
   onOptimisticSend?: (text: string, imagePaths?: string[], recovery?: boolean) => string | undefined
@@ -144,7 +146,7 @@ export function useNativeChatPtyComposerSend(args: {
         launchDraft: args.launchDraft,
         launchDraftResolved: args.launchDraftResolved,
         agent: args.agent,
-        readInputLine: () => args.readTerminalDraft?.()
+        readInputLine: (options) => args.readTerminalDraft?.(options)
       })
       if (launchSendOptions.clearInput === null) {
         args.setNotice(translate('components.native-chat.messageNotSent', 'Message not sent'))
@@ -153,11 +155,15 @@ export function useNativeChatPtyComposerSend(args: {
       let pendingId: string | undefined
       let pendingHandle: NativeChatSendHandle | null = null
       let writeRefused = false
+      const delivery = backendChatDelivery(target.ptyId, () =>
+        Boolean(pendingId && args.optimisticSendOutcome)
+      )
       // Observed writes report a refusal; a slash send has no pending row, so its outcome must.
       const sendOptions =
-        args.agent === 'claude' || classification !== 'chat'
+        args.agent === 'claude' || classification !== 'chat' || delivery
           ? {
               ...launchSendOptions,
+              ...delivery,
               onWriteRejected: () => {
                 writeRefused = true
                 // A retry can still be uncertain if only Enter failed. Let its outcome settle it once.
@@ -167,7 +173,7 @@ export function useNativeChatPtyComposerSend(args: {
               },
               onWriteUnconfirmed: () => {
                 if (pendingId) {
-                  args.optimisticSendOutcome?.holdUnconfirmed(pendingId)
+                  args.optimisticSendOutcome?.holdUnconfirmed(pendingId, Boolean(delivery))
                 }
               }
             }
@@ -180,7 +186,7 @@ export function useNativeChatPtyComposerSend(args: {
       if (route === 'command') {
         pendingHandle =
           args.agent === 'codex' && isSlashCommandDraft(text)
-            ? sendNativeChatTypedCommand(target.ptyId, text, launchSendOptions)
+            ? sendNativeChatTypedCommand(target.ptyId, text, sendOptions)
             : sendNativeChatMessage(target.ptyId, text, sendOptions)
       } else if (imagePaths.length > 0) {
         pendingHandle = sendNativeChatMessageWithImageAttachments(
@@ -214,7 +220,7 @@ export function useNativeChatPtyComposerSend(args: {
               if (outcome === 'not-submitted') {
                 args.optimisticSendOutcome?.reject(id)
               } else if (outcome === 'uncertain') {
-                args.optimisticSendOutcome?.holdUnconfirmed(id)
+                args.optimisticSendOutcome?.holdUnconfirmed(id, Boolean(delivery))
               }
             })
           }

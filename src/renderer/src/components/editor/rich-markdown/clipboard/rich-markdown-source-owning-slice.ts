@@ -5,10 +5,10 @@ import {
   isRichMarkdownVisibleBlockStart
 } from '../review/rich-markdown-visible-text-map'
 
-export const RICH_MARKDOWN_SOURCE_OWNING_PASTE_LIMIT = 256 * 1024
-export const RICH_MARKDOWN_SOURCE_OWNING_NODE_LIMIT = 256
+const RICH_MARKDOWN_SOURCE_OWNING_PASTE_LIMIT = 256 * 1024
+const RICH_MARKDOWN_SOURCE_OWNING_NODE_LIMIT = 256
 
-export type RichMarkdownSourceOwningSliceStatus = {
+type RichMarkdownSourceOwningSliceStatus = {
   containsSourceOwningNode: boolean
   canPreserve: boolean
 }

@@ -8,8 +8,8 @@ import type {
   GmailModifyView,
   GmailSendView,
   GmailTrashDraftView
-} from '../../shared/google/google-write-types'
-import { inlineUntrusted, untrustedContent } from '../../shared/quoted-text-fence'
+} from '#shared/google/google-write-types'
+import { inlineUntrusted, untrustedContent } from '#shared/quoted-text-fence'
 import { accountFlag, eventLine, formatNow, formatWhen } from './google-read-format'
 import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 

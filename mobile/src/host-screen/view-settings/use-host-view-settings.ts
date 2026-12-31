@@ -13,18 +13,15 @@ import {
 import {
   changedWorkspaceRowFilters,
   NO_WORKSPACE_ROW_FILTERS
-} from '../../../../src/shared/workspace-view/workspace-row-filters'
+} from '#shared/workspace-view/workspace-row-filters'
 import {
   hostCardLayoutWrite,
   hostViewSettingsRead,
   hostViewSettingsWrite
 } from '../host-screen-operations'
 import { hostListSettingsRead } from './host-list-settings-operations'
-import type {
-  ProjectOrderBy,
-  WorktreeCardProperty
-} from '../../../../src/shared/ui-chrome/ui-chrome-types'
-import { getWorktreeCardModeUpdates } from '../../../../src/shared/worktree/row-display/card-properties'
+import type { ProjectOrderBy, WorktreeCardProperty } from '#shared/ui-chrome/ui-chrome-types'
+import { getWorktreeCardModeUpdates } from '#shared/worktree/row-display/card-properties'
 import type { HostScreenState } from '../use-host-screen-state'
 import {
   applyCollapse,

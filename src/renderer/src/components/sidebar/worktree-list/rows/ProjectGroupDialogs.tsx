@@ -3,7 +3,7 @@ import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { useTranslate } from '@/i18n/use-translate'
 import { getRepoHostIdentity } from '#shared/repository/repo-host-identity'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { NewExternalWorktreesInboxActionState } from '../listing/new-external-worktrees-inbox-actions'
 import type { ProjectGroupDialogs } from './use-project-group-dialogs'
 

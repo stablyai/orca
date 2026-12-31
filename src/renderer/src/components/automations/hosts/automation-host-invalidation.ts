@@ -18,7 +18,7 @@ export type AutomationAuthorityChangeEvent = {
   reason?: AutomationAuthorityChangeReason
 }
 
-export type AutomationHostInvalidationOptions = {
+type AutomationHostInvalidationOptions = {
   cache: AutomationHostCache
   /** Called once per coalesced burst with the entries that need refetching. */
   onInvalidated?: (stableKeys: readonly string[]) => void

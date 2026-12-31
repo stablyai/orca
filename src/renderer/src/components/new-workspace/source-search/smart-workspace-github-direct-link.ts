@@ -1,15 +1,15 @@
 import type React from 'react'
-import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
+import { parseGitHubIssueOrPRLink } from '#shared/github/repositories/links'
 import {
   lookupGitHubWorkItemByOwnerRepoForSource,
   lookupGitHubWorkItemForSource
 } from '@/lib/work-items/github/github-work-item-source-lookup'
 import { lookupSmartGitHubSubmitItem } from '@/lib/work-items/github/smart-github-submit'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import {
   buildTaskSourceContextFromRepo,
   type TaskSourceContext
-} from '../../../../../shared/work-items/task-source-context'
+} from '#shared/work-items/task-source-context'
 import type {
   CrossRepoPrompt,
   RepoBackedSearchTarget,

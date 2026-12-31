@@ -15,6 +15,7 @@ import {
   parseChromiumProfileMetadata
 } from '../cookies/sources/browser-cookie-source-profiles'
 import {
+  historyFileSettleCutoff,
   historyFileSignature,
   type BrowserHistorySource
 } from '../../foreign-sqlite-readers/browser-history-source'
@@ -64,7 +65,8 @@ export function folderBrowserLabel(path: string, first: FolderCandidate): string
   return displayName(basename(root)) || displayName(basename(path)) || '…'
 }
 
-async function regularFile(path: string): Promise<boolean> {
+async function regularFile(path: string, signal?: AbortSignal): Promise<boolean> {
+  signal?.throwIfAborted()
   try {
     return (await lstat(path)).isFile()
   } catch (error) {
@@ -75,7 +77,8 @@ async function regularFile(path: string): Promise<boolean> {
   }
 }
 
-async function candidate(directory: string): Promise<FolderCandidate | null> {
+async function candidate(directory: string, signal?: AbortSignal): Promise<FolderCandidate | null> {
+  signal?.throwIfAborted()
   const info = await lstat(directory, { bigint: true })
   if (!info.isDirectory()) {
     return null
@@ -83,13 +86,13 @@ async function candidate(directory: string): Promise<FolderCandidate | null> {
   const name = displayName(basename(directory)) || '…'
   const { dev, ino } = info
   for (const format of ['chromium', 'firefox', 'safari'] as const) {
-    if (await regularFile(join(directory, HISTORY_FILES[format]))) {
+    if (await regularFile(join(directory, HISTORY_FILES[format]), signal)) {
       return { directory, name, format, dev, ino }
     }
   }
   if (
-    (await regularFile(join(directory, 'Preferences'))) ||
-    (await regularFile(join(directory, 'Secure Preferences')))
+    (await regularFile(join(directory, 'Preferences'), signal)) ||
+    (await regularFile(join(directory, 'Secure Preferences'), signal))
   ) {
     return { directory, name, format: 'chromium', dev, ino }
   }
@@ -98,11 +101,14 @@ async function candidate(directory: string): Promise<FolderCandidate | null> {
 
 // Only enumerate actual children. Neither Local State nor profiles.ini can grant access to a path.
 export async function discoverImportFolder(
-  path: string
+  path: string,
+  signal?: AbortSignal
 ): Promise<FolderCandidate[] | Exclude<BrowserImportFolderChoice, { status: 'selected' }>> {
+  signal?.throwIfAborted()
   const root = await realpath(path)
-  const direct = await candidate(root)
-  if (direct && !(await regularFile(join(root, 'Local State')))) {
+  const direct = await candidate(root, signal)
+  if (direct && !(await regularFile(join(root, 'Local State'), signal))) {
+    signal?.throwIfAborted()
     if (direct.format === 'chromium') {
       const preferences = await readProfileJson(join(root, 'Preferences'), 4 * 1024 * 1024)
       const profile = isPlainRecord(preferences) ? preferences.profile : null
@@ -115,13 +121,15 @@ export async function discoverImportFolder(
 
   const firefoxProfiles = join(root, 'Profiles')
   const container =
-    (await regularFile(join(root, 'profiles.ini'))) &&
+    (await regularFile(join(root, 'profiles.ini'), signal)) &&
     (await lstat(firefoxProfiles).catch(() => null))?.isDirectory()
       ? firefoxProfiles
       : root
   const directories: string[] = []
   let entries = 0
+  signal?.throwIfAborted()
   for await (const entry of await opendir(container)) {
+    signal?.throwIfAborted()
     if (++entries > MAX_DIRECTORY_ENTRIES) {
       return { status: 'too-many' }
     }
@@ -135,9 +143,11 @@ export async function discoverImportFolder(
     }
   }
 
-  const profiles = await mapWithConcurrency(directories, 4, async (dir) =>
-    candidate(join(container, dir)).catch(() => null)
-  )
+  const profiles = await mapWithConcurrency(directories, 4, async (dir) => {
+    const profile = await candidate(join(container, dir), signal).catch(() => null)
+    signal?.throwIfAborted()
+    return profile
+  })
   const found = profiles.filter((profile) => profile !== null)
   if (found.length > MAX_PROFILES) {
     return { status: 'too-many' }
@@ -147,6 +157,7 @@ export async function discoverImportFolder(
   }
 
   const state = await readProfileJson(join(root, 'Local State'), 4 * 1024 * 1024)
+  signal?.throwIfAborted()
   const metadata = parseChromiumProfileMetadata(state)
   const names = new Map(metadata.profiles.map((profile) => [profile.directory, profile.name]))
   for (const profile of found) {
@@ -186,6 +197,7 @@ export async function folderHistorySource(
   profile: FolderCandidate
 ): Promise<FolderHistorySource | { issue: 'history-too-large' | 'unreadable' } | null> {
   const file = join(profile.directory, HISTORY_FILES[profile.format])
+  const settledBefore = historyFileSettleCutoff()
   // Limit snapshot disk use and reject links on the database and its sidecars.
   let bytes = 0n
   let database: FolderHistorySource | null = null
@@ -214,14 +226,20 @@ export async function folderHistorySource(
         identity: {
           database: historyFileSignature(info),
           wal: null,
-          journal: null,
-          nonce: info.ino ? undefined : randomUUID()
+          journal: null
         }
       }
     } else if (database && suffix === '-wal') {
       database.identity.wal = historyFileSignature(info)
     } else if (database && suffix === '-journal') {
       database.identity.journal = historyFileSignature(info)
+    }
+    if (
+      database &&
+      suffix !== '-shm' &&
+      (!info.ino || info.ctimeMs >= settledBefore || info.mtimeMs >= settledBefore)
+    ) {
+      database.identity.nonce ??= randomUUID()
     }
     if (bytes > MAX_HISTORY_BYTES) {
       return { issue: 'history-too-large' }

@@ -1,9 +1,9 @@
 import type { AppStoreSet } from '../../../types'
-import type { DetectedWorktreeListResult } from '../../../../../../shared/worktree/types'
+import type { DetectedWorktreeListResult } from '#shared/worktree/types'
 import type {
   HostQualifiedKnownWorktreeResult,
   SshExecutionHostId
-} from '../../../../../../shared/worktree/catalog/detected-worktree-provider-contract'
+} from '#shared/worktree/catalog/detected-worktree-provider-contract'
 import { areDetectedWorktreeResultsEqual } from './worktree-catalog-visibility'
 import { catalogRowsEqual } from '../../../../lib/catalog-reconciliation/catalog-row-reconciliation'
 import {
@@ -18,7 +18,7 @@ import { getCurrentDirectSshAuthority } from './direct-ssh-authority'
 import { isDetectedWorktreeListResult } from './detected-worktree-provider-request'
 import { getAuthoritativelyRemovedWorktreeIds } from './authoritative-worktree-removal-memory'
 import type { WorktreeHostMatchOptions } from './worktree-slice-types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
 
 export function appendMissingWorktreesForHost<

@@ -121,8 +121,27 @@ it('reads a double-backtick span as code and names beside it as mentions', async
 it.each([
   '````\nrun this:\n```\n@everyone hi\n````\n@Alice over to you',
   '````\n```\n@everyone\n`````\n@Alice over to you',
-  '```\n@everyone\n``` @Alice over to you'
-])('ends a backtick fence only at a run as long as its opener: %j', (text) => {
+  '```\n@everyone\n``` @Alice over to you',
+  '@Alice please check this sample\n```js\nconst fence = "```";\n// @everyone hi\n```',
+  '```js\n// ```\n```\n@Alice check',
+  '```js\r\n// ```\r\n```\r\n@Alice check',
+  // The room renders these as code or a quote, but people type them and mean the name.
+  '```js\nconst x = 1``` @Alice go\n```js\n@Bob\n```',
+  '```js\nconst x = 1```\n@Alice go\n```js\n@Bob\n```',
+  '```js\nconst x = 1```@Alice go\n```js\n@Bob\n```',
+  '````js\nconst x = "````";\n@Alice go\n```',
+  '```js\nfoo()```, @Alice please fix\n\n```js\n@Bob\n```',
+  '```js\nfoo()```: broken\n\n```\n@Bob\n```\n@Alice please fix',
+  '```js\nfoo()```\n```\n@Bob\n```\n@Alice please fix',
+  '```js\nconst fence = "```";\n```\n```md\nUse ``` to open a block\n```\n@Alice please fix',
+  '```\nfoo()```\n```\nbar()```\n@Alice please fix',
+  '```\nfoo()```\n```\n// @everyone hi```\n@Alice go',
+  '```js\nfoo()```\n```\nx\n```\n```\nbar()```\n@Alice go',
+  '> the build is red\n@Alice please look',
+  '~~~ @Bob ~~~\n@Alice go',
+  'it`s broken @Alice\nisn`t it',
+  '- > log line\n@Alice check'
+])('reaches only Alice beside code and quotes that name others: %j', (text) => {
   const room = { ...group, replyMode: { kind: 'all' as const } }
   expect(botGroupAudience(text, room, bots)).toEqual(['bot-alice'])
   expect(botGroupDraftAudience(text, room, bots)).toEqual({ ids: ['bot-alice'], addressed: true })

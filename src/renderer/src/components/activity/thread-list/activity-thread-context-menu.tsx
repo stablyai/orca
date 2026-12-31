@@ -22,7 +22,7 @@ import type { AgentPaneThread } from '../threads/activity-thread-types'
 
 type CopyTarget = { key: string; label: string; value: string }
 
-export function getActivityThreadCopyTargets(
+function getActivityThreadCopyTargets(
   thread: AgentPaneThread,
   hasWorkspace: boolean,
   t: Translate = translate

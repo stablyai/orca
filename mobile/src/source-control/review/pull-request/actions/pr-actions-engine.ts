@@ -1,7 +1,4 @@
-import type {
-  GitHubPRMergeMethod,
-  PRState
-} from '../../../../../../src/shared/github/pull-requests/pull-request-types'
+import type { GitHubPRMergeMethod, PRState } from '#shared/github/pull-requests/pull-request-types'
 import { classifyPrSidebarFailure } from '../mobile-pr-sidebar-state'
 import { createOptimisticField, type OptimisticField } from './optimistic-write-sequence'
 import type { GitHubPrMutationOutcome } from '../../github-operations/github-pr-mutation-outcome'
@@ -85,6 +82,7 @@ export class PrActionsEngine {
 
   // Late completions can clear only the busy state they still own. A failed response doesn't prove the host
   // kept the old state, so every attempted write then rereads; the write's outcome stays the only feedback.
+  // Optimistic values stay until then, or a button takes its old words back and changes again under the next tap.
   private async finish(identity: string, key: PrActionBusyKey): Promise<void> {
     if (this.identity !== identity) {
       return
@@ -159,15 +157,26 @@ export class PrActionsEngine {
     this.setError(outcome.error)
   }
 
-  /** `expectedHeadSha`: the PR head the user saw; the host refuses if it moved, except a GitLab rebase. */
-  async merge(method?: GitHubPRMergeMethod, expectedHeadSha?: string | null): Promise<boolean> {
+  /** `expectedHeadSha`: the PR head the user saw; the host refuses if it moved; a GitLab rebase checks just before.
+   *  `onDone` runs as the host says yes, to the merge or to a queued one; the promise also waits for the reread. */
+  async merge(
+    method?: GitHubPRMergeMethod,
+    expectedHeadSha?: string | null,
+    onDone?: (queued: boolean) => void
+  ): Promise<boolean> {
     const { cfg, identity } = this
     const { prNumber, prRepo } = cfg
     this.begin({ kind: 'merge' })
     try {
       const outcome = await cfg.mutations.mergePR({ prNumber, method, prRepo, expectedHeadSha })
       // Landing a PR is one of the few outcomes that buzzes success.
-      this.settle(identity, outcome, { onSuccess: haptics.triggerSuccess, onRevert: () => {} })
+      this.settle(identity, outcome, {
+        onSuccess: () => {
+          haptics.triggerSuccess()
+          onDone?.(outcome.ok && outcome.queued === true)
+        },
+        onRevert: () => {}
+      })
       return outcome.ok
     } catch (err) {
       if (this.identity === identity) {
@@ -193,11 +202,12 @@ export class PrActionsEngine {
         prRepo: cfg.prRepo
       })
       this.settle(identity, outcome, {
-        onSuccess: () => this.autoMergeField.settleSuccess(seq),
+        onSuccess: () => {},
         onRevert: () => this.autoMergeField.settleFailure(seq)
       })
     } finally {
       await this.finish(identity, { kind: 'autoMerge' })
+      this.autoMergeField.settleSuccess(seq)
     }
   }
 
@@ -213,11 +223,12 @@ export class PrActionsEngine {
         prRepo: cfg.prRepo
       })
       this.settle(identity, outcome, {
-        onSuccess: () => this.stateField.settleSuccess(seq),
+        onSuccess: () => {},
         onRevert: () => this.stateField.settleFailure(seq)
       })
     } finally {
       await this.finish(identity, { kind: 'state' })
+      this.stateField.settleSuccess(seq)
     }
   }
 
@@ -232,11 +243,12 @@ export class PrActionsEngine {
         ? cfg.mutations.markDraft(args)
         : cfg.mutations.markReadyForReview(args))
       this.settle(identity, outcome, {
-        onSuccess: () => this.stateField.settleSuccess(seq),
+        onSuccess: () => {},
         onRevert: () => this.stateField.settleFailure(seq)
       })
     } finally {
       await this.finish(identity, { kind: 'state' })
+      this.stateField.settleSuccess(seq)
     }
   }
 

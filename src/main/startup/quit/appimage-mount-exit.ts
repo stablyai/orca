@@ -20,7 +20,7 @@ const O_RDONLY = 0o0
 const O_WRONLY = 0o1
 
 /** $1 = 100ms ticks to wait, then pid=exe pairs. Never signals; `-ef` ignores a pid that exec'd or was reused. */
-export const MOUNT_KEEPALIVE_SCRIPT = `ticks=$1; shift
+const MOUNT_KEEPALIVE_SCRIPT = `ticks=$1; shift
 alive() { for h; do [ /proc/"\${h%%=*}"/exe -ef "\${h#*=}" ] && return 0; done; return 1; }
 n=0
 while [ $n -lt "$ticks" ] && alive "$@"; do sleep 0.1 || exit; n=$((n+1)); done`

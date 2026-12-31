@@ -1,5 +1,5 @@
 import { createContext, type ReactNode } from 'react'
-import type { NativeChatRoomMemberMatch } from '../../../../shared/native-chat/input/native-chat-room-mentions'
+import type { NativeChatRoomMemberMatch } from '#shared/native-chat/input/native-chat-room-mentions'
 import type { NativeChatComposerRoom } from './composer/native-chat-composer-types'
 import type { NativeChatBotChatPicker } from './native-chat-mention-chats'
 import type { NativeChatMentionChatDrill } from './composer/pickers/use-native-chat-mention-chat-drill'
@@ -32,8 +32,13 @@ export type NativeChatBotChatRoom = NativeChatComposerRoom & {
 }
 
 /** A bot a draft names, as the chat can reach it now: its current name, its picture sized for a
- *  pill, and whether it is paused. */
-export type NativeChatBotMentionTarget = { name: string; avatar: ReactNode; paused: boolean }
+ *  pill, whether it is paused, and its remote host label only when its name collides across hosts. */
+export type NativeChatBotMentionTarget = {
+  name: string
+  avatar: ReactNode
+  paused: boolean
+  hostLabel?: string
+}
 
 /** Looks a picked bot up by id, on the paired server `server` or paired computer `client` names
  *  if any: null once its computer has listed its bots without it (deleted), undefined while that
@@ -41,6 +46,9 @@ export type NativeChatBotMentionTarget = { name: string; avatar: ReactNode; paus
 export const NativeChatBotMentionTargetContext = createContext<
   (id: string, server?: string, client?: string) => NativeChatBotMentionTarget | null | undefined
 >(() => undefined)
+
+// A launch can accept pasted bot tokens before the roster arrives or while its picker is held.
+export const NativeChatLaunchHostContext = createContext<string | null>(null)
 
 export const NativeChatBotChatRoomContext = createContext<NativeChatBotChatRoom | undefined>(
   undefined

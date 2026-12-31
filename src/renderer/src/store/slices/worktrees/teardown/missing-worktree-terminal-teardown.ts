@@ -1,6 +1,6 @@
 import { callRuntimeRpc } from '../../../../runtime/rpc/calls/runtime-rpc-call'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { DetectedWorktreeListResult } from '../../../../../../shared/worktree/types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { DetectedWorktreeListResult } from '#shared/worktree/types'
 
 // Scan coalescing cannot share caller-specific purge snapshots; deduplicate identical teardown requests instead (#10562).
 const missingWorktreeTeardownsInFlight = new Map<string, Promise<void>>()

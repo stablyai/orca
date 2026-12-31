@@ -8,14 +8,16 @@ import type { BrowserSessionProfile } from '#shared/browser/workspaces/browser-w
 import type { InstalledBrowserExtension } from '#shared/browser/extensions/browser-extension-types'
 import { isBrowserExtensionSupportEnabled } from '../browser-extension-support'
 import { getBrowserExtensionInstallStore } from '../installation/browser-extension-install-store'
-import { retireBrowserExtensionProfileStorage } from '../profile-storage/browser-extension-retired-profile-storage'
 import { forgetBrowserExtensionProfileData } from '../profile-storage/browser-extension-profile-data-forget'
 import {
   attachBrowserExtensionApiHostToSession,
   forgetBrowserExtensionContexts
 } from '../api-runtime/browser-extension-api-host'
 import type { BrowserExtensionLoadKind } from './browser-extension-runtime-lifecycle'
-import { removeUninstalledBrowserExtensionData } from '../profile-storage/browser-extension-data-removal'
+import {
+  clearBrowserExtensionProfileSessionData,
+  removeUninstalledBrowserExtensionData
+} from '../profile-storage/browser-extension-data-removal'
 import {
   clearBrowserExtensionLoadFailure,
   forgetBrowserExtensionLoadFailures
@@ -202,7 +204,7 @@ export async function detachBrowserExtensionsFromProfileSession(
     forgetBrowserExtensionContexts(sess)
     await Promise.all([state.loading.catch(() => {}), state.loads.close()])
   }
-  await retireBrowserExtensionProfileStorage(sess, profile.partition).catch((error: unknown) =>
+  await clearBrowserExtensionProfileSessionData(sess).catch((error: unknown) =>
     console.warn('[browser-extensions] Could not clear deleted profile storage:', error)
   )
   try {

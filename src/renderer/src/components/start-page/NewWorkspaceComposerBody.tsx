@@ -1,3 +1,5 @@
+import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { sameNativeChatComposerDraftContent } from '@/store/native-chat/drafts/native-chat-composer-draft-comparison'
 import type { StartPageDraft } from '@/store/slices/ui/start-page-state'
 import { StartPageComposer } from './StartPageComposer'
 import { useNoProjectChoice } from './use-no-project-choice'
@@ -182,6 +184,7 @@ function useComposerLaunch(
   const [folder, setFolder] = useState<Record<string, unknown> | null>(null)
   const addingProject = addProject.addProjectOpen || folder !== null
   const createDisabled =
+    page.composerProps?.botMentionBlocked === true ||
     (startsThread ? page.startDisabled : formDisabled) ||
     (!page.talksToContact &&
       (!launchSelection.ready || hostUpdate?.need === 'start' || hostUpdate?.running === true)) ||
@@ -215,6 +218,7 @@ function useComposerLaunch(
       setupOnly: quickAgent === null && !terminalCommand,
       ...(terminalCommand ? { terminalCommand } : {}),
       launchChoice: launchSelection.choice,
+      preferChat: launchSelection.wantsChat,
       ...createOptions,
       openForm,
       onLegacyPreparationFailure: (error) => {
@@ -244,6 +248,7 @@ function useComposerLaunch(
     quickAgent,
     terminalCommand,
     launchSelection.choice,
+    launchSelection.wantsChat,
     submitQuick,
     readPickerInputs,
     readCreateOptions,
@@ -254,7 +259,16 @@ function useComposerLaunch(
     cardProps,
     createDisabled,
     startsThread ? page.start : createNow,
-    modalData.prefilledNameShortcodes
+    modalData.prefilledNameShortcodes,
+    () => {
+      const sent = taskBox?.submitted?.current
+      return (
+        (quickAgent === null && !page.talksToContact) ||
+        !taskBox ||
+        !sent ||
+        sameNativeChatComposerDraftContent(sent, readNativeChatComposerDraft(taskBox.draftScopeKey))
+      )
+    }
   )
   const busy = cardProps.creating || page.handingOver || submission.waiting
   useEffect(() => onBusyChange?.(busy), [busy, onBusyChange])

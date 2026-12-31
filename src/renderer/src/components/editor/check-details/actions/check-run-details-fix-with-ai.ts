@@ -30,7 +30,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { appStoreActions } from '@/store/actions'
 
-export async function startCheckRunDetailsFixWithAI(args: {
+async function startCheckRunDetailsFixWithAI(args: {
   worktreeId: string
   check: PRCheckDetail
   details: PRCheckRunDetails | null

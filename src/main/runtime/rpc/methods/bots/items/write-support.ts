@@ -39,6 +39,8 @@ export type BotItemWriteResult = {
   eventId: string | null
   created?: boolean
   unchanged?: boolean
+  /** Set only when the item isn't the writer's own. */
+  otherBotOwner?: BotItem['owner']
   /** A Needs you ask that may be hard to read, or one still open: why, and one tip for the bot. */
   advice?: BotItemWriteOutcome['advice']
   /** Whether Orca posts the question in the Slack thread, or the assistant asks it there. */
@@ -141,7 +143,12 @@ export async function writeResult(
   // A write from another chat of the bot owes the item's chat a mail.
   await runtime.parts.bots.botItems.sendOwedMail()
   const { uid: _uid, eventId, asked: _asked, ...rest } = outcome
-  return { item: item!, eventId: eventId === null ? null : botItemEventId(eventId), ...rest }
+  return {
+    item: item!,
+    eventId: eventId === null ? null : botItemEventId(eventId),
+    ...(record.ownerBotId === writer.bot.id ? {} : { otherBotOwner: item!.owner }),
+    ...rest
+  }
 }
 
 /** A bot named the way mail names it, or `me`: the caller's own bot. */

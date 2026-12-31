@@ -27,7 +27,7 @@ export function selectRailListState(
   return bits
 }
 
-export type RailListState = {
+type RailListState = {
   workspacesActive: boolean
   activityActive: boolean
   listShowsWorkspaces: boolean

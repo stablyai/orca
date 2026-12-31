@@ -9,8 +9,8 @@ import type {
   RuntimeFilePreviewResult,
   RuntimeFileReadChunkResult,
   RuntimeFileReadResult
-} from '../../../../shared/file-content/runtime-file-read'
-import type { RuntimeTerminalPathResolution } from '../../../../shared/terminal/runtime-terminal-file-path'
+} from '#shared/file-content/runtime-file-read'
+import type { RuntimeTerminalPathResolution } from '#shared/terminal/runtime-terminal-file-path'
 import {
   assertTerminalFileGrantFresh,
   canonicalPathForArtifactComparison,

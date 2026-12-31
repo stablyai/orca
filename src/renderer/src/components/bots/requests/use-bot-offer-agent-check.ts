@@ -15,7 +15,7 @@ import {
   type BotOfferReadEntry
 } from '#shared/bots/requests/bot-offer-agent-read-cache'
 
-export type BotOfferAgentAvailability =
+type BotOfferAgentAvailability =
   | { kind: 'checking' }
   | { kind: 'ready' }
   | { kind: 'unavailable'; reason: ChatUnavailableReason | 'off' }

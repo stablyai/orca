@@ -26,6 +26,7 @@ import type {
   readConsumedWorkerReports
 } from '../peer-runs/peer-worker-report-queries'
 import type { InboxReplyArgs, InboxReplyPage } from '../messages/inbox-reply-read'
+import type { readWorkerHandoffs } from '../bot-requests/worker-handoff-reports'
 import type { readMailboxesHoldingMail } from '../messages/mailboxes-holding-mail'
 import type {
   readAutomationRunsDailyOutcomes,
@@ -107,6 +108,10 @@ export type OrchestrationReads = {
   inboxReply: {
     args: InboxReplyArgs
     value: InboxReplyPage
+  }
+  workerHandoffs: {
+    args: Parameters<typeof readWorkerHandoffs>[1]
+    value: ReturnType<typeof readWorkerHandoffs>
   }
   mailboxesHoldingMail: {
     args: Parameters<typeof readMailboxesHoldingMail>[1]

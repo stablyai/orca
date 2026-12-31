@@ -18,7 +18,7 @@ const ANSWER_LIMIT_MS = 1_000
 
 type Waiting = { webContentsId: number; settle: (spot: TabWorkspaceSpot | null) => void }
 
-export function parseTabWorkspaceSpot(raw: unknown): TabWorkspaceSpot | null {
+function parseTabWorkspaceSpot(raw: unknown): TabWorkspaceSpot | null {
   if (!isPlainRecord(raw) || typeof raw.workspaceKey !== 'string' || !raw.workspaceKey) {
     return null
   }

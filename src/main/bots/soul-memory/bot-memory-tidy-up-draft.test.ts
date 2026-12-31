@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyBotMemoryChange } from '../../../shared/bot-memory-lines'
+import { applyBotMemoryChange } from '#shared/bot-memory-lines'
 import { TIDY_UP_FAILURES } from './bot-memory-tidy-up'
 import { applyTidyUpDraft } from './bot-memory-tidy-up-apply'
 const range = (from: number, to: number): number[] =>
@@ -77,4 +77,19 @@ it('keeps the first copy of a new fact when the draft repeats it past the nightl
   const { outcome, file } = await tidy('', `${facts.join('')}${facts[0]}`)
   expect(outcome).toMatchObject({ moreToAdd: true })
   expect(file.trimEnd()).toBe(facts.slice(0, 6).join('').trimEnd())
+})
+
+it.each([
+  '`MEMORY.md unchanged`',
+  '**MEMORY.md unchanged**',
+  '_MEMORY.md unchanged_',
+  '`MEMORY.md` unchanged',
+  '> "MEMORY.md unchanged."',
+  '- MEMORY.md unchanged',
+  '```text\nMEMORY.md unchanged\n```'
+])('reads the decorated no-change reply %j as nothing to change', async (reply) => {
+  const memory = '- 2026-11-22 Existing fact\n'
+  const { outcome, file } = await tidy(memory, '', reply)
+  expect(outcome).toEqual({ learned: [], replaced: [], filed: [], moved: 0, merged: 0 })
+  expect(file).toBe(memory)
 })

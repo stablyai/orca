@@ -72,7 +72,7 @@ export type AutomationHostCatalogView = {
   notifyAuthorityChange: (event: AutomationAuthorityChangeEvent) => void
 }
 
-export type AutomationHostCatalogOptions = {
+type AutomationHostCatalogOptions = {
   /** Stable keys a stored automation or persisted filter still points at. */
   referencedStableKeys?: Iterable<string>
   /** Authorities whose most recent unscoped list attempt failed. */

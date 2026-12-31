@@ -1,9 +1,9 @@
 import type { LocalLogTailReadResult } from '#shared/file-content/local-log-tail-types'
 import { decodeBase64Bytes } from '@/lib/base64-bytes'
 
-export const LOCAL_LOG_TAIL_MAX_BYTES = 50 * 1024 * 1024
+const LOCAL_LOG_TAIL_MAX_BYTES = 50 * 1024 * 1024
 
-export type LocalLogTailDecodeResult =
+type LocalLogTailDecodeResult =
   | { kind: 'append'; content: string; hasMore: boolean }
   | { kind: 'reset' }
   | { kind: 'limit' }

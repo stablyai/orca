@@ -186,7 +186,7 @@ export async function readBotPackageArchive(input: {
   }
 }
 
-export type WrittenBotPackage = {
+type WrittenBotPackage = {
   transport: BotTransportManifest
   archivePath: string
   archiveSha256: string

@@ -2,7 +2,7 @@ import { agentChoiceCliApply } from '../../../agent-launch/choices/agent-choice-
 import type { AgentSessionOptionCatalog } from './agent-session-option-catalog-types'
 
 // OpenCode's model variants; `default` keeps the model's own default.
-export const OPENCODE_LAUNCH_EFFORTS = [
+const OPENCODE_LAUNCH_EFFORTS = [
   'none',
   'minimal',
   'low',

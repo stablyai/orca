@@ -5,7 +5,7 @@ import type { BuildActivityEventsArgs } from './activity-event-builder'
 import { capActivityEventsWithHistory } from './activity-event-cap'
 import type { CachedActivityEventsResult } from './activity-live-pane-slot-cache'
 
-export type ActivityEventCollector = {
+type ActivityEventCollector = {
   events: ActivityEvent[]
   paneEntryByPaneKey: Record<string, AgentStatusEntry>
   hasDuplicatePaneKey: boolean

@@ -1,11 +1,11 @@
-import { getDecorativeTitleGateKey } from '../../../../../../shared/agent-status/title/agent-decorative-title-signature'
+import { getDecorativeTitleGateKey } from '#shared/agent-status/title/agent-decorative-title-signature'
 import {
   isTitleClassificationChanged,
   titleSemanticSignature
 } from './terminal-tab-title-classification'
 import type { LiveTabTitleStore } from '../../../keyed-subscriptions/live-tab-title-store'
 import { replaceTabBuckets } from '../../../record-transitions/keyed-record-transitions'
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { getTerminalTabOwners } from '../../ownership/terminal-tab-owner-index'
 import {
   finishTitleStages,

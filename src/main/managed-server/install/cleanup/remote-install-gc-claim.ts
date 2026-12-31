@@ -135,7 +135,7 @@ export async function isRelayGcClaimOwned(
 
 type RelayGcClaimReleaseResult = 'released' | 'lost' | 'unknown'
 
-export async function releaseRelayGcClaim(
+async function releaseRelayGcClaim(
   conn: RemoteInstallTransport,
   remoteRelayDir: string,
   token: string,
@@ -187,7 +187,7 @@ export async function releaseRelayGcClaimWithRetry(
 }
 
 /** The GC claim still read held (or unreadable) when the wait's deadline came. */
-export class RelayGcClaimBusyError extends Error {
+class RelayGcClaimBusyError extends Error {
   constructor(claimPath: string) {
     super(`The relay cleanup claim at ${claimPath} was still held when the wait ran out.`)
     this.name = 'RelayGcClaimBusyError'

@@ -1,5 +1,5 @@
 import type MarkdownIt from 'markdown-it'
-import { htmlRendersAsText } from '../../../../../src/shared/markdown/comment-markdown-unknown-html-as-text'
+import { htmlRendersAsText } from '#shared/markdown/comment-markdown-unknown-html-as-text'
 import type { Token } from '../blocks/mobile-markdown-code-nodes'
 import type { MathEnv } from '../math/mobile-markdown-math'
 import { mobileMarkdownAllowedTagNames } from './mobile-markdown-allowed-tag-names'

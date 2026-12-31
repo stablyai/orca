@@ -1,12 +1,12 @@
-import { structuralValuesEqualIgnoringUndefined } from '../../../../../../shared/collections/structural-value-equality'
-import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { structuralValuesEqualIgnoringUndefined } from '#shared/collections/structural-value-equality'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import {
   parseAgentStatusPaneIdentity,
   resolveAgentStatusWorktreeId
-} from '../../../../../../shared/agent-status/identity/agent-status-worktree-attribution'
-import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import { isWebTerminalSurfaceTabId } from '../../../../../../shared/workspace-layout/terminal-surface-id'
-import { chatPaneKeySessionId } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+} from '#shared/agent-status/identity/agent-status-worktree-attribution'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { isWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-surface-id'
+import { chatPaneKeySessionId } from '#shared/agent-session/view/structured-agent-session-projection'
 
 // Local completed orphans stay hidden; remote rows await host retraction, not tab hydration.
 export function liveEntryWorktreeId(

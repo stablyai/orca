@@ -1,16 +1,16 @@
 import { deleteProjectChatDrafts } from '../slices/worktrees/teardown/removed-worktree-chat-drafts'
 import { toast } from 'sonner'
 import type { AppStoreGet, AppStoreSet } from '../types'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { omitSparsePresetsForRepos } from '../slices/worktrees/create/sparse-presets'
 import { repoMatchesHostIdentity } from '../repos/repo-host-identity'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import { translate } from '@/i18n/i18n'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import type { RepoSlice } from '../repos/repo-state'
 import { ERROR_TOAST_DURATION } from '../repos/repo-state'
 import { adoptFromEndpoint } from '../host-catalog/endpoint-catalog-adoption'
-import { normalizeProjectRow } from '../../../../shared/project/catalog/project-catalog-row-normalization'
+import { normalizeProjectRow } from '#shared/project/catalog/project-catalog-row-normalization'
 import {
   assertNotSshProjectHost,
   assertProjectHostSetupMutationRuntimeCapabilities,
@@ -22,8 +22,8 @@ import {
 import { pinFolderProjectSource } from './folder-project-link'
 import { toastProjectAddFailure } from './project-add-failure-toast'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import { applyInheritedProjectGroups } from '../../../../shared/project/groups/project-group-inheritance'
-import { isRepoKeyedProjectId } from '../../../../shared/project/host-setup/project-host-setup-projection'
+import { applyInheritedProjectGroups } from '#shared/project/groups/project-group-inheritance'
+import { isRepoKeyedProjectId } from '#shared/project/host-setup/project-host-setup-projection'
 import { upsertProjectFromHostReply } from '#shared/project/catalog/project-host-reply-merge'
 
 function upsertSetupRepo(repos: readonly Repo[], repo: Repo): Repo[] {

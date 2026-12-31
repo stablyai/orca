@@ -13,7 +13,7 @@ import {
   type PhoneWebhookCall
 } from './mobile-webhook-operations'
 
-export type PhoneWebhookRead<T> =
+type PhoneWebhookRead<T> =
   | { status: 'loading' }
   /** refreshError: the latest read failed, so this is the last good answer. */
   | { status: 'ready'; value: T; refreshError: WebhookErrorCode | null }

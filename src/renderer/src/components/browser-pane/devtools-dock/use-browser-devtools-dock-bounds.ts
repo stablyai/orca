@@ -6,7 +6,7 @@ import {
   registerWebviewDragPassthroughSurface
 } from '@/lib/browser/guest/webview-drag-passthrough'
 
-export type BrowserDevToolsDockSnapshot = { url: string; width: number; height: number }
+type BrowserDevToolsDockSnapshot = { url: string; width: number; height: number }
 
 /** Keeps docked DevTools, a native view painted above all HTML, over `placeholder`. While Orca
  *  UI is drawn over that area or a drag needs the pointer, the view hides and its last frame is

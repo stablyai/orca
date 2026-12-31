@@ -1,7 +1,7 @@
 import type { ShardChange } from './shard-state'
 import type { DeviceChange } from './shard-storage'
 
-export const COMMIT_WINDOW_MS = 200
+const COMMIT_WINDOW_MS = 200
 
 // Groups every change made within a window into one commit. Memory already has the changes, so
 // nothing that depends on them may leave the shard until `saved()` resolves.

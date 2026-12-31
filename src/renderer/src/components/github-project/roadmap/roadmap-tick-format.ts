@@ -5,7 +5,7 @@ import {
   ROADMAP_DAY_MS
 } from '#shared/github/projects/project-roadmap-timeline'
 
-export type RoadmapTickLabel = { label: string; sublabel: string | null }
+type RoadmapTickLabel = { label: string; sublabel: string | null }
 
 // Cache formatters per locale because ticks and bars reuse fixed options on every render.
 const monthFormatters = new Map<string, Intl.DateTimeFormat>()

@@ -1,5 +1,5 @@
-import type { DesktopBrowserBridgeRequest } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
-import { errorMessage } from '../../../shared/errors/error-message'
+import type { DesktopBrowserBridgeRequest } from '#shared/browser/client-hosting/desktop-browser-bridge-protocol'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   DesktopBrowserBridgeConnection,
   type DesktopBrowserBridgeHostChannel,

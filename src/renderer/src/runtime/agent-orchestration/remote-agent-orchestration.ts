@@ -93,7 +93,7 @@ function hostRemoved(environmentId: string): boolean {
 }
 
 /** Only well-formed contexts under bounded keys, at most the host-side cap; a malformed reply reads as none. */
-export function parseRemoteAgentOrchestration(
+function parseRemoteAgentOrchestration(
   result: unknown
 ): Record<string, AgentStatusOrchestrationContext> {
   const contexts: Record<string, AgentStatusOrchestrationContext> = Object.fromEntries([])

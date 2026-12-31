@@ -12,8 +12,8 @@ const MAX_OUTPUT_CHARS = 64 * 1024
 // oxlint-disable-next-line no-control-regex -- matches the ESC that introduces a cursor move.
 const CURSOR_POSITION = /\u001b\[\d*(?:;\d*)?[Hf]/g
 
-export type WslConsole = Pick<pty.IPty, 'onData' | 'onExit' | 'kill'>
-export type SpawnWslConsole = (args: string[]) => WslConsole | Promise<WslConsole>
+type WslConsole = Pick<pty.IPty, 'onData' | 'onExit' | 'kill'>
+type SpawnWslConsole = (args: string[]) => WslConsole | Promise<WslConsole>
 
 type WslConsolePtyBackend = (
   file: string,
@@ -61,7 +61,7 @@ function consoleText(output: string): string {
 }
 
 /** Registered names among the console's rows; anything else the console painted is ignored. */
-export function parseConsoleWslDistros(output: string, registered: readonly string[]): string[] {
+function parseConsoleWslDistros(output: string, registered: readonly string[]): string[] {
   const byKey = new Map(registered.map((distro) => [distro.toLowerCase(), distro]))
   const found = new Set<string>()
   for (const line of consoleText(output).split(/\r?\n|\r/)) {
@@ -77,7 +77,7 @@ export function parseConsoleWslDistros(output: string, registered: readonly stri
  * Only a painted registered name counts. A blank console may itself have lost the output, and the
  * "none running" text is localized, so on these hosts "nothing runs" stays unverifiable (#35509).
  */
-export function consoleRunningVerdict(
+function consoleRunningVerdict(
   output: string,
   exitCode: number,
   registered: readonly string[]

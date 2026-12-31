@@ -23,10 +23,12 @@ type RunInput = {
   onProgress?: (progress: MobileHostedReviewCreateIntentProgress) => void
 }
 
-export type MobileHostedReviewCreateIntentRunOutcome =
+type MobileHostedReviewCreateIntentRunOutcome =
   | {
       ok: true
       url: string
+      /** The new review's number; absent for one that was already open. */
+      number?: number
       warning?: string
       prefill: MobilePrPrefill
       status: MobileGitStatusResult | null
@@ -94,6 +96,7 @@ export async function runMobileHostedReviewCreateIntent(
   return {
     ok: true,
     url: created.url,
+    ...(created.existing ? {} : { number: created.number }),
     warning: getMobilePrCreateSuccessWarning(created, prepared.prefill.provider),
     prefill: prepared.prefill,
     status: prepared.status,

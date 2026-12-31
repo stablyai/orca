@@ -1,17 +1,14 @@
 import {
   resolveCliCommandAsync,
   type AsyncResolveCommandOptions
-} from '../../shared/shell/command-resolution/node-cli-command-async-resolution'
-import {
-  runCliFsReadsAsync,
-  type CliFsReads
-} from '../../shared/shell/command-resolution/cli-fs-reads'
+} from '#shared/shell/command-resolution/node-cli-command-async-resolution'
+import { runCliFsReadsAsync, type CliFsReads } from '#shared/shell/command-resolution/cli-fs-reads'
 import {
   findCliCommand,
   normalizePathEntry,
   resolveCliCommand
-} from '../../shared/shell/command-resolution/node-cli-command-resolution'
-import { isCodexAppFallback } from '../../shared/shell/command-resolution/codex-app-launcher'
+} from '#shared/shell/command-resolution/node-cli-command-resolution'
+import { isCodexAppFallback } from '#shared/shell/command-resolution/codex-app-launcher'
 import {
   isUnderWindowsDriveMount,
   readGuestWindowsDriveMountsAsync,
@@ -28,7 +25,7 @@ import {
 import { probeOpenCodeCliVersion } from '../opencode/model-launch/opencode-cli-version'
 import { readWindowsDiscoveryPath } from '../pty/environment/windows-app-path'
 
-export { getVersionManagerBinPaths } from '../../shared/shell/command-resolution/node-cli-command-resolution'
+export { getVersionManagerBinPaths } from '#shared/shell/command-resolution/node-cli-command-resolution'
 
 type ResolveCommandOptions = NonNullable<Parameters<typeof resolveCliCommand>[1]>
 

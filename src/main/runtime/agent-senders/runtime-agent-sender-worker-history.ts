@@ -29,7 +29,7 @@ import {
 export { AGENT_SENDER_PANE_READS }
 
 /** An identity (`dispatch:<id>`, or an earlier handle of that worker) located in a live pane. */
-export type AgentSenderWorker = { identity: string; paneKey: string; dispatchActor?: true }
+type AgentSenderWorker = { identity: string; paneKey: string; dispatchActor?: true }
 export type AgentSenderWorkers = { workers: AgentSenderWorker[]; remote: RemoteWorker[] }
 
 type DispatchEntry = { parent: string | null; rows: AgentSenderWorker[] }

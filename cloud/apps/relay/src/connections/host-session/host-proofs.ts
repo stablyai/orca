@@ -6,7 +6,7 @@ import type { RelayTokenClaims } from '../../authentication/relay-token-verifier
 import type {
   HostPreAuthOutcome,
   HostPreAuthPath
-} from '../../observability/relay-observability.js'
+} from '../../observability/relay-runtime-observer.js'
 import { inReserveMode } from './cell-reserve-admission.js'
 import type { ControlActivations } from './control-activations.js'
 import { framePayload, guardSessionTask, readControlFrame, sendFrame } from './control-frames.js'

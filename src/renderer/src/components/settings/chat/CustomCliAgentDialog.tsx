@@ -32,7 +32,7 @@ import {
   type CustomCliAgentFormState
 } from './custom-cli-agent-form'
 
-export type CustomCliAgentFormProps = {
+type CustomCliAgentFormProps = {
   initial?: CustomCliAgentConfig | null
   existingIds: readonly string[]
   target: RuntimeClientTarget

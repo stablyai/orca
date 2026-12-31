@@ -4,8 +4,8 @@ import { ArrowUpRight } from 'lucide-react-native'
 import type {
   AgentMessageSender,
   AgentMessageSource
-} from '../../../../../../src/shared/agent-session/journal/agent-session-message-source'
-import { agentMessageSenderCanOpen } from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
+} from '#shared/agent-session/journal/agent-session-message-source'
+import { agentMessageSenderCanOpen } from '#shared/agent-session/view/messages/agent-message-presentation'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { pressedStyle, spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'

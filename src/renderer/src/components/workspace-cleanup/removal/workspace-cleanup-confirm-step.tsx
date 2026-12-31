@@ -8,8 +8,8 @@ import {
   getKnownWorkspaceCleanupActivityAt,
   needsWorkspaceCleanupRemovalApproval,
   type WorkspaceCleanupCandidate
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup'
-import { getWorkspaceCleanupCandidateIdentity } from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
+} from '#shared/workspace-cleanup/workspace-cleanup'
+import { getWorkspaceCleanupCandidateIdentity } from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
 import { WorkspaceCleanupDialogHeader } from '../dialog/workspace-cleanup-dialog-header'
 import { WorkspaceCleanupRunRowLabel } from './run/workspace-cleanup-run-row-label'
 import { formatWorkspaceCleanupRelativeTime } from '../candidate-list/workspace-cleanup-relative-time'
@@ -18,9 +18,7 @@ const COLLAPSED_ROW_COUNT = 5
 // A section only collapses when it is long enough that "Show more" hides a meaningful stretch.
 const COLLAPSE_THRESHOLD = 8
 
-export function splitWorkspaceCleanupConfirmSections(
-  candidates: readonly WorkspaceCleanupCandidate[]
-): {
+function splitWorkspaceCleanupConfirmSections(candidates: readonly WorkspaceCleanupCandidate[]): {
   localFiles: WorkspaceCleanupCandidate[]
   nothingLocal: WorkspaceCleanupCandidate[]
 } {

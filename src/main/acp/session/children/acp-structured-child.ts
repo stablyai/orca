@@ -1,5 +1,5 @@
-import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import type { SubmissionRejectionFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { SubmissionRejectionFact } from '#shared/agent-session/failures/agent-session-failure'
 import type {
   StructuredAgentSessionProviderOpenInput,
   StructuredAgentSessionProviderOpenResult
@@ -122,7 +122,7 @@ export function isAcpPermissionModeRefusedByPolicy(
     requested &&
     isAutoPermissionOmitted(
       session.options.configOptions,
-      session.options.permissionConfigId(),
+      session.options.permissionConfigId(session.permissionModes),
       requested
     )
   )

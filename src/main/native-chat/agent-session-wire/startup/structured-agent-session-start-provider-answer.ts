@@ -1,6 +1,7 @@
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { recordAgentSessionProviderHandle } from '../../../runtime/agent-session/ownership/agent-session-provider-handle-transition'
+import { agentSessionInstructionsContext } from '../../../runtime/agent-session/records/agent-session-instructions-receipt'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionProviderOpenResult } from './structured-agent-session-provider-open-contract'
 import type { StructuredAgentSessionProviderStartedContext } from './structured-agent-session-provider-started'
@@ -119,6 +120,7 @@ export async function recordStartedHandle(
   const { store, logger } = context.deps
   const { link } = event
   if (!link) {
+    context.deps.turnContext?.openedInstructions?.(event.sessionId, null)
     // Only an already-proven handle permits open without a new link.
     return store.getRecord(event.sessionId)?.lease.provenHandleLinkId != null
   }
@@ -128,6 +130,17 @@ export async function recordStartedHandle(
       args: { fence: event.fence, link, now: context.now() },
       launched: context.deps.turnContext?.launchedInstructions?.(event.sessionId) ?? null
     })
+    const source = event.promptAfterCompaction
+    context.deps.turnContext?.openedInstructions?.(
+      event.sessionId,
+      source && (link.origin === 'created' || link.origin === 'resumed')
+        ? {
+            context: agentSessionInstructionsContext(committed),
+            source,
+            created: link.origin === 'created'
+          }
+        : null
+    )
     // Inherit only a committed new context; a resumed CLI keeps its own later title.
     if (event.newConversation ?? (link.origin === 'created' || link.origin === 'forked')) {
       context.deps.nameProviderConversation?.(committed)

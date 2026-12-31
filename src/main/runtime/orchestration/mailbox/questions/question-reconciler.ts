@@ -1,8 +1,8 @@
 // Runs the agent-question decision on every edge that can change it: a take, mail leaving a
 // mailbox a taker was waiting on, a delivery pass or typed pointer ending, a Dispatch or worker
 // start changing, a passed-on request settling or waiting on its owner, a chat's status observed or
-// closed, a terminal agent's phase, and the database opening. No timers: each edge decides with
-// fresh facts, one decision per taker at a time.
+// closed, its background work changing, a terminal agent's phase, and the database opening. No
+// polling: each edge decides with fresh facts, one decision per taker at a time.
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { listenForQuestionEdges, type QuestionEdge } from '../../db/messages/question-edges'
 import {
@@ -94,6 +94,12 @@ export class QuestionReconciler {
     if (this.watching()) {
       this.partyChanged(this.deps.sessionParty(sessionId), running)
     }
+  }
+
+  /** A chat changed while a decision read it, so that decision tells nothing: the chat's next
+   *  observation decides, as when it starts running during the read. */
+  chatReadOvertaken(sessionId: string): void {
+    this.changed(`running:${this.deps.sessionParty(sessionId)}`)
   }
 
   terminalChanged(party: string | null, working: boolean): void {

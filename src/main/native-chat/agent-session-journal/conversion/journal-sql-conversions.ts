@@ -4,10 +4,10 @@ import type { JournalSqlReaderPool } from '../journal-sql-reader-pool'
 import { compareJournalLegacyChatsWhenIdle } from './journal-sql-legacy-compares'
 import { isJournalSqlSourceContentFailure } from '../journal-sql-failure'
 import { isJournalReaderReplyLimitFailure } from '../sql-reader/journal-sql-reader-reply-limit'
-import { isDiskAlmostFull } from '../../../../shared/diagnostics/perf-notice-signals'
-import { storageCapacityErrorCode } from '../../../../shared/errors/storage-capacity-error'
+import { isDiskAlmostFull } from '#shared/diagnostics/perf-notice-signals'
+import { storageCapacityErrorCode } from '#shared/errors/storage-capacity-error'
 import { isSqliteReadOnly } from '../../../sqlite/sqlite-read-failure'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   isJournalConversionStorageError,
   JournalConversionStorageError

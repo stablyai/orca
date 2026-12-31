@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 
 const DISPATCH_TOKEN_TTL_MS = 30 * 60_000
-export const MAX_AUTOMATION_DISPATCH_TOKENS = 1024
+const MAX_AUTOMATION_DISPATCH_TOKENS = 1024
 
 type DispatchTokenRecord = {
   automationId: string

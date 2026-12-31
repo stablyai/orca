@@ -3,7 +3,7 @@ import { contentSnapshotId } from './content-snapshot-id'
 // Any catalog of opaque rows: the desktop's own worktree.ps rows or a paired server's.
 type Catalog = { worktrees: unknown[] }
 
-export type WorktreeCatalogSnapshotReply<Result extends Catalog> =
+type WorktreeCatalogSnapshotReply<Result extends Catalog> =
   | (Result & { snapshotId: string })
   | { unchanged: true; snapshotId: string }
   | (Omit<Result, 'worktrees'> & {

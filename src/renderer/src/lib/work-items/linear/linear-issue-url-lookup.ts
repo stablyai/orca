@@ -4,10 +4,10 @@ import {
   findLinearIssueWorkspaceLookupIds,
   isLinearIssueUrlResolutionMatch,
   type LinearIssueUrlIntent
-} from '../../../../../shared/linear/links'
-import type { LinearIssue } from '../../../../../shared/linear/issue-types'
-import type { LinearConnectionStatus } from '../../../../../shared/linear/workspace-types'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+} from '#shared/linear/links'
+import type { LinearIssue } from '#shared/linear/issue-types'
+import type { LinearConnectionStatus } from '#shared/linear/workspace-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import type {
   LinearIssueRead,
   LinearIssueLease,

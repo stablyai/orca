@@ -32,7 +32,7 @@ export const CHAT_APP_SOURCES = [
 ] as const
 export type ChatAppSource = (typeof CHAT_APP_SOURCES)[number]
 
-export type ChatAppDescriptor = {
+type ChatAppDescriptor = {
   readonly source: ChatAppSource
   readonly label: string
   /** Top-level `orca <command>` name once its CLI is registered; null when unavailable or owner-only. */
@@ -161,22 +161,25 @@ export function refSourceOf(input: string): ConnectorSource | null {
   return null
 }
 
-export type WrongSourceRefusal = {
+type WrongSourceRefusal = {
   readonly code: 'invalid_argument' | 'wrong_source'
   readonly message: string
 }
 
-/** Refusal when a ref or link belongs to another app; preserves base `invalid_argument` for GitHub/Linear. */
+/** Refusal when a ref or link belongs to another app; preserves base `invalid_argument` for GitHub/Linear.
+ *  `findsNames`: input may be a name, and a channel or workspace may be called ENG-42, never acme/api#17. */
 export function wrongSourceRefusal(
   expected: ConnectorSource,
   input: string | undefined,
-  options?: { explicitOnly?: boolean }
+  options?: { explicitOnly?: boolean; findsNames?: boolean }
 ): WrongSourceRefusal | null {
   if (input === undefined) {
     return null
   }
-  const detected = options?.explicitOnly ? explicitRefSourceOf(input) : refSourceOf(input)
-  if (!detected || detected === expected) {
+  const explicit = explicitRefSourceOf(input)
+  const detected = options?.explicitOnly ? explicit : refSourceOf(input)
+  const isName = options?.findsNames && !explicit && detected === 'linear'
+  if (!detected || detected === expected || isName) {
     return null
   }
   const expectedLabel = CONNECTOR_SOURCE_NAMES[expected]

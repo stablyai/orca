@@ -9,7 +9,7 @@ import { signedOutConnectorFace } from '../connectors/orca-cloud-sign-in'
 import { botTeamsErrorMessage, teamsNeedsOwnerNote } from './bot-teams-copy'
 import { teamsOwnerCounts } from './teams-setup-step'
 
-export type TeamsCardFace = {
+type TeamsCardFace = {
   description: string
   status: BotConnectorStatus | null
   /** The row's own button. */

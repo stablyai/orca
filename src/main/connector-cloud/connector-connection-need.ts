@@ -1,7 +1,7 @@
 // Whether this host holds the connector connection: only a host the cloud can bring work to does.
 import { teamSharingOn } from '../bots/team-share/team-sharing-switch'
-import { botHasConnector, type Bot } from '../../shared/bot-types'
-import type { ConnectorTrigger } from '../../shared/connectors/connector-cloud-contract'
+import { botHasConnector, type Bot } from '#shared/bot-types'
+import type { ConnectorTrigger } from '#shared/connectors/connector-cloud-contract'
 
 /** A bot on Slack, Linear or GitHub or shared with people (sharing on), or a webhook rule the hello
  *  lists; other home-chat-only bots hear nothing. */

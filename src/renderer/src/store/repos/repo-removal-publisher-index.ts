@@ -1,6 +1,6 @@
 import type { AppState } from '../types'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo

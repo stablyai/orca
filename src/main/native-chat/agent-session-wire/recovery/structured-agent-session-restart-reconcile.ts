@@ -43,14 +43,12 @@ export function createRestartReconciler(deps: {
 }
 
 /** Deduplicate failures across startup/restore retries until bookkeeping succeeds. */
-export type ReaderBookkeepingFailures = {
+type ReaderBookkeepingFailures = {
   report: (failure: unknown) => void
   clear: () => void
 }
 
-export function reportEachFailureOnce(
-  logger: StructuredAgentSessionLogger
-): ReaderBookkeepingFailures {
+function reportEachFailureOnce(logger: StructuredAgentSessionLogger): ReaderBookkeepingFailures {
   let reported: string | null = null
   return {
     report: (failure) => {
@@ -70,7 +68,7 @@ export function reportEachFailureOnce(
 }
 
 /** Reader reconciliation never throws or grants ownership; attach/send must retry strictly before acting. */
-export function createReaderReconcile<Args extends unknown[]>(
+function createReaderReconcile<Args extends unknown[]>(
   reconcile: (...args: Args) => Promise<AgentSessionWireRefusal | null>,
   failures: ReaderBookkeepingFailures
 ): (...args: Args) => Promise<boolean> {
