@@ -18,7 +18,7 @@ import {
 import { orcadCompileCacheEnv } from '../runtime-launch/orcad-compile-cache'
 
 // The native Windows launcher selects server mode when this sibling config exists.
-export const ORCAD_WINDOWS_CLI_LAUNCHER_CONFIG_FILENAME = 'orca-launcher.cfg'
+const ORCAD_WINDOWS_CLI_LAUNCHER_CONFIG_FILENAME = 'orca-launcher.cfg'
 const RETIRED_LAUNCHER_SUFFIX = '.retired'
 
 let launcherPath: string | null = null
@@ -64,7 +64,7 @@ export async function prepareOrcadCliLauncher(): Promise<void> {
   launcherPath = join(binDir, 'orca')
 }
 
-export function buildWindowsCliLauncherConfig(
+function buildWindowsCliLauncherConfig(
   nodePath: string,
   cliEntryPath: string,
   userDataPath: string,

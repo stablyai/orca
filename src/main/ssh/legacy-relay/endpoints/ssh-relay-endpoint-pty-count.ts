@@ -19,7 +19,7 @@ export async function countRelayEndpointPtys(
 }
 
 /** Short /tmp sockets name no build; leave them unasked rather than guess the relay's own bridge directory. */
-export function relayBridgeConnectCommand(nodePath: string, sockPath: string): string | null {
+function relayBridgeConnectCommand(nodePath: string, sockPath: string): string | null {
   const slash = sockPath.lastIndexOf('/')
   const relayDir = sockPath.slice(0, slash)
   const dirName = relayDir.slice(relayDir.lastIndexOf('/') + 1)
