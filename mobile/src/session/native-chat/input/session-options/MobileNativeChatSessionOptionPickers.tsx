@@ -8,6 +8,7 @@ import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { useMobileModelCliUpdate } from './use-mobile-model-cli-update'
 import { useMoreModelsShown } from './use-more-models-shown'
 import { mobileUltracodeOptions } from './mobile-ultracode-options'
 import {
@@ -93,6 +94,8 @@ type PresentationProps = {
   presentation: MobileNativeChatPickerPresentation | null
   onNavigate: (page: string | null) => void
   onDrawerOpen: (page: string) => void
+  /** The sheet starts to leave and no other takes its place. */
+  onDrawerLeave?: () => void
   onDrawerAfterClose?: () => void
 }
 
@@ -124,7 +127,8 @@ function PickersBody(
     harnessSwitch = null,
     pickerData = null
   } = props
-  const { title, context, presentation, onNavigate, onDrawerOpen, onDrawerAfterClose } = props
+  const { title, context, presentation, onNavigate, onDrawerOpen } = props
+  const { onDrawerLeave, onDrawerAfterClose } = props
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
@@ -147,6 +151,20 @@ function PickersBody(
     activeDescriptor,
     applyOption: writeOption
   } = mobileUltracodeOptions(v, open, props.scopeKey, say, setOption)
+  const modelView = activeDescriptor !== undefined && activeDescriptor === model
+  const modelUpdate = useMobileModelCliUpdate({
+    lists: v,
+    listShown: modelView,
+    context: props.harnessSwitchContext,
+    relist: v.switchingTarget
+      ? pickerData?.demandTargetCatalog
+      : controller.optionSurface?.demandModelCatalog,
+    onDismissed: () => {
+      onNavigate(null)
+      onDrawerLeave?.()
+      onDrawerAfterClose?.()
+    }
+  })
   const canOpen = !sendInFlight && pendingId === null && v.hasControls
   useEffect(() => {
     if (open && !v.hasControls) {
@@ -169,8 +187,7 @@ function PickersBody(
   ) {
     setSearchLayout({
       page,
-      search:
-        activeDescriptor !== undefined && activeDescriptor === model && modelListNeedsSearch(model)
+      search: modelView && modelListNeedsSearch(model)
     })
   }
   const searchSheet = searchLayout.search
@@ -279,19 +296,22 @@ function PickersBody(
         }}
       />
       <BottomDrawer
-        visible={sheetVisible}
+        visible={sheetVisible && !modelUpdate.coversPicker}
         scrollResetKey={presentation?.page ?? null}
         fillAvailable={searchSheet}
         contentScrollable={!searchSheet}
         onClose={closePicker}
+        onLeave={modelUpdate.coversPicker ? undefined : onDrawerLeave}
         onAfterClose={() => {
           moreModels.reset()
           setSearchLayout({ page: null, search: false })
-          onDrawerAfterClose?.()
+          if (!modelUpdate.followsPicker()) {
+            onDrawerAfterClose?.()
+          }
         }}
       >
         {sheetVisible ? (
-          <View style={[styles.sheet, searchSheet && styles.sheetFill]}>
+          <View key={presentation?.page} style={[styles.sheet, searchSheet && styles.sheetFill]}>
             <View style={styles.header}>
               <SheetHeader
                 title={
@@ -350,6 +370,7 @@ function PickersBody(
                     model={activeDescriptor}
                     disabled={locked(activeDescriptor)}
                     moreChoices={moreModels}
+                    updateRow={modelUpdate.row}
                     onSetOption={(v) => applyOption(activeDescriptor, v)}
                   />
                 ) : (
@@ -369,6 +390,7 @@ function PickersBody(
                     )}
                   </ListGroup>
                 )}
+                {modelView && !modelSearchView ? modelUpdate.row('') : null}
                 {showWorkingNotice ? <SessionOptionLockCaption /> : null}
                 {sessionOptionDispatchUnconfirmed(activeDescriptor) ? (
                   <SessionOptionCaption>
@@ -420,6 +442,7 @@ function PickersBody(
           </View>
         ) : null}
       </BottomDrawer>
+      {modelUpdate.sheet}
     </View>
   )
 }

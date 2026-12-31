@@ -1,6 +1,7 @@
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { formatCompactThousandsAndUp } from '@/lib/compact-count-format'
+import { formatUsd } from '@/lib/usd-format'
 import { unpricedCostLabel, type CostSummary } from '@/components/stats/unpriced-cost-label'
 import type { AutomationUsageSummary } from '../../../../../shared/automations/history/automation-usage-summary'
 import type { AutomationRunUsage } from '../../../../../shared/automations/history/automation-run'
@@ -30,7 +31,7 @@ export function formatAutomationCost(
   }
   // Same mark as the status bar's API spend when part of the usage has no price.
   const plus = summary?.hasUnpricedModels ? '+' : ''
-  return `$${value.toFixed(value > 0 && value < 0.01 ? 4 : 2)}${plus}`
+  return `${formatUsd(value, value > 0 && value < 0.01 ? 4 : 2, getIntlLocale())}${plus}`
 }
 
 export function getAutomationUsageStatusLabel(

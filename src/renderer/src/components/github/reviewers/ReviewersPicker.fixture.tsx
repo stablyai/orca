@@ -2,8 +2,8 @@ import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { PRReviewersPanel as DialogReviewersPanel } from '@/components/github-item-dialog/land-pull-request/pr-reviewers-panel'
 import { PRReviewersPanel as PageReviewersPanel } from '@/components/pull-request-page/reviewers/panel'
 import { PRReviewCell } from '@/components/task-page/github/pull-requests/ReviewCell'
-import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
+import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 
 const noop = (): void => {}
 

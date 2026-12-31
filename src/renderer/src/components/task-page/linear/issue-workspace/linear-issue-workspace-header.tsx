@@ -19,7 +19,7 @@ import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotsEnabled, useHasReachableBot } from '@/lib/bot-catalog'
-import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
+import type { LinearIssue } from '#shared/linear/issue-types'
 import { copyLinearIssueText } from './linear-issue-clipboard'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 

@@ -6,14 +6,14 @@ import {
   type BotTools,
   type ListedBotOwnTool
 } from '#shared/bot-tools'
-import { isBotAppTool } from '../../../../../shared/bots/connectors/bot-connector-entries'
+import { isBotAppTool } from '#shared/bots/connectors/bot-connector-entries'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   botChangeConcerns,
   type BotChangeKind,
   type BotChangeScope
-} from '../../../../../shared/bots/core/bot-change-scope'
+} from '#shared/bots/core/bot-change-scope'
 import {
   nextToolsRevision,
   notifyToolReaders,

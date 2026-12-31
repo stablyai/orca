@@ -1,5 +1,5 @@
-import type { OrcaProfileAuthState } from '../../../../shared/orca-profiles/orca-profiles'
-import type { MobileRelayMintFailure } from '../../../../shared/remote-runtime/relay/mobile-relay-mint-failure'
+import type { OrcaProfileAuthState } from '#shared/orca-profiles/orca-profiles'
+import type { MobileRelayMintFailure } from '#shared/remote-runtime/relay/mobile-relay-mint-failure'
 
 /**
  * Which sign-in prompt a Relay failure needs: 'expired' only when this profile had a session that

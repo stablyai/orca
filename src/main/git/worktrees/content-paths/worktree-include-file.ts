@@ -2,8 +2,8 @@ import { lstat, readFile } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { checkIgnoredPaths } from '../../source-control/ignores/check-ignored-paths'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
-import { decodeTextWithByteOrderMark } from '../../../../shared/text/byte-order-mark'
-import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { decodeTextWithByteOrderMark } from '#shared/text/byte-order-mark'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import {
   expandAroundLinkedWorktrees,
   listWorktreeIncludePatternCandidates,
@@ -13,7 +13,7 @@ import {
 import { getSafeRelativePath } from './worktree-symlink-detection'
 
 /** Cross-tool convention for copying selected gitignored paths into new worktrees (#7549). */
-export const WORKTREE_INCLUDE_FILE = '.worktreeinclude'
+const WORKTREE_INCLUDE_FILE = '.worktreeinclude'
 
 const WORKTREE_INCLUDE_MAX_FILE_BYTES = 256 * 1024
 const WORKTREE_INCLUDE_MAX_ENTRIES = 1000
@@ -26,7 +26,7 @@ function isPattern(line: string): boolean {
 }
 
 /** Literal lines are anchored to the repo root; pattern lines keep .gitignore syntax and order. */
-export function parseWorktreeIncludeFile(content: string): {
+function parseWorktreeIncludeFile(content: string): {
   literals: string[]
   patterns: string[]
 } {

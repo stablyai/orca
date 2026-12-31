@@ -3,7 +3,7 @@ import {
   sessionCallerOf,
   type OrchestrationEntryCaller
 } from '../../../../orchestration/addressing/orchestration-caller-identity'
-import { peopleTurnIsFor } from '../../../../../bots/turns/bot-turn-for'
+import { turnsWorkIsFor } from '../../../../../bots/turns/bot-turn-for'
 import { requestAskersOf } from '../../../../../bots/access/bot-request-askers-of'
 import type { BotRequestRecord } from '../../../../../bots/requests/bot-request-view'
 import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
@@ -48,7 +48,7 @@ export async function peerMailSendingAskers(
   }
   const sendingFor = {
     askers: requestAskersOf(acting.turn),
-    isFor: peopleTurnIsFor(acting.turn)
+    isFor: turnsWorkIsFor(acting.turn)
   }
   const asked = askedInConversation(runtime, acting)
   return {
