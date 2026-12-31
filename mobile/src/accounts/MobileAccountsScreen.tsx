@@ -5,6 +5,7 @@ import { useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { ChevronLeft, RefreshCw } from 'lucide-react-native'
 import { loadHosts, peekHosts } from '../host-catalog/host-store'
 import { useHostClient } from '../transport/connection/host-client-hooks'
+import { hostRpcErrorText } from '../transport/rpc/rpc-refusal-message'
 import { useHostConnectionInputs } from '../transport/connection/client-context-connection-metrics'
 import { classifyConnection, isConnectionOutage } from '../transport/connection/connection-health'
 import {
@@ -57,7 +58,6 @@ import {
   getCodexAccountDisplayDetail,
   getCodexAccountDisplayLabel
 } from '../../../src/shared/agent-accounts/codex-account-display-label'
-import { errorMessage } from '../../../src/shared/errors/error-message'
 import { useThemedStyles } from '../theme/themed-styles'
 import { ManageOnDesktopHint, useAccountsScreenSignIn } from './sign-in/use-accounts-screen-sign-in'
 import { triggerError } from '../platform/haptics/haptics'
@@ -204,7 +204,7 @@ export function MobileAccountsScreen() {
         await showSwitched()
       } catch (e) {
         triggerError()
-        setNotice({ title, message: errorMessage(e) })
+        setNotice({ title, message: hostRpcErrorText(e, t) })
       } finally {
         setBusyAccountId(null)
       }

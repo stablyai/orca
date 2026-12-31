@@ -144,6 +144,30 @@ describe('rich markdown soft breaks', () => {
     })
   })
 
+  it.each([
+    ['a hard break', 'one  \ntwo\n', { type: 'hardBreak' }],
+    [
+      'an HTML line break',
+      'one<br>two\n',
+      { type: 'rawMarkdownHtmlInline', attrs: { value: '<br>' } }
+    ]
+  ])('keeps the space that Chromium shows before %s', async (_name, source, lineBreak) => {
+    await withEditor(source, (editor) => {
+      editor.commands.setTextSelection(positionAfter(editor, 'one'))
+      const text = editor.view.dom.querySelector('p')?.firstChild
+      if (!text) {
+        throw new Error('expected the paragraph text node')
+      }
+      // A plain space would not show there, and the next key would drop it.
+      text.nodeValue = 'one\u00a0'
+      expect(readBack(editor, { node: text, offset: 4 }).content).toEqual([
+        { type: 'text', text: 'one\u00a0' },
+        lineBreak,
+        { type: 'text', text: 'two' }
+      ])
+    })
+  })
+
   it('keeps the soft breaks when a change spanning two paragraphs is read back', async () => {
     await withEditor('alpha one\nbeta two\n\nsecond para\nmore here\n', (editor) => {
       const { doc } = editor.state
