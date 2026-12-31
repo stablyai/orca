@@ -115,13 +115,15 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
       recentContext: null
     }
     const reply = { paneKey: chatPaneKey(sessionId), replyId: 'ship', key, text: 'Ship it?' }
-    const sent = await sendTelegramChoices(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the buttons read only the Telegram host.
-      { parts: { bots: { telegramHost } } } as never,
-      { ...reply, turnId: 1 },
-      ['Yes', '!compact']
-    )
-    expect(sent).toEqual({})
+    const send = (getClient: () => TelegramBotApiClient | null) =>
+      sendTelegramChoices(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the buttons read only the Telegram host.
+        { parts: { bots: { telegramHost: { ...telegramHost, getClient } } } } as never,
+        { ...reply, turnId: 1 },
+        ['Yes', '!compact']
+      )
+    expect(await send(() => null)).toMatchObject({ refused: expect.stringContaining('connected') })
+    expect(await send(() => client)).toEqual({})
     setStructuredAgentSessionHost(null)
     before.bridge.stopWatching()
     await before.stateStore.flush()
