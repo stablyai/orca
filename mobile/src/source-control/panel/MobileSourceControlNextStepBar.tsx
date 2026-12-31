@@ -101,7 +101,9 @@ export function MobileSourceControlNextStepBar({
   const t = useMobileTranslation()
   const keepsKeyboard = useKeyboardPersistingTaps('always')
   // Each step comes up where the last one was: Push after Commit, Merge when ready after Ready for review.
-  const once = usePressOnce(view.kind === 'button' ? view.label : view.kind)
+  const once = usePressOnce(
+    view.kind === 'button' ? view.id : view.kind === 'composer' ? primaryAction.kind : view.kind
+  )
   // The bar rides the keyboard only for its own commit box; for any other field it steps aside.
   const bodyRef = useRef<HostInstance>(null)
   const ownKeyboard = useWindowBottomKeyboardHeight(bottomInset, bodyRef)

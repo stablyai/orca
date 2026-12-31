@@ -60,6 +60,7 @@ export function PrTabBottomAction({ tab, bottomInset }: { tab: MobilePrTab; bott
     return (
       <View style={footerStyle}>
         <ActionButton
+          id="create"
           tone="primary"
           icon={GitPullRequest}
           label={
@@ -105,6 +106,7 @@ export function PrTabBottomAction({ tab, bottomInset }: { tab: MobilePrTab; bott
         {errorLine}
         {canMarkReady ? (
           <ActionButton
+            id="ready"
             tone="secondary"
             label={t('pullRequest.prActionsSection.markReadyButton', 'Ready for review')}
             onPress={actions.markReadyForReview}
@@ -146,6 +148,7 @@ export function PrTabBottomAction({ tab, bottomInset }: { tab: MobilePrTab; bott
           errorStyle={styles.errorText}
         />
         <ActionButton
+          id="resolveConflicts"
           tone="primary"
           icon={Sparkles}
           label={t('sourceControl.nextStep.resolveWithAgent', 'Resolve with {{agent}}', {
@@ -182,6 +185,7 @@ export function PrTabBottomAction({ tab, bottomInset }: { tab: MobilePrTab; bott
   if (merge.enabled) {
     action = (
       <ActionButton
+        id="merge"
         tone="merge"
         icon={GitMerge}
         label={merge.label}
@@ -193,6 +197,7 @@ export function PrTabBottomAction({ tab, bottomInset }: { tab: MobilePrTab; bott
     action = (
       <View style={styles.actionRow}>
         <ActionButton
+          id="willMerge"
           tone="secondary"
           icon={GitMerge}
           label={t('pullRequest.tab.willMergeWhenReady', 'Will merge when ready')}
@@ -200,6 +205,7 @@ export function PrTabBottomAction({ tab, bottomInset }: { tab: MobilePrTab; bott
           grow
         />
         <ActionButton
+          id="cancelAutoMerge"
           tone="secondary"
           label={t('common.cancel', 'Cancel')}
           onPress={() => actions.setAutoMerge(false)}
@@ -210,6 +216,7 @@ export function PrTabBottomAction({ tab, bottomInset }: { tab: MobilePrTab; bott
   } else if (githubDecision && githubDecision.autoMergeAction !== null && merge.showAutoMerge) {
     action = (
       <ActionButton
+        id="mergeWhenReady"
         tone="secondary"
         icon={GitMerge}
         label={t('pullRequest.tab.mergeWhenReady', 'Merge when ready')}
@@ -218,7 +225,9 @@ export function PrTabBottomAction({ tab, bottomInset }: { tab: MobilePrTab; bott
       />
     )
   } else {
-    action = <ActionButton tone="secondary" icon={GitMerge} label={merge.label} disabled />
+    action = (
+      <ActionButton id="blocked" tone="secondary" icon={GitMerge} label={merge.label} disabled />
+    )
   }
   return (
     <View style={footerStyle}>
@@ -229,6 +238,7 @@ export function PrTabBottomAction({ tab, bottomInset }: { tab: MobilePrTab; bott
 }
 
 function ActionButton({
+  id,
   tone,
   icon: Icon,
   label,
@@ -237,6 +247,8 @@ function ActionButton({
   busy = false,
   grow = false
 }: {
+  /** What a press does, whatever its label says. */
+  id: string
   tone: Tone
   icon?: LucideIcon
   label: string
@@ -249,7 +261,7 @@ function ActionButton({
   const styles = useThemedStyles(prTabStylesSheet)
   const colors = useMobileColors()
   // Merge when ready takes the place of Ready for review.
-  const press = usePressOnce(label)(onPress ?? noop)
+  const press = usePressOnce(id)(onPress ?? noop)
   if (tone !== 'secondary') {
     return (
       <SheetPrimaryButton

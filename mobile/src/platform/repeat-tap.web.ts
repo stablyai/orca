@@ -131,13 +131,13 @@ export function startIgnoringRepeatTaps(): void {
   document.addEventListener(
     'pointerdown',
     ({ target, clientX: x, clientY: y, timeStamp: at, isPrimary }) => {
-      if (!(target instanceof Element)) {
+      // Another finger is not a second tap, and the press stays the first one's.
+      if (!(target instanceof Element) || !isPrimary) {
         return
       }
       down = { control: target.closest(CONTROL) ?? target, x, y, at }
       ignored = null
-      // Another finger is not a second tap.
-      if (last === null || !isPrimary) {
+      if (last === null) {
         return
       }
       const again = last.control.contains(target)
