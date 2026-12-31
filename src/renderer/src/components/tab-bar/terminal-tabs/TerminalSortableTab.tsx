@@ -4,7 +4,7 @@ import { isWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-sur
 import { useAgentMenuLaunchFacts } from '@/lib/agent-session/launch/routing/agent-menu-launch-facts'
 import { useHostAgentMenuSettings } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import { getRemoteRuntimePtyEnvironmentId } from '@/runtime/hosted-terminals/identity/remote-runtime-pty-owner'
-import { ShellIcon } from '../../terminal/shells/ShellIcon'
+import { useMirroredCustomCliAgentId } from '@/runtime/web-session-tabs-sync/terminal-handles/mirrored-terminal-tab-index'
 import { CustomCliIcon, useCustomCliLaunchIdentity } from '@/components/agent/icons/CustomCliIcon'
 import { useTabAgentIdentity } from '@/lib/agent-session/tab-identity/use-tab-agent'
 import SortableTab from './SortableTab'
@@ -24,19 +24,11 @@ export default function TerminalSortableTab(props: TerminalSortableTabProps): Re
     processShellForeground || isWebTerminalSurfaceTabId(props.tab.id) ? null : focusedPaneKey,
     agent
   )
-  // A mirror has a new tab id. Only the live handle identifies both the command and its host.
-  const id = ptyId && props.tab.customCliAgentIdByPty?.[ptyId]
-  const environmentId = id && getRemoteRuntimePtyEnvironmentId(ptyId)
+  // A mirror may be drawn by layout frames. Only the live handle identifies both the command and its host.
+  const id = useMirroredCustomCliAgentId(ptyId)
+  const environmentId = id && ptyId ? getRemoteRuntimePtyEnvironmentId(ptyId) : null
   if (id && environmentId && !props.identityIcon) {
-    return (
-      <SortableTab
-        {...props}
-        agent={agent}
-        identityIcon={
-          <PairedCliIcon id={id} environmentId={environmentId} shell={props.tab.shellOverride} />
-        }
-      />
-    )
+    return <PairedSortableTab {...props} agent={agent} id={id} environmentId={environmentId} />
   }
   if (!custom || props.identityIcon) {
     return <SortableTab {...props} agent={agent} />
@@ -51,24 +43,30 @@ export default function TerminalSortableTab(props: TerminalSortableTabProps): Re
   )
 }
 
-function PairedCliIcon({
+function PairedSortableTab({
   id,
   environmentId,
-  shell
-}: {
+  ...props
+}: TerminalSortableTabProps & {
+  agent: ReturnType<typeof useTabAgentIdentity>['agent']
   id: string
   environmentId: string
-  shell: TerminalTab['shellOverride']
-}) {
+}): React.JSX.Element {
   const facts = useAgentMenuLaunchFacts({
     kind: 'floating',
     executionHostId: toRuntimeExecutionHostId(environmentId)
   })
   const { settings } = useHostAgentMenuSettings(facts, null, true, false)
   const config = settings?.customCliAgents?.find((candidate) => candidate.id === id)
-  return config ? (
-    <CustomCliIcon agent={id} displayName={config.name} icon={customAcpAgentIcon(config)} />
-  ) : (
-    <ShellIcon shell={shell} size={12} />
+  return (
+    <SortableTab
+      {...props}
+      identityIcon={
+        config ? (
+          <CustomCliIcon agent={id} displayName={config.name} icon={customAcpAgentIcon(config)} />
+        ) : undefined
+      }
+      identityDetail={props.identityDetail ?? config?.name}
+    />
   )
 }
