@@ -31,7 +31,7 @@ export type EventLoopStallWindow = {
   /** Wall-clock minus monotonic elapsed ms on the worst gap tick; large positive values indicate sleep on macOS/Linux. */
   maxGapWallDriftMs?: number
   /** True when the worst gap overlapped a system suspend/resume event, including one delivered on the next tick. */
-  maxGapSleepOverlap?: boolean
+  maxGapSleepOverlap?: boolean | 'unknown'
   /** System suspend count delta across the worst gap tick and its 1-tick late-suspend recheck. */
   suspendsSinceLastTick?: number
 }
@@ -55,6 +55,7 @@ export type EventLoopStallSummaryOptions = {
   reportableMaxGapMs: number
   /** Flush the window as soon as a counted gap reaches this length, instead of waiting for windowMs. */
   immediateReportGapMs?: number
+  sleepUnknown?: boolean
   /** Longer gaps are treated as sleep and not counted; unset counts every gap. */
   maxCountedGapMs?: number
   /** False keeps a reportable window open, e.g. while startup has no trace sink yet. */
@@ -88,13 +89,20 @@ function overlapsPowerPeriod(
 
 type PowerReading = { suspendCount: number; timestamps: SystemPowerTimestamps }
 
-type TimerGap = { startMs: number; endMs: number; wallDriftMs?: number; suspends: number }
+type TimerGap = {
+  startMs: number
+  endMs: number
+  wallDriftMs?: number
+  suspends: number
+  suspendCount: number
+  dueMs: number
+  sleep?: boolean | 'unknown'
+}
 
 /** What the open window has measured so far, not yet rounded. */
 type OpenWindow = Omit<EventLoopStallWindow, 'windowMs'> & {
   startedAtMs: number
-  /** Set for one tick after a new worst gap: a suspend queued right behind it still tags it. */
-  recheck?: { startMs: number; endMs: number; suspendCount: number }
+  worst?: TimerGap
   /** When a window that waits for that recheck ended. */
   heldSinceMs?: number
 }
@@ -112,37 +120,10 @@ function openWindow(startedAtMs: number): OpenWindow {
   }
 }
 
-function describeWorstGap(window: OpenWindow, gap: TimerGap, power: PowerReading | null): void {
-  window.maxGapWallDriftMs = gap.wallDriftMs
-  if (power) {
-    window.suspendsSinceLastTick = gap.suspends
-    window.maxGapSleepOverlap =
-      gap.suspends > 0 || overlapsPowerPeriod(gap.startMs, gap.endMs, power.timestamps)
-    window.recheck = {
-      startMs: gap.startMs,
-      endMs: gap.endMs,
-      suspendCount: power.suspendCount
-    }
-  }
-}
-
-function recheckWorstGap(window: OpenWindow, power: PowerReading): void {
-  const { recheck } = window
-  if (!recheck) {
-    return
-  }
-  window.recheck = undefined
-  const endMs = recheck.endMs + LATE_SUSPEND_GRACE_MS
-  if (overlapsPowerPeriod(recheck.startMs, endMs, power.timestamps)) {
-    window.maxGapSleepOverlap = true
-    window.suspendsSinceLastTick =
-      (window.suspendsSinceLastTick ?? 0) + Math.max(0, power.suspendCount - recheck.suspendCount)
-  }
-}
-
 function closedWindow(window: OpenWindow, endMs: number): EventLoopStallWindow {
-  const { longGapStartedAtMs, longGapSyncCall, maxGapWallDriftMs } = window
-  const { maxGapSleepOverlap, suspendsSinceLastTick } = window
+  const { longGapStartedAtMs, longGapSyncCall, worst } = window
+  const { wallDriftMs: maxGapWallDriftMs, sleep: maxGapSleepOverlap } = worst ?? {}
+  const suspendsSinceLastTick = maxGapSleepOverlap === undefined ? undefined : worst?.suspends
   return {
     windowMs: Math.round(endMs - window.startedAtMs),
     maxGapMs: Math.round(window.maxGapMs),
@@ -170,6 +151,7 @@ export function createEventLoopStallSummary(
   startedWallAt?: number
 ): {
   tick: (now: number, cpuMs?: number, wallNow?: number) => number
+  overlap: (start: number, end: number) => Record<string, number>
   flush: (now: number, cpuMs?: number, wallNow?: number) => void
   pause: () => void
   resume: (now: number, cpuMs?: number, wallNow?: number) => void
@@ -183,6 +165,10 @@ export function createEventLoopStallSummary(
   let quietSince = startedAt
   let paused = false
   let window = openWindow(startedAt)
+  const recent: TimerGap[] = []
+  let pending: TimerGap | undefined
+  let cursor = 0
+  const { maxCountedGapMs: limit = Infinity, immediateReportGapMs = Infinity } = options
 
   const canReport = (): boolean => !options.canReport || options.canReport()
   const startNextWindow = (startMs: number): void => {
@@ -193,12 +179,22 @@ export function createEventLoopStallSummary(
   const measureGap = (gap: TimerGap, cpuMs: number, reading: PowerReading | null): void => {
     const elapsedMs = gap.endMs - gap.startMs
     const gapMs = elapsedMs - intervalMs
+    if (reading && gapMs >= reportableMaxGapMs) {
+      const slept =
+        gap.suspends > 0 || overlapsPowerPeriod(gap.startMs, gap.endMs, reading.timestamps)
+      gap.sleep = slept || 'unknown'
+      pending = gap
+      if (elapsedMs < limit) {
+        recent[cursor] = gap
+        cursor = (cursor + 1) % 32
+      }
+    }
     // Elapsed, not gap: a long idle tick must not shrink a missed sleep under the cap.
-    if (elapsedMs >= (options.maxCountedGapMs ?? Infinity)) {
+    if (elapsedMs >= limit) {
       if (gapMs > window.uncountedMaxGapMs) {
         window.uncountedMaxGapMs = gapMs
         if (window.maxGapMs === 0) {
-          describeWorstGap(window, gap, reading)
+          window.worst = gap
         }
       }
       return
@@ -206,7 +202,7 @@ export function createEventLoopStallSummary(
     if (gapMs > window.maxGapMs) {
       window.maxGapMs = gapMs
       window.maxGapCpuMs = cpuMs
-      describeWorstGap(window, gap, reading)
+      window.worst = gap
       if (gapMs >= LONG_GAP_MS) {
         // The previous tick reset the record to calls running past this tick's due time.
         window.longGapSyncCall = syncCalls?.longest() ?? undefined
@@ -220,9 +216,8 @@ export function createEventLoopStallSummary(
   }
 
   const endWindowWhenDue = (now: number, force = false): void => {
-    const immediate =
-      options.immediateReportGapMs !== undefined && window.maxGapMs >= options.immediateReportGapMs
-    if (!force && !immediate && now - window.startedAtMs < options.windowMs) {
+    const due = now - window.startedAtMs >= options.windowMs
+    if (!force && !due && window.maxGapMs < immediateReportGapMs) {
       return
     }
     if (
@@ -233,7 +228,7 @@ export function createEventLoopStallSummary(
       if (!canReport()) {
         return
       }
-      if (!force && !immediate && window.recheck) {
+      if (!force && pending && pending === window.worst) {
         window.heldSinceMs = now
         return
       }
@@ -249,8 +244,15 @@ export function createEventLoopStallSummary(
       const reading = power
         ? { suspendCount: power.suspendCount(), timestamps: power.timestamps() }
         : null
-      if (reading) {
-        recheckWorstGap(window, reading)
+      if (reading && pending) {
+        const { startMs, endMs, wallDriftMs = 0 } = pending
+        if (overlapsPowerPeriod(startMs, endMs + LATE_SUSPEND_GRACE_MS, reading.timestamps)) {
+          pending.sleep = true
+          pending.suspends += Math.max(0, reading.suspendCount - pending.suspendCount)
+        } else if (!options.sleepUnknown && Math.abs(wallDriftMs) < reportableMaxGapMs) {
+          pending.sleep = pending.sleep === true
+        }
+        pending = undefined
       }
       // A held window ends before this tick, which belongs to the next one.
       const { heldSinceMs } = window
@@ -271,11 +273,13 @@ export function createEventLoopStallSummary(
         }
         const gap = {
           startMs: lastTick,
+          dueMs: lastTick + intervalMs,
           endMs: now,
           wallDriftMs:
             wallNow === undefined || lastWallMs === undefined
               ? undefined
               : wallNow - lastWallMs - elapsedMs,
+          suspendCount: reading?.suspendCount ?? 0,
           suspends: reading ? Math.max(0, reading.suspendCount - lastSuspendCount) : 0
         }
         measureGap(gap, tickCpuMs, reading)
@@ -292,6 +296,23 @@ export function createEventLoopStallSummary(
       syncCalls?.reset(now + intervalMs)
       endWindowWhenDue(now)
       return intervalMs
+    },
+    overlap: (start: number, end: number) => {
+      let confirmed = 0
+      let unknown =
+        paused || end - lastTick >= limit ? 0 : end - Math.max(start, lastTick + intervalMs)
+      for (const gap of recent) {
+        const ms = Math.min(end, gap.endMs) - Math.max(start, gap.dueMs)
+        if (gap.sleep === false) {
+          confirmed = Math.max(confirmed, ms)
+        } else if (gap.sleep !== true) {
+          unknown = Math.max(unknown, ms)
+        }
+      }
+      return {
+        ...(confirmed >= reportableMaxGapMs && { 'rpc.loop_gap_ms': Math.round(confirmed) }),
+        ...(unknown >= reportableMaxGapMs && { 'rpc.loop_gap_unknown_ms': Math.round(unknown) })
+      }
     },
     flush: (now: number, cpuMs = 0, wallNow?: number): void => {
       summary.tick(now, cpuMs, wallNow)

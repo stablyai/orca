@@ -7,7 +7,7 @@ export const MAX_SLOW_RPC_PER_METHOD_PER_WINDOW = 8
 export const MAX_SLOW_RPC_GLOBAL_PER_WINDOW = 64
 
 const OPAQUE_REQUEST_ID_PATTERN = /^[0-9a-f][0-9a-f-]{6,62}[0-9a-f]$/i
-const LOOP_GAP_REPORT_MIN_MS = 100
+type GapReader = (start: number, end: number) => Record<string, number>
 
 export type SlowRpcScope = 'remote' | 'remote-server' | 'local'
 export type SlowRpcOutcome = 'ok' | 'error' | 'aborted'
@@ -34,11 +34,9 @@ const rateLimitByMethod = new Map<string, RateLimitEntry>()
 let globalWindowStartMs = -Infinity
 let globalWindowCount = 0
 let globalSuppressedCount = 0
-let readEventLoopGap: ((startMs: number, endMs: number, now?: number) => number) | null = null
+let readEventLoopGap: GapReader | null = null
 
-export function setSlowRpcEventLoopGapReader(
-  reader: ((startMs: number, endMs: number, now?: number) => number) | null
-): void {
+export function setSlowRpcEventLoopGapReader(reader: GapReader | null): void {
   readEventLoopGap = reader
 }
 
@@ -89,7 +87,8 @@ export function beginTrackedRpcCall(
       globalSuppressedCount += 1
       return
     }
-    const suppressedCount = (existing?.suppressedCount ?? 0) + globalSuppressedCount
+    const suppressedCount = existing?.suppressedCount ?? 0
+    const globallySuppressed = globalSuppressedCount
     globalSuppressedCount = 0
     globalWindowStartMs = inGlobal ? globalWindowStartMs : endMs
     globalWindowCount = inGlobal ? globalWindowCount + 1 : 1
@@ -110,7 +109,6 @@ export function beginTrackedRpcCall(
     const details = call.readDetails?.(endMs)
     const rawId = details?.requestId ?? call.requestId
     const requestId = isOpaqueRpcRequestId(rawId) ? rawId : undefined
-    const loopGapMs = readEventLoopGap?.(startMs, endMs, endMs) ?? 0
     const { environmentId } = call
     startSpan('runtime.rpc.slow', {
       kind: call.scope === 'remote' ? 'client' : 'server',
@@ -120,7 +118,8 @@ export function beginTrackedRpcCall(
         ...(requestId ? { 'rpc.request_id': requestId } : {}),
         'rpc.duration_ms': durationMs,
         ...details?.attributes,
-        ...(loopGapMs >= LOOP_GAP_REPORT_MIN_MS ? { 'rpc.loop_gap_ms': loopGapMs } : {}),
+        ...readEventLoopGap?.(startMs, endMs),
+        ...(globallySuppressed && { globalSuppressedCount: globallySuppressed }),
         'rpc.outcome': outcome,
         ...(environmentId ? { environmentId } : {}),
         ...(suppressedCount > 0 ? { suppressedCount } : {})
