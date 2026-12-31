@@ -18,6 +18,7 @@ type RunInput = {
   /** What the user chose in the Create PR sheet; without it the host's prefill decides. */
   fields?: { title: string; body: string; base: string; draft: boolean }
   status: MobileGitStatusResult | null
+  forcePushConfirmed?: boolean
   commitMessage?: string
   readCommitMessage?: () => string
   onProgress?: (progress: MobileHostedReviewCreateIntentProgress) => void
@@ -40,6 +41,7 @@ type MobileHostedReviewCreateIntentRunOutcome =
       committed?: boolean
       status?: MobileGitStatusResult | null
       commitMessage?: string
+      needsForcePush?: true
     }
 
 export function isMobileHostedReviewCommitFailure(

@@ -30,7 +30,7 @@ import {
 import { HOST_COPY } from '#shared/host-copy/host-copy'
 import { PR_REFRESH_BACKEND_INCARNATION } from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import { coreIpcError } from '#shared/backend/backend-document-ipc'
-import { isRepeatableRead, isPersonsAct } from './backend-repeatable-reads'
+import { canSendAgain, isPersonsAct, isRepeatableRead } from './backend-repeatable-reads'
 import {
   isFullAppWindowKind,
   mainWindowWebContents,
@@ -269,7 +269,8 @@ export function createBackendCoreIpcForwarder(
         controller.signal,
         {
           dispatch,
-          holdUntilBack: isPersonsAct(channel)
+          holdUntilBack: isPersonsAct(channel),
+          sendAgain: canSendAgain(channel)
         }
       )
       if (
