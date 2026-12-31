@@ -1,4 +1,6 @@
-import { useRef } from 'react'
+import { useCallback, useRef, useState } from 'react'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import { workspaceHomeSessionId } from '#shared/bots/work/workspace-agent-resolution'
 import type { useNativeChatProvisionalLaunch } from './host-access/use-native-chat-provisional-launch'
 import { useStructuredAgentSession } from './session/structured/use-structured-agent-session'
 import type { NativeChatStructuredViewProps } from './native-chat-view-types'
@@ -16,6 +18,35 @@ import {
   structuredAgentSessionHostExecutionArgs,
   useStructuredAgentSessionHostExecution
 } from '@/components/native-chat/session/status/structured-agent-session-status-hooks'
+import { runtimeEnvironmentLifetime } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+
+type ObservedStructuredProvider = {
+  scope: AbortSignal | 'local'
+  sessionId: string
+  agent: AgentType
+  providerSwitchedAtFence: number
+}
+
+/** Higher switch fence wins, status wins ties, missing status keeps the observed agent, and absent evidence falls back to matching Home then tab. */
+export function resolveStructuredSessionActiveAgent(input: {
+  statusAgent: AgentType | null
+  statusSwitchFence: number | null
+  observed: Pick<ObservedStructuredProvider, 'agent' | 'providerSwitchedAtFence'> | null
+  homeAgent: AgentType | null
+  tabAgent: AgentType
+}): AgentType {
+  if (input.statusAgent !== null) {
+    if (
+      input.statusSwitchFence !== null &&
+      input.observed !== null &&
+      input.observed.providerSwitchedAtFence > input.statusSwitchFence
+    ) {
+      return input.observed.agent
+    }
+    return input.statusAgent
+  }
+  return input.observed?.agent ?? input.homeAgent ?? input.tabAgent
+}
 
 export function useNativeChatStructuredSessionController(
   props: Omit<NativeChatStructuredViewProps, 'mode'>,
@@ -23,11 +54,59 @@ export function useNativeChatStructuredSessionController(
 ) {
   // The host's own word on whether the provider child has answered startup yet.
   const hostExecution = useStructuredAgentSessionHostExecution(props.sessionId, props.target)
-  const activeAgent = hostExecution.agent ?? props.agent
+  const machineScope =
+    props.target.kind === 'environment'
+      ? runtimeEnvironmentLifetime(props.target.environmentId).signal
+      : 'local'
+  const [observedProvider, setObservedProvider] = useState<ObservedStructuredProvider | null>(null)
+  const onProviderObserved = useCallback(
+    (agent: AgentType, providerSwitchedAtFence: number) => {
+      if (machineScope !== 'local' && machineScope.aborted) {
+        return
+      }
+      setObservedProvider((previous) => {
+        const sameScope =
+          previous !== null &&
+          previous.scope === machineScope &&
+          previous.sessionId === props.sessionId
+        if (sameScope && providerSwitchedAtFence < previous.providerSwitchedAtFence) {
+          return previous
+        }
+        if (
+          sameScope &&
+          providerSwitchedAtFence === previous.providerSwitchedAtFence &&
+          previous.agent === agent
+        ) {
+          return previous
+        }
+        return { scope: machineScope, sessionId: props.sessionId, agent, providerSwitchedAtFence }
+      })
+    },
+    [machineScope, props.sessionId]
+  )
+  const scopedObserved =
+    observedProvider &&
+    observedProvider.scope === machineScope &&
+    (machineScope === 'local' || !machineScope.aborted) &&
+    observedProvider.sessionId === props.sessionId
+      ? observedProvider
+      : null
+  const visualOwner = useNativeChatTabVisualOwner(props.target, props.sessionId, props.tabId)
+  const chatBot = useBotForChat(visualOwner)
+  const homeAgent =
+    chatBot && workspaceHomeSessionId(chatBot, visualOwner?.worktreeId) === props.sessionId
+      ? chatBot.agent
+      : null
+  const activeAgent = resolveStructuredSessionActiveAgent({
+    statusAgent: hostExecution.agent,
+    statusSwitchFence: hostExecution.providerSwitchedAtFence,
+    observed: scopedObserved,
+    homeAgent,
+    tabAgent: props.agent
+  })
   const activeProps = activeAgent === props.agent ? props : { ...props, agent: activeAgent }
   const paneKey = chatPaneKey(props.sessionId)
-  const isBotChat =
-    useBotForChat(useNativeChatTabVisualOwner(props.target, props.sessionId, props.tabId)) !== null
+  const isBotChat = chatBot !== null
   // Chat-wide preference, or the bots' own in a bot's chat; an alternate send flips it for one message.
   const queueFollowUps = useAppStoreKey('settings', (settings) =>
     isBotChat ? botQueueFollowUps(settings) : nativeChatQueueFollowUps(settings)
@@ -42,10 +121,19 @@ export function useNativeChatStructuredSessionController(
     composerScopeKey: structuredAgentSessionDraftScopeKey(props.sessionId),
     queueFollowUps,
     ...structuredAgentSessionHostExecutionArgs(hostExecution),
+    onProviderObserved,
     rewind: rewindHost,
     transportEnabled: provisionalLaunch.transportEnabled,
     ...(provisionalLaunch.launch ? { launch: provisionalLaunch.launch } : {})
   })
   useNativeChatQuestionAnswerDraftCleanup(props.sessionId, controller)
-  return { hostExecution, paneKey, composerRef, questionAnswerInputRef, focusComposer, controller }
+  return {
+    hostExecution,
+    activeAgent,
+    paneKey,
+    composerRef,
+    questionAnswerInputRef,
+    focusComposer,
+    controller
+  }
 }

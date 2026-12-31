@@ -34,6 +34,10 @@ import {
   holdFrameDrawnProvisionalChatTab,
   withFrameDrawnChatTabPlacement
 } from './frame-drawn-chat-tab-placement'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { drawnChatLabelChanges } from '@/runtime/local-structured-session-tabs-sync/frame-drawn-chat-tabs'
+import { patchTabLabels } from '../../slices/tabs/tab-group-state'
+import { patchUnifiedTabsWithHostDrawnChatLabels } from '@/lib/workspace/persistence/workspace-session-acknowledged-entries-diff'
 
 beforeEach(() => {
   vi.stubEnv(LAYOUT_CACHE_ORACLE_ENV, '1')
@@ -329,5 +333,96 @@ describe('pre-first-frame provisional tabs on paired environments', () => {
     expect(after.unifiedTabsByWorktree[WT]?.map((entry) => entry.id)).toEqual([SETUP_TAB_ID])
     expect(after.groupsByWorktree[WT]?.[0]?.activeTabId).toBe(SETUP_TAB_ID)
     expect(after.activeTabTypeByWorktree[WT]).toBe('terminal')
+  })
+
+  it('applies agent-only drawn chat updates and preserves the switched local agent across subsequent layout frames', () => {
+    const localChat: Tab = {
+      id: CHAT_TAB_ID,
+      entityId: 'sess-home',
+      groupId: 'group-local',
+      worktreeId: WT,
+      executionHostId: LOCAL_EXECUTION_HOST_ID,
+      contentType: 'agent-session',
+      label: 'Home Chat',
+      customLabel: null,
+      color: null,
+      sortOrder: 0,
+      createdAt: 1,
+      agentSessionAgent: 'claude'
+    }
+    const changes = drawnChatLabelChanges([localChat], {
+      worktree: WT,
+      publicationEpoch: 'epoch-1',
+      snapshotVersion: 2,
+      activeGroupId: 'group-local',
+      activeTabId: CHAT_TAB_ID,
+      activeTabType: 'agent-session',
+      tabs: [
+        {
+          type: 'agent-session',
+          id: CHAT_TAB_ID,
+          sessionId: 'sess-home',
+          agent: 'antigravity',
+          title: 'Home Chat',
+          isActive: true
+        }
+      ]
+    })
+    expect(changes).toEqual([
+      {
+        worktreeId: WT,
+        tabId: CHAT_TAB_ID,
+        label: 'Home Chat',
+        agentSessionAgent: 'antigravity'
+      }
+    ])
+
+    const patchedTabs = patchTabLabels({ [WT]: [localChat] }, changes)
+    expect(patchedTabs?.unifiedTabsByWorktree[WT]?.[0]?.agentSessionAgent).toBe('antigravity')
+    expect(patchTabLabels(patchedTabs!.unifiedTabsByWorktree, changes)).toBeNull()
+
+    const patchedBaseline = patchUnifiedTabsWithHostDrawnChatLabels({ [WT]: [localChat] }, changes)
+    expect(patchedBaseline).toEqual({ [WT]: [{ ...localChat, agentSessionAgent: 'antigravity' }] })
+    expect(patchUnifiedTabsWithHostDrawnChatLabels(patchedBaseline, changes)).toBeNull()
+
+    const switchedTab = patchedTabs!.unifiedTabsByWorktree[WT]![0]!
+    const stateWithSwitched: LayoutFrameStoreState & DroppedTabRecordsState = {
+      ...storeState({}),
+      unifiedTabsByWorktree: { [WT]: [switchedTab] }
+    }
+    // Subsequent layout frame carries the old persisted layout agent ('claude').
+    const staleFrame: LayoutFrameSlices = {
+      ...frame({}),
+      unifiedTabsByWorktree: { [WT]: [{ ...localChat }] }
+    }
+    const unchangedPatch = buildLayoutFrameStorePatch(stateWithSwitched, staleFrame, [WT])
+    expect(unchangedPatch.unifiedTabsByWorktree).toBeUndefined()
+
+    // When another field changes on the layout frame, the switched local agent is still preserved.
+    const reorderedFrame: LayoutFrameSlices = {
+      ...frame({}),
+      unifiedTabsByWorktree: { [WT]: [{ ...localChat, sortOrder: 1 }] }
+    }
+    const reorderedPatch = buildLayoutFrameStorePatch(stateWithSwitched, reorderedFrame, [WT])
+    expect(reorderedPatch.unifiedTabsByWorktree?.[WT]?.[0]).toMatchObject({
+      sortOrder: 1,
+      agentSessionAgent: 'antigravity'
+    })
+
+    // A remote host tab does not preserve the local switched agent override.
+    const remoteState: LayoutFrameStoreState & DroppedTabRecordsState = {
+      ...storeState({}),
+      unifiedTabsByWorktree: {
+        [WT]: [{ ...switchedTab, executionHostId: 'runtime:env-1' }]
+      }
+    }
+    const remoteFrame: LayoutFrameSlices = {
+      ...frame({}),
+      unifiedTabsByWorktree: {
+        [WT]: [{ ...localChat, executionHostId: 'runtime:env-1' }]
+      }
+    }
+    const remotePatch = buildLayoutFrameStorePatch(remoteState, remoteFrame, [WT])
+    expect(remotePatch.unifiedTabsByWorktree?.[WT]?.[0]?.agentSessionAgent).toBe('claude')
   })
 })

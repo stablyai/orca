@@ -228,6 +228,8 @@ export type AgentSessionStatusSummary = {
   sessionId: string
   workspaceId: string
   agent: AgentSessionRecord['provider']
+  /** Switch fence of `agent` (`0` for a known never-switched record). Absent from older hosts. */
+  providerSwitchedAtFence?: number
   /** Null until the journal holds a persisted user or assistant message. */
   status: StructuredAgentSessionProjectedStatus | null
   /** Working only for a conversation command (e.g. /compact), never a request turn. */

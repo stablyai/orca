@@ -27,6 +27,8 @@ export type StructuredAgentSessionViewArgs = {
   hostStopping?: boolean
   /** The option values the host's status carries; a change re-reads the chat's options. */
   hostOptionStamp?: string
+  /** Tagged provider evidence observed on an options reply. */
+  onProviderObserved?: (agent: AgentType, providerSwitchedAtFence: number) => void
   /** The host's rewind latch and what follows a message returned by a rewind. */
   rewind?: NativeChatRewindHost
 }

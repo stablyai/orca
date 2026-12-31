@@ -89,7 +89,8 @@ export function structuredAgentSessionStatusSummary({
     sessionId,
     ...(usageLimitContinue ? { usageLimitContinue } : {}),
     workspaceId: session.params.location.workspaceId,
-    agent: session.params.provider,
+    agent: record ? record.provider : session.params.provider,
+    ...(record ? { providerSwitchedAtFence: record.providerSwitchedAtFence ?? 0 } : {}),
     ...(session.child || starting
       ? {
           hostExecutionOwned: true as const,
@@ -248,6 +249,9 @@ export function renamedStructuredStatusSummary(
   const stagedTargetSelection = record ? record.stagedTargetSelection : prevStagedTargetSelection
   const summary: AgentSessionStatusSummary = {
     ...rest,
+    ...(record
+      ? { agent: record.provider, providerSwitchedAtFence: record.providerSwitchedAtFence ?? 0 }
+      : {}),
     ...structuredSummaryConversationNaming(record, deps.namingFailure?.(sessionId)),
     ...(typeof record?.sleptAt === 'number' ? { sleptAt: record.sleptAt } : {}),
     ...(model ? { model } : {}),

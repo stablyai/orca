@@ -30,6 +30,7 @@ import { recomputeOn } from '@/lib/recompute-on'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { onProviderAccountOrderChanged } from '@/lib/provider-account-order-window-event'
 import { createStructuredAgentSessionOptionsReadOwner } from '#shared/agent-session/options/reconciliation/structured-agent-session-options-read-owner'
+import { runtimeEnvironmentLifetime } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 
 import { firstFrameOptionState } from '@/lib/agent-session/options/structured-agent-session-option-first-frame'
 
@@ -53,12 +54,14 @@ export function useStructuredAgentSessionOptionState(args: {
   readsBeforeStart: boolean
   turnId: string | null
   unloadedTurnRevisions: number | undefined
+  onProviderObserved?: (agent: AgentType, providerSwitchedAtFence: number) => void
 }) {
   const {
     agent,
     fence,
     identity,
     newLaunch,
+    onProviderObserved,
     optionCatalog,
     seedsModel,
     providerStarting,
@@ -70,24 +73,41 @@ export function useStructuredAgentSessionOptionState(args: {
   } = args
   const { permissionReport, launchPermissionMode, runningPermissionMode, observation } =
     useStructuredAgentSessionPermissionStatus(sessionId, target, fence)
-  const [reader] = useState(() =>
-    createStructuredAgentSessionOptionsReadOwner(
+  const authority = structuredSessionSelectionAuthority(target)
+  const controller = structuredSessionSelectionController(target, sessionId, agent)
+  const hostKey = structuredAgentSessionHostKey(target)
+  const lifetime =
+    target.kind === 'environment'
+      ? runtimeEnvironmentLifetime(target.environmentId).signal
+      : 'local'
+  const owner = useMemo(
+    () => [agent, sessionId, hostKey, identity, lifetime],
+    [agent, sessionId, hostKey, identity, lifetime]
+  )
+  const [readers] = useState(
+    () =>
+      new WeakMap<
+        readonly unknown[],
+        ReturnType<typeof createStructuredAgentSessionOptionsReadOwner>
+      >()
+  )
+  const reader = useMemo(() => {
+    const existing = readers.get(owner)
+    if (existing) {
+      return existing
+    }
+    const created = createStructuredAgentSessionOptionsReadOwner(
       firstFrameOptionState(agent, target, {
         newLaunch,
         seedsModel,
         ...(worktree ? { worktree } : {})
       })
     )
-  )
+    readers.set(owner, created)
+    return created
+  }, [readers, owner, agent, target, newLaunch, seedsModel, worktree])
   const readerSnapshot = useSyncExternalStore(reader.subscribe, reader.getSnapshot)
   const { optionState } = readerSnapshot
-  const authority = structuredSessionSelectionAuthority(target)
-  const controller = structuredSessionSelectionController(target, sessionId, agent)
-  const hostKey = structuredAgentSessionHostKey(target)
-  const owner = useMemo(
-    () => [agent, sessionId, hostKey, identity, controller],
-    [agent, sessionId, hostKey, identity, controller]
-  )
   const acceptedSupport = recomputeOn([readerSnapshot], () => reader.supportFor(owner))
   // Projected once per accepted answer so consumers keep stable references between answers.
   const conversationSupport = useMemo(
@@ -142,7 +162,7 @@ export function useStructuredAgentSessionOptionState(args: {
     () =>
       reader.attach({
         owner,
-        reset: [contextKey, authority],
+        reset: [contextKey, authority, controller],
         sessionId,
         fence,
         seed: () =>
@@ -164,7 +184,8 @@ export function useStructuredAgentSessionOptionState(args: {
         request: () =>
           controller.request((options) =>
             callStructuredAgentSession(target, 'agentSession.options', { sessionId }, options)
-          )
+          ),
+        ...(onProviderObserved ? { onProviderObserved } : {})
       }),
     [
       reader,
@@ -187,7 +208,8 @@ export function useStructuredAgentSessionOptionState(args: {
       takesSelection,
       optionCatalog,
       coherentCatalog,
-      isCurrentContext
+      isCurrentContext,
+      onProviderObserved
     ]
   )
 

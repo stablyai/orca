@@ -136,6 +136,7 @@ function hostExecutionKey(summary: AgentSessionStatusSummary | undefined): strin
     summary.stopping ? 1 : 0,
     structuredAgentSessionOptionStamp(summary),
     summary.agent ?? null,
+    summary.providerSwitchedAtFence ?? null,
     summary.stagedTargetSelection ?? null,
     summary.startingMcpServers ?? null
   ])
@@ -150,6 +151,7 @@ export function useStructuredAgentSessionHostExecution(
   stopping: boolean
   optionStamp: string
   agent: string | null
+  providerSwitchedAtFence: number | null
   stagedTargetSelection: StructuredAgentSessionTargetSelection | null | undefined
   /** The servers an agent that is still starting was handed; null once it answered, or on an older host. */
   startingMcpServers: readonly string[] | null
@@ -167,6 +169,7 @@ export function useStructuredAgentSessionHostExecution(
         stopping: false,
         optionStamp: '',
         agent: null,
+        providerSwitchedAtFence: null,
         stagedTargetSelection: undefined,
         startingMcpServers: null
       }
@@ -176,6 +179,7 @@ export function useStructuredAgentSessionHostExecution(
       stoppingRaw,
       optionStamp,
       agentRaw,
+      switchFenceRaw,
       stagedTargetSelection,
       startingMcpServers
     ]: [
@@ -183,6 +187,7 @@ export function useStructuredAgentSessionHostExecution(
       number,
       string,
       string | null,
+      number | null,
       StructuredAgentSessionTargetSelection | null,
       string[] | null
     ] = JSON.parse(key)
@@ -191,6 +196,7 @@ export function useStructuredAgentSessionHostExecution(
       stopping: stoppingRaw === 1,
       optionStamp: optionStamp ?? '',
       agent: agentRaw || null,
+      providerSwitchedAtFence: typeof switchFenceRaw === 'number' ? switchFenceRaw : null,
       stagedTargetSelection: stagedTargetSelection ?? null,
       startingMcpServers
     }

@@ -2,6 +2,8 @@ import { expect, it } from 'vitest'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import { projectRuntimeMobileSessionTabs } from './runtime-mobile-session-projection'
+import { withStructuredChatStatus } from './runtime-mobile-structured-tab-status'
+import { titleStructuredConversationTabs } from '../../session-tabs/chat/structured-conversation-tab-title'
 
 function projectAgentStatus(
   agentStatus: AgentStatusEntry,
@@ -99,4 +101,52 @@ it('replaces the shared-host marker together with the session a newer hook row n
     orcaSessionId: undefined
   })
   expect(local).toEqual({ ...status, providerSession: { key: 'session_id', id: 'local' } })
+})
+
+it('preserves switched structured chat tab.agent across stale hook status and projects live provider on titling', () => {
+  const switchedTab = {
+    type: 'agent-session' as const,
+    id: 'agent-session:sess-1',
+    sessionId: 'sess-1',
+    agent: 'antigravity' as const,
+    title: 'Antigravity',
+    isActive: true
+  }
+  const staleHookRow: AgentStatusIpcPayload = {
+    paneKey: 'agent-session:sess-1',
+    worktreeId: 'wt-1',
+    connectionId: null,
+    agentType: 'claude',
+    state: 'working',
+    prompt: '',
+    stateStartedAt: 2_000,
+    receivedAt: 2_000
+  }
+  const withStatus = withStructuredChatStatus(switchedTab, 'wt-1', () => [staleHookRow])
+  expect(withStatus.agent).toBe('antigravity')
+  expect(withStatus.chatStatus?.state).toBe('working')
+
+  const staleSnapshot = {
+    worktree: 'wt-1',
+    publicationEpoch: 'epoch-1',
+    snapshotVersion: 1,
+    activeGroupId: null,
+    activeTabId: switchedTab.id,
+    activeTabType: 'agent-session' as const,
+    tabs: [{ ...switchedTab, agent: 'claude' as const, title: 'Claude Code' }]
+  }
+  const retitled = titleStructuredConversationTabs(
+    staleSnapshot,
+    () => null,
+    () => ({ forked: false, agent: 'antigravity' })
+  )
+  expect(retitled.tabs[0]).toMatchObject({ agent: 'antigravity', title: 'Antigravity Chat' })
+  // Unchanged projection preserves snapshot and tab identity.
+  const unchanged = titleStructuredConversationTabs(
+    retitled,
+    () => null,
+    () => ({ forked: false, agent: 'antigravity' })
+  )
+  expect(unchanged).toBe(retitled)
+  expect(unchanged.tabs[0]).toBe(retitled.tabs[0])
 })
