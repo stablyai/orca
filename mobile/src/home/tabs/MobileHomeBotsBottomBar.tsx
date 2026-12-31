@@ -18,6 +18,7 @@ export function MobileHomeBotsBottomBar(props: {
       // The tab bar under it already keeps clear of the home indicator.
       bottomInset={0}
       grouped
+      inColumn
       onCoveredHeightChange={props.onCoveredHeightChange}
     />
   )

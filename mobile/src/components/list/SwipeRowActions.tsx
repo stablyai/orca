@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react-native'
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Dimensions, I18nManager, Pressable, Text } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Animated, {
@@ -12,10 +12,10 @@ import Animated, {
 } from 'react-native-reanimated'
 import { feedback, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useBackFromEdgeOnly } from '../../navigation/use-back-from-edge-only'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { triggerEdgeBump } from '../../platform/haptics/haptics'
 import { COMMIT_VELOCITY, projectedRelease } from '../motion/gesture-release-motion'
+import { InsideListGroupContext } from './ListGroup'
 import {
   ACTION_WIDTH,
   COMMIT_EXIT_MS,
@@ -25,7 +25,8 @@ import {
   ROW_FLICK,
   ROW_SETTLE,
   rubberBand,
-  takeLastSwiped
+  takeLastSwiped,
+  uncoveredStyle
 } from './swiped-row'
 
 // How far left a committing row is dragged before letting go runs its action.
@@ -54,6 +55,7 @@ export function SwipeRowActions({
   trailing,
   trailingCommits = false,
   trailingRemoves = false,
+  inMenu = false,
   enabled = true,
   children
 }: {
@@ -63,6 +65,8 @@ export function SwipeRowActions({
   trailingCommits?: boolean
   /** Every trailing action takes the row away: it slides off and closes up before the action runs. */
   trailingRemoves?: boolean
+  /** Holding the row offers these too, so a screen reader skips the ones behind it. */
+  inMenu?: boolean
   enabled?: boolean
   /**
    * Gets a wrapper for the row's press (a tap on a swiped row closes it instead), and one for a
@@ -87,6 +91,7 @@ export function SwipeRowActions({
       trailingActions={trailingActions}
       commits={trailingCommits && trailingActions.length === 1}
       removes={trailingRemoves}
+      inMenu={inMenu}
       enabled={enabled}
     >
       {children}
@@ -99,6 +104,7 @@ function SwipeRowActionsInner({
   trailingActions,
   commits,
   removes,
+  inMenu,
   enabled,
   children
 }: {
@@ -106,14 +112,15 @@ function SwipeRowActionsInner({
   trailingActions: readonly SwipeRowAction[]
   commits: boolean
   removes: boolean
+  inMenu: boolean
   enabled: boolean
   children: (
     guardPress: (onPress: () => void) => () => void,
     guardDragRelease: (onPress: () => void) => () => void
   ) => ReactNode
 }) {
-  useBackFromEdgeOnly()
   const styles = useThemedStyles(stylesSheet)
+  const inGroup = useContext(InsideListGroupContext)
   const reducedMotion = useReduceMotion()
   const offset = useSharedValue(0)
   const start = useSharedValue(0)
@@ -287,8 +294,14 @@ function SwipeRowActionsInner({
   const rowStyle = useAnimatedStyle(() => ({ transform: [{ translateX: offset.value }] }), [offset])
   // Each side stays hidden unless the row slides to uncover it, so the opposite action never shows
   // through rounded corners or a translucent frame while swiping the other way.
-  const leadingStyle = useAnimatedStyle(() => ({ opacity: offset.value > 0 ? 1 : 0 }), [offset])
-  const trailingStyle = useAnimatedStyle(() => ({ opacity: offset.value < 0 ? 1 : 0 }), [offset])
+  const leadingStyle = useAnimatedStyle(
+    () => uncoveredStyle(offset.value > 0, inMenu),
+    [offset, inMenu]
+  )
+  const trailingStyle = useAnimatedStyle(
+    () => uncoveredStyle(offset.value < 0, inMenu),
+    [offset, inMenu]
+  )
   // Past the actions the outermost one's colour stretches with the row, so no gap opens behind it.
   const leadingStretch = useAnimatedStyle(
     () => ({ width: Math.max(0, offset.value - maxRight) }),
@@ -404,13 +417,16 @@ function SwipeRowActionsInner({
       ) : null}
       {/* pan-y keeps the page scrolling vertically over the row on the web. */}
       <GestureDetector gesture={pan} touchAction="pan-y">
-        <Animated.View style={rowStyle}>{children(guardPress, guardDragRelease)}</Animated.View>
+        <Animated.View style={[inGroup && styles.surface, rowStyle]}>
+          {children(guardPress, guardDragRelease)}
+        </Animated.View>
       </GestureDetector>
     </Animated.View>
   )
 }
 
-const stylesSheet = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
+  surface: { backgroundColor: colors.sheetGroup },
   action: {
     position: 'absolute',
     top: 0,

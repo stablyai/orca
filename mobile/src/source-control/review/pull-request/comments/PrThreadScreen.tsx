@@ -3,13 +3,14 @@ import { CircleCheck } from 'lucide-react-native'
 import {
   getPRCommentGroupRoot,
   type PRCommentGroup
-} from '../../../../../../src/shared/source-control/review-comments/pr-comment-groups'
-import { threadDiffLines } from '../../../../../../src/shared/github/comments/pr-comment-diff-hunk'
+} from '#shared/source-control/review-comments/pr-comment-groups'
+import { threadDiffLines } from '#shared/github/comments/pr-comment-diff-hunk'
 import { spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { openExternalLink } from '../../../../platform/external-links/external-link'
-import { useWindowBottomKeyboardHeight } from '../../../../platform/keyboard/use-window-bottom-keyboard-height'
+import { MotionView } from '../../../../components/motion/css-transition'
+import { useCommentBarDock } from './use-comment-bar-dock'
 import { isResolvableComment } from './pr-comment-actions'
 import { MobileStateView } from '../../../../components/feedback/MobileStateView'
 import { ArrivalFade } from '../../../../components/motion/ArrivalFade'
@@ -59,7 +60,7 @@ export function PrThreadScreen({
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const keyboardHeight = useWindowBottomKeyboardHeight(bottomInset)
+  const { barRef, barStyle, listEnd } = useCommentBarDock(bottomInset)
   const { scrollRef, pendingRowRef } = useOwnPostsInView()
   if (!thread) {
     return (
@@ -124,14 +125,7 @@ export function PrThreadScreen({
       }
       footer={
         actions && actions.provider !== 'gitlab' && thread.kind === 'thread' ? (
-          <View
-            style={[
-              styles.composerBar,
-              keyboardHeight > 0
-                ? { marginBottom: keyboardHeight, paddingBottom: spacing.sm }
-                : { paddingBottom: Math.max(bottomInset, spacing.md) }
-            ]}
-          >
+          <MotionView ref={barRef} style={[styles.composerBar, barStyle]}>
             <PRCommentComposer
               placeholder={t('pullRequest.screens.replyPlaceholder', 'Reply…')}
               submitLabel={t('pullRequest.commentCard.reply', 'Reply')}
@@ -141,13 +135,13 @@ export function PrThreadScreen({
               autoFocus={focusReply}
               inline
             />
-          </View>
+          </MotionView>
         ) : null
       }
     >
       <ScrollView
         ref={scrollRef}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, listEnd]}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
       >

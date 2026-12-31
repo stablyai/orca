@@ -1,13 +1,10 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react'
 import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
-import { ActivityIndicator, View } from 'react-native'
+import { View } from 'react-native'
 import type { VoiceSettingsOperations } from './voice-settings-operations'
 import { describeLoadError } from '../components/feedback/load-error-description'
-import { MOTION_ROLES } from '../components/motion/motion-roles'
 import { Presence } from '../components/motion/AutoHeight'
-import { useShownAfter } from '../components/motion/use-shown-after'
 import { triggerError } from '../platform/haptics/haptics'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { PickerModal } from '../components/sheets/PickerModal'
 import { spacing } from '../theme/mobile-theme'
@@ -31,11 +28,12 @@ import { MobileSwitch } from '../components/controls/MobileSwitch'
 import {
   dictationShortcutMode,
   dictationShortcutModeSettings
-} from '../../../src/shared/speech/dictation/dictation-shortcut-mode'
+} from '#shared/speech/dictation/dictation-shortcut-mode'
 import { SettingsNote, SettingsScreen, SettingsSection } from './settings-screen-frame'
 import { VoiceComputersUnreachable, VoiceSettingsReadFailure } from './voice-settings-unavailable'
 import { VoiceTranscribeOnSection } from './voice-transcribe-on-section'
 import { dictationModes, isDictationShortcutMode } from './voice-dictation-modes'
+import { WaitSpinner } from '../components/feedback/WaitSpinner'
 
 const POLL_INTERVAL_MS = 1500
 
@@ -440,8 +438,6 @@ function DictationSwitchSection({
   onChange: (enabled: boolean) => void
 }) {
   const t = useMobileTranslation()
-  const colors = useMobileColors()
-  const waited = useShownAfter(enabled === undefined, MOTION_ROLES.contentSwap.spinnerDelayMs)
   const title = t('settings.voiceSettingsScreen.dictation', 'Dictation')
   return (
     <>
@@ -463,9 +459,9 @@ function DictationSwitchSection({
                 disabled={disabled}
                 onValueChange={onChange}
               />
-            ) : waited ? (
-              <ActivityIndicator size="small" color={colors.textSecondary} />
-            ) : undefined
+            ) : (
+              <WaitSpinner />
+            )
           }
         />
       </SettingsSection>

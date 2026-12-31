@@ -44,6 +44,8 @@ import { BotsListSkeleton } from './BotsListSkeleton'
 import { useOrderHold } from './use-list-order-hold'
 import { useWhileActive } from './use-while-active'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { dragDismissesKeyboard } from '../../platform/keyboard/drag-dismisses-keyboard'
+import { SearchScroll } from '../../components/list/SearchScroll'
 
 /** Every bot on every paired computer and the servers they relay, needs-you first. */
 export function MobileHomeBotsTab(props: {
@@ -369,7 +371,7 @@ export function MobileHomeBotsTab(props: {
           {...orderHold.scrollProps}
           contentContainerStyle={listStyle}
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
+          {...dragDismissesKeyboard()}
         >
           {requests.length > 0 && !narrowed ? (
             <>
@@ -410,6 +412,7 @@ export function MobileHomeBotsTab(props: {
           </View>
         </ScrollAnimated.ScrollView>
       )}
+      <SearchScroll query={query} list={tabTitle.list} />
       {searchable && !needsYou.isOpen ? (
         <MobileHomeBotsBottomBar
           query={query}

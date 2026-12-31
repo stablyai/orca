@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { NOTIFICATIONS_REMOTE_PUSH_RUNTIME_CAPABILITY } from '../../../src/shared/remote-runtime/protocol/mobile-runtime-capabilities'
+import { NOTIFICATIONS_REMOTE_PUSH_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/mobile-runtime-capabilities'
 import {
   loadRemotePushHostRegistrations,
   savePushNotificationsEnabled,
