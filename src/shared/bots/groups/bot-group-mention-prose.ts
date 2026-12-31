@@ -30,11 +30,11 @@ const PAIRED_QUOTED =
 // line led by as many tildes.
 const UNADDRESSED_PROSE =
   /(?=```)(?<=^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)*)(?<ticks>`{3,20})(?![^\n]*`)[\s\S]*?(?<!`)\k<ticks>(?:`+(?!\S))?|```[\s\S]*?(?:```|(?![\s\S]))|(?<!`)``(?!`)[^\n]*?(?<!`)``(?!`)|`[^`\n]*`|^[ \t]*>.*$|\u201c|"[^"\n]*"|(?=~~~)(?<=^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)*)(?<fence>~+)(?:[^\n]*?~~~|[\s\S]*?(?:^[ \t]*\k<fence>|(?![\s\S])))/gmu
-// The line break after a backtick run that ends a line of code, with a closing fence line under it.
-const BREAK_BEFORE_CLOSING_FENCE = /(?<!^[ \t`]*)[ \t]*(?:\r\n?|\n)(?= {0,3}`{3,} *$)/my
-const CLOSING_FENCE = /(?<=[\r\n]) {0,3}(`{3,}) *(?=[\r\n]{0,2}$)/
-const CLOSED_FENCE = /[\r\n] {0,3}(?:`{3,}|~{3,}) *[\r\n]{0,2}$/
+const CLOSING_FENCE = /(?<=[\r\n]) {0,3}(`{3,}|~{3,}) *(?=[\r\n]{0,2}$)/
 const NESTED_OPENER = /[\r\n] {0,3}`{3,}[^`\s][^`\r\n]*(?=[\r\n])/
+// Backticks after code on their line that close nothing: more code follows, or the closing line does.
+const TICKS_IN_CODE_LINE =
+  /(?=`)(?<!`)(?<=\S[ \t]*)(`{3,})(?:[ \t]*(?:\r\n?|\n)$|(?![\s@,.:;!?，。：；！？`]))/g
 // A file's `@path`, as drops and attachments write it, is data too. A quoted one is blanked first,
 // so a stray quote before it never pairs with its opening quote.
 const QUOTED_FILE_REFERENCES = new RegExp(NATIVE_CHAT_QUOTED_FILE_REFERENCE, 'gu')
@@ -87,13 +87,6 @@ function maskProse(source: string, pattern: RegExp): string {
   let from = 0
   let fences: MarkdownFenceRanges | undefined
   let nextFence = 0
-  const fenceAt = (index: number) => {
-    fences ??= cleanlyPairedFences(source)
-    while (nextFence < fences.length && fences[nextFence][1] <= index) {
-      nextFence += 1
-    }
-    return fences[nextFence]
-  }
   pattern.lastIndex = 0
   for (let match = pattern.exec(source); match; match = pattern.exec(source)) {
     const start = match.index
@@ -103,9 +96,19 @@ function maskProse(source: string, pattern: RegExp): string {
       }
       pattern.lastIndex = source.indexOf('\u201d', start + 1) + 1
     }
-    const ticks = match.groups?.ticks
-    if (ticks) {
-      pattern.lastIndex = fencedBlockEnd(source, start, pattern.lastIndex, ticks.length, fenceAt)
+    if (match.groups?.ticks) {
+      fences ??= wholeFences(source)
+      while (nextFence < fences.length && fences[nextFence][1] <= start) {
+        nextFence += 1
+      }
+      const fence = fences[nextFence]
+      // A fence line is indented by three spaces at most, so a wider gap means another opener.
+      if (fence && start >= fence[0] && start - fence[0] <= 3) {
+        pattern.lastIndex = fence[1]
+        while (/[\r\n]/.test(source.charAt(pattern.lastIndex - 1))) {
+          pattern.lastIndex -= 1
+        }
+      }
     }
     // Keep the punctuation next to a real name and the offsets of later handoffs.
     const example = match.groups?.example
@@ -117,40 +120,31 @@ function maskProse(source: string, pattern: RegExp): string {
   return visible + source.slice(from)
 }
 
-/** None when the last fence stays open: a block closed at the end of a code line shifted the pairs. */
-function cleanlyPairedFences(source: string): MarkdownFenceRanges {
+/** The Markdown fences of a message, or none unless backticks inside a line of code show that ending a
+ *  block at the next run is wrong. Mixing both rules shifts the pairs, and people do close blocks at
+ *  the end of a code line, so one unclosed fence, nested opener or stray run rules out all of them. */
+function wholeFences(source: string): MarkdownFenceRanges {
   const fences = getMarkdownFenceRanges(source)
-  const last = fences.at(-1)
-  return last && !CLOSED_FENCE.test(source.slice(...last)) ? [] : fences
-}
-
-/** Backticks inside a line of code close no fence. Words or sentence punctuation after them stay prose,
- *  and so does a block that swallowed another opener: people close blocks at the end of a code line. */
-function fencedBlockEnd(
-  source: string,
-  start: number,
-  end: number,
-  ticks: number,
-  fenceAt: (index: number) => MarkdownFenceRanges[number] | undefined
-): number {
-  BREAK_BEFORE_CLOSING_FENCE.lastIndex = end
-  const fenceBelow = BREAK_BEFORE_CLOSING_FENCE.test(source)
-  const lineBelow = BREAK_BEFORE_CLOSING_FENCE.lastIndex
-  if (!fenceBelow && /^[\s@,.:;!?，。：；！？]?$/.test(source.charAt(end))) {
-    return end
+  let from = 0
+  let ticksInCode = false
+  for (const [start, end] of fences) {
+    const block = source.slice(start, end)
+    const opener = block.trimStart().match(/^(?:`+|~+)/)?.[0] ?? ''
+    const close = CLOSING_FENCE.exec(block)
+    if (!close?.[1].startsWith(opener) || source.slice(from, start).includes('```')) {
+      return []
+    }
+    if (opener.startsWith('`')) {
+      if (NESTED_OPENER.test(block)) {
+        return []
+      }
+      ticksInCode ||= [...block.slice(0, close.index).matchAll(TICKS_IN_CODE_LINE)].some(
+        ([, ticks]) => ticks.length >= opener.length
+      )
+    }
+    from = end
   }
-  const fence = fenceAt(start)
-  // A fence line is indented by three spaces at most, so a wider gap means another opener.
-  if (!fence || start < fence[0] || start - fence[0] > 3) {
-    return end
-  }
-  const block = source.slice(...fence)
-  const close = CLOSING_FENCE.exec(block)
-  if (!close || close[1].length < ticks || NESTED_OPENER.test(block)) {
-    return end
-  }
-  const closeStart = fence[0] + close.index
-  return fenceBelow && lineBelow !== closeStart ? end : closeStart + close[0].length
+  return ticksInCode && !source.slice(from).includes('```') ? fences : []
 }
 
 // Native tab stops can leave no gap after a name. Keep the original tab for copying and delivery.
