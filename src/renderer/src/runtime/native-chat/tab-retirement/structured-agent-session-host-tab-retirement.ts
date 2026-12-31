@@ -38,9 +38,15 @@ function reportRetirementError(error: unknown, onError?: (error: unknown) => voi
   }
 }
 
-function isRefusedTabClose(result: unknown): boolean {
+function isConfirmedTabClose(result: unknown): boolean {
   return (
-    typeof result === 'object' && result !== null && 'refused' in result && result.refused === true
+    typeof result === 'object' &&
+    result !== null &&
+    'closed' in result &&
+    result.closed === true &&
+    'retirementConfirmed' in result &&
+    result.retirementConfirmed === true &&
+    !('refused' in result && Boolean(result.refused))
   )
 }
 
@@ -91,7 +97,8 @@ export function retireStructuredAgentSessionTab(args: {
     }
     try {
       const outcome = await closeHostTab()
-      return !isRefusedTabClose(outcome)
+      // A delegated or refused close can also return closed: true.
+      return isConfirmedTabClose(outcome)
     } catch (error) {
       if (hasRuntimeRpcErrorCode(error, 'tab_not_found')) {
         // Paired non-provisional absence means this tab id is already retired (or reopened under a new id); never close the conversation blindly.

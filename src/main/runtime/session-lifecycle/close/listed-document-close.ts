@@ -37,11 +37,18 @@ export class ListedDocumentClose {
         declined: refusedMobileSessionTabClose('retirement-owner')
       }
     }
+    if (tab.type === 'agent-session') {
+      const notifier = this.deps.window.windowNotifierFor(worktreeId)
+      return {
+        closed: this.closeChat(worktreeId, tab, options, notifier),
+        // Headless hosts have no window to delegate an unconfirmed chat close to.
+        declined: notifier
+          ? delegatedMobileSessionTabClose()
+          : refusedMobileSessionTabClose('retirement-owner')
+      }
+    }
     return {
-      closed:
-        tab.type === 'agent-session'
-          ? this.closeChat(worktreeId, tab, options)
-          : this.closeEditor(worktreeId, tab, options),
+      closed: this.closeEditor(worktreeId, tab, options),
       declined: delegatedMobileSessionTabClose()
     }
   }
@@ -49,9 +56,10 @@ export class ListedDocumentClose {
   private closeChat(
     worktreeId: string,
     tab: Extract<DocumentAsk['tab'], { type: 'agent-session' }>,
-    { reason, force, pinConfirmed }: MobileSessionTabCloseOptions
+    { reason, force, pinConfirmed }: MobileSessionTabCloseOptions,
+    notifier: ReturnType<SessionTabClosingDeps['window']['windowNotifierFor']>
   ): Promise<boolean> {
-    const { window, host, sessions, tabs } = this.deps
+    const { host, sessions, tabs } = this.deps
     return closeMobileStructuredSessionPresentation({
       tab,
       worktreeId,
@@ -59,7 +67,7 @@ export class ListedDocumentClose {
       consent: { force, pinConfirmed },
       local: () => sessions.workspaceSessions.tryGetHostId(worktreeId) === LOCAL_EXECUTION_HOST_ID,
       rows: () => tabs.mobileSessionTabsByWorktree.get(worktreeId)?.tabs,
-      notifier: window.windowNotifierFor(worktreeId),
+      notifier,
       runtime: host.service
     })
   }

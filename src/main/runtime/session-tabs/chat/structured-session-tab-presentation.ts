@@ -113,7 +113,8 @@ export async function closeMobileStructuredSessionPresentation(input: {
     input.consent
   )
   if (hostlessRaw) {
-    if (!getStructuredAgentSessionHost() && input.local()) {
+    // Only a window that accepted the close may drop the snapshot row without durable retirement.
+    if (input.notifier && !getStructuredAgentSessionHost() && input.local()) {
       const rows = input.rows()
       const current = rows?.find(
         (row) => row.type === 'agent-session' && row.sessionId === input.tab.sessionId

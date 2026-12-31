@@ -11,6 +11,7 @@ import {
 } from '../../local-structured-session-tabs-sync/inventory-generation-fence'
 import { applyLocalStructuredSessionTabSnapshots } from '../../local-structured-session-tabs-sync/snapshot-apply'
 import { beginStructuredAgentSessionTabClose } from './structured-agent-session-tab-retirement'
+import { retireStructuredAgentSessionTab } from './structured-agent-session-host-tab-retirement'
 
 const { callRuntimeRpcMock, closeSessionMock } = vi.hoisted(() => ({
   callRuntimeRpcMock: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
@@ -73,7 +74,7 @@ describe('beginStructuredAgentSessionTabClose', () => {
     )
     const localTabId = mirrored.unifiedTabsByWorktree[WORKTREE_ID]?.[0]?.id
     expect(localTabId).toBe('structured-agent-session-S')
-    callRuntimeRpcMock.mockResolvedValue({ closed: true })
+    callRuntimeRpcMock.mockResolvedValue({ closed: true, retirementConfirmed: true })
 
     beginStructuredAgentSessionTabClose({
       target: { kind: 'local' },
@@ -107,5 +108,18 @@ describe('beginStructuredAgentSessionTabClose', () => {
       2
     )
     expect(afterStaleFrame.unifiedTabsByWorktree[WORKTREE_ID] ?? []).toEqual([])
+  })
+
+  it('treats an unconfirmed { closed: true } reply as not retired so a surviving host tab can return', async () => {
+    callRuntimeRpcMock.mockResolvedValue({ closed: true })
+
+    await expect(
+      retireStructuredAgentSessionTab({
+        target: { kind: 'environment', environmentId: 'paired-linux' },
+        worktreeId: WORKTREE_ID,
+        sessionId: 'S',
+        hostTabId: REOPENED_TAB_ID
+      })
+    ).resolves.toBe(false)
   })
 })
