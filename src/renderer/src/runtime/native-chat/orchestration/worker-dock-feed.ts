@@ -1,4 +1,5 @@
-import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
+import { HOSTS_BEFORE, isMethodMissing, isRefusedByHost } from '#shared/older-versions/hosts-before'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { useCallback, useSyncExternalStore } from 'react'
 import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-subscribe'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -20,12 +21,40 @@ import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 type State = {
   snapshot: WorkerDockSnapshot | null
   available: boolean
+  retryingInitialStartup: boolean
   rows: ReadonlyMap<string, WorkerDockEntry>
   /** Counts every publication that lost the feed. It is read live, so a loss and a recovery
    *  published before React renders still show as a change. */
   losses: number
 }
-const EMPTY: State = { snapshot: null, available: true, rows: new Map(), losses: 0 }
+const EMPTY: State = {
+  snapshot: null,
+  available: true,
+  retryingInitialStartup: false,
+  rows: new Map(),
+  losses: 0
+}
+
+function isPermanentWorkerDockError(error: unknown): boolean {
+  return (
+    isMethodMissing(error, HOSTS_BEFORE.v1_4_272) ||
+    isRefusedByHost(error) ||
+    hasRuntimeRpcErrorCode(error, 'forbidden') ||
+    hasRuntimeRpcErrorCode(error, 'unsupported_method') ||
+    hasRuntimeRpcErrorCode(error, 'unsupported')
+  )
+}
+
+function seedSnapshotFromPrior(snapshot: WorkerDockSnapshot): WorkerDockSnapshot {
+  return {
+    ...snapshot,
+    rows: [],
+    identities: snapshot.identities.map((identity) => ({
+      ...identity,
+      ownerActionsAvailable: false
+    }))
+  }
+}
 
 class WorkerDockFeed {
   state = EMPTY
@@ -43,10 +72,17 @@ class WorkerDockFeed {
     return this.listeners.size === 0
   }
   private loading = new Map<string, Promise<void>>()
+  private seeded = false
   constructor(
     readonly target: RuntimeClientTarget,
-    readonly party: string
-  ) {}
+    readonly party: string,
+    initialSnapshot?: WorkerDockSnapshot
+  ) {
+    if (initialSnapshot) {
+      this.seeded = true
+      this.state = { ...EMPTY, snapshot: initialSnapshot }
+    }
+  }
   /** Dates a paired host's run times on this computer's clock; changedAt stays on the host's, because it sorts beside the chat's own rows. */
   private onClientClock(snapshot: WorkerDockSnapshot): WorkerDockSnapshot {
     if (this.target.kind === 'local' || snapshot.hostNow === undefined) {
@@ -72,9 +108,21 @@ class WorkerDockFeed {
       }))
     }
   }
-  private publish(snapshot: WorkerDockSnapshot | null, available: boolean): void {
-    if (snapshot && this.state.snapshot && snapshot.revision < this.state.snapshot.revision) {
+  private publish(
+    snapshot: WorkerDockSnapshot | null,
+    available: boolean,
+    retryingInitialStartup = false
+  ): void {
+    if (
+      snapshot &&
+      !this.seeded &&
+      this.state.snapshot &&
+      snapshot.revision < this.state.snapshot.revision
+    ) {
       return
+    }
+    if (snapshot) {
+      this.seeded = false
     }
     // Hosts predating currentOnly still include settled entries in the same snapshot.
     if (snapshot && !snapshot.currentOnly) {
@@ -129,6 +177,7 @@ class WorkerDockFeed {
     this.state = {
       snapshot: snapshot ?? this.state.snapshot,
       available,
+      retryingInitialStartup,
       rows,
       losses: this.state.losses + (available ? 0 : 1)
     }
@@ -155,15 +204,17 @@ class WorkerDockFeed {
       this.live = false
       this.stop?.()
       this.stop = undefined
-      this.publish(null, false)
-      const code = error && typeof error === 'object' && 'code' in error ? error.code : null
-      if (
-        !isMethodMissing(error, HOSTS_BEFORE.v1_4_272) &&
-        code !== 'forbidden' &&
-        code !== 'unsupported_method'
-      ) {
+      const retryable = !isPermanentWorkerDockError(error)
+      const retryingInitialStartup =
+        retryable &&
+        !hasRuntimeRpcErrorCode(error, 'invalid_runtime_response') &&
+        this.target.kind === 'environment' &&
+        this.state.snapshot === null &&
+        this.state.losses === 0
+      if (retryable) {
         this.retry = setTimeout(() => this.open(), 5000)
       }
+      this.publish(null, false, retryingInitialStartup)
     }
     void subscribeRuntimeRpc(
       this.target,
@@ -218,9 +269,14 @@ class WorkerDockFeed {
           this.active = false
           this.live = false
           clearTimeout(this.retry)
+          this.retry = undefined
           clearTimeout(this.aging)
+          this.aging = undefined
           this.stop?.()
           this.stop = undefined
+          if (this.state.retryingInitialStartup) {
+            this.state = { ...this.state, retryingInitialStartup: false }
+          }
         } else {
           this.reconcile()
         }
@@ -246,7 +302,7 @@ class WorkerDockFeed {
   }
   private async readWindow(anchor: string): Promise<void> {
     const generation = this.generation
-    const revision = this.state.snapshot?.revision
+    const revision = this.seeded ? undefined : this.state.snapshot?.revision
     try {
       const result = await callRuntimeRpc(this.target, 'orchestration.workerDockRead', {
         party: this.party,
@@ -258,22 +314,54 @@ class WorkerDockFeed {
         this.publish(this.onClientClock(WorkerDockSnapshot.parse(result)), true)
       }
     } catch {
-      if (generation === this.generation && this.state.snapshot?.revision === revision) {
+      if (
+        generation === this.generation &&
+        (this.seeded ? revision === undefined : this.state.snapshot?.revision === revision)
+      ) {
         this.publish(null, false)
       }
     }
   }
 }
 const feeds = new Map<string, WorkerDockFeed>()
+
+function findPriorAcceptedSnapshot(
+  sessionPrefix: string,
+  excludeKey: string
+): WorkerDockSnapshot | undefined {
+  let prior: WorkerDockSnapshot | undefined
+  for (const [cachedKey, cached] of feeds) {
+    if (cachedKey === excludeKey || !cachedKey.startsWith(sessionPrefix)) {
+      continue
+    }
+    const snapshot = cached.state.snapshot
+    if (
+      (cached.live || !cached.unused) &&
+      snapshot &&
+      !snapshot.unavailable &&
+      (snapshot.identities.length > 0 || (snapshot.elsewhere?.length ?? 0) > 0)
+    ) {
+      prior = snapshot
+    }
+  }
+  return prior
+}
+
 export function getOrCreateWorkerDockFeed(
   target: RuntimeClientTarget,
   sessionId: string,
   presence?: WorkerDockPresence
 ): WorkerDockFeed | undefined {
-  const key = `${target.kind === 'local' ? 'local' : target.environmentId}\0${sessionId}\0${presence?.revision.split(':')[0] ?? ''}`
+  const sessionPrefix = `${target.kind === 'local' ? 'local' : target.environmentId}\0${sessionId}\0`
+  const key = `${sessionPrefix}${presence?.revision.split(':')[0] ?? ''}`
   let feed = feeds.get(key)
   if (!feed && presence && isOrcaSessionId(sessionId)) {
-    feed = new WorkerDockFeed(target, formatOrcaSessionAddress(sessionId))
+    const priorSnapshot = findPriorAcceptedSnapshot(sessionPrefix, key)
+    feed = new WorkerDockFeed(
+      target,
+      formatOrcaSessionAddress(sessionId),
+      priorSnapshot ? seedSnapshotFromPrior(priorSnapshot) : undefined
+    )
     feeds.set(key, feed)
     if (feeds.size > 32) {
       for (const [cachedKey, cached] of feeds) {
