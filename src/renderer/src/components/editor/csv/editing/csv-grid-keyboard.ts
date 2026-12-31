@@ -2,7 +2,7 @@ import type { KeyboardEvent } from 'react'
 import type { CsvCellSelection } from '../grid/csv-cell-selection'
 import { editorShortcutMatches } from '../../commands/editor-shortcuts'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { keyTokenFromInput } from '../../../../../../shared/keybindings/input-key-identities'
+import { keyTokenFromInput } from '#shared/keybindings/input-key-identities'
 import { canReadCsvClipboardProgrammatically } from './clipboard/useCsvClipboard'
 
 export function csvGridKeyDown(
@@ -18,6 +18,7 @@ export function csvGridKeyDown(
     clear,
     cancel,
     select,
+    scrollToTop,
     selectAll
   }: {
     selection: CsvCellSelection | null
@@ -30,6 +31,7 @@ export function csvGridKeyDown(
     clear: () => void
     cancel: () => void
     select: (row: number, column: number, extend: boolean) => boolean
+    scrollToTop: () => void
     selectAll: (selection: CsvCellSelection) => void
   }
 ): void {
@@ -82,7 +84,6 @@ export function csvGridKeyDown(
   } else if (
     ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'Tab'].includes(event.key)
   ) {
-    event.preventDefault()
     let row = active.row
     let column = active.column
     if (event.key === 'ArrowUp') {
@@ -119,11 +120,18 @@ export function csvGridKeyDown(
         column = columns - 1
         row -= 1
       }
+      if (row < 0 || row > count) {
+        return
+      }
     }
-    select(
+    event.preventDefault()
+    const selected = select(
       Math.max(0, Math.min(count, row)),
       Math.max(0, Math.min(columns - 1, column)),
       event.shiftKey && event.key !== 'Tab'
     )
+    if (selected && modifier && event.key === 'Home') {
+      scrollToTop()
+    }
   }
 }

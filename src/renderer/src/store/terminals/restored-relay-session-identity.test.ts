@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { buildWorkspaceSessionPayload } from '../../lib/workspace/persistence/workspace-session'
 import { getOrphanTerminalIds } from './retirement/terminal-orphan-cleanup'
 import { createTestStore } from '../testing/app-store-test-fixture'
@@ -118,22 +118,5 @@ describe('restored relay session identity (#17743)', () => {
     // No live PTY, no row binding, host unreachable — `unverifiable`, never `exited`.
     expect([...getOrphanTerminalIds(store.getState(), WORKTREE_ID)]).toEqual([])
     expect(store.getState().tabsByWorktree[WORKTREE_ID].map((tab) => tab.id)).toEqual([TAB_ID])
-  })
-
-  it('does not invent a session id for a tab that never had one', () => {
-    const store = seedStore()
-    const session = persistedSession()
-    session.tabsByWorktree[WORKTREE_ID] = [
-      makeTab({ id: TAB_ID, worktreeId: WORKTREE_ID, ptyId: null })
-    ]
-    delete session.remoteSessionIdsByTabId
-    delete session.activeConnectionIdsAtShutdown
-    session.activeWorktreeIdsOnShutdown = []
-    store.getState().hydrateWorkspaceSession(session)
-
-    const payload = buildWorkspaceSessionPayload(store.getState())
-
-    expect(payload.remoteSessionIdsByTabId).toBeUndefined()
-    expect(payload.activeWorktreeIdsOnShutdown).toEqual([])
   })
 })

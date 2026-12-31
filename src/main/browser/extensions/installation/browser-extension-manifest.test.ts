@@ -1,36 +1,31 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { localizeManifestString } from './browser-extension-manifest'
+import { expect, it } from 'vitest'
+import { readBrowserExtensionManifest } from './browser-extension-manifest'
 
-describe('localizeManifestString', () => {
-  let directory: string
-
-  beforeEach(async () => {
-    directory = await mkdtemp(join(tmpdir(), 'orca-extension-manifest-'))
-    await mkdir(join(directory, '_locales', 'en'), { recursive: true })
+it('matches Chromium when adjacent tokens contain placeholders and case variants', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-extension-manifest-'))
+  try {
+    const locale = join(root, '_locales', 'en')
+    await mkdir(locale, { recursive: true })
     await writeFile(
-      join(directory, '_locales', 'en', 'messages.json'),
+      join(root, 'manifest.json'),
+      JSON.stringify({ name: '__MSG_BRAND____MSG_price__!', version: '1', default_locale: 'en' })
+    )
+    await writeFile(
+      join(locale, 'messages.json'),
       JSON.stringify({
-        appName: {
-          message: '$Brand$ Helper for $site$',
-          placeholders: {
-            brand: { content: 'Acme' },
-            site: { content: 'GitHub' }
-          }
-        }
+        brand: {
+          message: '$label$',
+          placeholders: { label: { content: '__MSG_price__' }, LABEL: { content: 'other' } }
+        },
+        BRAND: { message: 'other' },
+        price: { message: '$$5' }
       })
     )
-  })
-
-  afterEach(async () => {
-    await rm(directory, { recursive: true, force: true })
-  })
-
-  it('fills a message placeholder the way Chrome does', async () => {
-    await expect(
-      localizeManifestString(directory, { default_locale: 'en' }, '__MSG_appName__')
-    ).resolves.toBe('Acme Helper for GitHub')
-  })
+    expect((await readBrowserExtensionManifest(root)).name).toBe('__MSG_price__$$5!')
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
 })

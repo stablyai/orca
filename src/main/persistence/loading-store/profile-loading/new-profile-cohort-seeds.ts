@@ -1,15 +1,14 @@
-import { sidebarPreviewActive } from '../../../../shared/settings/sidebar-sections-intro'
+import type { ProfileLoadFindings } from './profile-load-findings'
+import { sidebarPreviewActive } from '#shared/settings/sidebar-sections-intro'
 import { homedir } from 'node:os'
-import {
-  compareAppVersions,
-  isValidAppVersion
-} from '../../../../shared/app-lifecycle/identity/app-version'
-import { NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE } from '../../../../shared/feature-education/chat-ui-launch-tip-audience'
-import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
-import { DEFAULT_EXPERIMENTAL_SETTINGS } from '../../../../shared/settings/default-experimental-settings'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { getDefaultWorkspaceCleanupRules } from '../../../../shared/workspace-cleanup/workspace-cleanup-policy'
+import { compareAppVersions, isValidAppVersion } from '#shared/app-lifecycle/identity/app-version'
+import { NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE } from '#shared/feature-education/chat-ui-launch-tip-audience'
+import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import { DEFAULT_EXPERIMENTAL_SETTINGS } from '#shared/settings/default-experimental-settings'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { getDefaultWorkspaceCleanupRules } from '#shared/workspace-cleanup/workspace-cleanup-policy'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** What the first load would seed for a new profile; writers that run before it must seed the same. */
 export const NEW_PROFILE_COHORT_SEEDS = {
@@ -31,10 +30,15 @@ export const NEW_PROFILE_COHORT_SEEDS = {
   experimentalAppRail: DEFAULT_EXPERIMENTAL_SETTINGS.experimentalAppRail,
   experimentalActivityCenter: DEFAULT_EXPERIMENTAL_SETTINGS.experimentalActivityCenter,
   showPluginsButton: true,
+  experimentalUnifiedSidebar: true,
+  unifiedSidebarView: { workspaces: false, threadGroupBy: 'none' },
   sidebarSectionsIntro: 'new',
+  // For people who knew the old sidebar; an update never makes a new profile eligible.
+  unifiedSidebarIntro: 'dismissed',
   showMobileButton: false,
   deleteOrcaChatsWithWorkspace: true,
   deleteAgentTranscriptsWithWorkspace: false,
+  terminalEqualizeSplitsNoticePending: false,
   orcaChatHistoryNoticeEligible: false,
   workspaceCleanupPolicy: getDefaultWorkspaceCleanupRules()
 } as const satisfies Partial<GlobalSettings>
@@ -70,14 +74,14 @@ export function nextSidebarSectionsIntro(
 export function withSidebarSectionsIntro(
   state: PersistedState,
   existingProfile: boolean,
-  runtime: { loadNeedsSave: boolean }
+  runtime: { load: Pick<ProfileLoadFindings, 'requestSave'> }
 ): PersistedState {
   const saved = state.settings?.sidebarSectionsIntro
   const sidebarSectionsIntro = nextSidebarSectionsIntro(saved, existingProfile)
   if (saved === sidebarSectionsIntro) {
     return state
   }
-  runtime.loadNeedsSave = true
+  runtime.load.requestSave()
   return { ...state, settings: { ...state.settings, sidebarSectionsIntro } }
 }
 
@@ -91,6 +95,7 @@ export const EXISTING_PROFILE_ON_COHORT_KEYS = [
   'nativeChatQueueFollowUps',
   'nativeChatComposerDetails',
   'nativeChatContinueInTerminalButton',
+  'terminalEqualizeSplitsNoticePending',
   'orcaChatHistoryNoticeEligible'
 ] as const satisfies readonly (keyof typeof NEW_PROFILE_COHORT_SEEDS)[]
 
@@ -99,6 +104,7 @@ export const ONE_SHOT_MIGRATION_MARKERS = {
   settings: { terminalMacOptionAsAltMigrated: true },
   ui: {
     _sortBySmartMigrated: true,
+    _agentsReadFilterDefaultedToUnread: true,
     _inlineAgentsDefaultedForAllUsers: true,
     _expandedWorktreeCardPropertiesDefaulted: true,
     _jiraIssueWorktreeCardPropertyDefaulted: true,
@@ -108,7 +114,6 @@ export const ONE_SHOT_MIGRATION_MARKERS = {
 
 export const NEW_PROFILE_WORKTREE_CARD_NOTICES = {
   worktreeCardsIntroNoticeSeen: true,
-  worktreeCardsUpdateNoticeSeen: true,
   worktreeCardsV2IntroNoticeSeen: true,
   worktreeCardsMinimalDisplayIntroSeen: false
 } as const satisfies Partial<PersistedState['ui']>
@@ -116,7 +121,6 @@ export const NEW_PROFILE_WORKTREE_CARD_NOTICES = {
 /** Hide change announcements a new user never saw and hold later nudges until onboarding settles. */
 export const NEW_PROFILE_FIRST_RUN_UI_SEEDS = {
   appRailIntroSeen: true,
-  botFollowUpsChangeNoticeSeen: true,
   codexTerminalServerIsolationNoticeSeen: true,
   codexSharedSettingsNoticeSeen: true,
   localBaseRefSuggestionFirstSkipped: false,
@@ -124,14 +128,9 @@ export const NEW_PROFILE_FIRST_RUN_UI_SEEDS = {
 } as const satisfies Partial<PersistedState['ui']>
 
 export const NEW_PROFILE_UI_SEEDS = {
+  groupBy: 'none',
   ...NEW_PROFILE_WORKTREE_CARD_NOTICES,
   ...NEW_PROFILE_FIRST_RUN_UI_SEEDS
-} as const satisfies Partial<PersistedState['ui']>
-
-export const NEW_OFFLINE_PROFILE_NOTICES = {
-  ...NEW_PROFILE_UI_SEEDS,
-  statusBarCompactChangeNoticeDismissed: true,
-  usagePercentageDisplayChangeNoticeDismissed: true
 } as const satisfies Partial<PersistedState['ui']>
 
 export const TELEMETRY_ONLY_PROFILE_COHORT_SEEDS = {
@@ -146,11 +145,15 @@ export function isTelemetryOnlyProfile(profile: unknown): boolean {
 }
 
 function readTelemetryOnlyProfileConsent(profile: unknown): Record<string, unknown> | undefined {
-  if (!isRecord(profile) || Object.keys(profile).length !== 1) {
+  if (!isPlainRecord(profile) || Object.keys(profile).length !== 1) {
     return undefined
   }
   const { settings } = profile
-  if (!isRecord(settings) || Object.keys(settings).length !== 1 || !isRecord(settings.telemetry)) {
+  if (
+    !isPlainRecord(settings) ||
+    Object.keys(settings).length !== 1 ||
+    !isPlainRecord(settings.telemetry)
+  ) {
     return undefined
   }
   return settings.telemetry
@@ -173,6 +176,21 @@ export function newProfileSeededState(): PersistedState {
   }
 }
 
+/** The CLI can't tell whether a desktop or a server opens the profile it makes, so it leaves the desktop's sidebar out. */
+export function newOfflineProfileSeededState(): PersistedState {
+  const seeded = newProfileSeededState()
+  const {
+    experimentalUnifiedSidebar: _unifiedSidebar,
+    unifiedSidebarView: _unifiedSidebarView,
+    ...settings
+  } = seeded.settings
+  return {
+    ...seeded,
+    settings,
+    ui: { ...seeded.ui, groupBy: getDefaultPersistedState(homedir()).ui.groupBy }
+  }
+}
+
 /** Seeds a telemetry-only root as new; any other root keeps its bytes and loads as existing. */
 export function seedTelemetryOnlyProfileJson(rawJson: string): string {
   let root: unknown
@@ -187,11 +205,7 @@ export function seedTelemetryOnlyProfileJson(rawJson: string): string {
   }
   return JSON.stringify({
     settings: { telemetry, ...TELEMETRY_ONLY_PROFILE_COHORT_SEEDS },
-    ui: NEW_OFFLINE_PROFILE_NOTICES,
+    ui: NEW_PROFILE_UI_SEEDS,
     chatUiLaunchTipAudience: NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE
   })
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

@@ -11,7 +11,9 @@ import type { WorkspaceAgentChoice } from '../new-workspace/creation/workspace-a
 import type { ComposerHostedBase } from '../new-workspace/source-selection/composer-source-base-resolve'
 import type { SparsePreset } from '../../../src/shared/worktree/create-types'
 import type { GitHubProjectRow } from './mobile-tasks-view-state-types'
+import type { GitHubPRMergeMethodSettings } from '../../../src/shared/github/pull-requests/pull-request-types'
 import type { JiraIssue } from '../../../src/shared/jira/jira-types'
+import type { MergeHead } from './hosted-review/merge-head'
 import type { TaskSection } from './task-list/task-streams'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 
@@ -49,6 +51,7 @@ export type TaskItem =
       title: string
       subtitle: string
       status: string
+      statusBeforeEdit?: string
       updatedAt: string
       source: LinearIssue
     }
@@ -70,13 +73,19 @@ export type HostedReviewItem =
   | Extract<TaskItem, { provider: 'github' }>
   | Extract<TaskItem, { provider: 'gitlab' }>
 
-export type PendingHostedMerge = {
-  item: HostedReviewItem
+/** A merge keeps the head it was started on, so a push read while its sheets are up is not merged unseen. */
+export type HostedMergeStart = MergeHead & { item: HostedReviewItem }
+
+export type PendingHostedMerge = HostedMergeStart & {
   method: HostedReviewMergeMethod
 }
 
-export type PendingProjectGitHubMerge = {
+export type ProjectMergeStart = MergeHead & {
   row: GitHubProjectRow
+  mergeMethodSettings?: GitHubPRMergeMethodSettings
+}
+
+export type PendingProjectGitHubMerge = ProjectMergeStart & {
   method: HostedReviewMergeMethod
 }
 
@@ -92,21 +101,7 @@ export type PendingHostedStateChange =
       nextState: 'open' | 'closed'
     }
 
-export type SetupPrompt = {
-  item: ActionableTaskItem
-  repoIdOverride?: string
-  agentOverride?: WorkspaceAgentChoice
-  workspaceNameOverride?: string
-  noteOverride?: string
-  baseBranchOverride?: string
-  branchNameOverride?: string
-  sparseCheckoutOverride?: { directories: string[]; presetId?: string }
-  repoName: string
-  command: string
-  source: string | null | undefined
-}
-
-export type WorkspaceCreateArgs = {
+export type TaskWorkspaceCreateRequest = {
   item: ActionableTaskItem
   repoIdOverride?: string
   setupOverride?: Exclude<SetupDecision, 'inherit'>
@@ -116,21 +111,28 @@ export type WorkspaceCreateArgs = {
   baseBranchOverride?: string
   branchNameOverride?: string
   sparseCheckoutOverride?: { directories: string[]; presetId?: string }
-  /** The PR/MR start point whose setup was shown, so approval doesn't resolve it again. */
-  hostedStartPoint?: ComposerHostedBase
 }
 
-export type OrcaYamlTrustPrompt = WorkspaceCreateArgs &
-  OrcaHookTrustPrompt & {
-    /** The workspace exists; only its skipped setup is under review. Opening it ends the review. */
-    created?: {
-      worktreeId: string
-      executionHost?: ExecutionHostId
-      open: (notice?: CreatedWorkspaceWarning) => void
-    }
-    /** An approval is saving or running; the drawer stays busy and ignores other choices. */
-    approving?: true
+export type SetupPrompt = {
+  request: TaskWorkspaceCreateRequest
+  repoName: string
+  command: string
+  source: string | null | undefined
+}
+
+export type OrcaYamlTrustPrompt = OrcaHookTrustPrompt & {
+  request: TaskWorkspaceCreateRequest
+  /** The PR/MR start point whose setup was shown, so approval doesn't resolve it again. */
+  hostedStartPoint?: ComposerHostedBase
+  /** The workspace exists; only its skipped setup is under review. Opening it ends the review. */
+  created?: {
+    worktreeId: string
+    executionHost?: ExecutionHostId
+    open: (notice?: CreatedWorkspaceWarning) => void
   }
+  /** An approval is saving or running; the drawer stays busy and ignores other choices. */
+  approving?: true
+}
 
 export type WorkspaceCreateDraft = {
   item: ActionableTaskItem

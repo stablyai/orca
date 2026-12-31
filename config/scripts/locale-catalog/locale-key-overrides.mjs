@@ -1,6 +1,6 @@
 import { mergeLocaleKeyOverrides } from './locale-key-override-merge.mjs'
 
-// Key-specific overrides from high-visibility UI audit (P0/P1/P2).
+// Key-specific overrides from high-visibility UI audit.
 // Why: some fixes depend on full key context, not English value alone.
 const BASE_LOCALE_KEY_OVERRIDES = {
   // "Open in" is a submenu header for "open in <app>"; bare で開く reads as broken JP.
@@ -66,7 +66,7 @@ const BASE_LOCALE_KEY_OVERRIDES = {
     ja: '詳細設定'
   },
   'auto.hooks.useSettingsNavigationMetadata.225071c560': {
-    ko: '실험적',
+    ko: '실험 기능',
     zh: '实验性',
     ja: '実験的機能'
   },
@@ -170,12 +170,6 @@ const BASE_LOCALE_KEY_OVERRIDES = {
     zh: '打开 Linear 任务',
     ja: 'Linear タスクを開く'
   },
-  // Onboarding pill beside Orca Mobile: "New" marks a new feature, not a create action.
-  'auto.components.sidebar.SidebarNav.c86d83b5c3': {
-    ko: '신규',
-    zh: '新功能',
-    ja: '新機能'
-  },
   // The worktree cards notice badge marks a new feature too.
   // Automation status: "Active" means enabled, not the generic "current" (当前).
   'auto.components.automations.listGroups.active': { zh: '已启用' },
@@ -257,11 +251,6 @@ const BASE_LOCALE_KEY_OVERRIDES = {
     ko: '감지됨',
     zh: '已检测',
     ja: '検出済み'
-  },
-  'auto.components.settings.AgentsPane.e8da2af684': {
-    ko: '설치 가능',
-    zh: '可安装',
-    ja: 'インストール可能'
   },
   'auto.components.settings.AppearancePane.7d26ccabe8': {
     ko: '다크',
@@ -440,7 +429,7 @@ const BASE_LOCALE_KEY_OVERRIDES = {
   },
   'auto.lib.fix.checks.agent.launch.9f00d7df0c': {
     ko: '체크 수정 프롬프트가 비어 있습니다. 소스 제어 AI 설정을 업데이트하세요.',
-    zh: '检查提示为空。请更新源代码管理 AI 设置',
+    zh: '检查提示为空。请更新源代码控制 AI 设置',
     ja: 'チェック プロンプトが空です。ソース管理 AI 設定を更新してください。'
   },
   'auto.components.TaskPage.2af3ab5c58': {
@@ -541,6 +530,20 @@ const BASE_LOCALE_KEY_OVERRIDES = {
   'auto.components.WorktreeJumpPalette.739bda980c': { ja: 'プライマリ' },
   // "Dismiss" on a bot's create offer is sent to the bot as the owner's reply, so it reads 忽略, not 关闭.
   'components.native-chat.offerCard.dismiss': { zh: '忽略' },
+  // "New" badges and tags are labels; `New: '新建'` is the action word for buttons and filters.
+  'components.native-chat.newRowsMarker': { zh: '新消息' },
+  'agentCliUpdate.newBadge': { zh: '新' },
+  'auto.components.skills.install.rowNew': { zh: '新增' },
+  'components.contextualTours.badgeNew': { zh: '新功能' },
+  'featureTips.eyebrowNew': { zh: '新功能' },
+  // "SSH agent" in SSH-workspace browser routing is the remote AI agent, not the OpenSSH one the
+  // `agent → 智能体` rule skips; the English cannot tell the two apart, so the sense is pinned by key.
+  'settings.browser.sshWorkspaceRouting.optionDeviceTooltip': {
+    zh: '使用此设备的网络（暂停 SSH 智能体控制）'
+  },
+  'settings.browser.sshWorkspaceRouting.deviceAgentControlPausedNote': {
+    zh: '使用此设备时，SSH 智能体浏览器控制已暂停'
+  },
   // Bot statuses read as states (已完成), not the imperative button word 完成.
   'bots.items.status.done': { zh: '已完成' },
   'bots.webhooks.calls.completed': { zh: '已完成' },

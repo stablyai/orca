@@ -2,7 +2,7 @@ import type { Translate } from '@/i18n/use-translate'
 import {
   isBrowserAnnotationPageFull,
   type GrabIntent
-} from '../../../../../../shared/browser/element-grab/browser-grab-types'
+} from '#shared/browser/element-grab/browser-grab-types'
 import { browserAnnotationLimitMessage } from '../delivery/browser-annotation-limit-message'
 import type { GrabModeHook } from '../grab/useGrabMode'
 import type { BrowserAnnotateTool } from './use-browser-annotate-tool-switch'

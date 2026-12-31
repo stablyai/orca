@@ -1,12 +1,12 @@
-import type {
-  WorkspaceCleanupPreview,
-  WorkspaceCleanupReport,
-  WorkspaceCleanupRun
-} from '../../shared/workspace-cleanup/workspace-cleanup-run'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import type { ParamsThen } from '#shared/rpc-contract/rpc-typed-call'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { printResult } from '../output/command-result-output'
+import { isReplyLost } from '../runtime/connection/client-error-recovery'
 import { RuntimeClientError } from '../runtime/connection/types'
 import {
   formatWorkspaceCleanupPreview,
@@ -18,14 +18,24 @@ import {
 // Preview reads Git for every workspace; a run also re-checks and removes each match before it answers.
 const WORKSPACE_CLEANUP_EVALUATE_TIMEOUT_MS = 10 * 60_000
 
-async function callWorkspaceCleanup<TResult>(
+type WorkspaceCleanupMethod =
+  | 'workspaceCleanup.preview'
+  | 'workspaceCleanup.runNow'
+  | 'workspaceCleanup.report'
+
+async function callWorkspaceCleanup<Method extends WorkspaceCleanupMethod>(
   client: HandlerContext['client'],
-  method: 'workspaceCleanup.preview' | 'workspaceCleanup.runNow' | 'workspaceCleanup.report',
+  method: Method,
+  ...rest: ParamsThen<RpcSendParams<Method>, [serverFlag?: string]>
+): Promise<RuntimeRpcSuccess<RpcResultByMethod[Method]>>
+async function callWorkspaceCleanup(
+  client: HandlerContext['client'],
+  method: WorkspaceCleanupMethod,
   params?: unknown,
   serverFlag?: string
-): Promise<RuntimeRpcSuccess<TResult>> {
+): Promise<RuntimeRpcSuccess<unknown>> {
   try {
-    return await client.call<TResult>(
+    return await client.call<unknown>(
       method,
       params,
       method === 'workspaceCleanup.report'
@@ -33,23 +43,21 @@ async function callWorkspaceCleanup<TResult>(
         : { timeoutMs: WORKSPACE_CLEANUP_EVALUATE_TIMEOUT_MS }
     )
   } catch (error) {
-    if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_259)) {
       throw new RuntimeClientError(
         'incompatible_runtime',
         'This Orca host does not support workspace cleanup commands yet. Update Orca on that host.'
       )
     }
-    if (
-      error instanceof RuntimeClientError &&
-      error.code === 'runtime_timeout' &&
-      method === 'workspaceCleanup.runNow'
-    ) {
+    if (isReplyLost(error) && method === 'workspaceCleanup.runNow') {
+      const reason =
+        error.code === 'runtime_timeout' ? 'Timed out waiting for the cleanup run.' : error.message
       const pairingHint = client.environmentSelector
         ? ' The report looks up server names in your current pairings.'
         : ''
       throw new RuntimeClientError(
-        'runtime_timeout',
-        `Timed out waiting for the cleanup run. It may still be running on the host. Check \`orca workspace cleanup report${serverFlag ? ` ${serverFlag}` : ''}\`.${pairingHint}`
+        error.code,
+        `${reason} It may still be running on the host. Check \`orca workspace cleanup report${serverFlag ? ` ${serverFlag}` : ''}\`.${pairingHint}`
       )
     }
     throw error
@@ -59,13 +67,13 @@ async function callWorkspaceCleanup<TResult>(
 export const WORKSPACE_CLEANUP_HANDLERS: Record<string, CommandHandler> = {
   'workspace cleanup preview': async ({ client, json }) => {
     printResult(
-      await callWorkspaceCleanup<WorkspaceCleanupPreview>(client, 'workspaceCleanup.preview'),
+      await callWorkspaceCleanup(client, 'workspaceCleanup.preview'),
       json,
       formatWorkspaceCleanupPreview
     )
   },
   'workspace cleanup run': async ({ client, flags, json }) => {
-    const response = await callWorkspaceCleanup<WorkspaceCleanupRun>(
+    const response = await callWorkspaceCleanup(
       client,
       'workspaceCleanup.runNow',
       { trigger: 'cli' },
@@ -77,7 +85,7 @@ export const WORKSPACE_CLEANUP_HANDLERS: Record<string, CommandHandler> = {
       !json &&
       response.result.rows.length === 0 &&
       !response.result.error &&
-      (await callWorkspaceCleanup<WorkspaceCleanupReport>(client, 'workspaceCleanup.report').then(
+      (await callWorkspaceCleanup(client, 'workspaceCleanup.report').then(
         (report) => report.result.nextRunAt === null,
         () => false
       ))
@@ -87,7 +95,7 @@ export const WORKSPACE_CLEANUP_HANDLERS: Record<string, CommandHandler> = {
   },
   'workspace cleanup report': async ({ client, json }) => {
     printResult(
-      await callWorkspaceCleanup<WorkspaceCleanupReport>(client, 'workspaceCleanup.report'),
+      await callWorkspaceCleanup(client, 'workspaceCleanup.report'),
       json,
       formatWorkspaceCleanupReport
     )

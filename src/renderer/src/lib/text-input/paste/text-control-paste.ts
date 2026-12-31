@@ -1,6 +1,7 @@
-import { yieldToEventLoop } from '../../../../../shared/concurrency/event-loop-yield'
-import { runKeyedSerializedOperation } from '../../../../../shared/concurrency/keyed-serialized-operations'
-import { getUtf8ChunkEndIndex } from '../../../../../shared/text/utf8-byte-limits'
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import { getUtf8ChunkEndIndex } from '#shared/text/utf8-byte-limits'
+import { clampToMaxLength, toStoredLineBreaks } from './text-control-max-length'
 import {
   createTextControlCancelledResult,
   createTextControlPastedResult,
@@ -143,9 +144,17 @@ function getSelectionRange(target: HTMLInputElement | HTMLTextAreaElement): {
   }
 }
 
-// setRangeText places the caret by the raw replacement length, not by the line breaks the control stores.
-function toStoredLineBreaks(target: HTMLInputElement | HTMLTextAreaElement, text: string): string {
-  return text.replace(/\r\n?|\n/g, target.type === 'textarea' ? '\n' : '')
+// Breaks at either end separate no pasted words, so a one-line field gets no space for them.
+function trimEdgeLineBreaks(text: string): string {
+  let start = 0
+  let end = text.length
+  while (start < end && '\r\n'.includes(text[start])) {
+    start += 1
+  }
+  while (end > start && '\r\n'.includes(text[end - 1])) {
+    end -= 1
+  }
+  return text.slice(start, end)
 }
 
 function defaultNow(): number {
@@ -216,6 +225,12 @@ async function executeTextControlPaste(
   try {
     target.focus()
 
+    const { start, end } = getSelectionRange(target)
+    const controlText = target.type === 'textarea' ? text : trimEdgeLineBreaks(text)
+    // Trimmed dictation would still report 'pasted', skipping its clipboard fallback and losing the rest.
+    const insertText =
+      source === 'programmatic' ? controlText : clampToMaxLength(target, controlText, end - start)
+
     if (byteLength <= directMaxBytes) {
       if (isEmailInput) {
         // Email inputs lack setRangeText support, but Chromium can edit their native selection.
@@ -232,9 +247,9 @@ async function executeTextControlPaste(
           )
         }
       } else {
-        const { start, end } = getSelectionRange(target)
-        target.setRangeText(toStoredLineBreaks(target, text), start, end, 'end')
-        dispatchTextControlInputEvent(target, text, inputType)
+        // setRangeText places the caret by the raw length, so convert line breaks first.
+        target.setRangeText(toStoredLineBreaks(target, insertText), start, end, 'end')
+        dispatchTextControlInputEvent(target, insertText, inputType)
       }
       return createTextControlPastedResult({
         byteLength,
@@ -247,7 +262,6 @@ async function executeTextControlPaste(
       })
     }
 
-    const { start, end } = getSelectionRange(target)
     if (start !== end) {
       target.setRangeText('', start, end, 'end')
     }
@@ -255,7 +269,7 @@ async function executeTextControlPaste(
     let chunksWritten = 0
     let textIndex = 0
     // Preserve literal text; chunking only yields between DOM mutations for responsiveness.
-    while (textIndex < text.length) {
+    while (textIndex < insertText.length) {
       if (!isTextControlPasteTargetAvailable(target, continuePaste)) {
         if (chunksWritten > 0 && target.isConnected) {
           dispatchTextControlInputEvent(target, null, inputType)
@@ -270,17 +284,19 @@ async function executeTextControlPaste(
         })
       }
 
-      let nextIndex = getUtf8ChunkEndIndex(text, textIndex, chunkMaxBytes)
-      if (text[nextIndex - 1] === '\r' && text[nextIndex] === '\n') {
+      let nextIndex = getUtf8ChunkEndIndex(insertText, textIndex, chunkMaxBytes)
+      if (insertText[nextIndex - 1] === '\r' && insertText[nextIndex] === '\n') {
         nextIndex += 1
       }
-      const chunk = toStoredLineBreaks(target, text.slice(textIndex, nextIndex))
+      const stored = toStoredLineBreaks(target, insertText.slice(textIndex, nextIndex))
+      // Typing during a yield uses up room, so re-check before each chunk.
+      const chunk = source === 'programmatic' ? stored : clampToMaxLength(target, stored, 0)
       const caret = target.selectionStart ?? target.value.length
       target.setRangeText(chunk, caret, caret, 'end')
-      textIndex = nextIndex
+      textIndex = chunk.length < stored.length ? insertText.length : nextIndex
       chunksWritten += 1
 
-      if (textIndex < text.length) {
+      if (textIndex < insertText.length) {
         await (options.yieldToEventLoop ?? yieldToEventLoop)()
       }
     }

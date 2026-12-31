@@ -5,9 +5,10 @@ import type {
   AgentSessionStatusEvent,
   AgentSessionStatusSummary
 } from '../../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
-import type { JournalObserverResult } from '../../agent-session-journal/journal-observer-read'
-import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
+import type { JournalWriterCommit } from '../../agent-session-journal/writing/journal-writer-changes'
+import type { JournalObserverResult } from '../../agent-session-journal/status/journal-observer-read'
+import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import type {
   StructuredChatNamingFailure,
   StructuredAgentSessionEndedChild,
@@ -21,6 +22,7 @@ import type { StructuredAgentSessionStatusSink } from './structured-agent-sessio
 import { structuredSummaryConversationNaming } from './structured-agent-session-status-summary'
 
 export type StatusFeedSession = {
+  lastPlanWrite?: JournalWriterCommit['planWrite']
   journal: AgentSessionJournal | SqlAgentSessionJournal
   params: {
     location: AgentSessionConversationView['location']
@@ -86,6 +88,7 @@ export type StructuredAgentSessionStatusFeedDeps = {
 export type StructuredAgentSessionStatusSubscriber = {
   id: string
   emit: (event: AgentSessionStatusEvent) => void
+  rowsOnly?: true
   /** Which agents' sessions the reader is shown; a `removed` frame names only those. Absent: every agent. */
   readsAgent?: (agent: string) => boolean
 }
@@ -104,7 +107,7 @@ export type StatusPublication = {
 export function structuredAgentSessionNamingSnapshot(
   deps: StructuredAgentSessionStatusFeedDeps,
   sessionId?: string
-): AgentSessionStatusEvent {
+): Extract<AgentSessionStatusEvent, { type: 'snapshot' }> {
   const record = sessionId === undefined ? null : deps.getConversation(sessionId)
   const records =
     sessionId === undefined ? (deps.listConversations?.() ?? []) : record ? [record] : []
@@ -122,6 +125,24 @@ export function structuredAgentSessionNamingSnapshot(
   }
 }
 
+// Phones cancel a stream whose event exceeds 640 KiB; this many full-length names stay under it.
+const NAMES_PER_SNAPSHOT = 500
+
+/** Every chat's name, over as many snapshots as it takes: readers merge them. */
+export function structuredAgentSessionNamingSnapshots(
+  deps: StructuredAgentSessionStatusFeedDeps
+): AgentSessionStatusEvent[] {
+  const snapshot = structuredAgentSessionNamingSnapshot(deps)
+  const names = snapshot.conversationNames ?? []
+  if (names.length <= NAMES_PER_SNAPSHOT) {
+    return [snapshot]
+  }
+  return Array.from({ length: Math.ceil(names.length / NAMES_PER_SNAPSHOT) }, (_, index) => ({
+    ...snapshot,
+    conversationNames: names.slice(index * NAMES_PER_SNAPSHOT, (index + 1) * NAMES_PER_SNAPSHOT)
+  }))
+}
+
 /** Activity observers remain separate from descriptive provider reports. */
 export function notifyStructuredStatusObservers(
   deps: StructuredAgentSessionStatusFeedDeps,
@@ -137,7 +158,7 @@ export function notifyStructuredStatusObservers(
     return
   }
   try {
-    deps.onStatusChanged?.(summary, observation)
+    deps.onStatusChanged?.(summary, { ...observation, previousStatus: previous?.status })
   } catch (error) {
     deps.logger.warn('status observer failed', {
       scope: 'status-observer',

@@ -3,10 +3,10 @@ import type { GroupHookCheckResult } from '../../../shared/project/groups/projec
 import type { RepoCreateFailure } from '../../../shared/repository/creation/repo-create-failure-copy'
 import type {
   CloneTargetArgs,
-  CloneTargetCheck
+  CloneTargetCheck,
+  RepoCloneArgs
 } from '../../../shared/git/clone/clone-target-check'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
 import type {
   NestedRepoScanResult,
   ProjectGroup,
@@ -41,70 +41,32 @@ import type {
   BaseRefSearchResult,
   Repo
 } from '../../../shared/repository/repo-types'
+import type { RepoUpdate } from '../../../shared/rpc-contract/projects/repo-update'
 import type { WslMovedProject } from '../../../shared/wsl-move/wsl-moved-project'
-import type { HostRepoCatalogSnapshot } from '../../../shared/execution-host/host-repo-catalog-snapshot'
+import type { HostRepoCatalogSeed } from '../../../shared/execution-host/host-repo-catalog-snapshot'
 
 export type RepositoryApi = {
   list: () => Promise<Repo[]>
   /** Local projects a WSL host now owns: read-only, listed only for their existing chats. */
   listWslMoved: () => Promise<WslMovedProject[]>
   /** Saved WSL host project lists by environment id; desktop-only, never contacts a host. */
-  listHostCatalogSnapshots: () => Promise<Record<string, HostRepoCatalogSnapshot>>
+  listHostCatalogSnapshots: () => Promise<Record<string, HostRepoCatalogSeed>>
   add: (args: {
     path: string
     kind?: 'git' | 'folder'
     displayName?: string
-  }) => Promise<{ repo: Repo } | { error: string }>
+  }) => Promise<{ repo: Repo; alreadyExisted?: boolean } | { error: string }>
   removeForHost: (args: { repoId: string; hostId: string }) => Promise<void>
   reorder: (args: { orderedIds: string[] }) => Promise<{ status: 'applied' | 'rejected' }>
   reorderForHost: (args: {
     orderedIds: string[]
     hostId: string
   }) => Promise<{ status: 'applied' | 'rejected' }>
-  update: (args: {
-    repoId: string
-    hostId?: ExecutionHostId
-    updates: Partial<
-      Pick<
-        Repo,
-        | 'displayName'
-        | 'badgeColor'
-        | 'repoIcon'
-        | 'upstream'
-        | 'hookSettings'
-        | 'editorFormatter'
-        | 'worktreeBaseRef'
-        | 'worktreeBasePath'
-        | 'kind'
-        | 'issueSourcePreference'
-        | 'defaultJiraProject'
-        | 'externalWorktreeVisibilityPromptDismissedAt'
-        | 'externalWorktreeInboxBaselinePaths'
-        | 'importedExternalWorktreePaths'
-        | 'customWorktreeVisibilitySources'
-        | 'worktreeVisibilitySourcePreferences'
-        | 'projectGroupId'
-        | 'forkSyncMode'
-        | 'agentWorkspaceTrust'
-      >
-    > & {
-      projectGroupOrder?: number | null
-      externalWorktreeVisibility?: Repo['externalWorktreeVisibility'] | null
-      agentWorktreeVisibility?: Repo['agentWorktreeVisibility'] | null
-      sourceControlAi?: Repo['sourceControlAi'] | null
-      externalWorktreeDiscoverySuppressedAt?: Repo['externalWorktreeDiscoverySuppressedAt'] | null
-      hiddenAt?: Repo['hiddenAt'] | null
-      ghAccount?: GhAccountBinding | null
-      workspaceCleanupPolicy?: Repo['workspaceCleanupPolicy'] | null
-      browserProfileId?: string | null
-      importedExternalWorktreePathsBase?: string[]
-      forgottenWorktreePathsRestore?: string[]
-    }
-  }) => Promise<Repo>
+  update: (args: { repoId: string; hostId?: ExecutionHostId; updates: RepoUpdate }) => Promise<Repo>
   pickFolder: () => Promise<string | null>
   pickFolders: () => Promise<string[]>
   pickDirectory: () => Promise<string | null>
-  clone: (args: CloneTargetArgs) => Promise<Repo>
+  clone: (args: RepoCloneArgs) => Promise<Repo>
   checkCloneTarget: (args: CloneTargetArgs) => Promise<CloneTargetCheck>
   cloneAbort: () => Promise<void>
   create: (args: {
@@ -128,6 +90,7 @@ export type RepositoryApi = {
     wakeWslDistro?: boolean
   }) => Promise<string[]>
   searchBaseRefDetails: (args: {
+    wakeWslDistro?: boolean
     repoId: string
     query: string
     limit?: number
@@ -136,7 +99,7 @@ export type RepositoryApi = {
   onChanged: (callback: () => void) => () => void
 }
 
-export type SetProjectSecretBindingArgs =
+type SetProjectSecretBindingArgs =
   | { projectId: string; name: string; kind: 'host-vault'; literalValue: string }
   | {
       projectId: string

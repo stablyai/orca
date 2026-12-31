@@ -1,11 +1,12 @@
 /** Plain-language copy for why a UNC Windows-drive project can't be converted right now. */
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { WslWorktreeRepairBlockedRecord } from '../../../../shared/wsl-move/wsl-worktree-repair-types'
+import { wslUncDrivePathToWindows } from '#shared/file-access/wsl-paths'
+import type { WslWorktreeRepairBlockedRecord } from '#shared/wsl-move/wsl-worktree-repair-types'
 import type {
   WslDriveUncConversionBlocker,
   WslDriveUncConversionResult
-} from '../../../../shared/wsl-move/wsl-drive-unc-conversion-types'
+} from '#shared/wsl-move/wsl-drive-unc-conversion-types'
 import { wslDriveProjectBlockerMessage } from './wsl-drive-project-copy'
 
 export type WslDriveUncConversionProblem = Exclude<
@@ -14,7 +15,7 @@ export type WslDriveUncConversionProblem = Exclude<
 >
 
 /** `offline`: the project is offline, so only Remove (and a retry) can follow; never "keep using WSL". */
-export type WslDriveUncCopyContext = {
+type WslDriveUncCopyContext = {
   distro: string
   offline: boolean
   /** This computer's path of a repo; the id when it's gone. */
@@ -38,6 +39,7 @@ export function wslDriveUncConversionRetryable(result: WslDriveUncConversionProb
       (blocker) =>
         blocker.kind === 'drive-mounts-unreadable' ||
         blocker.kind === 'windows-git-missing' ||
+        blocker.kind === 'worktree-links-unreadable' ||
         // Stale or unreadable worktree records are fixed from Windows, then retried.
         (blocker.kind === 'wsl-authored-worktrees' &&
           !!blocker.records?.length &&
@@ -56,10 +58,22 @@ export function wslDriveUncConversionMessages(
       return result.blockers.flatMap((blocker) => refusalMessages(blocker, drivePath, context))
     case 'terminals-blocked':
       return [
-        translate(
-          'wslDriveUnc.terminalsBusy',
-          'Some terminals in this project are busy. Let them finish or close them, then try again.'
-        )
+        ...(result.blockers.some((blocker) => blocker.chats)
+          ? [
+              translate(
+                'wslDriveUnc.chatsBusy',
+                'Some chats in this project are working. Let them finish or stop them, then try again.'
+              )
+            ]
+          : []),
+        ...(result.blockers.every((blocker) => blocker.chats)
+          ? []
+          : [
+              translate(
+                'wslDriveUnc.terminalsBusy',
+                'Some terminals in this project are busy. Let them finish or close them, then try again.'
+              )
+            ])
       ]
     case 'pause-failed':
       return [
@@ -115,9 +129,12 @@ function singleMessage(
   drivePath: string,
   context: WslDriveUncCopyContext
 ): string {
+  // A project converts as one, so the refused repo may not be the one the user picked.
+  const refusedPath = blocker.kind === 'not-convertible' && context.repoPath?.(blocker.id)
+  const path = (refusedPath && wslUncDrivePathToWindows(refusedPath, context.distro)) || drivePath
   return (
-    (context.offline ? offlineBlockerMessage(blocker, drivePath, context) : null) ??
-    blockerMessage(blocker, drivePath, context.distro)
+    (context.offline ? offlineBlockerMessage(blocker, path, context) : null) ??
+    blockerMessage(blocker, path, context.distro)
   )
 }
 
@@ -187,6 +204,7 @@ function blockerMessage(
         'Orca is already converting a project. It finishes when Orca restarts.'
       )
     case 'windows-git-missing':
+    case 'worktree-links-unreadable':
       return wslDriveProjectBlockerMessage(blocker)
     case 'wsl-authored-worktrees':
       // No Repair here: worktree repair only takes a repo opened at its drive path, not a UNC one.

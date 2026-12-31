@@ -9,6 +9,8 @@ import {
   runNativeChatDockFit
 } from './native-chat-dock-fit'
 
+const ANSWER_FIELD_ATTRIBUTE = 'data-native-chat-answer-field'
+
 /** Keep the dock's controls reachable in a short pane: re-fit whenever an observed box or the dock's items change. */
 export function useNativeChatDockFit(dockRef: RefObject<HTMLElement | null>, active = true): void {
   useLayoutEffect(() => {
@@ -130,9 +132,14 @@ function watchNativeChatDock(root: HTMLElement, dock: HTMLElement): () => void {
   dock.addEventListener(NATIVE_CHAT_DOCK_INVALIDATE_EVENT, onInvalidate)
   // A capped field keeps its box while its text shrinks, so while a fallback holds, a change in
   // its content height (not every keystroke) asks for a pass that may lift the cap.
+  // Uncapped answer fields resize their own box (observed above); skipping them avoids duplicate passes.
   const input = (event: Event): void => {
     const field = event.target
-    if (!(field instanceof HTMLElement) || !root.hasAttribute(NATIVE_CHAT_DOCK_FIT_ATTRIBUTE)) {
+    if (
+      !(field instanceof HTMLElement) ||
+      field.hasAttribute(ANSWER_FIELD_ATTRIBUTE) ||
+      !root.hasAttribute(NATIVE_CHAT_DOCK_FIT_ATTRIBUTE)
+    ) {
       return
     }
     const height = field.scrollHeight

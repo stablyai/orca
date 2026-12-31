@@ -1,6 +1,6 @@
 import { hashKey, type QueryClient } from '@tanstack/react-query'
-import { GITHUB_WORK_ITEMS_BATCH_MAX } from '../../../../src/shared/github/work-items/work-item-types'
-import type { TaskProvider } from '../../../../src/shared/work-items/task-providers'
+import { GITHUB_WORK_ITEMS_BATCH_MAX } from '#shared/github/work-items/work-item-types'
+import type { TaskProvider } from '#shared/work-items/task-providers'
 import { translate } from '../../i18n/mobile-i18n'
 import { holdsRestoredHostQueryData } from '../../query/host-query-persistence'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -23,14 +23,15 @@ import { taskStreamKey } from '../screen-state/task-query-storage'
 import type { GitHubItemsPageResult, TasksWslWake } from './github-work-item-list-fetch'
 import {
   beginStreamInFlightSource,
+  readStreamSnapshotSource,
+  recordStreamSnapshotSource,
   type InFlightStreamSourceHandle
 } from './stream-snapshot-sources'
-import { readStreamSnapshotSource, recordStreamSnapshotSource } from './task-stream-cache-sync'
 import { streamFailure, type StreamFailureScope } from './task-stream-failures'
 import { initialGitHubStreamPagination } from './task-stream-pagination'
 import type { TaskStream } from './task-streams'
 
-export function githubPageToTaskListSnapshot(
+function githubPageToTaskListSnapshot(
   page: GitHubItemsPageResult,
   repoCount: number
 ): TaskListSnapshot {
@@ -101,7 +102,7 @@ type StreamReadPlanInput = {
   wakeWslDistro?: TasksWslWake
 }
 
-export type PlannedStreamRead = {
+type PlannedStreamRead = {
   key: string
   provider: TaskProvider
   gitlabView?: GitLabView

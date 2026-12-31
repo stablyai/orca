@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { salvagedOptional, salvagingArray } from '../../../../src/shared/validation/zod-salvage'
+import { salvagedOptional, salvagingArray } from '#shared/validation/zod-salvage'
 
 // Require only consumed fields so older hosts can omit unread history metadata.
 
@@ -39,6 +39,10 @@ const gitHistoryBranchRangeSchema = z.looseObject({
 // items is read unguarded; salvage individual malformed rows instead of discarding the whole history.
 export const gitHistoryResultSchema = z.looseObject({
   items: salvagingArray(gitHistoryItemSchema),
+  currentRef: salvagedOptional(
+    'currentRef',
+    z.looseObject({ revision: salvagedOptional('revision', z.string()) })
+  ),
   hasMore: salvagedOptional('hasMore', z.boolean()),
   // Older hosts ignore branchOnly and skip, so these echoes are how a client knows they applied.
   branch: salvagedOptional('branch', gitHistoryBranchRangeSchema),

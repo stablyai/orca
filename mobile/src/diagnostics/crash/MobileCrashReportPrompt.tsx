@@ -12,7 +12,7 @@ import { SheetSecondaryButton } from '../../components/sheets/SheetSecondaryButt
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { currentAppStateStatus } from '../../platform/app-state-status'
 import { SettingsNote } from '../../settings/settings-screen-frame'
-import { radii, spacing, typography } from '../../theme/mobile-theme'
+import { pressedStyle, radii, spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import {
@@ -154,7 +154,13 @@ export function MobileCrashReportPrompt() {
 
   return (
     <>
-      <BottomDrawer visible={visible} onClose={close} onAfterClose={askNext} dismissible={!sending}>
+      <BottomDrawer
+        visible={visible}
+        onClose={close}
+        onAfterClose={askNext}
+        // A failed send already keeps the report for the next launch.
+        dismissible={!sending && (failed || !notes.trim())}
+      >
         {report ? (
           <View>
             <SheetHeader
@@ -197,7 +203,7 @@ export function MobileCrashReportPrompt() {
             <Pressable
               accessibilityRole="button"
               accessibilityState={{ expanded: detailsOpen }}
-              style={styles.detailsToggle}
+              style={({ pressed }) => [styles.detailsToggle, pressed && pressedStyle]}
               onPress={() => setDetailsOpen((open) => !open)}
             >
               {detailsOpen ? (

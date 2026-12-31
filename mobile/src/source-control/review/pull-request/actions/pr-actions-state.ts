@@ -1,15 +1,12 @@
-import type {
-  GitHubPRMergeMethod,
-  PRInfo
-} from '../../../../../../src/shared/github/pull-requests/pull-request-types'
+import type { GitHubPRMergeMethod, PRInfo } from '#shared/github/pull-requests/pull-request-types'
 import {
   resolveGitHubPRMergeState,
   type GitHubPRMergeStateKind
-} from '../../../../../../src/shared/github/pull-requests/merge/pull-request-merge-state'
+} from '#shared/github/pull-requests/merge/pull-request-merge-state'
 import {
   resolveGitHubPRStackMergeDecision,
   type GitHubPRStackMergeBlocker
-} from '../../../../../../src/shared/github/pull-requests/merge/pull-request-stack-merge'
+} from '#shared/github/pull-requests/merge/pull-request-stack-merge'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { presentGitLabMerge } from '../mobile-gitlab-merge-presentation'
 

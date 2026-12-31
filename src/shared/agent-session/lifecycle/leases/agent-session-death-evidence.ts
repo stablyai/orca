@@ -9,6 +9,9 @@ export type AgentSessionDeathEvidence = {
   resumeByMail?: true
   /** Orca closed an idle provider after a clean turn with no active failure; follow-up mail resumes it. */
   evictedIdle?: true
+  /** Orca stopped the provider because its output could not be saved on a full disk. The exit row can
+   *  fail on that disk too, so a later settlement names the cause from here. */
+  hostDiskFull?: true
   /** Last liveness proof by the transport holder; absent for surface release, failed start or older evidence. */
   lastProvenAliveAt?: number
   /** Quit/update/crash when the provider died with its runtime; absent for independent/unknown death. Keep open strings and read with isAgentSessionOrcaStopCause. */

@@ -1,6 +1,6 @@
 import { specPaths, type CommandSpec } from './command-spec'
-import { levenshtein } from '../../shared/text/edit-distance'
-import { isTerminalHandle } from '../../shared/terminal/terminal-handle-prefix'
+import { levenshtein } from '#shared/text/edit-distance'
+import { isTerminalHandle } from '#shared/terminal/terminal-handle-prefix'
 import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 
 const SUGGESTION_THRESHOLD = 3
@@ -8,6 +8,14 @@ const MAX_SUGGESTIONS = 3
 
 // Distance 1 recovers remov→remove without suggesting deletion for move.
 const DESTRUCTIVE_INTENT_THRESHOLD = 1
+
+// Likely guesses whose real commands are too many edits away.
+const COMMAND_ALTERNATIVES = new Map([
+  [
+    'orchestration task-show',
+    ['orchestration dispatch-show --task <task_id>', 'orchestration task-list --run <run_id>']
+  ]
+])
 
 function finalToken(path: string[]): string {
   return path.at(-1) ?? ''
@@ -41,7 +49,7 @@ function intendsDestruction(inputToken: string, verbs: Set<string> | undefined):
   return false
 }
 
-export type CommandErrorData = {
+type CommandErrorData = {
   suggestions: string[]
   nextSteps: string[]
 }
@@ -111,6 +119,7 @@ function terminalFlagSuggestion(specs: CommandSpec[], commandPath: string[]): st
 
 export function unknownCommandData(specs: CommandSpec[], commandPath: string[]): CommandErrorData {
   const suggestions = [
+    ...(COMMAND_ALTERNATIVES.get(commandPath.slice(0, 2).join(' ')) ?? []),
     ...terminalFlagSuggestion(specs, commandPath),
     ...suggestCommands(specs, commandPath)
   ].slice(0, MAX_SUGGESTIONS)
@@ -121,7 +130,7 @@ export function unknownCommandData(specs: CommandSpec[], commandPath: string[]):
   return { suggestions, nextSteps }
 }
 
-export type FlagErrorData = {
+type FlagErrorData = {
   validFlags: string[]
   suggestions: string[]
   nextSteps: string[]
@@ -144,9 +153,24 @@ function suggestFlags(flag: string, validFlags: string[]): string[] {
     : ranked
 }
 
-export function unknownFlagData(flag: string, validFlags: string[]): FlagErrorData {
+// Flags borrowed from sibling commands can be closer in spelling to unrelated switches.
+const FLAG_ALTERNATIVES = new Map([
+  ['repo list --on', 'environment'],
+  ['worktree ps --on', 'environment'],
+  ['bot item done --comment', 'note']
+])
+
+export function unknownFlagData(
+  flag: string,
+  validFlags: string[],
+  command: string
+): FlagErrorData {
   const sortedValid = [...validFlags].sort((a, b) => a.localeCompare(b))
-  const suggestions = suggestFlags(flag, sortedValid)
+  const alternative = FLAG_ALTERNATIVES.get(`${command} --${flag}`)
+  const suggestions =
+    alternative && validFlags.includes(alternative)
+      ? [alternative]
+      : suggestFlags(flag, sortedValid)
   const nextSteps: string[] = []
   if (suggestions.length > 0) {
     nextSteps.push(`Did you mean: ${suggestions.map((name) => `--${name}`).join(', ')}`)

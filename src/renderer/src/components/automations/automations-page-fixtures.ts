@@ -1,14 +1,8 @@
-import type {
-  Automation,
-  AutomationBotTarget
-} from '../../../../shared/automations/automation-definition'
-import { mascotAvatar } from '../../../../shared/bot-avatar'
-import type { Bot } from '../../../../shared/bot-types'
-import type {
-  AutomationRun,
-  AutomationRunUsage
-} from '../../../../shared/automations/history/automation-run'
-import { hostStableKey } from '../../../../shared/automations/ownership/automation-owner-key'
+import type { Automation, AutomationBotTarget } from '#shared/automations/automation-definition'
+import { mascotAvatar } from '#shared/bot-avatar'
+import type { Bot } from '#shared/bot-types'
+import type { AutomationRun, AutomationRunUsage } from '#shared/automations/history/automation-run'
+import { hostStableKey } from '#shared/automations/ownership/automation-owner-key'
 import {
   automationListRowKey,
   type AutomationListRow

@@ -49,7 +49,6 @@ export type TerminalPastePlan = {
 export type TerminalPasteTextOptions = {
   forceBracketedPaste?: boolean
   forceBracketedPasteForMultiline?: boolean
-  liveAgentOwnsPane?: boolean
   windowsInputRecordNewline?: WindowsInputRecordNewline
 }
 

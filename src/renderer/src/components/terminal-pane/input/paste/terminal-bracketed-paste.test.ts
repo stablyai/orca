@@ -1,9 +1,4 @@
 import { describe, expect, it, vi } from 'vitest'
-import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
-import type { PaneForegroundAgentEntry } from '@/store/slices/agent-status/pane-authority/pane-foreground-agent'
-import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import { resolveProtectedMultilinePasteOptionsForPane } from './terminal-agent-paste-bracketing'
-import { pasteTextIntoTerminalPane } from './terminal-pane-paste-dispatch'
 import {
   markTerminalBracketedPasteInterrupted,
   observeTerminalBracketedPasteModeOutput,
@@ -64,71 +59,5 @@ describe('terminal bracketed paste policy', () => {
     pasteTerminalText(terminal, 'commit')
 
     expect(observedIgnoreValues).toEqual([false])
-  })
-
-  const leafId = '11111111-1111-4111-8111-111111111111'
-  const paneKey = `tab-1:${leafId}`
-  const claudeRow: AgentStatusEntry = {
-    paneKey,
-    state: 'done',
-    prompt: '',
-    updatedAt: 1,
-    stateStartedAt: 1,
-    stateHistory: [],
-    agentType: 'claude'
-  }
-  const claudeForeground: PaneForegroundAgentEntry = { agent: 'claude', shellForeground: false }
-  const shellForeground: PaneForegroundAgentEntry = { agent: null, shellForeground: true }
-  const otherProgramForeground: PaneForegroundAgentEntry = {
-    agent: null,
-    routingRevoked: true,
-    shellForeground: false
-  }
-
-  it.each([
-    { pane: 'live agent', foreground: claudeForeground, row: undefined, stripped: false },
-    { pane: 'agent known only by its row', foreground: undefined, row: claudeRow, stripped: false },
-    { pane: 'plain shell', foreground: undefined, row: undefined, stripped: true },
-    {
-      pane: 'shell with a dead agent row',
-      foreground: shellForeground,
-      row: claudeRow,
-      stripped: true
-    },
-    {
-      pane: 'editor with a dead agent row',
-      foreground: otherProgramForeground,
-      row: claudeRow,
-      stripped: true
-    }
-  ])('after Ctrl+C, single-line paste in $pane: stripped=$stripped', async (scenario) => {
-    const terminal = createTerminal(true)
-    const observedIgnoreValues: (boolean | undefined)[] = []
-    terminal.paste.mockImplementation(() => {
-      observedIgnoreValues.push(terminal.options.ignoreBracketedPasteMode)
-    })
-    markTerminalBracketedPasteInterrupted(terminal)
-
-    await pasteTextIntoTerminalPane({
-      pane: { id: 1, leafId, terminal },
-      text: 'x'.repeat(2048),
-      source: 'keyboard',
-      ptyId: 'pty-1',
-      runtime: { kind: 'local', platform: 'win32', runtimeKey: 'local:win32' },
-      transport: undefined,
-      inputKind: 'driving',
-      isTargetCurrent: () => true,
-      canContinue: () => true,
-      planOptions: resolveProtectedMultilinePasteOptionsForPane({
-        isWindowsClient: true,
-        hostPlatform: 'win32',
-        agentStatusByPaneKey: acceptedAgentStatuses(scenario.row ? [[paneKey, scenario.row]] : []),
-        paneForegroundAgentByPaneKey: scenario.foreground ? { [paneKey]: scenario.foreground } : {},
-        tabId: 'tab-1',
-        leafId
-      })
-    })
-
-    expect(observedIgnoreValues).toEqual([scenario.stripped])
   })
 })

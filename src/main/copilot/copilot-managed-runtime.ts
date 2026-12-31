@@ -6,7 +6,7 @@ import { followLatestRelease } from '../node-runtime/managed-runtime-latest-rele
 import { githubLatestReleaseAsset } from '../node-runtime/github-latest-release'
 import { requireRuntimeAnswersVersion } from '../node-runtime/managed-runtime-version-check'
 import { isMuslHost } from '../node-runtime/linux-libc-probe'
-import { parseCliVersion } from '../../shared/app-lifecycle/identity/app-version'
+import { parseCliVersion } from '#shared/app-lifecycle/identity/app-version'
 
 const LABEL = 'GitHub Copilot'
 

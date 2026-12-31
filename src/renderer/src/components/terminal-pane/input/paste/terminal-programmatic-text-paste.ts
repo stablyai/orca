@@ -55,16 +55,17 @@ export async function handleTerminalProgrammaticTextPaste({
       ptyId
     })
   const platform = getShortcutPlatform()
-  const planOptions = worktreeId
-    ? protectedPanePasteOptions({
-        platform,
-        isWindowsClient: platform === 'win32',
-        worktreeId,
-        tabId,
-        leafId: pane.leafId,
-        transport
-      })
-    : undefined
+  const planOptions =
+    worktreeId && /[\r\n]/.test(detail.text)
+      ? protectedPanePasteOptions({
+          platform,
+          isWindowsClient: platform === 'win32',
+          worktreeId,
+          tabId,
+          leafId: pane.leafId,
+          transport
+        })
+      : undefined
   const result = await pasteTextIntoTerminalPane({
     planOptions,
     pane,

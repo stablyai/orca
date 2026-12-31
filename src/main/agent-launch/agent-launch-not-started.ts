@@ -25,3 +25,27 @@ export function trackTerminalSpawnDispatch(): TerminalSpawnDispatch {
       !dispatched && notStarted !== undefined && notStarted.error === error
   }
 }
+
+/** Per launch: a worktree create that failed with no checkout or branch left, so no agent ran either. */
+export type WorktreeCreateRefusal = {
+  onEffectLeft: () => void
+  rethrow: (error: unknown) => never
+  refused: (error: unknown) => boolean
+}
+
+export function trackWorktreeCreateRefusal(): WorktreeCreateRefusal {
+  let effectLeft = false
+  let refusal: { error: unknown } | undefined
+  return {
+    onEffectLeft: () => {
+      effectLeft = true
+    },
+    rethrow: (error) => {
+      if (!effectLeft) {
+        refusal = { error }
+      }
+      throw error
+    },
+    refused: (error) => refusal !== undefined && refusal.error === error
+  }
+}

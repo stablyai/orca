@@ -1,9 +1,9 @@
 // Drive files as the Drive, Docs and Sheets commands name them: an id or any Google link to one,
 // a folder also by its name, and one summary shape for every answer.
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
-import type { DriveFileSummary } from '../../shared/google/google-files-types'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import type { DriveFileSummary } from '#shared/google/google-files-types'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
 
 export const DRIVE = 'https://www.googleapis.com/drive/v3'
@@ -39,19 +39,24 @@ export type DriveFile = z.infer<typeof DriveFileSchema>
 const ID = /^[A-Za-z0-9_-]{19,}$/
 const LINKED_ID = [
   /\/(?:document|spreadsheets|presentation|drawings|forms|file)\/(?:u\/\d+\/)?d\/([A-Za-z0-9_-]+)/,
-  /\/folders\/([A-Za-z0-9_-]+)/,
-  /[?&]id=([A-Za-z0-9_-]+)/
+  /\/folders\/([A-Za-z0-9_-]+)/
 ]
 
 /** The id in a Drive, Docs or Sheets link, or the id itself; null for anything else. */
 export function driveIdOf(ref: string): string | null {
   const trimmed = ref.trim()
   if (/^https:\/\/(docs|drive|sheets)\.google\.com\//.test(trimmed)) {
+    // URL deletes line breaks and tabs, which would glue the next pasted line onto the id.
+    const url = new URL(trimmed.replace(/[\t\r\n].*/s, ''))
     for (const pattern of LINKED_ID) {
-      const id = pattern.exec(trimmed)?.[1]
+      const id = pattern.exec(url.pathname)?.[1]
       if (id) {
         return id
       }
+    }
+    const id = /^[A-Za-z0-9_-]+/.exec(url.searchParams.get('id') ?? '')?.[0]
+    if (id) {
+      return id
     }
     throw new GoogleToolError(
       'That Google link has no file id Orca can use. Use the id `orca drive search` prints.'
@@ -161,7 +166,9 @@ export async function resolveFolder(
   )
   url.searchParams.set(
     'fields',
-    purpose === 'search' ? 'files(id,name)' : 'nextPageToken,incompleteSearch,files(id,name)'
+    purpose === 'search'
+      ? 'nextPageToken,files(id,name)'
+      : 'nextPageToken,incompleteSearch,files(id,name)'
   )
   url.searchParams.set('pageSize', String(MAX_FOLDER_CANDIDATES))
   url.searchParams.set('includeItemsFromAllDrives', 'true')
@@ -189,7 +196,7 @@ export async function resolveFolder(
       )
     }
     // A read-only search can show partial results. A write needs an unambiguous target.
-    if (purpose === 'search') {
+    if (purpose === 'search' && matches.size > 0) {
       break
     }
     const token = page.nextPageToken
@@ -197,6 +204,9 @@ export async function resolveFolder(
       page.incompleteSearch ||
       (token && (tokens.has(token) || tokens.size + 1 >= MAX_FOLDER_LIST_PAGES))
     ) {
+      if (purpose === 'search') {
+        break
+      }
       throw new GoogleToolError(
         `Drive returned an incomplete folder search for "${inlineName(trimmed)}". Pass the folder id or link.`
       )

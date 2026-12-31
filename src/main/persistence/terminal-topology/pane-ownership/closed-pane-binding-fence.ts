@@ -1,19 +1,19 @@
-// Layout-owner builds fence removed panes against late spawns that would recreate missing membership.
+// Fence removed panes against late spawns that would recreate missing membership.
 
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
-import { patchDeltaWorktreeKeysBetween } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-patch-lineage'
-import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import { patchDeltaWorktreeKeysBetween } from '#shared/workspace-layout/persistence/workspace-layout-session-patch-lineage'
+import type { LayoutCommand } from '#shared/workspace-layout/workspace-layout-command-types'
 import type {
   BatchableDurableProfileStateMutation,
   DurableProfileStateMutation
 } from '../../loading-store/store-runtime-state'
-import { diffStringSets } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
+import { diffStringSets } from '#shared/workspace-layout/layout-cache-oracle-diff'
 import {
   failMainLayoutCacheOracle,
   isMainLayoutCacheOracleEnabled
-} from '../../../runtime/terminal/surface/layout-cache-oracle-gate'
+} from '../layout-cache-oracle-gate'
 
 // Five minutes covers credential/connect/relay waits; unique pane IDs make longer fences harmless apart from memory.
 export const CLOSED_PANE_BINDING_FENCE_MS = 5 * 60_000

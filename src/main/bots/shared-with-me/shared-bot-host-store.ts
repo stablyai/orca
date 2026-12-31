@@ -5,14 +5,15 @@
 import { readFile, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { BotTeamShareOffer } from '../../../shared/bots/bot-team-share-seal'
-import { BotShareIdSchema, type BotShareAnswered } from '../../../shared/bots/bot-team-shares'
+import { BotTeamShareOffer } from '#shared/bots/sharing/bot-team-share-seal'
+import { BotShareIdSchema, type BotShareAnswered } from '#shared/bots/sharing/bot-team-shares'
 import { ResumeCredential } from './shared-bot-resume-credential'
-import { writeSecureFileAsync } from '../../../shared/secure-storage/secure-file-async-write'
-import { NODE_PAIRED_E2EE_PRIMITIVES } from '../../../shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
+import { SharedBotRenewals } from './shared-bot-renewals'
+import { writeSecureFileAsync } from '#shared/secure-storage/secure-file-async-write'
+import { NODE_PAIRED_E2EE_PRIMITIVES } from '#shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
 import nacl from 'tweetnacl'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { isMissingFileError } from '../../runtime/rpc/server/pairing/device-registry-corruption'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 export const SHARED_BOT_HOSTS_FILENAME = 'shared-bot-hosts.json'
 
@@ -61,6 +62,8 @@ export type SharedBotPhone = z.infer<typeof SharedBotPhone>
 const SharedBotHostEntry = lazyZodSchema(() =>
   z.looseObject({
     shareId: BotShareIdSchema,
+    // The Orca account it is kept for, always saved with it; absent from an older build's.
+    account: Text.optional(),
     // The paired-server id the app routes this host's calls by; minted once, kept for the share's life.
     environmentId: Text,
     botId: Text,
@@ -182,6 +185,8 @@ const shareIdOf = (raw: unknown): string | undefined =>
   typeof raw === 'object' && raw !== null && 'shareId' in raw && typeof raw.shareId === 'string'
     ? raw.shareId
     : undefined
+const accountOf = (raw: unknown): unknown =>
+  typeof raw === 'object' && raw !== null && 'account' in raw ? raw.account : undefined
 
 /** Read once at start; every change is kept in memory at once and written behind, in order. */
 export class SharedBotHostStore {
@@ -194,13 +199,19 @@ export class SharedBotHostStore {
   // The file is there but not one this build reads: it is never written over.
   private unreadable = false
   private writes: Promise<void> = Promise.resolve()
+  private readonly renewals = new SharedBotRenewals(() => this.write(this.entries))
   private writeSeq = 0
   private unsaved = false
   // Hosts whose share ended this launch: their calls still answer, as no longer shared.
   private readonly removed = new Set<string>()
   private readonly removedListeners = new Set<() => void>()
 
-  constructor(userDataPath: string) {
+  constructor(
+    userDataPath: string,
+    /** A server's: only what is kept for this account now is readable. Absent, everything kept is. */
+    private readonly reader?: () => string | null,
+    private readonly corruptFile: 'preserve' | 'setAside' = 'setAside'
+  ) {
     this.path = join(userDataPath, SHARED_BOT_HOSTS_FILENAME)
   }
 
@@ -211,14 +222,14 @@ export class SharedBotHostStore {
       file = parseFile(await readFile(this.path, 'utf8'))
     } catch (error) {
       // No file is no shares.
-      if (isMissingFileError(error)) {
+      if (isFileMissing(error)) {
         this.entries = []
         this.unreadable = false
         this.readWhole = true
         return
       }
       // Not JSON: set aside for recovery by hand, so a fresh file can take new shares.
-      if (error instanceof SyntaxError) {
+      if (this.corruptFile === 'setAside' && error instanceof SyntaxError) {
         try {
           await rename(this.path, `${this.path}.corrupt-${Date.now()}`)
           setAside = true
@@ -245,6 +256,24 @@ export class SharedBotHostStore {
   /** Whether the last load read every kept share, so one missing from `list` is not kept. */
   readEveryShare(): boolean {
     return this.readWhole
+  }
+
+  /** The kept shares anyone here may use. One without an account is nobody's until the cloud lists it. */
+  readable(among: readonly SharedBotHostEntry[] = this.entries): readonly SharedBotHostEntry[] {
+    if (!this.reader) {
+      return among
+    }
+    const account = this.reader()
+    return account === null ? [] : among.filter((entry) => entry.account === account)
+  }
+
+  /** Share ids kept for an account other than `account`; every one for null. */
+  keptForOthers(account: string | null): Set<string> {
+    const others = [...this.entries, ...this.kept.shares].filter((raw) => {
+      const saved = accountOf(raw)
+      return account === null || (saved !== undefined && saved !== account)
+    })
+    return new Set(others.flatMap((raw) => shareIdOf(raw) ?? []))
   }
 
   list(): readonly SharedBotHostEntry[] {
@@ -346,8 +375,13 @@ export class SharedBotHostStore {
     return this.removed.has(environmentId)
   }
 
+  noteRenewed(shareId: string, renewedAt: number): void {
+    this.entries = this.renewals.record(this.entries, shareId, renewedAt)
+  }
+
   /** Every write so far is on disk. */
   flushed(): Promise<void> {
+    this.renewals.flush()
     return this.writes
   }
 
@@ -361,6 +395,7 @@ export class SharedBotHostStore {
     const declined = [...this.declinedAt.values(), ...this.kept.declined]
     const payload = { ...this.kept.top, v: 1, shares: [...entries, ...this.kept.shares], declined }
     const contents = JSON.stringify(payload, null, 2)
+    this.renewals.includedInWrite()
     const seq = ++this.writeSeq
     this.unsaved = false
     const onError = (error: unknown) => {

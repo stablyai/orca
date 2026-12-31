@@ -26,7 +26,7 @@ export const NATIVE_CHAT_TOOL_ACTIVITY_COPY = {
 } as const
 
 /** Shell-command rows use terminal activity wording/glyphs rather than named-tool presentation. */
-export const COMMAND_TOOL_NAMES: ReadonlySet<string> = new Set([
+const COMMAND_TOOL_NAMES: ReadonlySet<string> = new Set([
   'bash',
   'shell',
   'powershell',
@@ -45,7 +45,7 @@ export function isCommandToolName(name: string): boolean {
   return COMMAND_TOOL_NAMES.has(name.trim().toLowerCase())
 }
 
-export type NativeChatActiveToolDescriptor = {
+type NativeChatActiveToolDescriptor = {
   key: 'runningPreview' | 'runningCommand' | 'runningNamedPreview' | 'runningNamed'
   toolName: string
   preview: string
@@ -108,11 +108,4 @@ export function selectActiveToolCall(
     }
   }
   return null
-}
-
-/** Fallback summary when no per-tool summary is available. */
-export function formatToolCallCount(callCount: number): string {
-  return callCount === 1
-    ? NATIVE_CHAT_TOOL_ACTIVITY_COPY.countOne
-    : NATIVE_CHAT_TOOL_ACTIVITY_COPY.countN.replaceAll('{{value0}}', String(callCount))
 }
