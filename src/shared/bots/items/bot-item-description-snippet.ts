@@ -10,17 +10,21 @@ export type BotItemDescriptionFields = {
 
 const BOT_ITEM_DESCRIPTION_SNIPPET_LIMIT = 240
 
-// Far more than a preview needs, so most long descriptions are not read whole.
-const BOT_ITEM_DESCRIPTION_SCAN_LENGTH = 4_096
+// Usually more than a preview needs, so most long descriptions are not read whole.
+const BOT_ITEM_DESCRIPTION_FIRST_SCAN_LENGTH = 1_024
 
 export function botItemDescriptionSnippet(text: string): string {
-  // Stop at a line's end: a link cut in half would show its address.
-  const scanEnd = text.indexOf('\n', BOT_ITEM_DESCRIPTION_SCAN_LENGTH)
-  let plain = markdownPlainText(scanEnd === -1 ? text : text.slice(0, scanEnd), {
-    isWholeSource: true
-  })
-  if (scanEnd !== -1 && plain.length <= BOT_ITEM_DESCRIPTION_SNIPPET_LIMIT) {
-    plain = markdownPlainText(text, { isWholeSource: true })
+  let scanLength = BOT_ITEM_DESCRIPTION_FIRST_SCAN_LENGTH
+  while (true) {
+    // Stop at a line's end: a link cut in half would show its address.
+    const scanEnd = text.indexOf('\n', scanLength)
+    const plain = markdownPlainText(scanEnd === -1 ? text : text.slice(0, scanEnd), {
+      isWholeSource: true
+    })
+    // Twice the limit keeps a table header that lost its delimiter row at the cut out of the preview.
+    if (scanEnd === -1 || plain.length > 2 * BOT_ITEM_DESCRIPTION_SNIPPET_LIMIT) {
+      return clipAtWord(plain, BOT_ITEM_DESCRIPTION_SNIPPET_LIMIT)
+    }
+    scanLength = 2 * scanEnd
   }
-  return clipAtWord(plain, BOT_ITEM_DESCRIPTION_SNIPPET_LIMIT)
 }
