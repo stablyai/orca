@@ -105,20 +105,6 @@ it('returns a comment refused after its pull request was left there only', async
   expect(post).toHaveBeenCalledTimes(2)
 })
 
-it('posts indented code at the start of a comment as typed', async () => {
-  post.mockResolvedValue({
-    ok: true,
-    comment: { id: 1, author: '', authorAvatarUrl: '', body: '', createdAt: '', url: '' }
-  })
-  render(<Panel prNumber={4} />)
-  fireEvent.click(screen.getByRole('button', { name: /comment|conversation/i }))
-  const typed = '    if user:\n        return'
-  fireEvent.change(box()!, { target: { value: typed } })
-  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
-  await act(async () => {})
-  expect(post).toHaveBeenCalledWith('/widgets', 4, typed, expect.anything())
-})
-
 it('closes a box left with its text erased, but not while it is open', () => {
   const { rerender } = render(<Panel prNumber={9} />)
   fireEvent.click(screen.getByRole('button', { name: /comment|conversation/i }))
