@@ -1,3 +1,4 @@
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { EventEmitter } from 'node:events'
 import * as fs from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -25,10 +26,22 @@ import { OWNERSHIP_HELD_INPUT_SETTLED_CHANNEL } from '#shared/window-ownership/w
 import { createBackendCoreIpcHost } from '../../backend/backend-core-ipc-host'
 import { registerBackendDesktopCoreCalls } from '../../backend/backend-desktop-core-ipc-registration'
 import { createBackendDesktopCapabilities } from '../../backend-desktop/backend-desktop-capabilities'
+import { createDetachedNativeSettingsProjection } from '../../core-desktop/native-settings-projection'
+import type { DaemonPtyAdapter } from '../../daemon/providers/adapter/daemon-pty-adapter'
+import {
+  installDaemonProvider,
+  shutdownDaemon
+} from '../../daemon/providers/lifecycle/daemon-provider-state'
 import type { IpcHandleListener } from '../lazy-ipc-group'
 import { AgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { setAgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import type { Store } from '../../persistence/loading-store/store'
+import { installBackendTrayAndQuit } from '../../startup/backend-tray-and-quit'
+import {
+  consumeQuitAndStopAllSessionsRequest,
+  quitAfterRendererStoppedAllSessions,
+  quitAndStopAllSessionsFromUserCommand
+} from '../../startup/main-window/main-window-actions'
 import { registerAppWindow, resetAppWindowRegistryForTests } from '../../window/app-window-registry'
 import { registerClipboardHandlers } from '../../window/clipboard/clipboard-ipc-handlers'
 import { createBackendWindowHostBridge } from '../../window/ownership/backend-window-host-bridge'
@@ -47,11 +60,15 @@ const mocks = vi.hoisted(
         })
       | null
     userDataDir: string
+    showMessageBox: ReturnType<typeof vi.fn>
+    appQuit: ReturnType<typeof vi.fn>
   } => ({
     handlers: new Map(),
     wins: new Map(),
     ipc: null,
-    userDataDir: ''
+    userDataDir: '',
+    showMessageBox: vi.fn(),
+    appQuit: vi.fn()
   })
 )
 
@@ -72,7 +89,8 @@ vi.mock('electron', async () => {
       getAppPath: () => tmpdir(),
       isPackaged: false,
       on: vi.fn(),
-      off: vi.fn()
+      off: vi.fn(),
+      quit: mocks.appQuit
     },
     BrowserWindow: {
       getAllWindows: () => [...mocks.wins.values()],
@@ -80,6 +98,7 @@ vi.mock('electron', async () => {
       fromId: () => null
     },
     clipboard: {},
+    dialog: { showMessageBox: mocks.showMessageBox },
     ipcMain: ipc,
     Menu: {},
     nativeImage: {},
@@ -107,9 +126,10 @@ const ONE_PIXEL_PNG = Buffer.from(
 )
 
 function createWorkspaceStore(workspaceDir: string): Store {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Authorization reads only these Store accessors.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Core calls use only this Store subset.
   return {
     getSettings: () => ({ workspaceDir }),
+    onSettingsChanged: () => () => undefined,
     getRepos: () => [],
     getProjects: () => [],
     getProjectGroups: () => [],
@@ -153,7 +173,8 @@ function createCoreCallsPair(
   const disposeCoreCalls = registerBackendDesktopCoreCalls({
     registrar: coreIpc.registrar,
     store,
-    runtime: { parts: { chatHost: { ensureStructuredAgentSessionHost } } }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture never requests terminal restoration.
+    runtime: { parts: { chatHost: { ensureStructuredAgentSessionHost } } } as OrcaRuntimeService
   })
   const { port1, port2 } = new MessageChannel()
   let forwarderControl:
@@ -186,6 +207,7 @@ function createCoreCallsPair(
     { limits: BACKEND_RUNTIME_RPC_LIMITS }
   )
   const backendClient = {
+    readRuntimeControl: mainRpc.call.bind(mainRpc),
     callRuntimeControl: (
       method: string,
       params: unknown,
@@ -411,6 +433,123 @@ describe('desktop:core path authorization, attachments, and backend-death cancel
     } finally {
       bridge.dispose()
       pair.dispose()
+    }
+  })
+
+  it('binds Quit Completely to the backend that was confirmed across replacement and loss', async () => {
+    const prevOwner = process.env.ORCA_DESKTOP_CORE_OWNER
+    process.env.ORCA_DESKTOP_CORE_OWNER = 'backend'
+    mocks.showMessageBox.mockReset()
+    mocks.appQuit.mockReset()
+    const pair = createCoreCallsPair(createWorkspaceStore(tempRoot))
+    const connection: {
+      connected: boolean
+      unavailable: boolean
+      phase: 'ready'
+      incarnation: string | null
+    } = {
+      connected: true,
+      unavailable: false,
+      phase: 'ready',
+      incarnation: 'inc-1'
+    }
+    const trayAndQuit = installBackendTrayAndQuit({
+      backend: { ...pair.backendClient, getConnectionState: () => ({ ...connection }) },
+      nativeSettings: createDetachedNativeSettingsProjection(tempRoot),
+      hangWatchdog: null
+    })
+    // Empty daemon inventory proves a lost backend is treated as "cannot", never "nothing to stop".
+    const emptyAdapter = {
+      protocolVersion: 1,
+      listSessions: async () => [],
+      hasRetiredForIdle: () => false,
+      disconnectOnly: async () => {},
+      dispose: () => {}
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stop-all reads only these adapter members.
+    installDaemonProvider(null, emptyAdapter as unknown as DaemonPtyAdapter)
+
+    const sent: [string, unknown][] = []
+    const mainWc = Object.assign(new EventEmitter(), {
+      id: 201,
+      sent,
+      send: (ch: string, payload?: unknown) => sent.push([ch, payload]),
+      isDestroyed: () => false,
+      isLoadingMainFrame: () => false
+    })
+    const mainWin = Object.assign(new EventEmitter(), {
+      id: 201,
+      webContents: mainWc,
+      isDestroyed: () => false,
+      isVisible: () => true,
+      isMinimized: () => false,
+      isFocused: () => true,
+      show: vi.fn(),
+      focus: vi.fn(),
+      restore: vi.fn()
+    })
+    mocks.wins.set(201, mainWin)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: main window actions read only this BrowserWindow subset.
+    registerAppWindow(mainWin as unknown as BrowserWindow, { kind: 'main', restore: 'window-list' })
+
+    try {
+      mocks.showMessageBox
+        .mockImplementationOnce(async () => {
+          connection.incarnation = 'inc-2'
+          return { response: 0 }
+        })
+        .mockResolvedValueOnce({ response: 0 })
+      quitAndStopAllSessionsFromUserCommand()
+      await vi.waitFor(() => expect(mocks.showMessageBox).toHaveBeenCalledTimes(2))
+      expect(consumeQuitAndStopAllSessionsRequest(mainWc.id)).toBe(false)
+      expect(sent).toEqual([])
+
+      mocks.showMessageBox.mockResolvedValueOnce({ response: 0 })
+      quitAndStopAllSessionsFromUserCommand()
+      await vi.waitFor(() =>
+        expect(sent.some(([ch]) => ch === 'ui:quitAndStopAllSessions')).toBe(true)
+      )
+      // Replacement during preload must deliver the stale owner once, never authorize the new one.
+      connection.incarnation = 'inc-3'
+      expect(consumeQuitAndStopAllSessionsRequest(mainWc.id)).toEqual({
+        backendIncarnation: 'inc-2'
+      })
+      expect(consumeQuitAndStopAllSessionsRequest(mainWc.id)).toBe(false)
+      await expect(quitAfterRendererStoppedAllSessions(mainWc.id, 'inc-2')).resolves.toBe(false)
+      expect(mocks.appQuit).not.toHaveBeenCalled()
+
+      sent.length = 0
+      mocks.showMessageBox.mockResolvedValueOnce({ response: 0 })
+      quitAndStopAllSessionsFromUserCommand()
+      await vi.waitFor(() => expect(sent.length).toBe(1))
+      expect(consumeQuitAndStopAllSessionsRequest(mainWc.id)).toEqual({
+        backendIncarnation: 'inc-3'
+      })
+      connection.connected = false
+      connection.incarnation = null
+      pair.backendRpc.close()
+
+      await expect(quitAfterRendererStoppedAllSessions(mainWc.id, 'inc-3')).resolves.toBe(false)
+      expect(mocks.appQuit).not.toHaveBeenCalled()
+
+      mocks.showMessageBox.mockClear()
+      sent.length = 0
+      mocks.showMessageBox.mockResolvedValueOnce({ response: 0, checkboxChecked: false })
+      quitAndStopAllSessionsFromUserCommand()
+      await vi.waitFor(() => expect(mocks.showMessageBox).toHaveBeenCalledTimes(1))
+      const secondDialog: unknown = mocks.showMessageBox.mock.calls[0]?.at(-1)
+      expect(secondDialog).toMatchObject({ type: 'info' })
+      expect(sent).toEqual([])
+      expect(mocks.appQuit).not.toHaveBeenCalled()
+    } finally {
+      trayAndQuit.dispose()
+      pair.dispose()
+      await shutdownDaemon('release-after-uninstall')
+      if (prevOwner === undefined) {
+        delete process.env.ORCA_DESKTOP_CORE_OWNER
+      } else {
+        process.env.ORCA_DESKTOP_CORE_OWNER = prevOwner
+      }
     }
   })
 })

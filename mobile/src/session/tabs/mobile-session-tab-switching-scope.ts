@@ -18,6 +18,7 @@ export type MobileSessionTabSwitchingScope = Pick<
   | 'connection'
   | 'tabState'
   | 'documents'
+  | 'creation'
   | 'panes'
   | 'streams'
   | 'selection'

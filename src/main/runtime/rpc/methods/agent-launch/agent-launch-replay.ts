@@ -1,6 +1,7 @@
 /** Admit before live selector/lease checks so replay returns the recorded answer despite changed preconditions.
  * At-most-once admission refuses unknown outcomes; recovering stranded surfaces is a separate responsibility. */
 
+import type { TerminalRecordsPart } from '../../../terminal/records/terminal-records-part'
 import { deriveAgentLaunchChildOperationId } from '../../../../../shared/agent-launch/contracts/agent-launch-operation'
 import {
   AGENT_LAUNCH_PROMPT_UNCONFIRMED_RUNTIME_CAPABILITY,
@@ -46,7 +47,7 @@ export type ReplaySafeLaunch = {
   recordSurface: (provisional: AgentLaunchResult) => void
 }
 
-export type AgentLaunchAdmission =
+type AgentLaunchAdmission =
   /** This caller owns the operation. It alone runs the effect, and it must settle the row. */
   | {
       decision: 'execute'
@@ -123,13 +124,13 @@ function readsUnconfirmedLaunchPrompt(
  * Keep the recorded handle for an unknown pane: shipped clients require one, and an exited terminal is truthful. */
 function withLiveTerminalHandle(
   recorded: AgentLaunchResult,
-  runtime: Pick<RpcContext['runtime'], 'getTerminalHandleForPaneKey'>
+  runtime: { parts: { records: Pick<TerminalRecordsPart, 'getTerminalHandleForPaneKey'> } }
 ): AgentLaunchResult {
   const { outcome } = recorded
   if (outcome.kind !== 'terminal' || !outcome.paneKey) {
     return recorded
   }
-  const handle = runtime.getTerminalHandleForPaneKey(outcome.paneKey)
+  const handle = runtime.parts.records.getTerminalHandleForPaneKey(outcome.paneKey)
   return handle && handle !== outcome.handle
     ? { ...recorded, outcome: { ...outcome, handle } }
     : recorded

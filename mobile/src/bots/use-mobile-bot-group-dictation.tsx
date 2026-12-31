@@ -6,7 +6,7 @@ import {
   type ReactNode,
   type SetStateAction
 } from 'react'
-import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { botGroupRouteHref } from './bot-group-room-host'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { HOST_GROUP_ROUTE } from '../navigation/host-stack-navigation'

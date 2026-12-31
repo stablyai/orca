@@ -5,7 +5,8 @@ import {
 import { deleteNativeChatComposerDraft } from './native-chat-composer-draft-removal'
 import {
   parseDraftPane,
-  pendingCreationId
+  pendingCreationId,
+  structuredAgentSessionIdOfDraftScope
 } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { pendingLaunchReceipts } from '@/store/native-chat/drafts/native-chat-launch-draft-checkpoint'
 import { preparePendingLaunchDraftMove } from '@/store/native-chat/drafts/native-chat-launch-draft-recovery'
@@ -13,12 +14,15 @@ import { withDraftAudio } from './native-chat-audio-references'
 import {
   terminalLeafMovePaneKeys,
   type TerminalLeafMoveRequest
-} from '../../../../../shared/workspace-layout/terminal-topology/terminal-leaf-move'
+} from '#shared/workspace-layout/terminal-topology/terminal-leaf-move'
 import {
   hydrateNativeChatComposerDrafts,
   installMovedPaneDraft
 } from '@/store/native-chat/drafts/native-chat-composer-draft-load'
-import { persistNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
+import {
+  flushNativeChatComposerDrafts,
+  persistNativeChatComposerDraft
+} from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
 import {
   pendingPaneDraftRecoveries,
   previousPaneDrafts,
@@ -27,10 +31,13 @@ import {
 } from '@/store/native-chat/drafts/native-chat-pane-draft-moves'
 import {
   deferredRemovals,
+  dirtyScopes,
   hasLocalChange,
   isNativeChatMemoryOnlyDraft,
   installNativeChatDraftRecord,
   load,
+  movedRevisions,
+  nextSavedAt,
   notifyScope,
   reconcileRestoredImageChecks,
   records,
@@ -274,18 +281,37 @@ export function moveNativeChatComposerDraft(
         transferId: checkpoint.transferId
       }
     : source
+  const moving = nonempty && records.get(sourceScope)
+  if (moving) {
+    // Saved first, so storage holds exactly the revision that moves.
+    if (dirtyScopes.has(sourceScope)) {
+      flushNativeChatComposerDrafts()
+    }
+    movedRevisions.set(sourceScope, moving)
+  }
   movePendingInput(sourceScope, destinationScope)
+  // Between two chats, the write that saves the draft there also removes it here.
+  const together = [sourceScope, destinationScope].every(structuredAgentSessionIdOfDraftScope)
+  const removeSource = (savedAt: number) =>
+    deferredRemovals.set(sourceScope, { destinationScope, savedAt, ...(together && { together }) })
   if (nonempty) {
+    if (together) {
+      removeSource(nextSavedAt())
+    }
     const durable = appendToNativeChatComposerDraft(destinationScope, addition, owner, position)
     const destination = records.get(destinationScope)
     const waitForStorage = checkpoint
       ? !isNativeChatMemoryOnlyDraft(sourceScope) &&
         (hasLocalChange(destinationScope) || load.appendsBeforeLoad.has(destinationScope))
-      : !durable
+      : together
+        ? !hasLocalChange(destinationScope)
+        : !durable
     if (destination && waitForStorage) {
-      deferredRemovals.set(sourceScope, { destinationScope, savedAt: destination.savedAt })
+      removeSource(destination.savedAt)
       if (checkpoint) {
         pendingLaunchReceipts.set(destinationScope, checkpoint.transferId)
+      } else if (together) {
+        persistNativeChatComposerDraft(destinationScope, 'immediate')
       }
     }
   }

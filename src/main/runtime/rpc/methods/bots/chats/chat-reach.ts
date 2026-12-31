@@ -9,13 +9,16 @@ import {
 } from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
 import { structuredSessionMailReach } from '../../../../orchestration/mailbox/routing/structured-session-mail-address'
 import { isBotBackgroundRun } from '../../../../../bots/automations/bot-background-run-records'
-import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { RuntimeBotsPart } from '../../../../agent-session/runtime-bots-part'
 import type { RuntimeOrchestrationPart } from '../../../../orchestration/runtime-orchestration-part'
 import type { ChatHostRuntime } from '../../../../session-tabs/chat/structured-chat-host-contract'
 
 /** What reading a bot's chats needs; the chat host is started first. */
-export type BotChatReadRuntime = Pick<OrcaRuntimeService, 'lookAround'> & {
-  parts: { orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'> }
+export type BotChatReadRuntime = {
+  parts: {
+    bots: Pick<RuntimeBotsPart, 'lookAround'>
+    orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'>
+  }
 } & ChatHostRuntime
 
 export type BotChatMailReach =
@@ -36,8 +39,11 @@ export async function botChatMailReach(
 /** Discriminated reach check for a named chat: distinguishes confirmed closure from transient
  *  unverifiable lineage, other-host, or missing store/record. */
 export function botChatMailReachNow(
-  runtime: Pick<OrcaRuntimeService, 'lookAround'> & {
-    parts: { orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'> }
+  runtime: {
+    parts: {
+      bots: Pick<RuntimeBotsPart, 'lookAround'>
+      orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'>
+    }
   },
   bot: Pick<Bot, 'folderWorkspaceId'>,
   id: string
@@ -56,7 +62,7 @@ export function botChatMailReachNow(
   if (reach.kind === 'ended') {
     // Whichever session of the chat was named: a /clear successor's id closes with its chat too.
     return botOfHomeWorkspace([bot], record.location.workspaceId) &&
-      !isBotBackgroundRun(runtime.lookAround, record)
+      !isBotBackgroundRun(runtime.parts.bots.lookAround, record)
       ? { kind: 'closed' }
       : { kind: 'unavailable' }
   }
@@ -68,7 +74,7 @@ export function botChatMailReachNow(
     !isOrcaSessionId(live.sessionId) ||
     root(live.sessionId) !== id ||
     !botOfHomeWorkspace([bot], live.location.workspaceId) ||
-    isBotBackgroundRun(runtime.lookAround, live)
+    isBotBackgroundRun(runtime.parts.bots.lookAround, live)
   ) {
     return { kind: 'unavailable' }
   }
@@ -111,7 +117,7 @@ export async function botChatForOpen(
   if (
     !isOrcaSessionId(live.sessionId) ||
     !botOfHomeWorkspace([bot], live.location.workspaceId) ||
-    isBotBackgroundRun(runtime.lookAround, live)
+    isBotBackgroundRun(runtime.parts.bots.lookAround, live)
   ) {
     return null
   }
@@ -120,8 +126,11 @@ export async function botChatForOpen(
 
 /** Recheck the named chat after an awaited attachment claim, before committing its mail. */
 export function botChatTakingMailNow(
-  runtime: Pick<OrcaRuntimeService, 'lookAround'> & {
-    parts: { orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'> }
+  runtime: {
+    parts: {
+      bots: Pick<RuntimeBotsPart, 'lookAround'>
+      orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'>
+    }
   },
   bot: Pick<Bot, 'folderWorkspaceId'>,
   id: string

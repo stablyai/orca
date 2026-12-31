@@ -2,9 +2,10 @@ import type { LimitedAgyRecovery } from '../../../session-lifecycle/projection/a
 import { manualHostSelections } from '../../../../providers/accounts/host-account-mutation-queue'
 import type { z } from 'zod'
 import type { AgentUsageLimitsPart } from '../../../agent-session/agent-usage-limits-part'
+import type { RuntimeAccountController } from '../../../agent-session/environment/runtime-account-controller'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import type { AntigravityAccountSelectParams } from '../../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
-import type { AntigravityAccountSelectResult } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
+import type { AntigravityAccountSelectParams } from '#shared/rpc-contract/accounts/antigravity-accounts-params'
+import type { AntigravityAccountSelectResult } from '#shared/agent-accounts/antigravity/antigravity-account-types'
 import { getAntigravityAccountService } from '../../../../antigravity/accounts/native-account-host'
 import { antigravityChatSignIn } from '../../../../antigravity/chat/antigravity-chat-account'
 import { antigravitySignInHoldsNativeLogin } from '../../../../antigravity/chat/antigravity-chat-sign-in'
@@ -23,10 +24,12 @@ import type {
   AntigravityAccountSwitchDetails,
   AntigravitySelectionGuard
 } from '../../../../antigravity/credentials/native-account-selection-commit'
-import { dismissAutomaticAccountSwitchCuts } from '../../../../../shared/settings/host-owned-settings'
-import { HostCopyError } from '../../../../../shared/host-copy/host-copy-error'
-type SelectionRuntime = Pick<OrcaRuntimeService, 'getUsageRateLimits'> &
-  Pick<AgentUsageLimitsPart, 'onAntigravityAccountSwitched'> &
+import { dismissAutomaticAccountSwitchCuts } from '#shared/settings/host-owned-settings'
+import { HostCopyError } from '#shared/host-copy/host-copy-error'
+type SelectionRuntime = { getUsageRateLimits: RuntimeAccountController['usageRateLimits'] } & Pick<
+  AgentUsageLimitsPart,
+  'onAntigravityAccountSwitched'
+> &
   AgyLaunchSettingsRuntime
 type AccountSelect = z.infer<typeof AntigravityAccountSelectParams>
 
@@ -48,7 +51,7 @@ export async function selectAntigravityAccount(
   const { usageLimits } = runtime.parts
   const selection: SelectionRuntime = {
     requireStore: () => runtime.parts.host.requireStore(),
-    getUsageRateLimits: () => runtime.getUsageRateLimits(),
+    getUsageRateLimits: () => runtime.parts.host.accounts.usageRateLimits(),
     onAntigravityAccountSwitched: (change) => usageLimits.onAntigravityAccountSwitched(change)
   }
   const result = await applyAntigravityAccountSelection(

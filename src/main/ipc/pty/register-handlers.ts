@@ -1,11 +1,11 @@
 import { createLocalPtyStartupPromises } from './provider/local-startup-promises'
 
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { Store } from '../../persistence/loading-store/store'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { LocalPtyProvider } from '../../providers/local-pty/local-pty-provider'
-import type { TerminalStartupCwdMissingDirFallback } from '../../../shared/shell/launch/terminal-startup-cwd'
+import type { TerminalStartupCwdMissingDirFallback } from '#shared/shell/launch/terminal-startup-cwd'
 import { inProcessProvider } from './provider/in-process'
 import { finishPtyShutdown } from './provider/liveness'
 import type { GetSelectedCodexHomePath, PrepareClaudeAuth } from '../../pty/host-env/types'
@@ -230,7 +230,7 @@ export function installPtyIpc(args: InstallPtyIpcArgs = {}): PtyIpcSession {
   installPtyResizeVisibilityIpc(session)
   installPtyInspectIpcHandlers({
     getLocalPtyProviderStartupPromise,
-    ptyRecordOf: (ptyId) => runtime?.ptyRecordOf(ptyId)
+    ptyRecordOf: (ptyId) => runtime?.parts.records.ptyRecordOf(ptyId)
   })
   installPtyCodexSharedServerIpcHandler({ getLocalPtyProviderStartupPromise })
   installPtyClaudeOldTerminalIpcHandler({ getLocalPtyProviderStartupPromise })

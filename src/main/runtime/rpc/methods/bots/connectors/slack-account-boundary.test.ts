@@ -147,9 +147,13 @@ function setupOnHost(cloud: ConnectorCloud) {
   const params = { botId: 'bot-1', teamId: 'T1', expectedAccountId: 'owner' } as never
   const context = {
     runtime: {
-      bots: { assertEnabled: () => {} },
-      notifyConnectorStatusChanged: () => {},
-      getConnectorCloud: () => cloud
+      parts: {
+        bots: {
+          notifyConnectorStatusChanged: () => {},
+          getConnectorCloud: () => cloud,
+          records: { assertEnabled: () => {} }
+        }
+      }
     }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the refused setup uses only the connector and bot admission.

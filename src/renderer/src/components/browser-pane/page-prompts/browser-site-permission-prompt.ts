@@ -1,5 +1,5 @@
 // @protected-copy: site permission Allow/Block prompt.
-import { BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN } from '../../../../../shared/browser/site-settings/browser-site-permission'
+import { BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN } from '#shared/browser/site-settings/browser-site-permission'
 import type { BrowserPagePromptHandler } from './browser-page-prompts'
 import {
   browserSitePermissionRequestLine,
@@ -11,6 +11,7 @@ export const sitePermissionPrompt: BrowserPagePromptHandler<'site-permission'> =
   ask: async (confirm, { origin, permissions }, signal) => {
     let blocked = false
     const allowed = await confirm({
+      aboveMenus: true,
       signal,
       title:
         origin === BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN

@@ -1,12 +1,18 @@
 import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '#shared/agent-session/agent-session-attachments'
-import { isCodexAppServerUnsupportedError } from '../../app-server/codex-app-server-request-error'
 import { getAgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { codexAcquireCatalogListing } from '../catalog/codex-structured-catalog-entry'
 import { listCodexModelPages } from '../catalog/codex-structured-model-catalog'
 import { checkDispatchAuthority } from './codex-structured-dispatch-authority'
 import { codexRunningOrOpeningTurn } from './codex-structured-turn-open-wait'
 import { pickedSkillsInText } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalMessageItem,
+  OutgoingAgentMessage
+} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { hasReachedAppVersion } from '#shared/app-lifecycle/identity/app-version'
+import { codexTurnContext } from './codex-turn-context-input'
+import { isCodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
+import { isCodexAppServerUnsupportedError } from '../../app-server/codex-app-server-session'
 import type { CodexTurnHost, CodexTurnInput } from './codex-structured-turn-contract'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
@@ -67,7 +73,8 @@ export function readCodexMessageSteeringInputs(
       active: { ...session.appliedTurnOptions },
       activeInput: { ...session.appliedTurnInputOptions }
     },
-    ...(session.writingAnswer ? { writingAnswer: true as const } : {})
+    ...(session.writingAnswer ? { writingAnswer: true as const } : {}),
+    sleepingUntil: session.sleepingUntil
   }
 }
 
@@ -222,6 +229,69 @@ async function prepareAudio(
     return reject('writeFailed')
   })
   return listing ? { paths: sizes, models: listing.audioModels } : undefined
+}
+
+// Codex 0.175.0 keeps such a value whole up to 10,000 tokens of 4 bytes, and cuts a longer one.
+const STANDING = { minVersion: '0.175.0', maxBytes: 39_900 } as const
+const STANDING_IN_MESSAGE =
+  '[Your SOUL.md was updated. It is too long for this note, so the newest one is in the message sent with it. It replaces all your earlier standing instructions.]'
+
+/** Codex ranks a message below its opening instructions, so changed ones sent there are ignored. As
+ *  application context they count, replace the last ones, and outlive a compaction. */
+export function codexTurnParams(
+  host: CodexTurnHost,
+  { standing, ...body }: OutgoingAgentMessage,
+  mcpAppContext?: string,
+  audioPaths?: ReadonlyMap<string, number>
+) {
+  const version = host.launchedCli?.runningVersion
+  const mail = codexTurnContext(host, body)
+  const apart = version && hasReachedAppVersion(version, STANDING.minVersion) ? standing : undefined
+  const fits = apart && Buffer.byteLength(apart.text) <= STANDING.maxBytes
+  const blocks = (fits ? apart.blocks : mail && body.beside?.blocks) ?? body.blocks
+  const input = turnInputFor(host, { ...body, blocks }, mcpAppContext, audioPaths)
+  if (apart) {
+    // Codex skips a repeat, but a compaction may have put older opening instructions after the last one.
+    const value = `${fits ? apart.text : STANDING_IN_MESSAGE}\n\n[Sent ${new Date().toISOString()}]`
+    host.sentSoul = {
+      threadId: host.threadId,
+      entry: { orca_soul: { value, kind: 'application' } }
+    }
+  }
+  // A set replaces the last one, so mail carries the last soul entry along; Codex skips the repeat.
+  const soul = host.sentSoul?.threadId === host.threadId ? host.sentSoul.entry : null
+  const additionalContext: typeof mail = apart || mail ? { ...mail, ...soul } : null
+  return {
+    input,
+    ...(additionalContext ? { additionalContext } : {})
+  }
+}
+
+// Validate the actual input before changing turn settings, echo expectations or standing context.
+export function prepareCodexTurnRequest(
+  host: CodexTurnHost,
+  body: OutgoingAgentMessage,
+  mcpAppContext?: string,
+  audioPaths?: ReadonlyMap<string, number>
+) {
+  const before = host.sentSoul
+  const turn = codexTurnParams(host, body, mcpAppContext, audioPaths)
+  const { sentSoul } = host
+  return async (
+    method: 'turn/start' | 'turn/steer',
+    params: Record<string, unknown>,
+    options: Parameters<CodexTurnHost['connection']['request']>[2]
+  ): Promise<unknown> => {
+    try {
+      return await host.connection.request(method, { ...params, ...turn }, options)
+    } catch (error) {
+      const refused = isCodexAppServerRequestError(error) || isCodexAppServerUnsupportedError(error)
+      if (refused && host.sentSoul === sentSoul) {
+        host.sentSoul = before
+      }
+      throw error
+    }
+  }
 }
 
 export function turnInputFor(

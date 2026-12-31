@@ -9,8 +9,8 @@ const { RpcDispatcher } = await jiti.import(`${SRC}main/runtime/rpc/dispatcher.t
 const { TERMINAL_METHODS } = await jiti.import(
   `${SRC}main/runtime/rpc/methods/terminal/terminal.ts`
 )
-const { createSubscriptionRegistryDouble } = await jiti.import(
-  `${SRC}main/runtime/rpc/testing/subscription-registry-test-double.ts`
+const { RuntimeSubscriptionRegistry } = await jiti.import(
+  `${SRC}main/runtime/client/runtime-subscription-registry.ts`
 )
 const {
   TerminalStreamOpcode,
@@ -53,9 +53,10 @@ async function run({
   const messages = []
   const binaryFrames = []
   const handlers = new Map()
-  const registry = createSubscriptionRegistryDouble()
+  const registry = new RuntimeSubscriptionRegistry()
   const runtime = {
     parts: {
+      events: { subscriptions: registry },
       host: { getRuntimeId: () => 'bench' },
       input: { waitForTerminal: () => new Promise(noop) },
       output: {
@@ -109,10 +110,9 @@ async function run({
           seq,
           alternateScreen
         })
-      }
-    },
-    resolveLiveLeafForHandle: () => ({ ptyId: 'pty-1' }),
-    ...registry
+      },
+      records: { resolveLiveLeafForHandle: () => ({ ptyId: 'pty-1' }) }
+    }
   }
   const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_METHODS })
   const done = dispatcher.dispatchStreaming(
@@ -234,7 +234,7 @@ async function run({
     }
     await tick()
   }
-  registry.cleanupSubscription('terminal-multiplex:bench')
+  registry.cleanup('terminal-multiplex:bench')
   await done
   return {
     echoMs: echoAtMs === undefined ? '-' : echoSeenAt === null ? 'never' : echoSeenAt - echoAtMs,

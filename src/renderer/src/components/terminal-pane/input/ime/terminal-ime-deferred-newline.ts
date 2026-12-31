@@ -1,12 +1,12 @@
 import { isEnterOrUnknownCode } from '@/lib/text-input/ime/ime-composition-keyboard-event'
-import type { KeybindingPlatform } from '../../../../../../shared/keybindings/types'
+import type { KeybindingPlatform } from '#shared/keybindings/types'
 import {
   capturePendingTerminalImeCompositionSessions,
   hasPendingTerminalImeComposition,
   XTERM_COMPOSITION_SESSION_END_EVENT
 } from './terminal-ime-composition-route'
 
-export const TERMINAL_IME_DEFERRED_NEWLINE_FALLBACK_MS = 200
+const TERMINAL_IME_DEFERRED_NEWLINE_FALLBACK_MS = 200
 
 /** Wait only for already-open compositions; later ones must not overtake this input. Newlines allow a fallback; indefinite cursor-chord waits need disposal because early send corrupts preedit and missing compositionend otherwise leaks a stale send. */
 export function sendTerminalInputAfterComposition(
@@ -64,7 +64,7 @@ export function sendTerminalInputAfterComposition(
   return stopWaiting
 }
 
-export type TerminalImeDeferredNewlineSender = {
+type TerminalImeDeferredNewlineSender = {
   defer: (
     enter: TerminalImeKeyIdentity,
     terminalElement: HTMLElement | null | undefined,
@@ -80,14 +80,14 @@ export type TerminalImeDeferredNewlineSender = {
 
 export type TerminalImeKeyIdentity = Pick<KeyboardEvent, 'code' | 'timeStamp'>
 
-export type TerminalImeModifiedEnterKind = 'shift' | 'ctrl'
+type TerminalImeModifiedEnterKind = 'shift' | 'ctrl'
 
-export type TerminalImeModifiedEnterChord = TerminalImeKeyIdentity & {
+type TerminalImeModifiedEnterChord = TerminalImeKeyIdentity & {
   kind: TerminalImeModifiedEnterKind
   terminalModifierKeyDownObserved?: boolean
 }
 
-export type TerminalImeModifiedEnterChordOwner = {
+type TerminalImeModifiedEnterChordOwner = {
   claim: (chord: TerminalImeModifiedEnterChord) => boolean
   absorb: (chord: TerminalImeModifiedEnterChord) => boolean
   ownsRedispatchedEnter: () => boolean

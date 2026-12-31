@@ -133,16 +133,23 @@ function linkAddress(target: string, original = false): string {
 
 // A bare URL as `[url](url)`. As on read, punctuation outside the address stays as literal text.
 export function explicitLink(url: string): string {
-  const text = decodeMarkdownEntities(url)
+  return explicitLinkOf(decodeMarkdownEntities(url))
+}
+
+function explicitLinkOf(text: string): string {
   const end = bareUrlLinkEnd(text)
+  // After a link that ends at prose, the tail can hold the next URL.
+  const nextUrl = text.slice(end).search(/https?:\/\//)
+  const tailEnd = nextUrl === -1 ? text.length : end + nextUrl
   const link = encodeLiteralEntities(text.slice(0, end))
   const label = link.replace(/[[\]`]/g, numeric)
-  const tail = encodeLiteralEntities(text.slice(end)).replace(/[*_~!]/g, numeric)
+  const tail = encodeLiteralEntities(text.slice(end, tailEnd)).replace(/[*_~![`]|\\$/g, numeric)
   const href = linkAddress(link)
   // Keep the final backslash from escaping the closing delimiter in Markdown previews.
-  return oddBsAt(label, label.length)
+  const written = oddBsAt(label, label.length)
     ? `[${label.slice(0, -1)}&#92;](${href} "")${tail}`
     : `[${label}](${href})${tail}`
+  return nextUrl === -1 ? written : written + explicitLinkOf(text.slice(tailEnd))
 }
 
 // A URL touching Markdown syntax would consume it. Only the trailing address needs an explicit link.

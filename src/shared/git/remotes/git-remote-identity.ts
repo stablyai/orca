@@ -1,4 +1,8 @@
-import { isUnresolvedSshHostAlias, normalizeBitbucketRemoteHost } from './git-remote-host-alias'
+import {
+  isUnresolvedSshHostAlias,
+  normalizeBitbucketRemoteHost,
+  normalizeForgeWebHost
+} from './git-remote-host-alias'
 import { decodeURIComponentOrOriginal } from '../../text/lenient-uri-decoding'
 
 export type GitRemoteIdentity = {
@@ -77,7 +81,7 @@ export function unwrapBracketedScpHost(host: string): string {
   }
 }
 
-export type ParsedScpRemote = {
+type ParsedScpRemote = {
   user: string | null
   host: string
   port?: number
@@ -165,12 +169,41 @@ function httpScheme(url: string): string | null {
   return /^(https?):\/\//i.exec(url.trim())?.[1]?.toLowerCase() ?? null
 }
 
-/** Only URLs with the same HTTP scheme can disagree on the port: one server uses different ports for SSH, HTTP and HTTPS. */
+const sshOver443Hosts = new Set(['ssh.github.com', 'altssh.gitlab.com', 'altssh.bitbucket.org'])
+
+// Public SSH aliases identify the forge's default web endpoint only.
+function cloneAliasKey(url: string, key: string): string | null {
+  if (httpScheme(url)) {
+    return normalizeGitRemoteUrl(url, { keepPort: true })
+  }
+  const ssh = /^(?:ssh|git\+ssh|ssh\+git):\/\//i.test(url.trim())
+    ? new URL(url.trim())
+    : parseScpRemoteUrl(url, { allowSpacesInPath: true })
+  if (!ssh) {
+    return null
+  }
+  const host = 'hostname' in ssh ? ssh.hostname : ssh.host
+  if (ssh.port && Number(ssh.port) !== 443 && sshOver443Hosts.has(host.toLowerCase())) {
+    return null
+  }
+  return key.replace(/^[^/]+/, normalizeForgeWebHost)
+}
+
 export function isSameCloneRemote(left: string, right: string): boolean {
+  // One server can use different ports for SSH, HTTP and HTTPS.
   const scheme = httpScheme(left)
   const keepPort = scheme !== null && scheme === httpScheme(right)
-  const key = normalizeGitRemoteUrl(left, { keepPort })
-  return key !== null && key === normalizeGitRemoteUrl(right, { keepPort })
+  const leftKey = normalizeGitRemoteUrl(left, { keepPort })
+  const rightKey = normalizeGitRemoteUrl(right, { keepPort })
+  if (!leftKey || !rightKey) {
+    return false
+  }
+  if (leftKey === rightKey) {
+    return true
+  }
+
+  const aliasKey = cloneAliasKey(left, leftKey)
+  return aliasKey !== null && aliasKey === cloneAliasKey(right, rightKey)
 }
 
 export function normalizeGitRemoteUrl(
@@ -243,15 +276,16 @@ function networkRemotesInPrimaryOrder(stdout: string) {
     })
 }
 
+export function deriveGitRemoteIdentities(stdout: string): GitRemoteIdentity[] {
+  return networkRemotesInPrimaryOrder(stdout).map(({ canonicalKey, name, url }) => ({
+    canonicalKey,
+    remoteName: name,
+    remoteUrl: url
+  }))
+}
+
 export function deriveGitRemoteIdentity(stdout: string): GitRemoteIdentity | null {
-  const selected = networkRemotesInPrimaryOrder(stdout)[0]
-  return selected
-    ? {
-        canonicalKey: selected.canonicalKey,
-        remoteName: selected.name,
-        remoteUrl: selected.url
-      }
-    : null
+  return deriveGitRemoteIdentities(stdout)[0] ?? null
 }
 
 /** The remote that plays origin's role when origin is missing or a local path, picked as project identity picks it. */

@@ -1,31 +1,31 @@
 import { automationCreateIdentity } from './automation-create-identity'
-import { getRepoSshConnectionId } from '../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../shared/repository/repo-types'
-import { findAutomationRepoForWrite } from '../../../shared/automations/ownership/automation-repo-target'
+import { getRepoSshConnectionId } from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import { findAutomationRepoForWrite } from '#shared/automations/ownership/automation-repo-target'
 import {
   applyAutomationLaunchSetupPatch,
   automationWithLaunchSetup
-} from '../../../shared/automations/launch/automation-launch-setup'
+} from '#shared/automations/launch/automation-launch-setup'
 import { randomUUID } from 'node:crypto'
 import type {
   Automation,
   AutomationCreateInput,
   SentAutomation
-} from '../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import { normalizeAutomationPrecheck } from '../../../shared/automations/launch/automation-precheck'
+} from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import { normalizeAutomationPrecheck } from '#shared/automations/launch/automation-precheck'
 import {
   assertAutomationExtraAgentArgs,
   storedExtraAgentArgs
-} from '../../../shared/automations/launch/automation-extra-agent-args-record'
+} from '#shared/automations/launch/automation-extra-agent-args-record'
 import { settleAutomationTriggers } from '../../webhooks/webhook-rule-check'
-import { deriveAutomationExecutionTargetForCreate } from '../../../shared/automations/ownership/automation-execution-target'
+import { deriveAutomationExecutionTargetForCreate } from '#shared/automations/ownership/automation-execution-target'
 import {
   assertAutomationDestination,
   assertExecutionTargetMatchesDestination,
   type AutomationDestination
-} from '../../../shared/automations/ownership/automation-owner-precondition'
+} from '#shared/automations/ownership/automation-owner-precondition'
 import {
   getAutomationContextsForRepo,
   getAutomationSchedulerOwner,
@@ -34,7 +34,7 @@ import {
   normalizeAutomationSetupDecisionForWorkspaceMode
 } from './automation-context-migration'
 import { firstAutomationRunAt } from './automation-schedule-operations'
-import { canonicalAutomationSchedule } from '../../../shared/automations/scheduling/automation-schedule-canonical-form'
+import { canonicalAutomationSchedule } from '#shared/automations/scheduling/automation-schedule-canonical-form'
 import { botAndTriggerFields } from './automation-bot-trigger-fields'
 import { refuseManagedOrcadHost } from '../../automations/ownership/orcad-fenced-automation'
 import {

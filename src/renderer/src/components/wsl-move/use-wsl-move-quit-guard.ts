@@ -19,7 +19,7 @@ function answeredWithin(answer: Promise<boolean>, timeoutMs: number): Promise<bo
  * Quitting (or closing the window) mid-move loses the run; the next launch undoes it safely, but
  * the user should choose that. Asks only while main reports a move running.
  */
-export async function confirmQuitDuringWslMove(
+async function confirmQuitDuringWslMove(
   isRunning: () => Promise<boolean>,
   confirm: (options: ConfirmationDialogOptions) => Promise<boolean>
 ): Promise<boolean> {
@@ -37,7 +37,9 @@ export async function confirmQuitDuringWslMove(
       'A project is moving to its WSL host. Quit anyway? The move will be undone at next launch.'
     ),
     confirmLabel: translate('sidebar.wslMoved.quitDuringMoveConfirm', 'Quit anyway'),
-    confirmVariant: 'destructive'
+    confirmVariant: 'destructive',
+    // Native quit can fire while a menu or status-bar popover stays open underneath.
+    aboveMenus: true
   })
 }
 

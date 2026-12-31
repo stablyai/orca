@@ -159,6 +159,14 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
+  --color-context-usage-1: var(--context-usage-1);
+  --color-context-usage-2: var(--context-usage-2);
+  --color-context-usage-3: var(--context-usage-3);
+  --color-context-usage-4: var(--context-usage-4);
+  --color-context-usage-5: var(--context-usage-5);
+  --color-context-usage-6: var(--context-usage-6);
+  --color-context-usage-7: var(--context-usage-7);
+  --color-context-usage-8: var(--context-usage-8);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-worktree-sidebar: var(--worktree-sidebar);
@@ -448,6 +456,14 @@
   --chart-3: var(--color-blue-600);
   --chart-4: var(--color-blue-700);
   --chart-5: var(--color-blue-800);
+  --context-usage-1: #257de0;
+  --context-usage-2: #f47230;
+  --context-usage-3: #00b894;
+  --context-usage-4: #f2a600;
+  --context-usage-5: #ee7fac;
+  --context-usage-6: #008a17;
+  --context-usage-7: #6a4ce2;
+  --context-usage-8: #ec4647;
   --worktree-sidebar: #f5f5f5;
   --worktree-sidebar-foreground: #0a0a0a;
   --worktree-sidebar-accent: #eaeaea;
@@ -634,6 +650,14 @@
   --chart-3: var(--color-blue-600);
   --chart-4: var(--color-blue-700);
   --chart-5: var(--color-blue-800);
+  --context-usage-1: #338ced;
+  --context-usage-2: #e76624;
+  --context-usage-3: #00a888;
+  --context-usage-4: #d28e05;
+  --context-usage-5: #e24d8b;
+  --context-usage-6: #0aac23;
+  --context-usage-7: #9887ef;
+  --context-usage-8: #eb6263;
   /* Mirror light mode’s lifted worktree sidebar above the dark canvas. */
   --worktree-sidebar: #2a2a2a;
   --worktree-sidebar-foreground: #f0f0f0;
@@ -937,6 +961,11 @@ body[data-modal-overlay-open] [data-sonner-toaster] {
 
 body[data-modal-overlay-open] [data-toasts-raised] [data-sonner-toaster] {
   --toaster-z-index: 60;
+}
+
+/* Close, quit and other confirmations that open over menus sit at z-80. */
+body[data-modal-overlay-open] [data-toasts-raised='above-menus'] [data-sonner-toaster] {
+  --toaster-z-index: 81;
 }
 
 [data-sonner-toaster] [data-sonner-toast][data-styled='true'] {
@@ -1337,6 +1366,11 @@ body[data-modal-overlay-open]
     letter-spacing: 0.01em;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* A selection drag that leaves its pane must not tint the whole page. */
+  webview {
+    user-select: none;
   }
 
   /* Chromium breaks Korean lines at any syllable; keep words whole unless one cannot fit. */
@@ -2477,8 +2511,7 @@ html.native-shell .app-layout[data-landing] > [data-orca-status-bar] {
 }
 
 /* Sharing the page's tiles relies on a non-scrolling native shell with no positioned ancestors. */
-html.native-shell .app-layout[data-landing] > .app-shell-frame > [data-floating-terminal-toggle],
-html.native-shell body > .status-bar-change-notice-card {
+html.native-shell .app-layout[data-landing] > .app-shell-frame > [data-floating-terminal-toggle] {
   position: absolute;
 }
 
@@ -2837,9 +2870,14 @@ html.native-shell body > .status-bar-change-notice-card {
   -webkit-app-region: no-drag;
 }
 
+/* An outgoing preview can be invisible while Radix still holds it for the exit animation. */
+[data-radix-popper-content-wrapper]:has(> [data-row-hover-card][data-state='closed']),
+[data-row-hover-card][data-state='closed'] {
+  pointer-events: none !important;
+}
+
 /* Modal inline pointer styles must not turn noninteractive labels into hit targets. */
 [data-radix-popper-content-wrapper]:has(> [data-slot='tooltip-content'].pointer-events-none),
-[data-radix-popper-content-wrapper]:has(> [data-workspace-board-moved-hint]),
 [data-slot='tooltip-content'].pointer-events-none {
   pointer-events: none !important;
 }
@@ -3310,6 +3348,24 @@ html.native-shell body > .status-bar-change-notice-card {
   --jump-palette-selection-surface: color-mix(in srgb, var(--foreground) 14%, transparent);
   background: var(--jump-palette-selection-surface);
   box-shadow: none;
+}
+
+/* The bottom edge of a `lane` command list fades until the list ends. A strip over the list, since a
+   mask on the list repaints every row on each scroll frame. An ancestor of both sets timeline-scope. */
+@keyframes command-list-fade {
+  from,
+  85% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+.command-list-fade {
+  opacity: 0;
+  animation: command-list-fade linear both;
+  animation-timeline: --command-list;
 }
 
 /* Keep shimmer on the compositor: animate transform on a clipped pseudo-element instead of background-position. */
@@ -3853,94 +3909,6 @@ html.native-shell body > .status-bar-change-notice-card {
   background: color-mix(in srgb, var(--accent) 70%, transparent);
 }
 
-/* Why: one-shot sidebar education cards need stronger separation than
-   worktree-sidebar-accent, which sits almost on top of the sidebar fill. */
-.worktree-sidebar-notice-card {
-  position: relative;
-  border: 1px solid
-    color-mix(in srgb, var(--worktree-sidebar-foreground) 24%, var(--worktree-sidebar-border));
-  background: color-mix(in srgb, var(--worktree-sidebar-foreground) 9%, var(--worktree-sidebar));
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--worktree-sidebar-foreground) 8%, transparent),
-    0 1px 2px color-mix(in srgb, var(--worktree-sidebar-foreground) 10%, transparent);
-}
-
-.dark .worktree-sidebar-notice-card {
-  border-color: color-mix(
-    in srgb,
-    var(--worktree-sidebar-foreground) 32%,
-    var(--worktree-sidebar-border)
-  );
-  background: color-mix(in srgb, var(--worktree-sidebar-foreground) 14%, var(--worktree-sidebar));
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--worktree-sidebar-foreground) 12%, transparent),
-    0 1px 4px rgb(0 0 0 / 0.28);
-}
-
-/* Why: the project-order notice sits directly under the Projects header; a
-   caret aligned to that label reads as a callout instead of a random card. */
-.worktree-sidebar-notice-card--to-section-title::before {
-  content: '';
-  position: absolute;
-  top: -5px;
-  left: 1.75rem;
-  width: 10px;
-  height: 10px;
-  transform: rotate(45deg);
-  border-left: 1px solid
-    color-mix(in srgb, var(--worktree-sidebar-foreground) 24%, var(--worktree-sidebar-border));
-  border-top: 1px solid
-    color-mix(in srgb, var(--worktree-sidebar-foreground) 24%, var(--worktree-sidebar-border));
-  background: color-mix(in srgb, var(--worktree-sidebar-foreground) 9%, var(--worktree-sidebar));
-}
-
-.dark .worktree-sidebar-notice-card--to-section-title::before {
-  border-left-color: color-mix(
-    in srgb,
-    var(--worktree-sidebar-foreground) 32%,
-    var(--worktree-sidebar-border)
-  );
-  border-top-color: color-mix(
-    in srgb,
-    var(--worktree-sidebar-foreground) 32%,
-    var(--worktree-sidebar-border)
-  );
-  background: color-mix(in srgb, var(--worktree-sidebar-foreground) 14%, var(--worktree-sidebar));
-}
-
-/* Opaque token-based gradient lifts the callout above surrounding chrome. */
-.status-bar-change-notice-card {
-  --status-bar-notice-border: color-mix(in srgb, var(--popover-foreground) 12%, var(--border));
-  --status-bar-notice-surface-bottom: color-mix(
-    in srgb,
-    var(--popover-foreground) 4%,
-    var(--popover)
-  );
-  border: 1px solid var(--status-bar-notice-border);
-  background: linear-gradient(
-    to bottom,
-    color-mix(in srgb, var(--popover-foreground) 10%, var(--popover)),
-    var(--status-bar-notice-surface-bottom)
-  );
-  color: var(--popover-foreground);
-  /* STYLEGUIDE: floating elevation for popovers that escape the editor surface. */
-  box-shadow: var(--shadow-floating);
-}
-
-/* Why: caret points down at the usage meters this notice explains. */
-.status-bar-change-notice-card::after {
-  content: '';
-  position: absolute;
-  left: 1.25rem;
-  bottom: -6px;
-  width: 12px;
-  height: 12px;
-  transform: rotate(45deg);
-  border-right: 1px solid var(--status-bar-notice-border);
-  border-bottom: 1px solid var(--status-bar-notice-border);
-  background: var(--status-bar-notice-surface-bottom);
-}
-
 /* Why: the first-run Mobile Emulator intro sits directly under that menu row;
    an upward caret aligned to the phone icon reads as a callout, not a footer. */
 .mobile-emulator-tab-intro-callout--menu {
@@ -4124,6 +4092,59 @@ html.native-shell body > .status-bar-change-notice-card {
   animation: agent-spinner-rotate 86400s steps(1036800, end) infinite;
 }
 
+/* The braille loader's 20 frames on the 12 Hz spinner clock, in a grid of four rows of five: each stop pair steps along one row, and the last frame holds until the next row starts. */
+/* Three loops make the iteration whole seconds, so it never drifts off the rings. Stops stay within the six digits the CSS build keeps. */
+@keyframes agent-working-braille-step {
+  0%,
+  33.3334%,
+  66.6667% {
+    transform: translate(0, 0);
+  }
+  8.3333%,
+  41.6666%,
+  75% {
+    transform: translate(-80%, 0);
+    animation-timing-function: step-end;
+  }
+  8.3334%,
+  41.6667%,
+  75.0001% {
+    transform: translate(0, -25%);
+  }
+  16.6666%,
+  50%,
+  83.3333% {
+    transform: translate(-80%, -25%);
+    animation-timing-function: step-end;
+  }
+  16.6667%,
+  50.0001%,
+  83.3334% {
+    transform: translate(0, -50%);
+  }
+  25%,
+  58.3333%,
+  91.6666% {
+    transform: translate(-80%, -50%);
+    animation-timing-function: step-end;
+  }
+  25.0001%,
+  58.3334%,
+  91.6667% {
+    transform: translate(0, -75%);
+  }
+  33.3333%,
+  66.6666%,
+  100% {
+    transform: translate(-80%, -75%);
+    animation-timing-function: step-end;
+  }
+}
+
+.agent-working-braille-frames {
+  animation: agent-working-braille-step 5s steps(5, jump-none) infinite;
+}
+
 /* The rings' cadence and clock: a smooth spin made the GPU present every refresh; these steps land on the rings' frames. */
 .loading-spinner {
   animation: agent-spinner-rotate 86400s steps(1036800, end) infinite;
@@ -4262,6 +4283,7 @@ html.native-shell body > .status-bar-change-notice-card {
 }
 
 .agent-working-spinner[data-animation-offscreen],
+[data-animation-offscreen] .agent-working-braille-frames,
 .agent-working-pulse[data-animation-offscreen],
 .loading-spinner[data-animation-offscreen],
 [data-animation-offscreen] .stale-review-shimmer {
@@ -4305,6 +4327,7 @@ svg.stale-review-shimmer {
 /* Generic spinners and pulses hold still under reduced motion even where a caller forgot motion-reduce:. */
 @media (prefers-reduced-motion: reduce) {
   .agent-working-spinner,
+  .agent-working-braille-frames,
   .agent-working-pulse,
   .loading-spinner,
   .animate-spin,
@@ -4743,6 +4766,11 @@ svg.stale-review-shimmer {
   animation: collapsible-up 180ms ease-out forwards;
 }
 
+/* Clips only while moving (see collapsible-down), so focus rings and popups inside settled content stay whole. */
+.orca-collapse-content[data-state='open'] {
+  overflow: visible;
+}
+
 /* Kept-mounted vertical collapse: animates grid-rows + opacity, applies [hidden] once settled closed. */
 .orca-collapse-mounted {
   display: grid;
@@ -4859,11 +4887,13 @@ details[open]::details-content {
   from {
     height: 0;
     opacity: 0;
+    overflow: clip;
   }
 
   to {
     height: var(--radix-collapsible-content-height);
     opacity: 1;
+    overflow: clip;
   }
 }
 
@@ -5758,6 +5788,12 @@ details[open]::details-content {
 .cli-tip-orchestration-frame .feature-wall-agent-status [aria-label] > span {
   height: 6px;
   width: 6px;
+}
+
+/* Braille dots need the whole slot; at 6px they are specks. */
+.cli-tip-orchestration-frame .feature-wall-agent-status [aria-label] > [data-agent-spinner] {
+  height: 10px;
+  width: 10px;
 }
 
 .cli-tip-orchestration-frame .feature-wall-agent-status .agent-working-spinner {

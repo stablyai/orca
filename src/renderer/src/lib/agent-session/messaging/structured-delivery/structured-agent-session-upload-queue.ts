@@ -1,4 +1,4 @@
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { uploadFailureReasonFromError } from '@/store/native-chat/drafts/native-chat-staged-upload-failure'
 import {
   findStructuredAgentSessionPendingSend,
@@ -46,7 +46,7 @@ export function claimStructuredAgentSessionSendChain(
   return predecessor
 }
 
-export type ChainedSendReservation = {
+type ChainedSendReservation = {
   clientMessageId: string
   outcome: Promise<StructuredAgentSessionSendOutcome>
   legacy: () => void
@@ -55,7 +55,7 @@ export type ChainedSendReservation = {
   send: (target: RuntimeClientTarget) => unknown
 }
 
-export type ChainedSendControls = {
+type ChainedSendControls = {
   retry?: () => void
   cancel?: (reason: 'dismiss' | 'stop' | 'drop') => void
 }

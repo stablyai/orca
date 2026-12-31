@@ -1,4 +1,4 @@
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 
 /** Orca writes a worker's start row itself, so the journal gives it no turn; it belongs to the turn it
  *  sits inside, between that turn's rows (or after them, while nothing newer has a turn). */

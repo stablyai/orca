@@ -5,7 +5,8 @@ import {
 } from './debug'
 import {
   setInvalidatePendingPtyDrainPolicy,
-  setInvalidatePendingPtyDrainPriority
+  setInvalidatePendingPtyDrainPriority,
+  setRenumberUnsentPtyOutput
 } from './visibility-state'
 import { setClearBackgroundedDeliverySyncForPty } from '../provider/listener-lifecycle'
 import {
@@ -153,6 +154,17 @@ export function wirePtyIpcSession(session: PtyIpcSession): void {
     session.pendingDroppedChars = 0
     resetHiddenRendererPtyDeliveryDebugCounters()
     seedPtyRendererDeliveryPeaksFromCurrentState(session)
+  })
+  setRenumberUnsentPtyOutput((id, shift, printedThrough) => {
+    const unsent = session.pendingData.get(id)
+    if (!unsent) {
+      return printedThrough
+    }
+    const sentThrough = unsent.startSeq
+    if (sentThrough !== undefined) {
+      unsent.startSeq = sentThrough + shift
+    }
+    return sentThrough
   })
   setInvalidatePendingPtyDrainPriority((id, schedule) =>
     invalidatePendingPtyDrainClassification(session, id, schedule)

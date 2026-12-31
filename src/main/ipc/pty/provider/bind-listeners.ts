@@ -114,7 +114,7 @@ export function bindProviderListeners(session: PtyIpcSession): void {
       const syntheticExit = session.consumeSyntheticKillExit(payload.id, payload.incarnationId)
       // Daemon restart replaces processes while their panes survive.
       const settleRestartStop = payload.replacedByRestart
-        ? session.runtime?.intentionalPtyStops?.mark(
+        ? session.runtime?.parts.records.intentionalPtyStops.mark(
             payload.id,
             'replaced',
             payload.incarnationId ?? null
@@ -150,7 +150,8 @@ export function bindProviderListeners(session: PtyIpcSession): void {
           ...(payload.incarnationId ? { incarnationId: payload.incarnationId } : {}),
           ...(payload.hostLost && !payload.hostStopping && !wasWslBridgePty
             ? { hostLost: true }
-            : {})
+            : {}),
+          ...(payload.hostStopping ? { hostStopping: true } : {})
         })
       } finally {
         settleRestartStop?.(true)

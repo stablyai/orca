@@ -1,10 +1,51 @@
 import { expect, it } from 'vitest'
+import { getGitHubTaskKind, scopeGitHubTaskSearch } from './task-github-search'
 import {
   parseTaskQuery,
   serializeTaskQuery,
   stripRepoQualifiers,
   withQualifier
 } from './task-query'
+
+it('routes PR-only GitHub filters to pull requests without rewriting them', () => {
+  for (const filter of [
+    'draft:true',
+    'draft:false',
+    'is:unmerged',
+    'base:main',
+    'head:fix/login',
+    'review:changes_requested',
+    'review:approved',
+    'user-review-requested:@me',
+    'team-review-requested:acme/dev',
+    // Why: commit status only matches PRs, so these must not stay scoped to issues.
+    'status:failure',
+    'status:success',
+    'status:pending'
+  ]) {
+    const query = `is:open ${filter}`
+    expect(scopeGitHubTaskSearch(query, 'issues')).toBe(`is:pr ${query}`)
+    expect(getGitHubTaskKind(null, query)).toBe('prs')
+    expect(parseTaskQuery(query).freeText).toBe(filter)
+  }
+  expect(scopeGitHubTaskSearch('is:issue review:approved', 'issues')).toBe(
+    'is:issue review:approved'
+  )
+  for (const text of [
+    '"review:approved"',
+    '-review:approved',
+    'is:open NOT ( review:approved )',
+    'review:later',
+    'draft:maybe',
+    'status:500',
+    'base:',
+    'head:',
+    'draft:true OR label:bug',
+    'review:approved OR label:bug'
+  ]) {
+    expect(scopeGitHubTaskSearch(text, 'issues')).toBe(`is:issue ${text}`)
+  }
+})
 
 it('round-trips a Boolean group while stripping a top-level repo filter', () => {
   // Why: extracting an operand from the group changes the meaning of the GitHub search.

@@ -1,8 +1,10 @@
 import { resolveThroughBarrelReexports } from './barrel-reexport-resolver'
 import {
+  buildRelativeImportCandidates,
   isModuleFileExactlyOnDisk,
   isModuleFilePath,
   joinWorktreePath,
+  PYTHON_PACKAGE_INIT_PATH,
   resolveFirstExistingCandidatePaths,
   toModuleStartTarget
 } from './import-candidate-paths'
@@ -35,6 +37,8 @@ export type ResolveDirectImportParams = {
   /** Real import statements from the syntax tree; null falls back to scanning `sourceText`. */
   importStatementsText: string | null
   passive?: boolean
+  /** Lets a passive lookup answer with the module of an absolute Python import, which takes one existence batch. */
+  includePythonModules?: boolean
   reexportAtCursor: LocalSymbolImport | null
   cacheScopeKey: string
   signal?: AbortSignal
@@ -48,7 +52,6 @@ export type ResolveDirectImportParams = {
 
 const MAX_MULTI_CANDIDATE_FILES = 8
 const MAX_PYTHON_REEXPORT_DEPTH = 4
-const PYTHON_PACKAGE_INIT_PATH = /(?:^|\/)__init__\.py$/
 
 /** Resolves a symbol directly via local imports, barrel re-exports, Rust/PHP modules, or Go package siblings (no workspace ripgrep). */
 export async function resolveDirectImportDefinitions(
@@ -67,6 +70,11 @@ export async function resolveDirectImportDefinitions(
     host
   } = params
   const allowAliasImports = family === 'ecmascript'
+  const followPythonReexport =
+    !params.passive && pythonReexportDepth < MAX_PYTHON_REEXPORT_DEPTH
+      ? (reexport: ResolveDirectImportParams) =>
+          resolveDirectImportDefinitions(reexport, pythonReexportDepth + 1)
+      : null
   const importText =
     importStatementsText ??
     (family === 'python' ? stripPythonTripleQuotedStrings(sourceText) : sourceText)
@@ -99,6 +107,23 @@ export async function resolveDirectImportDefinitions(
     }
     if (resolvedImport && localImport.isNamespace) {
       return [toModuleStartTarget(resolvedImport)]
+    }
+    if (
+      family === 'python' &&
+      !params.passive &&
+      resolvedImport?.relativePath.endsWith('/__init__.pyi')
+    ) {
+      const { importedName } = localImport
+      const pythonSubmoduleCandidates = buildRelativeImportCandidates(
+        resolvedImport.relativePath,
+        `.${importedName}`,
+        'python'
+      ).filter((path) => /\.pyi?$/.test(path))
+      return resolvePythonFromImport(
+        { candidates: [resolvedImport.relativePath], importedName, pythonSubmoduleCandidates },
+        params,
+        followPythonReexport
+      )
     }
     const targetGrammar = resolvedImport ? resolveGrammarForFile(resolvedImport.relativePath) : null
     let targetContent: string | null = null
@@ -182,31 +207,30 @@ export async function resolveDirectImportDefinitions(
   }
 
   // 2. Language-specific local imports: Rust, PHP, Python absolute packages, Java imports, and C/C++ headers/siblings.
-  const langImport = await findLanguageImportMatch(
+  const langImport = await findLanguageImportMatch({
     family,
+    passive: params.passive,
     worktreePath,
     relativePath,
     sourceText,
     importText,
     symbolName,
-    host.readFile,
+    readFile: host.readFile,
     cacheScopeKey
-  )
+  })
   if (signal?.aborted) {
     return []
   }
   // Plain hover never retries a name its explicit import already bound.
   if (langImport && !langImport.isWildcard && !(params.passive && localImport)) {
     const { pythonSubmoduleCandidates } = langImport
-    // Hover only needs declarations in the parent, never a submodule or a re-export walk.
+    // Hover only needs declarations in the parent, or the module itself when asked, never a re-export walk.
     const langHits =
-      pythonSubmoduleCandidates && !params.passive
+      pythonSubmoduleCandidates && (!params.passive || params.includePythonModules)
         ? await resolvePythonFromImport(
             { ...langImport, pythonSubmoduleCandidates },
             params,
-            pythonReexportDepth < MAX_PYTHON_REEXPORT_DEPTH
-              ? (reexport) => resolveDirectImportDefinitions(reexport, pythonReexportDepth + 1)
-              : null
+            followPythonReexport
           )
         : await resolveLanguageImportCandidates(langImport, params)
     if (signal?.aborted || langHits.length > 0) {
@@ -248,7 +272,11 @@ async function resolveLanguageImportCandidates(
   const { importedName } = langImport
   const fallbackGrammarId: TreeSitterGrammarId | null =
     family === 'php' || family === 'cpp' ? family : null
-  const candidates = importCandidates(langImport, family, params.passive)
+  const candidates = importCandidates(
+    langImport,
+    family,
+    params.passive && !params.includePythonModules
+  )
   if (candidates.length === 0) {
     return []
   }

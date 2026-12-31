@@ -1,8 +1,8 @@
-import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { HostedReviewInfo } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import {
   resolveGitLabMRMergeState,
   type GitLabMRMergeStateKind
-} from '../../../../../../shared/gitlab/gitlab-mr-merge-state'
+} from '#shared/gitlab/gitlab-mr-merge-state'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 

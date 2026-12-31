@@ -1,14 +1,32 @@
 import { stop as stopEsbuild } from 'esbuild'
-import { readEventLoopSources } from '../process-boundaries/main-blocking-import-graph.mjs'
-import { main as checkMainBlockingApi } from '../ratchets/runtime-lifecycle/check-main-blocking-api-ratchet.mjs'
-import { main as checkMainBlockingHelper } from '../ratchets/runtime-lifecycle/check-main-blocking-helper-ratchet.mjs'
-import { main as checkMainSyncFs } from '../ratchets/runtime-lifecycle/check-main-sync-fs-ratchet.mjs'
+import { countEventLoopSources } from '../process-boundaries/event-loop-source-facts.mjs'
+import { eventLoopInputs } from '../process-boundaries/main-blocking-import-graph.mjs'
+import {
+  checkMainBlockingApi,
+  countBlockingApis
+} from '../ratchets/runtime-lifecycle/check-main-blocking-api-ratchet.mjs'
+import {
+  checkMainBlockingHelper,
+  collectMainBlockingHelperUses,
+  HELPER_DEPTH
+} from '../ratchets/runtime-lifecycle/check-main-blocking-helper-ratchet.mjs'
+import {
+  checkMainSyncFs,
+  collectMainSyncFsCounts
+} from '../ratchets/runtime-lifecycle/check-main-sync-fs-ratchet.mjs'
 
 const root = process.cwd()
-const sources = await readEventLoopSources(root)
+const inputs = await eventLoopInputs(root)
 await stopEsbuild()
-for (const check of [checkMainSyncFs, checkMainBlockingApi, checkMainBlockingHelper]) {
-  if (await check(root, undefined, sources)) {
-    process.exitCode = 1
-  }
+const counts = await countEventLoopSources(root, inputs, import.meta.filename, async (sources) => ({
+  syncFs: await collectMainSyncFsCounts(root, sources),
+  api: countBlockingApis(sources),
+  helpers: await collectMainBlockingHelperUses(root, HELPER_DEPTH, sources)
+}))
+
+const fsResult = checkMainSyncFs(root, undefined, counts.syncFs)
+const apiResult = checkMainBlockingApi(root, undefined, counts.api)
+const helperResult = checkMainBlockingHelper(root, undefined, counts.helpers)
+if (fsResult || apiResult || helperResult) {
+  process.exitCode = 1
 }

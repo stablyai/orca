@@ -85,6 +85,7 @@ export type GitHubRpcResults = {
   'github.repoSlug': GitHubRepositoryIdentity | null
   'github.repoUpstream': GitHubRepositoryIdentity | null
   'github.requestPRReviewers': GitHubActionResult
+  'github.rerunPRCheck': GitHubRerunPRChecksResult
   'github.rerunPRChecks': GitHubRerunPRChecksResult
   'github.resolveReviewThread': boolean
   'github.setPRAutoMerge': GitHubActionResult
@@ -94,6 +95,7 @@ export type GitHubRpcResults = {
   'github.updateIssue': GitHubIssueUpdateResult
   'github.updatePRState': GitHubActionResult
   'github.updatePRTitle': boolean
+  'github.uploadAttachment': { url: string }
   'github.validateAccountBinding': GhAccountBindingValidationResult
   'github.workItem': GitHubHostWorkItem | null
   'github.workItemByOwnerRepo': GitHubHostWorkItem | GitHubPreviewRefused | null

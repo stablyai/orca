@@ -42,7 +42,7 @@ Toggle: [Settings → Terminal → Allow clipboard writes (OSC 52)](/docs/settin
 
 ## Predictive typing on remote terminals
 
-For a slow SSH or remote Orca Server connection, open **Settings → Terminal → Predict typing in remote terminals**. It is **Off** by default. Choose **Auto** to predict typing on high-latency connections or **Always** to predict once the prompt confirms echo. Orca shows predicted characters before the host confirms them; passwords and hidden-cursor screens stay hidden. You can apply the mode to all remote hosts or override it for a host, and choose **Underline**, **Dim**, or **None** for the predicted text style. See [Settings](/docs/settings#terminal).
+For a slow SSH or remote Orca Server connection, open **Settings → Terminal → Terminal interaction → Predict typing in remote terminals**. It is **Off** by default. Choose **Auto** to predict typing on high-latency connections or **Always** to predict once the prompt confirms echo. Orca shows predicted characters before the host confirms them; passwords and hidden-cursor screens stay hidden. You can apply the mode to all remote hosts or override it for a host, and choose **Underline**, **Dim**, or **None** for the predicted text style. See [Settings](/docs/settings#terminal).
 
 ## Search
 
@@ -132,7 +132,7 @@ By default, local terminal panes on macOS and Linux open your system shell (`$SH
 
 When Orca uses its bash integration wrapper, it starts bash with `--rcfile` instead of `-l`. The wrapper sources the same login files without separately sourcing `~/.bashrc`; bash itself is not in login mode.
 
-To open a different shell, choose **Custom shell** under [Settings → Terminal → Default shell](/docs/settings). Under **Advanced → Shell arguments / Custom args**, keep **-l (default)** for a login shell or enter replacement arguments one per line (for example, `--rcfile` and its path on separate lines) for ordinary local panes. An empty list requests no arguments: unwrapped interactive bash then reads `~/.bashrc` instead of the login files. When the terminal daemon is unavailable, Orca's bash or zsh integration can override custom arguments and retain login startup. Agent launches, startup commands, and one-off shell choices do not use this argument setting.
+To open a different shell, choose **Custom shell** under [Settings → Terminal → Terminal shell](/docs/settings). Under **Advanced → Shell arguments / Custom args**, keep **-l (default)** for a login shell or enter replacement arguments one per line (for example, `--rcfile` and its path on separate lines) for ordinary local panes. An empty list requests no arguments: unwrapped interactive bash then reads `~/.bashrc` instead of the login files. When the terminal daemon is unavailable, Orca's bash or zsh integration can override custom arguments and retain login startup. Agent launches, startup commands, and one-off shell choices do not use this argument setting.
 
 ## Shell history
 

@@ -10,12 +10,17 @@ import {
 } from '#shared/browser/downloads/browser-download-copy-stream'
 import {
   claimBrowserDownloadCopy,
-  offerBrowserDownloadCopy,
+  prepareBrowserDownloadCopy,
   releaseBrowserDownloadCopy
 } from './browser-download-copy-offers'
 import { streamBrowserDownloadCopy } from './browser-download-copy-stream'
 
 const dirs: string[] = []
+
+async function offerBrowserDownloadCopy(device: string, savePath: string): Promise<string | null> {
+  const offer = await prepareBrowserDownloadCopy(device, savePath)
+  return offer?.() ?? null
+}
 
 async function savedFile(bytes: Buffer): Promise<{ dir: string; savePath: string }> {
   const dir = await mkdtemp(path.join(tmpdir(), 'download-copy-'))
@@ -110,10 +115,13 @@ describe('browser download copy offers', () => {
 
   it('refuses a file swapped in at the saved path', async () => {
     const { savePath } = await savedFile(Buffer.from('report'))
-    const copyId = (await offerBrowserDownloadCopy('desk-a', savePath))!
+    const offer = (await prepareBrowserDownloadCopy('desk-a', savePath))!
     await rm(savePath)
     await writeFile(savePath, 'other!')
-    await expect(claimBrowserDownloadCopy('desk-a', copyId)).rejects.toThrow()
+    utimesSync(savePath, 1_000_000, 1_000_000)
+    await expect(claimBrowserDownloadCopy('desk-a', offer())).rejects.toThrow(
+      /changed on the server/
+    )
   })
 
   // Windows needs a privilege to make links.

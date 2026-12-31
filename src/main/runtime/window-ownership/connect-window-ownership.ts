@@ -53,12 +53,14 @@ export function connectWindowOwnership(
       getStore: () => host.store,
       getWorkspaceRows: () => sidebar.workspaceRows,
       getPairedServerRows: () => sidebar.ownershipRows,
+      getRuntimeEnvironmentName: window.environmentTitleNames.get,
       getRemoteServerLayouts: () => remoteServerLayouts,
       getCachedResolvedWorktrees: () => catalog.resolvedWorktrees.peek()?.worktrees,
+      hasCurrentResolvedWorktrees: () => catalog.worktreeCatalog.isCurrent(),
       refreshResolvedWorktrees: () => catalog.listResolvedWorktrees(),
       getPendingCreatedWorktrees: () => workspaceCreation.pendingCreatedWorktrees,
       getOwnInstallationId: () => host.ownStoreInstallationId,
-      areBotsEnabled: () => bots.bots.enabled(),
+      areBotsEnabled: () => bots.records.enabled(),
       getPairedBotRosters: () => bots.pairedBotRosters.lastRead(),
       getLocalBotGroups
     })
@@ -102,7 +104,7 @@ function watchClaimedMembership(
     resolvedWorktrees.onInvalidate = (rows) => membershipScan.read(rows)
     stopRows = watchFallbackOwnershipRows({
       listResolvedWorktrees: () => catalog.listResolvedWorktrees(),
-      hasResolvedWorktrees: () => Boolean(resolvedWorktrees.peek()),
+      hasCurrentResolvedWorktrees: () => catalog.worktreeCatalog.isCurrent(),
       onRefreshed: () => workspaceCreation.prunePendingCreatedWorktreesFromScan(),
       onScheduleReconcile: reconcile,
       onClientEvent: (listener, options) => events.clientEvents.on(listener, options),
@@ -124,7 +126,7 @@ function watchClaimedMembership(
   })
   const stopBotsOff = watchBotsDisabledForOwnership({
     onClientEvent: (listener, options) => events.clientEvents.on(listener, options),
-    isBotsEnabled: () => bots.bots.enabled(),
+    isBotsEnabled: () => bots.records.enabled(),
     onBotsDisabled: () => void windowOwnership.dropAllBotClaims()
   })
   const onCommitted = (): void => windowOwnership.groups.noteLayoutCommitted()

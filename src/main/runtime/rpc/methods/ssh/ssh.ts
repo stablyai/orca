@@ -18,20 +18,21 @@ import {
 import type {
   SshTarget as SshTargetRecord,
   SshTargetSummary
-} from '../../../../../shared/remote-runtime/ssh/ssh-types'
-import { isRemoteCliControlAllowed } from '../../../../../shared/remote-runtime/ssh/ssh-remote-cli-control'
+} from '#shared/remote-runtime/ssh/ssh-types'
+import { isRemoteCliControlAllowed } from '#shared/remote-runtime/ssh/ssh-remote-cli-control'
 import type {
   SshEditableTarget,
   SshEditableTargetField,
   SshEditableTargetInput
-} from '../../../../../shared/remote-runtime/ssh/ssh-target-management'
+} from '#shared/remote-runtime/ssh/ssh-target-management'
 import {
   SshBrowseDir,
   SshConnect,
   SshTarget,
   SshTargetAdd,
   SshTargetUpdate
-} from '../../../../../shared/rpc-contract/ssh/ssh-params'
+} from '#shared/rpc-contract/ssh/ssh-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 // Keep generation optional so older server rows still key by target id.
 function toSshTargetSummary(
@@ -164,7 +165,9 @@ export const SSH_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: null,
-    handler: () => ({ targets: listRegisteredSshTargets().map(toSshEditableTarget) })
+    handler: (): RpcResultByMethod['ssh.listEditableTargets'] => ({
+      targets: listRegisteredSshTargets().map(toSshEditableTarget)
+    })
   }),
   defineMethod({
     name: 'ssh.addTarget',
@@ -172,7 +175,7 @@ export const SSH_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: SshTargetAdd,
-    handler: (params) => {
+    handler: (params): RpcResultByMethod['ssh.addTarget'] => {
       const result = getRegisteredSshTargetMutations().add({
         ...withExplicitRemoteCliControl(params.target),
         source: 'manual'
@@ -218,7 +221,7 @@ export const SSH_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: SshBrowseDir,
-    handler: (params) => {
+    handler: (params): Promise<RpcResultByMethod['ssh.browseDir']> => {
       const manager = getSshConnectionManager()
       if (!manager) {
         throw new SshTargetManagementUnservedError()

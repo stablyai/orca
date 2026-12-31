@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { join } from 'node:path'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
@@ -188,9 +189,9 @@ export const AGENT_HOOK_HANDLERS: Record<string, CommandHandler> = {
     if (client.isRemote) {
       let response: RuntimeRpcSuccess<AgentHooksStatusResult>
       try {
-        response = await client.call<AgentHooksStatusResult>('agentHooks.status')
+        response = await client.call('agentHooks.status')
       } catch (error) {
-        if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
+        if (isMethodMissing(error, HOSTS_BEFORE.v1_4_313)) {
           throw new RuntimeClientError(
             'incompatible_runtime',
             'This Orca server does not report agent hook status yet. Update the server and try again.'
@@ -214,7 +215,7 @@ export const AGENT_HOOK_HANDLERS: Record<string, CommandHandler> = {
     const settingsPath = await getSettingsPath()
     if ((await client.getOfflineRuntimeAdmission()).reachable) {
       try {
-        const response = await client.call<AgentHooksStatusResult>('agentHooks.status')
+        const response = await client.call('agentHooks.status')
         const result: AgentHookCommandResult = {
           enabled: response.result.enabled,
           settingsPath,
@@ -228,7 +229,7 @@ export const AGENT_HOOK_HANDLERS: Record<string, CommandHandler> = {
         return
       } catch (error) {
         // Older local runtimes predate `agentHooks.status`; fall back to local-only reporting.
-        if (!(error instanceof RuntimeClientError && error.code === 'method_not_found')) {
+        if (!isMethodMissing(error, HOSTS_BEFORE.v1_4_313)) {
           throw error
         }
       }

@@ -8,7 +8,7 @@ import { speechModelDescription } from './voice-speech-model-descriptions'
 import { speechModelLabel } from './speech-model-label'
 import { VoiceSpeechModelQuality } from './VoiceSpeechModelQuality'
 
-export type VoiceSpeechModelRowActions = {
+type VoiceSpeechModelRowActions = {
   onUse: (modelId: string) => void
   onDownload: (modelId: string) => void
   onCancelDownload: (modelId: string) => void

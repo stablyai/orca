@@ -6,7 +6,7 @@ import {
 import type { CodexTurnHost, CodexTurnInput } from './codex-structured-turn-contract'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { checkDispatchAuthority } from './codex-structured-dispatch-authority'
-import { turnInputFor } from './codex-structured-message-options'
+import { prepareCodexTurnRequest } from './codex-structured-message-options'
 import { waitForCodexTurnEnd } from './codex-structured-turn-open-wait'
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
 import { readRecord } from '../../app-server/codex-item-field-readers'
@@ -44,7 +44,7 @@ export async function steerCodexTurn(
       ) {
         refuseLiveInput()
       }
-      const content = turnInputFor(
+      const request = prepareCodexTurnRequest(
         host,
         input.body,
         input.mcpAppContext,
@@ -55,13 +55,12 @@ export async function steerCodexTurn(
       host.dispatchEchoes.expect(input.clientMessageId, host.threadId, 'steer', expectedTurnId)
       return {
         kind: 'sent' as const,
-        response: host.connection.request(
+        response: request(
           'turn/steer',
           {
             threadId: host.threadId,
             expectedTurnId,
-            clientUserMessageId: input.clientMessageId,
-            input: content
+            clientUserMessageId: input.clientMessageId
           },
           { timeoutMs: input.timeoutMs, onReply: input.onReply }
         )

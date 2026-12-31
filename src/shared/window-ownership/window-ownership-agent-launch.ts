@@ -55,7 +55,7 @@ export type OwnershipSessionForkLaunchPayload = {
   readonly launchPlatform?: NodeJS.Platform
 }
 
-export type OwnershipWorktreeCreationComposerDraftImage = {
+type OwnershipWorktreeCreationComposerDraftImage = {
   readonly id: string
   readonly path: string
   readonly connectionId?: string

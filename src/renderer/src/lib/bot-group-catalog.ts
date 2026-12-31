@@ -94,7 +94,7 @@ export async function startBotGroupThread(
     const environmentId = runtimeTargetEnvironmentId(botTarget(group))
     const openTab =
       environmentId !== null && serverLayoutApplyRoute(environmentId, workspace) === null
-    const { group: saved, threadId } = await callBotGroupRpc<{ group: BotGroup; threadId: string }>(
+    const { group: saved, threadId } = await callBotGroupRpc(
       group,
       'bots.groups.newThread',
       openTab ? { groupId: group.id } : { groupId: group.id, openTab: false }
@@ -157,8 +157,8 @@ async function openRoom(
   const picks = request.picks ?? watchTabPicks()
   // Read before the first await: the routed open's mark lasts only for its synchronous part.
   const fromOwnerRouting = isFromOwnerRouting()
-  // A caller with its own `current` already watches for a newer navigation.
-  const intent = current ? null : watchChatOpenIntent()
+  // On return, `current` checks only the remembered tab, so we still need to watch navigation.
+  const intent = picked && current ? null : watchChatOpenIntent()
   const superseded = () =>
     current?.() === false || intent?.moved() === true || signal?.aborted === true
   try {

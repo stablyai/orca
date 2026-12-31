@@ -1,10 +1,10 @@
-import { localAccountRuntimeTargetKey } from '../../../shared/agent-accounts/local-account-runtime'
+import { localAccountRuntimeTargetKey } from '#shared/agent-accounts/local-account-runtime'
 import type {
   AntigravityTargetUsageRead,
   ProviderRateLimits,
   RateLimitRuntimeTarget
-} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   resolveWslDefaultDistro,
   UNRESOLVED_WSL_DEFAULT
@@ -15,7 +15,8 @@ import {
   fetchAntigravityReadingForTarget,
   finishAccountRead,
   readAntigravitySnapshotDecision,
-  stampAttributedAntigravityReading
+  stampAttributedAntigravityReading,
+  unattributedAntigravityReading
 } from './antigravity-reading-fetch'
 import type { AntigravityUsageProxySettings } from '../providers/antigravity/antigravity-usage-proxy-env'
 
@@ -167,6 +168,12 @@ export async function executeAntigravityTargetUsageRead(
   }
   if (!rawReading) {
     return EMPTY_READ
+  }
+  if (!read && decision?.unreadable) {
+    return {
+      reading: unattributedAntigravityReading(rawReading, ctx.target, decision.unreadable),
+      accounts: []
+    }
   }
   if (!read) {
     return { reading: rawReading, accounts: decision?.snapshot?.accounts ?? [] }

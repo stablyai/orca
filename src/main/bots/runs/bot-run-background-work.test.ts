@@ -478,15 +478,19 @@ describe('automation runs with late Claude background work', () => {
     }
   )
 
-  it('fails when a joined follow-up fails and the next one ends without a word', async () => {
+  it.each([true, false])('keeps failure before a silent wake (joined: %s)', async (joined) => {
     vi.useFakeTimers()
     const h = createRunHarness()
     const run = watchRun(h, h.openRunPrompt())
     h.launchCommand('b')
     h.launchSubagentTurn('scan', 'Started both scans.')
     h.frame(taskNotif('tn-scan', 'agent_scan', 'toolu_scan'))
-    h.steerIntoTurn('tn-scan', 'joined-1', 'How is it going?')
-    h.frame(failedResult('r-joined'))
+    if (joined) {
+      h.steerIntoTurn('tn-scan', 'joined-1', 'How is it going?')
+    }
+    const partial = 'So far the build looks good.'
+    h.frame(assistantText('partial', partial))
+    h.frame(failedResult('r-scan'))
     h.frame({ type: 'system', subtype: 'init', uuid: 'next-cycle' })
     h.frame(taskNotif('tn-b', 'bash_b', 'toolu_b'))
     await vi.advanceTimersByTimeAsync(1_000)
@@ -495,7 +499,10 @@ describe('automation runs with late Claude background work', () => {
     h.frame(successResult('r-b'))
     h.notifyTurnEnd()
     await vi.advanceTimersByTimeAsync(1_000)
-    expect(run.ended).toMatchObject({ outcome: 'failure', message: '' })
+    const { posted, deliver } = makeDeliveryDeps()
+    const { status } = await deliver(run.ended!)
+    expect({ status, posted }).toEqual({ status: 'dispatch_failed', posted: [] })
+    expect(run.ended).toMatchObject({ outcome: 'failure', message: joined ? '' : partial })
   })
 
   // Claude's run ids turn a joined follow-up's origin into the list of turns it answered.

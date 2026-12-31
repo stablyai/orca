@@ -1,3 +1,4 @@
+import { botMentionsAt } from '#shared/bots/turns/bot-mention-context'
 import { isPendingCreationInFront } from '@/lib/workspace/creation/worktree-creation-surface'
 import type { StructuredLaunchPromptOptions } from '@/lib/agent-session/launch/structured-agent-session-staged-prompt'
 import { useAppStore } from '@/store/index'
@@ -119,6 +120,7 @@ export async function launchStructuredWorktreeSession(
     : prepareInput.localInput(promptInput)
   const needsChat = (): boolean =>
     Boolean(
+      botMentionsAt(launchInput.text).length > 0 ||
       handoff?.hasPendingChatInput ||
       promptAttachments?.length ||
       promptSkills?.length ||

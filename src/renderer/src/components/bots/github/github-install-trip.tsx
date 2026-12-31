@@ -13,14 +13,14 @@ import {
   tripToGitHubInstall
 } from '@/lib/bot-github-install-record'
 import { useConnectorConnect } from '@/lib/connector-connect-state'
-import type { ConnectorGitHubInstallation } from '../../../../../shared/connector-bot-github-contract'
+import type { ConnectorGitHubInstallation } from '#shared/connector-bot-github-contract'
 import { ConnectWaiting } from '../connectors/connector-connect-parts'
 import { ConnectorPageBrowserPicker } from '../connectors/ConnectorPageBrowserPicker'
 import { gitHubInstallationLabel, gitHubInstallationsSummary } from './bot-github-copy'
 import { GitHubRepositoryGroups } from './github-repository-groups'
 
 /** What a trip to GitHub added to installs the owner already had: new installs, and repositories. */
-export function addedFromGitHub(
+function addedFromGitHub(
   before: readonly ConnectorGitHubInstallation[],
   after: readonly ConnectorGitHubInstallation[]
 ): { newInstalls: Set<string>; names: string[] } {
@@ -64,7 +64,7 @@ export function addedOnGitHub(
   })
 }
 
-export type GitHubInstallTrip = {
+type GitHubInstallTrip = {
   bot: BotRef
   /** `before` undefined: the same trip again (Open again). */
   opened: (destination: ConnectorBrowser, before: ConnectorGitHubInstallation[] | undefined) => void
