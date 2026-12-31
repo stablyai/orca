@@ -3,7 +3,7 @@ import { notify } from '../host-bridge/host-notify'
 import type { TerminalDocumentScope } from '../document-scope'
 import type { TerminalDocumentCell, TerminalDocumentLine } from '../document-terminal-shape'
 
-export type TerminalKeyboardAvoidanceMetrics = {
+type TerminalKeyboardAvoidanceMetrics = {
   cursorY: number
   contentBottomRow: number
   rows: number
@@ -11,7 +11,7 @@ export type TerminalKeyboardAvoidanceMetrics = {
   rowPitch: number
 }
 
-export function lineHasVisibleContent(
+function lineHasVisibleContent(
   scope: TerminalDocumentScope,
   line: TerminalDocumentLine,
   cell: TerminalDocumentCell | null
@@ -44,7 +44,7 @@ export function lineHasVisibleContent(
   return false
 }
 
-export function computeContentBottomRow(scope: TerminalDocumentScope) {
+function computeContentBottomRow(scope: TerminalDocumentScope) {
   if (!scope.term || !scope.term.buffer || !scope.term.buffer.active) {
     return 0
   }

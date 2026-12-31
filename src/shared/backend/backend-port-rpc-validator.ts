@@ -1,5 +1,7 @@
 import type { RuntimeRpcResponse } from '../remote-runtime/rpc/runtime-rpc-envelope'
+import { parseRuntimeRpcEnvelope } from '../remote-runtime/rpc/runtime-rpc-envelope-parse'
 import type { BackendPortRpcOptions } from './backend-port-rpc-limits'
+import { isPlainRecord } from '../validation/plain-record'
 
 export type BackendPort = {
   postMessage(message: unknown): void
@@ -8,7 +10,7 @@ export type BackendPort = {
   close(): void
 }
 
-export type BackendParsedRequest = {
+type BackendParsedRequest = {
   id: string
   method: string
   params?: unknown
@@ -25,84 +27,16 @@ export type BackendPortRpcCoreOptions = BackendPortRpcOptions & {
   validator?: BackendPortRpcValidator
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-}
-
 function own(record: Record<string, unknown>, key: string): unknown {
-  return Object.getOwnPropertyDescriptor(record, key)?.value
-}
-
-function parseSuccessResponse(
-  message: Record<string, unknown>
-): Extract<RuntimeRpcResponse<unknown>, { ok: true }> | null {
-  const id = own(message, 'id')
-  if (typeof id !== 'string' || own(message, 'ok') !== true || !Object.hasOwn(message, 'result')) {
-    return null
-  }
-  const meta = own(message, '_meta')
-  if (!isRecord(meta)) {
-    return null
-  }
-  const runtimeId = own(meta, 'runtimeId')
-  if (typeof runtimeId !== 'string') {
-    return null
-  }
-  return { id, ok: true, result: own(message, 'result'), _meta: { runtimeId } }
-}
-
-function parseFailureResponse(
-  message: Record<string, unknown>
-): Extract<RuntimeRpcResponse<unknown>, { ok: false }> | null {
-  const id = own(message, 'id')
-  if (typeof id !== 'string' || own(message, 'ok') !== false) {
-    return null
-  }
-  const error = own(message, 'error')
-  if (!isRecord(error)) {
-    return null
-  }
-  const code = own(error, 'code')
-  const errorMessage = own(error, 'message')
-  if (typeof code !== 'string' || typeof errorMessage !== 'string') {
-    return null
-  }
-  const hasMeta = Object.hasOwn(message, '_meta')
-  const meta = own(message, '_meta')
-  let parsedMeta: { runtimeId: string | null } | undefined
-  if (meta !== undefined) {
-    if (!isRecord(meta)) {
-      return null
-    }
-    const runtimeId = own(meta, 'runtimeId')
-    if (typeof runtimeId !== 'string' && runtimeId !== null) {
-      return null
-    }
-    parsedMeta = { runtimeId }
-  }
-  return {
-    id,
-    ok: false,
-    error: Object.hasOwn(error, 'data')
-      ? { code, message: errorMessage, data: own(error, 'data') }
-      : { code, message: errorMessage },
-    ...(hasMeta ? { _meta: parsedMeta } : {})
-  }
+  return Object.hasOwn(record, key) ? record[key] : undefined
 }
 
 function parseLightweightResponse(message: unknown): BackendParsedResponse | null {
-  if (!isRecord(message)) {
-    return null
-  }
-  return (
-    parseSuccessResponse(message) ??
-    parseFailureResponse(message) ??
-    (own(message, '_keepalive') === true ? { _keepalive: true } : null)
-  )
+  return parseRuntimeRpcEnvelope(message)
 }
 
 function parseLightweightRequest(message: unknown): BackendParsedRequest | null {
-  if (!isRecord(message)) {
+  if (!isPlainRecord(message)) {
     return null
   }
   const id = own(message, 'id')

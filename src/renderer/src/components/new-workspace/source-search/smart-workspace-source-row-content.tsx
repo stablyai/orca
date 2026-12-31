@@ -1,44 +1,127 @@
-import React from 'react'
+import React, { createElement } from 'react'
 import {
   CaseSensitive,
+  CircleCheck,
   CircleDot,
   GitBranch,
   GitBranchPlus,
   GitMerge,
   GitPullRequest
 } from 'lucide-react'
+import { getStateTone } from '@/components/github/review-state-presentation'
+import { getWorkItemStateIcon } from '@/components/github/work-item-state-badge'
+import { cn } from '@/lib/class-names'
+import { getClosedIssueReason } from '#shared/github/work-items/work-item-types'
 import { LinearIcon } from '@/components/icons/LinearIcon'
 import { JiraIcon } from '@/components/icons/JiraIcon'
 import { Trans } from 'react-i18next'
 import { i18n } from '@/i18n/i18n'
-import { useTranslate } from '@/i18n/use-translate'
-import { branchRefLabel } from '../../../../../shared/git/refs/branch-ref-label'
-import type { JiraSite } from '../../../../../shared/jira/jira-types'
+import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useNowSnapshot } from '@/lib/window-activity/use-now'
+import { branchRefLabel } from '#shared/git/refs/branch-ref-label'
+import type { JiraSite } from '#shared/jira/jira-types'
 import type {
   RowEntry,
   SmartWorkspaceNameSelection
-} from '../name-field/smart-workspace-name-field-model'
+} from '@/lib/workspace/creation/smart-workspace-name-field-model'
 
-export function RowIcon({ row }: { row: RowEntry }): React.JSX.Element {
+/** "fix(chat):" or "[Bug][Desktop]": worth keeping, but not what the eye should land on. */
+const TITLE_PREFIX = /^(?:[a-z]+(?:\([^)]*\))?!?:|(?:\[[^\]]+\]\s*)+:?)\s*(?=\S)/
+
+function RowTitle({
+  row,
+  title,
+  startPage
+}: {
+  row: RowEntry
+  title: string
+  startPage: boolean
+}): React.JSX.Element {
+  if (!startPage) {
+    return (
+      <>
+        <span className="font-medium text-foreground">{rowReference(row)?.id}</span> {title}
+      </>
+    )
+  }
+  const prefix = TITLE_PREFIX.exec(title)?.[0] ?? ''
+  return (
+    <>
+      {prefix ? (
+        <span className="text-muted-foreground @max-[26rem]/sources:hidden">{prefix}</span>
+      ) : null}
+      {title.slice(prefix.length)}
+    </>
+  )
+}
+
+function rowReference(row: RowEntry): { id: string; updatedAt: string } | null {
+  if (row.kind === 'github') {
+    return { id: `#${row.item.number}`, updatedAt: row.item.updatedAt }
+  }
+  if (row.kind === 'gitlab') {
+    const prefix = row.item.type === 'mr' ? '!' : '#'
+    return { id: `${prefix}${row.item.number}`, updatedAt: row.item.updatedAt }
+  }
+  if (row.kind === 'linear') {
+    return { id: row.issue.identifier, updatedAt: row.issue.updatedAt }
+  }
+  return row.kind === 'jira' ? { id: row.issue.key, updatedAt: row.issue.updatedAt } : null
+}
+
+/** The number and age, in columns of their own so every title starts and scans on one edge. */
+export function RowMeta({ row }: { row: RowEntry }): React.JSX.Element | null {
+  const locale = useIntlLocale()
+  const reference = rowReference(row)
+  const at = reference ? Date.parse(reference.updatedAt) : Number.NaN
+  const age = useNowSnapshot(30_000, (now) =>
+    Number.isNaN(at) ? '' : formatUiShortTimeAgo(at, locale, now)
+  )
+  return reference ? (
+    <span className="ml-auto flex shrink-0 items-center pl-4 text-xs text-muted-foreground tabular-nums">
+      {reference.id}
+      <span className="min-w-9 text-right">{age}</span>
+    </span>
+  ) : null
+}
+
+export function RowIcon({
+  row,
+  startPage = false
+}: {
+  row: RowEntry
+  startPage?: boolean
+}): React.JSX.Element {
   if (row.kind === 'use-name') {
     return <CaseSensitive className="size-3.5 shrink-0 text-muted-foreground" />
   }
   if (row.kind === 'create-branch') {
     return <GitBranchPlus className="size-3.5 shrink-0 text-muted-foreground" />
   }
+  if (!startPage && (row.kind === 'github' || row.kind === 'gitlab')) {
+    const Icon =
+      row.item.type === 'pr' ? GitPullRequest : row.item.type === 'mr' ? GitMerge : CircleDot
+    return <Icon className="size-3.5 shrink-0 text-muted-foreground" />
+  }
   if (row.kind === 'github') {
-    return row.item.type === 'pr' ? (
-      <GitPullRequest className="size-3.5 shrink-0 text-muted-foreground" />
-    ) : (
-      <CircleDot className="size-3.5 shrink-0 text-muted-foreground" />
-    )
+    const { type, state } = row.item
+    const closedIssue = type === 'issue' && state === 'closed'
+    return createElement(getWorkItemStateIcon(row.item) ?? CircleCheck, {
+      className: cn(
+        'size-3.5 shrink-0',
+        getStateTone(
+          closedIssue && getClosedIssueReason(row.item) === 'completed' ? 'merged' : state
+        )
+      )
+    })
   }
   if (row.kind === 'gitlab') {
-    return row.item.type === 'mr' ? (
-      <GitMerge className="size-3.5 shrink-0 text-muted-foreground" />
-    ) : (
-      <CircleDot className="size-3.5 shrink-0 text-muted-foreground" />
-    )
+    const { type, state } = row.item
+    const tone = getStateTone(state === 'opened' ? 'open' : state === 'locked' ? 'closed' : state)
+    return createElement(type === 'mr' ? GitMerge : CircleDot, {
+      className: cn('size-3.5 shrink-0', tone)
+    })
   }
   if (row.kind === 'branch') {
     return <GitBranch className="size-3.5 shrink-0 text-muted-foreground" />
@@ -73,11 +156,13 @@ export function SelectionIcon({
 }
 
 export function RowLabel({
+  startPage = false,
   row,
   jiraSite = null,
   showJiraSiteContext = false
 }: {
   row: RowEntry
+  startPage?: boolean
   jiraSite?: JiraSite | null
   showJiraSiteContext?: boolean
 }): React.JSX.Element {
@@ -114,22 +199,10 @@ export function RowLabel({
       </span>
     )
   }
-  if (row.kind === 'github') {
+  if (row.kind === 'github' || row.kind === 'gitlab') {
     return (
       <span className="min-w-0 truncate">
-        <span className="font-medium text-foreground">#{row.item.number}</span> {row.item.title}
-      </span>
-    )
-  }
-  if (row.kind === 'gitlab') {
-    const prefix = row.item.type === 'mr' ? '!' : '#'
-    return (
-      <span className="min-w-0 truncate">
-        <span className="font-medium text-foreground">
-          {prefix}
-          {row.item.number}
-        </span>{' '}
-        {row.item.title}
+        <RowTitle row={row} title={row.item.title} startPage={startPage} />
       </span>
     )
   }
@@ -146,7 +219,7 @@ export function RowLabel({
       : row.issue.siteName
     return (
       <span className="min-w-0 truncate">
-        <span className="font-medium text-foreground">{row.issue.key}</span> {row.issue.title}
+        <RowTitle row={row} title={row.issue.title} startPage={startPage} />
         {showJiraSiteContext && siteLabel ? (
           <span className="text-muted-foreground"> — {siteLabel}</span>
         ) : null}
@@ -163,7 +236,7 @@ export function RowLabel({
   }
   return (
     <span className="min-w-0 truncate">
-      <span className="font-medium text-foreground">{row.issue.identifier}</span> {row.issue.title}
+      <RowTitle row={row} title={row.issue.title} startPage={startPage} />
     </span>
   )
 }

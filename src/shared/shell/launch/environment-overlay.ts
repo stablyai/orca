@@ -47,6 +47,28 @@ export function overlayEnvironmentVariables<T extends string | undefined>(
   return { ...merged, ...normalized }
 }
 
+/** Like `overlayEnvironmentVariables`, but keeps override spellings: WSL and Terraform read names with case. */
+export function overlayEnvironmentKeepingNames(
+  base: NodeJS.ProcessEnv,
+  overrides: NodeJS.ProcessEnv | undefined,
+  platform: NodeJS.Platform = process.platform
+): NodeJS.ProcessEnv {
+  const kept = { ...base }
+  if (platform === 'win32' && overrides) {
+    const overridden = new Set(
+      Object.keys(overrides)
+        .filter((key) => overrides[key] !== undefined)
+        .map((key) => key.toUpperCase())
+    )
+    for (const key of Object.keys(kept)) {
+      if (!Object.hasOwn(overrides, key) && overridden.has(key.toUpperCase())) {
+        delete kept[key]
+      }
+    }
+  }
+  return { ...kept, ...overrides }
+}
+
 /** Apply launch-env overrides and clear their written keys from `envToDelete` so a later finalize step keeps them. */
 export function overlayLaunchEnvironment(
   base: { env: Readonly<Record<string, string>>; envToDelete: readonly string[] },

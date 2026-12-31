@@ -1,11 +1,12 @@
 import {
   PREVIEW_RANGE_READ_MAX_BYTES,
   PREVIEW_RANGE_VERSION_CHANGED_MESSAGE
-} from '../../shared/file-preview/preview-range-read-limit'
-import { isDocumentPreview } from '../../shared/file-preview/file-preview-kind'
+} from '#shared/file-preview/preview-range-read-limit'
+import { isDocumentPreview } from '#shared/file-preview/file-preview-kind'
 import { openLocalPreviewGrantFile } from './local-preview-grant-file'
 import { readFileHandleBytes } from '../filesystem/local-file-io/local-regular-file-read'
 import {
+  clearMintedPreviewRevision,
   localPreviewVersionKey,
   previewGrantForSender,
   remotePreviewReader,
@@ -60,7 +61,8 @@ export async function readPreviewGrantRange(
   if (!found || !isDocumentPreview(found.grant.preview)) {
     throw new Error('Preview is no longer available')
   }
-  const { token, grant } = found
+  const { token, grant, revision } = found
+  const expectedRevision = revision ?? grant.minted?.revision
   // Only a caller that keeps a version pays for proving it; PDF ranges stay as they were.
   const proves = version !== undefined || pin === true
   if ('remote' in grant.target) {
@@ -83,6 +85,8 @@ export async function readPreviewGrantRange(
     } catch (error) {
       if (error instanceof RemotePreviewPairingChangedError) {
         revokeGrant(token)
+      } else if (!lifetime.signal.aborted) {
+        clearMintedPreviewRevision(grant, expectedRevision)
       }
       throw error
     } finally {
@@ -92,24 +96,29 @@ export async function readPreviewGrantRange(
   if (grant.target.connectionId) {
     throw new Error('Preview is no longer available')
   }
-  const { handle, stats } = await openLocalPreviewGrantFile(grant, grant.target, grant.store)
   try {
-    const pinned = assertPinnedVersion(localPreviewVersionKey(stats), version)
-    // Filled past short reads: callers take a range shorter than asked for as the file's end.
-    const bytes = await readFileHandleBytes(
-      handle,
-      offset,
-      Math.max(0, Math.min(length, stats.size - offset))
-    )
-    if (proves) {
-      // Why: the version was stat'd at open; a write or truncate during the read must not pass as it.
-      assertPinnedVersion(localPreviewVersionKey(await handle.stat()), pinned)
+    const { handle, stats } = await openLocalPreviewGrantFile(grant, grant.target, grant.store)
+    try {
+      const pinned = assertPinnedVersion(localPreviewVersionKey(stats), version)
+      // Filled past short reads: callers take a range shorter than asked for as the file's end.
+      const bytes = await readFileHandleBytes(
+        handle,
+        offset,
+        Math.max(0, Math.min(length, stats.size - offset))
+      )
+      if (proves) {
+        // Why: the version was stat'd at open; a write or truncate during the read must not pass as it.
+        assertPinnedVersion(localPreviewVersionKey(await handle.stat()), pinned)
+      }
+      return {
+        bytes: new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength),
+        version: pinned
+      }
+    } finally {
+      await handle.close()
     }
-    return {
-      bytes: new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength),
-      version: pinned
-    }
-  } finally {
-    await handle.close()
+  } catch (error) {
+    clearMintedPreviewRevision(grant, expectedRevision)
+    throw error
   }
 }

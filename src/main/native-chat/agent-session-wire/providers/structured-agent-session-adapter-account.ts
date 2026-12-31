@@ -6,7 +6,7 @@ import type { StructuredAgentSessionExternalHistoryAdvanceInput } from '../host/
 import type { StructuredAgentSessionAdapterPermission } from './structured-agent-session-adapter-permission'
 import type { StructuredAgentSessionAdapterStop } from './structured-agent-session-adapter-stop'
 
-export type StructuredAgentSessionAdapterAccount = {
+type StructuredAgentSessionAdapterAccount = {
   /** The account key a start of this session would record now; a running child whose
    *  `accountKey` differs launched on another account. Null when the agent has none. */
   launchAccountKey?(sessionId: string): string | null
@@ -22,6 +22,8 @@ export type StructuredAgentSessionAdapterAccount = {
   ): Promise<((signal?: AbortSignal) => Promise<boolean>) | undefined>
   /** Drops what reconciling cached for a closed chat. */
   forgetAtRestHistory?(sessionId: string): void
+  /** The title the provider itself saved for a running session; null when it has none. */
+  readOwnTitle?(sessionId: string): Promise<string | null>
 }
 
 /** How a provider stops, changes the permission mode of, and names the account of its children. */

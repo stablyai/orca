@@ -5,10 +5,10 @@ import {
   getRepoExecutionHostId,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { isWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { getFolderWorkspaceHostId } from '../../../../../shared/folder-workspaces/folder-workspace-host-id'
+} from '#shared/execution-host/execution-host'
+import { isWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { getFolderWorkspaceHostId } from '#shared/folder-workspaces/folder-workspace-host-id'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { readRecordChanges } from '../../../store/record-transitions/keyed-record-change-reads'
 import type { Keyed } from '../../../store/record-transitions/keyed-record-transitions'
@@ -22,6 +22,7 @@ import {
   LAST_VISITED_KEYED_FIELD
 } from './workspace-session-keyed-scopes'
 import { TERMINAL_TITLE_SCOPE, UNIFIED_TITLE_SCOPE } from './workspace-session-title-partitions'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 function isWorktreeKeyedField(field: SessionRelevantField): boolean {
   return (
@@ -48,7 +49,7 @@ function worktreeByTabId(
         continue
       }
       for (const tab of tabs) {
-        if (isRecord(tab) && typeof tab.id === 'string') {
+        if (isPlainRecord(tab) && typeof tab.id === 'string') {
           map.set(tab.id, worktreeId)
         }
       }
@@ -105,10 +106,6 @@ function isFrozenPureClientKey(
   }
   const restored = state.restoredRuntimeHostIdByWorkspaceSessionKey?.[key]
   return restored !== undefined && isPureClientPartitionFrozenHost(restored)
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function collectChangedKeys(
@@ -176,7 +173,7 @@ export function isFrozenPureClientOnlyFieldChange(args: {
   }
   const prevVal = prevFields[field]
   const nextVal = nextFields[field]
-  if (!isRecord(prevVal) || !isRecord(nextVal)) {
+  if (!isPlainRecord(prevVal) || !isPlainRecord(nextVal)) {
     return false
   }
   const prevSource =
@@ -198,8 +195,8 @@ export function isFrozenPureClientOnlyFieldChange(args: {
   const runtimeRepos = runtimeHostByRepoId(state.repos)
   let sawAny = false
   if (isTabKeyed) {
-    const currentTabs = isRecord(args.tabsSource) ? args.tabsSource : null
-    const prevTabs = isRecord(args.prevTabsSource) ? args.prevTabsSource : null
+    const currentTabs = isPlainRecord(args.tabsSource) ? args.tabsSource : null
+    const prevTabs = isPlainRecord(args.prevTabsSource) ? args.prevTabsSource : null
     for (const tabId of changedKeys) {
       sawAny = true
       if (!tabIdBelongsToFrozenPureClient(tabId, state, currentTabs, prevTabs, runtimeRepos)) {

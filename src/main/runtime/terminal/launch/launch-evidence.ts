@@ -1,5 +1,10 @@
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type {
+  AgentProviderSessionMetadata,
+  SleepingAgentLaunchConfig,
+  SleepingAgentSessionRecord
+} from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { recordLaunchConfigForStatus } from '#shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
 import { sameAgentIdentity } from '../../../../shared/agent-status/title/agent-title-owner'
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import type { DaemonLaunchNote } from '../../../daemon/protocol/daemon-launch-note-protocol'
@@ -7,7 +12,7 @@ import type { DaemonLaunchNote } from '../../../daemon/protocol/daemon-launch-no
 /** Main's word on whether a PTY's process still runs an Orca launch. Always replaced whole, so its
  *  identity fences an async check; never persisted, so a main restart starts unknown. */
 export type LaunchEvidence =
-  | { readonly kind: 'unknown' }
+  | { readonly kind: 'unknown'; readonly token?: string; readonly handedOver?: boolean }
   | { readonly kind: 'gone'; readonly incarnationId: PtyIncarnationId | null }
   | {
       readonly kind: 'held'
@@ -63,8 +68,34 @@ export function launchStatement(
   pty: PtyLaunchFacts | null | undefined,
   agent: string | null | undefined
 ): SleepingAgentLaunchConfig | null | undefined {
-  const kind = pty?.launchEvidence?.kind ?? 'unknown'
-  return kind === 'unknown' ? undefined : (heldLaunchConfig(pty, agent) ?? null)
+  const evidence = pty?.launchEvidence
+  // An update may have replaced a handed-over agent, so its launch counts as none until proven.
+  const unsure = !evidence || (evidence.kind === 'unknown' && !evidence.handedOver)
+  return unsure ? undefined : (heldLaunchConfig(pty, agent) ?? null)
+}
+
+export type ReportedLaunch = {
+  agentType?: string
+  launchToken?: string
+  providerSession?: AgentProviderSessionMetadata
+}
+
+/** Main's word on the launch behind a report. One naming another launch than the held one keeps its
+ *  conversation's own saved settings. So does a row `atRest` that names none: a held launch saves its
+ *  settings with its first report, so other settings on that record are another launch's. */
+export function reportedLaunchStatement(
+  pty: PtyLaunchFacts | null | undefined,
+  report: ReportedLaunch,
+  saved: SleepingAgentSessionRecord | undefined,
+  atRest = false
+): SleepingAgentLaunchConfig | null | undefined {
+  const statement = launchStatement(pty, report.agentType)
+  const evidence = pty?.launchEvidence
+  const { launchToken } = report
+  if (evidence?.kind !== 'held' || launchToken === evidence.token || !(launchToken || atRest)) {
+    return statement
+  }
+  return recordLaunchConfigForStatus(saved, report) ?? (launchToken ? null : statement)
 }
 
 export function holdLaunch(
@@ -100,6 +131,12 @@ export function retireLaunch(
   pty.launchConfig = null
 }
 
+/** Main saw this process's launch end; a reattach's own copy of the launch must not bring it back. */
+export function isLaunchGone(pty: PtyLaunchFacts): boolean {
+  const evidence = pty.launchEvidence
+  return evidence?.kind === 'gone' && evidence.incarnationId === pty.incarnationId
+}
+
 /** Learning the first id of the same process binds its evidence; a new process can't still run its
  *  predecessor's launch, and the newcomer establishes its own. */
 export function retireReplacedLaunch(pty: PtyLaunchFacts, next: PtyIncarnationId | null): void {
@@ -120,8 +157,8 @@ export function retireReplacedLaunch(pty: PtyLaunchFacts, next: PtyIncarnationId
 }
 
 /** A reattach to process `incarnationId` can't revive or replace what main proved about it. Else a
- *  retired note proves the launch gone; anything else is unknown, returned when a foreground check
- *  of the note may settle it. */
+ *  retired note proves the launch gone; anything else is unknown. Returned when a foreground check
+ *  may settle who runs there now. */
 export function recordReattachedLaunch(
   pty: PtyLaunchFacts,
   incarnationId: PtyIncarnationId | undefined,
@@ -133,9 +170,14 @@ export function recordReattachedLaunch(
   }
   if (note === null && incarnationId) {
     retireLaunch(pty, incarnationId)
-    return null
+    return pty.launchEvidence ?? null
   }
-  const pending: LaunchEvidence = { kind: 'unknown' }
+  // A finish can beat the foreground read. Keep the token for retirement only.
+  const pending: LaunchEvidence = {
+    kind: 'unknown',
+    token: note?.launchToken,
+    handedOver: note?.handoverPgid !== undefined
+  }
   pty.launchEvidence = pending
   return note && incarnationId ? pending : null
 }

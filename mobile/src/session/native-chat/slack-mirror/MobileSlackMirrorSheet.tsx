@@ -1,16 +1,13 @@
 // The chat's Slack sheet on the phone: the desktop menu's switch, audience line and Open in Slack.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
 import { ListRow } from '../../../components/list/ListGroup'
 import { SwitchRow } from '../../../host-screen/workspace-options/workspace-option-rows'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { openExternalLink } from '../../../platform/external-links/external-link'
-import type { SlackMirrorStatus } from '../../../../../src/shared/connectors/connector-slack-mirror-contract'
-import {
-  slackMirrorView,
-  slackThreadUrl
-} from '../../../../../src/shared/connectors/slack-mirror-state'
+import type { SlackMirrorStatus } from '#shared/connectors/connector-slack-mirror-contract'
+import { slackMirrorView, slackThreadUrl } from '#shared/connectors/slack-mirror-state'
 import type { MobileSlackMirror } from './use-mobile-slack-mirror'
 import { useMobileSlackMirrorCopy } from './mobile-slack-mirror-copy'
 
@@ -25,16 +22,38 @@ export function MobileSlackMirrorSheet({
 }): React.JSX.Element | null {
   const t = useMobileTranslation()
   const say = useMobileSlackMirrorCopy()
-  const [status, setStatus] = useState<SlackMirrorStatus | null>(null)
+  const statusKey = mirror
+    ? `${mirror.link.bot.botId}\u0000${mirror.link.sessionId}\u0000${mirror.link.externalId}`
+    : null
+  const [statusState, setStatusState] = useState<{
+    key: string
+    status: SlackMirrorStatus
+  } | null>(null)
+  const readStatus = mirror?.status ?? null
+  const readStatusRef = useRef(readStatus)
   useEffect(() => {
-    if (open && mirror) {
-      void mirror.status().then((read) => read && setStatus(read))
+    readStatusRef.current = readStatus
+  }, [readStatus])
+  useEffect(() => {
+    const read = readStatusRef.current
+    if (!open || !statusKey || !read) {
+      return
     }
-    // Read once per opening.
-  }, [open])
+    let current = true
+    void read().then((next) => {
+      if (current && next) {
+        setStatusState({ key: statusKey, status: next })
+      }
+    })
+    return () => {
+      current = false
+    }
+    // Read once per opening or thread change.
+  }, [open, statusKey])
   if (!mirror) {
     return null
   }
+  const status = statusState?.key === statusKey ? statusState.status : null
   const view = slackMirrorView(mirror.link, mirror.botName, status ?? undefined)
   const url = slackThreadUrl(mirror.link)
   return (

@@ -3,9 +3,9 @@ import { gitCommitCompareRead } from '../../git/mobile-git-read-operations'
 import { takeReadWake, useUserOpenRead, userOpenKey } from '../../../query/user-open-intent'
 import { refusedRpcMessageOrFallback } from '../../../transport/rpc/rpc-refusal-message'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import type { ReviewScreenState } from '../diff-state/mobile-diff-review-screen-model'
+import type { MobileDiffReviewCommit } from '../diff-state/mobile-diff-review-screen-model'
 
-/** The key a tap opening a commit's file notes for this review's first commit read (E9). */
+/** The key a tap opening a commit's file notes, so this review's first commit read may start a stopped WSL distro. */
 export const commitReviewOpenKey = (worktreeId: string, commitOid: string) =>
   userOpenKey('git-commit-review', worktreeId, commitOid)
 
@@ -44,13 +44,13 @@ export function useCommitReviewOpenRead(
 }
 
 /** One commit's files, diffed against its parent; notes and viewed state stay with the worktree's changes. */
-export async function loadMobileDiffReviewCommitSnapshot(
+export async function loadMobileDiffReviewCommit(
   client: RpcClient,
   worktreeId: string,
   commitOid: string,
-  /** The screen's reload counter: a noted open or a reload may start a stopped WSL distro (E9). */
+  /** The screen's reload counter: a noted open or a reload may start a stopped WSL distro. */
   reloadNonce = 0
-): Promise<ReviewScreenState> {
+): Promise<MobileDiffReviewCommit> {
   const reply = await gitCommitCompareRead.request(client, {
     worktree: `id:${worktreeId}`,
     commitId: commitOid,
@@ -76,16 +76,5 @@ export async function loadMobileDiffReviewCommitSnapshot(
         translate('session.diffReviewLoaders.commitLoadFailed', 'Unable to load this commit')
     )
   }
-  return {
-    kind: 'ready',
-    status: { entries: [], conflictOperation: 'unknown' },
-    branchCompare: null,
-    commit: {
-      commitOid,
-      parentOid: summary.parentOid ?? null,
-      entries: compared.entries
-    },
-    comments: [],
-    reviewState: { version: 1, files: {} }
-  }
+  return { commitOid, parentOid: summary.parentOid ?? null, entries: compared.entries }
 }

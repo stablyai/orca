@@ -1,23 +1,23 @@
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
-import type { WorkspaceHookOwner } from '../../../../shared/workspace-setup/hooks/workspace-hook-owner'
-import type { CreateWorktreeArgs, SetupDecision } from '../../../../shared/worktree/create-types'
-import { isOrcaHookContentApproved } from '../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
-import type { PersistedTrustedOrcaHooks } from '../../../../shared/workspace-setup/orca-yaml-hook-types'
-import { getSetupTrustContent } from '../../../../shared/workspace-setup/hooks/orca-hook-setup-config'
+import type { TaskFolderMemberCheckout } from '#shared/project/task-folder/task-folder-types'
+import type { WorkspaceHookOwner } from '#shared/workspace-setup/hooks/workspace-hook-owner'
+import type { CreateWorktreeArgs, SetupDecision } from '#shared/worktree/create-types'
+import { isOrcaHookContentApproved } from '#shared/workspace-setup/hooks/orca-hook-trust-entries'
+import type { PersistedTrustedOrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
+import { getSetupTrustContent } from '#shared/workspace-setup/hooks/orca-hook-setup-config'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
-import { resolveHookCommandSourcePolicy } from '../../../../shared/workspace-setup/hooks/hook-command-source-policy'
+} from '#shared/execution-host/execution-host'
+import { resolveHookCommandSourcePolicy } from '#shared/workspace-setup/hooks/hook-command-source-policy'
 import {
   isShebangLine,
   parseSetupScriptShebang,
   scriptDeclaresPosixShell,
   stripLeadingShebangLine
-} from '../../../../shared/workspace-setup/setup-script-shebang'
+} from '#shared/workspace-setup/setup-script-shebang'
 import {
   devcontainerSetup,
   posixDevcontainerSetup,
@@ -26,13 +26,13 @@ import {
 import { WINDOWS_SETUP_CHAIN_LABEL } from '../../../workspace-hooks/setup-runner-script-text'
 import type { SetupScriptRunner } from '../../../workspace-hooks/worktree-runner-script'
 import { getEffectiveSetupRunPolicy } from '../../../workspace-hooks/effective-hook-config'
-import { readNodeFileWithinLimit } from '../../../../shared/file-content/node-bounded-file-reader'
-import { MAX_ORCA_YAML_BYTES } from '../../../../shared/workspace-setup/orca-yaml-file-limit'
-import { parseOrcaYaml } from '../../../../shared/workspace-setup/orca-yaml'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
+import { MAX_ORCA_YAML_BYTES } from '#shared/workspace-setup/orca-yaml-file-limit'
+import { parseOrcaYaml } from '#shared/workspace-setup/orca-yaml'
 import { getSetupPathEnv } from '../../../workspace-hooks/setup-hook-env-vars'
 import { hashOrcaHookTrustContent } from '../../../workspace-hooks/created-worktree-setup-trust'
 
-export type CompanionSetupStep = {
+type CompanionSetupStep = {
   memberId: string
   displayName: string
   sourcePath: string

@@ -10,7 +10,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import type { GitConflictOperation } from '../../../../../../shared/git/status/git-status-types'
+import type { GitConflictOperation } from '#shared/git/status/git-status-types'
 
 export type OperationRowOperation = Exclude<GitConflictOperation, 'unknown'>
 
@@ -90,7 +90,7 @@ function OperationLabel({
         </span>
       </span>
       {tail ? (
-        <span className="truncate text-2xs leading-3.5 text-muted-foreground">{tail}</span>
+        <span className="truncate pl-5 text-2xs leading-3.5 text-muted-foreground">{tail}</span>
       ) : null}
     </span>
   )

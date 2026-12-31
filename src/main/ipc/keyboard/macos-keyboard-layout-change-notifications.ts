@@ -2,8 +2,13 @@ import { app, BrowserWindow, systemPreferences } from 'electron'
 import {
   KEYBOARD_LAYOUT_CHANGED_CHANNEL,
   type KeyboardLayoutChangeEvent
-} from '../../../shared/keybindings/keyboard-layout-events'
-import { waitForMacKeyboardLayoutSnapshotIdle } from './macos-keyboard-layout-snapshot'
+} from '#shared/keybindings/keyboard-layout-events'
+import {
+  invalidateMacKeyboardLayoutSnapshot,
+  setMacKeyboardLayoutSnapshotCaching,
+  waitForMacKeyboardLayoutSnapshotIdle
+} from '../../keyboard/macos-keyboard-layout-snapshot'
+import { readMacKeyboardType } from './macos-keyboard-type'
 
 const INPUT_SOURCE_CHANGED_NOTIFICATION =
   'com.apple.Carbon.TISNotifySelectedKeyboardInputSourceChanged'
@@ -27,10 +32,23 @@ export function registerMacKeyboardLayoutChangeNotifications(): () => void {
       }
     }
   }
+  // Input-source notifications are system-wide. Leave renderers invalidated until Orca needs the layout.
+  let pendingRefresh: number | null = null
+  const refreshOnFocus = (): void => {
+    if (pendingRefresh === null || disposed) {
+      return
+    }
+    const current = pendingRefresh
+    pendingRefresh = null
+    broadcast({ phase: 'refresh', generation: current })
+  }
   const refreshAfterCurrentRead = async (nextGeneration: number): Promise<void> => {
     await waitForMacKeyboardLayoutSnapshotIdle()
     if (!disposed && nextGeneration === generation) {
-      broadcast({ phase: 'refresh', generation: nextGeneration })
+      pendingRefresh = nextGeneration
+      if (BrowserWindow.getFocusedWindow()) {
+        refreshOnFocus()
+      }
     }
   }
 
@@ -41,11 +59,14 @@ export function registerMacKeyboardLayoutChangeNotifications(): () => void {
         if (disposed) {
           return
         }
+        pendingRefresh = null
+        invalidateMacKeyboardLayoutSnapshot()
         const nextGeneration = ++generation
         broadcast({ phase: 'invalidated', generation: nextGeneration })
         void refreshAfterCurrentRead(nextGeneration)
       }
     )
+    setMacKeyboardLayoutSnapshotCaching(readMacKeyboardType)
   } catch {
     return () => undefined
   }
@@ -55,15 +76,16 @@ export function registerMacKeyboardLayoutChangeNotifications(): () => void {
       return
     }
     disposed = true
+    app.removeListener('browser-window-focus', refreshOnFocus)
     app.removeListener('will-quit', dispose)
     try {
       systemPreferences.unsubscribeNotification(subscriptionId)
     } catch {
       // Native notification teardown is best-effort during process exit.
     }
+    setMacKeyboardLayoutSnapshotCaching(null)
   }
+  app.on('browser-window-focus', refreshOnFocus)
   app.once('will-quit', dispose)
   return dispose
 }
-
-export const MAC_KEYBOARD_INPUT_SOURCE_CHANGED_NOTIFICATION = INPUT_SOURCE_CHANGED_NOTIFICATION

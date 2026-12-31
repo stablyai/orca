@@ -1,8 +1,8 @@
 import * as z from 'zod'
 import { hashKey, type QueryClient } from '@tanstack/react-query'
 import { translate } from '../../i18n/mobile-i18n'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
-import { getRepoIdFromWorktreeId, worktreeIdsEqual } from '../../../../src/shared/worktree/id'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { getRepoIdFromWorktreeId, worktreeIdsEqual } from '#shared/worktree/id'
 import { defineHostQuery, type HostQueryRead, type HostSignalEvent } from '../../query/host-query'
 import { takeUserOpen, userOpenKey } from '../../query/user-open-intent'
 import { hostQueryKey, type HostQueryTarget } from '../../query/host-query-key'
@@ -18,11 +18,8 @@ import {
   isMobileGitUnavailableReply,
   readMobileGitRefusal
 } from './mobile-git-status'
-import {
-  SELECTOR_RETRY_COUNT,
-  SELECTOR_RETRY_DELAY_MS,
-  wait
-} from './mobile-source-control-screen-state'
+import { SELECTOR_RETRY_COUNT, SELECTOR_RETRY_DELAY_MS } from './mobile-source-control-screen-state'
+import { sleep } from '#shared/timers/sleep'
 
 /** The key a tap or a pushed route notes for this workspace's Source Control opening. */
 export function gitStatusOpenKey(worktreeId: string): string {
@@ -30,15 +27,40 @@ export function gitStatusOpenKey(worktreeId: string): string {
 }
 
 export type GitStatusRead =
-  | { kind: 'ready'; status: MobileGitStatusHostPayload }
-  | { kind: 'unavailable' }
+  // `keptRows`: the newest read failed, and the rows are from the last one that worked.
+  { kind: 'ready'; status: MobileGitStatusHostPayload; keptRows?: true } | { kind: 'unavailable' }
+
+/** When the shown rows were read; null when a newer read failed and kept older ones. */
+export const rowsReadAt = (read: GitStatusRead | undefined, updatedAt: number): number | null =>
+  read?.kind === 'ready' && !read.keptRows ? updatedAt : null
+
+// A failed read lists no rows reliably, so the last ones stay; push and merge act on branch and upstream, so those never do.
+function keepLastRead(read: GitStatusRead, previous: GitStatusRead | undefined): GitStatusRead {
+  if (previous?.kind !== 'ready' || read.kind !== 'ready' || read.status.readError === undefined) {
+    return read
+  }
+  // A confirmed folder is an empty answer, not a failed refresh of the previous checkout.
+  if (read.status.folderProject) {
+    return read
+  }
+  // No read has worked yet, so the newest one's partial rows are the best known.
+  if (previous.status.readError !== undefined && !previous.keptRows) {
+    return read
+  }
+  const { entries, ignoreCase, didHitLimit } = previous.status
+  return {
+    kind: 'ready',
+    status: { ...read.status, entries, ignoreCase, didHitLimit },
+    keptRows: true
+  }
+}
 
 async function readGitStatus(
   client: RpcClient,
   worktreeId: string,
   revalidating: boolean,
   lineStats = true,
-  /** A user act (opening this screen, pull-to-refresh, Retry) may start a stopped WSL distro (E9). */
+  /** A user act (opening this screen, pull-to-refresh, Retry) may start a stopped WSL distro. */
   wakeWslDistro = false
 ): Promise<GitStatusRead> {
   for (let attempt = 0; ; attempt += 1) {
@@ -67,7 +89,7 @@ async function readGitStatus(
           translate('sourceControl.loaders.loadFailed', 'Unable to load source control')
       )
     }
-    await wait(SELECTOR_RETRY_DELAY_MS)
+    await sleep(SELECTOR_RETRY_DELAY_MS)
   }
 }
 
@@ -106,10 +128,15 @@ export const gitStatusQuery = defineHostQuery({
       // The first read after a user open (taken first, so an action's read ends it too), or an action's read.
       takeUserOpen(gitStatusOpenKey(target.worktree ?? '')) || read.live
     ),
+  keepCached: keepLastRead,
   persist: {
     version: 1,
     dataSchema: z.discriminatedUnion('kind', [
-      z.object({ kind: z.literal('ready'), status: gitStatusHostPayloadSchema }),
+      z.object({
+        kind: z.literal('ready'),
+        status: gitStatusHostPayloadSchema,
+        keptRows: z.literal(true).optional()
+      }),
       z.object({ kind: z.literal('unavailable') })
     ])
   }

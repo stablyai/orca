@@ -1,13 +1,13 @@
 import type {
   ManagedDataAccountProvider,
   ManagedDataAccountsState
-} from '../../shared/agent-accounts/managed-account-types'
+} from '#shared/agent-accounts/managed-account-types'
 import {
   isLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome
-} from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
-import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+} from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { join, relative, resolve } from 'node:path'
 import { getManagedDataAccountService, type ManagedDataAccountService } from './service'
 
@@ -48,7 +48,8 @@ export const modelIntegration = (provider: ManagedDataAccountProvider, model: st
 const PROFILE_PROVIDERS: Record<string, ManagedDataAccountProvider> = {
   opencode: 'opencode',
   opencode2: 'opencode',
-  devin: 'devin'
+  devin: 'devin',
+  muse: 'muse'
 }
 
 type SignInListener = (provider: ManagedDataAccountProvider, id: string, signedIn: boolean) => void

@@ -4,13 +4,13 @@ import { dirname } from 'node:path'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../shared/concurrency/abort-signal-reason'
+} from '#shared/concurrency/abort-signal-reason'
 import {
   readAuthorizedDocPreviewFile,
   readAuthorizedDocPreviewFileChunk
-} from '../../../shared/document-preview/doc-preview-file-access'
+} from '#shared/document-preview/doc-preview-file-access'
 import { renameLocalPathSerializedByDestination } from '../../filesystem/destination-serialized-local-rename'
-import type { resolveAuthorizedPath as ResolveAuthorizedPath } from '../../ipc/filesystem/access/filesystem-auth'
+import type { resolveAuthorizedPath as ResolveAuthorizedPath } from '../../filesystem/access/filesystem-auth'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
 import {
   createLocalDir,
@@ -23,7 +23,7 @@ import type { IFilesystemProvider } from './provider-contract'
 import type {
   FileWriteDiskPrecondition,
   FileWriteResult
-} from '../../../shared/file-write/file-write-disk-precondition'
+} from '#shared/file-write/file-write-disk-precondition'
 import { writeLocalTextFileWithDiskPrecondition } from '../../filesystem/local-file-io/local-disk-write-precondition'
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 
@@ -188,7 +188,7 @@ export function createLocalFilesystemProvider(
         import('../../ripgrep/bundled-ripgrep-wsl-distro-gate'),
         import('../../ripgrep/bundled-ripgrep-wsl-routing'),
         import('../../ripgrep/bundled-ripgrep-text-search'),
-        import('../../ipc/worktrees/local-worktree-runtime-options')
+        import('../../workspaces/execution-host/local-worktree-runtime-options')
       ])
       await assertBundledRipgrepRootDistroRunning(searchOptions.rootPath, store)
       const rootPath = await waitForPromiseWithSignal(
@@ -219,8 +219,8 @@ export function createLocalFilesystemProvider(
         { getLocalGitOptionsForRegisteredWorktree }
       ] = await Promise.all([
         import('../../ripgrep/bundled-ripgrep-wsl-distro-gate'),
-        import('../../ipc/filesystem/search/markdown-documents'),
-        import('../../ipc/worktrees/local-worktree-runtime-options')
+        import('../../filesystem/search/markdown-documents'),
+        import('../../workspaces/execution-host/local-worktree-runtime-options')
       ])
       await assertBundledRipgrepRootDistroRunning(rootPath, store)
       return listMarkdownDocuments(

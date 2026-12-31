@@ -2,10 +2,10 @@ import { join, resolve } from 'node:path'
 import {
   AGENT_HOOK_TARGETS,
   type AgentHookTarget
-} from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
-import { resolveXdgAppConfigDirectory } from '../../../shared/agent-launch/environment/xdg-app-config-directory'
-import { hermesProfileRoot } from '../../../shared/agent-launch/startup/hermes-profile'
-import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
+} from '#shared/agent-hook-listener/configuration/agent-hook-types'
+import { resolveXdgAppConfigDirectory } from '#shared/agent-launch/environment/xdg-app-config-directory'
+import { hermesProfileRoot } from '#shared/agent-launch/startup/hermes-profile'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import { AMP_PLUGIN_FILE } from '../../amp/agent-status-plugin-source'
 import { readUserClaudeConfigDirAsSet } from '../../claude-accounts/profiles/claude-profile-paths'
 import { GROK_SYMLINK_CLEANUP_MARKER_SUFFIX } from '../../grok/grok-hook-symlink-cleanup-marker'
@@ -179,10 +179,11 @@ export function collectFootprintCandidates(
   const claudeConfigDir =
     readUserClaudeConfigDirAsSet(env, platform) ??
     (rawClaudeConfigDir?.trim() ? undefined : rawClaudeConfigDir)
-  const devinDir = join(home, isWindows ? 'AppData/Roaming/devin' : '.config/devin')
   const extraDirs: Partial<Record<AgentHookTarget, string[]>> = {
     claude: resolveDir(claudeConfigDir),
-    devin: [devinDir, ...(isWindows ? resolveDir(getEnv('APPDATA'), 'devin') : [])],
+    devin: isWindows
+      ? [join(home, 'AppData/Roaming/devin'), ...resolveDir(getEnv('APPDATA'), 'devin')]
+      : xdgDirs('devin'),
     hermes: isWindows ? resolveDir(getEnv('LOCALAPPDATA'), 'hermes') : []
   }
   const skipCodex = readOverride(getEnv('ORCA_CODEX_HOME'), false)

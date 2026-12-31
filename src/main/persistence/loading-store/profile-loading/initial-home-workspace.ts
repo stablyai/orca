@@ -1,20 +1,17 @@
-import { lstat, mkdir, mkdtemp, readdir, readFile, rmdir, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, readdir, rmdir } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join } from 'node:path'
-import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import type { Repo } from '#shared/repository/repo-types'
 import { defaultProjectsDirectory } from '../../../runtime/repositories/default-create-project-parent'
 import { createLocalProjectRecord } from '../../../workspaces/catalog/local-project-record'
-
-function isErrnoCode(error: unknown, code: string): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === code
-}
+import { hasErrorCode, isFileMissing } from '#shared/errors/errno-code'
 
 async function createDirectory(path: string): Promise<boolean> {
   try {
     await mkdir(path)
     return true
   } catch (error) {
-    if (isErrnoCode(error, 'EEXIST')) {
+    if (hasErrorCode(error, 'EEXIST')) {
       return false
     }
     throw error
@@ -34,7 +31,7 @@ async function hasGitMarker(parent: string): Promise<boolean> {
     await lstat(join(parent, '.git'))
     return true
   } catch (error) {
-    if (isErrnoCode(error, 'ENOENT')) {
+    if (isFileMissing(error)) {
       return false
     }
     throw error
@@ -105,40 +102,6 @@ async function reserveWorkspaceFolder(parent: string, name: string): Promise<Dir
   return identify(await mkdtemp(join(parent, `${name}-`)))
 }
 
-function isDirectoryIdentity(value: unknown): value is DirectoryIdentity {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'path' in value &&
-    typeof value.path === 'string' &&
-    isAbsolute(value.path) &&
-    'id' in value &&
-    typeof value.id === 'string'
-  )
-}
-
-function isHomeReservation(value: unknown): value is HomeReservation {
-  return Array.isArray(value) && value.length > 0 && value.every(isDirectoryIdentity)
-}
-
-async function readReservedHomeFolder(reservationFile: string): Promise<string | undefined> {
-  try {
-    const saved: unknown = JSON.parse(await readFile(reservationFile, 'utf-8'))
-    if (isHomeReservation(saved)) {
-      const [, ...parents] = saved
-      for (const { path } of parents) {
-        if (await hasGitMarker(path)) {
-          return undefined
-        }
-      }
-      return await assertUntouched(saved)
-    }
-  } catch {
-    // No usable reservation; a new folder is reserved.
-  }
-  return undefined
-}
-
 // Folders this process created, so a failed profile creation removes only its own.
 const createdHomeFolders = new Map<string, HomeReservation>()
 
@@ -153,31 +116,16 @@ export async function discardInitialHomeProject(home: Repo): Promise<void> {
   }
 }
 
-/** `reservationFile` lets a launch that died before its first save reuse the folder it created. */
-export async function createInitialHomeProject(
-  reservationFile?: string
-): Promise<Repo | undefined> {
-  let path = reservationFile && (await readReservedHomeFolder(reservationFile))
-  if (!path) {
-    let reservation: HomeReservation
-    try {
-      reservation = await createHomeFolder()
-    } catch (error) {
-      console.warn(
-        '[startup] Could not create the Home workspace, using the home directory:',
-        error
-      )
-      return homeDirectoryProject()
-    }
-    path = reservation[0].path
-    createdHomeFolders.set(path, reservation)
-    if (reservationFile) {
-      await writeFile(reservationFile, JSON.stringify(reservation), 'utf-8').catch(
-        (error: unknown) =>
-          console.warn('[startup] Could not record the Home workspace reservation:', error)
-      )
-    }
+export async function createInitialHomeProject(): Promise<Repo | undefined> {
+  let reservation: HomeReservation
+  try {
+    reservation = await createHomeFolder()
+  } catch (error) {
+    console.warn('[startup] Could not create the Home workspace, using the home directory:', error)
+    return homeDirectoryProject()
   }
+  const [{ path }] = reservation
+  createdHomeFolders.set(path, reservation)
   return createLocalProjectRecord({
     path,
     kind: 'folder',

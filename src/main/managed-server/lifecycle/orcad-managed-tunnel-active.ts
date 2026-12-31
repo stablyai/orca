@@ -1,10 +1,10 @@
-import { getManagedOrcadFenceEnvironmentId } from '../../../shared/remote-runtime/ssh/managed-orcad-ssh-owner'
+import { getManagedOrcadFenceEnvironmentId } from '#shared/remote-runtime/ssh/managed-orcad-ssh-owner'
 import {
   getRuntimeSshAccess,
   type KnownRuntimeEnvironment,
   type RuntimeSshTunnelLink
-} from '../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { PortForwardEntry, SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
+import type { PortForwardEntry, SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import type { SshConnection } from '../../ssh/connection/ssh-connection'
 import { adoptSshConnection } from '../../ssh/connection/ssh-connection-attribution'
 import type { SshConnectionManager } from '../../ssh/connection/ssh-connection-manager'
@@ -22,6 +22,8 @@ export type ActiveOrcadTunnel = {
   sshTargetGeneration: number
   targetId: string
   transportGeneration: number
+  /** Its server proved itself for a request and no control dial has used it yet. */
+  provenUndialed?: boolean
 }
 
 type ManagedTunnelExpectation = {

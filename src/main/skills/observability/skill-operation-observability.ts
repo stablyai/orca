@@ -3,12 +3,12 @@ import type {
   SkillInstallRequest,
   SkillInstallResult,
   SkillPlacementResult
-} from '../../../shared/skills/installation/skill-install-contract'
-import type { SkillInstallProviderId } from '../../../shared/skills/installation/skill-install-providers'
+} from '#shared/skills/installation/skill-install-contract'
+import type { SkillInstallProviderId } from '#shared/skills/installation/skill-install-providers'
 import type {
   SkillBundleInstallRequest,
   SkillBundleInstallResult
-} from '../../../shared/skills/installation/skill-bundle-install-contract'
+} from '#shared/skills/installation/skill-bundle-install-contract'
 import { startSpan, type ActiveSpan } from '../../observability/tracer'
 import { summarizeSkillBundleObservation } from './skill-bundle-observation-summary'
 import { skillInstallFailureFromError } from '../install/skill-install-operation-error'
@@ -149,26 +149,6 @@ export function startSkillPhaseOperation(input: SkillPhaseStart): SkillPhaseOper
       }
     }
   }
-}
-
-export function recordSkillCapabilityAbsence(input: {
-  capability:
-    | 'skills.install.v1'
-    | 'skills.install.bundle.v1'
-    | 'skills.preview.bundle.v1'
-    | 'skills.upload.v1'
-  destination: 'remote-runtime'
-}): void {
-  const span = startSpan('skill.capability', {
-    attributes: {
-      phase: 'capability',
-      platform: platformLabel(),
-      capability: safeLabel(input.capability, 'unknown'),
-      destination: safeLabel(input.destination, 'unknown'),
-      status: 'absent'
-    }
-  })
-  span.end()
 }
 
 function recordPlacement(span: ActiveSpan, placement: SkillPlacementResult): void {

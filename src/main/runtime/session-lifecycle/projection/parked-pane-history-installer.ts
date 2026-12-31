@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, open, readdir, rm, rmdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/windows-retry-file-operations'
-import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { unboundSplitLeafIds } from '../../../../shared/workspace-session/workspace-session-terminal-buffers'
+import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { unboundSplitLeafIds } from '#shared/workspace-session/workspace-session-terminal-buffers'
 import { coldRestorePayloadFromInfo } from '../../../daemon/history/restoration/cold-restore-payload-cache'
 import { HistoryReader } from '../../../daemon/history/restoration/history-reader'
 import { legacyScrollbackIsAltScreenOnly } from '../../../daemon/history/restoration/terminal-history-legacy-scrollback-restore'
@@ -21,11 +21,9 @@ import {
   paneHistorySessionId
 } from '../../../persistence/migrating-orcad-catalog/terminal-history/orcad-terminal-history-installer'
 import { savedLeafScrollback } from './saved-leaf-scrollback'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 const installingByDir = new Map<string, Promise<string | null>>()
-
-const isEnoent = (err: unknown): boolean =>
-  err instanceof Error && 'code' in err && err.code === 'ENOENT'
 
 type LeafInstallPlan = {
   historyRoot: string
@@ -51,6 +49,7 @@ export async function installParkedTabHistory(input: {
   session: WorkspaceSessionState | null | undefined
   resolveLocalCwd: () => Promise<string | null>
   readRefPaths: (ref: string) => string[]
+  wasReplaced?: (ptyId: string) => boolean
 }): Promise<Map<string, string>> {
   const installed = new Map<string, string>()
   const layout = input.session?.terminalLayoutsByTabId?.[input.tabId]
@@ -84,6 +83,9 @@ export async function installParkedTabHistory(input: {
       input.worktreeId,
       makePaneKey(input.tabId, candidate.leafId)
     )
+    if (input.wasReplaced?.(sessionId)) {
+      continue
+    }
     const dir = paneHistorySessionDir(input.historyRoot, sessionId)
     const install = runSerialized(dir, () =>
       installLeaf({
@@ -175,7 +177,7 @@ async function inspectDestination(
     }
     return 'empty-dir'
   } catch (err) {
-    if (isEnoent(err)) {
+    if (isFileMissing(err)) {
       return 'absent'
     }
     throw err
@@ -192,7 +194,7 @@ async function resolveSnapshotPath(
         return candidate
       }
     } catch (err) {
-      if (!isEnoent(err)) {
+      if (!isFileMissing(err)) {
         throw err
       }
     }
@@ -224,7 +226,7 @@ async function installLeaf(plan: LeafInstallPlan): Promise<string | null> {
       try {
         srcHandle = await open(sourcePath, 'r')
       } catch (err) {
-        if (isEnoent(err)) {
+        if (isFileMissing(err)) {
           await rm(stageDir, { recursive: true, force: true }).catch(() => {})
           return null
         }

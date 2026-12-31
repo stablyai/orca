@@ -5,26 +5,32 @@ import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalMessageItem,
   type AgentJournalSubmission
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
 import {
   agentSessionSendCarriesStoppedHistory,
   agentSessionSendDeliversStoppedHistory,
   messageWords,
   refusedBeforeWrite
-} from '../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+} from '#shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import {
   automationResultNoteBody,
   automationResultNoteClientMessageId,
   automationResultsPreamble,
   automationResultNoteOf,
+  sentPostContext,
   type AutomationResultNote
-} from '../../../shared/bots/bot-automation-result-note'
-import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
+} from '#shared/bots/automations/bot-automation-result-note'
+import type { AgentSessionJournal } from '../agent-session-journal/store/journal-store'
 
 type AutomationResultsJournal = Pick<AgentSessionJournal, 'appendItem'> & {
   reads: Pick<AgentSessionJournal['reads'], 'automationResultNotes'>
 }
+
+/** The newest posts one message tells the agent of; the older ones are read with them, untold. */
+const MAX_POSTS = 5
+const toldPosts = (notes: readonly AutomationResultNote[]) =>
+  notes.filter((note) => note.outcome === 'sentHere').slice(-MAX_POSTS)
 
 /** Only a person's words-only, turn-opening message carries anything ahead of its words. */
 export function sendCarriesRideAlong(
@@ -47,7 +53,8 @@ export async function carriedAutomationResults(
   personal: boolean,
   body: AgentJournalMessageItem
 ): Promise<AutomationResultNote[]> {
-  if (!sendCarriesRideAlong(turnScope, personal, body)) {
+  // Words that join a running turn may answer a post; a result waits for a turn of its own.
+  if (!sendCarriesRideAlong(AGENT_JOURNAL_THREAD_SCOPE, personal, body)) {
     return []
   }
   // Results from before a context clear belong to the conversation the agent no longer has.
@@ -56,7 +63,7 @@ export async function carriedAutomationResults(
     const carrier = submissions.find((send) => send.clientMessageId === carrierId)
     return carrier !== undefined && refusedBeforeWrite(carrier)
   }
-  return items.flatMap(({ body: item }) => {
+  const owed = items.flatMap(({ body: item }) => {
     const note = item.kind === 'status' ? automationResultNoteOf(item) : null
     return note &&
       (note.readWith === undefined ||
@@ -65,6 +72,9 @@ export async function carriedAutomationResults(
       ? [note]
       : []
   })
+  const posts = owed.filter((note) => note.outcome === 'sentHere').sort((a, b) => a.at - b.at)
+  const results = owed.filter((note) => note.outcome !== 'sentHere')
+  return [...(turnScope.kind === 'thread' ? results : []), ...posts]
 }
 
 /** Revise each note as read with this send before the provider sees it: at most once to the agent. */
@@ -74,11 +84,13 @@ export async function markAutomationResultsRead(
   clientMessageId: string,
   fence: number
 ): Promise<void> {
+  const told = toldPosts(notes)
   for (const note of notes) {
-    if (note.readWith === clientMessageId) {
+    const untold = note.outcome === 'sentHere' && !told.includes(note) ? true : undefined
+    if (note.readWith === clientMessageId && note.untold === untold) {
       continue
     }
-    const read = { ...note, readWith: clientMessageId }
+    const read = { ...note, readWith: clientMessageId, untold }
     await journal.appendItem(
       { provider: 'orca', clientMessageId: automationResultNoteClientMessageId(note.runId) },
       automationResultNoteBody(read),
@@ -89,13 +101,14 @@ export async function markAutomationResultsRead(
 
 /** What the agent is told of `notes`; nothing when there are none. */
 export function automationResultsRideAlong(notes: readonly AutomationResultNote[]): string[] {
-  return notes.length === 0
-    ? []
-    : [
-        automationResultsPreamble(notes, (at) =>
-          new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-        )
-      ]
+  const time = (at: number) =>
+    new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+  const posts = toldPosts(notes)
+  const results = notes.filter((note) => note.outcome !== 'sentHere')
+  return [
+    ...(results.length > 0 ? [automationResultsPreamble(results, time)] : []),
+    ...posts.map(sentPostContext)
+  ]
 }
 
 /** A words-only send with `parts` ahead of its words, each on its own paragraph. */

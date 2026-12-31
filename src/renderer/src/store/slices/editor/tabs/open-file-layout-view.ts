@@ -1,15 +1,18 @@
 // Encode/decode nonedit OpenFile views so frames can rebuild diff/conflict/preview/check-detail tabs absent from this window.
 
-import type { EditorTabView } from '../../../../../../shared/editor/views/editor-tab-view-types'
-import type { LayoutEditorView } from '../../../../../../shared/workspace-layout/editor-tabs/layout-editor-view'
-import { pickStoredFields } from '../../../../../../shared/workspace-layout/persistence/stored-record-fields'
+import type { EditorTabView } from '#shared/editor/views/editor-tab-view-types'
+import type { LayoutEditorView } from '#shared/workspace-layout/editor-tabs/layout-editor-view'
+import { pickStoredFields } from '#shared/workspace-layout/persistence/stored-record-fields'
+import { buildOwnedEditorFileId } from '../file-ids/editor-file-ids'
 import type { OpenFile } from '../types/open-file'
 
 const DIFF_VIEW_FIELDS = [
   'diffSource',
   'branchCompare',
   'commitCompare',
+  'pullRequestDiff',
   'branchOldPath',
+  'stagedInSubmodule',
   'combinedAlternate',
   'combinedAreaFilter',
   'branchEntriesSnapshot',
@@ -74,7 +77,7 @@ export function openFileOfLayoutEditorView(
   editorView: LayoutEditorView,
   tab: { entityId: string; worktreeId: string; isPreview?: boolean }
 ): OpenFile {
-  return {
+  const file: OpenFile = {
     id: tab.entityId,
     worktreeId: tab.worktreeId,
     ...editorView.file,
@@ -82,4 +85,15 @@ export function openFileOfLayoutEditorView(
     ...(tab.isPreview ? { isPreview: true } : {}),
     ...editorView.view
   }
+  // Why: its saved source id can be a bare path, which another workspace's or host's file may hold here.
+  return file.mode === 'markdown-preview'
+    ? {
+        ...file,
+        markdownPreviewSourceFileId: buildOwnedEditorFileId(
+          file.filePath,
+          file.worktreeId,
+          file.runtimeEnvironmentId
+        )
+      }
+    : file
 }

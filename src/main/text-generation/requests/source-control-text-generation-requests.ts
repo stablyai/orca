@@ -18,7 +18,10 @@ import {
   cleanGeneratedCommitMessage,
   stripPrefilledReasoningPreamble
 } from '../../../shared/source-control/ai/generation/commit-message-agent-output'
-import { STAGED_DIFF_BYTE_BUDGET } from '../../../shared/source-control/ai/generation/commit-message-prompt'
+import {
+  STAGED_DIFF_BYTE_BUDGET,
+  truncateDiffForPrompt
+} from '../../../shared/source-control/ai/generation/commit-message-prompt'
 import { isCustomAgentId } from '../../../shared/source-control/ai/generation/commit-message-agent-spec'
 import { planCommitMessageGeneration } from '../../../shared/source-control/ai/generation/commit-message-plan'
 import type { ResolvedSourceControlAiGenerationParams } from '../../../shared/source-control/ai/source-control-ai-operation-resolution'
@@ -106,7 +109,10 @@ export async function generateCommitMessage(input: {
           basePrompt: buildCommitMessagePrompt(context, '', diffBudget),
           branch: context.branch ?? '(detached)',
           stagedFiles: context.stagedSummary,
-          stagedPatch: context.stagedPatch,
+          stagedPatch:
+            diffBudget === undefined
+              ? context.stagedPatch
+              : truncateDiffForPrompt(context.stagedPatch, diffBudget),
           linkedIssue: formatLinkedIssueTemplateValue(context.linkedIssue)
         })
       : buildCommitMessagePrompt(context, params.customPrompt ?? '', diffBudget)
@@ -155,7 +161,10 @@ export async function generatePullRequestFields(input: {
           currentBody: context.currentBody,
           commitSummary: context.commitSummary,
           changedFiles: context.changeSummary,
-          patch: context.patch,
+          patch:
+            diffBudget === undefined
+              ? context.patch
+              : truncateDiffForPrompt(context.patch, diffBudget),
           linkedIssue: formatLinkedIssueTemplateValue(context.linkedIssue)
         })
       : buildPullRequestFieldsPrompt(context, params.customPrompt ?? '', diffBudget)

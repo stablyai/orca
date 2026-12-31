@@ -2,19 +2,16 @@
 // like the desktop's BotToolsSection, with each tool on a page of its own.
 import { useEffect, useState, type ReactNode } from 'react'
 import { Plus, Wrench } from 'lucide-react-native'
-import {
-  botToolsLine,
-  botToolSubtitle,
-  botToolTitle
-} from '../../../../src/shared/bots/bot-tool-labels'
-import { botToolSignInFace } from '../../../../src/shared/bots/bot-tool-sign-in-face'
-import { COMPOSIO_SESSION_MCP_URL } from '../../../../src/shared/composio/composio-apps'
-import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../../../src/shared/mcp-servers/mcp-servers'
+import { botToolsLine, botToolSubtitle, botToolTitle } from '#shared/bots/tools/bot-tool-labels'
+import { botToolSignInFace } from '#shared/bots/tools/bot-tool-sign-in-face'
+import { COMPOSIO_SESSION_MCP_URL } from '#shared/composio/composio-apps'
+import { MCP_SERVERS_RUNTIME_CAPABILITY } from '#shared/mcp-servers/mcp-servers'
 import {
   botToolProblemOwnWords,
   botToolProblemText,
+  maySetUpBotTools,
   type BotToolProblem
-} from '../../../../src/shared/bot-tools'
+} from '#shared/bot-tools'
 import { LIST_LEADING_INSET, ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { DrillRow } from '../../host-screen/workspace-options/workspace-option-rows'
@@ -25,10 +22,10 @@ import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-t
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { readAcrossReconnect } from '../../transport/rpc/read-across-reconnect'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useRouteRelaysCapability } from '../../worktree/execution-hosts/workspace-server-context'
-import { botAgentLabel } from '../mobile-bot-sheet-copy'
-import { MobileBotSettingsOffline } from '../MobileBotSettingsOffline'
+import { botAgentLabel } from '../core/mobile-bot-sheet-copy'
 import { botToolsListRead, type PhoneOwnTool } from './bot-tool-operations'
 import {
   botToolAppName,
@@ -42,6 +39,7 @@ import { MobileBotHostMcpServersRow } from './MobileBotHostMcpServersRow'
 import { MobileBotToolPage } from './MobileBotToolPage'
 import { useBotToolsPage, type PhoneBotTools } from './use-bot-tools-page'
 import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
+import { RouteOfflineBanner } from '../../components/host-connection/RouteOfflineBanner'
 
 function toolsLine(
   tools: PhoneBotTools | null,
@@ -72,23 +70,24 @@ export function MobileBotToolsRow(props: {
     if (!client) {
       return
     }
-    let live = true
-    void botToolsListRead
-      .request(client, { botId })
+    const reading = new AbortController()
+    void readAcrossReconnect(
+      client,
+      () => botToolsListRead.request(client, { botId }),
+      reading.signal
+    )
       .then((response) => {
         const read = botToolsListRead.interpret(response)
-        if (live) {
+        if (!reading.signal.aborted) {
           setTools({ own: read.own ?? [], inherited: read.inherited ?? [] })
         }
       })
       .catch(() => {
-        if (live) {
+        if (!reading.signal.aborted) {
           setTools('failed')
         }
       })
-    return () => {
-      live = false
-    }
+    return () => reading.abort()
   }, [client, botId])
   return (
     <DrillRow
@@ -120,7 +119,11 @@ export function MobileBotToolsPage(props: {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const mcpServersRelayed = useRouteRelaysCapability(MCP_SERVERS_RUNTIME_CAPABILITY)
-  const banner = <MobileBotSettingsOffline hostName={props.hostName} client={props.client} />
+  const banner = (
+    <RouteOfflineBanner
+      host={{ name: props.hostName, client: props.client, online: props.online }}
+    />
+  )
   const page = useBotToolsPage(props.client, props.bot.id, 'all', props.reads)
   const [opened, setOpened] = useState<Opened | null>(null)
   const [adding, setAdding] = useState(false)
@@ -205,7 +208,7 @@ export function MobileBotToolsPage(props: {
     const inherited = page.tools?.inherited ?? []
     const hostMcp = page.tools?.hostMcpServers
     const hostMcpWorkspaceKey = page.tools?.hostMcpWorkspaceKey ?? null
-    const showHostMcp = hostMcp !== undefined && mcpServersRelayed
+    const showHostMcp = hostMcp !== undefined && mcpServersRelayed && maySetUpBotTools(props.bot)
     return (
       <>
         <SheetHeader title={t('bots.tools.title', 'Tools')} onBack={props.onBack} />

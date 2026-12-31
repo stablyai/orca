@@ -8,7 +8,7 @@ import type {
   AgentJournalPlainStatusItem
 } from '../agent-session/journal/agent-session-journal-types'
 
-export const COMPOSIO_SETUP_CARD_PRESENTATION = 'composio-setup'
+const COMPOSIO_SETUP_CARD_PRESENTATION = 'composio-setup'
 
 /**
  * - `key`: add the owner's Composio key.
@@ -16,9 +16,7 @@ export const COMPOSIO_SETUP_CARD_PRESENTATION = 'composio-setup'
  * - `ready`: what the bot can now use.
  * - `events`: have Composio send a trigger's events to one of the bot's webhooks.
  */
-export const COMPOSIO_SETUP_CARD_KINDS = ['key', 'connect', 'ready', 'events'] as const
-export type ComposioSetupCardKind = (typeof COMPOSIO_SETUP_CARD_KINDS)[number]
-
+const COMPOSIO_SETUP_CARD_KINDS = ['key', 'connect', 'ready', 'events'] as const
 export const ComposioSetupAppSchema = lazyZodSchema(() =>
   z.object({
     slug: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,99}$/),
@@ -27,7 +25,7 @@ export const ComposioSetupAppSchema = lazyZodSchema(() =>
 )
 export type ComposioSetupApp = z.infer<typeof ComposioSetupAppSchema>
 
-export const ComposioSetupCardRefSchema = lazyZodSchema(() =>
+const ComposioSetupCardRefSchema = lazyZodSchema(() =>
   z.object({
     botId: z.string().min(1).max(200),
     card: z.enum(COMPOSIO_SETUP_CARD_KINDS),

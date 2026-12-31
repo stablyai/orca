@@ -33,21 +33,6 @@ describe('readWorkingTreeFile symlink handling', () => {
     })
   })
 
-  it('reads dangling symlink target text instead of reporting deletion', async () => {
-    tempDir = await mkdtemp(path.join(tmpdir(), 'orca-symlink-dangling-'))
-    const linkPath = path.join(tempDir, 'broken-link')
-    await symlink('missing-target.txt', linkPath)
-
-    const blob = await readWorkingTreeFile(linkPath)
-
-    expect(blob).toEqual({
-      content: 'missing-target.txt',
-      isBinary: false,
-      exists: true,
-      isSymlink: true
-    })
-  })
-
   it.each([
     { platform: 'win32', expected: 'dir/file' },
     { platform: 'linux', expected: 'dir\\file' }

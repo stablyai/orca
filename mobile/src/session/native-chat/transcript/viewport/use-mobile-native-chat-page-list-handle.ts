@@ -10,8 +10,10 @@ import type {
   MobileNativeChatPinScroller,
   MobileNativeChatSendPin
 } from './mobile-native-chat-send-pin'
+import type { MobileNativeChatRowSlide } from './mobile-native-chat-row-slide'
 import { resetDrawnToTail } from './mobile-native-chat-windowing'
 import type { MobileNativeChatDrawn } from './use-mobile-native-chat-place-keeper'
+import type { MobileNativeChatCommittedWindow } from './use-mobile-native-chat-send-pin'
 import type { MobileNativeChatListHandle } from './use-mobile-native-chat-tail-follow'
 
 /** The page list's handle: end-anchored offsets, and jumps to the end that the send pin can ease. */
@@ -23,18 +25,30 @@ export function useMobileNativeChatPageListHandle<
     scroller: () => S | null
     write: (s: S, to: number) => void
     sendPin: MobileNativeChatSendPin<S>
-    scope: () => string
+    latest: RefObject<MobileNativeChatCommittedWindow>
     setDrawn: Dispatch<SetStateAction<MobileNativeChatDrawn>>
     touching: RefObject<boolean>
     isFollowing: () => boolean
     unhold: () => void
+    redraw: () => void
+    notePlace: (s: S) => void
+    slide: MobileNativeChatRowSlide
+    /** Going to the end ends a status-bar tap's trip to the top. */
+    cancelTopTrip: () => void
   }
 ): void {
-  const { scroller, write, sendPin, scope, setDrawn, touching, isFollowing, unhold } = args
+  const { scroller, write, sendPin, latest, setDrawn, touching, isFollowing, unhold, redraw } = args
+  const { cancelTopTrip, notePlace, slide } = args
   useImperativeHandle(ref, () => {
     const toEnd = (eased: boolean) => {
       sendPin.interrupt()
-      setDrawn((was) => resetDrawnToTail(was, scope()))
+      cancelTopTrip()
+      const { rowKeys, keys, first, last, n } = latest.current
+      const pinned = sendPin.pinnedRow()
+      // The room below a pinned row is measured from it, so a jump must not undraw that row.
+      if (pinned === null || last < n || !keys.includes(pinned, first)) {
+        setDrawn((was) => resetDrawnToTail(was, rowKeys.scope))
+      }
       const s = scroller()
       if (s && eased) {
         sendPin.easeToEnd(s)
@@ -50,6 +64,29 @@ export function useMobileNativeChatPageListHandle<
       easeToEnd: () => toEnd(true),
       expectSentRow: () => sendPin.expect(),
       forgetSentRow: () => sendPin.forget(),
+      sentRowAnswered: (messageId) => {
+        // If its row already left, there may be no other change to lay out.
+        if (
+          sendPin.answered(messageId) &&
+          latest.current.keys.lastIndexOf(sendPin.pinnedRow() ?? '') < 0
+        ) {
+          redraw()
+        }
+      },
+      fromEnd: () => {
+        const s = scroller()
+        return s && Math.max(0, -s.scrollTop)
+      },
+      notePlace: () => {
+        const s = scroller()
+        if (s) {
+          slide.still(() => notePlace(s))
+        }
+      },
+      markRows: () => {
+        slide.mark()
+        return scroller()
+      },
       scrollToOffset: ({ offset }) => {
         const s = scroller()
         if (s) {
@@ -57,5 +94,18 @@ export function useMobileNativeChatPageListHandle<
         }
       }
     }
-  }, [isFollowing, scope, scroller, sendPin, setDrawn, touching, unhold, write])
+  }, [
+    cancelTopTrip,
+    isFollowing,
+    latest,
+    notePlace,
+    redraw,
+    scroller,
+    sendPin,
+    setDrawn,
+    slide,
+    touching,
+    unhold,
+    write
+  ])
 }

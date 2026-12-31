@@ -1,6 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { useCallback, type RefObject, type SetStateAction } from 'react'
-import type { TaskProvider } from '../../../../src/shared/work-items/task-providers'
+import type { TaskProvider } from '#shared/work-items/task-providers'
 import { hostScopeKey } from '../../query/host-query-key'
 import { hostQueryPersistenceOf } from '../../query/host-query-persistence'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -17,14 +17,7 @@ import {
 } from './task-stream-state-match'
 import { createTaskCacheMatchers } from './hosted-stream-cache-diff'
 import { useStreamEpochTracker } from './stream-epoch-tracker'
-
-import {
-  clearStreamSnapshotSource,
-  readStreamSnapshotSource,
-  recordStreamSnapshotSource
-} from './stream-snapshot-sources'
-
-export { clearStreamSnapshotSource, readStreamSnapshotSource, recordStreamSnapshotSource }
+import { clearStreamSnapshotSource } from './stream-snapshot-sources'
 
 export type InvalidateTaskStreamsOptions = {
   provider?: TaskProvider
@@ -47,16 +40,27 @@ export type ActiveTaskStreamEntry = {
   queryHash: string
 }
 
-export function useTaskStreamCacheSync(
-  queryClient: QueryClient,
-  hostId: string,
-  clientRef: RefObject<RpcClient | null>,
-  inFlight: WeakMap<RpcClient, Map<string, Promise<string>>>,
-  setItems: (update: SetStateAction<TaskItem[]>) => void,
-  activeListStateRef?: RefObject<HostedTaskStateBucket | null>,
-  activeStreamsRef?: RefObject<readonly ActiveTaskStreamEntry[]>,
+type TaskStreamCacheSyncOptions = {
+  queryClient: QueryClient
+  hostId: string
+  clientRef: RefObject<RpcClient | null>
+  inFlight: WeakMap<RpcClient, Map<string, Promise<string>>>
+  setItems: (update: SetStateAction<TaskItem[]>) => void
+  activeListStateRef?: RefObject<HostedTaskStateBucket | null>
+  activeStreamsRef?: RefObject<readonly ActiveTaskStreamEntry[]>
   onCanceledActiveStreams?: () => void
-) {
+}
+
+export function useTaskStreamCacheSync({
+  queryClient,
+  hostId,
+  clientRef,
+  inFlight,
+  setItems,
+  activeListStateRef,
+  activeStreamsRef,
+  onCanceledActiveStreams
+}: TaskStreamCacheSyncOptions) {
   const { getStreamInvalidationEpoch, bumpInvalidationEpoch, retainStreamEpochRead } =
     useStreamEpochTracker(queryClient)
 
@@ -124,7 +128,7 @@ export function useTaskStreamCacheSync(
  * Drops a closed/merged item from cached task lists and marks matching streams stale so switching
  * back within the freshness window re-reads from the host without flashing the removed row.
  */
-export function invalidateCachedTaskStreams(
+function invalidateCachedTaskStreams(
   queryClient: QueryClient,
   hostId: string,
   reads: Map<string, Promise<string>> | undefined,
@@ -262,7 +266,7 @@ function dropRemovedFromCacheFamily(
 }
 
 /** Applies an in-place item patch to cached streams without resetting freshness or invalidation. */
-export function patchCachedTaskStreams(
+function patchCachedTaskStreams(
   queryClient: QueryClient,
   hostId: string,
   update: (items: TaskItem[]) => TaskItem[]

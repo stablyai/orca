@@ -16,7 +16,24 @@ init({
   serialize: encodeNodeRuntimeMessage,
   deserialize: decodeNodeRuntimeMessage,
   teardown: () => process.removeAllListeners('message'),
-  runTests: (state, traces) => runBaseTests('run', state, traces),
+  runTests: async (state, traces) => {
+    const { config, ctx, rpc } = state
+    if (
+      !config.watch &&
+      config.fsModuleCache &&
+      config.experimental.viteModuleRunner &&
+      ctx.environment.name === 'node'
+    ) {
+      // Vitest sends cached paths in one request once the test's imports are known.
+      const files = ctx.files.map((file) => file.filepath)
+      try {
+        await rpc.prewarmModuleGraph('ssr', files)
+      } catch {
+        // Normal imports still report any transform error.
+      }
+    }
+    return runBaseTests('run', state, traces)
+  },
   collectTests: (state, traces) => runBaseTests('collect', state, traces),
   setup: setupEnvironment
 })

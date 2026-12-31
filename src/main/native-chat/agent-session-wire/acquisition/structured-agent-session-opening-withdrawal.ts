@@ -4,9 +4,9 @@
 // awaited between a yes and the registration. A no withdraws the message so it never reaches the
 // agent; it is withheld in this process first, so even a withdrawal that can't be saved never
 // delivers it here, and an earlier process's sends are never handed over after a restart.
-import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import type { StructuredAgentSessionCreateOptions } from './structured-agent-session-create-options'
 
 const withheld = new Set<string>()
@@ -18,7 +18,7 @@ export function isWithheldOpeningMessage(clientMessageId: string): boolean {
 
 /** The opening message to withdraw, synchronously; undefined when it is kept. A caller whose
  *  check throws has refused. */
-export function refusedOpeningMessage(
+function refusedOpeningMessage(
   options: Pick<StructuredAgentSessionCreateOptions, 'firstMessage' | 'beforeDelivery'>
 ): string | undefined {
   const first = options.firstMessage
@@ -38,7 +38,7 @@ export function refusedOpeningMessage(
   return first.clientMessageId
 }
 
-export async function withdrawOpeningMessage(
+async function withdrawOpeningMessage(
   journal: Pick<AgentSessionJournal, 'resolveDispatch' | 'reads'>,
   clientMessageId: string,
   fence: number,

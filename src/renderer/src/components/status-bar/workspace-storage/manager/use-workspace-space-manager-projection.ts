@@ -1,4 +1,9 @@
-import { useCallback, useEffect, useMemo } from 'react'
+import {
+  matchesWorkspaceCheckout,
+  workspaceBranchOnly
+} from '../decisions/workspace-space-decision-details'
+import { getWorkspaceSpaceWorktreeRecord } from '../decisions/workspace-space-decision-inputs'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import {
   filterWorkspaceSpaceRows,
   isWorkspaceSpaceRowReadyToDelete,
@@ -14,29 +19,32 @@ import {
   getVisibleDeletableWorkspaceIdentities,
   getWorkspaceSpaceWorktreeIdentity
 } from './workspace-space-delete-selection'
-import type { WorkspaceSpaceWorktree } from '../../../../../../shared/workspace-disk-space/workspace-space-types'
-import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
+import type { WorkspaceSpaceWorktree } from '#shared/workspace-disk-space/workspace-space-types'
+import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '#shared/sidebar-list/feed/sidebar-inputs-switch'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { getWorkspaceSpaceProgressLabel } from '../workspace-space-format'
+import {
+  getWorkspaceSpaceBranchLabel,
+  getWorkspaceSpaceProgressLabel
+} from '../workspace-space-format'
 import type { useWorkspaceSpaceManagerBindings } from './use-workspace-space-manager-bindings'
 import type { useWorkspaceSpaceDecisionProjection } from '../decisions/use-workspace-space-decision-projection'
 import type { useWorkspaceSpaceGitRefreshAction } from '../decisions/use-workspace-space-git-refresh-action'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 
 const GIT_STATUS_REFRESH_CONCURRENCY = 6
 
 type WorkspaceSpaceManagerBindings = ReturnType<typeof useWorkspaceSpaceManagerBindings>
 type WorkspaceSpaceDecisionProjection = ReturnType<typeof useWorkspaceSpaceDecisionProjection>
 
-export function useWorkspaceSpaceManagerProjection(args: {
+type ProjectionArgs = {
   bindings: WorkspaceSpaceManagerBindings
   decision: WorkspaceSpaceDecisionProjection
   refreshWorkspaceGitStatus: ReturnType<typeof useWorkspaceSpaceGitRefreshAction>
-}) {
+}
+
+export function useWorkspaceSpaceManagerProjection(args: ProjectionArgs) {
   const t = useTranslate()
   const {
-    activeWorktreeId,
-    activeWorkspaceExecutionHostId,
     analysis,
     inspectedWorktreeId,
     isScanning,
@@ -44,11 +52,6 @@ export function useWorkspaceSpaceManagerProjection(args: {
     progress,
     query,
     selectedIds,
-    gitStatusScanGenerationRef,
-    gitStatusByWorktreeIdentityRef,
-    inFlightGitStatusRefreshes,
-    setGitStatusByWorktreeIdentity,
-    setGitRefreshStateByWorktreeId,
     setInspectedWorktreeId,
     setSelectedIds,
     setTreemapZoomWorktreeId,
@@ -56,8 +59,7 @@ export function useWorkspaceSpaceManagerProjection(args: {
     sortKey,
     treemapZoomWorktreeId
   } = args.bindings
-  const { decisionDetailsByWorktreeId, isWorktreeDeleting, sourceRows } = args.decision
-  const refreshWorkspaceGitStatus = args.refreshWorkspaceGitStatus
+  const { decisionDetailsByWorktreeId, isWorktreeDeleting, displayRows: sourceRows } = args.decision
 
   const isWorktreeUnavailableForDelete = useCallback(
     (worktree: WorkspaceSpaceWorktree): boolean => {
@@ -84,7 +86,13 @@ export function useWorkspaceSpaceManagerProjection(args: {
         filterWorkspaceSpaceRows(
           withWorkspaceSpaceVisitActivity(sourceRows, lastVisitedAtByWorktreeId),
           query,
-          onlyDeletable
+          onlyDeletable,
+          (row) => {
+            const branch = decisionDetailsByWorktreeId.get(
+              getWorkspaceSpaceWorktreeIdentity(row)
+            )?.inspectedBranch
+            return (branch ?? row.branch) || getWorkspaceSpaceBranchLabel(row, t, branch)
+          }
         ).filter(
           (row) =>
             !onlyDeletable ||
@@ -101,7 +109,8 @@ export function useWorkspaceSpaceManagerProjection(args: {
       query,
       sortDirection,
       sortKey,
-      sourceRows
+      sourceRows,
+      t
     ]
   )
 
@@ -128,65 +137,7 @@ export function useWorkspaceSpaceManagerProjection(args: {
     setTreemapZoomWorktreeId(nextTreemapZoomWorktreeId)
   }
 
-  const scanGeneration = analysis?.scannedAt ?? null
-  useEffect(() => {
-    if (gitStatusScanGenerationRef.current === scanGeneration) {
-      return
-    }
-    gitStatusScanGenerationRef.current = scanGeneration
-    gitStatusByWorktreeIdentityRef.current = new Map()
-    inFlightGitStatusRefreshes.current.clear()
-    setGitStatusByWorktreeIdentity(new Map())
-    setGitRefreshStateByWorktreeId({})
-  }, [
-    analysis?.scannedAt,
-    gitStatusByWorktreeIdentityRef,
-    gitStatusScanGenerationRef,
-    inFlightGitStatusRefreshes,
-    scanGeneration,
-    setGitRefreshStateByWorktreeId,
-    setGitStatusByWorktreeIdentity
-  ])
-
-  // Status results must not restart the queue that produced them.
-  const gitStatusCandidates = useMemo(() => {
-    const visibleWorktreeIdentities = new Set(
-      filterWorkspaceSpaceRows(sourceRows, query, onlyDeletable).map(
-        getWorkspaceSpaceWorktreeIdentity
-      )
-    )
-    return getWorkspaceSpaceGitStatusRefreshCandidates(sourceRows, {
-      activeWorktreeId,
-      activeExecutionHostId: activeWorkspaceExecutionHostId,
-      visibleWorktreeIdentities
-    })
-  }, [sourceRows, query, onlyDeletable, activeWorktreeId, activeWorkspaceExecutionHostId])
-
-  useEffect(() => {
-    const candidates = gitStatusCandidates
-    if (candidates.length === 0) {
-      return
-    }
-
-    let cancelled = false
-    let nextIndex = 0
-    const runWorker = async (): Promise<void> => {
-      while (!cancelled) {
-        const worktree = candidates[nextIndex]
-        nextIndex += 1
-        if (!worktree) {
-          return
-        }
-        await refreshWorkspaceGitStatus(worktree)
-      }
-    }
-    const workerCount = Math.min(GIT_STATUS_REFRESH_CONCURRENCY, candidates.length)
-    void Promise.all(Array.from({ length: workerCount }, () => runWorker()))
-
-    return () => {
-      cancelled = true
-    }
-  }, [refreshWorkspaceGitStatus, gitStatusCandidates])
+  const inspectGitStatus = useWorkspaceSpaceGitQueue(args, t)
 
   const zoomedWorktree =
     sourceRows.find(
@@ -239,6 +190,7 @@ export function useWorkspaceSpaceManagerProjection(args: {
     isWorktreeUnavailableForDelete,
     rows,
     nextInspectedWorktreeId,
+    inspectGitStatus,
     nextSelectedIds,
     nextTreemapZoomWorktreeId,
     inspectedWorktree,
@@ -257,4 +209,222 @@ export function useWorkspaceSpaceManagerProjection(args: {
     repoErrors,
     selectedReclaimableBytes
   }
+}
+
+type GitWorkers = {
+  active: number
+  next?: () => Promise<void> | undefined
+  inspect?: (row: WorkspaceSpaceWorktree) => void
+  inspected?: string
+  retry?: string
+}
+
+async function runGitWorker(workers: GitWorkers): Promise<void> {
+  workers.active++
+  try {
+    for (;;) {
+      const read = workers.next?.()
+      if (!read) {
+        return
+      }
+      await read
+    }
+  } finally {
+    workers.active--
+  }
+}
+
+function useWorkspaceSpaceGitQueue(
+  { bindings, decision, refreshWorkspaceGitStatus }: ProjectionArgs,
+  t: Translate
+) {
+  const {
+    activeWorktreeId,
+    activeWorkspaceExecutionHostId,
+    analysis,
+    gitStatusScanGenerationRef,
+    gitStatusByWorktreeIdentityRef,
+    gitStatusRequests,
+    setGitStatusByWorktreeIdentity,
+    setGitRefreshStateByWorktreeId,
+    onlyDeletable,
+    query,
+    repos
+  } = bindings
+  const { sourceRows } = decision
+
+  // Workspace switches replace pending reads, but in-flight reads still occupy slots.
+  const gitWorkers = useRef<GitWorkers>({ active: 0 })
+  const scanGeneration = analysis?.scannedAt ?? null
+  useEffect(() => {
+    if (gitStatusScanGenerationRef.current === scanGeneration) {
+      return
+    }
+    gitStatusScanGenerationRef.current = scanGeneration
+    gitStatusByWorktreeIdentityRef.current = new Map()
+    gitStatusRequests.current.clear()
+    setGitStatusByWorktreeIdentity(new Map())
+    setGitRefreshStateByWorktreeId({})
+  }, [
+    gitStatusByWorktreeIdentityRef,
+    gitStatusScanGenerationRef,
+    gitStatusRequests,
+    scanGeneration,
+    setGitRefreshStateByWorktreeId,
+    setGitStatusByWorktreeIdentity
+  ])
+
+  // Invalidate inspected primaries even if the checkout switches back before the next hover.
+  const { worktreesByRepo } = bindings
+  useEffect(() => {
+    const stale: string[] = []
+    let current: WorkspaceSpaceWorktree | undefined
+    const workers = gitWorkers.current
+    for (const [key, request] of gitStatusRequests.current) {
+      const { checkout } = request
+      if (
+        !checkout ||
+        matchesWorkspaceCheckout(
+          checkout,
+          getWorkspaceSpaceWorktreeRecord(worktreesByRepo, checkout.worktree)
+        )
+      ) {
+        continue
+      }
+      gitStatusRequests.current.delete(key)
+      const identity = getWorkspaceSpaceWorktreeIdentity(checkout.worktree)
+      stale.push(identity)
+      if (workers.inspected === identity) {
+        current = checkout.worktree
+      }
+    }
+    if (stale.length === 0) {
+      return
+    }
+    const next = new Map(gitStatusByWorktreeIdentityRef.current)
+    for (const id of stale) {
+      const status = next.get(id)
+      if (status) {
+        next.set(id, workspaceBranchOnly(status))
+      }
+    }
+    gitStatusByWorktreeIdentityRef.current = next
+    setGitStatusByWorktreeIdentity(next)
+    setGitRefreshStateByWorktreeId((previous) => {
+      const filtered = { ...previous }
+      for (const id of stale) {
+        delete filtered[id]
+      }
+      return filtered
+    })
+    if (current) {
+      workers.inspect?.(current)
+    }
+  }, [
+    worktreesByRepo,
+    gitStatusRequests,
+    gitStatusByWorktreeIdentityRef,
+    setGitStatusByWorktreeIdentity,
+    setGitRefreshStateByWorktreeId
+  ])
+
+  // Filtering must not restart the queue, so its workers re-rank it when the filter changes.
+  const visibleIdentitiesRef = useRef<ReadonlySet<string>>(new Set())
+  useEffect(() => {
+    visibleIdentitiesRef.current = new Set(
+      filterWorkspaceSpaceRows(sourceRows, query, onlyDeletable, (row) =>
+        row.isMainWorktree ? undefined : getWorkspaceSpaceBranchLabel(row, t)
+      ).map(getWorkspaceSpaceWorktreeIdentity)
+    )
+  }, [sourceRows, query, onlyDeletable, t])
+
+  const inspectGitStatus = useCallback((row: WorkspaceSpaceWorktree, open: boolean) => {
+    const workers = gitWorkers.current
+    if (!open) {
+      if (workers.inspected === getWorkspaceSpaceWorktreeIdentity(row)) {
+        delete workers.inspected
+        delete workers.retry
+      }
+    } else if (row.status === 'ok' && !row.isFolder) {
+      workers.inspected = getWorkspaceSpaceWorktreeIdentity(row)
+      workers.retry = workers.inspected
+      workers.inspect?.(row)
+    }
+  }, [])
+  useEffect(() => {
+    const rankVisibleFirst = (worktrees: readonly WorkspaceSpaceWorktree[]) =>
+      getWorkspaceSpaceGitStatusRefreshCandidates(worktrees, {
+        activeWorktreeId,
+        activeExecutionHostId: activeWorkspaceExecutionHostId,
+        visibleWorktreeIdentities: visibleIdentitiesRef.current
+      })
+    let rankedIdentities = visibleIdentitiesRef.current
+    let candidates = rankVisibleFirst(sourceRows)
+    const workers = gitWorkers.current
+    let priority = workers.inspected
+      ? sourceRows.find(
+          (row) =>
+            row.status === 'ok' &&
+            !row.isFolder &&
+            getWorkspaceSpaceWorktreeIdentity(row) === workers.inspected
+        )
+      : undefined
+    const takeNext = (): WorkspaceSpaceWorktree | undefined => {
+      if (priority) {
+        const row = priority
+        priority = undefined
+        if (workers.inspected === getWorkspaceSpaceWorktreeIdentity(row)) {
+          if (!row.isMainWorktree) {
+            candidates = candidates.filter(
+              (candidate) => getWorkspaceSpaceWorktreeIdentity(candidate) !== workers.inspected
+            )
+          }
+          return row
+        }
+      }
+      if (rankedIdentities !== visibleIdentitiesRef.current) {
+        rankedIdentities = visibleIdentitiesRef.current
+        candidates = rankVisibleFirst(candidates)
+      }
+      return candidates.shift()
+    }
+
+    workers.next = () => {
+      const worktree = takeNext()
+      if (!worktree) {
+        return undefined
+      }
+      const retryFailed = workers.retry === getWorkspaceSpaceWorktreeIdentity(worktree)
+      if (retryFailed) {
+        delete workers.retry
+      }
+      return refreshWorkspaceGitStatus(worktree, retryFailed)
+    }
+    // Read primary checkouts on demand and let a reopened card retry a failed request.
+    workers.inspect = (row) => {
+      priority = row
+      if (workers.active < GIT_STATUS_REFRESH_CONCURRENCY) {
+        void runGitWorker(workers)
+      }
+    }
+    const count = Math.min(
+      GIT_STATUS_REFRESH_CONCURRENCY - workers.active,
+      candidates.length + (priority ? 1 : 0)
+    )
+    for (let i = 0; i < count; i++) {
+      void runGitWorker(workers)
+    }
+    return () => {
+      delete workers.next
+      delete workers.inspect
+    }
+  }, [
+    refreshWorkspaceGitStatus,
+    repos, // A paired owner can arrive after the scan, even if the catalog size stays the same.
+    sourceRows,
+    activeWorktreeId,
+    activeWorkspaceExecutionHostId
+  ])
+
+  return inspectGitStatus
 }

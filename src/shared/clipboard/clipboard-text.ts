@@ -8,19 +8,23 @@ import {
 
 export const CLIPBOARD_TEXT_READ_MAX_BYTES = 16 * 1024 * 1024
 export const CLIPBOARD_TEXT_WRITE_MAX_BYTES = 16 * 1024 * 1024
-export const CLIPBOARD_TEXT_TOO_LARGE_ERROR = 'Clipboard text is too large for this paste target.'
+const CLIPBOARD_TEXT_TOO_LARGE_ERROR = 'Clipboard text is too large for this paste target.'
 export const CLIPBOARD_TEXT_WRITE_TOO_LARGE_ERROR = 'Clipboard text is too large to copy safely.'
 export const CLIPBOARD_TEXT_MEASURE_YIELD_CODE_UNITS = 256 * 1024
+
+export class SupersededClipboardWriteError extends Error {
+  override name = 'AbortError'
+}
 
 export type ReadClipboardTextOptions = {
   maxBytes?: number
 }
 
-export type WriteClipboardTextOptions = {
+type WriteClipboardTextOptions = {
   maxBytes?: number
 }
 
-export async function measureClipboardTextByteLengthWithYield(
+async function measureClipboardTextByteLengthWithYield(
   text: string,
   options: {
     stopAfterBytes?: number
@@ -81,7 +85,7 @@ export async function isClipboardTextByteLengthOverLimitWithYield(
   ).exceededLimit
 }
 
-export function getClipboardTextReadMaxBytes(
+function getClipboardTextReadMaxBytes(
   options: ReadClipboardTextOptions | undefined,
   fallback = CLIPBOARD_TEXT_READ_MAX_BYTES
 ): number {
@@ -90,7 +94,7 @@ export function getClipboardTextReadMaxBytes(
     : fallback
 }
 
-export function getClipboardTextWriteMaxBytes(
+function getClipboardTextWriteMaxBytes(
   options: WriteClipboardTextOptions | undefined,
   fallback = CLIPBOARD_TEXT_WRITE_MAX_BYTES
 ): number {

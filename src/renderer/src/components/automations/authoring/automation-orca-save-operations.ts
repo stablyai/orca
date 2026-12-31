@@ -48,7 +48,7 @@ export type AutomationMoveOperationContext = {
   ) => void
 }
 
-export type AutomationEditDestinationInput = {
+type AutomationEditDestinationInput = {
   currentAutomation: Automation | null
   editingAutomationId: string | null
   editingDestination: {
@@ -66,7 +66,7 @@ export type AutomationEditDestinationInput = {
   rowRecoveryHost: (rowKey: string | null) => { stableKey: string } | null
 }
 
-export type AutomationEditDestinationResult =
+type AutomationEditDestinationResult =
   | {
       ok: true
       editDestination: AutomationDestination | undefined
@@ -104,10 +104,12 @@ export function resolveAutomationEditDestination(
     return {
       ok: false,
       notice: {
+        // Language packs written before {{host}} still use {host}.
         message: t(
           'auto.components.automations.createDestination.projectStale',
-          '{host} changed while this form was open. Choose the project again before saving.'
-        ).replace('{host}', revalidated.entry.label),
+          '{{host}} changed while this form was open. Choose the project again before saving.',
+          { host: revalidated.entry.label }
+        ).replace('{host}', () => revalidated.entry.label),
         recovery: 'retry',
         severity: 'owner'
       }
@@ -281,9 +283,11 @@ export function showAutomationSavedToast(
 ): void {
   toast.success(
     moveTarget
-      ? translate(
+      ? // Language packs written before {{host}} still use {host}.
+        translate(
           'auto.components.automations.AutomationsPage.moved',
-          'Automation moved to {host}.'
+          'Automation moved to {{host}}.',
+          { host: moveTarget.entry.authorityLabel }
         ).replace('{host}', () => moveTarget.entry.authorityLabel)
       : editingAutomationId !== null
         ? translate('auto.components.automations.AutomationsPage.244727e655', 'Automation updated.')

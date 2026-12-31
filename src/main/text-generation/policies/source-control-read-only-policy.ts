@@ -71,11 +71,14 @@ async function recipeFile(
 }
 
 function dshPolicy(
-  plan: CommitMessagePlan<GenerationArgument>
+  plan: CommitMessagePlan<GenerationArgument>,
+  toolFree: boolean
 ): CommitMessagePlan<GenerationArgument> {
-  const plugin = `export const inject = ['tools']\nexport function apply(ctx) {\n  ctx.tools.guard(exec => exec.name === 'read' ? undefined : 'This text task permits only file reads')\n  ctx.provide('orcaTextReadPolicy', Object.freeze({}))\n}\n`
+  const guard = toolFree
+    ? "() => 'This text task permits no tools'"
+    : "exec => exec.name === 'read' ? undefined : 'This text task permits only file reads'"
+  const plugin = `export const inject = ['tools']\nexport function apply(ctx) {\n  ctx.tools.guard(${guard})\n  ctx.provide('orcaTextReadPolicy', Object.freeze({}))\n}\n`
   const patch = JSON.stringify([
-    { id: 'tools', config: { mode: 'native' } },
     {
       insert: [{ id: 'orca-text-read-policy', name: `${TEXT_TASK_DIRECTORY}/text-task-policy.mjs` }]
     },
@@ -175,7 +178,7 @@ export function prepareSourceControlReadOnlyPlan(input: {
       return prepareKimiTextTaskPolicy(plan, (file) => recipeFile(file, target, signal, plan.env))
     }
     if (input.agentId === 'dsh') {
-      return dshPolicy(plan)
+      return dshPolicy(plan, toolFree)
     }
     if (input.agentId !== 'codex') {
       return plan

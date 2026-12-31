@@ -1,5 +1,5 @@
 // Bump for row-layout or cached-semantic changes; each version keeps its own database file.
-export const SESSION_PARSE_CACHE_SCHEMA_VERSION = 10
+export const SESSION_PARSE_CACHE_SCHEMA_VERSION = 11
 
 export const SESSION_PARSE_CACHE_SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -47,6 +47,7 @@ const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = 
     `instr(rows.session, '"agent":"cursor"') > 0 AND instr(rows.session, '"title":"<') > 0`
   ],
   ['orca_journal_context_clear_rows_version', "rows.path GLOB '*#orca-journal:*'"],
+  ['orca_journal_task_folder_cwd_rows_version', "rows.path GLOB '*#orca-journal:*'"],
   [
     'opencode_cache_tokens_rows_version',
     `instr(rows.session, '"agent":"opencode"') > 0 OR instr(rows.session, '"agent":"opencode2"') > 0 OR instr(rows.session, '"agent":"zcode"') > 0`
@@ -92,7 +93,47 @@ const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = 
   [
     'antigravity_subagent_rows_version',
     `instr(rows.session, '"agent":"antigravity"') > 0 AND instr(rows.session, '"title":"Antigravity ') > 0`
-  ]
+  ],
+  // OpenCode rows whose previews held text OpenCode adds for the model only.
+  ['opencode_synthetic_text_rows_version', `instr(rows.session, '"agent":"opencode"') > 0`],
+  // Handed-off sessions titled with the opening of Orca's hand-off prompt.
+  [
+    'handed_off_title_rows_version',
+    `instr(rows.session, '"title":"Continue work from the prior Orca session') > 0`
+  ],
+  [
+    'next_message_title_rows_version',
+    `instr(rows.session, '"title":"The saved chat history below provides context') > 0`
+  ],
+  // Claude editor context and Codex `!` commands cached as titles or previews.
+  [
+    'injected_block_title_rows_version',
+    `(instr(rows.session, '"agent":"claude"') > 0 AND (instr(rows.session, '"<ide_') > 0 OR instr(rows.session, '"<terminal name=') > 0 OR instr(rows.session, '"<browser') > 0)) OR (instr(rows.session, '"agent":"codex"') > 0 AND instr(rows.session, '"<user_shell_command>') > 0)`
+  ],
+  // Orca worker sessions cached before non-Claude/Codex task titles and OpenCode/Hermes origin detection.
+  [
+    'orca_worker_origin_and_title_rows_version',
+    `instr(rows.session, '"agent":"opencode"') > 0 OR instr(rows.session, '"agent":"opencode2"') > 0 OR instr(rows.session, '"agent":"zcode"') > 0 OR instr(rows.session, '"agent":"hermes"') > 0 OR instr(rows.session, '"title":"You are working inside Orca,') > 0 OR instr(rows.session, '"title":"You are a worker started by Orca,') > 0 OR instr(rows.session, '"title":"Please carry out this task from my Orca coordinator') > 0`
+  ],
+  // Bot chats titled with the recent-chats list or worker warning Orca puts before the request.
+  [
+    'recent_chats_title_rows_version',
+    `instr(rows.session, '"title":"[Orca: your other chats active') > 0 OR instr(rows.session, '"title":"[Orca: Worker status') > 0`
+  ],
+  // Bot chats titled with the live-work list Orca sends alone when no other chat is recent.
+  ['live_work_title_rows_version', `instr(rows.session, '"title":"[Orca: your live work now') > 0`],
+  // Claude and Qoder rows that previewed injected turns as the user's.
+  [
+    'claude_harness_preview_rows_version',
+    `(instr(rows.session, '"agent":"claude"') > 0 OR instr(rows.session, '"agent":"qoder"') > 0) AND (instr(rows.session, '"role":"user","text":"<') > 0 OR instr(rows.session, '"role":"user","text":"[') > 0 OR instr(rows.session, '"role":"user","text":"Base directory for this skill') > 0 OR instr(rows.session, '"role":"user","text":"This session is being continued') > 0 OR instr(rows.session, '"role":"user","text":"Caveat: ') > 0 OR instr(rows.session, '"role":"user","text":"Another Claude session sent') > 0 OR instr(rows.session, '"role":"user","text":"A message arrived from ') > 0)`
+  ],
+  // OpenCode 2 previews that lost turns behind tool-only steps; all of them were marked truncated.
+  [
+    'opencode2_tool_step_preview_rows_version',
+    `instr(rows.session, '"agent":"opencode2"') > 0 AND instr(rows.session, '"previewMessagesTruncated":true') > 0`
+  ],
+  // CodeBuddy rows that counted system separators as messages.
+  ['codebuddy_message_role_rows_version', `instr(rows.session, '"agent":"codebuddy"') > 0`]
 ]
 
 export const SESSION_PARSE_CACHE_REPAIR_SQL = ROWS_REPAIR_ENTRIES.map(([key, filter]) =>

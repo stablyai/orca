@@ -1,10 +1,10 @@
 import Constants from 'expo-constants'
 import { Platform } from 'react-native'
-import { sliceAtCodeUnitLimit } from '../../../src/shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import {
   isGenericMobileDeviceLabel,
   isPlaceholderMobileDeviceLabel
-} from '../../../src/shared/remote-runtime/pairing/mobile-device-label'
+} from '#shared/remote-runtime/pairing/mobile-device-label'
 
 export function resolveMobileDeviceLabel(): string {
   const constantName = typeof Constants?.deviceName === 'string' ? Constants.deviceName.trim() : ''

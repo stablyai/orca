@@ -3,23 +3,25 @@ import type {
   LinearIssueAttachment,
   LinearIssueCommentNode,
   LinearIssueContextResult
-} from '../../../../shared/linear/agent-result-types'
-import type { LinearIssueActivityEntry } from '../../../../shared/linear/issue-activity'
-import type { LinearIssueInclude, LinearIssueRequest } from '../../../../shared/linear/agent-access'
+} from '#shared/linear/agent-result-types'
+import type { LinearIssueActivityEntry } from '#shared/linear/issue-activity'
+import type { LinearIssueInclude, LinearIssueRequest } from '#shared/linear/agent-access'
 import {
   LINEAR_ATTACHMENTS_CAP,
   LINEAR_ACTIVITY_CAP,
   LINEAR_COMMENTS_CAP,
   LINEAR_COMMENT_BODY_CAP,
   clampLinearIssueDepth
-} from '../../../../shared/linear/agent-access'
-import { extractLinearInlineMedia } from '../../../../shared/linear/inline-media'
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+} from '#shared/linear/agent-access'
+import { extractLinearInlineMedia } from '#shared/linear/inline-media'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { errorMessage } from '#shared/errors/error-message'
 import type { ResolvedIssue } from './issue-context-resolution'
 import { getRequiredEntry, withLinearRead } from './issue-context-resolution'
 import { getPublicFileUrlClient } from '../../accounts/linear-account-client'
 import { includeErrorCode } from './linear-access-errors'
 import { readConnectionPages } from './linear-connection-pages'
+import { readCommentAuthor } from '../linear-comment-author'
 import { ACTIVITY_QUERY, mapActivity, type RawActivityResponse } from '../issue-activity-raw'
 import { readIssueRelations } from './issue-context-relations'
 import { readChildren } from './issue-context-children'
@@ -65,7 +67,7 @@ export async function readOptionalIncludes(
       includeErrors.push({
         include,
         code: includeErrorCode(error),
-        message: error instanceof Error ? error.message : String(error)
+        message: errorMessage(error)
       })
     }
   }
@@ -150,7 +152,7 @@ async function readComments(resolved: ResolvedIssue): Promise<{
       createdAt: comment.createdAt,
       updatedAt: comment.updatedAt,
       parentId: comment.parent?.id ?? null,
-      user: comment.user ?? null
+      user: readCommentAuthor(comment)
     }
   })
   return {

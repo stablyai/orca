@@ -4,11 +4,12 @@ import { readBrowserClientHostId } from '@/runtime/browser/client-hosting/browse
 import type {
   BrowserPage,
   BrowserWorkspace
-} from '../../../../../../shared/browser/workspaces/browser-workspace-types'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+} from '#shared/browser/workspaces/browser-workspace-types'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { openContentTabThroughLayoutOwner } from '@/runtime/workspace-layout/intents/layout-owner-content-tab-open'
 import { contentTabOpenPlacement } from '../../tabs/content-tab-open-placement'
-import type { BrowserSliceGet, CreateBrowserTabOptions } from '../browser-slice-contract'
+import type { CreateBrowserTabOptions } from '../browser-slice-contract'
+import type { AppStoreGet } from '../../../types'
 
 type BrowserTabOpen = {
   worktreeId: string
@@ -16,16 +17,13 @@ type BrowserTabOpen = {
   page: BrowserPage
   options: CreateBrowserTabOptions | undefined
   /** The window's own view of the tab, written once main's frame drew it. */
-  showView: () => void
+  showView: (activate: boolean) => void
   /** Today's draw, for a twin main may route to a paired server. */
   drawHere: () => void
 }
 
 /** False when main is not asked (a paired server owns the workspace's layout): draw as today. */
-export function openBrowserTabThroughLayoutOwner(
-  get: BrowserSliceGet,
-  open: BrowserTabOpen
-): boolean {
+export function openBrowserTabThroughLayoutOwner(get: AppStoreGet, open: BrowserTabOpen): boolean {
   const { worktreeId, browserTab, page, options } = open
   const state = get()
   // A tab named by its page is named so in main too, as a frame-drawn server writes it.
@@ -39,8 +37,7 @@ export function openBrowserTabThroughLayoutOwner(
   if (!placement) {
     return false
   }
-  const activate = options?.activate ?? true
-  // A page in this desktop's own webview: a frame-drawn server records it as this desktop's tab (L315).
+  // A page in this desktop's own webview: a frame-drawn server records it as this desktop's tab.
   const hostClientId = page.browserRuntimeEnvironmentId === null ? readBrowserClientHostId() : null
   return openContentTabThroughLayoutOwner(state, {
     worktreeId,
@@ -65,7 +62,9 @@ export function openBrowserTabThroughLayoutOwner(
     },
     facts: { label: browserTab.title, browser: { record: browserTab, pages: [page] } },
     shown: (shownId) => {
-      open.showView()
+      const activate =
+        (options?.activate ?? true) && options?.isCurrentRequest?.(browserTab.id) !== false
+      open.showView(activate)
       if (!activate) {
         return
       }

@@ -5,6 +5,7 @@ import * as ContextMenuPrimitive from 'radix-ui/context-menu'
 
 import { usePortalContainer } from './portal-container-context'
 import { cn } from '@/lib/class-names'
+import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip'
 import { handleOverlayCloseAutoFocus } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { OverlayFocusScope, useOverlayFocusScope } from './use-overlay-focus-scope'
 import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
@@ -171,6 +172,7 @@ function ContextMenuItem({
   inset,
   variant = 'default',
   density,
+  blockedReason,
   onPointerMove,
   onPointerLeave,
   ...props
@@ -178,9 +180,11 @@ function ContextMenuItem({
   inset?: boolean
   variant?: 'default' | 'destructive' | 'swatch'
   density?: MenuDensity
+  /** Turns the item off and says why on hover. */
+  blockedReason?: string | null
 }) {
   const rowDensity = useMenuDensity(density)
-  return (
+  const item = (
     <ContextMenuPrimitive.Item
       data-slot="context-menu-item"
       data-inset={inset}
@@ -194,7 +198,20 @@ function ContextMenuItem({
       onPointerMove={keepItemFromStealingFocus(onPointerMove)}
       onPointerLeave={keepItemFromStealingFocus(onPointerLeave)}
       {...props}
+      {...(blockedReason ? { disabled: true, 'aria-description': blockedReason } : {})}
     />
+  )
+  return blockedReason ? (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <div>{item}</div>
+      </TooltipTrigger>
+      <TooltipContent side="right" sideOffset={8} className="max-w-72">
+        {blockedReason}
+      </TooltipContent>
+    </Tooltip>
+  ) : (
+    item
   )
 }
 

@@ -7,7 +7,7 @@ import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRepoById } from '@/store/repos/use-repository-catalog'
 import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
-import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
+import { isGitRepoKind } from '#shared/repository/repo-kind'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { refreshGitStatusForWorktree } from './git-status-refresh'
 import {
@@ -26,7 +26,7 @@ import { useGitStatusFileWatchRefresh } from './git-status-file-watch-refresh'
 import { useGitStatusPushSignalRefresh } from './git-status-push-signal-refresh'
 import { useGitStatusUpstreamRefWatch } from './use-git-status-upstream-ref-watch'
 import { useGitStatusTurnCompletion } from './use-git-status-turn-completion'
-import { selectRightSidebarPanelsShown } from '../../visibility/right-sidebar-visibility'
+import { selectRightSidebarPanelsShown } from '@/store/slices/right-sidebar/right-sidebar-visibility'
 import {
   admissionTierForGitStatusRefreshReason,
   createGitStatusRefreshPacing,
@@ -151,7 +151,7 @@ export function useWorktreeGitStatusObservation(
         if (!copy) {
           return
         }
-        // Only the first status after the user's own switch here may start WSL (E9); polls, remounts
+        // Only the first status after the user's own switch here may start WSL; polls, remounts
         // and restores stay gated.
         const wakeWslDistro = takeRecentWorkspaceSwitchWake(activeWorktreeId, 'git-status')
         await refreshGitStatusForWorktree({
@@ -305,6 +305,7 @@ export function useWorktreeGitStatusObservation(
   })
 
   useGitStatusPushSignalRefresh({
+    activeExecutionHostId,
     activeRepoId,
     activeWorktreeId,
     activeWorktreePath: worktreePath,

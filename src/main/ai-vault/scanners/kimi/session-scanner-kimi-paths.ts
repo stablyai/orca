@@ -1,18 +1,18 @@
+import { readTranscriptLines } from '../../../native-chat/transcript-streaming/transcript-stream-lines'
 import {
   throwIfAiVaultScanCancelled,
   waitForAiVaultScan
 } from '../../scan-lifecycle/ai-vault-scan-cancellation'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
-import { createInterface } from 'node:readline'
-import { resolveAbsoluteDirOverride } from '../../../../shared/file-access/absolute-dir-override'
+import { resolveAbsoluteDirOverride } from '#shared/file-access/absolute-dir-override'
 import {
   openTranscriptReadStream,
   wslGatedStat
 } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { WslTranscriptFsError } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
 import { asRecord } from '../../parsing/session-record-fields'
-import { extractString } from '../../../../shared/text/trimmed-string'
+import { extractString } from '#shared/text/trimmed-string'
 import { KimiSessionIndexCache } from './session-scanner-kimi-index-cache'
 
 export function resolveKimiSessionsDir(override?: string): string {
@@ -124,10 +124,9 @@ async function parseKimiSessionIndex(
   const map = new Map<string, KimiSessionIndexEntry>()
   // Share partial results after read failure so one broken index does not hide every session under its home.
   try {
-    const lines = createInterface({
-      input: openTranscriptReadStream(indexPath, { encoding: 'utf-8' }, 'scan'),
-      crlfDelay: Infinity
-    })
+    const lines = readTranscriptLines(
+      openTranscriptReadStream(indexPath, { encoding: 'utf-8' }, 'scan')
+    )
     for await (const line of lines) {
       if (!line.trim()) {
         continue

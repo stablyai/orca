@@ -26,6 +26,7 @@ type FleetLivenessSubject = {
   workerState?: string | null
   dispatchStatus?: string | null
   terminationReason?: FleetDurableWorker['terminationReason']
+  neverAttached?: boolean
   resource: { releaseState?: string | null; hostScope: string | null } | null
   handedOn?: { resource: { releaseState: string } | null } | null
 }
@@ -93,6 +94,9 @@ export function projectLiveness(
   if (!evidence && isUnsupervisedSettledDispatch(worker)) {
     return { verdict: 'unverifiable', reason: 'unsupervised_settled' }
   }
+  if (!evidence && worker.neverAttached) {
+    return { verdict: 'unverifiable', reason: 'never_attached' }
+  }
   if (!evidence) {
     return { verdict: 'unverifiable', reason: 'missing_status' }
   }
@@ -114,6 +118,9 @@ export function projectLiveness(
     return { verdict: 'unverifiable', reason: 'missing_status', observedAt }
   }
   if (now - observedAt > AGENT_STATUS_STALE_AFTER_MS) {
+    if (evidence.processConfirmedAt !== undefined) {
+      return { verdict: 'live', observedAt: evidence.processConfirmedAt, source: 'agent_status' }
+    }
     return { verdict: 'unverifiable', reason: 'stale_status', observedAt }
   }
   return { verdict: 'live', observedAt, source: 'agent_status' }
@@ -267,6 +274,7 @@ export function projectOrchestrationFleetWorker(
         worker.workerState === 'abandoned' ||
         worker.terminationReason === 'operator_close' ||
         worker.terminationReason === 'signaled',
+      neverAttached: worker.neverAttached,
       liveness
     })
   }

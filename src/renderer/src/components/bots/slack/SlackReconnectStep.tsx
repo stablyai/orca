@@ -8,13 +8,13 @@ import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { BotHowToAsk } from '../BotHowToAsk'
+import { BotHowToAsk } from '../connectors/BotHowToAsk'
 import { SlackConfigTokenForm } from './SlackConfigTokenForm'
 import { useDeviceSignInLabel } from './slack-hand-off-parts'
 import type { SlackHandOffOffer } from './use-slack-hand-off-offer'
 
 /** This desktop's own Orca account, offered for the one workspace whose token lapsed on the host. */
-export type SlackReconnectOffer = { email: string; teamId: string }
+type SlackReconnectOffer = { email: string; teamId: string }
 
 /** Offered only for the one workspace whose token lapsed, on a named computer. */
 export function slackReconnectOffer(

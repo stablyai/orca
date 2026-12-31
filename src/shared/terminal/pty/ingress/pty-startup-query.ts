@@ -16,7 +16,7 @@ const CSI_INTRODUCER = 0x5b
 const PRIVATE_MARKER = 0x3f
 
 /** Kitty during startup, launcher appearance for life; `oscAppearance` strips OSC color queries without scanning CSI. */
-export type PtyStartupQueryScope = { kitty: boolean; appearance: boolean; oscAppearance?: boolean }
+type PtyStartupQueryScope = { kitty: boolean; appearance: boolean; oscAppearance?: boolean }
 
 export type PtyStartupQuery =
   | { kind: 'kitty' | 'color-scheme'; endIndex: number }
@@ -29,6 +29,9 @@ export function parsePtyStartupQuery(
   offset: number,
   scope: PtyStartupQueryScope
 ): PtyStartupQuery {
+  if (data.startsWith('\x1b]8;', offset)) {
+    return { kind: 'none' }
+  }
   const csi =
     matchCsiQuery(data, offset, scope.kitty, 'kitty', KITTY_QUERY) ??
     matchCsiQuery(data, offset, scope.appearance, 'color-scheme', COLOR_SCHEME_QUERY)

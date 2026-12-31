@@ -2,17 +2,23 @@
  *  workers that computer runs: the notice goes there the way the answer would, as coordinator mail
  *  to the worker's Dispatch, and its outcome is recorded once the computer has taken it. */
 
-import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { QuestionNoticeWriter } from '../../../../orchestration/mailbox/questions/question-reconcile'
 import { getRemoteOwnedQuestion } from '../../../../orchestration/db/remote-owned/remote-dispatch-records'
 import { getOpenRemoteRunLink } from '../../../../orchestration/db/remote-owned/remote-run-links'
-import { callRemoteOwnedServer } from '../../../../orchestration/federation/remote-owned/remote-owned-calls'
+import {
+  callRemoteOwnedServer,
+  type RemoteOwnedRuntime
+} from '../../../../orchestration/federation/remote-owned/remote-owned-calls'
 import { isRemoteServerUnreachable } from '../../../../orchestration/federation/remote-owned/remote-server-unreachable'
 import { workerAskNoticeText } from './worker-ask-notices'
 import { noteQuestionEdge } from '../../../../orchestration/db/messages/question-edges'
 
 const SEND_TIMEOUT_MS = 30_000
+
+export function questionNoticeRequestId(messageId: string): string {
+  return `question-notice:${messageId}`
+}
 
 /** Notices on their way to a paired computer; a decision while one is out doesn't send it again. */
 const sending = new Set<string>()
@@ -35,19 +41,8 @@ function endRemoteAsk(db: OrchestrationDb, messageId: string, ended: 'unanswered
     .run(ended, messageId)
 }
 
-export function remoteAskNotices(
-  runtime: Pick<
-    OrcaRuntimeService,
-    | 'getOrchestrationDb'
-    | 'resolveOrchestrationWorkerServer'
-    | 'callOrchestrationWorkerServer'
-    | 'readMachineName'
-    | 'getRuntimeId'
-    | 'notifyMessageArrived'
-  >,
-  taker: string
-): QuestionNoticeWriter {
-  const db = runtime.getOrchestrationDb()
+export function remoteAskNotices(runtime: RemoteOwnedRuntime, taker: string): QuestionNoticeWriter {
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const dropped = taker.startsWith('dropped:') ? taker.slice('dropped:'.length) : null
   return ({ messageId }) => {
     const question = getRemoteOwnedQuestion(db, messageId)
@@ -60,13 +55,16 @@ export function remoteAskNotices(
       endRemoteAsk(db, messageId, 'dropped')
       return 'told'
     }
+    if (dropped === null && question.held === 1) {
+      return 'held'
+    }
     if (sending.has(messageId)) {
       return 'sending'
     }
     sending.add(messageId)
     // A reset while it was out leaves nothing here to record.
     const ended = (outcome: 'unanswered' | 'dropped') => {
-      if (runtime.getOrchestrationDb() === db) {
+      if (runtime.parts.orchestration.getOrchestrationDb() === db) {
         endRemoteAsk(db, messageId, outcome)
       }
     }
@@ -83,10 +81,17 @@ export function remoteAskNotices(
           threadId: messageId
         },
         timeoutMs: SEND_TIMEOUT_MS,
-        requestId: `question-notice:${messageId}`,
+        requestId: questionNoticeRequestId(messageId),
         whileLink: ['open']
       })
-        .then(() => ended(dropped === null ? 'unanswered' : 'dropped'))
+        .then((receipt) => {
+          const expired =
+            typeof receipt === 'object' &&
+            receipt !== null &&
+            'expired' in receipt &&
+            receipt.expired === true
+          ended(expired || dropped !== null ? 'dropped' : 'unanswered')
+        })
         .catch((error: unknown) => {
           if (isRemoteServerUnreachable(error)) {
             unreachable.add(question.environment_id)

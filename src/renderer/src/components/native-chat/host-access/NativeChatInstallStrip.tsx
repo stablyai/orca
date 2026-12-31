@@ -1,6 +1,7 @@
 import { Download } from 'lucide-react'
 import { useManagedRuntimeInstallCard } from '@/components/managed-runtime/use-managed-runtime-install-card'
 import { Button } from '@/components/ui/button'
+import { CollapsePresence } from '@/components/ui/collapse'
 import { Progress } from '@/components/ui/progress'
 import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatInstallTile } from './NativeChatInstallTile'
@@ -44,20 +45,24 @@ export function NativeChatInstallStrip(props: {
             {status}
           </p>
         ) : null}
-        {progress ? (
-          <Progress
-            value={progress.percent ?? 100}
-            className="mt-2 h-1.5"
-            aria-label={t('components.managed-runtime.progress', '{{agent}} download', {
-              agent: agentLabel
-            })}
-          />
-        ) : null}
-        {refusal ? (
-          <p role="alert" className="mt-1 break-words text-xs text-destructive">
-            {refusal}
-          </p>
-        ) : null}
+        <CollapsePresence value={progress ? (progress.percent ?? 100) : null}>
+          {(percent) => (
+            <Progress
+              value={percent}
+              className="mt-2 h-1.5"
+              aria-label={t('components.managed-runtime.progress', '{{agent}} download', {
+                agent: agentLabel
+              })}
+            />
+          )}
+        </CollapsePresence>
+        <CollapsePresence value={refusal || null}>
+          {(reason) => (
+            <p role="alert" className="mt-1 break-words text-xs text-destructive">
+              {reason}
+            </p>
+          )}
+        </CollapsePresence>
       </div>
       {action ? (
         <Button

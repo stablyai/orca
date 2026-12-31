@@ -1,14 +1,14 @@
 import { translate } from '../../i18n/mobile-i18n'
-import type { ClassifiedError } from '../../../../src/shared/errors/classified-error'
-import { getWorkItemPageErrorTypes } from '../../../../src/shared/github/work-items/work-item-page-errors'
+import type { ClassifiedError } from '#shared/errors/classified-error'
+import { getWorkItemPageErrorTypes } from '#shared/github/work-items/work-item-page-errors'
 import {
   CROSS_REPO_DISPLAY_LIMIT,
   PER_REPO_FETCH_LIMIT,
   getTaskPagePerRepoLimit,
   taskPageToGitHubApiPage
-} from '../../../../src/shared/work-items/work-item-pagination'
-import { isGitHubWorkItemsSshRemoteRequiredError } from '../../../../src/shared/github/work-items/work-item-ssh-error'
-import { sortWorkItemsByRecency } from '../../../../src/shared/work-items/work-item-order'
+} from '#shared/work-items/work-item-pagination'
+import { isGitHubWorkItemsSshRemoteRequiredError } from '#shared/github/work-items/work-item-ssh-error'
+import { sortWorkItemsByRecency } from '#shared/work-items/work-item-order'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { isMobileMethodUnavailableError } from '../../transport/rpc/mobile-method-unavailable'
 import {
@@ -29,6 +29,7 @@ import {
   githubWorkItemSearchRead
 } from '../providers/mobile-task-source-search-operations'
 import {
+  gitHubListCacheParams,
   isGitHubBatchUnsupported,
   markGitHubBatchUnsupported,
   repoBatchHostKey,
@@ -154,7 +155,8 @@ async function fetchSingleRepoQuery(
       limit: perRepoLimit,
       query,
       page: apiPage,
-      // Only a Tasks Refresh or Retry may start the host's stopped WSL distro (E9).
+      ...gitHubListCacheParams(requestClient),
+      // Only a Tasks Refresh or Retry may start the host's stopped WSL distro.
       ...(shouldWakeWslForRepo(wakeWslDistro, repo.path) ? { wakeWslDistro: true } : {})
     })
     const decoded = githubWorkItemSearchRead.interpret(reply)
@@ -249,7 +251,8 @@ export async function fetchGitHubItemsBatchRequest(
           limit: perRepoLimit,
           queries: [...queries],
           page: apiPage,
-          // Only a Tasks Refresh or Retry may start the host's stopped WSL distro (E9).
+          ...gitHubListCacheParams(requestClient),
+          // Only a Tasks Refresh or Retry may start the host's stopped WSL distro.
           ...(shouldWakeWslForRepo(options?.wakeWslDistro, repo.path)
             ? { wakeWslDistro: true }
             : {})

@@ -1,18 +1,14 @@
 import type { AppState } from '@/store/types'
-import {
-  getRepoExecutionHostId,
-  type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import type { PersistedTrustedOrcaHooks } from '../../../../shared/workspace-setup/orca-yaml-hook-types'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { PersistedTrustedOrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
 import {
   approvedOrcaHookContentHashes,
   canUseRepoWideTrust,
   isOrcaHookContentApproved,
   isOrcaHookRepoIdOnSeveralHosts,
-  isOrcaHookRepoTrusted,
   type OrcaHookTrustKind
-} from '../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
-import { projectGroupHookTrustKey } from '../../../../shared/workspace-setup/hooks/workspace-hook-owner'
+} from '#shared/workspace-setup/hooks/orca-hook-trust-entries'
+import { projectGroupHookTrustKey } from '#shared/workspace-setup/hooks/workspace-hook-owner'
 import { MODAL_DISMISSED_KEY } from '@/store/slices/ui/modal-slot-dismissal'
 import { hashOrcaHookScript } from './orca-hook-trust'
 import { findHookRepo, hookExecutionHostLabel, hookRepoOwnerHostId } from './hook-owner-resolution'
@@ -28,7 +24,6 @@ import {
   readPairedTrustSnapshot
 } from './hook-trust-prompt-queue'
 export {
-  HOOK_SKIPPED_WARNING_TOAST_MS,
   HOOK_TRUST_ABORTED,
   raceHookTrustAbort,
   showHookSkippedWarningToast,
@@ -38,7 +33,7 @@ export {
 export type HookTrustContext = 'workspace' | 'vm' | 'automation'
 export type SkippedSetupReview = 'created-branch' | 'automation' | 'deleted-archive' | 'settings'
 
-export function usesVersionedHookTrust(
+function usesVersionedHookTrust(
   state: Pick<AppState, 'repos'>,
   repoId: string,
   context: HookTrustContext,
@@ -64,20 +59,16 @@ function sharedArchiveFolder(
 export function isDesktopHookRepoTrusted(
   state: Pick<AppState, 'repos' | 'projectGroups' | 'trustedOrcaHooks'>,
   repoId: string,
-  context: HookTrustContext,
-  scriptKind?: OrcaHookTrustKind,
-  hostId?: ExecutionHostId
+  _context?: HookTrustContext,
+  _scriptKind?: OrcaHookTrustKind,
+  _hostId?: ExecutionHostId
 ): boolean {
-  return context === 'vm' || scriptKind === 'setup'
-    ? canUseRepoWideTrust(state.trustedOrcaHooks, state.repos, repoId)
-    : isOrcaHookRepoTrusted(state.trustedOrcaHooks, state.repos, repoId, {
-        sharedFolderArchive: sharedArchiveFolder(state, repoId, scriptKind, hostId) !== null
-      })
+  return canUseRepoWideTrust(state.trustedOrcaHooks, state.repos, repoId)
 }
 
 const NEVER_CANCEL_TRUST_CHECK = (): boolean => false
 
-export type HookTrustSkipReason = 'declined' | 'inspection-failed' | 'cancelled' | 'save-failed'
+type HookTrustSkipReason = 'declined' | 'inspection-failed' | 'cancelled' | 'save-failed'
 
 /** A run carries the approved content's hash (empty content included) unless the whole repo is trusted. */
 export type HookTrustApproval = {
@@ -92,6 +83,8 @@ export type HookTrustApproval = {
   skipReason?: HookTrustSkipReason
   /** True when inspection confirmed a non-empty shared script before skipping. */
   hasSharedScript?: boolean
+  /** `orca.yaml` is there but broken, so an approved run finds no shared script. */
+  unreadable?: true
 }
 
 export const SKIP: HookTrustApproval = { decision: 'skip' }
@@ -220,10 +213,7 @@ export async function confirmScriptContent(
   if (
     !scriptContent ||
     (skippedSetupReview !== 'settings' &&
-      (versionOnly ||
-        pairedHost ||
-        sharedFolder !== null ||
-        (scriptKind === 'setup' && skippedSetupReview !== 'automation')) &&
+      !(scriptKind === 'setup' && skippedSetupReview === 'automation') &&
       existingHashes.includes(contentHash))
   ) {
     if (scriptKind === 'setup' && scriptContent) {
@@ -320,5 +310,10 @@ export async function confirmScriptContent(
   }
   return decision === 'trust' && !versionOnly
     ? RUN_ANY
-    : approvedWithHashes(approvedOrcaHookContentHashes(postDecisionTrust, repoId, scriptKind))
+    : {
+        ...approvedWithHashes(approvedOrcaHookContentHashes(postDecisionTrust, repoId, scriptKind)),
+        ...(canUseRepoWideTrust(postDecisionTrust, trustRepos, repoId)
+          ? { repoWideTrusted: true as const }
+          : {})
+      }
 }

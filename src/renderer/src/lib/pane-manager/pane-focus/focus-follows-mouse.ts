@@ -1,6 +1,6 @@
-/** Keep focus decisions free of DOM/events for node tests; gate rationale lives in focus-follows-mouse-design.md. */
+/** Keep focus decisions free of DOM/events for node tests. */
 
-export type FocusFollowsMouseInput = {
+type FocusFollowsMouseInput = {
   featureEnabled: boolean
   activePaneId: number | null
   hoveredPaneId: number

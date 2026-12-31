@@ -5,7 +5,7 @@ import { readCodexIndexUpdate, type CodexIndexRead } from './session-scanner-cod
 import {
   InFlightPromiseDedupe,
   stableInFlightKey
-} from '../../../../shared/concurrency/in-flight-promise-dedupe'
+} from '#shared/concurrency/in-flight-promise-dedupe'
 import { wslGatedStat } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 
 // Thread names may arrive here after the transcript was written.
@@ -48,7 +48,7 @@ export async function readCodexSessionIndexTitle(
 export function codexHomeFromSessionFilePath(sessionFilePath: string): string | null {
   let currentDir = dirname(sessionFilePath)
   while (currentDir && dirname(currentDir) !== currentDir) {
-    if (basename(currentDir) === 'sessions') {
+    if (['sessions', 'archived_sessions'].includes(basename(currentDir))) {
       return dirname(currentDir)
     }
     currentDir = dirname(currentDir)

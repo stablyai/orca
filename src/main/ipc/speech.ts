@@ -8,9 +8,10 @@ import {
 } from 'electron'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import { abortWhenRendererGone } from './renderer-requests/renderer-lifetime-abort'
-import { dictationTermsFor } from '../../shared/speech/dictation/dictation-dictionary'
-import { dictationTextSettingsFor } from '../../shared/speech/dictation/dictation-cleanup'
-import { SPEECH_MODEL_CATALOG } from '../speech/model-catalog'
+import { dictationTermsFor } from '#shared/speech/dictation/dictation-dictionary'
+import { dictationTextSettingsFor } from '#shared/speech/dictation/dictation-cleanup'
+import { findSpeechEngineModulesDir } from '../speech/stt-worker-paths'
+import { SPEECH_MODEL_CATALOG, suggestHostSpeechModel } from '../speech/model-catalog'
 import { deleteLocalSpeechModel } from '../speech/speech-model-deletion'
 import { getSpeechModelManager, getSpeechSttService } from '../speech/speech-runtime-service'
 import { getSupportedSpeechModels } from '../speech/speech-platform-support'
@@ -28,12 +29,9 @@ import {
   clearOpenAiCompatibleSpeechProvider,
   summarizeOpenAiCompatibleSpeechProvider
 } from '../speech/openai-compatible-speech-provider-store'
-import type {
-  DictationContext,
-  OpenAiCompatibleSpeechProvider
-} from '../../shared/speech/speech-types'
+import type { DictationContext, OpenAiCompatibleSpeechProvider } from '#shared/speech/speech-types'
 import type { Store } from '../persistence/loading-store/store'
-import type { DictationCleanupResult } from '../../shared/speech/dictation/dictation-cleanup'
+import type { DictationCleanupResult } from '#shared/speech/dictation/dictation-cleanup'
 import { cancelDictationCleanup, cleanUpDictatedText } from '../speech/dictation-cleanup-service'
 import type { CommitMessageAgentEnvironmentResolvers } from '../text-generation/execution/commit-message-agent-environment'
 
@@ -80,8 +78,21 @@ export function registerSpeechHandlers(
     }
   })
 
-  ipc.handle('speech:getCatalog', () => getSupportedSpeechModels(SPEECH_MODEL_CATALOG))
-  ipc.handle('speech:getModelStates', () => getSpeechModelManager(store).getModelStates())
+  ipc.handle('speech:getCatalog', async (_event, options?: { recommend?: boolean }) => {
+    const catalog = getSupportedSpeechModels(SPEECH_MODEL_CATALOG)
+    if (!options?.recommend) {
+      return catalog
+    }
+    const suggested = await suggestHostSpeechModel(catalog, store.getSettings(), async () =>
+      getSpeechSttService(store).hasSpeechGpu(await findSpeechEngineModulesDir())
+    )
+    return catalog.map((model) => ({ ...model, recommended: model === suggested }))
+  })
+  ipc.handle('speech:getModelStates', (_event, request?: string | { setup: string }) =>
+    getSpeechModelManager(store).getModelStates(
+      typeof request === 'string' ? { record: request } : { setup: request?.setup }
+    )
+  )
   ipc.handle('speech:getOpenAiApiKeyStatus', async () => ({
     configured: await hasOpenAiSpeechApiKey(),
     protection: await getOpenAiSpeechApiKeyProtection()

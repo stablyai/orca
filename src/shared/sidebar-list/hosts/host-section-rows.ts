@@ -14,6 +14,7 @@ import type {
 import type { RuntimeCompatVerdict } from '../../remote-runtime/protocol/protocol-compat'
 import type { RuntimeHostBlockedReason } from '../../remote-runtime/host-status/runtime-host-status'
 import type { SshConnectionStatus } from '../../remote-runtime/ssh/ssh-types'
+import type { Repo } from '../../repository/repo-types'
 import type { Row } from '../row-types'
 import { getFolderWorkspaceHostId } from './folder-workspace-host-id'
 import {
@@ -24,6 +25,7 @@ import {
 import { getProjectGroupExecutionHostIdForRows, getVisibleSidebarHostIds } from './host-filtering'
 import { summarizeHostRows } from './host-section-workspace-count'
 import { localizeProjectHeader, localizeRowsToHost } from './project-header-localization'
+import type { SidebarOccurrencePlan } from './sidebar-row-host'
 
 export type HostSectionOption = {
   id: ExecutionHostId
@@ -52,7 +54,7 @@ export type HostHeaderRow = Omit<HostSectionOption, 'id'> & {
 
 export type HostSectionRow = Row | HostHeaderRow
 
-function getRowHostId(row: Row, defaultHostId: ExecutionHostId): ExecutionHostId | null {
+export function getRowHostId(row: Row, defaultHostId: ExecutionHostId): ExecutionHostId | null {
   switch (row.type) {
     case 'item':
       return getWorktreeExecutionHostId(row.worktree, row.repo, defaultHostId)
@@ -72,7 +74,10 @@ function getRowHostId(row: Row, defaultHostId: ExecutionHostId): ExecutionHostId
   }
 }
 
-function getFallbackHost(hostId: ExecutionHostId, localHostLabel: string): HostSectionOption {
+export function getFallbackHost(
+  hostId: ExecutionHostId,
+  localHostLabel: string
+): HostSectionOption {
   const isLocal = hostId === LOCAL_EXECUTION_HOST_ID
   return {
     id: hostId,
@@ -87,6 +92,7 @@ function getFallbackHost(hostId: ExecutionHostId, localHostLabel: string): HostS
 export function addHostSectionRows(args: {
   rows: readonly Row[]
   hostOptions: readonly HostSectionOption[]
+  workspaceHostOrder?: readonly ExecutionHostId[]
   workspaceHostScope: ExecutionHostScope
   visibleWorkspaceHostIds?: readonly ExecutionHostId[] | null
   defaultHostId: ExecutionHostId
@@ -99,6 +105,9 @@ export function addHostSectionRows(args: {
   preferProjectGrouping?: boolean
   /** Places a project group with no rows of its own in its projects' host sections. */
   getProjectGroupHostIds?: (groupId: string) => readonly ExecutionHostId[]
+  hostIdOf: SidebarOccurrencePlan['hostIdOf']
+  /** The checkout whose icon a project header shared by every host draws. */
+  getProjectIconRepo?: (sectionKey: string) => Repo | undefined
 }): HostSectionRow[] {
   const visibleHostIds = getVisibleSidebarHostIds(
     args.visibleWorkspaceHostIds,
@@ -109,7 +118,13 @@ export function addHostSectionRows(args: {
     args.workspaceHostScope === ALL_EXECUTION_HOSTS_SCOPE &&
     !args.visibleWorkspaceHostIds
   ) {
-    return [...args.rows]
+    return args.rows.map((row) => {
+      if (row.type !== 'header' || !row.repo) {
+        return row
+      }
+      const iconRepo = args.getProjectIconRepo?.(row.key)
+      return iconRepo && iconRepo !== row.repo ? { ...row, iconRepo } : row
+    })
   }
   if (visibleHostIds && visibleHostIds.length <= 1) {
     return localizeRowsToHost(args.rows, visibleHostIds[0])
@@ -249,18 +264,6 @@ export function addHostSectionRows(args: {
 
   flushUnusedPendingRows(pendingRows)
 
-  const hostOrder: ExecutionHostId[] = []
-  for (const host of args.hostOptions) {
-    if (rowsByHostId.has(host.id)) {
-      hostOrder.push(host.id)
-    }
-  }
-  for (const hostId of rowsByHostId.keys()) {
-    if (!hostOptionsById.has(hostId)) {
-      hostOrder.push(hostId)
-    }
-  }
-
   // Show host headers only for mixed hosts; registered empty hosts remain in the scope picker.
   if (contentHostIds.size <= 1) {
     return localizeRowsToHost(args.rows, contentHostIds.values().next().value)
@@ -279,6 +282,11 @@ export function addHostSectionRows(args: {
       }
     }
   }
+  const hostOrder = new Set([
+    ...(args.workspaceHostOrder ?? []),
+    ...hostOptionsById.keys(),
+    ...rowsByHostId.keys()
+  ])
   for (const hostId of hostOrder) {
     const hostRows = rowsByHostId.get(hostId)
     if (!hostRows || hostRows.length === 0) {
@@ -301,7 +309,7 @@ export function addHostSectionRows(args: {
       ...(host.vmState ? { vmState: host.vmState } : {}),
       connectionStatus: host.connectionStatus,
       collapsed,
-      ...summarizeHostRows(hostRows, collapsed && !args.forceCollapseHosts)
+      ...summarizeHostRows(hostRows, collapsed && !args.forceCollapseHosts, hostId, args.hostIdOf)
     })
     if (!collapsed) {
       result.push(

@@ -5,8 +5,8 @@ import {
   formatBotItemNumber,
   isBotItemLive,
   type BotItem
-} from '../../../../src/shared/bots/bot-items'
-import { botItemStatusName } from '../../../../src/shared/bots/bot-item-status-name'
+} from '../../../../src/shared/bots/items/bot-items'
+import { botItemStatusName } from '../../../../src/shared/bots/items/bot-item-status-name'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { MobileBotItemStatusIcon } from './MobileBotItemStatusIcon'

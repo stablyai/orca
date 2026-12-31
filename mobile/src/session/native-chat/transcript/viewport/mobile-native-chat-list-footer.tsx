@@ -1,7 +1,7 @@
 import { Fragment, type ReactElement } from 'react'
 import { View } from 'react-native'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import { tuiAgentDisplayName } from '../../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import type { MobileNativeChatLiveLine as LiveLine } from '../turn-state/use-mobile-native-chat-turn-disclosure'
 import { MobileNativeChatAwaitingInputRow } from '../messages/MobileNativeChatAwaitingInputRow'
 import { MobileNativeChatLiveLine } from '../messages/MobileNativeChatLiveLine'
@@ -9,6 +9,8 @@ import { MobileNativeChatLiveLine } from '../messages/MobileNativeChatLiveLine'
 type MobileNativeChatListRow = { item: NativeChatMessage; index: number }
 
 export function mobileNativeChatListFooter(args: {
+  /** Marks the end of the last row; in the footer, so a held list keeps the read it draws. */
+  readMark: ReactElement | null
   awaitingInput: 'shown' | 'unshown' | null
   liveLine: LiveLine | null
   /** The gap under the last row the list draws. */
@@ -33,11 +35,12 @@ export function mobileNativeChatListFooter(args: {
         gapAbove={args.gapAbove}
       />
     ) : null
-  if (args.waitingRows.length === 0) {
-    return liveStatus
+  if (!liveStatus && args.waitingRows.length === 0) {
+    return args.readMark
   }
   return (
     <>
+      {args.readMark}
       {liveStatus}
       {args.waitingRows.map((row) => (
         <Fragment key={row.item.id}>{args.renderRow(row)}</Fragment>

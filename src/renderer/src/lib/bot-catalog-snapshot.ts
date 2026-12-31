@@ -1,15 +1,23 @@
 // Each listed host's last bot list, held apart from bot-catalog so store code can read it without importing the store.
 import { askSet, publishAttention } from './bot-catalog-attention'
 import type { Bot } from '../../../shared/bot-types'
-import { botHasSyncedConnector } from '../../../shared/bots/bot-synced-connector'
-import type { BotListWait, BotListWaits } from '../../../shared/bots/bot-list-waits'
+import { botHasSyncedConnector } from '../../../shared/bots/connectors/bot-synced-connector'
+import type { BotListWait, BotListWaits } from '../../../shared/bots/automations/bot-list-waits'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
+import { botHostKey } from '#shared/bots/hosts/bot-host-key'
+import type { BotRef } from './bot-hosts'
 import { keepBotHostList } from './bot-host-kept-lists'
 import { reuseEqualJson } from '../../../shared/reuse-equal-json'
-import type { BotNeedsYouCounts } from '../../../shared/bots/bot-change-scope'
+import {
+  BOT_WORK_TOPICS,
+  type BotWorkIntro,
+  type BotWorkTopic
+} from '#shared/bots/settings/bot-work-intro'
+import type { BotWorkChoicesEdit } from '#shared/bots/settings/bot-work-choices'
+import type { BotNeedsYouCounts } from '../../../shared/bots/core/bot-change-scope'
 import {
   botHostEntryFacts,
   emptyBotHostEntry,
@@ -21,11 +29,12 @@ import {
   type BotHostEntry,
   type BotHostState
 } from './bot-catalog-host-entry'
+import { createListenerSet } from '../../../shared/collections/listener-set'
 
 export type { BotHostConnectorStatus, BotHostState }
 
 const NO_WAITS: readonly BotListWait[] = []
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 // This computer, then each paired server that lists bots, in the server catalog's order.
 const hosts = new Map<ExecutionHostId, BotHostEntry>([
@@ -74,6 +83,7 @@ export function publishBots(
   answer?: {
     threadReplies: boolean
     webhooks: boolean | undefined
+    teamsEvents?: boolean
     waits?: BotListWaits
     pairedServerAskBotIds?: readonly string[]
     needsYou?: Readonly<Record<string, number>>
@@ -82,6 +92,7 @@ export function publishBots(
     needsYouStaleInMs?: number
     connectorNeedsSignIn?: boolean
     connectorStatus?: BotHostConnectorStatus
+    workIntro?: BotWorkIntro
   },
   hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
 ): void {
@@ -95,8 +106,10 @@ export function publishBots(
   entry.bots = reuseEqualJson(entry.bots, stampBotHostEntries(hostId, next))
   if (answer) {
     entry.listed = 'read'
+    entry.firstReadEnded = true
     entry.threadReplies = answer.threadReplies
     entry.webhooks = answer.webhooks
+    entry.teamsEvents = answer.teamsEvents
     entry.waits = reuseEqualJson(entry.waits, answer.waits ?? {})
     entry.pairedServerAskBotIds = reuseEqualJson(
       entry.pairedServerAskBotIds,
@@ -118,6 +131,7 @@ export function publishBots(
     }
     entry.connectorNeedsSignIn = answer.connectorNeedsSignIn === true
     entry.connectorStatus = answer.connectorStatus
+    entry.workIntro = reuseEqualJson(entry.workIntro, answer.workIntro)
   }
   // An answer that changes nothing tells no one: every bot reader (sidebar, tab rows, Cmd+J, open
   // chats) would otherwise render again on each host notice.
@@ -136,7 +150,26 @@ export function publishBots(
   }
   reflatten()
   publishAttention(hostId, entry, needsYou, pairedServerAskBotIds)
-  listeners.forEach((listener) => listener())
+  listeners.notify()
+}
+
+let workSaves: ReadonlySet<string> = new Set()
+
+export const botWorkSaveKey = (bot: BotRef, topic: BotWorkTopic): string =>
+  `${botHostKey(bot.hostId, bot.id)} ${topic}`
+
+/** The work choices whose shown answer isn't saved yet, by `botWorkSaveKey`; a new set per change. */
+export const readBotWorkSaves = (): ReadonlySet<string> => workSaves
+
+export function markBotWorkSaves(bot: BotRef, updates: BotWorkChoicesEdit, saving: boolean): void {
+  const keys = BOT_WORK_TOPICS.filter((topic) => updates[topic] !== undefined).map((topic) =>
+    botWorkSaveKey(bot, topic)
+  )
+  if (keys.length > 0) {
+    const others = [...workSaves].filter((key) => !keys.includes(key))
+    workSaves = new Set(saving ? [...others, ...keys] : others)
+    listeners.notify()
+  }
 }
 
 /** An items notice's counts: the host's bots' Needs you counts change without a list read. */
@@ -149,7 +182,7 @@ export function publishBotNeedsYou(hostId: ExecutionHostId, needsYou: BotNeedsYo
   takeBotHostNeedsYou(entry, needsYou)
   if (entry.needsYou !== before) {
     publishAttention(hostId, entry, before, entry.pairedServerAskBotIds)
-    listeners.forEach((listener) => listener())
+    listeners.notify()
   }
 }
 
@@ -213,17 +246,21 @@ export function setBotHostListing(
   updateNeeded = next.updateNeeded
   reflatten()
   beforePublish?.(becameLive)
-  listeners.forEach((listener) => listener())
+  listeners.notify()
   return becameLive
 }
 
 /** A first read that failed settles the question, so nothing waits on it for the session. */
 export function markBotsListFailed(hostId: ExecutionHostId): void {
   const entry = entryOf(hostId)
-  if (entry?.listed === 'pending') {
-    entry.listed = 'failed'
-    listeners.forEach((listener) => listener())
+  if (!entry || entry.firstReadEnded) {
+    return
   }
+  entry.firstReadEnded = true
+  if (entry.listed === 'pending') {
+    entry.listed = 'failed'
+  }
+  listeners.notify()
 }
 
 /** Whether `hostId`'s first bot list read failed this session. */
@@ -298,8 +335,36 @@ export function readBotHostConnectorStatus(
   return entryOf(hostId)?.connectorStatus
 }
 
+let workIntros: ReadonlyMap<ExecutionHostId, BotWorkIntro> = new Map()
+let workIntrosRead = false
+
+/** What each computer says its owner was told of the work settings; the same map until one changes,
+ *  and empty until every connected one was read once. */
+export function readBotWorkIntros(): ReadonlyMap<ExecutionHostId, BotWorkIntro> {
+  workIntrosRead ||=
+    listingHydrated && liveHostIds.every((id) => entryOf(id)?.firstReadEnded === true)
+  if (!workIntrosRead) {
+    return workIntros
+  }
+  const next = new Map<ExecutionHostId, BotWorkIntro>()
+  for (const id of liveHostIds) {
+    const intro = entryOf(id)?.workIntro
+    if (intro) {
+      next.set(id, intro)
+    }
+  }
+  if (next.size !== workIntros.size || [...next].some(([id, it]) => workIntros.get(id) !== it)) {
+    workIntros = next
+  }
+  return workIntros
+}
+
 export function readBotWebhooks(hostId: ExecutionHostId): boolean | undefined {
   return entryOf(hostId)?.webhooks
+}
+
+export function readBotTeamsEvents(hostId: ExecutionHostId): boolean | undefined {
+  return entryOf(hostId)?.teamsEvents
 }
 
 /** The bot's waits still waiting, soonest deadline first. */
@@ -319,10 +384,7 @@ export function readBotPairedServerAsk(
 }
 
 /** Hears later changes to the list without loading it; the sidebar keeps it loaded. */
-export function subscribeToBotChanges(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
+export const subscribeToBotChanges = listeners.subscribe
 
 /** Every listed host's bots, for code outside React; the sidebar keeps them loaded. */
 export function readBots(): readonly Bot[] {
@@ -332,6 +394,17 @@ export function readBots(): readonly Bot[] {
 /** The same bots in the same order keep their list across host metadata changes. */
 export function readBotRoster(): readonly Bot[] {
   return roster
+}
+
+let pausedBots: readonly Bot[] = []
+
+/** The bots their host answered as paused this session, never from a kept list; stable until they change. */
+export function readPausedBots(): readonly Bot[] {
+  const next = flattened.filter((bot) => bot.paused && readBotHostListed(bot.hostId))
+  if (next.length !== pausedBots.length || next.some((bot, i) => bot !== pausedBots[i])) {
+    pausedBots = next
+  }
+  return pausedBots
 }
 
 export function readHasSyncedBot(): boolean {

@@ -1,9 +1,9 @@
 import {
   AGENT_SESSION_HISTORY_MAX_LIMIT,
   type AgentSessionTurnActivity
-} from '../../../../../shared/agent-session/agent-session-wire'
+} from '#shared/agent-session/agent-session-wire'
 import { sameJournalCursor } from '../../../agent-session-journal/replay/journal-cursor'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/store/journal-sql-store'
 import { emptyAgentSessionBatch } from './agent-session-empty-batch'
 import {
   withPublishedWork,

@@ -5,11 +5,11 @@ import { translate } from '@/i18n/i18n'
 import {
   sidebarDragPreviewGrab,
   type SidebarDragPreview
-} from '@/components/sidebar/worktree-list/drag/worktree-sidebar-pointer-drag-dom'
+} from '@/lib/dom/worktree-sidebar-pointer-drag-dom'
 import {
   floatingDragRowFrameName,
   type FloatingRowOutcome
-} from '../../../../../shared/window-ownership/floating-drag-row-contract'
+} from '#shared/window-ownership/floating-drag-row-contract'
 import type { DropPointerEvent, WindowDrop } from './window-drop-answer'
 import type { WindowOwnershipApi } from '../../../../../preload/api/window-ui/ownership-api'
 

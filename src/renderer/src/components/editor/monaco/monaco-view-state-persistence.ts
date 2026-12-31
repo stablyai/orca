@@ -5,9 +5,10 @@ import type { editor } from 'monaco-editor'
 import {
   editorSelectionCache,
   editorViewStateCache,
+  modelViewStateKey,
   scrollTopCache,
   setWithLRU
-} from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
+} from '@/lib/editor/view-state/editor-view-state-cache'
 
 type MonacoViewStateTrackingParams = {
   editorInstance: editor.IStandaloneCodeEditor
@@ -22,7 +23,7 @@ function editorViewStateKey(
   viewStateKey: string
 ): string | null {
   const model = editorInstance.getModel()
-  return model ? JSON.stringify([viewStateKey, model.uri.toString()]) : null
+  return model ? modelViewStateKey(viewStateKey, model.uri.toString()) : null
 }
 
 export function installMonacoViewStateTracking(params: MonacoViewStateTrackingParams): {
@@ -60,10 +61,13 @@ export function restoreMonacoViewState(
   canFocus?: () => boolean
 ): void {
   const cacheKey = editorViewStateKey(editorInstance, viewStateKey)
-  const savedViewState = cacheKey === null ? undefined : editorViewStateCache.get(cacheKey)
+  // Read again for each restore: file text that arrives in between moves the saved carets along.
+  const readSavedViewState = () =>
+    cacheKey === null ? undefined : editorViewStateCache.get(cacheKey)
   const savedSelections = editorSelectionCache.get(viewStateKey)
   const savedScrollTop = scrollTopCache.get(viewStateKey)
   const applySaved = (): void => {
+    const savedViewState = readSavedViewState()
     if (savedViewState) {
       editorInstance.restoreViewState(savedViewState)
     } else {
@@ -75,7 +79,7 @@ export function restoreMonacoViewState(
       }
     }
   }
-  if (savedViewState || savedScrollTop !== undefined || savedSelections) {
+  if (readSavedViewState() || savedScrollTop !== undefined || savedSelections) {
     // Why: @monaco-editor/react creates the editor while its container is display:none, so Monaco
     // still holds its 5px minimum size here; re-measure before restoring wrapped offsets.
     editorInstance.layout(undefined, true)

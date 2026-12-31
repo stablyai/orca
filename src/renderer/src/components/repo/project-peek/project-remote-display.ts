@@ -1,7 +1,7 @@
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import { buildGitHubRepoUrl } from '../../../../../shared/github/repositories/links'
-import { normalizeGitRemoteUrl } from '../../../../../shared/git/remotes/git-remote-identity'
-import { getGitRemoteProviderIdentity } from '../../../../../shared/project/host-setup/project-host-setup-projection'
+import type { Repo } from '#shared/repository/repo-types'
+import { buildGitHubRepoUrl } from '#shared/github/repositories/links'
+import { normalizeGitRemoteUrl } from '#shared/git/remotes/git-remote-identity'
+import { getGitRemoteProviderIdentity } from '#shared/project/host-setup/project-host-setup-projection'
 import { parseRemoteRepo } from '../../right-sidebar/source-control/review/remote-repo'
 
 export type ProjectRemoteDisplay = {
@@ -51,6 +51,8 @@ export function getProjectRemoteDisplay(repo: RemoteRepo): ProjectRemoteDisplay 
   const slash = normalized.indexOf('/')
   const host = slash > 0 ? normalized.slice(0, slash) : normalized
   const slug = slash > 0 ? normalized.slice(slash + 1) : normalized
+  const webBaseUrl = parseRemoteRepo(remoteUrl)?.webBaseUrl ?? `https://${normalized}`
+  const webOrigin = repo.gitRemoteIdentity?.webOrigin
   const isGitLab = host === 'gitlab.com' || host.startsWith('gitlab.')
   return {
     provider: isGitLab ? 'gitlab' : 'other',
@@ -59,6 +61,6 @@ export function getProjectRemoteDisplay(repo: RemoteRepo): ProjectRemoteDisplay 
     name: null,
     host: host === 'gitlab.com' ? null : host,
     // The identity key drops the scheme and port that self-hosted http(s) forges need.
-    webUrl: parseRemoteRepo(remoteUrl)?.webBaseUrl ?? `https://${normalized}`
+    webUrl: webOrigin ? webBaseUrl.replace(/^https?:\/\/[^/]+/, () => webOrigin) : webBaseUrl
   }
 }

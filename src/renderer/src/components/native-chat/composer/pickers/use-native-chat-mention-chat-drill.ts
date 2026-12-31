@@ -2,7 +2,7 @@
 // and where, and the filter is whatever is typed after that point, spaces included.
 import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { nativeChatSendShortcut } from '../../../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
+import { nativeChatSendShortcut } from '#shared/native-chat/input/composer/native-chat-send-shortcut'
 import type {
   NativeChatBotChatPicker,
   NativeChatMentionChat
@@ -56,7 +56,7 @@ export function useNativeChatMentionChatDrill({
   /** Replaces `from` to the caret with `token` and a space. */
   complete: (from: number, token: string) => void
 }): NativeChatMentionChatDrill {
-  const enterAddsLine = useAppStoreKey('settings', nativeChatSendShortcut) === 'mod-enter'
+  const enterAddsLine = useAppStoreKey('settings', nativeChatSendShortcut) !== 'enter'
   const [drill, setDrill] = useState<DrillAt | null>(null)
   // The highlighted chat, for the bot and filter it was moved under; any other starts at the top.
   const [moved, setMoved] = useState<{ key: string; index: number } | null>(null)

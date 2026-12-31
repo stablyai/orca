@@ -83,6 +83,8 @@ export type AgentStatusIpcPayload = ParsedAgentStatusPayload & {
   stateStartedAt: number
   /** Host-stamped lead turn opening; older hosts/unseen openings fall back to stateStartedAt. */
   turnStartedAt?: number
+  /** The host's last explicit submission. Absent on older hosts. */
+  personSentAt?: number
   /** Host-stamped lead turn end, retained across restatements; omitted by old hosts/unclassified agents. */
   turnEndedAt?: number
   /** How the host identified that end; absent from old hosts (legacy). */
@@ -93,6 +95,8 @@ export type AgentStatusIpcPayload = ParsedAgentStatusPayload & {
   executionHost?: 'shared'
   /** Resume identity update only; the status-shaped fields are transport placeholders. */
   providerSessionOnly?: boolean
+  /** The pane's agent process ended (its presence says so); a resume-only row stays for resume alone. */
+  agentEnded?: true
   /** Live-only Command Code turn boundary key; not persisted to last-status.json. */
   promptInteractionKey?: string
   /** See AgentStatusEntry.programStatus. Live-only; older peers ignore it. */

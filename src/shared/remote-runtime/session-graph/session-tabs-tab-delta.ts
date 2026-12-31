@@ -1,10 +1,11 @@
 // Capable streams stamp tabsRevision and may encode updated tabs as previous-frame indexes or full tabs.
 // Bases are per-worktree/per-stream; non-tab fields stay whole, and legacy clients see neither delta nor revision.
 import { SESSION_TABS_TAB_DELTA_RUNTIME_CAPABILITY } from '../protocol/session-tabs-runtime-capabilities'
+import { isPlainRecord } from '../../validation/plain-record'
 
-export type SessionTabsTabDeltaRef = number | Record<string, unknown>
+type SessionTabsTabDeltaRef = number | Record<string, unknown>
 
-export type SessionTabsTabDelta = {
+type SessionTabsTabDelta = {
   baseRevision: number
   tabs: SessionTabsTabDeltaRef[]
 }
@@ -13,7 +14,7 @@ type TabsFrame = { worktree: string; tabs: readonly unknown[]; removed?: true }
 
 type SentTabs = { revision: number; tabJson: string[]; indexByJson: Map<string, number> }
 
-export type SessionTabsTabDeltaEncoder = {
+type SessionTabsTabDeltaEncoder = {
   /** A frame the client must take whole (initial snapshot, census entry). */
   full: <TFrame extends TabsFrame>(frame: TFrame) => TFrame | (TFrame & { tabsRevision: number })
   /** A change frame; sent as a delta when it shares tabs with the previous one. */
@@ -25,7 +26,7 @@ export type SessionTabsTabDeltaEncoder = {
     | (Omit<TFrame, 'tabs'> & { tabsRevision: number; tabsDelta: SessionTabsTabDelta })
 }
 
-export function clientAcceptsSessionTabsTabDelta(
+function clientAcceptsSessionTabsTabDelta(
   clientCapabilities: readonly string[] | undefined
 ): boolean {
   return clientCapabilities?.includes(SESSION_TABS_TAB_DELTA_RUNTIME_CAPABILITY) === true
@@ -66,7 +67,7 @@ export function createSessionTabsTabDeltaEncoder(
     full,
     update: (frame) => {
       const previous = sentByWorktree.get(frame.worktree)
-      const tabs = frame.tabs.filter(isRecord)
+      const tabs = frame.tabs.filter(isPlainRecord)
       if (frame.removed === true || !previous || tabs.length !== frame.tabs.length) {
         return full(frame)
       }
@@ -92,7 +93,7 @@ export function createSessionTabsTabDeltaEncoder(
   }
 }
 
-export type SessionTabsTabDeltaDecodeResult = { ok: true; result: unknown } | { ok: false }
+type SessionTabsTabDeltaDecodeResult = { ok: true; result: unknown } | { ok: false }
 
 /** Rebuild legacy-shaped frames per stream; fail instead of guessing when the delta base is not the last delivered frame. */
 export function createSessionTabsTabDeltaDecoder(): {
@@ -114,7 +115,7 @@ export function createSessionTabsTabDeltaDecoder(): {
       if (
         !base ||
         typeof tabsRevision !== 'number' ||
-        !isRecord(tabsDelta) ||
+        !isPlainRecord(tabsDelta) ||
         tabsDelta.baseRevision !== base.revision ||
         !Array.isArray(tabsDelta.tabs)
       ) {
@@ -127,7 +128,7 @@ export function createSessionTabsTabDeltaDecoder(): {
             return null
           }
           tabs.push(base.tabs[ref])
-        } else if (isRecord(ref)) {
+        } else if (isPlainRecord(ref)) {
           tabs.push(ref)
         } else {
           return null
@@ -146,7 +147,7 @@ export function createSessionTabsTabDeltaDecoder(): {
   }
   return {
     decode: (result) => {
-      if (!isRecord(result)) {
+      if (!isPlainRecord(result)) {
         return { ok: true, result }
       }
       if (result.type === 'snapshots' && Array.isArray(result.snapshots)) {
@@ -154,7 +155,7 @@ export function createSessionTabsTabDeltaDecoder(): {
         tabsByWorktree.clear()
         const snapshots: unknown[] = []
         for (const snapshot of result.snapshots) {
-          const restored = isRecord(snapshot) ? restoreEntry(snapshot) : snapshot
+          const restored = isPlainRecord(snapshot) ? restoreEntry(snapshot) : snapshot
           if (restored === null) {
             return { ok: false }
           }
@@ -169,8 +170,4 @@ export function createSessionTabsTabDeltaDecoder(): {
       return restored === null ? { ok: false } : { ok: true, result: restored }
     }
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

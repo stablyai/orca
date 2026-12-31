@@ -12,6 +12,7 @@ import type {
   LayoutTerminalTab,
   WorkspaceLayout
 } from '../workspace-layout-model'
+import { markdownPreviewLabel } from '../editor-tabs/markdown-preview-file-id'
 import { tabExecutionHostId } from '../editor-tabs/workspace-layout-tab-host'
 
 const SHARED_OPTIONAL_FIELDS = [
@@ -21,11 +22,11 @@ const SHARED_OPTIONAL_FIELDS = [
   'viewMode'
 ] as const
 
-export type WorkspaceSaveScope = {
+type WorkspaceSaveScope = {
   workspaceKey: string
   worktreeId: string
   hostId: ExecutionHostId
-  workspace: Pick<WorkspaceLayout, 'worktreeId' | 'tabs' | 'editorFiles'>
+  workspace: Pick<WorkspaceLayout, 'worktreeId' | 'tabs' | 'editorFiles' | 'editorViews'>
   leaves: Readonly<Record<string, LayoutLeaf>>
   facts: Pick<LayoutContentFacts, 'tabLabels' | 'terminalRows' | 'scrollback' | 'browserTabs'>
   view: DesktopLayoutView
@@ -85,10 +86,13 @@ export function saveTabBarEntry(
   scope: WorkspaceSaveScope
 ): Tab {
   const { workspaceKey, facts } = scope
+  const view = scope.workspace.editorViews?.[tab.id]
   const label =
     tab.kind === 'terminal'
       ? terminalTitle(tab, facts)
-      : (facts.tabLabels[workspaceKey]?.[tab.id] ?? '')
+      : facts.tabLabels[workspaceKey]?.[tab.id] ||
+        // A paired client's open brings no label, and a restart reads a folder's relative path from it.
+        (view?.view.mode === 'markdown-preview' ? markdownPreviewLabel(view.file.relativePath) : '')
   const lastFocusedAt = scope.view.lastFocusedAt[workspaceKey]?.[tab.id]
   return {
     id: tab.id,
@@ -130,6 +134,7 @@ export function saveTerminalLayout(
   let scrollbackRefsByLeafId: TerminalLayoutSnapshot['scrollbackRefsByLeafId']
   let titlesByLeafId: TerminalLayoutSnapshot['titlesByLeafId']
   let lastGridsByLeafId: TerminalLayoutSnapshot['lastGridsByLeafId']
+  let movedPtyIdsByLeafId: TerminalLayoutSnapshot['movedPtyIdsByLeafId']
   for (const leafId of leafIds) {
     const leaf = leaves[leafId]
     const scrollback = facts.scrollback[leafId]
@@ -152,6 +157,10 @@ export function saveTerminalLayout(
       lastGridsByLeafId ??= {}
       setSafeProp(lastGridsByLeafId, leafId, leaf.lastGrid)
     }
+    if (leaf?.movedPtyId !== undefined) {
+      movedPtyIdsByLeafId ??= {}
+      setSafeProp(movedPtyIdsByLeafId, leafId, leaf.movedPtyId)
+    }
   }
   return {
     root: panes.root,
@@ -165,6 +174,7 @@ export function saveTerminalLayout(
     ...(buffersByLeafId ? { buffersByLeafId } : {}),
     ...(scrollbackRefsByLeafId ? { scrollbackRefsByLeafId } : {}),
     ...(titlesByLeafId ? { titlesByLeafId } : {}),
-    ...(lastGridsByLeafId ? { lastGridsByLeafId } : {})
+    ...(lastGridsByLeafId ? { lastGridsByLeafId } : {}),
+    ...(movedPtyIdsByLeafId ? { movedPtyIdsByLeafId } : {})
   }
 }

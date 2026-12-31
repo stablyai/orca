@@ -1,8 +1,8 @@
-import { redactPtyIdForDiagnostics } from '../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
+import { redactPtyIdForDiagnostics } from '#shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
 import type {
   PtyHiddenOutputTail,
   PtyModelRestoreReason
-} from '../../../../shared/terminal/replay/pty-model-restore-marker'
+} from '#shared/terminal/replay/pty-model-restore-marker'
 import { mainDeliveryBreadcrumbs } from './debug'
 import { recordPtyRendererDeliveryPressure } from './accounting'
 import type { PtyDataPayload, PtyIpcSession } from '../session'
@@ -35,7 +35,7 @@ export function makePtyDataPayload(
   return payload
 }
 
-export function getPtyPayloadCharCount(payload: { data: string; rawLength?: number }): number {
+function getPtyPayloadCharCount(payload: { data: string; rawLength?: number }): number {
   return Math.max(0, payload.rawLength ?? payload.data.length)
 }
 
@@ -46,7 +46,8 @@ export function sendModelRestoreNeededMarker(
   markerSeq: number | undefined,
   hiddenDropEpisode?: number,
   hiddenTail?: PtyHiddenOutputTail,
-  resolvedSlot?: PtyWindowDeliverySlot | null
+  resolvedSlot?: PtyWindowDeliverySlot | null,
+  droppedInlineImage?: true
 ): boolean {
   if (!windowHearsPty(id)) {
     return false
@@ -62,7 +63,8 @@ export function sendModelRestoreNeededMarker(
       reason,
       ...(typeof markerSeq === 'number' ? { markerSeq } : {}),
       ...(typeof hiddenDropEpisode === 'number' ? { hiddenDropEpisode } : {}),
-      ...(hiddenTail ? { hiddenTail } : {})
+      ...(hiddenTail ? { hiddenTail } : {}),
+      ...(droppedInlineImage ? { droppedInlineImage } : {})
     })
   } catch (error) {
     // Disposed frames can throw synchronously on this data path.
@@ -171,7 +173,7 @@ export function sendPtyDataToRenderer(
       session,
       id,
       'delivery-heal',
-      session.runtime?.getPtyOutputSequence(id),
+      session.runtime?.parts.output.getPtyOutputSequence(id),
       undefined,
       undefined,
       slot

@@ -1,7 +1,7 @@
 import { isClaudeTranscriptRootPrompt } from './claude-transcript-root-prompt'
 import { createClaudeReusedMessageIdObserver } from './claude-reused-message-ids'
 import { isClaudeConversationEntry } from './claude-conversation-fork-boundary'
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { open } from 'node:fs/promises'
 import { claudeRecord } from '../structured/journal/claude-structured-item-translation'
 
@@ -17,6 +17,7 @@ export type ClaudeTranscriptTail = {
   rows: Record<string, unknown>[]
   // The chain leaves this stretch before the saved leaf, indicating an external rewind or edit.
   rewound: boolean
+  leafMessageId?: string
 }
 
 /** The rows written after `leafUuid`, or null when its row is not within the budget. */
@@ -95,6 +96,9 @@ export async function readClaudeTranscriptTail(input: {
             }
             const id = entry.type === 'assistant' && claudeRecord(entry.message)?.id
             if (typeof id === 'string' && id) {
+              if (entry === row) {
+                tail.leafMessageId = id
+              }
               ids.observe(entry)
               firstTurn.set(id, firstTurn.get(id) ?? turn)
               if (ids.has(id) || firstTurn.get(id) !== turn) {

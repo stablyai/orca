@@ -1,16 +1,13 @@
 // Reconciles and retries relayed remote MCP sign-in callbacks across transient host disconnects.
-import { botToolErrorMessage } from '@/components/bots/bot-tools-client'
+import { botToolErrorMessage } from '@/components/bots/tools/bot-tools-client'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import {
   finishMcpServerSignIn,
   waitMcpServerSignIn
 } from '@/runtime/mcp-servers/mcp-servers-client'
-import type {
-  BotToolSignInAttemptView,
-  BotToolSignInFailure
-} from '../../../../../shared/bot-tool-sign-in'
-import type { OauthLoopbackOutcome } from '../../../../../shared/oauth-loopback-ipc'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { BotToolSignInAttemptView, BotToolSignInFailure } from '#shared/bot-tool-sign-in'
+import type { OauthLoopbackOutcome } from '#shared/oauth-loopback-ipc'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 const isRuntimeMessage = (error: unknown, pattern: RegExp): boolean =>
   error instanceof RuntimeRpcCallError &&

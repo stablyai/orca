@@ -4,13 +4,13 @@ import type { FakeLarkHttpState } from './fake-lark-http-types'
 import {
   handleFakeHistoryHttp,
   maybeRejectSendMessage,
-  maybeRejectUnknownTag
+  maybeRejectUnknownTag,
+  rejectOversizedLarkUuid
 } from './fake-lark-messages'
 
 export type {
   FakeLarkAppConfig,
   FakeLarkEndpointOverride,
-  FakeLarkHttpState,
   FakeLarkPushAck,
   FakeLarkResource,
   FakeLarkWsClientConfig,
@@ -107,6 +107,7 @@ export function handleFakeLarkHttp(
     const data = readFakeRecord(body)
     const msgType = str(data.msg_type)
     if (
+      rejectOversizedLarkUuid(str(data.uuid), res, sendJson) ||
       maybeRejectSendMessage(app, msgType, res, sendJson) ||
       maybeRejectUnknownTag(app, str(data.content), res, sendJson)
     ) {
@@ -134,20 +135,26 @@ export function handleFakeLarkHttp(
     })
     return sendJson(res, 200, {
       code: 0,
-      data: { message_id: messageId, chat_id: data.receive_id }
+      data: { message_id: messageId, chat_id: data.receive_id, create_time: String(Date.now()) }
     })
   }
   const replyMatch = /^\/open-apis\/im\/v1\/messages\/([^/]+)\/reply$/.exec(path)
   if (replyMatch && req.method === 'POST') {
-    if (maybeRejectSendMessage(app, undefined, res, sendJson, false)) {
-      return
-    }
     const data = readFakeRecord(body)
-    if (maybeRejectUnknownTag(app, str(data.content), res, sendJson)) {
+    if (
+      rejectOversizedLarkUuid(str(data.uuid), res, sendJson) ||
+      maybeRejectSendMessage(app, undefined, res, sendJson, false) ||
+      maybeRejectUnknownTag(app, str(data.content), res, sendJson)
+    ) {
       return
     }
     if (app.recalledMessageIds?.includes(replyMatch[1] ?? '')) {
       return sendJson(res, 400, { code: 230011, msg: 'The message was withdrawn.' })
+    }
+    if (app.replyError) {
+      const { httpStatus, code, msg } = app.replyError
+      app.replyError = undefined
+      return sendJson(res, httpStatus, { code, msg })
     }
     if (data.reply_in_thread === true && app.replyInThreadUnsupported) {
       return sendJson(res, 400, { code: 230072, msg: 'reply_in_thread not supported in this chat' })
@@ -163,18 +170,16 @@ export function handleFakeLarkHttp(
       void Promise.resolve(fault).then(() => sendJson(res, status, payload))
     }
     if (duplicate) {
-      const threadId = duplicate.replyInThread ? `omt_${replyMatch[1]}` : undefined
       return answer({
         code: 0,
         data: {
           message_id: duplicate.messageId,
           root_id: replyMatch[1],
-          ...(threadId ? { thread_id: threadId } : {})
+          ...(duplicate.replyInThread ? { thread_id: `omt_${replyMatch[1]}` } : {})
         }
       })
     }
     const messageId = state.nextMessageId('om_reply')
-    const threadId = data.reply_in_thread === true ? `omt_${replyMatch[1]}` : undefined
     state.ops.push({
       kind: 'reply',
       messageId,
@@ -189,7 +194,8 @@ export function handleFakeLarkHttp(
       data: {
         message_id: messageId,
         root_id: replyMatch[1],
-        ...(threadId ? { thread_id: threadId } : {})
+        create_time: String(Date.now()),
+        ...(data.reply_in_thread === true ? { thread_id: `omt_${replyMatch[1]}` } : {})
       }
     })
   }

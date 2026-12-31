@@ -1,13 +1,13 @@
 import { useEffect, useRef } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import { getRepoHostIdentity } from '../../../../../shared/repository/repo-host-identity'
+import { isGitRepoKind } from '#shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
+import { getRepoHostIdentity } from '#shared/repository/repo-host-identity'
 import { MAX_SETUP_PROMPT_INSPECTION_CACHE_ENTRIES } from './setup-script-prompt-inspection-cache'
 import type { SetupScriptPromptState } from './setup-script-prompt-render-state'
 
 /** Revisiting an already-activated worktree re-inspects at most this often. */
-export const SETUP_PROMPT_REVISIT_REVALIDATION_INTERVAL_MS = 30_000
+const SETUP_PROMPT_REVISIT_REVALIDATION_INTERVAL_MS = 30_000
 
 /** Reinspect external setup changes so stale setup prompts can clear without reopening the sidebar. */
 export function useSetupScriptPromptRevalidation(input: {
@@ -85,14 +85,13 @@ export function useSetupScriptPromptRevalidation(input: {
     if (hostChanged || isDismissed || unsuppressed) {
       // Inspection handles repo changes, unsuppression and reconnects (via the cache fingerprint).
       pendingRevalidationRef.current = false
-    } else if (worktreeChanged) {
-      if (
-        firstActivation ||
+    } else if (
+      worktreeChanged &&
+      (firstActivation ||
         Date.now() - lastActivationRevalidationAtRef.current >=
-          SETUP_PROMPT_REVISIT_REVALIDATION_INTERVAL_MS
-      ) {
-        pendingRevalidationRef.current = true
-      }
+          SETUP_PROMPT_REVISIT_REVALIDATION_INTERVAL_MS)
+    ) {
+      pendingRevalidationRef.current = true
     }
 
     if (

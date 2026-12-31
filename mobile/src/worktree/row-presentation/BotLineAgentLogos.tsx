@@ -2,8 +2,8 @@ import { View } from 'react-native'
 import {
   BOT_WORKSPACE_LINE_LOGO,
   type BotWorkspaceLineAgent
-} from '../../../../src/shared/bots/bot-sidebar-workspaces'
-import { formatAgentTypeLabel } from '../../../../src/shared/agent-status/presentation/agent-type-label'
+} from '#shared/bots/sidebar/bot-sidebar-workspaces'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'

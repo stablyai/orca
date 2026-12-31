@@ -1,18 +1,15 @@
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import type { WorktreeVisibilityDefaults } from '../../../../../shared/repository/repo-types'
+import type { AppStoreGet, AppStoreSet } from '../../types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { WorktreeVisibilityDefaults } from '#shared/repository/repo-types'
 import {
   hydrateOwnerWorktreeVisibilityDefaults,
   type WorktreeVisibilityDefaultsByHost
 } from './worktree-visibility-owner-settings'
 import { migrateLegacyBrowserUseOptOut } from '@/lib/browser/browser-use-setup-state'
 
-export type SettingsStateSetter = Parameters<StateCreator<AppState, [], []>>[0]
-type SettingsStateGetter = Parameters<StateCreator<AppState, [], []>>[1]
 const completedOwnerVisibilityDefaultsHydration = Promise.resolve()
-const ownerVisibilityDefaultsHydrationByStore = new WeakMap<SettingsStateGetter, Promise<void>>()
+const ownerVisibilityDefaultsHydrationByStore = new WeakMap<AppStoreGet, Promise<void>>()
 let settingsPublicationGeneration = 0
 let ownerSettingsHydrationGeneration = 0
 
@@ -50,12 +47,17 @@ export type FetchSettingsOptions = {
   deferOwnerWorktreeVisibilityDefaults?: boolean
 }
 
+export function observeSettingsPublication(): () => boolean {
+  const generation = settingsPublicationGeneration
+  return () => generation === settingsPublicationGeneration
+}
+
 export function createSettingsPublicationFence(invalidateOwnerHydration = false): () => boolean {
-  const generation = ++settingsPublicationGeneration
+  settingsPublicationGeneration += 1
   if (invalidateOwnerHydration) {
     ownerSettingsHydrationGeneration += 1
   }
-  return () => generation === settingsPublicationGeneration
+  return observeSettingsPublication()
 }
 
 export function createOwnerSettingsHydrationFence(): () => boolean {
@@ -64,7 +66,7 @@ export function createOwnerSettingsHydrationFence(): () => boolean {
 }
 
 export function registerPendingOwnerWorktreeVisibilityDefaultsHydration(
-  get: SettingsStateGetter
+  get: AppStoreGet
 ): (restorePrevious?: boolean) => void {
   const previousHydration = ownerVisibilityDefaultsHydrationByStore.get(get)
   let settle!: () => void
@@ -85,8 +87,8 @@ export function registerPendingOwnerWorktreeVisibilityDefaultsHydration(
 
 export async function fetchSettingsWithOwnerHydration(args: {
   options?: FetchSettingsOptions
-  set: SettingsStateSetter
-  get: SettingsStateGetter
+  set: AppStoreSet
+  get: AppStoreGet
 }): Promise<void> {
   const shouldPublishSettings = createSettingsPublicationFence()
   const settleOwnerHydration = registerPendingOwnerWorktreeVisibilityDefaultsHydration(args.get)
@@ -127,8 +129,8 @@ export function startOwnerWorktreeVisibilityDefaultsHydration(args: {
   settings: GlobalSettings
   deferPublication: boolean
   shouldPublish: () => boolean
-  set: SettingsStateSetter
-  get: SettingsStateGetter
+  set: AppStoreSet
+  get: AppStoreGet
 }): Promise<void> {
   if (args.deferPublication) {
     args.set((state) => ({
@@ -168,9 +170,7 @@ export function startOwnerWorktreeVisibilityDefaultsHydration(args: {
   return hydration
 }
 
-export function awaitOwnerWorktreeVisibilityDefaultsHydration(
-  get: SettingsStateGetter
-): Promise<void> {
+export function awaitOwnerWorktreeVisibilityDefaultsHydration(get: AppStoreGet): Promise<void> {
   return (async () => {
     let hydration =
       ownerVisibilityDefaultsHydrationByStore.get(get) ?? completedOwnerVisibilityDefaultsHydration

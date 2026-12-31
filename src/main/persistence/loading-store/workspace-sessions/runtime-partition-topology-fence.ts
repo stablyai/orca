@@ -1,14 +1,14 @@
 // Runtime partitions mirror a paired server, so main's per-repo topology fence must not outlive the
 // race it guards: the window never echoes revisions, and a permanent fence froze its membership.
-import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import type { StoreRuntimeState } from '../store-runtime-state'
 
 // Why 10s: window saves debounce 150ms, but one already in flight or held by a closed persistence
 // gate can land seconds after main's change; later saves have seen it. Monotonic, so clock steps can't shift it.
-export const RUNTIME_PARTITION_TOPOLOGY_FENCE_MS = 10_000
+const RUNTIME_PARTITION_TOPOLOGY_FENCE_MS = 10_000
 
 type FenceOwner = Pick<StoreRuntimeState, 'state'>
 

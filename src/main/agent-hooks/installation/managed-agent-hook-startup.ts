@@ -1,10 +1,10 @@
 import type { Store } from '../../persistence/loading-store/store'
-import { AGENT_HOOK_TARGETS } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
-import { readAgentHookAdmissionPhase } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { AGENT_HOOK_TARGETS } from '#shared/agent-hook-listener/configuration/agent-hook-types'
+import { readAgentHookAdmissionPhase } from '#shared/agent-hook-listener/configuration/agent-hook-consent'
 import {
   isAgentStatusHooksEnabled,
   isAgentStatusHooksEnabledForAgent
-} from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+} from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import {
   startCodexHooks,
   reconcileCodexHooks
@@ -15,6 +15,7 @@ import {
   runAfterAgentHookBirthProof,
   type BirthProofStore
 } from './agent-hook-birth-proof'
+import { watchClaudePermissionHookSettings } from './claude-permission-hook-reconcile'
 import { recordManagedHookInstallFailure } from './install-telemetry'
 import { pluginAgents } from './managed-agent-hook-status-report'
 import { hydrateAgentCliShellPath } from './local-agent-cli-presence'
@@ -51,6 +52,7 @@ export function reconcileStartupManagedAgentHooks(host: {
       await installHooks(settings, {
         agents,
         birthProof: host.birthProof,
+        probeHelper: true,
         shouldHydrateShellPath: host.shouldHydrateShellPath,
         onInstallError: recordManagedHookInstallFailure,
         shouldContinue: (agent) =>
@@ -74,9 +76,14 @@ export function startDesktopAgentHooks(host: {
   isQuitting: () => boolean
   resolveCodexAccountHomes: () => string[]
   resolveCodexLaunchHome: () => string | null
-}): void {
+}): () => void {
   const birthProof = ensureAgentHookBirthProof(host.store)
   const pathReady = host.isPackaged ? hydrateAgentCliShellPath() : Promise.resolve()
+  const stopPermissionWatch = host.installManagedHooks
+    ? watchClaudePermissionHookSettings(host.store, host.isQuitting)
+    : undefined
+  let stopWaiting: (() => void) | undefined
+  let disposed = false
   let skippedCodex = false
   const waiting = () => readAgentHookAdmissionPhase(host.store.getSettings()) === 'waiting'
   const startManaged = () => {
@@ -124,6 +131,9 @@ export function startDesktopAgentHooks(host: {
     resolveLaunchHome: host.resolveCodexLaunchHome
   })
   runAfterAgentHookBirthProof(birthProof, () => {
+    if (disposed) {
+      return
+    }
     if (!waiting()) {
       if (host.installManagedHooks) {
         startManaged()
@@ -135,6 +145,7 @@ export function startDesktopAgentHooks(host: {
         return
       }
       unsubscribe?.()
+      stopWaiting = undefined
       // Explicit commands have their own install pass.
       const admission = settings.agentHookAdmission
       if (
@@ -151,5 +162,12 @@ export function startDesktopAgentHooks(host: {
         startManaged()
       }
     })
+    stopWaiting = unsubscribe
   })
+  return () => {
+    disposed = true
+    stopWaiting?.()
+    stopWaiting = undefined
+    stopPermissionWatch?.()
+  }
 }

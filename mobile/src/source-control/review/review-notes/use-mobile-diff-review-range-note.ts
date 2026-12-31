@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
-import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
+import { lostWriteText } from '../../../query/offline-refusal'
 import { addMobileDiffComment } from './mobile-diff-comments'
 import type { MobileDiffReviewQueueItem } from '../diff-state/mobile-diff-review-queue'
 import type { ReviewScreenState } from '../diff-state/mobile-diff-review-screen-model'
@@ -53,7 +54,7 @@ export function useMobileDiffReviewRangeNote(input: Input) {
         await saveReviewNotes(result.comments)
       } catch (err) {
         // The screen's banner sits under the open sheet, so the sheet shows why nothing was sent.
-        return { error: err instanceof Error ? err.message : null }
+        return { error: lostWriteText(err) ?? (err instanceof Error ? err.message : null) }
       }
       return { comment: result.comment }
     },

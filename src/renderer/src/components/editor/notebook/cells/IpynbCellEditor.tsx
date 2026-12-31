@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type { Components } from 'react-markdown'
 import type { editor } from 'monaco-editor'
 import { monaco } from '@/lib/editor/monaco/monaco-setup'
@@ -9,22 +9,26 @@ import {
 } from '@/lib/editor/appearance/editor-typography'
 import { useEditorTypography } from '@/lib/editor/appearance/use-editor-typography'
 import { cn } from '@/lib/class-names'
+import { useEditorAutoFocusOwnerRef } from '../../commands/editor-command-owner-context'
 import { installMonacoEditorFindShortcut } from '../../commands/editor-shortcuts'
 import { syncContentUpdate } from '../../model-lifetime/buffer-text/monaco-content-sync'
-import { getModelText } from '../../model-lifetime/buffer-text/monaco-model-file-text'
+import { getModelText } from '@/lib/editor/monaco/monaco-model-file-text'
 import {
   IPYNB_CODE_CELL_PREVIEW_MAX_LINES,
   getIpynbCodeCellPreviewLines
 } from './ipynb-code-cell-lines'
 import { installIpynbSelectionScroll } from './ipynb-selection-scroll'
-import type { IpynbCell } from '../document/ipynb-parse'
+import type { IpynbCell } from '@/lib/editor/notebook/ipynb-parse'
+import type { IpynbEditingCell } from '../document/useIpynbEditingCell'
 import { MarkdownPreviewBody } from '../../markdown-preview/render-tree/MarkdownPreviewBody'
+import { useMarkdownCodeCssHighlights } from '@/lib/markdown/markdown-code-css-highlights'
 import { IPYNB_MARKDOWN_CELL_COMPONENTS, IpynbCellAttachments } from './IpynbMarkdownImage'
+import { IpynbMarkdownLink } from './IpynbMarkdownLink'
 import { useMonacoColorizedLines } from '../../monaco/MonacoCodeExcerpt'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
 
-const NO_MARKDOWN_COMPONENTS: Components = {}
+const OUTPUT_MARKDOWN_COMPONENTS: Components = { a: IpynbMarkdownLink }
 // Share preview/editor box metrics to avoid shifts on activation.
 const CODE_LAYOUT = { lineHeight: 20, paddingY: 4, paddingX: 12 } as const
 // Fixed rows keep colorized blank lines one line tall; preflight gives <code> its own font.
@@ -35,15 +39,17 @@ const CODE_ROW_STYLE = {
 
 export function IpynbMarkdownCell({
   source,
-  components = NO_MARKDOWN_COMPONENTS
+  components = OUTPUT_MARKDOWN_COMPONENTS
 }: {
   source: string
   components?: Components
 }): React.JSX.Element {
   const isDark = useDocumentDarkTheme()
+  const [bodyElement, setBodyElement] = useState<HTMLDivElement | null>(null)
+  useMarkdownCodeCssHighlights(bodyElement, null, source)
   return (
     <div className={isDark ? 'markdown-dark' : 'markdown-light'}>
-      <div className="markdown-body">
+      <div ref={setBodyElement} className="markdown-body">
         <MarkdownPreviewBody content={source} components={components} />
       </div>
     </div>
@@ -55,7 +61,8 @@ type IpynbCellSourceProps = {
   modelKey: string | null
   cell: IpynbCell
   source: string
-  active: boolean
+  editing: IpynbEditingCell | null
+  editorRef: RefObject<editor.IStandaloneCodeEditor | null>
   onActivate: () => void
   onDeactivate: () => void
   onChange: (source: string) => void
@@ -64,9 +71,16 @@ type IpynbCellSourceProps = {
 type CellPress = { x: number; y: number; previewScrollsX: boolean; replayMousePress: boolean }
 
 export function IpynbCellSource(props: IpynbCellSourceProps): React.JSX.Element {
-  const { cell, source, active, onActivate } = props
+  const { cell, source, editing, onActivate, onDeactivate } = props
   const [press, setPress] = useState<CellPress | null>(null)
   const pressedByTouchRef = useRef(false)
+  const leftByEscapeRef = useRef(false)
+  const takeFocusAfterEscape = useCallback((preview: HTMLDivElement | null): void => {
+    if (preview && leftByEscapeRef.current) {
+      leftByEscapeRef.current = false
+      preview.focus({ preventScroll: true })
+    }
+  }, [])
   const activate = (nextPress: CellPress | null): void => {
     setPress(nextPress)
     onActivate()
@@ -78,14 +92,19 @@ export function IpynbCellSource(props: IpynbCellSourceProps): React.JSX.Element 
     }
   }
 
-  if (!active && cell.kind === 'markdown') {
+  if (cell.kind === 'markdown' && (!editing || !cell.editable)) {
     return (
       <div
-        role="button"
+        ref={takeFocusAfterEscape}
+        role={cell.editable ? 'button' : undefined}
+        // Protected cells stay focusable: Shift+Enter walks to the next [tabindex="0"].
         tabIndex={0}
-        className="min-h-8 cursor-text rounded-md px-3 py-1 outline-none focus-visible:ring-1 focus-visible:ring-ring"
-        onDoubleClick={() => activate(null)}
-        onKeyDown={activateOnKeyDown}
+        className={cn(
+          'min-h-8 rounded-md px-3 py-1 outline-none focus-visible:ring-1 focus-visible:ring-ring',
+          cell.editable && 'cursor-text'
+        )}
+        onDoubleClick={cell.editable ? () => activate(null) : undefined}
+        onKeyDown={cell.editable ? activateOnKeyDown : undefined}
       >
         <IpynbCellAttachments attachments={cell.attachments}>
           <IpynbMarkdownCell source={source} components={IPYNB_MARKDOWN_CELL_COMPONENTS} />
@@ -96,10 +115,18 @@ export function IpynbCellSource(props: IpynbCellSourceProps): React.JSX.Element 
 
   return (
     <div className="ipynb-code-surface code-editor-colors overflow-hidden rounded-md border border-border bg-muted/60 focus-within:border-ring">
-      {active ? (
-        <IpynbSourceEditor {...props} press={press} />
+      {editing ? (
+        <IpynbSourceEditor
+          {...props}
+          press={press}
+          onEscape={() => {
+            leftByEscapeRef.current = true
+            onDeactivate()
+          }}
+        />
       ) : (
         <div
+          ref={takeFocusAfterEscape}
           role="button"
           tabIndex={0}
           className="cursor-text outline-none"
@@ -186,10 +213,13 @@ function IpynbSourceEditor({
   modelKey,
   cell,
   source,
+  editing,
+  editorRef,
   press,
   onDeactivate,
+  onEscape,
   onChange
-}: IpynbCellSourceProps & { press: CellPress | null }): React.JSX.Element {
+}: IpynbCellSourceProps & { press: CellPress | null; onEscape: () => void }): React.JSX.Element {
   const monacoTheme = useMonacoTheme()
   const typography = useEditorTypography()
   // Monaco gets the CSS stack so cells match their DOM previews.
@@ -202,16 +232,16 @@ function IpynbSourceEditor({
     [typography]
   )
   const containerRef = useRef<HTMLDivElement>(null)
-  const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null)
-  const callbacksRef = useRef({ onChange, onDeactivate })
+  const autoFocusOwnerRef = useEditorAutoFocusOwnerRef()
+  const callbacksRef = useRef({ onChange, onDeactivate, onEscape })
   const syncingSourceRef = useRef(false)
   const fitHeightRef = useRef<(() => void) | null>(null)
   // The mount-once fit closure must cap height with the live line height, which typography can change.
   const lineHeightRef = useRef(typographyOptions.lineHeight)
 
   useLayoutEffect(() => {
-    callbacksRef.current = { onChange, onDeactivate }
-  }, [onChange, onDeactivate])
+    callbacksRef.current = { onChange, onDeactivate, onEscape }
+  }, [onChange, onDeactivate, onEscape])
 
   useLayoutEffect(() => {
     monaco.editor.setTheme(monacoTheme)
@@ -234,9 +264,12 @@ function IpynbSourceEditor({
       cell.language,
       uri && !monaco.editor.getModel(uri) ? uri : undefined
     )
+    // Notebook sources use \n, but on Windows Monaco starts text without line breaks on CRLF.
+    model.setEOL(monaco.editor.EndOfLineSequence.LF)
     const editorInstance = monaco.editor.create(container, {
       dropIntoEditor: { enabled: false },
       model,
+      readOnly: !cell.editable,
       automaticLayout: true,
       // Match preview geometry; the decorations lane supplies the inset without a gutter.
       ...typographyOptions,
@@ -278,14 +311,17 @@ function IpynbSourceEditor({
       fitHeight()
     })
     // Restoring view state marks visible lines stable and forces tokenization before the first paint.
-    editorInstance.restoreViewState(editorInstance.saveViewState())
+    editorInstance.restoreViewState(editing?.viewState ?? editorInstance.saveViewState())
     const target = press && editorInstance.getTargetAtClientPoint(press.x, press.y)
     if (target?.position) {
       editorInstance.setPosition(target.position)
       // Focus scrolls the notebook to Monaco's hidden input, which stays on line 1 until the caret is rendered.
       editorInstance.render()
     }
-    editorInstance.focus()
+    // Why: a cell resumed with its tab must not pull focus from another pane.
+    if (!editing?.viewState || autoFocusOwnerRef.current) {
+      editorInstance.focus()
+    }
     if (press?.replayMousePress) {
       // Monaco counts clicks and starts drags from mousedown, so replay the press once the editor has its final size.
       queueMicrotask(() => {
@@ -329,10 +365,11 @@ function IpynbSourceEditor({
       }
     })
     // Escape closes an open widget first; only a bare Escape leaves the cell.
+    // Monaco's commands fire in every editor and outlive this one, so match the editor too.
     editorInstance.addCommand(
       monaco.KeyCode.Escape,
-      () => callbacksRef.current.onDeactivate(),
-      '!suggestWidgetVisible && !findWidgetVisible && !parameterHintsVisible'
+      () => callbacksRef.current.onEscape(),
+      `editorId == '${editorInstance.getId()}' && !suggestWidgetVisible && !findWidgetVisible && !parameterHintsVisible`
     )
     const cleanupFindShortcut = installMonacoEditorFindShortcut(editorInstance)
     return () => {
@@ -358,6 +395,7 @@ function IpynbSourceEditor({
     lineHeightRef.current = typographyOptions.lineHeight
     editorInstance.updateOptions({
       ...typographyOptions,
+      readOnly: !cell.editable,
       wordWrap: cell.kind === 'code' ? 'off' : 'on'
     })
     syncingSourceRef.current = true
@@ -367,7 +405,7 @@ function IpynbSourceEditor({
       syncingSourceRef.current = false
     }
     fitHeightRef.current?.()
-  }, [source, cell.language, cell.kind, typographyOptions])
+  }, [source, cell.language, cell.kind, cell.editable, typographyOptions, editorRef])
 
   return <div ref={containerRef} />
 }

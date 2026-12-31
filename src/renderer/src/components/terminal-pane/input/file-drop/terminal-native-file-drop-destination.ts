@@ -9,6 +9,7 @@ import { captureTerminalDropTransportOwner } from './terminal-drop-transport-own
 import { resolveAgentStagingWorktreePath } from '@/runtime/files/imports/agent-file-staging'
 import { getLocalWslDropTarget } from './terminal-drop-local-wsl'
 import { deliverNativeTerminalFileDrop } from './terminal-native-file-drop'
+import { readTerminalTypedAt } from '../terminal-typed-input'
 import { terminalFileDropErrorMessage } from './terminal-native-file-drop-error'
 
 export type NativeTerminalFileDropArgs = {
@@ -33,12 +34,6 @@ export function captureNativeTerminalFileDrop(
   }
 }
 
-export async function handleNativeTerminalFileDrop(
-  args: NativeTerminalFileDropArgs
-): Promise<void> {
-  await captureNativeTerminalFileDrop(args)(args.paths)
-}
-
 function captureNativeTerminalFileDropDestination(
   args: Omit<NativeTerminalFileDropArgs, 'paths'>
 ): (paths: string[]) => Promise<void> {
@@ -48,6 +43,7 @@ function captureNativeTerminalFileDropDestination(
     return async () => undefined
   }
   const dropTarget = captureTerminalDropTarget(pane, transport)
+  const typedAtDrop = readTerminalTypedAt(tabId, pane.leafId, transport)
   const state = useAppStore.getState()
   const owner = captureTerminalDropTransportOwner(transport)
   const worktreePath = resolveAgentStagingWorktreePath(
@@ -80,6 +76,7 @@ function captureNativeTerminalFileDropDestination(
         pane,
         dataPaths: paths,
         dropTarget,
+        typedAtDrop,
         owner,
         worktreePath,
         localWslDrop

@@ -19,9 +19,6 @@ const MARKDOWN_NESTED_SCOPES: Record<string, readonly string[]> = {
   'meta.separator': []
 }
 
-/** Scopes the markdown tokenizer emits for themes even where the built-in colors leave them plain. */
-export const MARKDOWN_THEMABLE_SCOPES = Object.keys(MARKDOWN_NESTED_SCOPES)
-
 // Monaco's languages and the plugin-syntax legend emit Monaco token names, not TextMate scopes, so
 // each name reads the scope a VS Code theme would color it by. Longest Monaco prefix wins; a name
 // whose scope the theme leaves unset falls back to its parent's (`keyword.md` → `keyword`).
@@ -173,7 +170,7 @@ function rule(
 
 /** A rule per simple selector in `tokenColors`, for grammars that hand Monaco raw scopes, which
  *  Monaco's dotted-prefix rule match resolves exactly like TextMate's. */
-export function scopeTokenRules(
+function scopeTokenRules(
   tokenColors: readonly TokenColorRule[],
   color: (value: string) => string | null
 ): Monaco.editor.ITokenThemeRule[] {
@@ -183,7 +180,7 @@ export function scopeTokenRules(
 }
 
 /** Rules for Pierre's namespaced TextMate scopes. */
-export function markdownTokenRules(
+function markdownTokenRules(
   tokenColors: readonly TokenColorRule[],
   color: (value: string) => string | null,
   scopeRules = scopeTokenRules(tokenColors, color)

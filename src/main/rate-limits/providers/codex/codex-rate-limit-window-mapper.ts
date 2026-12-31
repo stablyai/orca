@@ -1,5 +1,5 @@
-import { formatUsageLimitResetClock } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
-import type { RateLimitWindow } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { formatUsageLimitResetClock } from '#shared/agent-session/failures/agent-session-usage-limit'
+import type { RateLimitWindow } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   CODEX_MONTHLY_WINDOW_MINUTES,
   type CodexRateLimitWindowsSnapshot,

@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { closedBotGroupThreadsStorageKey } from '../mobile-web-shell/page-storage/page-storage-keys'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { closedBotGroupThreadsScope } from './closed-bot-group-threads-codec'
 import { defaultClosedBotGroupThreadsStore } from './closed-bot-group-threads-store'
-import { botFailureMessage } from './bot-failure-message'
+import { botErrorText } from './core/bot-failure-message'
 import { groupNewThread } from './bot-group-operations'
 
 export { clearClosedBotGroupThreads } from './closed-bot-group-threads-store'
 
-export function useClosedBotGroupThreads(
+function useClosedBotGroupThreads(
   hostId: string,
   groupId: string,
   executionHost?: ExecutionHostId
@@ -95,7 +95,7 @@ export function useStartBotGroupThread(
   setError: (error: string) => void
 ) {
   const [startingThread, setStartingThread] = useState(false)
-  const startThread = async () => {
+  const startThread = useCallback(async () => {
     if (startingThread) {
       return
     }
@@ -104,10 +104,10 @@ export function useStartBotGroupThread(
       const result = groupNewThread.interpret(await groupNewThread.request(client, { groupId }))
       openRoom(result.threadId)
     } catch (error) {
-      setError(botFailureMessage(error) ?? String(error))
+      setError(botErrorText(error))
     } finally {
       setStartingThread(false)
     }
-  }
+  }, [client, groupId, openRoom, setError, startingThread])
   return { startThread, startingThread }
 }

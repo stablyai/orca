@@ -15,7 +15,7 @@ import {
 import { toast } from 'sonner'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { Tooltip, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
@@ -24,10 +24,12 @@ import {
   clipboardImageCopyErrorDescription,
   imageCopyFailedMessage
 } from '@/lib/clipboard/images/clipboard-image-copy'
-import { IMAGE_VIEWER_ZOOM_STEP } from '../viewer-viewport/image-viewer-zoom'
+import { IMAGE_VIEWER_ZOOM_STEP } from '@/lib/editor/view-state/image-viewer-zoom'
 import { imageClipboardPngDataUrl } from './image-png-export'
 import { downloadImage } from './pan-zoom-image-download'
-import type { PanZoomSize } from '../../../../../shared/document-preview/pan-zoom-view'
+import type { PanZoomSize } from '#shared/document-preview/pan-zoom-view'
+import { ImagePreviewTooltipContent } from '@/components/ui/ImagePreviewTooltipContent'
+import { ImagePreviewEscapeContext } from '@/components/ui/image-preview-escape-context'
 import { PanZoomImageSurface } from './PanZoomImageSurface'
 import { usePanZoomViewport } from '../viewer-viewport/use-pan-zoom-viewport'
 import { useViewerZoomCommands } from '../viewer-viewport/use-viewer-zoom-commands'
@@ -51,6 +53,8 @@ type PanZoomImageDialogProps = Omit<
   /** Shown over the image from when it has a source until it loads or fails, e.g. while a remote
    *  image downloads; the image stays mounted underneath so it can load. */
   loadingFallback?: React.ReactNode
+  /** Placed immediately before Copy, for a caller whose primary action leads Copy. */
+  leadingToolbarActions?: React.ReactNode
   toolbarActions?: React.ReactNode
   /** In a set of images: steps back or on, by the toolbar arrows or ← and →. Null at that end; both
    *  omitted for a lone image, which shows no arrows. */
@@ -68,7 +72,7 @@ type PanZoomImageDialogProps = Omit<
   /** The image failed to load or decode; it shows `fallback` from then on. */
   onImageError?: () => void
   /** The shown image finished loading, e.g. to offer Copy only once it is on screen. */
-  onImageLoad?: () => void
+  onImageLoad?: (size?: PanZoomSize) => void
 }
 
 export async function copyImageAsPng(
@@ -101,9 +105,9 @@ function ToolbarButton({
           {children}
         </Button>
       </TooltipTrigger>
-      <TooltipContent side="bottom" sideOffset={4}>
+      <ImagePreviewTooltipContent side="bottom" sideOffset={4}>
         {label}
-      </TooltipContent>
+      </ImagePreviewTooltipContent>
     </Tooltip>
   )
 }
@@ -118,6 +122,7 @@ export function PanZoomImageDialog({
   background,
   fallback,
   loadingFallback,
+  leadingToolbarActions,
   toolbarActions,
   onPrevious,
   onNext,
@@ -188,27 +193,30 @@ export function PanZoomImageDialog({
         }}
       >
         <DialogTitle className="sr-only">{title}</DialogTitle>
-        {/* Mount with dialog content, and again per image, so each starts fitted. */}
-        <PanZoomImageCanvas
-          key={imageKey ?? src ?? title}
-          src={src}
-          size={size}
-          title={title}
-          showTitle={showTitle}
-          background={background}
-          fallback={fallback}
-          loadingFallback={loadingFallback}
-          toolbarActions={toolbarActions}
-          onPrevious={onPrevious}
-          onNext={onNext}
-          stepStatus={stepStatus}
-          gallery={gallery}
-          canCopy={canCopy}
-          onImageError={onImageError}
-          onImageLoad={onImageLoad}
-          onClose={close}
-          closeOnBackdrop={!busy}
-        />
+        <ImagePreviewEscapeContext value={busy ? null : close}>
+          {/* Mount with dialog content, and again per image, so each starts fitted. */}
+          <PanZoomImageCanvas
+            key={imageKey ?? src ?? title}
+            src={src}
+            size={size}
+            title={title}
+            showTitle={showTitle}
+            background={background}
+            fallback={fallback}
+            loadingFallback={loadingFallback}
+            leadingToolbarActions={leadingToolbarActions}
+            toolbarActions={toolbarActions}
+            onPrevious={onPrevious}
+            onNext={onNext}
+            stepStatus={stepStatus}
+            gallery={gallery}
+            canCopy={canCopy}
+            onImageError={onImageError}
+            onImageLoad={onImageLoad}
+            onClose={close}
+            closeOnBackdrop={!busy}
+          />
+        </ImagePreviewEscapeContext>
         {liveContent}
       </DialogContent>
     </Dialog>
@@ -223,6 +231,7 @@ function PanZoomImageCanvas({
   background,
   fallback,
   loadingFallback,
+  leadingToolbarActions,
   toolbarActions,
   onPrevious,
   onNext,
@@ -242,6 +251,7 @@ function PanZoomImageCanvas({
   | 'background'
   | 'fallback'
   | 'loadingFallback'
+  | 'leadingToolbarActions'
   | 'toolbarActions'
   | 'onPrevious'
   | 'onNext'
@@ -283,12 +293,13 @@ function PanZoomImageCanvas({
         fallback={fallback}
         onLoad={(event) => {
           const { naturalWidth: width, naturalHeight: height } = event.currentTarget
-          if (imageSrc && width > 0 && height > 0) {
-            setLoaded({ src: imageSrc, size: { width, height } })
+          const intrinsic = width > 0 && height > 0 ? { width, height } : undefined
+          if (imageSrc && intrinsic) {
+            setLoaded({ src: imageSrc, size: intrinsic })
           }
           if (imageSrc) {
             setSettledSrc(imageSrc)
-            onImageLoad?.()
+            onImageLoad?.(intrinsic)
           }
         }}
         onError={() => {
@@ -324,7 +335,12 @@ function PanZoomImageCanvas({
               {title}
             </span>
           ) : null}
-          <div className="pointer-events-auto ml-auto flex shrink-0 items-center gap-0.5 rounded-md border border-border bg-background p-0.5 shadow-xs">
+          <div
+            className={cn(
+              'pointer-events-auto ml-auto flex shrink-0 items-center gap-0.5 rounded-md border border-border bg-background p-0.5 shadow-xs',
+              gallery && 'max-w-full overflow-x-auto'
+            )}
+          >
             {onPrevious !== undefined || onNext !== undefined ? (
               <>
                 <ToolbarButton
@@ -368,6 +384,7 @@ function PanZoomImageCanvas({
             >
               <Maximize />
             </ToolbarButton>
+            {leadingToolbarActions}
             <ToolbarButton
               label={
                 message ?? t('auto.components.editor.PanZoomImageDialog.copyPng', 'Copy as PNG')

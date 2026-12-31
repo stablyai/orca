@@ -1,4 +1,4 @@
-import { pluginInstallLinkFromArguments } from '../../../shared/plugins/catalog/plugin-install-link'
+import { pluginInstallLinkFromArguments } from '#shared/plugins/catalog/plugin-install-link'
 
 const REPEAT_WINDOW_MS = 3_000
 const BURST_LIMIT = 5

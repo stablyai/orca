@@ -1,4 +1,4 @@
-import type { SubmissionRejectionFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import type { SubmissionRejectionFact } from '#shared/agent-session/failures/agent-session-failure'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionLeaseStore } from '../host/structured-agent-session-lease-release'
 import type { StructuredAgentSessionSinkBarrier } from '../journal-ingress/structured-agent-session-event-sink'
@@ -46,6 +46,10 @@ export type StructuredAgentSessionChildExitContext<
     fence: number,
     cause: 'chatClosed' | 'hostRestarted'
   ) => Promise<void>
+  /** Takes back what the host told the agent in sends it never acknowledged. */
+  unrunContext?: (
+    sessionId: string
+  ) => ((clientMessageIds: readonly string[]) => Promise<void>) | undefined
   /** Release sink/route now; absent defers cleanup to next attach. */
   route?: {
     runtimeState: Pick<StructuredAgentSessionHostRuntimeState, 'eventSinkFor' | 'discardEventSink'>

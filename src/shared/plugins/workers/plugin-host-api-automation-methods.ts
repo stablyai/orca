@@ -16,7 +16,7 @@ import { spec, WORKER_ONLY } from './plugin-host-method-spec'
  *  them. Plugin-created ones record the plugin, which Orca's Automations page shows. */
 
 export const PLUGIN_AUTOMATION_LIST_LIMIT = 200
-export const PLUGIN_AUTOMATION_PROMPT_MAX = 16_384
+const PLUGIN_AUTOMATION_PROMPT_MAX = 16_384
 export const PLUGIN_AUTOMATION_SCHEDULE_MAX = 2048
 const ID_MAX = PLUGIN_HOST_ID_MAX_LENGTH
 

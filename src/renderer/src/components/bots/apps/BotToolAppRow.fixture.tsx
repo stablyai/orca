@@ -1,7 +1,14 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { base, clickWhenShown, named, Panel, settle, stub } from '../bot-connectors-host-fixture'
-import { openBotConnectorPage } from '../bot-connector-page'
-import type { BotOwnTool } from '../../../../../shared/bot-tools'
+import {
+  base,
+  clickWhenShown,
+  named,
+  Panel,
+  settle,
+  stub
+} from '../connectors/bot-connectors-host-fixture'
+import { openBotConnectorPage } from '@/lib/bots/settings/bot-connector-page'
+import type { BotOwnTool } from '#shared/bot-tools'
 
 const tool: BotOwnTool = {
   name: 'gateway-example-com',

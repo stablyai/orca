@@ -1,5 +1,5 @@
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   latestSessionTabsSnapshotByWorktree,
   replayableSessionTabsSnapshotByWorktree,
@@ -25,7 +25,7 @@ import { shouldAutoCreateInitialTerminal } from '@/lib/workspace/activation/init
 import { useAppStore } from '@/store/index'
 import { sessionTabsFrameOtherOwner } from '../identity/session-tabs-frame-owner'
 import { pairedMachineBrowserAudioPatch } from '../identity/paired-machine-browser-audio'
-import { hostSnapshotAffirmsWorktreeContents } from '../../../../../shared/remote-runtime/session-graph/host-session-snapshot-authority'
+import { hostSnapshotAffirmsWorktreeContents } from '#shared/remote-runtime/session-graph/host-session-snapshot-authority'
 
 /** A frame's fate, paired with whether that fate is host evidence for the worktree. */
 export type WebSessionTabsSnapshotDecision = {
@@ -144,6 +144,7 @@ export function decideWebSessionTabsSnapshot(
   latestSessionTabsSnapshotByWorktree.set(key, {
     publicationEpoch: snapshot.publicationEpoch,
     snapshotVersion: snapshot.snapshotVersion,
+    ...(snapshot.emptiedByUser ? { emptiedByUser: true as const } : {}),
     ...(follows || (sameVersion && current.followApplied) ? { followApplied: true as const } : {})
   })
   trackWebSessionTabsWorktree(environmentId, snapshot.worktree)
@@ -170,6 +171,7 @@ export function shouldBootstrapInitialWebRuntimeTerminal(args: {
     // Synthesized unpublished means ask later; seeding can duplicate panes a restarting host will republish.
     hostSnapshotAffirmsWorktreeContents(args.event) &&
     !args.event.initialSurfaceLaunch &&
+    !args.event.emptiedByUser &&
     args.event.tabs.length === 0 &&
     // Use local seeder semantics remotely too: missing means never initialized, explicit empty means user-closed-last-terminal (STA-6173).
     shouldAutoCreateInitialTerminal(args.localTerminalCount, args.hasPersistedTerminalState) &&

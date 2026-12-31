@@ -1,15 +1,14 @@
 import { app, session } from 'electron'
 import { join } from 'node:path'
-import '../../../../shared/orca-profiles/constants'
-import { ORCA_BROWSER_PARTITION } from '../../../../shared/browser/browser-session-partition'
+import { ORCA_BROWSER_PARTITION } from '#shared/browser/browser-session-partition'
 import {
   DEFAULT_LOCAL_ORCA_PROFILE_ID,
   getOrcaProfileBrowserDefaultPartition
-} from '../../../../shared/orca-profiles/orca-profiles'
+} from '#shared/orca-profiles/orca-profiles'
 import type {
   BrowserSessionProfile,
   BrowserSessionProfileScope
-} from '../../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/browser/workspaces/browser-workspace-types'
 import {
   BROWSER_SESSION_META_FILE_NAME,
   getCachedBrowserExtensionIds,
@@ -69,7 +68,7 @@ class BrowserSessionRegistry {
   private defaultPartition = ORCA_BROWSER_PARTITION
   private defaultProfileId: string | null = null
   // Why: profiles change from IPC, the CLI and managed-profile owners; open windows and paired clients only learn of it here.
-  onProfilesChanged: (() => void) | null = null
+  onProfilesChanged: BrowserSessionProfileLifecycleContext['onProfilesChanged'] | null = null
   onProfileDeleted: ((profileId: string) => Promise<void>) | null = null
 
   constructor() {
@@ -250,7 +249,7 @@ class BrowserSessionRegistry {
       getDefaultProfileId: () => this.getDefaultProfileId(),
       setDefaultProfileId: (profileId) => this.syncDefaultProfileId(profileId),
       clearPendingCookieImport: (partition) => this.clearPendingCookieImport(partition),
-      onProfilesChanged: () => this.onProfilesChanged?.(),
+      onProfilesChanged: (change) => this.onProfilesChanged?.(change),
       defaultPartition: this.defaultPartition,
       activeOrcaProfileId: this.activeOrcaProfileId
     }

@@ -1,9 +1,9 @@
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalTurnLifecycle
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { agentJournalTurnBody } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalTurnBody } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { agentJournalTurnRowReservedBytes } from './agent-journal-turn-row-revision'
 import { providerTimelineRequest } from './provider-timeline-context'
 import type {
@@ -133,6 +133,7 @@ export function decideTurnEnd(
     completedAt: event.at,
     ...(event.outcome !== undefined ? { outcome: event.outcome } : {}),
     ...(event.steered ? { steered: true as const } : {}),
+    ...(event.endInferred ? { endInferred: true as const } : {}),
     ...(event.durationMs !== undefined ? { durationMs: event.durationMs } : {})
   }
   return {

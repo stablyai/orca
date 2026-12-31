@@ -1,5 +1,9 @@
-import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
-import type { AgentModelCatalogFailures } from './agent-model-catalog-failures'
+import { independentAgentModelCatalog } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import {
+  AGENT_MODEL_CATALOG_FAILURE_TTL_MS,
+  type AgentModelCatalogFailures
+} from './agent-model-catalog-failures'
+import type { AgentModelCatalogInputs } from './agent-model-catalog-inputs'
 import type { AgentModelCatalogEntry } from './agent-model-catalog-entry'
 
 export const AGENT_MODEL_CATALOG_PERSISTENCE_TTL_MS = 6 * 60 * 60_000
@@ -30,8 +34,7 @@ export function hydratePersistedAgentModelCatalogEntries(
     entries: Map<string, AgentModelCatalogEntry>
     dueEntries: Set<string>
     failures: AgentModelCatalogFailures
-    inputStampFor: (fingerprint: string) => string | null | undefined
-    hydrateStamp: (fingerprint: string, stamp: string) => void
+    inputs: AgentModelCatalogInputs
     evict: () => boolean
     now: () => number
     persistenceTtlMs: number
@@ -47,21 +50,40 @@ export function hydratePersistedAgentModelCatalogEntries(
   state.entries.clear()
   let invalidated = false
   for (const saved of loaded) {
-    const entry = state.failures.get(saved.fingerprint)?.unavailable
-      ? withAgentModelCatalogVerification(saved)
-      : saved
-    if (!inProcess.has(entry.fingerprint)) {
+    if (!inProcess.has(saved.fingerprint)) {
+      const observedStamp = state.inputs.stampFor(saved.fingerprint)
+      let entry = state.inputs.reconcileLoaded(saved)
+      if (state.failures.get(saved.fingerprint)?.unavailable) {
+        entry = withAgentModelCatalogVerification(entry)
+      }
       invalidated ||= entry !== saved
+      const age = clock - entry.fetchedAt
+      const fallback =
+        entry.inputStamp && !entry.unavailable && age >= 0 && age < state.persistenceTtlMs
+          ? entry.startupFallback
+          : undefined
+      // Give a recovered provider one chance on restart. A stalled plugin must not launch on every boot.
+      if (fallback && !fallback.restarted) {
+        entry = {
+          ...entry,
+          startupFallback: {
+            retryAt: fallback.retryAt ?? entry.fetchedAt + AGENT_MODEL_CATALOG_FAILURE_TTL_MS,
+            restarted: true
+          }
+        }
+      }
       state.entries.set(entry.fingerprint, entry)
-      const observedStamp = state.inputStampFor(entry.fingerprint)
+      const stamp = entry.inputStamp ?? entry.hermesRetention?.stamp
       if (
-        !isPersistedAgentModelCatalogEntryFresh(entry, clock, state.persistenceTtlMs) ||
-        (observedStamp !== undefined && observedStamp !== entry.inputStamp)
+        (!fallback &&
+          !entry.hermesRetention &&
+          !isPersistedAgentModelCatalogEntryFresh(entry, clock, state.persistenceTtlMs)) ||
+        (observedStamp !== undefined && observedStamp !== stamp)
       ) {
         state.dueEntries.add(entry.fingerprint)
       }
-      if (entry.inputStamp !== undefined && observedStamp === undefined) {
-        hydratedStamps.push([entry.fingerprint, entry.inputStamp])
+      if (stamp !== undefined && observedStamp === undefined) {
+        hydratedStamps.push([entry.fingerprint, stamp])
       }
     }
   }
@@ -70,8 +92,8 @@ export function hydratePersistedAgentModelCatalogEntries(
   }
   const evicted = state.evict()
   for (const [fingerprint, stamp] of hydratedStamps) {
-    if (state.entries.has(fingerprint) && state.inputStampFor(fingerprint) === undefined) {
-      state.hydrateStamp(fingerprint, stamp)
+    if (state.entries.has(fingerprint) && state.inputs.stampFor(fingerprint) === undefined) {
+      state.inputs.hydrateStamp(fingerprint, stamp)
     }
   }
   return evicted || invalidated

@@ -1,4 +1,4 @@
-import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
+import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { OrchestrationError } from '../orchestration-error'
@@ -34,7 +34,7 @@ export function recordCreatedFederatedTerminalCustody(
       `Terminal ${stage.terminalHandle} no longer runs the process Remote Dispatch ${stage.dispatchId} started.`
     )
   }
-  stage.db.recordCreatedRemoteAttachmentTerminalCustody({
+  stage.db.remoteAuthority.recordCreatedRemoteAttachmentTerminalCustody({
     dispatchId: stage.dispatchId,
     handle: stage.terminalHandle,
     paneKey: authority.paneKey,
@@ -56,7 +56,7 @@ export function prepareFederatedAttachmentAuthority(args: {
 }): void {
   const { runtime, terminalHandle } = args
   const authority = requireWorkerAuthority(runtime, terminalHandle)
-  args.db.prepareRemoteAttachmentAuthority({
+  args.db.remoteAuthority.prepareRemoteAttachmentAuthority({
     dispatchId: args.dispatchId,
     paneKey: authority.paneKey,
     processIncarnation: authority.processIncarnation,
@@ -68,5 +68,5 @@ export function prepareFederatedAttachmentAuthority(args: {
     terminalOwnership: args.reusesTerminal ? 'external' : 'created'
   })
   // Why: a reused pane may hold an earlier agent's exit; only exits after this attach are the worker's.
-  runtime.forgetTerminalAgentExit(terminalHandle)
+  runtime.parts.agents.forgetTerminalAgentExit(terminalHandle)
 }

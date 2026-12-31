@@ -1,7 +1,7 @@
 import { extname } from 'node:path'
-import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
-import type { ConnectorActionResponse } from '../../shared/connector-action-contract'
-import { detectImageFileSignature } from '../../shared/file-content/image-file-signature'
+import type { ConnectorAsker } from '#shared/connectors/connector-cloud-contract'
+import type { ConnectorActionResponse } from '#shared/connector-action-contract'
+import { detectImageFileSignature } from '#shared/file-content/image-file-signature'
 import type { ConnectorResult } from '../connector-cloud/connector-cloud-request'
 import { cancelUnreadResponseBody } from '../lib/unread-response-body'
 import { mainSessionFetch } from '../network/main-session-fetch'
@@ -26,8 +26,9 @@ export const MAX_ASKER_IMAGE_BYTES = 10 * 1024 * 1024
 export const ASKER_IMAGES_BUDGET_MS = 10_000
 
 // A file the request lists under its words, as Orca Cloud writes one: `[image: name, file F0123]`.
-const IMAGE_LINE = /^\[image: .+, file ([A-Za-z0-9]{1,64})\]$/
-const FILE_LINE = /^\[(?:image|file): .+, file [A-Za-z0-9]{1,64}\]$|^\[file Slack does not show\]$/
+const IMAGE_LINE = /^\[image: .+, file ([A-Za-z0-9_-]{1,64})\]$/
+const FILE_LINE =
+  /^\[(?:image|file): .+, file [A-Za-z0-9_-]{1,64}\]$|^\[file Slack does not show\]$/
 
 /** The ids of the images a request lists, in order, up to the most a turn takes. Only the lines at
  *  its very end are a list: the same words typed higher up are the person's own. */
@@ -109,14 +110,14 @@ function within<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
 
 /** Fetches a bot delivery's head and carried follow-up images; returns empty when unavailable. */
 export async function fetchAskerImages(
-  askerImages: AskerImages | undefined,
+  askerImages: AskerImages,
   chat: { bot?: { botId: string }; agent: string },
   conversation: { source: string; externalId: string },
   message: { asker?: ConnectorAsker; later?: readonly { asker?: ConnectorAsker }[] },
   signal: AbortSignal,
   agent = chat.agent
 ): Promise<string[]> {
-  if (!chat.bot || !askerImages || (!message.asker && !message.later?.length)) {
+  if (!chat.bot || (!message.asker && !message.later?.length)) {
     return []
   }
   return await askerImages({

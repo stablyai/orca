@@ -2,9 +2,9 @@ import { runProcess } from '@orca/process-host'
 import {
   getKeyedSerializedQueueTail,
   runKeyedSerializedOperation
-} from '../../shared/concurrency/keyed-serialized-operations'
-import { readCurrentKeyboardLayoutSourceId } from '../ipc/keyboard/macos-keyboard-input-source'
-import { readMacKeyboardLayoutSnapshot } from '../ipc/keyboard/macos-keyboard-layout-snapshot'
+} from '#shared/concurrency/keyed-serialized-operations'
+import { readCurrentKeyboardLayoutSourceId } from '../keyboard/macos-keyboard-input-source'
+import { readMacKeyboardLayoutSnapshot } from '../keyboard/macos-keyboard-layout-snapshot'
 
 const SIMCTL_TIMEOUT_MS = 10_000
 const MAC_APPLE_LAYOUT_PREFIX = 'com.apple.keylayout.'

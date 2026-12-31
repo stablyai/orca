@@ -22,7 +22,7 @@ import {
 import type { CommandOf, LayoutContext } from '../workspace-layout-command-types'
 import type { WorkspaceLayout, WorkspaceLayoutModel } from '../workspace-layout-model'
 import { withWorkspace } from './workspace-layout-removal'
-import { groupShowsTabFile } from '../editor-tabs/workspace-layout-workspace-move'
+import { groupShowsTabFile } from '../editor-tabs/workspace-layout-group-files'
 import { withGroupSplitRatios } from '../tab-groups/split-ratio-intents'
 
 function sourceGroupOf(workspace: WorkspaceLayout, tabId: string) {

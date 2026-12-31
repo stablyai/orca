@@ -1,7 +1,8 @@
 import { useCallback } from 'react'
-import { Loader2, Server, ServerOff } from 'lucide-react'
+import { Server, ServerOff } from 'lucide-react'
 import { toastSshConnectFailure } from '@/ssh/ssh-connect-failure-toast'
 import { Button } from '@/components/ui/button'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { SshHostNodeMirrorAction } from '@/components/ssh-host-recovery/SshHostNodeMirrorAction'
 import { SshHostMoveAnywayButton } from '@/components/ssh-host-recovery/SshHostMoveAnywayAction'
 import { OpenPlainSshTerminalButton } from '@/components/plain-ssh-terminal/OpenPlainSshTerminalButton'
@@ -14,7 +15,7 @@ import {
 } from '../../../../../../../shared/execution-host/execution-host'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { runWorktreeDelete } from '../../../../sidebar/workspace-actions/deletion/delete-worktree-flow'
+import { runSelectedWorktreeDelete } from '../../../../sidebar/workspace-actions/deletion/delete-worktree-flow'
 import {
   connectRuntimeEnvironmentSshTarget,
   resyncRuntimeEnvironmentSshTargets
@@ -163,11 +164,7 @@ export function TerminalSshReconnectOverlay({
         aria-live="polite"
       >
         <div className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-muted text-muted-foreground">
-          {isConnecting ? (
-            <Loader2 className="size-4 animate-spin" />
-          ) : (
-            <ServerOff className="size-4" />
-          )}
+          {isConnecting ? <LoadingSpinner className="size-4" /> : <ServerOff className="size-4" />}
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-2">
@@ -232,9 +229,7 @@ export function TerminalSshReconnectOverlay({
             size="sm"
             variant="outline"
             onClick={
-              worktreeId
-                ? () => runWorktreeDelete(worktreeId, { expectedHostId: executionHostId })
-                : undefined
+              worktreeId ? () => runSelectedWorktreeDelete(worktreeId, executionHostId) : undefined
             }
             disabled={!worktreeId}
           >
@@ -252,7 +247,7 @@ export function TerminalSshReconnectOverlay({
           >
             {!showConnect || isConnecting ? (
               <>
-                <Loader2 className="size-3.5 animate-spin" />
+                <LoadingSpinner className="size-3.5" />
                 {sshConnectingLabel(t)}
               </>
             ) : (

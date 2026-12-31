@@ -1,10 +1,14 @@
 import { repositionOverlay } from '../selection/selection-overlay'
 import { computeFitScale, flog, updateTransform } from './viewport-transform'
-import { getCellWidth, getTotalScale } from './cell-metrics'
+import { getCellHeight, getCellWidth, getTotalScale } from './cell-metrics'
 import type { TerminalDocumentScope } from '../document-scope'
 import type { TerminalViewportChange } from '../document-host-seams'
 import { scheduleDocumentFrame } from '../document-frame-registry'
 import { emitKeyboardAvoidanceMetrics } from './keyboard-avoidance-metrics'
+import { fitDimensionsFromCell } from '../../viewport/terminal-grid-fit'
+
+// How long the text waits at full size for the host's new grid: a slow relay's answer, not an outage.
+const RESIZE_HOLD_MS = 3000
 
 // Keep content covering the viewport; smaller dimensions pin top-left rather than floating.
 export function clampPan(scope: TerminalDocumentScope) {
@@ -22,13 +26,56 @@ export function clampPan(scope: TerminalDocumentScope) {
   }
   if (ch > vpH) {
     scope.panY = Math.min(0, Math.max(vpH - ch, scope.panY))
-  } else {
+  } else if (scope.resizeHoldTimer === null) {
     scope.panY = 0
   }
 }
 
+/** The host is about to replace this grid: the phone chose it for the last box, and the new one fits other columns. */
+function awaitsHostGrid(scope: TerminalDocumentScope) {
+  const cell = { cellWidth: getCellWidth(scope), cellHeight: getCellHeight(scope) }
+  const { width, height } = scope.viewportRect()
+  if (!scope.term || !scope.hostFrame || cell.cellWidth <= 0 || !isViewportShown(scope)) {
+    return false
+  }
+  const { cols } = scope.term
+  const chosen = fitDimensionsFromCell(cell, scope.hostFrame.width, scope.hostFrame.height)
+  const next = fitDimensionsFromCell(cell, width, height)
+  return chosen?.cols === cols && next !== null && next.cols !== cols
+}
+
+// Full-size text pinned left, with its last row where the new grid will put it: at the bottom once
+// scrollback fills the box, else under the rows above it.
+function holdFullSize(scope: TerminalDocumentScope) {
+  const term = scope.term!
+  const buffer = term.buffer.active
+  const alternate = buffer.type === 'alternate'
+  const rowsAbove = alternate ? term.rows : buffer.baseY
+  const usedRows = rowsAbove > 0 ? term.rows : buffer.cursorY + 1
+  const rowHeight = getCellHeight(scope)
+  clearResizeHold(scope)
+  scope.fitRetryToken++
+  scope.currentScale = 1
+  scope.userScale = 1
+  scope.panX = 0
+  scope.panY = Math.min(scope.viewportRect().height - usedRows * rowHeight, rowsAbove * rowHeight)
+  scope.resizeHoldTimer = setTimeout(
+    () => applyFitScale(scope, 'resize-unanswered'),
+    RESIZE_HOLD_MS
+  )
+  updateTransform(scope)
+  repositionOverlay(scope)
+}
+
+function clearResizeHold(scope: TerminalDocumentScope) {
+  if (scope.resizeHoldTimer !== null) {
+    clearTimeout(scope.resizeHoldTimer)
+    scope.resizeHoldTimer = null
+  }
+}
+
 // Intentional no-op: resizing only phone xterm would change cursor coordinates and corrupt subsequent live PTY repaints.
-export function adjustRowsForViewport() {}
+function adjustRowsForViewport() {}
 
 // Cold xterm layout needs frames before cells are measured; prefer cell width, fall back to stable scrollWidth, and bound retries.
 const FIT_RETRY_MAX_FRAMES = 60
@@ -39,6 +86,7 @@ function isViewportShown(scope: TerminalDocumentScope) {
 }
 
 export function applyFitScale(scope: TerminalDocumentScope, reason: string) {
+  clearResizeHold(scope)
   if (!scope.term || !scope.term.element) {
     return
   }
@@ -71,9 +119,9 @@ export function applyFitScale(scope: TerminalDocumentScope, reason: string) {
     lastScrollWidth = w
     if (attempts >= FIT_RETRY_MAX_FRAMES) {
       flog(scope, 'commit-timeout', {
-        reason: reason,
-        attempts: attempts,
-        cellW: cellW,
+        reason,
+        attempts,
+        cellW,
         scrollWidth: w,
         cols: scope.term.cols
       })
@@ -85,7 +133,7 @@ export function applyFitScale(scope: TerminalDocumentScope, reason: string) {
   scheduleDocumentFrame(scope, attempt)
 }
 
-export function commitFitScale(
+function commitFitScale(
   scope: TerminalDocumentScope,
   reason: string,
   attempts: number,
@@ -115,14 +163,14 @@ export function commitFitScale(
   const suspect = scope.currentScale === 1 && scope.term.cols > 0 && expectedW > vpW + 1
   if (suspect) {
     flog(scope, 'commit-SUSPECT', {
-      reason: reason,
-      attempts: attempts,
-      gate: gate,
-      preSnapScale: preSnapScale,
+      reason,
+      attempts,
+      gate,
+      preSnapScale,
       finalScale: scope.currentScale,
-      cellW: cellW,
+      cellW,
       cols: scope.term.cols,
-      expectedW: expectedW,
+      expectedW,
       scrollWidth: sw,
       vpWidth: vpW
     })
@@ -142,6 +190,10 @@ export function startFitScale(scope: TerminalDocumentScope) {
       }
       return
     }
+    if (awaitsHostGrid(scope)) {
+      holdFullSize(scope)
+      return
+    }
     applyFitScale(scope, 'window-resize')
     adjustRowsForViewport()
     repositionOverlay(scope)
@@ -152,6 +204,7 @@ export function startFitScale(scope: TerminalDocumentScope) {
 }
 
 export function stopFitScale(scope: TerminalDocumentScope) {
+  clearResizeHold(scope)
   scope.fitRetryToken++
   if (scope.removeViewportRefit) {
     scope.removeViewportRefit()

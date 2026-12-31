@@ -1,33 +1,20 @@
 import type { BrowserWindow } from 'electron'
-import { isAgentStatusState } from '../../shared/agent-status/contracts/agent-status-types'
-import {
-  MAIN_WINDOW_KEY,
-  type WorkspaceIdentity
-} from '../../shared/window-ownership/window-claims'
+import { isAgentStatusState } from '#shared/agent-status/contracts/agent-status-types'
+import { MAIN_WINDOW_KEY, type WorkspaceIdentity } from '#shared/window-ownership/window-claims'
 import { installBotWindowTitleNeedsYouSync } from './bot-window-title-needs-you'
 import { mainI18n, translateMain } from '../i18n/main-i18n'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { mainProcessState } from '../startup/main-process-state'
 import { appWindowByKey, fullAppWindows, onAppWindowsChanged } from './app-window-registry'
 import { ownerOfTab } from './app-window-routing'
-import { parsePaneKey } from '../../shared/workspace-layout/stable-pane-id'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   WindowTitleStatusCoordinator,
   classifyAgentPayloadTitleStatus,
-  formatWindowTitleWithStatus,
-  shouldInvalidateWindowBaseTitles,
-  type WindowTitleStatusLevel,
-  type WindowTitleStatusPorts
+  shouldInvalidateWindowBaseTitles
 } from './window-title-status-coordinator'
 
-export {
-  WindowTitleStatusCoordinator,
-  classifyAgentPayloadTitleStatus,
-  formatWindowTitleWithStatus,
-  shouldInvalidateWindowBaseTitles,
-  type WindowTitleStatusLevel,
-  type WindowTitleStatusPorts
-}
+export { WindowTitleStatusCoordinator }
 
 let activeCoordinator: WindowTitleStatusCoordinator | null = null
 
@@ -143,22 +130,19 @@ export function installWindowTitleCoordinator(source: WindowTitleSource): {
 }
 
 export function installWindowTitleStatusSync(runtime: OrcaRuntimeService): { dispose(): void } {
-  const core = installWindowTitleCoordinator(runtime.windowOwnership)
+  const { windowOwnership } = runtime.parts.window
+  const core = installWindowTitleCoordinator(windowOwnership)
   const { coordinator } = core
 
   const botNeedsYouSync = installBotWindowTitleNeedsYouSync(runtime, coordinator)
-  const unsubscribeOwnership = runtime.windowOwnership.onStateChanged(() => {
+  const unsubscribeOwnership = windowOwnership.onStateChanged(() => {
     botNeedsYouSync.syncOnOwnershipChanged()
     coordinator.invalidateBaseTitles()
   })
   const unsubscribeStore = mainProcessState.store?.onStateWritten((domains, options) => {
     if (
-      !runtime.windowOwnership.hasSecondaryClaims() ||
-      !shouldInvalidateWindowBaseTitles(
-        domains,
-        options,
-        runtime.windowOwnership.groups.hasTabWindows()
-      )
+      !windowOwnership.hasSecondaryClaims() ||
+      !shouldInvalidateWindowBaseTitles(domains, options, windowOwnership.groups.hasTabWindows())
     ) {
       return
     }

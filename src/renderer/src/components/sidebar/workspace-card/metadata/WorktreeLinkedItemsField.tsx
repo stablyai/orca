@@ -3,19 +3,19 @@ import { useTranslate } from '@/i18n/use-translate'
 import React, { useState } from 'react'
 import { Link2 } from 'lucide-react'
 import { Label } from '@/components/ui/label'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { WorkspaceAttachment, Worktree } from '../../../../../../shared/worktree/types'
-import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorkspaceAttachment, Worktree } from '#shared/worktree/types'
+import { getWorkspaceAttachmentKey } from '#shared/workspace-attachments/workspace-attachment-normalization'
 import {
   canUseWorkspaceReviewForChecks,
   isWorkspaceRepositoryAttachment,
   type AttachmentInputKind
-} from './worktree-attachment-editing'
+} from '@/lib/workspace/references/worktree-attachment-editing'
 import { WorkspaceAttachmentComposer } from '../review/WorkspaceAttachmentComposer'
 import {
   appendWorkspaceAttachment,
   isWorkspaceAttachmentLinked
-} from '../review/workspace-attachment-source-result'
+} from '@/lib/workspace/references/workspace-attachment-source-result'
 
 type Props = {
   items: readonly WorkspaceAttachment[]
@@ -100,6 +100,7 @@ export function WorktreeLinkedItemsField({
   const remove = (key: string): void => {
     const next = items.filter((item) => getWorkspaceAttachmentKey(item) !== key)
     onItemsChange(next)
+    inputRef.current?.focus({ preventScroll: true })
   }
   const groups = [
     {

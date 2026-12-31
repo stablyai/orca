@@ -1,4 +1,5 @@
 import type { DaemonRequestRouterOptions } from './daemon-request-router'
+import { errorMessage } from '#shared/errors/error-message'
 
 type ShutdownOptions = Pick<
   DaemonRequestRouterOptions,
@@ -15,7 +16,7 @@ export function isSoleConnectedDaemonClient(
 }
 
 /** Live-handover admission fence: only the requesting client, no in-flight spawns, no relays. */
-export function daemonIdleExceptSessions(options: ShutdownOptions, clientId: string): boolean {
+function daemonIdleExceptSessions(options: ShutdownOptions, clientId: string): boolean {
   const client = options.connections.get(clientId)
   return (
     client !== undefined &&
@@ -61,7 +62,7 @@ export async function answerShutdown(
     if (failure) {
       const error: unknown = failure.reason
       options.log.log('shutdown-dispose-failed', {
-        error: error instanceof Error ? error.message : String(error)
+        error: errorMessage(error)
       })
     }
   }

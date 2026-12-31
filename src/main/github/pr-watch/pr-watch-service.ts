@@ -3,11 +3,11 @@ import { PRChatSweepCadence, sweepGonePRChats } from './pr-watch-chat-retirement
 // The host's CI-line service: chats' verified PR actions start watches the pr-refresh queue reads;
 // each new final result on a head becomes one line in every chat that owned the PR when it landed.
 
-import type * as reads from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
-import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
-import { pullRequestKey } from '../../../shared/native-chat/transcript/notices/native-chat-pull-request-event'
-import type { JournalWriterCommit } from '../../native-chat/agent-session-journal/journal-writer-changes'
-import type { AgentSessionJournal } from '../../native-chat/agent-session-journal/journal-store'
+import type * as reads from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import { pullRequestKey } from '#shared/native-chat/transcript/notices/native-chat-pull-request-event'
+import type { JournalWriterCommit } from '../../native-chat/agent-session-journal/writing/journal-writer-changes'
+import type { AgentSessionJournal } from '../../native-chat/agent-session-journal/store/journal-store'
 import { resolveGitHubApiRepositoryCandidates } from '../repositories/github-api-repository'
 import { observedPRCheckRollup } from '../client/lookup/pr-refresh-outcome-assembly'
 import * as refresh from '../pull-requests/refresh/pr-refresh-coordinator'

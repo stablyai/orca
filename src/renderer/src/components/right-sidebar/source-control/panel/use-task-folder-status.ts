@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
-import type { MultiRepoWorkspaceStatusSnapshot } from '../../../../../../shared/project/source-control/multi-repo-source-control-types'
-import type { TaskFolderMemberCheckout } from '../../../../../../shared/project/task-folder/task-folder-types'
+import type { MultiRepoWorkspaceStatusSnapshot } from '#shared/project/source-control/multi-repo-source-control-types'
+import type { TaskFolderMemberCheckout } from '#shared/project/task-folder/task-folder-types'
 import {
   normalizeRuntimePathForLocalPlatform,
   isWindowsAbsolutePathLike,
   foldDarwinPrivateTmp
-} from '../../../../../../shared/file-access/cross-platform-path'
+} from '#shared/file-access/cross-platform-path'
 import {
   getTaskFolderStatus,
   isUnknownTaskFolderMethodError,
@@ -20,11 +20,11 @@ import { useAppStore } from '@/store'
 import {
   ORCA_EDITOR_FILE_SAVED_EVENT,
   type EditorFileSavedDetail
-} from '@/components/editor/autosave/editor-autosave'
+} from '@/lib/editor/autosave/editor-autosave'
 import { isWindowVisible } from '@/lib/window-activity/window-visibility-interval'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
-export type TaskFolderStatusFailure = { kind: 'outdated-host' } | { kind: 'failed'; reason: string }
+type TaskFolderStatusFailure = { kind: 'outdated-host' } | { kind: 'failed'; reason: string }
 
 export function taskPathKey(path: string, platform: NodeJS.Platform | undefined): string {
   const host = platform ?? (isWindowsAbsolutePathLike(path) ? 'win32' : 'linux')
@@ -65,7 +65,7 @@ export function useTaskFolderStatus(
   const refresh = useRef<((reason: 'event' | 'load' | 'wake') => void) | null>(null)
   const loadStatus = useCallback(() => refresh.current?.('load'), [])
   const scheduleStatus = useCallback(() => refresh.current?.('event'), [])
-  // The user's Refresh or Retry: it may start members' stopped WSL distros (E9).
+  // The user's Refresh or Retry: it may start members' stopped WSL distros.
   const refreshStatus = useCallback(() => refresh.current?.('wake'), [])
 
   // Paired host facts can arrive mid-read. Only event matching depends on them.

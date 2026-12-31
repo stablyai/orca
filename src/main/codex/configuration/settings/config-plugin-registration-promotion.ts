@@ -26,7 +26,7 @@ export type CodexRegistrationPromotion =
   | { kind: 'append'; key: string; block: string }
   | { kind: 'field'; key: string; field: string; raw: string | null }
 
-export type CodexRegistrationBaseline = ReadonlyMap<string, ReadonlyMap<string, string>>
+type CodexRegistrationBaseline = ReadonlyMap<string, ReadonlyMap<string, string>>
 
 export function planCodexRegistrationPromotion(
   runtimeConfig: string,
@@ -138,13 +138,6 @@ export function readCodexRegistrationBaseline(
 
 function getBaselineFields(root: CodexRegistrationRoot): readonly string[] {
   return root === 'plugins' ? PLUGIN_BASELINE_FIELDS : []
-}
-
-/** The fields that name what a registration points at; a change makes it a different registration. */
-export function readCodexRegistrationIdentity(entry: CodexRegistrationEntry): string {
-  const identityFields =
-    entry.root === 'marketplaces' ? MARKETPLACE_IDENTITY_FIELDS : PLUGIN_IDENTITY_FIELDS
-  return JSON.stringify(identityFields.map((field) => readNormalizedField(entry, field)))
 }
 
 function hasMatchingRegistrationIdentity(

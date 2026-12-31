@@ -28,7 +28,7 @@ import {
 } from './telemetry-onboarding-foundation-schemas'
 
 // Use one button/keyboard shape so skip/dismiss paths need no schema migration.
-export const advancedViaSchema = lazyZodSchema(() => z.enum(['button', 'keyboard']).optional())
+const advancedViaSchema = lazyZodSchema(() => z.enum(['button', 'keyboard']).optional())
 
 export const onboardingStartedSchema = lazyZodSchema(() =>
   z.object({ resumed_from_step: onboardingStepSchema.optional(), cohort: cohortSchema }).strict()
@@ -64,7 +64,7 @@ export const onboardingStepSkippedSchema = lazyZodSchema(() =>
     })
     .strict()
 )
-export type OnboardingTourOutcomeTelemetry = {
+type OnboardingTourOutcomeTelemetry = {
   outcome: z.infer<typeof onboardingTourOutcomeSchema>
   tour_dwell_ms?: number
   furthest_step?: z.infer<typeof featureWallTourDepthStepSchema>
@@ -74,7 +74,7 @@ export type OnboardingTourOutcomeTelemetry = {
   completed_substep_count?: number
 }
 
-export function validateOnboardingTourOutcome(
+function validateOnboardingTourOutcome(
   props: OnboardingTourOutcomeTelemetry,
   ctx: z.RefinementCtx
 ): void {
@@ -181,28 +181,28 @@ export const activationChecklistItemCompletedSchema = lazyZodSchema(() =>
     .strict()
 )
 
-// Distinguish shell-hydration failure from an absent binary; see docs/agent-on-path-detection.md.
-export const pathSourceSchema = lazyZodSchema(() => z.enum(['shell_hydrate', 'sync_seed_only']))
-export const pathFailureReasonSchema = lazyZodSchema(() =>
+// Distinguish shell-hydration failure from an absent binary.
+const pathSourceSchema = lazyZodSchema(() => z.enum(['shell_hydrate', 'sync_seed_only']))
+const pathFailureReasonSchema = lazyZodSchema(() =>
   z.enum(['none', 'no_shell', 'timeout', 'spawn_error', 'empty_path'])
 )
 
-export type _PathFailureReasonSync =
+type _PathFailureReasonSync =
   z.infer<typeof pathFailureReasonSchema> extends ShellHydrationFailureReason
     ? ShellHydrationFailureReason extends z.infer<typeof pathFailureReasonSchema>
       ? true
       : never
     : never
-export const _pathFailureReasonSyncCheck: _PathFailureReasonSync = true
+const _pathFailureReasonSyncCheck: _PathFailureReasonSync = true
 void _pathFailureReasonSyncCheck
 
-export type _PathSourceSync =
+type _PathSourceSync =
   z.infer<typeof pathSourceSchema> extends PathSource
     ? PathSource extends z.infer<typeof pathSourceSchema>
       ? true
       : never
     : never
-export const _pathSourceSyncCheck: _PathSourceSync = true
+const _pathSourceSyncCheck: _PathSourceSync = true
 void _pathSourceSyncCheck
 
 // Record picks at click time, including mind changes; keep agent_kind closed through tuiAgentToAgentKind.
@@ -216,7 +216,7 @@ export const onboardingAgentPickedSchema = lazyZodSchema(() =>
       detection_state: z.enum(['complete', 'pending']),
       // `true` when the agent lived under the "Show N more" disclosure — signals demand for less-popular agents.
       from_collapsed_section: z.boolean(),
-      // Optional so pre-deploy events still validate; see docs/agent-on-path-detection.md.
+      // Optional so pre-deploy events still validate.
       path_source: pathSourceSchema.optional(),
       path_failure_reason: pathFailureReasonSchema.optional(),
       cohort: cohortSchema
@@ -225,17 +225,15 @@ export const onboardingAgentPickedSchema = lazyZodSchema(() =>
 )
 
 // Discovery mirrors ThemeStep; failed is an import outcome recorded separately.
-export const ghosttyDiscoveryStateSchema = lazyZodSchema(() =>
-  z.enum(['found', 'absent', 'imported'])
-)
+const ghosttyDiscoveryStateSchema = lazyZodSchema(() => z.enum(['found', 'absent', 'imported']))
 
-export type _GhosttyDiscoveryStateSync =
+type _GhosttyDiscoveryStateSync =
   z.infer<typeof ghosttyDiscoveryStateSchema> extends DiscoveryStatusEmitted
     ? DiscoveryStatusEmitted extends z.infer<typeof ghosttyDiscoveryStateSchema>
       ? true
       : never
     : never
-export const _ghosttyDiscoveryStateSyncCheck: _GhosttyDiscoveryStateSync = true
+const _ghosttyDiscoveryStateSyncCheck: _GhosttyDiscoveryStateSync = true
 void _ghosttyDiscoveryStateSyncCheck
 
 export const onboardingGhosttyDiscoveredSchema = lazyZodSchema(() =>

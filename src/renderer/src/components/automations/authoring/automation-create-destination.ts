@@ -3,17 +3,14 @@
 import type {
   AutomationAuthorityRef,
   AutomationOwnerRef
-} from '../../../../../shared/automations/ownership/automation-owner-ref'
-import type { AutomationDestination } from '../../../../../shared/automations/ownership/automation-owner-precondition'
+} from '#shared/automations/ownership/automation-owner-ref'
+import type { AutomationDestination } from '#shared/automations/ownership/automation-owner-precondition'
 import {
   hostStableKey,
   isSameAutomationOwner
-} from '../../../../../shared/automations/ownership/automation-owner-key'
-import {
-  getRepoSshConnectionId,
-  parseExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+} from '#shared/automations/ownership/automation-owner-key'
+import { getRepoSshConnectionId, parseExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
 import type {
   AutomationCatalogHydrationEvidence,
   AutomationHostCatalogEntry

@@ -1,6 +1,6 @@
-import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
-import { getFileExplorerOperationOwner } from '../navigation/file-explorer-operation-owner'
-import type { DirCache } from '../tree/file-explorer-types'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { getFileExplorerOperationOwner } from '@/lib/files/explorer/file-explorer-operation-owner'
+import type { DirCache } from '@/lib/files/explorer/file-explorer-types'
 import { fileExplorerRefreshConcurrency } from './file-explorer-refresh-concurrency'
 import type { FileExplorerCoverageDebtController } from './file-explorer-coverage-debt'
 import type { WatchRefs } from './useFileExplorerWatch'
@@ -28,6 +28,7 @@ export function createFileExplorerWatchRefresh({
     | 'storedExpandedRef'
     | 'refreshTreeRef'
     | 'refreshDirRef'
+    | 'refreshDirGroupRef'
     | 'displayRootPathRef'
   >
 }) {
@@ -39,6 +40,7 @@ export function createFileExplorerWatchRefresh({
     storedExpandedRef,
     refreshTreeRef,
     refreshDirRef,
+    refreshDirGroupRef,
     displayRootPathRef
   } = refs
   // Share one scheduler across transports and scope its lifetime to this worktree so navigation cannot refresh an old root.
@@ -60,6 +62,7 @@ export function createFileExplorerWatchRefresh({
       })
     },
     refreshDir: (dirPath) => refreshDirRef.current(dirPath),
+    refreshDirGroup: (dirPaths, canStartRead) => refreshDirGroupRef.current(dirPaths, canStartRead),
     // Expanded paths must exactly match resolved cache keys or full refresh may falsely claim coverage; normalize only the root.
     isCoveredByFullRefresh: (dirPath) =>
       normalizeRuntimePathForComparison(dirPath) ===

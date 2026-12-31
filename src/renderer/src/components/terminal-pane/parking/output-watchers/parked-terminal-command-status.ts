@@ -1,11 +1,8 @@
 /** Keep store-level command status while parked; foreground confirmation and input-intent inference remain with mounted panes. */
-import type {
-  AgentStatusEntry,
-  AgentType
-} from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import { resolvePaneAgentOwner } from '../../../../../../shared/agent-status/identity/pane-agent-owner'
-import { parseAppSshPtyId } from '../../../../../../shared/remote-runtime/ssh/ssh-pty-id'
-import { isShellProcess } from '../../../../../../shared/agent-status/process/shell-process-detection'
+import type { AgentStatusEntry, AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import { resolvePaneAgentOwner } from '#shared/agent-status/identity/pane-agent-owner'
+import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
 import { dispatchTerminalCommandFinishedEvent } from '@/lib/terminal/output/terminal-command-finished-event'
 import { resolveLiveAgentStatusConnectionRouting } from '@/lib/agent-status/ownership/agent-status-connection-ownership'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
@@ -13,7 +10,7 @@ import {
   rendererAgentStatusObservations,
   hostOwnsCommandCodeStatus
 } from '@/lib/agent-status/evidence/renderer-agent-status-observations'
-import { isRetainedProgramResult } from '../../../../../../shared/program-status/program-status-row'
+import { isRetainedProgramResult } from '#shared/program-status/program-status-row'
 import { useAppStore } from '@/store/index'
 import { readLiveRuntimePaneTitle } from '@/store/keyed-subscriptions/live-tab-title-store'
 import {
@@ -22,7 +19,7 @@ import {
   setCommandCodeDoneSettleExecutor
 } from '../../agent-completion/command-code/command-code-done-settle'
 import { canCommandCodeOutputOwnPane } from '../../agent-completion/command-code/command-code-output-ownership'
-import { isRemoteExecutionHostPtyId } from '../../../../../../shared/execution-host/remote-execution-host-pty-id'
+import { isRemoteExecutionHostPtyId } from '#shared/execution-host/remote-execution-host-pty-id'
 
 export type ParkedTerminalCommandStatusPolicy = {
   onCommandFinished: (bestEffortExitCode: number | null) => void

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { StableCellFitAddon } from '@/lib/pane-manager/terminal-fit/terminal-stable-cell-fit-addon'
-import { TerminalKittyKeyboardModeTracker } from '../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
+import { TerminalKittyKeyboardModeTracker } from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
 import { translate } from '@/i18n/i18n'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useEffectiveMacOptionAsAlt } from '@/lib/keyboard-layout/use-effective-mac-option-as-alt'
@@ -23,11 +23,12 @@ import { openStandaloneTerminal } from '@/components/standalone-terminal/open-st
 import { removePlainSshPanel } from '@/ssh/plain-ssh-terminal-panels'
 import { usePluginFontLoadKey } from '@/store/plugins/appearance/plugin-fonts'
 import type { ITheme, Terminal } from '@xterm/xterm'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type {
   PlainSshTerminalEvent,
   PlainSshTerminalOpenResult
-} from '../../../../shared/terminal/runtime/plain-ssh-terminal'
+} from '#shared/terminal/runtime/plain-ssh-terminal'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type PlainSshTerminalPhase =
   | { kind: 'opening' }
@@ -39,7 +40,7 @@ export type PlainSshTerminalPhase =
 const EARLY_DATA_CHAR_LIMIT = 256 * 1024
 const SCROLLBACK_ROWS = 5_000
 
-export function plainSshOpenFailureText(
+function plainSshOpenFailureText(
   result: Extract<PlainSshTerminalOpenResult, { ok: false }>
 ): string {
   switch (result.reason) {
@@ -289,7 +290,7 @@ export function PlainSshTerminalView({
         if (!disposed) {
           finish({
             kind: 'failed',
-            message: error instanceof Error ? error.message : String(error)
+            message: errorMessage(error)
           })
         }
       })

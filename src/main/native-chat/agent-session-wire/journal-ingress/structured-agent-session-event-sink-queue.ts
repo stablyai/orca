@@ -1,5 +1,5 @@
 import * as drain from './structured-agent-session-sink-drain'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type * as events from './structured-agent-session-event-sink'
 import type { StructuredAgentSessionHistoryJournal } from './structured-agent-session-journal-views'
 import { StructuredAgentSessionSinkSnapshots } from './structured-agent-session-sink-snapshots'
@@ -77,6 +77,8 @@ export class StructuredAgentSessionSinkQueue {
     backpressured: this.backpressured,
     failed: this.failure !== null
   })
+
+  shown = (): boolean => this.target?.liveTextReaders?.()?.shown === true
 
   journalEpoch = (): string | null => this.target?.journal.cursor().epoch ?? null
 

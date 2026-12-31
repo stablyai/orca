@@ -3,6 +3,9 @@ import type { RotateOrientation } from '../../../../../shared/rpc-contract/emula
 
 export type DeviceFrameKind = 'phone' | 'tablet'
 
+/** Whose body is drawn around the screen; `none` draws the screen alone. */
+export type DeviceFrameStyle = 'ios' | 'android' | 'none'
+
 export type StreamSize = {
   width: number
   height: number
@@ -20,6 +23,7 @@ export type PaneSize = {
 
 export type DeviceFrameLayout = {
   kind: DeviceFrameKind
+  style: DeviceFrameStyle
   width: number
   height: number
   shellWidth: number
@@ -52,13 +56,6 @@ export function resolveDeviceFrameKind(
     return 'phone'
   }
   return screenAspectRatio > 0.62 && screenAspectRatio < 1.62 ? 'tablet' : 'phone'
-}
-
-export function resolveVisualScreenAspectRatio(
-  streamSize: StreamSize | null,
-  visualOrientation: EmulatorDeviceVisualOrientation
-): number {
-  return resolveVisualStreamGeometry(streamSize, visualOrientation).aspectRatio
 }
 
 export function resolveVisualStreamGeometry(
@@ -101,6 +98,16 @@ export function resolveVisualStreamGeometry(
   }
 }
 
+/** scrcpy frames are always upright, so their size, not the last Rotate request, is the orientation. */
+export function resolveMirroredDisplayGeometry(
+  streamSize: StreamSize | null,
+  visualOrientation: EmulatorDeviceVisualOrientation
+): VisualStreamGeometry {
+  return streamSize
+    ? { aspectRatio: streamSize.width / streamSize.height, size: streamSize, streamRotation: 0 }
+    : resolveVisualStreamGeometry(null, visualOrientation)
+}
+
 function fitScreenToPane(paneSize: PaneSize | null, aspectRatio: number): PaneSize | null {
   if (!paneSize || paneSize.width <= 0 || paneSize.height <= 0 || aspectRatio <= 0) {
     return null
@@ -120,7 +127,10 @@ function fitScreenToPane(paneSize: PaneSize | null, aspectRatio: number): PaneSi
   }
 }
 
-function measureChrome(screenSize: PaneSize, kind: DeviceFrameKind) {
+function measureChrome(screenSize: PaneSize, kind: DeviceFrameKind, style: DeviceFrameStyle) {
+  if (style === 'none') {
+    return { bezel: 0, hardwareOutset: 0, sideButtonThickness: 0 }
+  }
   const shortSide = Math.min(screenSize.width, screenSize.height)
   const bezel = kind === 'phone' ? clamp(shortSide * 0.021, 7, 15) : clamp(shortSide * 0.026, 8, 22)
   const hardwareOutset = kind === 'phone' ? clamp(shortSide * 0.012, 3, 7) : 0
@@ -133,10 +143,32 @@ function measureChrome(screenSize: PaneSize, kind: DeviceFrameKind) {
   }
 }
 
+function measureCorners(
+  shortSide: number,
+  bezel: number,
+  kind: DeviceFrameKind,
+  style: DeviceFrameStyle
+) {
+  if (style === 'none') {
+    return { outerRadius: 0, innerRadius: 0 }
+  }
+  if (kind === 'tablet') {
+    const outerRadius = clamp(shortSide * 0.065, 24, 56)
+    return { outerRadius, innerRadius: clamp(outerRadius - bezel * 0.7, 18, 48) }
+  }
+  if (style === 'android') {
+    const outerRadius = clamp(shortSide * 0.085, 26, 60)
+    return { outerRadius, innerRadius: clamp(outerRadius - bezel, 16, 50) }
+  }
+  const outerRadius = clamp(shortSide * 0.135, 44, 92)
+  return { outerRadius, innerRadius: clamp(outerRadius - bezel, 34, 82) }
+}
+
 export function fitDeviceFrameToPane(
   paneSize: PaneSize | null,
   screenAspectRatio: number,
-  kind: DeviceFrameKind
+  kind: DeviceFrameKind,
+  style: DeviceFrameStyle
 ): DeviceFrameLayout | null {
   if (!paneSize || paneSize.width <= 0 || paneSize.height <= 0 || screenAspectRatio <= 0) {
     return null
@@ -147,7 +179,7 @@ export function fitDeviceFrameToPane(
     if (!screenSize) {
       return null
     }
-    const chrome = measureChrome(screenSize, kind)
+    const chrome = measureChrome(screenSize, kind, style)
     // Leave room for fractional aspect-ratio rounding or split panes clip sub-pixel hardware edges.
     const availableWidth = Math.max(
       1,
@@ -167,17 +199,15 @@ export function fitDeviceFrameToPane(
     return null
   }
 
-  const { bezel, hardwareOutset, sideButtonThickness } = measureChrome(screenSize, kind)
+  const { bezel, hardwareOutset, sideButtonThickness } = measureChrome(screenSize, kind, style)
   const shellWidth = screenSize.width + bezel * 2
   const shellHeight = screenSize.height + bezel * 2
   const shortSide = Math.min(screenSize.width, screenSize.height)
-  const outerRadius =
-    kind === 'phone' ? clamp(shortSide * 0.135, 44, 92) : clamp(shortSide * 0.065, 24, 56)
-  const innerRadius =
-    kind === 'phone' ? clamp(outerRadius - bezel, 34, 82) : clamp(outerRadius - bezel * 0.7, 18, 48)
+  const { outerRadius, innerRadius } = measureCorners(shortSide, bezel, kind, style)
 
   return {
     kind,
+    style,
     width: shellWidth + hardwareOutset * 2,
     height: shellHeight,
     shellWidth,

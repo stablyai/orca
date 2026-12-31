@@ -8,7 +8,6 @@ import {
 
 // Preserve host transfer errors because the composer displays them verbatim.
 
-// Inspect method_not_found on the raw reply to allow the older-host single-frame fallback.
 export const clipboardImageUploadStart = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'clipboard.start-image-upload',
@@ -33,16 +32,6 @@ export const clipboardImageUploadCommit = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'clipboard.commit-image-upload',
     method: 'clipboard.commitImageUpload',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('clipboard-image-path', clipboardImagePathSchema)
-  })
-)
-
-export const clipboardImageSaveAsTempFile = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'clipboard.save-image-as-temp-file',
-    method: 'clipboard.saveImageAsTempFile',
     acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
     read: rpcResultVariant('clipboard-image-path', clipboardImagePathSchema)

@@ -1,9 +1,17 @@
 // Finds each Feishu/Lark turn's card by the requests the turn answers, one event of a conversation at a time.
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
-import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
+import type { JournalConnectorReplyRow } from '#shared/agent-session/journal/journal-connector-reply'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import { resolveLarkDeliveryTarget } from './lark-bridge-delivery'
-import { parseLarkConversationExternalId } from './lark-message-text'
+import {
+  LARK_QUIET_MS,
+  LarkBackgroundWork,
+  isLarkStreamConversation,
+  isSilentLarkTurn,
+  LarkQuietRequests
+} from './lark-group-stream'
+import { larkReplyAccount, parseLarkConversationExternalId } from './lark-message-text'
+import { noteLarkTurn } from './lark-own-answers'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
 import { releaseLarkTurn, type LarkTurnSlot, type LarkTurnUi } from './lark-status-cards'
@@ -16,6 +24,8 @@ type StepEvent = Extract<ConversationEvent, { kind: 'activity' }>
 type PromptEvent = Extract<ConversationEvent, { kind: 'prompt' }>
 export type LarkRun = { externalId: string; live: boolean; opening?: boolean }
 
+const END_WAIT_MS = 2_000
+
 const appOf = (externalId: string) => parseLarkConversationExternalId(externalId)?.appId ?? ''
 
 const idsOf = (rows: readonly JournalConnectorReplyRow[]): string[] =>
@@ -26,6 +36,10 @@ export class LarkConversationTurns {
   private readonly runs = new Set<LarkRun>()
   // Each conversation's running turn, by the last date it was told under.
   private readonly running = new Map<string, number>()
+  readonly work = new LarkBackgroundWork()
+  // Conversations whose chat is being handed a request.
+  private readonly starting = new Set<{ externalId: string; id: string }>()
+  readonly quiet: LarkQuietRequests
 
   constructor(
     private readonly deps: {
@@ -35,8 +49,22 @@ export class LarkConversationTurns {
       getBotNameForApp: (appId: string) => string
       replyJournal?: () => ConnectorReplyJournal | null
       drain: (appId: string) => void
+      quietMs?: number
     }
-  ) {}
+  ) {
+    this.quiet = new LarkQuietRequests(
+      deps.quietMs ?? LARK_QUIET_MS,
+      this.inStream,
+      (externalId, id) => {
+        void this.run(externalId, (run) => this.showLate(run, id)).catch((error: unknown) =>
+          console.warn('[lark-bridge] could not show a long request', error)
+        )
+      }
+    )
+  }
+
+  private readonly inStream = (externalId: string): boolean =>
+    isLarkStreamConversation(this.deps.stateStore, externalId)
 
   /** Runs `work` after the conversation's earlier work, unless its account signs out first. */
   async run<T>(externalId: string, work: (run: LarkRun) => Promise<T>): Promise<T | undefined> {
@@ -60,6 +88,8 @@ export class LarkConversationTurns {
     for (const run of this.runs) {
       run.live &&= appId !== undefined && !run.externalId.startsWith(`${appId}:`)
     }
+    this.quiet.clear(appId)
+    this.work.clear(appId)
     for (const externalId of this.running.keys()) {
       void ((!appId || externalId.startsWith(`${appId}:`)) && this.running.delete(externalId))
     }
@@ -79,10 +109,13 @@ export class LarkConversationTurns {
       return undefined
     }
     let slot = this.slotOf(run, answers)
+    if (!slot && this.inStream(run.externalId)) {
+      return undefined
+    }
     let ids: string[] = []
     run.opening = !slot?.statusRef
     if (!slot) {
-      const open = await this.unanswered(run.externalId)
+      const open = await this.unanswered(run.externalId, { unfilledOnly: true })
       const named = open.filter((row) => answers.includes(row.deliveryId))
       // None left of those named (typed in Orca, or sent into a turn that ended without them): the
       // turn answers the messages the chat has taken.
@@ -99,6 +132,60 @@ export class LarkConversationTurns {
     return slot
   }
 
+  /** A request in the stream took long: its card with Stop comes, unless it was answered meanwhile. */
+  private async showLate(run: LarkRun, id: string): Promise<void> {
+    // Before the read: an answer saved after it waits for the card.
+    run.opening = true
+    const open = idsOf(await this.unanswered(run.externalId, { unfilledOnly: true }))
+    if (!open.includes(id) || this.slotOf(run, [id])) {
+      return
+    }
+    const live = this.joinable(run.externalId)
+    await (live
+      ? this.standFor(live, [id])
+      : this.openCard(run, [id], this.running.get(run.externalId)))
+  }
+
+  whileStarting<T>(externalId: string, id: string, delivering: Promise<T>): Promise<T> {
+    const one = { externalId, id }
+    this.starting.add(one)
+    return delivering.finally(() => this.starting.delete(one))
+  }
+
+  /** Whether the conversation has an open request, or `request` is one. */
+  async hasOpen(externalId: string, request?: string): Promise<boolean> {
+    const open = idsOf(await this.unanswered(externalId, { unfilledOnly: true }))
+    const starting = [...this.starting].filter((one) => one.externalId === externalId)
+    const ids = [...open, ...starting.map(({ id }) => id)]
+    return request === undefined ? ids.length > 0 : ids.includes(request)
+  }
+
+  /** Follows a conversation's turn, open question and background work. */
+  note(run: LarkRun, event: ConversationEvent): void {
+    this.quiet.note(event)
+    if (event.kind === 'turn-started' && !event.adopted) {
+      const requests = event.answers ?? (event.deliveryId ? [event.deliveryId] : [])
+      this.started(run, event.at, requests)
+      noteLarkTurn(run.externalId, event.at, requests)
+    } else if (event.kind === 'workers') {
+      this.work.note(event)
+    }
+  }
+
+  /** A silent turn is saved just before its end is told; an end that never comes holds it only briefly. */
+  readonly awaitsEnd = (row: JournalConnectorReplyRow): boolean => {
+    const { externalId } = row.conversation
+    const turn = this.running.get(externalId)
+    const waits = turn !== undefined && this.inStream(externalId) && isSilentLarkTurn(row, turn)
+    if (waits) {
+      setTimeout(() => {
+        void (this.running.get(externalId) === turn && this.running.delete(externalId))
+        this.deps.drain(appOf(externalId))
+      }, END_WAIT_MS).unref?.()
+    }
+    return waits
+  }
+
   /** Opens these requests' card: the one on record from before a restart, else a new one. */
   private async openCard(
     run: LarkRun,
@@ -109,7 +196,13 @@ export class LarkConversationTurns {
     const { turnUi, stateStore, getClient, getBotNameForApp } = this.deps
     const { externalId } = run
     const accountId = appOf(externalId)
-    const target = resolveLarkDeliveryTarget(stateStore, getBotNameForApp, accountId, externalId)
+    const target = resolveLarkDeliveryTarget(
+      stateStore,
+      getBotNameForApp,
+      accountId,
+      externalId,
+      ids
+    )
     const [deliveryId, ...joined] = ids
     if (!run.live || !deliveryId || !target || !getClient(accountId)) {
       return undefined
@@ -123,12 +216,15 @@ export class LarkConversationTurns {
   /** A new watch follows the cards still out from the one before, so their progress and Stop go on. */
   async resume(run: LarkRun, turnId: number | null, answers: readonly string[] = []) {
     const { externalId } = run
-    const cards = this.deps.stateStore.listPendingStatusCards(appOf(externalId), externalId)
+    const appId = appOf(externalId)
+    const cards = this.deps.stateStore.listPendingStatusCards(appId, externalId)
     run.opening = cards.length > 0
-    const open = run.opening ? idsOf(await this.unanswered(externalId)) : []
-    for (const { deliveryIds: ids, patchedAnswerDeliveryId } of cards) {
-      const owed = !patchedAnswerDeliveryId && ids.some((id) => open.includes(id))
-      if (owed && !this.slotOf(run, ids)) {
+    const left = cards.filter((c) => !c.patchedAnswerDeliveryId && !this.slotOf(run, c.deliveryIds))
+    const account = larkReplyAccount(appId)
+    const keys = left.flatMap((c) => c.deliveryIds.map((deliveryId) => ({ account, deliveryId })))
+    const open = keys.length > 0 ? idsOf(await this.unanswered(externalId, { keys })) : []
+    for (const { deliveryIds: ids } of left) {
+      if (ids.some((id) => open.includes(id)) && !this.slotOf(run, ids)) {
         await this.openCard(run, ids)
       }
     }
@@ -154,10 +250,13 @@ export class LarkConversationTurns {
   }
 
   /** The conversation's requests that run or wait to; not one an automatic continue still owes. */
-  private async unanswered(externalId: string): Promise<JournalConnectorReplyRow[]> {
+  private async unanswered(
+    externalId: string,
+    options: Parameters<ConnectorReplyJournal['read']>[1]
+  ): Promise<JournalConnectorReplyRow[]> {
     const rows = await this.deps
       .replyJournal?.()
-      ?.read()
+      ?.read(undefined, options)
       .catch(() => [])
     return (rows ?? []).filter(
       ({ conversation, fill, cut, claimMessageId }) =>
@@ -201,17 +300,30 @@ export class LarkConversationTurns {
     )
   }
 
+  /** The chat took this slot's message into a running turn: merge only while the slot is still live. */
+  async releaseInTurn(slot: LarkTurnSlot): Promise<void> {
+    const { turnUi } = this.deps
+    await this.run(slot.externalId, async () => {
+      if (!turnUi.turns.get(slot.externalId)?.includes(slot)) {
+        return
+      }
+      await releaseLarkTurn(turnUi, slot.externalId, slot, true)
+    })
+  }
+
   /** A turn's start, or its start told again under another date: the card of its requests follows. */
   started(run: LarkRun, turnId: number, ids: readonly string[]): void {
     this.running.set(run.externalId, turnId)
     const slot = this.slotOf(run, ids)
     void (slot && (slot.turnId = turnId))
+    this.quiet.arm(run.externalId, slot ? [] : ids)
   }
 
-  unlinked({ externalId }: LarkRun): void {
+  unlinked({ externalId }: LarkRun, keep?: LarkTurnSlot): void {
     this.running.delete(externalId)
     const { turnUi } = this.deps
-    ;[...(turnUi.turns.get(externalId) ?? [])].forEach((slot) => turnUi.shiftTurn(externalId, slot))
+    const retired = turnUi.turns.get(externalId)?.filter((slot) => slot !== keep)
+    retired?.forEach((slot) => turnUi.shiftTurn(externalId, slot))
   }
 
   /** Takes the ended turn's requests off its card: the card itself when it stood for no other. */

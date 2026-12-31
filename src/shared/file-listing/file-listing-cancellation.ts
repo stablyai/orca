@@ -1,5 +1,5 @@
 /** Keep cancellation distinct through relay/main/renderer: readdir wraps budget failures as install-rg guidance, and Quick Open displays load errors verbatim. */
-export class FileListingCancelledError extends Error {
+class FileListingCancelledError extends Error {
   constructor(message = 'File listing cancelled') {
     super(message)
     this.name = 'FileListingCancelledError'
@@ -19,8 +19,4 @@ export function throwIfFileListingCancelled(signal?: AbortSignal): void {
   if (signal?.aborted) {
     throw fileListingCancellationError(signal)
   }
-}
-
-export function isFileListingCancellation(error: unknown): boolean {
-  return error instanceof FileListingCancelledError
 }
