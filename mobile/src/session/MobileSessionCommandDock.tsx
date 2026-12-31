@@ -45,6 +45,7 @@ import { MobileDictationLiveContext } from '../dictation/mobile-dictation-live-c
 import { heldPressStyle } from '../platform/held-press-long-press'
 import { getResponsiveLayoutMetrics } from '../layout/responsive-layout-metrics'
 import { useTerminalRailGround } from '../terminal/session/accessory-keys/terminal-rail-ground'
+import { terminalRailStylesSheet } from '../terminal/session/accessory-keys/terminal-rail-styles'
 import { terminalToolbarStylesSheet } from '../terminal/session/accessory-keys/terminal-toolbar-styles'
 import { useSideRailStrip } from '../layout/side-rail'
 import { useTerminalInInstalledApp } from '../terminal/session/accessory-keys/terminal-in-installed-app'
@@ -92,6 +93,7 @@ export function MobileSessionCommandDock({
       : session
   const inputStyles = useThemedStyles(composerInputStylesSheet)
   const toolbarStyles = useThemedStyles(terminalToolbarStylesSheet)
+  const railStyles = useThemedStyles(terminalRailStylesSheet)
   const offStyle = [inputStyles.disabled, DIM_FADE]
   const dockStyles = useThemedStyles(terminalDockStylesSheet)
   const rail = useSessionTerminalKeyRail(controller)
@@ -179,7 +181,7 @@ export function MobileSessionCommandDock({
       onDictationCancel={cancelDictation}
     />
   )
-  const pillButton = inRail ? [toolbarStyles.item, toolbarStyles.railItem] : inputStyles.ghostButton
+  const pillButton = inRail ? [toolbarStyles.item, railStyles.item] : inputStyles.ghostButton
   const liveField = (
     <LiveInputField
       controller={controller}
@@ -222,7 +224,7 @@ export function MobileSessionCommandDock({
                     <View
                       // The strip keeps the keyboard for all it holds.
                       ref={inRail ? undefined : keepsKeyboard}
-                      style={inRail ? toolbarStyles.railTrailing : dockStyles.toolbarTrailing}
+                      style={inRail ? railStyles.trailing : dockStyles.toolbarTrailing}
                     >
                       {mic(
                         inRail && dictationMode === 'hold'

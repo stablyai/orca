@@ -17,7 +17,7 @@ import {
   terminalAccessoryKeyAccessibilityLabel
 } from '../../key-input/terminal-key-definitions'
 import { TERMINAL_KEY_REACH, terminalDockStylesSheet } from './terminal-dock-styles'
-import { RAIL_PANEL_MAX_WIDTH } from './terminal-toolbar-styles'
+import { RAIL_PANEL_MAX_WIDTH } from './terminal-rail-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'

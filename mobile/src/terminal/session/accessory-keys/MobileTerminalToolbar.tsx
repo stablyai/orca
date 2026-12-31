@@ -1,10 +1,9 @@
 import type { MobileSessionGroups } from '../../../session/mobile-session-groups'
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useState, type ReactNode, type RefObject } from 'react'
 import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   View,
   type PressableProps,
   type ScrollViewInstance,
@@ -39,14 +38,8 @@ import {
   type TerminalToolbarItem,
   type TerminalToolbarModifierId
 } from '../../key-input/terminal-toolbar-items'
-import {
-  DEFAULT_DIRECTION_PAD_PLACEMENT,
-  loadTerminalDirectionPadPlacement,
-  saveTerminalDirectionPadPlacement,
-  type TerminalDirectionPadPlacement
-} from '../../key-input/terminal-direction-pad-placement'
+import { useDirectionPadPlacement } from './use-direction-pad-placement'
 import type { AgentSmartKey, AgentSmartKeySet } from '#shared/terminal/input/agent-smart-keys'
-import { MobileSessionSmartKeys } from './MobileSessionSmartKeys'
 import { MobileTerminalDirectionPad } from './MobileTerminalDirectionPad'
 import { MobileTerminalHistorySheet } from './MobileTerminalHistorySheet'
 import {
@@ -55,12 +48,10 @@ import {
   type TerminalHistorySendController
 } from './send-terminal-history-text'
 import { KeyReach } from './KeyReach'
-import { TerminalToolbarRail } from './TerminalToolbarRail'
-import { sideRailLayout } from '../../../layout/side-rail-strip'
-import { useSideRailStrip } from '../../../layout/side-rail'
+import { TerminalToolbarRail, useToolbarRailRoom } from './TerminalToolbarRail'
+import { ToolbarAgentKeys, ToolbarCustomLabel, ToolbarLabel } from './ToolbarItemFaces'
+import { RAIL_KEY_REACH, terminalRailStylesSheet } from './terminal-rail-styles'
 import {
-  DIRECTION_PAD_HEIGHT,
-  RAIL_KEY_REACH,
   TOOLBAR_HEIGHT,
   TOOLBAR_KEY_REACH,
   TOOLBAR_LEADING_OFFSET,
@@ -81,8 +72,6 @@ const KEY_ICONS = new Map<string, LucideIcon>([
   ['backspace', Delete],
   ['enter', CornerDownLeft]
 ])
-/** The longest word the strip fits at the size of its other keys. */
-const RAIL_LABEL_CHARS = 5
 const ARROW_KEY_IDS = ['arrowUp', 'arrowDown', 'arrowLeft', 'arrowRight']
 const MODIFIER_LABELS: Record<TerminalToolbarModifierId, string> = { ctrl: 'Ctrl', alt: 'Alt' }
 
@@ -145,6 +134,7 @@ export function MobileTerminalToolbar({
   onEnter: () => void
 }) {
   const styles = useThemedStyles(terminalToolbarStylesSheet)
+  const railStyles = useThemedStyles(terminalRailStylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const keepsKeyboard = useKeyboardPersistingTaps('always')
@@ -160,34 +150,19 @@ export function MobileTerminalToolbar({
   const [padAnchor, setPadAnchor] = useState<number | null>(null)
   // The room the items have, so spare room can take a few more keys.
   const [viewportWidth, setViewportWidth] = useState(0)
-  const [placement, setPlacement] = useState<TerminalDirectionPadPlacement>(
-    DEFAULT_DIRECTION_PAD_PLACEMENT
-  )
-  // A drag or lock that lands before the saved placement is read is newer than it.
-  const placementEditedRef = useRef(false)
-  useEffect(() => {
-    let stale = false
-    void loadTerminalDirectionPadPlacement().then((loaded) => {
-      if (!stale && !placementEditedRef.current) {
-        setPlacement(loaded)
-      }
-    })
-    return () => {
-      stale = true
-    }
-  }, [])
+  const [placement, persistPlacement] = useDirectionPadPlacement()
   const customById = new Map(customKeys.map((key) => [key.id, key]))
-  const strip = useSideRailStrip()
-  const overKeyboard = strip !== null && !sideRailLayout(strip, true).slots.includes('main')
-  // Over the keyboard the strip has no room for the arrows' own pad, so the D-pad button is back.
-  const railPad = rail && directionPadEnabled && !overKeyboard
+  const { railPad, arrowKeys, overKeyboard, railAnchor } = useToolbarRailRoom({
+    rail,
+    directionPadEnabled,
+    maxPadBottom,
+    width
+  })
   const items = resolveTerminalToolbarItems(toolbarItemIds, new Set(customById.keys())).filter(
     // The strip has its own Enter, and while typing the keyboard does.
     ({ id }) => !(rail && id === 'enter') && !(railPad && id === 'dpad')
   )
   // The open Shortcuts panel takes the pad's place, and gives it back.
-  // Sideways over the keyboard the terminal is too short to float it, so the arrows are keys.
-  const arrowKeys = rail && maxPadBottom > 0 && maxPadBottom < DIRECTION_PAD_HEIGHT
   const padShown =
     padOpen && !shortcutsOpen && !arrowKeys && items.some((item) => item.id === 'dpad')
   const pad = useFadePresence(padShown, MOTION_ROLES.menuOpen.fromScale)
@@ -208,7 +183,7 @@ export function MobileTerminalToolbar({
     (extra: StyleProp<ViewStyle> = null, off = !canSend) =>
     ({ pressed }: { pressed: boolean }) => [
       styles.item,
-      rail && [styles.railItem, overKeyboard && styles.railItemShort],
+      rail && [railStyles.item, overKeyboard && railStyles.itemShort],
       extra,
       pressed && styles.pressed,
       off && styles.disabled
@@ -216,16 +191,7 @@ export function MobileTerminalToolbar({
   const reach = rail ? RAIL_KEY_REACH : TOOLBAR_KEY_REACH
   const icon = (Icon: LucideIcon) => <Icon size={20} color={colors.textPrimary} strokeWidth={2} />
   const label = (text: string, armed = false) => (
-    <Text
-      style={[
-        rail ? styles.railItemText : styles.itemText,
-        rail && text.length > RAIL_LABEL_CHARS && styles.railItemTextLong,
-        armed && styles.itemTextArmed
-      ]}
-      numberOfLines={1}
-    >
-      {text}
-    </Text>
+    <ToolbarLabel text={text} armed={armed} rail={rail} />
   )
 
   const action = (id: TerminalToolbarActionId) => {
@@ -368,12 +334,7 @@ export function MobileTerminalToolbar({
         })}
       >
         <KeyReach {...reach} />
-        <Text
-          style={[styles.itemText, rail ? styles.railCustomText : styles.customItemText]}
-          numberOfLines={rail ? 2 : 1}
-        >
-          {key.label}
-        </Text>
+        <ToolbarCustomLabel text={key.label} rail={rail} />
       </Pressable>
     )
   }
@@ -391,28 +352,16 @@ export function MobileTerminalToolbar({
     }
   }
 
-  const persistPlacement = (next: TerminalDirectionPadPlacement, settled: boolean) => {
-    placementEditedRef.current = true
-    setPlacement(next)
-    if (settled) {
-      void saveTerminalDirectionPadPlacement(next).catch(() => {})
-    }
-  }
-
   const agentKeys = smartKeys ? (
-    <MobileSessionSmartKeys
+    <ToolbarAgentKeys
       keySet={smartKeys}
       disabled={!canSend}
-      groupStyle={[styles.smartGroup, rail && styles.railSmartGroup]}
-      keyStyle={[styles.smartKey, rail && styles.railSmartKey]}
-      wordStyle={rail && styles.railSmartWord}
-      reach={reach}
-      onPressIn={(key) => touch.arm(`smart:${key.id}`)}
-      onPress={(key, event) => touch.fire(`smart:${key.id}`, event, () => onSmartKey(key))}
+      rail={rail}
+      touch={touch}
+      onPress={onSmartKey}
     />
   ) : null
-  // Beside the strip the floating pad starts at the edge its button is on.
-  const anchor = rail ? (strip?.side === 'left' ? 0 : width) : padAnchor
+  const anchor = railAnchor ?? padAnchor
 
   return (
     <View>
@@ -451,7 +400,7 @@ export function MobileTerminalToolbar({
           cancelRepeat={cancelAccessoryRepeat}
         >
           {agentKeys}
-          {agentKeys ? <View style={styles.railDivider} /> : null}
+          {agentKeys ? <View style={railStyles.divider} /> : null}
           {items.map((item) =>
             arrowKeys && item.id === 'dpad' ? ARROW_KEY_IDS.map(builtInKey) : render(item)
           )}

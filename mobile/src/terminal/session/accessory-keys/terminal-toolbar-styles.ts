@@ -20,18 +20,6 @@ export const TOOLBAR_KEY_REACH = {
   right: spacing.xxs / 2
 }
 
-/** A round key in the side strip, and its inset from the capsule's edge, which it reaches out to. */
-const RAIL_KEY_SIZE = 42
-const RAIL_KEY_INSET = 3
-export const RAIL_KEY_REACH = {
-  top: 0,
-  bottom: 0,
-  left: RAIL_KEY_INSET,
-  right: RAIL_KEY_INSET
-}
-/** The Shortcuts panel beside the strip, on a screen wide enough to leave the terminal in view. */
-export const RAIL_PANEL_MAX_WIDTH = 420
-
 /** A D-pad key: a 44 pt touch target, as the HIG asks of every control. */
 const DIRECTION_PAD_KEY = 44
 const DIRECTION_PAD_GAP = spacing.xs
@@ -45,9 +33,6 @@ const PANEL_KEY_HEIGHT = 44
 
 export const DIRECTION_PAD_HEIGHT =
   DIRECTION_PAD_HANDLE_HEIGHT + spacing.xs + 3 * DIRECTION_PAD_KEY + 2 * DIRECTION_PAD_GAP
-
-// TextStyle doesn't name it; the page passes it on as CSS.
-const HYPHENATED: object = { hyphens: 'auto' }
 
 export const terminalToolbarStylesSheet = themedStyleSheet((colors, scheme) => ({
   // The chat composer's pill: its surface, edge and corner, so the terminal reads as the same app.
@@ -119,57 +104,6 @@ export const terminalToolbarStylesSheet = themedStyleSheet((colors, scheme) => (
   customItemText: {
     maxWidth: 120
   },
-  // The pill stood on end in the iPhone Duo's side strip.
-  rail: {
-    flex: 1,
-    minHeight: 0,
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.md
-  },
-  railCapsule: { flexShrink: 1, minHeight: 0, alignItems: 'stretch', overflow: 'hidden' },
-  railScroll: { flexShrink: 1, minHeight: 0 },
-  railItems: { paddingVertical: RAIL_KEY_INSET },
-  railItem: {
-    alignSelf: 'center',
-    width: RAIL_KEY_SIZE,
-    height: RAIL_KEY_SIZE,
-    paddingHorizontal: 0
-  },
-  // Cuts the last key in view in half there, which shows that more keys follow.
-  railItemShort: { height: RAIL_KEY_SIZE - 3 },
-  railItemText: {
-    color: colors.textPrimary,
-    fontSize: 14.5,
-    fontWeight: '500',
-    textTransform: 'lowercase'
-  },
-  railItemTextLong: { fontSize: 11 },
-  railCustomText: { fontSize: 11, lineHeight: 13, textAlign: 'center' },
-  railSmartGroup: { height: 'auto', flexDirection: 'column', paddingTop: spacing.sm },
-  railSmartKey: {
-    alignSelf: 'center',
-    width: RAIL_KEY_SIZE,
-    height: 'auto',
-    minHeight: RAIL_KEY_SIZE,
-    paddingHorizontal: 0,
-    paddingVertical: spacing.xxs,
-    backgroundColor: 'transparent'
-  },
-  // A word wider than the strip breaks in two.
-  railSmartWord: { ...HYPHENATED, width: RAIL_KEY_SIZE, fontSize: 11, textAlign: 'center' },
-  railDivider: {
-    alignSelf: 'center',
-    width: spacing.lgx,
-    height: StyleSheet.hairlineWidth,
-    marginVertical: spacing.xs,
-    backgroundColor: colors.composerBorder
-  },
-  railPad: { height: 112, alignItems: 'stretch' },
-  railPadKeys: { flex: 1 },
-  railPadRow: { flex: 1, flexDirection: 'row' },
-  railPadKey: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  railTrailing: { alignSelf: 'stretch' },
   // An open D-pad or Shortcuts panel: the composer control's fill.
   itemOpen: {
     backgroundColor: colors.composerControl
