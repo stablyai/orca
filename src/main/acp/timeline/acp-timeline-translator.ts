@@ -66,6 +66,7 @@ export class AcpTimelineTranslator {
   beforeUpdate?: (update: SessionUpdate | undefined) => void
   /** Runs for a card this session's own agent opens live, before the card joins a turn. */
   beforeRequest?: (request: AcpSteerReadRequest) => void
+  onHeldUsageLimit?: () => void
   private scheduleHoldUntil?: number
   private readonly agentTurns: AcpAgentTurns
   private readonly updateContext: AcpPreparedSessionUpdateContext
@@ -270,6 +271,13 @@ export class AcpTimelineTranslator {
     const failure = this.failures.resolveNotification(frame, this.emitStandardUpdate)
     events.push(...failure.events)
     if (failure.handled) {
+      if (
+        failure.held &&
+        extension?.disposition === 'map' &&
+        extension.failure?.stopReason === 'rate_limit'
+      ) {
+        this.onHeldUsageLimit?.()
+      }
       return events
     }
     const end = extension?.end

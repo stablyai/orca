@@ -78,6 +78,29 @@ describe('several messages sent while agy is replying', () => {
     })
   })
 
+  it('ends the turn at a usage limit agy reports without answering the messages sent behind it', async () => {
+    const h = await createAgyHarness()
+    h.send('m1', 'first question')
+    await tick()
+    h.send('m2', 'message m2')
+    h.send('m3', 'message m3')
+    await tick()
+    h.replyAs('step-3', '\n\u26a0 You have exhausted your quota on this model.\n')
+    await tick()
+    expect(h.turns.running).toBe(false)
+    expect(h.endedTurns()).toEqual(['m1'])
+    expect(h.settled()).toEqual({ m1: 'sent', m2: 'in m1', m3: 'in m1' })
+
+    // agy answers the last one only once the next prompt arrives.
+    h.send('m4', 'continue')
+    await tick()
+    h.reply('Going on.')
+    h.agent.reply(h.prompts[3]!, { stopReason: 'end_turn' })
+    await tick()
+    expect(h.replies()).toEqual([{ text: 'Going on.', turn: 'm4' }])
+    expect(h.endedTurns()).toEqual(['m1', 'm4'])
+  })
+
   it('stops a queued second message before it reaches the wire while settling the in-flight steer', async () => {
     const h = await createAgyHarness({ answersEarlier: false })
     await sendWhileReplying(h, ['m2'])

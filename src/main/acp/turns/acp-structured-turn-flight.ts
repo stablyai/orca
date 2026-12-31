@@ -290,6 +290,15 @@ export class AcpTurnFlight {
     }
   }
 
+  /** agy never answers a steer whose running request hits the usage limit. It keeps the message in
+   *  the conversation, so the turn ends here with every waiting steer in it. */
+  endAtUsageLimit(): void {
+    const { newest } = this.waiting
+    if (this.active?.settled && newest && !newest.settled && !this.ctx.isEnded()) {
+      this.onSteerAnswer(newest, { ok: true, result: { stopReason: 'end_turn' } })
+    }
+  }
+
   /** An earlier steer's answer waits for the last one's. The last one answered before its own
    *  reply began: the running turn took every waiting steer in. */
   private onSteerAnswer(
