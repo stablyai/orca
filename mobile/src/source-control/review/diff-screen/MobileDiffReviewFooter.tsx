@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useCallback, useLayoutEffect, useRef } from 'react'
 import { Pressable, View } from 'react-native'
 import { Check, ChevronLeft, ChevronRight, MessageSquare, Plus, X } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -25,6 +25,16 @@ type Props = {
   onClearSelection: () => void
 }
 
+/** Rests a bar's buttons for as long as a double tap takes. */
+function useTapRest() {
+  const until = useRef(0)
+  const rest = useCallback(() => {
+    until.current = performance.now() + SECOND_TAP_MS
+  }, [])
+  const isResting = useCallback(() => performance.now() < until.current, [])
+  return { rest, isResting }
+}
+
 export function MobileDiffReviewFooter({
   busyAction,
   item,
@@ -41,12 +51,9 @@ export function MobileDiffReviewFooter({
   const insets = useSafeAreaInsets()
   // Another button comes up under the finger with the next file, and when picked lines are let go or an agent
   // edits them away: a tap meant for the last one must not stage, mark or skip a file.
-  const restUntil = useRef(0)
-  const rest = () => {
-    restUntil.current = performance.now() + SECOND_TAP_MS
-  }
+  const { rest, isResting } = useTapRest()
   const unlessResting = (press: () => void) => () => {
-    if (performance.now() >= restUntil.current) {
+    if (!isResting()) {
       press()
     }
   }
@@ -56,7 +63,7 @@ export function MobileDiffReviewFooter({
       press()
     })
   const hasSelection = selection !== null
-  useLayoutEffect(() => (hasSelection ? rest : undefined), [hasSelection])
+  useLayoutEffect(() => (hasSelection ? rest : undefined), [hasSelection, rest])
   // A conflicted or submodule-only change can't be staged here, so it just moves on.
   const stages = item.scope === 'unstaged' && item.canStage
   const primary = stages
