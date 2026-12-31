@@ -23,15 +23,18 @@ function nextSlackApps(bot: Pick<Bot, 'slack' | 'slackApps'>, set: BotSlackApp):
     : [...apps, set]
 }
 
-/** Whether `teamId` would be past the workspaces the cloud is told of; one still waiting for approval counts. */
+/** Whether `teamId` is new to the bot and past what the cloud is told of; one waiting for approval counts. */
 export function pastSlackLimit(
   runtime: { parts: { bots: Pick<RuntimeBotsPart, 'records'> } },
   botId: string,
   teamId: string
 ): boolean {
   const bot = runtime.parts.bots.records.list().find((saved) => saved.id === botId)
-  const told = bot ? slackRows(bot).teamIds.slice(0, BOT_MAX_CONNECTOR_WORKSPACES) : []
-  return told.length === BOT_MAX_CONNECTOR_WORKSPACES && !told.includes(teamId)
+  if (!bot || botSlackApps(bot).some((app) => app.teamId === teamId)) {
+    return false
+  }
+  const others = slackRows(bot).teamIds.filter((id) => id !== teamId)
+  return others.length >= BOT_MAX_CONNECTOR_WORKSPACES
 }
 
 type SlackRecordChange =
