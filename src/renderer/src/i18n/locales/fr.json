@@ -2100,6 +2100,7 @@
       "onlyForBot": "Uniquement pour {{name}}",
       "permissionDefaultTooltipTeamDisabled": "Votre équipe a désactivé « {{configured}} ». Le bot démarre donc en mode « {{mode}} ».",
       "fileChangedOnDisk": "{{file}} a été modifié sur le disque.",
+      "soulEditKept": "Votre modification est conservée. Rouvrez Âme pour l’enregistrer.",
       "pictureCurrent": "Image actuelle",
       "agent": "Agent",
       "agentModelDescription": "S’applique aux chats des bots et aux automatisations. Les Home Chats et groupes existants sont mis à jour au prochain message.",
