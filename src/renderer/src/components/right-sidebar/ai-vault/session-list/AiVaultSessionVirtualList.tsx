@@ -341,7 +341,7 @@ export function AiVaultSessionVirtualList({
         {!loading && sessionsCount === 0 && !error ? (
           <EmptyState
             title={
-              blockedReason ??
+              blockedReason ||
               t(
                 'auto.components.right.sidebar.AiVaultPanel.noAgentSessionsFound',
                 'No agent sessions found'
