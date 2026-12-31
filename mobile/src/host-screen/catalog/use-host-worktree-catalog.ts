@@ -334,6 +334,7 @@ export function useHostWorktreeCatalog(args: {
     // When the shown rows were read, possibly at an earlier launch.
     readAt: catalog.data ? catalog.dataUpdatedAt : null,
     launcherWorktrees: catalog.data?.worktrees ?? state.worktrees,
+    launcherWorktreesLoading: catalog.isPending,
     localChatRows,
     serverChatRows,
     ...discovery

@@ -51,7 +51,7 @@ function isPermanentCorruptSqliteError(error: unknown): boolean {
   return PERMANENT_CORRUPT_SQLITE_RE.test(message)
 }
 
-export type AntigravitySummaryColumn = 'workspaces' | 'titles'
+type AntigravitySummaryColumn = 'workspaces' | 'titles'
 
 /**
  * Scan-scoped reader that routes both local and WSL conversation_summaries.db queries off the

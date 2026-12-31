@@ -166,6 +166,7 @@ function useFeedHostListSections({
   refreshGeneration,
   hidden = false
 }: BaseListInputs): HostListSections {
+  const t = useMobileTranslation()
   const collapsedGroups = useCollapsedGroups(state)
   const domains = feed?.kind === 'ready' ? feed.domains : null
   // The catalog installed with the rows; a desktop that predates it answers mobileRelay.projectSections.
@@ -214,7 +215,8 @@ function useFeedHostListSections({
             repoHostIdByRepoId: state.repoHostIdByRepoId,
             search: state.search,
             projectGroups: catalog.projectGroups,
-            repos: catalog.repos
+            repos: catalog.repos,
+            t
           })
         : preFeed
           ? buildPreFeedSections({
@@ -238,7 +240,8 @@ function useFeedHostListSections({
       state.view,
       state.repoHostIdByRepoId,
       state.search,
-      lastVisited
+      lastVisited,
+      t
     ]
   )
 

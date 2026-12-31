@@ -1,5 +1,6 @@
 // The few tidy-ups that run at once across bots; the rest wait their turn, Tidy now first.
 import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
+import { sharedPromiseSettlementWaiters } from '#shared/concurrency/promise-settlement-waiters'
 import { awakeClock, type BackgroundRunPower } from '../automations/bot-background-run'
 import { isHostShuttingDown } from '../../host/host-shutdown-state'
 
@@ -108,16 +109,10 @@ export class TidyUpReads {
   /** `promise`, or a rejection once the limit passes; the read itself is left to settle alone. */
   read<T>(promise: Promise<T>): Promise<T> {
     const { signal } = this
-    if (signal.aborted) {
-      return Promise.reject(signal.reason)
-    }
-    return new Promise<T>((resolve, reject) => {
-      const cutOff = (): void => reject(signal.reason)
-      signal.addEventListener('abort', cutOff, { once: true })
-      promise.then(
-        (value) => (signal.removeEventListener('abort', cutOff), resolve(value)),
-        (error: unknown) => (signal.removeEventListener('abort', cutOff), reject(error))
-      )
+    return sharedPromiseSettlementWaiters(promise).wait({
+      signal,
+      deferSettled: true,
+      createAbortError: () => signal.reason
     })
   }
 

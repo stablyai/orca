@@ -3648,6 +3648,10 @@
     },
     "projects": {
       "showCheckouts": "Checkouts für {{name}} anzeigen",
+      "thisComputer": "Dieser Computer",
+      "machineCheckoutCount": "{{name}} ({{count}})",
+      "moreMachines": "+{{count}} weitere",
+      "checkoutsOnMachines": "{{count}} Checkouts: {{machines}}",
       "scripts": "Skripte",
       "overviewDescription": "Wähle ein Projekt, um Repositorys, Secrets, Hooks und Arbeitsbereich-Standards zu bearbeiten."
     },
@@ -6703,7 +6707,7 @@
         "pr": {
           "merge": {
             "state": {
-              "a80132573b": "GitHub ermittelt noch den Merge-Status dieses Pull Requests",
+              "a80132573b": "GitHub prüft, ob dieser Pull Request gemergt werden kann. Zum erneuten Prüfen aktualisieren.",
               "f958920f3a": "Wird geprüft",
               "9bd983ce8f": "Laut GitHub ist ein Merge dieses PRs möglich, aber es laufen noch Checks",
               "4e2507176b": "Checks ausstehend",
@@ -26116,6 +26120,14 @@
         "movingTo": "Wird nach {{computer}} verschoben…",
         "unpaired": "Dieser Chat ist auf {{computer}}, das nicht mehr gekoppelt ist.",
         "deleted": "Dieser Chat wurde auf {{computer}} gelöscht."
+      },
+      "terminalInstall": {
+        "installing": "{{agent}} wird installiert",
+        "terminal": "Wird in einem Terminal installiert.",
+        "pairedTerminal": "Wird in einem Terminal auf dem Computer installiert, auf dem dieser Chat läuft.",
+        "website": "Öffnet die Website von {{agent}}.",
+        "orCheckCommand": "Oder den Befehl unter Einstellungen › Agenten prüfen",
+        "checkCommand": "Den Befehl unter Einstellungen › Agenten prüfen"
       }
     },
     "tab": {
@@ -37896,10 +37908,20 @@
     "description": "Wähle einen Arbeitsbereich auf demselben Host."
   },
   "pullRequestSidebar": {
+    "changes": "Änderungen",
     "checksPassed": "{{count}} bestanden",
+    "couldNotLoadChanges": "Geänderte Dateien konnten nicht geladen werden",
     "couldNotLoadChecks": "Checks konnten nicht geladen werden",
+    "loadingChangedFiles": "Geänderte Dateien werden geladen",
     "loadingChecks": "Checks werden geladen",
+    "noChangedFiles": "Keine geänderten Dateien",
     "noChecksYet": "Noch keine Checks",
-    "openOnProvider": "Auf {{provider}} öffnen"
+    "openOnProvider": "Auf {{provider}} öffnen",
+    "retry": "Erneut versuchen",
+    "statusChangeFailed": "Status konnte nicht geändert werden",
+    "statusRefreshFailed": "Status konnte nicht aktualisiert werden",
+    "writePermissionDenied": "Du hast keine Berechtigung, diesen {{review}} zu ändern.",
+    "writeUnreachable": "{{host}} ist nicht erreichbar.",
+    "writeFailureDetails": "Details"
   }
 }

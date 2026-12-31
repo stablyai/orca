@@ -41,6 +41,8 @@ import { ItemWaitChatOpener } from './MobileItemWaitLines'
 import { MobileBotItemCommentBox } from './MobileBotItemCommentBox'
 import { botItemOpenAsk, useMobileBotItemAskSlot } from './MobileBotItemAskCard'
 import { botItemAskCardKey } from './bot-item-ask-card-drafts'
+import { returnPhoneBotItemWords } from './phone-bot-item-refused-reply'
+import { failToast } from '../../components/feedback/fail-toast'
 import { useHeldBotItemMoves } from './bot-item-held-moves'
 import { MobileNativeChatOpenFileContext } from '../../session/native-chat/links/mobile-native-chat-open-file-context'
 import type { OpenBotItemFileOptions } from './bot-item-file-open'
@@ -64,7 +66,8 @@ import { MobileBotItemStepRow } from './MobileBotItemStepRow'
 import { useBotItemPageTitleScroll } from './use-bot-item-page-title-scroll'
 import { MobileBotItemDescription } from './MobileBotItemDescription'
 import { usePhoneBotItemPendingComments } from './use-phone-bot-item-pending-comments'
-import { useBotItemCommentDraftEmpty } from './bot-item-comment-drafts'
+import { botItemCommentDraftKey, useSavedBotItemCommentDrafts } from './bot-item-comment-drafts'
+import { useMobileNativeChatDraftHasText } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-store'
 import { useMobileNativeChatDraftInputs } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
 import { useBotItemQuestionSteps } from './use-phone-bot-item-question-steps'
 import { MobileNativeChatRidingColumn } from '../../session/native-chat/composer/menus/MobileNativeChatRidingColumn'
@@ -139,6 +142,8 @@ export function MobileBotItemPage({
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   // One item on one host: its view, its pending comments and its asks' held answers.
   const itemKey = botItemAskCardKey(hostKey, bot.id, uid)
+  const draftKey = botItemCommentDraftKey(itemKey)
+  useSavedBotItemCommentDrafts(draftKey)
   const row = rowOf(uid)
   const view = usePhoneBotItemView({ client, itemKey, uid, row, reads })
   const closes = useHeldItemCloses(hostKey)
@@ -157,9 +162,10 @@ export function MobileBotItemPage({
     key: itemKey,
     uid,
     events: view.events,
+    reading: view.fromRow && !view.failed,
     hostName,
     showToast,
-    draftKey: itemKey,
+    draftKey,
     shareViewer: bot.shareViewer
   })
   // Its newest activity comes first only while the owner hasn't seen it, and a question is docked in sight.
@@ -193,9 +199,9 @@ export function MobileBotItemPage({
   }
   // `waitingLine`: the question the comment box names, until a reply is on its way.
   // Its words and photos, as the comment box keeps them: a draft's start takes the line named then.
-  const noWords = useBotItemCommentDraftEmpty(itemKey)
-  const photos = useMobileNativeChatDraftInputs(uid, 'images')
-  const boxEmpty = noWords && photos.length === 0
+  const hasWords = useMobileNativeChatDraftHasText(draftKey)
+  const photos = useMobileNativeChatDraftInputs(draftKey, 'images')
+  const boxEmpty = !hasWords && photos.length === 0
   const { sent, quick, fromBox, waitingLine, replyMark } = useBotItemQuestionSteps(
     itemKey,
     view.askKnown ? view.item : null,
@@ -213,17 +219,34 @@ export function MobileBotItemPage({
   const replying =
     afterClose !== view.item ||
     pending.shown.some((entry) => isBotItemReplyingTo(entry, openAsk?.askId ?? null))
+  const rides = roomBelow !== undefined
+  const columnRef = useRef<HostInstance>(null)
+  const keyboardLift = useMobileSessionKeyboardLift(roomBelow ?? 0, columnRef, rides)
+  const commentField = useRef<TextInputInstance>(null)
   const { askOpen, askShown, ...ask } = useMobileBotItemAskSlot({
     itemKey,
     ask: openAsk,
     online,
+    hostName,
     replying,
     host: view.item && !view.fromRow ? { item: view.item, events: view.events } : null,
     send: quick,
+    onWordsLeft: ({ words, replaced }) => {
+      returnPhoneBotItemWords(itemKey, draftKey, words)
+      // Typing goes on where the words went.
+      if (keyboardLift > 0) {
+        commentField.current?.focus()
+      }
+      if (replaced) {
+        failToast(
+          showToast,
+          t('bots.items.ask.replaced', 'The agent asked a new question. Read it, then reply.')
+        )
+      }
+    },
     commentScope: `bot-item-comment:${itemKey}`,
     hasDraft: !boxEmpty
   })
-  const commentField = useRef<TextInputInstance>(null)
   const allowHostFiles = !bot.shareViewer
   // Links stay confined, attachment cards use the store route, and owner comments open host files.
   const openLinkFile = useCallback((path: string) => onOpenFile(path), [onOpenFile])
@@ -243,13 +266,11 @@ export function MobileBotItemPage({
   })
   const shownItem = itemOnceAnswered(item, replying)
   const titleScroll = useBotItemPageTitleScroll(jump)
-  const rides = roomBelow !== undefined
-  const columnRef = useRef<HostInstance>(null)
-  const keyboardLift = useMobileSessionKeyboardLift(roomBelow ?? 0, columnRef, rides)
   // The keyboard covers the row under the box, or in a sheet hides it; the header then names the place itself.
   const keyboardUp = useKeyboardOcclusion() > 0
   const [stepRowHeight, setStepRowHeight] = useState(0)
   const covered = stepper ? stepRowHeight : 0
+  const columnPad = rides ? Math.max(0, keyboardLift - covered) : undefined
   const stepRow =
     stepper && (rides || !keyboardUp) ? (
       <View onLayout={(event) => setStepRowHeight(event.nativeEvent.layout.height)}>
@@ -307,7 +328,7 @@ export function MobileBotItemPage({
         {back}
         <MobileNativeChatRidingColumn
           columnRef={columnRef}
-          keyboardLift={rides ? Math.max(0, keyboardLift - covered) : undefined}
+          keyboardLift={columnPad}
           below={(roomBelow ?? 0) + covered}
         >
           <View style={styles.scroll}>
@@ -443,6 +464,8 @@ export function MobileBotItemPage({
           </View>
           <MobileBotItemDock
             asking={askShown}
+            typing={keyboardLift > 0}
+            pad={columnPad ?? 0}
             card={ask.card}
             strip={ask.strip}
             stepRow={stepRow}

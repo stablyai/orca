@@ -6,7 +6,6 @@ import {
 import type { AgentHookEdit } from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 import {
   AGENT_HOOK_TARGETS,
-  isAgentHookTarget,
   type AgentHookInstallStatus,
   type AgentHookTarget
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
@@ -229,7 +228,7 @@ export function prepareAgentHookEdit(
         }
       }
       // Queue in commit order, before Agent View or any other side effect can yield.
-      const agents = change.remove ? change.targets.filter(isAgentHookTarget) : [...change.targets]
+      const agents = [...change.targets]
       const full =
         !change.remove &&
         (edit.agentStatusHooksEnabled === false || needsFullHookReconcile(previous, result, edit))

@@ -8,6 +8,7 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { RisenSheetRows, useHoldTaps } from '../bottom-drawer/second-tap-guard'
 import { glassFillEdge } from '../glass/glass-surface'
 import { MobilePendingButton } from '../controls/MobilePendingButton'
+import { useTapAfterFlick } from '../list/use-tap-after-flick'
 import { AlertCard } from './AlertCard'
 
 type ContentProps = {
@@ -61,6 +62,25 @@ export function ConfirmContent({
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const holdTaps = useHoldTaps()
+  // Pulling a sheet with unsaved text brings the question up, and its answer comes right behind.
+  const cancel = useTapAfterFlick(() => {
+    holdTaps()
+    onCancelPress?.()
+    onCancel()
+  }, confirmInSheet?.busy === true)
+  const confirm = useTapAfterFlick(
+    () => {
+      holdTaps()
+      if (destructive) {
+        triggerMediumImpact()
+      }
+      onConfirm?.()
+      if (!confirmInSheet) {
+        onCancel()
+      }
+    },
+    confirmInSheet !== undefined && (confirmInSheet.busy || !confirmInSheet.ready)
+  )
   const messageStyle = [styles.message, styles.text, media ? styles.centred : null]
   const messageLines = typeof message === 'string' || !message ? null : keyedMessageLines(message)
   return (
@@ -92,11 +112,7 @@ export function ConfirmContent({
             label={cancelLabel ?? t('common.cancel', 'Cancel')}
             numberOfLines={0}
             disabled={confirmInSheet?.busy}
-            onPress={() => {
-              holdTaps()
-              onCancelPress?.()
-              onCancel()
-            }}
+            {...cancel}
             spinnerColor={colors.textPrimary}
             style={[styles.button, styles.quietButton]}
             labelStyle={styles.quietText}
@@ -107,16 +123,7 @@ export function ConfirmContent({
           numberOfLines={0}
           pending={confirmInSheet?.busy}
           disabled={confirmInSheet?.ready === false}
-          onPress={() => {
-            holdTaps()
-            if (destructive) {
-              triggerMediumImpact()
-            }
-            onConfirm?.()
-            if (!confirmInSheet) {
-              onCancel()
-            }
-          }}
+          {...confirm}
           spinnerColor={destructive ? colors.statusRed : colors.onAccent}
           style={[styles.button, destructive ? styles.quietButton : styles.confirmButton]}
           labelStyle={destructive ? styles.destructiveText : styles.confirmText}

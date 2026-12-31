@@ -88,7 +88,7 @@ export type SidebarRowPlanInputs = {
   worktreeMap: Map<string, Worktree>
   nestLineage: boolean
   projectGroups: readonly ProjectGroup[]
-  placeholderRepoIds: ReadonlySet<string>
+  placeholderRepos: ReadonlyMap<string, Repo>
   importedWorktreesByRepo: ReadonlyMap<string, ImportedWorktreesCardCandidate>
   newExternalWorktreesInboxByRepo: ReadonlyMap<string, NewExternalWorktreesInboxCandidate>
   pendingCreations: readonly PendingCreationRef[]
@@ -124,7 +124,7 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
     projectOrderBy,
     worktreeMap,
     projectGroups,
-    placeholderRepoIds,
+    placeholderRepos,
     importedWorktreesByRepo,
     newExternalWorktreesInboxByRepo,
     pendingCreations,
@@ -185,7 +185,7 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
         prGroupOf,
         workspaceStatuses,
         projectIndex,
-        placeholderRepoIds,
+        placeholderRepos,
         importedWorktreesByRepo,
         newExternalWorktreesInboxByRepo,
         pendingByRepo,

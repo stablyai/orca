@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto'
+import { dirname } from 'node:path'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { NODE_RUNTIME_DARWIN_MINIMUM_OS } from '../../../../shared/node-runtime/node-runtime-pin'
 import { compareDottedVersions } from '../../../orcad/native-runtime/native-host-abi'
 import { recordBunAotFallback } from '../../../bun-runtime/bun-aot-runtime-health'
 import { resolveDaemonJitRuntimePath } from '../../../../shared/runtime/desktop-bun-aot-runtime'
 import { getMacDaemonBundleRoot } from './macos-daemon-bundle'
+import { loadDaemonSocketBindRefusal } from '../../endpoint/publication/daemon-unix-socket-path'
 import { startNodeDaemonStandby } from './macos-daemon-bundle-preparation'
 import { claimReadyMacDaemonJitCopy } from './macos-daemon-jit-copy'
 import { markMacDaemonJitUsable } from './macos-daemon-jit-usability'
@@ -68,6 +70,11 @@ export async function launchMacDaemonFromStableBundle(
       }
     }
     if (result.kind === 'launched' || result.reason === 'endpoint-taken') {
+      return result
+    }
+    // A refused socket path fails every runtime alike, so it says nothing about Bun.
+    if (await loadDaemonSocketBindRefusal(dirname(options.socketPath))) {
+      void standby.discard()
       return result
     }
     const standbyCopy = await standby.settled()
