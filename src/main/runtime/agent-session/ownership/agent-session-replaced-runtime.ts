@@ -2,7 +2,10 @@
 // Attribute only runtimes this host replaced; terminal claims and unknown owners provide no such evidence.
 
 import { providerRelayKeptFromLastRun } from '../../../provider-relay/app-provider-relays'
-import { agentSessionRunPlacement } from '#shared/agent-session/lifecycle/agent-session-run-placement'
+import {
+  agentSessionRunPlacement,
+  deathEvidenceEndsRun
+} from '#shared/agent-session/lifecycle/agent-session-run-placement'
 import type { AgentSessionOrcaStopCause } from '#shared/agent-session/lifecycle/stopping/agent-session-orca-stop'
 import {
   listUncachedAgentSessionConversations,
@@ -42,13 +45,15 @@ export function agentSessionReplacedRuntimes(
     const { sessionId, ownerObservation: lease, currentFence } = conversation
     const placement =
       lease.ownerProcess === null &&
-      (lease.claimStatus === 'released' || lease.claimStatus === 'reserved') &&
-      lease.deathEvidence === null
+      (lease.claimStatus === 'released' || lease.claimStatus === 'reserved')
         ? agentSessionRunPlacement(conversation)
         : null
     const owner =
       lease.ownerProcess ??
-      (placement?.kind === 'relayed' && !placement.rootExited && !placement.outcomeLost
+      (placement?.kind === 'relayed' &&
+      !placement.rootExited &&
+      !placement.outcomeLost &&
+      !deathEvidenceEndsRun(lease.deathEvidence, placement.fence)
         ? placement.agent
         : null)
     // Exclude terminal claims, other hosts and this process's reinstalled runtime, which may still own a live transport.

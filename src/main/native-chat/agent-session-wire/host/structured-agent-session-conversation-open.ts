@@ -5,7 +5,10 @@ import { prWatchStorage } from '../../../github/pr-watch/pr-watch-storage'
 // other unhanded sends are rejected (journal-unsent-send-hold.ts / queued-message-pause.ts).
 // Settlement needs no lease and starts no provider child.
 
-import { agentSessionRunPlacement } from '#shared/agent-session/lifecycle/agent-session-run-placement'
+import {
+  agentSessionRunPlacement,
+  deathEvidenceEndsRun
+} from '#shared/agent-session/lifecycle/agent-session-run-placement'
 import { keptRunningProviderRelayPid } from '../../../provider-relay/app-provider-relays'
 import { structuredAgentSessionKeptAtOpen } from './structured-agent-session-kept-at-open'
 import type { JournalSqlDatabase } from '../../agent-session-journal/database/journal-sql-database'
@@ -198,6 +201,9 @@ export async function openStructuredAgentSessionConversationJournal(
     let settled: Omit<OpenedStructuredAgentSessionConversation, 'session'> = {}
     if (!options.acquisition && !kept) {
       settled = await settleGoneGeneration(deps, record, journal, { ...options, readHistory: true })
+      if (!settled.incomplete) {
+        await endGoneRunRecovery(deps, record)
+      }
     }
     try {
       if (options.signal?.aborted) {
@@ -266,8 +272,11 @@ export async function settleGoneStructuredAgentSessionGeneration(
   const settled = await settleGoneGeneration(deps, r, session.journal, {
     readHistory: !session.child
   })
-  if (!settled.incomplete && !session.child) {
-    deps.onKeptAgentGone?.(sessionId, r.currentFence, session.journal)
+  if (!settled.incomplete) {
+    await endGoneRunRecovery(deps, r)
+    if (!session.child) {
+      deps.onKeptAgentGone?.(sessionId, r.currentFence, session.journal)
+    }
   }
   return settled.pendingGoneRunRepair
 }
@@ -316,7 +325,6 @@ async function settleGoneGeneration(
     const cap = fg && transient && !repaired && prove ? running?.item : undefined
     const rep = deps.store?.replacedRuntime(record.sessionId)
     const p = await pendingRepair.settleStaleAndCapturePendingRepair(record, journal, rep, cap)
-    await endGoneRunRecovery(deps, record)
     return p ? { pendingGoneRunRepair: p } : {}
   } catch (error) {
     assertCurrent?.()
@@ -329,12 +337,17 @@ async function settleGoneGeneration(
   }
 }
 
+/** Only for a run its daemon proved gone: a failed start's death evidence says nothing about it. */
 async function endGoneRunRecovery(
   deps: Parameters<typeof settleGoneGeneration>[0],
   record: AgentSessionConversationView
 ): Promise<void> {
   const run = agentSessionRunPlacement(record)
-  if (run?.kind !== 'relayed' || !run.agent.runtime || record.ownerObservation.deathEvidence) {
+  if (
+    run?.kind !== 'relayed' ||
+    !run.agent.runtime ||
+    deathEvidenceEndsRun(record.ownerObservation.deathEvidence, run.fence)
+  ) {
     return
   }
   const { sessionId } = record

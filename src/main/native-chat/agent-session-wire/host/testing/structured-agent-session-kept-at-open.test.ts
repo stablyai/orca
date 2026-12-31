@@ -572,8 +572,10 @@ it.skipIf(process.platform === 'win32')(
       await import('../../../../runtime/agent-session/records/agent-session-record-command')
     const { settleFailedAgentSessionAcquisition } =
       await import('../../../../runtime/agent-session/ownership/agent-session-acquisition-failure-settlement')
-    const { openStructuredAgentSessionConversationJournal } =
-      await import('../structured-agent-session-conversation-open')
+    const {
+      openStructuredAgentSessionConversationJournal,
+      resettleOpenStructuredAgentSessionConversation
+    } = await import('../structured-agent-session-conversation-open')
     const { currentPlacementKey } =
       await import('../../../../provider-relay/provider-relay-placed-records')
 
@@ -627,50 +629,76 @@ it.skipIf(process.platform === 'win32')(
     expect(current().lease).toMatchObject({ claimStatus: 'released', ownerProcess: null })
     expect(nextLaunchRuntime()).toBe('runtime-1')
 
-    // A start the silent daemon refuses proves no exit either.
-    const { record: reserved } = reserveAgentSessionOwner({
-      record: current(),
-      expectedFence: 4,
-      probe: { outcome: 'reservation-unused' },
-      reservation: {
+    const failStart = (operationId: string, exitProof: 'unproven' | 'processless') => {
+      const { record: reserved } = reserveAgentSessionOwner({
+        record: current(),
+        expectedFence: current().lease.runtimeFence,
+        probe: { outcome: 'reservation-unused' },
+        reservation: {
+          spawnToken: 'refused-start',
+          handoffOperationId: operationId,
+          claimKeyId: 'k2',
+          now: 11,
+          leaseTtlMs: 10
+        }
+      })
+      state.records.set(SESSION, reserved)
+      const whileReserved = nextLaunchRuntime()
+      state.operations.set(agentSessionOperationKey('caller', operationId), {
+        callerKey: 'caller',
+        operationId,
+        fingerprint: 'fp',
+        operationTimestamp: 11,
+        recordedAt: 11,
+        expiresAt: 100,
+        outcome: { status: 'pending' }
+      })
+      settleFailedAgentSessionAcquisition(state, {
+        sessionId: SESSION,
+        fence: reserved.lease.runtimeFence,
         spawnToken: 'refused-start',
-        handoffOperationId: 'start-1',
-        claimKeyId: 'k2',
-        now: 11,
-        leaseTtlMs: 10
+        callerKey: 'caller',
+        operationId,
+        outcome: { status: 'failed', code: 'agent_session_operation_invalid' },
+        exitProof,
+        now: 12
+      })
+      return [whileReserved, nextLaunchRuntime()]
+    }
+    const released = current()
+    // A start that failed, before or after its spawn, proves nothing about the older run.
+    expect(failStart('start-1', 'unproven')).toEqual(['runtime-1', 'runtime-1'])
+    expect(failStart('start-2', 'processless')).toEqual(['runtime-1', 'runtime-1'])
+    const unsettled = current()
+    expect(unsettled.lease.deathEvidence?.kind).toBe('pid-absent')
+
+    // The run's own exit ends its recovery, also once a later start replaced that evidence.
+    state.records.set(SESSION, {
+      ...released,
+      lease: {
+        ...released.lease,
+        deathEvidence: {
+          kind: 'exit-observed',
+          detail: 'exited',
+          observedAt: 10,
+          ownerFence: live.lease.runtimeFence
+        }
       }
     })
-    state.records.set(SESSION, reserved)
-    expect(nextLaunchRuntime()).toBe('runtime-1')
-    state.operations.set(agentSessionOperationKey('caller', 'start-1'), {
-      callerKey: 'caller',
-      operationId: 'start-1',
-      fingerprint: 'fp',
-      operationTimestamp: 11,
-      recordedAt: 11,
-      expiresAt: 100,
-      outcome: { status: 'pending' }
-    })
-    settleFailedAgentSessionAcquisition(state, {
-      sessionId: SESSION,
-      fence: 5,
-      spawnToken: 'refused-start',
-      callerKey: 'caller',
-      operationId: 'start-1',
-      outcome: { status: 'failed', code: 'agent_session_operation_invalid' },
-      exitProof: 'unproven',
-      now: 12
-    })
-    expect(nextLaunchRuntime()).toBe('runtime-1')
+    expect(nextLaunchRuntime()).toBeUndefined()
+    expect(failStart('start-3', 'processless')).toEqual([undefined, undefined])
+    state.records.set(SESSION, unsettled)
 
     const journalDatabase = await openTestAgentSessionDatabase(root)
     const { logger, entries } = recordingStructuredAgentSessionLogger()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the open reads only these store members
+    const openDeps = { journalDatabase, logger, store: store as never }
     const open = async () => {
       const { session } = await openStructuredAgentSessionConversationJournal(
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the open reads only these store members
-        { journalDatabase, logger, store: store as never },
+        openDeps,
         store.getConversation()
       )
+      await resettleOpenStructuredAgentSessionConversation(openDeps, SESSION, session)
       await session.journal.close()
     }
     await open()

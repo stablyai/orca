@@ -16,6 +16,7 @@ import {
 } from '#shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import type { AgentSessionRewindRecord } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import {
+  deathEvidenceEndsRun,
   withEndedPooledRunPart,
   withoutRelayedRunRuntime,
   withRelayedRunRootExited
@@ -289,9 +290,9 @@ export function applyAgentSessionRecordCommand(
       next = withEndedPooledRunPart(record, command.workload)
       break
     case 'gone-run-settled':
-      // Death evidence already ends recovery; a live owner is a later run's.
+      // The run's own death evidence already ends recovery; a live owner is a later run's.
       next =
-        record.lease.deathEvidence === null &&
+        !deathEvidenceEndsRun(record.lease.deathEvidence, command.fence) &&
         (record.lease.ownerProcess === null || record.lease.handoffStage === 'recovering')
           ? withoutRelayedRunRuntime(record, command.fence)
           : record

@@ -130,6 +130,17 @@ export function deathEvidenceProvesRelayedRootExit(
   )
 }
 
+/** Whether death evidence is about the run at `fence`, not another start; evidence without a fence (older builds) ends any run. */
+export function deathEvidenceEndsRun(
+  deathEvidence: Pick<AgentSessionDeathEvidence, 'ownerFence'> | null | undefined,
+  fence: number
+): boolean {
+  return (
+    !!deathEvidence &&
+    (deathEvidence.ownerFence === undefined || deathEvidence.ownerFence === fence)
+  )
+}
+
 /** Record proven root exit on a non-pooled relayed run so an unreachable old daemon never wedges restarts. */
 export function withRelayedRunRootExited<R extends { lastRunPlacement?: unknown }>(
   record: R,
