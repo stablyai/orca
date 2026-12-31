@@ -96,6 +96,36 @@ describe('moving a compressed Codex thread into another account home', () => {
     )
   })
 
+  it('brings the rollouts a side chat continues from, even when the target already holds it', async () => {
+    const [parentThread, parentId, grandparent] = [
+      '01a1873b-0000-7641-926c-60dddd810001',
+      '01a1873b-0000-7641-926c-60dddd810002',
+      '01a1873b-0000-7641-926c-60dddd810003'
+    ]
+    const meta = (base: string) =>
+      `${JSON.stringify({ type: 'session_meta', payload: { history_mode: 'paginated', history_base: { thread_id: base } } })}\n`
+    const parent = `rollout-2026-10-29T09-00-00-${parentThread}_${parentId}.jsonl`
+    const archived = `rollout-2026-10-28T09-00-00-${grandparent}.jsonl`
+    await rollout(from, meta(parentId), plain)
+    await rollout(to, meta(parentId), plain)
+    await rollout(from, meta(grandparent), parent)
+    await mkdir(join(from, 'archived_sessions'))
+    // A cycle back to the parent must end the walk.
+    await writeFile(join(from, 'archived_sessions', archived), meta(parentId))
+
+    await move()
+
+    expect(await readFile(at(to, parent), 'utf8')).toBe(meta(grandparent))
+    expect(await readFile(join(to, 'archived_sessions', archived), 'utf8')).toBe(meta(parentId))
+    expect(await readFile(at(from, parent), 'utf8')).toBe(meta(grandparent))
+    expect(await readdir(join(from, 'archived_sessions'))).toEqual([archived])
+
+    await rm(at(from, parent))
+    await rm(at(to, parent))
+    await move()
+    await expect(readFile(at(to, parent))).rejects.toThrow('ENOENT')
+  })
+
   it('restores both target twins if replacement installation fails', async () => {
     await rollout(to, 'older-plain', plain, 500)
     await rollout(to, 'target-backup', compressed, 1_000)
