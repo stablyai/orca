@@ -193,9 +193,11 @@ function runningHostAccountSignInOwner(
 /** Whether this client runs a sign-in for `provider` on `owner`, answered by the host yet or not. */
 export function hasHostAccountSignIn(
   owner: RuntimeClientTarget,
-  provider: HostAccountSignInProvider
+  provider: HostAccountSignInProvider,
+  accountId?: string
 ): boolean {
-  return owner.kind === 'environment' && attempts.has(keyOf(owner, provider))
+  const attempt = owner.kind === 'environment' && attempts.get(keyOf(owner, provider))
+  return !!attempt && (accountId === undefined || attempt.accountId === accountId)
 }
 
 export function keptSignInRunning(owner: EnvironmentTarget, kept: KeptChatSignIn) {
