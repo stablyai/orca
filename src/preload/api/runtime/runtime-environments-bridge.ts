@@ -1,6 +1,7 @@
 import {
   backendUsageTransport,
   documentIpcEnabled,
+  serverPreviewEnabled,
   invokeDirect,
   onStream,
   sendStream,
@@ -54,17 +55,28 @@ import { getWslHostsApi } from '../wsl/wsl-hosts-api'
 let detach: (() => void) | undefined
 const direct: RuntimeEnvironmentSubscriptionIpc = {
   invoke(channel, args) {
+    if (serverPreviewEnabled) {
+      if (channel === 'runtimeEnvironments:unsubscribe') {
+        return unsubscribeStream({ t: 'tp', c: 'terminalPreview:serverClose', p: args })
+      }
+      return channel === 'runtimeEnvironments:subscribe'
+        ? invokeDirect('terminalPreview:serverOpen', args)
+        : Promise.resolve(false)
+    }
     return channel === 'runtimeEnvironments:unsubscribe'
       ? unsubscribeStream({ t: 'server', c: channel, p: args })
       : invokeDirect(channel, args)
   },
   send(channel, args) {
-    if (!sendStream({ t: 'server', c: channel, p: args })) {
+    const sent = serverPreviewEnabled
+      ? sendStream({ t: 'tp', c: 'terminalPreview:serverFrame', p: args })
+      : sendStream({ t: 'server', c: channel, p: args })
+    if (!sent) {
       throw new Error('Server stream disconnected.')
     }
   },
   on(channel, listener) {
-    detach = onStream(channel, (event) =>
+    detach = onStream(serverPreviewEnabled ? 'terminalPreview:serverEvent' : channel, (event) =>
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the saved server endpoint sends events on this port channel.
       listener(undefined, event as RuntimeEnvironmentSubscriptionEvent)
     )
@@ -75,7 +87,7 @@ const direct: RuntimeEnvironmentSubscriptionIpc = {
   }
 }
 
-if (documentIpcEnabled) {
+if (documentIpcEnabled || serverPreviewEnabled) {
   backendUsageTransport.onConnectionChanged((connected, state) => {
     if (!connected && !state?.initial) {
       closeRuntimeEnvironmentSubscriptions(direct)
@@ -83,9 +95,10 @@ if (documentIpcEnabled) {
   })
 }
 
-const serverSubscriptionIpc = documentIpcEnabled ? direct : ipcRenderer
+const serverSubscriptionIpc = documentIpcEnabled || serverPreviewEnabled ? direct : ipcRenderer
 
 export const runtimeEnvironmentsApi = {
+  ...(serverPreviewEnabled ? { previewOnly: true as const } : {}),
   desktopCreatedChatIds: (): Promise<string[]> =>
     ipcRenderer.invoke('runtimeEnvironments:desktopCreatedChatIds'),
   getStatusSnapshots: (): Promise<RuntimeHostStatusSnapshot[]> =>

@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { View, type HostInstance } from 'react-native'
 import { useLocalSearchParams } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { isSharedBotNewChatId } from '../../../../src/shared/bots/shared-with-me/shared-bot-hosts'
+import { isSharedBotNewChatId } from '#shared/bots/shared-with-me/shared-bot-hosts'
 import { ChatToast } from '../../session/native-chat/lower-region/ChatToast'
 import {
   ChatDockHeightContext,

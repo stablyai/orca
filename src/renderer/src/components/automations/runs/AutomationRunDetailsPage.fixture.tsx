@@ -255,6 +255,24 @@ export const notLaunchedNarrow = defineFixture({
   width: 400,
   render: () => renderRunPage('run-23', scenarios.notLaunched)
 })
+export const foldedSkipWide = defineFixture({
+  width: 1280,
+  render: () =>
+    renderRunPage('run-23', {
+      run: {
+        status: 'skipped_unavailable',
+        trigger: 'scheduled',
+        error: 'The sample host was unavailable.',
+        scheduledFor: NOW - 25 * HOUR,
+        createdAt: NOW - 25 * HOUR,
+        lastOccurrenceAt: NOW - HOUR,
+        occurrenceCount: 2,
+        startedAt: null,
+        dispatchedAt: null,
+        outputSnapshot: null
+      }
+    })
+})
 export const removedWide = defineFixture({
   width: 1280,
   store: { repos: [sampleRepo] },
