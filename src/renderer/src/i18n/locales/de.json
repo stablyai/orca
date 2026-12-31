@@ -31426,7 +31426,7 @@
       "earlierRunQueued": "Eine frühere geplante Ausführung wartete noch auf ihren Start. Deshalb hat Orca die aktuelle Ausführung übersprungen.",
       "mailSenderNotConfirmed": "Eine neue E-Mail passte zu dieser Regel, aber Orca konnte den Absender anhand der Prüfungen von Gmail nicht bestätigen. Sie wurde deshalb übersprungen.",
       "chatMoveInProgress": "Dieser Chat wird gerade verschoben. Es wurde keine Nachricht gesendet.",
-      "gitIndexLocked": "Die Git-Datei index.lock liegt in diesem Arbeitsbereich, daher hat Orca diese Ausführung übersprungen. Warte, bis Git fertig ist. Wenn hier kein Git-Befehl läuft, lösche die Datei (meist .git/index.lock) und versuche es erneut.",
+      "gitIndexLocked": "Die Git-Datei index.lock blockiert diesen Arbeitsbereich, daher hat Orca diese Ausführung übersprungen. Warte, bis Git fertig ist. Wenn hier kein Git-Befehl läuft, lösche die Datei und versuche es erneut. So findest du sie: git rev-parse --git-path index.lock",
       "sessionBusy": "Sitzung beschäftigt",
       "precheckDidNotExit": "Die Vorabprüfung wurde nicht innerhalb von {{seconds}} s beendet.",
       "newWorkspaceDidNotStart": "Der neue Arbeitsbereich und sein Agent sind nicht innerhalb von {{seconds}} s gestartet.",
