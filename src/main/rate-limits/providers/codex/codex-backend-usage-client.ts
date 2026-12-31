@@ -1,10 +1,12 @@
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import {
+  CODEX_SESSION_WINDOW_MINUTES,
+  CODEX_WEEKLY_WINDOW_MINUTES
+} from '#shared/agent-usage/rate-limits/codex-window-minutes'
 import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import {
   classifyCodexRateLimitWindows,
-  CODEX_SESSION_WINDOW_MINUTES,
-  CODEX_WEEKLY_WINDOW_MINUTES,
   type CodexRateWindowSnapshot
 } from './codex-rate-limit-window-classification'
 import {

@@ -1,14 +1,9 @@
-export const CODEX_SESSION_WINDOW_MINUTES = 300
-export const CODEX_WEEKLY_WINDOW_MINUTES = 10080
-export const CODEX_MONTHLY_WINDOW_MINUTES = 43_200
-const CODEX_NOMINAL_WINDOW_MINUTES = [
+import {
   CODEX_SESSION_WINDOW_MINUTES,
   CODEX_WEEKLY_WINDOW_MINUTES,
-  CODEX_MONTHLY_WINDOW_MINUTES
-]
-
-// Older Codex bucket lengths drift by one minute; tolerate that without absorbing other durations.
-const CODEX_WINDOW_DURATION_TOLERANCE_MINUTES = 1
+  CODEX_WINDOW_DURATION_TOLERANCE_MINUTES,
+  snapCodexWindowMinutes
+} from '#shared/agent-usage/rate-limits/codex-window-minutes'
 
 export type CodexRateWindowSnapshot = {
   usedPercent?: unknown
@@ -65,11 +60,7 @@ export function resolveCodexWindowMinutes(duration: unknown, fallbackMinutes: nu
   if (typeof duration !== 'number' || !(duration > 0 && duration <= Number.MAX_SAFE_INTEGER)) {
     return fallbackMinutes
   }
-  return (
-    CODEX_NOMINAL_WINDOW_MINUTES.find(
-      (nominal) => Math.abs(duration - nominal) <= CODEX_WINDOW_DURATION_TOLERANCE_MINUTES
-    ) ?? duration
-  )
+  return snapCodexWindowMinutes(duration)
 }
 
 export function classifyCodexRateLimitWindows(
