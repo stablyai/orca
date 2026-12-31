@@ -13,7 +13,6 @@ import { useBotWorkSaves, useHostBots } from '@/lib/bot-catalog'
 import { botWorkSaveKey } from '@/lib/bot-catalog-snapshot'
 import { useBotHostLinkRead } from '@/lib/bot-host-link-read'
 import { useLitBotWorkPlace } from '@/lib/bots/settings/bot-settings-place'
-import { isolateBidi } from '@/store/slices/worktrees/teardown/preserved-branch-force-delete-failure'
 import type { Bot } from '#shared/bot-types'
 import {
   BOT_WORK_CHOICE_NAMES,
@@ -55,7 +54,7 @@ function OwnSettingLine(at: { hostId: ExecutionHostId; choice: keyof BotWorkChoi
   const t = useTranslate()
   const list = new Intl.ListFormat(useIntlLocale())
   const bots = useHostBots(at.hostId, useBotHostLinkRead(at.hostId))
-  const names = bots.flatMap((bot) => (bot[at.choice] === undefined ? [] : isolateBidi(bot.name)))
+  const names = bots.flatMap((bot) => (bot[at.choice] === undefined ? [] : bot.name))
   if (names.length > 3) {
     const more = t('settings.bots.moreBots', '{{count}} more', { count: names.length - 2 })
     names.splice(2, Infinity, more)
