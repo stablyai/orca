@@ -315,13 +315,7 @@ it('asks beforePtyStop last, right before the first PTY stop, and keeps the chec
     })
     const order: string[] = []
     let holding = false
-    let sessions = [
-      {
-        id: `${repo.id}::${canonicalPath}@@pty`,
-        cwd: canonicalPath,
-        title: 'zsh'
-      }
-    ]
+    let sessions = [{ id: `${repo.id}::${canonicalPath}@@pty`, cwd: canonicalPath, title: 'zsh' }]
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: worktree teardown only lists the provider's processes and shuts them down.
     const provider = {
       listProcesses: async () => {
