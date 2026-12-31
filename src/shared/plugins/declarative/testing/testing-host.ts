@@ -57,6 +57,7 @@ export function acknowledgesByDefault(spec: {
 const DEFAULT_RESULTS: Record<string, unknown> = {
   'workspace.readContext': null,
   'notifications.show': { delivered: true },
+  'notifications.dismiss': { ok: true },
   'shell.openExternal': { opened: true },
   'files.saveAs': { status: 'saved' },
   'agents.list': { agents: [] },

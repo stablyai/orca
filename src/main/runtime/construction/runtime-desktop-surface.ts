@@ -40,7 +40,7 @@ export type RuntimeDesktopSurface = {
     paneKey?: string
     botId?: string
   }): boolean | Promise<boolean>
-  /** Takes down a bot item's banners; on macOS also those from before a restart, only `ids` when given. */
+  /** Takes down banners for a bot item or a keyed plugin notice; on macOS also those from before a restart, only `ids` when given. */
   removeNotifications?(paneKey: string, ids?: readonly string[]): void
   /** Sends to every open renderer window. Absent where there is no desktop. */
   sendToRenderers?(channel: string, payload: unknown): void

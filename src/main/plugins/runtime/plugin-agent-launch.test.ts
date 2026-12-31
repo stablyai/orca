@@ -86,6 +86,7 @@ function launchFixture({ pauseBeforeSpawn = false, pauseBeforePrompt = false } =
       resolveActiveWorktreeContext: async () => null,
       listTerminals: async () => ({ terminals: [] }),
       sendTerminal: async () => ({ accepted: false }),
+      dismissPluginNotification: () => undefined,
       dispatchPluginNotification: async () => ({ delivered: false })
     }
   })

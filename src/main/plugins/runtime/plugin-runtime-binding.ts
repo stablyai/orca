@@ -41,7 +41,12 @@ type PluginEvents = {
 
 type RuntimeDelegateSource = {
   parts: {
-    events: { mobileNotifications: Pick<RuntimeMobileNotificationController, 'dispatchPlugin'> }
+    events: {
+      mobileNotifications: Pick<
+        RuntimeMobileNotificationController,
+        'dispatchPlugin' | 'dismissPlugin'
+      >
+    }
     host: { requireStore(): { getSettings(): { notifications?: NotificationSettings } } }
     crew: Pick<CrewActivityPart, 'listAgentTasksByPaneKey'>
     input: Pick<TerminalInputPart, 'sendTerminal'>
@@ -97,6 +102,9 @@ export function pluginRuntimeDelegate(
     resolveActiveWorktreeContext: () => runtime.parts.workers.resolveActiveWorktreeContext(),
     listTerminals: (...args) => runtime.parts.queries.listTerminals(...args),
     sendTerminal: (...args) => runtime.parts.input.sendTerminal(...args),
+    // An earlier notice can still be retired after notifications are turned off.
+    dismissPluginNotification: (pluginId, key) =>
+      runtime.parts.events.mobileNotifications.dismissPlugin(pluginId, key),
     // Under the notifications switch, as an owner notice is: off reaches neither the desktop nor phones.
     dispatchPluginNotification: async (input) => {
       const settings = runtime.parts.host.requireStore().getSettings().notifications

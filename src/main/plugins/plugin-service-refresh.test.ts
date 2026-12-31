@@ -98,6 +98,7 @@ function createRuntimeDelegate(): PluginRuntimeDelegate {
     resolveActiveWorktreeContext: async () => null,
     listTerminals: async () => ({ terminals: [] }),
     sendTerminal: async () => ({ accepted: false }),
+    dismissPluginNotification: () => undefined,
     dispatchPluginNotification: async () => ({ delivered: true })
   }
 }

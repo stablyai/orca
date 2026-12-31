@@ -39,11 +39,8 @@ export type PluginRuntimeDelegate = {
     action: { text?: string; enter?: boolean },
     options: { inputKind: TerminalInputKind }
   ): Promise<{ accepted: boolean }>
-  dispatchPluginNotification(input: {
-    pluginId: string
-    title: string
-    body?: string
-  }): Promise<{ delivered: boolean }>
+  dispatchPluginNotification: PluginHostServices['dispatchPluginNotification']
+  dismissPluginNotification: PluginHostServices['dismissPluginNotification']
   /** The hook server's agent rows; absent where no hook server runs. */
   listAgentStatuses?(): readonly PluginAgentStatusRow[]
   /** Dispatched orchestration task titles by pane key; absent where no runtime dispatches tasks. */
@@ -117,6 +114,7 @@ export function bindPluginHostServices(input: {
       const result = await delegate.sendTerminal(terminalId, action, { inputKind: 'driving' })
       return { accepted: result.accepted }
     },
+    dismissPluginNotification: (pluginId, key) => delegate.dismissPluginNotification(pluginId, key),
     dispatchPluginNotification: (notification) => delegate.dispatchPluginNotification(notification),
     storage: {
       get: (key, itemKey) => new PluginKvStore(pluginsDataDir, key, 'storage.json').get(itemKey),

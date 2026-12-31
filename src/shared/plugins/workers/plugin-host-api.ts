@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import type { PluginSurface } from '../frames/plugin-protocol'
 import * as stored from './plugin-host-api-storage-schemas'
 import { PLUGIN_PANEL_BRIDGE_API } from './plugin-host-api-panel-methods'
@@ -54,10 +55,14 @@ const terminalSendTextParams = z.strictObject({
 })
 const terminalSendTextResult = z.object({ accepted: z.boolean() })
 
-const notificationsShowParams = z.strictObject({
-  title: z.string().min(1).max(120),
-  body: z.string().max(1000).optional()
-})
+const notificationKey = lazyZodSchema(() => z.string().min(1).max(128).regex(/\S/))
+const notificationsShowParams = lazyZodSchema(() =>
+  z.strictObject({
+    title: z.string().min(1).max(120),
+    body: z.string().max(1000).optional(),
+    key: notificationKey.optional()
+  })
+)
 const notificationsShowResult = z.object({ delivered: z.boolean() })
 
 export {
@@ -142,14 +147,27 @@ export const PLUGIN_HOST_API = {
     result: terminalSendTextResult
   }),
   'notifications.show': spec({
-    summary: 'Shows a desktop notification.',
+    summary:
+      'Shows a notification. A key replaces the calling plugin’s previous notification with that key on desktop and mobile.',
     since: 0,
+    paramsSince: { key: 12 },
     scope: 'desktop',
     capability: 'notifications:show',
     mutation: true,
     surfaces: ALL_SURFACES,
     params: notificationsShowParams,
     result: notificationsShowResult
+  }),
+  'notifications.dismiss': spec({
+    summary:
+      'Retires the calling plugin’s notification with the given key on desktop and mobile. Already dismissed keys are harmless.',
+    since: 12,
+    scope: 'desktop',
+    capability: 'notifications:show',
+    mutation: true,
+    surfaces: ALL_SURFACES,
+    params: lazyZodSchema(() => z.strictObject({ key: notificationKey })),
+    result: lazyZodSchema(() => z.object({ ok: z.literal(true) }))
   }),
   'storage.get': spec({
     summary: "Reads a JSON value from the plugin's private store; null when absent.",
