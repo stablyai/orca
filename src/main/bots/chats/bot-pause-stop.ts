@@ -44,9 +44,9 @@ async function stopChat(host: StructuredAgentSessionHost, sessionId: string): Pr
     cancel({}),
     host.hasChildWorkOpen(sessionId) && cancel({ scope: 'background-tasks' })
   ])
+  // An idle agent can wake itself, as a schedule of its own does.
+  await host.releaseIdleSession(sessionId, true)
   if (stopped && !stopped.ok) {
     throw new Error(stopped.refusal.message)
   }
-  // An idle agent can wake itself, as a schedule of its own does.
-  await host.releaseIdleSession(sessionId, true)
 }

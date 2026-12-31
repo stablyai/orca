@@ -263,11 +263,12 @@ it('leaves the usage-limit hold of a chat at rest, and its continue, as they wer
 })
 
 it.each([
-  { saved: true, cards: 1 },
-  { saved: false, cards: 0 }
+  { saved: true, refused: false, cards: 1 },
+  { saved: true, refused: true, cards: 0 },
+  { saved: false, refused: false, cards: 0 }
 ])(
-  'never runs the first message of a new chat when the pause lands as its tab opens (hold saved: $saved)',
-  async ({ saved, cards }) => {
+  'never runs the first message of a new chat when the pause lands as its tab opens (hold saved: $saved, refused: $refused)',
+  async ({ saved, refused, cards }) => {
     const { bot, rig } = await pausableChat()
     const write = SqlAgentSessionJournal.prototype.write
     vi.spyOn(SqlAgentSessionJournal.prototype, 'write').mockImplementation(function (
@@ -290,6 +291,7 @@ it.each([
     }
     const created = await rig.host.create(QUEUED_RIG_CALLER, params, {
       firstMessage,
+      beforeDelivery: () => !refused,
       publishTab: async () => {
         bot.paused = true
       }
