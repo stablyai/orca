@@ -10,6 +10,7 @@ import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-s
 import { agentTurnVerdict } from '#shared/agent-status/lifecycle/agent-turn-outcome'
 import { NOT_FAILED_REFUSAL } from '#shared/connectors/connector-cloud-contract'
 import { DISPATCH_DOUBT_PROVIDER_EXITED } from '../native-chat/agent-session-journal/projection/journal-dispatch-doubt-reasons'
+import { journalDomainAdmittedPersonal } from '../native-chat/agent-session-journal/queued-messages/queued-message-table'
 import type { ConversationChat, ConversationChatHost } from './external-conversation-chat'
 import { refused, type ConnectorMessage, type Delivery } from './external-conversation-types'
 import type { LinkedConversation } from './external-conversation-links'
@@ -67,6 +68,15 @@ async function lostSend(reads: JournalReads): Promise<LostSend | null> {
       }
 }
 
+/** The cut request, unless the queue stands on a person's Stop: only one made after that Stop, and
+ *  lost before it could lift it, passes. */
+async function unstoppedCut({ reads, queuedMessages }: ChatJournal): Promise<CutRequest | null> {
+  const stop = (await queuedMessages.pauses()).find((pause) => pause.reason === 'stopped')
+  const cut = await cutRequest(reads)
+  const afterStop = cut?.lost && cut.lost.sentAt > (stop?.since?.sequence ?? Infinity)
+  return stop && !afterStop ? null : cut
+}
+
 /** The sends a turn's messages were. */
 async function sendsOf(reads: JournalReads, messages: readonly AgentJournalRenderItem[] | null) {
   const inputs = await Promise.all(
@@ -80,27 +90,37 @@ async function sendsOf(reads: JournalReads, messages: readonly AgentJournalRende
 const askedAfter = (sends: readonly AgentJournalSubmission[], turnId: number): boolean =>
   sends.length > 0 && Math.min(...sends.map((send) => send.submittedAt)) > turnId
 
-/** Whether a chat paused on a failure failed at, or after, another request than the press was for. A
- *  newer one that never ran leaves that pause in place. Orca's own Continue is not a request. */
+/** Whether a person asked it, from anywhere: another agent's mail and Orca's own Continue are not. */
+async function askedByPerson(
+  { queuedMessages }: ChatJournal,
+  send: AgentJournalSubmission
+): Promise<boolean> {
+  if (send.source || send.origin === 'client') {
+    return send.source?.kind !== 'agent'
+  }
+  // A queued message's own send names no source.
+  const card = send.queuedMessageId ? await queuedMessages.get(send.queuedMessageId) : null
+  return card !== null && journalDomainAdmittedPersonal(card)
+}
+
+/** Whether a chat paused on a failure since `failedAt` was asked another request than the press was
+ *  for. One that never ran leaves that pause in place. */
 async function failedOnAnother(
-  reads: JournalReads,
+  journal: ChatJournal,
+  failedAt: number,
   messagesOf: (itemId: string) => Promise<readonly AgentJournalRenderItem[] | null>,
   turnId: number
 ): Promise<boolean> {
-  const { turn, movedOn } = await reads.restartCut()
+  const { reads } = journal
+  const { turn } = await reads.restartCut()
   const sends = turn ? await sendsOf(reads, await messagesOf(turn.itemId)) : []
-  if (askedAfter(sends, turnId)) {
-    return true
-  }
-  const openedAt = sends[0]?.acceptedSequence
-  if (!movedOn || !openedAt) {
-    return false
-  }
-  const later = await reads.input({ kind: 'accepted-inputs-after', sequence: openedAt })
-  return later.submissions.some(
-    (send) =>
-      send.origin !== 'host' && send.dispatchState !== 'accepted' && send.submittedAt > turnId
+  const sequence = Math.min(failedAt, ...sends.map((send) => send.acceptedSequence ?? failedAt))
+  const later = await reads.input({ kind: 'accepted-inputs-after', sequence })
+  const unrun = later.submissions.filter(
+    (send) => send.dispatchState !== 'accepted' && send.submittedAt > turnId
   )
+  const others = askedAfter(sends, turnId) ? [...sends, ...unrun] : unrun
+  return (await Promise.all(others.map((send) => askedByPerson(journal, send)))).includes(true)
 }
 
 /** Idle with its newest turn failed and not resumed: what a thread's Resume continues. As a person's
@@ -130,18 +150,18 @@ async function chatAwaitsResume(
     const attributionOf = async (id: string) =>
       (await chat.journalReads(sessionId)).turnAttribution(id, Number.MAX_SAFE_INTEGER)
     const pauses = await journal.queuedMessages.pauses()
-    const stop = pauses.find((pause) => pause.reason === 'stopped')
     // Any failed pause, including one that lets other agents' mail run past it (#47220).
-    if (!stop && pauses.some((pause) => pause.reason === 'failed')) {
+    const failed = pauses.find((pause) => pause.reason === 'failed')
+    if (failed && !pauses.some((pause) => pause.reason === 'stopped')) {
       return !(await failedOnAnother(
-        reads,
+        journal,
+        failed.since?.sequence ?? 0,
         async (itemId) => (await attributionOf(itemId)).messages,
         turnId
       ))
     }
-    const cut = await cutRequest(reads)
-    // Only a request made after a person's Stop, and lost before it could lift it, passes that Stop.
-    if (!cut || (stop && !(cut.lost && cut.lost.sentAt > (stop.since?.sequence ?? Infinity)))) {
+    const cut = await unstoppedCut(journal)
+    if (!cut) {
       return false
     }
     const { opener, messages } = await attributionOf(cut.itemId)
@@ -151,8 +171,8 @@ async function chatAwaitsResume(
     if (conversation && !conversationHeardTurn(conversation, opener)) {
       return false
     }
-    // A send admitted during those reads moved the chat on.
-    return !(await busy()) && (await cutRequest(reads))?.itemId === cut.itemId
+    // A send or Stop admitted during those reads moved the chat on.
+    return !(await busy()) && (await unstoppedCut(journal))?.itemId === cut.itemId
   } catch {
     return false
   }
