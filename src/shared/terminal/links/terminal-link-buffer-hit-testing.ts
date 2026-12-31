@@ -22,6 +22,8 @@ import type { TerminalLinkBuffer, TerminalLinkBufferRange } from './terminal-lin
 const HARD_WRAP_RIGHT_MARGIN = 5
 // A table count (`2  src/a.ts`) or a code frame's line number (`6|`) starts a row of its own.
 const NUMBERED_ROW_PATTERN = /^\s*\d+(?:\s{2,}\S|\s*[|│])/
+// The digits of a timestamp in a file name (`2026-12-28T10:30:45.json`) are no line number.
+const LINE_NUMBER_AT_END_PATTERN = /(?<!\d{4}-\d\d-\d\d[Tt_]\d\d(?::\d\d)?):\d+$/
 
 /** 1-based buffer cell, matching xterm link ranges. */
 export type TerminalLinkBufferPosition = { x: number; y: number }
@@ -96,7 +98,7 @@ function withoutNextRowNumber(candidate: WrappedLogicalLine): WrappedLogicalLine
     const freeColumns = previous.lineLength - previous.columns[previous.text.length]
     return (
       (freeColumns > HARD_WRAP_RIGHT_MARGIN || NUMBERED_ROW_PATTERN.test(row.sourceText)) &&
-      /:\d+$/.test(text.slice(0, row.startIndex))
+      LINE_NUMBER_AT_END_PATTERN.test(text.slice(0, row.startIndex))
     )
   })
   return cut === -1
