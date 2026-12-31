@@ -247,7 +247,7 @@ describe('scanAntigravityUsageFiles', () => {
     vi.spyOn(jsonlOffsets, 'visitJsonlLinesFromOffset').mockImplementation(
       async (filePath, offset, onLine) => {
         if (filePath.endsWith('transcript.jsonl')) {
-          await onLine(plannerLine(0, 100, 50, 20))
+          await onLine(plannerLine(0, 100, 50, 20), 0, true)
           throw new Error('EIO')
         }
         return originalVisit(filePath, offset, onLine)
