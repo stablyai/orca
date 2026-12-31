@@ -21,6 +21,7 @@ import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 
 type BackendTerminalForwarder = {
   register(): void
+  readTerminalViewAttributes(): TerminalViewAttributes | undefined
   onConnectionChanged(connected: boolean): void
   dispose(): void
 }
@@ -60,7 +61,8 @@ export function createBackendTerminalForwarder(
 ): BackendTerminalForwarder {
   const activeControllers = new Set<AbortController>()
   let connected = false
-  let viewAttributes: TerminalViewAttributes | null = null
+  let viewAttributes: TerminalViewAttributes | undefined
+  let pendingViewAttributes = false
 
   const forwardInvoke = async (
     channel: BackendTerminalInvokeChannel,
@@ -164,6 +166,7 @@ export function createBackendTerminalForwarder(
       }
       viewAttributes = attributes
       if (!connected) {
+        pendingViewAttributes = true
         return
       }
     }
@@ -190,16 +193,22 @@ export function createBackendTerminalForwarder(
       }
     },
 
+    readTerminalViewAttributes() {
+      pendingViewAttributes = false
+      return viewAttributes
+    },
+
     onConnectionChanged(next): void {
       connected = next
-      // The window deduplicates unchanged palettes across core restarts.
-      if (connected && viewAttributes) {
+      // Only a change since bootstrap needs a separate notification.
+      if (connected && pendingViewAttributes && viewAttributes) {
+        pendingViewAttributes = false
         notify('pty:terminalViewAttributes', [viewAttributes], 0)
       }
     },
 
     dispose(): void {
-      viewAttributes = null
+      viewAttributes = undefined
       for (const controller of activeControllers) {
         controller.abort()
       }

@@ -197,9 +197,10 @@ export async function initializeBackendOwnedMainProcessReady(
     | ReturnType<typeof createBackendWindowHostBridge>['readWindowRestore']
     | undefined
   const recovery = createBackendProfileRecovery(relaunchBackendProfile)
-  const backend = new BackendSupervisor(null, {
+  const backend: BackendSupervisor = new BackendSupervisor(null, {
     deferRestart: recovery.deferRestart,
     role: 'runtime',
+    readTerminalViewAttributes: () => terminalForwarder.readTerminalViewAttributes(),
     readWindowRestore: () => readWindowRestore?.(),
     onRuntimeControl: (method, params, signal) =>
       handleRuntimeControl
