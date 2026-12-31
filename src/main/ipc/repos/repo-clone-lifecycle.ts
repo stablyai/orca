@@ -54,6 +54,7 @@ import { findExtraFolderWorkspaceIds } from '../../workspaces/catalog/folder-wor
 import type { RepositoryMetadataOwner } from '../../workspaces/catalog/imported-folder-project-link'
 import {
   abortActiveDesktopClones,
+  abortDesktopClonesForShutdown,
   addPendingDesktopCloneController,
   cleanupOwnedDesktopCloneTarget,
   clearActiveDesktopClone,
@@ -75,7 +76,7 @@ export function registerRepoCloneHandlers(
     abortActiveDesktopClones()
   })
   if (process.platform !== 'win32') {
-    onHostShutdown(abortActiveDesktopClones)
+    onHostShutdown(abortDesktopClonesForShutdown)
   }
 
   // Remote projects can share this path string without belonging to this clone host.
@@ -211,7 +212,7 @@ export function registerRepoCloneHandlers(
                   return
                 }
                 settled = true
-                clearActiveDesktopClone(proc)
+                clearActiveDesktopClone(metadata)
 
                 const cloneSucceeded = !err && code === 0 && !signal
                 if (!cloneSucceeded) {
