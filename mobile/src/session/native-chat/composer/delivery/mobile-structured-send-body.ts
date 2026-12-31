@@ -1,11 +1,11 @@
-import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
-import { AGENT_SESSION_MESSAGE_TOO_LARGE_PARTS } from '../../../../../../src/shared/agent-session/failures/agent-session-refusal-notice'
+import type { AgentJournalSkillRef } from '#shared/agent-session/journal/agent-session-journal-types'
+import { AGENT_SESSION_MESSAGE_TOO_LARGE_PARTS } from '#shared/agent-session/failures/agent-session-refusal-notice'
 import {
   SkillRefLimitError,
   structuredAgentSessionSendBody,
   type StructuredAgentSessionAttachment
-} from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
-import { structuredAgentSessionBlocksTooLarge } from '../../../../../../src/shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
+} from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { structuredAgentSessionBlocksTooLarge } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import { translate } from '../../../../i18n/mobile-i18n'
 import { mobileAgentSessionWriteNoticeText } from '../../agent-session/agent-session-write-notice-copy'
 import { nativeChatTextWithFileReferences } from '../attachments/mobile-native-chat-file-attachment'

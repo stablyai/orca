@@ -171,7 +171,7 @@ export function structuredSummaryHostProgram(
 
 type StructuredSummaryNaming = Pick<
   AgentSessionStatusSummary,
-  'conversationName' | 'namingError' | 'conversationNameSource' | 'forkedFrom'
+  'conversationName' | 'namingError' | 'conversationNameSource' | 'forkedFrom' | 'unused'
 >
 
 /** The record's name, its provenance, and the failure to replace it only while that is still the
@@ -194,7 +194,9 @@ export function structuredSummaryConversationNaming(
     ...(record.conversationNameSource === 'user' ? { conversationNameSource: 'user' as const } : {})
   }
   if (!name) {
-    return provenance
+    return record.lastTurn || record.providerContextBoundary || record.rewind
+      ? provenance
+      : { ...provenance, unused: true }
   }
   return failure?.forName === name
     ? {
@@ -220,6 +222,7 @@ export function renamedStructuredStatusSummary(
     namingError: _error,
     conversationNameSource: _source,
     forkedFrom: _forkedFrom,
+    unused: _unused,
     sleptAt: _sleptAt,
     model: prevModel,
     effort: prevEffort,

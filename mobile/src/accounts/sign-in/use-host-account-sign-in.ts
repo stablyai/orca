@@ -6,9 +6,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   HostAccountSignInQueue,
   HostAccountSignInRun
-} from '../../../../src/shared/agent-accounts/host-account-sign-in-run'
-import type { HostAccountSignInProvider } from '../../../../src/shared/agent-accounts/host-account-sign-in-types'
-import { errorMessage } from '../../../../src/shared/errors/error-message'
+} from '#shared/agent-accounts/host-account-sign-in-run'
+import type { HostAccountSignInProvider } from '#shared/agent-accounts/host-account-sign-in-types'
+import { errorMessage } from '#shared/errors/error-message'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   HOST_ACCOUNT_SIGN_IN_CANCELLED,

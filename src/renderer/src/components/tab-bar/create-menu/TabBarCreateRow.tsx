@@ -77,7 +77,8 @@ export function TabBarCreateRow({
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null)
   const pointerInside = useRef(false)
   const hoverTooltip = useCreateRowHoverTooltip()
-  const { scrollerRef, scroller, attachScroller, overflow, revealIcon } = useCreateRowScroller()
+  const { scrollerRef, scroller, attachScroller, overflow, subscribeToStripResize, revealIcon } =
+    useCreateRowScroller()
   const [recordingActionId, setRecordingActionId] = useState<KeybindingActionId | null>(null)
   const customizeIndex = visible.length
   const active =
@@ -189,6 +190,7 @@ export function TabBarCreateRow({
             highlightedIndex={keyboardActive ? active : hoveredIndex}
             tooltipIndex={keyboardActive ? active : hoverTooltip.tooltipIndex}
             overflow={overflow}
+            subscribeToStripResize={subscribeToStripResize}
             scrollerRef={scrollerRef}
             attachScroller={attachScroller}
             onEscape={closeMenu}

@@ -1,5 +1,5 @@
 import { useCallback, type Dispatch, type SetStateAction } from 'react'
-import { GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS } from '../../../../../src/shared/git/commands/git-write-rpc-timeout'
+import { GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS } from '#shared/git/commands/git-write-rpc-timeout'
 import { translate } from '../../../i18n/mobile-i18n'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
@@ -8,7 +8,7 @@ import { reviewGitDiscard } from './mobile-diff-review-git-operations'
 import { triggerError, triggerSelection } from '../../../platform/haptics/haptics'
 import type { StagingQueueHandle } from '../../changes/use-staging-queue'
 import type { MobileDiffReviewQueueItem } from '../diff-state/mobile-diff-review-queue'
-import { offlineRefusal } from '../../../query/offline-refusal'
+import { lostWriteText, offlineRefusal } from '../../../query/offline-refusal'
 
 type GitActionsInput = {
   client: RpcClient | null
@@ -54,7 +54,7 @@ export function useMobileDiffReviewGitActions(input: GitActionsInput) {
         await loadReviewData()
       } catch (err) {
         triggerError()
-        setActionError(err instanceof Error ? err.message : failureMessage)
+        setActionError(lostWriteText(err) ?? (err instanceof Error ? err.message : failureMessage))
       } finally {
         setBusyAction(null)
       }

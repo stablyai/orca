@@ -3,7 +3,7 @@ import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { joinRemotePath, type RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import { ORCAD_PID_FILENAME } from './orcad-remote-host-support'
 
-export const ORCAD_LAUNCH_SSH_SESSION_FILENAME = '.orcad-launch-ssh-session'
+const ORCAD_LAUNCH_SSH_SESSION_FILENAME = '.orcad-launch-ssh-session'
 
 const LOCAL_NETWORK_PRIVACY_MAJOR = 15
 // Bounds the ancestor walk; real chains are a few processes deep.
@@ -14,7 +14,7 @@ export function recordsOrcadLaunchSshSession(host: RemoteHostPlatform): boolean 
 }
 
 /** Choose the nearest sshd ancestor, which exits with this session; a listener farther up would remain alive. */
-export function orcadSshSessionAncestorShellFunction(): string {
+function orcadSshSessionAncestorShellFunction(): string {
   return (
     'orcad_ssh_session() { orcad_sp=$1; orcad_si=0; ' +
     `while [ "$orcad_si" -lt ${MAX_ANCESTOR_DEPTH} ]; do ` +

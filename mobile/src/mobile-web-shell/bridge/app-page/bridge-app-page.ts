@@ -1,6 +1,6 @@
 import * as z from 'zod'
-import { salvagedOptional, salvagingArray } from '../../../../../src/shared/validation/zod-salvage'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../src/shared/execution-host/execution-host'
+import { salvagedOptional, salvagingArray } from '#shared/validation/zod-salvage'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { BRIDGE_MAX_HOST_FIELD_CHARS, BRIDGE_MAX_ROUTE_PARAM_CHARS } from '../protocol/bridge-caps'
 import { BridgeAppSettingsSchema } from './bridge-app-settings'
 import { DICTATION_ENGINE_PREFERENCES } from '../native-capabilities/bridge-speech-verbs'
@@ -38,6 +38,7 @@ const sentWorkspaceSchema = z.object({
     .optional(),
   computer: sentNameSchema.optional(),
   task: sentNameSchema.optional(),
+  thread: z.literal(true).optional(),
   leaving: z.literal(true).optional(),
   state: z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('creating') }),
@@ -45,7 +46,9 @@ const sentWorkspaceSchema = z.object({
       kind: z.literal('ready'),
       worktreeId: sentNameSchema,
       name: sentNameSchema,
-      warning: sentNameSchema.optional()
+      warning: sentNameSchema.optional(),
+      paneKey: sentNameSchema.optional(),
+      expectedPeerFingerprint: sentNameSchema.optional()
     }),
     z.object({ kind: z.literal('failed'), message: sentNameSchema, uncertain: z.boolean() })
   ])
@@ -101,6 +104,8 @@ export const appActParamsSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('dismiss-update'), version: versionSchema }),
   z.strictObject({ action: z.literal('check-update') }),
   z.strictObject({ action: z.literal('dismiss-sent-workspace'), id: z.number().int() }),
+  // The page showed `putAside`, so no other screen shows it again.
+  z.strictObject({ action: z.literal('put-aside-shown'), expect: z.string() }),
   z.strictObject({
     action: z.literal('set-appearance'),
     value: z.enum(['system', 'light', 'dark'])

@@ -89,7 +89,7 @@ export function harnessSwitcherValue(
 }
 
 /** Unset only until the session answers; an agent-chosen (Auto) or signed-out row never settles. */
-const modelRowStillLoading = (row: SessionOptionDescriptor): boolean =>
+export const modelRowStillLoading = (row: SessionOptionDescriptor): boolean =>
   row.kind.type === 'select' &&
   !row.kind.placeholder &&
   (row.disabledReason === 'available-after-session-start' ||
@@ -144,11 +144,13 @@ export function liveHarnessPick(
     })
 }
 
-function mergeLiveActiveCatalog(
-  entry: AgentPickerEntry,
+export function mergeLiveActiveCatalog<
+  T extends { agent: string; catalog: AgentPickerEntry['catalog'] }
+>(
+  entry: T,
   liveModel?: SessionOptionDescriptor,
   liveOptions?: readonly SessionOptionDescriptor[]
-): AgentPickerEntry {
+): T {
   if (liveModel?.kind.type !== 'select' || liveModel.kind.choices.length === 0) {
     return entry
   }

@@ -1,9 +1,10 @@
+import { SSH_TERMINAL_INPUT } from './backend-ssh-ipc-channels'
 import { isDocumentPushChannel } from './backend-document-ipc'
 import type { BackendPort } from './backend-port-rpc-core'
 import type { BackendDocumentBinding } from './backend-service-constants'
 
 export type BackendStreamFrame = {
-  t: 'pty' | 'tp' | 'push' | 'runtime' | 'receipt' | 'server'
+  t: 'ssh' | 'pty' | 'tp' | 'push' | 'runtime' | 'receipt' | 'server'
   c: string
   p?: unknown
   bytes?: number
@@ -31,6 +32,8 @@ const channels = {
     'pty:setHiddenRendererPty',
     'pty:setPtyDeliveryInterest',
     'pty:serializeBuffer:response',
+    'terminalPreview:serverFrame',
+    'terminalPreview:serverClose',
     'terminalPreview:ack',
     'terminalPreview:unsubscribe'
   ]),
@@ -50,6 +53,7 @@ const channels = {
     'pty:resetInputModes:request',
     'pty:requestDeliveryResync',
     'pty:writeUnavailable',
+    'terminalPreview:serverEvent',
     'terminalPreview:data'
   ])
 }
@@ -62,6 +66,7 @@ const directMethods = new Set([
   'pty:kill',
   'pty:killFenced',
   'pty:sleepAdmitted',
+  'terminalPreview:serverOpen',
   'terminalPreview:connect',
   'terminalPreview:input',
   'terminalPreview:fit'
@@ -72,7 +77,7 @@ export function allowsTerminalChannel(binding: BackendDocumentBinding, channel: 
     (binding.role === 'main' && binding.trust === 'full') ||
     (binding.role === 'popout' &&
       binding.trust === 'companion' &&
-      channel.startsWith('terminalPreview:'))
+      (channel.startsWith('terminalPreview:') || channel === 'runtime:received'))
   )
 }
 
@@ -101,6 +106,10 @@ function validFrame(value: object, direction: Direction): value is BackendStream
     }
   }
   switch (value.t) {
+    case 'ssh':
+      return (
+        direction === 'toBackend' && 'p' in value && SSH_TERMINAL_INPUT.some((c) => c === value.c)
+      )
     case 'server':
       return (
         'p' in value &&

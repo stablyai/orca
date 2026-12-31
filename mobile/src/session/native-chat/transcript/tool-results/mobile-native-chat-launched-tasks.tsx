@@ -13,8 +13,8 @@ import {
   type NativeChatBackgroundTaskBlock,
   type NativeChatBlock,
   type NativeChatMessage
-} from '../../../../../../src/shared/native-chat/native-chat-types'
-import { nativeChatBackgroundTaskRun } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-background-task-run'
+} from '#shared/native-chat/native-chat-types'
+import { nativeChatBackgroundTaskRun } from '#shared/native-chat/transcript/turns/native-chat-background-task-run'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../../../theme/themed-styles'

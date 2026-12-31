@@ -20,7 +20,7 @@ import type {
   MobileGitStatusHostPayload,
   MobileGitStatusEntry
 } from '../git/git-status-reply-schema'
-import type { ConflictResolution } from '../../../../src/shared/source-control/listing/source-control-entry-actions'
+import type { ConflictResolution } from '#shared/source-control/listing/source-control-entry-actions'
 import {
   canOpenMobileGitStatusEntry,
   getMobileConflictResolutions,

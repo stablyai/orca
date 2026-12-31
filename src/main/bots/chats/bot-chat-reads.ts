@@ -20,7 +20,7 @@ import type { JournalSqlReads } from '../../native-chat/agent-session-journal/jo
 import type { JournalSqlReaderPool } from '../../native-chat/agent-session-journal/journal-sql-reader-pool'
 import { gatherBotMemorySources } from '#shared/bots/turns/bot-memory-source'
 
-export type BotChatReads = {
+type BotChatReads = {
   /** At least every user and assistant message observed at or after `since`, with the rows and
    *  submissions that say who opened each turn and which sends it took; callers still filter by time. */
   messagesSince: (
@@ -128,6 +128,7 @@ export function botChatJournal(
         return null
       }
       const { snapshot } = await journal.operationWindow({
+        caller: 'bot-chat-reads',
         latestTurns: 1,
         anchorsOnly: true,
         indexedOnly: true,
@@ -174,8 +175,12 @@ export function botChatReads(runtime: ChatHostRuntime): BotChatReads {
     signal?.throwIfAborted()
     const reads = await (await requireStructuredHost(runtime)).journalReads(sessionId)
     signal?.throwIfAborted()
-    return (await reads.operationWindow({ ...anchors, withoutToolOutput: true }, { signal }))
-      .snapshot
+    return (
+      await reads.operationWindow(
+        { caller: 'bot-chat-reads', ...anchors, withoutToolOutput: true },
+        { signal }
+      )
+    ).snapshot
   }
   return {
     // Tool calls and reasoning are nearly all of a long chat, and can pass the reader's reply limit.

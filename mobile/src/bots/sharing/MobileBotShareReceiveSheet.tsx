@@ -10,8 +10,8 @@ import {
   type ReactNode
 } from 'react'
 import { Text, View } from 'react-native'
-import type { BotAgent } from '../../../../src/shared/bot-types'
-import { reviewFlagSpots } from '../../../../src/shared/bots/sharing/bot-share-review-files'
+import type { BotAgent } from '#shared/bot-types'
+import { reviewFlagSpots } from '#shared/bots/sharing/bot-share-review-files'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { useBottomDrawerModalHostBackClaim } from '../../components/bottom-drawer/bottom-drawer-modal-host-scope'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'

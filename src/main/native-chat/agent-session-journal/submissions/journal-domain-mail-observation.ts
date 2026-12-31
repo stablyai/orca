@@ -28,7 +28,7 @@ import {
 
 /** A dispatch still pending: held (its handover never recorded) or handed over with no provider
  *  answer. Only the second is `handingOver`; neither proves the agent received it. */
-export function pendingMailAnswer(
+function pendingMailAnswer(
   submission: Pick<AgentJournalSubmission, 'handedOverAt'>
 ): StructuredSendAnswer {
   return submission.handedOverAt === undefined

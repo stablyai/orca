@@ -23,7 +23,7 @@ export {
 /** How long a pane started again in place has to show its agent before the worker is reported lost. */
 export const IN_PLACE_RESTART_RESUME_WAIT_MS = 120_000
 /** Held reboot workers reopen once restored terminals are placed, or after this when no window places them. */
-export const RESTART_RESUME_STARTUP_WAIT_MS = 120_000
+const RESTART_RESUME_STARTUP_WAIT_MS = 120_000
 
 export class TerminalWorkerRestartResume extends RestartResumeHolds {
   private startupSettled = false

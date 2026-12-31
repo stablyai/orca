@@ -5,11 +5,11 @@ import { ChevronDown } from 'lucide-react-native'
 import {
   botItemWorkerStopReason,
   type BotItemActivityEntry
-} from '../../../../src/shared/bots/items/bot-item-activity'
-import { botItemActorName } from '../../../../src/shared/bots/items/bot-item-actor-name'
-import type { Bot } from '../../../../src/shared/bot-types'
-import { linkedWaitsOnly } from '../../../../src/shared/automations/item-wait-events'
-import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/items/bot-items'
+} from '#shared/bots/items/bot-item-activity'
+import { botItemActorName } from '#shared/bots/items/bot-item-actor-name'
+import type { Bot } from '#shared/bot-types'
+import { linkedWaitsOnly } from '#shared/automations/item-wait-events'
+import type { BotItem, BotItemEvent } from '#shared/bots/items/bot-items'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { pressedStyle } from '../../theme/mobile-theme'

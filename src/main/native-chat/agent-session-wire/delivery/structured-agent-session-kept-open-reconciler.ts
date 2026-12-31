@@ -15,7 +15,7 @@ import type { RetryKeptAgent } from '../startup/structured-agent-session-kept-ag
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import { StructuredAgentSessionKeptReattaches } from './structured-agent-session-kept-reattaches'
 
-export type StructuredAgentSessionKeptOpensInput = {
+type StructuredAgentSessionKeptOpensInput = {
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
   serialize: <T>(sessionId: string, task: () => Promise<T>) => Promise<T>
   trackStart: <T>(start: Promise<T>) => Promise<T>

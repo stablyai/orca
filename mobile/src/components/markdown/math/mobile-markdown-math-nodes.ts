@@ -1,8 +1,5 @@
 import type { Code, Parent, PhrasingContent, RootContent } from 'mdast'
-import {
-  isDisplayMathOpener,
-  markdownMathCloser
-} from '../../../../../src/shared/markdown/markdown-math-rules'
+import { isDisplayMathOpener, markdownMathCloser } from '#shared/markdown/markdown-math-rules'
 import type { Token } from '../blocks/mobile-markdown-code-nodes'
 
 /** Draws nothing: its content is the text from a chat math opener with no closer, so maybe still arriving. */
