@@ -33,6 +33,7 @@ import { buildCodexHookCommand as getManagedCommand } from '../definitions/codex
 import { getCodexManagedScriptFileName } from '../definitions/codex-hook-identity'
 import { codexNullHookEntryStatus } from '../definitions/codex-hooks-json-null-entry'
 import { getManagedScript } from '../definitions/codex-hook-script'
+import { writeCodexRuntimeUserHookRefreshEffects } from './codex-hook-refresh-effects'
 import type { CodexHookHashes } from '../../trust/hooks/codex-hook-trust-derivation'
 import { writeCodexHookApprovalsBeforeEntries } from '../../trust/hooks/codex-hook-approval-first-write'
 import { removeStaleRuntimeHookTrustEntries } from '../../trust/hooks/codex-hook-trust-cleanup'
@@ -56,6 +57,17 @@ export function writeCodexHookInstallEffects(
   runtimeHomePath: string,
   hashes: CodexHookHashes
 ): CodexHookPassEffects {
+  const systemConfigPath = getSystemConfigPath()
+  const nullEntry = codexNullHookEntryStatus(
+    systemConfigPath,
+    readHooksJsonWithRaw(systemConfigPath).config?.hooks
+  )
+  if (nullEntry) {
+    // Without Orca's hook, but rebuilt: a hook the user deleted must not live on in the copy.
+    const refreshed = writeCodexRuntimeUserHookRefreshEffects(runtimeHomePath)
+    return refreshed.kind === 'status' ? refreshed : { kind: 'status', status: nullEntry }
+  }
+
   const configPath = getConfigPath(runtimeHomePath)
   const scriptPath = getManagedScriptPath()
   // Save in-Orca approvals before rewriting their runtime positions or cleaning stale trust.
@@ -71,22 +83,6 @@ export function writeCodexHookInstallEffects(
         unparsable
       )
     }
-  }
-
-  // The runtime copy would carry the user's null over, and Codex would ignore Orca's hook with it.
-  const systemConfigPath = getSystemConfigPath()
-  const nullEntry = codexNullHookEntryStatus(
-    systemConfigPath,
-    readHooksJsonWithRaw(systemConfigPath).config?.hooks
-  )
-  if (nullEntry) {
-    // The launch still needs the user's current settings.
-    mkdirSync(runtimeHomePath, { recursive: true })
-    syncSystemConfigIntoManagedCodexHome({
-      runtimeHomePath,
-      systemHomePath: getSystemCodexHomePath()
-    })
-    return { kind: 'status', status: nullEntry }
   }
 
   // Match by filename to catch older builds' commands and relocated userData paths.

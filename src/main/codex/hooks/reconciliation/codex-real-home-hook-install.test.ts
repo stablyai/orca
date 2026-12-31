@@ -184,8 +184,11 @@ describe('installing when hooks.json holds a null', () => {
   ])('$shape', async ({ hooks, refused }) => {
     const home = createHome('.codex')
     const raw = JSON.stringify({ hooks })
-    writeFileSync(home.hooksJsonPath, raw)
     const runtimeHome = join(rootDir, 'runtime')
+    const deleted = { type: 'command', command: 'echo deleted' }
+    writeFileSync(home.hooksJsonPath, JSON.stringify({ hooks: { Stop: [{ hooks: [deleted] }] } }))
+    writeCodexHookInstallEffects(runtimeHome, HASHES)
+    writeFileSync(home.hooksJsonPath, raw)
 
     const failure = await reconcileCodexHookEntriesInHome(home, {
       hashes: HASHES,
@@ -212,7 +215,7 @@ describe('installing when hooks.json holds a null', () => {
     expect(existsSync(home.tomlPath)).toBe(false)
     expect(status).toMatchObject({ ...expected, state: 'not_installed' })
     expect(runtime).toMatchObject({ kind: 'status', status: { ...expected, state: 'error' } })
-    expect(existsSync(join(runtimeHome, 'hooks.json'))).toBe(false)
+    expect(JSON.parse(readFileSync(join(runtimeHome, 'hooks.json'), 'utf-8'))).toEqual({ hooks })
   })
 
   it("still finds and removes Orca's hook when the null came later", async () => {
