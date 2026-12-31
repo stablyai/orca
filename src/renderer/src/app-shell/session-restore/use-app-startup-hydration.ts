@@ -7,7 +7,10 @@ import { syncZoomCSSVar } from '@/app-shell/chrome/ui-zoom'
 import { recoverStrandedEditorDrafts } from '@/components/editor/model-lifetime/retention/stranded-editor-draft-recovery'
 import { installCodexDetachedPaneRestartExecutor } from '@/components/terminal-pane/account-restart/detached/codex-detached-pane-restart-scheduler'
 import { useAppStore } from '../../store/index'
-import { hydrateStartupSessionStores, loadWorkspaceLayoutStreams } from './startup-session-stores'
+import {
+  hydrateStartupSessionStores,
+  loadWorkspaceLayoutStreams
+} from '../startup/startup-session-stores'
 import { useStartupActions } from './use-app-startup-actions'
 import { waitForNativeChatDraftsAtStartup } from '../../components/native-chat/drafts/native-chat-draft-startup'
 import { createStartupWorktreeBatch } from '../../store/slices/worktrees/listing/worktree-refresh-pool'
@@ -15,7 +18,7 @@ import { WORKTREE_REFRESH_CONCURRENCY } from '../../store/slices/worktrees/listi
 import { sweepRestoredCodexPanesForStaleAccounts } from '../../lib/agent-session/accounts/codex/codex-stale-pane-sweep'
 import { fetchWorkspaceSessionWithRuntimeHostOwners } from '../../lib/workspace/persistence/workspace-session-host-hydration'
 import { collectWorktreeHydrationRepoIdsFromSession } from '../../lib/workspace/persistence/workspace-session-hydration-keys'
-import { hydratePersistedUIAfterStartupRead } from './startup-ui-hydration'
+import { hydratePersistedUIAfterStartupRead } from '../startup/startup-ui-hydration'
 import {
   logRendererStartupDiagnostic,
   timeRendererStartupStep,
