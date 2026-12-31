@@ -5,13 +5,18 @@ import { RouteBackActiveContext, useRouteShown } from '../navigation/route-shown
 import { SideRail, useSideRailGround, useSideRailStrip } from './side-rail'
 import { NavRailFrontContext, OutsideNavRailContext } from './nav-rail-scope'
 import type { SideRailSlot } from './side-rail-claims'
-import { sideRailInUse } from './side-rail-strip'
+import { sideRailInUse, sideRailRoomOverKeyboard } from './side-rail-strip'
 
 /** Whether this screen's bar buttons stand in the side strip rather than in its bar. */
 export function useNavRail(): boolean {
   const strip = useSideRailStrip()
   const outside = useContext(OutsideNavRailContext)
   return useContext(InsideBottomDrawerContext) || outside ? false : sideRailInUse(strip)
+}
+
+/** How many single buttons the strip holds over the keyboard; null while the keyboard is down. */
+export function useNavRailRoomOverKeyboard(): number | null {
+  return sideRailRoomOverKeyboard(useSideRailStrip())
 }
 
 function useInFront(): boolean {

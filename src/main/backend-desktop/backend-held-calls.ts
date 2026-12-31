@@ -106,14 +106,17 @@ export class BackendHeldCalls {
       try {
         return await send({ ...options, dispatch }, again)
       } catch (error) {
-        again ||= dispatch.sent === true
-        attempts += wasReady || dispatch.sent ? 1 : 0
+        const sentNow = dispatch.sent === true
+        again ||= sentNow
+        // Also for a refusal while it waits again: an earlier attempt may have been done.
+        dispatch.sent = again || undefined
+        attempts += wasReady || sentNow ? 1 : 0
         if (
           !isBackendUnavailable(error) ||
           'code' in error || // the core answered
           !this.core.isRunning() ||
           signal?.aborted ||
-          (dispatch.sent && !isRead && !options?.sendAgain) ||
+          (sentNow && !isRead && !options?.sendAgain) ||
           attempts >= MAX_LOSSES ||
           (isRead && this.failedStarts >= MAX_LOSSES)
         ) {
