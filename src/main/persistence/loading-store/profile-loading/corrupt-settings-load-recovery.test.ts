@@ -557,4 +557,83 @@ describe('corrupt settings startup recovery (STA-6266)', () => {
     expect(loaded.settings.sourceControlAi?.actions?.fixChecks?.agentId).toBe('codex')
     expect(loaded.settings.sourceControlAi?.actions?.fixChecks?.launchPreferences).toBeUndefined()
   })
+
+  it('repairs damaged scalar and pre-normalized fields while preserving valid siblings and future top-level/nested keys without spurious saves', async () => {
+    seedDamagedSqliteProfile({})
+    const seedStore = createStore()
+    await seedStore.flushPendingOrThrowAsync()
+    await closeTestStores()
+
+    const settled = JSON.parse(readPersistedStateJson())
+    Object.assign(settled.settings, {
+      theme: 'corrupt-theme',
+      diffDefaultView: 'invalid-view',
+      branchPrefix: 'bogus',
+      terminalFontSize: -999,
+      terminalFontWeight: 'not-a-weight',
+      terminalInactivePaneOpacity: 'not-a-number',
+      editorAutoSaveDelayMs: null,
+      nestWorkspaces: 'yes',
+      agentStatusHooksEnabled: 'nope',
+      localAccountRuntime: 'mars',
+      terminalGpuAcceleration: 'warp-drive',
+      sourceControlViewMode: 'matrix',
+      prAutoRefresh: 'every-microsecond',
+      defaultTuiAgent: 'bogus-agent',
+      appIcon: 'bogus-icon',
+      editorMinimapEnabled: true,
+      terminalFontFamily: 'JetBrains Mono',
+      futureTopLevelPref: { v: 2 },
+      notifications: { ...settled.settings.notifications, enabled: false, futureNotifFlag: true },
+      unifiedSidebarView: { workspaces: true, futureViewOpt: 1 },
+      threadRowDisplay: { workspaceName: false, futureCol: true },
+      worktreeVisibilityDefaults: { external: 'show', futureVis: true }
+    })
+    writePersistedStateJson(dataFile(), JSON.stringify(settled))
+
+    const probeRuntime = new StoreRuntimeState({ dataFile: dataFile() })
+    const probed = new LoadedStateParsingOperations(
+      probeRuntime,
+      new LoadedCohortMigrationOperations(probeRuntime)
+    ).loadFromAuthority(readPersistedStateJson())
+    expect(probeRuntime.load.needsSave).toBe(true)
+    expect(probed.settings.theme).toBe('system')
+    expect(probed.settings.diffDefaultView).toBe('inline')
+    expect(probed.settings.branchPrefix).toBe('git-username')
+    expect(probed.settings.terminalFontSize).toBeGreaterThan(0)
+    expect(typeof probed.settings.terminalFontWeight).toBe('number')
+    expect(typeof probed.settings.terminalInactivePaneOpacity).toBe('number')
+    expect(typeof probed.settings.editorAutoSaveDelayMs).toBe('number')
+    expect(probed.settings.nestWorkspaces).toBe(true)
+    expect(typeof probed.settings.agentStatusHooksEnabled).toBe('boolean')
+    expect(probed.settings.localAccountRuntime).toBe('auto')
+    expect(probed.settings.terminalGpuAcceleration).toBe('auto')
+    expect(probed.settings.sourceControlViewMode).toBe('list')
+    expect(probed.settings.prAutoRefresh).toBe('default')
+    expect(probed.settings.defaultTuiAgent).toBeNull()
+    expect(probed.settings.appIcon).toBe('classic')
+    expect(probed.settings.editorMinimapEnabled).toBe(true)
+    expect(probed.settings.terminalFontFamily).toBe('JetBrains Mono')
+    expect(Reflect.get(probed.settings, 'futureTopLevelPref')).toEqual({ v: 2 })
+    expect(Reflect.get(probed.settings.unifiedSidebarView ?? {}, 'futureViewOpt')).toBe(1)
+    expect(Reflect.get(probed.settings.threadRowDisplay ?? {}, 'futureCol')).toBe(true)
+
+    const repairedStore = createStore()
+    await repairedStore.flushPendingOrThrowAsync()
+    await closeTestStores()
+
+    // Reopening the repaired profile with preserved future top-level/nested keys must not schedule another repair save.
+    const cleanRuntime = new StoreRuntimeState({ dataFile: dataFile() })
+    const cleanLoaded = new LoadedStateParsingOperations(
+      cleanRuntime,
+      new LoadedCohortMigrationOperations(cleanRuntime)
+    ).loadFromAuthority(readPersistedStateJson())
+    expect(cleanRuntime.load.needsSave).toBe(false)
+    expect(cleanLoaded.settings.theme).toBe('system')
+    expect(cleanLoaded.settings.editorMinimapEnabled).toBe(true)
+    expect(cleanLoaded.settings.terminalFontFamily).toBe('JetBrains Mono')
+    expect(Reflect.get(cleanLoaded.settings, 'futureTopLevelPref')).toEqual({ v: 2 })
+    expect(Reflect.get(cleanLoaded.settings.unifiedSidebarView ?? {}, 'futureViewOpt')).toBe(1)
+    expect(Reflect.get(cleanLoaded.settings.threadRowDisplay ?? {}, 'futureCol')).toBe(true)
+  })
 })

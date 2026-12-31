@@ -408,7 +408,7 @@ type OpaqueShape = { readonly [key: string]: OpaqueShape | true }
 const CHOICE_SHAPE: OpaqueShape = { agentId: true, value: true }
 const RECIPE_SHAPE: OpaqueShape = {
   ...Object.fromEntries(Object.keys(ACTION_RECIPE_BASE_RULES).map((k) => [k, true as const])),
-  argumentChoices: { syntaxAgent: true, nodes: true },
+  argumentChoices: { syntaxAgent: true, nodes: { '[]': { at: true, text: true } } },
   launchPreferences: {
     ...Object.fromEntries(Object.keys(LAUNCH_PREF_BASE_RULES).map((k) => [k, true as const])),
     modelSelection: { base: true, model: CHOICE_SHAPE, options: { '*': CHOICE_SHAPE } }
@@ -510,4 +510,22 @@ export function salvageLoadedAccountList<T>(
   return salvaged
     ? { accounts: salvaged.value, repaired: salvaged.repaired }
     : { accounts: [], repaired: raw !== undefined }
+}
+
+export {
+  ACTION_MAP_SHAPE,
+  VOICE_FIELD_CHECKS,
+  anyKey,
+  isBool,
+  isNonEmptyStr,
+  isNonNegNum,
+  isNullOr,
+  isNullOrStr,
+  isOneOf,
+  isStr,
+  salvageCommitMessageAiFields,
+  salvageSourceControlAiFields,
+  type OpaqueShape,
+  type Salvager,
+  type ValueCheck
 }

@@ -231,7 +231,7 @@ type HostOwnedSettingShape = {
   [K in HostOwnedSettingKey]: (typeof HOST_OWNED_SETTINGS)[K]['schema']
 }
 
-const HostOwnedSettingsSchema = z.object(
+export const HostOwnedSettingsSchema = z.object(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: same keys, each mapped to its own schema; Object.fromEntries loses the pairing.
   Object.fromEntries(
     Object.entries(HOST_OWNED_SETTINGS).map(([key, { schema }]) => [key, schema])
