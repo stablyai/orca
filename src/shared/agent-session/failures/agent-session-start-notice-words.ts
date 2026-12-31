@@ -21,12 +21,11 @@ export const AGENT_SESSION_START_NOTICE_COPY = {
   // Unused until the card has a Retry button.
   mayStillBeClosing: '{{agent}} may still be closing. Wait a moment, then retry.',
   closeOtherCodexChats: 'Close your other Codex chats, wait two minutes, then retry.',
-  programMissing: 'A program it needs is missing on {{host}}.',
+  programMissing: 'Something it needs is missing on {{host}}.',
   notAllowed: "Check Orca's permissions on {{host}}.",
   storageFull: 'Free up storage on {{host}}.',
   folderNotPrivate: "Other users can open Orca's data folder on {{host}}.",
   exitedWhileStarting: '{{agent}} exited while starting {{status}}.',
-  checkInTerminal: 'Check that {{agent}} starts in a terminal on {{host}}.',
   keepFolderPrivate: 'Let only the user who runs Orca own and open it.',
   heldByOrcaServer: "Orca's own Codex server still holds this conversation.",
   // Unused until the restart notices are joined.
@@ -103,7 +102,7 @@ const EXIT_STATUS = /^\((?:code|signal|no exit status)\b[^\n]*\)(?=\n|$)/
 /** What went wrong beyond the card's words, never the host's sentence: that repeats the advice. */
 function startFactDetails(
   fact: AgentSessionFailureFact,
-  { agentName, hostName }: Pick<AgentSessionStartNoticeContext, 'agentName' | 'hostName'>,
+  { agentName }: Pick<AgentSessionStartNoticeContext, 'agentName'>,
   say: AgentSessionFailureSay,
   sayNotice: AgentSessionStartNoticeSay
 ): string {
@@ -131,8 +130,6 @@ function startFactDetails(
     )
   }
   switch (fact.startProblem?.reason) {
-    case 'programMissing':
-      return withDetail(sayNotice('checkInTerminal', { ...named, host: hostName }))
     case 'notAllowed':
       return withDetail(say('startNotAllowed'))
     case 'folderNotPrivate':
@@ -144,6 +141,7 @@ function startFactDetails(
       return withDetail(say('startTimedOutKeepsHappening'))
     case 'serviceRestarted':
       return withDetail(say('startServiceRestarted'))
+    case 'programMissing':
     case 'storageFull':
     case 'other':
     case undefined:

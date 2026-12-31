@@ -2994,7 +2994,6 @@
         "thread": "Also posts to the Slack thread"
       },
       "startNotice": {
-        "checkInTerminal": "Check that {{agent}} starts in a terminal on {{host}}.",
         "closeOtherCodexChats": "Close your other Codex chats, wait two minutes, then retry.",
         "couldNotContinue": "{{agent}} couldn't continue after the restart.",
         "exitedWhileStarting": "{{agent}} exited while starting {{status}}.",
@@ -3004,7 +3003,7 @@
         "mayStillBeClosing": "{{agent}} may still be closing. Wait a moment, then retry.",
         "notAllowed": "Check Orca's permissions on {{host}}.",
         "notSent": "Your message wasn't sent.",
-        "programMissing": "A program it needs is missing on {{host}}.",
+        "programMissing": "Something it needs is missing on {{host}}.",
         "sendItAgain": "Send it again.",
         "storageFull": "Free up storage on {{host}}.",
         "tookTooLong": "It took too long.",

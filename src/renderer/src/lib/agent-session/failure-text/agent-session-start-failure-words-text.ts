@@ -202,8 +202,6 @@ const START_NOTICE_PIECES: Record<
       NOTICE.exitedWhileStarting,
       values
     ),
-  checkInTerminal: (values) =>
-    translate('components.native-chat.startNotice.checkInTerminal', NOTICE.checkInTerminal, values),
   keepFolderPrivate: () =>
     translate('components.native-chat.startNotice.keepFolderPrivate', NOTICE.keepFolderPrivate),
   heldByOrcaServer: () =>
