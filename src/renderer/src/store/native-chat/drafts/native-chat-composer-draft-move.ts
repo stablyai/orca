@@ -21,6 +21,7 @@ import {
 import {
   flushNativeChatComposerDrafts,
   isChatDraftMoveSettled,
+  notePendingChatDraftMove,
   persistNativeChatComposerDraft
 } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
 import {
@@ -294,6 +295,7 @@ export function moveNativeChatComposerDraft(
   if (nonempty) {
     if (together) {
       removeSource(nextSavedAt())
+      notePendingChatDraftMove(sourceScope, destinationScope)
     }
     const durable = appendToNativeChatComposerDraft(
       destinationScope,

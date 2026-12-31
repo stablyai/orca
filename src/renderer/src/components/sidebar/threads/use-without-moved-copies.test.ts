@@ -270,3 +270,16 @@ it('does not subscribe to a disconnected remote host for closed rows, and subscr
 
   expect(result.current.closed.threads).toEqual([])
 })
+
+it('does not activate a local status feed when no other computer is paired', async () => {
+  useAppStore.setState({ runtimeEnvironments: [] })
+  const history = makeHistory([], [makeClosedRow('ordinary-local', 'local', 'repo::/local/work')])
+  const { result } = renderHook(() => useWithoutMovedCopies(history))
+
+  await act(async () => {
+    await Promise.resolve()
+  })
+
+  expect(subscribeStatus).not.toHaveBeenCalled()
+  expect(result.current).toBe(history)
+})

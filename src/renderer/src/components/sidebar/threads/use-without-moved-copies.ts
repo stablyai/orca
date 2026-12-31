@@ -10,36 +10,49 @@ import {
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { chatPaneKey, chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
-import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { useThreadHistory } from './thread-history'
 import type { SidebarThread } from './thread-record'
 
 const chatOf = ({ saved, paneKey }: SidebarThread) =>
   saved?.chat ?? chatPaneKeySessionId(paneKey) ?? ''
 
+const EMPTY_CLOSED = { chats: new Set<string>(), hasLocal: false, remotes: [] satisfies string[] }
+
 /** A moved chat keeps one row, on the computer it went to. The copy it left shows only once that
  *  computer is not paired here; deleting the chat there must not bring the copy back. */
 export function useWithoutMovedCopies(history: ReturnType<typeof useThreadHistory>) {
   const { threads, doneThreads, closed, listed } = history
+  // Without a paired computer, no local row has a paired destination and no remote host can be connected.
+  const hasPairedComputer = useAppStoreFieldsWhen(
+    closed.threads.length > 0 || closed.doneThreads.length > 0,
+    ['runtimeEnvironments'],
+    (state) => state.runtimeEnvironments.length > 0,
+    false
+  )
   const closedChats = useMemo(() => {
+    if (!hasPairedComputer) {
+      return EMPTY_CLOSED
+    }
     const chats = new Set<string>()
     let hasLocal = false
     const remotes = new Set<string>()
-    for (const row of [...closed.threads, ...closed.doneThreads]) {
-      const chat = chatOf(row)
-      if (!chat) {
-        continue
-      }
-      chats.add(chat)
-      const target = row.saved && structuredAgentSessionTargetForHost(row.saved.host)
-      if (target?.kind === 'local') {
-        hasLocal = true
-      } else if (target?.kind === 'environment') {
-        remotes.add(target.environmentId)
+    for (const list of [closed.threads, closed.doneThreads]) {
+      for (const row of list) {
+        const chat = chatOf(row)
+        if (!chat) {
+          continue
+        }
+        chats.add(chat)
+        const target = row.saved && structuredAgentSessionTargetForHost(row.saved.host)
+        if (target?.kind === 'local') {
+          hasLocal = true
+        } else if (target?.kind === 'environment') {
+          remotes.add(target.environmentId)
+        }
       }
     }
     return { chats, hasLocal, remotes: [...remotes].sort() }
-  }, [closed.threads, closed.doneThreads])
+  }, [hasPairedComputer, closed.threads, closed.doneThreads])
   const connectedRemotes = useAppStoreFieldsWhen(
     closedChats.remotes.length > 0,
     ['runtimeStatusByEnvironmentId'],
@@ -55,16 +68,15 @@ export function useWithoutMovedCopies(history: ReturnType<typeof useThreadHistor
   )
   // Keep one host-level status feed active for hosts with closed chats even with zero open tabs on them.
   useEffect(() => {
-    const targets: RuntimeClientTarget[] = [
+    const releases = [
       ...(closedChats.hasLocal ? [{ kind: 'local' as const }] : []),
       ...(connectedRemotes
         ? connectedRemotes
             .split('\n')
             .map((environmentId) => ({ kind: 'environment' as const, environmentId }))
         : [])
-    ]
-    const releases = targets.map((target) => getStructuredAgentSessionStatusFeed(target).activate())
-    return () => releases.forEach((release) => release())
+    ].map((target) => getStructuredAgentSessionStatusFeed(target).activate())
+    return releases.length ? () => releases.forEach((release) => release()) : undefined
   }, [closedChats.hasLocal, connectedRemotes])
   const subscribe = useCallback(
     (wake: () => void) =>

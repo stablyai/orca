@@ -26,7 +26,10 @@ import type { NativeChatComposerNotice } from '../composer/controls/native-chat-
 import type { NativeChatStructuredViewProps } from '../native-chat-view-types'
 import { moveChatDraft } from '@/lib/agent-session/launch/structured-chat-moved-project'
 import { nativeChatComposerDraftsLoaded } from '@/store/native-chat/drafts/native-chat-composer-draft-load'
-import { isChatDraftMoveSettled } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
+import {
+  checkChatDraftMoveSettled,
+  isChatDraftMoveSettled
+} from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
 import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { followMovedChat } from './follow-moved-chat'
 
@@ -65,8 +68,8 @@ export function useNativeChatMovedPlace(
     }
     const executionHostId = executionHostIdForStructuredTarget(target)
     let current = true
-    void nativeChatComposerDraftsLoaded().then((loaded) => {
-      if (current && loaded && !isChatDraftMoveSettled(from, to)) {
+    void nativeChatComposerDraftsLoaded().then(async (loaded) => {
+      if (current && loaded && !(await checkChatDraftMoveSettled(from, to)) && current) {
         void moveChatDraft({ sessionId, worktreeId, executionHostId }, movedFrom)
       }
     })
