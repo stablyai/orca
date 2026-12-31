@@ -75,15 +75,16 @@ function useInstalledSources(
   const [searchFailed, setSearchFailed] = useState(false)
 
   const searchForBrowsers = useCallback(async (): Promise<void> => {
-    if (fetchCallbackRef.current) {
-      fetchCallbackRef.current()
-      return
-    }
     setSearchFailed(false)
-    await appStoreActions.fetchDetectedBrowsers()
+    let loaded: boolean
+    if (fetchCallbackRef.current) {
+      loaded = await fetchCallbackRef.current()
+    } else {
+      await appStoreActions.fetchDetectedBrowsers()
+      loaded = useAppStore.getState().detectedBrowsersLoaded
+    }
     // Settling without a result means the search failed or never ran.
-    const state = useAppStore.getState()
-    if (mountedRef.current && !state.detectedBrowsersLoaded) {
+    if (mountedRef.current && !loaded) {
       setSearchFailed(true)
     }
   }, [mountedRef])
