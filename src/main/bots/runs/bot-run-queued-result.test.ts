@@ -25,6 +25,7 @@ it('ends the queued automation run when group Stop returns the unsent card', asy
   const member = 'bot-group-member-scout'
   const chat = await createQueuedMessageTestRig({ sessionId: member })
   onTestFinished(() => chat.dispose())
+  await chat.host.tabs.setSessionTabVisibility(member, false, undefined, { background: true })
   await chat.workingSend()
   const { id, result } = chat.send('Weekly report', 'queue-if-active', {
     internal: true,

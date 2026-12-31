@@ -20,6 +20,7 @@ import {
 import type { AgentSessionSubscribeEvent } from '#shared/agent-session/agent-session-wire'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { isUsageLimitChatOpen } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-disposition'
 import { createKeyedTrailingEdgeCoalescer } from '../../runtime/client/events/keyed-trailing-edge-coalescer'
 import { observeStructuredSend } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-send-observation'
 import type { BackgroundRunPower } from '../automations/bot-background-run'
@@ -90,6 +91,8 @@ type BotTurnHost = Pick<
   StructuredAgentSessionHost,
   'subscribeTurnCompletions' | 'subscribe' | 'journalReads' | 'currentWork'
 > & {
+  deps?: Pick<StructuredAgentSessionHost['deps'], 'store'>
+  tabs?: Pick<StructuredAgentSessionHost['tabs'], 'onVisibilityChanged'>
   reads?: Partial<
     Pick<StructuredAgentSessionHost['reads'], 'readBackgroundWork' | 'subscribeBackgroundWork'>
   >
@@ -102,11 +105,16 @@ const unavailable = (reason: BotRunUnavailable): BotTurnEnd => ({ unavailable: r
 
 /** A returned card waits for a person to send it again, but a stopped group turn never runs. */
 function unsentRunEnd(
+  host: BotTurnHost,
   send: BotRunSend,
   card: Awaited<ReturnType<typeof observeStructuredSend>>['card']
 ): BotTurnEnd | null {
   if (!card) {
     return unavailable('removed')
+  }
+  const closed = Boolean(host.deps && !isUsageLimitChatOpen(host.deps.store, send.sessionId))
+  if (card.state === 'waiting' && closed) {
+    return unavailable('stopped')
   }
   if (card.state !== 'returned' || !isBotGroupMemberSession(send.sessionId)) {
     return null
@@ -145,7 +153,7 @@ async function readRunTurn(
   let sent: { itemId: string; turn: AgentJournalTurnLifecycle }
   switch (placed.kind) {
     case 'unsent':
-      return unsentRunEnd(send, observed.card)
+      return unsentRunEnd(host, send, observed.card)
     case 'edited':
       return unavailable('edited')
     case 'shared':
@@ -353,12 +361,16 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
         disposeJournal = () => {}
         journalChanged.dispose()
         bgWait.stop()
+        stopTabs?.()
         stopLimit?.()
         unsubscribe()
       }
       const followed = options?.followsLimit
       const limit = followed && createLimitFollower(followed, send.sessionId)
       let shared = false
+      const stopTabs = host.tabs?.onVisibilityChanged(
+        (id) => !ended && id === send.sessionId && ((changes += 1), wake())
+      )
       const stopLimit = followed?.usageLimitContinue.onDispositionChange((id) => {
         if (!id || id === send.sessionId) {
           changes += 1

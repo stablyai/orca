@@ -7,6 +7,7 @@ import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-
 import type { Automation } from '#shared/automations/automation-definition'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
 import { makeTestBot } from '../../bots/core/bot.test-fixture'
+import { BOT_RUN_RESULT_COPY } from '../../bots/runs/bot-run-result-note'
 import { deliverBotRunResult } from '../../bots/runs/bot-run-results'
 import { watchBotTurnEnds } from '../../bots/runs/bot-run-turn-watch'
 import {
@@ -30,7 +31,9 @@ import {
   reading
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limit-relaunched-chat.test-fixture'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { foldAutomationEvent } from '../../persistence/scheduling-automations/automation-run-occurrence-folding'
 import * as telemetryClient from '../../telemetry/client'
+import { runForEvent } from '../automation-trigger-runs'
 import { watchAndDeliverBotRun } from '../bot-run-watch-delivery'
 import { earlierRunWaitsInChat } from '../dispatch/earlier-run-waits'
 import { automationRunOperationId } from '../launch/automation-run-operation'
@@ -80,13 +83,13 @@ async function limitedBotChat() {
     answer = `answer ${name}`
   ) => {
     const { journal: j } = await liveHost.conversation(SESSION)
-    await rig.settleAccepted(msg, name)
     await appendRunningTurn(j, {
       fence: fence(),
       name,
       at,
       userItemId: agentJournalSubmissionKey(msg)
     })
+    await rig.settleAccepted(msg, name)
     if (kind === 'limit') {
       await appendUsageLimitedTurn(j, {
         fence: fence(),
@@ -137,7 +140,8 @@ async function limitedBotChat() {
 function watchEventRun(
   host: Awaited<ReturnType<typeof limitedBotChat>>['host'],
   runId: string,
-  send: { sessionId: string; clientMessageId: string; fingerprint: string }
+  send: { sessionId: string; clientMessageId: string; fingerprint: string },
+  onDeliver?: (ended: Parameters<typeof deliverBotRunResult>[1]['ended']) => void
 ) {
   const bot = makeTestBot({ id: 'bot-1', name: 'Ada', agent: 'claude', chatSessionId: SESSION })
   const automation = {
@@ -156,8 +160,9 @@ function watchEventRun(
     turns: watchBotTurnEnds(host, { waitForBackgroundWork: true, followsLimit: host }),
     send: { ...send },
     results: {
-      deliver: (result) =>
-        deliverBotRunResult(
+      deliver: (result) => {
+        onDeliver?.(result.ended)
+        return deliverBotRunResult(
           {
             sendToChat: async () => {},
             noteToChat: async () => {},
@@ -171,6 +176,7 @@ function watchEventRun(
           },
           result
         )
+      }
     },
     sessions: { release: async () => {} },
     automation,
@@ -541,4 +547,223 @@ it('does not hold an automation event behind a usage limit with neither reset no
     fence: fence()
   }).result
   expect(sent).toMatchObject({ ok: true, value: { submission: expect.anything() } })
+})
+
+async function runNextEventOnSubject(firstStatus: AutomationRun['status']) {
+  vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+  try {
+    const automation = {
+      id: 'auto-ev',
+      name: 'PR watch',
+      enabled: true,
+      createdAt: NOW,
+      dtstart: NOW,
+      workspaceId: 'ws-1',
+      on: [{ id: 'tr-1', source: 'github', event: 'comment', rev: 0 }]
+    } as unknown as Automation
+    const state = {
+      automations: [automation],
+      automationRuns: [
+        {
+          id: 'run-1',
+          automationId: 'auto-ev',
+          trigger: 'event',
+          status: firstStatus,
+          chatSessionId: SESSION,
+          scheduledFor: NOW,
+          createdAt: NOW,
+          event: {
+            triggerId: 'tr-1',
+            source: 'github',
+            event: 'comment',
+            key: 'ev-1',
+            subject: 'PR#42',
+            occurredAt: NOW
+          }
+        }
+      ] as unknown as AutomationRun[]
+    }
+    const dispatched: string[] = []
+    const ctx = {
+      store: {
+        listAutomations: () => state.automations,
+        listAutomationRuns: (id: string) =>
+          state.automationRuns.filter((r) => r.automationId === id).toReversed(),
+        parts: { automations: {} }
+      },
+      runs: {
+        foldEvent: async (
+          _id: string,
+          runId: string,
+          ev: Parameters<typeof foldAutomationEvent>[2]
+        ) =>
+          foldAutomationEvent(
+            {
+              state: state as never,
+              flush: () => {},
+              recordManualRun: () => {},
+              getWorkspaceDisplayName: () => null
+            },
+            runId,
+            ev
+          ),
+        createRun: async (
+          _auto: Automation,
+          scheduledFor: number,
+          trigger: 'event',
+          ev: AutomationRun['event']
+        ) => {
+          const next = {
+            id: `run-${state.automationRuns.length + 1}`,
+            automationId: 'auto-ev',
+            trigger,
+            status: 'pending',
+            chatSessionId: null,
+            scheduledFor,
+            createdAt: scheduledFor,
+            event: ev
+          } as unknown as AutomationRun
+          state.automationRuns.push(next)
+          return next
+        },
+        repeatSkip: async () => null
+      },
+      wakeGateDelayMs: 0,
+      inLane: <T>(_id: string, op: () => Promise<T>) => op(),
+      describeRefusal: async () => null,
+      resolveTarget: () => ({ ok: true as const }),
+      dispatch: async (_a: Automation, run: AutomationRun) => {
+        dispatched.push(run.id)
+        return run
+      },
+      launch: () => {},
+      once: null
+    }
+    const next = await runForEvent(ctx as never, 'auto-ev', {
+      triggerId: 'tr-1',
+      source: 'github',
+      event: 'comment',
+      key: 'ev-2',
+      subject: 'PR#42',
+      occurredAt: NOW
+    })
+    return { next, dispatched }
+  } finally {
+    vi.useRealTimers()
+  }
+}
+
+it('ends a queued event run as stopped on host close (not background) so the next event on the same subject runs', async () => {
+  const { current, host, fence, journal } = await manualPickChat({ continueOn: false })
+  setStructuredAgentSessionHost(host)
+  try {
+    const sent = current.send('ev-1', undefined, {
+      internal: true,
+      origin: 'automation-run',
+      fence: fence()
+    })
+    expect(await sent.result).toMatchObject({ ok: true, value: { queued: expect.anything() } })
+    const card = (await (await journal()).queuedMessages.get(sent.id))!
+    const delivered: unknown[] = []
+    const run1 = watchEventRun(
+      host,
+      'run-1',
+      { sessionId: SESSION, clientMessageId: sent.id, fingerprint: card.fingerprint },
+      (ended) => delivered.push(ended)
+    )
+
+    // Keeping a bot chat in the background does not close it.
+    await host.tabs.setSessionTabVisibility(SESSION, false, undefined, { background: true })
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(await Promise.race([run1, Promise.resolve('open' as const)])).toBe('open')
+    expect(delivered).toEqual([])
+
+    // Full host close as Home reset (closeReplacedBotChat) performs it.
+    await host.close(SESSION, 'evict', { evictedBy: 'bot-chat-replaced' })
+    await host.tabs.setSessionTabVisibility(SESSION, false)
+
+    const settled = await run1
+    expect(delivered).toEqual([{ unavailable: 'stopped' }])
+    expect(settled).toEqual({
+      status: 'dispatch_failed',
+      error: BOT_RUN_RESULT_COPY.unavailable.stopped
+    })
+
+    const { next, dispatched } = await runNextEventOnSubject(settled.status)
+    expect(next?.id).toBe('run-2')
+    expect(dispatched).toEqual(['run-2'])
+  } finally {
+    setStructuredAgentSessionHost(null)
+  }
+})
+
+it('ends a queued event run as stopped on first read after restart when its chat closed, so the next event runs', async () => {
+  const { current, host, fence, journal } = await manualPickChat({ continueOn: false })
+  try {
+    const sent = current.send('ev-1', undefined, {
+      internal: true,
+      origin: 'automation-run',
+      fence: fence()
+    })
+    expect(await sent.result).toMatchObject({ ok: true, value: { queued: expect.anything() } })
+    const card = (await (await journal()).queuedMessages.get(sent.id))!
+
+    await host.close(SESSION, 'evict', { evictedBy: 'bot-chat-replaced' })
+    await host.tabs.setSessionTabVisibility(SESSION, false)
+    await current.crashRestartHostFromDisk()
+    setStructuredAgentSessionHost(current.host)
+
+    const delivered: unknown[] = []
+    const settled = await watchEventRun(
+      current.host,
+      'run-1',
+      { sessionId: SESSION, clientMessageId: sent.id, fingerprint: card.fingerprint },
+      (ended) => delivered.push(ended)
+    )
+    expect(delivered).toEqual([{ unavailable: 'stopped' }])
+    expect(settled).toEqual({
+      status: 'dispatch_failed',
+      error: BOT_RUN_RESULT_COPY.unavailable.stopped
+    })
+
+    const { next, dispatched } = await runNextEventOnSubject(settled.status)
+    expect(next?.id).toBe('run-2')
+    expect(dispatched).toEqual(['run-2'])
+  } finally {
+    setStructuredAgentSessionHost(null)
+  }
+})
+
+it('does not skip later chat-schedule slots once the workspace sleeps after a slot was queued', async () => {
+  const { host, journal, waits } = await manualPickChat({ continueOn: false })
+  setStructuredAgentSessionHost(host)
+  try {
+    const slot1 = {
+      id: 'run-slot-asleep',
+      trigger: 'scheduled' as const,
+      status: 'dispatched' as const,
+      createdAt: NOW + 600,
+      chatSessionId: SESSION
+    }
+    await (
+      await journal()
+    ).queuedMessages.insert({
+      messageId: automationRunOperationId(slot1, 'run-message'),
+      body: { ...hostTestMessage('slot 1'), origin: 'automation-run' },
+      unattended: true,
+      deliveryMode: 'queue'
+    })
+    const asks = () =>
+      earlierRunWaitsInChat(
+        { listAutomationRuns: () => [slot1] } as never,
+        { id: 'auto-1', bot: { runsIn: 'chat', chat: { sessionId: SESSION } } } as never,
+        {} as never
+      )
+    expect(await asks()).toBe(true)
+
+    waits.asleep = true
+    expect(await asks()).toBe(false)
+  } finally {
+    setStructuredAgentSessionHost(null)
+  }
 })
