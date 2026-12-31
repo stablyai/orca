@@ -10,7 +10,8 @@ import { AGENT_BROWSER_EXEC_TIMEOUT_MS } from '../helper-process/agent-browser-e
 const WAIT_PROCESS_TIMEOUT_GRACE_MS = 5_000
 
 // agent-browser takes any function or promise as truthy, so call a function written in the
-// condition and wait for a promise to settle.
+// condition and wait for a promise to settle. A plain promise without a value, such as a delay,
+// is met once it settles.
 function waitCondition(js: string): string {
   const expression = js.trim().replace(/;+$/, '')
   return `((evaluate) => {
@@ -24,7 +25,7 @@ function waitCondition(js: string): string {
     if (typeof answer?.then !== 'function') return written ? !!answer : answer;
     const look = (window[key] = { pending: true, met: false });
     const settle = (met) => { look.pending = false; look.met = met; };
-    answer.then((settled) => settle(!!settled), () => settle(false));
+    answer.then((settled) => settle(!!settled || (!written && settled === undefined)), () => settle(false));
     return false;
   })(() => (${expression}\n))`
 }
