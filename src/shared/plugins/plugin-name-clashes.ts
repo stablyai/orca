@@ -7,8 +7,9 @@ export type PluginNameCandidate = {
   official: boolean
 }
 
+// Locale-independent: toLocaleLowerCase() folds "I" to "ı" under Turkish locales, so case variants stopped clashing.
 function nameKey(name: string): string {
-  return name.trim().toLocaleLowerCase()
+  return name.trim().toLowerCase()
 }
 
 /**
