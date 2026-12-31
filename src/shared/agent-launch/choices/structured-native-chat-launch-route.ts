@@ -9,7 +9,6 @@ import {
 } from '../../agent-session/capabilities/agent-session-runtime-capabilities'
 import { STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY } from '../../agent-session/capabilities/structured-agent-session-surface-capabilities'
 import type { AgentDefaultSurface } from '../../native-chat/settings/native-chat-appearance-settings'
-import type { TuiAgent } from '../catalog/tui-agent'
 import type { WorkspaceLaunchKind } from '../contracts/workspace-launch-kind'
 
 /** Keyed by agent id so host-registered agents outside `TuiAgent` read the same preference. */
@@ -37,7 +36,7 @@ export type StructuredNativeChatSupport =
   | { supported: false; blocker: StructuredNativeChatBlocker }
 
 export type StructuredNativeChatSupportInput = {
-  agent: TuiAgent
+  agent: string
   executionHostId: string
   /** Owning host’s capabilities, including paired servers; null means unestablished. */
   hostCapabilities: readonly string[] | null

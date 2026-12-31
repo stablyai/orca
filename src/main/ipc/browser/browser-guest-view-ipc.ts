@@ -1,21 +1,23 @@
+import type { BrowserFrameSpellingSelection } from '#shared/browser/guest-lifecycle/browser-guest-events'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { ipcMain, webContents, type IpcMainInvokeEvent } from 'electron'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
 import { recordWindowPageAudioMuted } from '../../browser/guest-lifecycle/manager/window-page-rows'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
+import { replaceFrameMisspelling } from '../../browser/guest-lifecycle/input/browser-guest-context-menu'
 import { registerBrowserSiteDisplayHandlers } from './browser-site-display-ipc'
-import type { BrowserViewportOverride } from '../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserViewportOverride } from '#shared/browser/workspaces/browser-workspace-types'
 import {
   isBrowserViewportDimension,
   isBrowserViewportScale
-} from '../../../shared/browser/guest-lifecycle/browser-viewport-limits'
-import { isValidBrowserGrabRect } from '../../../shared/browser/annotations/browser-annotation-viewport-report'
-import { GRAB_BUDGET } from '../../../shared/browser/element-grab/browser-grab-types'
+} from '#shared/browser/guest-lifecycle/browser-viewport-limits'
+import { isValidBrowserGrabRect } from '#shared/browser/annotations/browser-annotation-viewport-report'
+import { GRAB_BUDGET } from '#shared/browser/element-grab/browser-grab-types'
 import {
   isValidBrowserAnnotationViewportBridgeMarkers,
   isValidBrowserAnnotationViewportBridgeToken,
   type BrowserSetAnnotationViewportBridgeArgs
-} from '../../../shared/browser/annotations/browser-annotation-viewport-bridge'
+} from '#shared/browser/annotations/browser-annotation-viewport-bridge'
 
 function isPagePoint(value: unknown): value is { x: number; y: number } {
   return (
@@ -105,6 +107,14 @@ export function registerBrowserGuestViewHandlers(registrar: IpcHandleRegistrar):
         isValidBrowserGrabRect(args.bounds) ? args.bounds : null,
         args.snapshot === true
       )
+    }
+  )
+
+  registrar.handle(
+    'browser:replaceFrameMisspelling',
+    (event, args: BrowserFrameSpellingSelection) => {
+      const guest = pageGuest(event, args?.browserPageId)
+      return guest ? replaceFrameMisspelling(guest, event.sender.id, args) : undefined
     }
   )
 

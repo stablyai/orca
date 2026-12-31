@@ -126,7 +126,9 @@ export function actingShareScopeOf(scope: RpcCallerScope | undefined): BotShareC
     kind: 'bot-share',
     botId: scope.botId,
     accountId: scope.viewedBy.accountId,
-    ...(scope.workspaceTier ? { workspaceTier: true as const } : {})
+    ...(scope.workspaceTier ? { workspaceTier: true as const } : {}),
+    ...(scope.member ? { member: true as const } : {}),
+    ...(scope.paused ? { paused: true as const } : {})
   }
 }
 
@@ -203,7 +205,13 @@ export function peerTeammateViewCaller(
     ? {
         key,
         home: caller.home,
-        callerScope: { ...caller.callerScope, viewedBy: { accountId: viewer.accountId } },
+        callerScope: {
+          ...caller.callerScope,
+          viewedBy: { accountId: viewer.accountId },
+          // What the viewer may do, not whose list it is.
+          ...(viewer.member ? { member: true as const } : {}),
+          ...(viewer.paused ? { paused: true as const } : {})
+        },
         pairedDeviceId: peerViewDeviceId(viewerDeviceId, key)
       }
     : null

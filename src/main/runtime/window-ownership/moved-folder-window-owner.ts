@@ -1,11 +1,11 @@
-import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf,
   type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { getWorktreeIdFromHostIdentity } from '../../../shared/worktree/host-qualified-identity'
+} from '#shared/window-ownership/window-claims'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { getWorktreeIdFromHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { wslMoveHostDistro } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { defaultWslOrcadEnvironmentId } from '../../wsl/orcad/wsl-orcad-environment-id'
 

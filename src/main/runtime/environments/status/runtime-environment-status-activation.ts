@@ -1,4 +1,4 @@
-import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import { isGatedOffWslHost } from '../../../wsl/host-lifecycle/wsl-host-gate'
 import {
   getOwnedRuntimeEnvironmentStatusOwner,
@@ -6,7 +6,7 @@ import {
 } from '../connections/runtime-environment-request-connections'
 import { isRuntimeEnvironmentManuallyDisconnected } from '../connectivity/runtime-environment-manual-disconnect'
 
-export type SavedRuntimeEnvironmentStatusActivator = {
+type SavedRuntimeEnvironmentStatusActivator = {
   activate: (options?: { onlyNew: true }) => Promise<void>
   forget: (environmentId: string) => void
 }

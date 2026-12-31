@@ -1,11 +1,10 @@
-import { ipcMain } from 'electron'
 /** IPC for a host an older build changed after conversion: move its newer projects, or keep the server's. */
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type {
   OrcadDeltaMovePreview,
   OrcadDeltaMoveResult
-} from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
-import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import { requireManagedOrcadInfrastructure } from '../../../managed-server/lifecycle/orcad-managed-runtime-context'
 import { ensureOrcadManagedTunnel } from '../../../managed-server/lifecycle/orcad-managed-tunnel'
 import {
@@ -25,7 +24,7 @@ import { runTargetLifecycle } from '../../../ssh/targets/ssh-target-lifecycle-qu
 
 export function registerOrcadDeltaMoveHandlers(
   getUserDataPath: () => string,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   ipc.handle(
     'runtimeEnvironments:previewOrcadDeltaMove',

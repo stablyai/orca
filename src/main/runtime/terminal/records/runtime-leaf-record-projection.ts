@@ -1,32 +1,32 @@
 // Join holder layout with PTY registry into mirror-shaped tab/leaf records.
 // Write mutations to fact owners—PTY connection/output/tail or title/status tracker—then reproject.
 
-import type { PtyLivenessVerdict } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
-import type { RuntimeSyncedTab } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { PtyLivenessVerdict } from '#shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import type { RuntimeSyncedTab } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   applyPlainShellDisambiguation,
   disambiguatePlainShellTabTitles,
   type PlainShellDisambiguatedLabel
-} from '../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
-import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
-import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
+} from '#shared/workspace-layout/tab-groups/tab-title-resolution'
+import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import type { LoadedWorkspaceLayoutRead } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
 import {
   tabsInOrder,
   type LayoutTerminalTab
-} from '../../../../shared/workspace-layout/workspace-layout-model'
-import type { PaneTerminalFact } from '../../../../shared/workspace-layout/commands/workspace-layout-pane-status'
-import { resolveWorkspaceSelection } from '../../../../shared/workspace-layout/client-views/workspace-layout-views'
+} from '#shared/workspace-layout/workspace-layout-model'
+import type { PaneTerminalFact } from '#shared/workspace-layout/commands/workspace-layout-pane-status'
+import { resolveWorkspaceSelection } from '#shared/workspace-layout/client-views/workspace-layout-views'
 import type { RuntimeLeafRecord, RuntimePtyWorktreeRecord } from './runtime-terminal-state-records'
 import { getPtyTerminalState } from '../wait/terminal-wait-results'
 
-export type RuntimeLeafProjection = {
+type RuntimeLeafProjection = {
   tabs: ReadonlyMap<string, Readonly<RuntimeSyncedTab>>
   leaves: ReadonlyMap<string, Readonly<RuntimeLeafRecord>>
   leavesByPtyId: ReadonlyMap<string, readonly Readonly<RuntimeLeafRecord>[]>
 }
 
 /** The facts a leaf record shows of its terminal; the PTY record owns every one of them. */
-export const RUNTIME_LEAF_PTY_FACT_FIELDS = [
+const RUNTIME_LEAF_PTY_FACT_FIELDS = [
   'lastOutputAt',
   'lastExitCode',
   'lastExitCause',
@@ -46,7 +46,7 @@ export const RUNTIME_LEAF_PTY_FACT_FIELDS = [
   'lastOscTitleAt'
 ] as const satisfies readonly (keyof RuntimePtyWorktreeRecord & keyof RuntimeLeafRecord)[]
 
-export type RuntimeLeafPtyFacts = Pick<
+type RuntimeLeafPtyFacts = Pick<
   RuntimePtyWorktreeRecord,
   'connected' | (typeof RUNTIME_LEAF_PTY_FACT_FIELDS)[number]
 >
@@ -58,9 +58,9 @@ export type RuntimePtyRegistryView = {
 }
 
 /** Date neutral agent-title resets on the PTY clock for OSC comparison. Renderer owns shell/interrupt resets; main sees inferInterrupt/reconcileEndedProcess, but no title-only interrupt yet. */
-export type PaneTitleReset = { title: string; at: number }
+type PaneTitleReset = { title: string; at: number }
 
-export type RuntimeLeafProjectionInput = RuntimePtyRegistryView & {
+type RuntimeLeafProjectionInput = RuntimePtyRegistryView & {
   /** Pane key → the pane's latest neutral title reset. */
   paneTitleResets: (paneKey: string) => PaneTitleReset | null
   /** Each partition the holder loaded, with the desktop's focused panes and the live tab titles. */
@@ -96,7 +96,7 @@ export function paneTerminalFact(
 }
 
 /** A pane of a terminal tab in the holder's model, before any PTY fact is joined. */
-export type RuntimeSurfacePane = {
+type RuntimeSurfacePane = {
   tab: LayoutTerminalTab
   worktreeId: string
   leafId: string

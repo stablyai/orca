@@ -1,6 +1,6 @@
 import React from 'react'
 import { defineFixture } from '../../component-fixtures/component-fixture'
-import type { OrcaProfileAuthStatus } from '../../../../shared/orca-profiles/orca-profiles'
+import type { OrcaProfileAuthStatus } from '#shared/orca-profiles/orca-profiles'
 import { ManagedSignInGate } from './ManagedSignInGate'
 import { ManagedSignInGateStatusError } from './ManagedSignInGateStatusError'
 

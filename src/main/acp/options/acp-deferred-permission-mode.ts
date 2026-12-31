@@ -1,8 +1,8 @@
-import { isAgentFullAccessBlocked } from '../../../shared/agent-launch/permissions/agent-full-access-policy'
+import { isAgentFullAccessBlocked } from '#shared/agent-launch/permissions/agent-full-access-policy'
 import type {
   AgentChatPermissionChoice,
   AgentChatPermissionMode
-} from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+} from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AcpOptionWriteBound } from './acp-session-option-write'
 import { acpNonSelectorModeTakesLive } from '../launch/acp-launch-permission-modes'
 import {

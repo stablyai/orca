@@ -1,6 +1,6 @@
 import { Circle } from 'lucide-react-native'
-import type { WorkspaceStatusDefinition } from '../../../../src/shared/worktree/types'
-import { getWorkspaceStatus } from '../../../../src/shared/workspace/status/workspace-statuses'
+import type { WorkspaceStatusDefinition } from '#shared/worktree/types'
+import { getWorkspaceStatus } from '#shared/workspace/status/workspace-statuses'
 import { ActionSheetContent } from '../../components/sheets/ActionSheetModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'

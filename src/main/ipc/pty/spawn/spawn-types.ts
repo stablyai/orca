@@ -1,16 +1,16 @@
-import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
+import type { PtyCellSize } from '#shared/terminal/pty/pty-cell-size'
 import type { PtySpawnOutcome } from './spawn-outcome'
 import type { PaneSpawnReservation } from '../pane/spawn-reservation'
 import type { PaneSpawnOperation } from '../pane/pane-spawn-operation'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type {
   AgentProviderSessionMetadata,
   SleepingAgentLaunchConfig
-} from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { ProjectExecutionRuntimeResolution } from '../../../../shared/execution-host/project-execution-runtime'
-import type { StartupCommandDelivery } from '../../../../shared/agent-launch/startup/codex-startup-delivery'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { TerminalStartupCwdMissingDirFallback } from '../../../../shared/shell/launch/terminal-startup-cwd'
+} from '#shared/agent-session/lifecycle/agent-session-resume'
+import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
+import type { StartupCommandDelivery } from '#shared/agent-launch/startup/codex-startup-delivery'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { TerminalStartupCwdMissingDirFallback } from '#shared/shell/launch/terminal-startup-cwd'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'

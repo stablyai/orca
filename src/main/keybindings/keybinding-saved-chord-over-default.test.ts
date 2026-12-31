@@ -2,6 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
+import { resolveWindowShortcutAction } from '#shared/keybindings/window-shortcut-policy'
 import { KeybindingService } from './keybinding-service'
 
 it('keeps a saved chord that a built-in default claims later, and the default loses only that chord', () => {
@@ -61,4 +62,41 @@ it('gives a default its chord back while the saved rival is switched off', () =>
 
   dashboardOn = false
   expect(service.reloadForInactiveActions()?.overrides).toEqual(saved)
+})
+
+it('returns ⌘K to search while Agent Dashboard is off and restores its saved binding on re-enable', () => {
+  const homePath = mkdtempSync(join(tmpdir(), 'orca-keybindings-'))
+  onTestFinished(() => rmSync(homePath, { recursive: true, force: true }))
+  let dashboardOn = true
+  const service = new KeybindingService({
+    homePath,
+    platform: 'darwin',
+    getUnavailableActionIds: () => (dashboardOn ? [] : ['dashboard.toggle'])
+  })
+  service.setActionBindings('dashboard.toggle', ['Mod+K'])
+  const written = readFileSync(service.getPath(), 'utf8')
+  const pressCommandK = () =>
+    resolveWindowShortcutAction(
+      { key: 'k', code: 'KeyK', meta: true },
+      'darwin',
+      service.getOverrides()
+    )
+
+  expect(pressCommandK()).toEqual({ type: 'toggleAgentDashboard' })
+
+  dashboardOn = false
+  service.reloadForInactiveActions()
+  expect(pressCommandK()).toEqual({ type: 'toggleWorktreePalette' })
+  expect(service.getSnapshot().overrides['dashboard.toggle']).toEqual(['Mod+K'])
+  expect(readFileSync(service.getPath(), 'utf8')).toBe(written)
+
+  dashboardOn = true
+  service.reloadForInactiveActions()
+  expect(pressCommandK()).toEqual({ type: 'toggleAgentDashboard' })
+
+  dashboardOn = false
+  service.reloadForInactiveActions()
+  expect(
+    service.setActionBindings('worktree.palette', ['Mod+K', 'Mod+Alt+Shift+Y']).overrides
+  ).toMatchObject({ 'worktree.palette': ['Mod+K', 'Mod+Alt+Shift+Y'] })
 })

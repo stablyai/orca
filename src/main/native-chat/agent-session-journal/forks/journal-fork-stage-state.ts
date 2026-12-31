@@ -1,5 +1,6 @@
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalForkStageBegin, JournalForkStages } from './journal-fork-stages'
+import type { ChatMovePlace } from './chat-move-rows'
 import type Database from '../../../sqlite/sync-database'
 type Auxiliary = {
   item: AgentJournalRenderItem
@@ -21,6 +22,7 @@ export type Stage = JournalForkStageBegin & {
   derived: string | null
   lastActivity: number
   auxiliary?: Auxiliary
+  place?: ChatMovePlace
 }
 
 const owners = new WeakMap<Database.Database, JournalForkStages>()

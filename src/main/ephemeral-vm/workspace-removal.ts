@@ -1,22 +1,22 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import type { WorktreeRemove } from '../../shared/rpc-contract/workspaces/worktree-params'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { WorktreeRemove } from '#shared/rpc-contract/workspaces/worktree-params'
 import {
   listEphemeralVmRuntimes,
   updateEphemeralVmRuntimeStatus
-} from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
+} from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
 import {
   findEphemeralVmWorkspaceOwner,
   isProvisionedRootRuntime
-} from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-workspace-owner'
-import type { EphemeralVmRuntimeRecord } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
-import type { RuntimeRpcResponse } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+} from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-workspace-owner'
+import type { EphemeralVmRuntimeRecord } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   RecipeWorkspaceRemovalError,
   type RecipeEnvironmentDescription,
   type RecipeHostRemovalState
-} from '../../shared/remote-runtime/ephemeral-vm-recipes/recipe-host-removal'
-import { toRuntimeExecutionHostId } from '../../shared/execution-host/execution-host'
+} from '#shared/remote-runtime/ephemeral-vm-recipes/recipe-host-removal'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { listRemainingVmWorkspaceIds, type CallVmEnvironment } from './remaining-vm-workspaces'
 
 export type RecipeWorkspaceRemoveParams = z.infer<typeof WorktreeRemove>

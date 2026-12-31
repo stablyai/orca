@@ -1,9 +1,9 @@
-import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
+import type { OrderedAccountProvider } from '#shared/agent-accounts/provider-account-order'
 import {
   hasSwitchDestination,
   type SwitchDestinationAccount
-} from '../../../shared/agent-accounts/switch-destination'
-import { readPausedAccountIds, type PausedAccounts } from '../../../shared/settings/paused-accounts'
+} from '#shared/agent-accounts/switch-destination'
+import { readPausedAccountIds, type PausedAccounts } from '#shared/settings/paused-accounts'
 import { hostSelectionId } from './host-account-mutation-queue'
 
 type OtherAccountSettings = Parameters<typeof hostSelectionId>[1] & {

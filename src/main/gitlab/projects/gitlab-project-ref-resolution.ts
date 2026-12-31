@@ -6,10 +6,15 @@ import {
   type SshRemoteEndpoint
 } from '../../git/remotes/ssh-alias-remote'
 import { readLocalGitConfigSignature } from '../../github/repositories/local-git-config-signature'
-import { hasStoredGlabLogin, isGlabConfiguredForRemoteHost } from './glab-remote-host-login'
+import {
+  hasStoredGlabLogin,
+  isGlabConfiguredForRemoteHost,
+  learnOmittedGlabHosts
+} from './glab-remote-host-login'
 import { resolveGitLabRemoteProjectPath } from './glab-remote-web-origin'
 import { resolveSshProject } from './glab-ssh-project-ref'
 import {
+  isAuthorizedGlabProject,
   isGitLabSshAlias,
   isPinnedGlabHost,
   rememberGitLabSshAlias,
@@ -21,6 +26,7 @@ import {
   getGlabConfiguredHosts,
   getGlabHostsForSshHost,
   getGlabHostWebLocation,
+  getGlabHostWebLocations,
   getGlabPartialHosts,
   glabRunKey,
   knownHostsExecutionKey,
@@ -151,6 +157,7 @@ async function resolveProjectRefForRemote(
     }
     const execOptions = glabRepoExecOptions(repoPath, connectionId, localGitOptions)
     const executionKey = knownHostsExecutionKey(connectionId, localGitOptions)
+    const isHttpOrGitUrl = /^(?:https?|git):\/\//i.test(stdout.trim())
     const resolveCandidate = async (
       ssh?: SshRemoteEndpoint
     ): Promise<ProjectRefResolution | null> => {
@@ -199,7 +206,7 @@ async function resolveProjectRefForRemote(
         }
         return acceptProject(candidate)
       }
-      const mappedHosts = /^(?:https?|git):\/\//i.test(stdout.trim())
+      const mappedHosts = isHttpOrGitUrl
         ? []
         : getGlabHostsForSshHost(candidate.host, connectionId, localGitOptions)
       const mapped = mappedHosts.length > 0 ? await confirmProject(mappedHosts) : null
@@ -214,22 +221,38 @@ async function resolveProjectRefForRemote(
       // Evidence from an unsettled discovery uses the same finite expiry and never remembers auth.
       return partial ? acceptProject(partial) : null
     }
-    const asWritten = await resolveCandidate()
-    if (asWritten) {
-      return asWritten
-    }
-    if (!connectionId && parseGitLabProjectRefCandidate(stdout)) {
+    let sshHostname: string | undefined
+    const resolveAsWrittenOrAliased = async (): Promise<ProjectRefResolution | null> => {
+      const asWritten = await resolveCandidate()
+      if (asWritten || connectionId || !parseGitLabProjectRefCandidate(stdout)) {
+        return asWritten
+      }
       const ssh = await resolveSshRemoteEndpoint(repoPath, stdout, localGitOptions)
       if (ssh && !ssh.hostname) {
         return { project: null, settled: !isGitLabSshAlias(executionKey, ssh.alias) }
       }
+      sshHostname = ssh?.hostname ?? undefined
       const aliased = ssh ? await resolveCandidate(ssh) : null
-      if (ssh && aliased) {
-        if (aliased.project) {
-          rememberSshAliasedGlabHost(aliased.project.host)
-          rememberGitLabSshAlias(executionKey, ssh.alias)
+      if (ssh && aliased?.project) {
+        rememberSshAliasedGlabHost(aliased.project.host)
+        rememberGitLabSshAlias(executionKey, ssh.alias)
+      }
+      return aliased
+    }
+    const locationsBefore = getGlabHostWebLocations(connectionId, localGitOptions)
+    const resolved = await resolveAsWrittenOrAliased()
+    if (resolved) {
+      return resolved
+    }
+    // An alias of another public forge has no GitLab login to learn.
+    if (!isHttpOrGitUrl && parseGitLabProjectRefCandidate(stdout, sshHostname)) {
+      await learnOmittedGlabHosts(repoPath, connectionId, localGitOptions)
+      // Another remote's lookup may have learned them meanwhile.
+      if (getGlabHostWebLocations(connectionId, localGitOptions) !== locationsBefore) {
+        const relearned = await resolveAsWrittenOrAliased()
+        if (relearned) {
+          return relearned
         }
-        return aliased
       }
     }
   } catch (error) {
@@ -273,7 +296,7 @@ export function glabHostnameArgs(
 ): string[] {
   return projectRef?.host &&
     (connectionId ||
-      isPinnedGlabHost(projectRef.host, glabRunKey(repoPath, connectionId, localGitOptions)))
+      isPinnedGlabHost(projectRef, glabRunKey(repoPath, connectionId, localGitOptions)))
     ? ['--hostname', projectRef.host]
     : []
 }
@@ -293,7 +316,7 @@ export function glabHostEnvOptions(projectRef: Pick<ProjectRef, 'host'> | null |
   return { env }
 }
 
-/** Pins only ssh_host mappings, where cwd inference can pick another host; pinning a web port that is no glab host key drops the login. */
+/** Pin authorized overrides and ssh_host mappings. An inferred web port may not be a glab login key. */
 export function glabProjectExecOptions(
   repoPath: string,
   projectRef: Pick<ProjectRef, 'host'> | null | undefined,
@@ -303,7 +326,8 @@ export function glabProjectExecOptions(
   return {
     ...glabRepoExecOptions(repoPath, connectionId, localGitOptions),
     ...(projectRef &&
-    getGlabHostWebLocation(projectRef.host, connectionId, localGitOptions)?.sshHost
+    (isAuthorizedGlabProject(projectRef, glabRunKey(repoPath, connectionId, localGitOptions)) ||
+      getGlabHostWebLocation(projectRef.host, connectionId, localGitOptions)?.sshHost)
       ? glabHostEnvOptions(projectRef)
       : {})
   }

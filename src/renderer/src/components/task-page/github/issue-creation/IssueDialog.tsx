@@ -13,7 +13,7 @@ import {
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { useTranslate } from '@/i18n/use-translate'
 import { sameGitHubOwnerRepo } from '@/components/github/IssueSourceIndicator'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
 import IssueSourceSelector, { effectiveIssueSource } from '@/components/github/IssueSourceSelector'
 import {
@@ -83,6 +83,7 @@ export function TaskPageGitHubIssueDialog({
       }}
     >
       <DialogContent
+        scrollable
         className="sm:max-w-2xl"
         onKeyDown={(event) => {
           if (isScreenSubmitShortcut(event)) {
@@ -205,6 +206,8 @@ export function TaskPageGitHubIssueDialog({
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
                   e.preventDefault()
+                  // The dialog submits on Ctrl/Cmd+Enter, which this Enter can be.
+                  e.stopPropagation()
                   submit()
                 }
               }}

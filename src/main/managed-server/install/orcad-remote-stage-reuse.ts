@@ -1,5 +1,5 @@
 /** Reuse probing, opportunistic orphan-stage sweeping, and lock-release tracking for staged remote orcad installs. */
-import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
+import type { NodeRuntimeTarget } from '#shared/node-runtime/node-runtime-pin'
 import {
   execCommand,
   isSshCommandExitError,
@@ -33,6 +33,8 @@ export type InstallOrcadBundleOptions = {
   localOrcadDir: string
   /** Sends the slot packed instead of uploading the files of `localOrcadDir`. */
   packed?: PackedSlotSource
+  /** Replaces the files of a slot already marked complete. The caller proves that its server is stopped. */
+  replaceInstalled?: boolean
   target: NodeRuntimeTarget
   /** Lazily acquire verified runtime bytes only if the host needs them. */
   nodeRuntimeArchive: () => Promise<string>

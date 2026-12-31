@@ -5,7 +5,7 @@ import {
   normalizeWindowsTranscriptPath,
   parseWslUncPath,
   toWindowsWslPath
-} from '../../../shared/file-access/wsl-paths'
+} from '#shared/file-access/wsl-paths'
 import {
   uniqueDirs,
   wslHomeSessionDirs,

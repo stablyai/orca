@@ -1,5 +1,5 @@
 import type { Literal, PhrasingContent } from 'mdast'
-import { splitAtProseUrlTerminators } from '../../shared/text/prose-url-boundary'
+import { splitAtProseUrlTerminators } from '#shared/text/prose-url-boundary'
 import { httpCandidateNormalizer, type HttpLinkSpan } from './adf-http-link'
 import { bareEmailSpans } from './adf-bare-email'
 import { escapeMarkdownTextLinkDestination } from './adf-media-destination'
@@ -110,7 +110,7 @@ function appendWrapped(
   }
 }
 
-export const trailingWhitespaceReader = {
+const trailingWhitespaceReader = {
   read: (value: string, index: number): string => value[index]
 }
 
@@ -205,7 +205,7 @@ const isSuperscript = (node: Record<string, unknown>): boolean =>
     .map(adfRecord)
     .some((mark) => mark.type === 'subsup' && adfRecord(mark.attrs).type === 'sup')
 
-export function adfInlineNodes(
+function adfInlineNodes(
   value: unknown,
   renderMedia: MediaRenderer,
   inTable = false

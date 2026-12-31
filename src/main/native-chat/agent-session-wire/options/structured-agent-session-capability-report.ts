@@ -1,6 +1,6 @@
 import { readAcpForkSupport } from '../../../acp/capabilities/acp-fork-support'
-import type { AgentSessionCapabilities } from '../../../../shared/agent-session/capabilities/agent-session-capabilities'
-import type { AgentSessionOptionsResult } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
+import type { AgentSessionCapabilities } from '#shared/agent-session/capabilities/agent-session-capabilities'
+import type { AgentSessionOptionsResult } from '#shared/agent-session/options/protocol/agent-session-options-result'
 
 type CapabilityReport = Pick<
   AgentSessionOptionsResult,

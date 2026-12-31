@@ -1,5 +1,16 @@
-import { expect, it } from 'vitest'
-import type { NativeChatMessage } from '../../native-chat-types'
+import { describe, expect, it } from 'vitest'
+import type { AgentJournalItemBody } from '../../../agent-session/journal/agent-session-journal-types'
+import { projectStructuredItemsToNativeChat } from '../../../agent-session/view/structured-agent-session-projection'
+import {
+  NATIVE_CHAT_INTERRUPTED_STATUS_TEXT,
+  type NativeChatMessage,
+  type NativeChatTextBlock,
+  type NativeChatToolCallBlock
+} from '../../native-chat-types'
+import { projectNativeChatTranscriptMessages } from '../native-chat-transcript-projection'
+import type { AgentTurnOutcome } from '../../../agent-status/lifecycle/agent-turn-outcome'
+import { nativeChatStoppedTurnKeys } from '../turns/native-chat-turn-status'
+import { nativeChatTurnMembership } from '../turns/native-chat-turn-membership'
 import { nativeChatTurnFold, nativeChatTurnFoldRow } from './native-chat-turn-fold'
 
 function row(
@@ -20,6 +31,20 @@ function work(id: string): NativeChatMessage {
     source: 'transcript'
   }
 }
+
+const answer = (text: string): AgentJournalItemBody => ({
+  kind: 'message',
+  role: 'assistant',
+  blocks: [{ type: 'text', text }]
+})
+
+const toolCall = (callId: string): AgentJournalItemBody => ({
+  kind: 'tool-call',
+  name: 'Read',
+  input: { file_path: 'README.md' },
+  callId,
+  state: 'completed'
+})
 
 it("keeps the first reply after a person's steer, but not after an opener or another agent", () => {
   const messages = [
@@ -51,4 +76,112 @@ it("keeps the first reply after a person's steer, but not after an opener or ano
     'delivery',
     'final'
   ])
+})
+
+it('keeps a tool call on its own turn when the agent starts two turns in a row by itself', () => {
+  const bodies: [string, string | null, AgentJournalItemBody][] = [
+    ['turn-1', null, { kind: 'turn', turnId: '1', state: 'completed', userItemId: 'turn-1' }],
+    ['call-1', 'turn-1', toolCall('call-1')],
+    ['answer-1', 'turn-1', answer('First answer')],
+    ['turn-2', null, { kind: 'turn', turnId: '2', state: 'completed', userItemId: 'turn-2' }],
+    ['call-2', 'turn-2', toolCall('call-2')],
+    ['answer-2', 'turn-2', answer('Second answer')]
+  ]
+  const items = bodies.map(([itemId, turnItemId, body], index) => ({
+    itemId,
+    sequence: index + 1,
+    revision: 1,
+    observedAt: 1,
+    body,
+    turnScope: turnItemId ? ({ kind: 'turn', turnItemId } as const) : ({ kind: 'thread' } as const)
+  }))
+  const rows = projectNativeChatTranscriptMessages(projectStructuredItemsToNativeChat(items))
+  const { turnKeys } = nativeChatTurnMembership(rows, { items, submissions: [] })
+  expect(
+    rows.map(({ blocks }, index) => [
+      turnKeys[index],
+      blocks.flatMap((block) =>
+        block.type === 'text' ? [block.text] : block.type === 'tool-call' ? [block.callId] : []
+      )
+    ])
+  ).toEqual([
+    ['turn-1', ['call-1']],
+    ['turn-1', ['First answer']],
+    ['turn-2', ['call-2']],
+    ['turn-2', ['Second answer']]
+  ])
+})
+
+describe('a failed call the agent went silent after', () => {
+  const call = (id: string, end: Partial<NativeChatToolCallBlock>): NativeChatMessage => ({
+    ...work(id),
+    blocks: [{ type: 'tool-call', name: 'Bash', input: { command: id }, callId: id, ...end }]
+  })
+  const passed = (id: string) => call(id, { state: 'completed' })
+  const failed = (id: string) => call(id, { state: 'failed' })
+  const erredResult: NativeChatMessage = {
+    ...work('erred-result'),
+    role: 'tool',
+    blocks: [{ type: 'tool-result', callId: 'erred', output: 'boom', isError: true }]
+  }
+  const notice = (id: string, block: Partial<NativeChatTextBlock>): NativeChatMessage => ({
+    ...row(id, 'system', id),
+    blocks: [{ type: 'text', text: id, tone: 'error', ...block }]
+  })
+  const words = row('words', 'assistant', 'Waiting for checks to finish.')
+  const thought = row('thought', 'reasoning', 'Checking.')
+  const later = row('later', 'reasoning', 'Checking again.')
+
+  const interrupted = row('interrupted', 'system', NATIVE_CHAT_INTERRUPTED_STATUS_TEXT)
+
+  it.each<[string, NativeChatMessage[], string[], AgentTurnOutcome?]>([
+    ['silent stop', [words, thought, failed('a')], ['words', 'a']],
+    [
+      'failure told by its result',
+      [words, thought, call('erred', {}), erredResult],
+      ['words', 'erred']
+    ],
+    ['thought after it', [words, thought, failed('a'), later], ['words', 'a']],
+    ['several calls, last failed', [words, thought, passed('a'), failed('b')], ['words', 'a']],
+    ['two failures', [words, thought, failed('a'), later, failed('b')], ['words', 'b']],
+    ['recovered in its row', [words, thought, failed('a'), passed('b')], ['words']],
+    ['recovered in a later row', [words, thought, failed('a'), later, passed('b')], ['words']],
+    ['later reply', [words, thought, failed('a'), row('final', 'assistant', 'Fixed.')], ['final']],
+    [
+      'Stop pressed',
+      [words, thought, call('a', { state: 'failed', endedAs: 'interrupted' })],
+      ['words']
+    ],
+    ['Stop reported as a failure', [words, thought, failed('a')], ['words'], 'cancellation'],
+    ['replaced turn', [words, thought, failed('a')], ['words'], 'superseded'],
+    ['interrupted status row', [words, thought, failed('a'), interrupted], ['words']],
+    ['no prose', [thought, failed('a')], []],
+    [
+      'Orca stop row',
+      [words, thought, failed('a'), notice('stop', { presentation: 'orca-stop' })],
+      ['words', 'a', 'stop']
+    ],
+    ['provider error row', [words, thought, failed('a'), notice('error', {})], ['words', 'error']]
+  ])('%s', (_name, turn, visible, verdict) => {
+    const rows = projectNativeChatTranscriptMessages(
+      [row('opener', 'user', 'Check.'), ...turn].map((message, timestamp) => ({
+        ...message,
+        timestamp
+      }))
+    )
+    const { foldedRows } = nativeChatTurnFold({
+      rows: rows.map((message) => nativeChatTurnFoldRow(message, 'opener', undefined)),
+      settledTurnKeys: new Set(['opener']),
+      stoppedTurnKeys: new Set(
+        nativeChatStoppedTurnKeys({
+          opener: { startedAt: 1, thinking: false, workedSeconds: 1, verdict }
+        })
+      ),
+      expandedTurnKeys: new Set()
+    })
+    expect(rows.filter((_, index) => !foldedRows.has(index)).map(({ id }) => id)).toEqual([
+      'opener',
+      ...visible
+    ])
+  })
 })

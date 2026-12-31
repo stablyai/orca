@@ -1,4 +1,4 @@
-import { clipboardHtmlMayHaveLinks } from '../../../../../shared/clipboard/clipboard-link-html'
+import { clipboardHtmlMayHaveLinks } from '#shared/clipboard/clipboard-link-html'
 
 const LINK_PROTOCOLS = new Set(['http:', 'https:', 'mailto:'])
 // A page dump with more links than this pastes as plain text rather than paying a long scan.
@@ -60,28 +60,48 @@ function findLabel(text: string, label: string, from: number, budget: { left: nu
   return -1
 }
 
-// Hidden nodes never reach the plain text, so the alignment skips them.
-function isHiddenNode(node: Node): boolean {
-  if (node instanceof Element && node.matches('[hidden], script, style, template')) {
-    return true
-  }
-  return (
-    (node instanceof HTMLElement || node instanceof SVGElement) && node.style.display === 'none'
-  )
-}
-
 // Nodes and characters the alignment may read before it falls back to findLabel.
 const MAX_ALIGNED_WALK_NODES = 10_000
 const MAX_ALIGNED_WALK_CHARS = 64 * 1024
+
+// Prune the clipboard copy before reading textContent so both matching paths see the same labels.
+function visibleAnchors(doc: Document): Element[] {
+  const anchors = doc.querySelectorAll('a[href]')
+  if (anchors.length === 0 || anchors.length > MAX_PASTED_LINKS) {
+    return []
+  }
+  const hidden = '[hidden], script, style, template'
+  // CSS escapes can spell display without its literal name. Skip ordinary color-only styles.
+  const candidates = doc.querySelectorAll(`${hidden}, [style*="display" i], [style*="\\\\"]`)
+  if (candidates.length > MAX_ALIGNED_WALK_NODES) {
+    return []
+  }
+  for (const node of candidates) {
+    const display =
+      node instanceof HTMLElement || node instanceof SVGElement ? node.style.display : ''
+    // An inline display overrides the hidden attribute.
+    if (display === 'none' || (!display && node.matches(hidden))) {
+      node.remove()
+    }
+  }
+  return Array.from(anchors).filter((anchor) => anchor.isConnected)
+}
 
 function anchorLabel(anchor: Node): string {
   return (anchor.textContent ?? '').replace(/\s+/g, ' ').trim()
 }
 
+const NO_BREAK_SPACE = /[\u00a0\u202f]/
+
+/** Same length as the input, so offsets found in the result also address the original. */
+function foldNoBreakSpaces(value: string): string {
+  return value.replace(/[\u00a0\u202f]/g, ' ')
+}
+
 // Match the intervening prose too: an earlier copy of the label may be plain text.
 function alignedAnchorOffsets(
   doc: Document,
-  anchors: NodeListOf<Element>,
+  anchors: readonly Element[],
   text: string
 ): Map<Node, number> | null {
   const anchorSet = new Set<Node>(anchors)
@@ -102,14 +122,6 @@ function alignedAnchorOffsets(
     if (--nodesLeft < 0) {
       return null
     }
-    if (isHiddenNode(node)) {
-      // Park on the subtree's last node so nextNode() continues after it.
-      let child = walker.lastChild()
-      while (child) {
-        child = walker.lastChild()
-      }
-      continue
-    }
     if (node.nodeName === 'LI') {
       at = skipWhitespace(text, at)
       listMarker.lastIndex = at
@@ -120,7 +132,9 @@ function alignedAnchorOffsets(
     if (anchorSet.has(node)) {
       at = skipWhitespace(text, at)
       // Markers the plain text adds (roman numerals, image alt text, checkboxes) shift the label.
-      if (!text.startsWith(anchorLabel(node), at)) {
+      const label = anchorLabel(node)
+      // A clipboard can preserve the no-break spaces that anchorLabel folded into spaces.
+      if (foldNoBreakSpaces(text.slice(at, at + label.length)) !== label) {
         return null
       }
       offsets.set(node, at)
@@ -152,38 +166,84 @@ function alignedAnchorOffsets(
   return at === text.length ? offsets : null
 }
 
+/** Each anchor's offset in document order, or -1 when its label is not found after the previous one. */
+function offsetsInOrder(
+  anchors: readonly Element[],
+  find: (label: string, from: number, anchor: Element) => number
+): number[] {
+  let from = 0
+  return anchors.map((anchor) => {
+    const label = anchorLabel(anchor)
+    const at = label ? find(label, from, anchor) : -1
+    if (at >= 0) {
+      from = at + label.length
+    }
+    return at
+  })
+}
+
+// Without aligned prose, take the next occurrence of each label.
+function searchedAnchorOffsets(anchors: readonly Element[], text: string): number[] {
+  const budget = { left: MAX_SEARCHED_CHARS }
+  const ordinary = offsetsInOrder(anchors, (label, from) => findLabel(text, label, from, budget))
+  if (!NO_BREAK_SPACE.test(text)) {
+    return ordinary
+  }
+  const foldedText = foldNoBreakSpaces(text)
+  const foldedBudget = { left: MAX_SEARCHED_CHARS }
+  // Separate budgets: failed lookups of one kind must not use up another search.
+  const exactBudget = { left: MAX_SEARCHED_CHARS }
+  const labelBudget = { left: MAX_SEARCHED_CHARS }
+  const spacingAware = offsetsInOrder(anchors, (label, from, anchor) => {
+    const nearest = findLabel(foldedText, label, from, foldedBudget)
+    const literal = anchor.textContent?.trim() ?? ''
+    const exact = foldNoBreakSpaces(literal) === label ? literal : label
+    if (nearest < 0 || text.startsWith(exact, nearest)) {
+      return nearest
+    }
+    // Prefer the label's own spacing over a differently spaced occurrence.
+    let at = findLabel(text, exact, nearest, exactBudget)
+    if (at < 0 && exact !== label) {
+      // The clipboard may have turned the label's no-break spaces into ordinary ones.
+      at = findLabel(text, label, nearest, labelBudget)
+    }
+    return at < 0 ? nearest : at
+  })
+  // An exact match further on can skip past other links; never drop one the ordinary search keeps.
+  return ordinary.every((at, index) => at < 0 || spacingAware[index] >= 0) ? spacingAware : ordinary
+}
+
 /** Rich-text copies keep their links as Markdown; the plain text otherwise stays as the source wrote it. */
 export function withPastedLinks(text: string, html: string | null | undefined): string {
   if (!text || !html || !clipboardHtmlMayHaveLinks(html)) {
     return text
   }
   const doc = new DOMParser().parseFromString(html, 'text/html')
-  const anchors = doc.querySelectorAll('a[href]')
-  if (anchors.length === 0 || anchors.length > MAX_PASTED_LINKS) {
+  const anchors = visibleAnchors(doc)
+  if (anchors.length === 0) {
     return text
   }
-  const offsets = alignedAnchorOffsets(doc, anchors, text)
+  const aligned = alignedAnchorOffsets(doc, anchors, text)
+  const offsets = aligned
+    ? anchors.map((anchor) => aligned.get(anchor) ?? -1)
+    : searchedAnchorOffsets(anchors, text)
   let result = ''
   let cursor = 0
-  const budget = { left: MAX_SEARCHED_CHARS }
-  for (const anchor of anchors) {
-    if (budget.left <= 0) {
-      break
-    }
-    const label = anchorLabel(anchor)
-    let at = -1
-    if (label) {
-      at = offsets ? (offsets.get(anchor) ?? -1) : findLabel(text, label, cursor, budget)
-    }
-    if (at < cursor) {
+  for (const [index, anchor] of anchors.entries()) {
+    const at = offsets[index]
+    const labelLength = anchorLabel(anchor).length
+    if (labelLength === 0 || at < cursor) {
       continue
     }
-    const end = at + label.length
+    const end = at + labelLength
+    const label = text.slice(at, end)
     const href = trimUrlPadding(anchor.getAttribute('href') ?? '')
     const url = linkUrl(href)
     // Unlinked anchors still advance the cursor, so a later label cannot match inside them.
     const linked =
       url &&
+      // Copied code must stay as written.
+      !anchor.closest('pre') &&
       label !== href &&
       label !== url.href &&
       `mailto:${label}` !== href &&

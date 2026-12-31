@@ -1,18 +1,29 @@
 /** Sorts a WSL host's setup or connect failure into a fixed reason by error type and code, never by text. */
-import type { WslHostFailureReason } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
+import type {
+  WslHostFailureReason,
+  WslHostHang
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
 import { sshFailureChain } from '../../managed-server/install/orcad-remote-context'
 import { hostServerFailureCode } from '../../ssh/host-server/ssh-host-server-connect-events'
-import { isSshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
+import {
+  EXEC_SLEPT_LATE_MS,
+  execHangOf,
+  isSshCommandExitError
+} from '../../ssh/remote-exec/remote-exec-command'
 import {
   WslDistroNotRegisteredError,
   WslDistroVersion1Error
 } from '../discovery/wsl-distro-unsupported'
+import { outsideWslUserAct } from '../discovery/wsl-user-act-scope'
+import type { WslOrcadConnectIntent } from '../orcad/connection/wsl-orcad-connection-status'
 import { isWslHostFailureExitCode } from '../execution/wsl-process-failure'
 import { notedWslHostFailure } from './wsl-host-failure-note'
 
 const BY_NAME = new Map<string, WslHostFailureReason>([
   ['WslDistroNotRunningError', 'distro_stopped'],
   ['WslDistroConfirmedStoppedError', 'distro_stopped'],
+  ['WslDistroStoppedInSetUpError', 'distro_stopped'],
+  ['WslDistroStoppedMeanwhileError', 'distro_stopped'],
   ['WslDistroUnverifiableConnectError', 'wsl_not_ready'],
   ['WslDistroNotInstalledError', 'distro_missing'],
   ['WslDistroReplacedError', 'distro_replaced'],
@@ -68,6 +79,52 @@ export function wslHostFailureReason(error: unknown): WslHostFailureReason {
   return chain.some((node) => node instanceof Error && node.name === 'WslOrcadLaunchDeferredError')
     ? 'update_waiting'
     : 'other'
+}
+
+/** Set when a command of the set-up got no answer within its limit. */
+export function wslHostHangOf(error: unknown): { hang?: WslHostHang } {
+  for (const node of sshFailureChain(error)) {
+    const hang = execHangOf(node)
+    if (hang) {
+      return { hang: { where: hang.where, timer: hangTimer(hang.lateMs) } }
+    }
+  }
+  return {}
+}
+
+/** The PC slept or Orca was frozen while a command waited: its time limit says nothing about WSL. */
+export function sleptDuringWslHostSetUp(hang: WslHostHang | undefined): boolean {
+  return hang !== undefined && hang.timer !== 'on_time'
+}
+
+/** The user's own set-up, cut off by a sleep, once more; the distro may have stopped, so without booting it. */
+export async function askAgainAfterSleep<T>(
+  connect: (attempt: Pick<WslOrcadConnectIntent, 'noBoot' | 'triedAgainAfter'>) => Promise<T>
+): Promise<T> {
+  try {
+    return await connect({ triedAgainAfter: isSleptFailure })
+  } catch (error) {
+    if (!isSleptFailure(error)) {
+      throw error
+    }
+    // A user act's scope would let its commands start the distro.
+    return outsideWslUserAct(() => connect({ noBoot: true }))
+  }
+}
+
+/** A failure that a sleep explains: it neither counts nor holds the bridge online. */
+export function isSleptFailure(error: unknown): boolean {
+  return sleptDuringWslHostSetUp(wslHostHangOf(error).hang)
+}
+
+function hangTimer(lateMs: number): WslHostHang['timer'] {
+  if (lateMs < EXEC_SLEPT_LATE_MS) {
+    return 'on_time'
+  }
+  if (lateMs < 60_000) {
+    return '5_60s_late'
+  }
+  return lateMs < 600_000 ? '1_10m_late' : 'gte_10m_late'
 }
 
 function wslFailure(node: object): WslHostFailureReason | undefined {

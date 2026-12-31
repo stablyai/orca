@@ -1,4 +1,4 @@
-import type { MobileRelayEndpoint } from '../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
+import type { MobileRelayEndpoint } from '#shared/remote-runtime/relay/mobile-relay-credential-contract'
 import { HostProfileSchema } from './host-profile'
 import type { HostCatalogEntry, HostProfile, StoredHostProfile } from './host-profile'
 
@@ -12,6 +12,7 @@ import {
   deleteHostDeviceKey,
   evictHostDeviceKeyCache
 } from '../host-credentials/host-device-key-store'
+import { evictMobileRelayCredentialBundleCache } from '../host-credentials/mobile-relay-credential-bundle'
 import {
   cancelPendingHostCredentialCleanup,
   recordHostCredentialCleanupIntent,
@@ -51,6 +52,8 @@ export const peekHosts = (): HostProfile[] | null =>
   hostListLoads.peekSettledHostList()?.profiles ?? null
 export const loadHostCatalog = async (): Promise<HostCatalogEntry[]> =>
   (await loadHostListSnapshot()).catalog
+/** A page's own copy must ask the app first; here every load reads them. */
+export const rereadHostCatalog = loadHostCatalog
 
 async function loadHostListSnapshot(): Promise<hostListLoads.HostListSnapshot> {
   // Wait for full serialized mutations so loads cannot read half-written state.
@@ -88,6 +91,7 @@ const deleteUnpairedHostCredentials = createUnpairedHostCredentialDeletion({
   onDeleted: (hostId) => {
     tokenCache.delete(hostId)
     evictHostDeviceKeyCache(hostId)
+    evictMobileRelayCredentialBundleCache(hostId)
     hostListLoads.dropSharedHostListLoad()
   }
 })
@@ -271,6 +275,7 @@ export async function removeHost(hostId: string): Promise<void> {
   }
   tokenCache.delete(hostId)
   evictHostDeviceKeyCache(hostId)
+  evictMobileRelayCredentialBundleCache(hostId)
   try {
     await removeMobileRelayHostRouting(hostId)
     hostListLoads.dropSharedHostListLoad()
@@ -283,6 +288,11 @@ export async function removeHost(hostId: string): Promise<void> {
   } catch {
     // Metadata is already committed; orphan-token recovery is best-effort.
   }
+}
+
+/** The paired list as last read, without waiting; null before the first read. */
+export function peekHostCatalog(): HostCatalogEntry[] | null {
+  return hostListLoads.peekSettledHostList()?.catalog ?? null
 }
 
 export async function retryPendingHostCredentialCleanup(): Promise<{

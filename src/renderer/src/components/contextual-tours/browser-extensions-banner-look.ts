@@ -4,11 +4,11 @@ import {
   activeBrowserExtensionsBanner,
   browserExtensionsBannerStyle,
   type BrowserExtensionsBanner
-} from '../../../../shared/browser/extensions/browser-extensions-banner'
+} from '#shared/browser/extensions/browser-extensions-banner'
 import type {
   ContextualTourId,
   ContextualTourStepActionKind
-} from '../../../../shared/feature-education/contextual-tours/contextual-tours'
+} from '#shared/feature-education/contextual-tours/contextual-tours'
 import { trackBrowserExtensionsBannerAction } from '@/diagnostics/telemetry/browser-extensions-telemetry'
 import type { ActiveTourRenderState } from './ContextualTourOverlaySurface'
 

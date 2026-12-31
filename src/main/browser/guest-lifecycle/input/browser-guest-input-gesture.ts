@@ -3,12 +3,12 @@ import { isAgentInjectingInput } from '../../cdp/input/agent-input-injection'
 import {
   BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL,
   type BrowserGuestLinkChordClick
-} from '../../../../shared/browser/guest-lifecycle/browser-guest-link-chord-click'
+} from '#shared/browser/guest-lifecycle/browser-guest-link-chord-click'
 import {
   BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL,
   createNoOpenerNavigationTracker,
   type NoOpenerNavigationTracker
-} from '../../../../shared/browser/guest-lifecycle/browser-guest-noopener-navigation'
+} from '#shared/browser/guest-lifecycle/browser-guest-noopener-navigation'
 
 // Window-open details lack user activation; track browser-process input instead of page events.
 const ACTIVATING_MOUSE_TYPES: ReadonlySet<string> = new Set(['mouseDown', 'mouseUp'])
@@ -31,7 +31,7 @@ export function isRecentBrowserGuestInput(observedAt: number, now: number): bool
   return elapsed >= 0 && elapsed <= BROWSER_GUEST_INPUT_GESTURE_WINDOW_MS
 }
 
-export type ActivatingBrowserGuestInputKind = 'mouse' | 'other'
+type ActivatingBrowserGuestInputKind = 'mouse' | 'other'
 
 // Why no releases or char: a press observed after the press that caused something (a toolbar
 // click or Enter opening a popup) must not also undo it.
@@ -147,7 +147,7 @@ export function isSystemBrowserLinkChord(
     : parsed.ctrlKey && !parsed.metaKey
 }
 
-export type LastBrowserGuestInput = {
+type LastBrowserGuestInput = {
   at: number
   startedAt: number
   byAgent: boolean

@@ -2,10 +2,10 @@ import { iterateTerminalPasteChunks } from './terminal-paste-content-chunks'
 import { getUtf8ByteLengthForCodePoint, readUtf8CodePointAt } from '../../text/utf8-byte-limits'
 
 /** A draft pasted into an agent: framed, ESC neutralised, CR line endings, written in chunks. */
-export const AGENT_DRAFT_PASTE_CHUNK_MAX_BYTES = 16 * 1024
+const AGENT_DRAFT_PASTE_CHUNK_MAX_BYTES = 16 * 1024
 export const AGENT_DRAFT_PASTE_MAX_BYTES = 16 * 1024 * 1024
-export const AGENT_DRAFT_PASTE_ESCAPE_CODE_POINT = 0x1b
-export const AGENT_DRAFT_PASTE_INERT_ESCAPE_CODE_POINT = 0x241b
+const AGENT_DRAFT_PASTE_ESCAPE_CODE_POINT = 0x1b
+const AGENT_DRAFT_PASTE_INERT_ESCAPE_CODE_POINT = 0x241b
 
 export function iterateAgentDraftPasteContentChunks(
   content: string,

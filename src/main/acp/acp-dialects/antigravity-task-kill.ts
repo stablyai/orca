@@ -6,7 +6,9 @@ import type { AcpAgentTaskKill } from './acp-background-task-kill-dialect'
 // status failed, exit_code -1, "Command was terminated by signal or canceled." (agy acp 1.6, #72911).
 // The kill names no call id, so the handoff pairs each completed kill with one such termination in its turn.
 // shortcut: matched on that captured sentence; add wording variants when a capture shows them.
-const TERMINATED = 'Command was terminated by signal or canceled.'
+// A pre-tool hook that changed the call puts its own paragraph first.
+const TERMINATED =
+  /^(?:A pre-tool hook changed the arguments of this tool call before it ran\.[^\n]*\n\s*\n)?Command was terminated by signal or canceled\./
 const killSchema = lazyZodSchema(() => z.looseObject({ Action: z.literal('kill') }))
 
 export const ANTIGRAVITY_AGENT_TASK_KILL: AcpAgentTaskKill = {
@@ -15,5 +17,5 @@ export const ANTIGRAVITY_AGENT_TASK_KILL: AcpAgentTaskKill = {
     call.state === 'completed' &&
     killSchema.safeParse(call.input).success,
   isTermination: (update, exitCode, output) =>
-    update.status === 'failed' && exitCode === -1 && output?.startsWith(TERMINATED) === true
+    update.status === 'failed' && exitCode === -1 && output !== undefined && TERMINATED.test(output)
 }

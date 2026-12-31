@@ -6,6 +6,7 @@ import type { ToolSnapshot } from '../../listener-event'
 import type { HookListenerState } from '../../listener-state'
 import { readString } from '../../tool-input-preview'
 import { extractCodexToolFields } from './codex-tool-fields'
+import { parseJsonOrNull } from '../../../json/parse-json-or-null'
 
 /** One `request_user_input_async` call and the question indexes it still waits on. */
 type CodexAsyncQuestionCall = {
@@ -39,7 +40,7 @@ const REPLY_OPEN = '<send_user_message_question_reply>'
 const REPLY_CLOSE = '</send_user_message_question_reply>'
 
 /** The questions Codex's TUI is holding open for the user. */
-export type CodexPendingAsyncQuestion = { toolName: string; prompt: string; title: string }
+type CodexPendingAsyncQuestion = { toolName: string; prompt: string; title: string }
 
 /**
  * Codex asks a non-blocking question mid-turn: its status stays working, and each answer arrives
@@ -64,8 +65,6 @@ export function trackCodexAsyncQuestions(
     askedByLiveTurn(state, paneKey, hookPayload)
   ) {
     openCall(state, paneKey, hookPayload)
-  } else if (eventName === 'UserPromptSubmit') {
-    answerCalls(state, paneKey, readString(hookPayload, 'prompt'))
   }
   return pendingCodexAsyncQuestion(state, paneKey)
 }
@@ -246,41 +245,57 @@ function openCall(
   })
 }
 
-// Each answer is `[{answer, question, questionItemId: '["request_user_input_async", callId, index]'}]`.
-function answerCalls(state: HookListenerState, paneKey: string, prompt: string | undefined): void {
+/** Only a reply that settles a live question continues the task instead of naming a new one. */
+export function answerCodexAsyncQuestions(
+  state: HookListenerState,
+  paneKey: string,
+  hookPayload: Record<string, unknown>
+): boolean {
   const calls = state.codexAsyncQuestionsByPaneKey.get(paneKey)?.calls
-  const body = prompt?.trim()
-  if (!calls) {
-    return
+  if (!calls || readString(hookPayload, 'agent_id')) {
+    return false
   }
+  const body = readString(hookPayload, 'prompt')?.trim()
+  const sessionId = readString(hookPayload, 'session_id')
+  const leadSessionId = state.codexLeadStateByPaneKey.get(paneKey)?.sessionId
   // A plain message answers or abandons them all, as native chat's transcript scan reads it.
-  if (!body?.startsWith(REPLY_OPEN) || !body.endsWith(REPLY_CLOSE)) {
+  if (
+    !body?.startsWith(REPLY_OPEN) ||
+    !body.endsWith(REPLY_CLOSE) ||
+    (sessionId && leadSessionId && sessionId !== leadSessionId) ||
+    !askedByLiveTurn(state, paneKey, hookPayload)
+  ) {
     state.codexAsyncQuestionsByPaneKey.delete(paneKey)
-    return
+    return false
   }
+  let answered = false
   for (const [callId, index] of readReplyItems(
     body.slice(REPLY_OPEN.length, -REPLY_CLOSE.length)
   )) {
     const call = calls.get(callId)
-    call?.unanswered.delete(index)
-    if (call?.unanswered.size === 0) {
-      calls.delete(callId)
+    if (call?.unanswered.delete(index)) {
+      answered = true
+      if (call.unanswered.size === 0) {
+        calls.delete(callId)
+      }
     }
   }
   if (calls.size === 0) {
     state.codexAsyncQuestionsByPaneKey.delete(paneKey)
   }
+  return answered
 }
 
+// Each answer is `[{answer, question, questionItemId: '["request_user_input_async", callId, index]'}]`.
 function readReplyItems(json: string): [string, number][] {
-  const items = parseJson(json)
+  const items = parseJsonOrNull(json)
   if (!Array.isArray(items)) {
     return []
   }
   return items.flatMap((item): [string, number][] => {
     const id =
       item && typeof item === 'object' && 'questionItemId' in item
-        ? parseJson(String(item.questionItemId))
+        ? parseJsonOrNull(String(item.questionItemId))
         : null
     return Array.isArray(id) &&
       id[0] === CODEX_ASYNC_QUESTION_TOOL &&
@@ -289,12 +304,4 @@ function readReplyItems(json: string): [string, number][] {
       ? [[id[1], id[2]]]
       : []
   })
-}
-
-function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text)
-  } catch {
-    return null
-  }
 }

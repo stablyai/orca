@@ -7,12 +7,15 @@ export function ActionButton({
   icon: Icon,
   title,
   onClick,
-  disabled
+  disabled,
+  rowAction
 }: {
   icon: React.ComponentType<{ className?: string }>
   title: string
   onClick: (event: React.MouseEvent) => void
   disabled?: boolean
+  /** Only for an action that is safe to repeat: after a key press, focus moves to it on the next row. */
+  rowAction?: 'stage' | 'unstage'
 }): React.JSX.Element {
   // Share App's TooltipProvider for adjacent-trigger handoff; keep buttons interactive because Chromium disables tooltip pointers.
   return (
@@ -28,6 +31,7 @@ export function ActionButton({
           )}
           aria-label={title}
           aria-disabled={disabled}
+          data-row-action={rowAction}
           onClick={(event) => {
             if (disabled) {
               event.preventDefault()

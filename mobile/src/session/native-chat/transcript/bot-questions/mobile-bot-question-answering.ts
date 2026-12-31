@@ -1,13 +1,13 @@
 // Which question the message box is answering, held by the chat. A card starts it; sending, closing its
 // strip or moving to another chat ends it.
 import { createContext } from 'react'
-import { isTuiAgent } from '../../../../../../src/shared/agent-launch/catalog/tui-agent-config'
-import { agentSessionInteractionCommand } from '../../../../../../src/shared/agent-session/options/permissions/agent-session-interaction-mode'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { agentSessionInteractionCommand } from '#shared/agent-session/options/permissions/agent-session-interaction-mode'
 import {
   isLoneStructuredAgentSessionConversationCommand,
   isStructuredAgentSessionGoalCommand,
   prepareStructuredAgentSessionComposerCommand
-} from '../../../../../../src/shared/agent-session/view/structured-agent-session-composer'
+} from '#shared/agent-session/view/structured-agent-session-composer'
 import type { MobileNativeChatSendIntent } from '../../composer/delivery/mobile-native-chat-send'
 import type { MobileBotQuestionTarget } from './mobile-bot-question-send'
 
@@ -43,7 +43,7 @@ export function goesToMobileChat(
   intent: MobileNativeChatSendIntent | undefined,
   agent: string | null | undefined,
   /** A picked skill can share a mode's name; then it is the answer's. */
-  picked: readonly { name: string }[] = []
+  skillOrigin: string | null = null
 ): boolean {
   return (
     intent?.queued !== undefined ||
@@ -54,6 +54,6 @@ export function goesToMobileChat(
     (isTuiAgent(agent) &&
       (prepareStructuredAgentSessionComposerCommand(agent)(text) ||
         (agentSessionInteractionCommand(agent, text) !== null &&
-          !picked.some(({ name }) => text.trim().toLowerCase() === `/${name.toLowerCase()}`))))
+          skillOrigin?.toLowerCase() !== text.trim().toLowerCase())))
   )
 }

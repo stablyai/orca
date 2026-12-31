@@ -1,6 +1,7 @@
 // Import from another app: pick a bot OpenClaw, Hermes or OpenBot keeps on this computer, or an export the
 // old bot made, and create the Orca bot whose first turn brings it over. One row: picture and name.
 import { useSubmitAttempt } from '@/components/ui/field-error'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import type { BotDialogDismissRef } from './bot-dialog-layout'
 import React, { useImperativeHandle, useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -18,14 +19,14 @@ import {
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import { createBot, openBotHomeTab, readHostBots } from '@/lib/bot-catalog'
-import { BOT_NAME_MAX_LENGTH, type Bot } from '../../../../../shared/bot-types'
-import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
+import { BOT_NAME_MAX_LENGTH, type Bot } from '#shared/bot-types'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import {
   BOT_IMPORT_APP_LABELS,
   botNameFromExportFolder,
   type BotImportCandidate,
   type BotImportSource
-} from '../../../../../shared/bots/create/bot-import'
+} from '#shared/bots/create/bot-import'
 import { BotAvatar } from '../avatars/BotAvatar'
 import { botErrorMessage } from '../core/bot-presentation'
 import { useBotNameError } from './use-bot-name-error'
@@ -243,7 +244,7 @@ export function ImportBotDialog({
       close()
     }
   }
-  useImperativeHandle(dismissRef, () => dismiss)
+  useImperativeHandle(dismissRef, () => ({ dismiss, hasUnsavedDraft }))
   const body = (
     <>
       <DialogHeader>
@@ -393,7 +394,12 @@ export function ImportBotDialog({
   }
   return (
     <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : dismiss())}>
-      <DialogContent size="confirm" scrollable showCloseButton={false}>
+      <DialogContent
+        size="confirm"
+        scrollable
+        showCloseButton={false}
+        onInteractOutside={preventOutsideDismissWhenDirty(() => hasUnsavedDraft)}
+      >
         {body}
       </DialogContent>
     </Dialog>

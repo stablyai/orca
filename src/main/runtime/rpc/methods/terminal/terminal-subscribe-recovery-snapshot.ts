@@ -48,9 +48,12 @@ export async function sendTerminalSubscribeRecoverySnapshot(
     scrollbackRows: recovery.scrollbackRows,
     truncatedByByteBudget: recovery.truncatedByByteBudget === true
   })
+  // A blank screen can end mid-query. A snapshot emptied to fit its budget cannot prove a tail.
+  const emptiedByBudget = recovery.truncatedByByteBudget === true && recovery.data === ''
   return {
     seq: recovery.seq,
-    escapeTail: args.isMobile && recovery.data ? recovery.pendingEscapeTailAnsi : undefined
+    escapeTail:
+      args.isMobile && !emptiedByBudget ? (recovery.pendingEscapeTailAnsi ?? '') : undefined
   }
 }
 

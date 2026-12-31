@@ -5,9 +5,9 @@ import { hasTelemetrySessionBudget, reserveBurstToken } from '../../../telemetry
 import {
   legacyJournalRetirementSchema,
   legacyJournalRetirementTelemetrySchema
-} from '../../../../shared/telemetry/schemas/telemetry-legacy-journal-retirement-schema'
-import type { LegacyJournalRetirementClaimParams } from '../../../../shared/remote-runtime/protocol/legacy-journal-retirement-relay'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+} from '#shared/telemetry/schemas/telemetry-legacy-journal-retirement-schema'
+import type { LegacyJournalRetirementClaimParams } from '#shared/remote-runtime/protocol/legacy-journal-retirement-relay'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 const claimSchema = lazyZodSchema(() =>
   z.strictObject({
