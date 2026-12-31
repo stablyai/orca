@@ -8,7 +8,7 @@ type BotWorkSwitch = {
   editDefault: (on: boolean) => BotWorkChoiceDefaults
 }
 
-/** The two choices as Settings shows them, on every client: a switch each, on for today's way. */
+/** The two choices as Settings shows them, on every client: a switch each, on for its default. */
 export const BOT_WORK_SWITCHES: readonly BotWorkSwitch[] = [
   {
     key: 'codeWork',
