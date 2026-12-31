@@ -6881,8 +6881,8 @@
             "copyTerminalId": "Copier l'ID du terminal",
             "2cf85a6a55": "Copier l'ID du volet",
             "06c2b0f043": "Égaliser les tailles des volets",
-            "98bccf4fa2": "Scinder le terminal vers le bas",
-            "20e565d865": "Scinder le terminal vers la droite",
+            "98bccf4fa2": "Scinder le volet vers le bas",
+            "20e565d865": "Scinder le volet vers la droite",
             "8a7ddb8b8a": "Forker la session d'agent…",
             "0a82b0608c": "Ajouter une commande rapide…",
             "9528a65ef8": "Aucune commande rapide",
@@ -7297,8 +7297,8 @@
             "20baa43c05": "Aucun",
             "60f958ec75": "Épingler l'onglet",
             "417722e9c2": "Détacher l'onglet",
-            "splitTerminalRight": "Scinder le terminal vers la droite",
-            "splitTerminalDown": "Scinder le terminal vers le bas"
+            "splitTerminalRight": "Scinder le volet vers la droite",
+            "splitTerminalDown": "Scinder le volet vers le bas"
           },
           "TabBar": {
             "b1a132357f": "Nouvel onglet",
@@ -19542,8 +19542,8 @@
           "WorkbenchAnimatedVisual": {
             "633a91e358": "Réflexion…",
             "932c4b3a97": ">",
-            "ca2cfbf188": "Scinder le terminal vers le bas",
-            "e370fa8c2b": "Scinder le terminal vers la droite",
+            "ca2cfbf188": "Scinder le volet vers le bas",
+            "e370fa8c2b": "Scinder le volet vers la droite",
             "b85eab49dd": "src/auth/session.ts",
             "99f5224f1e": "Édition",
             "0d93c298a7": "throw src/auth",
@@ -30867,8 +30867,8 @@
       "terminalToggleNativeChat": "Basculer entre l'interface de chat et le terminal",
       "terminalClosePane": "Fermer le volet actif",
       "terminalCopySessionId": "Copier l'ID de session",
-      "terminalSplitRight": "Scinder le terminal vers la droite",
-      "terminalSplitDown": "Scinder le terminal vers le bas",
+      "terminalSplitRight": "Scinder le volet vers la droite",
+      "terminalSplitDown": "Scinder le volet vers le bas",
       "terminalSwitchInputSource": "Changer de source de saisie / langue (natif)",
       "newAgentTab": "Nouvel onglet {{agent}}",
       "tabNewBrowserSplitRight": "Nouvel onglet de navigateur dans un volet scindé à droite",
