@@ -5,6 +5,7 @@ export type GitStatusLineStatsEntry = {
   status?: unknown
   area?: unknown
   oldPath?: unknown
+  indexOid?: string
   conflictKind?: unknown
   conflictStatus?: unknown
   conflictStatusSource?: unknown
@@ -39,6 +40,7 @@ export function createInputIdentity(
       entry.status,
       entry.area,
       entry.oldPath ?? null,
+      entry.indexOid ?? null,
       entry.conflictKind ?? null,
       entry.conflictStatus ?? null,
       entry.conflictStatusSource ?? null,
