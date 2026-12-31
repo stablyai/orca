@@ -305,6 +305,27 @@ export const NativeChatPermissionModePicker = memo(NativeChatPermissionModePicke
 
 const NO_PENDING_MARK = (): void => {}
 
+/** True when the session exposes at least one selectable permission mode for the composer pill. */
+export function hasNativeChatPermissionPicker({
+  surface,
+  snapshot,
+  switchAgent
+}: {
+  surface: SessionOptionsSurface | null
+  snapshot: readonly SessionOptionDescriptor[]
+  switchAgent?: string
+}): boolean {
+  const descriptor = snapshot.find((entry) => entry.id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID)
+  if (!surface || !descriptor || descriptor.kind.type !== 'select') {
+    return false
+  }
+  const switchSupport = switchAgent ? agentChatPermissionModes(switchAgent) : null
+  return descriptor.kind.choices
+    .map((choice) => choice.value)
+    .filter(isAgentChatPermissionMode)
+    .some((mode) => !switchSupport || switchSupport.modes.includes(mode))
+}
+
 /** The snapshot's permission descriptor, absent where the host states none; never locked by work. */
 export function NativeChatComposerPermissionPicker({
   surface,

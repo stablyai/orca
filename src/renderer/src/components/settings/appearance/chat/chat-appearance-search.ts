@@ -110,6 +110,21 @@ const getChatAppearanceCatalog = createLocalizedCatalog(
           ...getChatWidthOptions().map((option) => option.label)
         ]
       },
+      compactChatBox: {
+        targetSectionId: 'chat-compact-chat-box',
+        title: translate('settings.appearance.chat.compactChatBox', 'Compact chat box'),
+        description: translate(
+          'settings.appearance.chat.compactChatBoxDescription',
+          'Start as one line with controls inline, and grow as you type.'
+        ),
+        keywords: searchKeywords([
+          ['settings.appearance.chat.title', 'Chat UI'],
+          ['settings.appearance.chat.compactChatBox', 'Compact chat box'],
+          ['settings.appearance.chat.compactChatBoxKeywordCompact', 'compact'],
+          ['settings.appearance.chat.compactChatBoxKeywordComposer', 'composer'],
+          ['settings.appearance.chat.compactChatBoxKeywordInput', 'input']
+        ])
+      },
       reset: {
         targetSectionId: 'chat-reset',
         title: translate('settings.appearance.chat.resetAppearance', 'Reset chat appearance'),

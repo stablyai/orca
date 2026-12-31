@@ -1,0 +1,406 @@
+import { describe, expect, it } from 'vitest'
+import {
+  COMPACT_SHRINK_HYSTERESIS_PX,
+  computeSingleLineMaxHeightPx,
+  DEFAULT_INLINE_CHROME_WIDTH_PX,
+  INITIAL_COMPACT_COMPOSER_STATE,
+  MIN_COMPACT_INLINE_TEXT_WIDTH_PX,
+  resolveNativeChatCompactComposerState,
+  type NativeChatCompactComposerInput,
+  type NativeChatCompactComposerMeasurements
+} from './native-chat-compact-composer-layout'
+
+function makeMeasurements(
+  overrides: Partial<NativeChatCompactComposerMeasurements> = {}
+): NativeChatCompactComposerMeasurements {
+  return {
+    containerWidthPx: 600,
+    inlineChromeWidthPx: 170,
+    contentHeightPx: 32,
+    singleLineMaxHeightPx: 40,
+    singleLineContentWidthPx: 0,
+    maxHeightPx: 168,
+    ...overrides
+  }
+}
+
+function makeInput(
+  overrides: Partial<NativeChatCompactComposerInput> = {}
+): NativeChatCompactComposerInput {
+  return {
+    settingEnabled: true,
+    isDockedChat: true,
+    draft: '',
+    isComposing: false,
+    hasAttachments: false,
+    hasReplyQuote: false,
+    isDictating: false,
+    hasGoalMode: false,
+    hasHeaderHint: false,
+    hasDraftNotSaved: false,
+    measurements: makeMeasurements(),
+    ...overrides
+  }
+}
+
+describe('nativeChatCompactComposerLayout', () => {
+  it('stays in standard multi-line layout when setting is disabled or composer is not docked', () => {
+    const disabled = resolveNativeChatCompactComposerState(
+      INITIAL_COMPACT_COMPOSER_STATE,
+      makeInput({ settingEnabled: false, draft: 'hi' })
+    )
+    expect(disabled).toEqual({
+      mode: 'standard',
+      wrapLatched: false,
+      inlineAvailableWidthPx: null,
+      scrollsInternally: false
+    })
+
+    const launchPrompt = resolveNativeChatCompactComposerState(
+      INITIAL_COMPACT_COMPOSER_STATE,
+      makeInput({ settingEnabled: true, isDockedChat: false, draft: '' })
+    )
+    expect(launchPrompt).toEqual({
+      mode: 'standard',
+      wrapLatched: false,
+      inlineAvailableWidthPx: null,
+      scrollsInternally: false
+    })
+  })
+
+  it('uses compact single-line mode when enabled for empty or short single-line text', () => {
+    const empty = resolveNativeChatCompactComposerState(
+      INITIAL_COMPACT_COMPOSER_STATE,
+      makeInput({ draft: '', measurements: makeMeasurements({ singleLineContentWidthPx: 0 }) })
+    )
+    expect(empty.mode).toBe('compact')
+    expect(empty.wrapLatched).toBe(false)
+    expect(empty.inlineAvailableWidthPx).toBe(430)
+
+    const short = resolveNativeChatCompactComposerState(
+      empty,
+      makeInput({
+        draft: 'Hello world',
+        measurements: makeMeasurements({
+          contentHeightPx: 32,
+          singleLineMaxHeightPx: 40,
+          singleLineContentWidthPx: 84
+        })
+      })
+    )
+    expect(short.mode).toBe('compact')
+    expect(short.wrapLatched).toBe(false)
+  })
+
+  it('expands immediately on explicit newline and shrinks cleanly when newline is deleted on short text', () => {
+    const compact = resolveNativeChatCompactComposerState(
+      INITIAL_COMPACT_COMPOSER_STATE,
+      makeInput({
+        draft: 'hello',
+        measurements: makeMeasurements({ singleLineContentWidthPx: 40 })
+      })
+    )
+    expect(compact.mode).toBe('compact')
+
+    const withLf = resolveNativeChatCompactComposerState(
+      compact,
+      makeInput({
+        draft: 'hello\nworld',
+        measurements: makeMeasurements({ contentHeightPx: 52, singleLineContentWidthPx: null })
+      })
+    )
+    expect(withLf.mode).toBe('expanded')
+
+    const withCr = resolveNativeChatCompactComposerState(
+      compact,
+      makeInput({
+        draft: 'hello\rworld',
+        measurements: makeMeasurements({ contentHeightPx: 32, singleLineContentWidthPx: null })
+      })
+    )
+    expect(withCr.mode).toBe('expanded')
+
+    const joinedShort = resolveNativeChatCompactComposerState(
+      withLf,
+      makeInput({
+        draft: 'helloworld',
+        measurements: makeMeasurements({ contentHeightPx: 32, singleLineContentWidthPx: 75 })
+      })
+    )
+    expect(joinedShort.mode).toBe('compact')
+    expect(joinedShort.wrapLatched).toBe(false)
+
+    const joinedLong = resolveNativeChatCompactComposerState(
+      withLf,
+      makeInput({
+        draft: 'a very long line that still exceeds the inline available width',
+        measurements: makeMeasurements({ contentHeightPx: 32, singleLineContentWidthPx: 435 })
+      })
+    )
+    expect(joinedLong.mode).toBe('expanded')
+    expect(joinedLong.wrapLatched).toBe(true)
+  })
+
+  it('prevents layout oscillation when buttons move below and widen the editor across the wrap boundary', () => {
+    // Inline width = 600 - 170 = 430px; shrink threshold = 430 - COMPACT_SHRINK_HYSTERESIS_PX (406px).
+    const compact = resolveNativeChatCompactComposerState(
+      INITIAL_COMPACT_COMPOSER_STATE,
+      makeInput({
+        draft: 'Almost wrapping text',
+        measurements: makeMeasurements({
+          containerWidthPx: 600,
+          inlineChromeWidthPx: 170,
+          contentHeightPx: 32,
+          singleLineMaxHeightPx: 40,
+          singleLineContentWidthPx: 422
+        })
+      })
+    )
+    expect(compact.mode).toBe('compact')
+
+    // User types a few more chars: in compact mode (430px wide) the 438px text wraps to 2 lines (52px).
+    const wrapped = resolveNativeChatCompactComposerState(
+      compact,
+      makeInput({
+        draft: 'Almost wrapping text plus more',
+        measurements: makeMeasurements({
+          containerWidthPx: 600,
+          inlineChromeWidthPx: 170,
+          contentHeightPx: 52,
+          singleLineMaxHeightPx: 40,
+          singleLineContentWidthPx: null
+        })
+      })
+    )
+    expect(wrapped.mode).toBe('expanded')
+    expect(wrapped.wrapLatched).toBe(true)
+
+    // After switching to expanded, buttons sit below and editor widens to 600px,
+    // so the 438px text now renders on 1 visual line (32px). It MUST stay expanded (no flip-flop!).
+    let current = wrapped
+    for (let step = 0; step < 6; step += 1) {
+      current = resolveNativeChatCompactComposerState(
+        current,
+        makeInput({
+          draft: 'Almost wrapping text plus more',
+          measurements: makeMeasurements({
+            containerWidthPx: 600,
+            inlineChromeWidthPx: 170,
+            contentHeightPx: 32,
+            singleLineMaxHeightPx: 40,
+            singleLineContentWidthPx: 438
+          })
+        })
+      )
+      expect(current.mode).toBe('expanded')
+      expect(current.wrapLatched).toBe(true)
+    }
+
+    // Backspacing into the hysteresis deadband (between 406px and 430px) MUST stay expanded.
+    const inDeadband = resolveNativeChatCompactComposerState(
+      current,
+      makeInput({
+        draft: 'Almost wrapping text plu',
+        measurements: makeMeasurements({
+          containerWidthPx: 600,
+          inlineChromeWidthPx: 170,
+          contentHeightPx: 32,
+          singleLineMaxHeightPx: 40,
+          singleLineContentWidthPx: 430 - COMPACT_SHRINK_HYSTERESIS_PX + 1
+        })
+      })
+    )
+    expect(inDeadband.mode).toBe('expanded')
+    expect(inDeadband.wrapLatched).toBe(true)
+
+    // Deleting clearly below the hysteresis threshold shrinks cleanly back to compact and stays stable.
+    const shrunk = resolveNativeChatCompactComposerState(
+      inDeadband,
+      makeInput({
+        draft: 'Short again',
+        measurements: makeMeasurements({
+          containerWidthPx: 600,
+          inlineChromeWidthPx: 170,
+          contentHeightPx: 32,
+          singleLineMaxHeightPx: 40,
+          singleLineContentWidthPx: 430 - COMPACT_SHRINK_HYSTERESIS_PX
+        })
+      })
+    )
+    expect(shrunk.mode).toBe('compact')
+    expect(shrunk.wrapLatched).toBe(false)
+
+    const stableAfterShrink = resolveNativeChatCompactComposerState(
+      shrunk,
+      makeInput({
+        draft: 'Short again',
+        measurements: makeMeasurements({
+          containerWidthPx: 600,
+          inlineChromeWidthPx: 170,
+          contentHeightPx: 32,
+          singleLineMaxHeightPx: 40,
+          singleLineContentWidthPx: 430 - COMPACT_SHRINK_HYSTERESIS_PX
+        })
+      })
+    )
+    expect(stableAfterShrink.mode).toBe('compact')
+    expect(stableAfterShrink.wrapLatched).toBe(false)
+  })
+
+  it('stays latched expanded without single-line width measurement until draft is cleared or sent', () => {
+    const wrapped = resolveNativeChatCompactComposerState(
+      INITIAL_COMPACT_COMPOSER_STATE,
+      makeInput({
+        draft: 'Wrapped text',
+        measurements: makeMeasurements({
+          contentHeightPx: 52,
+          singleLineMaxHeightPx: 40,
+          singleLineContentWidthPx: null
+        })
+      })
+    )
+    expect(wrapped.mode).toBe('expanded')
+    expect(wrapped.wrapLatched).toBe(true)
+
+    const unmeasuredOneLine = resolveNativeChatCompactComposerState(
+      wrapped,
+      makeInput({
+        draft: 'Wrapped text',
+        measurements: makeMeasurements({
+          contentHeightPx: 32,
+          singleLineMaxHeightPx: 40,
+          singleLineContentWidthPx: null
+        })
+      })
+    )
+    expect(unmeasuredOneLine.mode).toBe('expanded')
+    expect(unmeasuredOneLine.wrapLatched).toBe(true)
+
+    const cleared = resolveNativeChatCompactComposerState(
+      unmeasuredOneLine,
+      makeInput({
+        draft: '',
+        measurements: makeMeasurements({
+          contentHeightPx: 32,
+          singleLineMaxHeightPx: 40,
+          singleLineContentWidthPx: 0
+        })
+      })
+    )
+    expect(cleared.mode).toBe('compact')
+    expect(cleared.wrapLatched).toBe(false)
+  })
+
+  it('never shrinks prematurely during active IME composition with provisional DOM text', () => {
+    const composingWrapped = resolveNativeChatCompactComposerState(
+      INITIAL_COMPACT_COMPOSER_STATE,
+      makeInput({
+        draft: '',
+        isComposing: true,
+        measurements: makeMeasurements({
+          contentHeightPx: 52,
+          singleLineMaxHeightPx: 40,
+          singleLineContentWidthPx: null
+        })
+      })
+    )
+    expect(composingWrapped.mode).toBe('expanded')
+    expect(composingWrapped.wrapLatched).toBe(true)
+
+    // Even when expanded width lets provisional text sit on one line, do not shrink mid-composition.
+    const stillComposing = resolveNativeChatCompactComposerState(
+      composingWrapped,
+      makeInput({
+        draft: '',
+        isComposing: true,
+        measurements: makeMeasurements({
+          contentHeightPx: 32,
+          singleLineMaxHeightPx: 40,
+          singleLineContentWidthPx: 200
+        })
+      })
+    )
+    expect(stillComposing.mode).toBe('expanded')
+    expect(stillComposing.wrapLatched).toBe(true)
+
+    const compositionCleared = resolveNativeChatCompactComposerState(
+      stillComposing,
+      makeInput({
+        draft: '',
+        isComposing: false,
+        measurements: makeMeasurements({
+          contentHeightPx: 32,
+          singleLineMaxHeightPx: 40,
+          singleLineContentWidthPx: 0
+        })
+      })
+    )
+    expect(compositionCleared.mode).toBe('compact')
+    expect(compositionCleared.wrapLatched).toBe(false)
+  })
+
+  it('expands cleanly for attachments, quotes, voice recording, goal mode, header hints, unsaved warnings, and narrow containers', () => {
+    const cases: readonly Partial<NativeChatCompactComposerInput>[] = [
+      { hasAttachments: true },
+      { hasReplyQuote: true },
+      { isDictating: true },
+      { hasGoalMode: true },
+      { hasHeaderHint: true },
+      { hasDraftNotSaved: true },
+      {
+        measurements: makeMeasurements({
+          containerWidthPx: DEFAULT_INLINE_CHROME_WIDTH_PX + MIN_COMPACT_INLINE_TEXT_WIDTH_PX - 1,
+          inlineChromeWidthPx: null
+        })
+      }
+    ]
+    for (const override of cases) {
+      const expanded = resolveNativeChatCompactComposerState(
+        INITIAL_COMPACT_COMPOSER_STATE,
+        makeInput(override)
+      )
+      expect(expanded.mode).toBe('expanded')
+
+      // Removing the trigger on an empty draft restores compact mode cleanly.
+      const restored = resolveNativeChatCompactComposerState(expanded, makeInput())
+      expect(restored.mode).toBe('compact')
+      expect(restored.wrapLatched).toBe(false)
+    }
+  })
+
+  it('tracks max-height internal scrolling and scales single-line height threshold with typography', () => {
+    expect(computeSingleLineMaxHeightPx(20, 12)).toBe(40)
+    expect(computeSingleLineMaxHeightPx(28, 12)).toBe(51.2)
+    expect(computeSingleLineMaxHeightPx(0, 12)).toBe(40)
+
+    const scrolling = resolveNativeChatCompactComposerState(
+      INITIAL_COMPACT_COMPOSER_STATE,
+      makeInput({
+        draft: 'line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9',
+        measurements: makeMeasurements({
+          contentHeightPx: 220,
+          singleLineMaxHeightPx: 40,
+          singleLineContentWidthPx: null,
+          maxHeightPx: 168
+        })
+      })
+    )
+    expect(scrolling.mode).toBe('expanded')
+    expect(scrolling.scrollsInternally).toBe(true)
+
+    const belowCap = resolveNativeChatCompactComposerState(
+      scrolling,
+      makeInput({
+        draft: 'line 1\nline 2',
+        measurements: makeMeasurements({
+          contentHeightPx: 52,
+          singleLineMaxHeightPx: 40,
+          singleLineContentWidthPx: null,
+          maxHeightPx: 168
+        })
+      })
+    )
+    expect(belowCap.mode).toBe('expanded')
+    expect(belowCap.scrollsInternally).toBe(false)
+  })
+})

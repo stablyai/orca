@@ -6,16 +6,22 @@ import { useTranslate } from '@/i18n/use-translate'
  *  the `group/suggestion` wrapper shows it only while that placeholder is showing. */
 export function NativeChatPromptSuggestionBadge({
   suggestion,
-  onAccept
+  onAccept,
+  compactInline = false
 }: {
   suggestion: string
   onAccept: () => void
+  compactInline?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   return (
     <div
       dir="auto"
-      className="pointer-events-none absolute inset-x-2 inset-y-1 hidden overflow-hidden text-sm whitespace-break-spaces break-words group-has-[p.is-editor-empty:only-child]/suggestion:block"
+      className={
+        compactInline
+          ? 'pointer-events-none absolute inset-x-2 inset-y-1.5 hidden overflow-hidden text-sm whitespace-nowrap group-has-[p.is-editor-empty:only-child]/suggestion:block'
+          : 'pointer-events-none absolute inset-x-2 inset-y-1 hidden overflow-hidden text-sm whitespace-break-spaces break-words group-has-[p.is-editor-empty:only-child]/suggestion:block'
+      }
     >
       <span className="invisible">{suggestion}</span>
       <button

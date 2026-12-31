@@ -1,8 +1,16 @@
-import { useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject
+} from 'react'
 import { Ellipsis } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { useNativeChatPickerFocusReturn } from '../focus/native-chat-picker-focus-return'
 import { useNativeChatShownChat } from '../../pane/ownership/use-native-chat-shown-chat'
 
@@ -16,34 +24,112 @@ export type NativeChatComposerControl = {
 
 type Layout = { compact: boolean; hidden: string[]; terminal: boolean }
 
+const INLINE_LEFT_CONTROL_IDS = new Set(['attach'])
+const INLINE_RIGHT_CONTROL_IDS = new Set(['model', 'dictation'])
+const TOOLBAR_COMPACT_CLASSES =
+  'data-[compact=true]:[&_[data-composer-label]]:invisible data-[compact=true]:[&_[data-composer-label]]:absolute data-[compact=true]:[&_[data-composer-label]]:w-max data-[compact=true]:[&_[data-composer-compact-icon]]:block data-[compact=false]:[&_[data-composer-compact-icon]]:hidden'
+
+function ComposerToolbarMorePopover({
+  open,
+  more,
+  shownChat,
+  align,
+  moreRef,
+  controls,
+  hiddenIds,
+  focusReturn,
+  onOpenChange,
+  onOverflowSelect
+}: {
+  open: boolean
+  more: boolean
+  shownChat: string | null | undefined
+  align: 'start' | 'end'
+  moreRef?: RefObject<HTMLDivElement | null>
+  controls: readonly NativeChatComposerControl[]
+  hiddenIds: readonly string[]
+  focusReturn: ReturnType<typeof useNativeChatPickerFocusReturn>
+  onOpenChange: (value: boolean) => void
+  onOverflowSelect: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <Popover open={open} onOpenChange={onOpenChange}>
+      <div
+        ref={moreRef}
+        inert={!more || undefined}
+        aria-hidden={!more || undefined}
+        className={more ? 'inline-flex shrink-0' : 'pointer-events-none invisible absolute'}
+      >
+        <PopoverTrigger asChild>
+          <Button
+            ref={focusReturn.triggerRef}
+            type="button"
+            variant="chat-ghost"
+            size="icon-xs"
+            aria-label={t('components.native-chat.composer.moreControls', 'More chat controls')}
+          >
+            <Ellipsis className="size-4" />
+          </Button>
+        </PopoverTrigger>
+      </div>
+      <PopoverContent
+        // A swapped-out chat's menu goes at once rather than fading out over the next chat.
+        key={shownChat}
+        side="top"
+        align={align}
+        tone="menu"
+        className="w-max max-w-72"
+        onInteractOutside={focusReturn.onInteractOutside}
+        onCloseAutoFocus={focusReturn.onCloseAutoFocus}
+      >
+        <div className="flex flex-col gap-2">
+          {controls
+            .filter((item) => hiddenIds.includes(item.id))
+            .map((item) => (
+              <div key={item.id} className="flex items-center">
+                {item.overflow?.(onOverflowSelect) ?? item.content}
+              </div>
+            ))}
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
 export function NativeChatComposerToolbar({
   left,
   right,
   primary,
-  focusComposer
+  focusComposer,
+  compactInline = false
 }: {
   left: NativeChatComposerControl[]
   right: NativeChatComposerControl[]
   primary: ReactNode
   focusComposer?: () => void
+  compactInline?: boolean
 }): React.JSX.Element {
-  const t = useTranslate()
   const root = useRef<HTMLDivElement>(null)
   const primaryRef = useRef<HTMLDivElement>(null)
   const moreRef = useRef<HTMLDivElement>(null)
   const [layout, setLayout] = useState<Layout>({ compact: false, hidden: [], terminal: false })
   const shownChat = useNativeChatShownChat()
-  const [menu, setMenu] = useState({ open: false, shownChat })
-  const open = menu.open && menu.shownChat === shownChat
-  if (menu.open && !open) {
-    setMenu({ open: false, shownChat })
-  }
+  const menuScope = `${shownChat ?? ''}:${compactInline ? 'inline' : 'bar'}`
+  const [menu, setMenu] = useState({ open: false, scope: menuScope })
+  const open = menu.open && menu.scope === menuScope
   const menuControls = useRef<string[]>([])
   const focusReturn = useNativeChatPickerFocusReturn(focusComposer, true)
   const controls = [...left, ...right]
+  const inlineHidden = compactInline
+    ? [
+        ...left.filter((item) => !INLINE_LEFT_CONTROL_IDS.has(item.id)),
+        ...right.filter((item) => !INLINE_RIGHT_CONTROL_IDS.has(item.id))
+      ].map((item) => item.id)
+    : []
   const measure = useEffectEvent(() => {
     const bar = root.current
-    if (!bar || bar.clientWidth === 0) {
+    if (compactInline || !bar || bar.clientWidth === 0) {
       return
     }
     const nodes = Array.from(bar.querySelectorAll<HTMLElement>('[data-composer-control]'))
@@ -126,10 +212,10 @@ export function NativeChatComposerToolbar({
         : next
     )
   })
-  useLayoutEffect(() => measure(), [open])
+  useLayoutEffect(() => measure(), [open, compactInline])
   useLayoutEffect(() => {
     const bar = root.current
-    if (!bar) {
+    if (compactInline || !bar) {
       return
     }
     const resize = new ResizeObserver(() => measure())
@@ -166,89 +252,88 @@ export function NativeChatComposerToolbar({
       mutations.disconnect()
       document.fonts?.removeEventListener('loadingdone', observe)
     }
-  }, [])
+  }, [compactInline])
 
+  const hiddenIds = compactInline ? inlineHidden : layout.hidden
   const renderControl = (item: NativeChatComposerControl): ReactNode => {
-    const hidden = layout.hidden.includes(item.id)
+    const hidden = hiddenIds.includes(item.id)
     return (
       <div
         key={item.id}
         data-composer-control={item.id}
         aria-hidden={hidden || undefined}
         inert={hidden || undefined}
-        className={`inline-flex w-max shrink-0 ${hidden ? 'pointer-events-none invisible absolute' : ''}`}
+        className={
+          hidden
+            ? 'pointer-events-none invisible absolute inline-flex w-max shrink-0'
+            : 'inline-flex w-max shrink-0 empty:hidden'
+        }
       >
         {item.content}
       </div>
     )
   }
-  const more = layout.hidden.length > 0 || open
+  const more = hiddenIds.length > 0 || open
+  const morePopover = (align: 'start' | 'end') => (
+    <ComposerToolbarMorePopover
+      open={open}
+      more={more}
+      shownChat={shownChat}
+      align={align}
+      moreRef={compactInline ? undefined : moreRef}
+      controls={controls}
+      hiddenIds={hiddenIds}
+      focusReturn={focusReturn}
+      onOpenChange={(value) => {
+        menuControls.current = value ? hiddenIds : []
+        setMenu({ open: value, scope: menuScope })
+      }}
+      onOverflowSelect={() => {
+        focusReturn.notePick()
+        menuControls.current = []
+        setMenu({ open: false, scope: menuScope })
+      }}
+    />
+  )
   return (
     <div
       ref={root}
-      data-compact={layout.compact}
-      data-terminal={layout.terminal}
-      className="group/toolbar flex w-full items-center justify-between gap-2 text-chat-foreground-faint data-[terminal=true]:flex-wrap data-[terminal=true]:justify-end data-[terminal=true]:[&_[data-composer-primary-label]]:hidden data-[terminal=true]:[&_[data-composer-primary-icon]]:block data-[terminal=false]:[&_[data-composer-primary-icon]]:hidden data-[compact=true]:[&_[data-composer-label]]:invisible data-[compact=true]:[&_[data-composer-label]]:absolute data-[compact=true]:[&_[data-composer-label]]:w-max data-[compact=true]:[&_[data-composer-compact-icon]]:block data-[compact=false]:[&_[data-composer-compact-icon]]:hidden"
+      data-compact={compactInline ? true : layout.compact}
+      data-terminal={compactInline ? false : layout.terminal}
+      className={cn(
+        'group/toolbar text-chat-foreground-faint',
+        TOOLBAR_COMPACT_CLASSES,
+        compactInline
+          ? 'contents'
+          : 'flex w-full items-center justify-between gap-2 data-[terminal=true]:flex-wrap data-[terminal=true]:justify-end data-[terminal=true]:[&_[data-composer-primary-label]]:hidden data-[terminal=true]:[&_[data-composer-primary-icon]]:block data-[terminal=false]:[&_[data-composer-primary-icon]]:hidden'
+      )}
     >
-      <div className="flex shrink-0 items-center gap-0.5 group-data-[terminal=true]/toolbar:contents">
+      <div
+        className={cn(
+          'flex shrink-0 items-center gap-0.5',
+          compactInline ? 'order-1' : 'group-data-[terminal=true]/toolbar:contents'
+        )}
+      >
         {left.map(renderControl)}
-        <Popover
-          open={open}
-          onOpenChange={(value) => {
-            menuControls.current = value ? layout.hidden : []
-            setMenu({ open: value, shownChat })
-          }}
-        >
-          <div
-            ref={moreRef}
-            inert={!more || undefined}
-            aria-hidden={!more || undefined}
-            className={more ? 'inline-flex shrink-0' : 'pointer-events-none invisible absolute'}
-          >
-            <PopoverTrigger asChild>
-              <Button
-                ref={focusReturn.triggerRef}
-                type="button"
-                variant="chat-ghost"
-                size="icon-xs"
-                aria-label={t('components.native-chat.composer.moreControls', 'More chat controls')}
-              >
-                <Ellipsis className="size-4" />
-              </Button>
-            </PopoverTrigger>
-          </div>
-          <PopoverContent
-            // A swapped-out chat's menu goes at once rather than fading out over the next chat.
-            key={shownChat}
-            side="top"
-            align="start"
-            tone="menu"
-            className="w-max max-w-72"
-            onInteractOutside={focusReturn.onInteractOutside}
-            onCloseAutoFocus={focusReturn.onCloseAutoFocus}
-          >
-            <div className="flex flex-col gap-2">
-              {controls
-                .filter((item) => layout.hidden.includes(item.id))
-                .map((item) => (
-                  <div key={item.id} className="flex items-center">
-                    {item.overflow?.(() => {
-                      focusReturn.notePick()
-                      menuControls.current = []
-                      setMenu({ open: false, shownChat })
-                    }) ?? item.content}
-                  </div>
-                ))}
-            </div>
-          </PopoverContent>
-        </Popover>
+        {!compactInline ? morePopover('start') : null}
       </div>
-      <div className="ml-auto flex shrink-0 items-center gap-1.5 group-data-[terminal=true]/toolbar:contents">
+      <div
+        className={cn(
+          'flex shrink-0 items-center',
+          compactInline
+            ? 'order-3 gap-1'
+            : 'ml-auto gap-1.5 group-data-[terminal=true]/toolbar:contents'
+        )}
+      >
+        {compactInline ? morePopover('end') : null}
         {right.map(renderControl)}
         {/* Why: the filled circle is its visible edge, so pad it to match the glyph gaps beside the mic. */}
         <div
           ref={primaryRef}
-          className="inline-flex shrink-0 group-data-[terminal=false]/toolbar:pl-1.5"
+          className={cn(
+            'inline-flex shrink-0',
+            !compactInline && 'group-data-[terminal=false]/toolbar:pl-1.5'
+          )}
         >
           {primary}
         </div>

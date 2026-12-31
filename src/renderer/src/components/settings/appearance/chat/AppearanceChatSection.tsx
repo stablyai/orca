@@ -23,7 +23,8 @@ import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import {
   NumberField,
   SettingsRow,
-  SettingsSegmentedControl
+  SettingsSegmentedControl,
+  SettingsSwitchRow
 } from '../../form-controls/SettingsFormControls'
 import {
   chatTerminalControlledHint,
@@ -146,6 +147,18 @@ export function AppearanceChatSection({
               ariaLabel={entries.width.title}
             />
           }
+        />
+      </SearchableSetting>
+      <SearchableSetting
+        id={entries.compactChatBox.targetSectionId}
+        {...entries.compactChatBox}
+        forceVisible={forceVisiblePrimary}
+      >
+        <SettingsSwitchRow
+          label={entries.compactChatBox.title}
+          description={entries.compactChatBox.description}
+          checked={appearance.compactChatComposer}
+          onChange={() => update({ compactChatComposer: !appearance.compactChatComposer })}
         />
       </SearchableSetting>
       <SearchableSetting
