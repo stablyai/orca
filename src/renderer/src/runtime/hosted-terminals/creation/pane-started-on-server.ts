@@ -1,4 +1,4 @@
-/** Panes this window asked a paired server to start, which it only ever attaches to. */
+/** Panes this window asked main or a paired server to start, which it only ever attaches to. */
 const startedOnServer = new Set<string>()
 
 export function notePaneStartedOnServer(leafId: string | undefined): void {
