@@ -344,7 +344,7 @@ function AgentPickerAgentList({
           dimmed={Boolean(matchingAgents?.length) && !matchingAgents?.includes(tab.id)}
           onClick={tab.onSelect}
         >
-          {tab.icon}
+          {tab.iconAt?.(18) ?? tab.icon}
         </AgentPickerRailTab>
       ))}
       {Array.from({ length: loadingAgents }, (_, index) => (

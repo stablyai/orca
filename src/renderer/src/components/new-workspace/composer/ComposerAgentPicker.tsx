@@ -75,6 +75,12 @@ export function ComposerAgentPicker({
     agentPickerDraft,
     onQuickAgentChange
   })
+  const customChoice = customChoices.find((choice) => choice.checked)
+  // Memoized like the choices, so the memoized picker keeps its props.
+  const customIcon = React.useMemo(
+    () => customChoice?.iconAt?.(chip ? 12 : 16),
+    [customChoice, chip]
+  )
   const pendingAgents = React.useMemo(
     () =>
       listedAgentIds({
@@ -168,9 +174,7 @@ export function ComposerAgentPicker({
       defaultAgent={contact ? undefined : defaultTuiAgent}
       onSetDefault={contact ? undefined : onSetDefaultAgent}
       triggerIcon={
-        contact?.picture ??
-        customChoices.find((choice) => choice.checked)?.icon ??
-        (chip && quickAgent === null ? terminalIcon : undefined)
+        contact?.picture ?? customIcon ?? (chip && quickAgent === null ? terminalIcon : undefined)
       }
       choices={choices}
       onCloseAutoFocus={onPicked ? close : undefined}

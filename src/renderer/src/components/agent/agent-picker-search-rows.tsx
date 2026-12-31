@@ -32,6 +32,8 @@ export type AgentPickerChoice = {
   id: string
   label: string
   icon?: ReactNode
+  /** The same icon for places whose rows use another size. */
+  iconAt?: (size: number) => ReactNode
   /** Whether a search lists it; by default its label holds every typed word. */
   matches?: (query: string) => boolean
   isDefault?: boolean

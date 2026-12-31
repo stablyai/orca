@@ -13,12 +13,13 @@ export function splitCustomChatChoices(choices: readonly AgentPickerChoice[]): {
   customChoices: readonly AgentPickerChoice[]
   plainChoices: readonly AgentPickerChoice[]
 } {
-  const customChoices = choices.filter(
-    (choice) => choice.customChat !== undefined || choice.id.startsWith('custom:')
-  )
+  const isCustom = (choice: AgentPickerChoice): boolean =>
+    choice.customChat !== undefined || choice.id.startsWith('custom:')
   return {
-    customChoices,
-    plainChoices: choices.filter((choice) => !customChoices.includes(choice))
+    customChoices: choices
+      .filter(isCustom)
+      .map((choice) => ({ ...choice, icon: choice.iconAt?.(16) ?? choice.icon })),
+    plainChoices: choices.filter((choice) => !isCustom(choice))
   }
 }
 
@@ -73,6 +74,9 @@ export function customChatSections({
       continue
     }
     const agentMatch = !query || choiceMatches(choice, search)
+    const defaultPicked = Boolean(choice.checked && !chat.model)
+    const offersDefault =
+      agentMatch && (defaultPicked || !chat.models.some((model) => model.isDefault))
     const modelText = (model: AgentPickerModel): string =>
       `${model.label} ${model.id} ${choice.label} ${chat.agent} ${model.description ?? ''}`.toLowerCase()
     const open = expanded.has(choice.id)
@@ -81,18 +85,18 @@ export function customChatSections({
           top: (agentMatch
             ? chat.models
             : chat.models.filter((model) => words.every((word) => modelText(model).includes(word)))
-          ).slice(0, Math.max(0, AGENT_PICKER_SEARCH_LIMIT - listed - (agentMatch ? 1 : 0))),
+          ).slice(0, Math.max(0, AGENT_PICKER_SEARCH_LIMIT - listed - (offersDefault ? 1 : 0))),
           more: []
         }
       : splitAgentPickerGroupModels(chat.models, choice.checked ? chat.model : undefined)
     const modelKey = (model: AgentPickerModel): string => `${choice.id}\u0000${model.id}`
     const rows: Row[] = []
-    if (agentMatch) {
+    if (offersDefault) {
       rows.push({
         key: `${choice.id}:default`,
         icon: choice.icon,
         label: t('agentPicker.useAgentDefault', '{{agent}} default', { agent: choice.label }),
-        current: Boolean(choice.checked && !chat.model),
+        current: defaultPicked,
         disabled: chat.modelDisabled,
         onSelect: () => {
           choice.onSelect()

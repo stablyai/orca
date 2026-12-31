@@ -366,7 +366,7 @@ export function AgentModelPicker({
     }
   }
   const settings = choices.find((choice) => choice.id === AGENT_SETTINGS_CHOICE)
-  const searchLabel = choices.some((choice) => choice.id !== AGENT_SETTINGS_CHOICE)
+  const searchLabel = plainChoices.some((choice) => choice.id !== AGENT_SETTINGS_CHOICE)
     ? t('agentPicker.searchBotsAndModels', 'Search bots and models')
     : t('agentPicker.searchModels', 'Search models')
 

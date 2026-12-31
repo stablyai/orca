@@ -242,7 +242,8 @@ function BuiltInPickerPane(
   return (
     <AgentLaunchSetupPanel
       {...props}
-      browsing={browsing}
+      // A picked custom agent has no pane here, so no built-in model may look picked.
+      browsing={browsing || props.blankTerminal?.checked === false}
       draft={settled ?? setup.draft}
       getDraft={getEditDraft}
       search={{
