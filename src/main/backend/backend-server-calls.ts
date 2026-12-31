@@ -3,6 +3,8 @@ import { SERVER_EVENT, type ServerRequest } from '#shared/backend/backend-server
 import type { BackendPortRpc } from '#shared/backend/backend-port-rpc'
 import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import { readRegisteredPairingRevision } from '../runtime/environments/catalog/runtime-environment-registry-root'
+import { getPreferredPairedRuntimeConnection } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { openRelayHostLink } from '../runtime/environments/connections/runtime-environment-relay-host-link'
 import { onRuntimeEnvironmentTransportGenerationRetired } from '../runtime/environments/connections/runtime-environment-transport-generation'
 import {
   isRuntimeEnvironmentManuallyDisconnected,
@@ -71,8 +73,9 @@ async function streamDownload(
   const method = 'browser.downloadCopyStream'
   const controller = new AbortController()
   const lifetime = AbortSignal.any([signal, controller.signal])
+  let openingLink = false
   const stop = onRuntimeEnvironmentTransportGenerationRetired((retired) => {
-    if (retired === selector) {
+    if (retired === selector && !openingLink) {
       controller.abort(new Error('The connection to the server changed. Download it again.'))
     }
   })
@@ -84,6 +87,10 @@ async function streamDownload(
       throw new Error(changed.error.message)
     }
     lifetime.throwIfAborted()
+    // A first relay link counts as a change of connection, but this copy is what opens it.
+    openingLink = true
+    openRelayHostLink(environment.id, getPreferredPairedRuntimeConnection(environment))
+    openingLink = false
     const pinned = environment.pairingRevision ?? environment.createdAt
     const opened = subscribeRuntimeEnvironment(
       root,
