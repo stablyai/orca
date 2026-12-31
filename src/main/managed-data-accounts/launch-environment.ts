@@ -7,6 +7,7 @@ import { getAgentLaunchExecutableName } from '../../shared/agent-launch/startup/
 import {
   DataAccountError,
   managedDataAccountResumeEnv,
+  managedDataProviderOf,
   MANAGED_DATA_ACCOUNT_RESUME_ENV,
   SYSTEM_DATA_ACCOUNT_RESUME_ID
 } from '../../shared/agent-launch/environment/managed-data-account-resume'
@@ -85,13 +86,6 @@ export function managedAccountLaunchEnvironment(
     }
   }
   return service.launchEnvironment(provider)
-}
-
-export function managedDataProviderOf(agent?: string): ManagedDataAccountProvider | undefined {
-  if (agent === 'opencode2') {
-    return 'opencode'
-  }
-  return agent === 'opencode' || agent === 'devin' || agent === 'muse' ? agent : undefined
 }
 
 export function pinManagedDataAccount(

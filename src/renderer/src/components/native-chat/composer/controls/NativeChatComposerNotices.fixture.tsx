@@ -1,3 +1,5 @@
+import { i18n } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { NativeChatComposerNotices } from './NativeChatComposerNotices'
 import { structuredSessionNotices } from '../../messages/notices/native-chat-structured-session-notices'
@@ -242,3 +244,40 @@ function runWslAsHost(width: number) {
 
 export const wslAsHost = runWslAsHost(720)
 export const wslAsHostNarrow = runWslAsHost(352)
+
+/** The line of a chat that was deleted on the other computer. */
+function MovedChatCopy(): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <NativeChatComposerNotices
+      notices={[
+        {
+          key: 'chat-move',
+          kind: 'move',
+          text: t('components.native-chat.move.deleted', 'This chat was deleted on {{computer}}.', {
+            computer: 'studio-server'
+          }),
+          action: {
+            label: t('components.native-chat.move.continueInCopy', 'Continue in a copy'),
+            wraps: true,
+            onClick: () => {}
+          }
+        }
+      ]}
+    />
+  )
+}
+
+export const movedChatCopyWide = defineFixture({ width: 720, render: () => <MovedChatCopy /> })
+// The box of three panes side by side.
+export const movedChatCopyNarrowFrench = defineFixture({
+  width: 240,
+  interact: async () => {
+    await i18n.changeLanguage('fr')
+  },
+  render: () => (
+    <div className="w-[172px]">
+      <MovedChatCopy />
+    </div>
+  )
+})
