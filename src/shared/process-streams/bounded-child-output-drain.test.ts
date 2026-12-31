@@ -29,3 +29,23 @@ it('closes paused pipes after exit and reports incomplete stdout', async () => {
     expect.objectContaining({ code: 'ERR_ORCA_CHILD_STDOUT_DRAIN_INCOMPLETE' })
   ])
 })
+
+it('accepts output that was waiting while the thread was blocked past the deadline', async () => {
+  // Only timeouts are fake: advancing them in one go is a blocked thread, with no pipe read in between.
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const stdout = new PassThrough()
+  const child = Object.assign(new EventEmitter(), { stdout, stderr: new PassThrough() })
+  const errors: unknown[] = []
+  let output = ''
+  child.on('error', (error) => errors.push(error))
+  stdout.on('data', (chunk) => (output += chunk))
+  boundChildOutputAfterExit(child)
+
+  child.emit('exit', 0, null)
+  vi.advanceTimersByTime(4_000)
+  stdout.end('late')
+  await new Promise((resolve) => setImmediate(() => setImmediate(resolve)))
+
+  expect(output).toBe('late')
+  expect(errors).toEqual([])
+})
