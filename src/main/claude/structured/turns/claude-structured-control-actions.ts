@@ -252,7 +252,7 @@ export function claudeRelayOpenWorkOf(sessions: ReadonlyMap<string, ClaudeSessio
       ? claudeRelayOpenWork(
           session,
           rootTurnRunning ||
-            session.dispatchWaiters.some((waiter) => waiter.commandLifecycle !== undefined)
+            session.dispatchWaiters.some((waiter) => waiter.commandLifecycle === 'started')
         )
       : null
   }

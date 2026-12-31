@@ -774,7 +774,8 @@ async function reopenKeptClaude(sends: { id: string; state?: 'pending' | 'unknow
         const turn = readAgentJournalTurn(body)
         return turn ? [{ opener: turn.userItemId, state: turn.state }] : []
       }),
-    holds: () => h.adapter.holdsDispatch('chat-1')
+    holds: () => h.adapter.holdsDispatch('chat-1'),
+    settlements: () => h.lateSettlements
   }
 }
 
@@ -813,4 +814,11 @@ it('keeps a waiting pre-reopen message off a turn Claude starts by itself', asyn
   c.result('job')
   c.idle()
   expect(c.turns()[1]!.opener).toBe(keptOpenerKey('job'))
+})
+
+it('leaves a pre-reopen send in doubt when Claude repeats queued and then cancels it', async () => {
+  const c = await reopenKeptClaude([{ id: 'job' }])
+  c.ends('job', 'queued')
+  c.ends('job', 'cancelled')
+  expect(c.settlements()).toMatchObject([{ clientMessageId: 'job', state: 'unknown' }])
 })

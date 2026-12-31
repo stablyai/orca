@@ -48,9 +48,7 @@ export function observeClaudeCommandLifecycle(
     return
   }
   const state = message.state
-  const mayHaveStarted =
-    waiter.commandLifecycle === 'started' ||
-    (waiter.commandLifecycle === undefined && waiter.sentBeforeReopen === true)
+  const mayHaveStarted = waiter.commandLifecycle === 'started' || waiter.sentBeforeReopen === true
   if (state === 'started' || (state === 'queued' && waiter.commandLifecycle !== 'started')) {
     // Redelivery can emit queued again after started.
     waiter.commandLifecycle = state
