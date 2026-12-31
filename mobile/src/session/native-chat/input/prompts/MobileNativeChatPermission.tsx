@@ -269,15 +269,15 @@ function MobileNativeChatPermissionImpl({
         />
       </MobileEdgeFadeScrollView>
       {twoButton ? (
-        <ReadFirst testID="native-chat-approval-actions" style={styles.answers}>
+        <View testID="native-chat-approval-actions" style={styles.answers}>
           {decline.hint}
           {!decline.typed ? (
-            <View style={styles.twoButtonRow}>
+            <ReadFirst style={styles.twoButtonRow}>
               {renderChoice(twoButton.deny, { primary: false, opensUrl: false, split: true })}
               {renderChoice(twoButton.allow, { primary: true, opensUrl: false, split: true })}
-            </View>
+            </ReadFirst>
           ) : null}
-        </ReadFirst>
+        </View>
       ) : (
         <ScrollView
           testID="native-chat-approval-actions"
