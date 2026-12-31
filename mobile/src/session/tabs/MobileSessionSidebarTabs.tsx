@@ -15,9 +15,10 @@ import { ChevronRight } from 'lucide-react-native'
 import { pressFeedbackStyle } from '../../components/controls/press-feedback'
 import { DisclosureChevron } from '../../components/list/DisclosureChevron'
 import { AutoHeight, Presence } from '../../components/motion/AutoHeight'
-import { CONTENT_RESIZE_MS } from '../../components/motion/sheet-motion-values'
+import { CONTENT_RESIZE_MS, SECOND_TAP_MS } from '../../components/motion/sheet-motion-values'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import { stretchDoubleTap } from '../../platform/repeat-tap'
 import { radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -49,6 +50,7 @@ type Entry = MobileSessionTabEntry<MobileSessionTabRow>
 // Memoized: a session update that leaves the tabs alone redraws the sidebar's shell, not every row.
 export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
   activeSessionTabId,
+  askAboutUnsavedNote,
   handleCloseSessionTab,
   tabs,
   now,
@@ -56,9 +58,11 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
   onPick,
   onStopTabs,
   keepsRunningOnClose,
+  holdsUnsent,
   onCurrentLayout
 }: {
   activeSessionTabId: MobileSessionGroups['tabState']['activeSessionTabId']
+  askAboutUnsavedNote: MobileSessionGroups['closeActions']['askAboutUnsavedNote']
   handleCloseSessionTab: MobileSessionGroups['closeActions']['handleCloseSessionTab']
   tabs: readonly MobileSessionTabSummary[]
   now: number
@@ -68,7 +72,9 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
   /** Asks before a close that needs it. */
   onStopTabs: (stop: MobileSessionTabStop) => void
   /** Chats whose close only hides the tab (the host's `runsForBot`) skip the stop confirm. */
-  keepsRunningOnClose?: (tab: MobileSessionTabSummary['tab']) => boolean
+  keepsRunningOnClose: (tab: MobileSessionTabSummary['tab']) => boolean
+  /** Tabs with an unsent message ask before it is deleted. */
+  holdsUnsent: (tab: MobileSessionTabSummary['tab']) => boolean
   onCurrentLayout: (row: HostInstance) => void
 }) {
   const colors = useMobileColors()
@@ -115,12 +121,18 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
       if (closingKeysRef.current.has(key)) {
         return
       }
+      // Before the row folds: a note that asks may stay.
+      if (closing.some((row) => askAboutUnsavedNote(row.tab))) {
+        return
+      }
       // Any pane still running asks first, whatever the split's most urgent state says.
-      const stop = mobileSessionTabStopPrompt(closing, keepsRunningOnClose)
+      const stop = mobileSessionTabStopPrompt(closing, keepsRunningOnClose, holdsUnsent)
       if (stop) {
         onStopTabs(stop)
         return
       }
+      // The row below lands under the finger, its own X on the same spot.
+      stretchDoubleTap(CONTENT_RESIZE_MS + SECOND_TAP_MS)
       closingKeysRef.current.add(key)
       const ids = closing.map((row) => row.tab.id)
       const keys = [key, ...ids]
@@ -149,7 +161,7 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
         })()
       }, CONTENT_RESIZE_MS)
     },
-    [handleCloseSessionTab, keepsRunningOnClose, onStopTabs]
+    [askAboutUnsavedNote, handleCloseSessionTab, holdsUnsent, keepsRunningOnClose, onStopTabs]
   )
 
   // Only mount Presence/AutoHeight when a row is actually closing so opening the sidebar triggers zero per-row ResizeObservers.
@@ -248,7 +260,12 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
       accessibilityRole="button"
       style={styles.closeFinished}
       onPress={() =>
-        onStopTabs({ tabs: finished.map((row) => row.tab), title: '', kind: 'finished' })
+        onStopTabs({
+          tabs: finished.map((row) => row.tab),
+          title: '',
+          kind: 'finished',
+          unsent: finished.some((row) => holdsUnsent(row.tab))
+        })
       }
     >
       {({ pressed }) => (

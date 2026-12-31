@@ -132,9 +132,10 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
       summary: 'Show messages across recipients, or one Run with --run'
     },
     usage:
-      'orca orchestration inbox [--limit <n>] [--terminal <handle>] [--worktree <id|path>] [--run <run_id>] [--pending-questions] [--full] [--json]',
+      'orca orchestration inbox [--id <message_id>] [--limit <n>] [--terminal <handle>] [--worktree <id|path>] [--run <run_id>] [--pending-questions] [--full] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
+      'id',
       'limit',
       'terminal',
       'worktree',
@@ -144,6 +145,7 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     ],
     identityFlagRoles: { terminal: 'target' },
     notes: [
+      '--id finds one message, however old it is; add --full for its whole text.',
       'Rows preview each body in 200 characters and keep only payload ids; --full prints them whole.',
       'With --json, result.messages[] uses from, optional to, and boolean handled. The from field omits the dispatch: prefix. With --full --json, read from_handle, optional to_handle, and SQLite integer read (0 or 1).',
       'By default it lists every mailbox on this Orca. --run <run_id> keeps all mail in that Run, including mail to its workers. --terminal run:<run_id> keeps only the coordinator mailbox.',

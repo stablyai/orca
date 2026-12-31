@@ -61,6 +61,7 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
 
   'orchestration inbox': async ({ flags, client, json, cwd }) => {
     const full = flags.has('full')
+    const id = getPresentStringFlag(flags, 'id')
     const run = getPresentStringFlag(flags, 'run')
     const worktree = flags.has('worktree')
       ? await getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
@@ -74,6 +75,7 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
       ? await resolveRecipientReference(client, terminalFlag, { flag: '--terminal' })
       : undefined
     const result = await client.call('orchestration.inbox', {
+      ...(id ? { id } : {}),
       limit: getOptionalPositiveIntegerValueFlag(flags, 'limit'),
       terminal,
       run,
@@ -85,6 +87,12 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
       throw new RuntimeClientError(
         'incompatible_runtime',
         'This server ignores --worktree. Update Orca on it.'
+      )
+    }
+    if (id && result.result.messages.some((message) => message.id !== id)) {
+      throw new RuntimeClientError(
+        'incompatible_runtime',
+        'This server ignores --id. Update Orca on it.'
       )
     }
     // Why: a server older than v1.4.257 (reachable via --environment) drops `run` and returns every Run's mail.

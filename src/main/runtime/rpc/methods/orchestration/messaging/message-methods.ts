@@ -75,6 +75,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: InboxParams,
+    // `id` is no target: a paired server's question is stored here too, and is read here.
     access: { kind: 'reads', targets: { terminal: 'party', run: 'run' }, collection: true },
     handler: async (params, { runtime, signal }) => {
       const db = runtime.parts.orchestration.getOrchestrationDb()
@@ -99,6 +100,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
           db,
           'inboxReply',
           {
+            messageId: params.id,
             mailbox,
             runId: params.run,
             worktree,
@@ -116,7 +118,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
       }
       // Why: mail to a Run or Dispatch mailbox reads as an empty personal inbox; name where it is.
       let otherMailboxes: string[] = []
-      if (party && messages.length === 0 && !params.pendingQuestions && !worktree) {
+      if (party && messages.length === 0 && !params.id && !params.pendingQuestions && !worktree) {
         const paneKey =
           (party.terminalHandle
             ? runtime.parts.records.getTerminalPaneKey(party.terminalHandle)

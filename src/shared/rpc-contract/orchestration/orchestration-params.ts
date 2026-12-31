@@ -116,6 +116,8 @@ export const ReplyParams = lazyZodSchema(() =>
 export const InboxParams = lazyZodSchema(() =>
   z.object({
     limit: OptionalFiniteNumber,
+    // One message, however old; the other filters still apply.
+    id: OptionalString,
     // Filter inbox by handle to agree with check --all.
     terminal: OptionalString,
     // Never widen an explicitly empty selector to every mailbox.
