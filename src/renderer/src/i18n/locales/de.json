@@ -25507,7 +25507,8 @@
         "rewindStays": "Nachrichten, die bereits in Slack sind, bleiben dort.",
         "switch": "Diesen Chat in Slack posten",
         "tooltipOff": "Deine Nachrichten bleiben in Orca",
-        "tooltipOn": "Deine Nachrichten und die Antworten von {{bot}} werden auch in diesem Slack-Thread gepostet"
+        "tooltipOn": "Deine Nachrichten und die Antworten von {{bot}} werden auch in diesem Slack-Thread gepostet",
+        "changeFailed": "Das Posten in Slack konnte nicht geändert werden. Versuche es erneut."
       },
       "typedBy": {
         "anotherComputer": "anderer Computer",

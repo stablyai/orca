@@ -2677,6 +2677,7 @@
         "reasonEmpty": "Il n’y avait rien à publier.",
         "reasonTooLong": "Le message est trop long pour Slack.",
         "reasonFile": "Un fichier est trop volumineux pour Slack.",
+        "changeFailed": "Impossible de modifier le réglage de publication dans Slack. Réessayez.",
         "switch": "Publier ce chat dans Slack",
         "delete": "Supprimer de Slack",
         "channel": "Publie aussi dans le fil de {{channel}}",
@@ -7018,7 +7019,7 @@
       "existingHint": "Les nouveaux commits sont ajoutés à cette branche.",
       "newHint": "Créer une nouvelle branche locale",
       "newName": "Nom de la nouvelle branche",
-      "title": "Branche pour cet arbre de travail"
+      "title": "Branche pour ce worktree"
     },
     "activity": {
       "permission": "Autorisation requise"
