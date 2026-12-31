@@ -130,10 +130,15 @@ export class WorkerRecoveryPart implements WorkerRecovery {
 
   /** The local provider lost this PTY's endpoint; main re-attaches it so its output and input resume. */
   notePtyEndpointLoss(ptyId: string, lostConnection?: number): void {
-    const { output, ptyHost } = this.deps
+    const { output, ptyHost, records } = this.deps
     // A live connection that refused input dropped no stream, so nothing was detached.
     if (lostConnection !== undefined) {
       output.outputSequences.noteEndpointLoss(ptyId, lostConnection)
+      const pty = records.ptysById.get(ptyId)
+      if (pty) {
+        // The rest of what the saved lines hold never arrives; the next output is new.
+        pty.tailSavedThrough = undefined
+      }
     }
     ptyHost.mainDaemonAttachments.noteEndpointLoss(ptyId)
   }

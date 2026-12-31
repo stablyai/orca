@@ -305,16 +305,29 @@ describe.skipIf(process.platform === 'win32')(
       }
     )
 
-    it('stores output once when the restored copy holds it before it arrives', async () => {
-      await restartDuringOutput(false, ['one\r\n'.repeat(30), '', 'two\r\n'])
-      heldOutput = []
-      const result = await attachMain()
-      expect(result.snapshot).toContain('two')
-      for (const { release } of heldOutput) {
-        release()
+    it.each(['arrives late', 'is lost with its stream'])(
+      'stores output once when the restored copy holds it and it %s',
+      async (fate) => {
+        const fullRow = 'X'.repeat(80)
+        await restartDuringOutput(false, [`${'one\r\n'.repeat(30)}${fullRow}`, '', 'two\r\n'])
+        heldOutput = []
+        const result = await attachMain()
+        expect(result.snapshot).toContain('two')
+        if (fate === 'arrives late') {
+          for (const { release } of heldOutput) {
+            release()
+          }
+          heldOutput = null
+        } else {
+          heldOutput = null
+          runtime.parts.recovery.notePtyEndpointLoss(ptyId, result.providerSequence!.connection)
+          await attachMain()
+        }
+        sub.emitOutput('three\r\n')
+        const lines = [...Array<string>(30).fill('one'), `${fullRow}two`, 'three', '']
+        await expect.poll(savedLines).toEqual(lines)
       }
-      expect(savedLines()).toEqual([...Array<string>(30).fill('one'), 'two', ''])
-    })
+    )
 
     it('resumes a split escape when output starts during the history overlay', async () => {
       await restartDuringOutput(false, ['Keep draft\r\n\x1b[2', '', 'K\r\x1b[H\x1b[6n'])

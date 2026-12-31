@@ -92,6 +92,18 @@ export function applyRestoredTerminalTailSeedToTargets(
   return seedAttachedToPty
 }
 
+/** A saved screen without the two things its cursor restore adds that stored lines cannot follow: a
+ *  repaint of a full row, to keep its wrap pending, and a move down past blank rows. */
+export function savedScreenText(ansi: string): string {
+  return (
+    ansi
+      // oxlint-disable-next-line no-control-regex -- written by buildPendingWrapRestore
+      .replace(/\x1b\]8;;\x1b\\\x1b\[\d+;\d+H\x1b\[0[^]*$/, '')
+      // oxlint-disable-next-line no-control-regex -- written by SerializeAddon
+      .replace(/\x1b\[(\d+)B/g, (_, rows) => '\n'.repeat(Number(rows)))
+  )
+}
+
 export function buildRestoredTerminalTailSeed(text: string): RestoredTerminalTailSeed | null {
   let bounded = text
   let sliced = false

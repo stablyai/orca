@@ -8,6 +8,7 @@ import { isPtyIncarnationId } from '#shared/terminal/pty/lifecycle/pty-incarnati
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { PtyRegistryPart } from '../../../runtime/terminal/lifecycle/pty-registry-part'
 import { providerSnapshotLead } from '../../../runtime/terminal/output/provider-sequence-reconciliation'
+import { savedScreenText } from '../../../runtime/terminal/output/tail/terminal-tail-restore-seed'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { ptyIncarnationById, ptyOwnership } from '../../../providers/pty/ownership-state'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
@@ -24,12 +25,9 @@ export function seedTerminalRestoreRecordsFromSpawnResult(
   runtime: OrcaRuntimeService | undefined,
   result: PtySpawnResult
 ): void {
-  // A copy past the attach point holds output that still arrives live; the attach screen was stored.
-  const ahead = result.providerSequence && providerSnapshotLead(result.providerSequence) > 0
-  const text = ahead
-    ? undefined
-    : typeof result.snapshot === 'string' && result.snapshot.length > 0
-      ? result.snapshot
+  const text =
+    typeof result.snapshot === 'string' && result.snapshot.length > 0
+      ? savedScreenText(result.snapshot)
       : typeof result.coldRestore?.scrollback === 'string' &&
           result.coldRestore.scrollback.length > 0
         ? result.coldRestore.scrollback
@@ -43,6 +41,7 @@ export function seedTerminalRestoreRecordsFromSpawnResult(
   if (text !== undefined || lastTitle !== undefined) {
     runtime?.parts.screens.seedTerminalRestoreTail(result.id, {
       ...(text !== undefined ? { text } : {}),
+      ...(result.providerSequence ? { lead: providerSnapshotLead(result.providerSequence) } : {}),
       ...(lastTitle !== undefined ? { lastTitle } : {})
     })
   }

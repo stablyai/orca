@@ -108,6 +108,11 @@ export class PtyOutputSequences {
     )
   }
 
+  /** A connection dropped that no later attach has replaced yet. */
+  hasPendingLoss(ptyId: string): boolean {
+    return this.endpointLosses.has(ptyId)
+  }
+
   noteEndpointLoss(ptyId: string, lostConnection: number): void {
     this.endpointLosses.set(
       ptyId,
