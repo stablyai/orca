@@ -20,6 +20,7 @@ import { stopRecordedDaemon } from './daemon-recorded-owner-stop'
 import * as endpointProbe from '../endpoint/publication/daemon-endpoint-probe'
 import { DaemonConnectionLostError } from '../protocol/daemon-errors'
 import * as probes from './daemon-cleanup-probes'
+import { settleRetiredProviderRelayStart } from '../../provider-relay/provider-relay-ownership'
 import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import { countLiveDaemonSessions, type ListSessionsResult } from '../protocol/daemon-rpc-contract'
 
@@ -197,7 +198,12 @@ export async function cleanupDaemonForProtocol(
 
   const target = { socketPath, pidPath, pid: observedPid, identity: shutdownTarget }
   if (idleTransportFailed) {
-    return checkUnansweredIdleRetirement(target, reusableClient !== null, options)
+    const unanswered = await checkUnansweredIdleRetirement(target, reusableClient !== null, options)
+    // Only an exit proven against the expected identity ends its starts; a lost reply proves nothing more.
+    if (unanswered.idleOutcome === 'retired' && shutdownTarget?.launchNonce) {
+      settleRetiredProviderRelayStart(shutdownTarget.launchNonce)
+    }
+    return unanswered
   }
   if (
     didRequestShutdown &&
