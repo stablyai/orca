@@ -13,6 +13,7 @@ import { keyboardMotion } from '../../platform/keyboard/keyboard-occlusion'
 import { KEYBOARD_CURVE } from './keyboard-follow'
 import type { KeyboardRideRest } from './keyboard-ride'
 import { KEYBOARD_RIDE_FIT, KEYBOARD_RIDE_LAID } from './keyboard-ride-laid'
+import { roomAround } from './room-around'
 import { cubicBezierCss } from './sheet-motion-values'
 
 const EASING = cubicBezierCss(KEYBOARD_CURVE)
@@ -140,17 +141,17 @@ function createKeyboardRide(
     motions.push(motion)
     return motion
   }
-  /** Where the transcript is drawn, in the column's own points: the tabs sidebar scales the page as it opens. */
-  const transcriptTop = () => {
-    const scale = column.getBoundingClientRect().height / column.offsetHeight
-    return (first?.getBoundingClientRect().top ?? 0) / scale
-  }
+  /** The column's own points in what is drawn: the tabs sidebar scales the page as it opens. */
+  const scale = () => column.getBoundingClientRect().height / column.offsetHeight
+  const transcriptTop = () => (first?.getBoundingClientRect().top ?? 0) / scale()
+  /** Where it is laid out, wherever the ride has it now. */
+  const laidTop = () => (first ? roomAround(first, scroller).above / scale() : 0)
   /** How far it still goes once laid out over the keyboard: empty room under it gives way first. */
   const wayLeft = (): number => {
     if (!following || laid === target.pad) {
       return 0
     }
-    const now = transcriptTop()
+    const now = laidTop()
     const { scrollTop } = scroller
     const { paddingBottom: padding } = column.style
     const tryOut = (bottom: string, scrollTo: number) => {
@@ -161,7 +162,7 @@ function createKeyboardRide(
       scroller.dispatchEvent(new Event(KEYBOARD_RIDE_FIT, { bubbles: true }))
     }
     tryOut(paddingBottom(target.pad, target.floor, target.below), scrollTop + target.pad - laid)
-    const end = transcriptTop()
+    const end = laidTop()
     tryOut(padding, scrollTop)
     return end - now
   }
@@ -237,6 +238,12 @@ function createKeyboardRide(
       resizes.observe(scroller)
       watching = requestAnimationFrame(watch)
     }
+  }
+  // A chat hidden with the keyboard up comes back with the padding it had then.
+  const found = column.style.paddingBottom
+  writePadding()
+  if (column.style.paddingBottom !== found) {
+    announce()
   }
   return { to, settle, dragSettled: writePadding }
 }
