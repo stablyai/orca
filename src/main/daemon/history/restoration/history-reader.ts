@@ -71,6 +71,37 @@ function ownTakeSeq(savedSeq: number | undefined): number {
   return savedSeq === CUT_LOG_SEQ ? CUT_LOG_SEQ : 0
 }
 
+function readForShell(
+  savedShellId: string | undefined,
+  { runningShell, continueLogReplay }: ColdRestoreDetectionOptions = {}
+): {
+  ownTakes: (info: ColdRestoreInfo) => ColdRestoreInfo
+  continueLogReplay?: IncrementalLogReplayContinuation
+} {
+  if (!runningShell || (savedShellId && savedShellId === runningShell.id)) {
+    return { ownTakes: (info) => info, continueLogReplay }
+  }
+  if (!savedShellId || !runningShell.id) {
+    return {
+      ownTakes: (info) => ({ ...info, isShellUnknown: true }),
+      continueLogReplay:
+        continueLogReplay &&
+        ((replayed) => continueLogReplay({ ...replayed, isShellUnknown: true }))
+    }
+  }
+  return {
+    ownTakes: (info) => ({
+      ...info,
+      pendingOutputSeq: ownTakeSeq(info.pendingOutputSeq),
+      lastReadSeq: 0
+    }),
+    continueLogReplay:
+      continueLogReplay &&
+      ((replayed) =>
+        continueLogReplay({ ...replayed, lastBatchSeq: ownTakeSeq(replayed.lastBatchSeq) }))
+  }
+}
+
 export class HistoryReader {
   private basePath: string
 
@@ -141,16 +172,10 @@ export class HistoryReader {
     const checkpoint = checkpointRead.status === 'readable' ? checkpointRead.checkpoint : null
     const checkpointReadFailed = checkpointRead.status === 'unreadable'
 
-    const savedShellId = checkpoint ? checkpoint.shellId : meta.shellId
-    const running = opts?.runningShell
-    const isShellUnknown =
-      running && (!running.id || !savedShellId) ? { isShellUnknown: true as const } : {}
-    const isOtherShell = !!running?.id && !!savedShellId && savedShellId !== running.id
-    const ownTakes = (info: ColdRestoreInfo): ColdRestoreInfo =>
-      isOtherShell
-        ? { ...info, pendingOutputSeq: ownTakeSeq(info.pendingOutputSeq), lastReadSeq: 0 }
-        : { ...info, ...isShellUnknown }
-    const continueLogReplay = opts?.continueLogReplay
+    const { ownTakes, continueLogReplay } = readForShell(
+      checkpoint ? checkpoint.shellId : meta.shellId,
+      opts
+    )
 
     // Incremental logs contain newer output than the last full checkpoint.
     const logRestore = await this.restoreFromIncrementalLog(
@@ -159,13 +184,7 @@ export class HistoryReader {
       meta,
       checkpoint,
       opts?.wslDistro,
-      continueLogReplay &&
-        ((replayed) =>
-          continueLogReplay({
-            ...replayed,
-            ...isShellUnknown,
-            ...(isOtherShell ? { lastBatchSeq: ownTakeSeq(replayed.lastBatchSeq) } : {})
-          })),
+      continueLogReplay,
       opts
     )
     const isOnlyCutShort =
