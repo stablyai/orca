@@ -257,6 +257,10 @@ export function AutomationManager(props: {
             )
             currentPrecheck = automationShowRead.interpret(reply).automation
           }
+          // The reread can outlive the editor; never write after its authority has moved on.
+          if (!current()) {
+            return null
+          }
           const params = automationUpdateParams(
             editing.automation.id,
             prepared,
