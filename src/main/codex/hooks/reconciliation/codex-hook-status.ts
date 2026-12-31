@@ -28,6 +28,7 @@ import {
   getManagedScriptPath
 } from '../definitions/codex-hook-definition'
 import { createCodexHookTrustEntry } from '../definitions/codex-hook-identity'
+import { withCodexNullHookEntry } from '../definitions/codex-hooks-json-null-entry'
 import { computeCodexTrustedHash } from '../../trust/identity/codex-trust-identity'
 import { buildCodexHookCommand as getManagedCommand } from '../definitions/codex-hook-command-form'
 import {
@@ -93,7 +94,7 @@ function readRealHomeCodexHookStatus(answer: CodexHookAnswer | null): AgentHookI
     }
   }
   const status = readHomeStatus(home, answer)
-  if (status.state === 'installed' || status.state === 'error') {
+  if (status.state === 'installed' || status.state === 'error' || status.failureKind === 'read') {
     return status
   }
   const inline = describeInlineApprovals(home, answer)
@@ -129,11 +130,13 @@ function readHomeStatus(
 ): AgentHookInstallStatus {
   const configPath = home.hooksJsonPath
   const command = getManagedCommand(getManagedScriptPath())
-  const status = (
+  const plainStatus = (
     state: AgentHookInstallState,
     managedHooksPresent: boolean,
     detail: string | null
   ): AgentHookInstallStatus => ({ agent: 'codex', state, configPath, managedHooksPresent, detail })
+  const status = (...args: Parameters<typeof plainStatus>): AgentHookInstallStatus =>
+    withCodexNullHookEntry(plainStatus(...args), config?.hooks)
   const { config, unparsable } = readHooksJsonWithRaw(configPath)
   if (!config) {
     return hooksJsonErrorStatus('codex', configPath, 'Could not parse Codex hooks.json', unparsable)
@@ -162,8 +165,8 @@ function readHomeStatus(
     if (answer?.kind === 'refused') {
       const refused =
         slots.size === 0
-          ? status('not_installed', false, reason)
-          : status('partial', true, `Orca's hook entry is installed, but ${reason}`)
+          ? plainStatus('not_installed', false, reason)
+          : plainStatus('partial', true, `Orca's hook entry is installed, but ${reason}`)
       return { ...refused, failureKind: 'version' }
     }
     if (slots.size === 0) {

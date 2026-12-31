@@ -28,6 +28,7 @@ import {
   getRealHomeHooksJsonPath
 } from '../../hooks/reconciliation/codex-real-home-hooks-json'
 import type { CodexHookHashes } from './codex-hook-trust-derivation'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type CodexHookHome = {
   homePath: string
@@ -78,8 +79,11 @@ export function findOrcaEntrySlots(
     CODEX_EVENTS.flatMap((eventName) => {
       const definitions = Array.isArray(hooks?.[eventName]) ? hooks[eventName] : []
       const slot = definitions.flatMap((definition, groupIndex) =>
-        (definition.hooks ?? []).flatMap((hook, handlerIndex) =>
-          hook.command === command ? [{ groupIndex, handlerIndex }] : []
+        (isPlainRecord(definition) && Array.isArray(definition.hooks)
+          ? definition.hooks
+          : []
+        ).flatMap((hook, handlerIndex) =>
+          isPlainRecord(hook) && hook.command === command ? [{ groupIndex, handlerIndex }] : []
         )
       )[0]
       return slot ? [[eventName, slot] as const] : []

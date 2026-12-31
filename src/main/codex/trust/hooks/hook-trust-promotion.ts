@@ -1,3 +1,4 @@
+import { isPlainRecord } from '#shared/validation/plain-record'
 import {
   readObservedFileSync as readFileSync,
   observedExistsSync as existsSync,
@@ -419,18 +420,20 @@ function listSystemUserHookEntries(
     return []
   }
   return definitions.flatMap((definition, groupIndex) => {
-    const hooks = Array.isArray(definition.hooks) ? definition.hooks : []
+    const hooks =
+      isPlainRecord(definition) && Array.isArray(definition.hooks) ? definition.hooks : []
     return hooks.flatMap((hook, handlerIndex) => {
-      const entry = includesHook(hook)
-        ? createCodexUserHookEntry(
-            systemHooksPath,
-            eventName,
-            groupIndex,
-            handlerIndex,
-            definition,
-            hook
-          )
-        : null
+      const entry =
+        isPlainRecord(hook) && includesHook(hook)
+          ? createCodexUserHookEntry(
+              systemHooksPath,
+              eventName,
+              groupIndex,
+              handlerIndex,
+              definition,
+              hook
+            )
+          : null
       return entry ? [entry] : []
     })
   })

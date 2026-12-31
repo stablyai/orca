@@ -1,4 +1,12 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import type * as Os from 'node:os'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -14,7 +22,10 @@ import type { CodexHookHome } from '../../trust/hooks/codex-hook-orca-approvals'
 import type { CodexHookHashes } from '../../trust/hooks/codex-hook-trust-derivation'
 import { readHookTrustEntries } from '../../trust/toml/config-toml-trust'
 import { computeCodexTrustKey } from '../../trust/identity/codex-trust-identity'
+import { writeCodexHookInstallEffects } from '../installation/codex-hook-install-effects'
+import { writeCodexRuntimeUserHookRefreshEffects } from '../installation/codex-hook-refresh-effects'
 import { cleanupLegacySystemManagedHooks } from './codex-hook-legacy-cleanup'
+import { readCurrentCodexHookStatus } from './codex-hook-status'
 import {
   reconcileCodexHookEntriesInHome,
   removeRealHomeCodexHookForOptOut
@@ -159,4 +170,99 @@ describe("removing Orca's Codex hooks", () => {
       expect(approvals.get(stopApprovalKey(home, 1))?.trustedHash).toBe(HASHES.stop)
     }
   )
+})
+
+describe('installing when hooks.json holds a null', () => {
+  const user = { type: 'command', command: 'echo user' }
+
+  // Codex 0.180.0 loads no hook at all from the first three files and every hook from the last.
+  it.each([
+    { shape: 'null entry', hooks: { Stop: [null, { hooks: [user] }] }, refused: 'Stop' },
+    { shape: 'null hook', hooks: { PreCompact: [{ hooks: [null, user] }] }, refused: 'PreCompact' },
+    { shape: 'null hook list', hooks: { Stop: [{ hooks: null }] }, refused: 'Stop' },
+    { shape: 'null under an unknown event', hooks: { Other: [null] }, refused: null }
+  ])('$shape', async ({ hooks, refused }) => {
+    const home = createHome('.codex')
+    const raw = JSON.stringify({ hooks })
+    writeFileSync(home.hooksJsonPath, raw)
+    const runtimeHome = join(rootDir, 'runtime')
+
+    const failure = await reconcileCodexHookEntriesInHome(home, {
+      hashes: HASHES,
+      isEnabled: () => true,
+      convertOlderForms: false
+    })
+    const status = readCurrentCodexHookStatus(undefined, { kind: 'real' })
+    const runtime = writeCodexHookInstallEffects(runtimeHome, HASHES)
+
+    expect(failure).toBeUndefined()
+    if (refused === null) {
+      expect(JSON.parse(readFileSync(home.hooksJsonPath, 'utf-8')).hooks).toMatchObject(hooks)
+      expect(status.managedHooksPresent).toBe(true)
+      expect(runtime.kind).toBe('written')
+      return
+    }
+    const expected = {
+      managedHooksPresent: false,
+      failureKind: 'read',
+      configPath: home.hooksJsonPath,
+      detail: expect.stringContaining(`${home.hooksJsonPath} has a null entry under ${refused}`)
+    }
+    expect(readFileSync(home.hooksJsonPath, 'utf-8')).toBe(raw)
+    expect(existsSync(home.tomlPath)).toBe(false)
+    expect(status).toMatchObject({ ...expected, state: 'not_installed' })
+    expect(runtime).toMatchObject({ kind: 'status', status: { ...expected, state: 'error' } })
+    expect(existsSync(join(runtimeHome, 'hooks.json'))).toBe(false)
+  })
+
+  it("still finds and removes Orca's hook when the null came later", async () => {
+    const home = createHome('.codex')
+    await reconcileCodexHookEntriesInHome(home, {
+      hashes: HASHES,
+      isEnabled: () => true,
+      convertOlderForms: false
+    })
+    const { hooks } = JSON.parse(readFileSync(home.hooksJsonPath, 'utf-8'))
+    writeFileSync(
+      home.hooksJsonPath,
+      JSON.stringify({ hooks: { ...hooks, Stop: [null, ...hooks.Stop] } })
+    )
+    const read = () => readCurrentCodexHookStatus(undefined, { kind: 'real' })
+
+    expect(read()).toMatchObject({ state: 'partial', managedHooksPresent: true })
+    expect(await removeRealHomeCodexHookForOptOut([HASHES], home)).toBe('removed')
+    expect(read()).toMatchObject({ state: 'not_installed', managedHooksPresent: false })
+    expect(JSON.parse(readFileSync(home.hooksJsonPath, 'utf-8'))).toEqual({
+      hooks: { Stop: [null] }
+    })
+  })
+
+  it('keeps an approval given in Orca when hooks are turned off afterwards', () => {
+    const home = createHome('.codex')
+    const runtimeHome = join(rootDir, 'runtime')
+    const runtimeToml = join(runtimeHome, 'config.toml')
+    const approval = 'sha256:3333333333333333333333333333333333333333333333333333333333333333'
+    writeFileSync(home.hooksJsonPath, JSON.stringify({ hooks: { Stop: [{ hooks: [user] }] } }))
+    writeCodexHookInstallEffects(runtimeHome, HASHES)
+    const runtimeKey = computeCodexTrustKey({
+      sourcePath: join(runtimeHome, 'hooks.json'),
+      eventLabel: 'stop',
+      groupIndex: 1,
+      handlerIndex: 0
+    })
+    writeFileSync(
+      runtimeToml,
+      `${readFileSync(runtimeToml, 'utf-8')}\n[hooks.state.${JSON.stringify(runtimeKey)}]\ntrusted_hash = "${approval}"\n`
+    )
+    writeFileSync(
+      home.hooksJsonPath,
+      JSON.stringify({ hooks: { Stop: [null, { hooks: [user] }] } })
+    )
+
+    writeCodexRuntimeUserHookRefreshEffects(runtimeHome)
+
+    expect(readHookTrustEntries(home.tomlPath).get(stopApprovalKey(home, 1))?.trustedHash).toBe(
+      approval
+    )
+  })
 })

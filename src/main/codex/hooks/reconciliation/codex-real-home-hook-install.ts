@@ -14,6 +14,7 @@ import {
   isAddableHooksFile
 } from './codex-real-home-hooks-json'
 import { getCodexManagedScriptFileName } from '../definitions/codex-hook-identity'
+import { describeCodexNullHookEntry } from '../definitions/codex-hooks-json-null-entry'
 import { removeSystemManagedHookTrustEntries } from '../../trust/hooks/codex-hook-trust-cleanup'
 import {
   CODEX_EVENT_LABEL,
@@ -158,7 +159,10 @@ function reconcilePass(
   if (config === null && previousRaw === null) {
     return 'settled-incomplete'
   }
-  if (!isAddableHooksFile(config)) {
+  if (
+    !isAddableHooksFile(config) ||
+    describeCodexNullHookEntry(hooksJsonPath, config.hooks) !== null
+  ) {
     return 'settled-unchanged'
   }
   const hooks = config.hooks ?? {}

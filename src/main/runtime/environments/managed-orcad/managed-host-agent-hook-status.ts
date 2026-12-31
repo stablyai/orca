@@ -22,7 +22,8 @@ const RemoteAgentHookRowSchema = lazyZodSchema(() =>
     additionalConfigPaths: z.array(z.string()).optional(),
     managedHooksPresent: z.boolean(),
     detail: z.string().nullable(),
-    skipReason: z.string().min(1).optional()
+    skipReason: z.string().min(1).optional(),
+    failureKind: z.string().min(1).optional()
   })
 )
 

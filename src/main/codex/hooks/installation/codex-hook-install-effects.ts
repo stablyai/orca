@@ -25,11 +25,13 @@ import {
   buildCodexManagedHook,
   getCodexConfigTomlPath,
   getConfigPath,
+  getSystemConfigPath,
   getManagedScriptPath,
   writeCodexHooksJson
 } from '../definitions/codex-hook-definition'
 import { buildCodexHookCommand as getManagedCommand } from '../definitions/codex-hook-command-form'
 import { getCodexManagedScriptFileName } from '../definitions/codex-hook-identity'
+import { codexNullHookEntryStatus } from '../definitions/codex-hooks-json-null-entry'
 import { getManagedScript } from '../definitions/codex-hook-script'
 import type { CodexHookHashes } from '../../trust/hooks/codex-hook-trust-derivation'
 import { writeCodexHookApprovalsBeforeEntries } from '../../trust/hooks/codex-hook-approval-first-write'
@@ -69,6 +71,22 @@ export function writeCodexHookInstallEffects(
         unparsable
       )
     }
+  }
+
+  // The runtime copy would carry the user's null over, and Codex would ignore Orca's hook with it.
+  const systemConfigPath = getSystemConfigPath()
+  const nullEntry = codexNullHookEntryStatus(
+    systemConfigPath,
+    readHooksJsonWithRaw(systemConfigPath).config?.hooks
+  )
+  if (nullEntry) {
+    // The launch still needs the user's current settings.
+    mkdirSync(runtimeHomePath, { recursive: true })
+    syncSystemConfigIntoManagedCodexHome({
+      runtimeHomePath,
+      systemHomePath: getSystemCodexHomePath()
+    })
+    return { kind: 'status', status: nullEntry }
   }
 
   // Match by filename to catch older builds' commands and relocated userData paths.

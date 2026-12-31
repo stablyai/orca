@@ -37,6 +37,7 @@ import type {
   CodexWslRuntimeHookInstallPlan,
   WslCanonicalPathSettlement
 } from './codex-wsl-hook-install-plan'
+import { codexNullHookEntryStatus } from '../definitions/codex-hooks-json-null-entry'
 import { isAddableHooksFile } from '../reconciliation/codex-real-home-hooks-json'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 
@@ -83,6 +84,11 @@ async function installManagedHooksIntoWslRuntimeExclusively(
       'Could not parse Codex hooks.json',
       unparsable
     )
+  }
+
+  const nullEntry = codexNullHookEntryStatus(plan.configPath, config.hooks, 'codex-hook.sh')
+  if (nullEntry) {
+    return nullEntry
   }
 
   if (!isAddableHooksFile(config)) {

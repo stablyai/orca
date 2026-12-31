@@ -21,7 +21,10 @@ function formatAgentHookStatuses(
     .map((status) => {
       const showDetail =
         status.detail &&
-        (status.state === 'partial' || status.state === 'error' || status.state === 'skipped')
+        (status.state === 'partial' ||
+          status.state === 'error' ||
+          status.state === 'skipped' ||
+          status.failureKind === 'read')
       const paths = getAgentHookConfigPaths(status)
       const path = paths.length > 0 ? ` (${paths.join(', ')})` : ''
       return `${indent}${status.agent}: ${status.state}${path}${showDetail ? ` - ${status.detail}` : ''}`

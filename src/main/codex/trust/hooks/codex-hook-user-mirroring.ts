@@ -14,6 +14,7 @@ import {
 } from '../../hooks/definitions/codex-hook-definition'
 import { getTrustedSystemUserHookSignatures } from './codex-hook-system-trust'
 import type { TrustedSystemHookSignatureState } from './codex-system-hook-trust-state'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 type MirroredRuntimeUserHookTrustEntry = {
   entry: CodexHookTrustWrite
@@ -104,9 +105,10 @@ function collectMirroredRuntimeUserHookTrustEntries(
       continue
     }
     definitions.forEach((definition, groupIndex) => {
-      const hooks = Array.isArray(definition.hooks) ? definition.hooks : []
+      const hooks =
+        isPlainRecord(definition) && Array.isArray(definition.hooks) ? definition.hooks : []
       hooks.forEach((hook, handlerIndex) => {
-        if (isManagedCommand(hook.command)) {
+        if (!isPlainRecord(hook) || isManagedCommand(hook.command)) {
           return
         }
         const entry = createCodexUserHookEntry(

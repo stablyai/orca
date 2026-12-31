@@ -75,6 +75,7 @@ export type RemoteAgentHookInstallStatus = {
   managedHooksPresent: boolean
   detail: string | null
   skipReason?: string
+  failureKind?: string
 }
 
 export type ManagedHostAgentHookStatus = {
