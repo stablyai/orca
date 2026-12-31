@@ -1,6 +1,5 @@
 import {
   useCallback,
-  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -90,16 +89,6 @@ export function MobileNativeChatRowOverlaysHost({
   // Absent until a shown composer slot reports in, so no view state can quote into a hidden draft.
   const [composerPresent, setComposerPresent] = useState(false)
   const focusAfterQuote = useRef<(() => void) | null>(null)
-  const [quoted, setQuoted] = useMobileNativeChatConversationState<true>(conversation)
-  // The drawer traps focus until the message menu or its Select text page unmounts.
-  useEffect(() => {
-    if (quoted && !shown) {
-      setQuoted(null)
-      if (composerPresent) {
-        focusAfterQuote.current?.()
-      }
-    }
-  }, [quoted, shown, composerPresent, setQuoted])
   // Why a ref: every markdown block reads openLink, so a reconnect must not change its identity.
   const linkRouteRef = useRef({ linkOpenMode, onOpenUrlInOrca })
   useLayoutEffect(() => {
@@ -152,29 +141,13 @@ export function MobileNativeChatRowOverlaysHost({
         message={shown.actionsFor.message}
         rewindable={shown.actionsFor.rewindable}
         rewindUnavailableMessage={unavailableLine}
-        appendQuote={
-          composerPresent && editDraft
-            ? (append) => {
-                editDraft(append)
-                setQuoted(true)
-              }
-            : undefined
-        }
+        editDraft={composerPresent ? editDraft : undefined}
         onClose={close}
       />
     ) : shown?.link ? (
       <MobileLinkActionSheet url={shown.link} onClose={close} openInOrca={onOpenUrlInOrca} />
     ) : null
-  }, [
-    shown,
-    setShown,
-    images,
-    onOpenUrlInOrca,
-    unavailableLine,
-    editDraft,
-    composerPresent,
-    setQuoted
-  ])
+  }, [shown, setShown, images, onOpenUrlInOrca, unavailableLine, editDraft, composerPresent])
   return (
     <MobileNativeChatRowOverlaysContext.Provider value={overlays}>
       <MarkdownLinkHandlerContext.Provider value={openLink}>

@@ -46,7 +46,7 @@ type Props = {
   message: NativeChatMessage
   rewindable?: true
   rewindUnavailableMessage?: string
-  appendQuote?: Dispatch<SetStateAction<string>>
+  editDraft?: Dispatch<SetStateAction<string>>
   onClose: () => void
 }
 
@@ -54,12 +54,13 @@ export function MobileNativeChatMessageActionsSheet({
   message,
   rewindable,
   rewindUnavailableMessage,
-  appendQuote,
+  editDraft,
   onClose
 }: Props): React.JSX.Element {
   const t = useMobileTranslation()
   const clipboard = useClipboardWriter()
   const [sheetVisible, setSheetVisible] = useState(true)
+  const [quoted, setQuoted] = useState(false)
   const [selecting, setSelecting] = useState(false)
   // Wait for the drawer to unmount before presenting another native modal.
   const rewindAfterClose = useRef(false)
@@ -72,7 +73,7 @@ export function MobileNativeChatMessageActionsSheet({
   const posted = mirror?.link.mirrorPosts?.[message.id]?.state === 'posted'
   const fork = useContext(MobileNativeChatForkContext)
   const rewind = useContext(MobileNativeChatRewindContext)
-  const { openRewind } = useContext(MobileNativeChatRowOverlaysContext)
+  const { openRewind, focusAfterQuote } = useContext(MobileNativeChatRowOverlaysContext)
   const isOwnUserMessage = message.role === 'user' && !message.from
   // Whether Fork is listed is read once, so rows never move under the finger; its enabled state stays live.
   const [forkListed] = useState(() => {
@@ -105,9 +106,9 @@ export function MobileNativeChatMessageActionsSheet({
   )
   // Only agent replies are quotable, as on desktop and in the transcript.
   const quote =
-    appendQuote && message.role === 'assistant'
-      ? (passage: string) =>
-          appendQuote(
+    editDraft && message.role === 'assistant'
+      ? (passage: string) => {
+          editDraft(
             (draft) =>
               // The same strip as the composer's Quote tab, so no hidden instructions ride in.
               stripHiddenCharactersFromEdit(
@@ -115,6 +116,8 @@ export function MobileNativeChatMessageActionsSheet({
                 appendNativeChatQuote(draft, formatNativeChatQuote(passage))
               ).text
           )
+          setQuoted(true)
+        }
       : undefined
   // Like Fork: listed or not for as long as the sheet is open, while its enabled state stays live.
   const [quoteListed] = useState(quote !== undefined)
@@ -238,6 +241,8 @@ export function MobileNativeChatMessageActionsSheet({
     <BottomDrawer
       visible={sheetVisible}
       onClose={closeSheet}
+      // Hand focus back during the Quote tap once the drawer releases its focus trap.
+      onLeave={quoted && editDraft ? () => focusAfterQuote?.current?.() : undefined}
       onAfterClose={() => {
         onClose()
         if (rewindAfterClose.current) {
