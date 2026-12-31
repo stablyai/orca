@@ -30,7 +30,7 @@ import {
   bottomDrawerTravel
 } from './bottom-drawer-drag-motion'
 import { bottomDrawerStylesSheet } from './bottom-drawer-styles'
-import { useSheetEdgeFade } from './sheet-edge-fade'
+import { useSheetTopFade } from './sheet-top-fade'
 import { useSheetContentPullDown } from './sheet-content-pull-down'
 import { useShrinkingSheet } from './second-tap-guard'
 import { HoldTapsContext, useTapHold } from './tap-hold'
@@ -264,7 +264,7 @@ export function MountedBottomDrawer({
       (dismissible || onDismissBlocked !== undefined)
   )
 
-  useSheetEdgeFade(scrollRef, contentScrollable && !overflows)
+  useSheetTopFade(scrollRef, contentScrollable && !overflows)
 
   const drawerStyle = useAnimatedStyle(() => {
     // Fill layout already pads its foot by the inset; subtracting keyboardOffset again hides dock under keys.

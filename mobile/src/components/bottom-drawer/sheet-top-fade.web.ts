@@ -4,10 +4,8 @@ import { spacing } from '../../theme/mobile-theme'
 import { SHEET_BAR } from '../nav-bar/sheet-bar-mark'
 import { scrollableNode } from './sheet-content-pull-down.web'
 
-const FADE_PX = spacing.xl
-
-/** Fades a sheet's content out where more of it is past an edge. A mask, as a glass sheet has no colour to fade into. */
-export function useSheetEdgeFade(
+/** Fades a sheet's content out under its top once scrolled. A mask, as a glass sheet has no colour to fade into. */
+export function useSheetTopFade(
   scrollRef: RefObject<ScrollViewInstance | null>,
   enabled: boolean
 ): void {
@@ -18,27 +16,18 @@ export function useSheetEdgeFade(
       return undefined
     }
     const draw = () => {
-      const { scrollTop, scrollHeight, clientHeight } = node
+      const { scrollTop } = node
       // A bar that stays at the top draws the fade under itself.
-      const above = scrollTop > 0 && !node.querySelector(`[data-${SHEET_BAR}]`) ? scrollTop : 0
-      const top = Math.min(above, FADE_PX)
-      const bottom = Math.min(Math.max(scrollHeight - clientHeight - scrollTop, 0), FADE_PX)
       const mask =
-        top > 0 || bottom > 0
-          ? `linear-gradient(transparent, #000 ${top}px calc(100% - ${bottom}px), transparent)`
+        scrollTop > 0 && !node.querySelector(`[data-${SHEET_BAR}]`)
+          ? `linear-gradient(transparent, #000 ${Math.min(scrollTop, spacing.xl)}px)`
           : ''
       node.style.setProperty('mask-image', mask)
       node.style.setProperty('-webkit-mask-image', mask)
     }
     draw()
-    const resized = new ResizeObserver(draw)
-    resized.observe(node)
-    if (node.firstElementChild) {
-      resized.observe(node.firstElementChild)
-    }
     node.addEventListener('scroll', draw, { passive: true })
     return () => {
-      resized.disconnect()
       node.removeEventListener('scroll', draw)
       node.style.removeProperty('mask-image')
       node.style.removeProperty('-webkit-mask-image')
