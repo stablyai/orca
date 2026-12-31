@@ -11,6 +11,7 @@ import {
 import { setBrowserExtensionActiveTabsReader } from './api-runtime/browser-extension-contexts'
 import {
   clearBrowserExtensionStartupDeferred,
+  getConfiguredBrowserExtensionSupport,
   isBrowserExtensionSupportEnabled,
   setBrowserExtensionSupportEnabled,
   takePendingSavedBrowserTabs
@@ -154,11 +155,17 @@ async function attachExtensionsToOpenPage(
  * The extensions setting changed while Orca runs. Off unloads every profile's extensions and
  * keeps their data; on loads them into each profile that has a page open.
  */
-export function switchBrowserExtensionSupport(enabled: boolean): Promise<void> {
+export function switchBrowserExtensionSupport(
+  enabled: boolean,
+  stillCurrent?: () => boolean
+): Promise<void> {
   // Why chained: an unload still in flight must finish before a load reuses the same sessions.
   switching = switching
     .then(async () => {
-      if (enabled === isBrowserExtensionSupportEnabled()) {
+      if (stillCurrent && !stillCurrent()) {
+        return
+      }
+      if (enabled === getConfiguredBrowserExtensionSupport()) {
         if (enabled && !initialized) {
           ensureBrowserExtensionSupportLoaded({
             savedBrowserTabs: takePendingSavedBrowserTabs() ?? undefined

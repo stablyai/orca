@@ -1,3 +1,4 @@
+import { finishDesktopRuntime } from './desktop-runtime-shutdown'
 import { recoverRestoredTerminals } from '../startup/pty-startup/reboot-recovery'
 import { stopQuitService } from '../startup/quit/quit-service-stop'
 import type { BackendCoreHost } from './core-runtime'
@@ -121,11 +122,11 @@ export async function activateBackendRuntime(
   registerCleanup(() => uninstallHookStatusRepublish())
   registerCleanup(() => uninstallObservedStatusIdentity())
   registerCleanup(profileShutdown.finalize)
-  registerCleanup(async () => {
+  registerCleanup(async ({ reason }) => {
     // Disposal fences subscriptions synchronously. Let chats stop while watcher children exit.
     const results = await Promise.allSettled([
       disposeWatcherProcessAndWait(),
-      stopOrcadStructuredAgentSessions()
+      stopOrcadStructuredAgentSessions(reason)
     ])
     const failures = results.flatMap((result) =>
       result.status === 'rejected' ? [result.reason] : []
@@ -157,6 +158,12 @@ export async function activateBackendRuntime(
     createOrcadProfileStateStartup(runtimeUserDataPath, host)
   )
   profileShutdown.store = profileStore
+  const updateWslHookSettings =
+    host.desktopProfile && process.platform === 'win32'
+      ? await (
+          await import('./core-desktop-wsl-hook-settings')
+        ).prepareDesktopWslHookSettings(profileStore, agentHookServer)
+      : undefined
   setGiteaApiBaseUrlResolver(() => profileStore.getSettings().giteaApiBaseUrl)
   await host.prepareFirstRunEducation?.(profileStore, profileStateAuthority)
   await host.helperRuntime?.prepare(profileStore)
@@ -198,7 +205,9 @@ export async function activateBackendRuntime(
   const managedAgentHooks = startOrcadManagedAgentHooks(
     profileStore,
     isDesktop
-      ? (updates, settings) => syncHookServerSettingsOnChange(agentHookServer, updates, settings)
+      ? (updateWslHookSettings ??
+          ((updates, settings) =>
+            syncHookServerSettingsOnChange(agentHookServer, updates, settings)))
       : (updates, settings) => {
           if ('agentStatusHooksEnabled' in updates) {
             agentHookServer.setStatusHooksEnabled(isAgentStatusHooksEnabled(settings))
@@ -287,6 +296,7 @@ export async function activateBackendRuntime(
   })
   activeRuntime = runtime
   if (isDesktop) {
+    profileShutdown.finishDesktopRuntime = () => finishDesktopRuntime(runtime)
     bindFirstCliLaunch({ store: profileStore, sendToPty: runtime.parts.window.sendAgentHookNotice })
   }
   bindOrcadStopTerminalAdmission(runtime.parts.ptyHost.terminalUpdateAdmission)

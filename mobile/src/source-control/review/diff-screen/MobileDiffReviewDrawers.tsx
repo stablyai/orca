@@ -208,9 +208,14 @@ function NoteComposerContent({ controller, composer }: Props & { composer: Compo
         {...(controller.currentItem
           ? { subtitle: getRuntimePathBasename(controller.currentItem.filePath) }
           : {})}
-        leading={{ label: t('common.cancel', 'Cancel'), onPress: controller.closeComposer }}
+        leading={{
+          label: t('common.cancel', 'Cancel'),
+          symbol: 'close',
+          onPress: controller.closeComposer
+        }}
         trailing={{
           label: t('common.save', 'Save'),
+          symbol: 'check',
           onPress: () => run(controller.saveComposer),
           busy,
           disabled: !controller.composerBody.trim()

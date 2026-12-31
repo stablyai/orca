@@ -62,8 +62,10 @@ import { acquireProfileStateRuntimeAdmission } from '../persistence/profile-stat
 import type { Store } from '../persistence/loading-store/store'
 import { BackendCoreProfileShutdown } from './core-profile-shutdown'
 import type { BackendExposedCoreServices } from './core-runtime'
+import { installBackendPowerSignals } from './backend-power-signals'
 import { activateBackendRuntime } from './core-runtime-activation'
 import { createBackendCoreIpcHost } from './backend-core-ipc-host'
+import { createDesktopCoreUpkeep } from './desktop-core-upkeep'
 import { BackendDocumentSenderLifecycle } from './backend-document-sender-lifecycle'
 import { backendAgentStatusPublisher } from './backend-core-ipc-registration'
 import { createBackendStatusBarVisibility } from './backend-limits-ipc-registration'
@@ -221,6 +223,7 @@ export async function startDesktopBackendRuntimeHost(args: {
   )
   registerCleanup(() => setManagedBrowserProfileDeleter(null))
   let httpClient: ReturnType<typeof installBackendHttpClient> | undefined
+  registerCleanup(installBackendPowerSignals({ registrar: coreIpcHost.registrar, callHost }))
   await activateBackendRuntime(
     {
       userDataPath: config.paths.userData,
@@ -375,6 +378,8 @@ export async function startDesktopBackendRuntimeHost(args: {
     telemetry: backendTelemetry,
     awaitAfterProfileSave
   })
+  const upkeep = createDesktopCoreUpkeep({ runtime, store, userDataPath: config.paths.userData })
+  registerCleanup(() => upkeep.dispose())
   const dispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
   setTeammateViewHost({ runtime, dispatcher })
   registerCleanup(() => setTeammateViewHost(null))
@@ -411,6 +416,7 @@ export async function startDesktopBackendRuntimeHost(args: {
       }
       if (method === BACKEND_MAIN_WINDOW_LOADED) {
         backendTelemetry?.onMainWindowLoaded()
+        upkeep.start()
         return null
       }
       params = documentLifecycle.authorize(params)
