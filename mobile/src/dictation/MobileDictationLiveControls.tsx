@@ -166,7 +166,7 @@ export function MobileDictationRetryButton({
       <RotateCcw
         pointerEvents="none"
         size={15}
-        color={labelled ? colors.bgBase : colors.textPrimary}
+        color={labelled ? colors.onAccent : colors.textPrimary}
         strokeWidth={2.4}
       />
       {labelled ? (
@@ -309,10 +309,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     gap: 6,
     paddingHorizontal: spacing.md,
-    backgroundColor: colors.surfaceBright
+    backgroundColor: colors.accentBlue
   },
   retryLabel: {
-    color: colors.bgBase,
+    color: colors.onAccent,
     fontSize: typography.bodySize,
     fontWeight: '600'
   }

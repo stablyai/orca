@@ -1,10 +1,10 @@
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { hostSnapshotAffirmsAgentSessions } from '../../../../../shared/remote-runtime/session-graph/host-session-snapshot-authority'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { hostSnapshotAffirmsAgentSessions } from '#shared/remote-runtime/session-graph/host-session-snapshot-authority'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 import { getRuntimeEnvironmentRegistration } from '../../rpc/environment-revisions/runtime-environment-revision'
 import {

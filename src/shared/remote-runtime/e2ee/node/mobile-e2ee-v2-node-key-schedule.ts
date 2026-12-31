@@ -4,7 +4,7 @@ import { concatBytes } from '../e2ee-byte-arrays'
 const SALT_LABEL = new TextEncoder().encode('orca-mobile-e2ee/v2/salt\0')
 const INFO_LABEL = new TextEncoder().encode('orca-mobile-e2ee/v2/session\0')
 
-export type MobileE2EEV2KeySchedule = {
+type MobileE2EEV2KeySchedule = {
   mobileToDesktopKey: Uint8Array
   desktopToMobileKey: Uint8Array
   sessionId: Uint8Array

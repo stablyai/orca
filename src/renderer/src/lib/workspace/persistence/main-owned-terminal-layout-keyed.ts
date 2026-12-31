@@ -1,6 +1,6 @@
 import type { AppState } from '../../../store/types'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
-import { pruneTerminalLayoutScrollbackForTab } from '../../../../../shared/workspace-session/workspace-session-terminal-buffers'
+import { pruneTerminalLayoutScrollbackForTab } from '#shared/workspace-session/workspace-session-terminal-buffers'
 import { ownWorkspaceEntries, ownWorkspaceValues } from '../ownership/own-workspace-entries'
 import { readRecordChanges } from '../../../store/record-transitions/keyed-record-change-reads'
 import type { WorkspaceSessionSnapshot } from './workspace-session'

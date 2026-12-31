@@ -7,7 +7,7 @@ import type { AgentSessionRecordStore } from '../../agent-session/records/agent-
 
 type WorkspaceReferenceQuerySources = ConstructorParameters<typeof WorkspaceReferenceQueries>[0]
 
-export type LazyWorkspaceReferenceHost = {
+type LazyWorkspaceReferenceHost = {
   runtime: OrcaRuntimeService
   store: WorkspaceReferenceQuerySources['store']
   cachedWorktrees: WorkspaceReferenceQuerySources['cachedWorktrees']

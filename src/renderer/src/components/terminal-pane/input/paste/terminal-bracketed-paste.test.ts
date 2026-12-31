@@ -60,4 +60,24 @@ describe('terminal bracketed paste policy', () => {
 
     expect(observedIgnoreValues).toEqual([false])
   })
+
+  // Why: agents can truncate long single-line text that arrives as typed keys.
+  it.each([
+    { agentInForeground: true, ignored: false },
+    { agentInForeground: undefined, ignored: true }
+  ])(
+    'after Ctrl+C, ignores paste mode for one line: $ignored with agent $agentInForeground',
+    ({ agentInForeground, ignored }) => {
+      const terminal = createTerminal(true)
+      const observedIgnoreValues: (boolean | undefined)[] = []
+      terminal.paste.mockImplementation(() => {
+        observedIgnoreValues.push(terminal.options.ignoreBracketedPasteMode)
+      })
+
+      markTerminalBracketedPasteInterrupted(terminal)
+      pasteTerminalText(terminal, 'x'.repeat(2048), { agentInForeground })
+
+      expect(observedIgnoreValues).toEqual([ignored])
+    }
+  )
 })

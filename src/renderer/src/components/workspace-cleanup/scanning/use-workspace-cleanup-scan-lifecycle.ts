@@ -7,9 +7,9 @@ import { formatWorkspaceCleanupReadyToast } from './workspace-cleanup-scan-notic
 import { isWorkspaceCleanupScanSupersededError } from '@/store/slices/workspace-cleanup/workspace-cleanup-broad-scan-registry'
 import { canReuseWorkspaceCleanupScan } from '@/store/slices/workspace-cleanup/workspace-cleanup-scan-freshness'
 import { appStoreActions } from '@/store/actions'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
-export type WorkspaceCleanupScanLifecycle = {
+type WorkspaceCleanupScanLifecycle = {
   startWorkspaceCleanupScan: (options?: { notifyWhenReady?: boolean }) => void
 }
 

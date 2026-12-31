@@ -3,9 +3,9 @@ import { resolveAutomationListFocusRecovery } from './automation-list-focus-reco
 
 /** Remember focused rows before unmount drops focus to body; repair only actual loss from this list and leave users who tabbed away alone. */
 
-export const AUTOMATION_ROW_ID_ATTRIBUTE = 'data-automation-row-id'
+const AUTOMATION_ROW_ID_ATTRIBUTE = 'data-automation-row-id'
 
-export type AutomationListFocusRecoveryOptions = {
+type AutomationListFocusRecoveryOptions = {
   rowKeys: readonly string[]
   containerRef: React.RefObject<HTMLElement | null>
   /** Focused as the last resort — it is the control that produced this list. */

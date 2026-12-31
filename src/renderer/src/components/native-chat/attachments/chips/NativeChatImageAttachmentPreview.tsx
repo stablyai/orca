@@ -31,10 +31,10 @@ import {
 import {
   isAgentConvertibleImagePath,
   isAgentInlineImagePath
-} from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
-import { isNativeChatPastedImagePath } from '../../../../../../shared/native-chat/attachments/native-chat-image-label'
+} from '#shared/native-chat/input/composer/agent-inline-image-types'
+import { isNativeChatPastedImagePath } from '#shared/native-chat/attachments/native-chat-image-label'
 import type { NativeChatComposerImageAttachment } from '@/store/native-chat/attachments/native-chat-image-attachment'
-import { isAgentSessionAttachmentStorePath } from '../../../../../../shared/agent-session/agent-session-attachments'
+import { isAgentSessionAttachmentStorePath } from '#shared/agent-session/agent-session-attachments'
 import { chatImageAccess } from '@/lib/files/access/local-file-access'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { listedRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'

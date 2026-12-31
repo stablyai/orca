@@ -1,4 +1,4 @@
-import { createMarkdownFenceTracker } from '../../../../../../shared/markdown/markdown-fence-scanner'
+import { createMarkdownFenceTracker } from '#shared/markdown/markdown-fence-scanner'
 
 const DELIMITER_ROW =
   /^(?=[^\n]*[:|]) {0,3}(?:\|[ \t]*)?:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*(?:\|[ \t]*)?$/
@@ -35,6 +35,13 @@ function findTopLevelTables(lines: readonly string[]): PipeTable[] {
     start = end - 1
   }
   return tables
+}
+
+/** Whether the text is one pipe table and nothing else, so that each line is a row. */
+export function isPipeTable(text: string): boolean {
+  const lines = text.split('\n')
+  const table = findTopLevelTables(lines).at(0)
+  return table?.start === 0 && table.end === lines.length
 }
 
 // Counted by hand: / {2,}\|/ is quadratic on a long run of spaces with no pipe after it.

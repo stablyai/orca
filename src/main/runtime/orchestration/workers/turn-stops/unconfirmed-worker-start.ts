@@ -2,7 +2,7 @@ import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
-} from '../../../../../shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 import { canonicalOrcaSessionId } from '../../addressing/session-lineage/canonical-orca-session-id'
 import { noteQuestionEdge } from '../../db/messages/question-edges'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
