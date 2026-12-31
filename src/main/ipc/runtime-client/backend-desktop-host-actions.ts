@@ -9,6 +9,15 @@ import { BACKEND_SSH_HOST_SEND_CHANNELS } from '#shared/backend/backend-ssh-ipc-
 import { app, BrowserWindow, session, shell, webContents } from 'electron'
 import { CODEX_PENDING_LOGIN_URL_CHANGED_CHANNEL } from '#shared/agent-accounts/codex/codex-auth-errors'
 import {
+  publishPairingNotification,
+  publishUnpairedDeviceAuthFailure
+} from '../register-lazy-mobile-handlers'
+import { publishDesktopRelayStatus } from '../../startup/cloud-startup/main-process-relay-status'
+import {
+  requestBackgroundWindowOpen,
+  requestMobilePairingUiOpen
+} from '../../window/activation/background-window-open'
+import {
   RATE_LIMIT_UPDATE_CHANNEL,
   RATE_LIMIT_USAGE_UPDATE_CHANNEL
 } from '#shared/backend/backend-limits-ipc-channels'
@@ -57,6 +66,7 @@ import {
   parseGitHubWorkItemMutation
 } from '../source-control/github-work-item-mutation-events'
 import { routeAgentStatusHostSend } from './backend-agent-status-routing'
+import { backgroundRunAwake } from './backend-power'
 
 export type DesktopWindowHostActionHandler = (
   action: BackendWindowHostAction,
@@ -144,6 +154,27 @@ export function relaunchBackendProfile(
   )
 }
 
+function handleMobileHostAction(
+  parsed: Extract<BackendRuntimeCoreIpcHostParams, { op: 'mobile' | 'desktopAway' }>
+) {
+  if (parsed.op === 'desktopAway') {
+    return getRuntimeDesktopSurface().isAwayForMobileNotifications?.() ?? null
+  }
+  const { action } = parsed
+  switch (action.kind) {
+    case 'status':
+      return publishDesktopRelayStatus(action.status, action.cellUrl, action.clockOffsetMs)
+    case 'pairing':
+      return publishPairingNotification(action.notification)
+    case 'refused':
+      return publishUnpairedDeviceAuthFailure()
+    case 'open':
+      return action.target === 'background'
+        ? requestBackgroundWindowOpen()
+        : requestMobilePairingUiOpen(action.environmentId)
+  }
+}
+
 export async function handleDesktopHostAction(
   parsed: Exclude<BackendRuntimeCoreIpcHostParams, { op: 'send' }>,
   onJiraGrants?: (grants: JiraImageGrantSnapshot[]) => void,
@@ -170,6 +201,9 @@ export async function handleDesktopHostAction(
       return uninstallDesktop.openWindowsUninstaller(action.path)
     }
     return uninstallDesktop[action.kind]()
+  }
+  if (parsed.op === 'mobile' || parsed.op === 'desktopAway') {
+    return handleMobileHostAction(parsed)
   }
   if (parsed.op === 'window') {
     return windowHostActionHandler ? windowHostActionHandler(parsed.action, signal) : null
@@ -297,9 +331,6 @@ export async function handleDesktopHostAction(
   if (parsed.op === 'appMetrics') {
     return readDesktopMetrics()
   }
-  if (parsed.op === 'desktopAway') {
-    return getRuntimeDesktopSurface().isAwayForMobileNotifications?.() ?? null
-  }
   if (parsed.op === 'desktopNotice') {
     getRuntimeDesktopSurface().showNotification(parsed.notice)
     return null
@@ -312,6 +343,10 @@ export async function handleDesktopHostAction(
     const { receiveNotificationEvent } =
       await import('../notifications/backend-notification-bridge')
     receiveNotificationEvent(parsed.event)
+    return null
+  }
+  if (parsed.op === 'backgroundRunAwake') {
+    backgroundRunAwake.update(parsed.sequence, parsed.held)
     return null
   }
   if (parsed.op === 'teamRules') {
@@ -407,6 +442,7 @@ export function routeBackendHostSend(
   if (
     parsed.channel === 'bun-aot-runtime:progress' ||
     parsed.channel === 'app:structuredAgentSessionsHeldChanged' ||
+    parsed.channel === 'app:agentSessionUploadRemoved' ||
     isCatalogBroadcast(parsed.channel) ||
     BACKEND_SSH_HOST_SEND_CHANNELS.some((channel) => channel === parsed.channel)
   ) {

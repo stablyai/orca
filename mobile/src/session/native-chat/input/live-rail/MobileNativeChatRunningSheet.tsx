@@ -412,7 +412,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   stopAll: {
     marginTop: spacing.xl,
     minHeight: 50,
-    borderRadius: radii.surface,
+    borderRadius: radii.group,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.sheetGroup,

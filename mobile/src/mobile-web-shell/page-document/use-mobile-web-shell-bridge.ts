@@ -279,8 +279,8 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
           publishRoute: (route: BridgeInitRoute) => current()?.publishRoute(route),
           publishSafeAreaInsets: (insets: BridgeSafeAreaInsets) =>
             current()?.publishSafeAreaInsets(insets),
-          publishKeyboardInset: (height: number, motionMs?: number) =>
-            current()?.publishKeyboardInset(height, motionMs),
+          publishKeyboardInset: (...told: Parameters<BridgeHost['publishKeyboardInset']>) =>
+            current()?.publishKeyboardInset(...told),
           publishFoldDivision: (division: BridgeFoldDivision | null) =>
             current()?.publishFoldDivision(division),
           publishTerminalKeyRail: (keys: BridgeTerminalKeyRail) =>

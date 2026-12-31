@@ -23,7 +23,7 @@ const KIND_RESTORE_RANK: Record<FullAppWindowKind, number> = {
   tab: 4
 }
 
-export type PlanWindowRestoreOptions = {
+type PlanWindowRestoreOptions = {
   filter?: WindowRestoreFilter
   supportedSecondaryKinds?: ReadonlySet<SecondaryAppWindowKind>
   platform?: NodeJS.Platform

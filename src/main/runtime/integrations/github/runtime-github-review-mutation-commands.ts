@@ -136,7 +136,7 @@ export class RuntimeGitHubReviewMutationCommands {
   async updateRepoPRDetails(
     repoSelector: string,
     prNumber: number,
-    updates: { title?: string; body?: string },
+    updates: Parameters<typeof updatePRDetails>[2],
     prRepo?: GitHubOwnerRepo | null
   ): Promise<Awaited<ReturnType<typeof updatePRDetails>>> {
     const repo = await this.deps.resolveRepo(repoSelector)

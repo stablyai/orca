@@ -118,7 +118,7 @@ function FileReaderDocument({
       })),
     [activeDiffSyntax]
   )
-  const { coloured, revision, onViewableItemsChanged } = useDiffLineColours(
+  const { colourOf, onViewableItemsChanged } = useDiffLineColours(
     diffLanguage ?? 'plaintext',
     activeDiffSyntax ?? NO_LINES,
     diffRows
@@ -166,7 +166,7 @@ function FileReaderDocument({
   const renderDiffLine: ListRenderItem<RenderableDiffLine> = useCallback(
     ({ item, index }) => (
       <DiffLineRow
-        line={coloured?.get(index) ?? item}
+        line={colourOf(index) ?? item}
         title={title}
         index={index}
         comments={
@@ -189,7 +189,7 @@ function FileReaderDocument({
     [
       activeCommentLine,
       cancelComment,
-      coloured,
+      colourOf,
       commentDraft,
       diffCommentActions,
       diffCommentsByLine,
@@ -309,7 +309,6 @@ function FileReaderDocument({
         ) : null}
         <FlatList
           data={activeDiffSyntax ?? plainDiffLines}
-          extraData={revision}
           onViewableItemsChanged={onViewableItemsChanged}
           style={styles.filePreviewScroll}
           contentContainerStyle={styles.filePreviewContent}

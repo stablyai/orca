@@ -73,7 +73,13 @@ export type JournalConsumerReadResult =
   | { kind: 'automation-run'; snapshot: AgentJournalSnapshot }
   | { kind: 'bot-memory-sources'; sources: BotMemorySources }
   | { kind: 'automation-result-notes'; snapshot: AgentJournalSnapshot }
-  | { kind: 'operation-window'; window: JournalOperationWindow }
+  | {
+      kind: 'operation-window'
+      window: JournalOperationWindow
+      readerRows: number
+      windowSequences: number
+      caller: JournalOperationWindowAnchors['caller']
+    }
   | { kind: 'turn-attribution'; attributions: JournalTurnAttribution[] }
   | { kind: 'prompt-item'; item: AgentJournalRenderItem | null }
   | { kind: 'latest-task-list'; list: NativeChatTaskList | null }
@@ -133,7 +139,10 @@ export function readJournalDomainConsumer(
     case 'operation-window':
       return {
         kind: operation.kind,
-        window: readJournalDomainOperationWindow(scope, operation.anchors)
+        window: readJournalDomainOperationWindow(scope, operation.anchors),
+        readerRows: scope.work.rows,
+        windowSequences: scope.work.windowSequences ?? 0,
+        caller: operation.anchors.caller
       }
     case 'prompt-item':
       return { kind: operation.kind, item: readJournalDomainPromptItem(scope, operation.end) }

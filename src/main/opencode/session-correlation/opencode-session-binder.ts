@@ -29,7 +29,7 @@ export type BinderPaneSnapshot = {
   shellPid: number | null
 }
 
-export type BinderRoundDeps = {
+type BinderRoundDeps = {
   nowMs: number
   sessions: readonly BinderSessionRow[]
   panes: readonly BinderPaneSnapshot[]
@@ -38,7 +38,7 @@ export type BinderRoundDeps = {
   parentBySessionId: ReadonlyMap<string, string | null>
 }
 
-export type BinderRoundResult = {
+type BinderRoundResult = {
   ownerships: SessionOwnership[]
 }
 

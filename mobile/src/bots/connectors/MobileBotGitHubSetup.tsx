@@ -300,8 +300,12 @@ export function MobileBotGitHubSetup(props: {
         subtitle={t('bots.setup.for', 'for {{name}}', { name: bot.name })}
         leading={
           step === 'waiting'
-            ? { label: t('bots.connect.cancel', 'Cancel'), onPress: cancel }
-            : { label: t('bots.github.setup.close', 'Close'), onPress: props.onClose }
+            ? { label: t('bots.connect.cancel', 'Cancel'), symbol: 'close', onPress: cancel }
+            : {
+                label: t('bots.github.setup.close', 'Close'),
+                symbol: 'close',
+                onPress: props.onClose
+              }
         }
         trailing={
           step === 'turn-on'
@@ -309,6 +313,7 @@ export function MobileBotGitHubSetup(props: {
                 label: bot.github
                   ? t('bots.github.setup.finish', 'Done')
                   : t('bots.connect.turnOnShort', 'Turn on'),
+                symbol: bot.github ? 'check' : undefined,
                 busy: saving,
                 disabled: !props.online,
                 onPress: () => void turnOn()

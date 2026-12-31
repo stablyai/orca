@@ -6,6 +6,7 @@ import {
 } from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { getManagedAgentHookStatuses } from '../../../../agent-hooks/installation/managed-agent-hook-controls'
 import { mergeManagedAgentHookReport } from '../../../../agent-hooks/installation/managed-agent-hook-status-report'
+import { expandHomePrefix } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import { isClaudeSideloadingRefused } from '../../../../claude/configuration/claude-sideload-policy'
 import { prepareManagedWslCodexHomeBeforeShellLaunch } from '../../../../codex/hooks/installation/managed-wsl-home-shell-preflight'
 import { getManagedHostAgentHookStatusReader } from '../../../hosts/management/managed-host-agent-hook-status-registry'
@@ -47,8 +48,10 @@ export const AGENT_HOOK_METHODS = [
       _params,
       { runtime }
     ): Promise<RpcResultByMethod['agentHooks.getClaudeSideloadPolicy']> => {
-      const configDir = runtime.parts.host.requireStore().getSettings().agentDefaultEnv
-        ?.claude?.CLAUDE_CONFIG_DIR
+      const configDir = expandHomePrefix(
+        runtime.parts.host.requireStore().getSettings().agentDefaultEnv?.claude
+          ?.CLAUDE_CONFIG_DIR ?? ''
+      )
       const blocked = await isClaudeSideloadingRefused({ configDir })
       return { blocked }
     }

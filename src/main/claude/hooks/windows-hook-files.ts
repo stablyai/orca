@@ -92,7 +92,7 @@ export async function probeClaudeHookInstall(
   return version
 }
 
-export function getWindowsClaudeHookPayloadPath(entryPath: string): string {
+function getWindowsClaudeHookPayloadPath(entryPath: string): string {
   return join(dirname(entryPath), PAYLOAD_FILE_NAME)
 }
 
