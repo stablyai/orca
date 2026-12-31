@@ -2943,7 +2943,7 @@
             "changedSinceConfirmation": "확인 후 워크스페이스가 변경되었습니다. 제거하기 전에 새로고침해 검토하세요.",
             "gitStatusUnavailable": "Orca가 이 워크스페이스의 Git 상태를 확인할 수 없습니다. 다시 시도하거나 호스트별 사이드바 또는 프로젝트 목록에서 삭제하세요.",
             "gitStatusUnavailableOlderPeer": "Orca가 이 Git 상태 확인 실패를 호스트와 연결할 수 없습니다. 연결된 구버전 피어를 업데이트하거나 호스트별 사이드바 또는 프로젝트 목록에서 워크스페이스를 삭제하세요.",
-            "forceNeedsApproval": "강제로 삭제하기 전에 이 워크스페이스를 리뷰하고 확인하세요.",
+            "forceNeedsApproval": "강제로 삭제하기 전에 이 워크스페이스를 검토하고 확인하세요.",
             "agentStartedSinceConfirmation": "이 워크스페이스에서 에이전트가 실행 중입니다. 에이전트 중지 여부를 확인하려면 다시 삭제하세요.",
             "hostCollisionUpdateNamedServer": "여러 호스트의 같은 경로에 이 워크스페이스가 있습니다. 안전하게 제거하려면 {{server}}에서 Orca를 업데이트하세요.",
             "hostCollisionUpdateServer": "여러 호스트의 같은 경로에 이 워크스페이스가 있습니다. 안전하게 제거하려면 페어링된 서버에서 Orca를 업데이트하세요.",
@@ -28056,7 +28056,7 @@
       "afterRebase": "리베이스 후 {{upstream}}을(를) 업데이트하려면 강제 푸시하세요."
     },
     "pull": {
-      "pending": "가져오는 중…"
+      "pending": "풀 중…"
     },
     "summaryOnly": {
       "viewOnProvider": "자세한 검사 결과와 댓글은 {{provider}}에서 확인할 수 있습니다."
