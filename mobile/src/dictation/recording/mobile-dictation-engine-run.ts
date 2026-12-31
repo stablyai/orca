@@ -62,7 +62,7 @@ export type MobileDictationRun = {
   // keepText: leave the words so far on screen (recording, finishing, or a failure kept for Retry).
   readonly applyStatus: (next: DictationStatus, keepText?: boolean) => void
   readonly showEngine: ShowMobileDictationEngine
-  readonly closeDictationAudio: () => void
+  readonly closeDictationAudio: () => void | Promise<void>
   // kept: the recording stays for Retry, the words so far stay shown, and nothing is inserted yet.
   readonly reportError: (err: unknown, kept?: boolean) => void
   readonly failActiveDictation: (dictationId: string, err: unknown) => void

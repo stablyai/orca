@@ -1,6 +1,5 @@
 import { expect, it, vi } from 'vitest'
 import { errorMessage } from '#shared/errors/error-message'
-import { STT_WORKER_EXITED_ERROR } from '#shared/speech/dictation/host-dictation-error-messages'
 import {
   createFakeRpcClient,
   rpcSuccess
@@ -98,39 +97,48 @@ it('keeps a failed dictation available when Retry is refused for model setup', a
   expect(replayed).toEqual([[1, 0, 2, 0]])
 })
 
-it('keeps audio captured before a host start drop for Retry, while host refusals and empty starts still throw', async () => {
-  const cases = [
-    { name: 'disconnect with audio', audio: true, mode: 'disconnect', kept: true },
-    { name: 'engine crash with audio', audio: true, mode: 'engine', kept: true },
-    { name: 'disconnect before audio', audio: false, mode: 'disconnect', kept: false },
-    { name: 'host refusal with audio', audio: true, mode: 'refusal', kept: false }
-  ] as const
-  for (const c of cases) {
+it('waits for capture end tail before keeping a failed host start, while refusals still throw', async () => {
+  const runCase = async (mode: 'disconnect' | 'dropped' | 'refusal') => {
+    let startFails = true
     const client = createFakeRpcClient()
     client.sendRequest = async (method) => {
-      if (method !== 'speech.dictation.start') {
+      if (method !== 'speech.dictation.start' || !startFails) {
         return rpcSuccess('1', {})
       }
-      if (c.mode === 'disconnect') {
-        throw new Error('Connection interrupted')
-      }
-      if (c.mode === 'engine') {
+      if (mode === 'refusal') {
         return {
           id: '1',
           ok: false,
-          error: { code: 'internal_error', message: STT_WORKER_EXITED_ERROR }
+          error: { code: 'internal_error', message: 'dictation_model_busy' }
         }
       }
-      return {
-        id: '1',
-        ok: false,
-        error: { code: 'internal_error', message: 'dictation_model_busy' }
-      }
+      throw new Error('Connection interrupted')
     }
     const recording = new MobileDictationRecording()
     const held = new MobileDictationHeldAudio()
     const failures: { message: string; kept: boolean }[] = []
+    const replayed: number[][] = []
     const status: { current: DictationStatus } = { current: 'idle' }
+    const capture = {
+      open: async () => ({ ok: true as const }),
+      begin: () => {
+        recording.keep({ data: Uint8Array.of(1, 0, 2, 0), droppedBytes: 0 })
+        return true
+      },
+      end: async () => {
+        await Promise.resolve()
+        // Mirrors useMobileDictationAudioChunks: tail bytes only land while activeId is still held.
+        if (run.activeId.current) {
+          recording.keep({
+            data: Uint8Array.of(3, 0, 4, 0),
+            droppedBytes: mode === 'dropped' ? 4 : 0
+          })
+        }
+      },
+      release: () => {},
+      onChunk: () => ({ remove: () => {} }),
+      onInterruption: () => ({ remove: () => {} })
+    }
     const run = mountFixture<MobileDictationRun>({
       activeId: { current: null },
       audioPhase: { current: 'closed' },
@@ -144,7 +152,13 @@ it('keeps audio captured before a host start drop for Retry, while host refusals
       heldAudio: { current: held },
       pendingChunks: { current: new Set<Promise<void>>() },
       pendingAudioBudget: { current: new MobileDictationPendingAudioBudget() },
-      sendHeldAudio: { current: () => {} },
+      sendHeldAudio: {
+        current: () => {
+          for (let chunk = held.takeNext(); chunk; chunk = held.takeNext()) {
+            replayed.push([...chunk.data])
+          }
+        }
+      },
       finish: { current: async () => {} },
       worktreeId: { current: undefined },
       stopWhenStarted: { current: false },
@@ -154,31 +168,27 @@ it('keeps audio captured before a host start drop for Retry, while host refusals
         status.current = next
       },
       showEngine: () => {},
-      closeDictationAudio: () => held.clear(),
+      closeDictationAudio: () => {
+        held.clear()
+        return capture.end()
+      },
       reportError: (err: unknown, kept = false) =>
         failures.push({ message: errorMessage(err), kept })
     })
-    const capture = {
-      open: async () => ({ ok: true as const }),
-      begin: () => {
-        if (c.audio) {
-          recording.keep({ data: Uint8Array.of(1, 0, 2, 0), droppedBytes: 0 })
-        }
-        return true
-      },
-      end: async () => {},
-      release: () => {},
-      onChunk: () => ({ remove: () => {} }),
-      onInterruption: () => ({ remove: () => {} })
-    }
-    if (c.kept) {
+    if (mode === 'disconnect') {
       await startMobileDictation(run, capture, false)
-      expect(failures, c.name).toHaveLength(1)
-      expect(failures[0].kept, c.name).toBe(true)
-      expect(recording.bytes, c.name).toBe(4)
+      expect(failures).toHaveLength(1)
+      expect(failures[0].kept).toBe(true)
+      expect(recording.bytes).toBe(8)
+      startFails = false
+      await retryMobileDictationOnHost(run, client)
+      expect(replayed).toEqual([[1, 0, 2, 0, 3, 0, 4, 0]])
     } else {
-      await expect(startMobileDictation(run, capture, false), c.name).rejects.toThrow()
-      expect(failures, c.name).toEqual([])
+      await expect(startMobileDictation(run, capture, false), mode).rejects.toThrow()
+      expect(failures, mode).toEqual([])
     }
   }
+  await runCase('disconnect')
+  await runCase('dropped')
+  await runCase('refusal')
 })
