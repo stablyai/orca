@@ -6,7 +6,7 @@ import { phoneAccount } from '../phone-account'
 import { loadHostCatalog, loadHosts, peekHosts } from '../../host-catalog/host-store'
 import {
   canRemove,
-  isOneHeldBack,
+  needsUpdate,
   shownHosts,
   withAccountComputers,
   type HomeComputer
@@ -54,7 +54,7 @@ export async function readOnlyComputer(): Promise<string | null> {
   await phoneComputers.refresh()
   const state = phoneComputers.getState()
   const shown = withAccountComputers(await loadHostCatalog(), state, phoneAccount.signInKey())
-  const only = shown.length === 1 && !isOneHeldBack(shown, state) ? shown[0].unopened : undefined
+  const only = shown.length === 1 && !needsUpdate(shown, state) ? shown[0].unopened : undefined
   return only?.online && !only.unavailable ? only.publicKey : null
 }
 
