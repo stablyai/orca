@@ -62,8 +62,15 @@ export type RemoteWindowsTerminalCapabilities = {
   hostPlatform: NodeJS.Platform | null
 }
 
+export type InstalledCustomCliAgent = {
+  id: string
+  name: string
+}
+
 export type InstalledAgentsReply = {
   agents: TuiAgent[]
+  /** Enabled custom CLI agents whose executable is present on this host; older hosts omit it. */
+  customCliAgents?: InstalledCustomCliAgent[]
   /** Unset ones are left out. */
   settings: Partial<Pick<GlobalSettings, 'defaultTuiAgent' | 'disabledTuiAgents'>>
 }

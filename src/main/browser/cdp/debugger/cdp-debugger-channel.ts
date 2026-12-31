@@ -12,7 +12,10 @@ import {
   noteClientDragInterception,
   takeClientDragEnd
 } from '../input/cross-site-frame-html-drag'
-import { isOrcaFrameSessionTraffic } from '../input/guest-frame-input-sessions'
+import {
+  isOrcaFrameSessionTraffic,
+  noteClientFrameSession
+} from '../input/guest-frame-input-sessions'
 import type { CapturePaintHold } from './guest-paint-hold'
 import { noteGuestNetworkCommand } from './guest-network-record-release'
 import { isAccessibilityTreeMethod, maskPasswordAxTreeResult } from '../snapshots/password-ax-mask'
@@ -77,6 +80,7 @@ export class CdpDebuggerChannel {
       ) {
         return
       }
+      noteClientFrameSession(this.webContents, method, params)
       const client = this.getClient()
       if (!client || client.readyState !== WebSocket.OPEN) {
         return

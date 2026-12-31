@@ -46,6 +46,18 @@ const CAPTURE_WORKLET_OPTIONS: DictationCaptureWorkletOptions = {
   frameSamples: DICTATION_SAMPLE_RATE / 10,
   levelWindowMs: DICTATION_METER_WINDOW_MS
 }
+// Silent sink avoids binding mic capture to a sleeping or broken hardware output device.
+const CAPTURE_AUDIO_CONTEXT_OPTIONS: AudioContextOptions & { sinkId: { type: 'none' } } = {
+  sinkId: { type: 'none' }
+}
+
+function createCaptureAudioContext(): AudioContext {
+  try {
+    return new AudioContext(CAPTURE_AUDIO_CONTEXT_OPTIONS)
+  } catch {
+    return new AudioContext()
+  }
+}
 
 export function useAudioCapture(publishMeter?: DictationMeterPublisher) {
   const streamRef = useRef<MediaStream | null>(null)
@@ -165,7 +177,7 @@ export function useAudioCapture(publishMeter?: DictationMeterPublisher) {
       let processor: AudioWorkletNode | null = null
       try {
         // Run at the hardware rate and resample in the worklet; forcing 16kHz can produce macOS microphone silence.
-        context = new AudioContext()
+        context = createCaptureAudioContext()
         contextRef.current = context
 
         // Explicitly resume AudioContext because Chromium may suspend it pending a user gesture.

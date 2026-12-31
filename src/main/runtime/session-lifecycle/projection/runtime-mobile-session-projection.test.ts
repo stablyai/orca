@@ -7,6 +7,8 @@ import {
   WORKTREE_ID
 } from '../../terminal/layout/orca-runtime-layout-owner-start-fixture'
 import { projectRuntimeMobileSessionTabs } from './runtime-mobile-session-projection'
+import { withStructuredChatStatus } from './runtime-mobile-structured-tab-status'
+import { titleStructuredConversationTabs } from '../../session-tabs/chat/structured-conversation-tab-title'
 
 function projectAgentStatus(
   agentStatus: AgentStatusEntry,
@@ -104,6 +106,47 @@ it('replaces the shared-host marker together with the session a newer hook row n
     orcaSessionId: undefined
   })
   expect(local).toEqual({ ...status, providerSession: { key: 'session_id', id: 'local' } })
+})
+
+it('preserves switched structured chat tab.agent across stale hook status and projects live provider on titling', () => {
+  const id = 'agent-session:sess-1'
+  const tab = {
+    type: 'agent-session' as const,
+    id,
+    sessionId: 'sess-1',
+    agent: 'antigravity' as const,
+    title: 'Antigravity',
+    isActive: true
+  }
+  const hook: AgentStatusIpcPayload = {
+    paneKey: id,
+    worktreeId: 'wt-1',
+    connectionId: null,
+    agentType: 'claude',
+    state: 'working',
+    prompt: '',
+    stateStartedAt: 2_000,
+    receivedAt: 2_000
+  }
+  const withStatus = withStructuredChatStatus(tab, 'wt-1', () => [hook])
+  expect([withStatus.agent, withStatus.chatStatus?.state]).toEqual(['antigravity', 'working'])
+  const retitle = (s: Parameters<typeof titleStructuredConversationTabs>[0]) =>
+    titleStructuredConversationTabs(
+      s,
+      () => null,
+      () => ({ forked: false, agent: 'antigravity' })
+    )
+  const s0 = { worktree: 'wt-1', publicationEpoch: 'epoch-1', snapshotVersion: 1 }
+  const s1 = { activeGroupId: null, activeTabId: id, activeTabType: 'agent-session' as const }
+  const retitled = retitle({
+    ...s0,
+    ...s1,
+    tabs: [{ ...tab, agent: 'claude', title: 'Claude Code' }]
+  })
+  expect(retitled.tabs[0]).toMatchObject({ agent: 'antigravity', title: 'Antigravity Chat' })
+  const unchanged = retitle(retitled)
+  expect([unchanged, unchanged.tabs[0]]).toEqual([retitled, retitled.tabs[0]])
+  expect(unchanged === retitled && unchanged.tabs[0] === retitled.tabs[0]).toBe(true)
 })
 
 it('publishes the custom CLI on the live terminal only until its command finishes', async () => {

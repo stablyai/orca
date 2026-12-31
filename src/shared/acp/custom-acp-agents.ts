@@ -5,6 +5,7 @@ import {
 } from '../agent-launch/permissions/agent-chat-permission-mode'
 import { withoutPastedWindowsPathWrapping } from '../file-access/typed-wsl-host-path'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { foldLatinAccents } from '../text/latin-accent-folding'
 import { isValidCustomAcpHttpsUrl, isValidCustomAcpIconUrl } from './custom-acp-agent-icon'
 import { isReservedCustomAcpAgentId, isValidCustomAcpAgentId } from './custom-acp-agent-id'
 import { splitKnownKeys } from '../validation/settings-object-guards'
@@ -204,8 +205,8 @@ export function customAcpAgentPermissionModes(
 /** Derives a clean slug id matching `isStructuredAgentId` without shadowing built-in agents. */
 export function customAcpAgentIdFromName(name: string, existingIds?: Iterable<string>): string {
   const taken = new Set(existingIds ?? [])
-  const rawSlug = name
-    .trim()
+  // Accented Latin letters fold to ASCII first, or the filter below would cut them out of the id.
+  const rawSlug = foldLatinAccents(name.trim())
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
@@ -336,6 +337,35 @@ export function parseCustomAcpEnvText(input: string): {
     env[key] = unquoteCustomAcpEnvValue(value)
   }
   return { env, invalidLines }
+}
+
+export function resolveCustomAcpAgentSelector(
+  entries: readonly CustomAcpAgentConfig[],
+  selector: string
+): { ok: true; entry: CustomAcpAgentConfig } | { ok: false; error: string; ambiguous?: true } {
+  const trimmed = selector.trim()
+  const exact = entries.filter((entry) => entry.id === trimmed)
+  const matches =
+    exact.length > 0
+      ? exact
+      : entries.filter((entry) => entry.name.trim().toLowerCase() === trimmed.toLowerCase())
+  const [first] = matches
+  if (!first) {
+    return {
+      ok: false,
+      error: `Unknown custom ACP agent "${trimmed}" on this host (and not a built-in agent id). Pass a built-in agent id or configure a custom ACP agent in Settings → Agents.`
+    }
+  }
+  if (matches.length > 1) {
+    return {
+      ok: false,
+      ambiguous: true,
+      error: `Custom ACP agent name "${trimmed}" is ambiguous. Pass one of these ids: ${matches
+        .map((entry) => entry.id)
+        .join(', ')}.`
+    }
+  }
+  return { ok: true, entry: first }
 }
 
 export function formatCustomAcpEnvText(env: Readonly<Record<string, string>> | undefined): string {
