@@ -39,11 +39,20 @@ const BOLD = new RegExp(
   String.raw`(?!${GLOB_DOUBLE_STAR_PATTERN}|${MATH_STARS})\*\*(?=[^\s*])((?:${GLOB_DOUBLE_STAR_PATTERN}|(?!\*\*).)+)(?<=\S)(?!${GLOB_DOUBLE_STAR_PATTERN})\*\*`,
   'gs'
 )
+const ADDRESS = String.raw`:\/\/(?:[^\s<>"\u201C\u201D\u201E\u00AB\u00BB\u300C\u300D\u300E\u300F\u300A\u300B\u3010\u3011\uFF08\uFF09\uFF0C\u3002\u3001\uFF1B\uFF01\uFF1F\u2026\u2014\u2013]|[\u2014\u2013](?![*_]))*`
 // Italics beside a quotation mark, dash or bracket: `"*Dune*"`. They hold no quotation mark and start
 // and end with a letter or digit, so quoted globs (`"*.ts" or "test*"`) stay text. An address is matched
 // first and whole, so nothing inside it is read as italics; nor is a bracketed file name (`src/[_draft_].ts`).
 const PUNCTUATED_ITALIC = new RegExp(
-  String.raw`:\/\/(?:[^\s<>"\u201C\u201D\u201E\u00AB\u00BB\u300C\u300D\u300E\u300F\u300A\u300B\u3010\u3011\uFF08\uFF09\uFF0C\u3002\u3001\uFF1B\uFF01\uFF1F\u2026\u2014\u2013]|[\u2014\u2013](?![*_]))*|(?<=^|[\s(["'\u201C\u2018\u00AB\u201E\u2014\u2013\u2026\uFF08\u300C\u300E\u300A\u3010\uFF0C\u3002\u3001\uFF1A\uFF1B\uFF01\uFF1F])([*_])(?<![\w\\/][[(][*_])(?=[\p{L}\p{N}])((?:(?!\1)[^"\u201C\u201D\u201E'\u2018\u2019\u00AB\u00BB\u300C\u300D\u300E\u300F\u300A\u300B]|(?<=\p{L})['\u2019](?=\p{L})|(?=\1)(?<=[\p{L}\p{N}])_(?=[\p{L}\p{N}]))+)(?<=[\p{L}\p{N}])\1(?=$|[\s)\]"'\u201D\u2019\u00BB\u201C\u2014\u2013\-.,!?:;\u2026\uFF09\u300D\u300F\u300B\u3011\uFF0C\u3002\u3001\uFF1A\uFF1B\uFF01\uFF1F])`,
+  String.raw`${ADDRESS}|(?<=^|[\s(["'\u201C\u2018\u00AB\u201E\u2014\u2013\u2026\uFF08\u300C\u300E\u300A\u3010\uFF0C\u3002\u3001\uFF1A\uFF1B\uFF01\uFF1F])([*_])(?<![\w\\/][[(][*_])(?=[\p{L}\p{N}])((?:(?!\1)[^"\u201C\u201D\u201E'\u2018\u2019\u00AB\u00BB\u300C\u300D\u300E\u300F\u300A\u300B]|(?<=\p{L})['\u2019](?=\p{L})|(?=\1)(?<=[\p{L}\p{N}])_(?=[\p{L}\p{N}]))+)(?<=[\p{L}\p{N}])\1(?=$|[\s)\]"'\u201D\u2019\u00BB\u201C\u2014\u2013\-.,!?:;\u2026\uFF09\u300D\u300F\u300B\u3011\uFF0C\u3002\u3001\uFF1A\uFF1B\uFF01\uFF1F])`,
+  'gu'
+)
+// Italics inside a Chinese, Japanese or Korean sentence, which has no spaces around them. A formula is
+// built the same way, so what follows a `=`, a lone character or number, and anything across punctuation
+// or a quotation mark stay text.
+const CJK = String.raw`\p{scx=Han}\p{scx=Hira}\p{scx=Kana}\p{scx=Hang}`
+const CJK_ITALIC = new RegExp(
+  String.raw`${ADDRESS}|[=\uFF1D] ?[^\s\uFF0C\u3002]*|(?<=^|[\s(\uFF08\uFF0C\uFF1A\uFF1B\uFF01\uFF1F${CJK}])\*(?!(?:.|\p{N}+)\*)(?=[\p{L}\p{N}])([^*\n"\u201C\u201D\u300A-\u300F\uFF0C\u3002\u3001\uFF1A\uFF1B\uFF01\uFF1F]+)(?<=[\p{L}\p{N}])\*(?=$|[\s).,!?:;\uFF09\uFF0C\uFF1A\uFF1B\uFF01\uFF1F${CJK}])`,
   'gu'
 )
 
@@ -109,6 +118,7 @@ function formatInlineEmphasis(raw: string): string {
   out = out.replace(PUNCTUATED_ITALIC, (match, _mark, text?: string) =>
     text ? `<i>${text}</i>` : match
   )
+  out = out.replace(CJK_ITALIC, (match, text?: string) => (text ? `<i>${text}</i>` : match))
   // Why: each pass above matches on its own, so their tags can overlap.
   const nested = nestEmphasisTags(out).replaceAll('\v', '\n')
   return releaseMarkdownEscapes(nested, escapeTelegramHtml)
