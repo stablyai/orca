@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useLayoutEffect, useRef } from 'react'
 import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import { translate } from '../../../i18n/mobile-i18n'
 import { loadErrorLine } from '../../../components/feedback/load-error-description'
@@ -33,6 +33,11 @@ type Input = {
 export function useMobileDiffReviewRangeNote(input: Input) {
   const { worktreeId, screenState, currentItem, readLatestDiff, composerBody, saveReviewNotes } =
     input
+  // The read takes a moment, in which another note can be saved or marked sent.
+  const shownRef = useRef({ screenState, saveReviewNotes })
+  useLayoutEffect(() => {
+    shownRef.current = { screenState, saveReviewNotes }
+  }, [saveReviewNotes, screenState])
   return useCallback(
     async ({
       picked,
@@ -41,7 +46,7 @@ export function useMobileDiffReviewRangeNote(input: Input) {
       { comment: DiffComment } | { error: string | null; unansweredId?: string }
     > => {
       const body = composerBody.trim()
-      if (!body || !currentItem || screenState.kind !== 'ready' || currentItem.scope === 'commit') {
+      if (!body || !currentItem || currentItem.scope === 'commit') {
         return { error: null }
       }
       let latest: ReviewDiffState
@@ -50,8 +55,9 @@ export function useMobileDiffReviewRangeNote(input: Input) {
       } catch (err) {
         return { error: loadErrorLine(err, translate) }
       }
+      const { screenState: shown, saveReviewNotes: save } = shownRef.current
       const range = latest.kind === 'ready' ? placePickedLines(picked, latest.lines) : null
-      if (latest.kind !== 'ready' || !range) {
+      if (shown.kind !== 'ready' || latest.kind !== 'ready' || !range) {
         // The sheet draws this read too, and says the lines are gone.
         return { error: null }
       }
@@ -71,7 +77,7 @@ export function useMobileDiffReviewRangeNote(input: Input) {
         unstagedDiffContentId: unstagedDiffContent && buildMobileDiffIdentity(unstagedDiffContent)
       }
       try {
-        const comment = await saveNewMobileDiffComment(screenState.comments, note, saveReviewNotes)
+        const comment = await saveNewMobileDiffComment(shown.comments, note, save)
         return comment ? { comment } : { error: null }
       } catch (err) {
         // The screen's banner sits under the open sheet, so the sheet shows why nothing was sent.
@@ -82,6 +88,6 @@ export function useMobileDiffReviewRangeNote(input: Input) {
         }
       }
     },
-    [composerBody, currentItem, readLatestDiff, saveReviewNotes, screenState, worktreeId]
+    [composerBody, currentItem, readLatestDiff, worktreeId]
   )
 }

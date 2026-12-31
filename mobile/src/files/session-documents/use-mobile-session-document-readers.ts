@@ -157,6 +157,7 @@ export function useMobileSessionDocumentReaders(
     [client, worktreeId, tabPath]
   )
 
+  /** Answers with what it read; null once a newer read of the tab has taken over. */
   const readFileTab = useCallback(
     async (
       tab: Extract<MobileSessionTab, { type: 'file' }>,
@@ -167,13 +168,14 @@ export function useMobileSessionDocumentReaders(
         return null
       }
       const seq = claimDocumentRead(fileReadSeqRef.current, tab.id)
+      const isNewest = () => documentReadIsCurrent(fileReadSeqRef.current, tab.id, seq)
       const loading: FileDocState = { status: 'loading' }
       setFileDocs((prev) =>
         installDocumentReadPlaceholder(prev, tab.id, loading, keepFileVisibleDuringRead)
       )
       const publish = (nextDoc: FileDocState, diffTooLarge = false) => {
         setFileDocs((prev) => {
-          if (!documentReadIsCurrent(fileReadSeqRef.current, tab.id, seq)) {
+          if (!isNewest()) {
             return prev
           }
           // A confirmed size limit supersedes stale lines. Transient failures keep the preview.
@@ -199,13 +201,11 @@ export function useMobileSessionDocumentReaders(
             ...(tab.oldPath ? { oldPath: tab.oldPath } : {}),
             ignoreTrimWhitespace: shouldIgnoreTrimWhitespace(diffShowWhitespace),
             wakeWslDistro,
-            isCurrent: () =>
-              documentReadIsCurrent(fileReadSeqRef.current, tab.id, seq) &&
-              sessionTabsRef.current.some((open) => open.id === tab.id)
+            isCurrent: () => isNewest() && sessionTabsRef.current.some((open) => open.id === tab.id)
           })
         )
         publish(doc)
-        return doc
+        return isNewest() ? doc : null
       } catch (err) {
         const gitDiff = tab.diffSource === 'staged' || tab.diffSource === 'unstaged'
         const previewMessage = documentReadErrorMessage(
@@ -224,7 +224,7 @@ export function useMobileSessionDocumentReaders(
           ...(shareable && resolvedPath ? { sharePath: resolvedPath } : {})
         }
         publish(failed, gitDiff && refusal === 'file_too_large')
-        return failed
+        return isNewest() ? failed : null
       }
     },
     [client, diffShowWhitespace, sessionTabsRef, worktreeId, tabPath]
