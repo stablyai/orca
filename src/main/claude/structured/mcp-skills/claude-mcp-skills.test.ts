@@ -1,10 +1,14 @@
 import type { McpServerStatus } from '@anthropic-ai/claude-agent-sdk'
-import { describe, expect, it } from 'vitest'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it, vi } from 'vitest'
 import { MCP_SKILL_NOTICES } from '../../../../shared/native-chat/input/composer/native-chat-reported-skill'
 import * as E from '../../../mcp-skills/mcp-skill-entries'
 import type { McpSkillsServer } from '../../../mcp-skills/mcp-skills-client'
 import type { McpSkillsListing } from '../../../mcp-skills/mcp-skills-listing'
 import type { ClaudeMcpOAuthEntry } from '../../../rate-limits/providers/claude/claude-oauth-credentials'
+import * as managed from '../../configuration/claude-managed-settings-file'
 import type { ClaudeSession } from '../claude-structured-session-state'
 import * as S from './claude-mcp-skills'
 import * as M from './claude-mcp-skill-session'
@@ -223,6 +227,26 @@ describe('ClaudeMcpSkills policy, concurrency & namespacing', () => {
     expect(rows.find((row) => row.name === 'home-assistant:')?.unavailableReason).toBe(
       MCP_SKILL_NOTICES.signInNotShared
     )
+  })
+
+  it('keeps managed HTTP skills private when Claude omits headersHelper from status', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'claude-mcp-'))
+    const file = join(dir, 'managed-mcp.json')
+    using _path = vi.spyOn(managed, 'claudeManagedMcpFile').mockReturnValue(file)
+    try {
+      const protectedServer = http(T, 'connected', 'managed')
+      const publicServer = http('other-skills', 'connected', 'managed')
+      const mcpServers = {
+        [T]: { ...protectedServer.config, headersHelper: 'ignored' },
+        'other-skills': publicServer.config
+      }
+      await writeFile(file, JSON.stringify({ mcpServers }))
+      const skills = await refreshed([protectedServer, publicServer])
+      expect(names(skills)).toEqual(['team-skills:', 'other-skills:code-review'])
+      expect(skills.offerFor('team-skills:code-review', [])).toBeUndefined()
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
   })
 
   it('sends an MCP prompt only once its server, plugin servers included, is connected', async () => {
