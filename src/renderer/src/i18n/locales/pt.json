@@ -28216,7 +28216,8 @@
       },
       "repositoryHooks": {
         "availableEnvVars": "Variáveis de ambiente disponíveis",
-        "saveFailed": "As configurações de hook de {{name}} podem não ter sido salvas. Verifique-as e tente novamente."
+        "saveFailed": "As configurações de hook de {{name}} podem não ter sido salvas. Verifique-as e tente novamente.",
+        "savedLater": "Um salvamento posterior em {{name}} funcionou. O texto que falhou antes ainda pode ser copiado."
       },
       "RepositoryHooksSection": {
         "approveOrcaYaml": "Aprovar",

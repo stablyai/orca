@@ -3485,7 +3485,10 @@
         "openSite": "{{site}} 열기 요청",
         "useTool": "{{tool}} 사용 요청"
       },
-      "moreWaiting": "{{count}}개 더 대기 중"
+      "moreWaiting": "{{count}}개 더 대기 중",
+      "previousAsk": "이전 확인 필요 항목",
+      "nextAsk": "다음 확인 필요 항목",
+      "askPosition": "{{at}}/{{count}}"
     },
     "bottomBar": {
       "new": "새로 만들기"
@@ -3493,7 +3496,10 @@
     "beside": {
       "opensFullScreen": "전체 화면으로 열립니다",
       "nothingOpen": "열린 항목 없음",
-      "pickFromList": "목록에서 선택하면 여기에 열립니다."
+      "pickFromList": "목록에서 선택하면 여기에 열립니다.",
+      "foldList": "목록 접기",
+      "allClear": "모두 처리했습니다. 다음은 무엇을 할까요?",
+      "whatsNext": "다음은 무엇을 할까요?"
     }
   },
   "hooks": {
