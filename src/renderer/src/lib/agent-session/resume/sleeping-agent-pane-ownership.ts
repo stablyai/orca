@@ -1,23 +1,20 @@
 import { sleepingAgentRecordIndex } from '@/store/terminals/sleep/sleeping-agent-record-index'
 import { getFirstTerminalTabOwnerWorktreeId } from '@/store/terminals/ownership/terminal-tab-owner-index'
 import type { useAppStore } from '@/store/index'
-import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
 import type {
   TerminalLayoutSnapshot,
   TerminalPaneLayoutNode,
   TerminalTab
-} from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { parseAppSshPtyId } from '../../../../../shared/remote-runtime/ssh/ssh-pty-id'
-import {
-  parseLegacyNumericPaneKey,
-  parsePaneKey
-} from '../../../../../shared/workspace-layout/stable-pane-id'
-import { getProviderSessionClaimKey } from '../../../../../shared/agent-session/lifecycle/resume/sleeping-record-legacy-pane-key'
-import { isWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
+} from '#shared/workspace-layout/terminal-tab-types'
+import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
+import { parseLegacyNumericPaneKey, parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { getProviderSessionClaimKey } from '#shared/agent-session/lifecycle/resume/sleeping-record-legacy-pane-key'
+import { isWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-surface-id'
 import {
   activationTreatsNoteAsFinished,
   isWorkspaceSleepRecord
-} from '../../../../../shared/workspace/lifecycle/workspace-sleep'
+} from '#shared/workspace/lifecycle/workspace-sleep'
 import { isTabOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { isPaneResumingInPlace, isPaneSpawnDeferred } from './pane-spawn-deferral-registry'

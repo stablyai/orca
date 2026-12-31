@@ -14,8 +14,13 @@ import {
   agentCliUpdateHostKey,
   agentCliUpdateHostTarget
 } from '@/store/slices/runtime-host-updates/agent-cli-update-check-scope'
-import { PrioritySemaphore } from '../../../../../shared/concurrency/priority-semaphore'
-import { agentCliPolicy } from '../../../../../shared/updater/agent-cli-update-mode'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId
+} from '#shared/execution-host/execution-host'
+import { getHostDisplayLabelOverrides } from '#shared/execution-host/host-setting-overrides'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
+import { agentCliPolicy } from '#shared/updater/agent-cli-update-mode'
 import type { AgentCliUpdateMode as Mode } from '#shared/updater/automatic-update-mode'
 import type { AppState } from '@/store/types'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
@@ -28,7 +33,7 @@ type Result = { machine: Machine; outcome: Outcome }
 const slots = new PrioritySemaphore(4)
 
 type Reads = { controller: AbortController; selected: string; requested: Set<string> }
-export async function queuedConsent<T>(task: () => Promise<T>, reads?: Reads, key?: string) {
+async function queuedConsent<T>(task: () => Promise<T>, reads?: Reads, key?: string) {
   const priority = reads ? () => (reads.selected === key ? 1 : 2) : 0
   const release = await slots.acquire(priority, reads?.controller.signal)
   const cooldown = new Promise<void>((resolve) => setTimeout(resolve, 1000))
@@ -152,8 +157,16 @@ export function useConsentFleet(scope: SettingsHostScope) {
     [environments, remotes, local]
   )
   const picked = aliases.get(agentCliUpdateHostKey(scope.target))
+  const hostSettingOverrides = useAppStoreKey(
+    'settings',
+    (settings) => settings?.hostSettingOverrides
+  )
+  const renames = getHostDisplayLabelOverrides({ hostSettingOverrides })
   const machines = hosts.map((host) => ({
     ...host,
+    name:
+      renames.get(host.id ? toRuntimeExecutionHostId(host.id) : LOCAL_EXECUTION_HOST_ID) ??
+      host.name,
     consent: host.id && !local && cache.has('') ? null : cache.get(host.key)
   }))
   const current = scope.available ? machines.find((m) => m.key === picked?.key) : undefined

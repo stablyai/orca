@@ -1,9 +1,9 @@
 // Files in a bot's home folder (SOUL.md, MEMORY.md, memory/), read on the bot's host as the desktop's
 // Settings reads them, and again with the route's reads; a failed re-read keeps what was showing.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { BOT_MEMORY_ARCHIVE } from '../../../../src/shared/bots/soul-memory/bot-memory-archive'
-import { isConfirmedFileNotFoundError } from '../../../../src/shared/file-write/file-write-disk-precondition'
-import { folderWorkspaceKey } from '../../../../src/shared/workspace/identity/workspace-scope'
+import { BOT_MEMORY_ARCHIVE } from '#shared/bots/soul-memory/bot-memory-archive'
+import { isConfirmedFileNotFoundError } from '#shared/file-write/file-write-disk-precondition'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { fileDirectoryRead } from '../../files/explorer/mobile-file-explorer-operations'
 import { fileTabTextRead } from '../../files/session-documents/mobile-file-tab-doc-operations'
 import { isHostNotConnectedError } from '../../query/host-query-errors'
@@ -80,7 +80,14 @@ export function useBotHomeFile(
       }
     )
   }, [client, folderWorkspaceId, relativePath, key, routeReads, again])
-  const refresh = useCallback(() => setAgain((value) => value + 1), [])
+  const refresh = useCallback(() => {
+    if (client) {
+      setRead((current) =>
+        current.value.status === 'failed' ? { ...current, value: { status: 'loading' } } : current
+      )
+    }
+    setAgain((value) => value + 1)
+  }, [client])
   return { read: read.key === key ? read.value : { status: 'loading' }, refresh }
 }
 
@@ -143,29 +150,42 @@ export function botMemoryTopicCount(names: readonly string[]): number {
   return names.filter((name) => name !== BOT_MEMORY_ARCHIVE).length
 }
 
-/** The Memory page's topic files and archive, each with its line count once read (once per listing). */
+/** The Memory page's topic files and archive, each with its line count once read (once per
+ *  listing). The route's next read sends again only those refused while the computer was away. */
 export function useBotMemoryTopics(
   client: RpcClient | null,
   folderWorkspaceId: string,
-  names: readonly string[] | null
+  names: readonly string[] | null,
+  routeReads: number
 ): BotMemoryTopics | null {
   const [lines, setLines] = useState<ReadonlyMap<string, number>>(new Map())
   const key = names?.join('\n') ?? null
+  const unread = useRef(new Set<string>())
   useEffect(() => {
-    if (!client || !key) {
+    unread.current = new Set(key ? key.split('\n') : [])
+  }, [client, folderWorkspaceId, key])
+  useEffect(() => {
+    if (!client) {
       return
     }
-    let live = true
-    for (const name of key.split('\n')) {
+    // Not asked yet, or refused while the computer was away; another listing replaces the set.
+    const listed = unread.current
+    for (const name of listed) {
+      listed.delete(name)
       void readText(client, folderWorkspaceId, `memory/${name}`).then(
-        (text) => live && setLines((current) => new Map(current).set(name, lineCount(text))),
-        () => undefined
+        (text) => {
+          if (listed === unread.current) {
+            setLines((current) => new Map(current).set(name, lineCount(text)))
+          }
+        },
+        (error: unknown) => {
+          if (isHostNotConnectedError(error)) {
+            listed.add(name)
+          }
+        }
       )
     }
-    return () => {
-      live = false
-    }
-  }, [client, folderWorkspaceId, key])
+  }, [client, folderWorkspaceId, key, routeReads])
   if (!names) {
     return null
   }

@@ -204,6 +204,12 @@ function botShareConnectorFields(bot: Bot): Pick<Bot, 'members' | 'google' | 'go
     teamsCompanies: bot.teamsCompanies?.map(teamsLink),
     telegramBots: bot.telegramBots?.map(telegramLink),
     larkApps: bot.larkApps?.map(larkLink),
+    pluginAccounts: bot.pluginAccounts?.map(({ id, pluginKey, appName, name }) => ({
+      id,
+      pluginKey,
+      appName,
+      ...(name !== undefined ? { name } : {})
+    })),
     ...(bot.google !== undefined ? { google: bot.google } : {}),
     ...(bot.googleAccounts ? { googleAccounts: [...bot.googleAccounts] } : {})
   }
@@ -231,7 +237,7 @@ function joinedTeammates(bot: Pick<Bot, 'shares'>): BotShareViewerTeammate[] {
 }
 
 /** The running automations made for that teammate on the agent, which their removal pauses. */
-export function automationsOfTeammate(
+function automationsOfTeammate(
   automations: readonly Pick<Automation, 'id' | 'enabled' | 'bot'>[],
   botId: string,
   accountId: string

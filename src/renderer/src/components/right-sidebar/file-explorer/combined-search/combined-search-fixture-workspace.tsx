@@ -1,10 +1,7 @@
 import type React from 'react'
 import { ChevronRight } from 'lucide-react'
 import { FileTypeIcon, FolderIcon } from '@/components/icons/FileTypeIcon'
-import type {
-  SearchFileResult,
-  SearchResult
-} from '../../../../../../shared/file-search/code-search-types'
+import type { SearchFileResult, SearchResult } from '#shared/file-search/code-search-types'
 
 export const ROOT = '/fixture/lumen-shop'
 const CORPUS: [string, string[]][] = [

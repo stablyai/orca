@@ -22,6 +22,7 @@ import { playPageHaptic } from './native-capabilities/page-haptics'
 import { useMobileWebShellBridge } from './page-document/use-mobile-web-shell-bridge'
 import type { MobileWebShellRuntime } from './session/mobile-web-shell-runtime'
 import { useKeyboardOcclusion } from '../platform/keyboard/keyboard-occlusion'
+import { usePublishKeyboardInset } from './page-geometry/use-publish-keyboard-inset'
 import { useNativeDeviceVerbs } from '../platform/use-native-device-verbs'
 import { useNativeHostFileVerbs } from '../platform/host-file-handoff/use-native-host-file-verbs'
 import { useSupportedVideoSave } from '../platform/file-sharing/native-file-share'
@@ -30,6 +31,7 @@ import { processDeviceStore } from '../device-store/device-store'
 import { serveDeviceStoreVerb } from './native-capabilities/device-store-verb-server'
 import { keepPairConfirmServerName } from '../pairing/pair-confirm-server-name'
 import { BRIDGE_STORE_VERB } from './bridge/native-capabilities/bridge-store-verb'
+import { BRIDGE_BACK_SWIPE_PROGRESS_GRANT } from './bridge/native-capabilities/bridge-back-swipe'
 import { useShellPageBack } from './routing/use-shell-page-back'
 import { useShellConnectorReturnOwner } from './session/shell-connector-returns'
 import { useShellStackPop } from './routing/use-shell-stack-pop'
@@ -57,6 +59,7 @@ import {
   type BridgeNativeVerb
 } from './bridge/native-capabilities/bridge-native-verbs'
 import { ShellPageCover, shellOpeningLabel } from './presentation/ShellWaitingFrame'
+import type { BridgeNavigateBackOutcome } from './host-bridge/bridge-host-contract'
 import { ShellStateScreen } from './presentation/ShellStateScreen'
 import {
   useReportedShellOverlayLoad,
@@ -67,6 +70,7 @@ import {
   usePublishedSafeAreaInsets
 } from './page-geometry/page-safe-area-insets'
 import { usePageFoldDivision, usePublishedFoldDivision } from './page-geometry/page-fold-division'
+import { usePageFontScale } from './page-geometry/page-font-scale'
 import { usePublishedShellKeyRail, useShellKeyRail } from './terminal-controls/use-shell-key-rail'
 import { hostProfileUnreadableLine, pageFaultSummary } from './diagnostics/shell-lifecycle-log'
 import { recordShellLifecycleLine } from './diagnostics/shell-lifecycle-line-recorder'
@@ -77,7 +81,7 @@ const UPDATE_NOTICE_MESSAGE: Record<MobileWebShellUpdateNotice, string> = {
     "Couldn't download the latest app from this host. Showing the last version that worked."
 }
 
-export type MobileWebShellScreenProps = {
+type MobileWebShellScreenProps = {
   hostId: string
   // Overlay callers draw waiting/exits; stay transparent until the page paints its drawer.
   onOverlayLoad?: (load: ShellOverlayLoad) => void
@@ -110,6 +114,7 @@ export function MobileWebShellScreen({
   const styles = useThemedStyles(stylesSheet)
   const colorScheme = useMobileColorScheme()
   const t = useMobileTranslation()
+  const fontScale = usePageFontScale()
   const uiLocale = useMobileUiLocale()
   const insets = useSafeAreaInsets()
   const overlay = onOverlayLoad !== undefined
@@ -154,7 +159,7 @@ export function MobileWebShellScreen({
   const noticeShown = banner !== null
   // Edge-to-edge disables adjustResize and zeroes WebView IME insets, so visualViewport never shrinks; publish native keyboard height to the page.
   const keyboardInset = Math.max(0, useKeyboardOcclusion())
-  const pageFold = usePageFoldDivision()
+  const pageFold = usePageFoldDivision(routeGrants)
   const pageInsets = pageSafeAreaInsets({
     insets: pageFold.safeAreaInsets,
     topCovered: noticeShown
@@ -246,6 +251,15 @@ export function MobileWebShellScreen({
       ? router.replace(href)
       : router.push(href))
   }
+  // A cold link or a first pairing can leave this screen with nothing beneath it.
+  const backOrHome = (): BridgeNavigateBackOutcome => {
+    const outcome = popShellStack()
+    if (outcome !== 'nothing-to-pop') {
+      return outcome
+    }
+    openPageRoute('/', true)
+    return 'popped'
+  }
   useOfferPageCrashOnFailure(state)
   const openTarget = usePageOpenTarget({
     route,
@@ -272,6 +286,7 @@ export function MobileWebShellScreen({
     foldDivision: pageFold.division,
     terminalKeyRail: keyRail.keys,
     colorScheme,
+    fontScale,
     uiLocale,
     pageRoutes,
     ...useSupportedVideoSave({ routeGrants, pageRouteGrants }),
@@ -285,8 +300,10 @@ export function MobileWebShellScreen({
     // Never throw from the page error boundary/native frame callback.
     onPageFault: (error, stacks) => {
       recordShellPageFault(hostId, error, stacks, state, pageRoutes, pageRoute.pathname)
-      openTarget.pageLost(false)
-      reportShellFailure('page-fault', false, pageFaultSummary(error))
+      if (!stacks.contained) {
+        openTarget.pageLost(false)
+        reportShellFailure('page-fault', false, pageFaultSummary(error))
+      }
     },
     // init already sees app writes in the map; refresh from persisted storage afterward on every ready, including document reloads.
     onPageReady: () => {
@@ -328,7 +345,8 @@ export function MobileWebShellScreen({
     // Reuse the app’s platform haptics mapping; device failures are already swallowed there.
     onHaptic: playPageHaptic,
     // The page has one history entry; only the native stack can handle Back.
-    onNavigateBack: popShellStack,
+    // A page under another screen may still be finishing something; only the one in front goes back.
+    onNavigateBack: () => (navigation.isFocused() ? backOrHome() : 'nothing-to-pop'),
     // The stream survives dropped frames; keep a count because diagnostics print only once per host.
     onBinaryFramesDropped: reportDroppedBinaryFrames
   })
@@ -338,8 +356,7 @@ export function MobileWebShellScreen({
   useEffect(() => bridge.publishRoute(pageRoute), [bridge.publishRoute, pageRoute])
 
   usePublishedSafeAreaInsets(bridge.publishSafeAreaInsets, pageInsets)
-  const publishKeyboardInset = bridge.publishKeyboardInset
-  useEffect(() => publishKeyboardInset(keyboardInset), [publishKeyboardInset, keyboardInset])
+  usePublishKeyboardInset(bridge.publishKeyboardInset)
   usePublishedFoldDivision(bridge.publishFoldDivision, pageFold.division)
   usePublishedShellKeyRail(keyRail.keys, bridge, keyRail.inputOwner, keyRail.toolbar)
 
@@ -387,10 +404,7 @@ export function MobileWebShellScreen({
           retry()
         }}
         onDiagnostics={() => router.push({ pathname: '/connection-log', params: { hostId } })}
-        // Pop one level when possible; fall back to Home on cold deep-link entry.
-        onBackToHosts={() =>
-          void (popShellStack() === 'nothing-to-pop' && openPageRoute('/', true))
-        }
+        onBackToHosts={backOrHome}
         downloadProgress={downloadProgress}
         host={snapshot?.host ?? null}
       />
@@ -422,6 +436,7 @@ export function MobileWebShellScreen({
         {...bridge.viewProps}
         backEdgeSwipe={backClaimed}
         onBackEdgeSwipe={bridge.sendBack}
+        backSwipeProgress={routeGrants.includes(BRIDGE_BACK_SWIPE_PROGRESS_GRANT)}
         onExternalNavigation={(event) => {
           // Drop schemes outside the three allowed ones; shell-document URLs are already refused before this callback.
           const target = cancelledShellNavigationTarget(event.nativeEvent.url)

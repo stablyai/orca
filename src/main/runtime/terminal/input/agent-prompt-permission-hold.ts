@@ -13,6 +13,12 @@ export class AgentPromptPermissionReturnedError extends Error {
   }
 }
 
+export class AgentPromptBlockedError extends Error {
+  constructor(readonly source: AgentPromptActivity['permissionSource']) {
+    super('agent_prompt_blocked')
+  }
+}
+
 export type AgentPromptPermissionHold = {
   /** The writer's predicate; throws when the write must not happen at all (binding changed). */
   isBlocked: () => boolean
@@ -36,7 +42,7 @@ export function assertAgentPromptPermissionSafe(
   current: AgentPromptActivity
 ): void {
   if (isAgentPromptPermissionBlocked(baseline, current)) {
-    throw new Error('agent_prompt_blocked')
+    throw new AgentPromptBlockedError(current.permissionSource)
   }
 }
 

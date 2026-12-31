@@ -6,16 +6,17 @@ import type {
   SourceControlPrimaryActionDecisionInputs,
   SourceControlCommitAreaPrimaryActionDecision,
   SourceControlRemoteOpKind
-} from '../../../../src/shared/source-control/decisions/source-control-primary-action-decision-types'
-import { resolveSourceControlCommitAreaPrimaryActionDecision } from '../../../../src/shared/source-control/decisions/source-control-primary-action-decision'
+} from '#shared/source-control/decisions/source-control-primary-action-decision-types'
+import { displayedPushLease } from '#shared/git/remotes/git-upstream-status'
+import { resolveSourceControlCommitAreaPrimaryActionDecision } from '#shared/source-control/decisions/source-control-primary-action-decision'
 
 import {
   hasResolvableHostedReviewPushTargetLink,
   resolveHostedReviewPushTargetForActions,
   resolveRenamedBranchPushTarget
-} from '../../../../src/shared/source-control/hosted-review/hosted-review-push-target'
-import type { PRState } from '../../../../src/shared/github/pull-requests/pull-request-types'
-import type { GitPushTarget } from '../../../../src/shared/worktree/types'
+} from '#shared/source-control/hosted-review/hosted-review-push-target'
+import type { PRState } from '#shared/github/pull-requests/pull-request-types'
+import type { GitPushTarget } from '#shared/worktree/types'
 import type { PrSidebarState } from '../review/pull-request/mobile-pr-sidebar-state'
 import type { MobileGitBranchCompareReply as MobileGitBranchCompareResult } from '../branches/git-compare-reply-schema'
 import type {
@@ -40,7 +41,7 @@ export type MobileSourceControlPrimaryAction = {
   onPress: () => void
 }
 
-export type MobileSourceControlPrimaryActionHandlers = {
+type MobileSourceControlPrimaryActionHandlers = {
   commit: () => Promise<boolean>
   stageAll: () => Promise<void>
   runActionSheetGitSequence: (actionId: string, steps: GitStep[]) => Promise<void>
@@ -191,7 +192,7 @@ export function buildMobileSourceControlPrimaryAction(
   }
 }
 
-export type MobileBranchRemoteAction = {
+type MobileBranchRemoteAction = {
   label: string
   /** Sync both ways or send up (push, publish). */
   direction: 'up' | 'both'
@@ -311,7 +312,12 @@ async function runMobilePrimaryAction(
     case 'push': {
       const params = {
         pushTarget,
-        ...(decision.requiresForceWithLease ? { forceWithLease: true } : {})
+        ...(decision.requiresForceWithLease
+          ? {
+              forceWithLease: true,
+              pushLease: displayedPushLease(args.heldUpstreamStatus ?? args.status?.upstreamStatus)
+            }
+          : {})
       }
       await handlers.runActionSheetGitSequence(
         decision.requiresForceWithLease ? 'force-push' : 'push',

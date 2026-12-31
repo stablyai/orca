@@ -2,10 +2,14 @@
 // another network type) gets each host an immediate Relay dial, at most one per handoff and never
 // ahead of a director Retry-After; a repeated report of the same network changes nothing.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { RelayOuterError } from '../../../../src/shared/remote-runtime/relay/client/relay-e2ee-link'
-import { RelayDirectorHttpError } from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
-import type { StableLogicalRpcClient } from '../connection/stable-logical-rpc-client'
+import { RelayOuterError } from '#shared/remote-runtime/relay/client/relay-e2ee-link'
+import { RelayDirectorHttpError } from '#shared/remote-runtime/relay/client/relay-director-resolve'
+import {
+  createStableLogicalRpcClient,
+  type StableLogicalRpcClient
+} from '../connection/stable-logical-rpc-client'
 import { connectivityHandoffs } from '../connection/connectivity-handoff'
+import { createFakeRpcClient } from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
 import { RelayReconnectController } from './mobile-relay-reconnect-controller'
 // The phone's own network failing a dial: no answer from the relay at all.
 const networkDrop = () => new RelayOuterError(1006)
@@ -152,5 +156,35 @@ describe('Relay recovery on a connectivity handoff', () => {
     expect(reconnect.deferral()).toMatchObject({ reason: 'cooldown' })
     vi.advanceTimersByTime(120_000)
     expect(dials()).toBe(1)
+  })
+
+  it('race 2: a stable session dying across a handoff ends the streak it outlived', () => {
+    sameNetworkReported('wifi')
+    const reconnect = new RelayReconnectController(
+      {
+        now: Date.now,
+        randomBytes: () => new Uint8Array([0xff, 0xff]),
+        setTimer: (handler, ms) => setTimeout(handler, ms),
+        clearTimer: clearTimeout
+      },
+      vi.fn()
+    )
+    for (let i = 0; i < 6; i++) {
+      reconnect.failureCount.handoffs.beginDial()
+      reconnect.registerFailure(networkDrop())
+    }
+    reconnect.failureCount.handoffs.beginDial()
+    reconnect.setActiveSession({ getFailure: networkDrop, notifyForeground: () => {} })
+    reconnect.failureCount.handoffs.noteConnected()
+    vi.advanceTimersByTime(31_000)
+    const live = createStableLogicalRpcClient(createFakeRpcClient(), 'relay')
+    // The nudge lands while the old socket still reads connected; it dies right after.
+    networkComesBack('cellular')
+    reconnect.handleActiveNudge(live, 'network-change')
+    reconnect.handleStateFailure(live, 'disconnected')
+    expect(reconnect.failureCount.current()).toBe(0)
+    reconnect.failureCount.handoffs.beginDial()
+    reconnect.registerFailure(networkDrop())
+    expect(reconnect.failureCount.current()).toBe(1)
   })
 })

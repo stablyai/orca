@@ -1,11 +1,11 @@
 import { acceptedAnswerSender } from '../../../../orchestration/mailbox/senders/accepted-answer-sender'
 import { resolveTerminalAgentRecipient, type TerminalAgentRecipient } from './session-recipient'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
-import type { MessageRow } from '../../../../orchestration/db/orchestration-records'
+import type { MessageRow, QuestionRow } from '../../../../orchestration/db/orchestration-records'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { resolveBareOrchestrationRecipient, resolveReplyRecipient } from './recipient-routing'
-import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import {
   deliverQuestionAnswer,
@@ -25,6 +25,7 @@ import {
 } from './mutation-replay-nudge'
 import { botAnswerPayload, groupAnswerTurn } from './bot-request-outcome'
 import { botRequestRecord } from './bot-request-record'
+import { joinsWorkersItMails } from '../../../../../bots/turns/bot-read-for'
 import { prepareGroupMailBinding } from '../../../../../bots/groups/bot-group-peer-mail-binding'
 import { runtimeBotGroups } from '../../../../../bots/groups/bot-group-runtime'
 import { assertReplyDeliverable, resolveCheckedReplyRecipient } from './reply-follow-up'
@@ -32,7 +33,7 @@ import { replyAccess } from './reply-access'
 import { replyToRemoteRunHome } from '../../../../orchestration/legacy-remote/reply-remote'
 import { replyOverPeerMail } from './peer-mail-reply'
 import { withAnswerNext } from '../receipt-next'
-import { ReplyParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
+import { ReplyParams } from '#shared/rpc-contract/orchestration/orchestration-params'
 import {
   completionReportDispatchId,
   reportFollowUpAction
@@ -40,12 +41,12 @@ import {
 import {
   formatFinishedReportReplyRefusal,
   formatFinishedSenderReplyRefusal
-} from '../../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
+} from '#shared/orchestration/mailbox/orchestration-report-follow-up'
 import { readMessageSenderDispatch } from '../../../../orchestration/db/messages/message-sender-dispatch'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { orcaSessionIdOrHandle } from '../../../../orchestration/addressing/orchestration-party'
 import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
-import { replySubject } from '../../../../../../shared/orchestration/mailbox/reply-subject'
+import { replySubject } from '#shared/orchestration/mailbox/reply-subject'
 import {
   isLegacyAttachmentRefusal,
   legacyAttachmentError,
@@ -84,6 +85,20 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
   ) => {
     const db = runtime.parts.orchestration.getOrchestrationDb()
     const { original } = access
+    const joining = joinsWorkersItMails(runtime, sessionCallerOf(orchestrationCaller)?.sessionId)
+    const joinWorker = joining && (await joining)
+    const joinReader = (question: QuestionRow, to: string) => {
+      const asked = `dispatch:${question.dispatch_id}`
+      if (to === asked) {
+        joinWorker?.({ to, answers: true })
+      }
+      // Sent anywhere else, or awaited, the answer is read in the asker's own chat or terminal.
+      const ask = questionAnswerWaitHandle(question)
+      if (to !== asked || runtime.parts.mail.hasMessageWaiterFor(ask, 'status')) {
+        const dispatch = db.dispatches.getDispatchContextById(question.dispatch_id)
+        joinWorker?.({ to: dispatch?.assignee_handle ?? question.asker_handle, answers: true })
+      }
+    }
     const answerWithHold = <T extends { message: { to_handle: string } }>(
       receipt: T,
       question: { message_id: string; dispatch_id: string; run_id: string },
@@ -118,6 +133,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
     if (access.kind === 'helper') {
       const { question, answerer } = access
       const answered = db.questions.answerQuestion({
+        onAccepted: joinReader,
         messageId: question.message_id,
         runId: question.run_id,
         answeredBy: answerer,
@@ -144,6 +160,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
     if (access.kind === 'addressee') {
       const { question, addressee } = access
       const answered = db.questions.answerQuestion({
+        onAccepted: joinReader,
         messageId: question.message_id,
         runId: question.run_id,
         addressee,
@@ -160,6 +177,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
     if (access.kind === 'run') {
       const { question, run } = access
       const answered = db.questions.answerQuestion({
+        onAccepted: joinReader,
         messageId: question.message_id,
         runId: run.id,
         consumerGeneration: run.consumer_generation,
@@ -227,13 +245,6 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       }
     }
     refuseFinished(completionReportDispatchId(db, original), formatFinishedReportReplyRefusal)
-    const recipient = refuseFinishedSenderOnUnreachable(db, original, refuseFinished, () =>
-      resolveCheckedReplyRecipient(runtime, db, original, {
-        from: params.from,
-        caller: sessionCallerOf(orchestrationCaller),
-        terminalRecipient
-      })
-    )
     const replyFrom = params.from ?? original.to_handle
     const answerTurn = await groupAnswerTurn(
       runtime,
@@ -246,6 +257,13 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       ? (messageId: string) =>
           runtimeBotGroups(runtime).store.bindPeerMail(messageId, answerTurn.operationId)
       : await prepareGroupMailBinding(runtime, inGroup ? orchestrationCaller : undefined)
+    const recipient = refuseFinishedSenderOnUnreachable(db, original, refuseFinished, () =>
+      resolveCheckedReplyRecipient(runtime, db, original, {
+        from: params.from,
+        caller: sessionCallerOf(orchestrationCaller),
+        terminalRecipient
+      })
+    )
     const senderDispatchId = db.dispatchLookup.getActiveDispatchForIdentity(
       replyFrom,
       runtime.parts.records.getTerminalPaneKey(replyFrom) ?? undefined
@@ -257,6 +275,8 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       refuseLegacyAttachedRecipient(runtime, db, recipient.to, 'No reply was sent.')
       assertReplyDeliverable(runtime, db, recipient.to)
       refuseNewlyLegacyAttachedSender(runtime, db, original, terminalRecipient)
+      // Refuses a group room's second answer, before the original is marked read.
+      const payload = botAnswerPayload(db, original, answerTurn !== null, recipient)
       const stored = db.messages.insertMessage({
         from: replyFrom,
         senderDispatchId,
@@ -267,10 +287,11 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         threadId: original.thread_id ?? original.id,
         replyTo: original.id,
         runId: recipient.runId,
-        // Refuses a group room's second answer, before the original is marked read.
-        payload: botAnswerPayload(db, original, answerTurn !== null, recipient)
+        payload,
+        aboutRequest: payload && original.id
       })
       bindGroupMail(stored.id)
+      joinWorker?.(recipient)
       db.inbox.markAsRead([original.id], { kind: 'reply' })
       return stored
     })

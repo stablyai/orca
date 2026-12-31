@@ -2,8 +2,8 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../../../shared/orchestration/orchestration-runtime-capabilities'
-import type { RuntimeRpcResponse } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { ORCHESTRATION_CONTRACT_VERSION } from '#shared/orchestration/orchestration-runtime-capabilities'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   botChat,
   DANA_ASKER,
@@ -14,7 +14,11 @@ import { turnActsForOwner } from '../../../../../bots/access/bot-request-asker'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { OrcaRuntimeService } from '../../../../orca-runtime'
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import { structuredMailSource } from '../../../../orchestration/mailbox/structured-mail/structured-mail-source'
+import { isConversationReport } from '../../../../../external-conversations/external-conversation-turn-opener'
 import type { OrchestrationEnvironmentTransport } from '../../../../orchestration/federation/environment-transport'
+import { settleRemovedPairedServer } from '../../../../orchestration/federation/peer-mail/paired-server-changes'
+import { storePeerReply } from '../../../../orchestration/federation/peer-mail/peer-reply-store'
 import { RpcDispatcher } from '../../../dispatcher'
 import type { RpcContext } from '../../../core'
 import { ORCHESTRATION_METHODS } from '../orchestration'
@@ -206,30 +210,36 @@ describe('agent mail between paired Orca servers', () => {
     return notes
   }
 
-  async function botAsksAcross(
-    opener: unknown,
-    to = 'bot:Docs',
-    type: 'question' | 'handoff' = 'question'
-  ) {
-    receivingBotHome(false, { opener })
-    const send = ORCHESTRATION_METHODS.find((method) => method.name === 'orchestration.send')!
-    const sessionId = CHAT_ON_A.slice('orca_session_id:'.length)
+  /** What a call a chat makes on its own computer carries. */
+  function chatContext(side: Side, address: string): RpcContext {
+    const sessionId = address.slice('orca_session_id:'.length)
     const context = {
-      runtime: a.runtime,
+      runtime: side.runtime,
       orchestrationCaller: {
-        address: CHAT_ON_A,
+        address,
         terminalHandle: null,
         orcaSessionId: sessionId,
         sessionId,
         paneKey: null
       }
     }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double carrying only the fields the code under test reads.
+    return context as unknown as RpcContext
+  }
+
+  async function botAsksAcross(
+    opener: unknown,
+    to = 'bot:Docs',
+    type: 'question' | 'handoff' | 'status' = 'question',
+    threadId?: string
+  ) {
+    receivingBotHome(false, { opener })
+    const send = ORCHESTRATION_METHODS.find((method) => method.name === 'orchestration.send')!
     await send.handler(
-      { from: CHAT_ON_A, on: 'devB', to, subject: 'Review it', type },
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double carrying only the fields the code under test reads.
-      context as unknown as RpcContext
+      { from: CHAT_ON_A, on: 'devB', to, subject: 'Review it', type, threadId },
+      chatContext(a, CHAT_ON_A)
     )
-    const [message] = mailFor(b, CHAT_ON_B)
+    const message = mailFor(b, CHAT_ON_B).at(-1)
     return JSON.parse(b.db.botRequests.getBotRequest(message!.id)!.record)
   }
 
@@ -242,6 +252,183 @@ describe('agent mail between paired Orca servers', () => {
       expect(turnActsForOwner({ askers: record.askers })).toBe(false)
     }
   )
+
+  /** Whether the asking chat on A is in a turn its chat app thread started. */
+  function askingTurn(startsInThread: boolean): { inThread: boolean } {
+    const turn = { inThread: startsInThread }
+    const seam = {
+      replyTarget: () => null,
+      conversationTurn: (_: unknown, id: string) =>
+        turn.inThread && id === CHAT_ON_A.slice('orca_session_id:'.length)
+    }
+    vi.spyOn(a.runtime.parts.bots, 'getExternalConversationSeam').mockReturnValue(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a paired send reads only these two from the seam.
+      seam as unknown as ReturnType<typeof a.runtime.parts.bots.getExternalConversationSeam>
+    )
+    return turn
+  }
+
+  async function docsReplies(id: string, body: string) {
+    const reply = ORCHESTRATION_METHODS.find((method) => method.name === 'orchestration.reply')!
+    await reply.handler({ id, body }, chatContext(b, CHAT_ON_B))
+  }
+
+  /** The body of each mail the asking chat got, and whether its answer to it goes to the thread. */
+  function goesToThread(readBy = CHAT_ON_A): Record<string, boolean> {
+    return Object.fromEntries(
+      mailFor(a, CHAT_ON_A).map((message) => [
+        message.body,
+        isConversationReport({
+          kind: 'message',
+          role: 'user',
+          blocks: [],
+          from: structuredMailSource({
+            db: a.db,
+            mailboxHandle: CHAT_ON_A,
+            dispatchId: null,
+            batch: [message],
+            senderSnapshot: (sender) => ({ name: sender.address, agent: null }),
+            sessionId: readBy.slice('orca_session_id:'.length)
+          })
+        })
+      ])
+    )
+  }
+
+  it.each([
+    { place: 'a thread', asked: 'question', inThread: true },
+    { place: 'a thread', asked: 'handoff', inThread: true },
+    { place: 'the Home chat', asked: 'question', inThread: false }
+  ] as const)(
+    'sends every answer to a $asked from $place back to that place only',
+    async ({ asked, inThread }) => {
+      const turn = askingTurn(inThread)
+      await botAsksAcross(DANA_OPENER, 'bot:Docs', asked)
+      const request = mailFor(b, CHAT_ON_B)[0]!.id
+      await docsReplies(request, 'I am on it.')
+      await docsReplies(request, '4.7.1')
+      // The thread's own turn is over by the time the answer comes.
+      turn.inThread = false
+      a.runtime.parts.orchestration.ensureOrchestrationFederationRelay()
+      await vi.waitFor(() => expect(mailFor(a, CHAT_ON_A)).toHaveLength(2))
+
+      expect(goesToThread()).toEqual({ 'I am on it.': inThread, '4.7.1': inThread })
+      expect(goesToThread(CHAT_ON_B)).toEqual({ 'I am on it.': false, '4.7.1': false })
+      expect(a.db.botRequestOutcomes.getBotRequestOutcome(request)).toBe(
+        inThread ? 'answered' : null
+      )
+    }
+  )
+
+  it('keeps an answer in Orca when it comes from a computer that was not asked', async () => {
+    askingTurn(true)
+    await botAsksAcross(DANA_OPENER)
+    const asked = mailFor(b, CHAT_ON_B)[0]!.id
+    // The same ask to a bot of this Orca.
+    const local = JSON.parse(a.db.botRequests.getBotRequest(asked)!.record)
+    delete local.peerConversation
+    a.db.botRequests.reserveBotRequest({
+      messageId: 'msg_local',
+      rootKey: 'send:msg_local',
+      fromBotId: null,
+      toBotId: 'docs',
+      purpose: 'question',
+      depth: 1,
+      record: JSON.stringify(local)
+    })
+    const other = a.db.peerMail.openHomePeerMailConversation({
+      environmentId: 'env_c',
+      peerFingerprint: 'fingerprint_c',
+      localParty: CHAT_ON_A,
+      localPaneKey: null
+    })
+    for (const requestId of [asked, 'msg_local']) {
+      storePeerReply(a.runtime, a.db, other, `reply_${requestId}`, {
+        senderLabel: 'Docs on devC',
+        fromAddress: CHAT_ON_B,
+        subject: 'Re: Review it',
+        body: `for ${requestId}`,
+        threadId: requestId,
+        replyTo: requestId,
+        botAnswer: { requestId, view: { from: 'Docs' } }
+      })
+    }
+
+    expect(goesToThread()).toEqual({ [`for ${asked}`]: false, 'for msg_local': false })
+    expect(a.db.botRequestOutcomes.getBotRequestOutcome(asked)).toBeNull()
+  })
+
+  it.each(['question', 'status'] as const)(
+    "keeps the answer to an Orca-only %s in Orca when it shares the thread ask's mail thread",
+    async (followUp) => {
+      const turn = askingTurn(true)
+      await botAsksAcross(DANA_OPENER)
+      const asked = mailFor(b, CHAT_ON_B)[0]!.id
+      turn.inThread = false
+      if (followUp === 'question') {
+        await botAsksAcross(DANA_OPENER, 'bot:Docs', followUp, asked)
+        await docsReplies(mailFor(b, CHAT_ON_B).at(-1)!.id, 'private')
+      } else {
+        // A bot can't answer status mail; another agent's reply names only the mail it answers.
+        const conversation = a.db.peerMail.openHomePeerMailConversation({
+          environmentId: 'env_b',
+          peerFingerprint: aCredential,
+          localParty: CHAT_ON_A,
+          localPaneKey: null
+        })
+        storePeerReply(a.runtime, a.db, conversation, 'msg_private', {
+          senderLabel: 'Docs on devB',
+          fromAddress: CHAT_ON_B,
+          subject: 'Re: Note',
+          body: 'private',
+          threadId: asked,
+          replyTo: 'msg_status'
+        })
+      }
+      a.runtime.parts.orchestration.ensureOrchestrationFederationRelay()
+      await vi.waitFor(() => expect(mailFor(a, CHAT_ON_A)).toHaveLength(1))
+
+      expect(goesToThread()).toEqual({ private: false })
+    }
+  )
+
+  it('tells the thread that no answer will come after an unpair, also from inside another mail thread', async () => {
+    askingTurn(true)
+    await botAsksAcross(DANA_OPENER, 'bot:Docs', 'question', 'msg_older')
+    const asked = mailFor(b, CHAT_ON_B)[0]!.id
+
+    settleRemovedPairedServer(a.runtime, a.db, 'env_b', 'devB')
+
+    expect(Object.values(goesToThread())).toEqual([true])
+    expect(a.db.botRequestOutcomes.getBotRequestOutcome(asked)).toBe('dropped')
+  })
+
+  it('forgets a request that was refused, and keeps one that may have arrived', async () => {
+    askingTurn(true)
+    const recorded = () => a.db.db.prepare('SELECT message_id FROM bot_requests').all().length
+    const call = transport.call
+    let recordedAtDelivery = 0
+    let answerLost = false
+    const delivery = vi.spyOn(transport, 'call').mockImplementation(async (...args) => {
+      if (args[1] === 'orchestration.peerMailDeliver') {
+        recordedAtDelivery = recorded()
+        if (answerLost) {
+          throw new Error('timed out')
+        }
+      }
+      return call(...args)
+    })
+    await expect(botAsksAcross(DANA_OPENER, 'bot:Nobody')).rejects.toThrow(
+      'There is no bot named Nobody'
+    )
+    expect(recordedAtDelivery).toBe(1)
+    expect(recorded()).toBe(0)
+
+    answerLost = true
+    await expect(botAsksAcross(DANA_OPENER)).rejects.toThrow('timed out')
+    expect(recorded()).toBe(1)
+    delivery.mockRestore()
+  })
 
   it('settles only the question a reply names when two share a thread', async () => {
     const ask = (subject: string, threadId?: string) =>

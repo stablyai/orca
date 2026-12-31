@@ -8,11 +8,14 @@ const LAUNCHER_DICTATION_GRANTS = [
   'native.audio.start',
   'native.audio.read',
   'native.audio.stop',
-  'native.speech.act',
-  'native.a11y.announce'
+  'native.speech.act'
 ]
 // Every route lists relayed servers; with this a page hides those the phone pairs with directly.
 const DIRECT_PAIRINGS_GRANT = 'native.pairings.installations'
+// Every route reads its messages out: VoiceOver ignores a page's live regions. A covered page may still speak.
+const ANNOUNCE_GRANT = 'native.a11y.announce'
+// Every route follows the iOS edge swipe and goes Back itself; an older or Android shell sends `back`.
+const BACK_SWIPE_PROGRESS_GRANT = 'backSwipeProgress'
 
 // What an app page asks the app itself to do.
 const APP_GRANTS = ['navigate', 'storage', 'externalLink', 'haptics', 'native.app.act']
@@ -30,7 +33,9 @@ export const MOBILE_WEB_APP_PAGE_ROUTES = [
       'native.media.read',
       'native.media.release',
       'native.link.open',
-      'native.a11y.announce',
+      ANNOUNCE_GRANT,
+      // The tab bar stands in the iPhone Duo's side strip.
+      'sideStrip',
       DIRECT_PAIRINGS_GRANT
     ]
   },
@@ -109,7 +114,7 @@ const DECLARED_PAGE_ROUTES = [
       'native.audio.read',
       'native.audio.stop'
     ],
-    optionalGrants: ['native.speech.act', 'native.a11y.announce', DEVICE_STORE_GRANT]
+    optionalGrants: ['native.speech.act', DEVICE_STORE_GRANT]
   },
   // Explorer grants cover preview too so push stays in document under opening session’s grants; uncovered target hands off and reopens under its own.
   // externalLink serves layout wall/in-document Markdown preview; clipboard.write serves preview Source Copy. Census checks relation.
@@ -185,7 +190,6 @@ const DECLARED_PAGE_ROUTES = [
       'native.media.skipped',
       'native.image.act',
       'native.speech.act',
-      'native.a11y.announce',
       DEVICE_STORE_GRANT
     ]
   },
@@ -254,7 +258,6 @@ const DECLARED_PAGE_ROUTES = [
       'native.video.save',
       'native.image.act',
       'native.speech.act',
-      'native.a11y.announce',
       'native.link.open',
       'terminalKeyRail',
       DEVICE_STORE_GRANT
@@ -264,5 +267,10 @@ const DECLARED_PAGE_ROUTES = [
 
 export const MOBILE_WEB_PAGE_ROUTES = DECLARED_PAGE_ROUTES.map((route) => ({
   ...route,
-  optionalGrants: [...(route.optionalGrants ?? []), DIRECT_PAIRINGS_GRANT]
+  optionalGrants: [
+    ...(route.optionalGrants ?? []),
+    DIRECT_PAIRINGS_GRANT,
+    ANNOUNCE_GRANT,
+    BACK_SWIPE_PROGRESS_GRANT
+  ]
 }))

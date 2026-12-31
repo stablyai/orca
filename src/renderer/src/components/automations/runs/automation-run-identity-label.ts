@@ -1,6 +1,6 @@
 import type { Translate } from '@/i18n/use-translate'
-import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
-import { layoutLetterFromKeyEvent } from '../../../../../shared/keybindings/layout-letter'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import { layoutLetterFromKeyEvent } from '#shared/keybindings/layout-letter'
 import { formatAutomationDateTime } from '../automation-page-parts'
 
 /** "Run #N"; records from before run numbers fall back to when they were scheduled. */
@@ -14,6 +14,17 @@ export function formatAutomationRunLabel(
         number: run.runNumber
       })
     : formatAutomationDateTime(run.scheduledFor, t, intlLocale)
+}
+
+/** How many of the newest runs the detail page's Recent runs rail lists. */
+export const RECENT_RUN_LIMIT = 8
+
+/** A loaded run the rail leaves out; an id not in `runs` is unknown, not hidden. */
+export function isAutomationRunOutsideRecentRail(
+  runs: readonly { id: string }[],
+  runId: string
+): boolean {
+  return runs.findIndex((run) => run.id === runId) >= RECENT_RUN_LIMIT
 }
 
 /** History is newest first, so "newer" is the previous entry. */

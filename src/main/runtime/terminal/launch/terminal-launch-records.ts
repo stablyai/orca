@@ -11,7 +11,7 @@ import {
 
 type LaunchStart = Parameters<typeof seedPtyLaunchTitle>[2]
 
-export type TerminalLaunchRecordsHost = {
+type TerminalLaunchRecordsHost = {
   nextTitleSequence(): number
   setManagementTitle(pty: RuntimePtyWorktreeRecord, title: string, observedAt: number): void
   getSavedResult(ptyId: string): TerminalLaunchResult | undefined

@@ -1,7 +1,7 @@
 // Who is calling `bots.items.*`: only a bot's own chat on this host writes, and the author is always
 // that bot. Look around and Tidy-up runs resolve to their bot too, so they may read but never write.
-import type { Bot } from '../../../../../../shared/bot-types'
-import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
+import type { Bot } from '#shared/bot-types'
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import { isBotBackgroundRun } from '../../../../../bots/automations/bot-background-run-records'
 import { botOfCaller } from '../../../../../bots/access/bot-of-caller'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'

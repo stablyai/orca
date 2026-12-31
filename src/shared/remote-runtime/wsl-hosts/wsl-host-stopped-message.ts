@@ -9,7 +9,7 @@ export function wslHostConnectByHandMessage(distro: string): string {
 }
 
 /** True for an error line carrying this distro's refusal, with or without an IPC wrapper around it. */
-export function isWslHostStoppedErrorLine(line: string, distro: string): boolean {
+function isWslHostStoppedErrorLine(line: string, distro: string): boolean {
   return line.includes(wslHostStoppedMessage(distro))
 }
 

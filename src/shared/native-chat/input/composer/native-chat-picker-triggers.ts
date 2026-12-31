@@ -1,4 +1,5 @@
 import type { NativeChatPickerItem } from './native-chat-picker-items'
+import { foldSearchText } from '../../../locale-lowercase-index'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
@@ -17,6 +18,8 @@ const COMMON_ENV_VARS = new Set(
 // Skill names and localized display names can be non-ASCII; shell forms start with punctuation or digits.
 const LEADING_SKILL_NAME = /^[\p{L}\p{M}\p{N}_:-]*/u
 const LEADING_ASCII_NAME = /^[\w:-]*/
+// Ends on a name character, so punctuation typed after the name stays.
+const LEADING_PUNCTUATED_NAME = /^\S*[\p{L}\p{M}\p{N}_:-]/u
 
 /** Match caret $ skill queries, excluding shell forms ($HOME, $5, $(pwd), $?) as Codex does. */
 export function matchSkillSigil(before: string): string | null {
@@ -55,14 +58,14 @@ export function applyPickerSuggestion(
   }
   // Composed too, so an item listed for its decomposed (NFD) name still absorbs the typed rest.
   const completesName = (rest: string): boolean => {
-    const typedName = toComposedSearchQuery(`${query}${rest}`)
-    return names.some((name) => includesComposedSearchText(name.toLowerCase(), typedName))
+    const typedName = toComposedSearchQuery(foldSearchText(`${query}${rest}`))
+    return names.some((name) => includesComposedSearchText(foldSearchText(name), typedName))
   }
-  // The ASCII run is the fallback: Chinese prose can follow a name with no space between.
+  // Longest run first: a name can hold quotes, and Chinese prose can follow it with no space between.
   const rest =
     query === ''
       ? undefined
-      : [LEADING_SKILL_NAME, LEADING_ASCII_NAME]
+      : [LEADING_PUNCTUATED_NAME, LEADING_SKILL_NAME, LEADING_ASCII_NAME]
           .map((pattern) => draft.slice(caret).match(pattern)?.[0] ?? '')
           .find(completesName)
   const nameEnd = caret + (rest?.length ?? 0)

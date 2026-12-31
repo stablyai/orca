@@ -6,7 +6,7 @@ import { ExternalLink } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { botTarget, type BotOnHost } from '@/lib/bot-hosts'
-import { COMPOSIO_PAGES } from '../../../../../shared/composio/composio-apps'
+import { COMPOSIO_PAGES } from '#shared/composio/composio-apps'
 import { WebhookCopyUrlButton } from '../webhooks/WebhookCopyUrlButton'
 import { openComposioPage } from './composio-client'
 
