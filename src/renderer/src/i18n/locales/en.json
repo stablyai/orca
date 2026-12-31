@@ -3696,6 +3696,8 @@
         "valuePlaceholder": "Value",
         "emptyPlain": "Empty",
         "editValue": "Edit value",
+        "windowsPathIgnored": "Linux and macOS ignore this Windows path.",
+        "ownFolderInstead": "Agents there use that computer’s own folder, or the account chosen in Orca.",
         "remove": "Remove environment variable",
         "removeShort": "Remove variable",
         "importEmpty": "No valid KEY=VALUE pairs found in .env text.",

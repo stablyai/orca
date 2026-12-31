@@ -2442,6 +2442,8 @@
         "valuePlaceholder": "Valor",
         "emptyPlain": "Vacío",
         "editValue": "Editar valor",
+        "windowsPathIgnored": "Linux y macOS ignoran esta ruta de Windows.",
+        "ownFolderInstead": "Allí, los agentes usan la carpeta propia de ese equipo o la cuenta elegida en Orca.",
         "remove": "Quitar variable de entorno",
         "removeShort": "Quitar variable",
         "importEmpty": "No se encontraron pares KEY=VALUE válidos en el texto .env.",

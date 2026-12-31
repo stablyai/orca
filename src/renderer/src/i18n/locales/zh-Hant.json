@@ -3709,6 +3709,8 @@
         "valuePlaceholder": "值",
         "emptyPlain": "空白",
         "editValue": "編輯值",
+        "windowsPathIgnored": "Linux 和 macOS 會忽略此 Windows 路徑。",
+        "ownFolderInstead": "那裡的代理會使用該電腦本身的資料夾，或在 Orca 中選擇的帳號。",
         "remove": "移除環境變數",
         "removeShort": "移除變數",
         "importEmpty": "在 .env 文字中找不到有效的 KEY=VALUE 配對。",

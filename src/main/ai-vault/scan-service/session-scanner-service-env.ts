@@ -1,3 +1,4 @@
+import { AGENT_OWN_FOLDER_ENV } from '#shared/project/ignored-project-env'
 import {
   isBunAotExecutable,
   isBunCompiledExecutable
@@ -25,40 +26,6 @@ export const RUNTIME_ENV_ALLOWLIST = [
   'PATHEXT',
   'PROCESSOR_ARCHITECTURE',
   'NUMBER_OF_PROCESSORS'
-] as const
-
-// Read by the agent alone; a project's Windows path in one is dropped on POSIX hosts.
-export const AGENT_OWN_FOLDER_ENV = [
-  'CLAUDE_CONFIG_DIR',
-  'CODEBUDDY_CONFIG_DIR',
-  'CODEX_HOME',
-  'CLINE_DATA_DIR',
-  'CLINE_DIR',
-  'CLINE_SESSION_DATA_DIR',
-  'COPILOT_HOME',
-  'DEVIN_HOME',
-  'DSH_HOME',
-  'FACTORY_HOME_OVERRIDE',
-  'GROK_HOME',
-  'HERMES_HOME',
-  'JCODE_HOME',
-  'KIMI_CODE_HOME',
-  'KIRO_HOME',
-  'OMP_CODING_AGENT_DIR',
-  'OMP_PROFILE',
-  'OPENCLAW_STATE_DIR',
-  'OPENCODE_DB',
-  'PI_CODING_AGENT_DIR',
-  'PI_CONFIG_DIR',
-  'PI_PROFILE',
-  'PRIME_AGENT_CODING_AGENT_DIR',
-  'PRIME_AGENT_CODING_AGENT_SESSION_DIR',
-  'PRIME_AGENT_SESSION_DIR',
-  'QODER_CLI_HOME',
-  'QODER_CONFIG_DIR',
-  'ZCODE_SESSION_DB',
-  'ZCODE_SESSION_DB_PATH',
-  'ZCODE_STORAGE_DIR'
 ] as const
 
 // Preserve relocated agent homes for desktop discovery, also through folders every program shares.

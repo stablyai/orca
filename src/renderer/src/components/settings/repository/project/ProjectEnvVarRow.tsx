@@ -3,10 +3,12 @@ import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-w
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
+import { IgnoredEnvVarNote } from './IgnoredEnvVarNote'
 import { ProjectKeyValueRow } from './ProjectKeyValueRow'
 import { ProjectValueField } from './ProjectValueField'
 
 type ProjectEnvVarRowProps = {
+  projectId: string
   envKey: string
   value: string
   isSaving: boolean
@@ -20,6 +22,7 @@ type ProjectEnvVarRowProps = {
 }
 
 export function ProjectEnvVarRow({
+  projectId,
   envKey,
   value,
   isSaving,
@@ -66,17 +69,20 @@ export function ProjectEnvVarRow({
             }}
           />
         ) : (
-          <button
-            type="button"
-            disabled={anySaving}
-            onClick={startEdit}
-            title={value || undefined}
-            className={`block w-full truncate text-left text-xs text-muted-foreground hover:text-foreground disabled:pointer-events-none disabled:opacity-60 ${
-              value ? 'font-mono' : ''
-            }`}
-          >
-            {value || t('settings.project.env.emptyPlain', 'Empty')}
-          </button>
+          <>
+            <button
+              type="button"
+              disabled={anySaving}
+              onClick={startEdit}
+              title={value || undefined}
+              className={`block w-full truncate text-left text-xs text-muted-foreground hover:text-foreground disabled:pointer-events-none disabled:opacity-60 ${
+                value ? 'font-mono' : ''
+              }`}
+            >
+              {value || t('settings.project.env.emptyPlain', 'Empty')}
+            </button>
+            <IgnoredEnvVarNote projectId={projectId} name={envKey} value={value} />
+          </>
         )
       }
       actions={

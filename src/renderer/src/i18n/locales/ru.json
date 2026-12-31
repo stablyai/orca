@@ -3912,6 +3912,8 @@
         "valuePlaceholder": "Значение",
         "emptyPlain": "Пусто",
         "editValue": "Изменить значение",
+        "windowsPathIgnored": "Linux и macOS игнорируют этот путь Windows.",
+        "ownFolderInstead": "Агенты там используют собственную папку компьютера или аккаунт, выбранный в Orca.",
         "remove": "Удалить переменную окружения",
         "removeShort": "Удалить переменную",
         "importEmpty": "В тексте .env нет допустимых пар KEY=VALUE.",
