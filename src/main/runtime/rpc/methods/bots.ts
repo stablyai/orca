@@ -1,3 +1,4 @@
+import { BOT_SHARED_PRIMARY_METHOD } from './bots/roster/shared-primary'
 import { isWorkerSession } from '../../../bots/chats/bot-session-instructions'
 import { botActivityForClient } from '../automation-rules-for-client'
 import { SHARE_BY_BOT, SHARE_SCOPED } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
@@ -75,6 +76,7 @@ async function newHomeChat(params: BotChatResetParams, context: RpcContext) {
 // Off, nothing creates a bot or opens its Chat; listing, editing and deleting stay.
 export const BOT_METHODS = [
   BOT_LIST_METHOD,
+  BOT_SHARED_PRIMARY_METHOD,
   defineMethod({
     name: 'bots.roster',
     permission: 'workspace',

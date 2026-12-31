@@ -287,6 +287,11 @@ export const BotSchema = lazyZodSchema(() =>
     /** The owner's model and options for `agent`; absent on older bots and dropped by older hosts. */
     // A malformed value reads as unset rather than losing the whole bot.
     launch: BotLaunchSchema.optional().catch(undefined),
+    /** A follower keeps its own setup for when it leaves the shared primary. */
+    beforeSharedPrimary: z
+      .object({ agent: BotAgentSchema, launch: BotLaunchSchema.optional() })
+      .optional()
+      .catch(undefined),
     launchRevision: z.number().int().nonnegative().optional().catch(undefined),
     notifications: BotNotificationsSchema,
     members: z.array(BotMemberSchema),

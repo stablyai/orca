@@ -137,7 +137,10 @@ function agentStartFailureKind(args: WorkerStartFailureArgs): string | undefined
     typeof data === 'object' && data !== null && 'failureKind' in data
       ? data.failureKind
       : undefined
-  return typeof kind === 'string' && agentFallbackFailureTrigger(kind) ? kind : undefined
+  return typeof kind === 'string' &&
+    (kind === 'modelUnavailable' || agentFallbackFailureTrigger(kind))
+    ? kind
+    : undefined
 }
 
 function failedWorkerStartReceipt(

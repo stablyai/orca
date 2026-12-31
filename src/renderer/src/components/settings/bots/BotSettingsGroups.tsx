@@ -1,5 +1,6 @@
 // Settings › Bots below the switches: each Orca account's Slack, Linear and GitHub once, then each
 // computer's own group (its Enable switch, connectors, Google and Composio key).
+import { SharedBotPrimary, primarySummary } from './SharedBotPrimary'
 import React, { useSyncExternalStore } from 'react'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import {
@@ -57,7 +58,6 @@ import { ServerUpdateLink, PairedServerAgentAccessSection } from './PairedServer
 import { PairedHostServerAccessSwitches } from './PairedHostServerAccessSwitches'
 import { usePairedServerAgentAccess } from './use-paired-server-agent-access'
 import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
-import { botAgentLabel } from '@/components/bots/core/bot-presentation'
 import { openBotSettingsPage } from '@/lib/bots/settings/bot-settings-open'
 import { SettingsInsetRow } from '@/components/bots/settings-view/BotSettingsRows'
 import {
@@ -202,6 +202,7 @@ function ComputerBots({ computer }: { computer: BotSettingsComputer }): React.JS
   const title = t('settings.bots.title', 'Bots')
   return (
     <section className={SETTINGS_GROUP_BLOCK_CLASS}>
+      <SharedBotPrimary bots={bots} />
       <SettingsSubsectionHeader title={title} />
       <SettingsGroupInsetList rowCount={bots.length} label={title}>
         {bots.map((bot) => (
@@ -210,11 +211,14 @@ function ComputerBots({ computer }: { computer: BotSettingsComputer }): React.JS
             icon={<BotAvatar bot={bot} className="size-6 rounded-md text-xs" />}
             title={bot.name}
             detail={[
-              botAgentLabel(bot.agent),
+              primarySummary(bot),
+              bot.beforeSharedPrimary ? t('settings.bots.sharedPrimary', 'Shared model') : null,
               bot.paused
                 ? t('bots.settingsPage.paused', 'Paused')
                 : t('bots.settingsPage.active', 'Active')
-            ].join(' · ')}
+            ]
+              .filter(Boolean)
+              .join(' · ')}
             onOpen={() => openBotSettingsPage(botSettingsKey(bot))}
             className="text-sm"
           />

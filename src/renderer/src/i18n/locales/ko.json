@@ -1246,6 +1246,13 @@
       }
     },
     "bots": {
+      "sharedPrimary": "공유 모델",
+      "sharedIntro": "이 컴퓨터의 여러 봇이 사용할 모델을 선택하세요.",
+      "sharedChoose": "봇 선택",
+      "sharedHint": "선택한 봇은 다음 턴부터 이 모델을 사용합니다. 선택을 해제하면 이전 설정으로 돌아갑니다. 대체 순서는 에이전트 → 대체 에이전트에서 설정하세요.",
+      "sharedAll": "모든 봇",
+      "sharedApply": "변경 사항 적용",
+      "sharedRestore": "이전 모델 복원",
       "useWorkers": "워커 에이전트 사용",
       "useWorkersDescription": "봇이 다른 에이전트에게 코딩 작업을 맡겨 여러 작업을 동시에 진행합니다. 끄면 봇이 직접 처리합니다.",
       "trackTasks": "작업 및 질문 추적",

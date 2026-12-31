@@ -2093,6 +2093,13 @@
       }
     },
     "bots": {
+      "sharedPrimary": "Modèle partagé",
+      "sharedIntro": "Choisissez un modèle pour plusieurs bots sur cet ordinateur.",
+      "sharedChoose": "Choisir les bots",
+      "sharedHint": "Les bots cochés utiliseront ce modèle dès le prochain tour. Décochez un bot pour rétablir son choix précédent. Configurez les alternatives dans Agents → Agents de secours.",
+      "sharedAll": "Tous les bots",
+      "sharedApply": "Appliquer les modifications",
+      "sharedRestore": "Rétablir les modèles précédents",
       "useWorkers": "Utiliser des agents workers",
       "useWorkersDescription": "Les bots confient le travail de code à d’autres agents, pour que plusieurs tâches puissent s’exécuter en parallèle. Lorsque cette option est désactivée, ils le font eux-mêmes.",
       "trackTasks": "Suivre les tâches et les questions",

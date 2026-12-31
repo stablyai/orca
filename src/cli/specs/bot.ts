@@ -53,7 +53,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     path: ['bot', 'set'],
     summary: 'Set an existing bot’s default agent, model or reasoning effort, or how it works',
     usage:
-      'orca bot set --bot <name> [--agent <agent>] [--model <id|default>] [--effort <level|default>] [--fallback <shared|none|agent[:model[@effort]],…>] [--json]\n  orca bot set [--bot <name>] [--code-work self|workers|default] [--questions chat|needs-you|default] [--json]\n  orca bot set --all-bots [--code-work self|workers] [--questions chat|needs-you] [--json]',
+      'orca bot set --bot <name> [--agent <agent>] [--model <id|default>] [--effort <level|default>] [--fallback <shared|none|agent[:model[@effort]],…>] [--json]\n  orca bot set [--bot <name>] [--code-work self|workers|default] [--questions chat|needs-you|default] [--json]\n  orca bot set --all-bots (--agent <agent> --model <id> [--effort <level>] | --model default) [--include-overrides] [--apply] [--json]\n  orca bot set --all-bots [--code-work self|workers] [--questions chat|needs-you] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'bot',
@@ -63,16 +63,19 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       'code-work',
       'questions',
       'all-bots',
+      'apply',
+      'include-overrides',
       'fallback'
     ],
-    booleanFlags: ['all-bots'],
+    booleanFlags: ['all-bots', 'apply', 'include-overrides'],
     notes: [
+      'With --all-bots and --model, preview the change for followers. The first preview selects bots without their own launch. Add --include-overrides to include other bots. Repeat with --apply to save. Use --model default to restore each previous choice.',
       '--code-work is "Use worker agents" in Orca: who does repo code work, the bot itself (self) or worker agents (workers). --questions is "Track tasks and questions": where it asks its owner, only in the chat (chat) or on items in Needs you too (needs-you). default follows --all-bots again. Without --bot, a bot changes itself. The owner and teammates it is shared with change them, a bot only while it answers a message of theirs; --all-bots is the owner’s.',
       'Pass --agent, --model, --effort, --fallback, or a combination. A choice you leave out keeps its current value unless --agent switches to another agent (which clears the old agent’s model and options) or --model switches to a model that does not support the saved effort (which clears that effort).',
       'Pass --model default to reset the saved model and options back to defaults (applying any --effort passed in the same call), or --effort default to clear only the saved effort.',
       'The bot’s host validates the target agent, model, and effort before saving. Use `orca agent models --agent <agent>` to list valid model IDs.',
       'Changes the bot’s default agent, model, or reasoning effort for future chats and automations. On hosts that sync bot settings to open chats, chats using the bot’s defaults also switch on their next turn.',
-      '--fallback picks what happens when the agent a bot’s chat runs on hits a usage, quota or rate limit, cannot start, ends in the middle of a turn, makes no progress for 10 minutes with no tool running and nobody asked, or finds its provider busy or unreachable. `shared` (the default) follows the shared Bot chats fallback list in Orca Settings > Agents, `none` turns it off, and an ordered, comma-separated list of up to five entries gives the bot its own list. Each entry is `agent[:model[@effort]]` with the model id `orca agent models --agent <agent>` lists, for example `claude:opus@high,claude:sonnet,codex`; no model is the agent’s default. Only a last `@` followed by an effort word splits off the effort, so a model id that holds `:` or `@` (`qwen3:8b`, `model@20250514`) still works. The same agent may appear again with another model. The chat continues on the next entry in the list; an entry that is the bot’s primary agent on its model is skipped, and an entry with no model skips that agent on any model. With none, the usual recovery, such as waiting for the reset, still applies. Other errors, refusals, sign-in problems, Orca’s own stops, a person’s Stop and an agent picked in the message that opened the turn never move the chat.'
+      '--fallback picks what happens when the agent a bot’s chat runs on hits a usage, quota or rate limit, cannot start, ends in the middle of a turn, makes no progress for 10 minutes with no tool running and nobody asked, or finds its provider busy or unreachable. `shared` (the default) follows the shared Bot chats fallback list in Orca Settings > Agents, `none` turns it off, and an ordered, comma-separated list of up to five entries gives the bot its own list. Each entry is `agent[:model[@effort]]` with the model id `orca agent models --agent <agent>` lists, for example `claude:opus@high,claude:sonnet,codex`; no model is the agent’s default. Only a last `@` followed by an effort word splits off the effort, so a model id that holds `:` or `@` (`qwen3:8b`, `model@20250514`) still works. The same agent may appear again with another model. The chat continues on the next entry in the list; an entry that is the bot’s primary agent on its model is skipped, and an entry with no model skips that agent on any model. With none, the usual recovery, such as waiting for the reset, still applies. A sign-in refusal or a confirmed missing model can move a message the agent never received. Other errors, refusals, Orca’s own stops, a person’s Stop and an agent picked in the message that opened the turn never move the chat.'
     ]
   },
   {

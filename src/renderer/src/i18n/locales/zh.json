@@ -1506,6 +1506,13 @@
       }
     },
     "bots": {
+      "sharedPrimary": "共享模型",
+      "sharedIntro": "为此电脑上的多个机器人选择模型。",
+      "sharedChoose": "选择机器人",
+      "sharedHint": "勾选的机器人从下一轮起使用此模型。取消勾选可恢复原来的设置。在“智能体 → 备用智能体”中设置备用顺序。",
+      "sharedAll": "所有机器人",
+      "sharedApply": "应用更改",
+      "sharedRestore": "恢复之前的模型",
       "useWorkers": "使用工作者智能体",
       "useWorkersDescription": "Bots 会将与代码相关的工作交给其他智能体处理，以便同时执行多个任务。关闭后，Bots 会自行处理这些工作。",
       "trackTasks": "跟踪任务和问题",

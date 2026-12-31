@@ -1,3 +1,4 @@
+import { sharedPrimaryEdit, sharedPrimaryFollowers } from '#shared/bots/settings/bot-shared-primary'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcSendParamsExcept } from '#shared/rpc-contract/rpc-send-params'
 import { BOT_AGENTS, BOT_HELD_BACK_AGENTS, isBotAgent, type Bot } from '../../shared/bot-types'
@@ -202,6 +203,45 @@ const isUnsupportedFallbackError = (error: unknown) =>
   error.code === 'invalid_argument' &&
   isUnsupportedBotFallbackMessage(error.message)
 
+async function setSharedPrimary({ flags, client, json }: HandlerContext) {
+  if (flags.has('bot') || flags.has('fallback')) {
+    invalid('Set the shared model separately from --bot and --fallback.')
+  }
+  const choice = parseBotSetSetupEdit(flags)
+  const clear = choice?.model === null && !choice.agent && choice.effort === undefined
+  const setup =
+    choice?.agent && choice.model
+      ? {
+          agent: choice.agent,
+          launch: {
+            model: choice.model,
+            ...(choice.effort ? { options: { effort: choice.effort } } : {})
+          }
+        }
+      : null
+  if (!clear && !setup) {
+    invalid('Pass --agent and --model, or --model default to restore previous choices.')
+  }
+  const {
+    result: { bots }
+  } = await callBots(client, 'bots.list')
+  const selected = sharedPrimaryFollowers(bots, flags.has('include-overrides'))
+  if (!bots.length || (!clear && !selected.size)) {
+    invalid('No eligible bots. Use --include-overrides to include bots outside the shared group.')
+  }
+  const preview = !flags.has('apply')
+  const reply = await callBots(
+    client,
+    'bots.setSharedPrimary',
+    sharedPrimaryEdit(bots, setup, selected, preview)
+  )
+  printResult(reply, json, ({ changed }) =>
+    changed.length
+      ? `${preview ? 'Would change' : 'Updated'}: ${changed.join(', ')}.${preview ? ' Repeat with --apply to save.' : ''}`
+      : 'No changes.'
+  )
+}
+
 export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
   'bot show': async ({ flags, client, json }) => {
     const bot = await findBot(client, getRequiredStringFlag(flags, 'bot'))
@@ -219,6 +259,8 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
                 id: bot.id,
                 name: bot.name,
                 agent: bot.agent,
+                sharedPrimary: Boolean(bot.beforeSharedPrimary),
+                launch: bot.launch,
                 fallbackMode: botFallbackMode(bot),
                 fallbackAgents: bot.fallbackAgents ?? [],
                 fallbackEntries: botOwnFallbackEntries(bot),
@@ -238,6 +280,12 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
   'bot set': async (ctx) => {
     const { flags, client, json } = ctx
     const choices = parseWorkChoices(flags)
+    if (flags.has('all-bots') && !choices) {
+      return setSharedPrimary(ctx)
+    }
+    if (flags.has('apply') || flags.has('include-overrides')) {
+      invalid('Use these flags only with --all-bots and a model.')
+    }
     if (choices) {
       await onNewEnoughHost(setWorkChoices(ctx, choices))
       return

@@ -132,7 +132,9 @@ export function workerFallbackTrigger(stop: WorkerStopFacts): WorkerFallbackTrig
     return stop.agentUnresponsive ? 'start-failed' : null
   }
   if (stop.reason === 'start-failed') {
-    return agentFallbackFailureTrigger(stop.startFailureKind)
+    return stop.startFailureKind === 'modelUnavailable'
+      ? 'start-failed'
+      : agentFallbackFailureTrigger(stop.startFailureKind)
   }
   if (stop.reason === 'exited' && !stop.requestError) {
     return stop.midTurn && !stop.restartsOnMail ? 'crashed' : null

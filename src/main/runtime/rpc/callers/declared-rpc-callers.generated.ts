@@ -474,6 +474,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'bots.roster': CALLERS_5,
   'bots.sendRunAgain': CALLERS_1,
   'bots.session.start': CALLERS_10,
+  'bots.setSharedPrimary': CALLERS_0,
   'bots.share.prepare': CALLERS_1,
   'bots.share.publish': CALLERS_1,
   'bots.share.review': CALLERS_1,

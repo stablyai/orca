@@ -2573,6 +2573,13 @@
       }
     },
     "bots": {
+      "sharedPrimary": "Shared model",
+      "sharedIntro": "Choose a model for several bots on this computer.",
+      "sharedChoose": "Choose bots",
+      "sharedHint": "Checked bots follow this model starting next turn. Uncheck a bot to restore its previous choice. Set backups in Agents → Fallback agents.",
+      "sharedAll": "All bots",
+      "sharedApply": "Apply changes",
+      "sharedRestore": "Restore previous models",
       "fileChangedOnDisk": "{{file}} changed on disk.",
       "soulEditKept": "Your edit is kept. Open Soul again to save it.",
       "pictureCurrent": "Current picture",

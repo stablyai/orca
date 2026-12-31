@@ -377,6 +377,9 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
   } else if (permissionMode !== undefined) {
     next.permissionMode = permissionMode
   }
+  if (launch !== undefined || rest.agent !== undefined) {
+    delete next.beforeSharedPrimary
+  }
   if (launch) {
     next.launch = launch
   } else if (launch === null || (rest.agent !== undefined && rest.agent !== bot.agent)) {

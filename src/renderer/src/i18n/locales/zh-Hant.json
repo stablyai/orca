@@ -2443,6 +2443,13 @@
       "710343e374": "格式化工具指令"
     },
     "bots": {
+      "sharedPrimary": "共用模型",
+      "sharedIntro": "為這台電腦上的多個 bot 選擇模型。",
+      "sharedChoose": "選擇 bot",
+      "sharedHint": "勾選的 bot 從下一回合起使用這個模型。取消勾選即可還原原本的設定。請在「代理程式 → 備援代理程式」設定備援順序。",
+      "sharedAll": "所有 bot",
+      "sharedApply": "套用變更",
+      "sharedRestore": "還原先前的模型",
       "useWorkers": "使用工作者代理程式",
       "useWorkersDescription": "bots 會將程式碼工作交給其他代理程式，因此可同時執行多項任務。關閉時，bots 會自行處理。",
       "trackTasks": "追蹤任務與問題",

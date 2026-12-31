@@ -86,6 +86,9 @@ export async function saveBotHomeChange(
     updatedBot = launch ? { ...rest, launch } : rest
   }
   updatedBot = releaseFallbackHoldsOnAgentChange(bot, updatedBot)
+  if (agentChanged || launchChanged) {
+    delete updatedBot.beforeSharedPrimary
+  }
   const now = Date.now()
   const placed = { ...updatedBot, ...withBotHome(updatedBot, of, pointer, now) }
   const next: Bot = {

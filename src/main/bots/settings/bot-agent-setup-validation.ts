@@ -319,3 +319,34 @@ export async function prepareBotAgentSetupUpdate(
     }
   }
 }
+
+export async function validateSharedPrimary(
+  runtime: OrcaRuntimeService,
+  changes: readonly { bot: Bot; setup: BotAgentSetup }[]
+) {
+  if (!changes.length) {
+    return
+  }
+  const choices = await hostBotAgentChoices(runtime)
+  for (const {
+    bot,
+    setup: { agent, launch }
+  } of changes) {
+    assertAgentRunnable(agent, choices, false)
+    if (!launch) {
+      continue
+    }
+    const ctx = await loadCatalogContext(runtime, agent, botHomeFolder(bot), {
+      cliHints: true,
+      selectedModel: launch.model
+    })
+    if (ctx.kind !== 'live') {
+      invalid(`Could not verify models for ${agent} on this host.`)
+    }
+    const checked = computeNextSetup({ agent }, { launch }, null)
+    if (!checked.launch || !sameBotAgentSetup({ agent, launch }, checked)) {
+      invalid('Invalid launch choice')
+    }
+    validateBotLaunch(agent, launch, ctx, runtime.parts.host.requireStore().getSettings(), false)
+  }
+}

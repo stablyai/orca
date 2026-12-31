@@ -3908,6 +3908,13 @@
       }
     },
     "bots": {
+      "sharedPrimary": "Modelo compartilhado",
+      "sharedIntro": "Escolha um modelo para vários bots neste computador.",
+      "sharedChoose": "Escolher bots",
+      "sharedHint": "Os bots marcados usarão este modelo a partir do próximo turno. Desmarque um bot para restaurar a escolha anterior. Configure as alternativas em Agentes → Agentes de reserva.",
+      "sharedAll": "Todos os bots",
+      "sharedApply": "Aplicar alterações",
+      "sharedRestore": "Restaurar modelos anteriores",
       "useWorkers": "Usar agentes worker",
       "useWorkersDescription": "Os bots passam o trabalho de código para outros agentes, para que várias tarefas possam ser executadas ao mesmo tempo. Quando desativado, eles mesmos fazem o trabalho.",
       "trackTasks": "Acompanhar tarefas e perguntas",

@@ -2798,6 +2798,13 @@
       }
     },
     "bots": {
+      "sharedPrimary": "Gemeinsames Modell",
+      "sharedIntro": "Wähle ein Modell für mehrere Bots auf diesem Computer.",
+      "sharedChoose": "Bots auswählen",
+      "sharedHint": "Ausgewählte Bots verwenden dieses Modell ab der nächsten Runde. Entferne das Häkchen, um die vorige Auswahl wiederherzustellen. Ersatz unter Agenten → Ersatzagenten festlegen.",
+      "sharedAll": "Alle Bots",
+      "sharedApply": "Änderungen anwenden",
+      "sharedRestore": "Vorherige Modelle wiederherstellen",
       "useWorkers": "Worker-Agenten verwenden",
       "useWorkersDescription": "Bots geben Codearbeit an andere Agenten weiter, sodass mehrere Aufgaben gleichzeitig laufen können. Wenn deaktiviert, erledigen sie dies selbst.",
       "trackTasks": "Aufgaben und Fragen verfolgen",

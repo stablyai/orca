@@ -1,3 +1,4 @@
+import { primaryChanges, type SharedPrimaryEdit } from '#shared/bots/settings/bot-shared-primary'
 import { sameBotAgentSetup } from '#shared/bots/settings/bot-agent-setup'
 import { releaseFallbackHoldsOnAgentChange } from '#shared/bots/fallback/bot-fallback-holds'
 import { withBotSharesEmailed } from '#shared/bots/sharing/bot-team-shares'
@@ -241,6 +242,43 @@ export class BotController {
         agent
       )
     )
+  }
+
+  saveSharedPrimary(edit: SharedPrimaryEdit) {
+    return this.serialize(async () => {
+      const store = requireBotStore(this.deps.getStore())
+      const changes = primaryChanges(store.getBots(), edit)
+      if (!changes) {
+        throw new Error('Bot settings changed. Review the list again.')
+      }
+      const saved = []
+      for (const { bot, setup, follow } of changes) {
+        const home = await readBotHomePicture(this.deps, bot)
+        const updated = applyBotUpdates(home.bot, {
+          agent: setup.agent,
+          launch: setup.launch ?? null
+        })
+        const next = releaseFallbackHoldsOnAgentChange(bot, updated)
+        if (follow) {
+          const { agent, launch } = bot
+          next.beforeSharedPrimary = bot.beforeSharedPrimary ?? { agent, launch }
+        }
+        next.launchRevision = (bot.launchRevision ?? 0) + 1
+        next.updatedAt = Date.now()
+        if (home.known && next.agent !== bot.agent) {
+          await writeBotHome(this.deps.filesystem, botHomeFolder(next, this.deps.botsRoot()), next)
+        }
+        saved.push({ bot, next })
+      }
+      store.saveBot(...saved.map(({ next }) => next))
+      this.deps.notifyBotsWritten(false)
+      for (const { bot, next } of saved) {
+        if (next.agent !== bot.agent) {
+          this.deps.botAgentChanged?.(next)
+        }
+      }
+      return saved
+    })
   }
 
   /** A function reads the bot as saved, inside the queue, so a concurrent edit is not lost. */

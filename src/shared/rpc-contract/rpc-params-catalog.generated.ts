@@ -22,6 +22,7 @@ import {
   BotGroupUpdate
 } from '../bots/groups/bot-group'
 import { BotOfferAnswerParams } from '../bots/requests/bot-offer-answers'
+import { BotSharedPrimary } from '../bots/settings/bot-shared-primary'
 import {
   BotShareProvisionPhoneParams,
   BotShareRevokePhoneParams,
@@ -1718,6 +1719,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.roster': BotRoster,
   'bots.sendRunAgain': BotRunSendAgainParams,
   'bots.session.start': BotSessionStart,
+  'bots.setSharedPrimary': BotSharedPrimary,
   'bots.share.prepare': BotSharePrepare,
   'bots.share.publish': BotSharePublish,
   'bots.share.review': BotShareReviewParams,

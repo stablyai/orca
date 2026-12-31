@@ -21,8 +21,7 @@ import { unsentSendIsOwnersWork } from './queued-messages/journal-unsent-send-ho
 const MOVED_SEND_LOOKBACK = 16
 
 /** The chat's latest request, when it is this refused send, never handed to its agent, refused because
- *  the agent could not start, and nothing was sent after it but this cut's own moves. A sign-in
- *  refusal or any other refusal is not one. */
+ *  the agent or its model could not start, and nothing was sent after it but this cut's own moves. */
 export function readJournalSqlRefusedSendCut(
   state: JournalSqlStatusContext,
   clientMessageId: string
@@ -40,10 +39,10 @@ export function readJournalSqlRefusedSendCut(
   if (!submission || !agentSubmissionNeverHandedOver(submission)) {
     return null
   }
-  const trigger = agentFallbackFailureTrigger(
-    readAgentSessionFailureFact(submission.rejection)?.kind
-  )
-  if (trigger !== 'start-failed') {
+  const failure = readAgentSessionFailureFact(submission.rejection)
+  const trigger = agentFallbackFailureTrigger(failure?.kind)
+  const gone = failure?.kind === 'modelUnavailable' && failure.modelConfirmedGone
+  if (trigger !== 'start-failed' && trigger !== 'sign-in' && !gone) {
     return null
   }
   if (sentAfter(state, clientMessageId, itemId)) {
@@ -57,7 +56,7 @@ export function readJournalSqlRefusedSendCut(
   return {
     turnItemId: itemId,
     chain: 0,
-    unresponsive: trigger,
+    unresponsive: 'start-failed',
     refusedSend: clientMessageId,
     ...(carry ? { refusedCarry: carry } : {}),
     ...(picked ? { explicitPick: true as const } : {}),
