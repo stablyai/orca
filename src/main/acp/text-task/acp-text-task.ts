@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import type { StructuredAgentSessionAdapter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { ProviderAcquisitionStarts } from '../../provider-process/provider-acquisition-starts'
+import { createPausableDeadline } from '../../provider-process/provider-child'
 import { SOURCE_CONTROL_GENERATION_TIMEOUT_MS } from '../../text-generation/execution/source-control-generation-limits'
 import { acpPrivateTempConnect } from '../launch/acp-private-temp'
 import { resolveAcpTextTaskAskWrite } from '../launch/acp-launch-permission-modes'
@@ -85,11 +86,9 @@ export class AcpTextTasks {
         ? input.prompt
         : conversationNameTaskPrompt(input.prompt)
     const namingPrompt = spec.dialect.escapeContextCommands?.(taskPrompt) ?? taskPrompt
-    let deadlineAt = Date.now() + SOURCE_CONTROL_GENERATION_TIMEOUT_MS
-    const deadline = new AbortController()
-    let timer: ReturnType<typeof setTimeout> | undefined = setTimeout(
-      () => deadline.abort(new Error('Chat naming timed out')),
-      SOURCE_CONTROL_GENERATION_TIMEOUT_MS
+    const deadline = createPausableDeadline(
+      SOURCE_CONTROL_GENERATION_TIMEOUT_MS,
+      () => new Error('Chat naming timed out')
     )
     const signal = AbortSignal.any([parent, deadline.signal])
     const stale = Symbol('stale naming task')
@@ -181,14 +180,7 @@ export class AcpTextTasks {
           : Promise.resolve().then(() => (checkCurrent(), spawn(this.deps.connect))),
         signal
       )
-      if (server.pid === undefined) {
-        const remainingMs = Math.max(1, deadlineAt - Date.now())
-        clearTimeout(timer)
-        timer = undefined
-        await waitForPromiseWithSignal(server.spawned, parent)
-        deadlineAt = Date.now() + remainingMs
-        timer = setTimeout(() => deadline.abort(new Error('Chat naming timed out')), remainingMs)
-      }
+      deadline.hold(server)
       let output = ''
       let failureNoticed = false
       unsubscribe = server.subscribe((event) => {
@@ -236,7 +228,7 @@ export class AcpTextTasks {
           prompt: namingPrompt,
           sessionId,
           signal: taskSignal,
-          timeoutMs: Math.max(1, deadlineAt - Date.now())
+          timeoutMs: deadline.remainingMs()
         })
       }
       starting = true
@@ -297,9 +289,8 @@ export class AcpTextTasks {
       }
       throw error
     } finally {
-      clearTimeout(timer)
+      deadline.dispose()
       unsubscribe()
-      deadline.abort()
       await policy.closeAcpTextTaskConnection({
         connection,
         sessionId,

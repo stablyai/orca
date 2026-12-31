@@ -1,7 +1,6 @@
 import { StringDecoder } from 'node:string_decoder'
 import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
-import { onHostShutdown } from '../../host/host-shutdown-state'
-import { awaitProviderChildSpawn } from '../../provider-process/provider-child'
+import { armDeadlineAfterSpawn } from '../../provider-process/provider-child'
 import { generationArgumentText } from '#shared/source-control/ai/generation/generation-argument'
 import { textGenerationFailure } from '#shared/text-generation/text-generation-failure-copy'
 import { killSourceControlAgentProcess } from './source-control-agent-termination'
@@ -129,11 +128,10 @@ export function runLocalSourceControlPlan(
     let outputLimitExceeded = false
     let settled = false
     const laneKey = localGenerationLaneKey(operation, cwd, laneId)
-    let timer: ReturnType<typeof setTimeout> | null = null
+    let cancelTimer = (): void => {}
     let terminal = false
     let terminationComplete: Promise<void> | null = null
     let detachChildListeners = (): void => {}
-    let unsubscribeShutdown = (): void => {}
     const active = (): boolean =>
       !settled && !terminal && !stop.signal.aborted && Date.now() < deadline
     const startTermination = (): void => {
@@ -153,12 +151,7 @@ export function runLocalSourceControlPlan(
       }
       settled = true
       stop.abort()
-      if (timer) {
-        clearTimeout(timer)
-        timer = null
-      }
-      unsubscribeShutdown()
-      unsubscribeShutdown = () => {}
+      cancelTimer()
       detachChildListeners()
       clearLocalGenerationCancelToken(laneKey, cancel)
       resolve(value)
@@ -173,13 +166,10 @@ export function runLocalSourceControlPlan(
       })
     }
     setLocalGenerationCancelToken(laneKey, cancel)
-    unsubscribeShutdown = onHostShutdown(cancel)
-    const armTimer = (): void => {
-      if (settled || terminal || timer !== null) {
-        return
-      }
-      deadline = Date.now() + timeoutMs
-      timer = setTimeout(() => {
+    cancelTimer = armDeadlineAfterSpawn(
+      child,
+      timeoutMs,
+      () => {
         startTermination()
         finalize({
           success: false,
@@ -187,13 +177,9 @@ export function runLocalSourceControlPlan(
             seconds: Math.round(timeoutMs / 1000)
           })
         })
-      }, timeoutMs)
-    }
-    if (child.pid === undefined && child.ready) {
-      void awaitProviderChildSpawn(child).then(armTimer)
-    } else {
-      armTimer()
-    }
+      },
+      { onArm: () => (deadline = Date.now() + timeoutMs) }
+    )
 
     const onStdoutData = (chunk: Buffer): void => {
       stdoutBytes += chunk.byteLength
@@ -324,9 +310,7 @@ export function runLocalSourceControlPlan(
       child.stderr?.off?.('data', onStderrData)
     }
     try {
-      if (settled) {
-        // Already canceled on shutdown; let termination and close settle processClosed.
-      } else if (!guest) {
+      if (!guest) {
         child.stdin?.end(plan.stdinPayload ?? undefined)
       } else if (!child.stdin) {
         throw new Error('Generation input is unavailable.')

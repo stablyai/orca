@@ -29,6 +29,7 @@ import {
   type AtRestCommandScan
 } from '../../native-chat/agent-session-wire/options/at-rest-command-catalog'
 import { supportsSupervisedProviderChildLocation } from '../../provider-process/supervised-provider-child-location'
+import type { SpawnTrackedTarget } from '../../provider-process/provider-child'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import { StdioMspConnection, type MspConnection } from './msp-connection'
 import { checkMuseMspVersion, resolveMuseMspInvocation } from './msp-launch'
@@ -113,7 +114,7 @@ async function openEphemeralMuseServe(
     env: Record<string, string>
   },
   signal?: AbortSignal,
-  holdTimeout?: (until: Promise<void>) => void
+  holdTimeout?: (target: SpawnTrackedTarget) => void
 ): Promise<MspConnection> {
   const procLaunch: ProviderProcessLaunch = {
     command: launch.command,
@@ -124,9 +125,7 @@ async function openEphemeralMuseServe(
   const connection = deps.openConnection
     ? deps.openConnection(procLaunch)
     : new StdioMspConnection(procLaunch)
-  if (connection.pid === undefined) {
-    holdTimeout?.(connection.spawned)
-  }
+  holdTimeout?.(connection)
   try {
     signal?.throwIfAborted()
     await connection.initialize({
@@ -255,18 +254,7 @@ export class MuseMspAtRestCommandCatalog extends AtRestCommandCatalog {
         record.provider === 'muse' &&
         supportsSupervisedProviderChildLocation(record.location) &&
         isLegacyAgentSessionAccountHome(record.accountHome),
-      scan: (
-        record,
-        cwd,
-        isCurrent,
-        _generation,
-        contextSignal,
-        admitted,
-        demand,
-        _stale,
-        _listedEarly,
-        holdTimeout
-      ) => {
+      scan: (record, cwd, isCurrent, _generation, contextSignal, admitted, demand) => {
         const signal = AbortSignal.any([lifetime.signal, contextSignal])
         const run = async (): Promise<AtRestCommandScan> => {
           signal.throwIfAborted()
@@ -293,7 +281,7 @@ export class MuseMspAtRestCommandCatalog extends AtRestCommandCatalog {
                 deps,
                 { command, prefixArgs, cwd, env },
                 signal,
-                holdTimeout
+                (target) => demand.holdTimeout(target)
               )
               const raw = await connection.request(
                 'skill/list',

@@ -12,9 +12,8 @@ import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reaso
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { createOutputSink } from '@orca/process-host/bounded-output-sink'
 import { readFetchResponseJsonWithinLimit } from '#shared/network/fetch-response-body'
-import { onHostShutdown } from '../../host/host-shutdown-state'
 import { cancelUnreadResponseBody } from '../../lib/unread-response-body'
-import { awaitProviderChildSpawn, type ProviderChild } from '../../provider-process/provider-child'
+import { awaitProviderSpawn, type ProviderChild } from '../../provider-process/provider-child'
 import { createProviderSpawnSpec } from '../../provider-process/provider-process-supervisor'
 import { stopSupervisedChildProcess } from '../../provider-process/supervised-child-process-stop'
 import { spawnProviderProcess } from '../../provider-process/provider-process-spawn'
@@ -121,21 +120,16 @@ export async function probeOpenCodeLaunchModelContext(options: {
   child.stdin.end()
   let context: OpenCodeLaunchModelContext | null = null
   let stopped = false
-  const shutdown = new AbortController()
-  const unsubscribeShutdown = onHostShutdown(() =>
-    shutdown.abort(new Error('Application is shutting down'))
-  )
-  const cancelSignal = options.signal
-    ? AbortSignal.any([options.signal, shutdown.signal])
-    : shutdown.signal
   try {
-    cancelSignal.throwIfAborted()
     if (child.pid === undefined && child.ready) {
-      await waitForPromiseWithSignal(awaitProviderChildSpawn(child), cancelSignal)
+      await awaitProviderSpawn(child, options.signal)
     } else if (child.ownerScopeReady) {
-      await waitForPromiseWithSignal(child.ownerScopeReady, cancelSignal)
+      await waitForPromiseWithSignal(child.ownerScopeReady, options.signal)
     }
-    const signal = AbortSignal.any([AbortSignal.timeout(10_000), cancelSignal])
+    const signal = AbortSignal.any([
+      AbortSignal.timeout(10_000),
+      ...(options.signal ? [options.signal] : [])
+    ])
     while (!failed && !signal.aborted && !output.truncated()) {
       const address = output
         .text()
@@ -175,7 +169,6 @@ export async function probeOpenCodeLaunchModelContext(options: {
   } catch {
     context = null
   } finally {
-    unsubscribeShutdown()
     if (spawnSpec.supervised) {
       stopped = await stopSupervisedPreflight(child, closed)
     } else if (unsupervisedChild) {

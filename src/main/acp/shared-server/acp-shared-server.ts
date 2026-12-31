@@ -4,12 +4,13 @@ import type {
   ManagedProviderProcess,
   ProviderProcessExit
 } from '../../provider-process/managed-provider-process'
+import { awaitProviderSpawn } from '../../provider-process/provider-child'
 import type { ProviderSpawnAbsence } from '../../provider-process/provider-executable-missing'
 import type { ProviderAcquisitionConnection } from '../../provider-process/provider-acquisition-starts'
 import type { AuthenticateResponse, InitializeResponse } from '../generated/acp-protocol.generated'
 import type { AcpAgentConnectionOptions } from '../process/acp-agent-connection'
 import { callAcpSession } from '../protocol/acp-session-call'
-import { AcpConnectionClosedError } from '../transport/acp-errors'
+import { AcpConnectionClosedError, AcpRequestTimeoutError } from '../transport/acp-errors'
 import type { AcpJsonRpcPeer } from '../transport/acp-json-rpc-peer'
 import type { AcpSharedServerSpec } from './acp-shared-server-key'
 import { AcpSharedServerLease } from './acp-shared-server-lease'
@@ -43,7 +44,6 @@ export class AcpSharedServer
   private lost?: Error
   private finishExit?: () => void
   private outputEndTimer?: ReturnType<typeof setTimeout>
-  private readonly closedEvent = Promise.withResolvers<void>()
   readonly spawned: Promise<void>
 
   constructor(
@@ -161,7 +161,11 @@ export class AcpSharedServer
       this.initialized = (
         this.pid !== undefined
           ? run()
-          : Promise.race([this.spawned, this.closedEvent.promise]).then(run)
+          : awaitProviderSpawn(
+              this,
+              undefined,
+              () => new AcpRequestTimeoutError('initialize', timeoutMs)
+            ).then(run)
       )
         .catch((err) => {
           this.initialized = undefined
@@ -182,15 +186,8 @@ export class AcpSharedServer
     }
     this.authInFlightCount += 1
     const timeoutMs = this.config.handshakeTimeoutMs ?? HANDSHAKE_TIMEOUT_MS
-    const run = (): Promise<AuthenticateResponse> =>
-      this.closed
-        ? Promise.reject(this.error ?? new AcpConnectionClosedError())
-        : sharedProcess.authenticateSharedServerPeer(this.peer, methodId, timeoutMs)
-    const promise = (
-      this.pid !== undefined
-        ? run()
-        : Promise.race([this.spawned, this.closedEvent.promise]).then(run)
-    )
+    const promise = sharedProcess
+      .authenticateSharedServerPeer(this.peer, methodId, timeoutMs)
       .catch((err) => {
         this.authPromises.delete(methodId)
         this.markRetired()
@@ -255,7 +252,6 @@ export class AcpSharedServer
       return this.closeInFlight
     }
     this.closing ||= this.managed.rootVerdict !== 'exited'
-    this.closedEvent.resolve()
     clearTimeout(this.outputEndTimer)
     this.finishExit?.()
     this.peer.drainNotifications(error)
@@ -295,7 +291,6 @@ export class AcpSharedServer
       this.lost = err
     }
     this.error ??= err
-    this.closedEvent.resolve()
     if (this.closing || this.managed.rootVerdict === 'exited') {
       return
     }
@@ -318,7 +313,6 @@ export class AcpSharedServer
         exit
       })
       this.peer.close(err)
-      this.closedEvent.resolve()
       this.router.clear()
       const active = Array.from(this.leases)
       this.leases.clear()

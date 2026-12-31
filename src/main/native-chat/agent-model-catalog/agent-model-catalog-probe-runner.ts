@@ -4,9 +4,8 @@ import { StringDecoder } from 'node:string_decoder'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 
 import { createOutputSink } from '@orca/process-host/bounded-output-sink'
-import { onHostShutdown } from '../../host/host-shutdown-state'
 import { spawnManagedProviderProcess } from '../../provider-process/managed-provider-process'
-import { awaitProviderChildSpawn } from '../../provider-process/provider-child'
+import { armDeadlineAfterSpawn } from '../../provider-process/provider-child'
 import type { ProviderProcessClosePolicy } from '../../provider-process/provider-process-close'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import { PROVIDER_SUPERVISOR_MAX_STOP_MS } from '../../provider-process/provider-process-supervisor'
@@ -116,28 +115,18 @@ async function runAgentModelCatalogListingOnce(
     options.maxOutputBytes ?? AGENT_MODEL_CATALOG_PROBE_MAX_OUTPUT_BYTES
   )
   const stderrDetail = (): string => providerStderrDetail(managed.stderrTail())
-  let timer: ReturnType<typeof setTimeout> | undefined
+  let cancelTimer = (): void => {}
   let partialTimer: ReturnType<typeof setTimeout> | undefined
   let spawnError: Error | undefined
-  let settled = false
   let onAbort = (): void => {}
-  let unsubscribeShutdown = (): void => {}
   try {
     const text = await new Promise<string>((resolve, reject) => {
-      const resolveOnce = (value: string): void => {
-        settled = true
-        resolve(value)
-      }
-      const rejectOnce = (error: unknown): void => {
-        settled = true
-        reject(error)
-      }
       const fail = (
         message: string,
         reason: AgentModelCatalogProbeFailure,
         failedExit?: ClaudeBackgroundFailedExit
       ): void =>
-        rejectOnce(
+        reject(
           withLostProviderOutcome(
             new AgentModelCatalogProbeError(
               message,
@@ -150,32 +139,16 @@ async function runAgentModelCatalogListingOnce(
         )
       // Required replies already in hand outlive an optional reply that runs out of time or room.
       const failUnlessReady = (message: string, reason: AgentModelCatalogProbeFailure): void =>
-        partialTimer === undefined ? fail(message, reason) : resolveOnce(output.text())
+        partialTimer === undefined ? fail(message, reason) : resolve(output.text())
       onAbort = () =>
         isAgentModelCatalogWorkTimeout(options.signal)
           ? failUnlessReady(`${launch.command} listing timed out`, 'timeout')
           : fail(`${launch.command} listing stopped`, 'stopped')
       options.signal?.addEventListener('abort', onAbort, { once: true })
-      unsubscribeShutdown = onHostShutdown(() =>
-        fail(`${launch.command} listing stopped`, 'stopped')
-      )
-      const armTimer = (): void => {
-        if (settled || timeoutMs === null || timer !== undefined) {
-          return
-        }
-        timer = setTimeout(
-          () =>
-            failUnlessReady(
-              `${launch.command} did not list models within ${timeoutMs}ms`,
-              'timeout'
-            ),
-          timeoutMs
+      if (timeoutMs !== null) {
+        cancelTimer = armDeadlineAfterSpawn(child, timeoutMs, () =>
+          failUnlessReady(`${launch.command} did not list models within ${timeoutMs}ms`, 'timeout')
         )
-      }
-      if (child.pid === undefined && child.ready) {
-        void awaitProviderChildSpawn(child).then(armTimer)
-      } else {
-        armTimer()
       }
       child.stdout.on('data', (chunk: Buffer | string) => {
         output.write(chunk)
@@ -192,15 +165,15 @@ async function runAgentModelCatalogListingOnce(
               )
             }
             if (options.completeOutput?.()) {
-              resolveOnce(output.text())
+              resolve(output.text())
             } else if (partialTimer === undefined && options.partialOutput?.ready(output.text())) {
               partialTimer = setTimeout(
-                () => resolveOnce(output.text()),
+                () => resolve(output.text()),
                 options.partialOutput.timeoutMs
               )
             }
           } catch (error) {
-            rejectOnce(error)
+            reject(error)
           }
         }
       })
@@ -217,7 +190,7 @@ async function runAgentModelCatalogListingOnce(
       // close follows stdout drainage; exit may arrive before the final bytes.
       child.on('close', (code: number | null) => {
         if (code === 0) {
-          resolveOnce(output.text())
+          resolve(output.text())
         } else {
           const detail = stderrDetail()
           fail(
@@ -242,10 +215,8 @@ async function runAgentModelCatalogListingOnce(
   } catch (error) {
     return { ok: false, error, spawnError }
   } finally {
-    settled = true
-    clearTimeout(timer)
+    cancelTimer()
     clearTimeout(partialTimer)
-    unsubscribeShutdown()
     options.signal?.removeEventListener('abort', onAbort)
     await managed.close()
   }
@@ -282,7 +253,7 @@ export async function runAgentModelCatalogSession<C extends AgentModelCatalogPro
     options.timeoutMs === undefined ? AGENT_MODEL_CATALOG_PROBE_TIMEOUT_MS : options.timeoutMs
   throwIfStopped(options.signal, options.label)
   const connection = open()
-  let timer: ReturnType<typeof setTimeout> | undefined
+  let cancelTimer = (): void => {}
   let cleanup: (() => Promise<unknown>) | undefined
   let partial: (() => T) | undefined
   let settled = false
@@ -293,7 +264,6 @@ export async function runAgentModelCatalogSession<C extends AgentModelCatalogPro
     }
   }
   let onAbort = (): void => {}
-  let unsubscribeShutdown = (): void => {}
   const deadline = new Promise<T>((resolve, reject) => {
     const expire = (): void => {
       settled = true
@@ -312,28 +282,15 @@ export async function runAgentModelCatalogSession<C extends AgentModelCatalogPro
       }
     }
     options.signal?.addEventListener('abort', onAbort, { once: true })
-    unsubscribeShutdown = onHostShutdown(() => {
-      settled = true
-      reject(new AgentModelCatalogProbeError(`${options.label} listing stopped`, 'stopped'))
-    })
-    const armTimer = (): void => {
-      if (settled || timeoutMs === null || timer !== undefined) {
-        return
-      }
-      timer = setTimeout(expire, timeoutMs)
-    }
-    if (connection.pid === undefined && connection.spawned) {
-      void connection.spawned.then(armTimer, armTimer)
-    } else {
-      armTimer()
+    if (timeoutMs !== null) {
+      cancelTimer = armDeadlineAfterSpawn(connection, timeoutMs, expire)
     }
   })
   try {
     return await Promise.race([body(connection, ready), deadline])
   } finally {
     settled = true
-    clearTimeout(timer)
-    unsubscribeShutdown()
+    cancelTimer()
     options.signal?.removeEventListener('abort', onAbort)
     if (cleanup) {
       await withTimeout(cleanup(), 1_000, undefined)

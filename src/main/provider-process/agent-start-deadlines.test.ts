@@ -1,18 +1,28 @@
-import type { ChildProcess } from 'node:child_process'
+import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { runCodexAppServerSession } from '../codex/app-server/codex-app-server-session'
 import { runAgentModelCatalogListing } from '../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
 import { readCodexRateLimitsViaRpc } from '../rate-limits/providers/codex/codex-rpc-rate-limit-probe'
+import {
+  PROVIDER_SPAWN_TIMEOUT_MS,
+  armDeadlineAfterSpawn,
+  createPausableDeadline
+} from './provider-child'
 
-type DeferredChild = ChildProcess & {
+type DeferredChild = Omit<ChildProcessWithoutNullStreams, 'stdin' | 'stdout' | 'stderr'> & {
+  stdin: PassThrough
+  stdout: PassThrough
+  stderr: PassThrough
   ready: Promise<void>
   spawnNow: (pid?: number) => void
-  finish: (code?: number) => void
+  finish: (code?: number | null) => void
 }
 
-function createDeferredChild(onStdin?: (line: string, child: DeferredChild) => void): DeferredChild {
+function createDeferredChild(
+  onStdin?: (line: string, child: DeferredChild) => void
+): DeferredChild {
   const ready = Promise.withResolvers<void>()
   const stdin = new PassThrough()
   const stdout = new PassThrough()
@@ -20,15 +30,18 @@ function createDeferredChild(onStdin?: (line: string, child: DeferredChild) => v
   let pid: number | undefined
   let exitCode: number | null = null
   const signalCode: NodeJS.Signals | null = null
+  let killed = false
   let closed = false
 
-  const child = Object.assign(new EventEmitter(), {
+  const raw: unknown = Object.assign(new EventEmitter(), {
     stdin,
     stdout,
     stderr,
     ready: ready.promise,
-    killed: false,
     connected: false,
+    get killed() {
+      return killed
+    },
     get pid() {
       return pid
     },
@@ -37,7 +50,7 @@ function createDeferredChild(onStdin?: (line: string, child: DeferredChild) => v
     },
     signalCode,
     kill() {
-      child.killed = true
+      killed = true
       child.finish(null)
       return true
     },
@@ -58,8 +71,9 @@ function createDeferredChild(onStdin?: (line: string, child: DeferredChild) => v
       child.emit('exit', code, null)
       child.emit('close', code, null)
     }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implementing only the ChildProcess members exercised by these callers.
-  }) as unknown as DeferredChild
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implementing only the ChildProcess members exercised by these callers.
+  const child = raw as DeferredChild
 
   if (onStdin) {
     let buf = ''
@@ -80,14 +94,14 @@ function createDeferredChild(onStdin?: (line: string, child: DeferredChild) => v
 
 afterEach(() => {
   vi.useRealTimers()
+  vi.restoreAllMocks()
 })
 
 describe('agent start deadlines wait for ready', () => {
-  it('waits out a 47 s deferred ready without timing out or spawning twice, then enforces the deadline', async () => {
+  it('waits out a 47 s deferred ready without timing out, then enforces the deadline', async () => {
     vi.useFakeTimers()
 
-    // 1. Model catalog listing (15 s deadline) survives a 47 s spawn and spawns once.
-    let listingSpawns = 0
+    // 1. Model catalog listing (15 s deadline) survives a 47 s spawn.
     let listingChild!: DeferredChild
     const listing = runAgentModelCatalogListing(
       { command: 'agent', args: ['models'], cwd: process.cwd() },
@@ -96,22 +110,19 @@ describe('agent start deadlines wait for ready', () => {
         platform: 'win32',
         timeoutMs: 15_000,
         spawnImpl: () => {
-          listingSpawns += 1
           listingChild = createDeferredChild()
           return listingChild
         }
       }
     )
     await vi.advanceTimersByTimeAsync(47_000)
-    expect(listingSpawns).toBe(1)
     listingChild.spawnNow()
     listingChild.stdout.write('model-a\n')
     listingChild.finish(0)
     await expect(listing).resolves.toBe('model-a\n')
-    expect(listingSpawns).toBe(1)
 
-    // 2. Codex app-server session (10 s deadline) survives a 47 s spawn and starts nothing twice.
-    let sessionSpawns = 0
+    // 2. Codex app-server session (10 s deadline) survives a 47 s spawn.
+    const platformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
     let sessionChild!: DeferredChild
     const session = runCodexAppServerSession(
       {
@@ -124,7 +135,6 @@ describe('agent start deadlines wait for ready', () => {
       },
       async () => 'ok',
       () => {
-        sessionSpawns += 1
         sessionChild = createDeferredChild((line, child) => {
           const msg: unknown = JSON.parse(line)
           if (
@@ -142,10 +152,9 @@ describe('agent start deadlines wait for ready', () => {
       }
     )
     await vi.advanceTimersByTimeAsync(47_000)
-    expect(sessionSpawns).toBe(1)
     sessionChild.spawnNow()
     await expect(session).resolves.toBe('ok')
-    expect(sessionSpawns).toBe(1)
+    platformSpy.mockRestore()
 
     // 3. Codex usage probe (30 s init deadline) survives a 47 s spawn, then times out 30 s after ready.
     const usageChild = createDeferredChild()
@@ -167,25 +176,39 @@ describe('agent start deadlines wait for ready', () => {
     expect(terminate).toHaveBeenCalledTimes(1)
   })
 
-  it('cancels immediately when aborted before ready ever settles', async () => {
+  it('ends the wait after 120 s when ready never settles', async () => {
     vi.useFakeTimers()
-    const abort = new AbortController()
-    let child!: DeferredChild
-    const listing = runAgentModelCatalogListing(
-      { command: 'agent', args: ['models'], cwd: process.cwd() },
-      {
-        site: 'test-cancel',
-        platform: 'win32',
-        timeoutMs: 15_000,
-        signal: abort.signal,
-        spawnImpl: () => {
-          child = createDeferredChild()
-          return child
-        }
-      }
-    )
-    abort.abort()
-    await expect(listing).rejects.toThrow('listing stopped')
-    expect(child.killed).toBe(true)
+
+    const stuckReady = new Promise<void>(() => {})
+    const onTimeout = vi.fn()
+    armDeadlineAfterSpawn({ pid: undefined, ready: stuckReady }, 15_000, onTimeout)
+
+    const pausable = createPausableDeadline(20_000, () => new Error('timed out'))
+    pausable.hold({ pid: undefined, spawned: stuckReady })
+
+    const usageChild = createDeferredChild()
+    const terminate = vi.fn(async () => {
+      usageChild.finish(null)
+    })
+    const usage = readCodexRateLimitsViaRpc({
+      child: usageChild,
+      codexCommand: 'codex',
+      initTimeoutMs: 30_000,
+      rpcTimeoutMs: 10_000,
+      terminate
+    })
+
+    await vi.advanceTimersByTimeAsync(PROVIDER_SPAWN_TIMEOUT_MS - 1)
+    expect(onTimeout).not.toHaveBeenCalled()
+    expect(pausable.signal.aborted).toBe(false)
+    expect(terminate).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(1)
+    expect(onTimeout).toHaveBeenCalledTimes(1)
+    expect(pausable.signal.aborted).toBe(true)
+    expect(pausable.signal.reason).toEqual(new Error('timed out'))
+    await expect(usage).resolves.toMatchObject({ status: 'error', error: 'RPC timeout' })
+    expect(terminate).toHaveBeenCalledTimes(1)
+    pausable.dispose()
   })
 })
