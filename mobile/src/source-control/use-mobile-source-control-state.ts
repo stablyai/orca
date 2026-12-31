@@ -19,7 +19,7 @@ import { useMobileSourceControlSections } from './changes/mobile-source-control-
 import { useMobileSourceControlRunners } from './workflows/use-mobile-source-control-runners'
 import { useMobileSourceControlCreatePrAction } from './review/creation/use-mobile-source-control-create-pr-action'
 import { useKeyboardOcclusion as useMobileSourceControlKeyboardLift } from '../platform/keyboard/keyboard-occlusion'
-import type { RuntimeGitLocalBranches } from '../../../src/shared/worktree/catalog/runtime-worktree-contracts'
+import type { RuntimeGitLocalBranches } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import {
   buildMobileBranchCompareSection,
   canOpenMobileBranchCompareDiff
@@ -66,8 +66,11 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
   const [showBranchPicker, setShowBranchPicker] = useState(false)
   const [localBranches, setLocalBranches] = useState<RuntimeGitLocalBranches | null>(null)
   const [localBranchesError, setLocalBranchesError] = useState<string | null>(null)
-  const [createdPrUrl, setCreatedPrUrl] = useState<string | null>(null)
-  const [createdPrWarning, setCreatedPrWarning] = useState<string | null>(null)
+  const [createdPr, setCreatedPr] = useState<{
+    url: string
+    warning: string | null
+    existing: boolean
+  } | null>(null)
   const [discardTarget, setDiscardTarget] = useState<MobileGitStatusEntry | null>(null)
   const [showActionSheet, setShowActionSheet] = useState(false)
   const [workflowError, setWorkflowError] = useActionError(connState === 'connected')
@@ -276,10 +279,8 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
     setShowBranchPicker,
     localBranches,
     localBranchesError,
-    createdPrUrl,
-    setCreatedPrUrl,
-    createdPrWarning,
-    setCreatedPrWarning,
+    createdPr,
+    setCreatedPr,
     discardTarget,
     setDiscardTarget,
     showActionSheet,

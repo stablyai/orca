@@ -316,6 +316,7 @@
       "keyRow": "Fila de teclas",
       "leaveAppFooter": "Cuándo vuelven los terminales al tamaño de tu equipo. Con «Nunca» se queda el tamaño del teléfono.",
       "leaveAppSaveFailed": "No se guardó tu elección para {{name}}. Vuelve a intentarlo.",
+      "leaveAppNeedsNewerOrca": "Cambiar esto requiere una versión más reciente.",
       "noComputers": "Aún no hay equipos emparejados.",
       "pinchFooter": "Pellizca en una terminal para cambiar el tamaño.",
       "reorderKeys": "Reordenar teclas",
@@ -2008,13 +2009,15 @@
       "denied": "Tu equipo no le dio permiso a Orca para esto.",
       "exists": "Ya existe algo con este nombre.",
       "missing": "Esto ya no está en tu equipo.",
-      "diskFull": "El disco de tu equipo está lleno."
+      "diskFull": "El disco de tu equipo está lleno.",
+      "needsUpdate": "Actualiza Orca en tu equipo para usar esto."
     },
     "offline": {
       "waitingFor": "Esperando a {{host}}",
       "waiting": "Esperando a tu equipo",
       "reconnect": "Reconectar",
-      "nothingChanged": "No se puede conectar con tu equipo. No se cambió nada."
+      "nothingChanged": "No se puede conectar con tu equipo. No se cambió nada.",
+      "mayHaveGoneThrough": "Se perdió la conexión. Puede que se haya completado, así que compruébalo antes de volver a intentarlo."
     },
     "noMatch": {
       "title": "Sin coincidencias",
@@ -3877,6 +3880,7 @@
     "sent": {
       "ready": "Listo",
       "unconfirmed": "No se pudo confirmar el espacio de trabajo",
+      "unconfirmedStart": "No se pudo confirmar el inicio",
       "title": "Nuevos espacios de trabajo",
       "creatingSeveral_one": "Creando {{count}} espacio de trabajo…",
       "creatingSeveral_other": "Creando {{count}} espacios de trabajo…",
@@ -6217,7 +6221,7 @@
       "agentCannotGenerateBranchName": "El agente «{{agent}}» no admite nombres de ramas de Source Control AI. Agentes compatibles: {{agents}}, o «Comando personalizado».",
       "agentCannotGenerateChatName": "El agente «{{agent}}» no admite nombres de chats. Agentes compatibles: {{agents}}, o «Comando personalizado».",
       "noModelForAgent": "No hay ningún modelo disponible para {{label}}.",
-      "planCustomCommandEmpty": "El comando personalizado está vacío. Añade uno en Ajustes → Git → Mensajes de commit con IA.",
+      "planCustomCommandEmpty": "El comando personalizado está vacío. Añade uno en Ajustes → Git y revisión → Valores predeterminados de Source Control AI.",
       "planAgentUnsupported": "El agente «{{agent}}» no admite mensajes de commit con IA.",
       "planModelUnavailable": "El modelo «{{model}}» no está disponible para {{label}}.",
       "planModelWithoutThinking": "El modelo «{{model}}» no admite un nivel de esfuerzo de razonamiento.",
@@ -6389,6 +6393,7 @@
       "orderBy": "Ordenar por",
       "title": "Filtrar y mostrar",
       "done": "Listo",
+      "reset": "Restablecer",
       "repositories": "Repositorios",
       "sort": "Ordenar",
       "project": "Proyecto",
@@ -6491,7 +6496,7 @@
     "filterPickers": {
       "allTeams": "Todos los equipos",
       "changeStatus": "Cambiar estado",
-      "statesFailed": "No se pudieron cargar los estados. Vuelve a abrir para intentarlo de nuevo.",
+      "statesFailed": "No se pudieron cargar los estados.",
       "loadingStates": "Cargando estados…",
       "noStates": "No hay estados disponibles",
       "switchWorkspaceFailed": "No se pudo cambiar de espacio de trabajo",
@@ -6503,18 +6508,11 @@
       "browseProjects": "Explorar proyectos",
       "chooseProject": "Elige un proyecto de GitHub",
       "currentIteration": "Actual",
-      "emptyField": "Vacío",
-      "issueSubtitle": "Issue · {{repository}}{{number}}",
-      "itemSubtitle": "Elemento del proyecto · {{repository}}{{number}}",
       "items": "Elementos",
-      "moreFields_many": "+{{count}} campos",
-      "moreFields_one": "+{{count}} campo",
-      "moreFields_other": "+{{count}} campos",
       "loading": "Cargando proyecto…",
       "noMatches": "Ningún elemento del proyecto coincide.",
       "noField": "Sin {{field}}",
       "noItems": "No hay elementos en el proyecto",
-      "pullRequestSubtitle": "Pull request · {{repository}}{{number}}",
       "linkedPullRequestsOverflow": "+{{count}} más"
     },
     "githubProjectPickers": {
@@ -6654,43 +6652,17 @@
       "viewNumber": "Vista #{{number}}",
       "viewOrder": "Orden de la vista"
     },
-    "projectComments": {
-      "comments_many": "{{count}} comentarios",
-      "comments_one": "{{count}} comentario",
-      "comments_other": "{{count}} comentarios",
-      "discussion": "Conversación",
-      "noComments": "No hay comentarios.",
-      "resolvedCommentBy": "Comentario de {{author}} resuelto",
-      "resolvedThreadBy": "Hilo de {{author}} resuelto",
-      "show": "Mostrar"
-    },
     "projectDetailDrawer": {
       "addRepositoryFromDesktop": "{{repository}} no se ha añadido a Orca. Añade este repositorio desde la aplicación de escritorio y luego actualiza Tareas en el móvil.",
-      "closeItem": "Cerrar elemento",
-      "copyGitHubLink": "Copiar enlace de GitHub",
       "copyRepository": "Copiar repositorio",
-      "createWorkspace": "Crear espacio de trabajo",
       "draftIssue": "Issue en borrador",
       "issue": "Issue",
-      "mergePullRequest": "Hacer merge de la pull request",
-      "mergeRepositoryRequirement": "Para hacer merge, el repositorio debe estar en Orca.",
       "openInGitHub": "Abrir en GitHub",
-      "projectItem": "Elemento del proyecto",
-      "projectSubtitle": "Proyecto de GitHub · {{repository}}{{itemNumber}}",
       "pullRequest": "Pull request",
-      "reopenItem": "Reabrir elemento",
       "repositoryNotInOrca": "Repositorio no está en Orca",
-      "status": "Estado",
-      "type": "Tipo",
-      "workspaceCreationRequirement": "Solo se pueden crear espacios de trabajo a partir de issues y pull requests de GitHub.",
       "notInOrca": "No está en Orca",
       "cloneTo": "Clonar en {{host}}",
       "chooseItsFolder": "Elegir su carpeta…"
-    },
-    "projectMetadataEditors": {
-      "description": "Descripción",
-      "noDescription": "Sin descripción.",
-      "title": "Título"
     },
     "providerPickers": {
       "allRepositories": "Todos los repositorios",
@@ -6877,13 +6849,9 @@
       "addProjectFailed": "Error al agregar el proyecto.",
       "addRepoBeforeCreateWorkspace": "Agrega el repositorio del elemento del proyecto a Orca antes de crear un espacio de trabajo.",
       "expectedProjectUrlOrOwnerNumber": "Se esperaba una URL de proyecto o propietario/número.",
-      "itemNotEditableOnMobile": "Este elemento del proyecto no se puede editar desde el móvil.",
       "loadProjectViewFailed": "Error al cargar la vista del proyecto",
-      "mergePullRequestFailed": "Error al fusionar la pull request",
       "noSupportedViews": "Este proyecto no tiene vistas compatibles.",
       "selectProjectFailed": "Error al seleccionar el proyecto",
-      "updateGitHubItemFailed": "Error al actualizar el elemento de GitHub",
-      "updateItemFailed": "Error al actualizar el elemento",
       "updateStatusFailed": "Error al actualizar el estado"
     },
     "workspaceCreationErrors": {
@@ -9647,7 +9615,7 @@
       "groupBotGone": "Un bot seleccionado ya no está disponible.",
       "groupLocalOnly": "Por ahora los grupos solo admiten bots en este host local.",
       "groupChanged": "El grupo cambió. Vuelve a abrir este cuadro de diálogo e inténtalo de nuevo.",
-      "groupReplierGone": "Elige un miembro actual en Respuestas de la sala.",
+      "groupReplierGone": "Elige un miembro actual en «Respuestas:».",
       "groupEmptyBeforeThread": "Todos los bots han salido de este grupo. Añade un bot antes de iniciar un hilo.",
       "groupNeedsLocalBot": "Este grupo necesita al menos un bot en este equipo.",
       "groupNameTaken": "{{name}} ya está en este grupo. Los miembros necesitan nombres distintos para que las menciones no sean ambiguas.",
@@ -10590,7 +10558,6 @@
       "backToBots": "Volver a bots",
       "newChat": "Nuevo chat",
       "yourChats": "Tus chats",
-      "backLabel": "Bots",
       "reconnecting": "Reconectando con el equipo de {{owner}}…"
     },
     "newAgentChatUnavailable": "No disponible",

@@ -9,10 +9,10 @@ import {
   getPRCommentGroupId,
   getPRCommentGroupRoot,
   type PRCommentGroup
-} from '../../../../../../src/shared/source-control/review-comments/pr-comment-groups'
-import { isBotPRComment } from '../../../../../../src/shared/source-control/review-comments/pr-comment-audience'
+} from '#shared/source-control/review-comments/pr-comment-groups'
+import { isBotPRComment } from '#shared/source-control/review-comments/pr-comment-audience'
 import { canAddRootComment } from './pr-comment-actions'
-import { buildPRCommentsResolutionPrompt } from '../../../../../../src/shared/source-control/review-comments/pr-comments-resolution-prompt'
+import { buildPRCommentsResolutionPrompt } from '#shared/source-control/review-comments/pr-comments-resolution-prompt'
 import { useMobileLaunchAgentLabel } from '../../../../session/agent-launch/use-mobile-launch-agent-label'
 import { useHostProtocolGates } from '../../../../components/host-connection/host-protocol-gates-context'
 import { AgentLaunchNotice } from '../../../../agents/presentation/AgentLaunchNotice'
@@ -60,7 +60,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
     data?.pr.prRepo,
     provider
   )
-  const resolving = useResolveInList(rowActions, commentActions.ready)
+  const resolving = useResolveInList(rowActions, commentActions.ready, groups)
   const drawn = groups.map(resolving.drawn)
   const isFolded = useIsFoldedComment(drawn)
   const unresolved = groups.filter(isUnresolvedThread)

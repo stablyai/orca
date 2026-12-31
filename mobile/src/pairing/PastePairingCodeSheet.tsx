@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import type { PairingOffer } from '../../../src/shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+import type { PairingOffer } from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { MobileStateButton } from '../components/feedback/MobileStateView'
 import { TextInputSheetContent } from '../components/sheets/TextInputModal'

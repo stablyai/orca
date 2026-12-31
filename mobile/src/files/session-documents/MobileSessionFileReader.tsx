@@ -23,7 +23,7 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileCopyResult } from '../../platform/clipboard/use-mobile-copy-feedback'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { stylesSheet } from '../../session/mobile-session-styles'
-import type { DiffComment } from '../../../../src/shared/file-review/diff-comment-types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import type {
   DiffCommentActions,
   DiffSyntaxState,
@@ -118,7 +118,7 @@ function FileReaderDocument({
       })),
     [activeDiffSyntax]
   )
-  const { coloured, revision, onViewableItemsChanged } = useDiffLineColours(
+  const { colourOf, onViewableItemsChanged } = useDiffLineColours(
     diffLanguage ?? 'plaintext',
     activeDiffSyntax ?? NO_LINES,
     diffRows
@@ -166,7 +166,7 @@ function FileReaderDocument({
   const renderDiffLine: ListRenderItem<RenderableDiffLine> = useCallback(
     ({ item, index }) => (
       <DiffLineRow
-        line={coloured?.get(index) ?? item}
+        line={colourOf(index) ?? item}
         title={title}
         index={index}
         comments={
@@ -189,7 +189,7 @@ function FileReaderDocument({
     [
       activeCommentLine,
       cancelComment,
-      coloured,
+      colourOf,
       commentDraft,
       diffCommentActions,
       diffCommentsByLine,
@@ -309,7 +309,6 @@ function FileReaderDocument({
         ) : null}
         <FlatList
           data={activeDiffSyntax ?? plainDiffLines}
-          extraData={revision}
           onViewableItemsChanged={onViewableItemsChanged}
           style={styles.filePreviewScroll}
           contentContainerStyle={styles.filePreviewContent}

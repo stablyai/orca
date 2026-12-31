@@ -237,6 +237,7 @@
       "keyRow": "按鍵列",
       "leaveAppFooter": "終端機何時恢復為電腦尺寸。選擇「永不」則保持手機尺寸。",
       "leaveAppSaveFailed": "{{name}} 的選擇未儲存，請再試一次。",
+      "leaveAppNeedsNewerOrca": "變更此設定需要較新的版本。",
       "noComputers": "尚未配對任何電腦。",
       "pinchFooter": "在終端機中用雙指縮放即可變更大小。",
       "reorderKeys": "調整按鍵順序",
@@ -1897,13 +1898,15 @@
       "denied": "你的電腦未授予 Orca 此權限。",
       "exists": "已有同名項目。",
       "missing": "此內容已不在你的電腦上。",
-      "diskFull": "你的電腦磁碟已滿。"
+      "diskFull": "你的電腦磁碟已滿。",
+      "needsUpdate": "請更新電腦上的 Orca 以使用此功能。"
     },
     "offline": {
       "waitingFor": "正在等待 {{host}}",
       "waiting": "正在等待你的電腦",
       "reconnect": "重新連線",
-      "nothingChanged": "無法連線至你的電腦。沒有任何變更。"
+      "nothingChanged": "無法連線至你的電腦。沒有任何變更。",
+      "mayHaveGoneThrough": "連線已中斷。操作可能已經完成，請先確認再重試。"
     },
     "noMatch": {
       "title": "沒有符合項目",
@@ -3713,6 +3716,7 @@
     "sent": {
       "ready": "已就緒",
       "unconfirmed": "無法確認工作區是否已建立",
+      "unconfirmedStart": "無法確認是否已開始",
       "title": "新工作區",
       "creatingSeveral_one": "正在建立 {{count}} 個工作區…",
       "creatingSeveral_other": "正在建立 {{count}} 個工作區…",
@@ -4974,7 +4978,7 @@
       "backgroundTasksRunning": "背景任務仍在執行。",
       "cancelNotSaved": "無法取消此問題或核准要求。",
       "cannotRunHere": "Orca 無法在此處以聊天方式執行此代理程式。",
-      "capacity": "執行此聊天的電腦上的 Orca 已達到請求上限。請在那臺電腦上更新 Orca，然後重試。",
+      "capacity": "執行此聊天的電腦上的 Orca 已達到請求上限。請在那台電腦上更新 Orca，然後重試。",
       "chatNotFound": "Orca 找不到此聊天。",
       "chatSavedByNewerOrca": "此聊天由更新版本的 Orca 儲存。",
       "clearAfterAnswer": "請先回答代理程式的問題或回應核准要求，然後再執行 /clear。",
@@ -5286,7 +5290,7 @@
   "settings": {
     "aboutScreen": {
       "openLinkFailed": "無法開啟連結，請再試一次。",
-      "socialProfile": "Orca 的 X 帳號",
+      "socialProfile": "Orca 的 X 帳戶",
       "sourceCode": "Orca 原始碼",
       "tagline": "助開發者發揮 100 倍效率的開源代理程式 IDE",
       "title": "關於",
@@ -5983,7 +5987,7 @@
       "openCodeInvalidEvents": "OpenCode 傳回無效的 JSON 事件。",
       "outputTooLarge": "{{label}} CLI 命令產生過多輸出。請檢查代理程式的 CLI 設定，然後再試一次。",
       "planAgentUnsupported": "代理程式「{{agent}}」不支援 AI 提交訊息。",
-      "planCustomCommandEmpty": "自訂命令為空白。請在「設定 → Git → AI 提交訊息」中新增。",
+      "planCustomCommandEmpty": "自訂命令為空白。請在「設定 → Git 與審查 → 原始碼控制 AI 預設值」中新增。",
       "planModelUnavailable": "模型「{{model}}」無法用於 {{label}}。",
       "planModelWithoutThinking": "模型「{{model}}」不支援設定思考強度。",
       "planThinkingLevelInvalid": "思考強度「{{level}}」不適用於 {{model}}。",
@@ -6157,6 +6161,7 @@
       "orderBy": "排序依據",
       "title": "篩選與顯示",
       "done": "完成",
+      "reset": "重設",
       "repositories": "存放庫",
       "sort": "排序",
       "project": "專案",
@@ -6258,7 +6263,7 @@
     "filterPickers": {
       "allTeams": "所有團隊",
       "changeStatus": "更改狀態",
-      "statesFailed": "無法載入狀態。請重新開啟以再試一次。",
+      "statesFailed": "無法載入狀態。",
       "loadingStates": "正在載入狀態…",
       "noStates": "沒有可用的狀態",
       "switchWorkspaceFailed": "無法切換工作區",
@@ -6269,17 +6274,11 @@
       "browseProjects": "瀏覽專案",
       "chooseProject": "選擇 GitHub 專案",
       "currentIteration": "目前",
-      "emptyField": "空白",
-      "issueSubtitle": "議題 · {{repository}}{{number}}",
-      "itemSubtitle": "專案項目 · {{repository}}{{number}}",
       "items": "項目",
-      "moreFields_one": "+{{count}} 個欄位",
-      "moreFields_other": "+{{count}} 個欄位",
       "loading": "正在載入專案…",
       "noMatches": "沒有符合的專案項目。",
       "noField": "無 {{field}}",
       "noItems": "沒有專案項目",
-      "pullRequestSubtitle": "PR · {{repository}}{{number}}",
       "linkedPullRequestsOverflow": "另有 {{count}} 個"
     },
     "githubProjectPickers": {
@@ -6417,42 +6416,17 @@
       "viewNumber": "檢視 #{{number}}",
       "viewOrder": "檢視順序"
     },
-    "projectComments": {
-      "comments_one": "{{count}} 則留言",
-      "comments_other": "{{count}} 則留言",
-      "discussion": "討論",
-      "noComments": "沒有留言。",
-      "resolvedCommentBy": "{{author}} 的留言（已解決）",
-      "resolvedThreadBy": "{{author}} 的討論串（已解決）",
-      "show": "顯示"
-    },
     "projectDetailDrawer": {
       "addRepositoryFromDesktop": "{{repository}} 尚未新增至 Orca。請先從桌面版應用程式新增此存放庫，再重新整理行動版的「任務」頁面。",
-      "closeItem": "關閉項目",
-      "copyGitHubLink": "複製 GitHub 連結",
       "copyRepository": "複製存放庫名稱",
-      "createWorkspace": "建立工作區",
       "draftIssue": "草稿議題",
       "issue": "議題",
-      "mergePullRequest": "合併 PR",
-      "mergeRepositoryRequirement": "必須先將此存放庫新增至 Orca，才能合併。",
       "openInGitHub": "在 GitHub 中開啟",
-      "projectItem": "專案項目",
-      "projectSubtitle": "GitHub 專案 · {{repository}}{{itemNumber}}",
       "pullRequest": "PR",
-      "reopenItem": "重新開啟項目",
       "repositoryNotInOrca": "存放庫不在 Orca 中",
-      "status": "狀態",
-      "type": "類型",
-      "workspaceCreationRequirement": "僅能從 GitHub 議題和 PR 建立工作區。",
       "notInOrca": "不在 Orca 中",
       "cloneTo": "複製到 {{host}}",
       "chooseItsFolder": "選擇其資料夾…"
-    },
-    "projectMetadataEditors": {
-      "description": "描述",
-      "noDescription": "沒有描述。",
-      "title": "標題"
     },
     "providerPickers": {
       "allRepositories": "所有存放庫",
@@ -6587,7 +6561,7 @@
       "hostBusy": "此主機忙碌中，請稍後再試一次。"
     },
     "jiraConnect": {
-      "savedTitle": "Jira 帳號已儲存",
+      "savedTitle": "Jira 帳戶已儲存",
       "refreshFailed": "暫時無法重新整理 Jira。",
       "refreshStillFailed": "仍然無法重新整理 Jira。",
       "savedTargetMoved": "Jira 已儲存，但任務現在使用的是另一台電腦。",
@@ -6637,13 +6611,9 @@
       "addProjectFailed": "新增專案失敗。",
       "addRepoBeforeCreateWorkspace": "建立工作區前，請先將該專案項目的存放庫新增至 Orca。",
       "expectedProjectUrlOrOwnerNumber": "請輸入專案 URL 或 owner/number。",
-      "itemNotEditableOnMobile": "此專案項目無法從行動版編輯。",
       "loadProjectViewFailed": "載入專案檢視失敗",
-      "mergePullRequestFailed": "合併 PR 失敗",
       "noSupportedViews": "此專案沒有支援的檢視。",
       "selectProjectFailed": "選擇專案失敗",
-      "updateGitHubItemFailed": "更新 GitHub 項目失敗",
-      "updateItemFailed": "更新項目失敗",
       "updateStatusFailed": "更新狀態失敗"
     },
     "workspaceCreationErrors": {
@@ -10309,7 +10279,6 @@
       "backToBots": "返回 Bots",
       "newChat": "新聊天",
       "yourChats": "你的聊天",
-      "backLabel": "Bots",
       "reconnecting": "正在重新連線至 {{owner}} 的電腦…"
     },
     "newAgentChatUnavailable": "無法使用",
@@ -10613,7 +10582,7 @@
     "codexLoginExited": "Codex 登入命令已結束，結束代碼為 {{code}}。",
     "codexLoginExitedWithoutCode": "Codex 登入命令已結束，結束代碼未知。",
     "codexLoginWithoutEmail": "Codex 登入已完成，但 Orca 無法取得帳戶的電子郵件地址。",
-    "codexCustomProviderPinned": "~/.codex/config.toml 指定了自訂供應商 {{provider}}，因此 Orca 無法新增 Codex OAuth 帳戶。請繼續以Codex CLI 登入使用此供應商；若要新增 OAuth 帳戶，請先移除 model_provider（或將其設為 \"openai\"）。Orca 未變更你的設定檔。",
+    "codexCustomProviderPinned": "~/.codex/config.toml 指定了自訂供應商 {{provider}}，因此 Orca 無法新增 Codex OAuth 帳戶。請繼續以 Codex CLI 登入使用此供應商；若要新增 OAuth 帳戶，請先移除 model_provider（或將其設為 \"openai\"）。Orca 未變更你的設定檔。",
     "codexSignInTimedOut": "Codex 登入花費太久，未能完成。請再試一次。",
     "codexSignInClosedEarly": "Codex 登入未完成",
     "claudeCliNotFound": "找不到 Claude Code CLI。請安裝 Claude Code，並確認 `claude` 在你的 PATH 中（若剛安裝完畢，請重新啟動 Orca），然後再試一次。",

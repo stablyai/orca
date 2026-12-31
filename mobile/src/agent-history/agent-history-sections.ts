@@ -1,14 +1,14 @@
 import {
   filterAiVaultSessions,
   groupAiVaultSessions
-} from '../../../src/shared/ai-vault/session-display/ai-vault-session-filters'
+} from '#shared/ai-vault/session-display/ai-vault-session-filters'
 import type {
   AiVaultAgent,
   AiVaultScope,
   AiVaultSession,
   AiVaultSessionKind,
   AiVaultSort
-} from '../../../src/shared/ai-vault/contracts/ai-vault-types'
+} from '#shared/ai-vault/contracts/ai-vault-types'
 
 export type MobileAgentHistorySection = {
   key: string

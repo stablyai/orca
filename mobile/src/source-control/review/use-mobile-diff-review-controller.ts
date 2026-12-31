@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useReducer, useState } from 'react'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import type { DiffComment } from '../../../../src/shared/file-review/diff-comment-types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { getWorktreeLabel } from '../../worktree/row-presentation/worktree-label'
@@ -91,16 +91,16 @@ export function useMobileDiffReviewController(input: ControllerInput) {
   const [busyAction, setBusyAction] = useState<string | null>(null)
   const staging = useStagingQueue(hostId, client, worktreeId)
   const worktreeLabel = getWorktreeLabel(name, worktreeId, t)
-  const { screenState, setScreenState, review, statusRevision, readAt, target, loadReviewData } =
-    useMobileDiffReviewSnapshot({
-      client,
-      connState,
-      hostId,
-      worktreeId,
-      commitOid,
-      filter,
-      setActionError
-    })
+  const snapshot = useMobileDiffReviewSnapshot({
+    client,
+    connState,
+    hostId,
+    worktreeId,
+    commitOid,
+    filter,
+    setActionError
+  })
+  const { screenState, setScreenState, review, readAt, target, loadReviewData } = snapshot
 
   // Use git.status for PR head identity; branchCompare’s base ref is not the head.
   const prSidebarBranch = review?.status.branch ?? null
@@ -176,7 +176,8 @@ export function useMobileDiffReviewController(input: ControllerInput) {
     filteredQueue,
     currentIndex,
     review,
-    statusRevision
+    statusReadAt: snapshot.statusReadAt,
+    statusAskedAt: snapshot.statusAskedAt
   })
 
   const unstagedDiffContent = diffState.kind === 'ready' ? diffState.unstagedDiffContent : undefined

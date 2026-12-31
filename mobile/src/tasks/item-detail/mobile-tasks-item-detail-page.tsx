@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { isTasksGitHubUpdateRefusal, TasksGitHubUpdateNotice } from './tasks-github-update-notice'
-import { ActivityIndicator, ScrollView, Text, View } from 'react-native'
+import { ScrollView, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import {
   ChevronLeft,
@@ -27,7 +27,7 @@ import type {
 } from '../mobile-tasks-provider-detail-types'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { spacing, type, type MobilePalette } from '../../theme/mobile-theme'
+import { spacing, type MobilePalette } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { NavBar } from '../../components/nav-bar/NavBar'
@@ -45,7 +45,7 @@ import { ListGroup, ListRow, LIST_LEADING_INSET } from '../../components/list/Li
 import { GitHubReferenceLinks } from '../../components/markdown/links/GitHubReferenceLinks'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { openExternalLink } from '../../platform/external-links/external-link'
-import { classifyCheckOutcome } from '../../../../src/shared/source-control/checks/provider-check-summary'
+import { classifyCheckOutcome } from '#shared/source-control/checks/provider-check-summary'
 import { rowDetail, taskStatusLabel } from './mobile-tasks-item-mapping'
 import { taskItemResultKey } from './github-task-identity'
 import { useTaskDetail } from './use-open-task-item'
@@ -53,6 +53,7 @@ import { useTaskAge } from './use-task-age'
 import { useCommentBoxOverKeyboard } from './use-comment-box-over-keyboard'
 import { taskExternalOpenLabel } from './mobile-tasks-item-comments'
 import { taskItemStateGlyph } from './mobile-tasks-item-state-glyph'
+import { TaskPageHeading } from './task-page-heading'
 import { mobileTasksItemMenuActions } from './mobile-tasks-item-actions'
 import {
   MobileTasksItemDetailContent,
@@ -129,7 +130,7 @@ export function MobileTasksItemDetailPage({
   onOpenSubIssue: (child: LinearIssueChild) => void
   hasSubIssueOpen: boolean
   /** The sub-issues list with the page of the one tapped in it pushed over. */
-  overSubIssues: (list: ReactNode) => ReactNode
+  overSubIssues: (list: ReactNode, onBack: () => void) => ReactNode
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -146,15 +147,16 @@ export function MobileTasksItemDetailPage({
   const barHeight = startWorkspaceBarHeight(model.insets.bottom)
   const { column, lift, scroll } = useCommentBoxOverKeyboard(barHeight, model.insets.bottom)
   const copyKey = mobileTaskCopyKey(item)
-  // Back closes an open checks or sub-issues list before it leaves the item.
-  useBackClaim(() => {
-    if (pager.page) {
+  // Back closes an open checks or sub-issues list before it leaves the item. One already closing counts as left.
+  const back = () => {
+    if (pager.page && !pager.swipe.current.closing) {
       pager.close()
     } else {
       onBack()
     }
     return true
-  })
+  }
+  useBackClaim(back)
   // The list's own line is under this page.
   const offlineLine = <RouteOfflineBanner hasData={detail !== null} asOf={readAt} />
   const main = (
@@ -203,7 +205,7 @@ export function MobileTasksItemDetailPage({
           leading={
             <NavBarButton
               icon={ChevronLeft}
-              onPress={pager.close}
+              onPress={back}
               accessibilityLabel={t('common.back', 'Back')}
             />
           }
@@ -230,7 +232,7 @@ export function MobileTasksItemDetailPage({
       fill
       pager={pager}
       main={main}
-      page={pager.page === 'subIssues' ? overSubIssues(subpage) : subpage}
+      page={pager.page === 'subIssues' ? overSubIssues(subpage, back) : subpage}
     />
   )
 }
@@ -344,31 +346,18 @@ function PageError(props: {
 
 function DetailHeading({ item, merging }: { item: ActionableTaskItem; merging: boolean }) {
   const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const glyph = taskItemStateGlyph(item, colors)
-  const author = authorOf(item)
   const updated = useTaskAge(item.updatedAt)
-  const status = merging
-    ? t('sourceControl.changesHeader.merging', 'Merging')
-    : taskStatusLabel(item, t)
   return (
-    <View style={styles.heading}>
-      <Text style={styles.title} accessibilityRole="header">
-        {item.title}
-      </Text>
-      <View style={styles.meta}>
-        {merging ? (
-          <ActivityIndicator size={14} color={glyph.color} />
-        ) : status ? (
-          <glyph.icon size={14} color={glyph.color} strokeWidth={2.2} />
-        ) : null}
-        <Text style={styles.metaText} numberOfLines={1}>
-          <Text style={[styles.stateWord, { color: glyph.color }]}>{status}</Text>
-          {[author, updated].filter(Boolean).map((part) => ` · ${part}`)}
-        </Text>
-      </View>
-    </View>
+    <TaskPageHeading
+      title={item.title}
+      glyph={taskItemStateGlyph(item, colors)}
+      status={
+        merging ? t('sourceControl.changesHeader.merging', 'Merging') : taskStatusLabel(item, t)
+      }
+      busy={merging}
+      facts={[authorOf(item), updated]}
+    />
   )
 }
 
@@ -506,13 +495,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   fill: { flex: 1, backgroundColor: colors.bgBase },
   clip: { flex: 1, overflow: 'hidden' },
   scroll: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xl },
-  // The scroll already insets 16, so the title sits at x=16 like the PR and commit titles.
-  heading: { paddingTop: spacing.md, gap: spacing.xsm },
-  title: { ...type.detailTitle, color: colors.textPrimary },
-  // Keeps its line while a sub-issue's status is still being read.
-  meta: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 18 },
-  metaText: { flexShrink: 1, fontSize: 13, color: colors.textSecondary },
-  stateWord: { fontWeight: '600' },
   group: { backgroundColor: colors.bgPanel, marginTop: spacing.lg },
   bar: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, backgroundColor: colors.bgBase },
   split: { flexDirection: 'row' }

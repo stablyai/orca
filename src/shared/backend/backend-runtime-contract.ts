@@ -5,6 +5,7 @@ import {
   NotificationEventSchema
 } from './backend-notifications'
 import { CATALOG_BROADCASTS } from './backend-worktree-ipc-channels'
+import { MOBILE_RELAY_STATUSES } from '../remote-runtime/relay/mobile-relay-status'
 import { z } from 'zod'
 import { backendTeamRulesSchema } from './backend-team-rules-contract'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
@@ -242,6 +243,22 @@ export const BackendRuntimeJiraImageResultSchema = lazyZodSchema(() =>
 )
 export type BackendRuntimeJiraImageResult = z.infer<typeof BackendRuntimeJiraImageResultSchema>
 
+export const DesktopMetricsSchema = lazyZodSchema(() =>
+  z.object({
+    mainPid: z.number().int().positive(),
+    browserPids: z.array(z.number().int().positive()),
+    metrics: z
+      .array(
+        z.object({
+          pid: z.number().int().positive(),
+          type: z.string(),
+          cpu: z.object({ percentCPUUsage: z.number() })
+        })
+      )
+      .nonempty()
+  })
+)
+
 export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
   z.discriminatedUnion('op', [
     NotificationEventSchema,
@@ -251,6 +268,7 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       paneKey: z.string(),
       ids: z.array(z.string()).readonly().optional()
     }),
+    z.object({ op: z.literal('appMetrics') }),
     z.object({ op: z.literal('desktopAway') }),
     z.object({
       op: z.literal('uninstall'),
@@ -314,10 +332,54 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       message: z.string(),
       code: z.string().nullable()
     }),
+    z.object({
+      op: z.literal('backgroundRunAwake'),
+      held: z.boolean(),
+      sequence: z.number().int().positive()
+    }),
     z.object({ op: z.literal('sshHolds'), value: z.unknown() }),
+    z.object({ op: z.literal('dashboardPreview'), ptyId: z.string().min(1) }),
     z.object({ op: z.literal('isOwnAppProcess'), pid: z.number().int().positive() }),
     z.object({ op: z.literal('clearServerStorage'), environmentId: z.string().min(1) }),
     z.object({ op: z.literal('clearSshBrowserStorage'), targetId: z.string().min(1) }),
+    z.object({ op: z.literal('bunAotRuntime'), path: z.string().nullable(), held: z.boolean() }),
+    z.object({
+      op: z.literal('mobile'),
+      action: z.discriminatedUnion('kind', [
+        z.object({
+          kind: z.literal('status'),
+          status: z.enum(MOBILE_RELAY_STATUSES),
+          cellUrl: z.string().optional(),
+          clockOffsetMs: z.number().optional()
+        }),
+        z.object({
+          kind: z.literal('pairing'),
+          notification: z.discriminatedUnion('kind', [
+            z.object({
+              kind: z.literal('cli-offer-created'),
+              deviceId: z.string(),
+              scope: z.enum(['mobile', 'runtime']),
+              createdAt: z.number()
+            }),
+            z.object({
+              kind: z.literal('device-paired'),
+              deviceId: z.string(),
+              scope: z.enum(['mobile', 'runtime']),
+              deviceName: z.string(),
+              source: z.enum(['loopback', 'private', 'tailnet', 'public', 'relay']),
+              pairedAt: z.number(),
+              viaAccount: z.literal(true).optional()
+            })
+          ])
+        }),
+        z.object({ kind: z.literal('refused') }),
+        z.object({
+          kind: z.literal('open'),
+          target: z.enum(['background', 'pairing']),
+          environmentId: z.string().min(1).max(256).optional()
+        })
+      ])
+    }),
     z.object({ op: z.literal('profileSaveDelay'), delayed: z.boolean() }),
     z.object({
       op: z.literal('window'),
