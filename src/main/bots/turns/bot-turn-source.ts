@@ -1,6 +1,6 @@
 // Labels a bot's automation runs carry, and which of its home files a turn's edits wrote.
 
-import { resolve, win32 } from 'node:path'
+import { posix, resolve, win32 } from 'node:path'
 import { toolCallMayWriteFiles } from '#shared/agent-session/requests/tool-call-side-effects'
 import { escapeRegex } from '#shared/text/regex-escaping'
 import { botMemoryFactKeys, botMemoryLineKey, type BotMemoryChange } from '#shared/bot-memory-lines'
@@ -27,6 +27,9 @@ import {
 
 const WINDOWS_PATH = /^[a-zA-Z]:[\\/]|^\\\\/
 const SHELL_WORD_BOUNDARY = /[\s'"`<>()=;&|]/
+const SHELL_DIRECTORY_CHANGE =
+  /(?<=^|[;&|\s('"`])(?:cd|chdir|pushd|popd|set-location)(?=\s|$|[;&|])/i
+const SHELL_EXPANSION = /[$%~*?`]/
 const DIRECT_PATH_TOOLS = new Set(['Edit', 'MultiEdit', 'Write', 'str_replace'])
 const HOME_NAME_PATTERN = { 'MEMORY.md': /memory\.md/i, 'SOUL.md': /soul\.md/i } as const
 
@@ -108,27 +111,71 @@ function mayTouchHomeFile(
   )
 }
 
-function matchesShellPath(text: string, end: number, base: string, target: string): boolean {
+function matchesShellPath(
+  text: string,
+  end: number,
+  base: string,
+  target: string,
+  changedAt: number
+): boolean {
+  const quote = text[end]
+  const quoted = quote === '"' || quote === "'"
+  const expands = (part: string): boolean =>
+    SHELL_EXPANSION.test(part) || (!quoted && /[[{]/.test(part))
+  const matches = (word: string, substituted = false): boolean => {
+    const path = word.replace(/(^|\/)[*?]+(?=[^/*?]+$)/, '$1')
+    if (matchesHomeTarget(base, path, target)) {
+      return true
+    }
+    const moved = changedAt !== -1 && changedAt < end && !/^(?:\/|[^/]+:)/.test(path)
+    if (!moved && !substituted && !expands(path)) {
+      return false
+    }
+    // After a directory change or expansion only the literal suffix can rule out the home file.
+    const parts = path.split('/')
+    const expansion = parts.findLastIndex(expands)
+    const suffix =
+      expansion === parts.length - 1
+        ? parts[expansion].split(/[}%]/).at(-1)!
+        : posix.resolve('/', parts.slice(expansion + 1).join('/'))
+    return WINDOWS_PATH.test(target)
+      ? target.replaceAll('\\', '/').endsWith(suffix.toLowerCase())
+      : target.endsWith(suffix)
+  }
   let start = end
   while (start > 0 && !SHELL_WORD_BOUNDARY.test(text[start - 1])) {
     start--
   }
   // A quoted redirect names one file. Other quotes may enclose a whole command.
-  const quote = text[end]
-  if (quote === '"' || quote === "'") {
+  if (quoted) {
     const opening = text.lastIndexOf(quote, end - 1)
     if (opening !== -1 && opening + 1 < start) {
-      const hit = matchesHomeTarget(base, text.slice(opening + 1, end), target)
+      const span = text.slice(opening + 1, end)
       let before = opening - 1
       while (before >= 0 && /\s/.test(text[before])) {
         before--
       }
-      if (hit || text[before] === '>') {
-        return hit
+      if (text[before] === '>') {
+        return matches(span)
+      }
+      const command =
+        /[<>;&|]/.test(span) || span.split('/').some((part) => /\s/.test(part) && expands(part))
+      if (command ? matchesHomeTarget(base, span, target) : matches(span)) {
+        return true
       }
     }
   }
-  return matchesHomeTarget(base, text.slice(start, end), target)
+  // A closing quote or substitution can be glued to a path, e.g. "$PWD"/SOUL.md.
+  const word = text.slice(start, end)
+  const prefix = quoted && text[start - 1] === quote ? start - 2 : start - 1
+  if (text[prefix] === '"' && prefix > 0 && word.startsWith('/')) {
+    const opening = text.lastIndexOf('"', prefix - 1)
+    const joined = text.slice(opening + 1, prefix)
+    if (opening !== -1 && matches(joined + word)) {
+      return true
+    }
+  }
+  return matches(word, word.startsWith('/') && (text[prefix] === ')' || text[prefix] === '`'))
 }
 
 /** A possible home edit is enough to reset what a compacted transcript may still say. */
@@ -145,6 +192,7 @@ export function turnMayTouchHomeFile(
       if (command && HOME_NAME_PATTERN[name].test(command)) {
         const windows = WINDOWS_PATH.test(target)
         const text = windows ? command.replaceAll('\\', '/') : command
+        const changedAt = text.search(SHELL_DIRECTORY_CHANGE)
         const cwd = stringField(body.input, 'cwd') ?? stringField(body.input, 'workdir') ?? '.'
         const base = homeTarget(folder, cwd)
         const absolute = escapeRegex(windows ? target.replaceAll('\\', '/') : target)
@@ -154,7 +202,10 @@ export function turnMayTouchHomeFile(
           windows ? 'gi' : 'g'
         )
         for (const match of text.matchAll(reference)) {
-          if (!match[1] || matchesShellPath(text, match.index + name.length, base, target)) {
+          if (
+            !match[1] ||
+            matchesShellPath(text, match.index + name.length, base, target, changedAt)
+          ) {
             return toolCallMayWriteFiles('shell', { command: text })
           }
         }
