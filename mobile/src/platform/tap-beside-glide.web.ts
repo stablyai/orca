@@ -8,6 +8,8 @@ const LONG_PRESS_MS = 400
 const GLIDING_MS = 250
 // A tap's click lands right behind its lift.
 const CLICK_MS = 50
+// One that comes this much later still belongs to a tap answered here.
+const LATE_CLICK_MS = 500
 
 type Tap = { target: Element; x: number; y: number; down: TouchEvent }
 
@@ -48,8 +50,12 @@ export function startTappingBesideGlides(): void {
   }
   const scrolledAt = new WeakMap<EventTarget, number>()
   let lastScrollAt = Number.NEGATIVE_INFINITY
+  // The finger that is down, while it may still be tapping.
   let tap: Tap | null = null
-  let sent = false
+  let lastDown: TouchEvent | null = null
+  // The last tap, until its click comes.
+  let lifted: Tap | null = null
+  let answeredAt = Number.NEGATIVE_INFINITY
   const listen = { capture: true, passive: true }
   const isRecent = (at = Number.NEGATIVE_INFINITY): boolean => performance.now() - at < GLIDING_MS
   const isInGlide = (target: Element): boolean => {
@@ -74,7 +80,8 @@ export function startTappingBesideGlides(): void {
     'touchstart',
     (down) => {
       const { target, touches } = down
-      sent = false
+      lastDown = down
+      answeredAt = Number.NEGATIVE_INFINITY
       tap =
         touches.length === 1 &&
         target instanceof Element &&
@@ -98,15 +105,24 @@ export function startTappingBesideGlides(): void {
   document.addEventListener(
     'touchend',
     (up) => {
-      const lifted = tap
-      if (!lifted || up.timeStamp - lifted.down.timeStamp > LONG_PRESS_MS) {
+      const ended = tap
+      tap = null
+      if (!ended || up.timeStamp - ended.down.timeStamp > LONG_PRESS_MS) {
         return
       }
+      lifted = ended
       setTimeout(() => {
-        if (tap === lifted && !lifted.down.defaultPrevented && !up.defaultPrevented) {
-          sent = true
-          sendClick(lifted)
+        if (lifted !== ended) {
+          return
         }
+        lifted = null
+        if (ended.down.defaultPrevented || up.defaultPrevented) {
+          return
+        }
+        if (lastDown === ended.down) {
+          answeredAt = performance.now()
+        }
+        sendClick(ended)
       }, CLICK_MS)
     },
     listen
@@ -118,9 +134,10 @@ export function startTappingBesideGlides(): void {
       if (!event.isTrusted || event.detail === 0) {
         return
       }
-      tap = null
-      if (sent) {
+      lifted = null
+      if (performance.now() - answeredAt < LATE_CLICK_MS) {
         // The browser's own, too late: this tap has had its click.
+        answeredAt = Number.NEGATIVE_INFINITY
         event.preventDefault()
         event.stopImmediatePropagation()
       }

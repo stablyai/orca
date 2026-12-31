@@ -99,22 +99,18 @@ function withoutAgentState(row: Worktree): Worktree {
   return keptLine ? { ...rest, keptLine } : rest
 }
 
-/** Notes the last accepted row write a list was read after; one that saw no new write stays the same data. */
-function withWritesSeen<List extends object>(
-  list: List & { writesSeen?: number },
-  writesSeen: number
-): List & { writesSeen?: number } {
-  return (list.writesSeen ?? 0) === writesSeen ? list : { ...list, writesSeen }
-}
+/** `writesSeen`: the last accepted row write it was read after. */
+type HostWorktreeCatalog = WorktreeCatalogSnapshot & { writesSeen?: number }
 
 export const hostWorktreeCatalogQuery = defineHostQuery<
   typeof NO_HOST_LIST_INPUT,
-  WorktreeCatalogSnapshot & { writesSeen?: number }
+  HostWorktreeCatalog
 >({
   family: 'worktree.ps',
   fetch: async (client, _target, _input, previous) => {
     const writesSeen = acceptedRowWrites()
-    return withWritesSeen(await readWorktreeCatalogSnapshot(client, previous), writesSeen)
+    const catalog: HostWorktreeCatalog = await readWorktreeCatalogSnapshot(client, previous)
+    return (catalog.writesSeen ?? 0) === writesSeen ? catalog : { ...catalog, writesSeen }
   },
   staleTime: HOST_LIST_POLL_MS,
   gcTime: 30 * 60_000,
@@ -150,19 +146,22 @@ export const hostWorktreeCatalogKey = (hostId: string) =>
   hostQueryKey(hostId, hostWorktreeCatalogQuery.family, HOST_LIST_TARGET, NO_HOST_LIST_INPUT)
 
 /** The host's catalog as this JS world last read it, or null; a copy, since screens may sort it in place. */
-export function cachedHostWorktrees(
+export function cachedHostCatalog(
   queryClient: QueryClient,
   hostId: string | undefined
-): Worktree[] | null {
+): { worktrees: Worktree[]; writesSeen: number } | null {
   if (!hostId) {
     return null
   }
-  const cached =
-    queryClient.getQueryData<WorktreeCatalogSnapshot>(hostWorktreeCatalogKey(hostId)) ??
-    // Native Home's last read, for the wide layout's host list beside it; shown only, never a delta base.
-    queryClient.getQueryData<{ catalog?: WorktreeCatalogSnapshot }>(homeWorktreeCountsKey(hostId))
-      ?.catalog
-  return cached ? [...cached.worktrees] : null
+  const own = queryClient.getQueryData<HostWorktreeCatalog>(hostWorktreeCatalogKey(hostId))
+  // Native Home's last read, for the wide layout's host list beside it; shown only, never a delta base.
+  const home = queryClient.getQueryData<{ catalog?: WorktreeCatalogSnapshot; writesSeen?: number }>(
+    homeWorktreeCountsKey(hostId)
+  )
+  const worktrees = (own ?? home?.catalog)?.worktrees
+  return worktrees
+    ? { worktrees: [...worktrees], writesSeen: (own ?? home)?.writesSeen ?? 0 }
+    : null
 }
 
 const serverRowSnapshots = {
@@ -200,14 +199,13 @@ export function hostServerWorkspacesInput(hostCapabilities: readonly string[] | 
 export const hostServerWorkspacesQuery = defineHostQuery<{ deltas: boolean }, ServerWorkspaces>({
   family: 'relayHosts.workspaces',
   fetch: async (client, _target, input, previous) => {
-    const writesSeen = acceptedRowWrites()
     // Yield a microtask so relayHostsFeed processes relayHostsChanged before readAll() reads its snapshot.
     await Promise.resolve()
     const snapshots = input.deltas ? serverRowSnapshots.deltas : serverRowSnapshots.full
     const fetched = await fetchServerWorkspaces(client, snapshots)
     const held = previous ?? NO_SERVER_WORKSPACES
     if (fetched) {
-      return withWritesSeen(applyServerWorkspaces(held, fetched), writesSeen)
+      return applyServerWorkspaces(held, fetched)
     }
     const worktrees = withoutEmptyChatRows(held.worktrees)
     return worktrees === held.worktrees ? held : { ...held, worktrees }

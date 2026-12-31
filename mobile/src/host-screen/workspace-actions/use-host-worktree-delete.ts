@@ -127,7 +127,7 @@ export function useHostWorktreeDelete(args: {
     state
   )
   const reportUnreachable = useUnreachableReport(reportDeleteFailure)
-  const { desktopRepos, serverWorkspaces, setActionError } = state
+  const { clientRef, desktopRepos, serverWorkspaces, setActionError } = state
   const [archiveTrustRequest, setArchiveTrustRequestState] =
     useState<ArchiveHookTrustRequest | null>(null)
   // Read synchronously when a second delete resolves while a prompt is up.
@@ -256,8 +256,12 @@ export function useHostWorktreeDelete(args: {
         )
         return
       }
-      // One prompt at a time; a later delete waiting on trust is left undone.
-      if (screenGoneRef.current || onThisDesktop(archiveTrustRequestRef.current)) {
+      // One prompt at a time, for the computer on screen; another delete waiting on trust is left undone.
+      if (
+        screenGoneRef.current ||
+        clients.desktopClient !== clientRef.current ||
+        onThisDesktop(archiveTrustRequestRef.current)
+      ) {
         restoreRow({ ...clients, item })
         return
       }
@@ -271,6 +275,7 @@ export function useHostWorktreeDelete(args: {
       })
     },
     [
+      clientRef,
       desktopRepos,
       listElsewhere,
       onThisDesktop,

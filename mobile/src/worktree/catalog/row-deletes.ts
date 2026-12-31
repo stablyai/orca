@@ -36,11 +36,12 @@ export const rowDeletes = (): ReadonlyMap<string, RowDeletes> => deletesByHost
 
 export const useRowDeletes = () => useSyncExternalStore(subscribe, rowDeletes, rowDeletes)
 
-/** `writesSeen`: the last accepted write these rows were read after. `hostId`: the server they are all on. */
+/** `writesSeen`: the last accepted write these rows were read after, by server when each was read on its own.
+ *  `hostId`: the server they are all on. */
 export function withoutDeletedRows(
   rows: readonly Worktree[],
   deletes: RowDeletes | undefined,
-  writesSeen = 0,
+  writesSeen: number | Readonly<Record<string, number>> = 0,
   hostId?: Worktree['hostId']
 ): readonly Worktree[] {
   if (!deletes?.size) {
@@ -48,7 +49,8 @@ export function withoutDeletedRows(
   }
   const isListed = (row: Worktree): boolean => {
     const identity = { worktreeId: row.worktreeId, hostId: hostId ?? row.hostId }
-    return (deletes.get(getWorktreeRowIdentity(identity)) ?? 0) <= writesSeen
+    const seen = typeof writesSeen === 'number' ? writesSeen : writesSeen[identity.hostId ?? '']
+    return (deletes.get(getWorktreeRowIdentity(identity)) ?? 0) <= (seen ?? 0)
   }
   return rows.every(isListed) ? rows : rows.filter(isListed)
 }
