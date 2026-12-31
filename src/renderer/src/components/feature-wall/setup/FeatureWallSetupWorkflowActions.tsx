@@ -150,6 +150,7 @@ export function SetupScriptAction(): React.JSX.Element {
     openSettingsTarget({
       pane: 'repo',
       repoId: repo.id,
+      hostId: getRepoExecutionHostId(repo),
       sectionId: getRepositoryLocalCommandsSectionId(repo.id)
     })
     closeModal()
