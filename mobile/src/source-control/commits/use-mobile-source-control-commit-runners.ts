@@ -1,7 +1,7 @@
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import type { GitPushTarget } from '#shared/worktree/types'
 import { translate } from '../../i18n/mobile-i18n'
-import { isOfflineRefusal } from '../../query/offline-refusal'
+import { isOfflineRefusal, lostWriteText } from '../../query/offline-refusal'
 import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
 import type { LoadStatusOptions } from '../changes/mobile-source-control-screen-state'
 import { UnconfirmedCommitError } from './unconfirmed-commit'
@@ -10,6 +10,7 @@ import type {
   RecordMobileCommitFailure
 } from './mobile-commit-failure-recovery'
 import type { SendMobileGitRequest } from '../git/mobile-git-request'
+import { runMobileGitSteps } from '../git/use-mobile-git-requests'
 
 type GitStep = { method: string; params?: Record<string, unknown> }
 type RunGitWorkflow = (
@@ -132,9 +133,10 @@ export function useMobileSourceControlCommitRunners(params: Params) {
         }
         triggerError()
         const errorMessage =
-          err instanceof Error
+          lostWriteText(err) ??
+          (err instanceof Error
             ? err.message
-            : translate('sourceControl.commitRunners.actionFailed', 'Source control action failed')
+            : translate('sourceControl.commitRunners.actionFailed', 'Source control action failed'))
         const mayHaveCommitted = didCommit || err instanceof UnconfirmedCommitError
         if (!mayHaveCommitted && !isOfflineRefusal(err)) {
           recordCommitFailure({ error: errorMessage, commitMessage: message, stagedEntries })
@@ -173,11 +175,9 @@ export function useMobileSourceControlCommitRunners(params: Params) {
 
   const runCommitSequence = useCallback(
     async (actionId: string, afterCommit: GitStep[]) => {
-      return await runCommitFollowUps(actionId, async () => {
-        for (const step of afterCommit) {
-          await sendGitRequest(step.method, step.params)
-        }
-      })
+      return await runCommitFollowUps(actionId, () =>
+        runMobileGitSteps(sendGitRequest, afterCommit)
+      )
     },
     [runCommitFollowUps, sendGitRequest]
   )

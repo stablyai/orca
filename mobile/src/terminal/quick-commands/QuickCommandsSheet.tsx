@@ -268,6 +268,7 @@ export function QuickCommandsSheet(props: Props) {
             loading={loading}
             disabled={!ready}
             error={error}
+            onRetry={retry}
             onQueryChange={setQuery}
             onLaunch={handleLaunch}
             onEdit={openEditor}

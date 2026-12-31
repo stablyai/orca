@@ -29,7 +29,11 @@ import { RouteLeftContext, RouteShownContext, useRouteShown } from '../../naviga
 import { GLASS_ON } from '../glass/glass-surface'
 import { layout } from '../../theme/mobile-theme'
 import { REDUCED_MOTION_FADE_MS } from '../motion/sheet-motion-values'
-import { CoveredSheetPage, PagerScrollContext } from '../nav-bar/sheet-page-scroll'
+import {
+  CoveredSheetPage,
+  PagerScrollContext,
+  SheetFillContext
+} from '../nav-bar/sheet-page-scroll'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { KeyedBottomDrawer } from './keyed-bottom-drawer'
 import { InsideBottomDrawerContext } from './bottom-drawer-modal-host-scope'
@@ -208,6 +212,8 @@ export function OptionPager(props: {
   const styles = useThemedStyles(stylesSheet)
   const [width, setWidth] = useState(0)
   const [mainHeight, setMainHeight] = useState<number | null>(null)
+  // The most a sheet shows at once: held any taller, a short page could be scrolled out of sight.
+  const sheetRoom = useContext(SheetFillContext)?.height ?? Infinity
   const { slide, swipe, reducedMotion } = props.pager
   const pageOpen = props.page !== null
   const box = useRef<HostInstance>(null)
@@ -279,7 +285,7 @@ export function OptionPager(props: {
       style={[
         styles.pager,
         styles.overGutter,
-        pageOpen && mainHeight !== null && { minHeight: mainHeight }
+        pageOpen && mainHeight !== null && { minHeight: Math.min(mainHeight, sheetRoom) }
       ]}
       onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
     >

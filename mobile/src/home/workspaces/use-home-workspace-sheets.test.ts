@@ -220,9 +220,13 @@ it('opens the update page only while the list is still on screen', async () => {
   expect(page.pushed).toEqual(['/h/b'])
 })
 
-it('keeps a running delete mounted but paused while its computer checks or needs an update', async () => {
+// Data loss: pausing closes Rename, and the typed name goes with it.
+it('keeps an open sheet through a reconnect, and pauses it when its computer needs an update', async () => {
   await swipeOnB()
   await act(async () => page.mounted.get('b')?.onOpenChange('b', true))
+  expect(page.mounted.get('b')?.paused).toBe(false)
+  page.gates = { compatVerdict: { kind: 'ok' }, statusPending: true }
+  await redraw()
   expect(page.mounted.get('b')?.paused).toBe(false)
   page.gates = { compatVerdict: { kind: 'blocked' }, statusPending: false }
   await redraw()
