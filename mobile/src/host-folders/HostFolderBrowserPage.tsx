@@ -302,13 +302,14 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexGrow: 0,
     flexShrink: 1,
     backgroundColor: colors.sheetGroup,
-    borderRadius: radii.surface,
+    borderRadius: radii.group,
     overflow: 'hidden'
   },
   separator: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.borderSubtle,
-    marginLeft: LIST_LEADING_INSET
+    backgroundColor: colors.separator,
+    marginLeft: LIST_LEADING_INSET,
+    marginRight: spacing.lg
   },
   pressed: { opacity: feedback.pressedOpacity },
   error: {
