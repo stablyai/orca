@@ -91,6 +91,8 @@ function BrowserPasswordSavePopover({
           className="space-y-3 p-3"
           onSubmit={(event) => {
             event.preventDefault()
+            // The address bar around this popover is a form too, and would navigate.
+            event.stopPropagation()
             respond('save')
           }}
         >
