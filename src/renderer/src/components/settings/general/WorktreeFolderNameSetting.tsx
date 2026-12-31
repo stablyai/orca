@@ -19,6 +19,14 @@ import {
   useHostSetting,
   useSettingsHostLabel
 } from '../host-scope/use-host-setting'
+import {
+  beginWorktreeFolderNameWrite,
+  createWorktreeFolderNameDraftState,
+  editWorktreeFolderNameDraft,
+  settleWorktreeFolderNameWrite,
+  syncSavedWorktreeFolderNameDraft,
+  type WorktreeFolderNameDraftState
+} from './worktree-folder-name-draft'
 import { useTranslate } from '@/i18n/use-translate'
 
 type Translate = ReturnType<typeof useTranslate>
@@ -102,12 +110,20 @@ export function WorktreeFolderNameSetting({
   })
   const saved =
     pattern.setting.state === 'ready' ? pattern.setting.value : DEFAULT_WORKTREE_FOLDER_NAME_PATTERN
-  // Drafts keep an invalid pattern on screen without saving it; external reloads still replace them.
+  // Drafts keep an invalid pattern on screen without saving it; failed writes restore the last confirmed value.
   const [draft, setDraft] = useState(saved)
-  const lastSavedRef = useRef(saved)
+  const draftStateRef = useRef<WorktreeFolderNameDraftState | null>(null)
+  const mountedRef = useRef(true)
   useEffect(() => {
-    if (saved !== lastSavedRef.current) {
-      lastSavedRef.current = saved
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+  useEffect(() => {
+    if (!draftStateRef.current) {
+      draftStateRef.current = createWorktreeFolderNameDraftState(saved)
+    } else if (syncSavedWorktreeFolderNameDraft(draftStateRef.current, saved)) {
       setDraft(saved)
     }
   }, [saved])
@@ -145,9 +161,20 @@ export function WorktreeFolderNameSetting({
         onChange={(event) => {
           const next = event.target.value
           setDraft(next)
+          if (!draftStateRef.current) {
+            draftStateRef.current = createWorktreeFolderNameDraftState(saved)
+          }
+          const state = draftStateRef.current
           if (parseWorktreeFolderNamePattern(next).ok) {
-            lastSavedRef.current = next
-            void pattern.update(next)
+            const writeId = beginWorktreeFolderNameWrite(state, next)
+            void pattern.update(next).then((ok) => {
+              const restored = settleWorktreeFolderNameWrite(state, writeId, next, ok)
+              if (restored !== null && mountedRef.current) {
+                setDraft(restored)
+              }
+            })
+          } else {
+            editWorktreeFolderNameDraft(state, next)
           }
         }}
         placeholder={DEFAULT_WORKTREE_FOLDER_NAME_PATTERN}

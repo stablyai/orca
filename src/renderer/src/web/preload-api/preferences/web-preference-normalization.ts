@@ -213,25 +213,36 @@ export function isStoredSettingsObject(raw: string | null): boolean {
   }
 }
 
-/** Workspace root and nesting settings owned by the paired serving host. */
+type RuntimeWorkspaceDirectorySettingKey =
+  | 'workspaceDir'
+  | 'nestWorkspaces'
+  | 'worktreeFolderNamePattern'
+
+/** Workspace root, nesting and folder name settings owned by the paired serving host. */
 export function runtimeWorkspaceDirectorySettings(
-  settings: Partial<Pick<GlobalSettings, 'workspaceDir' | 'nestWorkspaces'>>
-): Partial<Pick<GlobalSettings, 'workspaceDir' | 'nestWorkspaces'>> {
+  settings: Partial<Pick<GlobalSettings, RuntimeWorkspaceDirectorySettingKey>>
+): Partial<Pick<GlobalSettings, RuntimeWorkspaceDirectorySettingKey>> {
   return {
     ...(typeof settings.workspaceDir === 'string' ? { workspaceDir: settings.workspaceDir } : {}),
     ...(typeof settings.nestWorkspaces === 'boolean'
       ? { nestWorkspaces: settings.nestWorkspaces }
+      : {}),
+    ...(typeof settings.worktreeFolderNamePattern === 'string'
+      ? { worktreeFolderNamePattern: settings.worktreeFolderNamePattern }
       : {})
   }
 }
 
 export function runtimeWorkspaceDirectorySettingUpdates(
   updates: Partial<GlobalSettings>
-): Partial<Pick<GlobalSettings, 'workspaceDir' | 'nestWorkspaces'>> {
+): Partial<Pick<GlobalSettings, RuntimeWorkspaceDirectorySettingKey>> {
   return {
     ...(typeof updates.workspaceDir === 'string' ? { workspaceDir: updates.workspaceDir } : {}),
     ...(typeof updates.nestWorkspaces === 'boolean'
       ? { nestWorkspaces: updates.nestWorkspaces }
+      : {}),
+    ...(typeof updates.worktreeFolderNamePattern === 'string'
+      ? { worktreeFolderNamePattern: updates.worktreeFolderNamePattern }
       : {})
   }
 }
