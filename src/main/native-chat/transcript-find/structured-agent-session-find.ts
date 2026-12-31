@@ -176,10 +176,21 @@ export async function findInStructuredAgentSession(
   try {
     opened = await openFindRows(reads, cache, signal)
     const { rows } = opened
+    const contextOf = async (sequence: number) => {
+      const { contextBefore } = await reads.findContext(sequence, signal)
+      signal?.throwIfAborted()
+      return contextBefore
+    }
     const { counts, complete, firstHit } = await countRows(cache, opened, input, signal)
     if (input.firstOnly) {
       const match = firstHit
-        ? { itemId: firstHit.itemId, sequence: firstHit.sequence, occurrence: 0, index: -1 }
+        ? {
+            itemId: firstHit.itemId,
+            sequence: firstHit.sequence,
+            contextBefore: await contextOf(firstHit.sequence),
+            occurrence: 0,
+            index: -1
+          }
         : null
       return { totalMatches: 0, complete: false, match, before: 0, covered: [] }
     }
@@ -214,12 +225,18 @@ export async function findInStructuredAgentSession(
       }
       total += count
     }
+    // Only the last drawn message can lack its replies.
+    const end = covered.at(-1)
+    if (end?.count) {
+      end.contextBefore = await contextOf(end.sequence)
+    }
     const match =
       hitRow === -1
         ? null
         : {
             itemId: rows[hitRow].itemId,
             sequence: rows[hitRow].sequence,
+            contextBefore: await contextOf(rows[hitRow].sequence),
             occurrence: (index ?? hitStart) - hitStart,
             index: index ?? hitStart
           }

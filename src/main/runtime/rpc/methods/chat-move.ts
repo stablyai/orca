@@ -18,14 +18,13 @@ import {
   commitStructuredAgentSessionCreate
 } from './structured-sessions/creation/structured-agent-session-create'
 import {
-  ChatMoveCreateParams,
+  type ChatMoveCreateParams,
   ChatMoveIdentity,
-  ChatMoveLockParams,
-  ChatMoveFinishParams
+  type ChatMoveLockParams
 } from '#shared/rpc-contract/chat-move/chat-move-params'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { loadOrCreateHostInstallationId } from '../../hosts/platform-probe/host-descriptor'
-import { defineMethod, defineStreamingMethod, type RpcContext } from '../core'
+import { defineStreamingMethod, type RpcContext } from '../core'
 import { isPersonCaller } from './orchestration/access/worker-approval-access'
 
 async function forPerson<T>(ctx: RpcContext, run: () => Promise<T>) {
@@ -65,7 +64,11 @@ async function moveHost(ctx: RpcContext, identity: ChatMoveIdentity, side: 'sour
   return requireInstalledStructuredHost(ctx, side === 'source' ? identity.sessionId : undefined)
 }
 
-async function targetAnswer(host: Host, identity: ChatMoveIdentity, action: 'decision' | 'cancel') {
+export async function targetAnswer(
+  host: Host,
+  identity: ChatMoveIdentity,
+  action: 'decision' | 'cancel'
+) {
   return host.serialize(identity.targetSessionId, async () => {
     const answer = await host.deps.store.moveChat({ action, identity })
     if (answer !== 'arrived' && answer !== 'cancelled' && answer !== 'absent') {
@@ -73,6 +76,106 @@ async function targetAnswer(host: Host, identity: ChatMoveIdentity, action: 'dec
     }
     return answer
   })
+}
+
+export async function lock(ctx: RpcContext, params: ChatMoveLockParams) {
+  const { proof, label } = params
+  const identity = ChatMoveIdentity.strip().parse(params)
+  const host = await moveHost(ctx, identity, 'source')
+  const { sessionId } = identity
+  return host.serialize(sessionId, async () => {
+    const save = () => host.deps.store.moveChat({ action: 'lock', identity, proof, label })
+    const state = host.deps.store.chatMove(sessionId)
+      ? await save()
+      : await host.withClosedMoveJournal(sessionId, async () => {
+          const hasUnreadMail = await checkSource(ctx, host, sessionId)
+          const saved = await save()
+          // Mail can land while the journal worker saves the lock.
+          if (saved === 'locked' && hasUnreadMail()) {
+            const released = await host.deps.store.moveChat({ action: 'release', identity })
+            if (released !== 'released') {
+              throw new Error('chat_move_changed')
+            }
+            throw new Error('chat_move_busy')
+          }
+          return saved
+        })
+    if (state !== 'locked' && state !== 'moved') {
+      throw new Error('chat_move_changed')
+    }
+    return state
+  })
+}
+
+export async function finish(
+  ctx: RpcContext,
+  identity: ChatMoveIdentity,
+  answer: 'arrived' | 'cancelled'
+) {
+  const host = await moveHost(ctx, identity, 'source')
+  const { sessionId } = identity
+  const { store } = host.deps
+  return host.serialize(sessionId, async () => {
+    const save = () =>
+      store.moveChat({ action: answer === 'cancelled' ? 'release' : 'finish', identity })
+    const state =
+      answer === 'cancelled' &&
+      host.hasSession(sessionId) &&
+      store.chatMove(sessionId)?.state === 'locked'
+        ? await host.withClosedMoveJournal(sessionId, save)
+        : await save()
+    if (state !== 'released' && state !== 'moved') {
+      throw new Error('chat_move_changed')
+    }
+    return state
+  })
+}
+
+export async function create(ctx: RpcContext, params: ChatMoveCreateParams) {
+  const { file, label, agent, worktree, options, name } = params
+  const identity = ChatMoveIdentity.strip().parse(params)
+  const host = await moveHost(ctx, identity, 'target')
+  const answer = await targetAnswer(host, identity, 'decision')
+  if (answer !== 'absent') {
+    return answer
+  }
+  requireStructuredAgentAudience(ctx, agent)
+  const caller = structuredCallerFor(ctx)
+  const runtime = ctx.runtime
+  const { envelope } = structuredAgentSessionCreateParams({
+    sessionId: identity.targetSessionId,
+    worktree,
+    agent,
+    options,
+    randomUuid: randomUUID
+  })
+  const prepared = await prepareStructuredAgentSessionCreateForWorktree({
+    runtime,
+    ensureHost: async () => host,
+    caller,
+    agent,
+    worktree,
+    options,
+    envelope,
+    atRest: true,
+    userConversationName: name
+  })
+  const { installationId, sessionId } = identity
+  prepared.attachParams.move = { file, movedFrom: { installationId, sessionId, label } }
+  await commitStructuredAgentSessionCreate({
+    runtime,
+    caller,
+    prepared,
+    activate: false,
+    person: callerTabPerson(ctx.callerScope),
+    stampsActsFor: true,
+    author: chatAuthorOf(ctx.callerScope)
+  })
+  const final = await targetAnswer(host, identity, 'decision')
+  if (final === 'absent') {
+    throw new Error('chat_move_failed')
+  }
+  return final
 }
 
 function streamMove(
@@ -118,147 +221,5 @@ export const CHAT_MOVE_METHODS = [
     params: ChatMoveTransferParams,
     handler: (params, ctx, emit) =>
       streamMove(ctx, emit, (signal) => transferStep(ctx, params, signal))
-  }),
-  defineMethod({
-    name: 'chatMove.lock',
-    permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'refused' },
-    params: ChatMoveLockParams,
-    handler: (params, ctx) =>
-      forPerson(ctx, async () => {
-        const { proof, label, ...identity } = params
-        const host = await moveHost(ctx, identity, 'source')
-        const { sessionId } = identity
-        return host.serialize(sessionId, async () => {
-          const lock = () => host.deps.store.moveChat({ action: 'lock', identity, proof, label })
-          const state = host.deps.store.chatMove(sessionId)
-            ? await lock()
-            : await host.withClosedMoveJournal(sessionId, async () => {
-                const hasUnreadMail = await checkSource(ctx, host, sessionId)
-                const saved = await lock()
-                // Mail can land while the journal worker saves the lock.
-                if (saved === 'locked' && hasUnreadMail()) {
-                  const released = await host.deps.store.moveChat({ action: 'release', identity })
-                  if (released !== 'released') {
-                    throw new Error('chat_move_changed')
-                  }
-                  throw new Error('chat_move_busy')
-                }
-                return saved
-              })
-          if (state !== 'locked' && state !== 'moved') {
-            throw new Error('chat_move_changed')
-          }
-          return { state }
-        })
-      })
-  }),
-  defineMethod({
-    name: 'chatMove.finish',
-    permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'refused' },
-    params: ChatMoveFinishParams,
-    handler: (params, ctx) =>
-      forPerson(ctx, async () => {
-        const { answer, ...identity } = params
-        const host = await moveHost(ctx, identity, 'source')
-        return host.serialize(identity.sessionId, async () => {
-          const { sessionId } = identity
-          const finish = () =>
-            host.deps.store.moveChat({
-              action: answer === 'cancelled' ? 'release' : 'finish',
-              identity
-            })
-          const state =
-            answer === 'cancelled' &&
-            host.hasSession(sessionId) &&
-            host.deps.store.chatMove(sessionId)?.state === 'locked'
-              ? await host.withClosedMoveJournal(sessionId, finish)
-              : await finish()
-          if (state !== 'released' && state !== 'moved') {
-            throw new Error('chat_move_changed')
-          }
-          return { state }
-        })
-      })
-  }),
-  defineMethod({
-    name: 'chatMove.decision',
-    permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'refused' },
-    params: ChatMoveIdentity,
-    handler: (params, ctx) =>
-      forPerson(ctx, async () => {
-        const host = await moveHost(ctx, params, 'target')
-        return { ...params, answer: await targetAnswer(host, params, 'decision') }
-      })
-  }),
-  defineMethod({
-    name: 'chatMove.cancel',
-    permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'refused' },
-    params: ChatMoveIdentity,
-    handler: (params, ctx) =>
-      forPerson(ctx, async () => {
-        const host = await moveHost(ctx, params, 'target')
-        return { ...params, answer: await targetAnswer(host, params, 'cancel') }
-      })
-  }),
-  defineMethod({
-    name: 'chatMove.create',
-    permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'refused' },
-    params: ChatMoveCreateParams,
-    handler: (params, ctx) =>
-      forPerson(ctx, async () => {
-        const { file, label, agent, worktree, options, name, ...identity } = params
-        const host = await moveHost(ctx, identity, 'target')
-        const answer = await targetAnswer(host, identity, 'decision')
-        if (answer !== 'absent') {
-          return { ...identity, answer }
-        }
-        requireStructuredAgentAudience(ctx, agent)
-        const caller = structuredCallerFor(ctx)
-        const runtime = ctx.runtime
-        const { envelope } = structuredAgentSessionCreateParams({
-          sessionId: identity.targetSessionId,
-          worktree,
-          agent,
-          options,
-          randomUuid: randomUUID
-        })
-        const prepared = await prepareStructuredAgentSessionCreateForWorktree({
-          runtime,
-          ensureHost: async () => host,
-          caller,
-          agent,
-          worktree,
-          options,
-          envelope,
-          atRest: true,
-          userConversationName: name
-        })
-        const { installationId, sessionId } = identity
-        prepared.attachParams.move = { file, movedFrom: { installationId, sessionId, label } }
-        await commitStructuredAgentSessionCreate({
-          runtime,
-          caller,
-          prepared,
-          activate: false,
-          person: callerTabPerson(ctx.callerScope),
-          stampsActsFor: true,
-          author: chatAuthorOf(ctx.callerScope)
-        })
-        const final = await targetAnswer(host, identity, 'decision')
-        if (final === 'absent') {
-          throw new Error('chat_move_failed')
-        }
-        return { ...identity, answer: final }
-      })
   })
 ]
