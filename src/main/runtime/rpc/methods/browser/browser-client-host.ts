@@ -132,7 +132,10 @@ export const BROWSER_CLIENT_HOST_METHODS = [
             ? { fileChannelProtocolVersion: handle.lease.fileChannelProtocolVersion }
             : {})
         })
-        if (params.pageCommandProtocolVersion) {
+        const ledger = params.pageCommandProtocolVersion
+          ? registry.requireCommandResultLedger(handle.lease)
+          : undefined
+        if (ledger) {
           releaseCommandDelivery = registry.attachCommandDelivery(
             {
               authorityEpoch: handle.lease.authorityEpoch,
@@ -167,6 +170,8 @@ export const BROWSER_CLIENT_HOST_METHODS = [
           authority: registry,
           pages,
           pagePlacementsAtAttach,
+          isClosing: ({ browserPageId, placement }) =>
+            ledger?.hasOutstandingPageClose(browserPageId, placement.pageHostGeneration) ?? false,
           notifyPageList: (page) => runtime.parts.browser.notifyBrowserPageList(page),
           releaseUnrecoverablePage: (page) =>
             releaseRuntimeBrowserClientPageRecord(

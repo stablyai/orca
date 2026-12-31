@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import type { BrowserClientHostCommandEvent } from '#shared/browser/client-hosting/browser-client-host-protocol'
+import { BrowserHostCommandLedger } from '../../../runtime/browser-host/commands/browser-host-command-ledger'
 import { BrowserHostCommandResultCache } from '../../../runtime/browser-host/commands/browser-host-command-result-cache'
 import {
   createBrowserHostCommandPageState,
@@ -146,28 +147,42 @@ it('replays private commands exactly after retention without accepting a differe
   }
 })
 
-it('replays a lost close reply only for the same retired page and command', async () => {
+it('keeps a closing generation out of recovery until its lost reply is replayed', async () => {
+  const ledger = new BrowserHostCommandLedger({ authority })
   const dispatcher = new BrowserClientHostCommandDispatcher({
     authority,
     handler: () => ({ status: 'completed' })
   })
-  const targetAuthority = { ...authority, pageHostGeneration: 1 }
-  const close = event({ type: 'closePage', targetAuthority })
+  const page = { browserPageId: 'page-a', pageHostGeneration: 1 }
+  const detach = ledger.attach(() => {})
   try {
-    const reply = dispatcher.dispatch(close)
-    await expect(reply).resolves.toEqual({ status: 'completed' })
-    expect(dispatcher.dispatch(close)).toBe(reply)
-    expect(() => dispatcher.dispatch({ ...close, commandId: 'other' })).toThrow(
+    const create = ledger.issue({
+      ...page,
+      command: { type: 'createPage', browserProfileId: 'default', executionHostKey: 'host' }
+    })
+    ledger.settle({ ...create.event, result: await dispatcher.dispatch(create.event) })
+    const close = ledger.issue({
+      ...page,
+      command: { type: 'closePage', targetAuthority: { ...authority, pageHostGeneration: 1 } }
+    })
+    const reply = dispatcher.dispatch(close.event)
+    await reply
+    detach()
+    const replayed: BrowserClientHostCommandEvent[] = []
+    ledger.attach((command) => replayed.push(command))
+    expect(dispatcher.dispatch(replayed[0])).toBe(reply)
+    expect(() => dispatcher.dispatch({ ...close.event, commandId: 'other' })).toThrow(
       'browser_host_page_generation_stale'
     )
-    const create = event({
-      type: 'createPage',
-      browserProfileId: 'default',
-      executionHostKey: 'host'
-    })
-    await dispatcher.dispatch({ ...create, pageHostGeneration: 2 })
-    expect(() => dispatcher.dispatch(close)).toThrow('browser_host_page_generation_stale')
+    expect(ledger.hasOutstandingPageClose('page-a', 1)).toBe(true)
+    expect(ledger.hasOutstandingPageClose('page-a', 2)).toBe(false)
+    ledger.settle({ ...close.event, result: await reply })
+    await expect(close.result).resolves.toEqual({ status: 'completed' })
+    expect(ledger.hasOutstandingPageClose('page-a', 1)).toBe(false)
+    await dispatcher.dispatch({ ...create.event, pageHostGeneration: 2 })
+    expect(() => dispatcher.dispatch(close.event)).toThrow('browser_host_page_generation_stale')
   } finally {
+    ledger.detachDelivery()
     await dispatcher.close()
   }
 })
