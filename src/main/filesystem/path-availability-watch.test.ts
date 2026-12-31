@@ -12,7 +12,11 @@ const looks = vi.hoisted((): Record<'took' | 'startedAt', number[]> => ({
   took: [],
   startedAt: []
 }))
-const drive = vi.hoisted(() => ({ connected: false, storeAway: false }))
+const drive = vi.hoisted(() => ({
+  connected: false,
+  storeAway: false,
+  hangingReads: [] as (() => void)[]
+}))
 vi.mock('node:fs/promises', async (original) => ({
   ...(await original<typeof FsPromises>()),
   realpath: async (path: string) => {
@@ -27,6 +31,12 @@ vi.mock('node:fs/promises', async (original) => ({
     }
     if (path === join('/mnt/checkout', '.git')) {
       return `gitdir: ${join('/mnt/store', 'project.git')}`
+    }
+    if (path.startsWith(join('/mnt/on-hung-'))) {
+      return `gitdir: ${join('/mnt/hung', path.replaceAll(/\D/g, ''))}`
+    }
+    if (path.startsWith(join('/mnt/hung'))) {
+      await new Promise<void>((resolve) => drive.hangingReads.push(resolve))
     }
     if (path === join('/mnt/project', '.git', 'worktrees', 'w', 'commondir')) {
       return '../..'
@@ -171,4 +181,24 @@ it('keeps waiting for a Git folder on a drive that is still away', async () => {
   expect(await seesGit(gitDir)).toBe(false)
   await vi.advanceTimersByTimeAsync(4_000)
   expect(await seesGit(gitDir)).toBe(true)
+})
+
+// Node has 4 threads for files: four such reads stopped every file read and Git update in Orca for good.
+it('keeps a thread free when many folders return whose Git folder is on a hung drive', async () => {
+  vi.useFakeTimers({ now: 4_000_000 })
+  await lookAtGit(join('/mnt/other', '.git'))
+  const back = vi.fn()
+  for (let i = 0; i < 6; i++) {
+    watchForPathAvailability(`/mnt/on-hung-${i}`, back)
+  }
+  drive.connected = true
+  await vi.advanceTimersByTimeAsync(60_000)
+  const hanging = drive.hangingReads.length
+  while (drive.hangingReads.length > 0) {
+    drive.hangingReads.splice(0).forEach((end) => end())
+    await vi.advanceTimersByTimeAsync(1_000)
+  }
+  expect(back).toHaveBeenCalled()
+  expect(hanging).toBeGreaterThan(0)
+  expect(hanging).toBeLessThanOrEqual(3)
 })
