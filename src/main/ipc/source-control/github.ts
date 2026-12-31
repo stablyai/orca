@@ -4,6 +4,7 @@ import {
   GITHUB_PR_READ_CHANNELS,
   GITHUB_WORK_ITEM_CHANNELS
 } from '#shared/github/github-ipc-channels'
+import { MERGE_QUEUE_CHANNELS } from '#shared/source-control/merge-queue/merge-queue-channels'
 import { electronPRRefreshRenderer } from '../../host/electron-pr-refresh-renderer'
 import type { Store } from '../../persistence/loading-store/store'
 import type { RuntimeEventsPart } from '../../runtime/events/runtime-events-part'
@@ -12,7 +13,6 @@ import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 import { registerGitHubPRRefreshHandlers } from './github-pr-refresh-handlers'
 import { broadcastGitHubWorkItemMutation } from './github-work-item-mutation-events'
 import { registerLazyGitHubSecondaryHandlers } from './lazy-github-secondary-handlers'
-import { MERGE_QUEUE_CHANNELS } from './merge-queue-channels'
 
 function clearChannels(channels: readonly string[]): void {
   for (const channel of channels) {
