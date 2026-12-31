@@ -193,6 +193,15 @@ export function normalizeCustomCliAgents(raw: unknown): CustomCliAgentConfig[] {
   return normalized
 }
 
+/** Accepts every icon the settings accept; ACP agents allow fewer. */
+export function customCliAgentIcon(
+  config: Pick<CustomCliAgentConfig, 'iconUrl' | 'iconMonochrome'> | undefined
+): { url: string; monochrome: boolean } | null {
+  return config?.iconUrl && isValidCustomCliIconUrl(config.iconUrl)
+    ? { url: config.iconUrl, monochrome: config.iconMonochrome === true }
+    : null
+}
+
 export function customCliDetectCommand(config: CustomCliAgentConfig): string {
   return (config.detectCmd?.trim() || config.command.trim()).trim()
 }

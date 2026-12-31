@@ -15,6 +15,7 @@ import { readRuntimeStatusesForView } from '@/store/slices/runtime-status/views/
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { customAcpAgentIcon, type CustomAcpAgentIcon } from '#shared/acp/custom-acp-agent-icon'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { customCliAgentIcon } from '#shared/agent-launch/custom-cli-agents'
 import {
   AgentLetterIcon,
   AiderIcon,
@@ -124,7 +125,8 @@ export function DynamicAgentIcon({
         executionHostId ? readRuntimeStatusesForView(view) : undefined
       )
     ) ??
-    customAcpAgentIcon(localConfig)
+    customAcpAgentIcon(localConfig) ??
+    customCliAgentIcon(localConfig)
   const fallbackLetter = recomputeOn([agentsVersion, agent, label, localConfig?.name], () =>
     (label ?? localConfig?.name ?? getAgentLabel(agent)).charAt(0).toUpperCase()
   )

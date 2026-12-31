@@ -22,7 +22,7 @@ import { readRuntimeStatusesForView } from '@/store/slices/runtime-status/views/
 import { useAppStateValueWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { STRUCTURED_AGENT_SESSION_AVAILABILITY_RUNTIME_CAPABILITY as AVAILABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import * as ExecutionHost from '#shared/execution-host/execution-host'
-import { customAcpAgentIcon } from '#shared/acp/custom-acp-agent-icon'
+import { customCliAgentIcon } from '#shared/agent-launch/custom-cli-agents'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { useAgentMenuDetection } from './use-agent-menu-detection'
 import { useAgentMenuSettingsSubscription } from './use-agent-menu-settings-subscription'
@@ -149,7 +149,7 @@ export function useAgentMenuObservation(
   const customCliAgents = (settings?.customCliAgents ?? []).map((entry) => ({
     agent: entry.id,
     displayName: entry.name,
-    icon: customAcpAgentIcon(entry)
+    icon: customCliAgentIcon(entry)
   }))
   const inventoryFailed =
     detection.detectedIds === null && (detection.detectionFailed || detection.needsServerUpdate)

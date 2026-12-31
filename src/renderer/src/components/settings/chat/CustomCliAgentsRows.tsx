@@ -1,9 +1,9 @@
 import { Pencil, Trash2 } from 'lucide-react'
 import { formatCustomAcpArgsText } from '#shared/acp/custom-acp-agents'
-import { customAcpAgentIcon } from '#shared/acp/custom-acp-agent-icon'
-import type {
-  CustomCliAgentConfig,
-  CustomCliHookPreset
+import {
+  customCliAgentIcon,
+  type CustomCliAgentConfig,
+  type CustomCliHookPreset
 } from '#shared/agent-launch/custom-cli-agents'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { Badge } from '@/components/ui/badge'
@@ -74,7 +74,7 @@ export function CustomCliAgentsRows({
                   <AgentIcon
                     agent={agent.id}
                     label={agent.name}
-                    icon={customAcpAgentIcon(agent)}
+                    icon={customCliAgentIcon(agent)}
                     size={16}
                   />
                 </div>
