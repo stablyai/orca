@@ -58,6 +58,7 @@ async function question({ settings, runtime }: ReturnType<typeof setup>, count: 
   }
   const answer = () => manualSwitch(runtime, 'desktop', { ...params, offerId: offer.offerId })
   return Object.assign(answer, {
+    offer,
     status: () => manualSwitch(runtime, 'desktop', { ...params, statusId: offer.offerId })
   })
 }
@@ -309,9 +310,10 @@ it.each([
   }
 )
 
-it('interrupts only the terminal turns the question counted', async () => {
+it('interrupts only the terminal turns the question counted and moves later ones when they end', async () => {
   const fixture = setup(false)
   const { runtime, panes } = fixture
+  const { agentTransitions } = runtime.parts.agents
   const ids = ['asked', 'later', 'undated', 'began']
   const keys = ids.map(
     (_, i) => `aaaaaaaa-0000-4000-8000-00000000000${i}:bbbbbbbb-0000-4000-8000-00000000000${i}`
@@ -347,14 +349,32 @@ it('interrupts only the terminal turns the question counted', async () => {
     restartRefusalBeforeStop: () => null,
     restartAgentPaneInPlace: runtime.parts.restarts.restartAgentPaneInPlace
   })
+  const listeners = new Set<Parameters<typeof agentTransitions.subscribe>[0]>()
+  vi.spyOn(agentTransitions, 'subscribe').mockImplementation((listener) => {
+    listeners.add(listener)
+    return () => listeners.delete(listener)
+  })
   const answer = await question(fixture, 4)
+  expect(answer.offer).toMatchObject({ workingCount: 2 })
   turns[1] = 2
   turns[3] = 2
   working.add(keys[3])
   expect(await answer()).toEqual({ action: 'admitted' })
-  await vi.waitFor(async () => expect(await answer.status()).toMatchObject({ done: true }))
-  expect(started).toEqual(['asked'])
-  expect(await answer.status()).toMatchObject({ skipped: { changed: 3 } })
+  await vi.waitFor(() =>
+    expect({ started, waits: listeners.size }).toEqual({ started: ['asked'], waits: 3 })
+  )
+  expect(await answer.status()).toMatchObject({ done: false, skipped: {} })
+  working.clear()
+  for (const paneKey of keys) {
+    listeners.forEach((listener) =>
+      listener({ kind: 'observed', paneKey, workspace: null, phase: 'done', at: Date.now() })
+    )
+  }
+  await vi.waitFor(async () =>
+    expect(await answer.status()).toMatchObject({ action: 'progress', done: true })
+  )
+  expect(started.sort()).toEqual(['asked', 'began', 'later', 'undated'])
+  expect(listeners.size).toBe(0)
 })
 
 it('offers limited terminals without a usage reading but sends nothing without proof of room', async () => {

@@ -24791,6 +24791,7 @@
         "removed": "계정이 제거됨",
         "sendWith": "{{account}}(으)로 보내기",
         "signInOnHost": "{{host}}에서 {{account}}에 로그인하세요.",
+        "signedOutOnHost": "{{host}}에서 {{account}} 계정이 로그아웃되었습니다.",
         "continueWith": "{{account}}(으)로 계속"
       }
     },
