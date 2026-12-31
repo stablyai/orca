@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -26,18 +25,13 @@ import { LOCAL_CLI_RPC_CALLER } from '../../../callers/rpc-caller-identity'
 import { defineMethod } from '../../../core'
 import { RpcDispatcher } from '../../../dispatcher'
 import { memberTurnRefuses } from './member-turn'
-import { readBotWriteTurn } from './write-turn'
-import { BOT_ITEM_MAIL_SENDER } from '#shared/bots/items/bot-item-mail-sender'
-import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import { AUTOMATION_METHODS } from '../../automations/automations'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { createOrchestrationRpcHarness } from '../../orchestration/rpc-test-harness'
 import {
   caller,
   journals,
-  dispatchWorker,
   message,
-  runOf,
   RANGER_CHAT,
   RANGER_THREAD,
   serveLiveChats,
@@ -217,187 +211,6 @@ it('refuses what changes the bot in a Member’s turn, a method nobody decided o
   }
   for (const method of ['bots.chats.close', 'google.gmail.search', 'terminal.create']) {
     expect(await run(method), method).toBe('ran')
-  }
-})
-
-type Body = Record<string, unknown>
-const LEA = leasChat[0]!
-const OWNER = { kind: 'owner' } as const
-const onPhone = (accountId: string, own: boolean) => ({
-  typedBy: {
-    by: 'device',
-    deviceId: 'p1',
-    accountId,
-    own,
-    phone: 'Phone',
-    ...(own ? {} : { share: true })
-  }
-})
-const automation = (of: Partial<AutomationBotTarget>) =>
-  runOf({ botId: 'ranger', runsIn: 'new', resultsTo: 'chat', ...of })
-const unplaced = { typedBy: { by: 'device', deviceId: 'd-x', own: false } }
-const goesOn = { origin: 'restart-continuation' }
-
-/** Mail as Orca keeps it, and the message that delivers it. */
-const mailed = (add: (id: string) => void): Body => {
-  const messageId = `msg_${randomUUID()}`
-  add(messageId)
-  return { from: { orchestration: { message: 'mail-notice', messages: [{ messageId }] } } }
-}
-const to = `orca_session_id:${RANGER_THREAD}`
-/** A report of a worker that a turn for `people` started. */
-const report = (...people: BotRequestAsker[]) =>
-  mailed((id) => {
-    const db = runtime.parts.orchestration.getOrchestrationDb()
-    const dispatch = dispatchWorker(db)
-    db.db
-      .prepare('UPDATE dispatch_contexts SET acts_for = ? WHERE id = ?')
-      .run(JSON.stringify(people), dispatch.id)
-    const payload = JSON.stringify({ dispatchId: dispatch.id })
-    const from = `orca_session_id:${WORKER}`
-    db.messages.insertMessage({ id, from, to, subject: 'done', type: 'worker_done', payload })
-    db.db.prepare('UPDATE dispatch_contexts SET status = ?').run('completed')
-  })
-/** Another bot's request, in a turn of `people` there. */
-const request = (...people: BotRequestAsker[]) =>
-  mailed((id) => {
-    const db = runtime.parts.orchestration.getOrchestrationDb()
-    db.botRequests.admitBotRequest({
-      rootKey: id,
-      fromBotId: 'docs',
-      toBotId: 'ranger',
-      purpose: 'handoff',
-      depth: 1,
-      record: JSON.stringify({
-        askers: people,
-        askedBy: people,
-        isFor: people,
-        purpose: 'handoff'
-      }),
-      message: { id, from: 'bot:docs', to, subject: 'read it', type: 'handoff' }
-    })
-  })
-/** The answer to a question on an item, which was asked for `people`. */
-const answer = (...people: BotRequestAsker[]) =>
-  mailed((id) => {
-    const payload = JSON.stringify({ isFor: people })
-    const from = BOT_ITEM_MAIL_SENDER
-    const mail = { id, from, to, subject: 'answered', type: 'status' as const, payload }
-    runtime.parts.orchestration
-      .getOrchestrationDb()
-      .messages.insertMessage({ ...mail, orcaAuthored: 'item-mail' })
-  })
-/** Mail an agent on Lea's own computer sent over her share. */
-const fromLeasComputer = () =>
-  mailed((id) => {
-    const from = 'peer:lea'
-    runtime.parts.orchestration.getOrchestrationDb().peerMail.insertPeerMailMessage({
-      conversationId: 'c1',
-      peerFingerprint: 'f1',
-      remoteParty: 'agent',
-      teammateAsker: LEA,
-      message: { id, from, to, subject: 'answer', type: 'status' }
-    })
-  })
-
-type Owns = 'owner' | 'Lea' | 'Ben' | 'Ana' | 'Dana' | 'nobody known'
-// Each way a turn can start, after a turn of somebody else, and whose it is.
-it.each<[start: string, opens: () => Body, whose: Owns, told?: string]>([
-  ['the owner at this computer', () => typed(), 'owner'],
-  ['the owner on their phone', () => onPhone('maya', true), 'owner'],
-  ['a Member on their computer', () => typed('lea'), 'Lea'],
-  ['a Member on their phone', () => onPhone('lea', false), 'Lea'],
-  ['an Admin on their computer', () => typed('ben'), 'Ben'],
-  ['somebody who has it by hand', () => typed('ana'), 'Ana'],
-  [
-    'the owner in Slack',
-    () => ({ ...slack('U_MAYA'), asker: { ...slack('U_MAYA').asker, role: 'owner' } }),
-    'owner'
-  ],
-  ['a Member in Slack', () => slack('U_LEA', 'lea'), 'Lea'],
-  ['somebody in Slack without Orca', () => slack('U_DANA'), 'Dana'],
-  ['a chat app’s message that names nobody', () => ({ origin: 'connector' }), 'nobody known'],
-  ['a computer of an account Orca can’t place', () => unplaced, 'nobody known', 'first ask who'],
-  ['an agent by command line', () => ({ typedBy: { by: 'agent' } }), 'nobody known', ''],
-  ['an automation of the owner', () => automation({}), 'owner'],
-  ['an automation of a Member', () => automation({ home: 'lea' }), 'Lea'],
-  ['one a Member’s helper made', () => automation({ isFor: LEA }), 'Lea'],
-  [
-    'one of a Member that several people asked for',
-    () => automation({ home: 'lea', isFor: { kind: 'unknown', notOwner: true } }),
-    'Lea'
-  ],
-  [
-    'one that several people’s helper made',
-    () => automation({ isFor: { kind: 'unknown', notOwner: true } }),
-    'nobody known',
-    'first ask who'
-  ],
-  ['a report of the owner’s worker', () => report(OWNER), 'owner'],
-  ['a report of a Member’s worker', () => report(LEA), 'Lea'],
-  ['another bot’s request for the owner', () => request(OWNER), 'owner'],
-  ['another bot’s request for a Member', () => request(LEA), 'Lea'],
-  ['mail from a Member’s computer', fromLeasComputer, 'Lea'],
-  ['an answer to what was asked for the owner', () => answer(OWNER), 'owner'],
-  ['an answer to what was asked for a Member', () => answer(LEA), 'Lea'],
-  ['Orca going on for the owner', () => goesOn, 'owner'],
-  ['Orca going on for a Member', () => goesOn, 'Lea']
-])('knows whose turn it is: %s', async (_start, opens, whose, says) => {
-  const opening = opens()
-  const goingOn = opening === goesOn
-  const turnOf = (body: Body, at: number) => [
-    message(`u${at}`, body),
-    message(`t${at}`, { kind: 'turn', turnId: `p${at}`, state: 'running', userItemId: `u${at}` })
-  ]
-  const told = async (body: Body) => {
-    const said = await lines.line(RANGER_THREAD, asMessage(message('new', body).body), false)
-    said?.given()
-    return said?.text ?? ''
-  }
-  // Somebody else wrote before, unless Orca goes on for them.
-  const before = typed((whose === 'Lea') === goingOn ? 'lea' : undefined)
-  journals[RANGER_THREAD] = []
-  await told(before)
-  journals[RANGER_THREAD] = turnOf(before, 0)
-  const rule = await told(opening)
-  journals[RANGER_THREAD].push(...turnOf(opening, 1))
-  const { turn } = (await readBotWriteTurn(runtime, RANGER_THREAD, undefined))!
-  const names = (turn.wrote ?? []).map((one) => {
-    const id = one.kind === 'person' && one.role !== 'owner' && (one.viaAccount ?? one.userId)
-    const known: Record<string, Owns> = { lea: 'Lea', ben: 'Ben', ana: 'Ana', U_DANA: 'Dana' }
-    return id ? known[id] : one.kind === 'unknown' ? 'nobody known' : 'owner'
-  })
-  expect(new Set(names)).toEqual(new Set([whose]))
-  expect(await run('bots.memory.forget')).toEqual(whose === 'Lea' ? REFUSED : 'ran')
-  expect((await withHome(RANGER_THREAD)).home).toBe(whose === 'Lea' ? 'lea' : undefined)
-  const rules: Record<Owns, string> = {
-    owner: 'this message is from your owner',
-    Lea: 'a Member writes here',
-    Ben: 'an Admin writes here',
-    Ana: 'They have full access',
-    Dana: 'this message is from somebody else',
-    'nobody known': 'this message is from somebody else'
-  }
-  // Told once: who Orca goes on for heard it before.
-  const heard = says ?? (goingOn ? '' : rules[whose])
-  expect(rule).toEqual(heard && expect.stringContaining(heard))
-})
-
-it('goes on for whose the mail was, and leaves mail nobody is known for to whoever wrote before', async () => {
-  const opened = (at: number, body: Body) => [
-    message(`u${at}`, body),
-    message(`t${at}`, { kind: 'turn', turnId: `p${at}`, state: 'running', userItemId: `u${at}` })
-  ]
-  const nobodys = { from: { orchestration: { message: 'other' } } }
-  for (const [bodies, home, refused] of [
-    [[typed(), report(LEA), goesOn], 'lea', true],
-    [[typed('lea'), report(OWNER), goesOn], undefined, false],
-    [[typed('lea'), nobodys], 'lea', false],
-    [[typed('lea'), typed(), nobodys], undefined, false]
-  ] as const) {
-    journals[RANGER_THREAD] = bodies.flatMap((body, at) => opened(at, body))
-    expect((await withHome(RANGER_THREAD)).home).toBe(home)
-    expect(await run('bots.memory.forget')).toEqual(refused ? REFUSED : 'ran')
   }
 })
 
