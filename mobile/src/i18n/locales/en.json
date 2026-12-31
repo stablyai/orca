@@ -1050,6 +1050,12 @@
       "activity": "Activity",
       "sessions": "Threads"
     },
+    "tabBar": {
+      "workspaces": "Workspaces",
+      "activity": "Activity",
+      "automations": "Automations",
+      "artifacts": "Artifacts"
+    },
     "usage": {
       "refresh": "Refresh usage",
       "showUsageFor": "Show usage for",
@@ -3259,8 +3265,7 @@
       "copyCommand": "Copy {{label}}",
       "nothingToCopy": "Nothing to copy",
       "runCommand": "Run {{label}}",
-      "editCommand": "Edit {{label}}",
-      "deleteCommand": "Delete {{label}}"
+      "editCommand": "Edit {{label}}"
     },
     "quickCommandsList": {
       "searchPlaceholder": "Search quick commands...",
@@ -3449,8 +3454,8 @@
       "messageNotSent": "Message not sent"
     },
     "terminalActionSheetActions": {
-      "switchToDesktop": "Switch to desktop",
-      "switchToPhone": "Switch to phone",
+      "useDesktopWidth": "Use desktop width",
+      "fitToPhone": "Fit to phone",
       "rename": "Rename",
       "clearTerminal": "Clear terminal"
     },
@@ -4001,8 +4006,8 @@
       "stopWorking": "{{title}} is still working. Closing the tab stops it.",
       "stopConfirm": "Stop and close",
       "olderCount": "{{count}} older",
-      "closeFinished_one": "Close {{count}} finished tab",
-      "closeFinished_other": "Close {{count}} finished tabs",
+      "closeFinished": "Close finished",
+      "tabs": "Tabs",
       "closeFinishedTitle_one": "Close {{count}} finished tab?",
       "closeFinishedTitle_other": "Close {{count}} finished tabs?"
     },
@@ -6035,7 +6040,7 @@
       "agentCannotGenerateBranchName": "Agent \"{{agent}}\" does not support Source Control AI branch names. Supported agents: {{agents}}, or Custom command.",
       "agentCannotGenerateChatName": "Agent \"{{agent}}\" does not support chat names. Supported agents: {{agents}}, or Custom command.",
       "noModelForAgent": "No model is available for {{label}}.",
-      "planCustomCommandEmpty": "Custom command is empty. Add one in Settings → Git → AI Commit Messages.",
+      "planCustomCommandEmpty": "Custom command is empty. Add one in Settings → Git & review → Source Control AI defaults.",
       "planAgentUnsupported": "Agent \"{{agent}}\" does not support AI commit messages.",
       "planModelUnavailable": "Model \"{{model}}\" is not available for {{label}}.",
       "planModelWithoutThinking": "Model \"{{model}}\" does not support a thinking effort level.",
@@ -9493,7 +9498,7 @@
       "groupBotGone": "A selected bot is no longer available.",
       "groupLocalOnly": "Groups currently support bots on this local execution host only.",
       "groupChanged": "The group changed. Reopen this dialog and try again.",
-      "groupReplierGone": "Choose a current member in Room replies.",
+      "groupReplierGone": "Choose a current member under “Replies:”.",
       "groupEmptyBeforeThread": "Every bot has left this group. Add a bot before starting a thread.",
       "groupNeedsLocalBot": "This group needs at least one bot on this computer.",
       "groupNameTaken": "{{name}} is already in this group. Members need different names so mentions stay unambiguous.",

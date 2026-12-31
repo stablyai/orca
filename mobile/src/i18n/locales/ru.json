@@ -3428,6 +3428,12 @@
       "activity": "Активность",
       "sessions": "Обсуждения"
     },
+    "tabBar": {
+      "workspaces": "Области",
+      "activity": "Активность",
+      "automations": "Сценарии",
+      "artifacts": "Артефакты"
+    },
     "usage": {
       "active": "Активна",
       "connectDesktop": "Подключите {{desktop}}, чтобы видеть использование учётных записей агентов.",
@@ -4956,7 +4962,6 @@
     "quickCommandRow": {
       "copyCommand": "Скопировать «{{label}}»",
       "copyFailed": "Не удалось скопировать",
-      "deleteCommand": "Удалить «{{label}}»",
       "editCommand": "Изменить «{{label}}»",
       "nothingToCopy": "Копировать нечего",
       "runCommand": "Запустить «{{label}}»"
@@ -5049,8 +5054,8 @@
     "terminalActionSheetActions": {
       "clearTerminal": "Очистить терминал",
       "rename": "Переименовать",
-      "switchToDesktop": "Включить режим компьютера",
-      "switchToPhone": "Включить режим телефона"
+      "useDesktopWidth": "Использовать ширину компьютера",
+      "fitToPhone": "Подогнать под телефон"
     },
     "terminalLiveInputStatus": {
       "listening": "Прослушивание",
@@ -5385,10 +5390,8 @@
       "stopWorking": "{{title}} ещё работает. При закрытии вкладки работа остановится.",
       "stopConfirm": "Остановить и закрыть",
       "olderCount": "Более старых: {{count}}",
-      "closeFinished_few": "Закрыть {{count}} завершённые вкладки",
-      "closeFinished_many": "Закрыть {{count}} завершённых вкладок",
-      "closeFinished_one": "Закрыть {{count}} завершённую вкладку",
-      "closeFinished_other": "Закрыть {{count}} завершённой вкладки",
+      "closeFinished": "Закрыть завершённые",
+      "tabs": "Вкладки",
       "closeFinishedTitle_few": "Закрыть {{count}} завершённые вкладки?",
       "closeFinishedTitle_many": "Закрыть {{count}} завершённых вкладок?",
       "closeFinishedTitle_one": "Закрыть {{count}} завершённую вкладку?",
@@ -6277,7 +6280,7 @@
       "agentCannotGenerateBranchName": "Агент «{{agent}}» не поддерживает генерацию названий веток для функции «ИИ для управления версиями». Поддерживаемые агенты: {{agents}} или «Своя команда».",
       "agentCannotGenerateChatName": "Агент «{{agent}}» не поддерживает генерацию названий чатов. Поддерживаемые агенты: {{agents}} или «Своя команда».",
       "noModelForAgent": "Для {{label}} нет доступных моделей.",
-      "planCustomCommandEmpty": "Своя команда не задана. Добавьте её в разделе «Настройки → Git → Сообщения коммитов с ИИ».",
+      "planCustomCommandEmpty": "Своя команда не задана. Добавьте её в разделе «Настройки → Git и проверка кода → Настройки ИИ для управления версиями по умолчанию».",
       "planAgentUnsupported": "Агент «{{agent}}» не поддерживает генерацию сообщений коммитов с помощью ИИ.",
       "planModelUnavailable": "Модель «{{model}}» недоступна для {{label}}.",
       "planModelWithoutThinking": "Модель «{{model}}» не поддерживает настройку глубины рассуждений.",
@@ -9430,7 +9433,7 @@
       "groupBotGone": "Выбранный бот больше недоступен.",
       "groupLocalOnly": "Пока группы поддерживают только ботов на этом локальном хосте.",
       "groupChanged": "Группа изменилась. Откройте это окно заново и попробуйте ещё раз.",
-      "groupReplierGone": "Выберите текущего участника в разделе «Ответы в комнате».",
+      "groupReplierGone": "Выберите текущего участника в разделе «Ответы:».",
       "groupEmptyBeforeThread": "Все боты покинули эту группу. Добавьте бота, прежде чем начинать обсуждение.",
       "groupNeedsLocalBot": "В этой группе должен быть хотя бы один бот на этом компьютере.",
       "groupNameTaken": "{{name}} уже в этой группе. У участников должны быть разные имена, чтобы упоминания были однозначными.",

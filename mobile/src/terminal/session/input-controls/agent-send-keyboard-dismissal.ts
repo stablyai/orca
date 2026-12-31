@@ -1,5 +1,5 @@
-import type { AgentStatusEntry } from '../../../../../src/shared/agent-status/contracts/agent-status-types'
-import type { TuiAgent } from '../../../../../src/shared/agent-launch/catalog/tui-agent'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { isMobileTerminalTabRunningAgent } from '../../../session/tabs/mobile-terminal-tab-agent'
 
 export type AgentSendKeyboardDismissalTab = {

@@ -1,13 +1,13 @@
 import { translate, type Translate } from '../../i18n/mobile-i18n'
 
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../src/shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
 import type { GitHubProjectRow, LinearFilter } from '../mobile-tasks-view-state-types'
 import type {
   ActionableTaskItem,
   HostedReviewItem,
   TaskItem
 } from '../mobile-tasks-project-workspace-types'
-import type { JiraIssue } from '../../../../src/shared/jira/jira-types'
+import type { JiraIssue } from '#shared/jira/jira-types'
 import type {
   DetailPayload,
   GitHubWorkItem,

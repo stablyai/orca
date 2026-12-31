@@ -3423,6 +3423,12 @@
       "activity": "Actividad",
       "sessions": "Hilos"
     },
+    "tabBar": {
+      "workspaces": "Espacios",
+      "activity": "Actividad",
+      "automations": "Rutinas",
+      "artifacts": "Artefactos"
+    },
     "usage": {
       "active": "Activa",
       "connectDesktop": "Conecta {{desktop}} para ver el uso de las cuentas de agentes.",
@@ -4902,7 +4908,6 @@
     "quickCommandRow": {
       "copyCommand": "Copiar {{label}}",
       "copyFailed": "No se pudo copiar",
-      "deleteCommand": "Eliminar {{label}}",
       "editCommand": "Editar {{label}}",
       "nothingToCopy": "Nada que copiar",
       "runCommand": "Ejecutar {{label}}"
@@ -4995,8 +5000,8 @@
     "terminalActionSheetActions": {
       "clearTerminal": "Limpiar terminal",
       "rename": "Renombrar",
-      "switchToDesktop": "Cambiar al modo escritorio",
-      "switchToPhone": "Cambiar al modo teléfono"
+      "useDesktopWidth": "Usar ancho de escritorio",
+      "fitToPhone": "Ajustar al teléfono"
     },
     "terminalLiveInputStatus": {
       "listening": "Escuchando",
@@ -5330,9 +5335,8 @@
       "stopWorking": "{{title}} sigue trabajando. Al cerrar la pestaña, se detiene.",
       "stopConfirm": "Detener y cerrar",
       "olderCount": "Anteriores: {{count}}",
-      "closeFinished_many": "Cerrar {{count}} pestañas terminadas",
-      "closeFinished_one": "Cerrar {{count}} pestaña terminada",
-      "closeFinished_other": "Cerrar {{count}} pestañas terminadas",
+      "closeFinished": "Cerrar terminadas",
+      "tabs": "Pestañas",
       "closeFinishedTitle_many": "¿Cerrar {{count}} pestañas terminadas?",
       "closeFinishedTitle_one": "¿Cerrar {{count}} pestaña terminada?",
       "closeFinishedTitle_other": "¿Cerrar {{count}} pestañas terminadas?"
@@ -6213,7 +6217,7 @@
       "agentCannotGenerateBranchName": "El agente «{{agent}}» no admite nombres de ramas de Source Control AI. Agentes compatibles: {{agents}}, o «Comando personalizado».",
       "agentCannotGenerateChatName": "El agente «{{agent}}» no admite nombres de chats. Agentes compatibles: {{agents}}, o «Comando personalizado».",
       "noModelForAgent": "No hay ningún modelo disponible para {{label}}.",
-      "planCustomCommandEmpty": "El comando personalizado está vacío. Añade uno en Ajustes → Git → Mensajes de commit con IA.",
+      "planCustomCommandEmpty": "El comando personalizado está vacío. Añade uno en Ajustes → Git y revisión → Valores predeterminados de Source Control AI.",
       "planAgentUnsupported": "El agente «{{agent}}» no admite mensajes de commit con IA.",
       "planModelUnavailable": "El modelo «{{model}}» no está disponible para {{label}}.",
       "planModelWithoutThinking": "El modelo «{{model}}» no admite un nivel de esfuerzo de razonamiento.",
@@ -9606,7 +9610,7 @@
       "groupBotGone": "Un bot seleccionado ya no está disponible.",
       "groupLocalOnly": "Por ahora los grupos solo admiten bots en este host local.",
       "groupChanged": "El grupo cambió. Vuelve a abrir este cuadro de diálogo e inténtalo de nuevo.",
-      "groupReplierGone": "Elige un miembro actual en Respuestas de la sala.",
+      "groupReplierGone": "Elige un miembro actual en «Respuestas:».",
       "groupEmptyBeforeThread": "Todos los bots han salido de este grupo. Añade un bot antes de iniciar un hilo.",
       "groupNeedsLocalBot": "Este grupo necesita al menos un bot en este equipo.",
       "groupNameTaken": "{{name}} ya está en este grupo. Los miembros necesitan nombres distintos para que las menciones no sean ambiguas.",

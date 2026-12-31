@@ -1,4 +1,4 @@
-import { hiddenCommentLabel } from '../../../../src/shared/github/comments/hidden-comment-label'
+import { hiddenCommentLabel } from '#shared/github/comments/hidden-comment-label'
 import type { TaskCreateActionsModel } from '../task-list/use-mobile-tasks-task-create-actions'
 import { MobileMarkdown } from '../../components/markdown/MobileMarkdown'
 import { Pressable, Text, View } from 'react-native'

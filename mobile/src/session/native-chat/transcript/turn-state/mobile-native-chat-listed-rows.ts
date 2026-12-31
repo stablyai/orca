@@ -1,6 +1,6 @@
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import type { NativeChatTurnJournal } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-membership'
-import { nativeChatMessagesWaitingBehindLiveTurn } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-messages-waiting-behind-live-turn'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import type { NativeChatTurnJournal } from '#shared/native-chat/transcript/turns/native-chat-turn-membership'
+import { nativeChatMessagesWaitingBehindLiveTurn } from '#shared/native-chat/transcript/turns/native-chat-messages-waiting-behind-live-turn'
 import type { mobileNativeChatQuietTurns } from './mobile-native-chat-quiet-turns'
 
 type MobileNativeChatListedRows = {
