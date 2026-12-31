@@ -204,7 +204,7 @@ export function AutomationManager(props: {
       stack.setOpened((current) =>
         current?.automation.id === automation.id ? { ...current, automation } : current
       ),
-    failed: (title) => toast.showToast(title)
+    failed: (title, reason) => toast.showToast({ message: `${title}\n${reason}`, failure: true })
   })
   async function runNow(selected: MobileAutomationRow): Promise<boolean> {
     let accepted = false
