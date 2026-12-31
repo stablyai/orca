@@ -28,6 +28,7 @@ const LINK_REF_DEF =
   /^\[([^\]]+)\]:\s+(?:<[^>\s]+>|https?:\/\/\S+|mailto:\S+|(?:\.{1,2}\/|\/|#)\S*)(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*$/i
 const BARE_FENCE_OPENER = /^[ ]{0,3}(?:`{3,}|~{3,})[ \t]*(?:[a-z0-9_+.#-]+[ \t]*)?$/i
 const BLOCK_LINE_START = /^(?:>(?:[\s>]|$)|#{1,6}(?:\s+|$)|(?:[-*+]|\d{1,9}[.)])\s+)/
+const EMPTY_LIST_ITEM = /^(?:[-*+]|\d{1,9}[.)])$/
 const TABLE_DELIM_CELL = /^:?-+:?$/
 const TABLE_SINGLE_DELIM_CELL = /^:?-{3,}:?$/
 
@@ -190,7 +191,7 @@ function collectBlockLines(markdown: string, isWholeSource: boolean): BlockLine[
       continue
     }
     if (isWholeSource) {
-      blocks.push({ text: unquoted, isCode: false })
+      blocks.push({ text: EMPTY_LIST_ITEM.test(unquoted) ? '' : unquoted, isCode: false })
     } else if (rawLines.length === 1 && unquoted.includes('~~~')) {
       appendFoldedFences(blocks, unquoted)
     } else {
