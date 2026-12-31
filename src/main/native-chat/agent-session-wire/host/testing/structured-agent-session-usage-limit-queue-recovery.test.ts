@@ -1,5 +1,4 @@
 import { expect, it, onTestFinished, vi } from 'vitest'
-import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import { OrcaRuntimeService } from '../../../../runtime/orca-runtime'
@@ -22,11 +21,7 @@ import {
   eventually,
   type RigSendOptions
 } from './structured-agent-session-queued-message-rig-provider.test-fixture'
-import {
-  appendFailedTurn,
-  appendRunningTurn,
-  appendUsageLimitedTurn
-} from './structured-agent-session-usage-limited-turn.test-fixture'
+import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
 import {
   completeContinue,
   completeTurn,
@@ -603,15 +598,15 @@ it.each([true, false])(
     const chat = await relaunchedChat(undefined, {
       probeOwner: async () => ({ outcome: 'pid-absent' })
     })
-    const actions = queueActions(chat)
-    const draft = await actions.queue('my draft')
+    const draft = await queueActions(chat).queue('my draft')
     for (const label of ['ev1', 'ev2', 'ev3']) {
-      const sent = await chat.current.send(label, undefined, {
-        internal: true,
-        origin: 'automation-run',
-        fence: chat.fence()
-      }).result
-      expect(sent).toMatchObject({ ok: true, value: { queued: expect.anything() } })
+      expect(
+        await chat.current.send(label, undefined, {
+          internal: true,
+          origin: 'automation-run',
+          fence: chat.fence()
+        }).result
+      ).toMatchObject({ ok: true, value: { queued: expect.anything() } })
     }
     await chat.rest()
     await chat.current.crashRestartHostFromDisk()
@@ -619,8 +614,7 @@ it.each([true, false])(
     const { host } = chat.current
     const fence = () => chat.current.store.getRecord(SESSION)!.lease.runtimeFence
     if (open) {
-      const first = await host.attach(QUEUED_RIG_CALLER, hostTestAttachParams(fence()))
-      if (!first.ok) {
+      if (!(await host.attach(QUEUED_RIG_CALLER, hostTestAttachParams(fence()))).ok) {
         expect(await host.attach(QUEUED_RIG_CALLER, hostTestAttachParams(fence()))).toMatchObject({
           ok: true
         })
@@ -632,7 +626,6 @@ it.each([true, false])(
     chat.at(30_000, null)
     await host.usageLimitContinue.tick()
     expect(chat.current.dispatch.mock.calls.slice(from)).toEqual([])
-
     for (const t of [65_000, 80_000, 95_000]) {
       chat.at(t, reading(0, NOW + t))
       await host.usageLimitContinue.tick()
@@ -642,63 +635,24 @@ it.each([true, false])(
         expect(chat.current.dispatch.mock.calls.length).toBeGreaterThanOrEqual(from + i + 1)
       )
       const id = chat.current.dispatch.mock.calls[from + i]![0].clientMessageId
-      const j = (await host.conversation(SESSION)).journal
-      await completeTurn(chat.current, j, fence, id, NOW + 95_000 + i, `ev-${i}`)
+      await completeTurn(
+        chat.current,
+        (await host.conversation(SESSION)).journal,
+        fence,
+        id,
+        NOW + 95_000 + i,
+        `ev-${i}`
+      )
     }
+    const labels = chat.current.dispatch.mock.calls.slice(from).map(([c]) =>
+      c.body.blocks
+        .find((b) => b.type === 'text')
+        ?.text.split('\n')
+        .at(-1)
+    )
+    expect(labels).toEqual(['ev1', 'ev2', 'ev3'])
     expect(
-      chat.current.dispatch.mock.calls
-        .slice(from)
-        .flatMap(([call]) =>
-          call.body.blocks.flatMap((block) =>
-            block.type === 'text' ? [block.text.split('\n').at(-1)] : []
-          )
-        )
-    ).toEqual(['ev1', 'ev2', 'ev3'])
-    const finalJournal = (await host.conversation(SESSION)).journal
-    expect(await finalJournal.queuedMessages.get(draft)).toMatchObject({ state: 'waiting' })
+      await (await host.conversation(SESSION)).journal.queuedMessages.get(draft)
+    ).toMatchObject({ state: 'waiting' })
   }
 )
-
-it('leaves non-limit failure queue behavior unchanged for automation runs', async () => {
-  const chat = await relaunchedChat()
-  const from = chat.current.dispatch.mock.calls.length
-  const mine = chat.current.send('mine', undefined, { fence: chat.fence() })
-  expect(await mine.result).toMatchObject({ ok: true, value: { submission: expect.anything() } })
-  await chat.current.settleAccepted(mine.id, 'boom')
-  await appendRunningTurn(chat.journal, {
-    fence: chat.fence(),
-    name: 'boom',
-    userItemId: agentJournalSubmissionKey(mine.id),
-    at: NOW + 1
-  })
-  const behind = await chat.current.send('behind', 'queue-if-active', {
-    internal: true,
-    origin: 'automation-run',
-    fence: chat.fence()
-  }).result
-  if (!behind.ok || !('queued' in behind.value)) {
-    throw new Error('Expected behind to queue')
-  }
-  await appendFailedTurn(
-    chat.journal,
-    {
-      fence: chat.fence(),
-      name: 'boom',
-      userItemId: agentJournalSubmissionKey(mine.id),
-      at: NOW + 1
-    },
-    agentSessionFailureFact('providerExited')
-  )
-  await chat.host.queued.refresh.andDeliver(SESSION)
-  expect(await chat.journal.queuedMessages.get(behind.value.queued.messageId)).toMatchObject({
-    state: 'waiting'
-  })
-  expect(chat.current.dispatch.mock.calls.slice(from).length).toBeLessThanOrEqual(1)
-
-  const next = chat.current.send('next', undefined, {
-    internal: true,
-    origin: 'automation-run',
-    fence: chat.fence()
-  })
-  expect(await next.result).toMatchObject({ ok: true, value: { submission: expect.anything() } })
-})

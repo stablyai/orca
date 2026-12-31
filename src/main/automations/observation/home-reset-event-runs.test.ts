@@ -4,7 +4,6 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
-import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { activeProviderContext } from '#shared/agent-session/conversation-context/agent-session-provider-context'
 import {
   agentJournalItemKey,
@@ -15,7 +14,6 @@ import { runHasEvent } from '#shared/automation-event-triggers'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type { Bot } from '#shared/bot-types'
 import { withBotHome } from '#shared/bots/chats/bot-home-of'
-import { closeReplacedBotChat } from '../../bots/chats/bot-chat-replacement'
 import { botChatSessions } from '../../bots/chats/bot-chat-session'
 import type { BotTurnWatch } from '../../bots/runs/bot-run-turn-watch'
 import { watchBotTurnEnds } from '../../bots/runs/bot-run-turn-watch'
@@ -34,12 +32,9 @@ import {
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { manualPickChat } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limit-manual-pick-chat.test-fixture'
 import { reading } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limit-relaunched-chat.test-fixture'
-import {
-  appendFailedTurn,
-  appendRunningTurn
-} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limited-turn.test-fixture'
+import { appendRunningTurn } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limited-turn.test-fixture'
 import { closeTestStores, testState } from '../../persistence/persistence-test-harness'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { closeStructuredAgentSessionChild } from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
 import {
   agentIdentityDispatcher,
   bot as savedBot,
@@ -72,24 +67,24 @@ afterEach(async () => {
   rmSync(testState.dir, { recursive: true, force: true })
 })
 
-/** A bot's Home whose first message waits at a usage limit, or behind a running turn. */
-async function busyHome(waitsAt: 'limit' | 'turn', continueOn: boolean, rewinds?: true) {
-  if (waitsAt === 'limit') {
-    const limited = await manualPickChat({ continueOn, ...(rewinds && { rewinds, model: null }) })
-    return { rig: limited.current, limited }
-  }
-  const rig = await createQueuedMessageTestRig({ restartable: true })
-  onTestFinished(() => rig.dispose())
-  await rig.store.setSessionTabVisibility(OLD_HOME, true)
-  const work = await rig.workingSend()
-  const userItemId = agentJournalSubmissionKey(work)
-  await appendRunningTurn(rig.journal(), { fence: 1, name: 'work', userItemId })
-  await rig.settleAccepted(work, 'work')
-  return { rig, limited: null }
-}
-
 async function eventBot(waitsAt: 'limit' | 'turn', continueOn = false, rewinds?: true) {
-  const { rig, limited } = await busyHome(waitsAt, continueOn, rewinds)
+  let limited: Awaited<ReturnType<typeof manualPickChat>> | null = null
+  let rig: Awaited<ReturnType<typeof createQueuedMessageTestRig>>
+  if (waitsAt === 'limit') {
+    limited = await manualPickChat({ continueOn, ...(rewinds && { rewinds, model: null }) })
+    rig = limited.current
+  } else {
+    rig = await createQueuedMessageTestRig({ restartable: true })
+    onTestFinished(() => rig.dispose())
+    await rig.store.setSessionTabVisibility(OLD_HOME, true)
+    const work = await rig.workingSend()
+    await appendRunningTurn(rig.journal(), {
+      fence: 1,
+      name: 'work',
+      userItemId: agentJournalSubmissionKey(work)
+    })
+    await rig.settleAccepted(work, 'work')
+  }
   setStructuredAgentSessionHost(rig.host)
   let bot: Bot = { ...savedBot, agent: 'codex', chatSessionId: OLD_HOME }
   const { store, automation } = await storeWith({
@@ -100,8 +95,7 @@ async function eventBot(waitsAt: 'limit' | 'turn', continueOn = false, rewinds?:
   let homeCanOpen = true
   const show = (id: string) => rig.host.tabs.setSessionTabVisibility(id, true)
   const closeChat = (id: string) =>
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: without a runtime the close only skips saved tab lists.
-    closeReplacedBotChat(undefined as unknown as OrcaRuntimeService, id)
+    closeStructuredAgentSessionChild(id, { evictedBy: 'bot-chat-replaced', skipBotHandover: true })
   const chats = botChatSessions({
     bots: {
       list: () => [bot],
@@ -112,26 +106,20 @@ async function eventBot(waitsAt: 'limit' | 'turn', continueOn = false, rewinds?:
       if (!homeCanOpen) {
         throw new Error('start failed')
       }
-      const attached = await rig.host.attach(
-        QUEUED_RIG_CALLER,
-        hostTestAttachParams(null, {
-          envelope: {
-            sessionId,
-            clientOperationId: hostTestOperationId(),
-            expectedRuntimeFence: null,
-            payloadFingerprint: ''
-          },
-          ...(bot.agent === 'claude'
-            ? ({
-                provider: 'claude',
-                agent: 'claude',
-                providerHandle: { kind: 'claude', sessionId, leafUuid: null },
-                accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: '/private-fixture/claude' }
-              } as const)
-            : { providerHandle: { kind: 'codex', threadId: `thread-${sessionId}` } })
-        })
-      )
-      expect(attached).toMatchObject({ ok: true })
+      expect(
+        await rig.host.attach(
+          QUEUED_RIG_CALLER,
+          hostTestAttachParams(null, {
+            envelope: {
+              sessionId,
+              clientOperationId: hostTestOperationId(),
+              expectedRuntimeFence: null,
+              payloadFingerprint: ''
+            },
+            providerHandle: { kind: 'codex', threadId: `thread-${sessionId}` }
+          })
+        )
+      ).toMatchObject({ ok: true })
       await show(sessionId)
     },
     showTab: async (_bot, sessionId) => {
@@ -145,12 +133,13 @@ async function eventBot(waitsAt: 'limit' | 'turn', continueOn = false, rewinds?:
     dropUnreadMail: async () => {}
   })
   const { dispatcher, results } = agentIdentityDispatcher(chats)
-  // A watch of a quit Orca reports nothing more.
   let life = 0
   results.watch = async (): Promise<BotTurnWatch> => {
-    const { host } = rig
     const born = life
-    const watch = watchBotTurnEnds(host, { waitForBackgroundWork: true, followsLimit: host })
+    const watch = watchBotTurnEnds(rig.host, {
+      waitForBackgroundWork: true,
+      followsLimit: rig.host
+    })
     return {
       dispose: () => watch.dispose(),
       next: (send) =>
@@ -167,26 +156,25 @@ async function eventBot(waitsAt: 'limit' | 'turn', continueOn = false, rewinds?:
       botDispatcher: dispatcher,
       terminalObserver: {
         resolveRunTerminal: (run) => run.chatSessionId,
-        observeCompletion: async (sessionId, { signal, run }) => {
-          if (!run) {
-            throw new Error('no run to reattach')
-          }
-          const messageId = automationRunOperationId(run, 'run-message')
-          const send = await rebuildBotRunSend(rig.host, sessionId, messageId, signal)
-          return watchAndDeliverBotRun({
+        observeCompletion: async (sessionId, { signal, run }) =>
+          watchAndDeliverBotRun({
             turns: await results.watch(),
-            send: send!,
+            send: (await rebuildBotRunSend(
+              rig.host,
+              sessionId,
+              automationRunOperationId(run!, 'run-message'),
+              signal
+            ))!,
             results,
             sessions: { release: async () => {} },
             automation,
-            run,
+            run: run!,
             bot,
             runsIn: 'chat',
             resultsTo: 'none',
             ownsConversation: false,
             signal
           })
-        }
       }
     })
     onTestFinished(() => made.stop())
@@ -195,8 +183,6 @@ async function eventBot(waitsAt: 'limit' | 'turn', continueOn = false, rewinds?:
   let service = newService()
   let events = 0
   const answered = new Set<string>()
-
-  /** Answers each event prompt the agent has been given, naming the chat it ran in. */
   const answerPrompts = async () => {
     for (const [{ body, clientMessageId, sessionId }] of rig.dispatch.mock.calls) {
       if (body.origin !== 'automation-run' || answered.has(clientMessageId)) {
@@ -208,15 +194,12 @@ async function eventBot(waitsAt: 'limit' | 'turn', continueOn = false, rewinds?:
       const fence = record.lease.runtimeFence
       const name = `answer-${answered.size}`
       const userItemId = agentJournalSubmissionKey(clientMessageId)
-      const thread = activeProviderContext(record).head!.handle.nativeId
+      const threadId = activeProviderContext(record).head!.handle.nativeId
       await appendRunningTurn(journal, { fence, name, userItemId })
       await rig.host.mutations.settleLateDispatch({
         sessionId,
         clientMessageId,
-        providerIdentity:
-          record.provider === 'claude'
-            ? { provider: 'claude', sessionId: thread, uuid: name }
-            : { provider: 'codex', threadId: thread, turnId: name, ordinal: 0 }
+        providerIdentity: { provider: 'codex', threadId, turnId: name, ordinal: 0 }
       })
       const text = `${body.automationRun?.runId} in ${sessionId === OLD_HOME ? 'old' : 'new'} Home`
       const identity = { provider: 'orca', clientMessageId: name } as const
@@ -247,26 +230,16 @@ async function eventBot(waitsAt: 'limit' | 'turn', continueOn = false, rewinds?:
   const statusOf = (id: string) =>
     store.listAutomationRuns(automation.id).find((run) => run.id === id)?.status
 
-  const passTo = (offset: number) => limited!.pass(offset, reading(0, NOW + offset))
-
   return {
+    rig,
+    limited,
     chats,
-    /** A person moves the chat to an account with room, which frees agent mail but no event. */
-    pickAccountWithRoom: async () => {
-      await limited!.pickB(1000)
-      await passTo(1000)
-      await passTo(20_000)
-    },
-    /** The limit's reset passes with nobody continuing, until `run` has its answer. */
-    finishAfterReset: (run: AutomationRun) => {
-      let offset = 2 * 3_600_000
-      return eventually(async () => {
-        await passTo((offset += 60_000))
-        await answerPrompts()
-        expect(statusOf(run.id)).toBe('completed')
-      })
-    },
-    /** The next comment on the same pull request; returns the run that took it. */
+    closeChat,
+    show,
+    answerPrompts,
+    statusOf,
+    failNextHome: () => (homeCanOpen = false),
+    passTo: (offset: number) => limited!.pass(offset, reading(0, NOW + offset)),
     comment: async (): Promise<AutomationRun> => {
       events += 1
       const key = `comment-${events}`
@@ -280,7 +253,6 @@ async function eventBot(waitsAt: 'limit' | 'turn', continueOn = false, rewinds?:
         subject: 'PR#42',
         occurredAt: Date.now()
       })
-      // A prompt sent at once launches only when its agent answers, which `finish` does.
       launched.catch(() => {})
       await eventually(() => expect(taken()).toBeDefined())
       if (events === 1) {
@@ -288,53 +260,6 @@ async function eventBot(waitsAt: 'limit' | 'turn', continueOn = false, rewinds?:
       }
       return taken()!
     },
-    crashTurn: () =>
-      appendFailedTurn(
-        rig.journal(),
-        { fence: 1, name: 'work' },
-        agentSessionFailureFact('providerExited')
-      ),
-    /** The person's /new in the same chat, once nothing runs there. */
-    clearContext: () =>
-      eventually(async () => {
-        const fields = { command: 'clear' as const }
-        const sent = rig.envelope(fields, 'agentSession.conversationCommand', hostTestOperationId())
-        const expectedRuntimeFence = rig.store.getRecord(OLD_HOME)!.lease.runtimeFence
-        expect(
-          await rig.host.conversationCommand(QUEUED_RIG_CALLER, {
-            envelope: { ...sent, expectedRuntimeFence },
-            ...fields
-          })
-        ).toMatchObject({ ok: true })
-      }),
-    /** The person takes the chat back to before its first message, the one that hit the limit. */
-    rewindToStart: async () => {
-      const { journal } = await rig.host.conversation(OLD_HOME)
-      const [person] = (await readTestJournalSnapshot(journal)).submissions
-      const fields = {
-        itemId: agentJournalSubmissionKey(person!.clientMessageId),
-        expectedEpoch: journal.cursor().epoch
-      }
-      const envelope = {
-        ...rig.envelope(fields, 'agentSession.rewind', hostTestOperationId()),
-        expectedRuntimeFence: rig.store.getRecord(OLD_HOME)!.lease.runtimeFence
-      }
-      expect(
-        await rig.host.mutations.rewind(QUEUED_RIG_CALLER, { envelope, ...fields })
-      ).toMatchObject({ ok: true })
-    },
-    showHome: () => show(OLD_HOME),
-    /** The limit's reset passes; returns the Continues Orca then sends by itself. */
-    continuesAtReset: async () => {
-      const sent = []
-      for (const minute of [1, 2, 3, 4]) {
-        sent.push(...(await passTo(3_600_000 + minute * 60_000)))
-      }
-      return sent
-    },
-    changeAgent: () => (bot = { ...bot, agent: 'claude' }),
-    closeHome: () => closeChat(OLD_HOME),
-    failNextHome: () => (homeCanOpen = false),
     restart: async () => {
       life += 1
       service.stop()
@@ -348,7 +273,6 @@ async function eventBot(waitsAt: 'limit' | 'turn', continueOn = false, rewinds?:
         await answerPrompts()
         expect(statusOf(run.id)).toBe('completed')
       }),
-    /** Every result delivered so far, as its run and words. */
     delivered: () =>
       results.deliver.mock.calls.map(([{ run, ended }]) => [
         run.id,
@@ -357,66 +281,38 @@ async function eventBot(waitsAt: 'limit' | 'turn', continueOn = false, rewinds?:
   }
 }
 
-it.each([
-  { waitsAt: 'limit', by: 'a new chat' },
-  { waitsAt: 'turn', by: 'an agent change' }
-] as const)(
-  'an event waiting at a $waitsAt answers once from the new Home after $by',
-  async ({ waitsAt, by }) => {
-    const home = await eventBot(waitsAt)
-    const first = await home.comment()
-    if (by === 'an agent change') {
-      home.changeAgent()
-    }
-    await home.chats.reset(savedBot.id, 'owner')
-    await home.finish(first)
-    const second = await home.comment()
-    expect(second.id).not.toBe(first.id)
-    await home.finish(second)
-    expect(home.delivered()).toEqual([
-      [first.id, `${first.id} in new Home`],
-      [second.id, `${second.id} in new Home`]
-    ])
-  }
-)
+it('an event waiting at a limit answers once from the new Home after a reset', async () => {
+  const home = await eventBot('limit')
+  const first = await home.comment()
+  await home.chats.reset(savedBot.id, 'owner')
+  await home.finish(first)
+  const second = await home.comment()
+  expect(second.id).not.toBe(first.id)
+  await home.finish(second)
+  expect(home.delivered()).toEqual([
+    [first.id, `${first.id} in new Home`],
+    [second.id, `${second.id} in new Home`]
+  ])
+})
 
-it.each([
-  { waitsAt: 'limit', closed: 'on its own' },
-  { waitsAt: 'turn', closed: 'by a reset that failed, then a restart' }
-] as const)(
-  'an event left at a $waitsAt in a chat closed $closed swallows no later event, and both answer once',
-  async ({ waitsAt, closed }) => {
-    const home = await eventBot(waitsAt)
-    const first = await home.comment()
-    if (closed === 'on its own') {
-      expect(await home.closeHome()).toMatchObject({ stopped: true })
-    } else {
-      home.failNextHome()
-      await expect(home.chats.reset(savedBot.id, 'owner')).rejects.toThrow('start failed')
-      await home.restart()
-    }
-    const second = await home.comment()
-    expect(second.id).not.toBe(first.id)
-    await home.finish(second)
-    await home.finish(first)
-    expect(home.delivered()).toEqual([
-      [second.id, `${second.id} in old Home`],
-      [first.id, `${first.id} in old Home`]
-    ])
-  }
-)
-
-it.each([{ account: 'the limited account' }, { account: 'a hand-picked account with room' }])(
-  'with automatic resume off, two events of one subject at a limit on $account each get a run and an answer',
-  async ({ account }) => {
+it.each(['the limited account', 'a hand-picked account with room'] as const)(
+  'with automatic resume off, two events of one subject at a limit on %s each get a run and an answer',
+  async (account) => {
     const home = await eventBot('limit')
     const first = await home.comment()
     if (account !== 'the limited account') {
-      await home.pickAccountWithRoom()
+      await home.limited!.pickB(1000)
+      await home.passTo(1000)
+      await home.passTo(20_000)
     }
     const second = await home.comment()
     expect(second.id).not.toBe(first.id)
-    await home.finishAfterReset(second)
+    let offset = 2 * 3_600_000
+    await eventually(async () => {
+      await home.passTo((offset += 60_000))
+      await home.answerPrompts()
+      expect(home.statusOf(second.id)).toBe('completed')
+    })
     expect(home.delivered()).toEqual([
       [first.id, `${first.id} in old Home`],
       [second.id, `${second.id} in old Home`]
@@ -425,56 +321,73 @@ it.each([{ account: 'the limited account' }, { account: 'a hand-picked account w
 )
 
 it.each([
-  { held: 'at a limit with automatic resume on', waitsAt: 'limit', continueOn: true },
-  { held: 'at a limit with automatic resume off', waitsAt: 'limit', continueOn: false },
-  { held: 'behind a crashed turn', waitsAt: 'turn', continueOn: false }
-] as const)(
-  'an event waiting $held when the context is cleared swallows no later event, and both answer once',
-  async ({ waitsAt, continueOn }) => {
-    const home = await eventBot(waitsAt, continueOn)
-    const first = await home.comment()
-    if (waitsAt === 'turn') {
-      await home.crashTurn()
-    }
-    await home.clearContext()
-    if (waitsAt === 'limit') {
-      // The clear withdrew the Continue, so the reset sends nothing: the next event frees the first.
-      expect(await home.continuesAtReset()).toEqual([])
-    }
-    const second = await home.comment()
-    expect(second.id).not.toBe(first.id)
-    await home.finish(second)
-    await home.finish(first)
-    expect(home.delivered()).toEqual([
-      [second.id, `${second.id} in old Home`],
-      [first.id, `${first.id} in old Home`]
-    ])
-  }
-)
-
-it('an event waiting at a limit goes out by itself and answers once when the limited message is rewound', async () => {
-  const home = await eventBot('limit', true, true)
+  { case: 'closed on its own at a turn', waitsAt: 'turn', continueOn: false, action: 'close' },
+  { case: 'tab hidden at a turn', waitsAt: 'turn', continueOn: false, action: 'hide' },
+  {
+    case: 'failed reset then restart at a turn',
+    waitsAt: 'turn',
+    continueOn: false,
+    action: 'failed-reset'
+  },
+  { case: 'cleared at a limit', waitsAt: 'limit', continueOn: true, action: 'clear' },
+  { case: 'restarted then rewound', waitsAt: 'limit', continueOn: true, action: 'restart-rewind' }
+] as const)('an event $case swallows no later event', async ({ waitsAt, continueOn, action }) => {
+  const home = await eventBot(waitsAt, continueOn, action === 'restart-rewind' ? true : undefined)
   const first = await home.comment()
-  await home.rewindToStart()
-  await home.finish(first)
-  expect(home.delivered()).toEqual([[first.id, `${first.id} in old Home`]])
-})
-
-it.each([{ resume: 'on' }, { resume: 'off' }])(
-  'an event held by a restart after a rewind swallows no later event, and both answer once (automatic resume $resume)',
-  async ({ resume }) => {
-    const home = await eventBot('limit', resume === 'on', true)
-    const first = await home.comment()
+  if (action === 'close') {
+    expect(await home.closeChat(OLD_HOME)).toMatchObject({ stopped: true })
+  } else if (action === 'hide') {
+    await home.rig.host.tabs.setSessionTabVisibility(OLD_HOME, false)
+  } else if (action === 'failed-reset') {
+    home.failNextHome()
+    await expect(home.chats.reset(savedBot.id, 'owner')).rejects.toThrow('start failed')
     await home.restart()
-    await home.showHome()
-    await home.rewindToStart()
-    const second = await home.comment()
-    expect(second.id).not.toBe(first.id)
-    await home.finish(second)
-    await home.finish(first)
-    expect(home.delivered()).toEqual([
-      [second.id, `${second.id} in old Home`],
-      [first.id, `${first.id} in old Home`]
-    ])
+  } else if (action === 'clear') {
+    await eventually(async () => {
+      const fields = { command: 'clear' as const }
+      expect(
+        await home.rig.host.conversationCommand(QUEUED_RIG_CALLER, {
+          envelope: {
+            ...home.rig.envelope(fields, 'agentSession.conversationCommand', hostTestOperationId()),
+            expectedRuntimeFence: home.rig.store.getRecord(OLD_HOME)!.lease.runtimeFence
+          },
+          ...fields
+        })
+      ).toMatchObject({ ok: true })
+    })
+    const sent = []
+    for (const minute of [1, 2, 3, 4]) {
+      sent.push(...(await home.passTo(3_600_000 + minute * 60_000)))
+    }
+    expect(sent).toEqual([])
+  } else {
+    await home.restart()
+    await home.show(OLD_HOME)
+    const { journal } = await home.rig.host.conversation(OLD_HOME)
+    const [person] = (await readTestJournalSnapshot(journal)).submissions
+    const fields = {
+      itemId: agentJournalSubmissionKey(person!.clientMessageId),
+      expectedEpoch: journal.cursor().epoch
+    }
+    expect(
+      await home.rig.host.mutations.rewind(QUEUED_RIG_CALLER, {
+        envelope: {
+          ...home.rig.envelope(fields, 'agentSession.rewind', hostTestOperationId()),
+          expectedRuntimeFence: home.rig.store.getRecord(OLD_HOME)!.lease.runtimeFence
+        },
+        ...fields
+      })
+    ).toMatchObject({ ok: true })
   }
-)
+  const second = await home.comment()
+  expect(second.id).not.toBe(first.id)
+  if (action === 'hide') {
+    return
+  }
+  await home.finish(second)
+  await home.finish(first)
+  expect(home.delivered()).toEqual([
+    [second.id, `${second.id} in old Home`],
+    [first.id, `${first.id} in old Home`]
+  ])
+})

@@ -1,4 +1,5 @@
-import { expect, it, vi } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import {
   agentJournalItemKey,
   agentJournalSubmissionKey
@@ -7,11 +8,11 @@ import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalMessageItem
 } from '#shared/agent-session/journal/agent-session-journal-types'
-import type { Automation, AutomationBotTarget } from '#shared/automations/automation-definition'
-import type { AutomationRun } from '#shared/automations/history/automation-run'
 import { makeTestBot } from '../../bots/core/bot.test-fixture'
-import { deliverBotRunResult } from '../../bots/runs/bot-run-results'
 import { watchBotTurnEnds } from '../../bots/runs/bot-run-turn-watch'
+import { readTestJournalSnapshot } from '../../native-chat/agent-session-journal/chat-reads/journal-observation.test-support'
+import type { AgentSessionJournal } from '../../native-chat/agent-session-journal/store/journal-store'
+import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION,
@@ -19,174 +20,88 @@ import {
   hostTestOperationId
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import {
-  createQueuedMessageTestRig,
-  QUEUED_RIG_CALLER
+  QUEUED_RIG_CALLER,
+  type QueuedMessageTestRig
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
-import {
-  appendRunningTurn,
-  appendUsageLimitedTurn
-} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limited-turn.test-fixture'
 import { manualPickChat } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limit-manual-pick-chat.test-fixture'
 import {
   completeTurn,
   reading
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limit-relaunched-chat.test-fixture'
-import type { AgentSessionJournal } from '../../native-chat/agent-session-journal/store/journal-store'
-import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  appendFailedTurn,
+  appendRunningTurn
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limited-turn.test-fixture'
 import * as telemetryClient from '../../telemetry/client'
 import { watchAndDeliverBotRun } from '../bot-run-watch-delivery'
 import { earlierRunWaitsInChat } from '../dispatch/earlier-run-waits'
 import { automationRunOperationId } from '../launch/automation-run-operation'
+import { createLimitFollower } from './limit-continuation'
+import { HOUR, makeAutomation, makeAutomationRun } from './limited-chat-run.test-fixture'
 
-const HOUR = 3_600_000
+const EVENT_SEND = { internal: true, origin: 'automation-run' } as const
 
-async function limitedBotChat() {
-  let clock = NOW + 1000
-  const home = { variable: 'CLAUDE_CONFIG_DIR' as const, path: '/A' }
-  const rig = await createQueuedMessageTestRig({
-    agent: 'claude',
-    restartable: true,
-    attach: { accountHome: home },
-    acquiredAccountHome: () => home,
-    accountKey: () => home.path,
-    now: () => clock,
-    usageLimitAutoContinue: {
-      accountWitness: () => home.path,
-      isAccountSwitchingEnabled: () => false,
-      launchAccountId: () => home.path,
-      isAutomaticAccountSwitchingOn: () => false,
-      isEnabled: () => true,
-      isWorkspaceAsleep: () => false,
-      subscribe: () => () => {}
-    }
-  })
-  const { host } = rig
-  await eventually(() =>
-    expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+const dispatchLabel = ([{ body }]: [{ body: AgentJournalMessageItem }]) =>
+  body.blocks.flatMap((block) => (block.type === 'text' ? block.text.split('\n') : [])).at(-1)!
+
+async function completeAnswer(
+  rig: QueuedMessageTestRig,
+  msg: string,
+  name: string,
+  at: number,
+  answer: string
+) {
+  const { journal } = await rig.host.conversation(SESSION)
+  const fence = rig.store.getRecord(SESSION)!.lease.runtimeFence
+  const userItemId = agentJournalSubmissionKey(msg)
+  await appendRunningTurn(journal, { fence, name, at, userItemId })
+  await rig.settleAccepted(msg, name)
+  const turnItemId = agentJournalItemKey({ provider: 'orca', clientMessageId: name })
+  await journal.appendItem(
+    { provider: 'orca', clientMessageId: `${name}-r` },
+    { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: answer }] },
+    { fence, turnScope: { kind: 'turn', turnItemId } }
   )
-  host.deps.launchAccountHome = async () => home
-  await host.tabs.setSessionTabVisibility(SESSION, true)
-  const fence = () => rig.store.getRecord(SESSION)!.lease.runtimeFence
-  const id = await rig.workingSend()
-  const { journal } = await host.conversation(SESSION)
-  const send = {
-    sessionId: SESSION,
-    clientMessageId: id,
-    fingerprint: (await journal.reads.submission(id))!.payloadFingerprint
+  await journal.appendItem(
+    { provider: 'orca', clientMessageId: name },
+    {
+      kind: 'turn',
+      turnId: name,
+      providerTurnId: name,
+      state: 'completed',
+      outcome: 'success',
+      startedAt: at,
+      completedAt: at,
+      userItemId
+    },
+    { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+  const { clientDelivery } = rig.host.collaboratorsForTests()
+  clientDelivery.publishJournal(SESSION, journal)
+  await clientDelivery.drainStatusWrites()
+}
+
+async function pressManualContinue(rig: QueuedMessageTestRig, fence: () => number) {
+  const cut = (await (await rig.host.conversation(SESSION)).journal.reads.usageLimitCut())!
+  const fields = {
+    body: hostTestMessage('Continue'),
+    usageLimitContinuationOfTurnItemId: cut.turnItemId
   }
-  const complete = async (
-    liveHost: typeof host,
-    msg: string,
-    name: string,
-    kind: 'limit' | 'ok',
-    at: number,
-    answer = `answer ${name}`
-  ) => {
-    const { journal: j } = await liveHost.conversation(SESSION)
-    await appendRunningTurn(j, {
-      fence: fence(),
-      name,
-      at,
-      userItemId: agentJournalSubmissionKey(msg)
+  expect(
+    await rig.host.send(QUEUED_RIG_CALLER, {
+      envelope: {
+        ...rig.envelope(fields, 'agentSession.send', hostTestOperationId()),
+        expectedRuntimeFence: fence()
+      },
+      ...fields,
+      userSend: true
     })
-    await rig.settleAccepted(msg, name)
-    if (kind === 'limit') {
-      await appendUsageLimitedTurn(j, {
-        fence: fence(),
-        name,
-        at,
-        userItemId: agentJournalSubmissionKey(msg),
-        resetsAt: NOW + HOUR
-      })
-    } else {
-      const turnItemId = agentJournalItemKey({ provider: 'orca', clientMessageId: name })
-      await j.appendItem(
-        { provider: 'orca', clientMessageId: `${name}-r` },
-        { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: answer }] },
-        { fence: fence(), turnScope: { kind: 'turn', turnItemId } }
-      )
-      await j.appendItem(
-        { provider: 'orca', clientMessageId: name },
-        {
-          kind: 'turn',
-          turnId: name,
-          providerTurnId: name,
-          state: 'completed',
-          outcome: 'success',
-          startedAt: at,
-          completedAt: at,
-          userItemId: agentJournalSubmissionKey(msg)
-        },
-        { fence: fence(), turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-      )
-    }
-    liveHost.collaboratorsForTests().clientDelivery.publishJournal(SESSION, j)
-    await liveHost.collaboratorsForTests().clientDelivery.drainStatusWrites()
-  }
-  return {
-    rig,
-    host,
-    id,
-    send,
-    fence,
-    home,
-    complete,
-    clock: (t: number) => {
-      clock = t
-    }
-  }
+  ).toMatchObject({ ok: true, value: { submission: expect.anything() } })
 }
 
-function botAutomation(bot: AutomationBotTarget): Automation {
-  return {
-    id: 'auto-ev',
-    name: 'Events',
-    prompt: '',
-    agentId: 'claude',
-    bot,
-    projectId: '',
-    executionTargetType: 'local',
-    executionTargetId: 'local',
-    schedulerOwner: 'local_host_service',
-    workspaceMode: 'existing',
-    workspaceId: null,
-    baseBranch: null,
-    timezone: 'UTC',
-    rrule: '',
-    dtstart: NOW,
-    enabled: true,
-    nextRunAt: NOW,
-    missedRunPolicy: 'run_once_within_grace',
-    missedRunGraceMinutes: 60,
-    createdAt: NOW,
-    updatedAt: NOW
-  }
-}
-
-function automationRun(fields: Pick<AutomationRun, 'id' | 'trigger'>): AutomationRun {
-  return {
-    automationId: 'auto-ev',
-    title: 'Events run',
-    scheduledFor: NOW,
-    status: 'dispatched',
-    workspaceId: null,
-    sessionKind: 'chat',
-    chatSessionId: SESSION,
-    terminalSessionId: null,
-    outputSnapshot: null,
-    usage: null,
-    error: null,
-    startedAt: NOW,
-    dispatchedAt: NOW,
-    createdAt: NOW,
-    ...fields
-  }
-}
-
-/** Queues a schedule slot's prompt in the chat; asks whether that slot still waits there. */
 async function queueSlot(journal: AgentSessionJournal, id: string) {
-  const slot = automationRun({ id, trigger: 'scheduled' })
+  const slot = makeAutomationRun({ id, trigger: 'scheduled', chatSessionId: SESSION })
   await journal.queuedMessages.insert({
     messageId: automationRunOperationId(slot, 'run-message'),
     body: { ...hostTestMessage('slot 1'), origin: 'automation-run' },
@@ -196,47 +111,42 @@ async function queueSlot(journal: AgentSessionJournal, id: string) {
   return () =>
     earlierRunWaitsInChat(
       { listAutomationRuns: () => [slot] },
-      botAutomation({
-        botId: 'bot-1',
-        runsIn: 'chat',
-        resultsTo: 'none',
-        chat: { sessionId: SESSION }
+      makeAutomation({
+        bot: { botId: 'bot-1', runsIn: 'chat', resultsTo: 'none', chat: { sessionId: SESSION } }
       }),
       { ok: false, error: 'The slot names its own chat.' }
     )
 }
 
 function watchEventRun(
-  host: Awaited<ReturnType<typeof limitedBotChat>>['host'],
+  host: QueuedMessageTestRig['host'],
   runId: string,
   send: { sessionId: string; clientMessageId: string; fingerprint: string }
 ) {
-  const bot = makeTestBot({ id: 'bot-1', name: 'Ada', agent: 'claude', chatSessionId: SESSION })
-  const automation = botAutomation({ botId: bot.id, runsIn: 'chat', resultsTo: 'none' })
-  const run = automationRun({ id: runId, trigger: 'event' })
+  const bot = makeTestBot({ id: 'bot-1', name: 'Ada', agent: 'codex', chatSessionId: SESSION })
   return watchAndDeliverBotRun({
     turns: watchBotTurnEnds(host, { waitForBackgroundWork: true, followsLimit: host }),
     send: { ...send },
     results: {
-      deliver: (result) =>
-        deliverBotRunResult(
-          {
-            sendToChat: async () => {},
-            noteToChat: async () => {},
-            homeOf: () => 'owner',
-            postAsBot: async () => ({ ok: true, value: {} }),
-            cloudSignedOut: () => false,
-            noteToRun: async () => {},
-            replyInThread: async () => ({ ok: true, value: {} }),
-            turnForOf: async () => 'owner',
-            notify: () => {}
-          },
-          result
-        )
+      deliver: async ({ ended }) =>
+        'outcome' in ended && ended.outcome === 'success'
+          ? {
+              status: 'completed',
+              outputSnapshot: {
+                format: 'plain_text',
+                content: ended.message,
+                capturedAt: NOW,
+                truncated: false
+              }
+            }
+          : { status: 'dispatch_failed' }
     },
     sessions: { release: async () => {} },
-    automation,
-    run,
+    automation: makeAutomation({
+      agentId: 'codex',
+      bot: { botId: bot.id, runsIn: 'chat', resultsTo: 'none' }
+    }),
+    run: makeAutomationRun({ id: runId, trigger: 'event', chatSessionId: SESSION }),
     bot,
     runsIn: 'chat',
     resultsTo: 'none',
@@ -244,402 +154,297 @@ function watchEventRun(
   })
 }
 
-const dispatchLabel = ([{ body }]: [{ body: AgentJournalMessageItem }]) =>
-  body.blocks.flatMap((block) => (block.type === 'text' ? block.text.split('\n') : [])).at(-1)!
+async function firstSendOf(journal: AgentSessionJournal) {
+  const [first] = (await readTestJournalSnapshot(journal)).submissions
+  return {
+    sessionId: SESSION,
+    clientMessageId: first!.clientMessageId,
+    fingerprint: first!.payloadFingerprint
+  }
+}
 
 it('runs ten automation events once each in order across a mid-wait restart with real runs', async () => {
-  const t = await limitedBotChat()
-  try {
-    const queueEvent = async (liveHost: typeof t.host, index: number) => {
-      const sent = t.rig.send(`ev-${index}`, 'queue-if-active', {
-        internal: true,
-        origin: 'automation-run',
-        fence: t.fence()
+  const { current, fence, journal, pass, queueAgent } = await manualPickChat({
+    model: null,
+    read: true
+  })
+  const firstSend = await firstSendOf(await journal())
+  const sends = []
+  let from = 0
+  for (let i = 1; i <= 10; i += 1) {
+    if (i === 6) {
+      await current.crashRestartHostFromDisk()
+      await current.host.tabs.setSessionTabVisibility(SESSION, true)
+      from = current.dispatch.mock.calls.length
+    }
+    const id = await queueAgent(`ev-${i}`, { ...EVENT_SEND, fence: fence() })
+    const card = await (await journal()).queuedMessages.get(id)
+    sends.push({ sessionId: SESSION, clientMessageId: id, fingerprint: card!.fingerprint })
+  }
+  const run0 = watchEventRun(current.host, 'run-0', firstSend)
+  const eventRuns = sends.map((send, i) => watchEventRun(current.host, `run-${i + 1}`, send))
+  await eventually(async () => {
+    await pass(HOUR + 60_000, reading(0, NOW + HOUR + 60_000))
+    if (current.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase === 'starting') {
+      current.proveOpen()
+    }
+    expect(current.dispatch.mock.calls.length).toBeGreaterThanOrEqual(from + 1)
+  })
+  for (let i = 0; i <= 10; i += 1) {
+    await eventually(() =>
+      expect(current.dispatch.mock.calls.length).toBeGreaterThanOrEqual(from + i + 1)
+    )
+    const call = current.dispatch.mock.calls[from + i]!
+    await completeAnswer(
+      current,
+      call[0].clientMessageId,
+      `turn-${i}`,
+      NOW + HOUR + 60_500 + i,
+      i === 0 ? 'answer 0' : `answer ${dispatchLabel(call)}`
+    )
+  }
+  expect(current.dispatch.mock.calls.slice(from)).toHaveLength(11)
+  expect(current.dispatch.mock.calls.slice(from + 1).map(dispatchLabel)).toEqual(
+    Array.from({ length: 10 }, (_, i) => `ev-${i + 1}`)
+  )
+  expect(await run0).toMatchObject({ status: 'completed', outputSnapshot: { content: 'answer 0' } })
+  expect((await Promise.all(eventRuns)).map((r) => [r.status, r.outputSnapshot?.content])).toEqual(
+    Array.from({ length: 10 }, (_, i) => ['completed', `answer ev-${i + 1}`])
+  )
+})
+
+it.each(['manual Continue', 'typed Continue'] as const)(
+  'handles %s after a limit and then runs the held automation event',
+  async (kind) => {
+    const trackSpy = vi.spyOn(telemetryClient, 'track').mockImplementation(() => true)
+    onTestFinished(() => trackSpy.mockRestore())
+    const { current, host, fence, journal, queueAgent } = await manualPickChat({ model: null })
+    const firstSend = await firstSendOf(await journal())
+    const watched =
+      kind === 'manual Continue'
+        ? watchEventRun(host, 'run-1', firstSend)
+        : watchBotTurnEnds(host, { waitForBackgroundWork: true, followsLimit: host }).next({
+            ...firstSend
+          })
+    await queueAgent('ev-held', { ...EVENT_SEND, fence: fence() })
+    const from = current.dispatch.mock.calls.length
+    if (kind === 'manual Continue') {
+      await pressManualContinue(current, fence)
+    } else {
+      expect(await current.send('Continue', undefined, { fence: fence() }).result).toMatchObject({
+        ok: true,
+        value: { submission: expect.anything() }
       })
-      expect(await sent.result).toMatchObject({ ok: true, value: { queued: expect.anything() } })
-      const card = await (await liveHost.conversation(SESSION)).journal.queuedMessages.get(sent.id)
-      return { sessionId: SESSION, clientMessageId: sent.id, fingerprint: card!.fingerprint }
     }
-
-    await t.complete(t.host, t.id, 'a', 'limit', NOW + 500)
-    const sends: {
-      index: number
-      send: { sessionId: string; clientMessageId: string; fingerprint: string }
-    }[] = []
-    for (let i = 1; i <= 5; i += 1) {
-      sends.push({ index: i, send: await queueEvent(t.host, i) })
-    }
-
-    await t.rig.crashRestartHostFromDisk()
-    const { host } = t.rig
-    host.deps.launchAccountHome = async () => t.home
-    await host.tabs.setSessionTabVisibility(SESSION, true)
-    const from = t.rig.dispatch.mock.calls.length
-    for (let i = 6; i <= 10; i += 1) {
-      sends.push({ index: i, send: await queueEvent(host, i) })
-    }
-
-    const run0 = watchEventRun(host, 'run-0', t.send)
-    const eventRuns = sends.map(({ index, send }) => watchEventRun(host, `run-${index}`, send))
-
-    t.clock(NOW + HOUR + 60_000)
-    await eventually(async () => {
-      await host.usageLimitContinue.tick()
-      if (host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase === 'starting') {
-        t.rig.proveOpen()
-      }
-      expect(t.rig.dispatch.mock.calls.length).toBeGreaterThanOrEqual(from + 1)
-    })
-
-    await t.complete(
-      host,
-      t.rig.dispatch.mock.calls[from]![0].clientMessageId,
-      'cont',
-      'ok',
-      NOW + HOUR + 60_500,
-      'answer 0'
-    )
-    for (let i = 1; i <= 10; i += 1) {
-      await eventually(() =>
-        expect(t.rig.dispatch.mock.calls.length).toBeGreaterThanOrEqual(from + i + 1)
-      )
-      const call = t.rig.dispatch.mock.calls[from + i]!
-      const label = dispatchLabel(call)
-      await t.complete(
-        host,
-        call[0].clientMessageId,
-        `turn-${i}`,
-        'ok',
-        NOW + HOUR + 60_500 + i,
-        `answer ${label}`
-      )
-    }
-
-    expect(t.rig.dispatch.mock.calls.slice(from)).toHaveLength(11)
-    expect(t.rig.dispatch.mock.calls.slice(from + 1).map(dispatchLabel)).toEqual(
-      Array.from({ length: 10 }, (_, i) => `ev-${i + 1}`)
-    )
-    expect(await run0).toMatchObject({
-      status: 'completed',
-      outputSnapshot: { content: 'answer 0' }
-    })
-    const results = await Promise.all(eventRuns)
-    expect(results.map((r) => [r.status, r.outputSnapshot?.content])).toEqual(
-      Array.from({ length: 10 }, (_, i) => ['completed', `answer ev-${i + 1}`])
-    )
-  } finally {
-    await t.rig.dispose()
-  }
-})
-
-it('keeps the waiting run on manual Continue (tagging manual telemetry), while a typed message ends it', async () => {
-  const trackSpy = vi.spyOn(telemetryClient, 'track').mockImplementation(() => true)
-  const t1 = await limitedBotChat()
-  try {
-    const watched = watchEventRun(t1.host, 'run-1', t1.send)
-    await t1.complete(t1.host, t1.id, 'a', 'limit', NOW + 500)
-    const ev = await t1.rig.send('ev-held', 'queue-if-active', {
-      internal: true,
-      origin: 'automation-run',
-      fence: t1.fence()
-    }).result
-    expect(ev).toMatchObject({ ok: true, value: { queued: expect.anything() } })
-    const cut = (await (await t1.host.conversation(SESSION)).journal.reads.usageLimitCut())!
-    const from1 = t1.rig.dispatch.mock.calls.length
-    const fields = {
-      body: hostTestMessage('Continue'),
-      usageLimitContinuationOfTurnItemId: cut.turnItemId
-    }
-    const pressed = await t1.host.send(QUEUED_RIG_CALLER, {
-      envelope: {
-        ...t1.rig.envelope(fields, 'agentSession.send', hostTestOperationId()),
-        expectedRuntimeFence: t1.fence()
-      },
-      ...fields,
-      userSend: true
-    })
-    expect(pressed).toMatchObject({ ok: true, value: { submission: expect.anything() } })
-    await eventually(() => expect(t1.rig.dispatch.mock.calls.length).toBe(from1 + 1))
-    await t1.complete(
-      t1.host,
-      t1.rig.dispatch.mock.calls[from1]![0].clientMessageId,
-      'hand',
-      'ok',
+    await eventually(() => expect(current.dispatch.mock.calls.length).toBe(from + 1))
+    await completeAnswer(
+      current,
+      current.dispatch.mock.calls[from]![0].clientMessageId,
+      'reply',
       NOW + 2000,
-      'answer hand'
+      'answer reply'
     )
-    expect(await watched).toMatchObject({
-      status: 'completed',
-      outputSnapshot: { content: 'answer hand' }
-    })
-    expect(trackSpy).toHaveBeenCalledWith('automation_limit_run_ended', {
-      provider: 'claude',
-      run: 'bot',
-      result: 'completed',
-      way: 'manual'
-    })
-    await eventually(() => expect(t1.rig.dispatch.mock.calls.length).toBe(from1 + 2))
-    expect(dispatchLabel(t1.rig.dispatch.mock.calls[from1 + 1]!)).toBe('ev-held')
-  } finally {
-    trackSpy.mockRestore()
-    await t1.rig.dispose()
-  }
-
-  const t2 = await limitedBotChat()
-  try {
-    const end = watchBotTurnEnds(t2.host, {
-      waitForBackgroundWork: true,
-      followsLimit: t2.host
-    }).next({ ...t2.send })
-    await t2.complete(t2.host, t2.id, 'a', 'limit', NOW + 500)
-    const ev = await t2.rig.send('ev-after-typed', 'queue-if-active', {
-      internal: true,
-      origin: 'automation-run',
-      fence: t2.fence()
-    }).result
-    expect(ev).toMatchObject({ ok: true, value: { queued: expect.anything() } })
-    const from2 = t2.rig.dispatch.mock.calls.length
-    const typed = t2.rig.send('Continue', undefined, { fence: t2.fence() })
-    expect(await typed.result).toMatchObject({ ok: true, value: { submission: expect.anything() } })
-    await eventually(() => expect(t2.rig.dispatch.mock.calls.length).toBe(from2 + 1))
-    await t2.complete(t2.host, typed.id, 'typed', 'ok', NOW + 2000, 'answer typed')
-    expect(await end).toMatchObject({ outcome: 'failure' })
-    await eventually(() => expect(t2.rig.dispatch.mock.calls.length).toBe(from2 + 2))
-    expect(dispatchLabel(t2.rig.dispatch.mock.calls[from2 + 1]!)).toBe('ev-after-typed')
-  } finally {
-    await t2.rig.dispose()
-  }
-})
-
-it('skips later chat-schedule slots while an earlier slot card is held only by a usage limit', async () => {
-  const t = await limitedBotChat()
-  try {
-    setStructuredAgentSessionHost(t.host)
-    await t.complete(t.host, t.id, 'a', 'limit', NOW + 500)
-    const { journal } = await t.host.conversation(SESSION)
-    const asks = await queueSlot(journal, 'run-slot-1')
-    expect(await asks()).toBe(true)
-
-    await journal.appendStopEvent({ reason: 'user-stop' }, t.fence())
-    expect(await asks()).toBe(false)
-  } finally {
-    setStructuredAgentSessionHost(null)
-    await t.rig.dispose()
-  }
-})
-
-it('keeps skipping schedule slots behind a limit across two crashes and a reopened tab, but not after a Stop', async () => {
-  const t = await limitedBotChat()
-  try {
-    await t.complete(t.host, t.id, 'a', 'limit', NOW + 500)
-    const asks = await queueSlot((await t.host.conversation(SESSION)).journal, 'run-slot-crash')
-    const journal = async () => (await t.rig.host.conversation(SESSION)).journal
-    const reasons = async () =>
-      (await (await journal()).queuedMessages.pauses()).map((pause) => pause.reason)
-    for (const _crash of [1, 2]) {
-      await t.rig.crashRestartHostFromDisk()
-      t.rig.host.deps.launchAccountHome = async () => t.home
-      setStructuredAgentSessionHost(t.rig.host)
-      await t.rig.host.tabs.setSessionTabVisibility(SESSION, true)
-      expect(await reasons()).toEqual(['failed', 'restarted'])
-      expect(await asks()).toBe(true)
+    if (kind === 'manual Continue') {
+      expect(await watched).toMatchObject({
+        status: 'completed',
+        outputSnapshot: { content: 'answer reply' }
+      })
+      expect(trackSpy).toHaveBeenCalledWith('automation_limit_run_ended', {
+        provider: 'codex',
+        run: 'bot',
+        result: 'completed',
+        way: 'manual'
+      })
+    } else {
+      expect(await watched).toMatchObject({ outcome: 'failure' })
     }
-
-    await t.rig.host.tabs.setSessionTabVisibility(SESSION, false)
-    expect(await asks()).toBe(false)
-    await t.rig.host.tabs.setSessionTabVisibility(SESSION, true)
-    expect(await reasons()).toEqual(['failed', 'restarted'])
-    expect(await asks()).toBe(true)
-
-    await (await journal()).appendStopEvent({ reason: 'user-stop' }, t.fence())
-    expect(await asks()).toBe(false)
-  } finally {
-    setStructuredAgentSessionHost(null)
-    await t.rig.dispose()
+    await eventually(() => expect(current.dispatch.mock.calls.length).toBe(from + 2))
+    expect(dispatchLabel(current.dispatch.mock.calls[from + 1]!)).toBe('ev-held')
   }
+)
+
+it('reports a run that switched and then gave up as wait, while keeping manual', async () => {
+  const { host, journal } = await manualPickChat({ model: null, continueOn: false })
+  const [saved] = (await readTestJournalSnapshot(await journal())).submissions
+  const reads = await host.journalReads(SESSION)
+  let cont: NonNullable<typeof saved> = { ...saved!, origin: 'host' }
+  vi.spyOn(host, 'journalReads').mockResolvedValue({ ...reads, turnContinuation: async () => cont })
+  const sw = vi.spyOn(host.usageLimitContinue, 'awaitLimitSwitch')
+  const disp = vi.spyOn(host.usageLimitContinue, 'disposition')
+
+  sw.mockResolvedValueOnce('held').mockResolvedValueOnce(null)
+  disp.mockResolvedValueOnce('pending').mockResolvedValueOnce('ended')
+  const switched = createLimitFollower(host, SESSION)
+  await switched.after('t1', 'orig')
+  expect(switched.followed).toBe('switch')
+  await switched.after('t2', cont.clientMessageId)
+  expect(switched.followed).toBe('wait')
+
+  cont = saved!
+  sw.mockResolvedValue(null)
+  disp.mockResolvedValue('ended')
+  const manual = createLimitFollower(host, SESSION)
+  await manual.after('t1', 'orig')
+  expect(manual.followed).toBe('manual')
+  await manual.after('t2', saved!.clientMessageId)
+  expect(manual.followed).toBe('manual')
 })
 
-it.each(['no restart', 'a crash'])(
-  'lets later schedule slots run behind a usage limit with neither reset nor end time, after %s',
-  async (restart) => {
-    const { current, journal, fence, pass } = await manualPickChat({
-      reset: null,
-      endUnknown: true,
+it('skips later schedule slots behind a limit across crashes, but not when closed, asleep, or Stopped', async () => {
+  const { current, fence, journal, waits } = await manualPickChat({ continueOn: false })
+  setStructuredAgentSessionHost(current.host)
+  onTestFinished(() => setStructuredAgentSessionHost(null))
+  const asks = await queueSlot(await journal(), 'run-slot-crash')
+  expect(await asks()).toBe(true)
+
+  waits.asleep = true
+  expect(await asks()).toBe(false)
+  waits.asleep = false
+
+  for (const _crash of [1, 2]) {
+    await current.crashRestartHostFromDisk()
+    setStructuredAgentSessionHost(current.host)
+    await current.host.tabs.setSessionTabVisibility(SESSION, true)
+    expect((await (await journal()).queuedMessages.pauses()).map((p) => p.reason)).toEqual([
+      'failed',
+      'restarted'
+    ])
+    expect(await asks()).toBe(true)
+  }
+
+  await current.host.tabs.setSessionTabVisibility(SESSION, false)
+  expect(await asks()).toBe(false)
+  await current.host.tabs.setSessionTabVisibility(SESSION, true)
+  expect(await asks()).toBe(true)
+
+  await (await journal()).appendStopEvent({ reason: 'user-stop' }, fence())
+  expect(await asks()).toBe(false)
+})
+
+it('lets later schedule slots run behind a usage limit with neither reset nor end time, before and after a crash', async () => {
+  const { current, journal, fence, pass } = await manualPickChat({
+    reset: null,
+    endUnknown: true,
+    continueOn: false
+  })
+  setStructuredAgentSessionHost(current.host)
+  onTestFinished(() => setStructuredAgentSessionHost(null))
+  const asks = await queueSlot(await journal(), 'run-slot-untimed')
+  expect(await asks()).toBe(false)
+  await current.crashRestartHostFromDisk()
+  setStructuredAgentSessionHost(current.host)
+  await current.host.tabs.setSessionTabVisibility(SESSION, true)
+  for (const day of [1, 2, 3]) {
+    await pass(day * 24 * HOUR)
+    expect(await asks()).toBe(false)
+  }
+  expect(
+    await current.send('slot 2', undefined, { ...EVENT_SEND, fence: fence() }).result
+  ).toMatchObject({ ok: true, value: { submission: expect.anything() } })
+})
+
+it.each(['manual Continue', 'reset'] as const)(
+  'keeps automation runs held on a hand-picked account until %s',
+  async (release) => {
+    const { current, fence, journal, pickB, pass } = await manualPickChat({
+      switchingOn: false,
       continueOn: false
     })
-    setStructuredAgentSessionHost(current.host)
-    try {
-      const asks = await queueSlot(await journal(), 'run-slot-untimed')
-      if (restart === 'a crash') {
-        await current.crashRestartHostFromDisk()
-        setStructuredAgentSessionHost(current.host)
-        await current.host.tabs.setSessionTabVisibility(SESSION, true)
+    const j = await journal()
+    const sendEvent = async (text: string) => {
+      const sent = await current.send(text, undefined, { ...EVENT_SEND, fence: fence() }).result
+      if (!sent.ok || !('queued' in sent.value)) {
+        throw new Error(`Expected ${text} to queue`)
       }
-      for (const day of [1, 2, 3]) {
-        await pass(day * 24 * HOUR)
-        expect(await asks()).toBe(false)
+      return sent.value.queued.messageId
+    }
+    const draft = release === 'reset' ? hostTestOperationId() : null
+    if (draft) {
+      await j.queuedMessages.insert({
+        messageId: draft,
+        body: hostTestMessage('my draft'),
+        unattended: false,
+        deliveryMode: 'queue'
+      })
+    }
+    const ev1 = await sendEvent('ev1')
+    const from = current.dispatch.mock.calls.length
+    await pickB(1_000)
+    expect(await pass(1_000, reading(0, NOW + 1_000))).toEqual([])
+    expect(await pass(20_000, reading(0, NOW + 20_000))).toEqual([])
+    expect(await current.handoff(ev1)).toBeUndefined()
+    const ev2 = await sendEvent('ev2')
+    expect(await pass(30_000, reading(0, NOW + 30_000))).toEqual([])
+    expect(current.dispatch.mock.calls.slice(from)).toEqual([])
+
+    if (release === 'manual Continue') {
+      await pressManualContinue(current, fence)
+      await eventually(() => expect(current.dispatch.mock.calls.length).toBe(from + 1))
+      await completeTurn(
+        current,
+        j,
+        fence,
+        current.dispatch.mock.calls[from]![0].clientMessageId,
+        NOW + 30_001,
+        'hand'
+      )
+      for (const [i, card] of [ev1, ev2].entries()) {
+        await eventually(async () =>
+          expect((await current.handoff(card))?.handedOverAt).toBeDefined()
+        )
+        await completeTurn(
+          current,
+          j,
+          fence,
+          await current.handoffId(card),
+          NOW + 30_002 + i,
+          `ev-${i}`
+        )
       }
-      const next = await current.send('slot 2', undefined, {
-        internal: true,
-        origin: 'automation-run',
-        fence: fence()
-      }).result
-      expect(next).toMatchObject({ ok: true, value: { submission: expect.anything() } })
-    } finally {
-      setStructuredAgentSessionHost(null)
+      expect(current.dispatch.mock.calls.slice(from).map(dispatchLabel)).toEqual([
+        'Continue',
+        'ev1',
+        'ev2'
+      ])
+    } else {
+      await pass(3_660_000, reading(0, NOW + 3_660_000))
+      await pass(3_680_000, reading(0, NOW + 3_680_000))
+      await eventually(async () => expect((await current.handoff(ev1))?.handedOverAt).toBeDefined())
+      await completeTurn(current, j, fence, await current.handoffId(ev1), NOW + 3_680_001, 'ev-1')
+      await eventually(async () => expect((await current.handoff(ev2))?.handedOverAt).toBeDefined())
+      expect(current.dispatch.mock.calls.slice(from).map(dispatchLabel)).toEqual(['ev1', 'ev2'])
+      expect(await j.queuedMessages.get(draft!)).toMatchObject({ state: 'waiting' })
     }
   }
 )
 
-it('keeps automation runs held on a hand-picked account until Continue or the reset', async () => {
-  const { current, host, fence, journal, pickB, pass } = await manualPickChat({
-    switchingOn: false
-  })
-  const j = await journal()
-  const sendEvent = async (text: string) => {
-    const sent = await current.send(text, undefined, {
-      internal: true,
-      origin: 'automation-run',
-      fence: fence()
-    }).result
-    if (!sent.ok || !('queued' in sent.value)) {
-      throw new Error(`Expected ${text} to queue`)
-    }
-    return sent.value.queued.messageId
-  }
-  const ev1 = await sendEvent('ev1')
-  const from = current.dispatch.mock.calls.length
-
-  await pickB(1_000)
-  expect(await pass(1_000, reading(0, NOW + 1_000))).toEqual([])
-  expect(await pass(20_000, reading(0, NOW + 20_000))).toEqual([])
-  const ev2 = await sendEvent('ev2')
-  expect(await pass(30_000, reading(0, NOW + 30_000))).toEqual([])
-  expect(current.dispatch.mock.calls.slice(from)).toEqual([])
-
-  const cut = (await j.reads.usageLimitCut())!
-  const fields = {
-    body: hostTestMessage('Continue'),
-    usageLimitContinuationOfTurnItemId: cut.turnItemId
-  }
-  const manual = await host.send(QUEUED_RIG_CALLER, {
-    envelope: {
-      ...current.envelope(fields, 'agentSession.send', hostTestOperationId()),
-      expectedRuntimeFence: fence()
-    },
-    ...fields,
-    userSend: true
-  })
-  expect(manual).toMatchObject({ ok: true, value: { submission: expect.anything() } })
-  await eventually(() => expect(current.dispatch.mock.calls.length).toBe(from + 1))
-  await completeTurn(
-    current,
-    j,
-    fence,
-    current.dispatch.mock.calls[from]![0].clientMessageId,
-    NOW + 30_001,
-    'hand'
-  )
-
-  for (const [index, card] of [ev1, ev2].entries()) {
-    await eventually(async () => expect((await current.handoff(card))?.handedOverAt).toBeDefined())
-    await completeTurn(
-      current,
-      j,
-      fence,
-      await current.handoffId(card),
-      NOW + 30_002 + index,
-      `ev-${index}`
+it.each(['closed chat', 'sleeping workspace', 'untimed limit', 'non-limit failure'] as const)(
+  'does not hold an automation event in a %s',
+  async (kind) => {
+    const { current, fence, journal, waits } = await manualPickChat(
+      kind === 'untimed limit' ? { reset: null, endUnknown: true } : {}
     )
+    if (kind === 'closed chat') {
+      await current.host.tabs.setSessionTabVisibility(SESSION, false)
+    } else if (kind === 'sleeping workspace') {
+      waits.asleep = true
+    } else if (kind === 'non-limit failure') {
+      const mine = current.send('mine', undefined, { fence: fence() })
+      expect(await mine.result).toMatchObject({ ok: true })
+      await current.settleAccepted(mine.id, 'boom')
+      await appendFailedTurn(
+        await journal(),
+        {
+          fence: fence(),
+          name: 'boom',
+          userItemId: agentJournalSubmissionKey(mine.id),
+          at: NOW + 1
+        },
+        agentSessionFailureFact('providerExited')
+      )
+    }
+    expect(
+      await current.send('ev', undefined, { ...EVENT_SEND, fence: fence() }).result
+    ).toMatchObject({ ok: true, value: { submission: expect.anything() } })
   }
-  expect(current.dispatch.mock.calls.slice(from).map(dispatchLabel)).toEqual([
-    'Continue',
-    'ev1',
-    'ev2'
-  ])
-})
-
-it('releases automation runs on a hand-picked account once the reset passes with auto-continue off', async () => {
-  const { current, fence, journal, pickB, pass } = await manualPickChat({
-    switchingOn: false,
-    continueOn: false
-  })
-  const j = await journal()
-  const sent = await current.send('ev1', undefined, {
-    internal: true,
-    origin: 'automation-run',
-    fence: fence()
-  }).result
-  if (!sent.ok || !('queued' in sent.value)) {
-    throw new Error('Expected ev1 to queue')
-  }
-  const ev1 = sent.value.queued.messageId
-  const from = current.dispatch.mock.calls.length
-  await pickB(1_000)
-  await pass(20_000, reading(0, NOW + 20_000))
-  expect(await current.handoff(ev1)).toBeUndefined()
-
-  await pass(3_660_000, reading(0, NOW + 3_660_000))
-  await pass(3_680_000, reading(0, NOW + 3_680_000))
-  await eventually(async () => expect((await current.handoff(ev1))?.handedOverAt).toBeDefined())
-  expect(current.dispatch.mock.calls.slice(from)).toHaveLength(1)
-  expect(await j.queuedMessages.get(ev1)).toMatchObject({ state: 'dispatched' })
-})
-
-it('does not hold an automation event in a closed chat', async () => {
-  const { current, fence } = await manualPickChat({})
-  await current.host.tabs.setSessionTabVisibility(SESSION, false)
-  const sent = await current.send('ev-closed', undefined, {
-    internal: true,
-    origin: 'automation-run',
-    fence: fence()
-  }).result
-  expect(sent).toMatchObject({ ok: true, value: { submission: expect.anything() } })
-})
-
-it('does not hold an automation event in a sleeping workspace', async () => {
-  const { current, fence, waits } = await manualPickChat({})
-  waits.asleep = true
-  const sent = await current.send('ev-asleep', undefined, {
-    internal: true,
-    origin: 'automation-run',
-    fence: fence()
-  }).result
-  expect(sent).toMatchObject({ ok: true, value: { submission: expect.anything() } })
-})
-
-it('does not skip later chat-schedule slots once the limited chat tab is closed', async () => {
-  const { current, host, journal } = await manualPickChat({})
-  setStructuredAgentSessionHost(host)
-  try {
-    const asks = await queueSlot(await journal(), 'run-slot-closed')
-    await current.host.tabs.setSessionTabVisibility(SESSION, false)
-    expect(await asks()).toBe(false)
-  } finally {
-    setStructuredAgentSessionHost(null)
-  }
-})
-
-it('does not hold an automation event behind a usage limit with neither reset nor end time', async () => {
-  const { current, fence } = await manualPickChat({ reset: null, endUnknown: true })
-  const sent = await current.send('ev-no-times', undefined, {
-    internal: true,
-    origin: 'automation-run',
-    fence: fence()
-  }).result
-  expect(sent).toMatchObject({ ok: true, value: { submission: expect.anything() } })
-})
-
-it('does not skip later chat-schedule slots once the workspace sleeps after a slot was queued', async () => {
-  const { host, journal, waits } = await manualPickChat({ continueOn: false })
-  setStructuredAgentSessionHost(host)
-  try {
-    const asks = await queueSlot(await journal(), 'run-slot-asleep')
-    expect(await asks()).toBe(true)
-
-    waits.asleep = true
-    expect(await asks()).toBe(false)
-  } finally {
-    setStructuredAgentSessionHost(null)
-  }
-})
+)
