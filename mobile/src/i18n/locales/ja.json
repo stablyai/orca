@@ -4162,6 +4162,10 @@
       "reopenMr": "MR を再オープン"
     },
     "mergeSheet": {
+      "squashDetailNoBase": "1 つのコミットとしてマージ",
+      "rebaseDetailNoBase": "各コミットを再適用",
+      "subtitleNoBase": "マージ先: PR のターゲットブランチ",
+      "subtitleMrNoBase": "マージ先: MR のターゲットブランチ",
       "squashDetail": "{{base}} に 1 つのコミットとしてマージ",
       "mergeDetail": "すべてのコミットを保持",
       "rebaseDetail": "各コミットを {{base}} 上に再適用",
@@ -5423,6 +5427,7 @@
       "selectAll": "すべて選択"
     },
     "terminalInput": {
+      "notSentAsking": "送信されませんでした。Agent から質問があります",
       "notSentReconnecting": "送信されませんでした。再接続中です"
     }
   },

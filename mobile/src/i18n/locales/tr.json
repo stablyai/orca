@@ -4132,6 +4132,10 @@
       "reopenMr": "Merge request'i yeniden aç"
     },
     "mergeSheet": {
+      "squashDetailNoBase": "Tek commit",
+      "rebaseDetailNoBase": "Her commit’i yeniden uygular",
+      "subtitleNoBase": "Hedef: pull request’in hedef branch’i",
+      "subtitleMrNoBase": "Hedef: merge request’in hedef branch’i",
       "squashDetail": "{{base}} üzerinde tek commit",
       "mergeDetail": "Her commit’i korur",
       "rebaseDetail": "Her commit’i {{base}} üzerine yeniden uygular",
@@ -5358,6 +5362,7 @@
       "selectAll": "Tümünü seç"
     },
     "terminalInput": {
+      "notSentAsking": "Gönderilmedi, ajanın bir sorusu var",
       "notSentReconnecting": "Gönderilmedi, yeniden bağlanılıyor"
     }
   },
