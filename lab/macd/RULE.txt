@@ -377,6 +377,9 @@ SILENT 3 Added before any run, asked for by the coordinator: main got #97423 (pr
           v1.4.329, protocol 77. #93937 got one small fix after a review comment: a second window asking the same silent question no longer makes the first one's answer invalid.
           The chat steps (start, move aside, close, service gone 210 ms after closing) were tried on Linux with v1.4.329's own service code; not on a Mac.
           Two runs, because the Macs are shared: first arm64, the full job and then the one without the fix; Intel as its own run, same commits, once that Mac is free.
+          Correction of the judge, before any repeat (arm64, run 52954752465, job 163952887553): all six A rows were called "never moved aside" although the service had moved. The runner overwrites `service` in each look with the current one, so the judge
+          compared that service with itself. It now takes the chat's service from the chat's own record. No limit and no other check changed. With that, the same raw rows still FAIL on two points, in all six: the frozen Restart asks "plain, adopted" where "silent" is
+          required, and takes 53.9 to 59.2 s against 28 s. Main does the same. These are real: the start against the frozen service is not reported as failed when an older service was adopted beside it, so #93937's question is skipped. Rescored rows are a diagnosis, not a pass.
           Afterwards the frozen main is compared with the then current one: only files that any of the three PRs touches and the start and replacement code.
 
 PANES   Added before any run. The same PR in a signed full build of it (FIX=1), on Node only, next to published v1.4.327 (no pass or fail: what it does today, and Retry after

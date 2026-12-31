@@ -70,6 +70,8 @@ const ROWS = {
 export function asideFaults(r, baseQuestions) {
   const wrong = []
   const checks = r.pick(r.all, 'aside')
+  // Not `x.service`: the runner overwrites that with the current service.
+  const host = r.pick(r.all, 'chat')[0]?.service
   const asks = r.pick(r.all, 'ask')
   const works = r.pick(r.all, 'works')
   const [ended] = r.pick(r.all, 'ended')
@@ -80,8 +82,8 @@ export function asideFaults(r, baseQuestions) {
     wrong.push(`UNANSWERED or not one service after the chat ended: ${JSON.stringify(ended)}`)
   }
   checks.forEach((x, i) => {
-    const there = x.serviceAlive && x.record === x.service && x.helloPid === x.service
-    if (!there || !x.chatAlive || !x.current || x.current === x.service) {
+    const there = host > 0 && x.serviceAlive && x.record === host && x.helloPid === host
+    if (!there || !x.chatAlive || !x.current || x.current === host) {
       wrong.push(
         `${i ? 'look' : 'UNANSWERED, it never moved aside'} ${i}: ${JSON.stringify({ ...x, hosts: undefined })}`
       )
