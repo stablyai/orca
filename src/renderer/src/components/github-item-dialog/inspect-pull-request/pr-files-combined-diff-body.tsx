@@ -34,6 +34,7 @@ export function PRFilesCombinedDiffBody({
   sectionIndexByKey,
   activeTreeSectionKey,
   viewedSectionKeys,
+  changedPaths,
   handleTreeNavigate,
   scrollContainerRef,
   virtualizer,
@@ -68,6 +69,7 @@ export function PRFilesCombinedDiffBody({
   sectionIndexByKey: Map<string, number>
   activeTreeSectionKey: string | null
   viewedSectionKeys: Set<string>
+  changedPaths: Set<string>
   handleTreeNavigate: (entry: CombinedDiffFileTreeEntry) => void
   scrollContainerRef: React.RefObject<HTMLDivElement | null>
   virtualizer: Virtualizer<HTMLDivElement, Element>
@@ -96,6 +98,7 @@ export function PRFilesCombinedDiffBody({
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
       <PRFilesCombinedDiffToolbar
         files={files}
+        changedCount={changedPaths.size}
         fileTreeCollapsed={fileTreeCollapsed}
         allSectionsCollapsed={allSectionsCollapsed}
         sideBySide={sideBySide}
@@ -115,6 +118,7 @@ export function PRFilesCombinedDiffBody({
           sectionIndexByKey={sectionIndexByKey}
           activeSectionKey={activeTreeSectionKey}
           viewedSectionKeys={viewedSectionKeys}
+          changedPaths={changedPaths}
           collapsed={fileTreeCollapsed}
           onCollapsedChange={setFileTreeCollapsed}
           onNavigate={handleTreeNavigate}

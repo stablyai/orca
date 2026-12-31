@@ -18,6 +18,7 @@ export function CombinedDiffFileTreeRows({
   mode,
   worktreePath,
   sourceWorkspaceId,
+  changedPaths,
   activeSectionKey,
   sectionIndexByKey,
   collapsedDirectoryKeys,
@@ -30,6 +31,7 @@ export function CombinedDiffFileTreeRows({
   mode: CombinedDiffFileTreeMode
   worktreePath: string
   sourceWorkspaceId?: string
+  changedPaths?: ReadonlySet<string>
   activeSectionKey: string | null
   sectionIndexByKey: ReadonlyMap<string, number>
   collapsedDirectoryKeys: ReadonlySet<string>
@@ -52,6 +54,7 @@ export function CombinedDiffFileTreeRows({
           mode={mode}
           worktreePath={worktreePath}
           sourceWorkspaceId={sourceWorkspaceId}
+          changedSinceViewed={node.type !== 'directory' && changedPaths?.has(node.entry.path)}
           activeSectionKey={activeSectionKey}
           sectionIndexByKey={sectionIndexByKey}
           isCollapsed={collapsedDirectoryKeys.has(node.key)}

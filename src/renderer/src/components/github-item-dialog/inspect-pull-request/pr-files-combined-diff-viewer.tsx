@@ -112,7 +112,10 @@ function PRFilesCombinedDiffSections({
       largeDiffRenderLimit: null
     }))
   )
-  const { fileByPath, viewedSectionKeys } = useMemo(() => indexPRFiles(files), [files])
+  const { fileByPath, viewedSectionKeys, changedPaths } = useMemo(
+    () => indexPRFiles(files),
+    [files]
+  )
   const getCommentableLineNumbers = usePRFileCommentableLines(fileByPath)
   const inlineReviewComments = useMemo(
     () => buildInlineReviewComments(comments, repoId, prNumber),
@@ -305,6 +308,7 @@ function PRFilesCombinedDiffSections({
       const pending = pendingViewedPaths.has(file.path)
       return (
         <PRViewedCheckbox
+          changedSinceViewed={file.viewerViewedState === 'DISMISSED'}
           checked={viewed}
           pending={pending}
           filePath={file.path}
@@ -341,6 +345,7 @@ function PRFilesCombinedDiffSections({
       sectionIndexByKey={sectionIndexByKey}
       activeTreeSectionKey={activeTreeSectionKey}
       viewedSectionKeys={viewedSectionKeys}
+      changedPaths={changedPaths}
       handleTreeNavigate={handleTreeNavigate}
       scrollContainerRef={scrollContainerRef}
       virtualizer={virtualizer}

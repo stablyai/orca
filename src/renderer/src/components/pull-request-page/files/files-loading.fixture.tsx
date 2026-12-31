@@ -5,8 +5,22 @@ import type { GitHubPRFile } from '#shared/github/pull-requests/pull-request-typ
 
 // Synthetic data only: invented paths, repo and links. File contents stay pending, so sections show their own loading body.
 const files: GitHubPRFile[] = [
-  { path: 'src/panel/list.tsx', status: 'modified', additions: 12, deletions: 4, isBinary: false },
-  { path: 'src/panel/row.tsx', status: 'modified', additions: 3, deletions: 1, isBinary: false },
+  {
+    path: 'src/panel/list.tsx',
+    viewerViewedState: 'DISMISSED',
+    status: 'modified',
+    additions: 12,
+    deletions: 4,
+    isBinary: false
+  },
+  {
+    path: 'src/panel/row.tsx',
+    viewerViewedState: 'VIEWED',
+    status: 'modified',
+    additions: 3,
+    deletions: 1,
+    isBinary: false
+  },
   { path: 'docs/notes.md', status: 'added', additions: 8, deletions: 0, isBinary: false }
 ]
 

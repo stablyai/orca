@@ -98,6 +98,7 @@ export function usePRViewedFold({
       const pending = pendingViewedPaths.has(file.path)
       return (
         <PRViewedCheckbox
+          changedSinceViewed={file.viewerViewedState === 'DISMISSED'}
           checked={viewed}
           pending={pending}
           filePath={file.path}

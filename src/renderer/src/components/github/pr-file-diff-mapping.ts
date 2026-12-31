@@ -49,16 +49,20 @@ export function getPRFileSectionKey(path: string): string {
 export function indexPRFiles(files: readonly GitHubPRFile[]): {
   fileByPath: Map<string, GitHubPRFile>
   viewedSectionKeys: Set<string>
+  changedPaths: Set<string>
 } {
   const fileByPath = new Map<string, GitHubPRFile>()
+  const changedPaths = new Set<string>()
   const viewedSectionKeys = new Set<string>()
   for (const file of files) {
     fileByPath.set(file.path, file)
-    if (isPRFileViewed(file)) {
+    if (file.viewerViewedState === 'DISMISSED') {
+      changedPaths.add(file.path)
+    } else if (isPRFileViewed(file)) {
       viewedSectionKeys.add(getPRFileSectionKey(file.path))
     }
   }
-  return { fileByPath, viewedSectionKeys }
+  return { fileByPath, viewedSectionKeys, changedPaths }
 }
 
 export function gitHubPRFileToBranchEntry(file: GitHubPRFile): GitBranchChangeEntry {

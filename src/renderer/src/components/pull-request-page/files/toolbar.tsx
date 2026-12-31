@@ -71,6 +71,7 @@ export function useUserFileTreeToggle(
 
 export function PRFilesDiffToolbar({
   files,
+  changedCount,
   fileTreeCollapsed,
   allSectionsCollapsed,
   sideBySide,
@@ -79,6 +80,7 @@ export function PRFilesDiffToolbar({
   onToggleAllCollapsed
 }: {
   files: GitHubPRFile[]
+  changedCount: number
   fileTreeCollapsed: boolean
   allSectionsCollapsed: boolean
   sideBySide: boolean
@@ -173,6 +175,15 @@ export function PRFilesDiffToolbar({
           viewed: viewedCount,
           count: files.length
         })}
+        {changedCount > 0 && (
+          <>
+            {' '}
+            ·{' '}
+            {t('github.viewed.changedCount', '{{count}} changed since viewed', {
+              count: changedCount
+            })}
+          </>
+        )}
       </span>
       <span className="min-w-0 flex-1" />
       <ToggleGroup

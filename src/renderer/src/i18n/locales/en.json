@@ -31383,7 +31383,10 @@
   "github": {
     "viewed": {
       "markFile": "Mark {{path}} as viewed",
-      "unmarkFile": "Unmark {{path}} as viewed"
+      "unmarkFile": "Unmark {{path}} as viewed",
+      "changed": "Changed since viewed",
+      "changedOnly": "Only changed since viewed",
+      "changedCount": "{{count}} changed since viewed"
     },
     "pasteImageFile": "Paste the image as a file to attach it to GitHub.",
     "imageUploadFailed": "Could not attach image: {{message}}",

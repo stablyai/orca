@@ -1,5 +1,6 @@
 import { createElement, memo } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { useTranslate } from '@/i18n/use-translate'
+import { History, ChevronDown } from 'lucide-react'
 import { STATUS_COLORS } from '@/lib/source-control/paths/git-path-decoration'
 import { STATUS_LABELS } from '#shared/git/status/git-status-labels'
 import type { SourceControlTreeNode } from '#shared/source-control/listing/source-control-tree'
@@ -37,6 +38,7 @@ export const CombinedDiffFileTreeRow = memo(function CombinedDiffFileTreeRow({
   mode,
   worktreePath,
   sourceWorkspaceId,
+  changedSinceViewed,
   activeSectionKey,
   sectionIndexByKey,
   isCollapsed,
@@ -48,6 +50,7 @@ export const CombinedDiffFileTreeRow = memo(function CombinedDiffFileTreeRow({
   mode: CombinedDiffFileTreeMode
   worktreePath: string
   sourceWorkspaceId?: string
+  changedSinceViewed?: boolean
   activeSectionKey: string | null
   sectionIndexByKey: ReadonlyMap<string, number>
   isCollapsed: boolean
@@ -55,6 +58,7 @@ export const CombinedDiffFileTreeRow = memo(function CombinedDiffFileTreeRow({
   onToggleDirectory: (key: string) => void
   onNavigate: (entry: CombinedDiffFileTreeEntry) => void
 }): React.JSX.Element {
+  const t = useTranslate()
   if (node.type === 'directory') {
     return (
       <div
@@ -137,6 +141,13 @@ export const CombinedDiffFileTreeRow = memo(function CombinedDiffFileTreeRow({
         <span className="text-foreground">{fileName}</span>
         {dirPath && <span className="ml-1.5 text-[11px] text-muted-foreground">{dirPath}</span>}
       </span>
+      {changedSinceViewed && (
+        <History
+          role="img"
+          aria-label={t('github.viewed.changed', 'Changed since viewed')}
+          className="size-3.5 shrink-0 text-muted-foreground"
+        />
+      )}
       <span
         className="w-4 shrink-0 text-center text-[10px] font-bold"
         style={{ color: STATUS_COLORS[status] }}
