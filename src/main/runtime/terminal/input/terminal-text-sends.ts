@@ -90,6 +90,8 @@ export class TerminalTextSends {
       this.withInputGuards(
         {
           ...options,
+          signalBeforeTyping: options.signal,
+          ...(options.finishOnceTyping ? { signal: undefined } : {}),
           onEnterInput: (input) => {
             bytesWritten += Buffer.byteLength(input, 'utf8') - AGENT_PROMPT_SUBMIT.length
           },
