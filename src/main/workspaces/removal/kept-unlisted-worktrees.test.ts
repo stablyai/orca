@@ -253,89 +253,40 @@ it('stops, and so deletes the output of, only terminals of removed worktrees', a
   ).resolves.toEqual({ stoppedWorktreeIds: [id(gone)] })
 })
 
-it('ends live terminals of a removed workspace, never on a failed listing or after a rename', async () => {
-  const gone = id('C:/qamix/gone')
-  let authoritative = false
-  let priorWorktreeIds: string[] = []
-  const stopped: string[] = []
-  const pty = { ptyId: `${gone}@@1`, worktreeId: gone, connected: true }
-  const again = `${gone}@@made-again`
-  const part = new WorkspaceRemovalPart(
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what this stop reads.
-    {
-      host: {
-        store: { getRepos: () => [repo] },
-        requireStore: () => ({
-          getAllWorktreeMeta: () => ({ [id('C:/new')]: { priorWorktreeIds } })
-        }),
-        service: {
-          parts: {
-            stops: {
-              stopTerminalsForWorktree: async (
-                _id: string,
-                { stopPty }: { stopPty: (id: string, stop: () => Promise<boolean>) => unknown }
-              ) => {
-                for (const ptyId of [pty.ptyId, again]) {
-                  await stopPty(ptyId, async () => stopped.push(ptyId) > 0)
-                }
-              }
-            }
-          }
-        },
-        getLocalProvider: () => null,
-        inputs: {}
-      },
-      records: {
-        ptysById: new Map([[pty.ptyId, pty]]),
-        intentionalPtyStops: { mark: () => () => {} }
-      },
-      catalog: {
-        invalidateWorktreeCatalog: () => {},
-        listDetectedWorktreesForResolvedRepo: async () => ({ authoritative, worktrees: [] })
-      }
-    } as never
-  )
-  await part.endTerminalsOfRemovedWorkspaces([pty])
-  expect(stopped).toEqual([])
-  authoritative = true
-  priorWorktreeIds = [gone]
-  await part.endTerminalsOfRemovedWorkspaces([pty])
-  expect(stopped).toEqual([])
-  priorWorktreeIds = []
-  await part.endTerminalsOfRemovedWorkspaces([pty])
-  expect(stopped).toEqual([pty.ptyId])
-})
-
-it('ends the terminals of a project only on the record of its removal, never once it is registered again', async () => {
-  const worktreeId = id('C:/qamix/gone')
-  let registered: Repo[] = []
-  let recorded: string[] = []
+it('ends the terminals of a removed project, never while its removal is open or once it is back', async () => {
+  const process = { id: `${id('C:/qamix/gone')}@@1`, cwd: '', title: '' }
+  let recorded = [repo.id]
+  let beingRemoved = true
+  let registered = true
+  let comesBack = false
   const stopped: string[] = []
   const terminals = new UnknownWorkspaceTerminals({
-    getRepos: () => registered,
-    getAllWorktreeMeta: () => ({}),
-    findLive: (terminal) => ({ ...terminal, rootPid: undefined }),
-    provenRemoved: async () => null,
-    stop: async ({ id: projectId }, ended) => {
-      stopped.push(projectId)
-      return new Set(ended.map(({ ptyId }) => ptyId))
-    },
+    isProjectRegistered: () => registered,
+    isStillLive: () => false,
+    provenRemoved: async () => [],
+    stop: async (ptyId) => stopped.push(ptyId) > 0,
     removedProjects: {
-      list: () => recorded,
-      forget: (projectId) => (recorded = recorded.filter((known) => known !== projectId))
+      recorded: () => recorded,
+      isBeingRemoved: () => beingRemoved,
+      forget: () => (recorded = [])
     },
-    listRunningProjectIds: async () => new Set()
+    listLocalProcesses: async () => {
+      registered = comesBack
+      return [process]
+    },
+    isLiveAs: () => true
   })
-  const end = () => terminals.end([{ ptyId: `${worktreeId}@@1`, worktreeId }])
-  await end()
-  recorded = [repo.id]
-  registered = [repo]
-  await end()
-  expect([stopped, recorded]).toEqual([[], []])
-  recorded = [repo.id]
-  registered = []
-  await end()
-  expect([stopped, recorded]).toEqual([[repo.id], []])
+  await terminals.end([])
+  expect(recorded).toEqual([repo.id])
+  beingRemoved = false
+  registered = false
+  comesBack = true
+  await terminals.end([])
+  expect(stopped).toEqual([])
+  registered = false
+  comesBack = false
+  await terminals.end([])
+  expect(stopped).toEqual([process.id])
 })
 
 it('keeps the parent/child link of an unreadable worktree', async () => {

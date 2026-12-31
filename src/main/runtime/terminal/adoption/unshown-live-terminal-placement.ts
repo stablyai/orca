@@ -11,6 +11,7 @@ import type {
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
+import type { UnknownWorkspaceTerminal } from '../../workspaces/removal/unknown-workspace-terminals'
 import type { PtyPaneOf, PtyPaneSource } from '../surface/pty-pane-query'
 
 type PlacementPty = PtyPaneSource &
@@ -22,6 +23,7 @@ type PlacementPty = PtyPaneSource &
     | 'connectionId'
     | 'runtimeSessionOwned'
     | 'connected'
+    | 'adoptedRootProcess'
   >
 
 export type LiveTerminalPlacementPorts = {
@@ -42,12 +44,9 @@ export type LiveTerminalPlacementPorts = {
   recordPane: (ptyId: string, paneKey: string) => void
 }
 
-export type UnknownWorkspaceTerminal = { ptyId: string; worktreeId: string }
-
 export type LiveTerminalPlacement = {
   placed: string[]
   declined: string[]
-  /** Terminals whose workspace this host does not list; that alone does not prove it gone. */
   unknownWorkspace: UnknownWorkspaceTerminal[]
 }
 
@@ -126,7 +125,12 @@ export async function placeUnshownLiveTerminals(
         }
         if (!inventory.workspaceIds.has(pty.worktreeId)) {
           if (!pty.worktreeInferredFromCwd) {
-            placement.unknownWorkspace.push({ ptyId: pty.ptyId, worktreeId: pty.worktreeId })
+            placement.unknownWorkspace.push({
+              ptyId: pty.ptyId,
+              worktreeId: pty.worktreeId,
+              incarnationId: pty.incarnationId ?? undefined,
+              rootPid: pty.adoptedRootProcess?.pid
+            })
           }
           continue
         }

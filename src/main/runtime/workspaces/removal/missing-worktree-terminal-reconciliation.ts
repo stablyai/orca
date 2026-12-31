@@ -46,14 +46,8 @@ type MissingWorktreeTerminalReconciliationDeps = {
   onPtyStopped?: (ptyId: string) => void
 }
 
-/** A removed project has only its id left. */
-export type TerminalStopProject = Pick<
-  Repo,
-  'id' | 'path' | 'kind' | 'connectionId' | 'executionHostId'
->
-
 export async function stopMissingWorktreeTerminals(
-  repo: TerminalStopProject,
+  repo: Repo,
   knownWorktreeIds: readonly string[],
   detectedWorktreeIds: readonly string[],
   deps: MissingWorktreeTerminalReconciliationDeps

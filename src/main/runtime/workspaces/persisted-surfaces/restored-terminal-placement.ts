@@ -11,9 +11,9 @@ import {
   placeUnshownLiveTerminals,
   placeUnshownLiveTerminalsBestEffort,
   type LiveTerminalPlacement,
-  type LiveTerminalPlacementPorts,
-  type UnknownWorkspaceTerminal
+  type LiveTerminalPlacementPorts
 } from '../../terminal/adoption/unshown-live-terminal-placement'
+import type { UnknownWorkspaceTerminal } from '../removal/unknown-workspace-terminals'
 import { onLocalPtyProviderRebound } from '../../../providers/pty/local-provider-listeners'
 import {
   panesBoundToAnotherWorkspace,

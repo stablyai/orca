@@ -21,6 +21,7 @@ import {
   newTerminalHistoryMeta,
   stampTerminalHistoryResizeModelAsync,
   readTerminalHistoryMetaFromDir,
+  recordTerminalHistoryCheckout,
   updateTerminalHistoryMeta,
   writeTerminalHistoryMeta,
   type SessionMeta
@@ -202,6 +203,14 @@ export class HistoryManager {
   recordRestoredStart(sessionId: string, cwd: string): void {
     // The probed folder too: it outranks the checkpoint the old shell left.
     this.updateMeta(sessionId, { cwd, lastProbedCwd: cwd })
+  }
+
+  recordCheckout(sessionId: string, checkout: NonNullable<SessionMeta['checkout']>): Promise<void> {
+    return this.mutations.track(
+      sessionId,
+      // Without the record the terminal is only never ended for a removed checkout.
+      recordTerminalHistoryCheckout(this.sessionDir(sessionId), checkout).catch(() => {})
+    )
   }
 
   suspendSession(sessionId: string, recoveryFreeze?: HistoryRecoveryFreeze): void {

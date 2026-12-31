@@ -9,6 +9,7 @@ import type { Repo } from '#shared/repository/repo-types'
 import { composeWorktreeId } from '#shared/worktree/id'
 import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import type * as WorktreeRecords from '../../../git/worktrees/catalog/worktree-list-from-records'
+import { isCheckoutEntryGone, readCheckoutEntry } from '../../../git/worktrees/checkout-entry'
 import { isLocalWorktreeProvenRemoved } from './removed-local-worktree-proof'
 
 const other = vi.hoisted((): { stoppedIn: string | null } => ({ stoppedIn: null }))
@@ -111,6 +112,18 @@ describe('isLocalWorktreeProvenRemoved', () => {
   ])('proves nothing when the worktree %s', async (_case, arrange) => {
     arrange()
     await expect(isRemoved()).resolves.toBe(false)
+  })
+
+  it('tells a moved checkout from a removed one by the entry Git keeps for it', async () => {
+    const entry = await readCheckoutEntry(worktreePath)
+    const [moved, again] = ['moved', 'again'].map((name) => join(root, 'worktrees', name))
+    git('worktree', 'move', worktreePath, moved)
+    renameSync(moved, again)
+    git('worktree', 'repair', again)
+    await expect(isCheckoutEntryGone(entry!)).resolves.toBe(false)
+    git('worktree', 'remove', again)
+    await expect(isCheckoutEntryGone(entry!)).resolves.toBe(true)
+    await expect(isCheckoutEntryGone({ ...entry!, repository: 'other' })).resolves.toBe(false)
   })
 
   it('names the distro that finishing an interrupted removal in its project would start', async () => {

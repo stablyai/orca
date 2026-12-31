@@ -9,7 +9,7 @@ import {
 } from '#shared/workspace-setup/repo-hook-settings-defaults'
 import {
   getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
+  isRepoOnCatalogHost
 } from '../../../shared/execution-host/execution-host'
 import { recordRemovedProject } from '../../workspaces/removal/worktree-removal-table'
 import type { RuntimeRepoSelector } from '../workspaces/catalog/runtime-repo-selector'
@@ -178,16 +178,17 @@ export class RuntimeRepositorySettingsController {
         })
     }
     await stopProjectTerminals(false)
-    if (getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID) {
-      // Saved before the row goes: the terminal service may not be up to hear the stop.
-      await recordRemovedProject(repo.id)
-    }
     // The project may have been replaced or a create started while stopping terminals.
     assertRemovable()
-    releaseWorktreeCreatePreparationsForRepo(store, repo)
     // A re-add of this project during the teardown below waits for it before taking its chats.
     const removalSettled = beginProjectRemoval(repo)
     try {
+      if (isRepoOnCatalogHost(repo)) {
+        // Saved before the row goes: the terminal service may not be up to hear the stop.
+        await recordRemovedProject(repo.id)
+        assertRemovable()
+      }
+      releaseWorktreeCreatePreparationsForRepo(store, repo)
       store.removeProjectForHost(repo, caller)
       // Retire confirmed local data before the second PTY wait, without spending its stop budget.
       if (confirmation) {

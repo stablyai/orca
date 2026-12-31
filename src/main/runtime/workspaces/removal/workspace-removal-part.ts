@@ -1,13 +1,5 @@
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
-import type { Repo } from '#shared/repository/repo-types'
-import { movedPtyWorkspace } from '#shared/terminal/pty/lifecycle/moved-pty-workspace'
-import { parsePtySessionId } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
-import type { PtyProcessInfo } from '../../../providers/pty/process-info'
-import {
-  forgetRemovedProjectRecord,
-  listRemovedProjectIds
-} from '../../../workspaces/removal/worktree-removal-table'
-import { getRepoIdFromWorktreeId, splitWorktreeId, worktreeIdsEqual } from '#shared/worktree/id'
+import { splitWorktreeId, worktreeIdsEqual } from '#shared/worktree/id'
 import { invalidateAuthorizedRootsCacheForRepo } from '../../../workspaces/authorized-roots/registered-worktree-roots-scoped-invalidation'
 import {
   readWorktreeMetaForHost,
@@ -18,27 +10,26 @@ import {
   pruneRemovedWorktreeSnapshots
 } from '../../../workspaces/removal/worktree-removal-process-cleanup'
 import { worktreesNotProvenRemoved } from '../../../workspaces/removal/unlisted-worktree-proof'
+import {
+  forgetRemovedProjectRecord,
+  listRemovedProjectIds
+} from '../../../workspaces/removal/worktree-removal-table'
+import { isProjectBeingRemoved } from '../../repositories/removed-project-ledger'
 import { hasWorktreeRemovalRepoOwnerOnOtherHost } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { RuntimePreservedBranchCleanup } from '../../repositories/runtime-preserved-branch-cleanup'
 import { TeammateWorkspaceEnding } from '../../session-tabs/person/teammate-workspace-frame'
 import { InterruptedWorktreeRemovals } from './interrupted-worktree-removals'
 import { ManagedWorktreeRemoval } from './managed-worktree-removal'
+import { stopMissingWorktreeTerminals } from './missing-worktree-terminal-reconciliation'
 import {
-  stopMissingWorktreeTerminals,
-  type TerminalStopProject
-} from './missing-worktree-terminal-reconciliation'
-import { isLocalWorktreeProvenRemoved } from './removed-local-worktree-proof'
+  isLocalWorktreeProvenRemoved,
+  localWorktreesProvenRemoved
+} from './removed-local-worktree-proof'
+import { UnknownWorkspaceTerminals } from './unknown-workspace-terminals'
 import { RuntimeNestedWorktreeRemoval } from './runtime-nested-worktree-removal'
 import type { WorkspaceRemoval, WorkspaceRemovalDeps } from './workspace-removal-contract'
-import type { WorktreeTerminalStopOptions } from '../../terminal/stop/worktree-terminal-stop-options'
-import { UnknownWorkspaceTerminals } from './unknown-workspace-terminals'
 import { dropOrcaCreatedAgentTrustForRemovedWorktree } from './worktree-removal-agent-trust-cleanup'
-
-function projectIdOfProcess({ id, worktreeId }: PtyProcessInfo): string | null {
-  const workspace = movedPtyWorkspace(id) ?? worktreeId ?? parsePtySessionId(id).worktreeId
-  return workspace ? getRepoIdFromWorktreeId(workspace) : null
-}
 
 export class WorkspaceRemovalPart implements WorkspaceRemoval {
   readonly teammateWorkspaceEnding = new TeammateWorkspaceEnding({
@@ -80,41 +71,37 @@ export class WorkspaceRemovalPart implements WorkspaceRemoval {
   })
 
   private readonly unknownWorkspaceTerminals = new UnknownWorkspaceTerminals({
-    getRepos: () => this.deps.host.store?.getRepos() ?? [],
-    getAllWorktreeMeta: () => this.deps.host.requireStore().getAllWorktreeMeta(),
-    findLive: ({ ptyId, worktreeId }) => {
+    isProjectRegistered: (repoId) =>
+      this.deps.host.store?.getRepos().some(({ id }) => id === repoId) === true,
+    isStillLive: ({ ptyId, worktreeId, incarnationId }) => {
       const pty = this.deps.records.ptysById.get(ptyId)
-      return pty?.connected && pty.worktreeId === worktreeId
-        ? { ptyId, worktreeId, rootPid: pty.adoptedRootProcess?.pid }
-        : null
+      return (
+        pty?.connected === true &&
+        pty.worktreeId === worktreeId &&
+        pty.incarnationId === incarnationId
+      )
     },
-    provenRemoved: async (repo, worktreeIds) => {
-      const keptIds = await this.listWorktreesNotProvenRemoved(repo, worktreeIds)
-      return keptIds && worktreeIds.filter((id) => !keptIds.includes(id))
+    provenRemoved: (repoId, worktreeIds) =>
+      localWorktreesProvenRemoved(this.deps.host.requireStore(), repoId, worktreeIds),
+    stop: async (ptyId) =>
+      (
+        await this.stopMissingWorktreePty(
+          ptyId,
+          async () => (await this.deps.ptyHost.ptyController?.stopAndWait?.(ptyId)) === true
+        )
+      ).stopped,
+    removedProjects: {
+      recorded: listRemovedProjectIds,
+      isBeingRemoved: isProjectBeingRemoved,
+      forget: forgetRemovedProjectRecord
     },
-    stop: async (repo, terminals) => {
-      const named = new Set(terminals.map(({ ptyId }) => ptyId))
-      const ended = new Set<string>()
-      const worktreeIds = terminals.map(({ worktreeId }) => worktreeId)
-      await this.stopMissingTerminals(repo, worktreeIds, [], async (ptyId, stop) => {
-        // The sweep goes by workspace; a workspace made again under the name has terminals too.
-        if (!named.has(ptyId)) {
-          return { stopped: false, owner: false }
-        }
-        const result = await this.stopMissingWorktreePty(ptyId, stop)
-        if (result.stopped) {
-          ended.add(ptyId)
-        }
-        return result
-      })
-      return ended
-    },
-    removedProjects: { list: listRemovedProjectIds, forget: forgetRemovedProjectRecord },
-    listRunningProjectIds: async () => {
+    listLocalProcesses: async () => {
       const answer = await this.deps.ptyHost.ptyController?.listLocalProcessesForExitProof?.()
-      return !answer || answer.inProcessOwner
-        ? null
-        : new Set(answer.processes.flatMap((process) => projectIdOfProcess(process) ?? []))
+      return !answer || answer.inProcessOwner ? null : answer.processes
+    },
+    isLiveAs: (ptyId, incarnationId) => {
+      const pty = this.deps.records.ptysById.get(ptyId)
+      return pty?.connected === true && (pty.incarnationId ?? undefined) === incarnationId
     }
   })
 
@@ -160,58 +147,37 @@ export class WorkspaceRemovalPart implements WorkspaceRemoval {
     knownWorktreeIds: readonly string[],
     connectionId?: string | null
   ): Promise<{ stoppedWorktreeIds: string[] }> {
-    const repo = await this.deps.catalog.resolveRepoSelectorForConnection(
-      repoSelector,
-      connectionId
-    )
-    const keptIds = await this.listWorktreesNotProvenRemoved(repo, knownWorktreeIds)
-    return keptIds
-      ? await this.stopMissingTerminals(repo, knownWorktreeIds, keptIds, (ptyId, stop) =>
-          this.stopMissingWorktreePty(ptyId, stop)
-        )
-      : { stoppedWorktreeIds: [] }
-  }
-
-  readonly endTerminalsOfRemovedWorkspaces: WorkspaceRemoval['endTerminalsOfRemovedWorkspaces'] = (
-    terminals
-  ) => this.unknownWorkspaceTerminals.end(terminals)
-
-  /** The project's worktrees, listed or not, that a fresh Git listing leaves standing; null when it proves nothing. */
-  private async listWorktreesNotProvenRemoved(
-    repo: Repo,
-    knownWorktreeIds: readonly string[]
-  ): Promise<string[] | null> {
-    const { catalog } = this.deps
+    const { host, catalog } = this.deps
+    const repo = await catalog.resolveRepoSelectorForConnection(repoSelector, connectionId)
     // Stop PTYs against fresh host evidence: cached scans can miss removed Git registrations and strand processes after renderer purge.
     // The resolved list goes too, or a pass right after a removal gives its terminal a tab there.
     catalog.invalidateWorktreeCatalog(repo.id)
     // Reuse the resolved repo; duplicate ids across hosts could make a second id lookup ambiguous and lose the sweep.
     const detected = await catalog.listDetectedWorktreesForResolvedRepo(repo)
     if (!detected.authoritative) {
-      return null
+      return { stoppedWorktreeIds: [] }
     }
     const detectedIds = detected.worktrees.map((worktree) => worktree.id)
     const keptIds = await worktreesNotProvenRemoved(
       repo,
       knownWorktreeIds.filter((id) => !detectedIds.includes(id))
     )
-    return [...detectedIds, ...keptIds]
+    return await stopMissingWorktreeTerminals(
+      repo,
+      knownWorktreeIds,
+      [...detectedIds, ...keptIds],
+      {
+        runtime: host.service,
+        getLocalProvider: () => host.getLocalProvider(),
+        onPtyStopped: host.inputs.onPtyStopped ?? undefined,
+        stopPty: (ptyId, stop) => this.stopMissingWorktreePty(ptyId, stop)
+      }
+    )
   }
 
-  private stopMissingTerminals(
-    repo: TerminalStopProject,
-    knownWorktreeIds: readonly string[],
-    keptIds: readonly string[],
-    stopPty: NonNullable<WorktreeTerminalStopOptions['stopPty']>
-  ): Promise<{ stoppedWorktreeIds: string[] }> {
-    const { host } = this.deps
-    return stopMissingWorktreeTerminals(repo, knownWorktreeIds, keptIds, {
-      runtime: host.service,
-      getLocalProvider: () => host.getLocalProvider(),
-      onPtyStopped: host.inputs.onPtyStopped ?? undefined,
-      stopPty
-    })
-  }
+  readonly endTerminalsOfRemovedWorkspaces: WorkspaceRemoval['endTerminalsOfRemovedWorkspaces'] = (
+    terminals
+  ) => this.unknownWorkspaceTerminals.end(terminals)
 
   // The directory's id can name a recreated workspace next, so nothing kept under it may survive.
   async removeWorktreeMetadataAndHistory(

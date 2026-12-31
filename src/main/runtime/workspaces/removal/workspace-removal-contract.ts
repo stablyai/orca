@@ -9,7 +9,7 @@ import type { Late } from '../../parts/late'
 import type { RuntimePreservedBranchCleanup } from '../../repositories/runtime-preserved-branch-cleanup'
 import type { TeammateWorkspaceEnding } from '../../session-tabs/person/teammate-workspace-frame'
 import type { SessionTabLists } from '../../session-tabs/publication/session-tab-lists-contract'
-import type { UnknownWorkspaceTerminal } from '../../terminal/adoption/unshown-live-terminal-placement'
+import type { UnknownWorkspaceTerminal } from './unknown-workspace-terminals'
 import type { PtyHost } from '../../terminal/lifecycle/pty-host-contract'
 import type { TerminalRecords } from '../../terminal/records/terminal-records-contract'
 import type { TerminalStops } from '../../terminal/stop/terminal-stops-contract'
@@ -28,7 +28,7 @@ export type WorkspaceRemoval = {
   readonly interruptedRemovals: InterruptedWorktreeRemovals
   readonly managedRemoval: ManagedWorktreeRemoval
 
-  /** Takes live terminals whose workspace is unknown; ends only those Git proves removed, or whose project was removed here. */
+  /** Takes live terminals whose workspace is unknown; ends only those Git proves removed, and those of projects removed in Orca. */
   endTerminalsOfRemovedWorkspaces(terminals: readonly UnknownWorkspaceTerminal[]): Promise<void>
 
   removeWorktreeMetadataAndHistory(

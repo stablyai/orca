@@ -33,6 +33,11 @@ const pendingRemovals = new Set<PendingRemoval>()
 /** Projects removed in this app session whose identity could be read, by removed repo id. */
 const removedProjects = new Map<string, RemovedProjectTombstone>()
 
+/** From before its row goes until its teardown ends, whether or not the row went. */
+export function isProjectBeingRemoved(repoId: string): boolean {
+  return [...pendingRemovals].some(({ location }) => location.repoId === repoId)
+}
+
 /** Same host, kind and path as the re-added project; identity is compared separately. */
 export function isRemovedProjectAtRepoLocation(
   removed: RemovedProjectLocation,
