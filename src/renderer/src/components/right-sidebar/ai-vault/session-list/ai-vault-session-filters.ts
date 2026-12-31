@@ -140,7 +140,11 @@ export function useAiVaultPanelSessions(
           : matchingSessions.filter((session) => matchesAiVaultSessionKind(session, sessionKind))
     }
   }, [matchingSessions, sessionKind])
-  const groupedProjectById = useNoProjectSessions(filteredSessions, sessionProjectById)
+  const groupedProjectById = useNoProjectSessions(
+    mode === 'browse' && group === 'project',
+    filteredSessions,
+    sessionProjectById
+  )
   const groups = useMemo<AiVaultSessionListGroup[]>(
     () =>
       mode !== 'browse'
