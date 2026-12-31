@@ -18,6 +18,7 @@ export function openBotItemsFile(path: string): {
       PRAGMA synchronous = NORMAL;
       PRAGMA journal_size_limit = 8388608;
       PRAGMA temp_store = MEMORY;
+      PRAGMA cache_size = -1024;
     `)
   const access = migrateBotItems(db)
   let readerReady = false

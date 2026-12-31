@@ -52,7 +52,7 @@ export type Host = {
   detached?: boolean
 }
 
-const HOST_IDLE_EXIT_MS = 30_000
+const HOST_IDLE_EXIT_MS = 15_000
 const HOST_HIGH_MEMORY_IDLE_BYTES = 128 * 2 ** 20
 const HOST_HIGH_MEMORY_IDLE_EXIT_MS = 2_000
 const DETACHED_HOST_EXIT_MS = 2_000

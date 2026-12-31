@@ -37,7 +37,7 @@ type PragmaOptions = {
 export type { SqliteStatement } from './sqlite-statement'
 
 // Dynamic IN arity creates unique SQL strings; bound the statement cache.
-const STATEMENT_CACHE_LIMIT = 256
+const STATEMENT_CACHE_LIMIT = 64
 const SHRINK_MEMORY_PRAGMA = /^\s*shrink_memory\b/i
 const SCHEMA_CHANGING_SQL = /\b(?:ALTER|CREATE|DROP|REINDEX|VACUUM|ATTACH|DETACH)\b/i
 const IS_BUN = 'bun' in process.versions
@@ -213,9 +213,17 @@ class SyncDatabase {
   }
 
   pragma(sql: string, options?: PragmaOptions): unknown {
-    return SHRINK_MEMORY_PRAGMA.test(sql)
-      ? this.withoutActivityTracking(() => this.applyPragma(sql, options))
-      : this.applyPragma(sql, options)
+    if (SHRINK_MEMORY_PRAGMA.test(sql)) {
+      return this.withoutActivityTracking(() => {
+        // SQLite's shrink_memory only frees unused page-cache pages, not cached sqlite3_stmt
+        // programs or lookaside slots; clear cached statements first (NodeSqliteStatement lazily re-prepares).
+        if (!this.db.isTransaction) {
+          this.clearStatementCache()
+        }
+        return this.applyPragma(sql, options)
+      })
+    }
+    return this.applyPragma(sql, options)
   }
 
   private applyPragma(sql: string, options?: PragmaOptions): unknown {

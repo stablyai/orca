@@ -67,8 +67,8 @@ export async function openJournalSqlWorkerDatabase(
       ? new JournalLegacyCustody(sourcePath, beforeInitialization)
       : undefined
   if (!readOnly) {
-    // Keep hot B-tree index pages warm on the single writer (8 MiB); idleShrinkTimer trims via shrink_memory.
-    db.pragma('cache_size = -8192')
+    // Keep hot B-tree index pages warm on the single writer (4 MiB); idleShrinkTimer trims via shrink_memory.
+    db.pragma('cache_size = -4096')
     db.exec(JOURNAL_ASYNC_QUESTION_INDEXES)
     runJournalTransaction(db, (writer) => installJournalEndedTurnCounts(writer))
   }

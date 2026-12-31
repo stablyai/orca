@@ -84,6 +84,7 @@ export class BotWorkStore {
       PRAGMA synchronous = NORMAL;
       PRAGMA journal_size_limit = 8388608;
       PRAGMA temp_store = MEMORY;
+      PRAGMA cache_size = -1024;
     `)
     // A file an earlier build wrote: add its missing columns ahead of the indexes that read them.
     const columns = db.prepare("SELECT name FROM pragma_table_info('bot_work')").all()
