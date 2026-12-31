@@ -133,7 +133,8 @@ export function installQuestionReconciler(
   const stopEdges = reconciler.start(() => false)
   let stopped = false
   void install.takersBack.then(() => {
-    if (stopped) {
+    // A quit during the start may already have closed the database.
+    if (stopped || install.isShuttingDown()) {
       return
     }
     takersBack = true
