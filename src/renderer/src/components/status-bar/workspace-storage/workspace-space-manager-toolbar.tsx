@@ -132,7 +132,7 @@ export function WorkspaceSpaceManagerToolbar({
             size="sm"
             onClick={() => setOnlyDeletable((current) => !current)}
             aria-pressed={onlyDeletable}
-            className="w-24"
+            className="min-w-24"
             aria-label={t(
               'auto.components.status.bar.WorkspaceSpaceManagerPanel.81aaf1de65',
               'Show only deletable workspaces'
@@ -148,7 +148,7 @@ export function WorkspaceSpaceManagerToolbar({
             size="sm"
             onClick={toggleVisibleSelection}
             disabled={visibleDeletableIds.length === 0}
-            className="w-24"
+            className="min-w-24"
             aria-label={
               allVisibleSelected
                 ? t(
