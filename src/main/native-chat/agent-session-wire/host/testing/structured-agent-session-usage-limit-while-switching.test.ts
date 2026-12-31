@@ -9,7 +9,7 @@ import {
 } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { automaticSwitchNoteClientMessageId } from '#shared/agent-session/journal/automatic-switch-note'
 import { manualPickChat } from './structured-agent-session-usage-limit-manual-pick-chat.test-fixture'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import {
   agentSessionWriteNoticeEnglish,
   agentSessionWriteNoticeParts
@@ -242,7 +242,7 @@ it.each(["a person's own message", 'an automatic continue'] as const)(
 )
 
 /** Ends a /compact at the same limit an earlier request already hit. */
-async function limitCompact({ fence, journal }: Relaunched) {
+async function limitCompact({ fence, journal }: Pick<Relaunched, 'fence' | 'journal'>) {
   await journal.appendItem(
     { provider: 'orca', clientMessageId: 'compact-entry' },
     { ...hostTestMessage('/compact'), command: { name: 'compact' } },
@@ -341,19 +341,8 @@ it.each([
           automaticSwitchNoteClientMessageId(agentJournalSubmissionKey(name))
         )
       )
-    const send = async (account: string, at: number) => {
-      await chat.pickB(at, false, false, account)
-      await chat.pass(at, reading(0, NOW + at))
-      const [sent] = await chat.pass(at + 20_000, reading(0, NOW + at + 20_000))
-      expect(sent).toBeDefined()
-      await chat.ready()
-      await eventually(async () =>
-        expect((await chat.current.submission(sent!.clientMessageId))?.handedOverAt).toBeDefined()
-      )
-      return sent!.clientMessageId
-    }
     await appendReports(journal, chat.fence(), 'report-a', reports)
-    const b = await send('b', 1_000)
+    const b = await continueOn(chat, 'b', 1_000)
     const second = {
       name: 'second',
       fence: chat.fence(),
@@ -378,7 +367,7 @@ it.each([
     }
     await appendUsageLimitedTurn(journal, { ...second, resetsAt: RESET })
     await appendReports(journal, chat.fence(), 'report-b', reports)
-    const c = await send('c', 40_000)
+    const c = await continueOn(chat, 'c', 40_000)
     await completeTurn(chat.current, journal, chat.fence, c, NOW + 65_000, 'third')
     await eventually(async () =>
       expect((await note(worked ? 'second' : 'usage-limited'))?.body).toMatchObject({
@@ -506,3 +495,144 @@ it.each(['Continue', 'new message', 'held message'] as const)(
     expect(chat.current.dispatch).toHaveBeenCalledTimes(1)
   }
 )
+
+type ManualPickChat = Awaited<ReturnType<typeof manualPickChat>>
+
+const moveTexts = async (journal: Relaunched['journal']) =>
+  (await readTestJournalSnapshot(journal)).items.flatMap(({ body }) =>
+    body.kind === 'status' && /Moved to|Switched to/.test(body.text) ? [body.text] : []
+  )
+
+/** Switches to `account` and waits until the automatic Continue reached its process. */
+async function continueOn(chat: ManualPickChat, account: string, at: number) {
+  await chat.pickB(at, false, false, account)
+  await chat.pass(at, reading(0, NOW + at))
+  const [sent] = await chat.pass(at + 20_000, reading(0, NOW + at + 20_000))
+  await chat.ready()
+  await eventually(async () =>
+    expect((await chat.current.submission(sent!.clientMessageId))?.handedOverAt).toBeDefined()
+  )
+  return sent!.clientMessageId
+}
+
+it.each([
+  'a slash command between',
+  'a report before the reopen',
+  'an own message before the reopen',
+  'a fast second switch',
+  'two failed writes'
+] as const)('records the account that worked after %s', async (corner) => {
+  const own = corner === 'an own message before the reopen'
+  const chat = await manualPickChat({ switchingOn: true, continueOn: !own })
+  const journal = await chat.journal()
+  const { current, host, fence } = chat
+  const reopened = corner.endsWith('reopen')
+  const auto = host.deps.usageLimitAutoContinue!
+  const label = auto.moveAccountLabel
+  if (reopened) {
+    auto.moveAccountLabel = undefined
+  }
+  if (corner === 'a slash command between') {
+    await limitCompact({ fence, journal })
+  }
+  const append = journal.appendItem.bind(journal)
+  const read = journal.reads.input.bind(journal.reads)
+  let failures = corner === 'two failed writes' ? 2 : 0
+  vi.spyOn(journal, 'appendItem').mockImplementation(async (...args) => {
+    const [identity] = args
+    if (
+      failures &&
+      identity.provider === 'orca' &&
+      identity.clientMessageId.startsWith('automatic-switch:')
+    ) {
+      failures--
+      throw new Error('disk busy')
+    }
+    return append(...args)
+  })
+  const release = Promise.withResolvers<void>()
+  if (corner === 'a fast second switch') {
+    vi.spyOn(journal.reads, 'input').mockImplementation(async (operation) => {
+      if (operation.kind === 'account-move') {
+        await release.promise
+      }
+      return read(operation)
+    })
+  }
+  let first: string
+  if (own) {
+    await chat.pickB(1_000, false)
+    const sent = current.send('Check the build')
+    expect(await sent.result).toMatchObject({ ok: true })
+    await eventually(async () =>
+      expect((await current.submission(sent.id))?.handedOverAt).toBeDefined()
+    )
+    first = sent.id
+  } else {
+    first = await continueOn(chat, 'b', 1_000)
+  }
+  const second = { name: 'second', fence: fence(), userItemId: agentJournalSubmissionKey(first) }
+  await appendRunningTurn(journal, second)
+  await current.settleAccepted(first, 'second')
+  const reply = (name: string) =>
+    journal.appendItem(
+      { provider: 'orca', clientMessageId: name },
+      { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'Working' }] },
+      {
+        fence: fence(),
+        turnScope: { kind: 'turn', turnItemId: agentJournalSubmissionKey('second') }
+      }
+    )
+  await reply('reply-1')
+  if (corner === 'two failed writes') {
+    await eventually(async () => {
+      await reply(`reply-${hostTestOperationId()}`)
+      expect(failures).toBe(0)
+    })
+    await reply('reply-last')
+  }
+  if (corner === 'a fast second switch') {
+    await appendUsageLimitedTurn(journal, { ...second, at: NOW + 25_000, resetsAt: RESET })
+    const next = await continueOn(chat, 'c', 40_000)
+    await completeTurn(current, journal, fence, next, NOW + 65_000, 'third')
+    release.resolve()
+    await eventually(async () =>
+      expect(await moveTexts(journal)).toEqual(['Moved to B.', 'Moved to C.'])
+    )
+    return
+  }
+  if (reopened) {
+    await appendReports(journal, fence(), 'report-after', 1)
+    expect(await moveTexts(journal)).toEqual([])
+    auto.moveAccountLabel = label
+    const { sessions } = host.collaboratorsForTests()
+    sessions.set(SESSION, sessions.get(SESSION)!)
+  }
+  await eventually(async () => expect(await moveTexts(journal)).toEqual(['Moved to B.']))
+})
+
+it('folds a refused retry when only the turns after the limited one are loaded', async () => {
+  const chat = await manualPickChat({ switchingOn: true })
+  const journal = await chat.journal()
+  const refused = await continueOn(chat, 'b', 1_000)
+  await chat.current.settleAccepted(refused, 'second')
+  await appendUsageLimitedTurn(journal, {
+    name: 'second',
+    fence: chat.fence(),
+    userItemId: agentJournalSubmissionKey(refused),
+    at: NOW + 25_000,
+    resetsAt: RESET
+  })
+  const worked = await continueOn(chat, 'c', 40_000)
+  await completeTurn(chat.current, journal, chat.fence, worked, NOW + 65_000, 'third')
+  await eventually(async () => expect(await moveTexts(journal)).toEqual(['Moved to C.']))
+  const { items, submissions } = await readTestJournalSnapshot(journal)
+  const page = items.slice(
+    items.findIndex(({ itemId }) => itemId === agentJournalSubmissionKey(refused))
+  )
+  const anchors = structuredAgentTurnAnchors(page, submissions)
+  expect(anchors.has('orca:usage-limited')).toBe(false)
+  expect([...automaticSwitchMovedTurnItemIds(page, submissions, anchors, null)]).toContain(
+    'orca:second'
+  )
+})

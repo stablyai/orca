@@ -45,7 +45,7 @@ function automaticRetries(submissions: readonly AgentJournalSubmission[]) {
     if (input.origin === 'client' || input.source || input.queuedMessageId) {
       continue
     }
-    const root = input.continuesTurnItemId ?? input.usageLimitContinuation?.turnItemId
+    const root = input.usageLimitContinuation?.turnItemId
     if (root || input.origin === 'host') {
       retries.set(agentJournalSubmissionKey(input.clientMessageId), root ?? null)
       if (root && input.providerItemId && !retries.has(input.providerItemId)) {
@@ -98,7 +98,7 @@ export function automaticSwitchMovedTurnItemIds(
       moved.add(note.turnItemId)
       if (scope) {
         destinations ??= new Map()
-        destinations.set(note.turnItemId, scope)
+        destinations.set(scope, note.turnItemId)
       } else if (note.onward && turn) {
         retries ??= automaticRetries(submissions)
         const anchor = anchors.get(turn.itemId)
@@ -121,21 +121,30 @@ export function automaticSwitchMovedTurnItemIds(
     previousRoot = note.turnItemId
     turn = undefined
   }
-  // Scoped notes follow the first work. Fold refused retries up to, but never including, that turn.
   if (destinations) {
-    retries ??= automaticRetries(submissions)
-    let destination: string | undefined
-    for (const [id, openerId] of anchors) {
-      if (destination && id !== destination && retries.has(openerId)) {
-        moved.add(id)
-      } else if (openerId !== id) {
-        // Turns the agent opened itself, such as task reports, end no retry chain.
-        destination = undefined
-      }
-      destination = destinations.get(id) ?? destination
-    }
+    foldRefusedRetries(moved, destinations, anchors, retries ?? automaticRetries(submissions))
   }
   return moved
+}
+
+/** Back from each turn that worked, its note's scope, to the stopped turn the note names, which
+ *  an older page may hold. */
+function foldRefusedRetries(
+  moved: Set<string>,
+  destinations: ReadonlyMap<string, string>,
+  anchors: ReadonlyMap<string, string>,
+  retries: ReadonlyMap<string, string | null>
+): void {
+  let stopped: string | undefined
+  for (const [id, openerId] of [...anchors].toReversed()) {
+    if (destinations.has(id)) {
+      stopped = destinations.get(id)
+    } else if (id === stopped) {
+      stopped = undefined
+    } else if (stopped && retries.has(openerId)) {
+      moved.add(id)
+    }
+  }
 }
 
 /** The limit a row reports, when it is a usage-limit row. */

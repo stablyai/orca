@@ -120,7 +120,7 @@ function readInput(
         keys: [...new Set([...operation.present, ...inputKeys(scope)])].sort()
       }
     case 'account-move':
-      return { kind: operation.kind, move: readJournalAccountMove(scope, operation) }
+      return { kind: operation.kind, move: readJournalAccountMove(scope, operation.turnItemId) }
     case 'newest-turn':
       return { kind: operation.kind, turn: journalDomainNewestTurn(scope) }
     case 'earlier-operations':

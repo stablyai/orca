@@ -1,9 +1,9 @@
-import { turnSignedOut } from '../continuation/journal-sql-signed-out-continue'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   automaticSwitchNoteClientMessageId,
   readAutomaticSwitchMove
 } from '#shared/agent-session/journal/automatic-switch-note'
+import type { AgentSessionLaunchedAccount } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
   readAgentJournalTurn,
   readAgentJournalTurnOutcome
@@ -13,31 +13,52 @@ import {
   USAGE_LIMIT_CONTINUE_CHAIN_LIMIT
 } from '../../agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
-import { isJournalSqlSkippedWakeTurn } from '../status/journal-sql-wake-turn'
+import { turnSignedOut } from '../continuation/journal-sql-signed-out-continue'
+import { hasJournalLookupIndex } from '../database/journal-sql-index-presence'
+import { JOURNAL_TURN_WORK_KIND_SQL } from '../database/journal-submission-window-indexes'
+import { inputForUserItem } from '../journal-sql-status-cuts'
 import { JournalSqlStatusContext } from '../status/journal-sql-status-context'
 import {
-  inputForUserItem,
-  matchesLimit,
+  readJournalSqlTurnPredictionDenied,
   readJournalSqlTurnUsageLimit
-} from '../journal-sql-status-cuts'
-import { JOURNAL_TURN_WORK_KIND_SQL } from '../database/journal-submission-window-indexes'
-import { hasJournalLookupIndex } from '../database/journal-sql-index-presence'
+} from '../status/journal-sql-usage-limit-lookup'
+
+const MAX_TURNS = 64
 
 export type JournalAccountMove = {
   turnItemId: string
-  clientMessageId: string
-  accountId?: string
-  stale: string[]
-  waitingFor?: string
-  fence: number
-  existing?: string
+  /** The message that opened the turn, when one did. */
+  messageId?: string
+  accountId: string
+  fromFence: number
+  noteId: string
+  /** Turns an account stopped since the last one that worked, newest first. */
+  stoppedTurnIds: string[]
+  /** The account the newest of them found signed out. */
   signedOutId?: string
-  cutIds: string[]
-  messageId: string
+  /** Moves an older build wrote here before the account worked. */
+  written: string[]
 }
 
-// A refused Continue can open a turn without ever doing work.
-function worked(state: JournalSqlStatusContext, id: string) {
+/** Turns somebody asked for, newest first: no slash commands, none the agent opened itself. */
+function requestedTurns(state: JournalSqlStatusContext, through?: string): string[] {
+  const { db, prefix } = state.scope
+  return db
+    .prepare(`SELECT item_id FROM journal_items INDEXED BY journal_items_teardown_turn
+    WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND turn_id IS NOT NULL
+      AND queue_command_turn=0 AND opener_item_id IS NOT item_id AND sequence>?
+      ${
+        through === undefined
+          ? ''
+          : `AND (sequence,sequence_index,ordinal)<=(SELECT sequence,sequence_index,ordinal
+        FROM journal_items WHERE session_id=? AND epoch=? AND item_id=?)`
+      }
+    ORDER BY sequence DESC,sequence_index DESC,ordinal DESC LIMIT ${MAX_TURNS}`)
+    .all(...prefix, state.contextFloor(), ...(through === undefined ? [] : [...prefix, through]))
+    .map((row) => String(state.scope.examined(row).item_id))
+}
+
+function worked(state: JournalSqlStatusContext, id: string): boolean {
   if (readAgentJournalTurnOutcome(readAgentJournalTurn(state.displayed(id)?.body)) === 'success') {
     return true
   }
@@ -52,159 +73,88 @@ function worked(state: JournalSqlStatusContext, id: string) {
     .get(...prefix, id)
 }
 
+const stoppedByAccount = (state: JournalSqlStatusContext, id: string) =>
+  Boolean(turnSignedOut(state, id, 0)) ||
+  readJournalSqlTurnUsageLimit(state, id) !== null ||
+  readJournalSqlTurnPredictionDenied(state, id)
+
+const openedBy = (state: JournalSqlStatusContext, id: string) =>
+  inputForUserItem(state, readAgentJournalTurn(state.displayed(id)?.body)?.userItemId)
+
+/** Null when unproven; the computer's own login has no saved account id. */
+function accountOf(launch: AgentSessionLaunchedAccount | undefined): string | null {
+  return launch?.route === 'system'
+    ? 'system'
+    : launch?.route === 'unknown'
+      ? null
+      : (launch?.accountId ?? null)
+}
+
+/** The first free note for the stopped turn, unless its move is already recorded. */
+function freeNote(state: JournalSqlStatusContext, stoppedTurnId: string, settled: boolean) {
+  const base = automaticSwitchNoteClientMessageId(stoppedTurnId)
+  const written: string[] = []
+  let noteId: string | undefined
+  for (let hop = 0; hop <= USAGE_LIMIT_CONTINUE_CHAIN_LIMIT + 1; hop++) {
+    const name = hop ? `${base}:${hop}` : base
+    const row = state.displayed(agentJournalSubmissionKey(name))
+    if (!row) {
+      noteId ??= name
+    } else if (row.body.kind === 'status' && readAutomaticSwitchMove(row.itemId, row.body.text)) {
+      if (settled || row.turnScope?.kind === 'turn') {
+        return null
+      }
+      written.push(row.body.text)
+    }
+  }
+  return noteId === undefined ? null : { noteId, written }
+}
+
+/** Compares the account that ran `through`, or the newest turn that worked, with the account of
+ *  the last earlier turn that worked. An account stop between them makes it a move. */
 export function readJournalAccountMove(
   scope: JournalSqlScope,
-  {
-    recovering,
-    messageId,
-    switchedCut
-  }: { recovering: boolean; messageId?: string; switchedCut?: string }
+  through?: string
 ): JournalAccountMove | null {
   const state = new JournalSqlStatusContext(scope)
-  const turns = state
-    .select({
-      kind: 'turns',
-      root: true,
-      floor: state.contextFloor()
-    })
-    [Symbol.iterator]()
-  // The send names its cut, so a report in between is never a new request.
-  const previousTurn = (cut: string) => {
-    let item = turns.next().value?.item
-    while (item && item.itemId !== cut && isJournalSqlSkippedWakeTurn(scope, item, () => true)) {
-      item = turns.next().value?.item
-    }
-    return item
-  }
-  const head = turns.next().value
-  if (
-    !head ||
-    (recovering &&
-      state.select({ kind: 'users', after: head.position, maxRows: 1 })[Symbol.iterator]().next()
-        .value)
-  ) {
+  const turns = requestedTurns(state, through)
+  const at = turns.findIndex((id) => worked(state, id))
+  const turnItemId = turns[at]
+  const earlier = turns.slice(at + 1)
+  const end = earlier.findIndex((id) => worked(state, id))
+  if (turnItemId === undefined || (end === -1 && turns.length === MAX_TURNS)) {
     return null
   }
-  const latest = head.item
-  let current = latest
-  const cuts: string[] = []
-  let linked: string | undefined
-  // Onward refusals can point straight to the original cut. Timed retries point to the last failure.
-  for (let n = 0; n < USAGE_LIMIT_CONTINUE_CHAIN_LIMIT; n++) {
-    const opener = readAgentJournalTurn(current.body)?.userItemId
-    const send = inputForUserItem(state, opener)
-    if (n === 0 && messageId && messageId !== send?.clientMessageId) {
-      return null
-    }
-    const tag = hostUsageLimitContinueTag(send)
-    // A person's direct send can beat the host to the same switched cut.
-    const direct =
-      n === 0 && send?.origin === 'client' && send.source?.kind !== 'agent' && switchedCut
-    const cut = send?.continuesTurnItemId ?? (direct || undefined)
-    if (
-      !cut ||
-      (!tag && !direct) ||
-      send?.dispatchState !== 'accepted' ||
-      (opener !== send.providerItemId && opener !== agentJournalSubmissionKey(send.clientMessageId))
-    ) {
-      break
-    }
-    messageId ??= send.clientMessageId
-    if (linked && linked !== cut) {
-      return null
-    }
-    linked = cut
-    const limit = send.usageLimitContinuation ? {} : readJournalSqlTurnUsageLimit(state, cut)
-    if (direct ? cut !== switchedCut : !limit || !matchesLimit(send, cut, limit, tag)) {
-      return null
-    }
-    const previous = previousTurn(cut)
-    if (!previous) {
-      return null
-    }
-    cuts.push(previous.itemId)
-    current = previous
-    if (current.itemId === linked) {
-      linked = undefined
-    }
-    if (worked(state, current.itemId)) {
-      if (linked) {
-        const parent = inputForUserItem(state, readAgentJournalTurn(current.body)?.userItemId)
-        if (
-          parent?.continuesTurnItemId !== linked ||
-          !hostUsageLimitContinueTag(parent) ||
-          parent.dispatchState !== 'accepted'
-        ) {
-          return null
-        }
-        linked = undefined
-      }
-      break
-    }
-  }
-  const root = cuts.at(-1)
-  if (!root || !messageId || linked) {
+  // With no earlier work the chat's oldest turn stands in: its first message can meet the limit.
+  const between = end === -1 ? earlier : earlier.slice(0, end + 1)
+  const last = between.at(-1)
+  const from = last && state.itemLaunchAccount(last)
+  const to = state.itemLaunchAccount(turnItemId)
+  if (!from || !to?.accountId || !accountOf(from) || accountOf(to) !== to.accountId) {
     return null
   }
-  const from = state.itemLaunchAccount(root)
-  const to = state.itemLaunchAccount(latest.itemId)
-  if (
-    !from ||
-    from.route === 'unknown' ||
-    (!from.accountId && from.route !== 'system') ||
-    !to?.accountId ||
-    to.route === 'unknown' ||
-    to.route === 'system'
-  ) {
+  if (accountOf(from) === to.accountId) {
     return null
   }
-  const base = automaticSwitchNoteClientMessageId(root)
-  const stale: string[] = []
-  let clientMessageId = base
-  let existing: string | undefined
-  const running = readAgentJournalTurn(latest.body)?.state === 'running'
-  const active = worked(state, latest.itemId) && from.accountId !== to.accountId
-  for (const id of cuts) {
-    const key = automaticSwitchNoteClientMessageId(id)
-    for (let hop = 0; hop <= USAGE_LIMIT_CONTINUE_CHAIN_LIMIT; hop++) {
-      const name = hop ? `${key}:${hop}` : key
-      const row = state.displayed(agentJournalSubmissionKey(name))
-      if (!row) {
-        continue
-      }
-      const move = row.body.kind === 'status' && readAutomaticSwitchMove(row.itemId, row.body.text)
-      if (!move) {
-        if (name === clientMessageId) {
-          clientMessageId = `${base}:${hop + 1}`
-        }
-        continue
-      }
-      if (row.turnScope?.kind === 'turn') {
-        return null
-      }
-      if (recovering && !running) {
-        return null
-      }
-      if (name === clientMessageId && active) {
-        existing = row.body.kind === 'status' ? row.body.text : undefined
-      } else {
-        stale.push(name)
-      }
-    }
+  const stoppedTurnIds = between.filter((id) => stoppedByAccount(state, id))
+  // An automatic Continue that did nothing still owes the request it carried.
+  const request = stoppedTurnIds.find(
+    (id) => id === earlier[end] || !hostUsageLimitContinueTag(openedBy(state, id))
+  )
+  const note = request && freeNote(state, request, through === undefined)
+  if (!note) {
+    return null
   }
   return {
-    turnItemId: latest.itemId,
-    messageId,
-    cutIds: cuts,
+    ...note,
+    turnItemId,
+    messageId: openedBy(state, turnItemId)?.clientMessageId,
+    accountId: to.accountId,
+    fromFence: from.fence,
+    stoppedTurnIds,
     signedOutId:
-      turnSignedOut(state, cuts[0]!, 0)?.noSubscription === false
-        ? state.itemLaunchAccount(cuts[0]!)?.accountId
-        : undefined,
-    fence: to.fence,
-    clientMessageId,
-    accountId: active ? to.accountId : undefined,
-    stale,
-    existing,
-    waitingFor: running && !active ? messageId : undefined
+      turnSignedOut(state, stoppedTurnIds[0]!, 0)?.noSubscription === false
+        ? state.itemLaunchAccount(stoppedTurnIds[0]!)?.accountId
+        : undefined
   }
 }

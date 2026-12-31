@@ -1,168 +1,125 @@
-import { automaticSwitchMovedToSentence } from '#shared/agent-session/journal/automatic-switch-note'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '#shared/agent-session/journal/agent-session-turn-notice'
-import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { automaticSwitchMovedToSentence } from '#shared/agent-session/journal/automatic-switch-note'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import {
+  readAgentJournalTurn,
+  readAgentJournalTurnOutcome
+} from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { automaticAccountSwitchOnwardMovedText } from '../../../providers/accounts/automatic-switch-reason'
 import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import type { JournalWriterCommit } from '../../agent-session-journal/writing/journal-writer-changes'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
 import { structuredAgentSessionConversationFence } from '../host/structured-agent-session-provider-child'
-import {
-  cutPredatesProviderSwitch,
-  isUsageLimitChatOpen
-} from './structured-agent-session-usage-limit-disposition'
-import { automaticAccountSwitchOnwardMovedText } from '../../../providers/accounts/automatic-switch-reason'
-import {
-  usageLimitMessageTag,
-  type HostUsageLimitCut
-} from './structured-agent-session-usage-limit-chain'
+import { cutPredatesProviderSwitch } from './structured-agent-session-usage-limit-disposition'
 
-const switches = new WeakMap<AgentSessionJournal, { cut: string; from?: string }>()
+/** Words only: an account can refuse before it opens the turn that would name it. */
+const signedOut = new WeakMap<AgentSessionJournal, { turnItemId: string; label: string }>()
 
-export function rememberAccountSwitch(
+export function noteSignedOutAccount(
   journal: AgentSessionJournal,
-  cut: HostUsageLimitCut,
-  from?: string
+  turnItemId: string,
+  label: string | undefined
 ) {
-  switches.set(journal, { cut: cut.turnItemId, from })
-}
-
-type Watch = { busy: boolean; again: boolean; accepted?: string; activity?: string }
-
-function needsCheck(watch: Watch, commit: JournalWriterCommit, switched: boolean) {
-  const publication = commit.publication
-  const accepted = publication?.promptDispatches?.find(
-    (d) => d.state === 'accepted' && (switched || usageLimitMessageTag(d.clientMessageId))
-  )
-  if (accepted) {
-    watch.accepted = accepted.clientMessageId
-    return true
+  if (label) {
+    signedOut.set(journal, { turnItemId, label })
+  } else {
+    signedOut.delete(journal)
   }
-  return (
-    watch.accepted &&
-    publication?.items.some((item) => {
-      if (readAgentJournalTurn(item.body)) {
-        return true
-      }
-      if (item.turnScope?.kind !== 'turn' || item.turnScope.turnItemId === watch.activity) {
-        return false
-      }
-      if (
-        item.body.kind !== 'tool-call' &&
-        !(
-          item.body.kind === 'message' &&
-          item.body.role === 'assistant' &&
-          item.body.blocks.some((b) => b.type === 'text' && b.text.trim())
-        )
-      ) {
-        return false
-      }
-      watch.activity = item.turnScope.turnItemId
-      return true
-    })
+}
+
+/** The turn this row shows at work: reply text, a tool or a successful finish. */
+function workingTurn({ itemId, body, turnScope }: AgentJournalRenderItem): string | undefined {
+  if (readAgentJournalTurnOutcome(readAgentJournalTurn(body)) === 'success') {
+    return itemId
+  }
+  const works =
+    body.kind === 'tool-call' ||
+    (body.kind === 'message' &&
+      body.role === 'assistant' &&
+      body.blocks.some((block) => block.type === 'text' && block.text.trim()))
+  return works && turnScope?.kind === 'turn' ? turnScope.turnItemId : undefined
+}
+
+async function recordMove(
+  { usageLimitAutoContinue: auto, store }: StructuredAgentSessionHostDeps,
+  id: string,
+  journal: AgentSessionJournal,
+  turnItemId?: string
+) {
+  const { epoch } = journal.cursor()
+  const { move } = await journal.reads.input({ kind: 'account-move', turnItemId })
+  const record = store.getRecord(id)
+  if (
+    !move ||
+    !record ||
+    epoch !== journal.cursor().epoch ||
+    cutPredatesProviderSwitch(record, { fence: move.fromFence })
+  ) {
+    return
+  }
+  const label = (account: string) => auto?.moveAccountLabel?.(record.provider, account)
+  const to = label(move.accountId)
+  if (!to) {
+    return
+  }
+  const refused = signedOut.get(journal)
+  const from = move.signedOutId
+    ? label(move.signedOutId)
+    : refused && move.stoppedTurnIds.includes(refused.turnItemId)
+      ? refused.label
+      : undefined
+  const text = from
+    ? automaticAccountSwitchOnwardMovedText(from, to)
+    : automaticSwitchMovedToSentence(to)
+  if (move.written.includes(text)) {
+    return
+  }
+  await journal.appendItem(
+    { provider: 'orca', clientMessageId: move.noteId },
+    {
+      kind: 'status',
+      text,
+      tone: 'notice',
+      presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION
+    },
+    {
+      fence: structuredAgentSessionConversationFence(store, id),
+      ...(move.messageId ? { atHandoverOf: move.messageId } : {}),
+      turnScope: { kind: 'turn', turnItemId: move.turnItemId }
+    }
   )
 }
 
+/** Checks each turn once, at its first work, and the newest working turn when a chat opens. */
 export function createMoveNoteObserver(deps: () => StructuredAgentSessionHostDeps) {
-  const pending = new WeakMap<AgentSessionJournal, Watch>()
+  const checked = new WeakMap<AgentSessionJournal, Set<string>>()
   return (id: string, journal: AgentSessionJournal, commit?: JournalWriterCommit) => {
-    const { usageLimitAutoContinue: auto, store, logger } = deps()
-    const label = auto?.moveAccountLabel
-    if (!label) {
+    if (!deps().usageLimitAutoContinue?.moveAccountLabel) {
       return
     }
-    const watch: Watch = pending.get(journal) ?? { busy: false, again: false }
-    if (!commit) {
-      watch.accepted = undefined
-    }
-    if (commit && !needsCheck(watch, commit, switches.has(journal))) {
-      return
-    }
-    pending.set(journal, watch)
-    if (watch.busy) {
-      watch.again = true
-      return
-    }
-    watch.busy = true
-    const epoch = journal.cursor().epoch
-    const check = async () => {
-      let recovering = !commit
-      let retry = true
-      do {
-        watch.again = false
-        try {
-          const picked = switches.get(journal)
-          const { move } = await journal.reads.input({
-            kind: 'account-move',
-            recovering,
-            switchedCut: picked?.cut,
-            messageId: watch.accepted
-          })
-          recovering = false
-          const record = store.getRecord(id)
-          if (
-            !move ||
-            !record ||
-            epoch !== journal.cursor().epoch ||
-            !isUsageLimitChatOpen(store, id) ||
-            cutPredatesProviderSwitch(record, move)
-          ) {
-            continue
-          }
-          if (!watch.again) {
-            watch.accepted = move.waitingFor
-          }
-          const fence = structuredAgentSessionConversationFence(store, id)
-          for (const clientMessageId of move.stale) {
-            await journal.appendTombstone({ provider: 'orca', clientMessageId }, { fence })
-          }
-          if (!move.accountId) {
-            continue
-          }
-          const name = label(record.provider, move.accountId)
-          const from = move.signedOutId
-            ? label(record.provider, move.signedOutId)
-            : picked && move.cutIds.includes(picked.cut)
-              ? picked.from
-              : undefined
-          if (!name) {
-            continue
-          }
-          const text = from
-            ? automaticAccountSwitchOnwardMovedText(from, name)
-            : automaticSwitchMovedToSentence(name)
-          if (move.existing === text) {
-            continue
-          }
-          await journal.appendItem(
-            { provider: 'orca', clientMessageId: move.clientMessageId },
-            {
-              kind: 'status',
-              text,
-              tone: 'notice',
-              presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION
-            },
-            {
-              fence,
-              atHandoverOf: move.messageId,
-              turnScope: { kind: 'turn', turnItemId: move.turnItemId }
-            }
-          )
-          if (picked === switches.get(journal)) {
-            switches.delete(journal)
-          }
-        } catch (error) {
-          logger.warn('Could not record account move', {
-            scope: 'usage-limit-continue',
-            sessionId: id,
-            error
-          })
-          if (retry && epoch === journal.cursor().epoch) {
-            retry = false
-            watch.again = true
-          }
+    const seen = checked.get(journal) ?? new Set()
+    checked.set(journal, seen)
+    const check = (turnItemId?: string) =>
+      recordMove(deps(), id, journal, turnItemId).catch((error: unknown) => {
+        if (turnItemId) {
+          seen.delete(turnItemId)
         }
-      } while (watch.again)
-      watch.busy = false
+        deps().logger.warn('Could not record account move', {
+          scope: 'usage-limit-continue',
+          sessionId: id,
+          error
+        })
+      })
+    if (!commit) {
+      void check()
+      return
     }
-    void check()
+    for (const item of commit.publication?.items ?? []) {
+      const turnItemId = workingTurn(item)
+      if (turnItemId && !seen.has(turnItemId)) {
+        seen.add(turnItemId)
+        void check(turnItemId)
+      }
+    }
   }
 }

@@ -247,7 +247,7 @@ export function readJournalSqlUsageLimitCutBounded(
     : { bounded: latest.kind === 'bounded', cut: null }
 }
 
-export function matchesLimit(
+function matchesLimit(
   input: AgentJournalSubmission,
   turnItemId: string,
   limit: AgentSessionUsageLimit,

@@ -21,7 +21,7 @@ import {
 } from '../../providers/accounts/automatic-switch-reason'
 import type { StructuredAgentSessionHost } from './host/structured-agent-session-host'
 import { structuredAgentSessionConversationFence } from './host/structured-agent-session-provider-child'
-import { rememberAccountSwitch } from './recovery/structured-agent-session-move-note'
+import { noteSignedOutAccount } from './recovery/structured-agent-session-move-note'
 import type { HostUsageLimitCut } from './recovery/structured-agent-session-usage-limit-chain'
 
 /** Writing the same id again revises the note in place. */
@@ -137,9 +137,9 @@ export function createAutomaticSwitchNoteWriter(
           if (isOpen(id)) {
             try {
               const { journal } = await host.conversation(id)
-              rememberAccountSwitch(
+              noteSignedOutAccount(
                 journal,
-                cut,
+                cut.turnItemId,
                 (result.onwardCause ?? 'signed-out') === 'signed-out' ? result.movedFrom : undefined
               )
             } catch (error) {
