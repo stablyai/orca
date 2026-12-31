@@ -88,7 +88,8 @@ export function createBackendDesktopCapabilities(
   secretsHost: DesktopSecretsHost = createDesktopSecretsHost(),
   onRuntimeControl?: (method: string, params: unknown, signal: AbortSignal) => Promise<unknown>,
   heavyWorkers?: { handle(params: unknown): string | null },
-  browserControl?: () => BackendPortRpc
+  browserControl?: () => BackendPortRpc,
+  speech?: (params: unknown) => Promise<number | null>
 ): (
   method: string,
   params: unknown,
@@ -99,6 +100,9 @@ export function createBackendDesktopCapabilities(
     beginSavedProxyWaitForBackendRun()
   }
   return async (method, params, signal, connection) => {
+    if (method === 'speech.process' && speech) {
+      return speech(params)
+    }
     if (method === BACKEND_HEAVY_WORKER_METHOD && heavyWorkers) {
       return heavyWorkers.handle(params)
     }
