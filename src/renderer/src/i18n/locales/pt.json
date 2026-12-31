@@ -11779,8 +11779,7 @@
           "682293cadf": "Mostra o botão do Orca Mobile no topo da barra lateral esquerda.",
           "d4f2b65f30": "Mostra o atalho do Orca Mobile na barra lateral.",
           "49089c92b3": "Mostrar Botão do Orca Mobile",
-          "signInOutro": ", depois entre na sua conta ou pareie abaixo.",
-          "accountAccessNote": "Celulares conectados à sua conta podem abrir este computador."
+          "signInAsOutro": ", depois entre como {{email}} ou pareie abaixo."
         },
         "PrivacyDiagnosticBundleControls": {
           "dc8404a930": "Criar arquivo de diagnóstico",
@@ -21323,6 +21322,7 @@
           "androidHelp": {
             "guide": "Guia de instalação"
           },
+          "openAppAndSignIn": "Abra o Orca Mobile e entre como <strong>{{email}}</strong> ou escaneie este código.",
           "scanWithApp": "Abra o Orca Mobile e escaneie este código."
         },
         "WindowsFirewallNotice": {
@@ -38363,6 +38363,7 @@
       "quarterHour": "15 minutos"
     },
     "newChat": "Novo chat",
+    "newChatIn": "Novo chat em {{project}}",
     "options": "Opções de threads",
     "optionsActiveFilters_one": "Opções de threads ({{count}} filtro ativo)",
     "optionsActiveFilters_other": "Opções de threads ({{count}} filtros ativos)",
