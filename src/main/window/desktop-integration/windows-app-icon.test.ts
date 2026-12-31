@@ -142,15 +142,13 @@ describe('persistWindowsAppIcon', () => {
     await shortcuts.apply('blue')
     expect(shortcuts.icon(pin)).toBe(join(iconDir, 'windows-icon-taskbar.ico'))
     expect(shortcuts.icon('Orca.lnk')).not.toBe(shortcuts.icon(pin))
-    expect(await readFile(shortcuts.icon(pin)!)).toEqual(
-      await readFile('resources/app-icons/orca-blue.ico')
-    )
+    const blue = await readFile('resources/app-icons/orca-blue.ico')
+    expect((await readFile(shortcuts.icon(pin)!)).equals(blue)).toBe(true)
     ready = true
     await shortcuts.apply('watercolor')
     expect(shortcuts.icon(pin)).toBe(join(iconDir, 'windows-icon-taskbar.ico'))
-    expect(await readFile(shortcuts.icon(pin)!)).toEqual(
-      await readFile('resources/app-icons/orca-watercolor.ico')
-    )
+    const watercolor = await readFile('resources/app-icons/orca-watercolor.ico')
+    expect((await readFile(shortcuts.icon(pin)!)).equals(watercolor)).toBe(true)
   })
 
   it('retains the stable link on a missing bridge and preserves an edit during failed refresh of an existing pin', async () => {
@@ -220,7 +218,8 @@ describe('persistWindowsAppIcon', () => {
     shortcuts.setIcon(pin, old)
     await shortcuts.apply('classic')
     expect((await readFile(stable)).equals(classic)).toBe(true)
-    expect(await readFile(old)).toEqual(await readFile('resources/app-icons/orca-blue.ico'))
+    const blue = await readFile('resources/app-icons/orca-blue.ico')
+    expect((await readFile(old)).equals(blue)).toBe(true)
     expect(shortcuts.icon(pin)).toBe(join(iconDir, 'windows-icon-taskbar.ico'))
     expect(shortcuts.icon('Orca.lnk')).not.toBe(stable)
   })
@@ -239,9 +238,8 @@ describe('persistWindowsAppIcon', () => {
     await shortcuts.apply('blue')
     expect(shortcuts.written).toHaveLength(2)
     expect(shortcuts.icon(pin)).toBe(join(iconDir, 'windows-icon-taskbar.ico'))
-    expect(await readFile(shortcuts.icon('Orca.lnk')!)).toEqual(
-      await readFile('resources/app-icons/orca-blue.ico')
-    )
+    const blue = await readFile('resources/app-icons/orca-blue.ico')
+    expect((await readFile(shortcuts.icon('Orca.lnk')!)).equals(blue)).toBe(true)
     expect(await readFile(old, 'utf8')).toBe('old custom')
   })
 
@@ -270,7 +268,8 @@ describe('persistWindowsAppIcon', () => {
     await shortcuts.apply('watercolor')
     const bound = bindings.get(join(root, pin))!
     expect(bound).toBe(join(iconDir, 'windows-icon-taskbar.ico'))
-    expect(await readFile(bound)).toEqual(await readFile('resources/app-icons/orca-watercolor.ico'))
+    const watercolor = await readFile('resources/app-icons/orca-watercolor.ico')
+    expect((await readFile(bound)).equals(watercolor)).toBe(true)
     expect(bindings.get(join(root, 'Orca.lnk'))).toBe(old)
     expect(await readFile(old, 'utf8')).toBe('immutable')
   })
