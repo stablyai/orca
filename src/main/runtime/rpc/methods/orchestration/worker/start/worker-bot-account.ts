@@ -1,3 +1,4 @@
+import type { OrchestrationPartyIdentity } from '#shared/orchestration/mailbox/orchestration-party-identity'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationEntryCaller } from '../../../../../orchestration/addressing/orchestration-caller-identity'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
@@ -58,5 +59,33 @@ export function assertWorkerKeepsBotAccount(
             effectsApplied: false
           })
       : error
+  }
+}
+
+/** The same for a worker on this computer: one handed to an open terminal or chat, or a new one in
+ *  a terminal. A new chat is held to the account when it launches. */
+export function assertLocalWorkerKeepsBotAccount(
+  runtime: OrcaRuntimeService,
+  worker: {
+    terminal: OrchestrationPartyIdentity | '' | undefined
+    chat: string | null
+    agent: string | undefined
+    mode: string
+    followUp: { reopensTerminal?: unknown } | undefined
+    from: string | undefined
+    callerSession: OrchestrationEntryCaller | undefined
+  }
+): void {
+  const { terminal, chat, agent, mode, followUp, from, callerSession } = worker
+  if (terminal || (agent && (followUp?.reopensTerminal || mode === 'terminal'))) {
+    assertWorkerKeepsBotAccount(runtime, {
+      agent: terminal
+        ? runtime.parts.mail.orchestrationSenderNames.liveAgentOf(terminal)
+        : (agent ?? null),
+      from,
+      callerSession,
+      place: chat ? { chat } : 'terminal',
+      isFollowUp: followUp !== undefined
+    })
   }
 }

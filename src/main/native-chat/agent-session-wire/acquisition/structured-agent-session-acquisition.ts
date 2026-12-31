@@ -25,10 +25,7 @@ import { tuiAgentToAgentKind } from '../../../../shared/agent-status/identity/ag
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { isDeepStrictEqual } from 'node:util'
 import { abortSignalReason } from '../../../../shared/concurrency/abort-signal-reason'
-import {
-  agentSessionAccountHomesEqual,
-  type AgentSessionAccountHome
-} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type {
   AgentSessionProcessIdentity,
   AgentSessionRecord
@@ -42,6 +39,7 @@ import {
 } from '../providers/structured-agent-session-adapter-errors'
 import { rethrowAfterAgentSessionAcquisitionCleanup } from '../termination/structured-agent-session-provider-exit-proof'
 import {
+  assertKeptAgentAccount,
   chosenAccountLaunchError,
   chosenAccountStart
 } from './structured-agent-session-chosen-account'
@@ -218,15 +216,7 @@ export async function acquireOwner(
         throw new Error('agent_session_ownership_unknown')
       }
     }
-    const { launchAccount } = acquired
-    // The kept agent ended before it was reattached, so its replacement took no chosen account.
-    if (
-      chosen?.keptOn &&
-      launchAccount.kind === 'fresh' &&
-      !agentSessionAccountHomesEqual(launchAccount.accountHome ?? record.accountHome, chosen.keptOn)
-    ) {
-      throw new Error('agent_session_ownership_unknown')
-    }
+    assertKeptAgentAccount(chosen, acquired.launchAccount, record)
     const proved = await input.store.proveOwner({
       sessionId: record.sessionId,
       fence,

@@ -210,7 +210,7 @@ it.each(['muse', 'claude'])(
         : { variable: 'XDG_DATA_HOME', path }
     const generateText = vi.fn(async (_input: { shouldExecute?: () => boolean }) => 'Named')
     const engine = vi.mocked(generateConversationNameFromContext)
-    engine.mockReset().mockResolvedValue({ success: true, name: 'Named' } as never)
+    engine.mockReset().mockResolvedValue({ success: true, name: 'Named' })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: naming reads only the adapter's generateText
     setStructuredAgentSessionHost({ deps: { adapter: { generateText } } } as never)
     let current = true
@@ -240,7 +240,7 @@ it.each(['muse', 'claude'])(
             }
           }
         },
-        { warn: () => {}, error: () => {} } as never
+        { warn: () => {}, error: () => {} }
       )
       const location = { workspaceId: 'ws', wslDistro: null }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: naming reads only these fields

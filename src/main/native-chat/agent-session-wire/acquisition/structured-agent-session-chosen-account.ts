@@ -6,6 +6,7 @@ import {
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { BotAccountError } from '../../../bots/accounts/bot-account-error'
 import type { TargetAccount } from '../../../runtime/agent-session/launch/structured-agent-account-route'
+import type { AgentSessionLaunchAccountProof } from '../../../runtime/agent-session/ownership/agent-session-owner-proof'
 import {
   AgentSessionPreSpawnError,
   isLaunchAccountFenced
@@ -66,6 +67,21 @@ export async function chosenAccountStart(
     return {}
   } catch (error) {
     throw new AgentSessionPreSpawnError(error, { reason: 'launchPreparationFailed' })
+  }
+}
+
+/** Throws when the kept agent ended before it was reattached: its replacement took no chosen account. */
+export function assertKeptAgentAccount(
+  chosen: { keptOn?: AgentSessionAccountHome } | null,
+  launched: AgentSessionLaunchAccountProof,
+  record: AgentSessionRecord
+): void {
+  if (
+    chosen?.keptOn &&
+    launched.kind === 'fresh' &&
+    !agentSessionAccountHomesEqual(launched.accountHome ?? record.accountHome, chosen.keptOn)
+  ) {
+    throw new Error('agent_session_ownership_unknown')
   }
 }
 
