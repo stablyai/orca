@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import { applyStalePolicy } from '../../service/service-result-policy'
 import type * as GrokCliUsageModule from './grok-cli-usage'
 import { fetchGrokRateLimits } from './grok-fetcher'
@@ -179,6 +179,31 @@ it('keeps only unreset usage of the confirmed login after a mixed Grok plan refu
     applyStalePolicy(failure, { ...previous, weekly: { ...previous.weekly, resetsAt: 1 } }).weekly
   ).toBeNull()
   expect(failure.usageMetadata?.failureKind).toBe('delegated-refresh-required')
+})
+
+// Grok 2.0.31 renews and rewrites a Cursor login inside `usage --json` once 5 minutes or less are left.
+it.each([
+  ['expired', 0],
+  ['about to be renewed by Grok', Date.UTC(2030, 0, 1, 0, 9)],
+  ['undated', null]
+])('never runs Grok on a Cursor login that is %s', async (_case, expiresAtMs) => {
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2030, 0, 1) })
+  onTestFinished(() => void vi.useRealTimers())
+  const runCommand = vi.fn()
+  const reading = await fetchGrokRateLimits({
+    ...grokCli(''),
+    authReadResult: {
+      status: 'ok',
+      session: grokSession(null, 'C', expiresAtMs),
+      cursorIssued: true
+    },
+    runCommand
+  })
+  expect(runCommand).not.toHaveBeenCalled()
+  expect(reading.usageMetadata).toMatchObject({
+    failureKind: 'delegated-refresh-required',
+    loginIdentity: 'C'
+  })
 })
 
 it('drops Cursor usage when xAI has the same email but neither login has a user ID', async () => {

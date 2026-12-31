@@ -15,7 +15,7 @@ afterEach(() => {
 // Only what the script runs: /usr/bin itself may hold this computer's own grok.
 function linkSystemTools(folder: string): void {
   mkdirSync(folder)
-  for (const tool of ['grep', 'timeout']) {
+  for (const tool of ['cat', 'grep', 'timeout']) {
     const path = [`/usr/bin/${tool}`, `/bin/${tool}`].find((candidate) => existsSync(candidate))
     if (!path) {
       throw new Error(`This test needs ${tool}.`)
@@ -45,6 +45,13 @@ esac
   )
   const tools = join(home, 'tools')
   linkSystemTools(tools)
+  writeFileSync(
+    join(tools, 'date'),
+    `#!/bin/sh
+if [ "$1" = +%s ]; then echo ${Date.UTC(2030, 0, 1) / 1000}; else exec /bin/date "$@"; fi
+`,
+    { mode: 0o755 }
+  )
   const { status, stdout, stderr } = spawnSync('/bin/sh', ['-c', GROK_WSL_USAGE_SCRIPT], {
     encoding: 'utf8',
     env: { HOME: home, PATH: tools }
@@ -63,7 +70,27 @@ esac
 
 // The script never runs the CLI without `timeout`, which older macOS and Windows lack.
 describe.skipIf(!existsSync('/usr/bin/timeout'))('Grok usage in a WSL distro', () => {
-  const SIGNED_IN = '{"cursor::session":{"key":"secret"}}'
+  const cursorLogin = (expiresAt: string | null) =>
+    JSON.stringify(
+      {
+        'https://auth.x.ai::id': { key: 'other', expires_at: '2099-01-01T00:00:00Z' },
+        'cursor::session': { key: 'secret', expires_at: expiresAt, oidc_issuer: 'x' }
+      },
+      null,
+      2
+    )
+  const SIGNED_IN = cursorLogin('2099-01-01T00:00:00Z')
+
+  // Grok 2.0.31 renews and rewrites a Cursor login inside `usage --json` once 5 minutes or less are left.
+  it.each([
+    ['expired', '2001-01-01T00:00:00Z'],
+    ['about to be renewed by Grok', '2030-01-01T00:09:00Z'],
+    ['undated', null]
+  ])('never runs usage on a Cursor login that is %s', (_case, expiresAt) => {
+    const { reading, usageRan } = readUsage(cursorLogin(expiresAt), '  usage   Print usage\\n')
+    expect(usageRan).toBe(false)
+    expect(reading?.usageMetadata?.failureKind).toBe('delegated-refresh-required')
+  })
 
   it('reads usage from the distro CLI', () => {
     const { reading } = readUsage(SIGNED_IN, '  models  List\\n  usage   Print usage\\n')

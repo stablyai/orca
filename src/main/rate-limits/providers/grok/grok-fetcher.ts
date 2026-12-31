@@ -14,6 +14,7 @@ import {
 import {
   billingUsageResult,
   grokLoginIdentity,
+  grokSignInExpiredResult,
   grokUsageResult as result,
   parseGrokResetDescription as parseResetDescription,
   resolveGrokBillingConfig as resolveBillingConfig,
@@ -235,7 +236,8 @@ export async function fetchGrokRateLimits(
   }
   const session = readResult.session
   let planRefused = false
-  const cursorSession = readResult.cursorIssued ? readResult.session : readResult.freshCursorSession
+  const fresh = isGrokAccessTokenFresh(session, readResult.cursorIssued)
+  const cursorSession = readResult.cursorIssued && fresh ? session : readResult.freshCursorSession
   if (cursorSession) {
     const cliUsage = await fetchGrokCliUsage(cursorSession, options)
     if (cliUsage.kind === 'ok') {
@@ -251,18 +253,12 @@ export async function fetchGrokRateLimits(
       })
     }
   }
-  if (!isGrokAccessTokenFresh(session)) {
-    // Missing auth returned earlier; this stored session refreshes on next Grok use, so do not request login (#8497).
-    return result(
-      'error',
-      'Grok sign-in expired — run grok on the computer running Orca; sign in if prompted. No chat message is needed.',
-      {
-        failureKind: 'delegated-refresh-required',
-        source: 'oauth',
-        loginIdentity: grokLoginIdentity(session),
-        ...(planRefused && { grokPlanRefused: true })
-      }
-    )
+  if (!fresh) {
+    return grokSignInExpiredResult({
+      source: 'oauth',
+      loginIdentity: grokLoginIdentity(session),
+      ...(planRefused && { grokPlanRefused: true })
+    })
   }
 
   try {
