@@ -21,7 +21,8 @@ const REQUEST_TIMEOUT_MS = 30000
 const NOTIFY_SETTLEMENT_TIMEOUT_MS = 5000
 
 export class DaemonClient {
-  readonly socketPath: string
+  /** Follows the daemon when a respawn moves its socket. */
+  socketPath: string
   readonly tokenPath: string
   readonly protocolVersion: number
   readonly clientId = randomUUID()

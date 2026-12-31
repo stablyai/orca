@@ -1,5 +1,10 @@
 import type { MobileSessionTab } from './mobile-session-tabs'
 
+/** When to stop looking for a tab whose create call was lost with the connection, now that this is back. */
+export function lostTabDeadline(sentAt: number): number {
+  return Math.max(sentAt + 4_000, Date.now() + 1_000)
+}
+
 /** A tab the user asked for, shown at once and until the computer's own can take its place. */
 export type PendingNewTab = {
   key: string

@@ -38,7 +38,7 @@ export type OrcadConnectStateSnapshot = {
   fenceOpen: boolean
 }
 
-export type OrcadConnectStateTarget = {
+type OrcadConnectStateTarget = {
   conn: OrcadHostTransport
   host: RemoteHostPlatform
   signal?: AbortSignal
@@ -109,7 +109,7 @@ export function parseOrcadConnectState(output: string): OrcadConnectStateSnapsho
     : null
 }
 
-export type OrcadConnectStateRead<S extends OrcadConnectStateSnapshot> = {
+type OrcadConnectStateRead<S extends OrcadConnectStateSnapshot> = {
   command: (target: OrcadConnectStateTarget) => string
   parse: (output: string) => S | null
 }
