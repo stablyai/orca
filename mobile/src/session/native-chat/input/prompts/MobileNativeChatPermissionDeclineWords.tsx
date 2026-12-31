@@ -1,5 +1,6 @@
 import { useRef } from 'react'
 import { Text, TextInput, View, type TextInputInstance } from 'react-native'
+import { ReadFirst } from '../../../../components/bottom-drawer/ReadFirst'
 import { ComposerSendButton } from '../../../../components/composer-input/ComposerSendButton'
 import {
   COMPOSER_LINE_HEIGHT,
@@ -118,14 +119,14 @@ export function useMobileNativeChatPermissionDeclineWords(
           />
         </View>
         {typed ? (
-          <View style={styles.sendWrap}>
+          <ReadFirst inBox style={styles.sendWrap}>
             <ComposerSendButton
               canSend={pending === null}
               sending={pending === declineSend}
               label={sendLabel}
               onPress={() => send(declineSend)}
             />
-          </View>
+          </ReadFirst>
         ) : null}
       </View>
     )
