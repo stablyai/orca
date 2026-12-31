@@ -18,7 +18,7 @@ import type { Repo } from '#shared/repository/repo-types'
 
 type FileTarget = Awaited<ReturnType<RuntimeWorkspaceFileTargets['resolveFileTarget']>>
 
-export type ModelCatalogWorkspaceFolderHost = {
+type ModelCatalogWorkspaceFolderHost = {
   resolveFileTarget: RuntimeWorkspaceFileTargets['resolveFileTarget']
   targetOf(worktree: ResolvedWorktree): FileTarget
   resolveFolder(selector: string): FolderWorkspace | null

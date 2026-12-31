@@ -142,7 +142,7 @@ export function formatListWindows(result: ComputerListWindowsResult): string {
     .join('\n')
 }
 
-export type ComputerActionFollowUpTarget = {
+type ComputerActionFollowUpTarget = {
   session?: string
   worktree?: string
   windowId?: number

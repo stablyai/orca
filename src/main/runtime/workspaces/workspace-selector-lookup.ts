@@ -54,7 +54,7 @@ function matchesWorktreePath(
   return Boolean(taskFolderRoot && runtimePathsEqual(taskFolderRoot, targetPath))
 }
 
-export type WorkspaceSelectorLookupHost = {
+type WorkspaceSelectorLookupHost = {
   getStore(): RuntimeStore | null
   validateExplicitWorktreeId(selector: string | undefined): string | null
   listResolvedWorktrees(): Promise<ResolvedWorktree[]>

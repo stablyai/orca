@@ -2,6 +2,10 @@ import {
   BACKEND_MAIN_WINDOW_LOADED,
   BACKEND_PROFILE_OWNER
 } from '#shared/backend/backend-service-constants'
+import {
+  setInstalledBunAotRuntimePath,
+  setBunAotHelpersHeld
+} from '#shared/runtime/desktop-bun-aot-runtime'
 import { registerBackendNotifications } from '../ipc/notifications/backend-notification-bridge'
 import { app, powerMonitor, session, type BrowserWindow } from 'electron'
 import { AGENT_STATUS_BACKEND_READY } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
@@ -11,6 +15,7 @@ import { PR_REFRESH_BACKEND_READY } from '../../shared/github/pull-requests/refr
 import { installBackendBrowserRows } from '../backend-desktop/backend-browser-rows'
 import { sweepOrphanedAgentBrowserSessionsIfPresent } from '../browser/agent-browser/helper-process/sweep-orphaned-sessions'
 import { BackendSupervisor } from '../backend-desktop/backend-supervisor'
+import { installBackendAwayStatus } from '../backend-desktop/backend-away-status'
 import { initializeBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
 import { getLoadedBrowserHub } from '../browser/hub/browser-hub-loader'
 import { setBrowserNetworkProxySettingsResolver } from '../browser/sessions/proxy/browser-session-proxy'
@@ -35,12 +40,17 @@ import { registerSettingsGetSyncHandler } from '../ipc/settings/settings-get-syn
 import { scheduleWindowsToastActivatorRegistration } from '../ipc/notifications/windows-toast-activator-registration'
 import {
   relaunchBackendProfile,
-  forwardSystemPowerSignalsToBackend,
-  forwardWslSignalsToBackend,
   setDesktopSettingsSnapshotHandler
 } from '../ipc/runtime-client/backend-desktop-host-actions'
+import {
+  forwardFocusAndWslSignalsToBackend,
+  forwardSystemPowerSignalsToBackend
+} from '../ipc/runtime-client/backend-host-signals'
 import { createBackendNativeUiWrites } from '../ipc/runtime-client/backend-native-ui-writes'
-import { createBackendShutdownCheckpointService } from '../ipc/runtime-client/backend-shutdown-checkpoint'
+import {
+  createBackendShutdownCheckpointService,
+  flushBackendOnSessionEnd
+} from '../ipc/runtime-client/backend-shutdown-checkpoint'
 import { installBackendWindowGraphLifecycle } from '../ipc/runtime-client/backend-window-graph-lifecycle'
 import { installBackendWorktreeVisibility } from '../ipc/runtime-client/backend-worktree-visibility'
 import {
@@ -51,7 +61,7 @@ import { createBackendCoreIpcForwarder } from '../ipc/runtime-client/backend-cor
 import { registerBackendRepoPickers } from '../ipc/repos/repo-folder-picker-handlers'
 import { createBackendRuntimeForwarder } from '../ipc/runtime-client/backend-runtime-forwarding'
 import { createBackendTerminalForwarder } from '../ipc/runtime-client/backend-terminal-forwarding'
-import { sendToAllFullWindows } from '../window/app-window-routing'
+import { sendToAllFullWindows, sendToMainWindow } from '../window/app-window-routing'
 import { createBackendWindowHostBridge } from '../window/ownership/backend-window-host-bridge'
 import { appWindowList } from '../window/window-list/app-window-list-coordinator'
 import { configureMacMenuDeadKeyGuard } from '../menu/macos-menu-dead-key'
@@ -59,7 +69,7 @@ import { createBackendJiraImageReader } from '../jira/attachments/backend-image-
 import { handleElectronProxyLogin } from '../network/electron-proxy-credentials'
 import { installElectronProxyRequestGuard } from '../network/electron-proxy-request-guard'
 import { applyElectronProxySettings } from '../network/proxy-settings'
-import { ensureActiveOrcaProfile } from '../orca-profiles/profile-index-store'
+import { startBackendDesktop } from './desktop-start-shared'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { warmDesktopIdleMonitor } from '../notifications/desktop-away-state'
@@ -80,7 +90,10 @@ import { updateGpuAccelerationAboutPanel } from './gpu-recovery/gpu-lifecycle'
 import { mainProcessState as state } from './main-process-state'
 import { abortMainProcessQuit } from './quit/main-process-quit'
 import { clearClosedMainEffectDelegateState } from './main-window/closed-main-effect-delegate'
-import { setBackendMainWindowLoadedListener } from './main-window/main-window-controller'
+import {
+  MainWindowSetupQuitError,
+  setBackendMainWindowLoadedListener
+} from './main-window/main-window-controller'
 import { initializeMainProcessI18nAndMenu } from './main-window/main-process-i18n-menu'
 import { installPreviewProtocolHandlers } from './preview-protocol-handlers'
 import { shouldLoadRealtimeSchedulingGuard } from '../system/linux-rttime-limit'
@@ -151,8 +164,7 @@ export async function initializeBackendOwnedMainProcessReady(
     app.dock?.setBadge('')
   }
   updateGpuAccelerationAboutPanel()
-  const profile = ensureActiveOrcaProfile()
-  state.activeOrcaProfile = profile
+  const profile = await startBackendDesktop(canonicalUserDataPath)
   // The backend can serve paired layout writes before the primary window opens.
   const windowListReady = appWindowList.initialize(profile.profileDirectory)
   await Promise.all([
@@ -192,6 +204,8 @@ export async function initializeBackendOwnedMainProcessReady(
         : Promise.reject(new Error('Runtime control handler is not registered.'))
   })
   state.backend = backend
+  powerMonitor.on('shutdown', () => flushBackendOnSessionEnd(backend))
+  const disposeAwayStatus = installBackendAwayStatus(backend)
   setMainTelemetryForwarder((name, props) => {
     if (mainTrackDisposed || state.isQuitting) {
       return Promise.resolve(false)
@@ -332,6 +346,13 @@ export async function initializeBackendOwnedMainProcessReady(
   )
   const visibility = installBackendWorktreeVisibility(backend, windowGraphLifecycle.isLoading)
   const publishConnection = (connected: boolean, incarnation?: string | null) => {
+    if (connected && state.deepLinks.hasPendingBotLink()) {
+      sendToMainWindow('ui:botLinkPending')
+    }
+    if (!connected) {
+      setInstalledBunAotRuntimePath(null)
+      setBunAotHelpersHeld(false)
+    }
     nativeUiWrites.onConnectionChanged(connected)
     notifications.connectionChanged(connected)
     backendBrowser.onBackendConnectionChanged(connected)
@@ -379,11 +400,15 @@ export async function initializeBackendOwnedMainProcessReady(
       }
     } else if (next.incarnation) {
       clearClosedMainEffectDelegateState()
+      coreIpcForwarder.refreshBunRuntimeStatus(next.incarnation)
       sendToAllFullWindows(PR_REFRESH_BACKEND_READY, next.incarnation)
       sendToAllFullWindows(AGENT_STATUS_BACKEND_READY, next.incarnation)
     }
   })
-  const disposeWslSignals = forwardWslSignalsToBackend(backend, () => state.isQuitting)
+  const disposeFocusAndWslSignals = forwardFocusAndWslSignalsToBackend(
+    backend,
+    () => state.isQuitting
+  )
   const disposePowerSignals = forwardSystemPowerSignalsToBackend(backend, () => state.isQuitting)
   state.unsubscribeSystemResumeBroadcast = registerSystemResumeBroadcast()
   warmDesktopIdleMonitor(powerMonitor)
@@ -403,7 +428,7 @@ export async function initializeBackendOwnedMainProcessReady(
     backendBrowser.dispose()
     backendTrayAndQuit.dispose()
     disposePowerSignals()
-    disposeWslSignals()
+    disposeFocusAndWslSignals()
     disposeUiChromeBridge()
     disposeNativeSettingsEffects()
     disposeBackendNativeIpc()
@@ -414,6 +439,7 @@ export async function initializeBackendOwnedMainProcessReady(
     unsubscribeInstall()
     unsubscribeMacQuit()
     unsubscribeBackendState()
+    disposeAwayStatus()
     windowGraphLifecycle.dispose()
     visibility.dispose()
     windowHostBridge.dispose()
@@ -436,15 +462,21 @@ export async function initializeBackendOwnedMainProcessReady(
     Promise.all([
       backendBrowser.ensureLocalHubStartedBeforeWindow(),
       nativeUiWrites.seedMainWindowPlace(windowListReady)
-    ]).then(() => options.openMainWindow())
+    ]).then(() => (quitTeardownStartGate.hasStarted() ? null : options.openMainWindow()))
   ])
   if (i18nResult.status === 'rejected') {
     throw i18nResult.reason
   }
-  visibility.refresh()
   if (mainWinResult.status === 'rejected') {
+    if (mainWinResult.reason instanceof MainWindowSetupQuitError) {
+      return
+    }
     throw mainWinResult.reason
   }
+  if (!mainWinResult.value || quitTeardownStartGate.hasStarted()) {
+    return
+  }
+  visibility.refresh()
   notifications.windowReady(mainWinResult.value)
   void windowHostBridge.restoreStartupWindows(mainWinResult.value, windowListReady)
 }

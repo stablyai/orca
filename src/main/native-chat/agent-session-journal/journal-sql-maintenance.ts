@@ -135,7 +135,7 @@ export type JournalSqlMaintenance =
   | { kind: 'connector-replies-retry-hold'; rows: JournalConnectorReplyRetryRows }
   | { kind: 'connector-replies-acknowledge'; acknowledgement: JournalConnectorAcknowledgement }
 
-export type JournalSqlProjectionState = JournalDomainImportState
+type JournalSqlProjectionState = JournalDomainImportState
 
 export type JournalSqlMaintenanceResult =
   | ({ kind: 'legacy-retirement-state' } & JournalLegacyRetirementState)

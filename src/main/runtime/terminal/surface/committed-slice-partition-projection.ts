@@ -46,7 +46,7 @@ function hasExternalSharer(
   return false
 }
 
-export type DirectSliceProjection = {
+type DirectSliceProjection = {
   keys: readonly string[]
   workspaces: ReadonlyMap<string, WorkspaceLayout>
   slices: ReadonlyMap<string, WorkspacePartialSlice>
