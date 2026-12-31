@@ -414,6 +414,14 @@ describe('a chat open while the agent runs a turn', () => {
     switched.adoptCurrentMode('always_allow', child.permissionModes)
     expect(switched.reportedPermissionMode(child.permissionModes)).toBe('full-access')
 
+    // A separate permission select ignores an interaction mode that shares one of its values.
+    const separate = new AcpStructuredOptions(spec.dialect)
+    separate.adoptSession({
+      configOptions: [{ ...configOptions[1]!, currentValue: 'always_allow' }]
+    })
+    separate.adoptCurrentMode('ask_always', child.permissionModes)
+    expect(separate.reportedPermissionMode(child.permissionModes)).toBe('full-access')
+
     // One shared value must not make an unrelated select report the chat's permission.
     const unrelated = new AcpStructuredOptions(spec.dialect)
     unrelated.adoptSession({

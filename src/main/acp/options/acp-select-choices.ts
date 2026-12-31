@@ -81,7 +81,7 @@ export function acpListedModels(
 }
 
 /** The options with a mode the agent reported apart from them; null when no select carries it.
- *  `permission` stands in for an uncategorized mode select. */
+ *  `permission` stands in for an uncategorized select whose id is `mode`. */
 export function acpWithCurrentMode(
   options: readonly SessionConfigOption[],
   modeId: string,
@@ -92,11 +92,8 @@ export function acpWithCurrentMode(
   if (options.some(isMode)) {
     return options.map((option) => (isMode(option) ? { ...option, currentValue: modeId } : option))
   }
-  // An unlisted id still replaces a `mode` select's value, so a stale permission never looks current.
-  const carriesMode =
-    permission?.id === 'mode' ||
-    (permission && acpSelectChoices(permission).some((choice) => choice.value === modeId))
-  return carriesMode
+  // Under another id the select may be separate from the modes even when both name a `default`.
+  return permission?.id === 'mode'
     ? options.map((option) =>
         option === permission ? { ...option, currentValue: modeId } : option
       )
