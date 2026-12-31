@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { persistMirrored } from './mirrored-storage-keys'
-import type { AgentLaunchSurface } from '../../../src/shared/agent-launch/contracts/agent-launch-surface'
-import { isNativeChatSupportedAgent } from '../../../src/shared/native-chat/native-chat-agent-support'
+import type { AgentLaunchSurface } from '#shared/agent-launch/contracts/agent-launch-surface'
+import { isNativeChatSupportedAgent } from '#shared/native-chat/native-chat-agent-support'
 import { PAGE_STORAGE_MAX_VALUE_CHARS } from '../mobile-web-shell/page-storage/page-storage-keys'
 
 export type MobileSessionView = 'terminal' | 'chat'

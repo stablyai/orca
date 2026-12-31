@@ -1,4 +1,5 @@
 import type { MobileSessionGroups } from './mobile-session-groups'
+import { useEffect } from 'react'
 import { useHostConnectionInputs } from '../transport/connection/client-context-connection-metrics'
 import { useHostRequestStalled } from '../query/host-request-stall'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -44,14 +45,28 @@ export function useMobileSessionPresentation(
   const { insets } = scope.screenLayout
   const { connState, presentedConnState, client, pairedHostState } = scope.connection
   const { terminalsLoaded } = scope.terminalState
-  const { activeHandle } = scope.tabState
-  const { creating, creatingBrowser, creatingMarkdown } = scope.creation
+  const { activeHandle, activeSessionTabId } = scope.tabState
+  const { creating, creatingBrowser, creatingMarkdown, pendingTab, setPendingTab } = scope.creation
   const { initialSessionAutoCreateRef } = scope.selection
   const { handleCreateTerminal } = scope.terminalCreate
   const { visibleTabs } = scope.bulkClose
   // A strip drawn from cache has no active tab until the host's snapshot lands, so the body shows a state, not an empty frame.
   const nothingActive = scope.selection.activeSessionTab === null && !activeHandle
   const showLoadingState = connState === 'connected' && !terminalsLoaded && nothingActive
+  // The tab asked for stands in front until the computer's own is both open and listed.
+  const pendingTabCovers = pendingTab !== null && pendingTab.fromTabId === activeSessionTabId
+  const pendingTabShown =
+    pendingTabCovers || (pendingTab && !visibleTabs.some((tab) => tab.id === activeSessionTabId))
+      ? pendingTab
+      : null
+  // Its page is empty, so once the computer is known to be away the tab behind it comes back.
+  const pendingTabDone =
+    pendingTab !== null && (pendingTabShown === null || presentedConnState !== 'connected')
+  useEffect(() => {
+    if (pendingTabDone) {
+      setPendingTab(null)
+    }
+  }, [pendingTabDone, setPendingTab])
   const showEmptyState =
     connState === 'connected' && terminalsLoaded && visibleTabs.length === 0 && !activeHandle
 
@@ -108,7 +123,7 @@ export function useMobileSessionPresentation(
       ? // The tab count lives in the tab bar, so the header names the branch, or the project when the branch repeats the title.
         (place ?? (showLoadingState ? '' : mobileSessionStatusLabel('connected', t)))
       : statusLine.withRetrySuffix
-        ? t('session.presentation.tapToRetry', '{{status}} — tap to retry', {
+        ? t('session.presentation.tapToRetry', '{{status}} · Retry', {
             status: statusLine.label
           })
         : statusLine.label
@@ -122,6 +137,8 @@ export function useMobileSessionPresentation(
     showLoadingState,
     showEmptyState,
     showOfflineState,
+    pendingTab: pendingTabShown,
+    pendingTabCovers,
     connectionVerdict,
     showConnectionRetry,
     connectionEscalated,

@@ -22,7 +22,7 @@ import {
 } from './mobile-dictation-setup'
 import { useMobileDictationHaptics } from './use-mobile-dictation-haptics'
 import { useMobileDictationSilenceStop } from './use-mobile-dictation-silence-stop'
-import { DEFAULT_STOP_AFTER_SILENCE_SECONDS } from '../../../src/shared/speech/dictation/dictation-silence-stop'
+import { DEFAULT_STOP_AFTER_SILENCE_SECONDS } from '#shared/speech/dictation/dictation-silence-stop'
 import { insertMobileDictationAway } from './mobile-dictation-away-insert'
 import { nativeChatDictationCopy } from './mobile-session-native-chat-dictation-copy'
 import { dictationAwayCopy } from './mobile-dictation-away-copy'

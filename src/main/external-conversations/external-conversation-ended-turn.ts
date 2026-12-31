@@ -99,6 +99,7 @@ export async function endedTurn(
         .journalReads(sessionId)
         .then((reads) =>
           reads.operationWindow({
+            caller: 'ended-turn',
             turnIds: [turnId],
             itemIds: [turnId],
             anchorsOnly: true,

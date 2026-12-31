@@ -7,6 +7,7 @@ import type { RuntimeClientEvent } from '../../../../../shared/remote-runtime/se
 import { emitPeerMailReturnedWindowEvent } from '@/lib/peer-mail-returned-window-event'
 import { emitCodexHistorySizeChangedWindowEvent } from '@/lib/codex-history-size-changed-window-event'
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
+import { emitThreadsChangedWindowEvent } from '@/lib/threads-changed-window-event'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { noteRemoteAgentOrchestrationChanged } from '@/runtime/agent-orchestration/remote-agent-orchestration'
 import { noteRemoteActivityMarksChanged } from '@/runtime/activity-marks/activity-mark-host-reads'
@@ -40,6 +41,10 @@ export function emitRuntimeClientWindowEvent(
   }
   if (event.type === 'mcpServersChanged') {
     emitMcpServersChangedWindowEvent(toRuntimeExecutionHostId(environmentId))
+    return true
+  }
+  if (event.type === 'threadsChanged') {
+    emitThreadsChangedWindowEvent(toRuntimeExecutionHostId(environmentId))
     return true
   }
   if (event.type === 'codexHistorySizeChanged') {

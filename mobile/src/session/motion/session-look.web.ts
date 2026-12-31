@@ -100,9 +100,12 @@ const KEPT_LOOKS = 4
 export class SessionLooks {
   private readonly looks = new Map<string, { look: SessionLook; ground: string }>()
 
-  keep(tabId: string, look: SessionLook, ground: string): void {
+  /** A tab that couldn't be copied gives up its last look, which is no longer how it was left. */
+  keep(tabId: string, look: SessionLook | null, ground: string): void {
     this.looks.delete(tabId)
-    this.looks.set(tabId, { look, ground })
+    if (look) {
+      this.looks.set(tabId, { look, ground })
+    }
     for (const oldest of this.looks.keys()) {
       if (this.looks.size <= KEPT_LOOKS) {
         break

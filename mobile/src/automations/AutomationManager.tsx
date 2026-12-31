@@ -6,11 +6,13 @@ import { useAutomationCreateAttempt } from './use-automation-create-attempt'
 import { ScrollView, View, type ScrollViewInstance } from 'react-native'
 import { RefreshControl } from '../components/list/RefreshControl'
 import { useAskedRefresh } from '../components/list/use-asked-refresh'
-import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { useAutomationPageStack } from './use-automation-page-stack'
+import { useAutomationPageStack, useOpenAutomation } from './use-automation-page-stack'
 import { useRouteShown } from '../navigation/route-shown'
 import { AutomationPages } from './AutomationPages'
+import { SearchScroll } from '../components/list/SearchScroll'
+import { dragDismissesKeyboard } from '../platform/keyboard/drag-dismisses-keyboard'
 import { scrollListToTop } from '../components/list/scroll-to-top'
 import { useTabPlaces } from '../components/list/use-tab-places'
 import {
@@ -30,6 +32,8 @@ import {
   AutomationRunsView,
   useAutomationRunFilters
 } from './AutomationRunList'
+import { AutomationsOfflineState, useAutomationsAway } from './AutomationsOffline'
+import { RouteOfflineBanner } from '../components/host-connection/RouteOfflineBanner'
 import { TransientToast, useTransientToast } from '../components/feedback/TransientToast'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AutomationRunDetails, automationRunBar } from './AutomationRunDetails'
@@ -37,6 +41,7 @@ import type { MobileAutomationRow, MobileAutomationRun } from './automation-repl
 import {
   automationDeleteWrite,
   automationRunWrite,
+  automationShowRead,
   automationUpdateWrite
 } from './automation-operations'
 import { automationUpdateParams, type AutomationDraft } from './automation-draft'
@@ -51,13 +56,17 @@ import { useAutomationProjectNames } from './use-automation-project-names'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import { useThemedStyles } from '../theme/themed-styles'
+import { LoadedContent } from '../components/motion/LoadedContent'
 
 const ACTION_OPTIONS = { failWhenDisconnected: true }
 
 export function AutomationManager(props: {
   client: RpcClient | null
   hostId: string
+  hostName: string
   executionHost?: ExecutionHostId
+  /** The selected server is known and can't be reached. */
+  serverDown?: boolean
   /** Reopened by a launch on the server it was left on, so its first read is not the user's. */
   reopened?: boolean
   /** Opens on a new automation's editor, shown once the catalog loads; read on mount only. */
@@ -124,9 +133,10 @@ export function AutomationManager(props: {
     (run, scope) => openRun(run, scope, true),
     (row) => openDetail(row, false)
   )
-  const missing = useStartOnAutomation(catalog, props.startOnAutomation, (row) =>
+  const unlisted = useStartOnAutomation(catalog, props.startOnAutomation, (row) =>
     props.startOnRuns ? showRuns(row.automation.id) : startRun.open(row)
   )
+  const missing = unlisted || stack.dropped !== null
   const createAttempt = useAutomationCreateAttempt(
     catalog.rows,
     editorOpen && editor !== null && !editor.row,
@@ -148,10 +158,17 @@ export function AutomationManager(props: {
     props.client,
     props.executionHost === undefined
   )
+  const away = useAutomationsAway(
+    {
+      hostId: props.hostId,
+      client: props.client,
+      server: props.executionHost !== undefined,
+      serverDown: props.serverDown === true
+    },
+    catalog
+  )
   const disabled = !catalog.connected || catalog.busy
-  const row = opened
-    ? (catalog.rows.find((entry) => entry.automation.id === opened.automation.id) ?? opened)
-    : null
+  const row = useOpenAutomation(stack, catalog, onLeave !== undefined)
   // A server may be asleep until something of it is opened; an open editor reads for itself.
   const held = useAutomationTargets(
     props.client,
@@ -227,7 +244,29 @@ export function AutomationManager(props: {
           if (!prepared || !current()) {
             return null
           }
-          const params = automationUpdateParams(editing.automation.id, prepared, original, targets)
+          let currentPrecheck: Pick<MobileAutomationRow['automation'], 'precheck'> | undefined
+          if (
+            prepared.precheckCommand !== original.precheckCommand ||
+            prepared.precheckTimeout !== original.precheckTimeout
+          ) {
+            const reply = await automationShowRead.request(
+              client,
+              automationOwnedBy(editing),
+              ACTION_OPTIONS
+            )
+            currentPrecheck = automationShowRead.interpret(reply).automation
+          }
+          // The reread can outlive the editor; never write after its authority has moved on.
+          if (!current()) {
+            return null
+          }
+          const params = automationUpdateParams(
+            editing.automation.id,
+            prepared,
+            original,
+            targets,
+            currentPrecheck
+          )
           const result = automationUpdateWrite.interpret(
             await automationUpdateWrite.request(
               client,
@@ -273,16 +312,27 @@ export function AutomationManager(props: {
     createAttempt.reset()
     openEditor({})
   }
-  const header = (bar: AutomationHeaderBar) =>
-    props.renderHeader ? props.renderHeader(tabs, bar) : bar.page ? null : tabs
+  const header = (bar: AutomationHeaderBar) => (
+    <>
+      {props.renderHeader ? props.renderHeader(tabs, bar) : bar.page ? null : tabs}
+      <RouteOfflineBanner
+        host={{ name: props.hostName, client: props.client, down: props.serverDown }}
+        hasData={catalog.loaded}
+        // Runs have reads of their own.
+        asOf={tab === 'runs' ? null : catalog.revision}
+        // Change notices keep the paired computer's list current; a server's is polled.
+        live={props.executionHost === undefined}
+      />
+    </>
+  )
   const runsTab = tab === 'runs'
   // A target a cached list didn't have yet stays unresolved while reads fail, so it offers Retry too.
   const pending = !!onLeave && !!props.startOnAutomation && !missing && !opened && !openedRun
   const loadFailed = catalog.error !== null && (!catalog.loaded || (pending && !runsTab))
+  const listed = catalog.loaded && (missing || !startRun.reading)
   const barHeight = runsTab ? runFilters.barHeight : listSearch.barHeight
   const notes = (failedLoad: boolean, error = catalog.error) => (
     <AutomationCatalogNotes
-      connected={catalog.connected}
       error={error}
       hostOutdated={catalog.hostOutdated}
       failedLoad={failedLoad}
@@ -298,6 +348,7 @@ export function AutomationManager(props: {
   const [pulling, pull] = useAskedRefresh(() =>
     runsTab ? history.reload() : catalog.refresh(true)
   )
+  const [detailPulling, pullDetail] = useAskedRefresh(() => catalog.refresh(true))
   const listPage = (
     <View style={styles.screen}>
       {header(listBar)}
@@ -307,38 +358,44 @@ export function AutomationManager(props: {
         style={styles.screen}
         contentContainerStyle={[styles.grouped, covered !== null && { paddingBottom: covered }]}
         keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
+        {...dragDismissesKeyboard()}
         refreshControl={
           <RefreshControl refreshing={pulling} onRefresh={pull} enabled={!disabled} />
         }
       >
         {notes(loadFailed)}
-        {loadFailed ? null : runsTab ? (
+        {loadFailed ? null : away && !(runsTab ? catalog.loaded || history.loaded : listed) ? (
+          <AutomationsOfflineState away={away} hostName={props.hostName} runs={runsTab} />
+        ) : runsTab ? (
           <AutomationRunsView
             query={runFilters.query}
             outcome={runFilters.outcome}
             history={history}
+            hostName={props.hostName}
             connected={catalog.connected}
             live={!stack.listCovered}
             onSelect={selectRun}
           />
         ) : (
-          <AutomationList
-            focused={onLeave ? { missing, offline: !catalog.connected } : undefined}
-            // A page opened on a target lists nothing, so there is nothing to index for search.
-            rows={onLeave ? [] : catalog.rows}
-            loaded={catalog.loaded && (missing || !startRun.reading)}
-            search={listSearch}
-            disabled={disabled}
-            connected={catalog.connected}
-            projectName={projectName}
-            onCreate={create}
-            onOpen={(selected) => openDetail(selected)}
-            enabledOf={switches.enabledOf}
-            onToggle={switches.toggle}
-          />
+          <LoadedContent key={listed ? 'loaded' : 'waiting'} style={{ flexGrow: 1 }}>
+            <AutomationList
+              focused={onLeave ? { missing } : undefined}
+              // A page opened on a target lists nothing, so there is nothing to index for search.
+              rows={onLeave ? [] : catalog.rows}
+              loaded={listed}
+              search={listSearch}
+              disabled={disabled}
+              connected={catalog.connected}
+              projectName={projectName}
+              onCreate={create}
+              onOpen={(selected) => openDetail(selected)}
+              enabledOf={switches.enabledOf}
+              onToggle={switches.toggle}
+            />
+          </LoadedContent>
         )}
       </ScrollView>
+      <SearchScroll key={tab} query={runsTab ? runFilters.query : listSearch.query} list={list} />
       {runsTab && !loadFailed ? (
         <AutomationRunsBar filters={runFilters} rows={catalog.rows} />
       ) : null}
@@ -383,6 +440,9 @@ export function AutomationManager(props: {
         style={styles.screen}
         contentContainerStyle={styles.grouped}
         keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl refreshing={detailPulling} onRefresh={pullDetail} enabled={!disabled} />
+        }
       >
         {notes(false, catalog.errorFor(row.automation.id))}
         <AutomationDetail
@@ -397,6 +457,7 @@ export function AutomationManager(props: {
         />
         <AutomationRecentRuns
           history={history}
+          hostName={props.hostName}
           connected={catalog.connected}
           live={!stack.detailCovered}
           onSelect={selectRecentRun}
@@ -420,7 +481,7 @@ export function AutomationManager(props: {
         client={props.client}
         hostId={props.hostId}
         executionHost={props.executionHost}
-        catalog={catalog}
+        catalog={{ ...catalog, error: catalog.saveError }}
         held={held}
         leaveGuard={props.leaveGuard}
         onDraftChange={createAttempt.observeDraft}

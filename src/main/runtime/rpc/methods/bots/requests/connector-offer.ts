@@ -50,7 +50,7 @@ function offeringBot(
 }
 
 /** Puts the Connect card in the asking chat; false when the chat changed before it was written. */
-export async function postConnectorOffer(
+async function postConnectorOffer(
   callerSessionId: string,
   bot: Pick<Bot, 'name'>,
   offer: ConnectorOffer,
@@ -73,7 +73,7 @@ export async function postConnectorOffer(
   )
 }
 
-export const CONNECTOR_OFFER_NOT_SHOWN =
+const CONNECTOR_OFFER_NOT_SHOWN =
   'No card was shown: this chat changed while Orca was adding it. Run the same command again.'
 
 /**

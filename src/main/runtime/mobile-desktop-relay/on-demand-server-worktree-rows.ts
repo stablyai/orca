@@ -29,7 +29,7 @@ const failedAt = new WeakMap<AbortSignal, number>()
 type CachedServerWorktrees = FetchedServerWorktreeSnapshot & { fence: string; contact: AbortSignal }
 
 // A phone's retryTooLarge reads a marked server at most once per this window, however often it is sent.
-export const TOO_LARGE_RETRY_COOLDOWN_MS = 30_000
+const TOO_LARGE_RETRY_COOLDOWN_MS = 30_000
 
 /** A server's pairing, runtime (a restart is a new one), protocol version and capabilities. */
 function serverRowsEpoch(listing: MobileDesktopRelayListing, host: DescribedRelayHost): string {

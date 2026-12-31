@@ -5,8 +5,8 @@ import {
   getPreparedQuickOpenFiles,
   QUICK_OPEN_REMOTE_QUERY_MAX_CODE_UNITS,
   rankQuickOpenFiles
-} from '../../../../../../src/shared/quick-open/quick-open-path-search'
-import { withFolderPaths } from '../../../../../../src/shared/quick-open/quick-open-folder-paths'
+} from '#shared/quick-open/quick-open-path-search'
+import { withFolderPaths } from '#shared/quick-open/quick-open-folder-paths'
 
 const FILE_SEARCH_DEBOUNCE_MS = 120
 const FILE_SEARCH_RESULT_LIMIT = 16
@@ -55,6 +55,8 @@ export function useMobileNativeChatFileSearch(args: {
   )
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const sequenceRef = useRef(0)
+  // The query on its way: asked again meanwhile, it is the same question.
+  const waitingRef = useRef<{ query: string; sequence: number; generation: number } | null>(null)
   const queryCacheRef = useRef(new Map<string, { paths: string[]; at: number }>())
   const queryCacheGenerationRef = useRef<number | null>(null)
 
@@ -111,10 +113,19 @@ export function useMobileNativeChatFileSearch(args: {
         setNativeChatFilePaths(cached, normalizedQuery)
         return
       }
+      const waiting = waitingRef.current
+      if (
+        waiting?.query === normalizedQuery &&
+        waiting.sequence === sequenceRef.current &&
+        waiting.generation === generation
+      ) {
+        return
+      }
       if (timerRef.current) {
         clearTimeout(timerRef.current)
       }
       const sequence = ++sequenceRef.current
+      waitingRef.current = { query: normalizedQuery, sequence, generation }
       const lastPaths = cachedEntry?.paths ?? []
       setNativeChatFilePaths(lastPaths)
       timerRef.current = setTimeout(() => {
@@ -165,6 +176,9 @@ export function useMobileNativeChatFileSearch(args: {
         })()
           .catch(answerLastPaths)
           .finally(() => {
+            if (waitingRef.current?.sequence === sequence) {
+              waitingRef.current = null
+            }
             // A connection cutover retired this read; the query still on screen asks again.
             if (
               mountedRef.current &&

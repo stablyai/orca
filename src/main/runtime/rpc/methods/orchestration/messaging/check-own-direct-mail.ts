@@ -26,7 +26,7 @@ type Answer = {
 }
 
 /** The caller's unread direct mail that no Run owns, outside `runId`. */
-export function ownDirectMail(
+function ownDirectMail(
   db: OrchestrationDb,
   handle: string,
   runId: string,

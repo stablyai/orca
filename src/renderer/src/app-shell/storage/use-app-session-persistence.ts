@@ -61,6 +61,7 @@ export function useAppSessionPersistence(): void {
     forgetWindowLayoutCopies()
 
     let flushPendingSessionWrite: () => Promise<void> = () => Promise.resolve()
+    let flushSessionWriteOrThrow: () => Promise<void> = () => Promise.resolve()
     let resumeAfterHold: () => void = () => {}
     let runHydration: (apply: () => void) => void = (apply) => apply()
     const moveInRehydrator = createWindowOwnershipMoveInRehydrator({
@@ -96,6 +97,7 @@ export function useAppSessionPersistence(): void {
       onPersistError: (error) => console.warn('[session] Session patch failed:', error),
       onReady: (controls) => {
         flushPendingSessionWrite = controls.flushNow
+        flushSessionWriteOrThrow = controls.flushNowOrThrow
         registerSessionWriteFlush(controls.flushNowOrThrow, controls.resendUnkept)
         resumeAfterHold = controls.resumeAfterHold
         runHydration = controls.runHydration
@@ -106,7 +108,8 @@ export function useAppSessionPersistence(): void {
       }
     })
     const unsubscribeRelease = installWindowOwnershipReleaseListener({
-      flushPendingSessionWrite: () => flushPendingSessionWrite()
+      flushPendingSessionWrite: () => flushPendingSessionWrite(),
+      flushSessionWriteOrThrow: () => flushSessionWriteOrThrow()
     })
     const stopDroppingDeparted = dropDepartedWslMovedFolderChats(useAppStore.getState)
     return () => {

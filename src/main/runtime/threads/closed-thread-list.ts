@@ -1,3 +1,4 @@
+import { chatPaneAddressTabId } from '#shared/agent-session/view/chat-pane-address'
 import { isAiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
 import type { RuntimeWorktreePsSummary } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
@@ -91,4 +92,24 @@ export function closedThreads(
       ]
     })
     .sort((a, b) => b.at - a.at)
+}
+
+type RowNamer = (row: {
+  paneKey: string
+  tabId: string
+  worktreeId: string
+  agentType: string
+}) => string | null | undefined
+
+/** A chat can be renamed after it closed. */
+export function closedThreadTitles(nameOf: RowNamer): (record: ThreadRecord) => string {
+  return ({ chat, workspace, agent, pane, last }) =>
+    (chat &&
+      nameOf({
+        paneKey: pane,
+        tabId: chatPaneAddressTabId(chat),
+        worktreeId: workspace,
+        agentType: agent
+      })) ||
+    (last?.title ?? '')
 }

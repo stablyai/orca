@@ -51,11 +51,11 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
-          MAIN_REPO_TOKEN: ${{ github.token }}
           FORCED: ${{ github.event_name == 'workflow_dispatch' && inputs.force }}
         run: |
           set -euo pipefail
-          head_sha="$(GH_TOKEN="$MAIN_REPO_TOKEN" gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          # Plain git, because the API allowance all workflows share can be used up.
+          head_sha="$(git ls-remote "https://github.com/$GITHUB_REPOSITORY" refs/heads/main | cut -f1)" || head_sha=''
           [[ "$head_sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Could not resolve main"; exit 1; }
           echo "head_sha=$head_sha" >>"$GITHUB_OUTPUT"
           if [[ "$FORCED" == "true" ]]; then
@@ -150,22 +150,25 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
-          MAIN_REPO_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           # The script continues numbering for its resolved base version; stranded drafts still reserve numbers,
           # although freshness checks exclude them because they never shipped.
           names="$(gh release list --repo "$HOURLY_REPO" --limit 200 --json name \
             --jq '.[].name // empty')"
-          # Tags survive release deletion, preventing updater version regression. Use a separate token because
-          # GH_TOKEN’s App grant is scoped to the channel repo; lookup failure falls back to package.json.
+          # Tags survive release deletion, preventing updater version regression.
           # 2026-09-14: deleting v1.4.202 made release-list fallback ship 1.4.202-hourly below installed 1.4.203-hourly.
-          main_tags="$(GH_TOKEN="$MAIN_REPO_TOKEN" gh api \
-            "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" \
-            --jq '.[].ref | sub("^refs/tags/"; "")' || true)"
+          # Plain git, because the API allowance all workflows share can be used up.
+          version_tags() {
+            git ls-remote --tags --refs "https://github.com/$1" 'refs/tags/v*' | sed 's#.*refs/tags/##'
+          }
+          main_tags="$(version_tags "$GITHUB_REPOSITORY")" || main_tags=''
           # Already-shipped channel tags also floor versions: never follow installed 1.4.203-hourly with 1.4.202-hourly.
-          channel_tags="$(gh release list --repo "$HOURLY_REPO" --limit 200 --json tagName \
-            --jq '.[].tagName' || true)"
+          channel_tags="$(version_tags "$HOURLY_REPO")" || channel_tags=''
+          if [[ -z "$main_tags" || -z "$channel_tags" ]]; then
+            echo "::error::Could not read the published version tags, so this hourly could get a version below the installed one."
+            exit 1
+          fi
           published="$main_tags"$'\n'"$channel_tags"
           echo "Published version sources: $(grep -c . <<<"$main_tags" || true) main tags, $(grep -c . <<<"$channel_tags" || true) channel tags"
           ORCA_PUBLISHED_VERSIONS="$published" ORCA_HOURLY_RELEASE_NAMES="$names" \
@@ -221,14 +224,17 @@ jobs:
     permissions:
       contents: read
       actions: read
+    outputs:
+      # Only GitHub's refusals stopped a chip: its draft is kept for "Re-run failed jobs".
+      refused: ${{ contains(steps.*.outputs.refused, 'true') && 'true' || '' }}
     strategy:
       fail-fast: false
       matrix:
         arch: [x64, arm64]
     # Match each slice to its native GitHub-hosted macOS runner so afterPack boots both terminal hosts natively.
     runs-on: ${{ matrix.arch == 'x64' && 'macos-15-intel' || 'macos-15' }}
-    # Allow 150min for install 3×10 + publish 2×45 + ~25 setup/build/verify; outer timeout otherwise interrupts cleanup.
-    timeout-minutes: 150
+    # Allow install 3×10 + template wait 45 + publish 2×45 + ~25 setup/build/verify; outer timeout otherwise interrupts cleanup.
+    timeout-minutes: 195
     env:
       NODE_OPTIONS: --max-old-space-size=4096
     steps:
@@ -410,42 +416,14 @@ jobs:
 
       # Overlap checkout/install/build with orcad-template; gate here before packaging.
       - name: Wait for orcad template
+        id: template_wait
         uses: actions/github-script@v8
         with:
-          retries: 3
-          retry-exempt-status-codes: 400,401,403,404,422,429
           script: |
-            const deadline = Date.now() + 30 * 60_000
-            const pollIntervalMs = 30_000
-            const badConclusions = ['failure', 'cancelled', 'timed_out', 'action_required', 'startup_failure']
-            let consecutiveErrors = 0
-            while (Date.now() < deadline) {
-              try {
-                const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts, {
-                  ...context.repo, run_id: context.runId, per_page: 100
-                })
-                if (artifacts.some(artifact => artifact.name === 'orcad-template' && !artifact.expired)) return
-                const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
-                  ...context.repo, run_id: context.runId, filter: 'latest', per_page: 100
-                })
-                const lanes = jobs.filter(job => job.name.startsWith('orcad-template / '))
-                const failed = lanes.find(job => job.status === 'completed' && badConclusions.includes(job.conclusion))
-                if (failed) throw new Error(`Template qualification failed: ${failed.name} (${failed.conclusion})`)
-                consecutiveErrors = 0
-              } catch (error) {
-                const status = error?.status ?? error?.response?.status
-                const isRateLimit = status === 403 || status === 429 || /rate limit/i.test(String(error?.message ?? ''))
-                if ((!isRateLimit && !(typeof status === 'number' && status >= 500)) || ++consecutiveErrors > 10) throw error
-                const headers = error?.response?.headers ?? {}
-                const resetMs = Number(headers['x-ratelimit-reset']) * 1000 - Date.now() + 2000
-                const delayMs = Math.max(pollIntervalMs, Math.min(Number.isFinite(resetMs) && resetMs > 0 ? resetMs : 60_000, 5 * 60_000))
-                core.warning(`Transient GitHub API error waiting for orcad-template (${status ?? error?.message}); retrying in ${Math.ceil(delayMs / 1000)}s`)
-                await new Promise(resolve => setTimeout(resolve, Math.min(delayMs, Math.max(1000, deadline - Date.now()))))
-                continue
-              }
-              await new Promise(resolve => setTimeout(resolve, pollIntervalMs))
-            }
-            throw new Error('Timed out waiting for orcad-template artifact.')
+            const { waitForTemplate } = await import(
+              `${process.env.GITHUB_WORKSPACE}/config/scripts/release/publication/github-refusals.mjs`
+            )
+            await waitForTemplate({ github, context, core })
 
       # After the app build so nothing that cleans out/ can drop it; electron-builder ships it.
       - name: Download the orcad deployment template
@@ -542,8 +520,10 @@ jobs:
           repositories: orca-hourly
 
       - name: Upload verified architecture assets to the draft
+        id: upload_assets
         shell: bash
         env:
+          GH_TOTAL_MINUTES: '30'
           GH_TOKEN: ${{ steps.app_token_upload.outputs.token }}
           TAG: ${{ needs.prepare-hourly-mac-release.outputs.tag }}
           MAC_ARCH: ${{ matrix.arch }}
@@ -551,7 +531,7 @@ jobs:
           set -euo pipefail
           files=()
           while IFS= read -r file; do files+=("dist/$file"); done < ".build/mac-manifests/$MAC_ARCH-assets.txt"
-          gh release upload "$TAG" "${files[@]}" --repo "$HOURLY_REPO" --clobber
+          node config/scripts/release/publication/github-refusals.mjs release upload "$TAG" "${files[@]}" --repo "$HOURLY_REPO" --clobber
 
       - name: Upload optional Bun AOT runtime asset
         continue-on-error: true
@@ -594,7 +574,8 @@ jobs:
       - build-hourly-mac-arch
     if: always() && needs.prepare-hourly-mac-release.result == 'success'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # Four gh commands, each repeated for up to 10 min when GitHub refuses.
+    timeout-minutes: 50
     permissions:
       contents: read
       actions: read
@@ -618,15 +599,19 @@ jobs:
           ARCH_RESULT: ${{ needs.build-hourly-mac-arch.result }}
         run: test "$ARCH_RESULT" = success
 
-      - name: Checkout manifest merger
+      - name: Checkout publication scripts
+        id: scripts
         uses: actions/checkout@v6
         with:
           ref: ${{ github.workflow_sha }}
-          sparse-checkout: config/scripts/desktop-distribution/macos/adhoc-mac-manifests.mjs
+          sparse-checkout: |
+            config/scripts/desktop-distribution/macos/adhoc-mac-manifests.mjs
+            config/scripts/release/publication/github-refusals.mjs
           sparse-checkout-cone-mode: false
           persist-credentials: false
 
       - name: Download architecture manifests
+        id: manifests
         uses: actions/download-artifact@v8
         with:
           pattern: hourly-mac-manifest-*
@@ -634,25 +619,27 @@ jobs:
           path: .build/mac-manifests
 
       - name: Merge and verify the updater manifest
+        id: merge
         env:
           GH_TOKEN: ${{ steps.app_token_final.outputs.token }}
           TAG: ${{ needs.prepare-hourly-mac-release.outputs.tag }}
           MAC_VERSION: ${{ needs.prepare-hourly-mac-release.outputs.version }}
         run: |
           set -euo pipefail
-          gh release view "$TAG" --repo "$HOURLY_REPO" --json assets > .build/mac-manifests/assets.json
+          node config/scripts/release/publication/github-refusals.mjs release view "$TAG" --repo "$HOURLY_REPO" --json assets > .build/mac-manifests/assets.json
           node config/scripts/desktop-distribution/macos/adhoc-mac-manifests.mjs merge "$MAC_VERSION" .build/mac-manifests
-          gh release upload "$TAG" .build/mac-manifests/latest-mac.yml --repo "$HOURLY_REPO" --clobber
+          node config/scripts/release/publication/github-refusals.mjs release upload "$TAG" .build/mac-manifests/latest-mac.yml --repo "$HOURLY_REPO" --clobber
 
       # Verify latest-mac.yml before exposing release; missing manifests cause picker download 404s.
       - name: Verify update manifest published
+        id: verify
         shell: bash
         env:
           GH_TOKEN: ${{ steps.app_token_final.outputs.token }}
           TAG: ${{ needs.prepare-hourly-mac-release.outputs.tag }}
         run: |
           set -euo pipefail
-          assets="$(gh release view "$TAG" --repo "$HOURLY_REPO" --json assets --jq '.assets[].name')"
+          assets="$(node config/scripts/release/publication/github-refusals.mjs release view "$TAG" --repo "$HOURLY_REPO" --json assets --jq '.assets[].name')"
           echo "Published assets:"
           echo "$assets"
           # Drafts are already invisible; let failure cleanup delete them so set -e cannot mask this explicit failure.
@@ -679,14 +666,20 @@ jobs:
         run: |
           set -euo pipefail
           # Reassert the picker title after electron-builder may rewrite the tag’s draft on upload.
-          gh release edit "$TAG" --repo "$HOURLY_REPO" --draft=false --prerelease --title "$NAME"
+          node config/scripts/release/publication/github-refusals.mjs release edit "$TAG" --repo "$HOURLY_REPO" --draft=false --prerelease --title "$NAME"
           echo "Published $TAG as \"$NAME\""
 
       # Delete failed/cancelled drafts but never publish_live releases, including after prune failure; outer timeouts run no cleanup.
+      # A draft that only GitHub's refusals or a failed setup step stopped is kept: rerun the failed jobs within a day.
       - name: Discard the draft release on failure
         if: >-
           (failure() || cancelled()) && needs.prepare-hourly-mac-release.outputs.tag != '' &&
-          steps.publish_live.outcome != 'success'
+          steps.publish_live.outcome != 'success' &&
+          (cancelled() ||
+          (needs.build-hourly-mac-arch.result != 'success' && needs.build-hourly-mac-arch.outputs.refused != 'true') ||
+          (needs.build-hourly-mac-arch.result == 'success' &&
+          !(contains(steps.*.outputs.refused, 'true') || steps.app_token_final.outcome == 'failure' ||
+          steps.scripts.outcome == 'failure' || steps.manifests.outcome == 'failure')))
         shell: bash
         env:
           GH_TOKEN: ${{ steps.app_token_final.outputs.token }}
@@ -716,6 +709,9 @@ jobs:
             jq_filter+=" | (map(select(.tagName == \"${TAG//\"/\\\"}\")) + map(select(.tagName != \"${TAG//\"/\\\"}\")))"
           fi
           jq_filter+=" | .[${HOURLY_RETAIN_COUNT}:] | .[].tagName"
+          # A draft kept for a rerun is useless once the run's one-day artifacts are gone. Its tag carries its age.
+          draft_cutoff="$(date -u -d '2 days ago' +%Y%m%d%H%M)"
+          jq_filter="($jq_filter), (.[] | select(.isDraft) | .tagName | select(test(\"-hourly\\\\.[0-9]{12}$\")) | select((split(\".\") | last) < \"$draft_cutoff\"))"
           stale="$(gh release list --repo "$HOURLY_REPO" --limit 200 --json tagName,publishedAt,isDraft \
             --jq "$jq_filter")"
           if [[ -z "$stale" ]]; then

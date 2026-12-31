@@ -1,13 +1,13 @@
 // The RPCs the phone's MCP servers screens use, all on the phone's allowlist and run on the host the
 // screen names.
 import * as z from 'zod'
-import type { McpFileAgent } from '../../../src/shared/mcp-servers/mcp-servers'
+import type { McpFileAgent } from '#shared/mcp-servers/mcp-servers'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import {
   rpcResultVariant,
   type NamedRpcResultReader
 } from '../transport/rpc/rpc-operation-result-reader'
-import type { RpcMethodName } from '../../../src/shared/rpc-contract/rpc-params-catalog.generated'
+import type { RpcMethodName } from '#shared/rpc-contract/rpc-params-catalog.generated'
 import { RpcRefusedError } from '../transport/rpc/rpc-refused-error'
 import { isMobileMethodUnavailableError } from '../transport/rpc/mobile-method-unavailable'
 import {

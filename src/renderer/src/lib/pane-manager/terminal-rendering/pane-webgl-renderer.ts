@@ -5,7 +5,9 @@ import { recordTerminalWebglDiagnostic } from '#shared/terminal/diagnostics/term
 import { getLivePaneCensus } from '../pane-manager-registry'
 import {
   getTerminalWebglAutoDecision,
-  resetTerminalWebglAutoDecision
+  observeWindowsWebglContextLost,
+  resetTerminalWebglAutoDecision,
+  updateLiveTerminalWebglContextCount
 } from './terminal-webgl-auto-policy'
 import { safeFit, safeFitAndThen } from '../terminal-fit/pane-fit'
 import { setPaneFitWebglAttachHook } from '../terminal-fit/pane-fit-webgl-attach-signal'
@@ -142,6 +144,7 @@ export function disposeWebgl(
   untrackTerminalWebglAtlasPane(pane)
   const hadWebgl = Boolean(pane.webglAddon)
   if (pane.webglAddon) {
+    updateLiveTerminalWebglContextCount(-1)
     setPaneHiddenDomPreserved(pane, false)
     releaseXtermWebglContext(pane.webglAddon, stopReleasingWebglCanvasBacking)
     try {
@@ -314,9 +317,11 @@ export function attachWebgl(pane: ManagedPaneInternal, reservation?: 'prewarm'):
     })
     pane.terminal.loadAddon(addon)
     pane.webglAddon = addon
+    updateLiveTerminalWebglContextCount(1)
     trackTerminalWebglAtlasPane(pane)
     const canvas = getXtermWebglCanvas(addon)
     if (canvas) {
+      observeWindowsWebglContextLost(canvas, () => pane.webglAddon === addon)
       observePaneWindowsWebglContextRestored(canvas, pane, addon, (target) =>
         disposeWebgl(target, { refreshDimensions: true })
       )
@@ -351,6 +356,9 @@ export function attachWebgl(pane: ManagedPaneInternal, reservation?: 'prewarm'):
     pane.webglAttachFailedSinceRecovery = true
     console.warn('[terminal] WebGL unavailable for pane', pane.id, '— using DOM renderer:', err)
     untrackTerminalWebglAtlasPane(pane)
+    if (webglAddon && pane.webglAddon === webglAddon) {
+      updateLiveTerminalWebglContextCount(-1)
+    }
     releaseXtermWebglContext(webglAddon, stopReleasingWebglCanvasBacking)
     try {
       webglAddon?.dispose()

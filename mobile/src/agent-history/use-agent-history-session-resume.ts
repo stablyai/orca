@@ -10,7 +10,7 @@ import {
   resumeHistorySessionInTerminal
 } from './resume-history-session'
 import { triggerError, triggerSelection } from '../platform/haptics/haptics'
-import type * as AiVault from '../../../src/shared/ai-vault/contracts/ai-vault-types'
+import type * as AiVault from '#shared/ai-vault/contracts/ai-vault-types'
 import { useTransientToast } from '../components/feedback/TransientToast'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -61,7 +61,9 @@ export function useAgentHistorySessionResume({
         return
       }
       if (!client || connState !== 'connected') {
-        setResumeMessage(t('agentHistory.panel.waitingForHost', 'Waiting for host...'))
+        showResumeToast(
+          t('common.loadError.unreachable', "Couldn't reach your computer. Try again.")
+        )
         triggerError()
         return
       }
@@ -166,6 +168,7 @@ export function useAgentHistorySessionResume({
     resumeMessage,
     setResumeMessage,
     resumeToast,
+    showResumeToast,
     setBusySessionId,
     isBusy
   }
