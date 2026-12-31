@@ -104,7 +104,8 @@ async function probe(input: Probe): Promise<Refusal | ManualPaneMove> {
     terminal.accountRevision?.() === revision &&
     terminal.hostAccount() === target
   const controller = new AbortController()
-  const current = () => !controller.signal.aborted && Date.now() < deadline && sameAccount()
+  const expired = () => controller.signal.aborted || Date.now() >= deadline
+  const current = () => !expired() && sameAccount()
   const unique = () =>
     holders.target === target &&
     holders.sessionByPty.get(ptyId) === session.id &&
@@ -190,7 +191,6 @@ async function probe(input: Probe): Promise<Refusal | ManualPaneMove> {
       }
       let submitted = false
       const manualMove = {
-        current,
         beforeStop,
         get busy() {
           return busy
@@ -208,14 +208,14 @@ async function probe(input: Probe): Promise<Refusal | ManualPaneMove> {
           providerSession: session,
           worker,
           manualMove,
-          sameAccount,
           useSelectedAccount: true,
           followupPrompt: ACCOUNT_MOVE_CONTINUATION,
           ...(terminal.continueBeforePaste && {
             followupBeforePaste: (id) => terminal.continueBeforePaste!(candidate, id)
           }),
           assertBeforeFollowup() {
-            if (!current()) {
+            // The interrupted turn goes on under a newer pick too.
+            if (expired()) {
               throw new Error('startup_followup_expired')
             }
           }
