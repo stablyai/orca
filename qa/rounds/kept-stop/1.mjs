@@ -1,2 +1,2 @@
-import { run } from '../../kept-chat.mjs'
+import { run } from '../../start-wake.mjs'
 await run('stop')
