@@ -28,15 +28,7 @@ export async function checkSetup(
   const yaml = await context.readRepoFile('orca.yaml')
   const hooks = yaml ? parseOrcaYamlFile(yaml) : null
   if (hooks === undefined) {
-    return [
-      check(
-        'setup',
-        'setup.script',
-        'warn',
-        'orca.yaml could not be parsed, so no setup script in it will run.',
-        { remediation: 'Fix the YAML syntax in orca.yaml, then re-run.' }
-      )
-    ]
+    return [check('setup', 'setup.script', 'warn', 'orca.yaml could not be parsed.')]
   }
   const script = hooks?.scripts.setup?.trim()
   if (!script) {
