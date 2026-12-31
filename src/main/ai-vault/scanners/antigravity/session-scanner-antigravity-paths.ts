@@ -126,11 +126,6 @@ export function shouldDescendAntigravityBrainDirectory(name: string, depth: numb
   return depth === 4 && (name === 'transcript' || name === 'transcript_full')
 }
 
-/** Walk only through `logs/`; `chunks/` is inspected only when monolithic files are absent. */
-export function shouldDescendAntigravityLogsDirectory(name: string, depth: number): boolean {
-  return depth <= 2 && shouldDescendAntigravityBrainDirectory(name, depth)
-}
-
 export const shouldDescendAntigravitySessionSlotDirectory = (name: string, depth: number) =>
   depth === 0
     ? isNativeChatScratchFolderName(name)

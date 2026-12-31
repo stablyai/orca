@@ -40,7 +40,7 @@ type CachedSlotLogs = {
   hasChunksOnly: boolean
 }
 
-type CachedSlotBrain = {
+export type CachedSlotBrain = {
   brainDev: number
   brainIno: number
   brainMtimeMs: number
@@ -51,6 +51,8 @@ type CachedSlotBrain = {
 }
 
 export type SlotDirFs = {
+  /** Optional stat that follows a symlinked top-level brain root while keeping inner checks lstat-only. */
+  statDirIdentity?: (dirPath: string) => Promise<DirIdentity | null>
   lstatDirIdentity: (dirPath: string) => Promise<DirIdentity | null>
   readDirSafe: (dirPath: string) => Promise<Dirent[] | null>
 }
@@ -110,7 +112,9 @@ export async function resolveCachedSlotBrain(
   fs: SlotDirFs,
   statCache?: SessionDiscoveryStatCache
 ): Promise<CachedSlotBrain | null> {
-  const brainStat = await fs.lstatDirIdentity(brainDir)
+  const brainStat = await (fs.statDirIdentity
+    ? fs.statDirIdentity(brainDir)
+    : fs.lstatDirIdentity(brainDir))
   if (brainStat === null) {
     slotBrainCache.delete(slotDir)
     return null

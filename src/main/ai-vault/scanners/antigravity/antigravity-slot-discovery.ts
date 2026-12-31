@@ -1,27 +1,16 @@
 import { join } from 'node:path'
 import { mapWithConcurrencyUntilFailure } from '#shared/concurrency/map-with-concurrency'
-import { errorMessage } from '#shared/errors/error-message'
 import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import type { AiVaultScanIssue } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   isNativeChatScratchFolderName,
   nativeChatScratchFolderName
 } from '../../../native-chat/conversation-files/native-chat-scratch-folder'
-import {
-  wslGatedLstat,
-  wslGatedReaddir
-} from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { WslTranscriptFsError } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
-import { observeSessionFile } from '../../discovery/session-file-observation'
 import { SessionNewestFiles } from '../../discovery/session-newest-files'
-import { withNativeDiscoverySlot } from '../../discovery/session-scanner-discovery'
 import { recordSessionScanIssue, scanIssueTextFromError } from '../../parsing/session-scan-issues'
 import { throwIfAiVaultScanCancelled } from '../../scan-lifecycle/ai-vault-scan-cancellation'
-import {
-  noteAiVaultScanFileFound,
-  noteAiVaultScanWorkChanged,
-  openAiVaultScanSource
-} from '../../scan-lifecycle/ai-vault-scan-progress'
+import { openAiVaultScanSource } from '../../scan-lifecycle/ai-vault-scan-progress'
 import type {
   AiVaultScanOptions,
   FileWithMtime,
@@ -29,14 +18,19 @@ import type {
 } from '../../session-scanner-types'
 import type { PreparedOrcaJournalDiscovery } from '../orca-journal/session-scanner-orca-journal-sources'
 import {
-  resolveCachedConversationLogs,
-  resolveCachedSlotBrain,
-  resolveCachedSlotConversation,
-  type SlotDirFs
-} from './antigravity-slot-layout-cache'
+  ANTIGRAVITY_DISCOVERY_BATCH_SIZE,
+  ANTIGRAVITY_DISCOVERY_CONCURRENCY,
+  createAntigravityDirFs,
+  createAntigravityDiscoveryGate,
+  createAntigravityTranscriptObserver,
+  emptyAntigravityDiscovery,
+  inspectCachedAntigravityConversation,
+  recordObservedTranscriptPair,
+  restoreDroppedTranscriptSiblings,
+  type CachedAntigravityConversationScan
+} from './antigravity-brain-discovery'
+import { resolveCachedSlotBrain } from './antigravity-slot-layout-cache'
 import { appendChunkedAntigravityTranscripts } from './antigravity-transcript-candidates'
-
-const SLOT_DISCOVERY_CONCURRENCY = 8
 
 function buildActiveJournalSlotCwds(
   prepared: PreparedOrcaJournalDiscovery | null
@@ -75,8 +69,14 @@ export async function discoverAntigravitySessionSlotRoot(args: {
   const signal = options.signal
   const statCache = options.statCache
   const native = !isWslUncPath(slotsRoot)
-  const gate = <T>(read: () => Promise<T>): Promise<T> =>
-    native ? withNativeDiscoverySlot(read) : read()
+  const gate = createAntigravityDiscoveryGate(slotsRoot)
+  const dirFs = createAntigravityDirFs(gate, signal, false)
+  const observeLogsTranscripts = createAntigravityTranscriptObserver({
+    gate,
+    statCache,
+    issues,
+    signal
+  })
 
   const antigravityArtifactPaths = new Map<string, string>()
   const antigravityConversationIds = new Set<string>()
@@ -87,16 +87,8 @@ export async function discoverAntigravitySessionSlotRoot(args: {
   >()
   const files = new SessionNewestFiles(limit)
   const scopeFiles: FileWithMtime[] | undefined = keepScopeFiles ? [] : undefined
-  const pairedSiblings = new Map<string, FileWithMtime>()
+  const pairedSiblings = Number.isFinite(limit) ? new Map<string, FileWithMtime>() : undefined
   const source = { close: (): void => undefined }
-
-  const emptyDiscovery = (): SessionFileDiscovery => ({
-    agent: 'antigravity',
-    rootDir: slotsRoot,
-    files: [],
-    antigravityArtifactPaths: new Map(),
-    antigravityConversationIds: new Set()
-  })
 
   const recordObservedConversation = (
     slotDir: string,
@@ -113,53 +105,6 @@ export async function discoverAntigravitySessionSlotRoot(args: {
     byConv.set(convId, journalCwd)
   }
 
-  const safeFs = async <T>(read: () => Promise<T>): Promise<T | null> => {
-    try {
-      return await gate(read)
-    } catch (error) {
-      throwIfAiVaultScanCancelled(signal)
-      if (error instanceof WslTranscriptFsError) {
-        throw error
-      }
-      return null
-    }
-  }
-
-  const dirFs: SlotDirFs = {
-    lstatDirIdentity: async (dirPath) => {
-      const stats = await safeFs(() => wslGatedLstat(dirPath, 'scan', signal))
-      return stats && !stats.isSymbolicLink() && stats.isDirectory()
-        ? { dev: stats.dev, ino: stats.ino, mtimeMs: stats.mtimeMs }
-        : null
-    },
-    readDirSafe: (dirPath) => safeFs(() => wslGatedReaddir(dirPath, 'scan', signal))
-  }
-
-  const observeTranscript = async (filePath: string): Promise<FileWithMtime | null> => {
-    const reused = statCache?.reusable(filePath)
-    const observation =
-      reused ?? (await gate(() => observeSessionFile(filePath, undefined, signal)))
-    throwIfAiVaultScanCancelled(signal)
-    if (!reused) {
-      statCache?.observed(filePath, 'file' in observation ? observation : null)
-    }
-    if ('issue' in observation) {
-      recordSessionScanIssue(issues, { agent: 'antigravity', ...observation.issue })
-      return null
-    }
-    noteAiVaultScanFileFound(signal, 'antigravity', observation.file)
-    try {
-      return { ...observation.file, modifiedAt: new Date(observation.file.mtimeMs).toISOString() }
-    } catch (err) {
-      recordSessionScanIssue(issues, {
-        agent: 'antigravity',
-        path: observation.file.path,
-        message: errorMessage(err)
-      })
-      return null
-    }
-  }
-
   try {
     throwIfAiVaultScanCancelled(signal)
     const [rootEntries, preparedJournal] = await Promise.all([
@@ -168,7 +113,7 @@ export async function discoverAntigravitySessionSlotRoot(args: {
     ])
     throwIfAiVaultScanCancelled(signal)
     if (!rootEntries) {
-      return emptyDiscovery()
+      return emptyAntigravityDiscovery(slotsRoot)
     }
     source.close = openAiVaultScanSource(signal, 'antigravity')
     const slotNames = rootEntries
@@ -176,85 +121,63 @@ export async function discoverAntigravitySessionSlotRoot(args: {
       .map((entry) => entry.name)
     const activeSlotCwds = native ? buildActiveJournalSlotCwds(preparedJournal) : null
 
-    await mapWithConcurrencyUntilFailure(
-      slotNames,
-      SLOT_DISCOVERY_CONCURRENCY,
-      async (slotName) => {
-        throwIfAiVaultScanCancelled(signal)
-        const slotDir = join(slotsRoot, slotName)
-        const brainDir = join(slotDir, 'brain')
-        const brain = await resolveCachedSlotBrain(slotDir, brainDir, dirFs, statCache)
-        if (!brain || brain.conversationIds.length === 0) {
-          return
-        }
-        const slotCwds = activeSlotCwds?.get(slotName)
-        for (const convId of brain.conversationIds) {
+    for (let offset = 0; offset < slotNames.length; offset += ANTIGRAVITY_DISCOVERY_BATCH_SIZE) {
+      const batch = slotNames.slice(offset, offset + ANTIGRAVITY_DISCOVERY_BATCH_SIZE)
+      const slotScans = await mapWithConcurrencyUntilFailure(
+        batch,
+        ANTIGRAVITY_DISCOVERY_CONCURRENCY,
+        async (slotName) => {
           throwIfAiVaultScanCancelled(signal)
-          const resolvedConv = await resolveCachedSlotConversation(
-            brain,
-            brainDir,
-            convId,
-            dirFs,
-            statCache
-          )
-          if (!resolvedConv) {
-            continue
+          const slotDir = join(slotsRoot, slotName)
+          const brainDir = join(slotDir, 'brain')
+          const brain = await resolveCachedSlotBrain(slotDir, brainDir, dirFs, statCache)
+          if (!brain || brain.conversationIds.length === 0) {
+            return null
           }
-          if (resolvedConv.conversation.artifactFileName !== null) {
-            antigravityArtifactPaths.set(
-              resolvedConv.convDir,
-              join(resolvedConv.convDir, resolvedConv.conversation.artifactFileName)
-            )
-          }
-          if (!resolvedConv.conversation.hasSystemDir) {
-            continue
-          }
-          const resolvedLogs = await resolveCachedConversationLogs(
-            brain,
-            brainDir,
-            convId,
-            dirFs,
-            statCache
-          )
-          if (!resolvedLogs) {
-            continue
-          }
-          const { logsDir, logs } = resolvedLogs
-          if (!logs.hasChunksOnly && logs.fileNames.length === 0) {
-            continue
-          }
-          const journalCwd = slotCwds?.get(convId)
-          if (logs.hasChunksOnly) {
-            chunkOnlyMeta.set(logsDir, { slotDir, convId, journalCwd })
-            continue
-          }
-          const observedPair: FileWithMtime[] = []
-          for (const fileName of logs.fileNames) {
-            const observed = await observeTranscript(join(logsDir, fileName))
-            if (observed) {
-              observedPair.push(observed)
+          const slotCwds = activeSlotCwds?.get(slotName)
+          const conversations: {
+            scan: CachedAntigravityConversationScan
+            journalCwd?: string | null
+          }[] = []
+          for (const convId of brain.conversationIds) {
+            const scan = await inspectCachedAntigravityConversation({
+              brain,
+              brainDir,
+              convId,
+              dirFs,
+              statCache,
+              signal,
+              observeLogsTranscripts
+            })
+            if (scan) {
+              conversations.push({ scan, journalCwd: slotCwds?.get(convId) })
             }
           }
-          if (observedPair.length === 0) {
-            continue
+          return { slotDir, conversations }
+        }
+      )
+
+      for (const slot of slotScans) {
+        if (!slot) {
+          continue
+        }
+        for (const { scan, journalCwd } of slot.conversations) {
+          if (scan.artifact) {
+            antigravityArtifactPaths.set(scan.artifact.convDir, scan.artifact.artifactPath)
           }
-          recordObservedConversation(slotDir, convId, journalCwd)
-          if (observedPair.length === 2) {
-            pairedSiblings.set(observedPair[0]!.path, observedPair[1]!)
-            pairedSiblings.set(observedPair[1]!.path, observedPair[0]!)
+          if (scan.chunkOnlyLogsDir) {
+            chunkOnlyMeta.set(scan.chunkOnlyLogsDir, {
+              slotDir: slot.slotDir,
+              convId: scan.convId,
+              journalCwd
+            })
+          } else if (scan.observedPair) {
+            recordObservedConversation(slot.slotDir, scan.convId, journalCwd)
+            recordObservedTranscriptPair(scan.observedPair, files, scopeFiles, pairedSiblings)
           }
-          for (const file of observedPair) {
-            if (Number.isNaN(file.mtimeMs) || files.wouldRetain(file.mtimeMs) || scopeFiles) {
-              const overflowed = files.add(file)
-              if (overflowed && scopeFiles) {
-                scopeFiles.push(overflowed)
-              }
-            }
-          }
-          noteAiVaultScanWorkChanged(signal)
         }
       }
-    )
+    }
   } catch (err) {
     throwIfAiVaultScanCancelled(signal)
     if (!(err instanceof WslTranscriptFsError)) {
@@ -265,7 +188,7 @@ export async function discoverAntigravitySessionSlotRoot(args: {
       path: slotsRoot,
       ...scanIssueTextFromError(err)
     })
-    return emptyDiscovery()
+    return emptyAntigravityDiscovery(slotsRoot)
   } finally {
     source.close()
   }
@@ -293,19 +216,7 @@ export async function discoverAntigravitySessionSlotRoot(args: {
       }
     )
   }
-  // Restore any full/compact sibling dropped by the recency cap without extra lstat calls.
-  if (pairedSiblings.size > 0 && discovery.files.length > 0) {
-    const byPath = new Map(discovery.files.map((file) => [file.path, file]))
-    for (const file of discovery.files) {
-      const sibling = pairedSiblings.get(file.path)
-      if (sibling && !byPath.has(sibling.path)) {
-        byPath.set(sibling.path, sibling)
-      }
-    }
-    if (byPath.size !== discovery.files.length) {
-      discovery = { ...discovery, files: [...byPath.values()] }
-    }
-  }
+  discovery = restoreDroppedTranscriptSiblings(discovery, pairedSiblings)
   return {
     ...discovery,
     antigravityArtifactPaths,
