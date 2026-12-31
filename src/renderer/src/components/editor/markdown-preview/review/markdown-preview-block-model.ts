@@ -126,7 +126,8 @@ export function hasNestedAnnotationAtLine(
 ): boolean {
   return children.some((child) => {
     const { tagName } = child
-    if (!tagName) {
+    // A collapsed section would hide the only card.
+    if (!tagName || tagName === 'details') {
       return false
     }
     const range = getMarkdownPreviewBlockRange(child)
