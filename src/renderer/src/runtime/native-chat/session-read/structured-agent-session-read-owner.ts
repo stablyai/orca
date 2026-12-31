@@ -13,9 +13,7 @@ export function getStructuredAgentSessionReadOwner(
   unroutableHost = ''
 ): StructuredAgentSessionReadOwner {
   const key = structuredReadOwnerKey(sessionId, target, unroutableHost)
-  return getOrCreateStructuredReadOwner(key, (initialSnapshot) =>
-    createReadOwner(key, sessionId, target, initialSnapshot)
-  )
+  return getOrCreateStructuredReadOwner(key, () => createReadOwner(key, sessionId, target))
 }
 
 /** Render-phase lookup: keeps cold misses out of the strong registry until retain, subscribe or activate commits. */
@@ -25,7 +23,7 @@ export function getSpeculativeStructuredAgentSessionReadOwner(
   unroutableHost = ''
 ): StructuredAgentSessionReadOwner {
   const key = structuredReadOwnerKey(sessionId, target, unroutableHost)
-  return getOrCreateSpeculativeStructuredReadOwner(key, (initialSnapshot) =>
-    createReadOwner(key, sessionId, target, initialSnapshot)
+  return getOrCreateSpeculativeStructuredReadOwner(key, () =>
+    createReadOwner(key, sessionId, target)
   )
 }

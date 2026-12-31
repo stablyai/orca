@@ -1,12 +1,10 @@
 import { useAppStore } from '@/store'
 import { releaseNativeChatViewTabs } from '../ownership/native-chat-view-memory'
-import { chatViewRetention } from './native-chat-view-retention'
 import { forgetNativeChatAsyncSkipsForTabs } from '../../prompts/use-native-chat-async-questions'
 import { setRemovedChatTabsReleaser } from '@/runtime/native-chat/tab-retirement/native-chat-removed-tab-releaser'
 
 /** A closed chat tab's place, view state and kept skips end with it. */
 function releaseClosedChatTabs(closed: ReadonlySet<string>): void {
-  chatViewRetention.forget(closed)
   releaseNativeChatViewTabs(closed)
   forgetNativeChatAsyncSkipsForTabs(closed)
 }
