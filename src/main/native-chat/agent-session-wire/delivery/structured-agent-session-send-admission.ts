@@ -228,6 +228,9 @@ export async function admitStructuredAgentSessionSend(
           fence: ctx.fence,
           handoverRecorded: true,
           origin: params.userSend ? 'client' : roomOpener ? undefined : 'host',
+          ...(params.usageLimitContinuationOfTurnItemId
+            ? { continuesTurnItemId: params.usageLimitContinuationOfTurnItemId }
+            : {}),
           ...(params.usageLimitContinuation
             ? { usageLimitContinuation: params.usageLimitContinuation }
             : {}),

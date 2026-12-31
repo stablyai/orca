@@ -455,6 +455,8 @@ export type AgentJournalSubmission = {
   queuedMessageId?: string
   /** Who asked for this turn. A snapshot may omit it, so never infer a host retry from the ID. */
   origin?: 'client' | 'host'
+  /** The usage-limited turn this automatic send goes on with. */
+  continuesTurnItemId?: string
   usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
   /** Who it is from: the kind of its `AgentSessionMessageSource` ('user' or 'agent'), so a restart
    *  or a close keeps only a person's unsent send as a card. Only the kind: the senders stay on the

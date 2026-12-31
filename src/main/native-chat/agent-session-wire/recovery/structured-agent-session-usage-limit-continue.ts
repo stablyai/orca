@@ -388,9 +388,10 @@ export class StructuredAgentSessionUsageLimitContinue {
   cancel = (input: { sessionId: string; turnItemId: string; resetsAt: number }): Promise<void> => {
     const key = JSON.stringify([input.sessionId, identity(input)])
     this.cancelling.add(key)
-    return this.updateCancel(input, this.deps.host.store.cancelUsageLimitContinue).finally(() =>
+    return this.updateCancel(input, this.deps.host.store.cancelUsageLimitContinue).finally(() => {
       this.cancelling.delete(key)
-    )
+      this.switchSettled(input.sessionId)
+    })
   }
 
   resume = (input: { sessionId: string; turnItemId: string; resetsAt: number }): Promise<void> =>

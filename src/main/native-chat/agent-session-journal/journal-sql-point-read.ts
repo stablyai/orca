@@ -116,6 +116,7 @@ function read(
       }
     case 'naming-prompt':
     case 'automation-run':
+    case 'turn-continuation':
     case 'bot-memory-sources':
     case 'automation-result-notes':
     case 'operation-window':

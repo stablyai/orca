@@ -15,6 +15,7 @@ import { automationRunOperationId } from '../launch/automation-run-operation'
 import type { AutomationRunCompletionObservation } from './run-completion-watcher'
 import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import { createAutomationChatRunNoticeWatcher } from './automation-chat-run-notice-watcher'
+import { createLimitFollower, reportLimitRun } from './limit-continuation'
 import { ownerNoticeDatabaseLoading, runtimeNoticeDeps } from './automation-run-owner-notice'
 
 export type ObserveAutomationChatRunOptions = {
@@ -52,10 +53,10 @@ export async function observeAutomationChatRun(
     throw new Error('Chat session unavailable')
   }
   const store = await runtime.parts.host.openAgentSessionRecordStore()
-  const agent =
-    tuiAgentDisplayName(store.getConversation(run.chatSessionId)?.provider ?? 'Agent') ?? 'Agent'
-  const messageId = resolveAutomationChatRunMessageId(store, run, sentByRun)
-  if (!messageId) {
+  const provider = store.getConversation(run.chatSessionId)?.provider
+  const agent = tuiAgentDisplayName(provider ?? 'Agent') ?? 'Agent'
+  const originalId = resolveAutomationChatRunMessageId(store, run, sentByRun)
+  if (!originalId) {
     return {
       status: 'dispatch_failed',
       ...automationRunFailure('agentCouldNotConfirmPromptOpenChat', { agent })
@@ -76,7 +77,10 @@ export async function observeAutomationChatRun(
     let reading = false
     let dirty = false
     let epoch = ''
+    let messageId = originalId
     let submissionId = messageId
+    const limit = createLimitFollower(host, sessionId)
+    let stopLimit: (() => void) | undefined
     let turnItemId: string | null = null
     const noticeWatcher = createAutomationChatRunNoticeWatcher({
       run,
@@ -97,6 +101,18 @@ export async function observeAutomationChatRun(
       clearTimeout(deadline)
       signal.removeEventListener('abort', abort)
       release?.()
+      stopLimit?.()
+      if (result && limit.metLimit) {
+        reportLimitRun(
+          provider,
+          'chat',
+          result.status === 'completed'
+            ? 'completed'
+            : result.errorCode === 'agentNoResultWithin6h'
+              ? 'timed_out'
+              : 'failed'
+        )
+      }
       stopTurnEnds?.()
       if (error) {
         reject(error)
@@ -165,8 +181,26 @@ export async function observeAutomationChatRun(
               noticeWatcher?.onTurnChanged()
             }
           }
+          if (observation?.status === 'dispatch_failed') {
+            const next = await limit.after(turnItem?.itemId, submissionId)
+            if (!current()) {
+              continue
+            }
+            if (next === 'waiting') {
+              continue
+            }
+            if (next) {
+              messageId = submissionId = next.clientMessageId
+              dirty = true
+              continue
+            }
+          }
           if (observation) {
-            finish(await withProviderDetail(observation, turnItem, host, sessionId))
+            const result = await withProviderDetail(observation, turnItem, host, sessionId)
+            if (!current()) {
+              continue
+            }
+            finish(result)
             return
           }
         } while (dirty && !settled)
@@ -190,6 +224,11 @@ export async function observeAutomationChatRun(
       abort()
       return
     }
+    stopLimit = host.usageLimitContinue.onDispositionChange((id) => {
+      if (!id || id === sessionId) {
+        reread()
+      }
+    })
     // A chat's turn end is when an unmatched run's chat goes idle.
     stopTurnEnds = sentByRun
       ? host.subscribeTurnCompletions({

@@ -1,3 +1,4 @@
+import { reportLimitRun } from './observation/limit-continuation'
 import type {
   Automation,
   AutomationBotResultsTo
@@ -72,6 +73,19 @@ export async function watchAndDeliverBotRun({
       sessionId: send.sessionId,
       ended
     })
+    if (ended.metLimit) {
+      reportLimitRun(
+        bot.agent,
+        'bot',
+        delivered.status === 'completed'
+          ? 'completed'
+          : 'outcome' in ended && ended.outcome === 'success'
+            ? 'not_delivered'
+            : 'outcome' in ended && ended.outcome === 'cancellation'
+              ? 'cancelled'
+              : 'failed'
+      )
+    }
     completionSucceeded = 'outcome' in ended ? delivered.status === 'completed' : undefined
     return delivered
   } finally {
