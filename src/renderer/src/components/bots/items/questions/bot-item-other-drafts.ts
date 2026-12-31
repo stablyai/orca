@@ -213,6 +213,28 @@ export function botItemLineDraftEdit(
     : botItemOtherDraftEdit(decision, pick, words)
 }
 
+/** A comment that answers a line, after what the line's card shows unsent: its checked options and
+ *  Other… words. Of a held line, only what was edited past its pick. */
+export function botItemCommentWithLineDraft(
+  scopeKey: string,
+  shape: BotItemQuestionShape,
+  index: number,
+  pick: BotItemHeldAnswer | null,
+  comment: string
+): string {
+  const decision = shape.decisions[index]
+  const line = readBotItemLineDrafts(shape, readNativeChatDraftCache(scopeKey))[index]
+  if (!decision || !line) {
+    return comment
+  }
+  const { words } = line
+  const checked = line.checked && new Set(line.checked)
+  const unsent = pick
+    ? botItemLineDraftEdit(decision, pick, words, checked)
+    : botItemPicksText(decision.replies, checked ?? new Set(), words)
+  return [unsent, comment].filter(Boolean).join(', ')
+}
+
 /** The picked line open to change: the one Change reopened. On mount or a new ask, a line whose
  *  stored Other… words or checks were edited past its pick starts reopened, so it stays open to them
  *  past a remount; after that only Change, a pick or `settle` moves it, never an edit. `settle`: a
