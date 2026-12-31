@@ -10,7 +10,10 @@ import {
 } from '../../../../shared/agent-accounts/next-account-in-order'
 import { withoutResetWindows } from '#shared/agent-usage/rate-limits/without-reset-windows'
 import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
-import type { NativeChatUsageLimitCut } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import {
+  NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS,
+  type NativeChatUsageLimitCut
+} from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
@@ -70,7 +73,6 @@ export class UsageLimitAccountHolds {
   private readonly providers = new Map<string, AgentSessionRecord['provider']>()
   private readonly demands = new Map<string, AccountQuotaDemand>()
   private readonly movedSince = new Map<string, UsageLimitAccountMove>()
-  private readonly unmoved = new Map<string, string>()
   private readonly savedAccounts = new UsageLimitSavedAccountResets()
   private readonly relaunched = new UsageLimitRelaunchedCuts()
   private launchHomes = new Map<string, Promise<AgentSessionAccountHome | null>>()
@@ -195,19 +197,12 @@ export class UsageLimitAccountHolds {
       this.demands.set(id, demand)
     }
     const cut = switchFreeIdentity(limited)
-    const endedAt = Math.max(limited.turnEndedAt ?? 0, limited.signedOut?.at ?? 0)
-    if (!movedTo) {
-      this.unmoved.set(id, cut)
-    }
-    const live =
-      this.unmoved.get(id) === cut ||
-      endedAt > this.startedAt ||
-      this.isMoved?.(id, cutRefForMovedCheck(limited)) === true ||
-      (record ? (auto?.manualSwitchAt?.(record.provider) ?? 0) >= this.startedAt : false)
     noteAccountMove(this.movedSince, id, {
       cut,
       to: movedTo,
-      now: live || !endedAt ? Math.max(now, limited.turnEndedAt ?? now) : endedAt,
+      now:
+        this.staleAfterRestart(limited, record?.provider) ??
+        Math.max(now, limited.turnEndedAt ?? now),
       savedMove,
       selected,
       group: demand ?? group,
@@ -251,9 +246,24 @@ export class UsageLimitAccountHolds {
     }
     return holds
   }
+  staleAfterRestart(
+    cut: Pick<HostUsageLimitCut, 'resetsAt' | 'turnEndedAt' | 'signedOut'>,
+    provider?: AgentSessionRecord['provider']
+  ): number | undefined {
+    if (cut.resetsAt !== undefined || cut.signedOut?.resetsAt !== undefined) {
+      return undefined
+    }
+    const endedAt = Math.max(cut.turnEndedAt ?? 0, cut.signedOut?.at ?? 0)
+    const manual = provider ? (this.auto?.manualSwitchAt?.(provider) ?? 0) : 0
+    return endedAt > 0 &&
+      manual < this.startedAt &&
+      this.startedAt - endedAt > NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS
+      ? endedAt
+      : undefined
+  }
   private caches(): Map<string, unknown>[] {
-    const { holds, scopes, bindings, providers, demands, movedSince, unmoved } = this
-    return [holds, scopes, bindings, providers, demands, movedSince, unmoved]
+    const { holds, scopes, bindings, providers, demands, movedSince } = this
+    return [holds, scopes, bindings, providers, demands, movedSince]
   }
   retain(shown: ReadonlySet<string>): void {
     this.caches().forEach((c) => [...c.keys()].forEach((id) => !shown.has(id) && c.delete(id)))

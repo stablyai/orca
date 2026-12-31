@@ -515,10 +515,10 @@ it('does not auto-continue a limit without a reset time after more than 24 hours
   clock = NOW + 5 * 24 * 60 * 60 * 1000
   await rig.crashRestartHostFromDisk()
   await rig.host.conversation(SESSION)
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 8; i++) {
     clock += 10_000
     await rig.host.usageLimitContinue.tick()
-    await new Promise((r) => setTimeout(r, 40))
+    await new Promise<void>((r) => setImmediate(r))
     if (rig.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase === 'starting') {
       rig.proveOpen()
     }
@@ -595,18 +595,17 @@ it.each(['auto-room', 'hand-pick-follows', 'hand-pick-move-all'] as const)(
     const fence = store.getRecord(SESSION)!.lease.runtimeFence
     await appendUsageLimitedTurn(journal, { fence, resetsAt: null, at: NOW })
 
-    const tick = async (n = 4) => {
-      for (let i = 0; i < n; i++) {
-        clock += 10_000
-        await rig!.host.usageLimitContinue.tick()
-        await new Promise((r) => setTimeout(r, 40))
-        if (rig!.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase === 'starting') {
-          rig!.proveOpen()
-        }
+    const tickOnce = async () => {
+      clock += 10_000
+      await rig!.host.usageLimitContinue.tick()
+      await new Promise<void>((r) => setImmediate(r))
+      if (rig!.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase === 'starting') {
+        rig!.proveOpen()
       }
     }
 
-    await tick(2)
+    await tickOnce()
+    await tickOnce()
     expect(selected).toBe('acct-a')
     expect(rig.dispatch).not.toHaveBeenCalled()
 
@@ -624,8 +623,174 @@ it.each(['auto-room', 'hand-pick-follows', 'hand-pick-move-all'] as const)(
         })
       }
     }
-    await tick(6)
-    expect(selected).toBe('acct-b')
-    expect(rig.dispatch).toHaveBeenCalledTimes(1)
+    await eventually(async () => {
+      await tickOnce()
+      expect(selected).toBe('acct-b')
+      expect(rig!.dispatch).toHaveBeenCalledTimes(1)
+    })
   }
 )
+
+it.each([
+  'stale-later-peer-move',
+  'stale-before-second-move',
+  'fresh-1h-restart-auto-room-25h',
+  'fresh-1h-restart-peer-move-25h'
+] as const)('guards pre-startup resetless age at startup (%s)', async (scenario) => {
+  let clock = NOW
+  let selected = scenario === 'stale-before-second-move' ? 'acct-b' : 'acct-a'
+  let roomOpen = scenario === 'stale-before-second-move'
+  let switchCalls = 0
+  const home = () => ({ variable: 'CODEX_HOME' as const, path: `/tmp/${selected}` })
+  const withAdapter =
+    scenario === 'stale-before-second-move' || scenario === 'fresh-1h-restart-auto-room-25h'
+  rig = await createQueuedMessageTestRig({
+    restartable: true,
+    now: () => clock,
+    accountKey: () => selected,
+    acquiredAccountHome: home,
+    probeOwner: async () => ({ outcome: 'pid-absent' as const }),
+    attach: { accountHome: home() },
+    hostDeps: { launchAccountHome: async () => home() },
+    usageLimitAutoContinue: {
+      isEnabled: () => true,
+      isAccountSwitchingEnabled: () => true,
+      isAutomaticAccountSwitchingOn: () => true,
+      isWorkspaceAsleep: () => false,
+      subscribe: () => () => {},
+      accountWitness: () => selected,
+      launchAccountId: () => selected,
+      automaticSwitchAdapters: withAdapter
+        ? new Map([
+            [
+              'codex',
+              {
+                provider: 'codex',
+                label: 'Codex',
+                after: () => NOW - 1,
+                idle: () => true,
+                stateKey: () => `${selected}:${roomOpen ? 'room' : 'spent'}`,
+                ...(scenario === 'stale-before-second-move'
+                  ? { onwardAccount: () => 'acct-b' }
+                  : {}),
+                switch: async ({ cuts, isCurrent, commitAtCut }) => {
+                  const handled = roomOpen ? cuts.filter(isCurrent) : []
+                  if (!handled.length) {
+                    return undefined
+                  }
+                  const target = scenario === 'stale-before-second-move' ? 'acct-c' : 'acct-b'
+                  return commitAtCut(handled[0], async () => {
+                    switchCalls += 1
+                    selected = target
+                    return { ...handled[0], handled, movedTo: target }
+                  })
+                }
+              }
+            ]
+          ])
+        : undefined
+    }
+  })
+  const { host, store } = rig
+  await eventually(() =>
+    expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+  )
+  await store.setSessionTabVisibility(SESSION, true)
+  const { journal } = await host.conversation(SESSION)
+  const fence = store.getRecord(SESSION)!.lease.runtimeFence
+  if (scenario === 'stale-before-second-move') {
+    const addTurn = async (recordId: string, at: number, userItemId?: string) => {
+      const key = { provider: 'legacy' as const, agent: 'codex', sessionId: SESSION, recordId }
+      const id = agentJournalItemKey(key)
+      await journal.appendItem(
+        key,
+        {
+          kind: 'turn',
+          turnId: recordId,
+          providerTurnId: recordId,
+          ...(userItemId ? { userItemId } : {}),
+          state: 'completed',
+          outcome: 'failure',
+          startedAt: at - 1,
+          completedAt: at
+        },
+        { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
+      await journal.appendItem(
+        { provider: 'orca', clientMessageId: `${recordId}-limit` },
+        {
+          kind: 'status',
+          ...agentSessionFailureWords(
+            agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt: null } }),
+            { surface: 'row' }
+          )
+        },
+        { fence, turnScope: { kind: 'turn', turnItemId: id } }
+      )
+      return id
+    }
+    const turnAId = await addTurn('hop1-stale', NOW - 1)
+    const c1 = await usageLimitContinueMutation({
+      sessionId: SESSION,
+      cut: { turnItemId: turnAId, resetsAt: NOW, resetFromSwitch: true },
+      at: NOW,
+      expectedRuntimeFence: fence
+    })
+    await journal.write({
+      kind: 'submission',
+      input: {
+        clientMessageId: c1.envelope.clientOperationId,
+        body: c1.body,
+        fence,
+        origin: 'host',
+        handoverRecorded: true,
+        usageLimitContinuation: c1.usageLimitContinuation,
+        payloadFingerprint: agentSessionSendBodyFingerprint(SESSION, c1.body)
+      }
+    })
+    await rig.settleAccepted(c1.envelope.clientOperationId, 'hop1-c1')
+    await addTurn('hop2-stale', NOW + 2, agentJournalSubmissionKey(c1.envelope.clientOperationId))
+  } else {
+    await appendUsageLimitedTurn(journal, { fence, resetsAt: null, at: NOW })
+  }
+
+  const stale = scenario.startsWith('stale-')
+  clock = NOW + (stale ? 5 * 24 * 60 * 60 * 1000 : 60 * 60 * 1000)
+  await rig.crashRestartHostFromDisk()
+  await rig.host.conversation(SESSION)
+  const tickOnce = async () => {
+    clock += 10_000
+    await rig!.host.usageLimitContinue.tick()
+    await new Promise<void>((r) => setImmediate(r))
+    if (rig!.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase === 'starting') {
+      rig!.proveOpen()
+    }
+  }
+  for (let i = 0; i < 3; i++) {
+    await tickOnce()
+  }
+  if (stale) {
+    if (scenario === 'stale-later-peer-move') {
+      selected = 'acct-b'
+      for (let i = 0; i < 8; i++) {
+        await tickOnce()
+      }
+    }
+    expect(switchCalls).toBe(0)
+    expect(selected).toBe('acct-b')
+    expect(rig.dispatch).not.toHaveBeenCalled()
+    return
+  }
+  expect(rig.dispatch).not.toHaveBeenCalled()
+  clock = NOW + 25 * 60 * 60 * 1000
+  roomOpen = true
+  if (scenario === 'fresh-1h-restart-peer-move-25h') {
+    selected = 'acct-b'
+  }
+  await eventually(async () => {
+    await tickOnce()
+    expect(selected).toBe('acct-b')
+    expect(switchCalls).toBe(scenario === 'fresh-1h-restart-auto-room-25h' ? 1 : 0)
+    expect(rig!.dispatch).toHaveBeenCalledTimes(1)
+  })
+})
