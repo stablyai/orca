@@ -20,10 +20,13 @@ import {
   isNativeLocalLocation
 } from '#shared/execution-host/execution-host'
 import { splitWorktreeId } from '#shared/worktree/id'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { botOwnerOf } from '../../../bots/workspaces/bot-workspace-place'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { resolveProjectRuntimeContext } from '../../project-context/project-runtime-context-resolver'
 import { projectSecretEnvToDelete } from '../../../credentials/project-secrets/project-runtime-secret-env'
+import { workspaceSecretEnvToDelete } from '../../project-context/workspace-secret-env'
 
 async function databaseExists(path: string): Promise<boolean> {
   try {
@@ -53,6 +56,11 @@ export async function resolveChatProjectEnv(
     !isOrcaSessionId(sessionId) ||
     (location.workspaceKind !== 'git-worktree' && location.workspaceKind !== 'folder')
   ) {
+    return {}
+  }
+  if (parseWorkspaceKey(physicalWorkspaceOf(location.workspaceId))) {
+    // Scoped keys identify the physical workspace for scrubbing, not for chat secret grants.
+    envToDelete.push(...workspaceSecretEnvToDelete(store, location))
     return {}
   }
   const parsed = splitWorktreeId(location.workspaceId)

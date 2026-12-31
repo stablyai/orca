@@ -3,6 +3,12 @@ import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { agentSessionRecordFixture } from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { projectHostSetupProjectionFromRepos } from '#shared/project/host-setup/project-host-setup-projection'
 import { composeWorktreeId } from '#shared/worktree/id'
+import {
+  folderWorkspaceKey,
+  worktreeWorkspaceKey
+} from '#shared/workspace/identity/workspace-scope'
+import { personWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
 import {
   mintStructuredWorkerHandle,
@@ -36,6 +42,117 @@ function projectFixture(envVars: Record<string, string>) {
     resolveChatProjectEnv(record, store, () => [], { read: () => db, path: () => ':memory:' })
   return { read, store, projectId: projects[0].id, record, worktreeId, db }
 }
+
+it('scrubs inherited Infisical credentials for the physical project workspace on this host', async () => {
+  const repo = { id: 'api', displayName: 'API', path: '/projects/api', badgeColor: '', addedAt: 1 }
+  const { projects, setups } = projectHostSetupProjectionFromRepos([repo])
+  const folder: FolderWorkspace = {
+    id: 'task-folder',
+    projectId: projects[0].id,
+    projectGroupId: 'group',
+    name: 'Task',
+    folderPath: '/projects/task',
+    linkedTask: null,
+    comment: '',
+    isArchived: false,
+    isUnread: false,
+    isPinned: false,
+    sortOrder: 0,
+    lastActivityAt: 1,
+    createdAt: 1,
+    updatedAt: 1
+  }
+  let enabled = true
+  let groupHost: 'local' | 'runtime:other' = 'local'
+  const store = partialRuntimeStore({
+    getFolderWorkspace: (id) => (id === folder.id ? folder : undefined),
+    getProjectGroups: () => [
+      {
+        id: 'group',
+        name: 'Group',
+        parentPath: null,
+        executionHostId: groupHost,
+        parentGroupId: null,
+        createdFrom: 'manual',
+        tabOrder: 0,
+        isCollapsed: false,
+        color: null,
+        createdAt: 1,
+        updatedAt: 1
+      }
+    ],
+    getProjectHostSetups: () => [...setups],
+    getProjects: () =>
+      projects.map((project) => ({
+        ...project,
+        config: {
+          secretConnectors: {
+            infisical: { enabled, infisicalProjectId: 'fixture', environment: 'dev', path: '/' }
+          }
+        }
+      }))
+  })
+  const record = agentSessionRecordFixture()
+  const inherited = {
+    INFISICAL_TOKEN: 'synthetic',
+    INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN: 'synthetic',
+    KEEP: 'value'
+  }
+  async function resolve(workspaceId: string, workspaceKind: 'folder' | 'git-worktree') {
+    record.location.workspaceId = workspaceId
+    record.location.workspaceKind = workspaceKind
+    const envToDelete: string[] = []
+    const sessionEnv = await resolveChatProjectEnv(
+      record,
+      store,
+      () => [],
+      {
+        read: () => {
+          throw new Error('Exclusions must not require secret authority')
+        },
+        path: () => ':memory:'
+      },
+      envToDelete
+    )
+    expect(sessionEnv).toEqual({})
+    const { env } = await sealStructuredLaunchChildAsync({
+      agent: 'antigravity',
+      sessionId: 'fixture',
+      spawnToken: 'fixture',
+      env: { ...inherited },
+      explicitLaunchEnv: {},
+      inheritedEnvToDelete: [],
+      sessionEnv,
+      sessionEnvToDelete: envToDelete
+    })
+    return {
+      INFISICAL_TOKEN: env.INFISICAL_TOKEN,
+      INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN: env.INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN,
+      KEEP: env.KEEP
+    }
+  }
+  const scrubbed = {
+    INFISICAL_TOKEN: undefined,
+    INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN: undefined,
+    KEEP: 'value'
+  }
+  expect(await resolve(folderWorkspaceKey(folder.id), 'folder')).toEqual(scrubbed)
+  expect(
+    await resolve(
+      personWorkspaceKey({ folderWorkspaceId: folder.id, botId: 'bot', accountId: 'person' }),
+      'folder'
+    )
+  ).toEqual(scrubbed)
+  expect(
+    await resolve(worktreeWorkspaceKey(composeWorktreeId(repo.id, repo.path)), 'git-worktree')
+  ).toEqual(scrubbed)
+  expect(await resolve(composeWorktreeId(repo.id, repo.path), 'git-worktree')).toEqual(scrubbed)
+  enabled = false
+  expect(await resolve(folderWorkspaceKey(folder.id), 'folder')).toEqual(inherited)
+  enabled = true
+  groupHost = 'runtime:other'
+  expect(await resolve(folderWorkspaceKey(folder.id), 'folder')).toEqual(inherited)
+})
 
 it('keeps project defaults out of other users and workers in the same checkout', async () => {
   const { read, record, worktreeId, db } = projectFixture({ API_TOKEN: 'fixture' })
