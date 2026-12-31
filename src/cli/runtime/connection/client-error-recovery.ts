@@ -52,11 +52,14 @@ export type RemoteRefusalTarget = {
   relayed?: boolean
 }
 
+const MAX_APP_VERSION_LENGTH = 64
+
 export function normalizeAppVersion(value: unknown): string | null {
   if (typeof value !== 'string' || !isValidAppVersion(value)) {
     return null
   }
-  return value.trim().replace(/^v/i, '')
+  const normalized = value.trim().replace(/^v/i, '')
+  return normalized.length <= MAX_APP_VERSION_LENGTH ? normalized : null
 }
 
 /** A paired server older than this CLI knows fewer methods; a newer or equal server is never called older. */

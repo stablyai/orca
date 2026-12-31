@@ -83,6 +83,7 @@ export class RemoteRuntimeCompatGate {
         null,
         this.environmentSelector
       )
+      this.checked = false
       this.serverVersion = null
     }
     const connection = this.connectionAfterWake ?? args.connection
