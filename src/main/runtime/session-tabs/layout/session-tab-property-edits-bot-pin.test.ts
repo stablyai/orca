@@ -5,7 +5,10 @@ import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { personWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
-import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import {
+  TEAMMATE_HOMES_SESSION_PARTITION as TEAM,
+  type WorkspaceSessionPartitionId
+} from '#shared/workspace-session/teammate-homes-session-partition'
 import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { applyCommandToSession } from '../../../persistence/terminal-topology/pane-admission/terminal-pane-admission'
 import { resolveHostId } from '../../../persistence/loading-store/workspace-sessions/session-host-partitions'
@@ -26,79 +29,64 @@ const HOME_SESSION_ID = 'session-home'
 const SIDE_1_SESSION_ID = 'session-side-1'
 const SIDE_2_SESSION_ID = 'session-side-2'
 
-function initialBotSession(): WorkspaceSessionState {
+type SavedChat = { id: string; entityId: string; label: string }
+
+const OWNER_CHATS: SavedChat[] = [
+  { id: 'tab-home', entityId: HOME_SESSION_ID, label: 'Home' },
+  { id: 'tab-side-1', entityId: SIDE_1_SESSION_ID, label: 'Side 1' },
+  { id: 'tab-side-2', entityId: SIDE_2_SESSION_ID, label: 'Side 2' }
+]
+const TEAMMATE_CHATS: SavedChat[] = [
+  { id: 'tab-teammate-home', entityId: 'teammate-home', label: 'Home' },
+  { id: 'tab-teammate-side', entityId: 'teammate-side', label: 'Teammate Side' }
+]
+
+/** A saved list of chats with only the first, its Home, pinned. */
+function savedChatList(workspace: string, groupId: string, chats: SavedChat[]) {
   return {
     ...getDefaultWorkspaceSession(),
     unifiedTabs: {
-      [BOT_WORKSPACE]: [
-        {
-          id: 'tab-home',
-          entityId: HOME_SESSION_ID,
-          groupId: 'group-1',
-          worktreeId: BOT_WORKSPACE,
-          contentType: 'agent-session',
-          agentSessionAgent: 'codex',
-          label: 'Home',
-          customLabel: null,
-          color: null,
-          sortOrder: 0,
-          createdAt: 1,
-          isPinned: true
-        },
-        {
-          id: 'tab-side-1',
-          entityId: SIDE_1_SESSION_ID,
-          groupId: 'group-1',
-          worktreeId: BOT_WORKSPACE,
-          contentType: 'agent-session',
-          agentSessionAgent: 'codex',
-          label: 'Side 1',
-          customLabel: null,
-          color: null,
-          sortOrder: 1,
-          createdAt: 2,
-          isPinned: false
-        },
-        {
-          id: 'tab-side-2',
-          entityId: SIDE_2_SESSION_ID,
-          groupId: 'group-1',
-          worktreeId: BOT_WORKSPACE,
-          contentType: 'agent-session',
-          agentSessionAgent: 'codex',
-          label: 'Side 2',
-          customLabel: null,
-          color: null,
-          sortOrder: 2,
-          createdAt: 3,
-          isPinned: false
-        }
-      ]
+      [workspace]: chats.map((chat, index) => ({
+        ...chat,
+        groupId,
+        worktreeId: workspace,
+        contentType: 'agent-session' as const,
+        agentSessionAgent: 'codex' as const,
+        customLabel: null,
+        color: null,
+        sortOrder: index,
+        createdAt: index + 1,
+        isPinned: index === 0
+      }))
     },
     tabGroups: {
-      [BOT_WORKSPACE]: [
+      [workspace]: [
         {
-          id: 'group-1',
-          worktreeId: BOT_WORKSPACE,
-          activeTabId: 'tab-home',
-          tabOrder: ['tab-home', 'tab-side-1', 'tab-side-2']
+          id: groupId,
+          worktreeId: workspace,
+          activeTabId: chats[0].id,
+          tabOrder: chats.map((chat) => chat.id)
         }
       ]
     },
-    activeGroupIdByWorktree: {
-      [BOT_WORKSPACE]: 'group-1'
-    }
+    activeGroupIdByWorktree: { [workspace]: groupId }
   }
 }
 
 async function createRuntimeRig(options?: { mainOwned?: boolean }) {
   const mainOwned = options?.mainOwned ?? true
-  let current = initialBotSession()
+  const sessions = new Map<WorkspaceSessionPartitionId, WorkspaceSessionState>([
+    ['local', savedChatList(BOT_WORKSPACE, 'group-1', OWNER_CHATS)],
+    [TEAM, savedChatList(TEAMMATE_WORKSPACE, 'group-t', TEAMMATE_CHATS)]
+  ])
+  const sessionOf = (hostId?: string | null): WorkspaceSessionState =>
+    sessions.get(resolveHostId(hostId)) ?? getDefaultWorkspaceSession()
   const written = new Set<(hostId: WorkspaceSessionPartitionId | null) => void>()
-  const write = (next: WorkspaceSessionState): void => {
-    current = next
+  const write = (next: WorkspaceSessionState, hostId?: string | null): void => {
+    const partition = resolveHostId(hostId)
+    sessions.set(partition, next)
     for (const listener of written) {
-      listener('local')
+      listener(partition)
     }
   }
   const bot = makeTestBot({
@@ -140,16 +128,16 @@ async function createRuntimeRig(options?: { mainOwned?: boolean }) {
         workspaceStatus: 'active'
       }
     ],
-    getWorkspaceSession: () => current,
+    getWorkspaceSession: sessionOf,
     getWorkspaceSessionHostIds: () => ['local'],
-    getAllWorkspaceSessionPartitionIds: () => ['local'],
+    getAllWorkspaceSessionPartitionIds: () => ['local', TEAM],
     onWorkspaceSessionWritten: (listener) => {
       written.add(listener)
       return () => written.delete(listener)
     },
     parts: {
       sessionSnapshots: {
-        setWorkspaceSession: (next) => write(next)
+        setWorkspaceSession: (next, hostId) => write(next, hostId)
       }
     },
     applyLayoutCommand: async (command, hostIds = [], run = {}) => {
@@ -160,13 +148,13 @@ async function createRuntimeRig(options?: { mainOwned?: boolean }) {
       }
       const change = applyCommandToSession(
         resolveHostId(hostIds[0]),
-        current,
+        sessionOf(hostIds[0]),
         command,
         undefined,
         live
       )
       if (change.session) {
-        write(change.session)
+        write(change.session, hostIds[0])
       }
       if (change.value.ok && change.effects) {
         run.onEffects?.(change.effects, change.value.result)
@@ -208,38 +196,10 @@ async function createRuntimeRig(options?: { mainOwned?: boolean }) {
       ]
     })
   }
-  runtime.parts.tabs.storeMobileSessionSnapshot(TEAMMATE_WORKSPACE, {
-    worktree: TEAMMATE_WORKSPACE,
-    publicationEpoch: 'epoch-1',
-    snapshotVersion: 1,
-    activeGroupId: 'group-t',
-    activeTabId: 'agent-session:teammate-home',
-    activeTabType: 'agent-session',
-    tabs: [
-      {
-        type: 'agent-session',
-        id: 'agent-session:teammate-home',
-        sessionId: 'teammate-home',
-        agent: 'codex',
-        title: 'Home',
-        isPinned: true,
-        isActive: true
-      },
-      {
-        type: 'agent-session',
-        id: 'agent-session:teammate-side',
-        sessionId: 'teammate-side',
-        agent: 'codex',
-        title: 'Teammate Side',
-        isPinned: false,
-        isActive: false
-      }
-    ]
-  })
 
   return {
     runtime,
-    session: () => current
+    session: sessionOf
   }
 }
 
@@ -297,8 +257,15 @@ describe('SessionTabPropertyEdits bot side-chat pin rules', () => {
     ).toBe(true)
   })
 
-  it('still refuses pinning a side chat in a teammate person workspace', async () => {
-    const { runtime } = await createRuntimeRig()
+  it('refuses a side-chat pin and a Home unpin in the teammate list main holds', async () => {
+    const { runtime, session } = await createRuntimeRig()
+    expect(
+      runtime.parts.mainSurfaces.started?.ownedTabOf(
+        TEAMMATE_WORKSPACE,
+        'agent-session:teammate-side'
+      )?.id
+    ).toBe('tab-teammate-side')
+    const saved = session(TEAM)
 
     await expect(
       runtime.parts.tabEdits.setMobileSessionTabProps(`id:${TEAMMATE_WORKSPACE}`, {
@@ -309,6 +276,16 @@ describe('SessionTabPropertyEdits bot side-chat pin rules', () => {
       code: 'capability_unsupported',
       message: "A bot's side chats can't be pinned"
     })
+    await expect(
+      runtime.parts.tabEdits.setMobileSessionTabProps(`id:${TEAMMATE_WORKSPACE}`, {
+        tabId: 'agent-session:teammate-home',
+        isPinned: false
+      })
+    ).rejects.toMatchObject({
+      code: 'capability_unsupported',
+      message: "A bot's Home chat stays pinned"
+    })
+    expect(session(TEAM)).toBe(saved)
   })
 
   it('still refuses pinning a bot side chat on the legacy non-main-layout fallback path', async () => {

@@ -165,7 +165,7 @@ export class MainLayoutRenames {
         this.host.homeSessionId(worktreeId),
         ownedTab.entityId,
         props.isPinned,
-        // Main's setTabProps layout command keeps Home first via leadChatOf; teammate lists have no owner layout.
+        // Main's setTabProps layout command keeps the owner's Home first via leadChatOf, not a teammate's.
         { allowSideChatPin: windowOwns(worktreeId) }
       )
       if (pinRefusal) {
