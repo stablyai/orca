@@ -5587,7 +5587,7 @@
       "continueWith": "Continue with {{account}}",
       "removed": "Account removed",
       "sendWith": "Send with {{account}}",
-      "signInOnHost": "Sign in to {{account}} on {{host}}.",
+      "signedOutOnHost": "{{account}} is signed out on {{host}}.",
       "signedOut": "{{account}} is signed out."
     }
   },
