@@ -109,6 +109,7 @@ vi.mock('#shared/terminal/pty/lifecycle/agent-installer-progress', () => ({
   agentInstallerProgress: () => state.installerProgress
 }))
 
+const defaultTab = { id: 'tab-1', type: 'terminal', terminal: 'term-1' } as const
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test controller supplies only fields read by useMobileAgentInstall.
 const controller = {
   connection: { client: {} },
@@ -121,7 +122,7 @@ const controller = {
       nativeChatAgent: 'gemini'
     }
   },
-  tabState: { sessionTabs: [{ id: 'tab-1', type: 'terminal', terminal: 'term-1' }] }
+  tabState: { sessionTabs: [defaultTab] as (typeof defaultTab)[] }
 } as unknown as MobileSessionActiveContentController
 
 const cleanups: (() => void)[] = []
@@ -130,6 +131,7 @@ afterEach(() => {
   cleanups.splice(0).forEach((fn) => fn())
   vi.useRealTimers()
   Object.assign(state, defaultState())
+  ;(controller.tabState as { sessionTabs: (typeof defaultTab)[] }).sessionTabs = [defaultTab]
   inspectRequest.mockReset().mockResolvedValue({})
   refreshRequest.mockReset().mockResolvedValue({})
   availabilityListeners.clear()
@@ -140,20 +142,14 @@ const mountInstall = async (program: 'missing' | 'available' = 'missing', revisi
   state.program = program
   snapshot = makeSnapshot(program, revision)
   const latest: { card: MobileAgentInstall | null } = { card: null }
-  const View = (): null => {
-    latest.card = useMobileAgentInstall(controller)
-    return null
-  }
+  const View = (): null => ((latest.card = useMobileAgentInstall(controller)), null)
   let renderer: ReactTestRenderer | undefined
-  const rerender = async (): Promise<void> => {
-    await act(async () => {
-      if (renderer) {
-        renderer.update(createElement(View))
-      } else {
-        renderer = create(createElement(View))
-      }
+  const rerender = () =>
+    act(async () => {
+      renderer = renderer
+        ? (renderer.update(createElement(View)), renderer)
+        : create(createElement(View))
     })
-  }
   await rerender()
   const unmount = (): void => {
     const current = renderer
@@ -164,29 +160,48 @@ const mountInstall = async (program: 'missing' | 'available' = 'missing', revisi
   return { latest, rerender, unmount }
 }
 
-const publishFrame = async (
-  chatProgram: 'missing' | 'available' = 'missing',
-  revision?: number
-) => {
+const publishFrame = (chatProgram: 'missing' | 'available' = 'missing', revision?: number) => {
   snapshot = makeSnapshot(chatProgram, revision)
-  await act(async () => availabilityListeners.forEach((listener) => listener()))
+  return act(async () => availabilityListeners.forEach((listener) => listener()))
 }
-
-const advance = async (ms: number) =>
-  act(async () => {
-    await vi.advanceTimersByTimeAsync(ms)
-  })
-const startInstall = async (latest: { card: MobileAgentInstall | null }) =>
-  act(async () => {
-    latest.card!.act()
-  })
-
+const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+const startInstall = (latest: { card: MobileAgentInstall | null }) => act(() => latest.card!.act())
 const deferredRecord = () => {
   let resolve!: (value: Record<string, unknown>) => void
-  const promise = new Promise<Record<string, unknown>>((next) => {
-    resolve = next
+  return { promise: new Promise<Record<string, unknown>>((next) => (resolve = next)), resolve }
+}
+const expectWorking = (latest: { card: MobileAgentInstall | null }) => {
+  expect(latest.card?.card.failed).toBe(false)
+  expect(latest.card?.card.working).toBe(true)
+}
+const clearAvailable = async (
+  latest: { card: MobileAgentInstall | null },
+  rerender: () => Promise<void>,
+  revision?: number
+) => {
+  state.program = 'available'
+  await publishFrame('available', revision)
+  await rerender()
+  await rerender()
+  expect(latest.card).toBeNull()
+  expect(availabilityListeners.size).toBe(0)
+}
+const untaggedPreReplyTimeout = async (
+  latest: { card: MobileAgentInstall | null },
+  rerender: () => Promise<void>
+) => {
+  const pending = deferredRecord()
+  refreshRequest.mockImplementationOnce(() => pending.promise)
+  await startInstall(latest)
+  await advance(3_000)
+  snapshot = makeSnapshot('missing')
+  await act(async () => {
+    availabilityListeners.forEach((listener) => listener())
+    pending.resolve({ ok: true, result: { agents: [] } })
   })
-  return { promise, resolve }
+  await advance(10_000)
+  await rerender()
+  expectWorking(latest)
 }
 
 it('stops polling when switching to a ready chat and re-arms on return to missing view', async () => {
@@ -220,10 +235,7 @@ it('stops polling when switching to a ready chat and re-arms on return to missin
   expect(inspectRequest).toHaveBeenCalledTimes(3)
 
   // Becoming available clears the running install record and stops polling.
-  state.program = 'available'
-  await rerender()
-  await rerender()
-  expect(latest.card).toBeNull()
+  await clearAvailable(latest, rerender)
   expect(vi.getTimerCount()).toBe(0)
 })
 
@@ -285,7 +297,7 @@ it('does not mark an ended install failed from an unrelated pre-reply missing pu
     result: { agents: [], availabilityRevision: 1 }
   })
   const { latest, rerender } = await mountInstall('missing', 1)
-  await publishFrame()
+  await publishFrame('missing', 1)
   expect(refreshRequest).toHaveBeenCalledTimes(1)
 
   const pending = deferredRecord()
@@ -302,60 +314,26 @@ it('does not mark an ended install failed from an unrelated pre-reply missing pu
     pending.resolve({ ok: true, result: { agents: [], availabilityRevision: 3 } })
   })
   await rerender()
-  expect(latest.card?.card.failed).toBe(false)
-  expect(latest.card?.card.working).toBe(true)
+  expectWorking(latest)
 
   // The requested derivation's available frame clears the install cleanly.
-  state.program = 'available'
-  await publishFrame('available', 3)
-  await rerender()
-  await rerender()
-  expect(latest.card).toBeNull()
-  expect(availabilityListeners.size).toBe(0)
+  await clearAvailable(latest, rerender, 3)
 })
 
 it('keeps legacy untagged hosts working past an unrelated pre-reply timeout and rechecks on the next tick', async () => {
   const { latest, rerender } = await mountInstall()
   await publishFrame()
+  state.installerProgress = 'ended'
 
   // Case 1: unrelated untagged pre-reply missing + 10 s timeout stays working, then available clears it.
-  const first = deferredRecord()
-  refreshRequest.mockImplementationOnce(() => first.promise)
-  state.installerProgress = 'ended'
-  await startInstall(latest)
-  await advance(3_000)
-  snapshot = makeSnapshot('missing')
-  await act(async () => {
-    availabilityListeners.forEach((listener) => listener())
-    first.resolve({ ok: true, result: { agents: [] } })
-  })
-  await advance(10_000)
-  await rerender()
-  expect(latest.card?.card.failed).toBe(false)
-  expect(latest.card?.card.working).toBe(true)
-  state.program = 'available'
-  await publishFrame('available')
-  await rerender()
-  await rerender()
-  expect(latest.card).toBeNull()
+  await untaggedPreReplyTimeout(latest, rerender)
+  await clearAvailable(latest, rerender)
 
   // Case 2: legitimate early untagged missing times out safely, then the next poll tick resolves failed.
   state.program = 'missing'
   await rerender()
   await publishFrame()
-  const second = deferredRecord()
-  refreshRequest.mockImplementationOnce(() => second.promise)
-  await startInstall(latest)
-  await advance(3_000)
-  snapshot = makeSnapshot('missing')
-  await act(async () => {
-    availabilityListeners.forEach((listener) => listener())
-    second.resolve({ ok: true, result: { agents: [] } })
-  })
-  await advance(10_000)
-  await rerender()
-  expect(latest.card?.card.failed).toBe(false)
-  expect(latest.card?.card.working).toBe(true)
+  await untaggedPreReplyTimeout(latest, rerender)
   await advance(3_000)
   await publishFrame('missing')
   await rerender()
@@ -420,6 +398,65 @@ it('rechecks once when delayed missing discovery flips actionable true without l
   await publishFrame()
   await rerender()
   expect(refreshRequest).toHaveBeenCalledTimes(1)
+})
+
+it('ignores an unchanged higher-revision cached snapshot after host restart until a new frame matches', async () => {
+  const { latest, rerender } = await mountInstall('missing', 100)
+  await publishFrame('missing', 100)
+  state.installerProgress = 'ended'
+  refreshRequest.mockResolvedValueOnce({
+    ok: true,
+    result: { agents: [], availabilityRevision: 2 }
+  })
+  await startInstall(latest)
+  await advance(3_000)
+  await rerender()
+  expectWorking(latest)
+  expect(availabilityListeners.size).toBe(1)
+
+  // Earlier revision from the restarted host still waits for target revision 2.
+  await publishFrame('missing', 1)
+  await rerender()
+  expectWorking(latest)
+
+  // Replacement frame at target revision 2 resolves the install cleanly.
+  await clearAvailable(latest, rerender, 2)
+})
+
+it('keeps tracking an unlisted newly created installer tab until observed listed and later ended', async () => {
+  const tabState = controller.tabState as { sessionTabs: (typeof defaultTab)[] }
+  tabState.sessionTabs = []
+  const { latest, rerender } = await mountInstall()
+  await publishFrame()
+  await startInstall(latest)
+  await advance(3_000)
+  await rerender()
+  expect(inspectRequest).toHaveBeenCalledTimes(0)
+  expect(refreshRequest).toHaveBeenCalledTimes(1)
+  expectWorking(latest)
+
+  // Covered route still performs zero polls or inspections while tab is unlisted.
+  state.routeShown = false
+  await rerender()
+  expect(vi.getTimerCount()).toBe(0)
+  await advance(30_000)
+  expect(inspectRequest).toHaveBeenCalledTimes(0)
+  expect(refreshRequest).toHaveBeenCalledTimes(1)
+
+  // Returning while unlisted stays running; once listed, inspects and then detects removal.
+  state.routeShown = true
+  await rerender()
+  tabState.sessionTabs = [defaultTab]
+  await advance(3_000)
+  expect(inspectRequest).toHaveBeenCalledTimes(1)
+  expectWorking(latest)
+
+  tabState.sessionTabs = []
+  await advance(3_000)
+  expect(refreshRequest).toHaveBeenCalledTimes(2)
+  await publishFrame('missing')
+  await rerender()
+  expect(latest.card?.card.failed).toBe(true)
 })
 
 it('announces hero status changes in a polite live region without wrapping actions', () => {
