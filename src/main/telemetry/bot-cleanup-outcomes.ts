@@ -1,5 +1,5 @@
 // Non-throwing desktop telemetry tracker for scheduled bot workspace cleanup runs.
-import type * as S from '../../shared/telemetry/schemas/telemetry-bot-outcome-schemas'
+import type * as S from '#shared/telemetry/schemas/telemetry-bot-outcome-schemas'
 import { getEventSamplingSessionGeneration } from './event-sampling'
 import { canEmit, clamp, emit, safe, sumReasons } from './bot-outcomes'
 

@@ -8,14 +8,14 @@ import {
   ORCAD_NODE_RUNTIME_WINDOWS_EXECUTABLE,
   ORCAD_RUNTIMES_DIRNAME,
   ORCAD_WINDOWS_PROCESS_TREE_FILENAME
-} from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
-import { ORCAD_BUILD_HASH_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-build-identity'
-import { ORCAD_STANDALONE_WINDOWS_EXECUTABLE } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
+} from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { ORCAD_BUILD_HASH_FILENAME } from '#shared/remote-runtime/orcad-distribution/orcad-build-identity'
+import { ORCAD_STANDALONE_WINDOWS_EXECUTABLE } from '#shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
 import {
   ORCAD_STOP_REQUEST_FILENAME,
   ORCAD_STOP_REQUESTS_CAPABILITY
-} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
-import { ORCAD_STDIO_BRIDGE_FUNCTION } from '../lifecycle/orcad-stdio-bridge-script'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
+import { ORCAD_STDIO_BRIDGE_FUNCTION } from '../lifecycle/stdio-bridge/orcad-stdio-bridge-script'
 import {
   ORCAD_WINDOWS_FENCE_PRELUDE,
   ORCAD_WINDOWS_HOST_FENCE_OPS

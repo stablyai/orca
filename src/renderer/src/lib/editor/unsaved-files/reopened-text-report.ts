@@ -4,13 +4,13 @@ import { shouldPersistWorkspaceSession } from '@/lib/workspace/persistence/works
 import { holdsText } from '@/lib/workspace/persistence/stranded-editor-drafts'
 import { useAppStore } from '@/store/index'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
-import type { RecoveredText } from '../../../../../shared/workspace-session/recovered-text'
-import type { PersistedOpenFile } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import type { RecoveredText } from '#shared/workspace-session/recovered-text'
+import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
 
 const FIRST_RETRY_MS = 2_000
 const LAST_RETRY_MS = 60_000
 
-/** Texts of this computer's main whose new files are open but not known to be saved yet. */
+/** Texts whose new files are open but not known to be saved yet. */
 let awaitingSave: readonly PersistedOpenFile[] = []
 
 /** Texts a notice's Reopen is creating files for right now. */
@@ -29,18 +29,23 @@ export function isReopened(draft: PersistedOpenFile): boolean {
   return holdsText(new Set([...awaitingSave, ...beingReopened]), draft)
 }
 
-/** Tells main that files of their own hold these texts now; its copies would open them again.
- *  `openedIn`: the open file of each text that is not in its file on disk yet. */
-export async function reportReopenedTexts(
+/** Tells main, once they are saved, that files of their own hold these texts now; its copies would open
+ *  them again. `openedIn`: the open file of each text that is not in its file on disk yet. */
+export function reportReopenedTexts(
   reopened: readonly PersistedOpenFile[],
   openedIn: ReadonlyMap<PersistedOpenFile, string> = new Map()
-): Promise<void> {
-  const own = reopened.filter((draft) => !draft.runtimeEnvironmentId)
-  if (own.length > 0) {
-    awaitingSave = [...awaitingSave, ...own]
-    void forgetOnceSaved(own, openedIn, FIRST_RETRY_MS)
+): void {
+  if (reopened.length > 0) {
+    awaitingSave = [...awaitingSave, ...reopened]
+    void forgetOnceSaved(reopened, openedIn, FIRST_RETRY_MS)
   }
-  for (const [environmentId, patch] of recoveredDraftPatches(useAppStore.getState(), reopened)) {
+}
+
+/** Lets go of these texts here and in the overlays of their servers. */
+export async function settleSavedTexts(saved: ReadonlySet<PersistedOpenFile>): Promise<void> {
+  useAppStore.getState().settleRecoveredStrandedEditorDrafts(saved)
+  // The server's own sync may start later and would not know what it no longer holds.
+  for (const [environmentId, patch] of recoveredDraftPatches(useAppStore.getState(), [...saved])) {
     await window.api.session.savePureClientDesktopOverlay?.(environmentId, patch).catch(() => {})
   }
 }
@@ -102,7 +107,7 @@ async function forgetOnceSaved(
   }
   const forgotten = new Set(texts.filter((text) => !kept.includes(text)))
   if (forgotten.size > 0) {
-    useAppStore.getState().settleRecoveredStrandedEditorDrafts(forgotten)
+    await settleSavedTexts(forgotten)
     awaitingSave = awaitingSave.filter((text) => !forgotten.has(text))
   }
 }

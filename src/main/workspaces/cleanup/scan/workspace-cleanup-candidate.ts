@@ -51,6 +51,8 @@ export async function buildWorkspaceCleanupCandidate(args: {
   lockedByGit: boolean
   /** Its folder is in a WSL distro not known to run: nothing in it was read. */
   wslStopped?: boolean
+  activityUnreadable?: boolean
+  companionActivityUnreadable?: boolean
   scannedAt: number
   route: WorkspaceCleanupGitRoute
   prCache: PRCacheView<PRInfo>
@@ -139,6 +141,11 @@ export async function buildWorkspaceCleanupCandidate(args: {
     )
   )
 
+  // A folder Git confirms is gone has no files left to date it; its companions still do.
+  const activityUnreadable = gitEvidence.missingCheckout
+    ? args.companionActivityUnreadable
+    : args.activityUnreadable
+
   const candidateWithoutFingerprint: WorkspaceCleanupCandidate = {
     worktreeId: worktree.id,
     repoId: repo.id,
@@ -152,6 +159,9 @@ export async function buildWorkspaceCleanupCandidate(args: {
     blockers: uniqueWorkspaceCleanupBlockers(blockers),
     lastActivityAt: worktree.lastActivityAt,
     ...(worktree.createdAt !== undefined ? { createdAt: worktree.createdAt } : {}),
+    ...(activityUnreadable && !worktree.isMainWorktree && !repoIsFolder
+      ? { activityUnreadable: true }
+      : {}),
     localContext,
     git: {
       clean: gitEvidence.clean,
@@ -189,7 +199,8 @@ export function buildWorkspaceCleanupCandidateFromError(
   repo: Repo,
   worktree: Worktree,
   scannedAt: number,
-  lockedByGit: boolean
+  lockedByGit: boolean,
+  activityUnreadable: boolean
 ): WorkspaceCleanupCandidate {
   return {
     worktreeId: worktree.id,
@@ -203,6 +214,7 @@ export function buildWorkspaceCleanupCandidateFromError(
     reasons: getWorkspaceCleanupInactivityReasonsForWorkspace(worktree, scannedAt),
     blockers: lockedByGit ? ['locked-by-git', 'git-status-error'] : ['git-status-error'],
     lastActivityAt: worktree.lastActivityAt,
+    ...(activityUnreadable ? { activityUnreadable: true } : {}),
     ...(worktree.createdAt !== undefined ? { createdAt: worktree.createdAt } : {}),
     localContext: buildWorkspaceCleanupLocalContext(worktree),
     git: {

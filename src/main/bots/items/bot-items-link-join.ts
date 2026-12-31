@@ -5,9 +5,9 @@ import {
   EVENT_ONLY_SCHEDULE,
   hasAutomationSchedule,
   type AutomationEventTrigger
-} from '../../../shared/automation-event-triggers'
-import { waitRunsAt } from '../../../shared/automation-once'
-import type { AutomationLabelTrigger } from '../../../shared/automations/automation-wait-label'
+} from '#shared/automation-event-triggers'
+import { waitRunsAt } from '#shared/automation-once'
+import type { AutomationLabelTrigger } from '#shared/automations/automation-wait-label'
 import {
   botItemPrRefOfUrl,
   botItemPrUrl,
@@ -15,9 +15,9 @@ import {
   type BotItemLinkView,
   type BotItemPullRequest,
   type BotItemWorkerState
-} from '../../../shared/bots/items/bot-items'
-import type { Automation } from '../../../shared/automations/automation-definition'
-import type { IssueInfo, PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
+} from '#shared/bots/items/bot-items'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { IssueInfo, PRInfo } from '#shared/github/pull-requests/pull-request-types'
 import type { BotItemLinkRecord } from './bot-items-schema'
 import type { BotWorkWorker } from '../work/bot-work-types'
 import type { workspaceReader, BotWorkRuntime } from '../work/bot-work-runtime'
@@ -69,6 +69,9 @@ const prsByUrl = urlIndex<PRInfo>((url) => url.toLowerCase())
 const issuesByUrl = urlIndex<IssueInfo>((url) => url.toLowerCase())
 
 export class BotItemLinkJoin {
+  get phases() {
+    return this.states.phases
+  }
   private readonly states: LinkedWorkerStates
   private readonly detail = new OwnerDetailWork()
 
@@ -210,12 +213,14 @@ export class BotItemLinkJoin {
     switch (link.kind) {
       case 'dispatch': {
         const worker = read?.worker ?? null
+        const state = read ? workerState(worker) : 'unknown'
         return {
           kind: 'dispatch',
           ref: link.ref,
           latest: worker && worker.dispatchId !== link.ref ? worker.dispatchId : null,
           title: worker?.title ?? null,
-          state: read ? workerState(worker) : 'unknown',
+          state,
+          ...(state === 'working' && worker?.turnEnded ? { idle: true as const } : {}),
           ...(worker?.agent ? { agent: worker.agent } : {}),
           // A paired server's released worker also has no handle, though it ran.
           ...(worker?.startFailed && worker.host === 'local'

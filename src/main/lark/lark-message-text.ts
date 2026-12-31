@@ -1,7 +1,7 @@
 // Conversation ID helpers and message text/mention extraction for Feishu/Lark events.
 import { createHash, randomUUID } from 'node:crypto'
 import type { OwnerPlaceTarget } from '../local-connectors/admission'
-import { escapeRegex } from '../../shared/text/regex-escaping'
+import { escapeRegex } from '#shared/text/regex-escaping'
 import { resolveLarkCardMentions } from './lark-action-refs'
 import { extractLarkCardText, isOriginalLarkCard2, larkTextWithAddress } from './lark-card-text'
 import { asLarkRecord, asLarkString, type LarkRawRecord } from './lark-http-transport'
@@ -113,7 +113,7 @@ export function parseLarkConversationExternalId(
   return { appId: externalId.slice(0, idx), containerId: externalId.slice(idx + 1) }
 }
 
-/** The tracked thread a group message belongs to; none when it would open its own. */
+/** The tracked thread or chain of quotes a group message belongs to; none when it would open its own. */
 export function findLarkGroupThread(
   stateStore: Pick<LarkStateStore, 'findThread' | 'listThreadsForApp'>,
   { appId, threadId, rootId }: Pick<LarkInboundMessageEvent, 'appId' | 'threadId' | 'rootId'>
@@ -122,16 +122,12 @@ export function findLarkGroupThread(
   if (thread || !rootId) {
     return thread
   }
-  // Only plain-reply fallbacks (non-omt_ IDs) match by root_id; real omt_* threads require thread_id.
-  const byRoot = stateStore.findThread(appId, { rootMessageId: rootId })
-  // Over quota none was opened yet, so only a message inside the later topic belongs to it.
-  const follows = (t: LarkThreadRecord): boolean =>
-    t.rootMessageId === rootId &&
+  // A thread belongs to the chain whose question it was opened on; one on any other message is new.
+  const holds = (t: LarkThreadRecord): boolean =>
     !t.threadId.startsWith('omt_') &&
-    (!t.unopened || threadId !== undefined)
-  return byRoot && !follows(byRoot)
-    ? (stateStore.listThreadsForApp(appId).find(follows) ?? null)
-    : byRoot
+    (t.threadId === rootId ||
+      (!threadId && (t.rootMessageId === rootId || Boolean(t.unquotedIds?.includes(rootId)))))
+  return stateStore.listThreadsForApp(appId).find(holds) ?? null
 }
 
 // These message types carry only resource keys and metadata, never readable text.
@@ -274,7 +270,6 @@ export function formatLarkListedMessage(
     mentions?: readonly LarkMessageMention[]
   },
   options?: {
-    botOpenId?: string
     localCardText?: string
     mentionNames?: ReadonlyMap<string, string>
     placeholder?: boolean
@@ -283,10 +278,11 @@ export function formatLarkListedMessage(
   if (msg.deleted) {
     return options?.placeholder ? '[deleted message]' : null
   }
+  const mentions = (msg.mentions ?? []).map((m) =>
+    m.name?.trim() || !m.openId ? m : { ...m, name: options?.mentionNames?.get(m.openId) }
+  )
   if (msg.msgType === 'interactive') {
-    const people = (msg.mentions ?? [])
-      .filter((mention) => !isLarkBroadcastMention(mention))
-      .map((m) => ({ ...m, name: m.name || options?.mentionNames?.get(m.openId ?? '') }))
+    const people = mentions.filter((mention) => !isLarkBroadcastMention(mention))
     const original = isOriginalLarkCard2(msg.bodyContent)
     if (!options?.localCardText && original) {
       return extractLarkCardText(msg.bodyContent, (text, formatName) =>
@@ -307,13 +303,7 @@ export function formatLarkListedMessage(
   if (options?.placeholder && ATTACHMENT_ONLY_MSG_TYPES.has(msg.msgType)) {
     return `[${msg.msgType}]`
   }
-  const mentions = msg.mentions ?? []
-  const extracted = extractLarkMessageText(
-    msg.msgType,
-    msg.bodyContent ?? '',
-    mentions,
-    options?.botOpenId
-  )
+  const extracted = extractLarkMessageText(msg.msgType, msg.bodyContent ?? '', mentions)
   if (!extracted) {
     return options?.placeholder ? `[${msg.msgType}]` : null
   }

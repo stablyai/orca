@@ -6,7 +6,7 @@ import { pinSendReplayAccount, sendReplayAccount } from './structured-agent-sess
 import {
   agentSessionAccountHomesEqual,
   type AgentSessionAccountHome
-} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+} from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { StructuredAgentSessionAttachContext } from '../acquisition/structured-agent-session-attach-context'
 import type { StructuredAgentSessionResumeOutcome } from './structured-agent-session-agent-start'
 import type { AgentSessionStartReplayKey } from './structured-agent-session-start-failure'
@@ -221,7 +221,7 @@ export function structuredAgentSessionStartReplay(
  *  is reread whenever the timer fires, so a timer that fired early, or a process suspended
  *  meanwhile, waits out what is truly left instead of ending the budget. Either way the timer and
  *  the abort listener are gone once it settles, and a late value is dropped. */
-export function withinBudget<T>(
+function withinBudget<T>(
   work: Promise<T>,
   remainingMs: () => number,
   signal: AbortSignal

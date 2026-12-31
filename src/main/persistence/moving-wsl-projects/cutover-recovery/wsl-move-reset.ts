@@ -10,13 +10,13 @@
 import type {
   OrcadMigrationCatalogReferenceAbortResult,
   OrcadMigrationCatalogState
-} from '../../../../shared/orcad-migration/orcad-migration-manifest'
+} from '#shared/orcad-migration/orcad-migration-manifest'
 import {
   WSL_MOVE_CUTOVER_PHASES,
   type WslMoveCutover,
   type WslMoveCutoverPhase
-} from '../../../../shared/wsl-move/wsl-move-cutover'
-import { errorMessage } from '../../../../shared/errors/error-message'
+} from '#shared/wsl-move/wsl-move-cutover'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   abortWithRecovery,
   confirmDurableCommit

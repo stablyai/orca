@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { useAppStore } from '@/store/index'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import { hasEditorFrameFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
 import {
   ORCA_EDITOR_REQUEST_CMD_SAVE_EVENT,
   type EditorRequestCmdSaveDetail
@@ -16,7 +17,7 @@ type UseEditorCmdSaveRequestParams = {
   enabled: boolean
   openFiles: OpenFile[]
   fileContents: Record<string, FileContent>
-  handleSave: (content: string) => Promise<boolean>
+  handleSave: (content: string | undefined) => Promise<boolean>
 }
 
 export function useEditorCmdSaveRequest({
@@ -67,9 +68,13 @@ export function useEditorCmdSaveRequest({
       ) {
         return
       }
-      const fallbackContent =
-        draft ?? (activeFile.mode === 'markdown-preview' ? loaded?.content : cleanCodeContent) ?? ''
-      void handleSave(fallbackContent)
+      // Why '' only for a frame view: the save queue collects its text. Any other tab with no text here must not be saved as an empty file.
+      const noText = hasEditorFrameFlush(state, saveTargetFile.id) ? '' : undefined
+      void handleSave(
+        draft ??
+          (activeFile.mode === 'markdown-preview' ? loaded?.content : cleanCodeContent) ??
+          noText
+      )
     }
     window.addEventListener(ORCA_EDITOR_REQUEST_CMD_SAVE_EVENT, handler)
     return () => window.removeEventListener(ORCA_EDITOR_REQUEST_CMD_SAVE_EVENT, handler)

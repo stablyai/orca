@@ -1,10 +1,10 @@
-import type { RuntimeMetadata } from '../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RuntimeMetadata } from '#shared/remote-runtime/bootstrap/runtime-bootstrap'
 import type {
   RuntimeOrchestrationEnvelope,
   RuntimeRequestSelection,
   RuntimeRpcResponse
-} from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { readMetadata } from '../profile/metadata'
 import { isRequestUnsent } from './client-error-recovery'
 import { runtimeAccessDeniedError } from './runtime-access-denied'
@@ -138,7 +138,7 @@ export async function sendLocalRuntimeRequest<TResult>(
 
 async function isGraphReady(metadata: RuntimeMetadata): Promise<boolean> {
   try {
-    const status = await sendRequest<{ graphStatus?: RuntimeStatus['graphStatus'] }>(
+    const status = await sendRequest<RpcResultByMethod['status.get']>(
       metadata,
       'status.get',
       { probe: true },

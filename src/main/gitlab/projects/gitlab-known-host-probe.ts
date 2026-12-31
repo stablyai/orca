@@ -1,5 +1,5 @@
-import { stripAnsiEscapeSequences } from '../../../shared/terminal/protocol/escape/ansi-escape-sequences'
-import { BoundedMap } from '../../../shared/collections/bounded-map'
+import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import { runCoalescedProbe, type CoalescedProbes } from '../../git/remotes/coalesced-probe'
 import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
 import { NEGATIVE_ENTRY_TTL_MS } from '../../git/remotes/remote-ref-probe-cache'
@@ -16,7 +16,7 @@ import { projectRefCache } from './project-ref-cache'
 import { clearProjectRefProbes } from './project-ref-inflight'
 import { clearSshAliasedGlabHosts } from './ssh-aliased-glab-hosts'
 import { clearSshProjectResolutions } from './ssh-project-resolution-cache'
-import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
+import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'
 
 export type LocalGitExecOptions = {
   wslDistro?: string
@@ -36,6 +36,7 @@ const knownHostsFailureBackoff = new Map<
   { retryAt: number; delayMs: number; hosts: readonly string[] }
 >()
 const knownHostsInFlightByExecutionContext: CoalescedProbes<readonly string[]> = new Map()
+export const defaultHostProbes: CoalescedProbes<string | null> = new Map()
 export const storedLoginProbes: CoalescedProbes<boolean> = new Map()
 // Read from the same auth status output as the host inventory.
 const hostWebLocationsByExecutionContext = new BoundedMap<
@@ -76,6 +77,7 @@ export function _resetKnownHostsCache(): void {
   knownHostsCacheByExecutionContext.clear()
   configuredHostsByExecutionContext.clear()
   knownHostsInFlightByExecutionContext.clear()
+  defaultHostProbes.clear()
   storedLoginProbes.clear()
   knownHostsFailureBackoff.clear()
   hostWebLocationsByExecutionContext.clear()

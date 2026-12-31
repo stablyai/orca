@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from 'vitest'
-import { setAgentFullAccessPolicy } from '../../../shared/agent-launch/permissions/agent-full-access-policy'
+import { setAgentFullAccessPolicy } from '#shared/agent-launch/permissions/agent-full-access-policy'
 import { resolveAcpLaunchUserOverrides } from '../../acp/launch/acp-launch-invocation'
 import type { RequestPermissionRequest } from '../../acp/generated/acp-protocol.generated'
 import { acpLaunchPermission } from '../../acp/launch/acp-launch-permission-modes'

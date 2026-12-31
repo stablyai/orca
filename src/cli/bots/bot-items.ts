@@ -23,19 +23,14 @@ import {
   botItemStatusFromCli
 } from './bot-item-cli-status'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { tryReadMetadata } from '../runtime/profile/metadata'
 import { callerChat } from '../automations/automation-caller-chat'
-import { callBots, findBot } from './bot'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { callBots, findBot } from './bot-client'
 import { botItemAskAdviceWithout } from '../../shared/bots/items/bot-item-ask-advice'
 import { botItemAskFromFlags, botItemAskParams } from './bot-item-ask-flags'
 import { BOT_ITEM_ASK_BOOLEAN_FLAGS } from '../specs/bot-items'
-import {
-  formatBotItemList,
-  formatBotItemShow,
-  formatBotItemWrite,
-  type BotItemListView,
-  type BotItemShowView,
-  type BotItemWriteView
-} from './bot-items-format'
+import { formatBotItemList, formatBotItemShow, formatBotItemWrite } from './bot-items-format'
 import { resolveCallerFilePath } from '../arguments/caller-file-path'
 
 type Flags = HandlerContext['flags']
@@ -62,16 +57,19 @@ function print<T extends BotItemsView>(
   printResult(response, false, format)
 }
 
+type BotItemWrite =
+  `bots.items.${'add' | 'cancel' | 'comment' | 'done' | 'link' | 'reassign' | 'set'}`
+
 async function write(
   { client, json, flags }: HandlerContext,
-  method: string,
-  params: Record<string, unknown> & { expectedVersion?: number }
+  method: BotItemWrite,
+  params: Record<string, unknown> & { expectedVersion?: number; check?: never }
 ): Promise<void> {
   const request = { ...callerChat(), ...params }
   const result =
     params.expectedVersion === undefined
-      ? await callBots<BotItemWriteView>(client, method, request)
-      : await client.call<BotItemWriteView>(method, request, {
+      ? await callBots<BotItemWrite, Record<string, unknown>>(client, method, request)
+      : await client.call<RpcResultByMethod[BotItemWrite]>(method, request, {
           requestSelection: {
             paramsForStatus: (raw) => {
               const status = ItemVersionHostStatus.safeParse(raw)
@@ -91,7 +89,8 @@ async function write(
             }
           }
         })
-  const { advice, ...view } = result.result
+  // Null answers only a link's dry run (`check`), which the params rule out.
+  const { advice, ...view } = result.result!
   // Context read from --comment-file already follows the long-context tip; only the CLI knows.
   const kept =
     advice && flags.has('comment-file') ? botItemAskAdviceWithout(advice, 'long_context') : advice
@@ -228,7 +227,7 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
     const botId = selector ? (await findBot(client, selector)).id : undefined
     const status = getOptionalStringFlag(flags, 'status')
     const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
-    const result = await callBots<BotItemListView>(client, 'bots.items.list', {
+    const result = await callBots(client, 'bots.items.list', {
       ...callerChat(),
       ...(botId ? { botId } : {}),
       ...(status ? { statuses: status.split(',').map(statusFlag) } : {}),
@@ -243,11 +242,14 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
     print(result, json, (value) => formatBotItemList(value, Date.now()))
   },
   'bot item show': async ({ flags, client, json }) => {
-    const result = await callBots<BotItemShowView>(client, 'bots.items.show', {
+    const result = await callBots(client, 'bots.items.show', {
       ...callerChat(),
       item: itemId(flags),
       ...optional('after', getOptionalStringFlag(flags, 'after'))
     })
-    print(result, json, formatBotItemShow)
+    // `item:<n>` opens on the chat's own computer, where another computer's number is another item.
+    const localId = tryReadMetadata(client.userDataPath)?.runtimeId
+    const isHere = !client.isRemote || (!!localId && localId === result._meta?.runtimeId)
+    print(result, json, (view) => formatBotItemShow(view, Date.now(), isHere))
   }
 }

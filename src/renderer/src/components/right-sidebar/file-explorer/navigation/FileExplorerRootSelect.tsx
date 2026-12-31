@@ -10,7 +10,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ExplorerRootOption } from './file-explorer-display-root'
-import { FILE_EXPLORER_FULL_ROOT } from '../../../../../../shared/file-listing/file-explorer-display-root'
+import { FILE_EXPLORER_FULL_ROOT } from '#shared/file-listing/file-explorer-display-root'
 
 export type FileExplorerRootSelectProps = {
   options: ExplorerRootOption[]

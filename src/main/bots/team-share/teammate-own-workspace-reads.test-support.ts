@@ -1,6 +1,6 @@
 import type { AuthorityRig } from '../../runtime/agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
-import { personWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
-import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../shared/workspace-session/teammate-homes-session-partition'
+import { personWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
+import { TEAMMATE_HOMES_SESSION_PARTITION } from '#shared/workspace-session/teammate-homes-session-partition'
 
 type Teammate = { botId: string; accountId: string }
 

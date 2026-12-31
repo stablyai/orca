@@ -23,6 +23,12 @@ export type BotOwnedShare = {
   pinnedDigest?: string
 }
 
+/** `bots.share.publish`'s answer: the link and the version it now serves. */
+export type BotSharePublished = {
+  share: { id: string; url: string; pinnedVersionId: string }
+  version: { versionId: string; packageDigest: string }
+}
+
 export type BotShareStatus =
   | { shared: false }
   | {

@@ -1,15 +1,19 @@
 import { useEffect, type ReactNode, type Ref } from 'react'
+import type { CustomChatPicker } from './custom-chat-picker'
 import { Check } from 'lucide-react'
+import { nativeChatModelDuplicateNameDetails } from '#shared/native-chat/input/session-options/native-chat-model-duplicate-names'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
 import { CommandEmpty, CommandItem } from '@/components/ui/command'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { translateClaudeBuiltinModelDescription } from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-claude-codex'
 import { translateGrokBuiltinModelDescription } from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-grok'
+import { piModelProviderDetail } from './agent-launch-model-label'
 import { AgentDefaultContextMenu } from './agent-combobox-items'
 import { chatUnavailableLabel, entrySetupLabel } from './launch-menu/agent-menu-row-presentation'
-import { HighlightedText } from '@/components/worktree-jump/rows/worktree-jump-palette-row-content'
+import { HighlightedText } from '@/components/ui/highlighted-text'
 import {
+  AGENT_PICKER_SEARCH_LIMIT,
   agentPickerSearchPattern,
   filterAgentPickerEntries,
   searchAgentPickerModels,
@@ -19,8 +23,12 @@ import type { MatchRange } from '../../../../shared/palette-match/normalized-tex
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 import { agentMenuRowTooOld } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 
-/** A choice that is not an agent, such as "Blank Terminal" or "Use default agent". */
+/** The choice the model list shows as a button beside its search. */
+export const AGENT_SETTINGS_CHOICE = 'agent-settings'
+
+/** A choice outside the built-in launch profiles, such as a custom chat or a blank terminal. */
 export type AgentPickerChoice = {
+  customChat?: CustomChatPicker
   id: string
   label: string
   icon?: ReactNode
@@ -32,7 +40,18 @@ export type AgentPickerChoice = {
   checked?: boolean
   /** First in a form's dropdown, over the agent rail, rather than under the card. */
   leading?: boolean
+  /** What it is, which search matches and shows beside it. */
+  searchDetail?: string
+  /** Too many to list: only a search shows it. */
+  searchOnly?: boolean
+  /** A bot or group, and what a bot runs on; one without its own model follows the user's chat default. */
+  bot?: { runsOn?: string; usesChatDefault?: boolean }
   onSelect: () => void
+}
+
+export type CustomChatTab = AgentPickerChoice & {
+  customChat: CustomChatPicker
+  onSelect: (pickedModel?: boolean) => void
 }
 
 const choiceCheck = (checked: boolean | undefined) =>
@@ -50,14 +69,22 @@ export type AgentLaunchSetupSearch = {
   modelsOnly?: boolean
   /** Rows under the card, which a search also lists. */
   choices?: readonly AgentPickerChoice[]
+  /** Popovers use the command list for choices because they have no dropdown menu. */
+  choicesInList?: boolean
   /** Choices a search lists ahead of those rows, shown elsewhere when not searching. */
   searchChoices?: readonly AgentPickerChoice[]
+  chatTabs?: readonly CustomChatTab[]
+  onClose?: () => void
   /** The agents the results list, for the rail to mark. */
   onMatches?: (agents: readonly string[]) => void
 }
 
 /** Runs cross-agent search over entries and choices, reporting matching agents to the rail. */
-export function useAgentPickerSearch(search: AgentLaunchSetupSearch | undefined, query: string) {
+export function useAgentPickerSearch(
+  search: AgentLaunchSetupSearch | undefined,
+  query: string,
+  selectCustom?: (tab: CustomChatTab, model?: CustomChatPicker['models'][number]) => void
+) {
   const searching = Boolean(search && query.trim())
   const results = searching && search ? searchAgentPickerModels(search.entries, query) : []
   const agentResults =
@@ -66,29 +93,74 @@ export function useAgentPickerSearch(search: AgentLaunchSetupSearch | undefined,
           (candidate) => candidate.surfaces.length > 0 || candidate.rows.some(agentMenuRowTooOld)
         )
       : []
-  useReportAgentSearchMatches(results, agentResults, search?.onMatches)
+
   const choices = search?.choices ?? []
   const choiceResults = searching
     ? [...(search?.searchChoices ?? []), ...choices].filter((choice) =>
         choiceMatches(choice, query)
       )
     : []
+  const matches: string[] = []
+  if (searching && search?.chatTabs && selectCustom) {
+    const words = query.toLowerCase().trim().split(/\s+/)
+    for (const tab of search.chatTabs) {
+      const chat = tab.customChat
+      const before = choiceResults.length
+      if (choiceMatches(tab, query)) {
+        choiceResults.push({ ...tab, onSelect: () => selectCustom(tab) })
+      }
+      const models = chat.modelDisabled ? [] : chat.models
+      const details = nativeChatModelDuplicateNameDetails(
+        models.map(({ id, label }) => ({ value: id, label })),
+        (choice) => choice.label
+      )
+      for (const model of models) {
+        if (choiceResults.length >= AGENT_PICKER_SEARCH_LIMIT) {
+          break
+        }
+        const title = `${model.label} · ${tab.label}`
+        const text = `${title} ${chat.agent} ${model.id}`.toLowerCase()
+        if (words.every((word) => text.includes(word))) {
+          choiceResults.push({
+            id: `${tab.id}\u0000${model.id}`,
+            icon: tab.icon,
+            label: details.has(model.id) ? `${model.id} · ${title}` : title,
+            checked: tab.checked && model.id === chat.model,
+            onSelect: () => selectCustom(tab, model)
+          })
+        }
+      }
+      if (choiceResults.length > before) {
+        matches.push(tab.id)
+      }
+    }
+  }
+  useReportAgentSearchMatches(results, agentResults, search?.onMatches, matches)
   const resultStart = results.find(
     (setup) =>
       setup.entry.agent === search?.current?.agent && setup.model.id === search.current.model
   )
   const startKey = !agentResults.length && resultStart ? setupRowKey(resultStart) : undefined
-  return { searching, results, agentResults, choices, choiceResults, startKey }
+  return {
+    searching,
+    results,
+    agentResults,
+    choices: search?.choicesInList ? [] : choices,
+    listChoices: search?.choicesInList ? choices : [],
+    choiceResults,
+    startKey
+  }
 }
 
 /** Tells the rail which agents the search lists, once per change of that set. */
 export function useReportAgentSearchMatches(
   results: readonly AgentPickerSetup[],
   agentResults: readonly AgentPickerEntry[],
-  onMatches: ((agents: readonly string[]) => void) | undefined
+  onMatches: ((agents: readonly string[]) => void) | undefined,
+  custom: readonly string[] = []
 ) {
   const agents = [...results.map((setup) => setup.entry), ...agentResults].map((e) => e.agent)
-  const key = [...new Set(agents)].join(' ')
+  const key = [...new Set([...agents, ...custom])].join(' ')
   useEffect(() => onMatches?.(key ? key.split(' ') : []), [key, onMatches])
 }
 
@@ -166,6 +238,9 @@ export function AgentPickerSearchResults({
         const effort = setup.model.efforts.find(
           (choice) => choice.value === setup.choices.options?.effort
         )
+        const label = [setup.model.label, effort?.label].filter(Boolean).join(' · ')
+        const provider = piModelProviderDetail(setup.entry, setup.model)
+        const detail = details.get(setup)
         return (
           <CommandItem
             key={setupRowKey(setup)}
@@ -178,12 +253,27 @@ export function AgentPickerSearchResults({
             onSelect={() => onPick(setup)}
           >
             <AgentVariantIcon agent={setup.entry.agent} size={14} className="size-3.5 shrink-0" />
-            <span className="min-w-0 flex-1 truncate">
-              {highlight([setup.model.label, effort?.label].filter(Boolean).join(' · '))}
-              {details.has(setup) ? (
-                <span className="ml-2 text-xs text-muted-foreground">{details.get(setup)}</span>
-              ) : null}
-            </span>
+            {provider ? (
+              <span className="flex min-w-0 flex-1 items-baseline" title={`${label} ${provider}`}>
+                <span className="min-w-0 truncate">{highlight(setup.model.label)}</span>
+                {effort ? (
+                  <span className="shrink-0 whitespace-pre">{highlight(` · ${effort.label}`)}</span>
+                ) : null}
+                <span className="ml-2 max-w-1/2 shrink-0 truncate text-xs text-muted-foreground">
+                  {provider}
+                </span>
+              </span>
+            ) : (
+              <span
+                className="min-w-0 flex-1 truncate"
+                title={detail ? `${label} ${detail}` : label}
+              >
+                {highlight(label)}
+                {detail ? (
+                  <span className="ml-2 text-xs text-muted-foreground">{detail}</span>
+                ) : null}
+              </span>
+            )}
             {showLegacyTag && setup.model.isLegacy ? (
               <span
                 data-legacy-tag=""
@@ -198,12 +288,28 @@ export function AgentPickerSearchResults({
           </CommandItem>
         )
       })}
+      <AgentPickerCommandChoices choices={choices} disabled={disabled} />
+    </>
+  )
+}
+
+export function AgentPickerCommandChoices({
+  choices,
+  disabled
+}: {
+  choices: readonly AgentPickerChoice[]
+  disabled?: boolean
+}) {
+  return (
+    <>
       {choices.map((choice) => (
         <CommandItem
           key={`choice\u0000${choice.id}`}
           value={`choice\u0000${choice.id}`}
           selection="palette"
           disabled={disabled}
+          aria-current={choice.checked || undefined}
+          onMouseDown={(event) => event.preventDefault()}
           onSelect={choice.onSelect}
         >
           {choice.icon}

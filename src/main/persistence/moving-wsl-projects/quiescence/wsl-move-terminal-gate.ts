@@ -1,17 +1,20 @@
 // Never end work automatically; missing daemon evidence blocks rather than guessing a pane is restorable.
-import type { AgentStatusState } from '../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusState } from '#shared/agent-status/contracts/agent-status-types'
 import {
   MAX_ORCAD_MIGRATION_SCROLLBACK_SNAPSHOTS,
   MAX_ORCAD_MIGRATION_SCROLLBACK_TOTAL_BYTES
-} from '../../../../shared/orcad-migration/orcad-migration-scrollback'
-import type { WslMoveBlockingChat } from '../../../../shared/wsl-move/wsl-move-driver-types'
-import { TERMINAL_SCROLLBACK_STORE_BYTE_LIMIT } from '../../../../shared/terminal/replay/terminal-scrollback-limits'
+} from '#shared/orcad-migration/orcad-migration-scrollback'
+import type { WslMoveBlockingChat } from '#shared/wsl-move/wsl-move-driver-types'
+import type { WslMoveUnverifiableReason } from '#shared/wsl-move/wsl-move-unverifiable-reason'
+import { TERMINAL_SCROLLBACK_STORE_BYTE_LIMIT } from '#shared/terminal/replay/terminal-scrollback-limits'
 import { isNonNegativeSafeInteger } from '#shared/validation/non-negative-safe-integer'
 
 export type WslMovePaneFacts = {
   paneKey: string
   /** Same foreground probe as close-tab warnings. */
   foreground: 'shell-idle' | 'process-running' | 'unverifiable'
+  /** With an `unverifiable` foreground, or for what `process-running` was found to be. */
+  cause?: WslMoveUnverifiableReason
   /** Only foreground ownership lets a current agent row vouch for the process. */
   agent?: { state: AgentStatusState; resumable: boolean; ownsForeground: boolean }
   scrollbackBytes: number
@@ -41,6 +44,8 @@ export type WslMoveGateBlocker = {
   ids: string[]
   actions: WslMoveGateAction[]
   chats?: WslMoveBlockingChat[]
+  waitingIds?: string[]
+  causes?: Record<string, WslMoveUnverifiableReason>
 }
 
 export type WslMoveGateVerdict =
@@ -66,12 +71,25 @@ export function assessWslMoveTerminals(inputs: WslMoveGateInputs): WslMoveGateVe
     const hasByteCount = isNonNegativeSafeInteger(pane.scrollbackBytes)
     if (pane.foreground === 'unverifiable' || !hasByteCount) {
       block('unverifiable', pane.paneKey, ['wait', 'skip-project'])
+      const blocker = blockers.get('unverifiable')
+      const cause = pane.foreground === 'unverifiable' ? pane.cause : 'output_size'
+      if (blocker && cause) {
+        blocker.causes = { ...blocker.causes, [pane.paneKey]: cause }
+      }
     } else if (agent && AGENT_BUSY_STATES.has(agent.state)) {
       block('agent-working', pane.paneKey, ['wait', 'end', 'skip-project'])
+      const blocker = blockers.get('agent-working')
+      if (blocker && agent.state !== 'working') {
+        blocker.waitingIds = [...new Set([...(blocker.waitingIds ?? []), pane.paneKey])]
+      }
     } else if (agent && !agent.resumable) {
       block('agent-not-resumable', pane.paneKey, ['end', 'skip-project'])
     } else if (pane.foreground === 'process-running' && !agent) {
       block('process-running', pane.paneKey, ['end', 'skip-project'])
+      const blocker = blockers.get('process-running')
+      if (blocker && pane.cause) {
+        blocker.causes = { ...blocker.causes, [pane.paneKey]: pane.cause }
+      }
     }
     if (hasByteCount && pane.scrollbackBytes > TERMINAL_SCROLLBACK_STORE_BYTE_LIMIT) {
       block('scrollback-too-large', pane.paneKey, ['clear-scrollback'])
@@ -120,7 +138,14 @@ export function wslMoveChatBlockers(chats: readonly WslMoveChatFacts[]): WslMove
             sessionId,
             workspaceId,
             title
-          }))
+          })),
+          ...(state === 'unverifiable'
+            ? {
+                causes: Object.fromEntries(
+                  held.map(({ sessionId }) => [sessionId, 'chats_unread' as const])
+                )
+              }
+            : {})
         }
   })
 }

@@ -1,6 +1,6 @@
-import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   evaluateAgentStateRules,
   readsTrustedScreen
@@ -39,7 +39,7 @@ function readReattachedReadyScreen(
     : { kind: 'recheck', afterMs: quietRemainingMs + 50 }
 }
 
-export type ReattachedReadyScreenRestore = {
+type ReattachedReadyScreenRestore = {
   agent: TerminalAgent
   readScreen: () => RuledScreen | null
   readOutputClockAt: () => number | null

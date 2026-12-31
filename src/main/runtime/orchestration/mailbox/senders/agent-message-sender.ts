@@ -12,12 +12,12 @@ import {
   workerIdentityName,
   type WorkerIdentity
 } from '../../workers/identity/worker-identity'
-import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import {
   agentMessageSenderName,
   type AgentMessageSender
-} from '../../../../../shared/agent-session/journal/agent-session-message-source'
-import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
+} from '#shared/agent-session/journal/agent-session-message-source'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { resolveOrchestrationParty } from '../../addressing/orchestration-party'
 import { runCoordinatorKey } from '../../addressing/orchestration-caller-identity'
@@ -25,7 +25,7 @@ import { exposeUtcTimestamp } from '../../db/utc-timestamp'
 
 /** What a sender is now: its recorded name, never an agent-painted title, its agent, and the paired
  *  server a worker there runs on. */
-export type SenderSnapshot = {
+type SenderSnapshot = {
   name: string | null
   agent: AgentType | null
   bot?: boolean

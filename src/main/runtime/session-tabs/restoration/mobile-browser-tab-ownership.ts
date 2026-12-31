@@ -1,5 +1,5 @@
-import type { RuntimeMobileSessionBrowserTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionBrowserTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { AcceptedRendererMobileSnapshot } from './mobile-session-sync-tracker'
 import { getMobileSessionSnapshotTabIdentityKeys } from '../../session-lifecycle/projection/mobile-session-tab-merge'
 import { isServerPopupSessionTab } from '../../session-lifecycle/projection/server-popup-browser-tabs'
@@ -7,7 +7,7 @@ import { windowOwns } from '../person/person-workspace-target'
 import { isHeadlessBuiltPublication } from '../publication/mobile-session-snapshot-equality'
 import { basePublicationEpoch } from './mobile-session-publication-epoch'
 
-export type MobileBrowserTabOwnershipHost = {
+type MobileBrowserTabOwnershipHost = {
   getSnapshot(worktreeId: string): RuntimeMobileSessionTabsSnapshot | undefined
   getAcceptedRendererSnapshot(worktreeId: string): AcceptedRendererMobileSnapshot | undefined
   hasAuthoritativeWindow(): boolean

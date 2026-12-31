@@ -1,6 +1,7 @@
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
-import { formatAgentTypeLabel } from '../../../../shared/agent-status/presentation/agent-type-label'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
+import { readRegisteredAgentDisplayName } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
+import { useAppStore } from '@/store/index'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { buildAgentCatalogEntries } from './agent-catalog-entries'
 
@@ -25,6 +26,13 @@ export const getAgentCatalog = createLocalizedCatalog(buildAgentCatalogEntries)
 // Why: tests and a few legacy call sites still import a catalog snapshot.
 export const AGENT_CATALOG: AgentCatalogEntry[] = getAgentCatalog()
 
-export function getAgentLabel(agent: TerminalAgent): string {
-  return getAgentCatalog().find((entry) => entry.id === agent)?.label ?? formatAgentTypeLabel(agent)
+export function getAgentLabel(agent: string): string {
+  const settings = useAppStore.getState().settings
+  return (
+    getAgentCatalog().find((entry) => entry.id === agent)?.label ??
+    readRegisteredAgentDisplayName(agent) ??
+    settings?.customAcpAgents?.find((entry) => entry.id === agent)?.name ??
+    settings?.customCliAgents?.find((entry) => entry.id === agent)?.name ??
+    formatAgentTypeLabel(agent)
+  )
 }

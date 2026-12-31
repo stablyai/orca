@@ -4,6 +4,7 @@ export type DurableMutationPhase = 'mutate' | 'rollback'
 export class ProfileWriteAdmission {
   private frozen = false
   private maintenance = false
+  quitPending = false
   private quitFlush = false
   private failure: Error | null = null
   private phase: DurableMutationPhase | null = null

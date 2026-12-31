@@ -4,6 +4,7 @@ import {
 } from '../../../../shared/source-control/checks/pr-check-status'
 import type { PRRefreshOutcome } from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import type {
+  PRInfo,
   PRConflictSummary,
   PRMergeableState,
   GitHubPRStack
@@ -16,6 +17,11 @@ import type { GitHubRepositoryMergeMetadata } from './../detect/repository-merge
 
 // Main-only: the full rollup stays off the renderer broadcast, beside the outcome it was read for.
 const observedRollups = new WeakMap<PRRefreshOutcome, readonly unknown[]>()
+const observedHeadClones = new WeakMap<PRInfo, string>()
+
+export function observedHeadSshUrl(pr: PRInfo): string | undefined {
+  return observedHeadClones.get(pr)
+}
 
 /** The complete check rollup an outcome was assembled from; undefined when the read was partial. */
 export function observedPRCheckRollup(outcome: PRRefreshOutcome): readonly unknown[] | undefined {
@@ -107,6 +113,9 @@ export function assemblePRRefreshFoundOutcome(args: {
       headRepo: dataHeadRepo ?? undefined,
       conflictSummary
     }
+  }
+  if (dataHeadRepo?.host && dataHeadRepo.host !== 'github.com' && data.headSshUrl) {
+    observedHeadClones.set(outcome.pr, data.headSshUrl)
   }
   if (checksReadComplete) {
     observedRollups.set(outcome, data.statusCheckRollup)

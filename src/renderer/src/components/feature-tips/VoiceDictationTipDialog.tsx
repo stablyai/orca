@@ -1,5 +1,5 @@
 import { useRef, type JSX } from 'react'
-import type { FeatureTip } from '../../../../shared/feature-education/feature-tips'
+import type { FeatureTip } from '#shared/feature-education/feature-tips'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useShortcutKeyDetails } from '@/lib/keyboard/useShortcutLabel'
@@ -85,7 +85,7 @@ export function VoiceDictationTipDialog({
             <FeatureTipSettingsLine
               text={t(
                 'featureTips.voice.changeInSettings',
-                'Change the model, dictation mode, or shortcut anytime in <link>Settings → Voice</link>.'
+                'Change the model, dictation mode, or shortcut anytime in <link>Settings → Chat & voice → Voice</link>.'
               )}
               onClick={onVoiceSettingsClick}
             />

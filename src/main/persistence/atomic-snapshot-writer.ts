@@ -4,7 +4,7 @@ import { dirname } from 'node:path'
 import {
   renameFileWithWindowsRetry,
   renameFileWithWindowsRetryAsync
-} from '../../shared/file-write/windows-retry-file-operations'
+} from '#shared/file-write/windows-retry-file-operations'
 import {
   durableWriteTempPath,
   removeStaleDurableWriteTempFiles
@@ -74,11 +74,11 @@ export class AtomicSnapshotWriter {
       this.lastCommittedGeneration = Math.max(this.lastCommittedGeneration, generation)
       return
     }
-    writeFileSync(tmpFile, json, {
-      encoding: 'utf-8',
-      mode: this.options.fileMode
-    })
     try {
+      writeFileSync(tmpFile, json, {
+        encoding: 'utf-8',
+        mode: this.options.fileMode
+      })
       renameFileWithWindowsRetry(tmpFile, file)
     } catch (error) {
       try {
