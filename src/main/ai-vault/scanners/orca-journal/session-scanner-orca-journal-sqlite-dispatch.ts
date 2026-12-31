@@ -8,7 +8,6 @@ import {
   JOURNAL_BUSY_TIMEOUT_MS,
   journalDatabaseHoldsAgentSessions
 } from '../../../native-chat/agent-session-journal/database/journal-database-saved-chats'
-import { hasJournalLookupIndex } from '../../../native-chat/agent-session-journal/database/journal-sql-index-presence'
 import { JOURNAL_READ_SNAPSHOT_SLOW_MS } from '../../../native-chat/agent-session-journal/sql-reader/journal-read-snapshot-span'
 import { tableExists } from '../../../sqlite/sqlite-schema-probes'
 import Database from '../../../sqlite/sync-database'
@@ -54,19 +53,11 @@ export function readOrcaJournalDiscoveryRows(args: {
           return []
         }
         const hasMeta = tableExists(db, 'agent_session_store_meta')
-        const hasRootChatMessageIndex = hasJournalLookupIndex(db, 'journal_items_root_chat_message')
         const forgottenFilter = hasMeta
           ? `AND NOT EXISTS (SELECT 1 FROM agent_session_store_meta m WHERE m.key = '${FORGOTTEN_CHAT_PREFIX}' || r.session_id)`
           : ''
-        // Pin the deferred covering index when present so stale sqlite_stat1 from earlier upgrades
-        // does not keep falling back to journal_items_send_place; otherwise unlock send_place.
-        const itemsSource = hasRootChatMessageIndex
-          ? 'journal_items AS i INDEXED BY journal_items_root_chat_message'
-          : 'journal_items AS i'
-        const sendPlaceFilter = hasRootChatMessageIndex
-          ? ''
-          : "AND (i.kind IS NULL OR i.kind NOT IN ('tool-call', 'diff'))"
         // Page by session_id keyset so each statement releases its WAL read snapshot between pages.
+        // kind = 'message' already implies the kind NOT IN filter, but SQLite needs it to use journal_items_send_place.
         const statement = db.prepare(`
           SELECT
             r.session_id AS session_id,
@@ -89,11 +80,11 @@ export function readOrcaJournalDiscoveryRows(args: {
             AND (CASE WHEN json_valid(r.record_json) THEN json_extract(r.record_json, '$.location.executionHostId') END) = ?
             ${forgottenFilter}
             AND EXISTS (
-              SELECT 1 FROM ${itemsSource}
+              SELECT 1 FROM journal_items AS i
               WHERE i.session_id = r.session_id
                 AND i.epoch = c.epoch
                 AND i.hidden = 0
-                ${sendPlaceFilter}
+                AND (i.kind IS NULL OR i.kind NOT IN ('tool-call', 'diff'))
                 AND i.root = 1
                 AND i.kind = 'message'
                 AND i.message_role IN ('user', 'assistant')
