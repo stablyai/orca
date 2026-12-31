@@ -60,7 +60,7 @@ export type PtyHost = {
   refreshEveryWorkspaceInventory(): ReturnType<LiveTerminalPlacementPorts['refreshInventory']>
   hasOwnedPtyCandidate: SessionPtyOwnership['worktreeHasCandidate']
   recentlyExpiredSshTabIds(): ReturnType<ExpiredSshPaneLeases['collectTabIdsByWorktree']>
-  markPtyLivenessUnverifiable(ptyId: string, reason: string): void
+  markPtyLivenessUnverifiable(...args: Parameters<PtyLiveness['markUnverifiable']>): void
   markPtyLivenessLive(ptyId: string, observedNoLaterThan?: number): void
   getPtyLivenessVerdict(ptyId: string): PtyLivenessVerdict | null
   isPtyKnownExited(ptyId: string): boolean

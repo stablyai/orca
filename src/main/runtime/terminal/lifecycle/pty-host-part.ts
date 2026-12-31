@@ -200,8 +200,8 @@ export class PtyHostPart implements PtyHost {
   }
 
   // Whether a terminal is alive.
-  markPtyLivenessUnverifiable(ptyId: string, reason: string): void {
-    this.ptyLiveness.markUnverifiable(ptyId, reason)
+  markPtyLivenessUnverifiable(...args: Parameters<PtyLiveness['markUnverifiable']>): void {
+    this.ptyLiveness.markUnverifiable(...args)
   }
 
   markPtyLivenessLive(ptyId: string, observedNoLaterThan?: number): void {

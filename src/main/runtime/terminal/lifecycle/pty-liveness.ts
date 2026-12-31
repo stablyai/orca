@@ -1,3 +1,4 @@
+import { isSuccessor, type PtyIncarnationId } from '#shared/terminal/pty/lifecycle/pty-incarnation'
 import type { TerminalIdentitySource } from '../identity/terminal-identity-source'
 import type { PtyLivenessVerdict } from '#shared/terminal/pty/lifecycle/pty-liveness-verdict'
 
@@ -40,13 +41,12 @@ export class PtyLiveness {
     return this.verdicts.get(ptyId)?.verdict ?? null
   }
 
-  /** Lost host contact never proves exit; detached relay PTYs outlive their provider. */
-  markUnverifiable(ptyId: string, reason: string): void {
+  /** Lost host contact never proves exit, nor revokes a certified one unless a successor lost it. */
+  markUnverifiable(ptyId: string, reason: string, incarnationId?: PtyIncarnationId | null): void {
     const current = this.verdict(ptyId)
-    this.remember(
-      ptyId,
-      current?.status === 'exited' ? current : { status: 'unverifiable', reason }
-    )
+    const exitStands =
+      current?.status === 'exited' && !isSuccessor(current.incarnationId, incarnationId)
+    this.remember(ptyId, exitStands ? current : { status: 'unverifiable', reason })
   }
 
   /** Fence positive host observations by sequence so slow inventory cannot overwrite newer lost-contact evidence. */
