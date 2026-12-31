@@ -6129,6 +6129,7 @@
             "wslStartRetryHint": "WSL tardó demasiado en responder. Cuando WSL esté listo, «Reintentar» vuelve a iniciar esta terminal y ejecuta cualquier comando que siga pendiente.",
             "retryUnavailable": "Todavía no se pudo volver a conectar. Vuelve a intentarlo en breve.",
             "ownerUnaskedDaemon": "Es posible que un servicio de terminal anterior siga ejecutando esta terminal, así que Orca no inició una segunda copia. Sal de Orca y vuelve a abrirlo para intentar reconectarla.",
+            "ownerSilentDaemon": "El servicio de terminal no responde. Es posible que esta terminal siga ejecutándose en él. Reinicia el servicio para volver a usar las terminales. Al reiniciarlo se cerrarán tus terminales abiertas y se detendrán tus agentes.",
             "retryStillHeld": "Sigue retenida. Sal de Orca y vuelve a abrirlo.",
             "retryRunningElsewhere": "Esta sesión de agente ya se está ejecutando en otra pestaña.",
             "hostStoppedIdle": "Este host se detuvo mientras estaba inactivo. Abre su espacio de trabajo o inicia una terminal para volver a iniciarlo.",
@@ -26763,6 +26764,7 @@
         "checkingRelay": "Comprobando…",
         "adoptedTitle": "¿Reiniciar el servicio de terminal en ejecución?",
         "adoptedDescription": "Orca se ha conectado a un servicio de terminal existente. Al reiniciarlo se cerrarán sus terminales y se detendrán sus agentes, incluso los que no tengan una pestaña abierta. Se perderá el trabajo sin guardar.",
+        "silentDescription": "El servicio de terminal no responde. Al reiniciarlo se cerrarán las terminales y se detendrán los agentes que ejecuta, incluso los que no tengan una pestaña abierta, y también los que hayas abierto desde que dejó de responder. Se perderá el trabajo sin guardar. Las terminales en hosts remotos no se ven afectadas.",
         "killAllSessionsDescription": "Termina todas las sesiones de terminal y sus agentes, incluidas las que no tienen una pestaña abierta. Se pierde el trabajo sin guardar.",
         "someSessionsUnchecked": "No se pudieron comprobar algunas sesiones.",
         "restartDescription": "Reiniciar detiene todo lo que se ejecuta en tus terminales abiertos, incluidos los agentes. Se perderá el trabajo sin guardar. Los terminales en hosts remotos no se ven afectados."

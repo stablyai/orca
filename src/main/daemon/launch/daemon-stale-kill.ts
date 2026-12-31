@@ -10,6 +10,7 @@ import {
 import { waitForDaemonEndpointAndProcessDead } from './daemon-endpoint-exit-wait'
 import { daemonHostsWork } from './daemon-hosted-work'
 import { getDaemonPidPath } from './daemon-spawner'
+import { noteSilentDaemonKept } from './silent-daemon'
 import { claimAndUnlinkDaemonPidFile } from './daemon-pid-cleanup'
 import * as probe from '../endpoint/publication/daemon-endpoint-probe'
 import * as incarnation from '../endpoint/identity/daemon-endpoint-incarnation'
@@ -182,6 +183,7 @@ export async function killStaleDaemon(
           (await mayHostWork(runtimeDir, parsedPid.pid))
         ) {
           absence.notifyIfExited(parsedPid.pid)
+          noteSilentDaemonKept(parsedPid)
           return survived()
         }
         const stop = await stopIdentifiedDaemon(

@@ -422,12 +422,12 @@ it('answers a restart asked for during the startup launch once that launch ended
   const failed = { success: false, reason: 'failed' }
   using _errors = vi.spyOn(console, 'error').mockImplementation(() => {})
   try {
-    await expect(createDaemonRestartHandler(async () => {})(null)).resolves.toEqual(failed)
+    await expect(createDaemonRestartHandler(async () => {}).restart(null)).resolves.toEqual(failed)
 
     const startup = initDaemonPtyProvider()
     await reached.promise
     const settled = Promise.withResolvers<void>()
-    const restart = createDaemonRestartHandler(() => settled.promise)
+    const { restart } = createDaemonRestartHandler(() => settled.promise)
     const first = restart(null)
     gate.resolve()
     await startup
