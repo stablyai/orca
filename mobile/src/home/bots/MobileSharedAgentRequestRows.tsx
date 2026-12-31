@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native'
 import { Eye, Laptop, Mail, Moon, UserRound, Users, type LucideIcon } from 'lucide-react-native'
-import { isTeamShareId } from '../../../../src/shared/bots/sharing/bot-share-role'
+import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
 import type { SharedBotPhoneRequest } from '../../../../src/shared/bots/sharing/bot-share-phone'
 import type { AgentCardService } from '../../../../src/shared/bots/sharing/agent-card-contract'
 import {
