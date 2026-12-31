@@ -349,7 +349,7 @@ export async function activateBackendRuntime(
 
   // Headless registration threads Store into persistence; account homes prefer client then host selection.
   // WSL has no host selection and keeps the desktop-prepared environment.
-  await registerHeadlessPtyRuntime(
+  const terminalInventory = registerHeadlessPtyRuntime(
     runtime,
     async (target, launchEnv, context) =>
       (await codexAccountHomes.selectLaunchHome(target, launchEnv, context)) ??
@@ -359,9 +359,11 @@ export async function activateBackendRuntime(
     profileStore,
     accountLaunch?.prepareCodexSessionResume,
     desktopTerminal,
-    isDesktop ? startup : undefined,
-    host.windowRestoresTerminals
+    isDesktop ? startup : undefined
   )
+  if (!host.windowRestoresTerminals) {
+    await terminalInventory
+  }
 
   // Recover browser/orchestration authority before clients attach to the runtime graph.
   attachSharedRuntimeHostPorts(runtime, { desktopHost: host.desktopTerminal })
@@ -413,7 +415,9 @@ export async function activateBackendRuntime(
   if (host.hasSavedTabWindows) {
     runtime.parts.window.windowOwnership.expectInitialRestore()
   }
-  await startup.firstWindowReady
+  if (!host.windowRestoresTerminals) {
+    await startup.firstWindowReady
+  }
   await timed('rpc', () => startBackendRuntimeRpc(rpc, host.onRuntimeRpcStartFailure))
   // Nothing below may reach a client until a candidate's supervisor has durably committed it.
   const collectHealth = await commitOrcadCandidateWithHealth(
@@ -504,6 +508,10 @@ export async function activateBackendRuntime(
   host.exposeRuntime?.(runtime, profileStore, {
     ...extra,
     awaitStartupLaunch: () => startup.localPtyProviderReady,
+    terminalRestore: {
+      firstWindowStartupServicesReady: startup.firstWindowReady,
+      localPtyProviderStartupReady: terminalInventory
+    },
     codexRuntimeHome,
     accountServices,
     rpc

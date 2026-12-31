@@ -36,9 +36,12 @@ function markSshInventoryUnverifiable(
 }
 
 export async function listProcessesWithHostScopeFromRuntimeController(
-  deps: Pick<PtyRuntimeControllerDeps, 'runtime'>,
+  deps: Pick<PtyRuntimeControllerDeps, 'runtime' | 'options'>,
   opts?: { deadlineMs?: number; includeForegroundProcessEvidence?: boolean }
 ): Promise<{ processes: PtyProcessInfo[]; hostIds: ExecutionHostId[] }> {
+  if (deps.options?.backendInventoryReady) {
+    await deps.options.backendInventoryReady
+  }
   const providerSessions = await Promise.all(
     registeredPtyProviders().map(async ({ provider, hostId }) => {
       const isLocal = hostId === LOCAL_EXECUTION_HOST_ID
@@ -74,6 +77,9 @@ export async function listProcessesFromRuntimeController(
   }
 ) {
   if (hostId === LOCAL_EXECUTION_HOST_ID) {
+    if (deps.options?.backendInventoryReady) {
+      await deps.options.backendInventoryReady
+    }
     // Local inventory keeps its own deadline (#18078); only a target scope is forwarded.
     return localProvider.listProcesses(
       opts?.ptyIds ? { ptyIds: opts.ptyIds, targetOwnerOnly: opts.targetOwnerOnly } : undefined

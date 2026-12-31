@@ -43,9 +43,12 @@ export function registerHeadlessPtyRuntime(
       provider: IPtyProvider
     ) => void
   },
-  desktop?: FirstWindowStartupServicesResult,
-  windowRestoresTerminals = false
+  desktop?: FirstWindowStartupServicesResult
 ): Promise<void> {
+  const inventory = desktop?.localPtyProviderReady.then(() =>
+    !store || isHostShuttingDown() ? undefined : hydrateDesktopPtyRegistry(store, runtime)
+  )
+  const launch = desktop && Promise.all([desktop.localPtyReady, inventory]).then(() => undefined)
   const session = installPtyIpc({
     runtime,
     getSelectedCodexHomePath,
@@ -55,8 +58,9 @@ export function registerHeadlessPtyRuntime(
     options: {
       prepareCodexSessionResume,
       ...lifecycle,
-      awaitLocalPtyStartup: desktop ? () => desktop.localPtyReady : undefined,
-      awaitLocalPtyProviderStartup: desktop ? () => desktop.localPtyProviderReady : undefined,
+      awaitLocalPtyStartup: launch ? () => launch : undefined,
+      awaitLocalPtyProviderStartup: inventory ? () => inventory : undefined,
+      backendInventoryReady: inventory,
       systemPrefersDark: lifecycle?.systemAppearance?.prefersDark,
       onSystemThemeChanged: lifecycle?.systemAppearance?.onUpdated
     }
@@ -65,14 +69,5 @@ export function registerHeadlessPtyRuntime(
     admitOwnership: admitPtySpawnOwnership,
     resolveSavedPaneOwner: resolvePersistedStablePaneOwner
   })
-  if (!store) {
-    return Promise.resolve()
-  }
-  if (!desktop) {
-    return hydrateLocalPtyRegistryAtBoot(store)
-  }
-  const hydrated = desktop.localPtyProviderReady.then(() =>
-    isHostShuttingDown() ? undefined : hydrateDesktopPtyRegistry(store, runtime)
-  )
-  return windowRestoresTerminals ? Promise.race([hydrated, desktop.firstWindowReady]) : hydrated
+  return inventory ?? (store ? hydrateLocalPtyRegistryAtBoot(store) : Promise.resolve())
 }

@@ -34,6 +34,7 @@ export type SerializeResult = {
 
 export type PtyIpcSessionOptions = {
   prepareCodexSessionResume?: PrepareCodexSessionResume
+  backendInventoryReady?: Promise<void>
   awaitLocalPtyStartup?: () => Promise<void>
   awaitLocalPtyProviderStartup?: () => Promise<void>
   // Recovery reload must preserve live in-process PTYs until restore re-adopts them (#5787).

@@ -25,7 +25,7 @@ export type BackendDesktopCoreCallsDeps = {
   readonly registrar: IpcHandleRegistrar & { removeHandler?(channel: string): void }
   readonly store: Store
   readonly runtime: OrcaRuntimeService
-  readonly services?: Pick<BackendExposedCoreServices, 'codexRuntimeHome'>
+  readonly services?: Pick<BackendExposedCoreServices, 'codexRuntimeHome' | 'terminalRestore'>
 }
 
 type BackendDesktopCoreResult =
@@ -91,7 +91,7 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
       if (req.call === 'restoreTerminals') {
         const { restoreTerminalsForWindow } =
           await import('../startup/pty-startup/legacy-worker-renderer-recovery')
-        await restoreTerminalsForWindow(runtime, req.args.step)
+        await restoreTerminalsForWindow(runtime, req.args.step, services?.terminalRestore)
         return true
       }
       if (req.call === 'recordSystemSessionEnd') {

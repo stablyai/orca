@@ -103,6 +103,7 @@ export function createBackendTerminalIpcHost(
     }
   }
 
+  let pendingInventory: Promise<void> | undefined
   let sendingBell: string | undefined
   let documents: BackendTerminalDocumentRegistry | undefined
   let adopted: BackendAdoptedPtys | undefined
@@ -193,6 +194,13 @@ export function createBackendTerminalIpcHost(
         return sent
       },
       onInstalled(session, hooks) {
+        const inventory = session.options?.backendInventoryReady
+        pendingInventory = inventory
+        void inventory?.then(() => {
+          if (pendingInventory === inventory) {
+            pendingInventory = undefined
+          }
+        })
         adopted?.dispose()
         adopted =
           session.runtime && hooks
@@ -214,8 +222,19 @@ export function createBackendTerminalIpcHost(
       onRetire: (binding, reason) => documents?.onRetire(binding, reason),
       closeRetired: (id) => documents?.closeRetired(id),
       onStream(binding, frame) {
+        if (frame.t !== 'pty') {
+          return
+        }
         const sender = documents?.sender(binding.webContentsId, binding)
-        if (frame.t !== 'pty' || !sender) {
+        if (!sender) {
+          return
+        }
+        if (pendingInventory && frame.c === 'pty:write') {
+          void pendingInventory.then(() => {
+            if (!disposed && documents?.sender(binding.webContentsId, binding) === sender) {
+              dispatchNotify(frame.c, sender, [frame.p])
+            }
+          })
           return
         }
         const listeners = onListeners.get(frame.c)
@@ -228,6 +247,9 @@ export function createBackendTerminalIpcHost(
         }
       },
       async invoke(binding, method, params, signal) {
+        if (pendingInventory && method === 'pty:writeAccepted') {
+          await pendingInventory
+        }
         const sender = documents?.sender(binding.webContentsId, binding)
         const handler = invokeHandlers.get(method)
         if (!sender || !method.startsWith('pty:') || !handler || signal.aborted) {
@@ -256,6 +278,13 @@ export function createBackendTerminalIpcHost(
     },
 
     async invoke(params, signal): Promise<unknown> {
+      if (
+        pendingInventory &&
+        params.channel === 'pty:listSessions' &&
+        params.args[0] === undefined
+      ) {
+        await pendingInventory
+      }
       if (disposed) {
         throw new Error('Backend terminal IPC host is disposed.')
       }

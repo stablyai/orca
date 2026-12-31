@@ -61,6 +61,7 @@ export type PtyRuntimeControllerDeps = PtySpawnCodexResumeDeps & {
   getSelectedCodexHomePath?: GetSelectedCodexHomePath
   prepareClaudeAuth?: PrepareClaudeAuth
   options?: {
+    backendInventoryReady?: Promise<void>
     onCodexHomePtySpawned?: (args: CodexHomePtySpawnedLifecycleArgs) => void
     prepareCodexSessionResume?: PrepareCodexSessionResume
     onRuntimePtyAttached?: (
