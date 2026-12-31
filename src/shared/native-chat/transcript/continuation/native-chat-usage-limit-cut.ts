@@ -128,7 +128,8 @@ export function automaticSwitchMovedTurnItemIds(
     for (const [id, openerId] of anchors) {
       if (destination && id !== destination && retries.has(openerId)) {
         moved.add(id)
-      } else {
+      } else if (openerId !== id) {
+        // Turns the agent opened itself, such as task reports, end no retry chain.
         destination = undefined
       }
       destination = destinations.get(id) ?? destination

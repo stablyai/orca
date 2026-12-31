@@ -13,6 +13,7 @@ import {
   USAGE_LIMIT_CONTINUE_CHAIN_LIMIT
 } from '../../agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
+import { isJournalSqlSkippedWakeTurn } from '../status/journal-sql-wake-turn'
 import { JournalSqlStatusContext } from '../status/journal-sql-status-context'
 import {
   inputForUserItem,
@@ -64,10 +65,17 @@ export function readJournalAccountMove(
     .select({
       kind: 'turns',
       root: true,
-      floor: state.contextFloor(),
-      maxRows: USAGE_LIMIT_CONTINUE_CHAIN_LIMIT + 1
+      floor: state.contextFloor()
     })
     [Symbol.iterator]()
+  // The send names its cut, so a report in between is never a new request.
+  const previousTurn = (cut: string) => {
+    let item = turns.next().value?.item
+    while (item && item.itemId !== cut && isJournalSqlSkippedWakeTurn(scope, item, () => true)) {
+      item = turns.next().value?.item
+    }
+    return item
+  }
   const head = turns.next().value
   if (
     !head ||
@@ -91,11 +99,7 @@ export function readJournalAccountMove(
     const tag = hostUsageLimitContinueTag(send)
     // A person's direct send can beat the host to the same switched cut.
     const direct =
-      n === 0 &&
-      send?.origin === 'client' &&
-      !send.queuedMessageId &&
-      send.source?.kind !== 'agent' &&
-      switchedCut
+      n === 0 && send?.origin === 'client' && send.source?.kind !== 'agent' && switchedCut
     const cut = send?.continuesTurnItemId ?? (direct || undefined)
     if (
       !cut ||
@@ -114,7 +118,7 @@ export function readJournalAccountMove(
     if (direct ? cut !== switchedCut : !limit || !matchesLimit(send, cut, limit, tag)) {
       return null
     }
-    const previous = turns.next().value?.item
+    const previous = previousTurn(cut)
     if (!previous) {
       return null
     }

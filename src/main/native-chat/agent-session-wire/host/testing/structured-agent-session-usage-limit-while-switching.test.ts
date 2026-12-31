@@ -290,9 +290,49 @@ it('tells both apps that a refused Send, Send all or Resume met the usage limit'
   expect(said(olderHost, 'command', 'Codex')).toBe("The command didn't run.")
 })
 
-it.each([false, true])(
-  'records only accounts that worked across a second refusal (reply %s)',
-  async (worked) => {
+/** Background tasks reporting back, each in a turn the agent opened itself. */
+async function appendReports(
+  journal: Relaunched['journal'],
+  fence: number,
+  name: string,
+  count: number
+) {
+  for (let n = 0; n < count; n++) {
+    const clientMessageId = `${name}-${n}`
+    const turnItemId = agentJournalSubmissionKey(clientMessageId)
+    const spoke = n % 2 === 0
+    await journal.appendItem(
+      { provider: 'orca', clientMessageId },
+      {
+        kind: 'turn',
+        turnId: clientMessageId,
+        userItemId: turnItemId,
+        state: 'completed',
+        outcome: 'success',
+        startedAt: NOW,
+        completedAt: NOW,
+        ...(spoke ? { originCallIds: ['call'] } : {})
+      },
+      { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+    if (spoke) {
+      await journal.appendItem(
+        { provider: 'orca', clientMessageId: `${clientMessageId}-reply` },
+        { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'Task done' }] },
+        { fence, turnScope: { kind: 'turn', turnItemId } }
+      )
+    }
+  }
+}
+
+it.each([
+  [false, 0],
+  [true, 0],
+  [false, 7],
+  [true, 7]
+])(
+  'records only accounts that worked across a second refusal (reply %s, %i reports)',
+  async (worked, reports) => {
     const chat = await manualPickChat({ switchingOn: true })
     const journal = await chat.journal()
     const note = (name: string) =>
@@ -312,6 +352,7 @@ it.each([false, true])(
       )
       return sent!.clientMessageId
     }
+    await appendReports(journal, chat.fence(), 'report-a', reports)
     const b = await send('b', 1_000)
     const second = {
       name: 'second',
@@ -336,6 +377,7 @@ it.each([false, true])(
       )
     }
     await appendUsageLimitedTurn(journal, { ...second, resetsAt: RESET })
+    await appendReports(journal, chat.fence(), 'report-b', reports)
     const c = await send('c', 40_000)
     await completeTurn(chat.current, journal, chat.fence, c, NOW + 65_000, 'third')
     await eventually(async () =>
@@ -394,12 +436,15 @@ it('recovers a missing move after a restart and leaves a committed move alone', 
   expect(chat.current.dispatch).toHaveBeenCalledTimes(1)
 })
 
-it.each(['Continue', 'new message'] as const)(
+it.each(['Continue', 'new message', 'held message'] as const)(
   'records the move when %s wins the race with auto-continue',
   async (action) => {
     const chat = await manualPickChat({ switchingOn: true, continueOn: false })
     const journal = await chat.journal()
     const cut = (await journal.reads.usageLimitCut())!
+    const { host, current, fence } = chat
+    const actions = queueActions({ host, current, fence, journal })
+    const held = action === 'held message' ? await actions.queue('Check the build') : undefined
     const writer = createAutomaticSwitchNoteWriter(
       chat.host,
       () => true,
@@ -427,21 +472,28 @@ it.each(['Continue', 'new message'] as const)(
         agentJournalSubmissionKey(automaticSwitchNoteClientMessageId(cut.turnItemId))
       )
     expect(await note()).toBeFalsy()
-    const id = hostTestOperationId()
-    const body = hostTestMessage(
-      signedOut ? NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE : 'Check the build'
-    )
-    const fields = {
-      body: agentSessionMessagePayload(body),
-      ...(signedOut ? { usageLimitContinuationOfTurnItemId: cut.turnItemId } : {})
+    let id = hostTestOperationId()
+    if (held) {
+      await chat.pass(1_000, reading(0, NOW + 1_000))
+      expect(await actions.send(held)).toBe('done')
+      const { submissions } = await readTestJournalSnapshot(journal)
+      id = submissions.find(({ queuedMessageId }) => queuedMessageId === held)!.clientMessageId
+    } else {
+      const body = hostTestMessage(
+        signedOut ? NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE : 'Check the build'
+      )
+      const fields = {
+        body: agentSessionMessagePayload(body),
+        ...(signedOut ? { usageLimitContinuationOfTurnItemId: cut.turnItemId } : {})
+      }
+      const result = await chat.host.send(QUEUED_RIG_CALLER, {
+        envelope: chat.current.envelope(fields, 'agentSession.send', id),
+        ...fields,
+        body,
+        userSend: true
+      })
+      expect(result.ok).toBe(true)
     }
-    const result = await chat.host.send(QUEUED_RIG_CALLER, {
-      envelope: chat.current.envelope(fields, 'agentSession.send', id),
-      ...fields,
-      body,
-      userSend: true
-    })
-    expect(result.ok).toBe(true)
     await eventually(async () =>
       expect((await chat.current.submission(id))?.handedOverAt).toBeDefined()
     )
