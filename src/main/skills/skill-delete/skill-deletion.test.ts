@@ -294,6 +294,37 @@ describe('deleteSkills', () => {
     expect(await exists(reviewFile)).toBe(true)
   })
 
+  // Creating a file link needs a privilege on Windows.
+  it.skipIf(process.platform === 'win32')(
+    'keeps a pack folder while a selected skill linked to a file in it changed since the list was read',
+    async () => {
+      const { home, stateDirectory } = await fixture()
+      const skillsRoot = join(home, '.claude', 'skills')
+      const packFile = join(skillsRoot, 'pack', 'SKILL.md')
+      const sourceFile = join(skillsRoot, 'pack', 'source.md')
+      const linkFile = join(skillsRoot, 'linked', 'SKILL.md')
+      await mkdir(join(packFile, '..'), { recursive: true })
+      await mkdir(join(linkFile, '..'), { recursive: true })
+      await writeFile(packFile, '---\nname: pack\ndescription: Pack\n---\n')
+      await writeFile(sourceFile, '---\nname: linked\ndescription: Linked\n---\n')
+      await symlink(sourceFile, linkFile)
+      const [pack] = (await request(packFile)).skills
+      const [linked] = (await request(linkFile)).skills
+
+      const result = await run(home, stateDirectory, {
+        operationId: 'op',
+        skills: [
+          { ...pack, id: 'pack' },
+          { ...linked, id: 'linked', updatedAt: 1 }
+        ]
+      })
+
+      expect(result.skills.map((skill) => skill.status)).toEqual(['skipped', 'skipped'])
+      expect(await exists(packFile)).toBe(true)
+      expect(await exists(sourceFile)).toBe(true)
+    }
+  )
+
   it('restores every staged placement when a later rename fails', async () => {
     const { home, stateDirectory, canonicalDirectory, file } = await fixture()
     const aliasDirectory = join(home, '.claude', 'skills', 'demo')

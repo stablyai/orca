@@ -192,8 +192,7 @@ export async function buildSkillDeletePlan(
   const kept = keptWithChangedSkills(
     planned.filter((entry) => entry.blocked === 'stale' || changedIds.has(entry.id)),
     enclosingSkills,
-    copiesIn(requested, planned),
-    semantics
+    copiesIn(requested, planned)
   )
   const skills = planned.map((entry): SkillDeletePlanEntry => {
     if (entry.blocked || !kept.has(entry)) {

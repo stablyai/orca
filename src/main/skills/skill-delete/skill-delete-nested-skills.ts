@@ -37,14 +37,13 @@ export function enclosingSkillsIn(
 export function keptWithChangedSkills(
   changed: readonly SkillDeletePlanEntry[],
   enclosingSkills: (path: string) => SkillDeletePlanEntry[],
-  copiesOf: (entry: SkillDeletePlanEntry) => SkillDeletePlanEntry[],
-  semantics: SkillPathSemantics
+  copiesOf: (entry: SkillDeletePlanEntry) => SkillDeletePlanEntry[]
 ): Set<SkillDeletePlanEntry> {
-  const { dirname } = semantics.sep === '\\' ? pathWin32 : pathPosix
   const kept = new Set(changed)
   // Entries added on the way are visited too.
   for (const entry of kept) {
-    for (const other of [...enclosingSkills(dirname(entry.canonicalPath)), ...copiesOf(entry)]) {
+    // From the file itself: a linked SKILL.md can sit directly in another skill's folder.
+    for (const other of [...enclosingSkills(entry.canonicalPath), ...copiesOf(entry)]) {
       kept.add(other)
     }
   }
