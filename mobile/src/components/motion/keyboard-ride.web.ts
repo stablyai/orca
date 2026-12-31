@@ -30,7 +30,12 @@ const translatedY = (element: Element): number =>
 function readingPartsOf(column: HTMLElement) {
   const child = column.firstElementChild
   const body = child instanceof HTMLElement ? child : column
-  const walker = document.createTreeWalker(body, NodeFilter.SHOW_ELEMENT)
+  // A fading copy of what just left the chat comes first and is gone in a moment.
+  const walker = document.createTreeWalker(body, NodeFilter.SHOW_ELEMENT, (node) =>
+    node instanceof Element && node.getAttribute('aria-hidden') === 'true'
+      ? NodeFilter.FILTER_REJECT
+      : NodeFilter.FILTER_ACCEPT
+  )
   let scroller: HTMLElement | null = null
   for (let node: Node | null = body; node !== null; node = walker.nextNode()) {
     if (!(node instanceof HTMLElement)) {
@@ -66,6 +71,10 @@ function createKeyboardRide(
   let riding: ReturnType<typeof keyboardMotion> | undefined
   let release: (() => void) | null = null
   let resizes: ResizeObserver | null = null
+  /** What `wayLeft` said as the ride set off, and last. */
+  let aimed = 0
+  let way = 0
+  let watching: number | null = null
 
   const announce = () => scroller.dispatchEvent(new Event(KEYBOARD_RIDE_LAID, { bubbles: true }))
   const writePadding = () => {
@@ -89,6 +98,10 @@ function createKeyboardRide(
     motions = []
     resizes?.disconnect()
     resizes = null
+    if (watching !== null) {
+      cancelAnimationFrame(watching)
+      watching = null
+    }
     body.style.overflow = scroller.style.top = ''
   }
   const settle = () => {
@@ -106,12 +119,20 @@ function createKeyboardRide(
     element: HTMLElement,
     from: number,
     to: number,
-    { duration, startTime }: { duration: number; startTime: number | null }
+    { duration, startTime }: { duration: number; startTime: number | null },
+    also?: KeyframeEffectOptions
   ) => {
     const motion = element.animate(
       [{ transform: `translateY(${from}px)` }, { transform: `translateY(${to}px)` }],
-      { duration, easing: EASING, fill: 'both' }
+      { duration, easing: EASING, fill: 'both', ...also }
     )
+    motion.onfinish = () => {
+      followLate()
+      // The last of several to end lands them; by the next one's turn there are none.
+      if (motions.includes(motion) && motions.every((each) => each.playState === 'finished')) {
+        flushSync(land)
+      }
+    }
     if (startTime !== null) {
       // The keys are on their way, so whatever this took to get drawn is skipped, not added.
       motion.startTime = startTime
@@ -145,11 +166,27 @@ function createKeyboardRide(
     return end - now
   }
   /** The box can grow on the way, as it does when tapped, and use up room the ride had counted on. */
-  const keepAiming = (aimed: number) => {
-    resizes = new ResizeObserver(() => {
-      scroller.style.top = `${wayLeft() - aimed}px`
-    })
-    resizes.observe(scroller)
+  const aimAgain = () => {
+    first = readingPartsOf(column).first
+    way = wayLeft()
+    scroller.style.top = `${way - aimed}px`
+  }
+  /** A sent message kept its place, and the turn it waited for ended on the way. */
+  const followLate = () => {
+    if (following || !isFollowing?.()) {
+      return
+    }
+    following = true
+    const before = way
+    aimAgain()
+    if (way !== before) {
+      const timing = { duration: riding?.ms ?? 0, startTime: null }
+      slide(scroller, before - way, 0, timing, { fill: 'none', composite: 'add' })
+    }
+  }
+  const watch = () => {
+    followLate()
+    watching = requestAnimationFrame(watch)
   }
   const to = (next: { pad: number; floor: number; below: number }) => {
     const dragged = takeDraggedKeyboardInset()
@@ -184,17 +221,19 @@ function createKeyboardRide(
     }
     const from = laid - shown
     const lift = laid - next.pad
-    const way = wayLeft()
+    way = aimed = wayLeft()
     const scrollerFrom = drawn - transcriptTop() - from
     const scrollerTo = way - lift
     if (Math.abs(scrollerFrom) >= 0.5 || Math.abs(scrollerTo) >= 0.5) {
       body.style.overflow = scroller === body ? '' : 'hidden'
       slide(scroller, scrollerFrom, scrollerTo, timing)
     }
-    slide(column, from, lift, timing).onfinish = () => flushSync(land)
+    slide(column, from, lift, timing)
     release ??= startKeyboardRide(land)
-    if (following && lift !== 0) {
-      keepAiming(way)
+    if (lift !== 0) {
+      resizes = new ResizeObserver(aimAgain)
+      resizes.observe(scroller)
+      watching = requestAnimationFrame(watch)
     }
   }
   return { to, settle, dragSettled: writePadding }

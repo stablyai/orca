@@ -431,6 +431,15 @@ const ANTIGRAVITY_UNREADABLE_USAGE_OUTCOMES = [
 ] as const satisfies readonly ('ok' | UsageRateLimitFailureKind)[]
 
 export const automaticAccountSwitchEventSchemas = {
+  automation_limit_run_ended: lazyZodSchema(() =>
+    z
+      .object({
+        provider: automaticAccountSwitchProviderSchema,
+        run: z.enum(['chat', 'bot']),
+        result: z.enum(['completed', 'failed', 'not_delivered', 'timed_out'])
+      })
+      .strict()
+  ),
   automatic_account_switch_attempt: lazyZodSchema(() =>
     z.union([
       automaticAccountSwitchAttemptSchema,
