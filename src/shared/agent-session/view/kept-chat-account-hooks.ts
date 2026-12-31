@@ -220,18 +220,25 @@ export function createKeptChatAccountHooks({
     useEffect(() => {
       startRef.current = start
     })
-    // The one start nobody presses: this terminal's own account was signed out here and is back.
-    const signedOut = useRef<KeptChatAccount>(undefined)
+    // The refusal can outlive the view that saw the account signed out.
+    const attempted = useRef<KeptChatAccount>(undefined)
     useEffect(() => {
+      if (answered?.state === 'signed_out') {
+        attempted.current = undefined
+      }
       if (answered?.state !== 'signed_in') {
-        signedOut.current = answered?.state === 'signed_out' ? answered : undefined
         return
       }
-      const { conversationId, accountId } = signedOut.current ?? {}
-      signedOut.current = undefined
-      if (conversationId === answered.conversationId && accountId === answered.accountId) {
-        startRef.current(answered)
+      const prior = attempted.current
+      if (
+        prior &&
+        prior.conversationId === answered.conversationId &&
+        prior.accountId === answered.accountId
+      ) {
+        return
       }
+      attempted.current = answered
+      startRef.current(answered)
     }, [answered])
     const account = answered && answered.state !== 'signed_in' ? answered : null
     return {
