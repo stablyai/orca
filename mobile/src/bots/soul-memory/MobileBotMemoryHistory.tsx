@@ -212,10 +212,7 @@ export function MobileBotMemoryHistory(props: {
   return (
     <>
       {soul ? (
-        <SectionHeader
-          variant="prominent"
-          title={t('settings.bots.memoryTabs.history', 'History')}
-        />
+        <SectionHeader variant="prominent" title={t('bots.memory.tabHistory', 'History')} />
       ) : null}
       {groups.map((group) => (
         <View key={group.day}>

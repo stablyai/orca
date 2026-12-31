@@ -3,6 +3,7 @@
 // whether it was saved; Orca never writes it a second time.
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
+import { diffArrays } from 'diff'
 import { applyBotMemoryChange, botMemoryChange } from '#shared/bot-memory-lines'
 import type { Bot } from '#shared/bot-types'
 import type { BotMemoryHistoryView } from '#shared/bots/soul-memory/bot-memory-history'
@@ -75,10 +76,7 @@ export class BotWishes {
           id,
           at: decided!.at,
           by: { kind: 'owner' as const, approved: { by: decided!.name ?? decided!.by, askedBy } },
-          change: {
-            added: linesOnlyIn(decided!.text?.after, decided!.text?.before),
-            removed: linesOnlyIn(decided!.text?.before, decided!.text?.after)
-          },
+          change: changedLines(decided!.text),
           undoable: false,
           chat: null,
           title
@@ -194,7 +192,7 @@ export class BotWishes {
 
   private async saveText(
     wish: StoredWish,
-    { text, name }: NonNullable<StoredWish['saving']>
+    { text, by, name }: NonNullable<StoredWish['saving']>
   ): Promise<boolean> {
     const bot = this.botOf(wish.botId)
     try {
@@ -203,7 +201,7 @@ export class BotWishes {
       }
       const author = {
         kind: 'owner',
-        approved: { by: name, askedBy: wish.askedBy }
+        approved: { by: name ?? by, askedBy: wish.askedBy }
       } as const
       await this.deps.memory.change(bot.id, botHomeFolder(bot), author, (today) => {
         const change = botMemoryChange(text.before, text.after)
@@ -253,16 +251,15 @@ export class BotWishes {
   }
 }
 
-/** The lines `text` has more often than `other`: what an edit names may have been there already. */
-function linesOnlyIn(text = '', other = '') {
-  const rest = other.split(/\r?\n/)
-  return text.split(/\r?\n/).flatMap((line) => {
-    const at = rest.indexOf(line)
-    if (at !== -1) {
-      rest.splice(at, 1)
-    }
-    return at === -1 && line.trim() ? [{ line, after: null }] : []
-  })
+/** What a yes really changed: some of what a request names may have been there already. */
+function changedLines({ before, after } = { before: '', after: '' }) {
+  const hunks = diffArrays(before.split(/\r?\n/), after.split(/\r?\n/))
+  const of = (kind: 'added' | 'removed') =>
+    hunks
+      .flatMap((hunk) => (hunk[kind] ? hunk.value : []))
+      .filter((line) => line.trim())
+      .map((line) => ({ line, after: null }))
+  return { added: of('added'), removed: of('removed') }
 }
 
 const fileOf = (bot: Bot, { file }: Pick<StoredWish, 'file'>): string =>

@@ -33,7 +33,7 @@ const StoredWish = lazyZodSchema(() =>
       .object({
         by: z.string().nullable(),
         /** `by`, or the owner's name then, for a history. */
-        name: z.string().nullable(),
+        name: z.string().nullable().optional(),
         at: z.number(),
         text: z.object({ before: z.string(), after: z.string() })
       })
