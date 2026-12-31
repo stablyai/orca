@@ -88,7 +88,8 @@ describe('settings:set validation and restart persistence (STA-6266)', () => {
       notifications: { customSoundVolume: 999 },
       terminalQuickCommandsUnavailable: [{ prototype: 'bad' }],
       keybindings: { foo: Object.assign([], { length: 1 }) },
-      nativeChatSessionOptions: { codex: { interactive: { model: 42 } } }
+      nativeChatSessionOptions: { codex: { interactive: { model: 42 } } },
+      unifiedSidebarView: { threadGroupBy: 'workspace-status' }
     }
     const badFix = {
       agentId: 'codex',
@@ -103,13 +104,7 @@ describe('settings:set validation and restart persistence (STA-6266)', () => {
       activeProject: null,
       lastViewByProject: { constructor: { viewId: 'x' } }
     }
-    const badNonPlain: unknown[] = [
-      null,
-      undefined,
-      ['theme'],
-      new Date(0),
-      new Map([['theme', 'dark']])
-    ]
+    const badNonPlain = [null, undefined, ['theme'], new Date(0), new Map([['theme', 'dark']])]
     const invalidPayloads: unknown[] = [
       ...badNonPlain,
       ...Object.entries(badSingle).map(([k, v]) => ({ [k]: v })),
@@ -199,7 +194,7 @@ describe('settings:set validation and restart persistence (STA-6266)', () => {
       await sendRaw(store, { nativeChatSessionOptions: opts })
     }
     const clears = Object.fromEntries(
-      'editorFontSize editorFontWeight editorLineHeight avatarGenerationAgent terminalColorOverrides terminalMinimumContrastRatio'
+      'editorFontSize editorFontWeight editorLineHeight avatarGenerationAgent terminalColorOverrides terminalDefaultShellArgs terminalMinimumContrastRatio terminalWordSeparator'
         .split(' ')
         .map((k) => [k, undefined])
     )
@@ -229,9 +224,9 @@ describe('settings:set validation and restart persistence (STA-6266)', () => {
     await flushClose(store)
     const r = createStore().getSettings()
     expect(r).toMatchObject({ ...expected, activeRuntimeEnvironmentId: null })
-    expect(
-      r.nativeChatAppearance ?? r.editorFontSize ?? r.terminalMinimumContrastRatio
-    ).toBeUndefined()
+    for (const k of ['nativeChatAppearance', ...Object.keys(clears)]) {
+      expect(Reflect.get(r, k)).toBeUndefined()
+    }
     expect(r.telemetry?.installId).not.toBe('spoofed')
     // aiVaultSearch nullable range: admits null, 1, and 30 across restart while rejecting -1.
     await expect(
@@ -267,21 +262,26 @@ describe('settings:set validation and restart persistence (STA-6266)', () => {
     Object.assign(settled.settings, {
       voice: { ...settled.settings.voice, enabled: false, future: true },
       nativeChatAppearance: { fontSize: 16, future: true },
+      unifiedSidebarView: { threadGroupBy: 'workspace-status', newChatsStartIn: 'last' },
+      sourceControlAi: { ...settled.settings.sourceControlAi, futurePreference: 'keep' },
       customAcpAgents: [acp1, acp2],
       customCliAgents: [cli1, cli2],
       githubProjects: gh
     })
     writePersistedStateJson(dataFile(), JSON.stringify(settled))
     const store = createStore()
-    const voice = store.getSettings().voice!
-    expect(resolveHostOwnedSetting(store.getSettings(), 'customAcpAgents')).toEqual([acp1, acp2])
-    expect(resolveHostOwnedSetting(store.getSettings(), 'customCliAgents')).toEqual([cli1, cli2])
+    const cur = store.getSettings()
+    expect(resolveHostOwnedSetting(cur, 'customAcpAgents')).toEqual([acp1, acp2])
+    expect(resolveHostOwnedSetting(cur, 'customCliAgents')).toEqual([cli1, cli2])
     // Reject transferring project 2's future key onto project 1 or attaching it onto brand-new project 3.
     const acp = (x: unknown) => ({ customAcpAgents: [x] })
     const cli = (x: unknown) => ({ customCliAgents: [x] })
     const rejected: readonly (readonly [string, unknown])[] = [
-      ['voice', { voice: { ...voice, bogus: 1 } }],
-      ['voice', { voice: { ...voice, future: false } }],
+      ['voice', { voice: { ...cur.voice, bogus: 1 } }],
+      ['voice', { voice: { ...cur.voice, future: false } }],
+      ['sourceControlAi', { sourceControlAi: { ...cur.sourceControlAi, futurePreference: 'bad' } }],
+      ['sourceControlAi', { sourceControlAi: { ...cur.sourceControlAi, bogus: 1 } }],
+      ['commitMessageAi', { commitMessageAi: { ...cur.commitMessageAi, bogus: 1 } }],
       ['nativeChatAppearance', { nativeChatAppearance: { bogus: 1 } }],
       ['customAcpAgents', acp({ ...acp1, future: false })],
       ['customAcpAgents', acp({ ...acp2, future: 'new' })],
@@ -299,12 +299,16 @@ describe('settings:set validation and restart persistence (STA-6266)', () => {
     }
     expect(SettingsUpdate.safeParse(cli({ ...cli2, future: 'new' })).success).toBe(false)
     expect(SettingsUpdate.safeParse(acp({ ...acp2, future: 'new' })).success).toBe(false)
+    const cm = { ...cur.commitMessageAi!, futurePreference: 'keep' }
+    const cmOk = (p: object) =>
+      isValidGlobalSettingValue('commitMessageAi', { ...cm, ...p }, 'write', cm)
+    expect([cmOk({ enabled: false }), cmOk({ futurePreference: 'bad' })]).toEqual([true, false])
     // Same-row rename omits future, permissionModes.futurePerm, and registry.futureReg; unpinning p1 shifts p2 to index 0.
     await set(store, {
-      voice: { ...voice, enabled: true },
-      nativeChatAppearance: resetNativeChatAppearanceSettings(
-        store.getSettings().nativeChatAppearance
-      ),
+      voice: { ...cur.voice!, enabled: true },
+      nativeChatAppearance: resetNativeChatAppearanceSettings(cur.nativeChatAppearance),
+      unifiedSidebarView: { ...cur.unifiedSidebarView, newChatsStartIn: 'new' },
+      sourceControlAi: { ...cur.sourceControlAi!, enabled: false },
       customAcpAgents: [
         { ...acp2, name: 'Other Edited' },
         { ...acpBase, name: 'Renamed', permissionModes: { ask: 'ask' }, registry: reg }
@@ -321,6 +325,8 @@ describe('settings:set validation and restart persistence (STA-6266)', () => {
     expect(loaded.settings).toMatchObject({
       voice: { enabled: true, future: true },
       nativeChatAppearance: { future: true },
+      unifiedSidebarView: { threadGroupBy: 'workspace-status', newChatsStartIn: 'new' },
+      sourceControlAi: { enabled: false, futurePreference: 'keep' },
       customAcpAgents: [
         { ...acp2, name: 'Other Edited' },
         { ...acp1, name: 'Renamed' }
@@ -333,12 +339,9 @@ describe('settings:set validation and restart persistence (STA-6266)', () => {
     })
     // Intentional removal of optional sections and sibling rows stays removed while row extras survive.
     const store2 = createStore()
-    await set(store2, {
-      customAcpAgents: [{ id: 'myagent', name: 'Stripped', command: 'other', args: [] }]
-    })
-    expect(store2.getSettings().customAcpAgents).toEqual([
-      { id: 'myagent', name: 'Stripped', command: 'other', args: [], future: true }
-    ])
+    const stripped = { id: 'myagent', name: 'Stripped', command: 'other', args: [] }
+    await set(store2, { customAcpAgents: [stripped] })
+    expect(store2.getSettings().customAcpAgents).toEqual([{ ...stripped, future: true }])
   })
   it('reads current theme after an overlapping flush and visits agentDefaultEnv entries once', async () => {
     let envReads = 0
