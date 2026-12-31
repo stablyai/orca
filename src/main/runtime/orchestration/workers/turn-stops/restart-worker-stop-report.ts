@@ -11,7 +11,7 @@ import { crashCutResumeMarker } from '../../../../native-chat/agent-session-wire
 import { restartCutOfMarker } from '../../../../native-chat/agent-session-wire/recovery/structured-agent-session-restart-witnesses'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { StructuredAgentSessionRestartCut } from '../../../../native-chat/agent-session-wire/recovery/structured-agent-session-restart-resume-contract'
-import { PrioritySemaphore } from '../../../../../shared/concurrency/priority-semaphore'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import {
   reportSavedInterruption,
   type RestartWorkerChats,

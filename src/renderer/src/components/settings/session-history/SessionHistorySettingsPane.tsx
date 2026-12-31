@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   AiVaultSearchSettingsSchema,
   resolveAiVaultSearchSettings
-} from '../../../../../shared/ai-vault/search/ai-vault-search-settings'
+} from '#shared/ai-vault/search/ai-vault-search-settings'
 import {
   getLocalExecutionHostLabel,
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { getHostDisplayLabelOverrides } from '#shared/execution-host/host-setting-overrides'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -38,7 +38,7 @@ import { useSessionSearchStatus } from '../../session-search/use-session-search-
 import { useRuntimeEnvironmentCatalog } from '../runtime-environments/catalog/use-runtime-environment-catalog'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { isWslHostRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { isWslHostRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { wslHostSessionSearchConnection } from './session-search-wsl-hosts'
 
 export function SessionHistorySettingsPane({

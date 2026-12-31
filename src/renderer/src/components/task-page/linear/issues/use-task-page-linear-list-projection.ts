@@ -5,6 +5,7 @@ import { LINEAR_ISSUE_LIST_MAX } from '../../../../../../shared/linear/issue-rea
 export function useTaskPageLinearListProjection(
   groups: Pick<
     TaskPageGroups,
+    | 'accountScope'
     | 'linearIssueList'
     | 'linearView'
     | 'linearProject'
@@ -13,11 +14,18 @@ export function useTaskPageLinearListProjection(
     | 'activeLinearList'
   >
 ) {
-  const { setLinearIssueLimit, appliedLinearSearch } = groups.linearIssueList
+  const { setLinearIssueLimit, appliedLinearSearch, linearError, linearErrorIsPartial } =
+    groups.linearIssueList
+  const { selectedLinearWorkspaceId } = groups.accountScope
   const { linearMode } = groups.linearView
-  const { selectedLinearProject, linearProjectTab, setLinearProjectIssueLimit } =
-    groups.linearProject
-  const { selectedLinearCustomView, setLinearCustomViewIssueLimit } = groups.linearCustomViews
+  const {
+    selectedLinearProject,
+    linearProjectTab,
+    linearProjectIssuesError,
+    setLinearProjectIssueLimit
+  } = groups.linearProject
+  const { selectedLinearCustomView, linearCustomViewContentsError, setLinearCustomViewIssueLimit } =
+    groups.linearCustomViews
   const { linearTeamSelection } = groups.linearTeamPicker
   const {
     activeLinearIssueError,
@@ -46,7 +54,16 @@ export function useTaskPageLinearListProjection(
     linearMode,
     linearTeamSelection
   ])
-  const loadsWholeList = activeLinearIssueCanRequestMore && !activeLinearIssueError
+  // In 'all', the error can be one workspace's, which must not stop paging the others.
+  const activeLinearIssueReadFailed =
+    selectedLinearWorkspaceId !== 'all'
+      ? activeLinearIssueError !== null
+      : selectedLinearProject && linearProjectTab === 'issues'
+        ? linearProjectIssuesError !== null
+        : selectedLinearCustomView?.model === 'issue'
+          ? linearCustomViewContentsError !== null
+          : linearError !== null && !linearErrorIsPartial
+  const loadsWholeList = activeLinearIssueCanRequestMore && !activeLinearIssueReadFailed
   const setActiveLinearIssueLimit =
     selectedLinearProject && linearProjectTab === 'issues'
       ? setLinearProjectIssueLimit

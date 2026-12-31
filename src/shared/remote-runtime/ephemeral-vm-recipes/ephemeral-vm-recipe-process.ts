@@ -10,7 +10,7 @@ import { childProcessHasExited } from '@orca/process-host/process-tree-terminati
 import { GrowingByteBuffer } from '@orca/process-host/growing-byte-buffer'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 
-export const DEFAULT_MAX_CAPTURE_BYTES = 1024 * 1024
+const DEFAULT_MAX_CAPTURE_BYTES = 1024 * 1024
 const CANCEL_FORCE_KILL_DELAY_MS = 5_000
 
 export type ProcessRunResult = {
@@ -180,7 +180,7 @@ export async function runRecipeCommand(args: {
 }
 
 /** No production caller overrides the cap, so odd values are clamped rather than coerced per chunk. */
-export function clampRecipeCaptureBytes(value: number | undefined): number {
+function clampRecipeCaptureBytes(value: number | undefined): number {
   if (value === undefined || Number.isNaN(value)) {
     return DEFAULT_MAX_CAPTURE_BYTES
   }

@@ -4,8 +4,8 @@ import { resolveLinearIssueAttributeFilterPrimaryTeam } from '@/components/task-
 import {
   type LinearIssueAttributeFilter,
   linearIssueAttributeFilterSignature
-} from '../../../../../../shared/linear/issue-attribute-filter'
-import { setLinearWorkspaceIssueFilter } from '../../../../../../shared/linear/issue-view-resume-state'
+} from '#shared/linear/issue-attribute-filter'
+import { setLinearWorkspaceIssueFilter } from '#shared/linear/issue-view-resume-state'
 import { LINEAR_ITEM_LIMIT } from '../../task-page-source-context'
 import {
   type LinearPrimaryTeamObservation,

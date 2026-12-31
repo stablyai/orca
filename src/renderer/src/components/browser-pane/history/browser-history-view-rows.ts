@@ -8,7 +8,7 @@ import type { BrowserAddressBarSuggestion } from '../assemble-chrome/address-bar
 
 export type BrowserHistoryClearRange = 'hour' | 'today' | 'all'
 
-export type BrowserHistoryDay = {
+type BrowserHistoryDay = {
   /** Local midnight of the day, which also orders the groups. */
   startsAt: number
   rows: BrowserAddressBarSuggestion[]

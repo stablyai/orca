@@ -10,7 +10,7 @@ import { isTabPaneTreeHeld } from '../intents/layout-owner-pane-tree-holds'
 type TerminalLayouts = AppState['terminalLayoutsByTabId']
 
 /** `layouts` with the frames' trees of `keys`, and the workspaces a held tab still keeps waiting. */
-export function terminalLayoutsWithFramePaneTrees(
+function terminalLayoutsWithFramePaneTrees(
   layouts: TerminalLayouts,
   cache: WorkspaceLayoutCache,
   keys: Iterable<string>,

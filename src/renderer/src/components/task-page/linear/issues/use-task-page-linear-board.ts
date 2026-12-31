@@ -208,16 +208,14 @@ export function useTaskPageLinearBoard(
   }
 }
 
-export function getLinearStatusSectionState(
-  section: LinearGroupSection
-): LinearIssue['state'] | null {
+function getLinearStatusSectionState(section: LinearGroupSection): LinearIssue['state'] | null {
   if (!section.key.startsWith('status:')) {
     return null
   }
   return section.issues[0]?.state ?? null
 }
 
-export function findLinearWorkflowStateForStatus(
+function findLinearWorkflowStateForStatus(
   states: LinearWorkflowState[],
   targetState: LinearIssue['state']
 ): LinearWorkflowState | undefined {

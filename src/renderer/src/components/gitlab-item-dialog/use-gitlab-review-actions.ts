@@ -9,8 +9,8 @@ import type {
   GitLabAssignableUser,
   GitLabMRReviewersUpdateResult,
   GitLabWorkItem
-} from '../../../../shared/gitlab/gitlab-types'
-import { getGitLabContextLineOldNumber } from '../../../../shared/gitlab/mr-inline-comment-position'
+} from '#shared/gitlab/gitlab-types'
+import { getGitLabContextLineOldNumber } from '#shared/gitlab/mr-inline-comment-position'
 import {
   dedupeGitLabUsers,
   gitLabUserKey,

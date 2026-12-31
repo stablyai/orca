@@ -10,7 +10,7 @@ import {
   GIT_HISTORY_REMOTE_REF_COLOR
 } from './git-history-types'
 
-type GitHistoryGraphNode = {
+export type GitHistoryGraphNode = {
   id: string
   color: GitHistoryGraphColorId
 }

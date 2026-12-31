@@ -1,5 +1,5 @@
 import { AppState } from 'react-native'
-import type { StructuredAgentSessionLiveTextViewer } from '../../../../../src/shared/agent-session/view/live-read/structured-agent-session-live-text-viewer'
+import type { StructuredAgentSessionLiveTextViewer } from '#shared/agent-session/view/live-read/structured-agent-session-live-text-viewer'
 import { currentAppStateStatus } from '../../../platform/app-state-status'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { callAgentSession } from './mobile-structured-agent-session-rpc'

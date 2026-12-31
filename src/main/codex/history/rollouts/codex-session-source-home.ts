@@ -1,4 +1,5 @@
 import { homedir } from 'node:os'
+import { withoutPastedWindowsPathWrapping } from '#shared/file-access/typed-wsl-host-path'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { expandLeadingHomePath } from '../../../filesystem/home-path-expansion'
 
@@ -13,6 +14,7 @@ export function resolveHostCodexSessionSourceHome(
 }
 
 function normalizeSourceHome(value: string | undefined): string | undefined {
-  const trimmed = value?.trim()
+  // Pasted "Copy as path" quotes would make the path read as relative.
+  const trimmed = value && withoutPastedWindowsPathWrapping(value).trim()
   return trimmed ? trimmed : undefined
 }
