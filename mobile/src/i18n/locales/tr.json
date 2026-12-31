@@ -1900,6 +1900,7 @@
       "title": "Yüklenemedi",
       "generic": "Bir sorun oluştu. Tekrar deneyin.",
       "unreachable": "Bilgisayarınıza ulaşılamadı. Tekrar deneyin.",
+      "stillLoading": "Orca bilgisayarınızda hâlâ yükleniyor. Birazdan tekrar deneyin.",
       "denied": "Bilgisayarınız Orca’ya bunun için izin vermedi.",
       "exists": "Bu adda bir öğe zaten var.",
       "missing": "Bu artık bilgisayarınızda değil.",
@@ -2133,7 +2134,7 @@
       "serverTooLarge": "{{name}}: listelenemeyecek kadar çok çalışma alanı"
     },
     "hostProtocolGate": {
-      "checkingCompatibility": "Sunucu uyumluluğu kontrol ediliyor"
+      "checkingCompatibility": "Bilgisayar kontrol ediliyor"
     },
     "hostRouteNoticeBanner": {
       "dismissNotice": "Bildirimi kapat"
@@ -3701,7 +3702,8 @@
     "worktreeDelete": {
       "trustArchiveScriptFailed": "Arşiv betiğine güvenilemedi.",
       "keptUnconfirmed": "Git ile kontrol edilemedi, bu yüzden Orca çalışma alanını korudu.",
-      "keptListed": "Git bu yolda bir checkout listelediği için Orca çalışma alanını korudu."
+      "keptListed": "Git bu yolda bir checkout listelediği için Orca çalışma alanını korudu.",
+      "archiveScriptChanged": "Arşiv betiği çalışmadı: orca.yaml siz onayladıktan sonra değişti. Çalışma alanı korundu. Yeni betiği incelemek için yeniden silin."
     }
   },
   "navigation": {
@@ -5188,7 +5190,7 @@
     },
     "presentation": {
       "loadingTabs": "Sekmeler yükleniyor",
-      "tapToRetry": "{{status}} — yeniden denemek için dokunun"
+      "tapToRetry": "{{status}} · Yeniden dene"
     },
     "documentReaders": {
       "markdownFailed": "Markdown yüklenemedi",
@@ -6620,6 +6622,8 @@
       "loadGitLabTasksFailed": "GitLab görevleri yüklenemedi",
       "loadGitHubTasksFailed": "GitHub görevleri yüklenemedi",
       "loadLinearContextFailed": "Linear bağlamı yüklenemedi",
+      "linearCredentialLocked": "Kayıtlı Linear kimlik bilgisinin şifresi çözülemedi. Anahtar zinciri erişimine izin verin veya Linear’ı yeniden bağlayın.",
+      "loadLinearIssuesFailed": "Linear sorunları yüklenemedi. Tekrar deneyin.",
       "loadMoreGitHubTasksFailed": "Daha fazla GitHub görevi yüklenemedi",
       "loadTasksFailed": "Görevler yüklenemedi",
       "updateIssueSourceFailed": "Sorun kaynağı güncellenemedi",
@@ -6734,7 +6738,7 @@
   },
   "webShell": {
     "shellStateScreen": {
-      "checkingHost": "Sunucu kontrol ediliyor",
+      "checkingHost": "Bilgisayar kontrol ediliyor",
       "connectToDownload": "Uygulamanın son sürümünü indirmek için bu sunucuya bağlanın",
       "documentLoadFailed": "İndirilen uygulama açılamadı.",
       "downloadFailed": "Uygulamanın son sürümü bu sunucudan indirilemedi.",
@@ -7076,6 +7080,7 @@
       "earlierRunQueued": "Önceki zamanlanmış bir çalıştırma hâlâ başlamayı beklediğinden Orca bunu atladı.",
       "mailSenderNotConfirmed": "Yeni bir e-posta bu kuralla eşleşti ancak Orca, Gmail'in denetimlerinden göndereni doğrulayamadığı için atlandı.",
       "chatMoveInProgress": "Bu sohbet taşınıyor. Mesaj gönderilmedi.",
+      "gitIndexLocked": "Git'in index.lock dosyası bu çalışma alanını engellediği için Orca bu çalıştırmayı atladı. Git'in bitmesini bekleyin. Burada çalışan bir Git komutu yoksa dosyayı silip yeniden deneyin. Dosyayı bulmak için çalışma alanında şunu çalıştırın: git rev-parse --git-path index.lock",
       "sessionBusy": "Oturum meşgul",
       "precheckDidNotExit": "Ön kontrol {{seconds}} sn içinde bitmedi.",
       "newWorkspaceDidNotStart": "Yeni çalışma alanı ve ajanı {{seconds}} sn içinde başlamadı.",
@@ -7643,6 +7648,7 @@
         "slackRefusedReason": "Slack uygulamanın kurulmasına izin vermedi: {{reason}}",
         "unknownBot": "Bu bot henüz Orca Cloud’da görünmüyor. Bir dakika sonra yeniden deneyin.",
         "wrongWorkspace": "Bu botun Slack uygulaması başka bir çalışma alanında. Önce uygulamayı Slack’ten kaldırın.",
+        "workspaceLimit": "Bu bot zaten {{count}} Slack çalışma alanında; en fazla bu kadar çalışma alanında olabilir. Birinden kaldırıp yeniden deneyin.",
         "notInstalled": "Önce bu botu Slack’e ekleyin.",
         "unreachable": "Orca Cloud’a ulaşılamadı. Bağlantınızı kontrol edip yeniden deneyin.",
         "orcaLimit": "Orca şu anda bu Slack çalışma alanına daha fazla bot ekleyemiyor. Yine de yalnızca bu botu bağlayabilirsiniz."

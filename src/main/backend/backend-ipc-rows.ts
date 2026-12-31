@@ -1,3 +1,4 @@
+import { registerBackendEphemeralVmHandlers } from './backend-ephemeral-vm-ipc-registration'
 import { registerBackendEmulatorHandlers } from './backend-emulator-ipc-registration'
 import { installBackendNotifications } from './backend-notifications'
 import type {
@@ -103,6 +104,7 @@ export async function registerBackendIpcRows(
 
   registerCleanup(installBackendTeamRulesFeed(notifyHost))
   registerCleanup(installBackendWindowBroadcast(hostSend))
+  registerBackendEphemeralVmHandlers(ipcOptions)
   if (services.plugins) {
     registerBackendPluginHandlers(services.plugins, store, coreIpcHost.registrar)
   }
