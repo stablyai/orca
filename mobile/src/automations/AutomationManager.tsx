@@ -1,7 +1,7 @@
 import { useAutomationSetupConsent } from './use-automation-setup-consent'
 import { OrcaHookTrustDrawer } from '../components/hook-trust/OrcaHookTrustDrawer'
 import { automationOwnedBy, automationRunScope, useAutomationRuns } from './use-automation-runs'
-import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useAutomationCreateAttempt } from './use-automation-create-attempt'
 import { ScrollView, View, type ScrollViewInstance } from 'react-native'
 import { RefreshControl } from '../components/list/RefreshControl'
@@ -125,6 +125,10 @@ export function AutomationManager(props: {
     tab,
     tab === 'runs' ? JSON.stringify([runFilters.scope, outcome, query]) : listSearch.query
   )
+  const runsFilter = JSON.stringify([runFilters.scope, outcome])
+  useLayoutEffect(() => {
+    list.current?.scrollTo({ y: 0, animated: false })
+  }, [runsFilter])
   const toast = useTransientToast()
   const insets = useSafeAreaInsets()
   const startRun = useStartOnRun(
@@ -150,7 +154,7 @@ export function AutomationManager(props: {
       }
     },
     catalog.isCurrentSnapshot,
-    () => dropAutomationEditorDraft(props.executionHost)
+    () => dropAutomationEditorDraft(props.hostId, props.executionHost)
   )
   const setupConsent = useAutomationSetupConsent(props.client, props.executionHost)
   const projectName = useAutomationProjectNames(
@@ -200,7 +204,7 @@ export function AutomationManager(props: {
       stack.setOpened((current) =>
         current?.automation.id === automation.id ? { ...current, automation } : current
       ),
-    failed: (title) => toast.showToast(title)
+    failed: (title, reason) => toast.showToast({ message: `${title}\n${reason}`, failure: true })
   })
   async function runNow(selected: MobileAutomationRow): Promise<boolean> {
     let accepted = false
@@ -229,6 +233,9 @@ export function AutomationManager(props: {
         catalog.setRows((previous) =>
           previous.filter((entry) => entry.automation.id !== selected.automation.id)
         )
+        if (runFilters.scope?.automationId === selected.automation.id) {
+          runFilters.selectAutomation('')
+        }
         setTab('automations')
         stack.leaveDetail()
       }
@@ -291,7 +298,7 @@ export function AutomationManager(props: {
           return
         }
         const id = saved.automation.id
-        dropAutomationEditorDraft(props.executionHost, id)
+        dropAutomationEditorDraft(props.hostId, props.executionHost, id)
         catalog.setRows((rows) => [...rows.filter((row) => row.automation.id !== id), saved])
         closeOn(saved)
       }
@@ -344,7 +351,7 @@ export function AutomationManager(props: {
   // Opened on one automation, only its All runs shows here.
   const listBar: AutomationHeaderBar = onLeave
     ? automationRootedListBar(runsTab, runFilters.automationName, onLeave, t)
-    : { trailing: <AutomationNewButton disabled={disabled || !catalog.loaded} onPress={create} /> }
+    : { create: <AutomationNewButton disabled={disabled || !catalog.loaded} onPress={create} /> }
   const [pulling, pull] = useAskedRefresh(() =>
     runsTab ? history.reload() : catalog.refresh(true)
   )

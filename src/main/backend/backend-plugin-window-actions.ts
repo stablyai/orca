@@ -21,13 +21,24 @@ function caller(scope: PluginHostCallScope): number {
   return scope.callerWebContentsId
 }
 
-export async function createPluginWindowActions(call: PluginDesktopCall, store: Store) {
-  const [{ setPluginHostRendererRequest }, { pluginHostWindowKey }, { pluginViewReplySchema }] =
-    await Promise.all([
-      import('../plugins/view/plugin-host-renderer-actions'),
-      import('../plugins/view/plugin-host-window-key'),
-      import('../plugins/view/plugin-view-reply-schema')
-    ])
+export async function createPluginWindowActions(
+  call: PluginDesktopCall,
+  store: Store,
+  userDataPath: string
+) {
+  const [
+    { setPluginHostRendererRequest },
+    { pluginHostWindowKey },
+    { pluginViewReplySchema },
+    { createDesktopPluginWslHosts },
+    { setPluginWslHosts }
+  ] = await Promise.all([
+    import('../plugins/view/plugin-host-renderer-actions'),
+    import('../plugins/view/plugin-host-window-key'),
+    import('../plugins/view/plugin-view-reply-schema'),
+    import('../plugins/runtime/plugin-desktop-wsl-hosts'),
+    import('../plugins/workers/host-api/plugin-wsl-hosts')
+  ])
   async function ask(action: PluginWindowAction, scope: PluginHostCallScope) {
     scope.assertActive()
     const reply = await call(action, scope.signal)
@@ -98,6 +109,8 @@ export async function createPluginWindowActions(call: PluginDesktopCall, store: 
   ) => {
     registerRollback(() => setPluginHostRendererRequest(null))
     registerRollback(() => setPluginViewForRpc(null))
+    registerRollback(() => setPluginWslHosts(null))
+    setPluginWslHosts(createDesktopPluginWslHosts(userDataPath))
     setPluginViewForRpc(async () =>
       (await import('../plugins/view/plugin-view-core')).pluginDevTools(service, call)
     )

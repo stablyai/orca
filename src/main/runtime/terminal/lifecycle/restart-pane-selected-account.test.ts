@@ -1,3 +1,4 @@
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import '../../../daemon/pty-subprocess/testing/mock-descendant-sweep'
 import { registerDaemonPtyAdapterHarness } from '../../../daemon/providers/testing/daemon-pty-adapter-harness.test-fixture'
 import { localProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
@@ -23,10 +24,6 @@ import {
   recordCodexPaneAccount
 } from '../../../codex/configuration/homes/codex-pane-account-registry'
 import * as writerLocks from '../../../codex/history/shared-store/codex-thread-writer-locks'
-import {
-  CODEX_WINDOWS_RESTART_KEPT_RUNNING,
-  CODEX_WINDOWS_RESTART_UNAVAILABLE
-} from '../../../pty/host-env/codex-resume'
 import * as codexRestartRuntime from '../../../pty/host-env/codex-restart-runtime'
 import { paneAgentIdentity } from '../../../agent-hooks/server/panes/pane-agent-identity'
 import * as wslEnv from '../../../pty/shell-startup/codex-home-wsl-env'
@@ -58,7 +55,10 @@ import {
   codexSession,
   codexSpawnDeps,
   codexAccountHomes,
-  addAccountC
+  addAccountC,
+  stubCodexPromptEditor,
+  failedReply,
+  keptReply
 } from './restart-pane-selected-account.test-fixture'
 
 const OLD_PTY = 'pty-old'
@@ -338,8 +338,8 @@ async function runningCodexPane(
     restartCommand,
     boundPtyId: () => session.terminalLayoutsByTabId[TAB_ID]?.ptyIdsByLeafId?.[LEAF_ID],
     ensureStarted: () => runtime.parts.restoredPanes.ensureRestoredPaneStarted(pane),
-    applyRestart: () =>
-      runtime.parts.layout.splitWorkspaces.applyClient(restartCommand, undefined, undefined)
+    applyRestart: (windowKey?: string) =>
+      runtime.parts.layout.splitWorkspaces.applyClient(restartCommand, windowKey, undefined)
   }
 }
 
@@ -417,8 +417,20 @@ describe('main restarting a Codex pane after a manual account switch', () => {
     expect(env.spawned.command).toContain(THREAD_ID)
   }
 
-  const failedReply = { ok: false, code: CODEX_WINDOWS_RESTART_UNAVAILABLE }
-  const keptReply = { ok: false, code: CODEX_WINDOWS_RESTART_KEPT_RUNNING }
+  posix('keeps Codex running without a window while its prompt editor is open', async () => {
+    const env = await switchingPane(false)
+    const closeEditor = stubCodexPromptEditor(env.runtime.parts.ptyHost.ptyController!, OLD_PTY)
+    expect(await env.applyRestart()).toMatchObject(keptReply)
+    expect([env.stoppedAndWaited, env.killed, env.launches()]).toEqual([[], [], 0])
+    closeEditor()
+    await expectMoved(env)
+  })
+
+  posix('leaves the prompt editor check of a window restart to the window', async () => {
+    const env = await switchingPane(false)
+    stubCodexPromptEditor(env.runtime.parts.ptyHost.ptyController!, OLD_PTY)
+    expect(await env.applyRestart(MAIN_WINDOW_KEY)).toMatchObject({ result: { ptyId: 'pty-new' } })
+  })
   for (const p of ['linux', 'darwin'] as const) {
     posix.each([false, true])(`unconfirmed exit (${p}, pathless %s)`, async (pathless) => {
       const env = await startOn(p, true)
@@ -662,7 +674,6 @@ describe('Windows Codex account-switch Restart through layout.apply', () => {
       useSelectedAccount: true
     })
 
-  const kept = { ok: false, code: CODEX_WINDOWS_RESTART_KEPT_RUNNING }
   const moved = { ok: true, result: { ptyId: 'pty-new' } }
   const events = () => vi.spyOn(telemetryClient, 'track').mockReturnValue(true)
 
@@ -729,7 +740,7 @@ describe('Windows Codex account-switch Restart through layout.apply', () => {
     await prepareParentPath(env, '/review')
     recordCodexPaneAccount(OLD_PTY, { selectionKey: 'host', accountId: 'acc-a' })
     vi.spyOn(writerLocks, 'startCodexThreadLockProbe').mockResolvedValue({ answer: 'held' })
-    expect(await env.applyRestart()).toMatchObject(kept)
+    expect(await env.applyRestart()).toMatchObject(keptReply)
     expect([env.stoppedAndWaited, env.launches()]).toEqual([[], 0])
   })
 
@@ -751,8 +762,8 @@ describe('Windows Codex account-switch Restart through layout.apply', () => {
       })
       const automatic = reason === 'automatic' && moveAutomatically(env)
       expect(await Promise.all([env.applyRestart(), env.applyRestart()])).toMatchObject([
-        kept,
-        kept
+        keptReply,
+        keptReply
       ])
       expect(env.boundPtyId()).toBe(OLD_PTY)
       expect([env.killed, env.stoppedAndWaited, env.launches()]).toEqual([[], [], 0])
@@ -797,7 +808,7 @@ describe('Windows Codex account-switch Restart through layout.apply', () => {
     vi.spyOn(codexRestartRuntime, 'readCodexRestartOwner').mockReturnValue(new Promise(() => {}))
     const reply = env.applyRestart()
     await vi.advanceTimersByTimeAsync(6000)
-    expect(await reply).toMatchObject(kept)
+    expect(await reply).toMatchObject(keptReply)
     expect(env.boundPtyId()).toBe(OLD_PTY)
   })
 

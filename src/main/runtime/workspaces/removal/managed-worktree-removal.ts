@@ -1,6 +1,7 @@
 import type { ManagedWorktreeRemovalHost } from './managed-worktree-removal-host'
 import type { InterruptedWorktreeRemovals } from './interrupted-worktree-removals'
 import { RuntimeWorktreeRemovalInFlight } from './runtime-worktree-removal-in-flight'
+import { settleTerminalServiceStart } from './terminal-service-start'
 import { waitForPendingWorktreeRemoval } from '../../../workspaces/removal/worktree-background-removal'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
 import {
@@ -104,6 +105,7 @@ export class ManagedWorktreeRemoval {
           )
         }
         await cleanup?.drained
+        await settleTerminalServiceStart(this.host.registrations, removed.hostId)
         mods.assertRuntimeWorktreeRemovalRepoUnchanged(store, removalTarget)
         this.host.assertNoLiveChildWorker(removalTarget.id, cleanupHostId)
         const purgeRemovedWorktree = (): Promise<void> =>
@@ -116,6 +118,7 @@ export class ManagedWorktreeRemoval {
           removalTarget,
           cleanupHostId,
           removalHostId: cleanupHostId,
+          approvedArchiveHash: options.approvedArchiveHash,
           repo,
           ...removalPolicy,
           archive: { runHooks, allowFailedArchiveHook },

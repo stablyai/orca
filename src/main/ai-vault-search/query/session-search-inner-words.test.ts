@@ -159,3 +159,25 @@ it('finds MCPServer by its pieces and by name, past newer chats full of those pi
     await index.close()
   }
 })
+
+it('finds a file name inside a very long path, and that path past newer chats with its folders', async () => {
+  const path =
+    '/Users/demo/workspaces/acme-billing/fix-rounding/services/billing/src/main/java/com/acme/billing/refund/service/RefundService.java'
+  const index = await openIndexOf([
+    [['user', `Look at ${path}`]],
+    [['user', 'Open RefundService.java']],
+    [['user', `Look at ${path.replace('RefundService', 'MyRefundService')}`]],
+    Array.from({ length: 2001 }, (): Message => ['user', 'the billing service in src/main'])
+  ])
+  try {
+    const ids = (query: string, scope: 'all' | 'conversation'): string[] =>
+      index.engine.search({ query, scope }).hits.map((hit) => hit.sessionId)
+
+    expect(ids('RefundService.java', 'conversation')).toEqual(['2', '1'])
+    for (const scope of ['all', 'conversation'] as const) {
+      expect(ids(`rounding ${path}`, scope)).toEqual(['1'])
+    }
+  } finally {
+    await index.close()
+  }
+})

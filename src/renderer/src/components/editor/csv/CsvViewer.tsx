@@ -11,7 +11,16 @@ import type { ViewerFocusPane } from '../commands/use-viewer-pending-focus'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { openCsvHttpLink } from './csv-link-routing'
 import { parseCsvTextDocument } from '@/lib/editor/csv/csv-text-document'
-import { csvInspectionRows, csvSourceRow, type CsvInspectionSort } from './editing/csv-inspection'
+import {
+  csvInspectionRows,
+  csvRowChange,
+  csvSourceRow,
+  keepCsvRows,
+  keepCsvSortOrder,
+  type CsvInspectionSort,
+  type CsvKeptRows,
+  type CsvRowChange
+} from './editing/csv-inspection'
 import { useCsvTableEditor } from './editing/useCsvTableEditor'
 import { CsvTableToolbar } from './editing/CsvTableToolbar'
 import { remapCsvColumnWidths } from '@/lib/editor/csv/csv-column-width-preferences'
@@ -89,6 +98,7 @@ export default function CsvViewer({
     }
   }, [content, delimiter, filePath])
   const [filter, setFilter] = useState(() => csvViewStateCache.get(viewStateKey)?.filter ?? '')
+  const [keptRows, setKeptRows] = useState<CsvKeptRows>([])
   const [sort, setSort] = useState<CsvInspectionSort | null>(
     () => csvViewStateCache.get(viewStateKey)?.sort ?? null
   )
@@ -120,11 +130,28 @@ export default function CsvViewer({
   const inspectionRows = useMemo(
     () =>
       document
-        ? csvInspectionRows(document.rows, filter, effectiveSort, intlLocale, document.delimiter)
+        ? csvInspectionRows(
+            document.rows,
+            filter,
+            effectiveSort,
+            intlLocale,
+            document.delimiter,
+            keptRows,
+            document.source
+          )
         : null,
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- sorting collates in the UI language.
-    [document, filter, effectiveSort, languageRevision, intlLocale]
+    [document, filter, keptRows, effectiveSort, languageRevision, intlLocale]
   )
+  const keepChangedRows = (change: CsvRowChange | undefined, changedSource: string): void => {
+    if (!document || !change) {
+      return
+    }
+    if (filter) {
+      setKeptRows((kept) => keepCsvRows(kept, document.rows.length, change))
+    }
+    setSort((current) => current && keepCsvSortOrder(current, document, change, changedSource))
+  }
   const editor = useCsvTableEditor({
     document,
     viewStateOwner,
@@ -133,10 +160,11 @@ export default function CsvViewer({
     inspectionRows,
     onContentChange,
     onSave,
-    onStructureChange: (mutation) => {
+    onStructureChange: (mutation, changedSource) => {
       if (delimiterChoice === 'auto') {
         setDelimiterChoice(delimiter === ',' ? 'comma' : delimiter === ';' ? 'semicolon' : 'tab')
       }
+      keepChangedRows(csvRowChange(mutation), changedSource)
       const widths = remapCsvColumnWidths(columnWidths, document?.columnCount ?? 0, mutation)
       if (widths !== columnWidths) {
         changeWidths(widths)
@@ -150,6 +178,7 @@ export default function CsvViewer({
       }
       return widths === columnWidths ? undefined : { undo: columnWidths, redo: widths }
     },
+    onRowsRestore: keepChangedRows,
     onColumnWidthsRestore: (widths) => {
       changeWidths(widths)
       setSort(null)
@@ -185,6 +214,7 @@ export default function CsvViewer({
           onFilter={(next) => {
             if (editor.interaction?.commit() !== false) {
               setFilter(next)
+              setKeptRows([])
             }
           }}
           onSort={(next) => {
