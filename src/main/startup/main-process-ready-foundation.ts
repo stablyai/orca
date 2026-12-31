@@ -3,6 +3,7 @@ import { configureMacMenuDeadKeyGuard } from '../menu/macos-menu-dead-key'
 import * as activation from '../window/activation/foreground-activation-policy'
 import { applyElectronProxySettings } from '../network/proxy-settings'
 import { installElectronProxyRequestGuard } from '../network/electron-proxy-request-guard'
+import { isAllowedChatPreviewRequest } from '../media/chat-address-preview-grants'
 import { handleElectronProxyLogin } from '../network/electron-proxy-credentials'
 import { setNodeDistMirrorSettingReader } from '../node-runtime/node-dist-mirror-setting'
 import { installMainThreadHangWatchdog } from '../hang-watchdog/main-thread-hang-watchdog'
@@ -55,7 +56,7 @@ export async function initializeReadyFoundation(): Promise<void> {
     serveWithoutDesktopWindow: state.isServeMode,
     warn: console.warn
   })
-  installElectronProxyRequestGuard(session.defaultSession)
+  installElectronProxyRequestGuard(session.defaultSession, isAllowedChatPreviewRequest)
   app.on('login', (event, webContents, details, authInfo, callback) => {
     handleElectronProxyLogin(
       event,
@@ -179,7 +180,7 @@ export async function initializeReadyFoundation(): Promise<void> {
       console.warn('[proxy] Failed to apply network proxy settings')
     }
   )
-  installElectronProxyRequestGuard(session.defaultSession)
+  installElectronProxyRequestGuard(session.defaultSession, isAllowedChatPreviewRequest)
   void state.initialProxyApplicationReady.then(async () => {
     if (app.isPackaged) {
       const { scheduleBunAotPolicyLiveUpdates } =

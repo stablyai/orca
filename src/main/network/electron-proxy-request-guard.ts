@@ -1,15 +1,20 @@
-import type { Session } from 'electron'
+import type { OnBeforeRequestListenerDetails, Session } from 'electron'
 import { getProxySessionApplicationReadiness } from './proxy-settings'
-import { isAllowedChatPreviewRequest } from '../media/chat-address-preview-grants'
 
 // Only these can leave through a proxy; the app's own page and local schemes never wait on policy.
 const PROXIED_SCHEME = /^(?:https?|wss?):/i
 
-/** Hold requests until the session's newest proxy policy settles. */
-export function installElectronProxyRequestGuard(proxySession: Session): void {
+/**
+ * Hold requests until the session's newest proxy policy settles. A session has one `onBeforeRequest` listener, so
+ * this also asks `allowsLocalRequest` about schemes that never reach the proxy.
+ */
+export function installElectronProxyRequestGuard(
+  proxySession: Session,
+  allowsLocalRequest: (details: OnBeforeRequestListenerDetails) => boolean
+): void {
   proxySession.webRequest.onBeforeRequest((details, callback) => {
     if (!PROXIED_SCHEME.test(details.url)) {
-      callback(isAllowedChatPreviewRequest(details) ? {} : { cancel: true })
+      callback(allowsLocalRequest(details) ? {} : { cancel: true })
       return
     }
     const checkReadiness = (): void => {

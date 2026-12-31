@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { installElectronProxyRequestGuard } from './electron-proxy-request-guard'
+import { isAllowedChatPreviewRequest } from '../media/chat-address-preview-grants'
 import { applyProxySettingsToSession, awaitProxySessionApplication } from './proxy-settings'
 
 type RequestGuard = (
@@ -34,7 +35,7 @@ it.each([
       }
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the guard only uses the proxy and webRequest surfaces above.
-    installElectronProxyRequestGuard(session as unknown as Electron.Session)
+    installElectronProxyRequestGuard(session as unknown as Electron.Session, () => true)
 
     const direct = applyProxySettingsToSession(session, {}, { env: {} })
     const edit = awaitProxySessionApplication(session).then(() =>
@@ -65,7 +66,10 @@ it('refuses a chat address preview URL that no live grant issued', () => {
     }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a non-proxied request reaches only webRequest.
-  installElectronProxyRequestGuard(session as unknown as Electron.Session)
+  installElectronProxyRequestGuard(
+    session as unknown as Electron.Session,
+    isAllowedChatPreviewRequest
+  )
 
   const responses: Electron.CallbackResponse[] = []
   guard({ url: 'orca-chat-preview://resource/forged' }, (response) => responses.push(response))
@@ -85,7 +89,7 @@ it('lets the app page through while policy is pending and after it fails', async
     }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the guard only uses the proxy and webRequest surfaces above.
-  installElectronProxyRequestGuard(session as unknown as Electron.Session)
+  installElectronProxyRequestGuard(session as unknown as Electron.Session, () => true)
 
   const applying = applyProxySettingsToSession(
     session,

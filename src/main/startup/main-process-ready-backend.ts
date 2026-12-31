@@ -68,6 +68,7 @@ import { configureMacMenuDeadKeyGuard } from '../menu/macos-menu-dead-key'
 import { createBackendJiraImageReader } from '../jira/attachments/backend-image-reader'
 import { handleElectronProxyLogin } from '../network/electron-proxy-credentials'
 import { installElectronProxyRequestGuard } from '../network/electron-proxy-request-guard'
+import { isAllowedChatPreviewRequest } from '../media/chat-address-preview-grants'
 import { applyElectronProxySettings } from '../network/proxy-settings'
 import { startBackendDesktop } from './desktop-start-shared'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
@@ -116,7 +117,7 @@ export async function initializeBackendOwnedMainProcessReady(
     serveWithoutDesktopWindow: false,
     warn: console.warn
   })
-  installElectronProxyRequestGuard(session.defaultSession)
+  installElectronProxyRequestGuard(session.defaultSession, isAllowedChatPreviewRequest)
   app.on('login', (event, webContents, details, authInfo, callback) => {
     handleElectronProxyLogin(
       event,
