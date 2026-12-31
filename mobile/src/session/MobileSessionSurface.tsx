@@ -33,7 +33,7 @@ import {
   MobileSessionTabSummariesContext,
   useMobileSessionTabSummaryChannel
 } from './tabs/use-mobile-session-tab-summaries'
-import { TerminalRailScheme } from '../terminal/session/accessory-keys/terminal-rail-ground'
+import { TerminalRailScheme } from '../terminal/session/accessory-keys/TerminalRailScheme'
 import { SessionStepStage } from './motion/SessionStepStage'
 import { useSessionPageMotion } from './motion/use-session-page-motion'
 import { SESSION_PANE_INTENT_PARAM } from './session-pane-intent'

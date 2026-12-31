@@ -13,10 +13,8 @@ import { stylesSheet } from './mobile-session-styles'
 import type { PendingNewTab } from './tabs/pending-new-tab'
 import { SessionPageStage } from './motion/SessionPageStage'
 import type { SessionPageMotion } from './motion/use-session-page-motion'
-import {
-  TerminalRailScheme,
-  useTerminalRailGround
-} from '../terminal/session/accessory-keys/terminal-rail-ground'
+import { TerminalRailScheme } from '../terminal/session/accessory-keys/TerminalRailScheme'
+import { useTerminalRailGround } from '../terminal/session/accessory-keys/terminal-rail-ground'
 import { MobileSessionActiveContent } from './MobileSessionActiveContent'
 import {
   MobileSessionCommandDock,

@@ -30,6 +30,7 @@ import {
   TERMINAL_ACCESSORY_KEY_DEFINITIONS,
   terminalAccessoryKeyAccessibilityLabel
 } from '../../key-input/terminal-key-definitions'
+import type { TerminalToolbarItem } from '../../key-input/terminal-toolbar-items'
 import { KeyReach } from './KeyReach'
 import { terminalRailStylesSheet } from './terminal-rail-styles'
 import { DIRECTION_PAD_HEIGHT, terminalToolbarStylesSheet } from './terminal-toolbar-styles'
@@ -51,26 +52,52 @@ const PAD_ROWS = [
 /** What the strip has room for, and where the floating pad stands beside it. */
 export function useToolbarRailRoom({
   rail,
+  padButton,
   directionPadEnabled,
   maxPadBottom,
   width
 }: {
   rail: boolean
+  /** The user keeps the D-pad button on the toolbar. */
+  padButton: boolean
   directionPadEnabled: boolean
   maxPadBottom: number
   width: number
 }) {
   const strip = useSideRailStrip()
   const overKeyboard = strip !== null && !sideRailLayout(strip, true).slots.includes('main')
+  // Over the keyboard the strip has no room for the arrows' own pad, so the D-pad button is back.
+  const railPad = rail && directionPadEnabled && !overKeyboard
+  // Sideways over the keyboard the terminal is too short to float the pad.
+  const tooShort = maxPadBottom > 0 && maxPadBottom < DIRECTION_PAD_HEIGHT
   return {
     overKeyboard,
-    // Over the keyboard the strip has no room for the arrows' own pad, so the D-pad button is back.
-    railPad: rail && directionPadEnabled && !overKeyboard,
-    // Sideways over the keyboard the terminal is too short to float it, so the arrows are keys.
-    arrowKeys: rail && maxPadBottom > 0 && maxPadBottom < DIRECTION_PAD_HEIGHT,
+    railPad,
+    // Without either pad the arrows are keys, as "Show D-pad" says.
+    arrowKeys: rail && !railPad && (!directionPadEnabled || !padButton || tooShort),
     // The edge the pad's button is on.
     railAnchor: rail ? (strip?.side === 'left' ? 0 : width) : null
   }
+}
+
+const ARROW_IDS = ['arrowUp', 'arrowDown', 'arrowLeft', 'arrowRight']
+
+/** The user's items less what the strip draws by itself: the arrows' pad, and Enter, which the keyboard has while typing. */
+export function railToolbarItems(
+  saved: readonly TerminalToolbarItem[],
+  { railPad, arrowKeys }: { railPad: boolean; arrowKeys: boolean }
+): TerminalToolbarItem[] {
+  const arrows = ARROW_IDS.filter((id) => !saved.some((item) => item.id === id)).map(
+    (id): TerminalToolbarItem => ({ kind: 'key', id })
+  )
+  const items = saved.flatMap((item) =>
+    item.id === 'enter' || (item.id === 'dpad' && railPad)
+      ? []
+      : item.id === 'dpad' && arrowKeys
+        ? arrows
+        : [item]
+  )
+  return arrowKeys && !saved.some((item) => item.id === 'dpad') ? [...items, ...arrows] : items
 }
 
 type Props = {
