@@ -204,7 +204,11 @@ export async function openAgentLaunch(
       outcome: created.outcome,
       worktreeId: placed.worktreeId,
       receipt: settled,
-      ...createdWorkspaceReport({ warning, setupTrustMismatch: placed.setupTrustMismatch }),
+      ...createdWorkspaceReport({
+        warning,
+        setupTrustMismatch: placed.setupTrustMismatch,
+        nameFallback: placed.nameFallback
+      }),
       ...promptReceipt(intent, settledAtCreation(intent, created))
     })
     surfacePublished = true

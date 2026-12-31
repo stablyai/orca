@@ -6,7 +6,11 @@ import {
 } from './worktree-selector-recovery'
 import { cliCaller } from '../automations/automation-caller-chat'
 import type { CommandHandler } from '../dispatch/dispatch'
-import { printHookWarning, printPreservedBranchWarning } from './worktree-removal-warnings'
+import {
+  printHookWarning,
+  printNameFallbackWarning,
+  printPreservedBranchWarning
+} from './worktree-removal-warnings'
 import { refuseRemovalWithHiddenEdits } from './worktree-removal-hidden-edits'
 import { requestWorktreeRemoval } from './worktree-removal-request'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
@@ -208,6 +212,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       result: await withFolderSetupSupportWarning(client, result.result, create)
     }
     printHookWarning(created.result, json)
+    printNameFallbackWarning(created.result, json, branchNameOverride)
     printLineageSummary(created.result, json)
     printResult(created, json, formatWorktreeShow)
   },

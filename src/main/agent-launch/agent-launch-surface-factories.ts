@@ -14,7 +14,7 @@ import type { AgentSessionWireRefusal } from '#shared/agent-session/failures/age
 import type { StructuredAgentId } from '../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredAgentSessionFirstMessage } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
-import type { SetupTrustMismatch } from '../../shared/worktree/create-types'
+import type { SetupTrustMismatch, WorktreeCreateNameFallback } from '#shared/worktree/create-types'
 import type { AgentLaunchParams } from '../../shared/rpc-contract/agent-launch/agent-launch-params'
 import { toAgentLaunchPreferences } from '../../shared/agent-launch/choices/agent-launch-preferences'
 import {
@@ -136,6 +136,7 @@ export type AgentLaunchWorkspaceFactory = {
     startupTerminalCreation?: RuntimeTerminalCreate
     startupTerminalPaneKey?: string
     setupTrustMismatch?: SetupTrustMismatch
+    nameFallback?: WorktreeCreateNameFallback
     warning?: string
     promptRodeLaunchCommand?: boolean
   }>

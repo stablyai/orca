@@ -80,6 +80,7 @@ type FreeCandidate = Pick<
   | 'branchName'
   | 'checkoutExistingBranch'
   | 'worktreePath'
+  | 'nameFallback'
 >
 
 export async function resolveRuntimeLocalWorktreeCreateCandidate(
@@ -186,10 +187,27 @@ async function findFreeCandidate(
           : candidate,
       effectiveSanitizedName: candidate
     }
+    const explicitRequestedName =
+      request.nameWasGenerated !== true ? request.name.trim() || undefined : undefined
+    const nameFallbackFor = (resolvedBranchName: string) =>
+      suffix > 1 && explicitRequestedName
+        ? {
+            nameFallback: {
+              requestedName: explicitRequestedName,
+              createdName: candidate,
+              branchName: resolvedBranchName
+            }
+          }
+        : {}
     if (reusedBranch) {
       const worktreePath = await claimFreePath(args, candidate)
       if (worktreePath) {
-        return { ...names, ...reusedBranch, worktreePath }
+        return {
+          ...names,
+          ...reusedBranch,
+          worktreePath,
+          ...nameFallbackFor(reusedBranch.branchName)
+        }
       }
       continue
     }
@@ -239,7 +257,13 @@ async function findFreeCandidate(
     }
     const worktreePath = await claimFreePath(args, candidate)
     if (worktreePath) {
-      return { ...names, branchName, checkoutExistingBranch, worktreePath }
+      return {
+        ...names,
+        branchName,
+        checkoutExistingBranch,
+        worktreePath,
+        ...nameFallbackFor(branchName)
+      }
     }
   }
 
