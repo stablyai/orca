@@ -25,6 +25,7 @@ export function pickSpaceWindowState(state: AppState) {
     projectGroups: state.projectGroups,
     restoredRuntimeHostIdByWorkspaceSessionKey: state.restoredRuntimeHostIdByWorkspaceSessionKey,
     settings: state.settings,
+    trustedOrcaHooks: state.trustedOrcaHooks,
     tabsByWorktree: state.tabsByWorktree,
     ptyIdsByTabId: state.ptyIdsByTabId,
     agentStatusByPaneKey: state.agentStatusByPaneKey,

@@ -6,6 +6,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { ConfirmationDialogProvider } from './components/dismiss/confirmation/confirmation-dialog'
 import DeleteWorktreeDialog from './components/sidebar/workspace-actions/deletion/DeleteWorktreeDialog'
 import PreservedBranchBatchReviewModal from './components/sidebar/workspace-actions/deletion/preserved-branches/PreservedBranchBatchReviewModal'
+import OrcaYamlTrustDialog from './components/sidebar/workspace-creation/hook-trust/OrcaYamlTrustDialog'
 import WorkspaceSpacePage from './components/workspace-space/WorkspaceSpacePage'
 import {
   fromSpaceWindowMessage,
@@ -90,6 +91,7 @@ function SpaceWindowRoot(): React.JSX.Element {
           </div>
           {activeModal === 'delete-worktree' ? <DeleteWorktreeDialog /> : null}
           {activeModal === 'preserved-branch-review' ? <PreservedBranchBatchReviewModal /> : null}
+          {activeModal === 'confirm-orca-yaml-hooks' ? <OrcaYamlTrustDialog /> : null}
         </ConfirmationDialogProvider>
         <Toaster closeButton toastOptions={{ className: 'font-sans text-sm' }} />
       </TooltipProvider>
