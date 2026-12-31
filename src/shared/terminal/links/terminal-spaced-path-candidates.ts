@@ -197,13 +197,24 @@ const NODE_STACK_FRAME_REGEX =
 const COMPILER_LOCATION_REGEX =
   /^[ \t]*((?:[A-Za-z]:[\\/])?[^\s:][^:\r\n]*:\d+:\d+)(?=: (?:fatal error|error|warning|note):(?: |$))/
 
-export function readCompilerLocation(lineText: string): DetectedTerminalFileLinkRange | null {
-  const match = lineText.includes(': ') ? COMPILER_LOCATION_REGEX.exec(lineText) : null
+// grep -n prints the match immediately after path:line: or path:line:column:.
+const GREP_LOCATION_REGEX = /^((?:[A-Za-z]:[\\/])?[^\s:][^:\r\n]*:\d+(?::\d+)?)(?=:)/
+
+export function readLineStartLocation(lineText: string): DetectedTerminalFileLinkRange | null {
+  if (!lineText.includes(':')) {
+    return null
+  }
+  const diagnostic = lineText.includes(': ') ? COMPILER_LOCATION_REGEX.exec(lineText) : null
+  const match = diagnostic ?? (lineText.includes(' ') ? GREP_LOCATION_REGEX.exec(lineText) : null)
   if (!match) {
     return null
   }
   const text = match[1]
-  if (text.includes('://') || (!hasPathSeparator(text) && !FILENAME_PATTERN.test(text))) {
+  if (
+    text.includes('://') ||
+    (!diagnostic && !text.includes(' ')) ||
+    (!hasPathSeparator(text) && !FILENAME_PATTERN.test(text))
+  ) {
     return null
   }
   const endIndex = match[0].length
@@ -258,9 +269,9 @@ export function detectQuotedSpacedPathRanges(lineText: string): DetectedTerminal
   if (lineText.includes('at ')) {
     patterns.push(NODE_STACK_FRAME_REGEX)
   }
-  const diagnostic = readCompilerLocation(lineText)
-  if (diagnostic) {
-    ranges.push(diagnostic)
+  const location = readLineStartLocation(lineText)
+  if (location) {
+    ranges.push(location)
   }
   // Separate passes, so quoted prose (`“Can't open 'my dir/a.txt'”`, `“Can’t open ‘my dir/a.txt’”`) never hides a quoted path inside it.
   for (const pattern of patterns) {
