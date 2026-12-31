@@ -61,13 +61,14 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
   const chatStayed = batch.stayed
   batch.stayed = (id) => {
     if (!isPane(id)) {
-      return !isWaitingPane(id) && chatStayed?.(id) === true
+      return isWaitingPane(id) ? !!counted : chatStayed?.(id) === true
     }
     const paneKey = id.slice(prefix.length)
     const pane = terminal.paneForKey?.(paneKey)
     const row = runtime.parts.agents.agentTransitions.latestRow(paneKey)
     return (
       pane?.agent === provider &&
+      pane.cannotFollowReason !== 'shared_session' &&
       !row?.structuredHost &&
       !row?.providerSessionOnly &&
       row?.executionHost !== 'shared' &&

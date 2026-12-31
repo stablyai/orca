@@ -216,7 +216,7 @@ async function inspect(receipt: Receipt, previous?: Offer, admitted?: Tracking) 
     const keys = new Map<string, string>()
     const turns = new Map<string, string>()
     let liveCount = 0
-    let left = previous?.left ?? 0
+    let left = previous?.left ?? batch.unavailable ?? 0
     let unread = 0
     for (const [id, check] of batch.rows) {
       pick.signal.throwIfAborted()
