@@ -1,7 +1,19 @@
 import type { WebContents } from 'electron'
 import { forgetFrameDrag, sendFrameDragInput } from './cross-site-frame-html-drag'
-import { readRecord, readString, type GuestSessionCdpSender } from './guest-frame-input-sessions'
+import { endWithFrameSession } from './cross-site-frame-session-end'
+import { frameIdOfClientSession, type GuestSessionCdpSender } from './guest-frame-input-sessions'
+import type { FrameMapping } from './cross-site-frame-geometry'
 import { capturingRoute, sendCapturingInput } from './pressed-pointer-route'
+
+/** Puts a point of the page off the frame, as nothing here tells where the frame is. */
+const OFF_FRAME: FrameMapping = {
+  rows: [
+    [0, 0, 0],
+    [0, 0, 0],
+    [0, 0, 1]
+  ],
+  offset: { x: 1, y: 1 }
+}
 
 /**
  * Mouse input that a client sends straight to a cross-site frame's session. Orca delivers a drag
@@ -10,34 +22,37 @@ import { capturingRoute, sendCapturingInput } from './pressed-pointer-route'
  */
 export async function sendFrameSessionMouseInput(
   webContents: WebContents,
-  send: GuestSessionCdpSender,
+  sendCommand: GuestSessionCdpSender,
   params: Record<string, unknown>,
   sessionId: string
 ): Promise<unknown> {
-  const deliver = (): Promise<unknown> => send('Input.dispatchMouseEvent', params, sessionId)
-  if (params.type === 'mousePressed') {
-    const reply = await send('Target.getTargetInfo', {}, sessionId)
-    const frameId = readString(readRecord(reply, 'targetInfo'), 'targetId')
-    if (!frameId) {
-      return await deliver()
-    }
-    forgetFrameDrag(webContents)
-    const route = { frameIds: [frameId], sessions: [sessionId], frames: [], pageScale: 1 }
-    return await sendCapturingInput(webContents, route, null, params, deliver)
+  const { type, x, y } = params
+  const captured = capturingRoute(webContents, params)
+  const held = captured?.sessions.at(-1) === sessionId ? captured : null
+  if (type !== 'mousePressed' && !held) {
+    return await sendCommand('Input.dispatchMouseEvent', params, sessionId)
   }
-  const held = capturingRoute(webContents, params)
-  const { x, y } = params
-  if (
-    !held?.pressedFrameId ||
-    held.sessions.at(-1) !== sessionId ||
-    typeof x !== 'number' ||
-    typeof y !== 'number'
-  ) {
+  const send = endWithFrameSession(webContents, sendCommand)
+  const deliver = (): Promise<unknown> => send('Input.dispatchMouseEvent', params, sessionId)
+  if (held) {
+    const { pressedFrameId: frameId } = held
+    return await sendCapturingInput(webContents, held, held, params, async () => {
+      if (!frameId || typeof x !== 'number' || typeof y !== 'number') {
+        return await deliver()
+      }
+      const at = { frameId, sessionId, x, y }
+      const senders = { send, sendInput: send }
+      const isDrag = await sendFrameDragInput(webContents, senders, at, params, async () => at)
+      return isDrag ? {} : await deliver()
+    })
+  }
+  const frameId = await frameIdOfClientSession(webContents, send, sessionId)
+  if (!frameId) {
     return await deliver()
   }
-  const at = { frameId: held.pressedFrameId, sessionId, x, y }
-  const senders = { send, sendInput: send }
-  return await sendCapturingInput(webContents, held, held, params, async () =>
-    (await sendFrameDragInput(webContents, senders, at, params, async () => at)) ? {} : deliver()
-  )
+  if (!captured) {
+    forgetFrameDrag(webContents)
+  }
+  const route = { frameIds: [frameId], sessions: [sessionId], frames: [OFF_FRAME], pageScale: 1 }
+  return await sendCapturingInput(webContents, route, null, params, deliver)
 }

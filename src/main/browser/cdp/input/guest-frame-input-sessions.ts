@@ -20,6 +20,8 @@ type FrameSessions = {
   sessionIdByTargetId: Map<string, string>
   ownedSessionIds: Set<string>
   emulatedSessionIds: Set<string>
+  /** Frames of sessions that the agent's client opened, whose traffic stays visible to it. */
+  frameIdByClientSession: Map<string, string>
   attachByTargetId: Map<string, Promise<string | null>>
   crossSiteTargets: { ids: CrossSiteFrameTargets; at: number } | null
 }
@@ -41,6 +43,7 @@ function frameSessionsFor(webContents: WebContents): FrameSessions {
       sessionIdByTargetId: new Map(),
       ownedSessionIds: new Set(),
       emulatedSessionIds: new Set(),
+      frameIdByClientSession: new Map(),
       attachByTargetId: new Map(),
       crossSiteTargets: null
     }
@@ -123,6 +126,7 @@ export function isOrcaFrameSessionTraffic(
 export function forgetFrameSession(webContents: WebContents, sessionId: string): void {
   const sessions = frameSessionsFor(webContents)
   sessions.emulatedSessionIds.delete(sessionId)
+  sessions.frameIdByClientSession.delete(sessionId)
   for (const [targetId, cached] of sessions.sessionIdByTargetId) {
     if (cached === sessionId) {
       sessions.sessionIdByTargetId.delete(targetId)
@@ -131,8 +135,28 @@ export function forgetFrameSession(webContents: WebContents, sessionId: string):
 }
 
 export function frameIdOfSession(webContents: WebContents, sessionId: string): string | undefined {
-  const { sessionIdByTargetId } = frameSessionsFor(webContents)
-  return [...sessionIdByTargetId].find(([, cached]) => cached === sessionId)?.[0]
+  const { sessionIdByTargetId, frameIdByClientSession } = frameSessionsFor(webContents)
+  return (
+    frameIdByClientSession.get(sessionId) ??
+    [...sessionIdByTargetId].find(([, cached]) => cached === sessionId)?.[0]
+  )
+}
+
+export async function frameIdOfClientSession(
+  webContents: WebContents,
+  send: GuestSessionCdpSender,
+  sessionId: string
+): Promise<string | null> {
+  const known = frameIdOfSession(webContents, sessionId)
+  if (known) {
+    return known
+  }
+  const info = await send('Target.getTargetInfo', {}, sessionId)
+  const frameId = readString(readRecord(info, 'targetInfo'), 'targetId')
+  if (frameId) {
+    frameSessionsFor(webContents).frameIdByClientSession.set(sessionId, frameId)
+  }
+  return frameId
 }
 
 /** After a debugger detach, which ends every session it opened. */
