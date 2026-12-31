@@ -4,6 +4,8 @@ export type InputAck = {
   stream: string
   shell: string
   applied: number
+  /** Only on the first successful write of a resumed frame. */
+  accepted?: true
   reason?:
     | 'gap'
     | 'unknown'

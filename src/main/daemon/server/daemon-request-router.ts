@@ -125,7 +125,11 @@ export class DaemonRequestRouter {
             return {}
           }
           const reply = this.inputReply(client, sessionId)
-          if (this.options.host.writeNumbered(sessionId, data, numbered, reply)) {
+          const written = this.options.host.writeNumbered(sessionId, data, numbered, reply)
+          if (written === undefined) {
+            this.sendSessionLostEvent(client, sessionId)
+            reply({ stream: numbered.stream, shell: numbered.shell, applied: 0, reason: 'closed' })
+          } else if (written) {
             this.options.attachments.recordInput(sessionId)
           }
           return {}

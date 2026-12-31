@@ -40,7 +40,14 @@ type SessionInputParts = {
 export class DaemonPtySessionInput {
   private readonly pending = new Map<
     string,
-    { id: string; shell: string; seq: number; reply: InputReply; timer: NodeJS.Timeout }
+    {
+      id: string
+      shell: string
+      seq: number
+      reply: InputReply
+      resumed?: Map<number, InputReply>
+      timer: NodeJS.Timeout
+    }
   >()
   private focusLossReportRejected = false
 
@@ -140,30 +147,29 @@ export class DaemonPtySessionInput {
     if (!client.supportsNumberedInput()) {
       return 'unsupported'
     }
-    const pending = this.pending.get(frame.stream)
-    if (pending && (pending.id !== id || pending.shell !== frame.shell)) {
+    const { stream, shell, seq, resumed } = frame
+    let pending = this.pending.get(stream)
+    if (pending && (pending.id !== id || pending.shell !== shell)) {
       return 'other-shell'
     }
     const delivered = client.notify('write', { sessionId: id, data, numbered: frame })
     if (!this.finishWrite(id, delivered, recoverable)) {
       return 'not-ready'
     }
-    this.trackReply(id, frame, reply)
-    return undefined
-  }
-
-  private trackReply(id: string, { stream, shell, seq }: NumberedInput, reply: InputReply): void {
-    const pending = this.pending.get(stream)
-    if (pending) {
-      pending.reply = reply
-      pending.seq = Math.max(seq, pending.seq)
-      return
+    if (!pending) {
+      const timer = setTimeout(() => {
+        this.acknowledge(id, { stream, shell, applied: 0, reason: 'not-ready' })
+      }, 5000)
+      pending = { id, shell, seq, reply, timer }
+      this.pending.set(stream, pending)
     }
-    // A missed stream event must release the document and let it retry the unconfirmed suffix.
-    const timer = setTimeout(() => {
-      this.acknowledge(id, { stream, shell, applied: 0, reason: 'not-ready' })
-    }, 5000)
-    this.pending.set(stream, { id, shell, seq, reply, timer })
+    pending.reply = reply
+    pending.seq = Math.max(seq, pending.seq)
+    if (resumed) {
+      pending.resumed ??= new Map()
+      pending.resumed.set(seq, reply)
+    }
+    return undefined
   }
 
   acknowledge(id: string, ack: InputAck): void {
@@ -177,7 +183,9 @@ export class DaemonPtySessionInput {
     } else {
       pending.timer.refresh()
     }
-    pending.reply(ack)
+    const reply = pending.resumed?.get(ack.applied) ?? pending.reply
+    pending.resumed?.delete(ack.applied)
+    reply(ack)
   }
 
   /** Preserve ambiguous delivery as a settlement: throwing would look like proven refusal and permit replay. */

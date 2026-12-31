@@ -1,4 +1,4 @@
-import type { InputReply, NumberedInput } from '#shared/terminal/input/numbered-input'
+import type { InputAck, InputReply, NumberedInput } from '#shared/terminal/input/numbered-input'
 import { SessionInputClosedError, SessionNotFoundError } from '../protocol/daemon-errors'
 import type { Session } from './session'
 import type { SubprocessHandle } from './session-subprocess-handle'
@@ -65,37 +65,55 @@ export function assertSessionInputOpen(session: SessionInputOwner): void {
 }
 
 /** Dropping bytes a retired master cannot take would let every caller report delivery. */
-export function writeSessionInput(session: Session, data: string): void {
+export function writeSessionInput(session: Session, data: string): boolean {
   assertSessionInputOpen(session)
-  session.write(data)
+  const accepted = session.write(data) !== false
   // A native write failure during this call also retires the master.
   assertSessionInputOpen(session)
+  return accepted
 }
 
 type Stream = {
   applied: number
-  failed?: true
+  failed?: boolean
+  lastUsed: number
+  reply?: InputReply
   bytes: number
   timer?: NodeJS.Timeout
 }
 
 const streamsBySession = new WeakMap<Session, Map<string, Stream>>()
 
-function confirm(state: Stream, stream: string, shell: string, reply: InputReply): void {
+function makeRoom(streams: Map<string, Stream>, now: number): boolean {
+  if (streams.size < 64) {
+    return true
+  }
+  let oldest: [string, Stream] | undefined
+  for (const entry of streams) {
+    if (!oldest || entry[1].lastUsed < oldest[1].lastUsed) {
+      oldest = entry
+    }
+  }
+  return !!oldest && now - oldest[1].lastUsed >= 300_000 && streams.delete(oldest[0])
+}
+
+function confirm(state: Stream, ack: Omit<InputAck, 'applied'>): void {
   clearTimeout(state.timer)
   state.timer = undefined
   state.bytes = 0
-  reply({ stream, shell, applied: state.applied, ...(state.failed && { reason: 'closed' }) })
+  const reply = state.reply
+  state.reply = undefined
+  reply?.({ ...ack, applied: state.applied })
 }
 
 export function writeNumberedSessionInput(
-  session: Session | undefined,
+  session: Session,
   data: string,
   frame: NumberedInput,
   reply: InputReply
 ): boolean {
   const { stream, shell, seq, resumed } = frame
-  if (!session || session.incarnationId !== shell) {
+  if (session.incarnationId !== shell) {
     reply({ stream, shell, applied: 0, reason: 'other-shell' })
     return false
   }
@@ -104,33 +122,41 @@ export function writeNumberedSessionInput(
     streams = new Map()
     streamsBySession.set(session, streams)
   }
+  const now = performance.now()
   let state = streams.get(stream)
   if (!state) {
-    // Eviction would let a late replay of frame one write twice.
-    if (seq !== 1 || streams.size >= 64) {
+    if (seq !== 1 || (session.adopted && resumed) || !makeRoom(streams, now)) {
       reply({ stream, shell, applied: 0, reason: 'unknown' })
       return false
     }
-    state = { applied: 0, bytes: 0 }
+    state = { applied: 0, bytes: 0, lastUsed: now }
     streams.set(stream, state)
   }
-  if (state.failed || seq <= state.applied || seq > state.applied + 1) {
+  state.lastUsed = now
+  state.reply = reply
+  if (state.failed || seq !== state.applied + 1) {
     const reason = state.failed ? 'closed' : seq > state.applied ? 'gap' : undefined
-    reply({ stream, shell, applied: state.applied, reason })
+    confirm(state, { stream, shell, reason })
     return false
   }
   state.applied = seq
   try {
-    writeSessionInput(session, data)
-    state.bytes += Buffer.byteLength(data)
+    state.failed = !writeSessionInput(session, data)
   } catch {
-    state.applied--
     state.failed = true
   }
+  if (state.failed) {
+    state.applied--
+  }
+  state.bytes += Buffer.byteLength(data)
   if (state.failed || seq === 1 || resumed || state.bytes >= 256 * 1024) {
-    confirm(state, stream, shell, reply)
+    confirm(state, {
+      stream,
+      shell,
+      ...(state.failed ? { reason: 'closed' } : resumed && { accepted: true })
+    })
   } else {
-    state.timer ??= setTimeout(confirm, 2000, state, stream, shell, reply)
+    state.timer ??= setTimeout(() => confirm(state, { stream, shell }), 2000)
   }
   return !state.failed
 }

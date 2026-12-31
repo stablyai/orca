@@ -13,7 +13,7 @@ import {
   iterateTerminalInputChunks,
   TERMINAL_INPUT_CHUNK_MAX_BYTES
 } from '#shared/terminal/input/terminal-input'
-import { ptyOwnership } from '../../../providers/pty/ownership-state'
+import { ptyIncarnationById, ptyOwnership } from '../../../providers/pty/ownership-state'
 import { tryGetProviderForPty } from '../../../providers/pty/registry'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-kind'
@@ -39,6 +39,7 @@ type PtyViewportClaimPayload = { id: string; cols: number; rows: number }
 function forwardNumbered(
   args: PtyWritePayload & NumberedInput,
   reply: InputReply,
+  note: (args: PtyWritePayload) => void,
   runtime?: OrcaRuntimeService
 ): InputAck['reason'] {
   const { id, data, stream, shell, seq, resumed } = args
@@ -63,7 +64,28 @@ function forwardNumbered(
   if (!provider.writeNumbered) {
     return 'unsupported'
   }
-  return provider.writeNumbered(id, data, { stream, shell, seq, resumed }, reply)
+  const record = (): void => {
+    note(args)
+    runtime?.parts.output.observeClaudeTerminalEvidence(id, {
+      kind: 'input',
+      data,
+      fromUser: true
+    })
+  }
+  const frame = { stream, shell, seq, resumed }
+  if (resumed) {
+    return provider.writeNumbered(id, data, frame, (ack) => {
+      reply(ack)
+      if (ack.accepted && ack.applied === seq && ptyIncarnationById.get(id) === shell) {
+        record()
+      }
+    })
+  }
+  const reason = provider.writeNumbered(id, data, frame, reply)
+  if (!reason) {
+    record()
+  }
+  return reason
 }
 
 export function createPtyWriteInput(deps: {
@@ -336,24 +358,26 @@ export function createPtyWriteInput(deps: {
     }
   }
 
-  const writeNumbered = (
-    args: PtyWritePayload & NumberedInput,
-    reply: InputReply
-  ): InputAck['reason'] => {
-    const reason = forwardNumbered(args, reply, runtime)
-    if (!reason && !args.resumed) {
-      noteRendererPtyInput(args)
-      runtime?.parts.output.observeClaudeTerminalEvidence(args.id, {
-        kind: 'input',
-        data: args.data,
-        fromUser: true
-      })
-    }
-    return reason
-  }
-
+  const unavailable = new Map<string, NodeJS.Timeout>()
   return {
-    writeNumbered,
+    writeNumbered(args, reply) {
+      const { stream, id } = args
+      try {
+        const reason = forwardNumbered(args, reply, noteRendererPtyInput, runtime)
+        if (!reason && unavailable.size) {
+          clearTimeout(unavailable.get(stream))
+          unavailable.delete(stream)
+        }
+        return reason
+      } catch (error) {
+        if (isPtyWriteUnavailableError(error) && !unavailable.has(stream)) {
+          const expiry = setTimeout(() => unavailable.delete(stream), 30_000)
+          unavailable.set(stream, expiry.unref())
+          sendPtyWriteUnavailable(id)
+        }
+        throw error
+      }
+    },
     writePtyInput,
     writePtyInputSettled,
     writePtyInputAccepted,

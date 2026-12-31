@@ -179,8 +179,14 @@ export class TerminalHost {
     writeSessionInput(getAliveTerminalHostSession(this.sessions, sessionId), data)
   }
 
-  writeNumbered(sessionId: string, data: string, frame: NumberedInput, reply: InputReply): boolean {
-    return writeNumberedSessionInput(this.sessions.get(sessionId), data, frame, reply)
+  writeNumbered(
+    sessionId: string,
+    data: string,
+    frame: NumberedInput,
+    reply: InputReply
+  ): boolean | undefined {
+    const session = this.sessions.get(sessionId)
+    return session?.isAlive ? writeNumberedSessionInput(session, data, frame, reply) : undefined
   }
 
   closeStartupQueryAuthority(sessionId: string): number {
