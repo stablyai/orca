@@ -44,7 +44,7 @@ type ClaudeJournalPromptEntry = {
   cancelCause?: Extract<AgentJournalPromptCancelCause, 'turnEnded' | 'agentEnded'>
 }
 
-export type ClaudeOpenPromptCard = { promptKey: string; asker: string }
+type ClaudeOpenPromptCard = { promptKey: string; asker: string }
 
 function cancelledPromptBody(
   body: AgentJournalApprovalItem | AgentJournalQuestionItem,

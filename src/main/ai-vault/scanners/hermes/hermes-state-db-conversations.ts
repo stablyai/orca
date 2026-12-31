@@ -22,7 +22,12 @@ export type HermesConversation = {
   segments: HermesSessionRow[]
 }
 
-type SessionMarkers = { branchedFrom: boolean; resetFrom: boolean; delegateFrom: boolean }
+type SessionMarkers = {
+  branchedFrom: boolean
+  resetFrom: boolean
+  delegateFrom: boolean
+  chatAdopted: boolean
+}
 
 function markersOf(row: HermesSessionRow): SessionMarkers {
   const config = row.model_config ? parseJsonObject(row.model_config) : null
@@ -30,7 +35,8 @@ function markersOf(row: HermesSessionRow): SessionMarkers {
   return {
     branchedFrom: present('_branched_from'),
     resetFrom: present('_reset_from'),
-    delegateFrom: present('_delegate_from')
+    delegateFrom: present('_delegate_from'),
+    chatAdopted: present('_chat_adopted')
   }
 }
 
@@ -62,12 +68,22 @@ function isBranchChild(
   )
 }
 
+function isWorkerSegment(row: HermesSessionRow): boolean {
+  const markers = markersOf(row)
+  return (
+    !markers.chatAdopted &&
+    (row.created_source === 'subagent' || row.source === 'subagent' || markers.delegateFrom)
+  )
+}
+
 function isContinuation(child: HermesSessionRow, parent: HermesSessionRow): boolean {
   const markers = markersOf(child)
   return (
     parent.end_reason === 'compression' &&
     !markers.branchedFrom &&
     !markers.delegateFrom &&
+    // A peer update can overwrite source on a worker with no _delegate_from marker.
+    (child.created_source !== 'subagent' || markers.chatAdopted || isWorkerSegment(parent)) &&
     !isResetChild(child, markers, parent) &&
     child.source !== 'tool'
   )

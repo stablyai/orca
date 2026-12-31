@@ -9,7 +9,7 @@ import { readAgentSessionRefusalDetails } from '#shared/agent-session/failures/a
 
 type ResumeFailureAction = 'open' | 'retry' | 'dismiss'
 
-export type ResumeFailureGuidance = {
+type ResumeFailureGuidance = {
   text: string
   primary: ResumeFailureAction
   secondary: ResumeFailureAction | null

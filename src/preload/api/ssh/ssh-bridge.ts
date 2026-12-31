@@ -18,12 +18,12 @@ import type {
   PortForwardEntry,
   UnrestoredPortForward,
   EnrichedDetectedPort
-} from '../../../shared/remote-runtime/ssh/ssh-types'
+} from '#shared/remote-runtime/ssh/ssh-types'
 import {
   admitSshConnectionStateForAuthorityReconciliation,
   admitSshDetectedPorts
-} from '../../../shared/remote-runtime/ssh/ssh-retained-payload-admission'
-import type { FilesystemPathFlavor } from '../../../shared/file-access/filesystem-path-flavor'
+} from '#shared/remote-runtime/ssh/ssh-retained-payload-admission'
+import type { FilesystemPathFlavor } from '#shared/file-access/filesystem-path-flavor'
 import type { PreloadApi } from '../../api-types'
 
 export const sshApi = {

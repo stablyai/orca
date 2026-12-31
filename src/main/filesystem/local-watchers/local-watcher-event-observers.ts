@@ -6,7 +6,7 @@ import { getLocalWatcherRoot } from './filesystem-watcher-paths'
 import type { WatchedRoot } from './watched-root'
 
 /** Observe existing renderer-driven subscriptions without starting or retaining watchers. */
-export type LocalWatcherEventObserver = {
+type LocalWatcherEventObserver = {
   onEvents(root: WatchedRoot, events: readonly WatcherEvent[]): void
   /** Overflow, child restart, or watcher error: path precision was lost. */
   onInterrupted(root: WatchedRoot): void

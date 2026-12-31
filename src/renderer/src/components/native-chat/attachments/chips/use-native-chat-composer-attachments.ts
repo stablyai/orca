@@ -26,7 +26,7 @@ import {
 } from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
 import { nativeChatPendingAttachmentScope } from '@/store/native-chat/attachments/native-chat-pending-attachment-scopes'
 import { useNativeChatComposerImageChips } from './use-native-chat-composer-image-chips'
-import { createNonSecureContextUuid as createUuidV4 } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid as createUuidV4 } from '#shared/identifiers/non-secure-context-uuid'
 import {
   insertImageReferences,
   nativeChatImageRowIds,
@@ -37,7 +37,7 @@ import {
 import {
   isAgentConvertibleImagePath,
   isAgentInlineImagePath
-} from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
+} from '#shared/native-chat/input/composer/agent-inline-image-types'
 import { useNativeChatPastedTextAdmission } from '../../composer/editor/native-chat-pasted-text-state'
 
 export function useNativeChatComposerAttachments({

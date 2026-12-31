@@ -15,18 +15,18 @@ vi.mock('electron', () => ({
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf,
   type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import type { Tab, TabGroup } from '../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/window-ownership/window-claims'
+import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
 import type {
   PersistedBrowserPage,
   WorkspaceSessionState
-} from '../../../shared/workspace-session/workspace-session-state-types'
-import type { BrowserWorkspace } from '../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/workspace-session/workspace-session-state-types'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
 import { createRendererShutdownCheckpointService } from '../../core-desktop/renderer-shutdown-checkpoint-service'
 import { registerSessionHandlers } from '../../ipc/session'
 import { setActiveSink } from '../../observability/tracer'

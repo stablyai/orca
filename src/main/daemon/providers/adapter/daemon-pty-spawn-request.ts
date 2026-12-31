@@ -6,7 +6,7 @@ import { isHostStoppingOrShuttingDown } from '../../../host/host-shutdown-state'
 import { isNodeXtermFastPathOn } from '../../emulation/xterm-fast-path-switch'
 import { daemonConnectionOrdinal } from './daemon-connection-ordinal'
 import type { CreateOrAttachReply } from './daemon-pty-provider-sequence'
-import type { SpawnIntent } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
+import type { SpawnIntent } from '#shared/terminal/pty/admission/spawn-admission-contract'
 import type {
   HistoryRecoveryContext,
   PendingDaemonSpawnOperation
@@ -19,7 +19,7 @@ import {
   supportsPtyStartupIngress
 } from '../../protocol/daemon-protocol-version'
 import type { ColdRestoreInfo } from '../../history/restoration/terminal-history-cold-restore-info'
-import { NdjsonLineTooLongError } from '../../../../shared/json-stream/main-process-ndjson-framer'
+import { NdjsonLineTooLongError } from '#shared/json-stream/main-process-ndjson-framer'
 import {
   iterateTerminalHistorySeedChunks,
   measureTerminalHistorySeed,

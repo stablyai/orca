@@ -8,7 +8,7 @@ export function sameBindings(a: readonly string[], b: readonly string[]): boolea
   return a.length === b.length && a.every((binding, index) => binding === b[index])
 }
 
-export function hasOwnBindingOverride(
+function hasOwnBindingOverride(
   overrides: KeybindingOverrides,
   actionId: KeybindingActionId
 ): boolean {

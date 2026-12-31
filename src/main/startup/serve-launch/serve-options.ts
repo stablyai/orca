@@ -1,9 +1,9 @@
 import {
   getServeFlagTypoError,
   getServeOptionValidationError
-} from '../../../shared/remote-runtime/serve-supervisor/serve-option-validation'
-import { resolveOrcadBindHost } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-bind-address'
-import { isCliSwitchValueOn } from '../../../shared/cli/cli-argument-boundary'
+} from '#shared/remote-runtime/serve-supervisor/serve-option-validation'
+import { resolveOrcadBindHost } from '#shared/remote-runtime/orcad-lifecycle/orcad-bind-address'
+import { isCliSwitchValueOn } from '#shared/cli/cli-argument-boundary'
 
 export type ServeOptions = {
   json: boolean
