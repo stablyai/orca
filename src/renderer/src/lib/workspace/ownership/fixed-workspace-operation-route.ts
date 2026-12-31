@@ -1,14 +1,14 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import { isPersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { isPersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 import {
   teammateViewHostId,
   teammateViewOwner
-} from '../../../../../shared/workspace/identity/teammate-view-owner-name'
+} from '#shared/workspace/identity/teammate-view-owner-name'
 import {
   wslMovedRepoOfLocalWorktree,
   type WslMovedProject
-} from '../../../../../shared/wsl-move/wsl-moved-project'
+} from '#shared/wsl-move/wsl-moved-project'
 import type { WorktreeOperationRoute } from './worktree-operation-route'
 
 /** The projects WSL hosts took over, as far as the caller's state names them. */

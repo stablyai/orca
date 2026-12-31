@@ -1,5 +1,4 @@
-import { useHostProfile } from '../../host-catalog/use-host-profile'
-import { useHostDisplay } from '../../host-descriptors/use-host-display'
+import { useHostName } from '../../host-catalog/use-host-name'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useWorkspaceClient } from './use-workspace-client'
 
@@ -7,7 +6,7 @@ import { useWorkspaceClient } from './use-workspace-client'
 export function useWorkspaceHostName(hostId: string): string {
   const t = useMobileTranslation()
   const { workspaceServer, pairedHostState } = useWorkspaceClient(hostId)
-  const pairedName = useHostDisplay(useHostProfile(hostId)).title
+  const pairedName = useHostName(hostId)
   if (!workspaceServer || pairedHostState !== 'connected') {
     return pairedName
   }

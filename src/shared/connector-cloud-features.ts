@@ -57,7 +57,13 @@ export const CONNECTOR_CLOUD_PROMPTS_AUDIENCE_FEATURE = 'prompts.audience'
 export const CONNECTOR_CLOUD_MENTIONED_FEATURE = 'sends.mentioned'
 
 /** The cloud supports `orca bot reply --leave-thread` on Discord guild threads (silence + reopen). */
-export const CONNECTOR_CLOUD_DISCORD_LEAVE_THREAD_FEATURE = 'discord.leaveThread'
+const CONNECTOR_CLOUD_DISCORD_LEAVE_THREAD_FEATURE = 'discord.leaveThread'
+
+/** The cloud posts in a Discord channel, outside any conversation. */
+export const CONNECTOR_CLOUD_DISCORD_POST_FEATURE = 'discord.post'
+
+/** The cloud lists the channels a bot's results can go to. */
+export const CONNECTOR_CLOUD_RESULT_PLACES_FEATURE = 'results.places'
 
 /** The cloud takes a turn's answer up to maxLongAnswerBytes; without it this Orca keeps to
  *  maxLastAssistantMessageBytes. Its own constant, as the cloud's contract keeps it. */
@@ -138,6 +144,8 @@ export const CONNECTOR_RESUME_FEATURE = 'resume'
 /** Both peers list this once host-only item-ask sync and typed item_answer delivery are active.
  *  Kept unadvertised until activation. */
 export const CONNECTOR_ITEM_ASK_CARD_FEATURE = 'item.ask.card'
+/** Listed beside it while the cloud posts no new cards; open ones still close and take answers. */
+export const CONNECTOR_ITEM_ASK_CARDS_OFF_FEATURE = 'item.ask.card.off'
 /** Listed by a host that periodically refreshes open Slack question cards and handles poll refills. */
 export const CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE = 'item.ask.card.refresh'
 
@@ -152,11 +160,26 @@ export const CONNECTOR_CLOUD_TEAMS_FEATURE = 'teams'
 export const listsTeams = (cloudFeatures: ReadonlySet<string> | null | undefined): boolean =>
   cloudFeatures?.has(CONNECTOR_CLOUD_TEAMS_FEATURE) === true
 
+/** Beside `teams`: a rule may be about a channel there. */
+export const CONNECTOR_CLOUD_TEAMS_TRIGGERS_FEATURE = 'triggers.teams'
+
 /** Beside `teams`: the cloud takes a setup that a teammate of a shared bot began. */
-export const CONNECTOR_CLOUD_TEAMS_TEAMMATE_SETUP_FEATURE = 'teams.teammateSetup'
+const CONNECTOR_CLOUD_TEAMS_TEAMMATE_SETUP_FEATURE = 'teams.teammateSetup'
 
 export const takesTeamsTeammateSetup = (cloudFeatures: ReadonlySet<string>): boolean =>
   cloudFeatures.has(CONNECTOR_CLOUD_TEAMS_TEAMMATE_SETUP_FEATURE)
+
+/** Beside `teams`: a bot's post in a channel there asks the bots it names. */
+const CONNECTOR_CLOUD_TEAMS_BOTS_HEAR_BOTS_FEATURE = 'teams.botsHearBots'
+
+/** False while nobody can say. */
+export const botsHearBotsInTeams = (
+  cloudFeatures: ReadonlySet<string> | null | undefined
+): boolean => cloudFeatures?.has(CONNECTOR_CLOUD_TEAMS_BOTS_HEAR_BOTS_FEATURE) === true
+
+/** The cloud's Slack sign-in can be held to one person or workspace, and a bot's Slack state says
+ *  `needsOwner`. */
+export const CONNECTOR_CLOUD_SLACK_OWNER_SIGN_IN_FEATURE = 'slack.ownerSignIn'
 
 /** Listed by a host that supports `orca discord read` and `--download` placeholder lines. */
 export const CONNECTOR_DISCORD_READ_FEATURE = 'discord.read'

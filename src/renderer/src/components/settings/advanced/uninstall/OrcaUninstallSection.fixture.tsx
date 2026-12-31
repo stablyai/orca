@@ -5,7 +5,7 @@ import type {
   OrcaUninstallInstallKind,
   OrcaUninstallPath,
   OrcaUninstallPlan
-} from '../../../../../../shared/uninstall/orca-uninstall-types'
+} from '#shared/uninstall/orca-uninstall-types'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { OrcaUninstallPanel } from './OrcaUninstallSection'
 import type { OrcaUninstallModel, OrcaUninstallPhase } from './use-orca-uninstall'

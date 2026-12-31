@@ -31,6 +31,7 @@ import {
 import type { WorkspaceSessionEntriesPatch } from '#shared/workspace-session/workspace-session-entries-patch'
 import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { WindowViewRecord } from '#shared/workspace-layout/persistence/window-view-record'
+import type { Store } from './loading-store/store'
 import {
   closeIntentHasTeammateOwner,
   entryChangesForField,
@@ -39,6 +40,12 @@ import {
   hasAnyTeammateViewTabSource,
   isFieldGuaranteedCleanOfTeammates
 } from './window-session-teammate-cache'
+
+// The beforeunload checkpoint must apply the same pending history removals as session saves.
+export const checkpointHistoryFilters = new WeakMap<
+  Store,
+  (state: WorkspaceSessionState, windowKey: string) => WorkspaceSessionState
+>()
 
 const CLOSE_INTENT_FIELDS = [
   'clientHostedBrowserCloseIntentsByEnvironment',

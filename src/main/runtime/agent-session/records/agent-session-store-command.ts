@@ -1,3 +1,4 @@
+import type { ChatMoveCommand, MoveResult } from './agent-session-move'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type {
   AgentSessionOperationClaim,
@@ -59,6 +60,7 @@ import {
 import type { AgentSessionStoreState } from './agent-session-store-state'
 
 export type AgentSessionStoreCommand =
+  | { kind: 'chat-move'; move: ChatMoveCommand }
   | {
       kind: 'reserve' | 'found'
       request: Omit<AgentSessionReserveRequest, 'spawnToken'> & { spawnToken: string }
@@ -103,6 +105,7 @@ export type AgentSessionStoreCommand =
   | ({ kind: 'forget-chat'; legacyTabIds: readonly string[] } & AgentSessionChatForget)
 
 type AgentSessionStoreCommandResultMap = {
+  'chat-move': MoveResult
   reserve: AgentSessionReserveResult
   found: AgentSessionReserveResult
   'failed-acquisition': AgentSessionRecord
@@ -140,6 +143,8 @@ export function agentSessionStoreCommandSelection(command: AgentSessionStoreComm
   pruneAt?: number
 } {
   switch (command.kind) {
+    case 'chat-move':
+      return { recordIds: [] }
     case 'reserve':
     case 'found':
       return {
@@ -215,6 +220,8 @@ export function applyAgentSessionStoreCommand(
   command: AgentSessionStoreCommand
 ): unknown {
   switch (command.kind) {
+    case 'chat-move':
+      throw new Error('chat move requires its writer transaction')
     case 'reserve':
       return commitAgentSessionReservation(
         state,

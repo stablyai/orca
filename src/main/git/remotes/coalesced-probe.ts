@@ -1,6 +1,6 @@
 /** Stop joining stale probes so an unsettled host lookup cannot block all future retries. */
 
-export type CoalescedProbe<T> = { startedAt: number; token: object; promise: Promise<T> }
+type CoalescedProbe<T> = { startedAt: number; token: object; promise: Promise<T> }
 export type CoalescedProbes<T> = Map<string, CoalescedProbe<T>>
 
 // Retry after this age; elapsed time alone does not prove a probe has stopped progressing.

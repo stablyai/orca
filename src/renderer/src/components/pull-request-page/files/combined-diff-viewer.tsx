@@ -35,8 +35,8 @@ import {
   getPRFilesViewKey,
   type PRFilesCombinedDiffViewerProps
 } from '@/components/github/pr-file-diff-mapping'
-import { githubRepoIdentityKey } from '../../../../../shared/github/repositories/repository-identity-key'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { prFilesDiffScrollTopCache, prFilesDiffViewStateCache } from '../cache/files-diff-view'
 import { PRFilesDiffToolbar, useUserFileTreeToggle } from './toolbar'
 import { usePRViewedFold } from './viewed-toggle'

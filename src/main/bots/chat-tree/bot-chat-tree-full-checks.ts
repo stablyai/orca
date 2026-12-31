@@ -12,7 +12,7 @@ const FULL_CHECK_MAX_INTERVAL_MS = 4 * 60 * 60_000
 /** Minimum spacing between consecutive bot full checks so dueAll() cannot burst synchronously. */
 const FULL_CHECK_STAGGER_MS = 2_000
 
-export type BotChatTreeFullCheckDeps = {
+type BotChatTreeFullCheckDeps = {
   /** Whether the host is quiet (nothing streaming); absent, no check ever runs on its own. */
   idle?: () => boolean
   now: () => number

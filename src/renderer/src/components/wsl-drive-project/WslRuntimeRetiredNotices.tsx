@@ -6,8 +6,8 @@ import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
-import { normalizeGlobalWindowsRuntimeDefault } from '../../../../shared/execution-host/project-runtime-preference'
+} from '#shared/execution-host/execution-host'
+import { normalizeGlobalWindowsRuntimeDefault } from '#shared/execution-host/project-runtime-preference'
 import {
   showWslHostWindowsDriveFolderUpdateRequired,
   wslHostServesWindowsDriveFolders

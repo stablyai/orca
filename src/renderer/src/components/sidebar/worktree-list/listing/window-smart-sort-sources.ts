@@ -1,5 +1,5 @@
 import type { AppState } from '@/store/types'
-import type { SmartSortSources } from '../../../../../../shared/sidebar-list/sorting/smart-sort'
+import type { SmartSortSources } from '#shared/sidebar-list/sorting/smart-sort'
 
 /** The live window state a project-list Smart sort reads. */
 export function windowSmartSortSources(state: AppState): SmartSortSources {

@@ -38,18 +38,20 @@ function page(sequence: number): AgentSessionHistoryResult {
   }
 }
 
+const hit = (sequence: number) => ({ itemId: `m${sequence}`, sequence, occurrence: 0, index: 0 })
+
 it('restores the saved slice untouched by reads that were in flight when a question left it', async () => {
   readHistory.mockResolvedValueOnce(page(9))
   const { result } = renderHook(() =>
     useStructuredAgentSessionHistoryWindow({ kind: 'local' }, 's1', 'e1')
   )
-  await act(async () => void (await result.current.open(9)))
+  await act(async () => void (await result.current.open(hit(9))))
   const older = Promise.withResolvers<AgentSessionHistoryResult>()
   const jump = Promise.withResolvers<AgentSessionHistoryResult>()
   readHistory.mockReturnValueOnce(older.promise).mockReturnValueOnce(jump.promise)
   let saved: ReturnType<typeof result.current.beginQuestionLive> = null
   const reads: Promise<unknown>[] = []
-  act(() => void reads.push(result.current.loadOlder(), result.current.open(2)))
+  act(() => void reads.push(result.current.loadOlder(), result.current.open(hit(2))))
   act(() => {
     saved = result.current.beginQuestionLive()
   })
@@ -77,7 +79,7 @@ it.each([
         useStructuredAgentSessionHistoryWindow(props.target, props.sessionId, props.epoch),
       { initialProps: { target: { kind: 'local' }, sessionId: 's1', epoch: 'e1' } }
     )
-    await act(async () => void (await result.current.open(9)))
+    await act(async () => void (await result.current.open(hit(9))))
     const saved: { current: ReturnType<typeof result.current.beginQuestionLive> } = {
       current: null
     }

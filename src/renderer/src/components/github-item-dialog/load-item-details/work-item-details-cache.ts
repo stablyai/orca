@@ -1,20 +1,21 @@
-import type { PRComment } from '../../../../../shared/github/comments/comment-types'
-import type { PRCheckDetail } from '../../../../../shared/github/checks/check-types'
+import type { PRComment } from '#shared/github/comments/comment-types'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
 import type {
   GitHubAssignableUser,
   GitHubPRFileViewedState
-} from '../../../../../shared/github/pull-requests/pull-request-types'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
-import { githubRepoIdentityKey } from '../../../../../shared/github/repositories/repository-identity-key'
+} from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
 import type {
   GitHubWorkItem,
   GitHubWorkItemDetails
-} from '../../../../../shared/github/work-items/work-item-types'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
-import type { GitHubDescriptionSaved } from '../../../../../shared/work-items/issue-mutation-types'
+} from '#shared/github/work-items/work-item-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
+import type { GitHubDescriptionSaved } from '#shared/work-items/issue-mutation-types'
 import { onGitHubWorkItemDetailsCacheMutation } from '@/lib/work-items/github/github-work-item-details-cache-events'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 import { projectPRCheckOwner } from '#shared/github/checks/complete-pr-check-owner'
+import { omitUndefinedValues } from '#shared/rpc-contract/client-ui/ui-update-value-tolerance-params'
 import { summarizeProviderChecks } from '#shared/source-control/checks/provider-check-summary'
 
 // Bound cached details for instant reopen; refresh stale entries on open.
@@ -193,6 +194,18 @@ export function patchCachedPRChecks(
   const checksSummary = ownerSummary ?? summarizeProviderChecks(checks)
   const refreshedItem = {
     ...item,
+    // Why: a failed owner read has no summary and repeats the merge state the page was opened with.
+    // A REST fallback read omits the review decision, which keeps its last value. It also omits
+    // mergeable while GitHub computes it; an old value beside the new merge state could offer a merge.
+    ...(refreshedOwner && ownerSummary
+      ? omitUndefinedValues({
+          mergeable:
+            refreshedOwner.mergeable ?? (refreshedOwner.mergeStateStatus ? 'UNKNOWN' : undefined),
+          mergeStateStatus: refreshedOwner.mergeStateStatus,
+          reviewDecision: refreshedOwner.reviewDecision,
+          autoMergeEnabled: refreshedOwner.autoMergeEnabled
+        })
+      : {}),
     checksSummary,
     checksStatus: checksSummary.state === 'none' ? ('neutral' as const) : checksSummary.state
   }
@@ -309,4 +322,25 @@ export function settleWorkItemComment(key: string, comment: PRComment): void {
         }
       : null
   })
+}
+
+/**
+ * After a read of all comments: one that it lists needs no copy here, and one that was sent well
+ * before it and is not listed was deleted on GitHub.
+ */
+export function forgetReadComments(
+  key: string,
+  read: readonly PRComment[],
+  readStartedAt: number
+): void {
+  const sent = optimisticWorkItemComments.get(key)
+  if (!sent) {
+    return
+  }
+  const listed = new Set(read.map(({ id }) => id))
+  const maybeNotListedYet = readStartedAt - 30_000
+  optimisticWorkItemComments.set(
+    key,
+    sent.filter(({ id, createdAt }) => !listed.has(id) && Date.parse(createdAt) > maybeNotListedYet)
+  )
 }

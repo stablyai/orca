@@ -18,6 +18,7 @@ export function useNativeChatTranscriptResize({
   observeResize,
   followingRef,
   followTo,
+  landing,
   animateGrowth,
   syncScrollState,
   onShrinkToEnd
@@ -28,6 +29,8 @@ export function useNativeChatTranscriptResize({
   observeResize: (geometry: ScrollGeometry) => void
   followingRef: RefObject<boolean>
   followTo: (offset?: number) => boolean
+  /** A new one starts the observer over, so its first resize pins instead of gliding. */
+  landing?: string
   animateGrowth: boolean
   syncScrollState: (knownGeometry?: ScrollGeometry) => ScrollGeometry | null
   onShrinkToEnd: () => void
@@ -128,6 +131,7 @@ export function useNativeChatTranscriptResize({
       stop()
     }
   }, [
+    landing,
     animateGrowth,
     contentRef,
     scrollRef,

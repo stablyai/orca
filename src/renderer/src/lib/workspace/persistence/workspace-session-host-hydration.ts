@@ -1,3 +1,4 @@
+import { isBackendUnavailableError } from '../../../runtime/hosts/wsl/wsl-distro-running-signal'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import {
@@ -140,14 +141,14 @@ function serverSavedTerminalKeys(
   )
 }
 
-export function listKnownRuntimeHostIds(
+function listKnownRuntimeHostIds(
   repos: readonly Pick<Repo, 'connectionId' | 'executionHostId'>[]
 ): ExecutionHostId[] {
   return listKnownPartitionHostIds(repos, 'runtime')
 }
 
 /** Read SSH partitions separately: local plus ssh:<target> often represents one workspace split by older builds, not rival claimants (#12723). */
-export function listKnownSshHostIds(
+function listKnownSshHostIds(
   repos: readonly Pick<Repo, 'connectionId' | 'executionHostId'>[]
 ): ExecutionHostId[] {
   return listKnownPartitionHostIds(repos, 'ssh')
@@ -178,6 +179,9 @@ export async function fetchWorkspaceSessionWithRuntimeHostOwners(
     try {
       return await api.get(hostId)
     } catch (err) {
+      if (isBackendUnavailableError(err)) {
+        throw err
+      }
       console.warn(`[session] skipping unreadable host partition ${hostId}:`, err)
       return null
     }
@@ -196,7 +200,10 @@ export async function fetchWorkspaceSessionWithRuntimeHostOwners(
         setPureClientPartitionFrozen(envId, true)
         runtimeHostIds.add(toRuntimeExecutionHostId(envId))
       }
-    } catch {
+    } catch (err) {
+      if (isBackendUnavailableError(err)) {
+        throw err
+      }
       // Older main without listPureClientFrozen falls back to catalog-driven hydration.
     }
   }
@@ -301,6 +308,9 @@ async function listPersistedSshPartitionHostIds(api: SessionReadApi): Promise<Ex
       (hostId) => parseExecutionHostId(hostId)?.kind === 'ssh'
     )
   } catch (err) {
+    if (isBackendUnavailableError(err)) {
+      throw err
+    }
     console.warn('[session] skipping the persisted partition census:', err)
     return []
   }

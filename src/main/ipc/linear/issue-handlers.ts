@@ -4,10 +4,10 @@ import { listIssues, type LinearListFilter } from '../../linear/issues/linear-is
 import { createIssue, updateIssue } from '../../linear/issues/linear-issue-mutations'
 import { addIssueComment, getIssueComments } from '../../linear/issues/linear-issue-comments'
 import { normalizeIdList, normalizeWorkspaceId, normalizeWorkspaceSelection } from './ipc-args'
-import { clampLinearIssueListLimit } from '../../../shared/linear/issue-read-limits'
-import { optionalParsedLinearIssueAttributeFilter } from '../../../shared/linear/issue-attribute-filter'
-import type { LinearIssueUpdate } from '../../../shared/work-items/issue-mutation-types'
-import type { LinearWorkspaceSelection } from '../../../shared/linear/workspace-types'
+import { clampLinearIssueListLimit } from '#shared/linear/issue-read-limits'
+import { optionalParsedLinearIssueAttributeFilter } from '#shared/linear/issue-attribute-filter'
+import type { LinearIssueUpdate } from '#shared/work-items/issue-mutation-types'
+import type { LinearWorkspaceSelection } from '#shared/linear/workspace-types'
 
 const VALID_FILTERS = new Set<LinearListFilter>(['assigned', 'created', 'all', 'completed'])
 
@@ -16,13 +16,20 @@ export function registerLinearIssueHandlers(ipc: IpcHandleRegistrar): void {
     'linear:searchIssues',
     async (
       _event,
-      args: { query: string; limit?: number; workspaceId?: LinearWorkspaceSelection }
+      args: {
+        query: string
+        limit?: number
+        workspaceId?: LinearWorkspaceSelection
+        teamIds?: unknown
+      }
     ) => {
       if (typeof args?.query !== 'string') {
         return []
       }
       const limit = Math.min(Math.max(1, args.limit ?? 20), 50)
-      return searchIssues(args.query, limit, normalizeWorkspaceSelection(args.workspaceId))
+      return searchIssues(args.query, limit, normalizeWorkspaceSelection(args.workspaceId), {
+        teamIds: normalizeIdList(args.teamIds, 'team IDs')
+      })
     }
   )
 

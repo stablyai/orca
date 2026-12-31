@@ -1,4 +1,4 @@
-import { BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL } from './backend-telemetry-ipc-channels'
+import { NOTIFICATION_PHONE } from './backend-notifications'
 import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import {
@@ -15,20 +15,23 @@ export {
 } from './backend-control-lane-channels'
 
 export const BACKEND_RUNTIME_CONTROL_INVOKE_METHOD = 'runtime-control.invoke'
-export const BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD = 'runtime-control.notify'
-export const BACKEND_WSL_WINDOW_FOCUSED_NOTIFY_CHANNEL = 'wsl:windowFocused' as const
+export { BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD } from './backend-document-ipc'
+export const BACKEND_WINDOW_FOCUSED_NOTIFY_CHANNEL = 'wsl:windowFocused' as const
 export const BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL = 'wsl:distroLaunched' as const
 export const BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL = 'system:suspend' as const
+export const BACKEND_SYSTEM_UNLOCK_NOTIFY_CHANNEL = 'system:unlock' as const
 export const BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL = 'system:resume' as const
 
 export const BACKEND_RUNTIME_CONTROL_NOTIFY_CHANNELS = [
   ...BACKEND_RENDERER_NOTIFY_CHANNELS,
+  NOTIFICATION_PHONE,
   'window:visibility',
-  BACKEND_WSL_WINDOW_FOCUSED_NOTIFY_CHANNEL,
+  'system:presence',
+  BACKEND_WINDOW_FOCUSED_NOTIFY_CHANNEL,
   BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL,
   BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL,
   BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL,
-  BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL,
+  BACKEND_SYSTEM_UNLOCK_NOTIFY_CHANNEL,
   ...BACKEND_WINDOW_GRAPH_IPC_NOTIFY_CHANNELS
 ] as const
 

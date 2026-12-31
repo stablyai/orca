@@ -64,7 +64,7 @@ describe('Windows custom editor targets', () => {
       '\\\\wsl.localhost\\Ubuntu\\home\\me\\my.app',
       { platform: 'win32', fileExists: () => false, targetIsDirectory: true }
     )
-    expect(spec.spawnArgs).toEqual(['--remote', 'wsl+Ubuntu', '/home/me/my.app/'])
+    expect(spec.spawnArgs).toEqual(['--new-window', '--remote', 'wsl+Ubuntu', '/home/me/my.app/'])
   })
 
   it('keeps the Windows path for a local VS Code workspace', () => {

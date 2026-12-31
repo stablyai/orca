@@ -10,7 +10,7 @@ import {
   type DetachedRustPtyHostOptions,
   type RustPtyHostEndpoint
 } from './rust-pty-host-endpoint'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 let ensureSpawnHelperPromise: Promise<void> | null = null
 
@@ -83,8 +83,9 @@ export async function connectCandidateRustPtyHost(params: {
     return client
   }
   const endpoint = resolveDetachedRustPtyHostEndpoint(params.detachedRuntimeDir)
+  let launchedHostPid: number | null = null
   const connectDetached = async (): Promise<RustPtyHostClient> => {
-    await ensureDetachedRustPtyHostServer(endpoint, params.binaryPath, {
+    launchedHostPid = await ensureDetachedRustPtyHostServer(endpoint, params.binaryPath, {
       wrapLaunch: params.wrapLaunch
     })
     return RustPtyHostClient.connectDetached({
@@ -101,6 +102,7 @@ export async function connectCandidateRustPtyHost(params: {
     client = connected
     if (
       connected.hostPid !== null &&
+      connected.hostPid !== launchedHostPid &&
       (await params.retireOrphanedHost?.(connected.hostPid, () => connected.shutdown()))
     ) {
       client = await connectDetached()

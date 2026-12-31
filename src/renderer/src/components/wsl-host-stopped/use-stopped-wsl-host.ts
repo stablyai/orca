@@ -8,7 +8,7 @@ import {
 import { selectWorkspaceRuntimeEnvironmentId } from '../../lib/workspace/ownership/workspace-runtime-environment'
 import { selectWslHostEnvironmentUnavailableReason } from '../../runtime/hosts/wsl/wsl-host-availability'
 
-export type StoppedWslHost = { environmentId: string; distro: string }
+type StoppedWslHost = { environmentId: string; distro: string }
 /** A host a read surface waits on instead of showing its read error; `connecting` once Start (or a reconnect) is under way. */
 export type WslHostReadOutage = StoppedWslHost & { connecting: boolean }
 

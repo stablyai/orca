@@ -1,9 +1,9 @@
-import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import type {
   NativeChatMessage,
   NativeChatSession,
   NativeChatTurnLifecycle
-} from '../../../../../../../shared/native-chat/native-chat-types'
+} from '#shared/native-chat/native-chat-types'
 import type { NativeChatOlderPageResult } from '@/runtime/native-chat/session-read/native-chat-pagination'
 
 export type ReadState =
@@ -48,6 +48,8 @@ export type NativeChatLiveSession = NativeChatSession & {
   retainHistory?: () => (keepLoaded?: boolean) => void
   /** Release browsed pages at the reader's own return to the newest reply; false while a hold keeps them. */
   trimHistory?: () => boolean | void
+  /** Where the page being left starts, or null, for a source that trims a chat nobody shows. */
+  keepPageFrom?: (sequence: number | null) => void
   /** Use raw read phase for history decisions; a working hook can hide loading in session status. */
   readPhase: ReadState['phase']
   /** True only when caught up to host state; terminal-backed reads cannot prove what arrived while hidden. */
