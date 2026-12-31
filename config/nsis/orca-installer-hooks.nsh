@@ -3,6 +3,7 @@
 !include "${__FILEDIR__}\orca-command-line-flags.nsh"
 !define ORCA_OLD_VERSION_REMOVAL "${__FILEDIR__}\orca-old-version-removal.nsh"
 !include "${__FILEDIR__}\orca-process-check.nsh"
+!include "${__FILEDIR__}\orca-busy-files.nsh"
 !include "${__FILEDIR__}\orca-user-path-cleanup.nsh"
 !include "${__FILEDIR__}\orca-other-install-check.nsh"
 !include "${__FILEDIR__}\orca-install-directory.nsh"
@@ -10,6 +11,10 @@
 !include "${__FILEDIR__}\orca-app-data-delete.nsh"
 
 !ifndef BUILD_UNINSTALLER
+  !macro customHeader
+    !insertmacro ORCA_BUSY_FILE_FUNCTIONS
+  !macroend
+
   Var /GLOBAL orcaPreviousDisplayVersion
 
   ; Capture the installed DisplayVersion before uninstallOldVersion removes the key so a bridge

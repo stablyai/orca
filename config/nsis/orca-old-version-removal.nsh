@@ -1,8 +1,9 @@
-; electron-builder's uninstallOldVersion with one difference: the old version counts as removed once its
+; electron-builder's uninstallOldVersion with two differences. The old version counts as removed once its
 ; registry entry is gone, which its uninstaller deletes last. electron-builder goes by the exit code, but
 ; an uninstaller built without orca-command-line-flags.nsh can remove Orca and still exit with a crash
 ; code. Setup then retried, said "cannot be closed" and stopped, with Orca gone.
-; The arguments, the five tries and the message are electron-builder's.
+; And orca-busy-files.nsh deals with files that are in use, instead of the message "cannot be closed".
+; The arguments and the five tries are electron-builder's.
 
 !macroundef uninstallOldVersion
 !macro uninstallOldVersion ROOT_KEY
@@ -19,13 +20,11 @@
     ${endIf}
     CopyFiles /SILENT $R1 "$PLUGINSDIR\old-uninstaller.exe"
     ; $R4 counts the tries. handleUninstallResult, inserted next, reports a $R0 other than 0.
+    StrCpy $R0 0
     StrCpy $R4 0
     ${Do}
       IntOp $R4 $R4 + 1
-      ${if} $R4 > 5
-      ${andIfNot} ${Cmd} `MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(appCannotBeClosed)" /SD IDCANCEL IDRETRY`
-        ${ExitDo}
-      ${endIf}
+      Call orcaWaitForBusyFiles
       ClearErrors
       ExecWait '"$PLUGINSDIR\old-uninstaller.exe" /S /KEEP_APP_DATA /currentuser $R3 --updated _?=$R2' $R0
       ${if} ${Errors}
@@ -40,6 +39,7 @@
       ${endIf}
       ClearErrors
       ${if} $R0 == 0
+      ${orIf} $R4 >= 5
         ${ExitDo}
       ${endIf}
       Sleep 1000

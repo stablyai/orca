@@ -123,10 +123,11 @@
   !endif
 !macroend
 
-; Name the install-folder process that outlasted a silent install's extra scans, for the next
-; launch to report. Only called at the final give-up: a marker from a successful update would
-; wrongly report a block forever. UTF-16LE keeps non-ASCII image paths intact.
-!macro ORCA_WRITE_UPDATE_BLOCKED_MARKER PID_REG IMAGE_REG
+; Name what blocked a silent install, for the next launch to report: a process from the install folder,
+; or a file that cannot be moved and, if known, the program using it. Only called at the final give-up:
+; a marker from a successful update would wrongly report a block forever. UTF-16LE keeps non-ASCII paths
+; intact.
+!macro ORCA_WRITE_UPDATE_BLOCKED_MARKER PID_REG IMAGE_REG FILE
   Push $R4
   ${If} $installMode == "all"
     SetShellVarContext current
@@ -136,7 +137,7 @@
   ; w truncates any stale marker from an earlier blocked attempt.
   FileOpen $R4 "$LOCALAPPDATA\Orca\update-blocked.txt" w
   ${IfNot} ${Errors}
-    FileWriteUTF16LE /BOM $R4 "pid=${PID_REG}$\r$\nimage=${IMAGE_REG}$\r$\n"
+    FileWriteUTF16LE /BOM $R4 "pid=${PID_REG}$\r$\nimage=${IMAGE_REG}$\r$\nfile=${FILE}$\r$\n"
     FileClose $R4
   ${EndIf}
   ClearErrors
@@ -144,6 +145,17 @@
     SetShellVarContext all
   ${EndIf}
   Pop $R4
+!macroend
+
+; Ends a blocked silent install, while the old version still has all its files.
+!macro ORCA_QUIT_BLOCKED_SILENT_INSTALL PID_REG IMAGE_REG FILE
+  !insertmacro ORCA_WRITE_UPDATE_BLOCKED_MARKER ${PID_REG} ${IMAGE_REG} "${FILE}"
+  !insertmacro ORCA_RELEASE_OWNED_INSTALL_LOCK
+  ; Relaunch only when a successful install would, unelevated even from a per-machine installer.
+  ${If} ${isForceRun}
+    ${StdUtils.ExecShellAsUser} $0 "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "open" ""
+  ${EndIf}
+  Quit
 !macroend
 
 !macro customCheckAppRunning
@@ -294,15 +306,7 @@
             Sleep ${ORCA_SILENT_BLOCKED_SCAN_INTERVAL_MS}
             ${Continue}
           ${EndIf}
-          ${If} $8 != ""
-            !insertmacro ORCA_WRITE_UPDATE_BLOCKED_MARKER $7 $8
-          ${EndIf}
-          !insertmacro ORCA_RELEASE_OWNED_INSTALL_LOCK
-          ; Relaunch only when a successful install would, unelevated even from a per-machine installer.
-          ${If} ${isForceRun}
-            ${StdUtils.ExecShellAsUser} $0 "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "open" ""
-          ${EndIf}
-          Quit
+          !insertmacro ORCA_QUIT_BLOCKED_SILENT_INSTALL $7 $8 ""
         ${EndIf}
         ; This pass counted processes before asking them to exit. Recheck once before prompting.
         ${If} $9 == 0
