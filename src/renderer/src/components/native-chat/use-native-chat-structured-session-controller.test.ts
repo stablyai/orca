@@ -139,8 +139,9 @@ const pushSession = (id: string, over: Partial<AgentSessionStatusSummary> = {}, 
 const askOptions = (agent: string, fence: number, permissionMode = 'ask'): OptionResult => ({
   agent,
   providerSwitchedAtFence: fence,
+  steering: 'inject',
   models: [],
-  current: { permissionMode }
+  current: { permissionMode, ultracode: false, fastMode: false, interactionMode: 'default' }
 })
 const BASE_PROPS = {
   tabId: 't',
