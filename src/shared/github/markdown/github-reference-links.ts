@@ -273,6 +273,11 @@ function walkGitHubReferences(
           child.type === 'linkReference' ||
           child.type === 'footnoteReference')
       ) {
+        for (const part of child.children ?? []) {
+          if (part.type === 'html' && part.value !== undefined) {
+            scanInlineHtml(part.value, inline)
+          }
+        }
         // HTML5 forbids nested <a>, so any emitted Markdown link closes an open raw anchor.
         inline.anchor = false
       } else {
