@@ -19,8 +19,10 @@ import { createDetachedNativeSettingsProjection } from '../core-desktop/native-s
 import { installMainThreadHangWatchdog } from '../hang-watchdog/main-thread-hang-watchdog'
 import { preservePreviousHangDetection } from '../hang-watchdog/previous-hang-detection'
 import { quitTeardownStartGate } from '../host/quit-teardown-start-gate'
+import { installBackendServerCalls } from '../ipc/runtime-client/backend-server-calls'
 import { registerLazyDocPreviewGrantHandlers } from '../ipc/register-lazy-doc-preview-grant-handlers'
 import {
+  registerLazyServerDownloadCopyHandlers,
   registerLazyPetWindowHandlers,
   registerLazyWorkspaceSpaceWindowHandlers
 } from '../ipc/register-core-handlers/lazy-secondary-ipc-handlers'
@@ -223,7 +225,8 @@ export async function initializeBackendOwnedMainProcessReady(
     ])
     return checkpoint
   }
-  handleRuntimeControl = forwarder.handleRuntimeControl
+  handleRuntimeControl = installBackendServerCalls(backend, forwarder.handleRuntimeControl)
+  registerLazyServerDownloadCopyHandlers()
   forwarder.register()
   registerLazyMobileHandlers()
   coreIpcForwarder.register()
