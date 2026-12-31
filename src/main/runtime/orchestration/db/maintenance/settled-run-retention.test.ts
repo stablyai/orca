@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import { OrchestrationDb } from '../orchestration-db'
 import {
   settleWorkerRestUnreported,
@@ -362,20 +364,32 @@ describe('settled Run retention', () => {
     settle(saved.run.id)
     settle(unrecorded.run.id)
     ageEveryTimestamp()
-    const store = {
+    const paneKey = `tab_saved:${PANE_LEAF}`
+    const slept: SleepingAgentSessionRecord = {
+      paneKey,
+      worktreeId: 'wt-1',
+      agent: 'claude',
+      providerSession: { key: 'session_id', id: 'session-a' },
+      prompt: '',
+      state: 'done',
+      capturedAt: 200,
+      updatedAt: 200
+    }
+    const store: Parameters<typeof hasSavedSleepingPane>[0] = {
       getAllWorkspaceSessionPartitionIds: () => ['local', 'ssh:host'],
-      getWorkspaceSession: (hostId: string) => ({
-        sleepingAgentSessionsByPaneKey:
-          hostId === 'ssh:host' ? { [`tab_saved:${PANE_LEAF}`]: {} } : {}
-      })
-    } as unknown as Parameters<typeof hasSavedSleepingPane>[0]
+      getWorkspaceSession: (hostId) =>
+        hostId === 'ssh:host'
+          ? {
+              ...getDefaultWorkspaceSession(),
+              sleepingAgentSessionsByPaneKey: { [paneKey]: slept }
+            }
+          : getDefaultWorkspaceSession()
+    }
     const liveness = {
       ...nobodyIsLive,
       isLivePane: (paneKey: string) => hasSavedSleepingPane(store, paneKey)
     }
 
-    expect(hasSavedSleepingPane(store, `tab_saved:${PANE_LEAF}`)).toBe(true)
-    expect(hasSavedSleepingPane(store, `tab_unrecorded:${PANE_LEAF}`)).toBe(false)
     expect(deleteRetiredRun(db!, saved.run.id, liveness)).toBe(false)
     expect(db!.runs.getRun(saved.run.id)).toBeDefined()
     expect(deleteRetiredRun(db!, unrecorded.run.id, liveness)).toBe(true)
