@@ -114,6 +114,7 @@ function hasUnescapedBangBefore(text: string, index: number, minStart: number): 
 type InlineLinkOptions = {
   includeImages?: boolean
   allowEmptyLabel?: boolean
+  allowEmptyDestination?: boolean
   allowTitles?: boolean
   allowSpacedFileDestinations?: boolean
 }
@@ -182,7 +183,7 @@ function linkDestinationReader(
         }
       }
     }
-    return end === destStart
+    return end === destStart && !options?.allowEmptyDestination
       ? undefined
       : { urlEnd: end, close: end, isAngle: false, isSpaced: false }
   }
