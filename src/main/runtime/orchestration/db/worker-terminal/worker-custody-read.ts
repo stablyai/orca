@@ -1,11 +1,11 @@
 import type { WorkerTerminalResourceRow } from '../../terminal-authority/release/worker-terminal-ownership'
 import type { DispatchContextRow } from '../orchestration-records'
 import { parseWorkerTerminalPriorOwnerIds } from '../pane-key-match'
-export type CustodyResource = Pick<
+type CustodyResource = Pick<
   WorkerTerminalResourceRow,
   'id' | 'owner_dispatch_id' | 'prior_owner_dispatch_ids'
 >
-export type CustodyDispatch = Pick<DispatchContextRow, 'id' | 'process_incarnation' | 'host_scope'>
+type CustodyDispatch = Pick<DispatchContextRow, 'id' | 'process_incarnation' | 'host_scope'>
 export type CustodyReaders = {
   owned: (id: string) => CustodyResource | undefined
   cohort: (incarnation: string, host: string | null) => CustodyResource[]

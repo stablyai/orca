@@ -25,7 +25,7 @@ const SAVED_MS = 8_000
 const ERROR_MS = 8_000
 
 /** Marks the dialog or popover while a picture is dragged over it. */
-export const BOT_PICTURE_DROP_ATTRIBUTE = 'data-bot-picture-drop'
+const BOT_PICTURE_DROP_ATTRIBUTE = 'data-bot-picture-drop'
 
 /** One intake's decoding and its line. Surfaces that share one take pictures in one order: a newer
  *  picture always wins, and a decode outlives any one surface that started it. */

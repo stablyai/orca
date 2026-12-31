@@ -4,7 +4,7 @@ import { KIMI_ACP_DIALECT } from '../acp/acp-dialects/kimi-dialect'
 import { KIMI_TRANSCRIPT_IMPORT } from './kimi-transcript-import'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
 import { deliverKimiInstructions } from '../acp/launch/acp-instructions'
-import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { agentSessionSetupFor } from '#shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import {
   resumeInvocationFromOptions,
   type StructuredAgentSessionHistory

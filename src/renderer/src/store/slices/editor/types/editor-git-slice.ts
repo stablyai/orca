@@ -4,7 +4,7 @@ import type { WorkspaceSessionHydrationOptions } from '@/lib/workspace/persisten
 import type {
   GitBranchChangeEntry,
   GitBranchCompareSummary
-} from '../../../../../../shared/git/diff/git-diff-compare-types'
+} from '#shared/git/diff/git-diff-compare-types'
 import type {
   GitBranchLineTotal,
   GitConflictKind,
@@ -14,9 +14,9 @@ import type {
   GitStatusResult,
   GitUpstreamStatus,
   RebaseFromBaseResult
-} from '../../../../../../shared/git/status/git-status-types'
-import type { WorkspaceSessionState } from '../../../../../../shared/workspace-session/workspace-session-state-types'
-import type { GitPushTarget } from '../../../../../../shared/worktree/types'
+} from '#shared/git/status/git-status-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import type { GitPushLease, GitPushTarget } from '#shared/worktree/types'
 import type {
   PendingEditorFocusRequest,
   PendingEditorReveal,
@@ -72,7 +72,7 @@ export type EditorGitSlice = {
     publish?: boolean,
     connectionId?: string,
     pushTarget?: GitPushTarget,
-    options?: GitRuntimeOperationOptions & { forceWithLease?: boolean }
+    options?: GitRuntimeOperationOptions & { forceWithLease?: boolean; pushLease?: GitPushLease }
   ) => Promise<void>
   pullBranch: (
     worktreeId: string,

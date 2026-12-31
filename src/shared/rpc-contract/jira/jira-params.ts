@@ -9,7 +9,7 @@ import {
   requiredString
 } from '../rpc-param-primitives'
 
-export const VALID_FILTERS = ['assigned', 'reported', 'all', 'done'] as const
+const VALID_FILTERS = ['assigned', 'reported', 'all', 'done'] as const
 
 export const SiteSelection = lazyZodSchema(() =>
   z

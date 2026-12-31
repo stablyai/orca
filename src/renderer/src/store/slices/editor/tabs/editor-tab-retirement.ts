@@ -1,7 +1,7 @@
 import { closedEditorTabOrder } from '../closing/recently-closed-editor-tabs'
 import { keepEditsTypedWhileClosing } from '../closing/keep-edits-typed-while-closing'
 import type { EditorBufferKeepRequest } from '../buffers/editor-buffer-kept'
-import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 import {
   createRecentlyClosedTabPositionIndex,
@@ -18,6 +18,11 @@ import {
   openFileIndex
 } from './workspace-editor-files'
 
+type EditorTabRetirementOptions = {
+  readonly discardUnsavedDraft?: boolean
+  readonly pinConfirmed?: boolean
+}
+
 export function shouldRememberEditorTab(file: OpenFile, drafts: AppState['editorDrafts']): boolean {
   return (
     file.mode !== 'markdown-preview' && !shouldDeleteUntouchedUntitledFile(file, file.id in drafts)
@@ -30,7 +35,7 @@ export function editorTabsRetirement(
   get: AppStoreGet,
   before: AppState,
   tabs: readonly Tab[],
-  options?: { readonly discardUnsavedDraft?: boolean }
+  options?: EditorTabRetirementOptions
 ) {
   const files = openFileIndex(before.openFiles)
   const positions = new Map<string, ReturnType<typeof createRecentlyClosedTabPositionIndex>>()
@@ -117,7 +122,8 @@ export function editorTabsRetirement(
         placements.workspacesByEntityId.get(tab.entityId)?.has(tab.worktreeId)
       ) {
         notifyHostOfMirroredEditorClose(before, tab.worktreeId, file.id, tab.id, {
-          force: discarding
+          force: discarding,
+          pinConfirmed: options?.pinConfirmed
         })
       }
     }
@@ -137,7 +143,7 @@ export function editorTabRetirement(
   get: AppStoreGet,
   before: AppState,
   tab: Tab,
-  options?: { readonly discardUnsavedDraft?: boolean }
+  options?: EditorTabRetirementOptions
 ) {
   return editorTabsRetirement(set, get, before, [tab], options)
 }

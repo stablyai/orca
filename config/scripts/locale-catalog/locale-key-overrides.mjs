@@ -170,12 +170,6 @@ const BASE_LOCALE_KEY_OVERRIDES = {
     zh: '打开 Linear 任务',
     ja: 'Linear タスクを開く'
   },
-  // Onboarding pill beside Orca Mobile: "New" marks a new feature, not a create action.
-  'auto.components.sidebar.SidebarNav.c86d83b5c3': {
-    ko: '신규',
-    zh: '新功能',
-    ja: '新機能'
-  },
   // The worktree cards notice badge marks a new feature too.
   // Automation status: "Active" means enabled, not the generic "current" (当前).
   'auto.components.automations.listGroups.active': { zh: '已启用' },
@@ -258,11 +252,6 @@ const BASE_LOCALE_KEY_OVERRIDES = {
     zh: '已检测',
     ja: '検出済み'
   },
-  'auto.components.settings.AgentsPane.e8da2af684': {
-    ko: '설치 가능',
-    zh: '可安装',
-    ja: 'インストール可能'
-  },
   'auto.components.settings.AppearancePane.7d26ccabe8': {
     ko: '다크',
     zh: '深色',
@@ -335,17 +324,17 @@ const BASE_LOCALE_KEY_OVERRIDES = {
   },
   'auto.components.GitHubItemDialog.dbe5e2448e': {
     ko: 'PR이 병합되었습니다',
-    zh: '拉取请求已合并',
+    zh: 'PR 已合并',
     ja: 'PR がマージされました'
   },
   'auto.components.PullRequestPage.c57873d721': {
     ko: 'PR이 병합되었습니다',
-    zh: '拉取请求已合并',
+    zh: 'PR 已合并',
     ja: 'PR がマージされました'
   },
   'auto.components.TaskPage.a161925adc': {
     ko: 'PR이 병합되었습니다',
-    zh: '拉取请求已合并',
+    zh: 'PR 已合并',
     ja: 'PR がマージされました'
   },
   'auto.components.JiraIssueWorkspace.857bd2f88f': {
@@ -395,8 +384,12 @@ const BASE_LOCALE_KEY_OVERRIDES = {
   },
   'auto.components.settings.CommitMessageAiPane.4f722a5f53': {
     ko: '사용자 지정 커밋, PR 및 브랜치 이름 생성 명령에서는',
-    zh: '自定义提交消息、拉取请求和分支命名命令使用',
+    zh: '自定义提交消息、PR 和分支命名命令使用',
     ja: 'コミット、PR、ブランチ名のカスタムコマンドでは、'
+  },
+  // Settings search text: keeps 拉取请求 findable while the visible copy says PR.
+  'auto.components.settings.commit.message.ai.search.0b946b2abe': {
+    zh: '为源代码控制的提交、拉取请求、分支命名和修复操作添加操作方案'
   },
   'auto.components.settings.AgentsPane.9bccf48906': {
     ko: '에이전트 위치',

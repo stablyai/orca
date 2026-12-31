@@ -1,6 +1,6 @@
 import type { PaneRestarts } from '../../session-lifecycle/pane-restarts-contract'
-import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
 import type {
   CommandOf,
   LayoutApplyReply,
@@ -8,11 +8,11 @@ import type {
   LayoutCommandResult,
   RenameTabsCommand,
   UntitledTab
-} from '../../../../shared/workspace-layout/workspace-layout-command-types'
-import type { TerminalLeafMoveRequest } from '../../../../shared/workspace-layout/terminal-topology/terminal-leaf-move'
-import type { LayoutEffects } from '../../../../shared/workspace-layout/commands/workspace-layout-pane-outcomes'
+} from '#shared/workspace-layout/workspace-layout-command-types'
+import type { TerminalLeafMoveRequest } from '#shared/workspace-layout/terminal-topology/terminal-leaf-move'
+import type { LayoutEffects } from '#shared/workspace-layout/commands/workspace-layout-pane-outcomes'
 import { movesWholeTab } from '#shared/workspace-layout/commands/workspace-layout-whole-tab-move'
-import { renameTabCommandsOf } from '../../../../shared/workspace-layout/workspace-layout-commands'
+import { renameTabCommandsOf } from '#shared/workspace-layout/workspace-layout-commands'
 import { markAgentLaunchesClosedByUser } from '../../../agent-launch/agent-launch-pane-attachment'
 import { isWslMoveLayoutCommandRefused } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-move-layout-refusal'
 import { isWslMoveWorkspaceSessionFrozen } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
@@ -73,7 +73,7 @@ export async function applyWindowLayoutCommand(
   run?: LayoutCommandRunOptions
 ): Promise<LayoutApplyReply> {
   if (command.type === 'renameTabs') {
-    return renameTabs(store, hostIdsFor, command)
+    return renameTabs(store, hostIdsFor, command, run)
   }
   if (isWslMoveLayoutCommandRefused(command, store)) {
     return { ok: false, code: 'wsl_move_in_progress' }
@@ -206,7 +206,8 @@ export async function applyWindowLayoutCommand(
 async function renameTabs(
   store: RuntimeStore,
   hostIdsFor: (worktreeId: string, tabId: string | null) => WorkspaceSessionPartitionId[],
-  command: RenameTabsCommand
+  command: RenameTabsCommand,
+  run?: LayoutCommandRunOptions
 ): Promise<LayoutApplyReply> {
   const untitled: UntitledTab[] = []
   const byHost = new Map<WorkspaceSessionPartitionId, CommandOf<'renameTab'>[]>()
@@ -228,7 +229,8 @@ async function renameTabs(
       throw new Error('layout_store_unavailable')
     }
     const refused = await store.parts.layoutCommands.applyTabRenames(
-      [...byHost].map(([hostId, renames]) => ({ hostId, renames }))
+      [...byHost].map(([hostId, renames]) => ({ hostId, renames })),
+      run?.visibility
     )
     untitled.push(
       ...refused.map(({ rename, code }) => ({

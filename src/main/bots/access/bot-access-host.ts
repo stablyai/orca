@@ -19,7 +19,7 @@ export type BotAccessHostDeps = {
 }
 
 /** The runtime the desktop window and paired clients share. */
-export type BotAccessRuntime = {
+type BotAccessRuntime = {
   parts: {
     bots: {
       records: {

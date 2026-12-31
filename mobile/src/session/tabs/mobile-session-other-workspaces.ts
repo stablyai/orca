@@ -15,7 +15,7 @@ const SHOWN = 3
 const knownTime = (at: number | null | undefined): number | null =>
   at !== undefined && at !== null && at > 0 ? at : null
 
-export type OtherWorkspaceRow = {
+type OtherWorkspaceRow = {
   worktreeId: string
   name: string
   /** Agents there waiting on you; the first one's ask is on the row and its tab is where a tap lands. */
@@ -47,6 +47,11 @@ export function otherWorkspaceRows(
   }
   const ahead = (a: Candidate, b: Candidate) =>
     a.needsYou > 0 !== b.needsYou > 0 ? a.needsYou > 0 : (a.activityAt ?? 0) > (b.activityAt ?? 0)
+  const snoozed = new Set(
+    worktrees.flatMap(({ agents }) =>
+      (agents ?? []).flatMap((agent) => (agent.thread?.state === 'snoozed' ? agent.paneKey : []))
+    )
+  )
   // One pass that keeps only the best three, so a host with hundreds of workspaces sorts nothing.
   const best: Candidate[] = []
   for (const row of worktrees) {
@@ -54,6 +59,7 @@ export function otherWorkspaceRows(
     if (
       row.worktreeId === currentWorktreeId ||
       row.isArchived ||
+      row.idleCompanion ||
       row.hostId?.startsWith('runtime:')
     ) {
       continue
@@ -62,7 +68,9 @@ export function otherWorkspaceRows(
     let waiting: Candidate['waiting'] = null
     for (const agent of row.agents ?? []) {
       const state = agentDotState(agent, now)
-      if (agentStatusGroup(state) !== 'needs-you') {
+      const parent = agent.activity?.listed ? agent.activity.childOf : agent.parentPaneKey
+      const asleep = snoozed.has(agent.paneKey) || snoozed.has(parent ?? '')
+      if (agentStatusGroup(state) !== 'needs-you' || asleep) {
         continue
       }
       needsYou += 1

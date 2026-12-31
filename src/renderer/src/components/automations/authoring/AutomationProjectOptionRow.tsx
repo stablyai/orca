@@ -5,8 +5,8 @@ import { COMBOBOX_MENU_ROW } from '@/components/new-workspace/type-ahead/type-ah
 import { CommandItem } from '@/components/ui/command'
 import RepoBadgeLabel from '@/components/repo/RepoBadgeLabel'
 import { cn } from '@/lib/class-names'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
 import { AutomationProjectHostMenu } from './AutomationProjectHostMenu'
 
 export function AutomationProjectOptionRow({
@@ -17,6 +17,7 @@ export function AutomationProjectOptionRow({
   highlighted,
   hasHostMenu,
   hostMenuOpen,
+  otherHostMenuOpen,
   detail,
   showDetail,
   showHostLabels,
@@ -33,6 +34,7 @@ export function AutomationProjectOptionRow({
   highlighted: boolean
   hasHostMenu: boolean
   hostMenuOpen: boolean
+  otherHostMenuOpen: boolean
   detail: string
   showDetail: boolean
   showHostLabels: boolean
@@ -117,6 +119,10 @@ export function AutomationProjectOptionRow({
             // cmdk's root turns Enter into a select of the highlighted row.
             if (event.key === 'Enter') {
               event.stopPropagation()
+              // Holding Enter must not also pick the host that gets focus.
+              if (event.repeat) {
+                event.preventDefault()
+              }
             }
           }}
         >
@@ -124,6 +130,7 @@ export function AutomationProjectOptionRow({
             sources={sources}
             selectedSourceId={selectedSource.id}
             open={hostMenuOpen}
+            otherMenuOpen={otherHostMenuOpen}
             onOpenChange={onHostMenuOpenChange}
             onHoverChange={(hovered) => onHostMenuHover('content', hovered)}
             hostLabelOf={(source) =>

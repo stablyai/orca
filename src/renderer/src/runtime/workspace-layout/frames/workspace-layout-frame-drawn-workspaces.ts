@@ -12,13 +12,13 @@ import {
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
   type WindowOwnershipSnapshot,
   type WindowWorkspaceRef
-} from '../../../../../shared/window-ownership/window-claims'
-import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+} from '#shared/window-ownership/window-claims'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import { pairedServerMirrors } from './paired-server-workspace'
 
 type HeldWorkspacesStore = {
@@ -39,7 +39,7 @@ export function drawWorkspaceFromNextFrame(ref: WindowWorkspaceRef): void {
   }
 }
 
-export function clearOwnershipArrivedWorkspaces(keys: Iterable<string>): void {
+function clearOwnershipArrivedWorkspaces(keys: Iterable<string>): void {
   for (const key of keys) {
     ownershipArrivedKeys.delete(key)
   }

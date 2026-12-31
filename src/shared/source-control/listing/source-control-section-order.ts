@@ -19,7 +19,7 @@ export type SourceControlDisplaySection<T extends GitStatusEntry = GitStatusEntr
   items: T[]
 }
 
-export type SourceControlConflictReviewEntry = {
+type SourceControlConflictReviewEntry = {
   path: string
   conflictKind: NonNullable<GitStatusEntry['conflictKind']>
 }
@@ -56,11 +56,11 @@ export function resolveSourceControlGroupOrder(
   return ORDER_BY_PRESET[normalizeSourceControlGroupOrder(value)]
 }
 
-export function isPinnedConflictEntry(entry: GitStatusEntry): boolean {
+function isPinnedConflictEntry(entry: GitStatusEntry): boolean {
   return entry.conflictStatus === 'unresolved' || entry.conflictStatus === 'resolved_locally'
 }
 
-export function getConflictReviewEntries(
+function getConflictReviewEntries(
   entries: readonly GitStatusEntry[]
 ): SourceControlConflictReviewEntry[] {
   return entries
@@ -93,12 +93,12 @@ export function getSourceControlSectionViewAction(
   return { kind: 'combined-diff', area: section.area, entries: section.items }
 }
 
-export type SplitSourceControlGroups<T extends GitStatusEntry = GitStatusEntry> = {
+type SplitSourceControlGroups<T extends GitStatusEntry = GitStatusEntry> = {
   pinnedConflicts: T[]
   normalGroups: SourceControlEntryGroups<T>
 }
 
-export function splitPinnedSourceControlConflicts<T extends GitStatusEntry>(
+function splitPinnedSourceControlConflicts<T extends GitStatusEntry>(
   groups: SourceControlEntryGroups<T>
 ): SplitSourceControlGroups<T> {
   const pinnedConflicts = SOURCE_CONTROL_AREAS.flatMap((area) =>
@@ -118,7 +118,7 @@ export function splitPinnedSourceControlConflicts<T extends GitStatusEntry>(
   }
 }
 
-export function buildSourceControlDisplaySectionsFromSplit<T extends GitStatusEntry>(
+function buildSourceControlDisplaySectionsFromSplit<T extends GitStatusEntry>(
   split: SplitSourceControlGroups<T>,
   order: readonly SourceControlDisplaySectionArea[]
 ): SourceControlDisplaySection<T>[] {

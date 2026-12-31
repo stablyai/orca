@@ -1,16 +1,16 @@
 import {
   chatPaneAddressTabId,
   chatPaneKey
-} from '../../../../../shared/agent-session/view/structured-agent-session-projection'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+} from '#shared/agent-session/view/structured-agent-session-projection'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { forgetDirectlyOpenedChat } from '@/runtime/web-session-tabs-sync/tracking/directly-opened-chat-tabs'
 import { retireNativeChatDraftPosition } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { retireNativeChatSubagentViews } from '@/lib/agent-session/navigation/native-chat-open-subagent'
 import { releaseRemovedChatTabsLater } from './native-chat-removed-tab-releaser'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { structuredAgentSessionTargetForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { disposeStructuredSessionSelection } from '@/lib/agent-session/options/structured-agent-session-selection-controller'

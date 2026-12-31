@@ -1,6 +1,6 @@
 import { useAppStore } from '@/store/index'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
+import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
 import type { FileContent } from '../../loading/editor-panel-content-types'
 import { isEditorModelDirty } from '../../save/queue/editor-save-disk-precondition'
 import { flushEditorFrames } from '@/store/slices/editor/buffers/editor-pending-flush'

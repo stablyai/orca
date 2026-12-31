@@ -56,7 +56,7 @@ function forgetEndedTerminals(live: ReadonlySet<string>): void {
 
 /** What the runtime knows of a teammate's chats and terminals; it installs this, so the collector
  *  never imports the runtime's chat graph. */
-export type TeammateResourceReader = {
+type TeammateResourceReader = {
   /** The teammate whose own tab a chat in that workspace is; null for the owner's. */
   chatTeammate: (agentSessionId: string, worktreeId: string) => Teammate | null
   /** A terminal's name as its tab shows it (a rename, else its title); null when it has none. */

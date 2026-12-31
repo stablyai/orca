@@ -34,6 +34,7 @@ import {
   getFolderWorkspacePathStatus,
   getFolderWorkspacePathStatusForPath
 } from '../../project-groups/folder-workspace-path-status'
+import { offlineWslFolderRefusal } from '../../wsl/host-lifecycle/wsl-offline-project-admission'
 import { FolderWorkspaceCreateRefusedError } from '../../project-groups/folder-workspace-create-refusal'
 import {
   runtimeVisibleFolderWorkspace,
@@ -53,6 +54,7 @@ import {
   isLocalWslMoveRow,
   shouldDropWslMoveProjectUpdate
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { assertWslMoveProjectGroupsDeletable } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-project-group-fence'
 
 export class RuntimeProjectGroupController {
   constructor(private readonly deps: RuntimeProjectGroupDependencies) {}
@@ -142,7 +144,28 @@ export class RuntimeProjectGroupController {
     }
   }
 
-  async deleteGroup(groupId: string): Promise<{ deleted: boolean }> {
+  /** Refuses while a listed workspace would go with the group without its own delete stopping its agents. */
+  assertGroupWorkspacesDeleted(groupId: string): void {
+    if (this.workspacesRemovedWithGroup(groupId).length > 0) {
+      throw new Error('A workspace was added to this group while it was being deleted.')
+    }
+  }
+
+  /** One made for a project stays with its project. */
+  private workspacesRemovedWithGroup(groupId: string): FolderWorkspace[] {
+    const deleted = getProjectGroupSubtreeIds(this.listGroups(), groupId)
+    return this.listVisibleFolderWorkspaces().filter(
+      (folder) => !folder.projectId && deleted.has(folder.projectGroupId)
+    )
+  }
+
+  async deleteGroup(
+    groupId: string,
+    options: { workspacesDeletedFirst?: boolean } = {}
+  ): Promise<{ deleted: boolean }> {
+    if (options.workspacesDeletedFirst) {
+      this.assertGroupWorkspacesDeleted(groupId)
+    }
     this.assertGroupHasNoLiveChildWorker(groupId)
     const store = this.deps.getStore()
     if (!store) {
@@ -231,10 +254,15 @@ export class RuntimeProjectGroupController {
       // An explicit folder on a WSL host must not be a Windows drive; refused before any store write.
       await refuseWslHostWindowsDrivePath(folderPath)
     }
+    const connectionId = input.connectionId ?? group.connectionId ?? null
+    const offlineRefusal = connectionId ? null : offlineWslFolderRefusal(folderPath)
+    if (offlineRefusal) {
+      throw new FolderWorkspaceCreateRefusedError(offlineRefusal)
+    }
     const status = await getFolderWorkspacePathStatusForPath({
       folderPath,
       projectGroupId: group.id,
-      connectionId: input.connectionId ?? group.connectionId ?? null,
+      connectionId,
       projectGroups,
       repos: store.getRepos()
     })
@@ -333,8 +361,22 @@ export class RuntimeProjectGroupController {
     folderWorkspaceId: string,
     options: FolderWorkspaceDeleteOptions = {}
   ): ReturnType<typeof deleteFolderWorkspaceRow> {
-    return import('./folder-workspace-deletion').then(({ deleteFolderWorkspaceRow: removeRow }) =>
-      removeRow(this.deps, folderWorkspaceId, options)
-    )
+    const { deletingGroupId } = options
+    if (deletingGroupId) {
+      this.assertGroupHasNoLiveChildWorker(deletingGroupId)
+    }
+    const { deleteFolderWorkspaceRow: removeRow, refuseUnsavedFolderDrafts } =
+      await import('./folder-workspace-deletion')
+    const store = this.deps.getStore()
+    if (deletingGroupId && store) {
+      assertWslMoveProjectGroupsDeletable(
+        { repos: store.getRepos(), folderWorkspaces: store.getFolderWorkspaces() },
+        getProjectGroupSubtreeIds(this.listGroups(), deletingGroupId)
+      )
+      for (const { id } of this.workspacesRemovedWithGroup(deletingGroupId)) {
+        refuseUnsavedFolderDrafts(store, id)
+      }
+    }
+    return removeRow(this.deps, folderWorkspaceId, options)
   }
 }

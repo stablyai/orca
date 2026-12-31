@@ -73,12 +73,12 @@ function hasSignInPath(segments: readonly string[]): boolean {
   )
 }
 
-export type SignInUrlMatch = {
+type SignInUrlMatch = {
   /** Only the host says sign-in (accounts.example.com): the page must also show a sign-in field. */
   needsField: boolean
 }
 
-export type SignInPageMatch = SignInUrlMatch & {
+type SignInPageMatch = SignInUrlMatch & {
   /** Registrable domain, e.g. "github.com". */
   site: string
 }

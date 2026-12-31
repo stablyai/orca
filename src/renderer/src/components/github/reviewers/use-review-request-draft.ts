@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
-import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
+import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 
 /** The item's requested reviewers with unconfirmed local edits on top. */
 export function useReviewRequestDraft(item: GitHubWorkItem) {

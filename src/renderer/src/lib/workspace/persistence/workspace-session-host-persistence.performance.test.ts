@@ -6,12 +6,12 @@ import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
-} from '../../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 import {
   applyWorkspaceSessionEntriesPatch,
   storedDifferently,
   type WorkspaceSessionEntriesPatch
-} from '../../../../../shared/workspace-session/workspace-session-entries-patch'
+} from '#shared/workspace-session/workspace-session-entries-patch'
 import * as hostSplit from './workspace-session-host-split'
 import { AcknowledgedWorkspaceSessionEntries } from './workspace-session-acknowledged-entries'
 import { patchWorkspaceSessionByHost, type SessionApi } from './workspace-session-host-persistence'

@@ -6,9 +6,9 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
-import { removeTree } from '../../../shared/file-write/windows-transient-lock-removal'
-import type { RemoveWorktreeResult } from '../../../shared/worktree/create-types'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import type * as Hooks from '../../workspace-hooks/hooks'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { WorktreeIpcContext } from '../../ipc/worktrees/worktree-ipc-context'
@@ -126,19 +126,19 @@ async function deleteThroughDesktop(
       }
     }
   }
-  return removeRegisteredLocalWorktree(
+  return removeRegisteredLocalWorktree({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the already-removed path reads only these members.
-    context as unknown as WorktreeIpcContext,
-    { worktreeId: `repo::${worktreePath}` },
-    repo(),
-    'repo',
+    context: context as unknown as WorktreeIpcContext,
+    args: { worktreeId: `repo::${worktreePath}` },
+    repo: repo(),
+    repoId: 'repo',
     registeredWorktree,
-    'local',
-    undefined,
-    {},
-    false,
-    true
-  )
+    removalHostId: 'local',
+    removedMeta: undefined,
+    localWorktreeGitOptions: {},
+    hasLocalWorktreeGitOptions: false,
+    deleteBranch: true
+  })
 }
 
 const removeWorktreeInHook = () =>

@@ -1,5 +1,5 @@
-import type { OrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
-import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '../../../../../../shared/orchestration/orchestration-session-caller-codes'
+import type { OrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '#shared/orchestration/orchestration-session-caller-codes'
 import type { DispatchContextRow, RunRow } from '../../../../orchestration/db/orchestration-records'
 import { currentRunCoordinatorOrcaSessionId } from '../../../../orchestration/db/runs/run-coordinator-orca-session'
 import type { BareRecipientResolution } from './recipient-routing'
@@ -50,6 +50,9 @@ export function selectBareRecipientOwner(params: {
     boundRuns.length > 0 && params.readsOwnMail && !params.noSenderToRefuse
       ? params.fallback()
       : undefined
+  if (boundReach?.ok === false && boundReach.chatMove) {
+    return boundReach
+  }
   const addressedRunId = params.explicitRunId ?? params.senderRunId
   const boundRun = boundRuns.find((run) => run.id === addressedRunId) ?? boundRuns[0]
   if (boundRun && !isNotLive(boundReach)) {
@@ -116,7 +119,7 @@ export function selectBareRecipientOwner(params: {
 function isNotLive(
   reach: BareRecipientResolution | undefined
 ): reach is Extract<BareRecipientResolution, { ok: false }> {
-  return reach?.ok === false && reach.code === CODES.notLive
+  return reach?.ok === false && (reach.code === CODES.notLive || reach.chatMove === true)
 }
 
 function selectDispatch<T extends Pick<DispatchContextRow, 'id' | 'run_id'>>(

@@ -1,9 +1,9 @@
-import type { WslHostConnectionState } from '../../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
-import { parseRelayedWslHostEnvironmentId } from '../../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import type { WslHostConnectionState } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
+import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import {
   isRuntimeHostPairingRefused,
   type RuntimeEnvironmentStatus
-} from '../../../../../../../shared/remote-runtime/host-status/runtime-host-status'
+} from '#shared/remote-runtime/host-status/runtime-host-status'
 import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 
 function selectPairing(

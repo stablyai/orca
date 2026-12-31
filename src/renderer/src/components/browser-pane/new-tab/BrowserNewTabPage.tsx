@@ -10,9 +10,9 @@ import {
   rankBrowserTopSites
 } from '@/lib/browser/history/browser-history-match'
 import { BrowserFavicon } from '@/components/browser-pane/describe-page/browser-favicon'
-import type { BrowserHistoryEntry } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { BrowserHistoryEntry } from '#shared/browser/workspaces/browser-workspace-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
 import type { WorkspaceLinkedItemRow } from '../../sidebar/workspace-card/review/workspace-hover-attachments'
 import { BrowserNewTabTile } from './browser-new-tab-tile'
 import { useBrowserNewTabLinkedItems } from './use-browser-new-tab-linked-items'
@@ -21,7 +21,7 @@ import { BrowserNewTabWorkspaceCard } from './browser-new-tab-workspace-card'
 import { BrowserImportHintButton } from '../assemble-chrome/profile-routing/BrowserImportHintButton'
 import type { BrowserClientHostedCookieImportPage } from '../assemble-chrome/profile-routing/use-browser-page-cookie-import'
 import { useWorktreeRuntimeTarget } from '@/runtime/rpc/targets/use-worktree-runtime-target'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { appStoreActions } from '@/store/actions'
 
 const SUGGESTED_TILE_LIMIT = 8
@@ -140,18 +140,18 @@ function BrowserNewTabPageLayout({
 
   const removeSuggestion = (entry: BrowserHistoryEntry): void => {
     const removed = removeBrowserHistoryEntry(entry.normalizedUrl)
-    if (!removed) {
+    const [removedEntry] = removed.browserUrlHistory
+    if (!removedEntry) {
       return
     }
     toast(
       t('browser.newTab.removedFromHistory', 'Removed “{{title}}” from history', {
-        title: suggestionLabel(removed)
+        title: suggestionLabel(removedEntry)
       }),
       {
         action: {
           label: t('browser.newTab.undo', 'Undo'),
-          onClick: () =>
-            restoreBrowserHistory({ browserUrlHistory: [removed], workspaceDocHistory: [] })
+          onClick: () => restoreBrowserHistory(removed)
         }
       }
     )

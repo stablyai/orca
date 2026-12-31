@@ -1,10 +1,12 @@
-import { agentSessionLeaseIsReleased } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { agentSessionProviderHandleRoot } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import type { AutomaticAccountSwitchReason } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
+import { agentSessionLeaseIsReleased } from '#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionProviderHandleRoot } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { readAgyConversationBackend } from '../../../antigravity/sessions/agy-conversation-backend'
 import { agyQuotaGroup } from '../../../antigravity/accounts/agy-quota-group'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import {
+  USAGE_LIMIT_CONTINUE_CHAIN_LIMIT,
   isEligibleSwitchChain,
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
@@ -69,7 +71,8 @@ export function eligibleAccountSwitchCut(
   cut: HostUsageLimitCut,
   active: boolean,
   cancelling: (id: string, cut: HostUsageLimitCut) => boolean,
-  afterByProvider?: ReadonlyMap<AutomaticSwitchProvider, number>
+  afterByProvider?: ReadonlyMap<AutomaticSwitchProvider, number>,
+  skip: (reason: AutomaticAccountSwitchReason) => void = () => {}
 ): AutomaticAccountSwitchCut | null {
   const { store, usageLimitAutoContinue: auto } = deps
   if (!auto?.automaticSwitchAdapters?.size || !active) {
@@ -78,19 +81,31 @@ export function eligibleAccountSwitchCut(
   const { turnEndedAt } = cut
   const record = store.getRecord(id)
   if (
+    !record ||
+    cancelling(id, cut) ||
+    !isUsageLimitChatOpen(store, id) ||
+    cancelsCut(record.usageLimitContinueCancel, cut) ||
+    auto.isSupersededRun?.(id, cut.turnEndedAt) === true
+  ) {
+    return null
+  }
+  if (
     !isEligibleSwitchChain(cut.chain) ||
     turnEndedAt === undefined ||
     cut.fence === undefined ||
-    !record ||
     (record.provider === 'antigravity' && cut.chain !== 0) ||
     record.location.executionHostId !== store.hostId ||
     record.location.wslDistro !== null
   ) {
+    skip(cut.chain >= USAGE_LIMIT_CONTINUE_CHAIN_LIMIT ? 'chain_limit' : 'not_eligible')
     return null
   }
   const adapter = auto.automaticSwitchAdapters.get(record.provider)
   const floor = afterByProvider ? afterByProvider.get(record.provider) : adapter?.after()
   if (floor === undefined || !Number.isFinite(floor) || turnEndedAt <= floor) {
+    if (floor !== undefined) {
+      skip('person_or_newer_work')
+    }
     return null
   }
   let entry: AutomaticAccountSwitchCut | undefined
@@ -141,16 +156,13 @@ export function eligibleAccountSwitchCut(
   if (
     !entry ||
     deps.ephemeralSession?.(id) === true ||
-    cancelling(id, cut) ||
-    !isUsageLimitChatOpen(store, id) ||
-    cancelsCut(record.usageLimitContinueCancel, cut) ||
     auto.isWorkspaceAsleep(
       record.location.workspaceId,
       record.location.executionHostId,
       record.sleptAt === undefined
-    ) ||
-    auto.isSupersededRun?.(id, cut.turnEndedAt) === true
+    )
   ) {
+    skip(entry || cut.signedOut ? 'not_eligible' : 'source_unknown')
     return null
   }
   return entry

@@ -1,5 +1,5 @@
 import type { Root, TableCell, TableRow } from 'mdast'
-import { ownRetainedString } from '../../../../shared/text/own-retained-string'
+import { ownRetainedString } from '#shared/text/own-retained-string'
 import { hasLiteralMath, rereadMarkdownNode, shiftMarkdownPositions } from './markdown-block-tree'
 import type { MarkdownBlock, MarkdownBlockSplit } from './markdown-top-level-blocks'
 

@@ -30,7 +30,7 @@ type OpenMarkdownDocumentOptions = {
   anchor?: string | null
 }
 
-export async function saveMarkdownAndRefreshDocuments(
+async function saveMarkdownAndRefreshDocuments(
   content: string,
   save: (content: string) => Promise<boolean>,
   refresh: () => Promise<void>

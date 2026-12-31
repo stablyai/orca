@@ -59,14 +59,20 @@ async function readInstallManifest(
   rootDir: string,
   hostVersion: string
 ): Promise<{ ok: true; manifest: PluginManifest } | { ok: false; error: string }> {
-  let raw: unknown
+  let rawText: string
   try {
-    raw = JSON.parse(await readPluginManifestText(rootDir))
+    rawText = await readPluginManifestText(rootDir)
   } catch (error) {
     return {
       ok: false,
       error: `unreadable ${PLUGIN_MANIFEST_FILENAME}: ${errorMessage(error)}`
     }
+  }
+  let raw: unknown
+  try {
+    raw = JSON.parse(rawText)
+  } catch (error) {
+    return { ok: false, error: `invalid manifest: ${errorMessage(error)}` }
   }
   const parsed = parseHostPluginManifest(raw)
   if (!parsed.ok) {

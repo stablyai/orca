@@ -15,7 +15,7 @@ export type AgentChildWorkLivenessCandidate = {
   operation?: { input?: string } | null
 }
 
-export type AgentChildWorkLivenessEvidence = {
+type AgentChildWorkLivenessEvidence = {
   /** A live child of any kind is waiting on a human before it can go on. */
   hasWaitingChildWork: boolean
   hasLiveAgentWork: boolean
@@ -81,7 +81,7 @@ export function agentChildWorkLiveness(
 }
 
 /** One child in the ownership tree: its id, the id of the child that owns it, its membership. */
-export type AgentChildWorkOwnershipNode = {
+type AgentChildWorkOwnershipNode = {
   id: string
   ownerId?: string
   membership: AgentChildWorkMembership

@@ -26,7 +26,7 @@ function placementFallback(
   return asked?.afterTabId !== undefined && !anchored ? 'active-group' : undefined
 }
 
-export type MainLayoutLaunchTabsHost = {
+type MainLayoutLaunchTabsHost = {
   getStore(): RuntimeStore | null
   getHostIdOfTab(worktreeId: string, tabId: string): WorkspaceSessionPartitionId
   getSession(worktreeId: string): WorkspaceSessionState | null
@@ -53,7 +53,7 @@ export class MainLayoutLaunchTabs {
       ?.unifiedTabs?.[worktreeId]?.find((tab) => tab.entityId === tabId)?.groupId
   }
 
-  /** The launch's tab in main's layout; null for a workspace main does not own (today's path). */
+  /** The launch's tab in main's layout; null when main does not own it, and the caller tries the window. */
   publish(
     request: Omit<AgentLaunchTabPublishRequest, 'requestId'>
   ): Promise<AgentLaunchTabPublished> | null {
@@ -104,11 +104,7 @@ export class MainLayoutLaunchTabs {
     shownByMain: NonNullable<AgentLaunchTabPublishRequest['shownByMain']>
   ): void {
     const notifier = this.host.getNotifier()
-    if (
-      !windowOwns(request.worktreeId) ||
-      !notifier?.publishAgentLaunchTab ||
-      !this.host.hasAuthoritativeWindow()
-    ) {
+    if (!windowOwns(request.worktreeId) || !notifier || !this.host.hasAuthoritativeWindow()) {
       return
     }
     // Window display is advisory; launch never waits or fails on it.

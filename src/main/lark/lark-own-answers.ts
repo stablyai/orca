@@ -4,6 +4,7 @@ import type {
   JournalConnectorReplyFill,
   JournalConnectorReplyRow
 } from '../../shared/agent-session/journal/journal-connector-reply'
+import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import { isLocalDirectDeliveryId } from '../external-conversations/local-connector-replies'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkInboundMessageEvent } from './lark-ws-events'
@@ -35,6 +36,24 @@ export function noteLarkTurn(externalId: string, at: number, requests: readonly 
     keep(turns, `${externalId}\0${at}`, [...new Set([...requests, ...known])])
   }
 }
+
+/** A later word on work a request started is that request's answer, though no message opened its turn. */
+export function noteLarkReport({
+  conversation,
+  turnId,
+  answerDeliveryId
+}: Pick<
+  Extract<ConversationEvent, { kind: 'turn-ended' }>,
+  'conversation' | 'turnId' | 'answerDeliveryId'
+>): void {
+  if (conversation.source === 'lark' && turnId !== null && answerDeliveryId) {
+    noteLarkTurn(conversation.externalId, turnId, [answerDeliveryId])
+  }
+}
+
+/** The request the newest turn began with, which a file it sends is for. */
+export const larkTurnRequest = (externalId: string): readonly string[] =>
+  turnsOf(externalId).at(-1)?.[1].slice(0, 1) ?? []
 
 const turnsOf = (externalId: string) =>
   [...turns].filter(([key]) => key.startsWith(`${externalId}\0`))

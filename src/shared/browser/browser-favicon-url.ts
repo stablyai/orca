@@ -74,7 +74,7 @@ export function remoteTabFaviconUrl(faviconUrl: string | null | undefined): stri
 // A page may draw its icon as a large inline image, such as an unread badge; the guest shrinks it to the tab limit.
 const MAX_GUEST_READ_INLINE_FAVICON_LENGTH = 64 * 1024
 
-export type ClientTabFavicon = { url: string } | { guestReadUrl: string }
+type ClientTabFavicon = { url: string } | { guestReadUrl: string }
 
 /** A directly loadable icon, or a dropped same-origin or over-long inline one only the guest itself can read. */
 export function clientTabFavicon(

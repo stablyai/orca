@@ -45,7 +45,7 @@ import { hasErrorCode } from '#shared/errors/errno-code'
 // A miss answers an interactive lookup, so a hung drive may delay it only briefly.
 const CHECKOUT_OWNER_READ_BUDGET_MS = 500
 
-export type ExplicitCheckout = { repoId: string | null; path: string }
+type ExplicitCheckout = { repoId: string | null; path: string }
 
 /** The checkout a `path:` or `id:` selector names; null for any other selector. */
 export function explicitCheckoutOf(selector: string): ExplicitCheckout | null {

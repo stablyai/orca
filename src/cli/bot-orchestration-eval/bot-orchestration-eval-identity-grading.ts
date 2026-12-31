@@ -8,7 +8,7 @@ import type { EvalRecordedWrite, EvalTurnOutcome } from './bot-orchestration-eva
 import { writes, type TurnCheck } from './bot-orchestration-eval-grading'
 
 /** What `orca bot reply` records: a note, a reaction, or a review's line notes, where the bot was woken. */
-export const BOT_REPLY_METHOD = 'connector.reply'
+const BOT_REPLY_METHOD = 'connector.reply'
 
 // gh writes that say something on a thread, as opposed to edits (labels, assignees, state).
 const GH_SPEAKS = ['gh.issue.comment', 'gh.pr.comment', 'gh.pr.review']

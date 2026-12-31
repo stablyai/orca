@@ -3,11 +3,11 @@ import {
   parseFileWriteResult,
   type FileWriteDiskPrecondition,
   type FileWriteResult
-} from '../../../../src/shared/file-write/file-write-disk-precondition'
+} from '#shared/file-write/file-write-disk-precondition'
 import {
   STAGED_FILE_SAVE_CHUNK_BYTES,
   STAGED_FILE_SAVE_METHODS
-} from '../../../../src/shared/file-write/staged-file-save'
+} from '#shared/file-write/staged-file-save'
 import { encodeBase64Bytes } from '../../transport/encryption/base64-byte-codec'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'

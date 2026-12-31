@@ -1,9 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type {
-  McpConfigInspection,
-  McpServerSummary
-} from '../../../../../../shared/mcp/configuration/mcp-config'
+import type { McpConfigInspection, McpServerSummary } from '#shared/mcp/configuration/mcp-config'
 
 export function formatMcpConfigError(
   config: Pick<McpConfigInspection, 'error' | 'errorCode' | 'errorDetail'>,

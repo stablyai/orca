@@ -23,6 +23,8 @@ import {
 } from './host-query-key'
 import { holdsRestoredHostQueryData, type HostQueryPersist } from './host-query-persistence'
 import { hostReadClient } from './host-read-client'
+import { noteHostQueryAsked } from './host-query-ask-order'
+import { readAhead } from './read-ahead'
 import { useKeptByKey } from '../hooks/use-kept-by-key'
 
 export type HostQuery<TInput extends HostQueryParams, TData> = {
@@ -34,6 +36,7 @@ export type HostQuery<TInput extends HostQueryParams, TData> = {
   keepCached?: (data: TData, cached: TData | undefined) => TData
   staleTime?: StaleTimeFunction<TData, Error, TData, HostQueryKey>
   gcTime?: number
+  structuralSharing?: false
   // Reads a stale answer on foreground: one with no change signal, or one an event marked while hidden.
   refetchOnWindowFocus?: boolean
   retry?: false | ((failureCount: number, error: unknown) => boolean)
@@ -96,6 +99,7 @@ function buildHostQueryOptions<TInput extends HostQueryParams, TData, TSelected 
     // No abort signal: the host has no cancel, and a screen that unmounts still wants the answer cached.
     queryFn: fetch
       ? ({ client: queryClient, queryKey: activeKey }) => {
+          noteHostQueryAsked(queryClient, hashKey(activeKey))
           const cached = () => queryClient.getQueryData<TData>(queryKey)
           const answer = fetch(hostReadClient(client), target, input, live ? undefined : cached(), {
             live,
@@ -193,7 +197,7 @@ export async function fetchHostQuery<TInput extends HostQueryParams, TData>(
   }
 }
 
-// A read ahead of the user: skipped while the key holds current data, joins a read already out.
+// A read ahead of the user: skipped while the key holds data this launch read or the line is busy, joins a read already out.
 export function prefetchHostQuery<TInput extends HostQueryParams, TData>(
   queryClient: QueryClient,
   query: HostQuery<TInput, TData>,
@@ -201,10 +205,17 @@ export function prefetchHostQuery<TInput extends HostQueryParams, TData>(
   target: HostQueryTarget,
   input: TInput
 ): Promise<void> {
-  return queryClient.prefetchQuery({
-    ...hostQueryOptions(query, host.client, host.hostId, target, input),
-    staleTime: Infinity
-  })
+  const options = hostQueryOptions(query, host.client, host.hostId, target, input)
+  const held = queryClient.getQueryState(options.queryKey)
+  if (
+    held?.data !== undefined &&
+    !held.isInvalidated &&
+    !holdsRestoredHostQueryData(queryClient, hashKey(options.queryKey))
+  ) {
+    return Promise.resolve()
+  }
+  const read = readAhead(host.client, () => queryClient.prefetchQuery({ ...options, staleTime: 0 }))
+  return read ?? Promise.resolve()
 }
 
 // Without a client the observer still reads the cached entry, but never fetches.
@@ -222,6 +233,7 @@ export function hostObserverOptions<TInput extends HostQueryParams, TData, TSele
       queryFn: skipToken,
       // A family that keeps its answer longer keeps it while no client reads it, too.
       ...(query.gcTime === undefined ? {} : { gcTime: query.gcTime }),
+      ...(query.structuralSharing === false && { structuralSharing: false }),
       meta: { streamBacked: query.streamBacked, signal: query.signal, persist: query.persist }
     }
   }

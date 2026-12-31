@@ -1,7 +1,7 @@
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { HostUsageLimitCut } from './structured-agent-session-usage-limit-chain'
 
-export type AccountSwitchVerdict = 'moved' | 'stays'
+export type AccountSwitchVerdict = 'moved' | 'stays' | 'held'
 export type AccountSwitchHold = boolean | 'pending' | 'quiet' | 'moved'
 
 export type AccountSwitchRuntimeHooks = {
@@ -16,6 +16,7 @@ export type SwitchVerdictEntry = {
   turnItemId: string
   /** Set once the account switch commits; verdict stays pending until continuation is accepted or abandoned. */
   switched?: boolean
+  blockedSince?: number
   /** Set when a committed switch was released without continuation so it is not re-switched in a loop. */
   switchedAbandoned?: boolean
   verdict?: AccountSwitchVerdict

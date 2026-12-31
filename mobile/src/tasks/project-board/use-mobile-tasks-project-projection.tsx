@@ -1,20 +1,10 @@
 import type { WorkspaceAndProjectStateModel } from './use-mobile-tasks-workspace-and-project-state'
 import { isHostedTaskRepo, listTaskSourceRepos } from '../repositories/hosted-repo-selection'
 import { useMemo } from 'react'
-import { pickerRepos } from '../../../../src/shared/project/catalog/hidden-projects'
+import { pickerRepos } from '#shared/project/catalog/hidden-projects'
 
 export function useMobileTasksProjectProjection(model: WorkspaceAndProjectStateModel) {
-  const {
-    actionItem,
-    client,
-    connState,
-    linearStatusPickerItem,
-    repos,
-    effectiveRepoIds,
-    taskStateHydrated,
-    tasksSupportState
-  } = model
-  const linearMetadataItem = actionItem?.provider === 'linear' ? actionItem : linearStatusPickerItem
+  const { client, connState, repos, effectiveRepoIds, taskStateHydrated, tasksSupportState } = model
   const tasksSupported =
     connState === 'connected' &&
     client != null &&
@@ -36,7 +26,6 @@ export function useMobileTasksProjectProjection(model: WorkspaceAndProjectStateM
   )
   return {
     ...model,
-    linearMetadataItem,
     tasksSupported,
     tasksUnsupported,
     taskUiReady,

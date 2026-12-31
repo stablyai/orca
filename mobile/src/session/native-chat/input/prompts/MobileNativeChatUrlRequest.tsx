@@ -1,9 +1,9 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { readApprovalUrl } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-subject'
+import { readApprovalUrl } from '#shared/agent-session/requests/prompts/agent-session-approval-subject'
 import type {
   AgentJournalApprovalItem,
   AgentJournalUrlApprovalSubject
-} from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   canOpenExternalLink,
   openExternalLink

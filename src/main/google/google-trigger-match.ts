@@ -12,9 +12,15 @@ import {
   googleEmailKey,
   type GoogleDefaultRead
 } from '#shared/google/google-bot-accounts'
-import type { UpcomingEvent } from './google-calendar-changes'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '#shared/quick-open/quick-open-path-search'
+import type { UpcomingEvent } from './calendar/google-calendar-changes'
 import type { GoogleDefaultAccount } from './google-credential-store'
-import { senderAddress, type NewMail } from './google-gmail-changes'
+import type { NewMail } from './google-gmail-changes'
+import { senderAddress } from './google-gmail-sender-check'
 
 type GmailRule = Extract<AutomationGoogleTrigger, { source: 'gmail' }>
 export type CalendarRule = Extract<AutomationGoogleTrigger, { source: 'calendar' }>
@@ -153,14 +159,17 @@ export function gmailRuleMatches(
       return false
     }
   }
-  if (
-    rule.subjectContains &&
-    !mail.subject.toLowerCase().includes(rule.subjectContains.toLowerCase())
-  ) {
-    return false
+  if (rule.subjectContains) {
+    const query = toComposedSearchQuery(foldSearchText(rule.subjectContains))
+    if (!includesComposedSearchText(foldSearchText(mail.subject), query)) {
+      return false
+    }
   }
   if (rule.label) {
-    const id = labelIds?.get(rule.label.toLowerCase()) ?? rule.label
+    const id =
+      labelIds?.get(rule.label.toLowerCase()) ??
+      labelIds?.get(foldSearchText(rule.label)) ??
+      rule.label
     if (!mail.labelIds.includes(id)) {
       return false
     }

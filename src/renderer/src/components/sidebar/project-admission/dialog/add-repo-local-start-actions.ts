@@ -3,7 +3,7 @@ import { FolderOpen, Globe, Monitor, Plus } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
-export type AddRepoLocalStartActionHandlers = {
+type AddRepoLocalStartActionHandlers = {
   onBrowse: () => void
   onOpenCloneStep: () => void
   onOpenRemoteStep: () => void
@@ -13,7 +13,7 @@ export type AddRepoLocalStartActionHandlers = {
   offersServerSshHosts?: boolean
 }
 
-export type AddRepoLocalStartAction = {
+type AddRepoLocalStartAction = {
   kind: 'browse' | 'clone' | 'remote' | 'create'
   icon: ComponentType<{ className?: string }>
   title: string

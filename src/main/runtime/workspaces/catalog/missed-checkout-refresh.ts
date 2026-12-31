@@ -4,10 +4,7 @@ import {
 } from '#shared/execution-host/execution-host'
 import type { Repo } from '#shared/repository/repo-types'
 import { composeWorktreeId } from '#shared/worktree/id'
-import {
-  isCurrentWorktreeCatalogObservation,
-  type peekWorktreeCatalog
-} from '../../../workspaces/catalog/repo-worktree-catalog-owner'
+import type { peekWorktreeCatalog } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
 import { withoutInFlightWorktreeCreates } from '../../../workspaces/creation/worktree-create-in-flight'
 import {
   explicitCheckoutOf,
@@ -48,7 +45,7 @@ export async function outdateRowsMissingCheckout(args: {
   if (observation.outcome.worktrees.some((row) => runtimePathsEqual(row.path, checkout.path))) {
     return worktreeId
   }
-  if (!observation.adminFingerprint || !(await repoLinksCheckout(repo, checkout.path))) {
+  if (!(await repoLinksCheckout(repo, checkout.path))) {
     return null
   }
   const probed = await createLocalAdminFingerprintVerifier(repo, observation).probe({ fresh: true })
@@ -59,9 +56,14 @@ export async function outdateRowsMissingCheckout(args: {
   ) {
     return null
   }
-  // Concurrent misses share one rescan: rows already replaced or marked are left alone.
-  if (observation.outdatedAt === undefined && isCurrentWorktreeCatalogObservation(observation)) {
-    observation.outdatedAt = Date.now()
+  // Concurrent misses share one rescan, but a head patch only copies the rows of the same scan.
+  const latest = args.peek(repo)
+  if (
+    latest?.current &&
+    latest.observation.startedAt === observation.startedAt &&
+    latest.observation.outdatedAt === undefined
+  ) {
+    latest.observation.outdatedAt = Date.now()
     args.onOutdated()
   }
   return worktreeId
