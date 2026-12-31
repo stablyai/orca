@@ -26604,7 +26604,16 @@
         "copyFailed": "Не удалось скопировать",
         "loadingCommand": "Загрузка команды",
         "output": "Вывод",
-        "preview": "Предпросмотр"
+        "preview": "Предпросмотр",
+        "runningCommandCount_one": "Выполняется {{count}} команда",
+        "runningCommandCount_few": "Выполняются {{count}} команды",
+        "runningCommandCount_many": "Выполняется {{count}} команд",
+        "runningCommandCount_other": "Выполняется {{count}} команды",
+        "allMixedCommandsRegion": "Исполнители, субагенты и команды",
+        "mixedCommandsRegion": "Исполнители и команды",
+        "subagentsAndAnyCommandsRegion": "Субагенты и команды",
+        "commandsGroup": "Команды",
+        "inBackground": "В фоне"
       },
       "webhookSetup": {
         "heading": "Настройка вебхука",

@@ -25753,7 +25753,14 @@
         "workflowsRegion": "İş akışları",
         "tasksRegion": "Arka plan görevleri",
         "doneCount": "{{count}} tamamlandı",
-        "workflowAgentCount": "{{done}}/{{total}} ajan"
+        "workflowAgentCount": "{{done}}/{{total}} ajan",
+        "runningCommandCount_one": "{{count}} komut çalışıyor",
+        "runningCommandCount_other": "{{count}} komut çalışıyor",
+        "allMixedCommandsRegion": "Çalışanlar, alt ajanlar ve komutlar",
+        "mixedCommandsRegion": "Çalışanlar ve komutlar",
+        "subagentsAndAnyCommandsRegion": "Alt ajanlar ve komutlar",
+        "commandsGroup": "Komutlar",
+        "inBackground": "Arka planda"
       },
       "webhookSetup": {
         "heading": "Webhook kur",

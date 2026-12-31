@@ -323,6 +323,7 @@ export function useStructuredAgentSession(
     turnActivity: transportState.turnActivity,
     promptSuggestion: transportState.promptSuggestion,
     backgroundTasks: transportState.backgroundTasks,
+    runningCommands: transportState.runningCommands,
     turnId: transportState.turnId,
     fence: transportState.fence,
     ...structuredAgentSessionStopControl({

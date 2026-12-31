@@ -24736,7 +24736,15 @@
         "workflowsRegion": "Flujos de trabajo",
         "tasksRegion": "Tareas en segundo plano",
         "doneCount": "Completados: {{count}}",
-        "workflowAgentCount": "{{done}}/{{total}} agentes"
+        "workflowAgentCount": "{{done}}/{{total}} agentes",
+        "runningCommandCount_one": "{{count}} comando en ejecución",
+        "runningCommandCount_many": "{{count}} comandos en ejecución",
+        "runningCommandCount_other": "{{count}} comandos en ejecución",
+        "allMixedCommandsRegion": "Trabajadores, subagentes y comandos",
+        "mixedCommandsRegion": "Trabajadores y comandos",
+        "subagentsAndAnyCommandsRegion": "Subagentes y comandos",
+        "commandsGroup": "Comandos",
+        "inBackground": "En segundo plano"
       },
       "webhookSetup": {
         "heading": "Configura un webhook",

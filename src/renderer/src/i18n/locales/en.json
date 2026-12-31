@@ -25935,7 +25935,14 @@
         "workflowsRegion": "Workflows",
         "tasksRegion": "Background tasks",
         "doneCount": "{{count}} done",
-        "workflowAgentCount": "{{done}}/{{total}} agents"
+        "workflowAgentCount": "{{done}}/{{total}} agents",
+        "runningCommandCount_one": "{{count}} command running",
+        "runningCommandCount_other": "{{count}} commands running",
+        "allMixedCommandsRegion": "Workers, subagents, and commands",
+        "mixedCommandsRegion": "Workers and commands",
+        "subagentsAndAnyCommandsRegion": "Subagents and commands",
+        "commandsGroup": "Commands",
+        "inBackground": "In background"
       },
       "webhookSetup": {
         "heading": "Set up a webhook",

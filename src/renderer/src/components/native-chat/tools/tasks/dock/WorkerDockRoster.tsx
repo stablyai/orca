@@ -367,13 +367,10 @@ export function WorkerDockRoster(props: {
                 ref={viewport}
                 id={id}
                 role="region"
-                aria-label={workerDockRegionLabel(
-                  t,
-                  itemCounts.workers + elsewhere.lines,
-                  itemCounts.subagents,
-                  itemCounts.commands,
-                  itemCounts.workflows
-                )}
+                aria-label={workerDockRegionLabel(t, {
+                  ...itemCounts,
+                  workers: itemCounts.workers + elsewhere.lines
+                })}
                 className="scrollbar-sleek -mr-1.5 min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain"
                 style={{ maxHeight: budget, maskImage: fade }}
                 onScroll={(event) => {

@@ -23949,7 +23949,14 @@
         "workflowsRegion": "工作流",
         "tasksRegion": "后台任务",
         "doneCount": "{{count}} 个已完成",
-        "workflowAgentCount": "{{done}}/{{total}} 个智能体"
+        "workflowAgentCount": "{{done}}/{{total}} 个智能体",
+        "runningCommandCount_one": "{{count}} 条命令运行中",
+        "runningCommandCount_other": "{{count}} 个命令运行中",
+        "allMixedCommandsRegion": "工作者、子智能体和命令",
+        "mixedCommandsRegion": "工作者和命令",
+        "subagentsAndAnyCommandsRegion": "子智能体和命令",
+        "commandsGroup": "命令",
+        "inBackground": "在后台"
       },
       "webhookSetup": {
         "heading": "设置 Webhook",

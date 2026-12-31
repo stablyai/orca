@@ -18,6 +18,8 @@ export type WorkerDockIdentity = {
   ended?: boolean
   /** It ended before the user's latest send. */
   seen?: boolean
+  /** The main agent's own command: first among the commands. */
+  foreground?: true
 }
 
 type Rows = ReadonlyMap<string, WorkerDockRowView>
@@ -41,6 +43,7 @@ export function useWorkerDockGroupedOrder(identities: readonly WorkerDockIdentit
       [...identities].sort(
         (a, b) =>
           Number(isCommand(a)) - Number(isCommand(b)) ||
+          Number(!a.foreground) - Number(!b.foreground) ||
           compareWorkerDockCardRows(
             { ...a, retired: rows.get(a.id)?.retired },
             { ...b, retired: rows.get(b.id)?.retired }
@@ -68,8 +71,10 @@ export function useWorkerDockGroupedOrder(identities: readonly WorkerDockIdentit
   let workers = 0
   let subagents = 0
   let workflows = 0
+  let foreground = 0
   for (const row of items) {
     const kind = kindOf(row, rows)
+    foreground += row.foreground ? 1 : 0
     if (kind === 'workflow') {
       workflows++
     }
@@ -86,7 +91,13 @@ export function useWorkerDockGroupedOrder(identities: readonly WorkerDockIdentit
     holding: held !== null,
     setHeld,
     isCommand,
-    counts: { workers, subagents, commands: items.length - workers - subagents, workflows }
+    counts: {
+      workers,
+      subagents,
+      commands: items.length - workers - subagents,
+      workflows,
+      foreground
+    }
   }
 }
 

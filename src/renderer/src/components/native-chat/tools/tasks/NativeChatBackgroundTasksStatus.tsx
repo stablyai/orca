@@ -3,6 +3,7 @@ import { subagentMessageText } from '../../../../../../shared/native-chat/transc
 import { workerDockAgentFacts } from './dock/worker-dock-agent-facts'
 import { commandDetailTupleOf } from '../../../../../../shared/agent-session/background-tasks/agent-session-command-details'
 import { workerDockKindLabel } from './dock/worker-dock-labels'
+import type { StructuredSessionRunningCommand } from '#shared/agent-session/view/structured-session-foreground-commands'
 import { useMemo } from 'react'
 import {
   finishedWorkCounts,
@@ -137,6 +138,7 @@ function childInvocationKey(id: string, view: AgentChildWorkView): string {
 export function NativeChatBackgroundTasksStatus(liveProps: {
   tasks: readonly AgentSessionBackgroundTask[]
   settledTasks: readonly AgentSessionBackgroundTask[]
+  foregroundCommands?: readonly StructuredSessionRunningCommand[]
   /** The host's child views, when it publishes them; rows then read these instead of the tasks. */
   childViews?: readonly AgentChildWorkView[]
   /** Use the sidebar’s parent context to qualify child state; without it, trust reported live claims. */
@@ -219,6 +221,7 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
     ]
   )
   const workers = liveProps.workerIdentities
+  const ownCommands = liveProps.foregroundCommands
   const { countIdentities, heldStop } = useMemo(() => {
     const rows = countGroups.flatMap((group) =>
       group.tasks.flatMap(({ row }) => workerChildren(row))
@@ -226,8 +229,11 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
     const standings = childStandings(liveProps.childViews, rows, liveProps.lastSendAt)
     type Stop = { row: AgentChildRowModel; view: AgentChildWorkView; run: WorkflowRunView }
     let held: { best?: WorkerDockIdentity; stop?: Stop } | undefined =
-      holdingStructure && !workers?.length ? {} : undefined
+      holdingStructure && !workers?.length && !ownCommands?.length ? {} : undefined
     const countIdentities: SummaryIdentity[] = [...(workers ?? [])]
+    for (const command of ownCommands ?? []) {
+      countIdentities.push({ id: command.id, kind: 'command', state: 'running', foreground: true })
+    }
     for (const row of rows) {
       const found = standings.get(row.id)
       const run = found?.run
@@ -262,7 +268,14 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
       })
     }
     return { countIdentities, heldStop: held?.stop }
-  }, [workers, liveProps.childViews, liveProps.lastSendAt, countGroups, holdingStructure])
+  }, [
+    workers,
+    ownCommands,
+    liveProps.childViews,
+    liveProps.lastSendAt,
+    countGroups,
+    holdingStructure
+  ])
   const providerRows = useMemo(() => {
     const views = new Map(props.childViews?.map((view) => [view.id, view]))
     const standings = childStandings(
@@ -329,14 +342,41 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
     props.supportsTaskStop,
     t
   ])
-  const rows = useMemo(
+  const foregroundRows = useMemo(
     () =>
-      new Map([...(props.workerRows ?? []), ...providerRows.map((row) => [row.id, row] as const)]),
-    [props.workerRows, providerRows]
+      (props.foregroundCommands ?? []).map((command): WorkerDockRowView => ({
+        id: command.id,
+        dispatchId: command.id,
+        source: props.sessionId ?? '',
+        kind: 'command',
+        foreground: true,
+        name: workerDockKindLabel(t, 'command'),
+        title: command.title,
+        ...(command.titleIsCommand ? {} : { proseTitle: true as const }),
+        model: null,
+        state: 'running',
+        changedAt: command.startedAt,
+        startedAt: command.startedAt,
+        reason: null,
+        settlement: null,
+        resultId: null,
+        // The composer's Stop ends the turn, and with it this command.
+        stoppable: false,
+        ownerActionsAvailable: true
+      })),
+    [props.foregroundCommands, props.sessionId, t]
+  )
+  const ownRows = useMemo(
+    () => [...providerRows, ...foregroundRows],
+    [providerRows, foregroundRows]
+  )
+  const rows = useMemo(
+    () => new Map([...(props.workerRows ?? []), ...ownRows.map((row) => [row.id, row] as const)]),
+    [props.workerRows, ownRows]
   )
   const identities = useMemo(
-    () => [...(props.workerIdentities ?? []), ...providerRows].sort(compareWorkerDockEntries),
-    [props.workerIdentities, providerRows]
+    () => [...(props.workerIdentities ?? []), ...ownRows].sort(compareWorkerDockEntries),
+    [props.workerIdentities, ownRows]
   )
   const heldTitle =
     heldStop &&
@@ -372,6 +412,9 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
         ])
       }
       onOpen={(row, opener, agentId) => {
+        if (row.foreground) {
+          return
+        }
         if (agentId !== undefined) {
           props.onShowWorkflowAgent?.(agentId)
         } else if (row.kind === 'worker') {

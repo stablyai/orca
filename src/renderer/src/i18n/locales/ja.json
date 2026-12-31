@@ -24143,7 +24143,14 @@
         "workflowsRegion": "ワークフロー",
         "tasksRegion": "バックグラウンドタスク",
         "doneCount": "{{count}} 件完了",
-        "workflowAgentCount": "Agent {{done}}/{{total}}"
+        "workflowAgentCount": "Agent {{done}}/{{total}}",
+        "runningCommandCount_one": "コマンド {{count}} 件を実行中",
+        "runningCommandCount_other": "コマンド {{count}} 件を実行中",
+        "allMixedCommandsRegion": "ワーカー、サブ Agent、コマンド",
+        "mixedCommandsRegion": "ワーカーとコマンド",
+        "subagentsAndAnyCommandsRegion": "サブ Agent とコマンド",
+        "commandsGroup": "コマンド",
+        "inBackground": "バックグラウンド"
       },
       "webhookSetup": {
         "heading": "Webhook を設定",
