@@ -385,6 +385,7 @@ it.each(['running', 'completed'] as const)(
         chatHandingOver: () => false,
         terminal: () => null,
         terminalHandingOver: () => false,
+        shellOpen: () => false,
         botDeleted: () => false
       },
       notices: async (taker) => workerAskNotices(runtime, taker),
