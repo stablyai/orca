@@ -2,6 +2,7 @@ import * as z from 'zod'
 import { withoutPastedWindowsPathWrapping } from '../file-access/typed-wsl-host-path'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { isTuiAgent } from './catalog/tui-agent-config'
+import { configKeepsOwnClaudeLogin, CUSTOM_CLAUDE_OWN_LOGIN_ENV } from './custom-claude-own-login'
 import {
   isPosixStartupShell,
   quoteStartupArg,
@@ -236,14 +237,17 @@ export function buildCustomCliLaunchConfig(
     : shell === 'powershell'
       ? `& ${quoteStartupArg(config.command, shell)}`
       : quoteConfiguredToken(config.command, shell)
-  const agentArgs = [...config.args, ...extraArgs]
-    .map((arg) => quoteConfiguredToken(arg, shell))
-    .join(' ')
+  const args = [...config.args, ...extraArgs]
+  const agentArgs = args.map((arg) => quoteConfiguredToken(arg, shell)).join(' ')
   return {
     agentCommand: agentArgs ? `${commandHead} ${agentArgs}` : commandHead,
     agentArgs,
     // The host that starts the terminal reads this agent's settings by it.
-    agentEnv: { ...config.env, [CUSTOM_CLI_AGENT_ID_ENV]: config.id }
+    agentEnv: {
+      ...config.env,
+      [CUSTOM_CLI_AGENT_ID_ENV]: config.id,
+      ...(configKeepsOwnClaudeLogin({ ...config, args }) && { [CUSTOM_CLAUDE_OWN_LOGIN_ENV]: '1' })
+    }
   }
 }
 

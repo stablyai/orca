@@ -1,5 +1,9 @@
 /** Local terminal panes that run Claude, found from status rows, saved records, process reads or launches. */
-import { customAgentKeepsOwnClaudeLogin } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
+import {
+  conversationAgentOf,
+  customAgentKeepsOwnClaudeLogin,
+  launchConfigNamedByStatus
+} from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import {
   confirmRuntimeTerminalForegroundProcess,
   inspectRuntimeTerminalProcess
@@ -117,14 +121,19 @@ export function* localClaudePanes(
         }
         const paneKey = makePaneKey(tab.id, leafId)
         const entry = state.agentStatusByPaneKey.get(paneKey)
-        if (entry && (entry.agentType !== 'claude' || entry.structuredHostOwned)) {
+        if (
+          entry &&
+          (conversationAgentOf(entry.agentType) !== 'claude' || entry.structuredHostOwned)
+        ) {
           continue
         }
         // Why the record: a dismissed row leaves the saved session the restart itself resumes.
         const record = state.sleepingAgentSessionsByPaneKey[paneKey]
         // A resume clears the record before its agent first reports, so only its launch names the agent.
-        const launch = entry ? undefined : state.agentLaunchConfigByPaneKey[paneKey]?.launchConfig
-        if (customAgentKeepsOwnClaudeLogin(record?.launchConfig ?? launch)) {
+        const launch = entry
+          ? state.getAgentLaunchConfigForStatusEntry(entry)
+          : (record?.launchConfig ?? state.agentLaunchConfigByPaneKey[paneKey]?.launchConfig)
+        if (customAgentKeepsOwnClaudeLogin(launchConfigNamedByStatus(launch, entry?.agentType))) {
           continue
         }
         const saved = record?.agent === 'claude' ? record.providerSession : undefined
@@ -173,7 +182,11 @@ export async function isClaudeRunning(
       return false
     }
     const live = state.agentStatusByPaneKey.get(paneKey)
-    if (live?.agentType === 'claude' && live.restoredUnconfirmed !== true) {
+    if (
+      live &&
+      conversationAgentOf(live.agentType) === 'claude' &&
+      live.restoredUnconfirmed !== true
+    ) {
       return true
     }
     const foreground = state.paneForegroundAgentByPaneKey[paneKey]

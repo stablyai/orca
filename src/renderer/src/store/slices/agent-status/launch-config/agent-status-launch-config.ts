@@ -5,7 +5,10 @@ import type {
   SleepingAgentLaunchConfig
 } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
-import { customAgentIdOfLaunch } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
+import {
+  conversationAgentOf,
+  customAgentIdOfLaunch
+} from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import type {
   AgentLaunchConfigRegistryEntry,
   AgentLaunchConfigRegistrationMetadata
@@ -150,7 +153,7 @@ export function invocationLaunchConfig(args: {
   if (args.statement !== undefined || args.launchAttested === false) {
     return args.statement ?? undefined
   }
-  if (args.registry || !record?.launchConfig || record.agent !== agentType) {
+  if (args.registry || !record?.launchConfig || record.agent !== conversationAgentOf(agentType)) {
     return args.registry
   }
   return args.launchAttested ||

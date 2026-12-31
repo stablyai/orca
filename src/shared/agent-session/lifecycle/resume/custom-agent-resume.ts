@@ -1,4 +1,8 @@
-import { claudeCustomHeadersCarryCredential } from '../../../agent-accounts/claude/claude-custom-headers'
+import {
+  configKeepsOwnClaudeLogin,
+  CUSTOM_CLAUDE_OWN_LOGIN_ENV,
+  envNamesOwnClaudeLogin
+} from '../../../agent-launch/custom-claude-own-login'
 import {
   buildCustomCliLaunchConfig,
   CUSTOM_CLI_AGENT_ID_ENV,
@@ -32,60 +36,42 @@ export function customAgentIdOfLaunch(
   return launchConfig?.agentEnv[CUSTOM_CLI_AGENT_ID_ENV]
 }
 
-const OWN_CLAUDE_LOGIN_ENV = [
-  'CLAUDE_CONFIG_DIR',
-  'ANTHROPIC_API_KEY',
-  'ANTHROPIC_AUTH_TOKEN',
-  // System default runs on it, but a saved account's launch drops it, so a move would change the login.
-  'CLAUDE_CODE_OAUTH_TOKEN'
-]
-const OTHER_CLAUDE_PROVIDER_ENV = [
-  'CLAUDE_CODE_USE_BEDROCK',
-  'CLAUDE_CODE_USE_VERTEX',
-  'CLAUDE_CODE_USE_FOUNDRY',
-  'CLAUDE_CODE_USE_MANTLE',
-  'CLAUDE_CODE_USE_ANTHROPIC_AWS',
-  'CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD'
-]
-
-const CLAUDE_EXECUTABLE_RE = /(?:^|[\\/])claude(?:\.(?:exe|cmd|bat|ps1))?$/i
-
-/** Whether a custom agent may use a login of its own instead of the selected Claude account. */
+/** Whether a custom agent, as it was started or as a restart would start it, may use a login of its own
+ *  instead of the selected Claude account. */
 export function customAgentKeepsOwnClaudeLogin(
-  launchConfig: Pick<SleepingAgentLaunchConfig, 'agentCommand' | 'agentEnv'> | null | undefined
+  launchConfig: Pick<SleepingAgentLaunchConfig, 'agentEnv'> | null | undefined
 ): boolean {
   const id = customAgentIdOfLaunch(launchConfig)
   if (!id) {
     return false
   }
   const config = getCustomCliAgentConfig(id)
-  // A wrapper script or a settings file may sign in on its own, which Settings can't show.
-  if (
-    config?.hookPreset === 'claude-hooks' &&
-    (!CLAUDE_EXECUTABLE_RE.test(config.command.trim()) ||
-      config.args.some((arg) => arg === '--settings' || arg.startsWith('--settings=')))
-  ) {
-    return true
-  }
-  // A saved record keeps only the id, so Settings has the rest.
-  const env = launchConfig?.agentCommand ? launchConfig.agentEnv : config?.env
   return (
-    // Even an empty value selects another credential store.
-    env?.CLAUDE_SECURESTORAGE_CONFIG_DIR !== undefined ||
-    claudeCustomHeadersCarryCredential(env?.ANTHROPIC_CUSTOM_HEADERS) ||
-    OWN_CLAUDE_LOGIN_ENV.some((name) => env?.[name]?.trim()) ||
-    OTHER_CLAUDE_PROVIDER_ENV.some((name) => /^(?:1|true|yes|on)$/i.test(env?.[name]?.trim() ?? ''))
+    envNamesOwnClaudeLogin(launchConfig?.agentEnv) ||
+    (config !== null && configKeepsOwnClaudeLogin(config))
   )
 }
 
-/** What a saved record keeps of a launch. A custom agent's is only its id: its resume reads the rest
- *  from Settings, so no copy of its environment (which may hold tokens) is saved. */
+/** What a saved record keeps of a launch. A custom agent's is only its id and whether it had its own
+ *  login: its resume reads the rest from Settings, so no copy of its environment (which may hold
+ *  tokens) is saved. */
 export function savedLaunchConfigOf(
   agentType: string | undefined,
   launchConfig: SleepingAgentLaunchConfig | undefined
 ): SleepingAgentLaunchConfig | undefined {
   const id = customClaudeAgent(agentType)?.id ?? customAgentIdOfLaunch(launchConfig)
-  return id ? { agentArgs: '', agentEnv: { [CUSTOM_CLI_AGENT_ID_ENV]: id } } : launchConfig
+  if (!id) {
+    return launchConfig
+  }
+  const ownLogin =
+    customAgentIdOfLaunch(launchConfig) === id && envNamesOwnClaudeLogin(launchConfig?.agentEnv)
+  return {
+    agentArgs: '',
+    agentEnv: {
+      [CUSTOM_CLI_AGENT_ID_ENV]: id,
+      ...(ownLogin && { [CUSTOM_CLAUDE_OWN_LOGIN_ENV]: '1' })
+    }
+  }
 }
 
 /** A pane's launch, named by its status row when the launch itself names no custom agent: a terminal

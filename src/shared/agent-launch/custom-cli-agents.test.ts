@@ -215,7 +215,7 @@ describe('buildCustomCliStartupPlan', () => {
     try {
       expect(record.launchConfig).toEqual({
         agentArgs: '',
-        agentEnv: { ORCA_CUSTOM_CLI_AGENT_ID: agent.id }
+        agentEnv: { ORCA_CUSTOM_CLI_AGENT_ID: agent.id, ORCA_CUSTOM_CLAUDE_OWN_LOGIN: '1' }
       })
       expect(resume()?.launchCommand).toBe("claude '--verbose' '--resume' 'session-1'")
       expect(resume()?.env).toMatchObject({ CLAUDE_CONFIG_DIR: '~/.claude-work' })
