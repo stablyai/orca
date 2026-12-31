@@ -103,3 +103,15 @@ it('keeps a finished pane exited when it moves to its own tab', async () => {
     start: { status: 'exited', exitCode: 1 }
   })
 })
+
+// A view that asks in between finds no start and no terminal, and stays on the stopped one's screen.
+it('shows a replaced pane starting from the stop until its new terminal binds', async () => {
+  const { runtime } = await setupMainOwnedWorkspace()
+  const shown = runtime.parts.records.paneStarts.sources().paneStartFact!
+  const finish = runtime.parts.restoredPanes.paneStarter().claimReplacement(pane, PTY_A)!
+  expect(shown(command.paneKey, `${PTY_A}#1`)).toEqual({ status: 'starting' })
+  expect(shown(command.paneKey, '#1')).toEqual({ status: 'starting' })
+  expect(shown(command.paneKey, 'replacement#2')).toBeNull()
+  finish('replacement')
+  expect(shown(command.paneKey, 'replacement#2')).toBeNull()
+})
