@@ -70,10 +70,8 @@ function snapshotRevision(snapshot: unknown): number | undefined {
 /** Asks the host again which agents it has; its next correlated availability frame carries the answer. */
 async function refreshHostAgents(client: RpcClient, worktreeId: string): Promise<boolean> {
   const feed = mobileStructuredAgentAvailabilityFeed(client)
-  const before = feed.getSnapshot()
   let targetRevision: number | undefined
   let baselineAfterReply: ReturnType<typeof feed.getSnapshot> | null = null
-  let seenBeforeReply = false
   let settled = false
   let resolveWait: ((answered: boolean) => void) | null = null
   let timer: ReturnType<typeof setTimeout> | null = null
@@ -99,15 +97,8 @@ async function refreshHostAgents(client: RpcClient, worktreeId: string): Promise
     return baselineAfterReply !== null && current !== baselineAfterReply
   }
   stop = feed.subscribe(() => {
-    const current = feed.getSnapshot()
-    if (baselineAfterReply !== null) {
-      if (matchesTarget(current)) {
-        finish(true)
-      }
-      return
-    }
-    if (current !== before) {
-      seenBeforeReply = true
+    if (baselineAfterReply !== null && matchesTarget(feed.getSnapshot())) {
+      finish(true)
     }
   })
   let reply: Awaited<ReturnType<typeof preflightRefreshAgentsRead.request>>
@@ -120,21 +111,14 @@ async function refreshHostAgents(client: RpcClient, worktreeId: string): Promise
   }
   targetRevision = refreshAvailabilityRevision(reply)
   const current = feed.getSnapshot()
-  if (targetRevision !== undefined) {
-    if (matchesTarget(current)) {
-      finish(true)
-      return true
-    }
-    baselineAfterReply = current
-    return new Promise((resolve) => {
-      resolveWait = resolve
-      timer = setTimeout(() => finish(false), PUBLISH_TIMEOUT_MS)
-    })
+  if (targetRevision !== undefined && matchesTarget(current)) {
+    finish(true)
+    return true
   }
   baselineAfterReply = current
   return new Promise((resolve) => {
     resolveWait = resolve
-    timer = setTimeout(() => finish(seenBeforeReply), PUBLISH_TIMEOUT_MS)
+    timer = setTimeout(() => finish(false), PUBLISH_TIMEOUT_MS)
   })
 }
 
