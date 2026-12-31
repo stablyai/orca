@@ -8,7 +8,7 @@ import { reviewGitDiscard } from './mobile-diff-review-git-operations'
 import { triggerError, triggerSelection } from '../../../platform/haptics/haptics'
 import type { StagingQueueHandle } from '../../changes/use-staging-queue'
 import type { MobileDiffReviewQueueItem } from '../diff-state/mobile-diff-review-queue'
-import { offlineRefusal } from '../../../query/offline-refusal'
+import { lostWriteText, offlineRefusal } from '../../../query/offline-refusal'
 
 type GitActionsInput = {
   client: RpcClient | null
@@ -54,7 +54,7 @@ export function useMobileDiffReviewGitActions(input: GitActionsInput) {
         await loadReviewData()
       } catch (err) {
         triggerError()
-        setActionError(err instanceof Error ? err.message : failureMessage)
+        setActionError(lostWriteText(err) ?? (err instanceof Error ? err.message : failureMessage))
       } finally {
         setBusyAction(null)
       }

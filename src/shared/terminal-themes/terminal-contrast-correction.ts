@@ -1,7 +1,7 @@
 import { isTerminalBackgroundLight } from './terminal-title-contrast'
 import { normalizeTerminalMinimumContrastRatio } from './terminal-minimum-contrast-settings'
 
-// Light backgrounds use 4.5 for invisible white ANSI text; dark uses 3 to rescue near-background glyphs without washing saturated colors (#7934/#9599/#10104). Accept mild lifts for below-floor Homebrew red/blue and Gruvbox Dark red; builtin tests pin exceptions.
+// Light backgrounds use 4.5 for invisible white ANSI text; dark uses 3 to rescue near-background glyphs without washing saturated colors (#7934/#9599/#10104). Accept mild lifts for below-floor Homebrew red/blue and Gruvbox Dark red.
 export const LIGHT_BG_MIN_CONTRAST = 4.5
 const DARK_BG_MIN_CONTRAST = 3
 

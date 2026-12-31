@@ -13,6 +13,7 @@ import type { DaemonPtyProducers } from './daemon-pty-producers'
 import type { DaemonPtySessions } from './daemon-pty-sessions'
 
 type ConnectionWatchParts = {
+  releaseHeldEvents: () => void
   client: DaemonClient
   closure: Pick<DaemonPtyClosure, 'adoptionClosed'>
   sessions: Pick<DaemonPtySessions, 'inventory'>
@@ -56,6 +57,8 @@ export function watchDaemonConnection(parts: ConnectionWatchParts): {
       producers.owePausedResumes()
       audit.observeAuditFailure('transport_closed')
     }),
+    client.onConnectionClosed(parts.releaseHeldEvents),
+    parts.releaseHeldEvents,
     client.onConnectionClosed(() => focusTracker.reset()),
     () => focusTracker.reset()
   ]

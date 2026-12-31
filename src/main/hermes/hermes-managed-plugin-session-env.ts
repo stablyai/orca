@@ -5,7 +5,7 @@ import {
 import { NATIVE_CHAT_SCRATCH_DIR_ENV } from '../native-chat/conversation-files/native-chat-scratch-env'
 import { INFISICAL_AUTH_ENV_KEYS } from '../credentials/project-secrets/project-runtime-secret-env'
 
-export const HERMES_VISUALS_PROMPT_SECTION_ID = 'orca.inline-visuals'
+const HERMES_VISUALS_PROMPT_SECTION_ID = 'orca.inline-visuals'
 
 /** Python helpers injected into `orca-status/__init__.py` for per-session env and inline visuals prompt delivery. */
 export function buildHermesSessionEnvPythonSnippet(): string {

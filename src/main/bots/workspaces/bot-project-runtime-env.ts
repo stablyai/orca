@@ -17,7 +17,7 @@ import {
 export type BotProjectRuntimeEnvStore = Partial<ProjectRuntimeContextStore> &
   WorkspaceSecretEnvStore
 
-export type ResolvedBotProjectRuntimeEnv = {
+type ResolvedBotProjectRuntimeEnv = {
   env: Record<string, string>
   envToDelete: readonly string[]
   effectiveSkillRepoIds: string[]

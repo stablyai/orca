@@ -12,6 +12,7 @@ export function RichMarkdownEditorShell({
   onFocusLeave,
   scrollContainerRef,
   reviewRailExpanded,
+  hasPageStarters = false,
   annotationPopoverFrom,
   children
 }: {
@@ -21,6 +22,7 @@ export function RichMarkdownEditorShell({
   onFocusLeave: (event: React.FocusEvent<HTMLDivElement>) => void
   scrollContainerRef: React.RefObject<HTMLDivElement | null>
   reviewRailExpanded: boolean
+  hasPageStarters?: boolean
   annotationPopoverFrom: number | undefined
   children: React.ReactNode
 }): React.JSX.Element {
@@ -49,7 +51,7 @@ export function RichMarkdownEditorShell({
       onBlur={onFocusLeave}
       className={`rich-markdown-editor-shell ${
         railExpanded ? 'has-rich-markdown-review-notes' : ''
-      }`.trim()}
+      } ${hasPageStarters ? 'has-rich-markdown-page-starters' : ''}`.trim()}
       style={style}
     >
       {children}

@@ -773,7 +773,15 @@ export function createRemoteRuntimePtyTransport(
           }
         }
         if (openings.owns(opening)) {
-          await subscribeToHandle()
+          const replacementPtyId = bound.ptyId
+          try {
+            await subscribeToHandle()
+          } catch (error) {
+            // Why here: the outer catch matches the expired handle, which this pane no longer holds.
+            if (!recoverAfterSubscribeFailure(error, terminal.handle, replacementPtyId)) {
+              handleRemoteTerminalError(error)
+            }
+          }
         }
       })
       .catch((error) => {

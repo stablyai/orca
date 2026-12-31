@@ -1,4 +1,4 @@
-import { addWslEnvKeys } from '../../../shared/shell/wsl/wsl-env'
+import { addWslEnvKeys, WSLENV_EXCLUDED_KEYS } from '#shared/shell/wsl/wsl-env'
 import { scrubProjectSecretEnv } from '../../credentials/project-secrets/project-runtime-secret-env'
 import {
   commandLineLength,
@@ -139,7 +139,7 @@ function buildHostEnv(env: WslSpec['env'], envToDelete?: readonly string[]): Nod
   }
   // Exclude path-shaped and interop control variables from WSLENV translation.
   const crossable = Object.keys(env ?? {}).filter(
-    (key) => !['PATH', 'HOME', 'TMP', 'TEMP', 'WSLENV', 'WSL_UTF8'].includes(key.toUpperCase())
+    (key) => !WSLENV_EXCLUDED_KEYS.has(key.toUpperCase())
   )
   if (crossable.length > 0 || hasWslEnvOverride) {
     addWslEnvKeys(merged, crossable)

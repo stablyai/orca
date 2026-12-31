@@ -8,7 +8,7 @@ import {
 import type { OrcadMigrationPathRewriter } from '../../migrating-orcad-catalog/path-rewrite/orcad-migration-path-rewrite'
 import { decodeURIComponentOrOriginal } from '#shared/text/lenient-uri-decoding'
 
-export type UncToLinuxRewriteOptions = {
+type UncToLinuxRewriteOptions = {
   /** Told each drive letter a rewrite mapped, so a move journals only the drives it names. */
   onMappedDrive?: (letter: string) => void
   /** The moved roots in Linux form: a folded `w:/…` key takes back their case. */

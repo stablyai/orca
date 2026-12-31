@@ -68,7 +68,7 @@ export function emptyCleanupTelemetry(
   }
 }
 
-export function pickTopKeptReason(
+function pickTopKeptReason(
   counts: Partial<Record<Exclude<ChatHistoryCleanupKeptReason, 'none'>, number>>
 ): ChatHistoryCleanupKeptReason {
   let top: ChatHistoryCleanupKeptReason = 'none'
@@ -83,7 +83,7 @@ export function pickTopKeptReason(
   return top
 }
 
-export function addAgentTotals(
+function addAgentTotals(
   target: ChatHistoryCleanupAgentTotals,
   source: ChatHistoryCleanupAgentTotals
 ): void {

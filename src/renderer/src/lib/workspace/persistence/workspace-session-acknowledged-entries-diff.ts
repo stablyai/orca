@@ -1,4 +1,5 @@
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import { structuralValuesEqual } from '#shared/collections/structural-value-equality'
 import { isWorkspaceSessionRecord } from '#shared/workspace-session/workspace-session-host-records'
@@ -44,6 +45,7 @@ export type DrawnChatLabelPatch = {
   readonly worktreeId: string
   readonly tabId: string
   readonly label: string
+  readonly agentSessionAgent?: Tab['agentSessionAgent']
 }
 
 /** Return `unifiedTabs` with host-sourced `agent-session` labels mirrored, or `null` when unchanged. */
@@ -55,18 +57,18 @@ export function patchUnifiedTabsWithHostDrawnChatLabels(
   if (labels.length === 0 || !isWorkspaceSessionRecord(raw)) {
     return null
   }
-  const byWorktree = new Map<string, Map<string, string>>()
-  for (const { worktreeId, tabId, label } of labels) {
-    let tabs = byWorktree.get(worktreeId)
+  const byWorktree = new Map<string, Map<string, DrawnChatLabelPatch>>()
+  for (const patch of labels) {
+    let tabs = byWorktree.get(patch.worktreeId)
     if (!tabs) {
-      tabs = new Map<string, string>()
-      byWorktree.set(worktreeId, tabs)
+      tabs = new Map<string, DrawnChatLabelPatch>()
+      byWorktree.set(patch.worktreeId, tabs)
     }
-    tabs.set(tabId, label)
+    tabs.set(patch.tabId, patch)
   }
   let target: Record<string, unknown> | null = mutateInPlace ? raw : null
   let changed = false
-  for (const [worktreeId, labelByTabId] of byWorktree) {
+  for (const [worktreeId, patchByTabId] of byWorktree) {
     const bucket = Object.hasOwn(raw, worktreeId) ? raw[worktreeId] : undefined
     if (!Array.isArray(bucket)) {
       continue
@@ -80,10 +82,16 @@ export function patchUnifiedTabsWithHostDrawnChatLabels(
       if (tab.contentType !== 'agent-session' || typeof tab.id !== 'string') {
         continue
       }
-      const nextLabel = labelByTabId.get(tab.id)
-      if (nextLabel !== undefined && tab.label !== nextLabel) {
+      const patch = patchByTabId.get(tab.id)
+      const nextAgent = patch?.agentSessionAgent
+      const agentChanged = nextAgent !== undefined && tab.agentSessionAgent !== nextAgent
+      if (patch !== undefined && (tab.label !== patch.label || agentChanged)) {
         nextBucket ??= [...bucket]
-        nextBucket[i] = { ...tab, label: nextLabel }
+        nextBucket[i] = {
+          ...tab,
+          label: patch.label,
+          ...(agentChanged ? { agentSessionAgent: nextAgent } : {})
+        }
       }
     }
     if (nextBucket) {

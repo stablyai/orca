@@ -209,7 +209,11 @@ export function ProjectSecretRow({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               {summary ? (
-                <DropdownMenuItem disabled={hostUnsupported} onSelect={onClearValue}>
+                <DropdownMenuItem
+                  variant="destructive"
+                  disabled={hostUnsupported}
+                  onSelect={onClearValue}
+                >
                   {t('settings.project.secrets.clearValue', 'Clear value')}
                 </DropdownMenuItem>
               ) : null}

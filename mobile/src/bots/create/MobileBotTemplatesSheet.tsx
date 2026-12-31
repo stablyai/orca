@@ -8,7 +8,6 @@ import {
   OptionPager,
   useOptionPager
 } from '../../components/bottom-drawer/BottomDrawer'
-import { useBottomDrawerModalHostBackClaim } from '../../components/bottom-drawer/bottom-drawer-modal-host-scope'
 import { MobileSearchField } from '../../components/controls/MobileSearchField'
 import { MobileNoMatchState } from '../../components/feedback/MobileStateView'
 import {
@@ -20,7 +19,6 @@ import {
 import { FilterChip } from '../../components/nav-bar/FilterChip'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { useBackClaim } from '../../navigation/use-back-claim'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -63,16 +61,6 @@ export function MobileBotTemplatesSheet(props: {
   const [category, setCategory] = useState<BotTemplateCategory | null>(null)
   const pager = useOptionPager<string>()
   const detail = botTemplate(pager.page ?? undefined)
-  // Back returns to the list: inside New bot's modal host Back reaches the host's claims, elsewhere BackHandler.
-  useBottomDrawerModalHostBackClaim(detail ? pager.close : null)
-  useBackClaim(
-    detail
-      ? () => {
-          pager.close()
-          return true
-        }
-      : null
-  )
   const groups = botTemplateGroups(
     (template) =>
       (category === null || template.category === category) &&
