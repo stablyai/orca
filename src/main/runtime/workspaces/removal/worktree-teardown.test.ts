@@ -224,8 +224,14 @@ describe('killAllProcessesForWorktree on a loaded host', () => {
 
 it('stops a surviving shell on the provider installed during deletion', async () => {
   const previous = getLocalPtyProvider()
+  const getLocalProvider = vi.fn(getLocalPtyProvider)
   const runtime = new OrcaRuntimeService(null, undefined, { getLocalProvider: getLocalPtyProvider })
   const gate = Promise.withResolvers<void>()
+  const waiting = Promise.withResolvers<void>()
+  const awaitLocalPtyProviderStartup = () => {
+    waiting.resolve()
+    return gate.promise
+  }
   const restored = new LocalPtyProvider()
   let live = true
   restored.listProcesses = async () =>
@@ -234,12 +240,15 @@ it('stops a surviving shell on the provider installed during deletion', async ()
     live = false
   }
   try {
-    installPtyIpc({ runtime, options: { awaitLocalPtyProviderStartup: () => gate.promise } })
+    installPtyIpc({ runtime, options: { awaitLocalPtyProviderStartup } })
     const removal = teardownFolderWorkspacePtys(
-      { runtime, getLocalProvider: getLocalPtyProvider, onPtyStopped: null },
+      { runtime, getLocalProvider, onPtyStopped: null },
       'folder:home',
       null
     )
+    await waiting.promise
+    await new Promise(setImmediate)
+    expect(getLocalProvider).not.toHaveBeenCalled()
     setLocalPtyProvider(restored)
     gate.resolve()
     await removal
