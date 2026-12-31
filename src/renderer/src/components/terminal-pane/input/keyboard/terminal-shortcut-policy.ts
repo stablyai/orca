@@ -288,10 +288,12 @@ function resolveCmdEditingKey(
           context.getActivePaneKittyCmdArrowEncoding
         )
       )
-    // Why: macOS users expect Cmd+↑/↓ to scroll scrollback, not write escape bytes to the shell.
+    // Why: macOS users expect Cmd+↑/↓ and Cmd+Home/End to scroll scrollback, not write escape bytes to the shell.
     case 'ArrowUp':
+    case 'Home':
       return { type: 'scrollViewport', position: 'top' }
     case 'ArrowDown':
+    case 'End':
       return { type: 'scrollViewport', position: 'bottom' }
     default:
       return undefined

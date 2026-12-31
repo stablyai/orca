@@ -514,6 +514,16 @@
         "insert": "Inserir",
         "codeBlock": "Bloco de código",
         "math": "Matemática"
+      },
+      "page": {
+        "titlePlaceholder": "Página sem título",
+        "starterTodo": "Lista de tarefas",
+        "starterTracker": "Acompanhamento de projeto",
+        "starterWeekly": "Atualização semanal",
+        "starterFeedback": "Acompanhamento de feedback",
+        "moreTemplates": "Mais modelos",
+        "templateReadError": "Não foi possível ler o modelo.",
+        "templatesDescription": "Escolha um modelo Markdown para inserir."
       }
     },
     "fileLoad": {
@@ -34659,7 +34669,7 @@
         "slackRefusedReason": "O Slack se recusou a configurar o app: {{reason}}",
         "unknownBot": "O Orca Cloud ainda não viu este bot. Tente de novo em um minuto.",
         "wrongWorkspace": "O app deste bot no Slack está em outro workspace. Remova-o do Slack primeiro.",
-        "workspaceLimit": "Este bot já está em {{count}} workspaces do Slack, o máximo possível. Remova-o de um deles e tente novamente.",
+        "workspaceLimit": "Este bot atingiu o limite de {{count}} workspaces do Slack, incluindo aqueles em que ainda não está instalado. Remova-o de um workspace por vez, tentando novamente após cada um.",
         "notInstalled": "Adicione este bot ao Slack primeiro.",
         "signedOut": "Entre no Orca Cloud para conectar o Slack.",
         "unreachable": "Não é possível acessar o Orca Cloud. Verifique sua conexão e tente de novo.",
@@ -36048,6 +36058,7 @@
       "emptySubtitle": "Pergunte qualquer coisa a {{name}}. Ele lembra o que importa entre chats.",
       "nothingToReport": "Nada a relatar",
       "mentionPaused": "Pausado",
+      "mentionNameOnHost": "{{name}} em {{host}}",
       "mentionUnreachable": "Inacessível",
       "mentionPlaceholder": "Pergunte qualquer coisa, @ ou /",
       "mentionLabel": "Bot mencionado: {{name}}",
