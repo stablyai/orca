@@ -1,7 +1,7 @@
 import { ARCHIVE_HOOK_FAILED_REMOVAL_PREFIX } from '#shared/worktree/removal/archive-hook-removal-gate'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
-import type { NestedWorktreeRemovalApproval } from '../../../shared/worktree/removal/nested-removal'
-import { composeWorktreeId } from '../../../shared/worktree/id'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
+import type { NestedWorktreeRemovalApproval } from '#shared/worktree/removal/nested-removal'
+import { composeWorktreeId } from '#shared/worktree/id'
 import { keptForCheckoutAtPath, type RemoveWorktreeResult } from '#shared/worktree/create-types'
 import { branchRecoveryWarning } from '../../git/worktrees/removal/branch-recovery-error'
 import {
@@ -9,9 +9,9 @@ import {
   LOCKED_WORKTREE_REMOVAL_PREFIX,
   PARTIAL_WORKTREE_REMOVAL_WARNING,
   worktreeRemovalDiagnostic
-} from '../../../shared/worktree/removal/removal'
-import { StructuredSessionTeardownRefusedError } from '../../../shared/worktree/removal/structured-session-teardown-refusal'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/worktree/removal/removal'
+import { StructuredSessionTeardownRefusedError } from '#shared/worktree/removal/structured-session-teardown-refusal'
+import { errorMessage } from '#shared/errors/error-message'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
 import {
   containsPath,

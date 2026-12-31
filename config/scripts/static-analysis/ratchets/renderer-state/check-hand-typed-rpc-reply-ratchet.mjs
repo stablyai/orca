@@ -1,9 +1,9 @@
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import ts from 'typescript-api'
+import { getTypeScript } from '../../../tool-invocation/typescript-api.mjs'
+import { countPerFileCached } from '../../clone-result-cache/cached-file-counts.mjs'
 import { replyMapMethods } from '../../process-boundaries/rpc-reply-maps.mjs'
 import {
-  countPerFile,
   isProductTypeScriptPath,
   readTrackedSources,
   readTrackedSourcesMatching,
@@ -56,7 +56,7 @@ export function collectTypedReplyDomains(root) {
  * The method argument of `callRuntimeRpc(target, method)` and the helpers shaped like it, or of the CLI's `client.call(method)`
  * and `callOrchestrationMutation(client, flags, method)`.
  */
-function calledMethod(node) {
+function calledMethod(ts, node) {
   if (ts.isIdentifier(node.expression)) {
     if (RENDERER_CALLS.has(node.expression.text)) {
       return node.arguments[1]
@@ -73,31 +73,31 @@ function calledMethod(node) {
 }
 
 /** Method names a type or expression can be; `undefined` stands for one that is not written out. */
-function methodNames(node) {
+function methodNames(ts, node) {
   if (ts.isConditionalExpression(node)) {
-    return [...methodNames(node.whenTrue), ...methodNames(node.whenFalse)]
+    return [...methodNames(ts, node.whenTrue), ...methodNames(ts, node.whenFalse)]
   }
   if (ts.isUnionTypeNode(node)) {
-    return node.types.flatMap(methodNames)
+    return node.types.flatMap((member) => methodNames(ts, member))
   }
   if (ts.isParenthesizedTypeNode(node)) {
-    return methodNames(node.type)
+    return methodNames(ts, node.type)
   }
   if (
     ts.isParenthesizedExpression(node) ||
     ts.isAsExpression(node) ||
     ts.isSatisfiesExpression(node)
   ) {
-    return methodNames(node.expression)
+    return methodNames(ts, node.expression)
   }
   const literal = ts.isLiteralTypeNode(node) ? node.literal : node
   return [ts.isStringLiteralLike(literal) ? literal.text : undefined]
 }
 
 /** Whether a type is exactly the method name, or names, that the call passes. */
-function namesCalledMethod(type, method) {
-  const typed = new Set(methodNames(type))
-  const called = new Set(methodNames(method))
+function namesCalledMethod(ts, type, method) {
+  const typed = new Set(methodNames(ts, type))
+  const called = new Set(methodNames(ts, method))
   return !called.has(undefined) && typed.size === called.size && typed.isSubsetOf(called)
 }
 
@@ -105,20 +105,21 @@ function namesCalledMethod(type, method) {
  * `RpcResultByMethod['git.status']` on a `git.status` call: checked, unlike a hand-written type.
  * `Extract` and `Exclude` may pick the arm the params ask for.
  */
-function takesReplyFromMap(type, method) {
+function takesReplyFromMap(ts, type, method) {
   if (ts.isTypeReferenceNode(type) && /^(?:Extract|Exclude)$/.test(type.typeName.text)) {
-    return takesReplyFromMap(type.typeArguments[0], method)
+    return takesReplyFromMap(ts, type.typeArguments[0], method)
   }
   return (
     ts.isIndexedAccessTypeNode(type) &&
     ts.isTypeReferenceNode(type.objectType) &&
     type.objectType.typeName.text === 'RpcResultByMethod' &&
-    namesCalledMethod(type.indexType, method)
+    namesCalledMethod(ts, type.indexType, method)
   )
 }
 
 /** Calls with a hand-written reply type; `<unknown>` claims nothing about the reply. */
 export function countHandTypedReplies(text, file, domains, unmappedMethods = new Set()) {
+  const ts = getTypeScript()
   const kind = file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, false, kind)
   let count = 0
@@ -128,11 +129,11 @@ export function countHandTypedReplies(text, file, domains, unmappedMethods = new
       node.typeArguments &&
       node.typeArguments[0].kind !== ts.SyntaxKind.UnknownKeyword
     ) {
-      const method = calledMethod(node)
+      const method = calledMethod(ts, node)
       if (
         method &&
-        !takesReplyFromMap(node.typeArguments[0], method) &&
-        !namesCalledMethod(node.typeArguments[0], method) &&
+        !takesReplyFromMap(ts, node.typeArguments[0], method) &&
+        !namesCalledMethod(ts, node.typeArguments[0], method) &&
         [...method.getText(source).matchAll(/['"`]((\w+)\.[\w.]*)/g)].some(
           ([, name, domain]) => domains.has(domain) && !unmappedMethods.has(name)
         )
@@ -159,7 +160,14 @@ function collect(root) {
   if (domains.size === 0) {
     throw new Error(`No reply maps match ${RESULT_MAPS}; the ratchet would check nothing.`)
   }
-  return countPerFile(
+  return countPerFileCached(
+    root,
+    {
+      name: 'hand-typed-rpc-reply-v1',
+      entry: import.meta.filename,
+      packages: ['typescript-api'],
+      rule: [...domains].sort().join(',')
+    },
     new Map([
       ...readTrackedSourcesMatching(
         root,

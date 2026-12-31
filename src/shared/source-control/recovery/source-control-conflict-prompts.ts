@@ -4,7 +4,7 @@ import type {
   GitStatusEntry
 } from '../../git/status/git-status-types'
 
-export const CONFLICT_KIND_LABELS: Record<GitConflictKind, string> = {
+const CONFLICT_KIND_LABELS: Record<GitConflictKind, string> = {
   both_modified: 'Both modified',
   both_added: 'Both added',
   deleted_by_us: 'Deleted by us',

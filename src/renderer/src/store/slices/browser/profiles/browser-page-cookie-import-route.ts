@@ -1,11 +1,11 @@
 import type { AppState } from '../../../types'
-import type { BrowserClientHostCookieImportArgs } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserClientHostCookieImportArgs } from '#shared/browser/workspaces/browser-workspace-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type { BrowserPageCookieImportRoute } from '../browser-slice-contract'
 
 /** The host a page's own import fills; null for a Settings import, which follows the Settings host. */

@@ -1,7 +1,7 @@
 import {
   isTerminalInputTooLargeWithDeferredMeasurement,
   TERMINAL_INPUT_MAX_BYTES
-} from '../../../../../shared/terminal/input/terminal-input'
+} from '#shared/terminal/input/terminal-input'
 import { assertTerminalSendTextWithinLimit } from './terminal-input-delivery'
 
 type TerminalSendRefusalParams = {

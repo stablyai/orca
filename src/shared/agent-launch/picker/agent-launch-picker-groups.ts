@@ -16,7 +16,7 @@ const LEADING_AGENTS: readonly TuiAgent[] = [
 /** What a group lists before its "More models" row. */
 const GROUP_MODELS = 4
 
-export type AgentPickerGroupModels = {
+type AgentPickerGroupModels = {
   /** Always listed: the default, the next few, and `kept`. */
   top: AgentPickerModel[]
   /** Behind "More models", with older ones last. */

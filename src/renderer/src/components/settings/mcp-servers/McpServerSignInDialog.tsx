@@ -22,12 +22,12 @@ import { botToolErrorMessage } from '@/components/bots/tools/bot-tools-client'
 import { BotToolPasteRefused } from '@/components/bots/tools/bot-tool-host-sign-in'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { openBotToolSignInPage as openPage } from '@/lib/bots/settings/bot-tool-sign-in-state'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   botToolSignInFailureWords,
   botToolSignInPastedQuery,
   type BotToolSignInAttemptView
-} from '../../../../../shared/bot-tool-sign-in'
+} from '#shared/bot-tool-sign-in'
 import {
   cancelMcpServerSignIn,
   finishMcpServerSignIn,
@@ -38,7 +38,7 @@ import {
   openOwnedRemoteLoopback,
   type OwnedRemoteLoopbackHandle
 } from '@/runtime/mcp-servers/remote-oauth-loopback'
-import type { OauthLoopbackOutcome } from '../../../../../shared/oauth-loopback-ipc'
+import type { OauthLoopbackOutcome } from '#shared/oauth-loopback-ipc'
 import { finishRelayedMcpSignIn } from './mcp-server-sign-in-relay'
 import { mcpServerTitle } from './mcp-server-words'
 import { useStableMcpTarget } from './use-mcp-servers'
@@ -376,9 +376,6 @@ export function McpServerSignInDialog({
     setHasSignInDraft(false)
     onClose()
   }, [onClose])
-  const onDraftChange = useCallback((dirty: boolean) => {
-    setHasSignInDraft(dirty)
-  }, [])
   return (
     <Dialog open={server !== null} onOpenChange={(open) => (open ? undefined : close())}>
       <DialogContent
@@ -403,7 +400,7 @@ export function McpServerSignInDialog({
               setAttempt((value) => value + 1)
             }}
             onClose={close}
-            onDraftChange={onDraftChange}
+            onDraftChange={setHasSignInDraft}
           />
         ) : null}
       </DialogContent>

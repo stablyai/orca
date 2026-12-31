@@ -7,10 +7,10 @@ import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktre
 import {
   captureTerminalSurfaceIdentity,
   isRetainedTerminalSurfaceIdentity
-} from '../../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-close'
-import { makePaneKey, parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import { toHostSessionPaneKey } from '../../../../../shared/workspace-layout/terminal-surface-id'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/workspace-layout/terminal-surfaces/terminal-tab-close'
+import { makePaneKey, parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { toHostSessionPaneKey } from '#shared/workspace-layout/terminal-surface-id'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { PendingClose, SavedThread, SidebarThread } from './thread-record'
 
 type TerminalStop = Extract<PendingClose, { kind: 'terminal' }>

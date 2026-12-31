@@ -1,5 +1,5 @@
 import { isAgentInputMovingFocus } from '../../browser-pane/host-guest/input/agent-input-focus-guard'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 let activeTabStripPointerGestureCount = 0
 let activeRevealTabStripPointerGestureCount = 0

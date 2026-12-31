@@ -1,6 +1,6 @@
 import type { AppState } from '../../../types'
-import { RECENT_STAMP_THROTTLE_MS } from '../../../../../../shared/sidebar-list/sorting/sort-stamps'
-import { isFloatingWorkspaceId } from '../../../../../../shared/workspace/identity/floating-workspace-worktree'
+import { RECENT_STAMP_THROTTLE_MS } from '#shared/sidebar-list/sorting/sort-stamps'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import { findKnownWorktreeById } from '../listing/detected-worktree-meta'
 import { selectActivityStampsFor, selectWorkspaceLastActivityAt } from './workspace-activity-stamps'
 

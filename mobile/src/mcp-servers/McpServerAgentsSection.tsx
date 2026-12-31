@@ -24,7 +24,7 @@ export function McpServerAgentsSection({
   agentsFailed: boolean
   agentProblems: PhoneMcpServerList['agentProblems']
   locked: boolean
-  actions: Pick<ReturnType<typeof useMcpServerActions>, 'agentsBusy' | 'setAgents'>
+  actions: Pick<ReturnType<typeof useMcpServerActions>, 'agentOn' | 'setAgents'>
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
@@ -41,7 +41,7 @@ export function McpServerAgentsSection({
   if (agents.length === 0) {
     return null
   }
-  const off = agents.filter((agent) => server.agentsOff.includes(agent))
+  const off = agents.filter((agent) => !actions.agentOn(server, agent))
   const allOn = off.length === 0
   return (
     <>
@@ -55,7 +55,7 @@ export function McpServerAgentsSection({
                   ? actions.setAgents(server, agents, false)
                   : actions.setAgents(server, off, true)
               }
-              disabled={locked || actions.agentsBusy}
+              disabled={locked}
               hitSlop={8}
               accessibilityRole="button"
               style={({ pressed }) => pressed && pressedStyle}
@@ -72,7 +72,7 @@ export function McpServerAgentsSection({
       <SettingsSection first>
         {agents.map((agent) => {
           const problem = agentProblems?.[agent]
-          const on = !server.agentsOff.includes(agent)
+          const on = actions.agentOn(server, agent)
           const name = mcpAgentName(agent)
           return (
             <ListRow
@@ -94,7 +94,7 @@ export function McpServerAgentsSection({
               accessory={
                 <MobileSwitch
                   value={on}
-                  disabled={locked || actions.agentsBusy}
+                  disabled={locked}
                   accessibilityLabel={name}
                   onValueChange={(next) => actions.setAgents(server, [agent], next)}
                 />

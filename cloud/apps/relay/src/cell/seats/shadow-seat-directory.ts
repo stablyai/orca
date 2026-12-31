@@ -12,15 +12,15 @@ import {
 
 // Each director mirrors cell seat feeds; callbacks reconcile booked joins and superseded seats.
 
-export const SHADOW_SEAT_RECENTLY_LEFT_TTL_MS = 24 * 60 * 60 * 1_000
-export const SHADOW_SEAT_RECENTLY_LEFT_MAX_HOSTS = 100_000
+const SHADOW_SEAT_RECENTLY_LEFT_TTL_MS = 24 * 60 * 60 * 1_000
+const SHADOW_SEAT_RECENTLY_LEFT_MAX_HOSTS = 100_000
 const SHADOW_SEAT_OUTRANKED_REPORTS_MAX = 100_000
 
 const RECENTLY_LEFT_PER_HOST = 4
 
 type CellCursor = SeatFeedCellState & { seats: Map<string, ShadowSeat> }
 
-export type HeartbeatSnapshot = { readAt: number; expiresAt: ReadonlyMap<string, number> }
+type HeartbeatSnapshot = { readAt: number; expiresAt: ReadonlyMap<string, number> }
 
 export class ShadowSeatDirectory {
   private readonly cells = new Map<string, CellCursor>()

@@ -5,7 +5,7 @@ import {
   STREAMED_BROWSER_CLIPBOARD_CHANNEL,
   STREAMED_BROWSER_CLIPBOARD_ENABLED_CHANNEL,
   STREAMED_BROWSER_CLIPBOARD_MAX_BYTES
-} from '../../../shared/browser/guest-lifecycle/browser-streamed-clipboard'
+} from '#shared/browser/guest-lifecycle/browser-streamed-clipboard'
 
 type Result = 'captured' | 'rejected' | 'unhandled'
 const IPC_WINDOW_MS = 250
