@@ -1,5 +1,6 @@
 import { codexCollabToolRowName } from '#shared/agent-hook-listener/providers/codex/codex-collab-agent-tools'
 import { collapsedToolInputPrefix } from '#shared/native-chat/tools/native-chat-tool-preview-prefix'
+import { sliceAtGraphemeCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { readRecord, readString } from '../../app-server/codex-item-field-readers'
 import type { CodexThreadItem } from './codex-thread-item-identity'
 // Schema 0.155/live default mode reports helpers through collab calls without subAgentActivity.
@@ -84,10 +85,8 @@ export function codexCollabHelperLabel(prompt: string | null): string | null {
     return collapsed.length > 0 ? collapsed : null
   }
   const keep = MAX_HELPER_LABEL_CHARS - 1
-  // Never end on half a surrogate pair: the label lands in a durable row.
-  const last = collapsed.charCodeAt(keep - 1)
-  const end = last >= 0xd800 && last <= 0xdbff ? keep - 1 : keep
-  return `${collapsed.slice(0, end)}…`
+  // Cut on a grapheme boundary: the label lands in a durable row.
+  return `${sliceAtGraphemeCodeUnitLimit(collapsed, keep)}…`
 }
 
 export function codexCollabToolName(call: CodexCollabAgentToolCall): string {

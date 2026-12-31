@@ -1,4 +1,6 @@
+import { Terminal } from '@xterm/headless'
 import { describe, expect, it } from 'vitest'
+import { findTerminalFileLinksAtBufferPosition } from './terminal-link-buffer-hit-testing'
 import { classifyTerminalOscLinkTarget } from './terminal-osc-link-target'
 import {
   extractTerminalFileLinks,
@@ -299,6 +301,26 @@ describe('terminal path helpers', () => {
   })
 
   it.each([
+    [
+      '我更新了 package.json、tsconfig.json 和 README.md。',
+      ['package.json', 'tsconfig.json', 'README.md']
+    ],
+    ['修改（.env）：见「設定.md」，或“config.yaml”', ['.env', '設定.md', 'config.yaml']],
+    ['└─a.ts', ['a.ts']],
+    ['notes.md:12:3个文件，共5', ['notes.md']],
+    ['报告（终稿）.md', []],
+    ['docker-entrypoint.s…', []]
+  ])('ends a bare file name at prose punctuation: %s', (lineText, expected) => {
+    expect(extractTerminalFileLinks(lineText).map((link) => link.pathText)).toEqual(expected)
+  })
+
+  it('reads no column from a grep match that starts with a number before prose punctuation', () => {
+    expect(extractTerminalFileLinks('notes.md:12:3个文件，共5')).toMatchObject([
+      { pathText: 'notes.md', line: 12, column: null }
+    ])
+  })
+
+  it.each([
     ['src/a.cpp(12): error C2065: undeclared identifier', 3, 'src/a.cpp', 12, null],
     ['C:\\src\\Program.cs(12,25): error CS0103: no such name', 4, 'C:\\src\\Program.cs', 12, 25],
     ['src/a.cs(7): warning CS0168: unused', 3, 'src/a.cs', 7, null],
@@ -401,5 +423,42 @@ describe('terminal path helpers', () => {
         allowedUncHost: 'fileserver'
       })
     ).not.toBeNull()
+  })
+
+  it.each([
+    [['see src/components/Butt', `${' '.repeat(11)}on.tsx:2`, '     3  src/a.ts:4'], 2],
+    [['→src/components/Butt', `${' '.repeat(11)}on.tsx:1`, '23', '4 errors'], 123],
+    // xterm itself wrapped before `6  error`.
+    [[`src/components/Button.tsx:${'0'.repeat(20)}126  error`], 126]
+  ])('reads the line number of the path hard-wrapped as %j', async (rows, line) => {
+    const terminal = new Terminal({ cols: 24, rows: 3, allowProposedApi: true })
+    await new Promise<void>((resolve) => terminal.write(rows.join('\r\n'), resolve))
+    const { links } = findTerminalFileLinksAtBufferPosition(
+      terminal.buffer.active,
+      { x: 2, y: 2 },
+      terminal.cols
+    )
+    expect(links[0]).toMatchObject({ pathText: 'src/components/Button.tsx', line, column: null })
+    terminal.dispose()
+  })
+})
+
+describe('paths across full-width marks', () => {
+  it.each([
+    ['「/tmp/【共有】資料/a.md」を確認', '/tmp/【共有】資料/a.md'],
+    ['docs/一覧（最新）.md:12を確認', 'docs/一覧（最新）.md'],
+    ['/tmp/a【b　c d】.md', '/tmp/a【b　c d】.md']
+  ])('offers the whole path in %s', (lineText, whole) => {
+    expect(allReadings(lineText).map((reading) => reading.pathText)).toContain(whole)
+  })
+
+  it.each([
+    ['（/tmp/a.txt）を確認：/tmp/b.txt', ['/tmp/a.txt', '/tmp/b.txt']],
+    ['(/tmp/a【b】.md)【note】', ['/tmp/a', '/tmp/a【b】', '/tmp/a【b】.md']],
+    ['/tmp/a【b　c) d】.md', ['/tmp/a']],
+    ['/tmp/a　deploy@host:docs/a.ts', ['/tmp/a']],
+    ['src/a.ts　src/b.ts', ['src/a.ts', 'src/b.ts']]
+  ])('never crosses an unmatched bracket or a remote target in %s', (lineText, paths) => {
+    expect(allReadings(lineText).map((reading) => reading.pathText)).toEqual(paths)
   })
 })
