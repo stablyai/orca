@@ -13,6 +13,10 @@ const WORKFLOW = 'publish-hourly-mac-daemon-jit-runtime.yml'
 const RUNTIME = 'orca-daemon-runtime'
 const POLL_MS = 10_000
 const WAIT_MS = 45_000
+const REQUEST_TRIES = 3
+const RETRY_DELAY_MS = 3_000
+// Ends before the step's own limit, which would cut the warning off.
+const deadlineAt = Date.now() + 80_000
 
 const {
   GH_TOKEN,
@@ -28,22 +32,41 @@ const arch = process.env.MAC_ARCH
 const outDir = resolve(OUT_DIR)
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex')
 
-async function request(path) {
-  const response = await fetch(`${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/actions/${path}`, {
-    headers: { authorization: `Bearer ${GH_TOKEN}`, accept: 'application/vnd.github+json' },
-    signal: AbortSignal.timeout(30_000)
-  })
-  if (!response.ok) {
-    throw new Error(`GitHub answered ${response.status} for ${path.split('?')[0]}`)
+/** Repeats a lost connection or a server error; any other answer is final. */
+async function request(path, read) {
+  for (let attempt = 1; ; attempt++) {
+    let failure
+    try {
+      const response = await fetch(`${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/actions/${path}`, {
+        headers: { authorization: `Bearer ${GH_TOKEN}`, accept: 'application/vnd.github+json' },
+        signal: AbortSignal.timeout(Math.max(1, Math.min(30_000, deadlineAt - Date.now())))
+      })
+      if (response.ok) {
+        return await read(response)
+      }
+      failure = `GitHub answered ${response.status} for ${path.split('?')[0]}`
+      if (response.status < 500) {
+        attempt = REQUEST_TRIES
+      }
+    } catch (error) {
+      failure = [error.message, error.cause?.code].filter(Boolean).join(' ')
+    }
+    if (attempt >= REQUEST_TRIES || Date.now() + RETRY_DELAY_MS >= deadlineAt) {
+      throw new Error(failure)
+    }
+    console.log(`Trying again in ${RETRY_DELAY_MS / 1000}s: ${failure}`)
+    await delay(RETRY_DELAY_MS)
   }
-  return response
 }
+
+const readJson = (response) => response.json()
 
 /** GitHub starts that workflow from main only; its title names the hourly run that started it. */
 async function findArtifact() {
-  const { workflow_runs: runs } = await (
-    await request(`workflows/${WORKFLOW}/runs?event=workflow_run&branch=main&per_page=30`)
-  ).json()
+  const { workflow_runs: runs } = await request(
+    `workflows/${WORKFLOW}/runs?event=workflow_run&branch=main&per_page=30`,
+    readJson
+  )
   const matching = runs.filter(
     (run) => run.display_title === `Mac daemon for hourly ${GITHUB_RUN_ID}`
   )
@@ -54,9 +77,10 @@ async function findArtifact() {
     return null
   }
   const name = `hourly-mac-daemon-compiled-${arch}`
-  const { artifacts } = await (
-    await request(`runs/${matching[0].id}/artifacts?name=${name}&per_page=10`)
-  ).json()
+  const { artifacts } = await request(
+    `runs/${matching[0].id}/artifacts?name=${name}&per_page=10`,
+    readJson
+  )
   if (artifacts.length > 1) {
     throw new Error(`Run ${matching[0].id} has ${artifacts.length} files named ${name}`)
   }
@@ -79,7 +103,9 @@ async function waitForArtifact() {
 
 async function main() {
   const artifact = await waitForArtifact()
-  const packed = Buffer.from(await (await request(`artifacts/${artifact.id}/zip`)).arrayBuffer())
+  const packed = Buffer.from(
+    await request(`artifacts/${artifact.id}/zip`, (response) => response.arrayBuffer())
+  )
   if (artifact.digest !== `sha256:${sha256(packed)}`) {
     throw new Error('The download does not match the digest GitHub recorded at upload')
   }
@@ -111,5 +137,6 @@ async function main() {
 
 await main().catch((error) => {
   hourlyMacDaemon.warnNoHourlyMacDaemon(arch, error.message)
-  process.exitCode = 1
+  // After a failed connection the process has stayed alive for another 20 s.
+  process.exit(1)
 })
