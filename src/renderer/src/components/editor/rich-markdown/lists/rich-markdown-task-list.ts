@@ -8,6 +8,7 @@ import {
 import { TaskList } from '@tiptap/extension-list'
 import {
   continueListNumbers,
+  keepNumberedTaskMarkers,
   keepTicks,
   readOrderedTaskListAttrs,
   setTaskListNumbering
@@ -172,7 +173,7 @@ export const RichMarkdownTaskList = TaskList.extend({
         }
         const { tr, dispatch, commands } = props
         const docBefore = tr.doc
-        if (!commands.toggleList('orderedList', 'listItem')) {
+        if (!keepNumberedTaskMarkers(props, () => commands.toggleList('orderedList', 'listItem'))) {
           return false
         }
         const list = findParentNode((node) => node.type.name === 'orderedList')(tr.selection)
@@ -183,7 +184,8 @@ export const RichMarkdownTaskList = TaskList.extend({
         return true
       },
       toggleBulletList: () => (props) =>
-        setTaskListNumbering(props, false) || props.commands.toggleList('bulletList', 'listItem'),
+        setTaskListNumbering(props, false) ||
+        keepNumberedTaskMarkers(props, () => props.commands.toggleList('bulletList', 'listItem')),
       toggleTaskList: () => (props) =>
         keepTicks(props, () => props.commands.toggleList('taskList', 'taskItem'))
     }

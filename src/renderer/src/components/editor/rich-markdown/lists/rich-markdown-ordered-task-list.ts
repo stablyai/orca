@@ -101,6 +101,46 @@ export function keepTicks({ state, tr, dispatch }: CommandProps, convert: () => 
   return true
 }
 
+/** A numbered task that becomes a plain list item keeps its marker as text. */
+export function keepNumberedTaskMarkers(
+  { tr, dispatch }: CommandProps,
+  convert: () => boolean
+): boolean {
+  const markers = new Map<ProseMirrorNode, string>()
+  const { from, to } = tr.selection
+  tr.doc.nodesBetween(from, to, (node, _pos, parent) => {
+    const text = node.firstChild
+    if (
+      node.type.name !== 'taskItem' ||
+      !text ||
+      !readOrderedTaskListAttrs(parent?.attrs).ordered
+    ) {
+      return
+    }
+    // A new empty task holds nothing to keep.
+    if (node.attrs.checked || node.childCount > 1 || text.content.size > 0) {
+      markers.set(text, node.attrs.checked ? '[x] ' : '[ ] ')
+    }
+  })
+  if (!convert()) {
+    return false
+  }
+  if (dispatch && markers.size > 0) {
+    const inserts: { pos: number; marker: string }[] = []
+    tr.doc.descendants((node, pos, parent) => {
+      const marker = markers.get(node)
+      if (marker && parent?.type.name !== 'taskItem') {
+        inserts.push({ pos: pos + 1, marker })
+      }
+    })
+    // Back to front, so an insert does not move the positions still to come.
+    for (const { pos, marker } of inserts.toReversed()) {
+      tr.insert(pos, tr.doc.type.schema.text(marker))
+    }
+  }
+  return true
+}
+
 function orderedTaskItemToken(
   item: MarkdownToken,
   lexer: MarkdownLexerConfiguration
@@ -231,15 +271,17 @@ export function withNumberedTasksAsText(node: ProseMirrorNode): ProseMirrorNode 
 
 /**
  * Switch the numbering of the checklist at the cursor and keep its ticks. Returns false outside a
- * checklist, or when the checklist already has the requested numbering, so the stock list toggle
- * runs instead.
+ * checklist, past its end, or when it already has the requested numbering, so the stock list
+ * toggle runs instead.
  */
 export function setTaskListNumbering(
   { state, tr, dispatch }: CommandProps,
   ordered: 'toggle' | false
 ): boolean {
   const list = findParentNode((node) => LIST_NODE_NAMES.has(node.type.name))(state.selection)
-  if (!list || list.node.type.name !== 'taskList') {
+  // Text selected past the checklist needs the stock toggle, which converts every selected block.
+  const isPastList = state.selection.$from.blockRange(state.selection.$to)?.depth === 0
+  if (!list || list.node.type.name !== 'taskList' || isPastList) {
     return false
   }
   const current = readOrderedTaskListAttrs(list.node.attrs)

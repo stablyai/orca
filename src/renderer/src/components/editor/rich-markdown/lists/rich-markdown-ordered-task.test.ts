@@ -190,6 +190,20 @@ describe('numbered checklists', () => {
         editor.commands.toggleOrderedList()
       )
     ).toBe('1. [ ] aa\n2. [ ] bb\n3. [x] cc')
+    // A selection past the checklist becomes one plain list, with the ticks as text.
+    expect(
+      runAt(
+        '1. [x] aa\n2. [ ] bb\n\npara\n',
+        'aa',
+        (editor) => editor.commands.toggleOrderedList(),
+        'para'
+      )
+    ).toBe('1. [x] aa\n2. [ ] bb\n3. para')
+    expect(
+      runAt('1. [x] aa\n2. [ ] bb\n', 'aa', (editor) =>
+        editor.chain().selectAll().toggleBulletList().run()
+      )
+    ).toBe('- \\[x\\] aa\n- \\[ \\] bb')
   })
 
   it('leaves a numbered checklist alone when text or bullets next to it become a checklist', () => {
