@@ -20,8 +20,8 @@ import {
 } from '../runtime/terminal/identity/agent-status-observed-pane-identity'
 import { ArtifactCloudService } from '../artifacts/artifact-cloud-service'
 import { SkillCloudService } from '../skills/cloud/skill-cloud-package-service'
-import { isArtifactSharingEnabled } from '../../shared/artifacts/artifact-sharing-gate'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import { isArtifactSharingEnabled } from '#shared/artifacts/artifact-sharing-gate'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { skillPackageDownloadOrigins } from '../skills/runtime-transfer/skill-package-download-origins'
 import type {
   RuntimeAccountsHostPort,

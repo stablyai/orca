@@ -1,14 +1,11 @@
-import { projectGroupHookTrustKey } from '../../../../shared/workspace-setup/hooks/workspace-hook-owner'
+import { projectGroupHookTrustKey } from '#shared/workspace-setup/hooks/workspace-hook-owner'
 import type { AppState } from '../types'
-import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
-import { getProjectGroupSubtreeIds } from '../../../../shared/project/groups/project-groups'
-import {
-  getRepoExecutionHostId,
-  type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import { getProjectGroupSubtreeIds } from '#shared/project/groups/project-groups'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import { catalogOwnsHost } from './project-group-owner-routing'
 import type { RepoSlice } from '../repos/repo-state'
-import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
+import { getFolderWorkspaceHostId } from '#shared/folder-workspaces/folder-workspace-host-id'
 
 // Why: a group id can exist on several hosts; only the deleted owner's rows may be cascaded away.
 export function applyProjectGroupDeleteCascade(

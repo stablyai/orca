@@ -2,8 +2,8 @@ import type {
   SkillDiscoveryResult,
   SkillDiscoveryTarget,
   SkillSourceKind
-} from '../../../../../shared/skills/discovery/skills'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/skills/discovery/skills'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { discoverSkillsForRuntimeTarget } from '@/runtime/skills/configuration/runtime-skills-client'
 import { INSTALLED_AGENT_SKILLS_CHANGED_EVENT } from './installed-agent-skills-change-event'
 import {
@@ -14,7 +14,7 @@ import {
   writeInstalledAgentSkillDiscoveryCache
 } from './installed-agent-skill-discovery-cache'
 
-export const LOCAL_RUNTIME_TARGET: RuntimeClientTarget = { kind: 'local' }
+const LOCAL_RUNTIME_TARGET: RuntimeClientTarget = { kind: 'local' }
 
 let discoveryGeneration = 0
 let pendingDiscoveryByTarget = new Map<string, Promise<SkillDiscoveryResult>>()

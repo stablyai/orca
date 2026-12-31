@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react'
-import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { HostedReviewInfo } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import type { SourceControlWorktreeContext } from '../listing/use-worktree-context'
 import {
   reviewSetsSourceControlBaseRef,
   resolveSourceControlBaseRefs,
   resolveSourceControlPickerBaseRef,
   worktreeBaseRefForBranch
-} from '../../../../../../shared/source-control/decisions/source-control-base-ref-resolution'
+} from '#shared/source-control/decisions/source-control-base-ref-resolution'
 import type { ReviewCompareBase } from './read-branch-compare'
 import { useSourceControlBaseRefDefault } from './use-base-ref-default'
 

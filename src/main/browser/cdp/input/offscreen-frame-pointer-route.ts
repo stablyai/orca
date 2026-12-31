@@ -172,7 +172,7 @@ async function prepareForRoute(
   }
 }
 
-export type PreparedPointerInput = {
+type PreparedPointerInput = {
   /** Sends a press in the calling task. */
   deliver: () => Promise<unknown>
   /** Routes again after `deliver` failed because its frame's session ended. */

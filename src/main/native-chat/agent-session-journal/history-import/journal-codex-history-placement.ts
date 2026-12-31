@@ -1,4 +1,4 @@
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { JournalReplacementItem } from '../context-epochs/journal-epoch-replacement'
 
 export type CodexHistoryRoot = { segment: number; start: number; id: string }

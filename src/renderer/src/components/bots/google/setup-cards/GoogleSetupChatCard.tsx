@@ -3,10 +3,7 @@
 import React from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
-import {
-  isNewestGoogleSetupCard,
-  type GoogleSetupCardRef
-} from '../../../../../../shared/google/google-setup-card'
+import { isNewestGoogleSetupCard, type GoogleSetupCardRef } from '#shared/google/google-setup-card'
 import {
   GoogleSetupAccountCard,
   GoogleSetupPathCard,

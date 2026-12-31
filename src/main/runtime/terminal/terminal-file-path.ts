@@ -54,7 +54,7 @@ export function resolveTerminalAbsolutePath(args: {
   return absolutePath
 }
 
-export function normalizeTerminalFileUriAuthorityPath(
+function normalizeTerminalFileUriAuthorityPath(
   pathText: string,
   connectionId?: string,
   terminalFileUriHostname?: string | null,
@@ -78,7 +78,7 @@ export function normalizeTerminalFileUriAuthorityPath(
   return pathText
 }
 
-export function isLoopbackFileUriHostname(hostname: string): boolean {
+function isLoopbackFileUriHostname(hostname: string): boolean {
   return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1'
 }
 

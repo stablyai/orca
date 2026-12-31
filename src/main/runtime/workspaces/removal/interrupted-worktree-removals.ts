@@ -19,7 +19,7 @@ import type { InterruptedWorktreeRemovalHost } from './interrupted-worktree-remo
 import { interruptedLocalWorktreeRemovalJob } from './runtime-interrupted-local-worktree-removal'
 import { assertStoredWorktreeCompanionsClean } from '../task-folder/project-worktree-companion-cleanup'
 
-export type InterruptedWorktreeRemovalsHost = {
+type InterruptedWorktreeRemovalsHost = {
   getStore(): RuntimeStore | null
   endUnsharedTeammateWorkspaces(opts: { inventory: boolean }): Promise<void>
   stopPtys(
