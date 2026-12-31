@@ -75,13 +75,10 @@ export function TextInputModal({
     }
   }
 
-  // Typed text is a draft: a tap beside the sheet must not throw it away. Cancel still drops it.
-  const dirty = value !== defaultValue
-
   return (
     <BottomDrawer
       visible={visible}
-      dismissible={!dirty}
+      dismissible={value === defaultValue}
       onClose={onCancel}
       onAfterClose={onAfterClose}
     >
