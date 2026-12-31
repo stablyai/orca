@@ -22,6 +22,9 @@ export function createBackendSpeechProcesses(
 
   return {
     dispose(): void {
+      if (closed) {
+        return
+      }
       closed = true
       for (const stop of jobs.values()) {
         const exit = stop()
