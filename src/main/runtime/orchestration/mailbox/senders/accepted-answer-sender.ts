@@ -92,7 +92,8 @@ export function acceptedAnswerSender(
         sender: {
           party: { ...party, terminalHandle: null },
           name: snapshot.name,
-          ...(snapshot.agent ? { agent: snapshot.agent } : {})
+          ...(snapshot.agent ? { agent: snapshot.agent } : {}),
+          ...(snapshot.botWorker ? { botWorker: true } : {})
         }
       })
     } catch {
