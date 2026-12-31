@@ -53,7 +53,7 @@ type Host<View> = {
 // behind one store subscription for all.
 // Starts on first use, not import: importers may mock the store.
 const accountListeners = new Set<() => void>()
-let watchedAccount: { shown: string | null } | null = null
+let watchedAccount: { shown: string } | null = null
 
 // A lapsed sign-in keeps its account id, so the id alone would miss signing in to it again.
 function signInShown(): string {
@@ -87,7 +87,7 @@ export function createConnectorHostState<View>({
   connector,
   onUnused
 }: {
-  /** Before any answer, and after this window's Orca account changes. */
+  /** Before any answer, and after this window's Orca account or its sign-in changes. */
   loading: View
   /** One read of the host's state; never rejects. */
   ask: (hostId: ExecutionHostId) => Promise<View>
@@ -295,8 +295,8 @@ export function createConnectorHostState<View>({
     return started
   }
 
-  // Another Orca account's state must never show as this window's own host's: it reads as loading and
-  // is asked again at once.
+  // What was read under another account or sign-in must never show as this window's own host's, and a
+  // kept answer must not stand for it: it reads as loading and is asked again, now or when next shown.
   function accountChanged(): void {
     const host = hosts.get(LOCAL_EXECUTION_HOST_ID)
     if (!host) {
@@ -304,6 +304,7 @@ export function createConnectorHostState<View>({
     }
     host.latestRequest++
     host.inFlight = null
+    host.answer = null
     endWait(host)
     host.unchanged = false
     host.view = loading
