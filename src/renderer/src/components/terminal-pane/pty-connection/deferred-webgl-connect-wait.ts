@@ -1,6 +1,6 @@
 import { getFitOverrideForPty } from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
 import { readProposedPaneFitDimensions } from '@/lib/pane-manager/terminal-fit/pane-fit'
-import { isPaneAwaitingWebglAddon } from '@/lib/pane-manager/terminal-rendering/pane-webgl-renderer'
+import { isPaneAwaitingWebglAddon } from '@/lib/pane-manager/terminal-rendering/pane-webgl-pending'
 import {
   isTerminalWebglAddonLoadExhausted,
   primeTerminalWebglAddon,

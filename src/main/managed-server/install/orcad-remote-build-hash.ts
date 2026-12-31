@@ -1,7 +1,7 @@
 import { ORCAD_LAUNCHER_FILENAME } from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { ORCAD_BUILD_HASH_FILENAME } from '#shared/remote-runtime/orcad-distribution/orcad-build-identity'
 import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
-import { execOrcadRemote, type OrcadRemoteExecTarget } from './orcad-remote-runtime-control'
+import { readOrcadRemote, type OrcadRemoteExecTarget } from './orcad-remote-runtime-control'
 import { orcadWindowsSlotOpCommand } from './orcad-remote-windows-node'
 import { remoteSha256Command } from './remote-sha256-command'
 import { ORCAD_BUILD_HASH_MARKER as BUILD_HASH_MARKER } from '../host-state/orcad-windows-host-script'
@@ -15,7 +15,7 @@ export async function readRemoteOrcadBuildHash(
   target: OrcadRemoteExecTarget,
   remoteInstallDir: string
 ): Promise<string> {
-  const output = await execOrcadRemote(
+  const output = await readOrcadRemote(
     target,
     remoteOrcadBuildHashCommand(target.host, remoteInstallDir)
   )

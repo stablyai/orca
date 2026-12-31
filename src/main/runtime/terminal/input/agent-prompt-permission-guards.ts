@@ -20,7 +20,7 @@ import type { TerminalScreens } from '../output/terminal-screens'
 import type { TerminalRunFactsRegister } from '../lifecycle/terminal-run-facts'
 import type { HeldPromptDrafts } from './held-prompt-drafts'
 
-export type AgentPromptPermissionGuardsHost = {
+type AgentPromptPermissionGuardsHost = {
   getActivity(
     handle: string,
     ptyId: string,

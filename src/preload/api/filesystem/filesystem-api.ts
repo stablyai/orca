@@ -60,6 +60,7 @@ export type ExportApi = {
 
 export type FilesystemApi = {
   fs: FileWatchApi & {
+    onPortReplaced?: (listener: () => void) => () => void
     getPathForFile?: (file: File) => string
     prepareDroppedPaths: (args: PrepareDroppedPathsRequest) => Promise<PreparedDroppedPaths>
     readFileChunk: (args: {

@@ -4,7 +4,7 @@ import {
   type TerminalTabPtyOwnershipState
 } from '../../../lib/workspace/tabs/terminal-tab-for-pty-id'
 
-export type MobileTerminalTabMountRequest = {
+type MobileTerminalTabMountRequest = {
   worktreeId: string
   tabId?: string
   ptyId?: string

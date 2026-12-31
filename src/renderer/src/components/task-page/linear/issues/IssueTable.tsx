@@ -1,7 +1,7 @@
 import type { TaskPageGroups } from '../../task-page-groups'
 import { memo, useMemo, useState } from 'react'
-import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { LinearIssue } from '#shared/linear/issue-types'
+import type { Worktree } from '#shared/worktree/types'
 import { ChevronDown, FolderOpen, ArrowRight, ExternalLink } from 'lucide-react'
 import { findLinearIssueWorkspaceAttachmentInIndex } from '@/lib/work-items/linear/linear-issue-workspace-attachment'
 import { getWorktreeAttachmentLabel } from '@/lib/workspace/display/worktree-attachment-label'
@@ -16,11 +16,11 @@ import { linearSendTarget } from '@/components/bots/send-to-bot/send-task-to-bot
 import { useBotsEnabled, useHasReachableBot } from '@/lib/bot-catalog'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
-import { formatRelativeTime } from '../../task-page-source-context'
+import { RelativeTimeLabel } from '@/components/relative-time-label'
 import { Button } from '@/components/ui/button'
 import { Collapse } from '@/components/ui/collapse'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import { avatarInitialFor } from '../../../../../../shared/text/avatar-initial'
+import { avatarInitialFor } from '#shared/text/avatar-initial'
 
 export function TaskPageLinearIssueTable({
   groups
@@ -67,10 +67,6 @@ export function TaskPageLinearIssueTable({
   }, [linearIssueListRows])
 
   const renderIssueRow = (issue: LinearIssue): React.JSX.Element => {
-    // The same issue can have a different relative age on the next table update.
-    const updatedLabel = effectiveLinearDisplayProperties.has('updated')
-      ? formatRelativeTime(issue.updatedAt)
-      : null
     return (
       <LinearIssueRow
         key={issue.id}
@@ -81,7 +77,6 @@ export function TaskPageLinearIssueTable({
           linearIssueAttachmentIndex,
           issue
         )}
-        updatedLabel={updatedLabel}
         intlLocale={intlLocale}
         hasReachableBot={hasReachableBot}
         linearTaskSourceContext={linearTaskSourceContext}
@@ -151,7 +146,6 @@ type IssueRowProps = Pick<TaskPageGroups['sourceHosts'], 'linearTaskSourceContex
     selected: boolean
     showWorkspace: boolean
     attachedWorkspace: Worktree | null
-    updatedLabel: string | null
     intlLocale: string
     hasReachableBot: boolean
   }
@@ -161,7 +155,6 @@ const LinearIssueRow = memo(function LinearIssueRow({
   selected,
   showWorkspace,
   attachedWorkspace,
-  updatedLabel,
   intlLocale,
   hasReachableBot,
   linearTaskSourceContext,
@@ -314,11 +307,11 @@ const LinearIssueRow = memo(function LinearIssueRow({
         </div>
       ) : null}
 
-      {updatedLabel !== null ? (
+      {effectiveLinearDisplayProperties.has('updated') ? (
         <Tooltip>
           <TooltipTrigger asChild>
             <div className="block min-w-0 truncate text-[12px] text-muted-foreground max-lg:!hidden">
-              {updatedLabel}
+              <RelativeTimeLabel at={issue.updatedAt} />
             </div>
           </TooltipTrigger>
           <TooltipContent side="bottom" sideOffset={6}>
@@ -372,7 +365,7 @@ const LinearIssueRow = memo(function LinearIssueRow({
             </TooltipTrigger>
             <TooltipContent side="bottom" sideOffset={6}>
               {attachedWorkspace
-                ? (attachedWorkspaceLabel ?? t('auto.components.TaskPage.606a85c774', 'Open'))
+                ? (attachedWorkspaceLabel ?? t('auto.components.TaskPage.openAction', 'Open'))
                 : t('auto.components.TaskPage.7d08e8be0f', 'Start')}
             </TooltipContent>
           </Tooltip>

@@ -4,10 +4,10 @@ import {
 } from '../../../terminal/input/terminal-input-admission'
 import { isComposerOccupiedRefusal } from '../../../terminal/input/occupied-agent-composer'
 import { defineMethod } from '../../core'
-import { isUntypedTerminalInput } from '../../../../../shared/terminal/input/terminal-untyped-input'
+import { isUntypedTerminalInput } from '#shared/terminal/input/terminal-untyped-input'
 import { assertTerminalAgentSendable } from '../../terminal/terminal-agent-send-guard'
-import { TerminalSend } from '../../../../../shared/rpc-contract/terminal/terminal-unary-params'
-import type { RuntimeTerminalSend } from '../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
+import { TerminalSend } from '#shared/rpc-contract/terminal/terminal-unary-params'
+import type { RuntimeTerminalSend } from '#shared/terminal/runtime/runtime-terminal-send-contract'
 import {
   assertTerminalSendExactPtyBinding,
   canonicalMobileViewportClient,
@@ -91,7 +91,7 @@ export const TERMINAL_SEND_METHODS = [
           await runtime.parts.resume.wakeSleptAgentHandle(params.terminal, { signal })
         }
         // Reject stale handles before evaluating driver/lock state on the wrong PTY (#7718).
-        const leaf = runtime.resolveLiveLeafForHandle(params.terminal)
+        const leaf = runtime.parts.records.resolveLiveLeafForHandle(params.terminal)
         const driver = leaf?.ptyId ? runtime.parts.views.getDriver(leaf.ptyId) : null
         if (
           queryReplyClientId &&
@@ -203,13 +203,14 @@ export const TERMINAL_SEND_METHODS = [
           params.enter === true &&
           params.interrupt !== true &&
           params.client?.type === 'desktop' &&
-          (await runtime.isTerminalRunningSettledPromptAgent(params.terminal))
+          (await runtime.parts.mail.isTerminalRunningSettledPromptAgent(params.terminal))
         const reserveWrite =
           params.inputKind !== 'query-reply' && leaf?.ptyId && mobileFloorClientId
             ? (ptyId: string): void => {
                 const claim = runtime.parts.views.beginMobileInputFloor(ptyId, mobileFloorClientId)
-                // A send that names no client only borrowed the floor, so it finishes after that phone leaves.
-                if (!claim && canonicalClient) {
+                // A send that names no client only borrowed the floor, and one asked for whole
+                // outlives its page, so both finish after that phone leaves.
+                if (!claim && canonicalClient && !params.clearInput && !params.precedingWrites) {
                   throw new Error('mobile_input_floor_unavailable')
                 }
                 mobileFloorClaim.current = claim

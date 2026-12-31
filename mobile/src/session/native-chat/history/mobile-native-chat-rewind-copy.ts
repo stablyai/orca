@@ -1,8 +1,8 @@
 import type {
   AgentSessionRewindCheckpointUnavailableReason,
   AgentSessionRewindPartlyRestored
-} from '../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind'
-import type { AgentSessionRewindNotice } from '../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
+} from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import type { AgentSessionRewindNotice } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
 import { translate } from '../../../i18n/mobile-i18n'
 
 const copy = {
@@ -67,7 +67,7 @@ const copy = {
   'folder-changed': (t) =>
     t(
       'chat.rewind.folderChanged',
-      "Orca can't confirm this drive letter still leads to the folder the snapshot was taken in. Nothing was changed."
+      "Orca can't confirm this path still leads to the folder the snapshot was taken in. Nothing was changed."
     ),
   'folder-unverified': (t) =>
     t(
@@ -93,6 +93,11 @@ const copy = {
     t(
       'chat.rewind.filesRestoreFailedAfterRewind',
       'Chat was rewound, but workspace files could not be restored. File changes on disk were kept.'
+    ),
+  'files-kept-after-rewind': (t) =>
+    t(
+      'chat.rewind.filesKeptAfterRewind',
+      "Some files were kept because Orca couldn't tell whether they were there before this message."
     ),
   'files-restore-partial-after-rewind': (t, left) =>
     left
@@ -128,7 +133,7 @@ export function sayMobileNativeChatRewindCheckpointUnavailable(
     case 'folder-changed':
       return t(
         'chat.rewind.unavailableFolderChanged',
-        "Orca can't confirm this drive letter still leads to the folder the snapshot was taken in."
+        "Orca can't confirm this path still leads to the folder the snapshot was taken in."
       )
     case 'folder-unverified':
       return t(

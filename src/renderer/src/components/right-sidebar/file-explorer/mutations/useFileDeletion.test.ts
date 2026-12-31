@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { useAppStore } from '@/store'
 import {
   drawTabsFromMain,
@@ -16,6 +16,9 @@ import {
   redoFileExplorer,
   undoFileExplorer
 } from '@/lib/files/explorer/fileExplorerUndoRedo'
+import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
+import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { useFileDeletion } from './useFileDeletion'
 import { tryHandleUndoAfterFileOperation } from '../selection/file-explorer-undo-shortcut'
 import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
@@ -40,6 +43,7 @@ afterEach(() => {
   mainLayout?.close()
   mainLayout = null
   clearFileExplorerUndoHistory()
+  clearRuntimeCompatibilityCache()
   useAppStore.setState(useAppStore.getInitialState(), true)
   vi.unstubAllGlobals()
 })
@@ -122,7 +126,6 @@ function renderDeletionOnDisk(
   const { result } = renderHook(() =>
     useFileDeletion({
       activeWorktreeId: FLOATING_TERMINAL_WORKTREE_ID,
-      openFiles: [],
       closeFile,
       refreshDir,
       setSelectedPaths,
@@ -225,7 +228,7 @@ it('redoes a delete only while the file and its open tab hold the text Undo rest
   const tabId = useAppStore.getState().openFiles[0].id
   await expect(redoFileExplorer()).resolves.toBe(true)
   expect(disk.has('/repo/notes.md')).toBe(false)
-  expect(closeFile).toHaveBeenCalledWith(tabId)
+  expect(closeFile).toHaveBeenCalledWith(tabId, { pinConfirmed: true })
 
   await undoFileExplorer()
   disk.set('/repo/notes.md', Buffer.from('first\nsaved after undo\n'))
@@ -234,6 +237,7 @@ it('redoes a delete only while the file and its open tab hold the text Undo rest
 
   await deleteFile('notes.md')
   await undoFileExplorer()
+  closeFile.mockClear()
   store.setEditorDraft(tabId, 'first\ntyped after undo\n')
   store.markFileDirty(tabId, true)
   const saveTab = (event: Event): void => {
@@ -252,7 +256,135 @@ it('redoes a delete only while the file and its open tab hold the text Undo rest
     window.removeEventListener(ORCA_EDITOR_SAVE_FILE_EVENT, saveTab)
   }
   expect(disk.get('/repo/notes.md')?.toString()).toBe('first\ntyped after undo\n')
-  expect(closeFile).toHaveBeenCalledTimes(1)
+  expect(closeFile).not.toHaveBeenCalled()
+})
+
+it('closes deleted files’ host tabs past their pins, without force', async () => {
+  // Data loss: `force` would close the tab too, but also drop text typed on the host.
+  const environmentId = 'env-remote'
+  const status = createCompatibleRuntimeStatusResponse()
+  const closes: unknown[] = []
+  vi.stubGlobal('api', {
+    ...window.api,
+    ui: { onAppMenuPaste: () => () => {}, onWindowShortcutConsumed: () => () => {} },
+    runtimeEnvironments: {
+      call: async ({ method, params }: { method: string; params?: unknown }) => {
+        if (method === 'session.tabs.close') {
+          closes.push(params)
+        }
+        return method === 'status.get'
+          ? status
+          : { ok: true, result: { ok: true, closed: true }, _meta: status._meta }
+      }
+    }
+  })
+  mainLayout = await drawTabsFromMain(useAppStore)
+  useAppStore.setState({
+    worktreesByRepo: {
+      repo: [
+        makeWorktree({ id: 'wt-1', repoId: 'repo', path: '/repo', hostId: 'runtime:env-remote' })
+      ]
+    }
+  })
+  const open = (name: string, placementWorkspaceId?: string): void => {
+    useAppStore.getState().openFile(
+      {
+        filePath: `/repo/${name}`,
+        relativePath: name,
+        worktreeId: 'wt-1',
+        runtimeEnvironmentId: environmentId,
+        language: 'markdown',
+        mode: 'edit'
+      },
+      { placementWorkspaceId }
+    )
+  }
+  open('notes.md')
+  open('shared.md')
+  await mainLayout.settle()
+  // A file also open in another workspace closes through closeUnifiedTabs.
+  open('shared.md', 'wt-2')
+  for (const tab of useAppStore.getState().unifiedTabsByWorktree['wt-1'] ?? []) {
+    useAppStore.getState().pinTab(tab.id)
+  }
+  await mainLayout.settle()
+  expect(useAppStore.getState().unifiedTabsByWorktree['wt-2']).toHaveLength(1)
+  useAppStore.setState((state) => ({
+    openFiles: state.openFiles.map((file) => ({ ...file, mirroredFromRuntimeSession: true }))
+  }))
+  const { result } = renderHook(() =>
+    useFileDeletion({
+      activeWorktreeId: 'wt-1',
+      closeFile: useAppStore.getState().closeFile,
+      refreshDir: async () => {},
+      setSelectedPaths: () => {},
+      isWindows: false
+    })
+  )
+  act(() => {
+    void result.current.requestDeleteAll(
+      ['notes.md', 'shared.md'].map((name) => ({
+        ...fileNode(name),
+        operationOwner: { kind: 'runtime', environmentId, executionHostId: 'runtime:env-remote' }
+      }))
+    )
+  })
+  await vi.waitFor(() => expect(closes).toHaveLength(2), 10_000)
+  for (const close of closes) {
+    expect(close).toMatchObject({ reason: 'user', pinConfirmed: true })
+    expect(close).not.toHaveProperty('force')
+  }
+})
+
+it('keeps edits to a later batch target in the delete undo snapshot', async () => {
+  const disk = new Map([
+    ['/repo/first.md', Buffer.from('first\n')],
+    ['/repo/second.md', Buffer.from('second\n')]
+  ])
+  mainLayout = await drawTabsFromMain(useAppStore)
+  const store = useAppStore.getState()
+  store.openFile({
+    filePath: '/repo/second.md',
+    relativePath: 'second.md',
+    worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
+    language: 'markdown',
+    mode: 'edit'
+  })
+  await mainLayout.settle()
+  const tabId = useAppStore.getState().openFiles[0].id
+  const { deleteBatch } = renderDeletionOnDisk(disk)
+  const started = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  vi.spyOn(window.api.fs, 'deletePath').mockImplementationOnce(async ({ targetPath }) => {
+    started.resolve()
+    await release.promise
+    disk.delete(targetPath)
+  })
+  const saveTab = (event: Event): void => {
+    if (!(event instanceof CustomEvent)) {
+      return
+    }
+    const detail: EditorSaveFileDetail = event.detail
+    detail.claim()
+    disk.set('/repo/second.md', Buffer.from(useAppStore.getState().editorDrafts[detail.fileId]))
+    detail.resolve()
+  }
+
+  window.addEventListener(ORCA_EDITOR_SAVE_FILE_EVENT, saveTab)
+  const deletion = deleteBatch(['first.md', 'second.md'])
+  try {
+    await started.promise
+    store.setEditorDraft(tabId, 'second\ntyped during batch\n')
+    store.markFileDirty(tabId, true)
+    release.resolve()
+    await deletion
+    expect(disk.has('/repo/second.md')).toBe(false)
+    await undoFileExplorer()
+    expect(disk.get('/repo/second.md')?.toString()).toBe('second\ntyped during batch\n')
+  } finally {
+    release.resolve()
+    window.removeEventListener(ORCA_EDITOR_SAVE_FILE_EVENT, saveTab)
+  }
 })
 
 it('keeps Undo off older operations while a delete runs and after it fails', async () => {

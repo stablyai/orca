@@ -4,8 +4,8 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { resolveClaudeGlobalConfigFileAsync } from './claude-folder-trust-file-async'
 import { claudeVersionReaches } from '../cli-capabilities/claude-hook-event-versions'
-import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export const CLAUDE_DIFF_PANEL_FIRST_VERSION = '2.1.260'
 

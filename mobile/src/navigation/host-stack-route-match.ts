@@ -1,7 +1,7 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
-} from '../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { replaceBotRequest } from '../session/session-pane-intent'
 import type { HostStackNavigationRoute, HostStackRouteTarget } from './host-stack-navigation'
 import { firstParam, readWorkspaceRouteExecutionHost } from './route-param-reader'

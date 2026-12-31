@@ -2,18 +2,18 @@ import { appendFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { parsePairingCode } from '../../../../../shared/remote-runtime/pairing/pairing'
+import { parsePairingCode } from '#shared/remote-runtime/pairing/pairing'
 import {
   pairedRuntimeConnectionFromOffer,
   pairedRuntimeConnectionIdentity
-} from '../../../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import { sendRemoteRuntimeRequestOnSocket } from '../../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
-import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
-import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
+} from '#shared/remote-runtime/pairing/paired-runtime-connection'
+import { sendRemoteRuntimeRequestOnSocket } from '#shared/remote-runtime/requests/remote-runtime-request-socket'
+import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '#shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
+import { ORCHESTRATION_CONTRACT_VERSION } from '#shared/orchestration/orchestration-runtime-capabilities'
 import type {
   OrchestrationWorkerApprovalEntry,
   OrchestrationWorkerApprovalsFrame
-} from '../../../../../shared/orchestration/orchestration-crew'
+} from '#shared/orchestration/orchestration-crew'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import type { TerminalRecords } from '../../../terminal/records/terminal-records-contract'
 import { OrcaRuntimeRpcServer } from '../../../rpc/server/runtime-rpc'
@@ -27,7 +27,7 @@ import { recordRemoteStart, reserveRemotePlacement } from '../../db/remote-owned
 import {
   createOrcaSessionId,
   formatOrcaSessionAddress
-} from '../../../../../shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 import type { ClaudePermissionVerdict } from '../../../../agent-hooks/server/claude/claude-permission-hook-hold'
 import { subscribeOrchestrationWorkerApprovals } from '../../crew/runtime-crew-read-model'
 import {
@@ -170,7 +170,7 @@ async function createPairedApprovalRig() {
   })
 
   cleanups.push(async () => {
-    localRuntime.stopOrchestrationFederationRelay()
+    localRuntime.parts.orchestration.stopOrchestrationFederationRelay()
     await remoteServer.stop().catch(() => {})
     localDb.close()
     remoteDb.close()
@@ -225,8 +225,8 @@ async function createPairedApprovalRig() {
     coordinatorPaneKey: null,
     coordinatorOrcaSessionId: CHAT_SESSION_ID
   })
-  const server = await localRuntime.resolveOrchestrationWorkerServer(REMOTE_ENV_ID)
-  const link = openRemoteRunLink(localDb, localRun.id, server)
+  const env = await localRuntime.parts.orchestration.resolveOrchestrationWorkerServer(REMOTE_ENV_ID)
+  const link = openRemoteRunLink(localDb, localRun.id, env)
   const peerRun = remoteDb.peerRuns.admitPeerRun({
     peerFingerprint: peers.homePeerFingerprint,
     peerRun: {
@@ -264,7 +264,7 @@ async function createPairedApprovalRig() {
     agent: 'claude'
   })
 
-  localRuntime.ensureOrchestrationPeerMailRelay(REMOTE_ENV_ID)
+  localRuntime.parts.mail.ensureOrchestrationPeerMailRelay(REMOTE_ENV_ID)
 
   const triggerRemoteApproval = async (
     toolUseId: string,
@@ -272,60 +272,68 @@ async function createPairedApprovalRig() {
   ): Promise<{ approvalId: string; answered: Promise<PromptDecision> }> => {
     currentScreen = DIALOG_SCREEN
     const decided = Promise.withResolvers<PromptDecision>()
-    const admitted = remoteRuntime.parts.workers.terminalWorkerApprovals.admit({
-      event: {
-        paneKey: WORKER_PANE,
-        connectionId: null,
-        toolUseId,
-        hookEventName: 'PermissionRequest',
-        providerSession: {
-          key: 'session_id',
-          id: 'stub_session_1',
-          transcriptPath: join(remoteDir, 'stub-transcript.jsonl')
+    // Terminal approval cards are off on a native Windows host, so the worker's host is POSIX here.
+    const { platform } = process
+    let admitted: boolean
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'linux' })
+    try {
+      admitted = remoteRuntime.parts.workers.terminalWorkerApprovals.admit({
+        event: {
+          paneKey: WORKER_PANE,
+          connectionId: null,
+          toolUseId,
+          hookEventName: 'PermissionRequest',
+          providerSession: {
+            key: 'session_id',
+            id: 'stub_session_1',
+            transcriptPath: join(remoteDir, 'stub-transcript.jsonl')
+          },
+          payload: { state: 'blocked', prompt: '', toolName: 'Bash', toolInput: command }
         },
-        payload: { state: 'blocked', prompt: '', toolName: 'Bash', toolInput: command }
-      },
-      promptId: `prompt_${toolUseId}`,
-      openChannel: () => ({
-        answer: async (decision) => {
-          if (decision) {
-            // Stub worker continues on Allow (dialog leaves) or records hook deny in transcript on Deny.
-            currentScreen =
-              decision.behavior === 'allow' ? [`Running: ${command}`] : [`Denied: ${command}`]
-            if (decision.behavior === 'deny') {
-              appendFileSync(
-                join(remoteDir, 'stub-transcript.jsonl'),
-                `${[
-                  JSON.stringify({
-                    type: 'attachment',
-                    attachment: {
-                      type: 'hook_permission_decision',
-                      decision: 'deny',
-                      toolUseID: toolUseId
-                    }
-                  }),
-                  JSON.stringify({
-                    message: {
-                      content: [
-                        {
-                          type: 'tool_result',
-                          tool_use_id: toolUseId,
-                          is_error: true,
-                          content: decision.message ?? ''
-                        }
-                      ]
-                    }
-                  })
-                ].join('\n')}\n`
-              )
+        promptId: `prompt_${toolUseId}`,
+        openChannel: () => ({
+          answer: async (decision) => {
+            if (decision) {
+              // Stub worker continues on Allow (dialog leaves) or records hook deny in transcript on Deny.
+              currentScreen =
+                decision.behavior === 'allow' ? [`Running: ${command}`] : [`Denied: ${command}`]
+              if (decision.behavior === 'deny') {
+                appendFileSync(
+                  join(remoteDir, 'stub-transcript.jsonl'),
+                  `${[
+                    JSON.stringify({
+                      type: 'attachment',
+                      attachment: {
+                        type: 'hook_permission_decision',
+                        decision: 'deny',
+                        toolUseID: toolUseId
+                      }
+                    }),
+                    JSON.stringify({
+                      message: {
+                        content: [
+                          {
+                            type: 'tool_result',
+                            tool_use_id: toolUseId,
+                            is_error: true,
+                            content: decision.message ?? ''
+                          }
+                        ]
+                      }
+                    })
+                  ].join('\n')}\n`
+                )
+              }
+              decided.resolve(decision)
             }
-            decided.resolve(decision)
-          }
-          return true
-        },
-        onEnd: () => {}
+            return true
+          },
+          onEnd: () => {}
+        })
       })
-    })
+    } finally {
+      Object.defineProperty(process, 'platform', { configurable: true, value: platform })
+    }
     expect(admitted).toBe(true)
     const approval = await remoteRuntime.parts.workers.terminalWorkerApprovals.takeOpenApproval(
       WORKER_PANE,
@@ -348,7 +356,7 @@ async function createPairedApprovalRig() {
       {
         getDb: () => remoteDb,
         isWaitingForMail: () => false,
-        notify: (handle, type) => remoteRuntime.notifyMessageArrived(handle, type)
+        notify: (handle, type) => remoteRuntime.parts.mail.notifyMessageArrived(handle, type)
       }
     )
     expect(sent).toBe(true)

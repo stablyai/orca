@@ -1,3 +1,4 @@
+import type { TerminalBufferKind } from '#shared/terminal/predictive-echo/contracts'
 import { RESET_BRACKETED_PASTE } from '#shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import type { TerminalOscLinkRange } from '#shared/terminal/links/terminal-osc-link-ranges'
 import type { TerminalColorState } from '#shared/terminal/protocol/queries/terminal-view-attributes'
@@ -110,7 +111,11 @@ export class HeadlessTerminalSnapshots {
   }
 
   /** Never awaits writeChain either; an image still in a parse backlog stays blank. */
-  readPlaceholderImageCommands(ptyId: string, imageIds: ReadonlySet<number>): string[] {
-    return this.live.get(ptyId)?.placeholderImages.replayCommands(imageIds) ?? []
+  readPlaceholderImageCommands(
+    ptyId: string,
+    imageIds: ReadonlySet<number>,
+    screen: TerminalBufferKind
+  ): string[] {
+    return this.live.get(ptyId)?.placeholderImages.replayCommands(imageIds, screen) ?? []
   }
 }

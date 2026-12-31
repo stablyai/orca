@@ -2,8 +2,8 @@ import type {
   AgentSenderAssociation,
   AgentSenderPublication,
   AgentSenderRevision
-} from '../../../../../../src/shared/orchestration/mailbox/agent-sender-associations'
-import { isPlainRecord } from '../../../../../../src/shared/validation/plain-record'
+} from '#shared/orchestration/mailbox/agent-sender-associations'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 function everyElement<T>(
   value: unknown,

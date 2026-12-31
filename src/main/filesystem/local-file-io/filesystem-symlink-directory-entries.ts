@@ -1,8 +1,8 @@
 import type { Dirent } from 'node:fs'
 import { readlink, stat } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import type { DirEntry } from '../../../shared/file-listing/directory-entry'
-import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
+import type { DirEntry } from '#shared/file-listing/directory-entry'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 
 const LISTING_CONCURRENCY = 8

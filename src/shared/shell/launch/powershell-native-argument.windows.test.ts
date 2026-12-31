@@ -53,6 +53,12 @@ it.skipIf(!isWindows)(
     try {
       const bin = join(root, 'node_modules', '@openai', 'codex', 'bin')
       await mkdir(bin, { recursive: true })
+      const own = join(root, 'own')
+      await mkdir(own)
+      await writeFile(join(own, '.orca-managed-home.bak'), 'a1')
+      const account = join(root, 'my [logins]', 'a1', 'home')
+      await mkdir(account, { recursive: true })
+      await writeFile(join(account, '.orca-managed-home-linked'), 'a1')
       await writeFile(join(root, 'codex.ps1'), "throw 'unexpected PowerShell shim'")
       await writeFile(
         join(bin, 'codex.js'),
@@ -71,6 +77,10 @@ it.skipIf(!isWindows)(
             `$env:PATH = ${quotePowerShellLiteral(`${root};`)} + $env:PATH`,
             getPowerShellEscapeNativeArgsFunction(),
             getPowerShellCodexShellLaunchPreflight(),
+            // A pinned home of the user keeps its own login store; an Orca account home reads auth.json.
+            `$env:ORCA_CODEX_HOME = ${quotePowerShellLiteral(own)}; '' | codex own`,
+            `$env:ORCA_CODEX_HOME = ${quotePowerShellLiteral(account)}; '' | codex managed`,
+            '$env:ORCA_CODEX_HOME = $null',
             "'from stdin' | codex 'arg & value'",
             'exit $LASTEXITCODE'
           ].join('\n')
@@ -84,7 +94,9 @@ it.skipIf(!isWindows)(
         }
       })
       expect(result.code, JSON.stringify(result)).toBe(17)
-      expect(result.stdout.trim().split(/\r?\n/)).toEqual([
+      expect(result.stdout.split(/\r?\n/).filter(Boolean)).toEqual([
+        "--no-daemon|-c|shell_environment_policy.set.ORCA_PANE_KEY='pane'|own",
+        "--no-daemon|-c|shell_environment_policy.set.ORCA_PANE_KEY='pane'|-c|cli_auth_credentials_store=file|managed",
         "--no-daemon|-c|shell_environment_policy.set.ORCA_PANE_KEY='pane'|arg & value",
         'from stdin'
       ])

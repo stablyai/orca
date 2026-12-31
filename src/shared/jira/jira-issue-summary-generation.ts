@@ -1,7 +1,7 @@
 import type { TextGenerationFailureFields } from '../text-generation/text-generation-failure-copy'
 
 /** Jira rejects summaries longer than 255 characters. */
-export const JIRA_ISSUE_SUMMARY_MAX_LENGTH = 255
+const JIRA_ISSUE_SUMMARY_MAX_LENGTH = 255
 
 export type JiraIssueSummaryGenerationContext = {
   description: string
@@ -53,6 +53,8 @@ export function buildJiraIssueSummaryPrompt(context: JiraIssueSummaryGenerationC
   )
   return sections.join('\n')
 }
+
+const LEADING_HEADING_MARKER = /^#+(?:\s+|$)/
 
 const WRAPPING_QUOTE_PAIRS = [
   ['"', '"'],
@@ -120,10 +122,7 @@ export function sanitizeGeneratedJiraIssueSummary(raw: string): string {
     return ''
   }
   const cleaned = unwrapWrappingQuotePairs(
-    line
-      .replace(/^#+\s*/, '')
-      .replace(/\s+/g, ' ')
-      .trim()
+    line.replace(LEADING_HEADING_MARKER, '').replace(/\s+/g, ' ').trim()
   )
   let truncated = cleaned.slice(0, JIRA_ISSUE_SUMMARY_MAX_LENGTH)
   const lastCodeUnit = truncated.charCodeAt(truncated.length - 1)

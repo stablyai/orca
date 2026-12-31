@@ -1,6 +1,6 @@
 // Leaf ownership registry for store-free senders: only paired workspaces currently drawn by server-layout-frames take server intents.
 
-import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 
 /** A workspace a server's frames draw, as `layout.apply` reaches that server's main. */
 export type ServerLayoutApplyRoute = {
@@ -16,6 +16,7 @@ export type ServerLayoutApplyRoute = {
   guardsAutomaticRestores?: boolean
   guardsDrawnGroupRatios?: boolean
   movesPanesToTabs?: boolean
+  movesTabsToWorkspaces?: boolean
   /** Latest server-native published layout for this workspace (used for server entityId lookup). */
   serverLayout?: () => PublishedWorkspaceLayout | undefined
 }

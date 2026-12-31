@@ -8,7 +8,7 @@ import {
 } from './codex-pane-account-registry'
 import type { CodexPaneAccountRecord } from './codex-pane-account-registry-types'
 
-export type StaleCodexPane = {
+type StaleCodexPane = {
   ptyId: string
   launchAccountId: string | null
   activeAccountId: string | null
@@ -41,7 +41,7 @@ export function isStaleCodexPaneRecord(
   return record.accountId !== selectedAccountForPane(record, settings)
 }
 
-function selectedAccountForPane(
+export function selectedAccountForPane(
   record: CodexPaneAccountRecord,
   settings: CodexAccountSelectionSettings
 ): string | null {

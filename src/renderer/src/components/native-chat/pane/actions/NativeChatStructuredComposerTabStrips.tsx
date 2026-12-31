@@ -1,5 +1,4 @@
-import { useState } from 'react'
-import { Collapse } from '@/components/ui/collapse'
+import { CollapsePresence } from '@/components/ui/collapse'
 import { NativeChatThreadGoalBanner } from '../../session/goals/NativeChatThreadGoalBanner'
 import type { StructuredAgentSessionThreadGoal } from '../../session/goals/use-structured-agent-session-thread-goal'
 import type { NativeChatImageRuntimeContext } from '../../media/images/native-chat-image-runtime-context'
@@ -10,7 +9,6 @@ import { NativeChatComposerTrayStack } from '../../composer/tray/NativeChatCompo
 import { NativeChatQueuedMessageList } from '../../queue/NativeChatQueuedMessageList'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { agentSessionThreadGoalStatusLabel } from '#shared/agent-session/view/agent-session-thread-goal-presentation'
-import type { AgentSessionGoalDisplay } from '#shared/agent-session/thread-goals/agent-session-goal-check-display'
 
 type QueuedMessagesProps = Parameters<typeof NativeChatQueuedMessageList>[0]
 
@@ -59,58 +57,29 @@ export function NativeChatStructuredComposerTabStrips(props: {
   turnId: string | null
   workingStartedAt: number | null | undefined
 }): React.JSX.Element {
-  const mcpPanel = props.transport.mcpPanel
+  const { mcpPanel, sessionId } = props.transport
   const mcpOpen = !props.hidden && Boolean(mcpPanel?.isOpen && !props.transport.sessionPending)
-  const [lastMcp, setLastMcp] = useState<{
-    sessionId: string
-    agent: string
-    agentLabel: string
-    opens: number
-  } | null>(() =>
-    mcpOpen && mcpPanel
-      ? {
-          sessionId: props.transport.sessionId,
-          agent: mcpPanel.agent,
-          agentLabel: mcpPanel.agentLabel,
-          opens: mcpPanel.opens
-        }
-      : null
-  )
-  if (
-    mcpOpen &&
-    mcpPanel &&
-    (lastMcp?.sessionId !== props.transport.sessionId ||
-      lastMcp.agent !== mcpPanel.agent ||
-      lastMcp.agentLabel !== mcpPanel.agentLabel ||
-      lastMcp.opens !== mcpPanel.opens)
-  ) {
-    setLastMcp({
-      sessionId: props.transport.sessionId,
-      agent: mcpPanel.agent,
-      agentLabel: mcpPanel.agentLabel,
-      opens: mcpPanel.opens
-    })
-  }
   return (
     <>
-      <NativeChatStructuredGoalStrip {...props} sessionId={props.transport.sessionId} />
+      <NativeChatStructuredGoalStrip {...props} sessionId={sessionId} />
       <div data-composer-tray-item="">
-        <Collapse open={mcpOpen}>
-          {lastMcp ? (
+        {/* Keyed so another session's tray never closes over this one. */}
+        <CollapsePresence key={sessionId} value={mcpOpen && mcpPanel ? mcpPanel : null}>
+          {(panel) => (
             <NativeChatMcpTray
-              key={`${lastMcp.sessionId}:${lastMcp.opens}`}
-              sessionId={lastMcp.sessionId}
+              key={panel.opens}
+              sessionId={sessionId}
               target={props.target}
-              agent={lastMcp.agent}
-              agentLabel={lastMcp.agentLabel}
-              opens={lastMcp.opens}
+              agent={panel.agent}
+              agentLabel={panel.agentLabel}
+              opens={panel.opens}
               onClose={() => {
-                mcpPanel?.close()
+                panel.close()
                 props.focusComposer()
               }}
             />
-          ) : null}
-        </Collapse>
+          )}
+        </CollapsePresence>
       </div>
     </>
   )
@@ -134,26 +103,20 @@ function NativeChatStructuredGoalStrip(props: {
     agentSessionThreadGoalStatusLabel(threadGoal.goal.status, props.turnId !== null) !== null
       ? threadGoal.goal
       : null
-  const [shown, setShown] = useState<{ sessionId: string; goal: AgentSessionGoalDisplay } | null>(
-    () => (activeGoal ? { sessionId: props.sessionId, goal: activeGoal } : null)
-  )
-  if (activeGoal && (shown?.sessionId !== props.sessionId || shown.goal !== activeGoal)) {
-    setShown({ sessionId: props.sessionId, goal: activeGoal })
-  } else if (!activeGoal && shown && shown.sessionId !== props.sessionId) {
-    setShown(null)
-  }
   // A host held for its permission mode takes no turn, and resuming or clearing a goal starts one.
   const startsHeld = transport.sendBlockedReason !== undefined
   return (
     <div data-composer-tray-item="">
-      <Collapse open={activeGoal !== null}>
-        {shown && threadGoal ? (
+      <CollapsePresence
+        key={props.sessionId}
+        value={activeGoal && threadGoal ? { goal: activeGoal, threadGoal } : null}
+      >
+        {({ goal, threadGoal }) => (
           <NativeChatThreadGoalBanner
-            key={shown.sessionId}
-            goal={shown.goal}
+            goal={goal}
             objectiveContent={
               <NativeChatTextAttachments
-                content={shown.goal.objective}
+                content={goal.objective}
                 structured
                 runtimeContext={props.runtimeContext}
                 renderText={(text) => text}
@@ -182,8 +145,8 @@ function NativeChatStructuredGoalStrip(props: {
               void threadGoal.change(change)
             }}
           />
-        ) : null}
-      </Collapse>
+        )}
+      </CollapsePresence>
     </div>
   )
 }

@@ -5,7 +5,7 @@ import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-co
 import { GoogleIcon } from '@/components/icons/GoogleIcon'
 import { BotAppBrandLogo } from '../apps/BotAppBrandLogo'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { BotConnectorDetails, BotConnectorRowFrame } from '../connectors/BotConnectorRow'
 import type { BotConnectorTitle } from '../connectors/bot-connector-titles'
 import { botErrorMessage } from '../core/bot-presentation'
@@ -14,7 +14,7 @@ import {
   stopGoogleSetup,
   useGoogleSetupRun
 } from './setup-cards/google-setup-run-store'
-import { googleSetupRunActive } from '../../../../../shared/google/google-setup-run'
+import { googleSetupRunActive } from '#shared/google/google-setup-run'
 import { botTarget } from '@/lib/bot-hosts'
 import { googleServiceLabel } from './google-copy'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
@@ -22,11 +22,8 @@ import { useGoogleHost } from './google-connect-client'
 import { setBotGoogle } from './set-bot-google'
 import { Button } from '@/components/ui/button'
 import { googleSignInChoices } from './google-account-readiness'
-import {
-  botGoogleConnectState,
-  botGoogleSettingUp
-} from '../../../../../shared/google/google-bot-connect-state'
-import type { GoogleAccountView } from '../../../../../shared/google/google-connect-types'
+import { botGoogleConnectState, botGoogleSettingUp } from '#shared/google/google-bot-connect-state'
+import type { GoogleAccountView } from '#shared/google/google-connect-types'
 import { STATUS_DOT_CLASSES } from '../connectors/bot-connector-row-parts'
 import { GoogleAccountsPopover } from './GoogleAccountsChoice'
 import { GoogleSignInWaiting } from './GoogleSignInWaiting'
@@ -54,6 +51,7 @@ export function BotGoogleCard({
   const signIn = useGoogleSignIn(botTarget(bot))
   const setupRun = useGoogleSetupRun(bot)
   const [choosing, setChoosing] = useState(false)
+  const viewer = bot.shareViewer
   if (bot.google !== true) {
     return null
   }
@@ -239,11 +237,18 @@ export function BotGoogleCard({
           },
           {
             label: t('bots.google.bot.who', 'Who can use it'),
-            value: t(
-              'bots.google.bot.whoNote',
-              'Anyone who can ask {{name}} can have it read and send your email, calendar and files.',
-              { name: bot.name }
-            )
+            value:
+              viewer?.role === 'member' && viewer.ownerName
+                ? t(
+                    'bots.google.bot.whoNoteOwner',
+                    'Anyone who can ask {{name}} can have it read and send {{owner}}’s email, calendar and files.',
+                    { name: bot.name, owner: viewer.ownerName }
+                  )
+                : t(
+                    'bots.google.bot.whoNote',
+                    'Anyone who can ask {{name}} can have it read and send your email, calendar and files.',
+                    { name: bot.name }
+                  )
           }
         ]}
       />

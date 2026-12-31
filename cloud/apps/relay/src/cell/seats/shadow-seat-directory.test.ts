@@ -1,11 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
-import {
-  SHADOW_SEAT_OUTRANK_SKEW_MS,
-  ShadowSeatDirectory,
-  startShadowSeatPoller,
-  type SeatFeedCell,
-  type SeatFeedResponse
-} from './shadow-seat-directory.js'
+import { SHADOW_SEAT_OUTRANK_SKEW_MS } from './shadow-seat.js'
+import { ShadowSeatDirectory } from './shadow-seat-directory.js'
+import { startShadowSeatPoller, type SeatFeedCell } from './shadow-seat-poller.js'
+import type { SeatFeedResponse } from './seat-feed-schema.js'
 
 const INCARNATION = '11111111-1111-4111-8111-111111111111'
 const CELLS: SeatFeedCell[] = [

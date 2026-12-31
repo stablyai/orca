@@ -123,7 +123,7 @@ export async function cacheValidatedMarketplace(
   return { marketplaceCommit: fetched.marketplaceCommit, marketplace: fetched.marketplace }
 }
 
-export function validateMarketplaceProvenance(
+function validateMarketplaceProvenance(
   source: PluginMarketplaceRegisteredSource,
   fetched: PluginMarketplaceFetchResult
 ): void {

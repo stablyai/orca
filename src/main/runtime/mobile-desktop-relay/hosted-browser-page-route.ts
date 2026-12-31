@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { RpcRequest } from '../rpc/core'
 import { browserScreencastSubscriptionPageId } from '../browser/screencast/browser-screencast-subscription-id'
 

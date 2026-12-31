@@ -10,7 +10,7 @@ import { decodeCanonicalBase64 } from './canonical-base64.js'
 import { deriveHostFingerprint } from './host-fingerprint.js'
 import type { CloudDatabase as PushDatabase } from '@orca-cloud/cloud-database/cloud-database'
 
-export type IssuedPushChallenge = {
+type IssuedPushChallenge = {
   challengeId: string
   gatewayEphemeralPublicKeyB64: string
   nonceB64: string
@@ -19,7 +19,7 @@ export type IssuedPushChallenge = {
   hostFingerprint: string
 }
 
-export type PushProofVerification =
+type PushProofVerification =
   | { ok: true; hostFingerprint: string }
   | { ok: false; reason: 'unknown_challenge' | 'already_consumed' | 'expired' | 'proof_mismatch' }
 

@@ -7,12 +7,18 @@ async function consumePendingRequest(
   handlers: LazyEventBridge<typeof QuitHandlers>
 ): Promise<boolean> {
   try {
-    const requested = (await window.api.ui.consumePendingQuitAndStopAllSessions?.()) === true
+    const requested = await window.api.ui.consumePendingQuitAndStopAllSessions?.()
     if (requested) {
       // Main already removed it, so this must run even if this install was disposed meanwhile.
-      handlers.runConsumed((module) => module.stopAllSessionsThenQuit(), showStopAllFailure)
+      handlers.runConsumed(
+        (module) =>
+          module.stopAllSessionsThenQuit(
+            requested === true ? undefined : requested.backendIncarnation
+          ),
+        showStopAllFailure
+      )
     }
-    return requested
+    return Boolean(requested)
   } catch {
     return false
   }

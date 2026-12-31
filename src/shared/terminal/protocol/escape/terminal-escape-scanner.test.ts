@@ -41,4 +41,49 @@ describe('createTerminalEscapeScanner', () => {
       csiCalls: [['', '38:2::255:85:85', 'm']]
     })
   })
+
+  it('treats BEL as a terminator for OSC only, keeping non-OSC control strings until ST', () => {
+    expect(
+      scan('a\x1b]0;title\x07b\x1bPdevice\x07payload\x1b\\c\x1b_apc\x07hidden\x1b', '', '\\d')
+    ).toEqual({
+      text: 'abcd',
+      csiCalls: []
+    })
+  })
+
+  it('ends control strings on C1 ST, CAN, SUB, and interrupting ESC without dropping following CSI or text', () => {
+    expect(
+      scan(
+        '\x1b]0;codex\x9c\x1b[31mA\x1bPdev\x18B\x1b_apc\x1aC\x1b]0;cut\x1b',
+        '[32mD\x1bPdbl\x1b',
+        '\x1b[1mE'
+      )
+    ).toEqual({
+      text: 'ABCDE',
+      csiCalls: [
+        ['', '31', 'm'],
+        ['', '32', 'm'],
+        ['', '1', 'm']
+      ]
+    })
+  })
+
+  it('keeps ESC pending across executable control bytes and DEL, including across chunks', () => {
+    expect(scan('\x1b]old\x1b\t', ']secret\x07visible')).toEqual({
+      text: 'visible',
+      csiCalls: []
+    })
+    expect(scan('A\x1b\x7f', '[31mB\x1b\t\x18[32mC')).toEqual({
+      text: 'AB[32mC',
+      csiCalls: [['', '31', 'm']]
+    })
+    expect(scan('A\x1b\r\n', '7B\x1b\n', '[31mC')).toEqual({
+      text: 'A\nB\nC',
+      csiCalls: [['', '31', 'm']]
+    })
+    expect(scan('\x1b\t\x1b', ']0;hidden\x07visible\x1b\t\x1b', '[31m!')).toEqual({
+      text: 'visible!',
+      csiCalls: [['', '31', 'm']]
+    })
+  })
 })

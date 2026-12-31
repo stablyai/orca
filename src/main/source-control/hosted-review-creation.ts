@@ -46,6 +46,7 @@ type HostedReviewCreationEligibilityInput = Omit<
   executionHostId: ExecutionHostId
   // Create enforces submitted base; renderer preview may correct a local-only parent.
   enforceBaseOnRemote?: boolean
+  savedBases?: readonly (string | undefined)[]
 } & HostedReviewExecutionOptions
 
 async function prepareHostedReview(
@@ -145,14 +146,14 @@ export async function getHostedReviewCreationEligibility(
     : null
   const candidateBase = baseProbe?.ref ?? null
   const candidateBaseOnRemote = baseProbe?.onRemote === true
-  let defaultBaseRef: string | null
-  if (candidateBase && candidateBaseOnRemote) {
-    defaultBaseRef = candidateBase
-  } else {
-    const repoDefaultBaseRef = await getDefaultBaseRef(args.repoPath, args.executionHostId, args)
-    defaultBaseRef = repoDefaultBaseRef ?? candidateBase
-  }
-  const baseBranch = defaultBaseRef ? normalizeHostedReviewBaseRef(defaultBaseRef) : null
+  const repoDefault =
+    candidateBase && candidateBaseOnRemote
+      ? null
+      : await getDefaultBaseRef(args.repoPath, args.executionHostId, args)
+  const defaultBaseRef = repoDefault?.refName ?? candidateBase
+  const baseBranch =
+    repoDefault?.localBranchName ??
+    (candidateBase ? normalizeHostedReviewBaseRef(candidateBase) : null)
   let review: Awaited<ReturnType<typeof getHostedReviewForBranch>> = null
   // Preserve lookup uncertainty separately from authoritative absence.
   let lookupFailed = false
@@ -316,6 +317,10 @@ export async function createHostedReview(
   if (result.ok) {
     // Retire long-lived negative answers immediately after Orca creates a review (#11532).
     invalidateHostedReviewBranchCache(repoPath, executionHostId)
+    // Why: cards and phones read the branch under the project's path, not the worktree's.
+    if (options.projectPath && options.projectPath !== repoPath) {
+      invalidateHostedReviewBranchCache(options.projectPath, executionHostId)
+    }
   }
   return result
 }
