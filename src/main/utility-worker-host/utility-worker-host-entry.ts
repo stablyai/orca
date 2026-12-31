@@ -5,6 +5,7 @@ import type { Worker } from 'node:worker_threads'
 import { stringifyStructuredJson } from '#shared/runtime/structured-json-codec'
 import { createBackendChildIpcParent } from '../backend/backend-ipc-port'
 import { installFatalSignalListenerGuard } from '../crash-reporting/fatal-signal-listener-guard'
+import { scheduleCompileCacheRelease } from '../startup/compile-cache-release'
 import { stripElectronJsFlagsFromExecArgv } from '../worker-threads/strip-electron-js-flags'
 import { stripInternalCompileCacheEnv } from '#shared/runtime/internal-compile-cache-env'
 import { sampleUtilityWorkerHeaps } from './utility-worker-heap-sampler'
@@ -33,6 +34,7 @@ import {
 installFatalSignalListenerGuard()
 stripElectronJsFlagsFromExecArgv()
 stripInternalCompileCacheEnv()
+scheduleCompileCacheRelease()
 
 type WorkerPort = UtilityWorkerPort<UtilityWorkerPortRequest>
 
