@@ -1,4 +1,4 @@
-export type GitCommonScan = {
+type GitCommonScan = {
   full: boolean
   /** A regular reconciliation sweep, which may be spread over several ticks. */
   sliceable: boolean
@@ -31,7 +31,7 @@ export function decideGitCommonScan(facts: {
   return { full, sliceable, cursor: sliceable ? facts.sweepSliceCursor : undefined }
 }
 
-export type TickAfterScan =
+type TickAfterScan =
   | { kind: 'nothing' }
   | { kind: 'run-now'; forceFullScan: boolean }
   | { kind: 'retry'; forceFullScan: boolean; continueSweep: boolean }
