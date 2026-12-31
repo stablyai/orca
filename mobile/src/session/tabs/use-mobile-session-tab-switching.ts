@@ -189,7 +189,13 @@ export function useMobileSessionTabSwitching(scope: MobileSessionTabSwitchingSco
   const switchSessionTab = useCallback(
     (tab: MobileSessionTab, options?: SwitchSessionTabOptions) => {
       setPendingTab(null)
+      // Any pick, the current tab included, keeps a new tab still opening behind it.
+      if (pendingSelectionRef.current?.kind === 'launched') {
+        pendingSelectionRef.current = null
+      }
       if (isCachedActiveDocumentRetap(tab, activeSessionTabId, { markdownDocs, fileDocs })) {
+        tabSwitchSeqRef.current += 1
+        pendingBrowserFocusPageIdRef.current = null
         keepReturnedFile(pendingSelectionRef, tab.id)
         return
       }

@@ -59,12 +59,14 @@ export function useMobileSessionPresentation(
     pendingTabCovers || (pendingTab && !visibleTabs.some((tab) => tab.id === activeSessionTabId))
       ? pendingTab
       : null
-  const pendingTabLanded = pendingTab !== null && pendingTabShown === null
+  // Its page is empty, so once the computer is known to be away the tab behind it comes back.
+  const pendingTabDone =
+    pendingTab !== null && (pendingTabShown === null || presentedConnState !== 'connected')
   useEffect(() => {
-    if (pendingTabLanded) {
+    if (pendingTabDone) {
       setPendingTab(null)
     }
-  }, [pendingTabLanded, setPendingTab])
+  }, [pendingTabDone, setPendingTab])
   const showEmptyState =
     connState === 'connected' && terminalsLoaded && visibleTabs.length === 0 && !activeHandle
 
