@@ -39,6 +39,12 @@ export function TaskPageGitLabItemList({
   const { openGitLabDetailPage } = groups.codeHostDetail
   const { gitlabItems, gitlabLoading, gitlabError, displayedGitLabItems, gitlabPartialFailure } =
     groups.gitlabList
+  const errorText = (message: string): string =>
+    message === GITLAB_ISSUE_SEARCH_UPDATE_REQUIRED_MESSAGE
+      ? t('codeHost.errors.gitlab.issueSearchUpdateRequired', message)
+      : message === GITLAB_MR_INVOLVEMENT_UPDATE_REQUIRED_MESSAGE
+        ? t('codeHost.errors.gitlab.mrInvolvementUpdateRequired', message)
+        : message
   const { repos, allWorktrees, folderWorkspaces } = groups.repoCatalog
   const { handleOpenOrUseGitLabItem } = groups.workspaceActions
   const workspaceIndex = useMemo(
@@ -67,11 +73,7 @@ export function TaskPageGitLabItemList({
         </div>
         {gitlabError ? (
           <div className="border-b border-border px-4 py-4 text-sm text-destructive wrap-anywhere">
-            {gitlabError === GITLAB_ISSUE_SEARCH_UPDATE_REQUIRED_MESSAGE
-              ? t('codeHost.errors.gitlab.issueSearchUpdateRequired', gitlabError)
-              : gitlabError === GITLAB_MR_INVOLVEMENT_UPDATE_REQUIRED_MESSAGE
-                ? t('codeHost.errors.gitlab.mrInvolvementUpdateRequired', gitlabError)
-                : gitlabError}
+            {errorText(gitlabError)}
           </div>
         ) : null}
         {gitlabPartialFailure ? (
@@ -85,7 +87,7 @@ export function TaskPageGitLabItemList({
                 defaultValue_one: '{{failed}} of {{count}} project failed to load'
               }
             )}
-            {gitlabPartialFailure.reason ? ` · ${gitlabPartialFailure.reason}` : null}
+            {gitlabPartialFailure.reason ? ` · ${errorText(gitlabPartialFailure.reason)}` : null}
           </div>
         ) : null}
         {gitlabLoading && gitlabItems.length === 0 ? (
