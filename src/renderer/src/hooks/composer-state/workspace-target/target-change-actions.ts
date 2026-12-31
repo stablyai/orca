@@ -1,6 +1,8 @@
 import type { ComposerGroups } from '../composer-groups'
 import { getProjectGroupingSettings } from '../../../../../shared/project/grouping/project-grouping-settings'
 
+import { sameExecutionHostId } from '@/lib/workspace/creation/project-host-workspace-target-legacy'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { useCallback } from 'react'
 import {
   isLinearLinkedWorkItem,
@@ -17,6 +19,17 @@ import {
 import { useAppStore } from '@/store/index'
 import { getNewWorkspaceDialogEligibleRepos } from '../../../../../shared/new-workspace/new-workspace-dialog-repo'
 import { retargetGitHubPrStartPointSelection } from '../composer-decisions'
+
+function findReadySetup(repoId: string, hostId: ExecutionHostId) {
+  return useAppStore
+    .getState()
+    .projectHostSetups.find(
+      (entry) =>
+        entry.repoId === repoId &&
+        entry.setupState === 'ready' &&
+        sameExecutionHostId(entry.hostId, hostId)
+    )
+}
 
 export function useTargetChangeActions(
   groups: Pick<
@@ -39,6 +52,7 @@ export function useTargetChangeActions(
   } = groups.initialTargetState
   const {
     folderSourceRepos,
+    selectedRepoExecutionHostId,
     moveStartPoint,
     projectHostSetupOptions,
     repoId,
@@ -189,6 +203,28 @@ export function useTargetChangeActions(
     ]
   )
 
+  /** Without a host, the project is matched by repo id alone. */
+  const handleHostRepoChange = useCallback(
+    (value: string, hostId?: ExecutionHostId, forceReset = false): void => {
+      // Hosts can share a repo id.
+      const forceResetStartFrom =
+        forceReset ||
+        (hostId !== undefined && !sameExecutionHostId(hostId, selectedRepoExecutionHostId))
+      handleRepoChange(value, { forceResetStartFrom })
+      const setup = hostId && findReadySetup(value, hostId)
+      if (setup) {
+        setSelectedProjectHostSetupOverrideId(setup.id)
+        setSelectedProjectHostSetupOverrideHostId(setup.hostId)
+      }
+    },
+    [
+      handleRepoChange,
+      selectedRepoExecutionHostId,
+      setSelectedProjectHostSetupOverrideHostId,
+      setSelectedProjectHostSetupOverrideId
+    ]
+  )
+
   const handleFolderSourceRepoChange = useCallback(
     (value: string): void => {
       if (!folderSourceRepos.some((repo) => repo.id === value)) {
@@ -273,6 +309,7 @@ export function useTargetChangeActions(
 
   return {
     handleRepoChange,
+    handleHostRepoChange,
     handleFolderSourceRepoChange,
     handleProjectHostSetupChange
   }

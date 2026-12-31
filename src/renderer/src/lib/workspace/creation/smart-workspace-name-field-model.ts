@@ -1,6 +1,7 @@
 import type { PendingWorkspaceEmojiShortcodes } from '@/lib/workspace/display/pending-workspace-emoji-shortcodes'
 import type React from 'react'
 import type { useAppStore } from '@/store'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
@@ -23,7 +24,7 @@ export type SmartWorkspaceNameFieldProps = {
   repos: readonly RepoOption[]
   selectedRepo?: RepoOption | null
   repoId: string
-  onRepoChange: (repoId: string) => void
+  onRepoChange: (repoId: string, hostId?: ExecutionHostId) => void
   value: string
   onValueChange: (value: string) => void
   pendingEmojiShortcodes: PendingWorkspaceEmojiShortcodes
