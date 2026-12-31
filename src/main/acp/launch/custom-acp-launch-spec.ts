@@ -1,5 +1,10 @@
 import type { CustomAcpAgentConfig } from '#shared/acp/custom-acp-agents'
 import { customAcpAgentIcon } from '#shared/acp/custom-acp-agent-icon'
+import {
+  expandHomeArgs,
+  expandHomeEnv,
+  expandLeadingHome
+} from '#shared/shell/command-resolution/node-cli-command-resolution'
 import { GENERIC_ACP_DIALECT } from '../acp-dialects/acp-dialect'
 import { directoryAccountBinding } from './acp-account-binding'
 import { writeFolderContextFile } from './acp-folder-context-file'
@@ -16,9 +21,21 @@ const deliverCustomAcpInstructions: AcpInstructionsDelivery = {
   }
 }
 
+/** What starts a custom ACP agent is typed as in a shell, but none reads it: `~/` is this host's home. */
+export function customAcpLaunchAtHome(
+  typed: Pick<CustomAcpAgentConfig, 'command' | 'env'> & { args: readonly string[] }
+): { command: string; args: string[]; env: Record<string, string> } {
+  return {
+    command: expandLeadingHome(typed.command, process.platform),
+    args: expandHomeArgs(typed.args),
+    env: expandHomeEnv(typed.env ?? {})
+  }
+}
+
 /** Compiles a user-defined custom ACP connector config into a standard generic AcpLaunchSpec. */
 export function buildCustomAcpLaunchSpec(config: CustomAcpAgentConfig): AcpLaunchSpec {
-  const fullAccessArgs = config.fullAccessArgs ?? []
+  const { command, args, env } = customAcpLaunchAtHome(config)
+  const fullAccessArgs = expandHomeArgs(config.fullAccessArgs ?? [])
   const permissionModes = config.permissionModes
   const icon = customAcpAgentIcon(config)
   return {
@@ -27,15 +44,12 @@ export function buildCustomAcpLaunchSpec(config: CustomAcpAgentConfig): AcpLaunc
     ...(icon ? { iconUrl: icon.url } : {}),
     ...(icon?.monochrome ? { iconMonochrome: true as const } : {}),
     custom: true,
-    command: config.command,
+    command,
     ignoreAgentCommandSetting: true,
-    args: ({ fullAccess }) => [
-      ...config.args,
-      ...(fullAccess && !permissionModes ? fullAccessArgs : [])
-    ],
-    env: config.env ?? {},
+    args: ({ fullAccess }) => [...args, ...(fullAccess && !permissionModes ? fullAccessArgs : [])],
+    env,
     dialect: GENERIC_ACP_DIALECT,
-    loginCommand: config.loginCommand ?? [],
+    loginCommand: expandHomeArgs(config.loginCommand ?? []),
     account: directoryAccountBinding(
       process.platform === 'win32' ? 'USERPROFILE' : 'HOME',
       (homePath) => homePath

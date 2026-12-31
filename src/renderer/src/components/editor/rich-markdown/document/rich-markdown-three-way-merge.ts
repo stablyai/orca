@@ -1,5 +1,6 @@
-import { diffChars, diffWordsWithSpace, type ChangeObject } from 'diff'
+import { diffChars, diffWordsWithSpace, wordsWithSpaceDiff, type ChangeObject } from 'diff'
 import { mergeLargeHunkWithAnchors } from './rich-markdown-anchor-window-merge'
+import { diffWithinBudget, type DiffBudget } from './rich-markdown-diff-budget'
 
 // Isolate edits inside large single-block hunks so word-diff stays sub-millisecond.
 const LARGE_HUNK_WINDOW_THRESHOLD = 1024
@@ -10,7 +11,7 @@ export type BaseEdit<T> = {
   replacement: T
 }
 
-export type MergeEditsOps<T, Seq> = {
+type MergeEditsOps<T, Seq> = {
   baseLength: number
   isEqual: (a: T, b: T) => boolean
   emitBaseRange: (out: string[], from: number, to: number) => void
@@ -205,7 +206,7 @@ function mergeStringEdits(
 function trimmedCharEdits(
   base: string,
   target: string,
-  timeLeft: () => number
+  budget: DiffBudget
 ): BaseEdit<string>[] | null {
   if (base === target) {
     return []
@@ -216,14 +217,18 @@ function trimmedCharEdits(
   if (midBase.length === 0 || midTarget.length === 0) {
     return [{ start: prefix, end: base.length - suffix, replacement: midTarget }]
   }
-  const changes = diffChars(midBase, midTarget, { timeout: timeLeft() })
+  const changes = diffWithinBudget(
+    budget,
+    Math.min(midBase.length, midTarget.length),
+    (maxEditLength) => diffChars(midBase, midTarget, { maxEditLength })
+  )
   return changes ? changesToStringEdits(changes, prefix) : null
 }
 
 function trimmedWordEdits(
   base: string,
   target: string,
-  timeLeft: () => number
+  budget: DiffBudget
 ): BaseEdit<string>[] | null {
   if (base === target) {
     return []
@@ -244,7 +249,13 @@ function trimmedWordEdits(
   if (midBase.length === 0 || midTarget.length === 0) {
     return [{ start: prefix, end: base.length - suffix, replacement: midTarget }]
   }
-  const changes = diffWordsWithSpace(midBase, midTarget, { timeout: timeLeft() })
+  const shorterLength = Math.min(
+    wordsWithSpaceDiff.tokenize(midBase).length,
+    wordsWithSpaceDiff.tokenize(midTarget).length
+  )
+  const changes = diffWithinBudget(budget, shorterLength, (maxEditLength) =>
+    diffWordsWithSpace(midBase, midTarget, { maxEditLength })
+  )
   return changes ? changesToStringEdits(changes, prefix) : null
 }
 
@@ -297,7 +308,7 @@ function mergeChars3Way(
   base: string,
   ours: string,
   theirs: string,
-  timeLeft: () => number
+  budget: DiffBudget
 ): string | null {
   if (ours === base) {
     return theirs
@@ -305,8 +316,8 @@ function mergeChars3Way(
   if (theirs === base || ours === theirs) {
     return ours
   }
-  const oursEdits = trimmedCharEdits(base, ours, timeLeft)
-  const theirsEdits = trimmedCharEdits(base, theirs, timeLeft)
+  const oursEdits = trimmedCharEdits(base, ours, budget)
+  const theirsEdits = trimmedCharEdits(base, theirs, budget)
   if (!oursEdits || !theirsEdits) {
     return null
   }
@@ -317,7 +328,7 @@ function mergeWords3WayDirect(
   base: string,
   ours: string,
   theirs: string,
-  timeLeft: () => number,
+  budget: DiffBudget,
   theirsFirst: boolean,
   onMeetAtLineEnd?: () => void
 ): string | null {
@@ -327,22 +338,22 @@ function mergeWords3WayDirect(
   if (theirs === base || ours === theirs) {
     return ours
   }
-  const oursEdits = trimmedWordEdits(base, ours, timeLeft)
-  const theirsEdits = trimmedWordEdits(base, theirs, timeLeft)
+  const oursEdits = trimmedWordEdits(base, ours, budget)
+  const theirsEdits = trimmedWordEdits(base, theirs, budget)
   if (!oursEdits || !theirsEdits) {
     return null
   }
   const oursLast = placeInsertionsLast(base, oursEdits)
   if (theirsFirst) {
     return mergeStringEdits(base, oursLast, theirsEdits, (b, o, t) =>
-      b === '' ? t + o : mergeChars3Way(b, o, t, timeLeft)
+      b === '' ? t + o : mergeChars3Way(b, o, t, budget)
     )
   }
   if (insertionsMeetAtLineEnd(base, oursEdits, oursLast, theirsEdits)) {
     onMeetAtLineEnd?.()
   }
   return mergeStringEdits(base, oursEdits, theirsEdits, (b, o, t) =>
-    mergeChars3Way(b, o, t, timeLeft)
+    mergeChars3Way(b, o, t, budget)
   )
 }
 
@@ -351,7 +362,7 @@ export function mergeWords3Way(
   base: string,
   ours: string,
   theirs: string,
-  timeLeft: () => number,
+  budget: DiffBudget,
   theirsFirst = false,
   onMeetAtLineEnd?: () => void
 ): string | null {
@@ -362,7 +373,7 @@ export function mergeWords3Way(
     return ours
   }
   if (Math.max(base.length, ours.length) > LARGE_HUNK_WINDOW_THRESHOLD) {
-    const theirsEdits = trimmedWordEdits(base, theirs, timeLeft)
+    const theirsEdits = trimmedWordEdits(base, theirs, budget)
     if (!theirsEdits) {
       return null
     }
@@ -371,11 +382,11 @@ export function mergeWords3Way(
       ours,
       theirsEdits,
       applyStringEdits,
-      (b, o, t) => mergeWords3WayDirect(b, o, t, timeLeft, theirsFirst, onMeetAtLineEnd)
+      (b, o, t) => mergeWords3WayDirect(b, o, t, budget, theirsFirst, onMeetAtLineEnd)
     )
     if (anchored !== null) {
       return anchored
     }
   }
-  return mergeWords3WayDirect(base, ours, theirs, timeLeft, theirsFirst, onMeetAtLineEnd)
+  return mergeWords3WayDirect(base, ours, theirs, budget, theirsFirst, onMeetAtLineEnd)
 }

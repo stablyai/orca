@@ -10,7 +10,7 @@ import {
 } from '#shared/bots/sharing/bot-team-shares'
 
 /** An Orca account's answer to the share: not yet, Accept, or Decline. */
-export type TeamShareAnswer = 'pending' | 'accepted' | 'declined'
+type TeamShareAnswer = 'pending' | 'accepted' | 'declined'
 
 export type TeamSharePerson =
   | {

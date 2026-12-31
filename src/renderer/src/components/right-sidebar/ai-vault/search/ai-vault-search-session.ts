@@ -43,7 +43,7 @@ export function aiVaultSearchHitToSession(
 }
 
 /** Hits carry no turns and remote hosts cannot reparse a first prompt, so borrow the scanned row's preview. */
-export function withAiVaultHistoryPreviews(
+function withAiVaultHistoryPreviews(
   hitSessions: AiVaultSession[],
   history: readonly AiVaultSession[]
 ): AiVaultSession[] {

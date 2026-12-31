@@ -14,7 +14,7 @@ import {
   type AiVaultSession
 } from '#shared/ai-vault/contracts/ai-vault-types'
 
-export type AiVaultResumeInChatBlockedReason =
+type AiVaultResumeInChatBlockedReason =
   | 'agent'
   | 'remote'
   | 'empty'

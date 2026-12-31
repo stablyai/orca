@@ -10,7 +10,7 @@ export type WorkspaceCleanupAgentStopRequest = {
   unverifiedCandidate: WorkspaceCleanupCandidate | null
 }
 
-export type WorkspaceCleanupAgentStopGate = {
+type WorkspaceCleanupAgentStopGate = {
   request: WorkspaceCleanupAgentStopRequest | null
   /** Read live agents at delete time; return approved candidates or show/refresh stop confirmation for unapproved agents. */
   approve: (

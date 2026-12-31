@@ -19,7 +19,7 @@ import type { WorkspaceViewOptionKey } from '#shared/workspace-view/workspace-vi
 import { FilterToggleRow } from './FilterToggleRow'
 import { setShowSleepingWorkspacesKeepingActiveRow } from './sleeping-workspaces-visibility'
 
-export type WorkspaceFilterOptionKey = Extract<
+type WorkspaceFilterOptionKey = Extract<
   WorkspaceViewOptionKey,
   | 'hideSleepingWorkspaces'
   | 'alwaysShowDefaultBranchWorkspace'

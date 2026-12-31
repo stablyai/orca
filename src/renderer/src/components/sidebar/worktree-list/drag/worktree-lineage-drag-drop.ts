@@ -12,10 +12,7 @@ const REORDER_GUTTER_MAX_HEIGHT_PX = 8
 
 type VerticalRect = Pick<DOMRect, 'top' | 'bottom'>
 
-export function isWorktreeLineageDropZoneHit(args: {
-  pointerY: number
-  rect: VerticalRect
-}): boolean {
+function isWorktreeLineageDropZoneHit(args: { pointerY: number; rect: VerticalRect }): boolean {
   const height = Math.max(0, args.rect.bottom - args.rect.top)
   if (height <= 0) {
     return false

@@ -31,7 +31,7 @@ function reuseUnchangedRows(previous: DashboardAgentRow[], next: DashboardAgentR
 }
 
 /** The row model shared by mounted cards and hidden-workspace summaries. */
-export function createWorktreeAgentRowsSelector(worktreeId: string, hostId?: ExecutionHostId) {
+function createWorktreeAgentRowsSelector(worktreeId: string, hostId?: ExecutionHostId) {
   const ownership = hostId ? createWorktreeAgentHostOwnership(worktreeId, hostId) : null
   let previous: DashboardAgentRow[] | undefined
   let result = EMPTY_AGENT_ROWS

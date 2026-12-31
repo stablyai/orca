@@ -47,7 +47,7 @@ function recordFailure(record: EphemeralVmRuntimeRecord): EphemeralVmFailure | u
   return { error, ...(errorCode ? { errorCode } : {}), ...(errorParams ? { errorParams } : {}) }
 }
 
-export function projectEphemeralVmWorkspaceRuntimes(
+function projectEphemeralVmWorkspaceRuntimes(
   records: readonly EphemeralVmRuntimeRecord[]
 ): Record<string, EphemeralVmWorkspaceRuntime> {
   const byWorkspaceId: Record<string, EphemeralVmWorkspaceRuntime> = {}

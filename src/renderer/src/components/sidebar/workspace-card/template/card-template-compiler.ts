@@ -58,7 +58,7 @@ export type CompiledCardTemplate<Context> = {
   ) => { content: React.ReactNode; frame: CardFrame }
 }
 
-export class CardTemplateCompileError extends Error {
+class CardTemplateCompileError extends Error {
   constructor(message: string, path: string) {
     super(`${path}: ${message}`)
     this.name = 'CardTemplateCompileError'

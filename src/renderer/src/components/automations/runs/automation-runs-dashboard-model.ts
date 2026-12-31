@@ -68,7 +68,7 @@ export function projectAutomationRunsDashboardRun(run: AutomationRun): Automatio
   }
 }
 
-export type AutomationRunsScope = 'local' | 'remote'
+type AutomationRunsScope = 'local' | 'remote'
 export type AutomationRunsStatusFilter = 'all' | 'successful' | 'failed' | 'active' | 'skipped'
 
 export type AutomationRunsFilter = {

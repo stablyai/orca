@@ -3,7 +3,8 @@ import { LocalConnectorAdmission } from '../local-connectors/admission'
 import { isTooOldToAnswer } from '../local-connectors/message-age'
 import { WORKING_TEXT } from '../local-connectors/plan-steps'
 import { localSenderRole } from '../local-connectors/sender-role'
-import { botTelegramBots, type Bot } from '../../shared/bot-types'
+import { botTelegramBots, type Bot } from '#shared/bot-types'
+import { clipAtWord, sliceAtGraphemeCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { TelegramMessage, TelegramUpdate, TelegramUser } from './telegram-api-types'
 import {
   addressesOther,
@@ -11,6 +12,7 @@ import {
   getRealReply,
   isBotAddressed,
   parseTelegramCallbackDecision,
+  stripMention,
   telegramConversationExternalId,
   telegramGreetingNotice,
   telegramGroupBinding,
@@ -35,6 +37,8 @@ import type { TelegramRecentContext } from './telegram-recent-context'
 import type { TelegramStateStore } from './telegram-state-store'
 
 const ANDROID_TOPIC_WINDOW_MS = 10_000
+const TOPIC_NAMING_WINDOW_MS = 30_000
+const MAX_TOPIC_NAME = 80 // as for Slack and Discord threads
 const IGNORE: TelegramRouteDecision = { kind: 'ignore' }
 
 const isTelegramGroup = ({ chat }: TelegramMessage): boolean =>
@@ -44,6 +48,34 @@ const isTelegramGroup = ({ chat }: TelegramMessage): boolean =>
  *  (its address is added) says more. */
 const isStatusLine = (msg: TelegramMessage): boolean =>
   msg.text !== undefined && !msg.forward_origin && telegramTextWithLinks(msg) === WORKING_TEXT
+
+/** The name a private topic gets from its very first message, right after it was made. Telegram doesn't
+ *  tell a bot when a person renames one, so naming it any later could undo that. */
+function firstMessageTopicName(
+  msg: TelegramMessage,
+  { botUsername }: TelegramBotRef,
+  now: number
+): string | undefined {
+  // Each message in a topic replies to the one that made it; the first has the next number.
+  const made = msg.reply_to_message
+  const isFirst =
+    made?.forum_topic_created?.is_name_implicit && msg.message_id === made.message_id + 1
+  // Someone else's words name nothing; without its own topic number it may be from outside it.
+  const isOwn = msg.message_thread_id && !msg.forward_origin && !msg.via_bot
+  if (!isFirst || !isOwn || now - made.date * 1_000 > TOPIC_NAMING_WINDOW_MS) {
+    return undefined
+  }
+  const entities = msg.entities ?? msg.caption_entities
+  const own = stripMention(msg.text ?? msg.caption ?? '', botUsername, entities)
+  const line = own.replace(/\s+/g, ' ')
+  const clipped = clipAtWord(line, MAX_TOPIC_NAME)
+  // Cut again at the same place, never inside a combined emoji.
+  const name =
+    clipped === line ? line : `${sliceAtGraphemeCodeUnitLimit(line, clipped.length - 1)}…`
+  // An emoji can hold a digit or a letter. Without words, or with a bare command, nothing changes.
+  const words = name.replace(/\p{Emoji}(?:\uFE0F\u20E3?|\u20E3)/gu, '')
+  return /[\p{L}\p{N}]/u.test(words) && !/^(?:[/!]\S*$|\/start\s)/.test(name) ? name : undefined
+}
 
 export class TelegramRouter {
   private readonly admission: LocalConnectorAdmission
@@ -194,7 +226,8 @@ export class TelegramRouter {
         role: decision.role,
         isDm: true,
         isNewThread: false,
-        context: [...quotedTelegramContext(botRef, bot, msg), ...own.forwarded]
+        context: [...quotedTelegramContext(botRef, bot, msg), ...own.forwarded],
+        topicName: firstMessageTopicName(msg, botRef, now)
       }
       return (await this.deps.answeredByTyping?.(routed)) ? IGNORE : routed
     }

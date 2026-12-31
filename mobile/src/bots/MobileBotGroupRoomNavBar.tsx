@@ -4,10 +4,8 @@ import { ItemsIcon } from '../components/icons/ItemsIcons'
 import { NavBar } from '../components/nav-bar/NavBar'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { MobileBotFaceStack } from './avatars/MobileBotFaceStack'
-
-/** The group's picture before its name, a chat avatar's 24pt slot. */
-const NAV_FACES = 24
+import { botGroupNavFaces } from './bot-group-nav-faces'
+import type { MobileBotFaceStack } from './avatars/MobileBotFaceStack'
 
 export function MobileBotGroupRoomNavBar({
   name,
@@ -36,16 +34,7 @@ export function MobileBotGroupRoomNavBar({
         />
       }
       title={name ?? t('bots.groups.group', 'Group')}
-      titleLeading={
-        faces.length > 0 ? <MobileBotFaceStack faces={faces} slot={NAV_FACES} /> : undefined
-      }
-      subtitle={
-        workingCount > 0
-          ? t('bots.groups.workingCount', '{{count}} working', { count: workingCount })
-          : faces.length > 0
-            ? t('bots.groups.memberCount', '{{count}} bots', { count: faces.length })
-            : undefined
-      }
+      {...botGroupNavFaces(faces, workingCount, t)}
       trailing={
         <>
           {items ? (

@@ -1,3 +1,4 @@
+import * as z from 'zod'
 import { chatPaneKey } from '../../../../src/shared/agent-session/view/chat-pane-address'
 import { formatAgentTypeLabel } from '../../../../src/shared/agent-status/presentation/agent-type-label'
 import {
@@ -6,7 +7,10 @@ import {
   isAiVaultSessionResumableContent,
   type AiVaultSession
 } from '../../../../src/shared/ai-vault/contracts/ai-vault-types'
-import { terminalTabPaneKey } from '../../../../src/shared/remote-runtime/session-graph/session-tab-pane-key'
+import {
+  sessionTabPaneKey,
+  terminalTabPaneKey
+} from '../../../../src/shared/remote-runtime/session-graph/session-tab-pane-key'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import type { ClosedThread } from '../../../../src/shared/threads/thread-wire'
 import { splitWorktreeIdForFilesystem } from '../../../../src/shared/worktree/id'
@@ -19,6 +23,7 @@ import {
 } from '../../agent-history/resume-history-session'
 import { translate } from '../../i18n/mobile-i18n'
 import { mobileStructuredSessionOpenMessage } from '../../session/native-chat/agent-session/mobile-structured-session-open-message'
+import { activateMobileSessionTab } from '../../session/tabs/mobile-session-tab-activation'
 import { openMobileStructuredSession } from '../../session/native-chat/agent-session/open-mobile-structured-session'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { threadRowKey } from '../agent-list-rows'
@@ -92,7 +97,42 @@ export function noteClosedThreads(
   }
 }
 
-/** A chat by its id, a terminal agent by resuming its session. */
+const tabsReply = z.looseObject({
+  tabs: z.array(
+    z.looseObject({
+      type: z.string(),
+      id: z.string(),
+      parentTabId: z.string().optional(),
+      leafId: z.string().optional()
+    })
+  )
+})
+
+/** Starts the tab a restart of its computer left unstarted; null when it has gone since. */
+async function openKeptTab(
+  client: RpcClient,
+  worktreeId: string,
+  tabId: string
+): Promise<ReopenedThread | null> {
+  const reply = await activateMobileSessionTab(client, {
+    worktree: `id:${worktreeId}`,
+    tabId,
+    notifyClients: false,
+    navigation: 'caller',
+    intent: 'user'
+  })
+  if (!reply.ok) {
+    if (reply.error.message === 'tab_not_found') {
+      return null
+    }
+    throw new Error(reply.error.message)
+  }
+  const tab = tabsReply.parse(reply.result).tabs.find(({ id }) => id === tabId)
+  // Closed while it was starting.
+  return tab ? { kind: 'opened', worktreeId, paneKey: sessionTabPaneKey(tab) } : null
+}
+
+/** A chat by its id, a terminal agent by the tab it still has or by resuming its session. */
 async function openAgain(args: Reopening): Promise<ReopenedThread> {
   const { client, thread } = args
   try {
@@ -101,6 +141,10 @@ async function openAgain(args: Reopening): Promise<ReopenedThread> {
         sessionId: thread.chatSessionId,
         workspaceId: thread.worktreeId
       })
+    }
+    const kept = thread.tabId && (await openKeptTab(client, thread.worktreeId, thread.tabId))
+    if (kept) {
+      return kept
     }
     const session = await findSession(client, thread)
     if (!session || !isAiVaultSessionResumableContent(session)) {

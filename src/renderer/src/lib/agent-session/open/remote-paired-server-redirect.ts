@@ -13,7 +13,7 @@ import {
   pairedServerToAsk
 } from './paired-server-open'
 
-export type RemotePairedServerRedirect =
+type RemotePairedServerRedirect =
   | {
       kind: 'lookup'
       ownerEnvironmentId: string
@@ -33,7 +33,7 @@ export type PairedOpenRedirect =
   | RemotePairedServerRedirect
 
 /** When a paired server answers that a dispatch runs on one of its own pairings, capture the hop for client resolution. */
-export function remotePairedServerRedirect(
+function remotePairedServerRedirect(
   result: StructuredSessionOpenResult,
   owner: RuntimeClientTarget
 ): RemotePairedServerRedirect | undefined {

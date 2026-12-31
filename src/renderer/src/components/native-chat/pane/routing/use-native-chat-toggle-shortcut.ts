@@ -28,7 +28,7 @@ import {
 } from '@/lib/agent-session/tab-identity/native-chat-leaf-routing'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 
-export function resolveNativeChatToggleShortcutDetectedAgent({
+function resolveNativeChatToggleShortcutDetectedAgent({
   terminalTabId,
   terminalLayout,
   agentStatusByPaneKey

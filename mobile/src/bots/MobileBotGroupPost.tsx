@@ -4,19 +4,36 @@ import {
 } from '../../../src/shared/bots/groups/bot-group-room-order'
 // One post in a group room: the owner's message or a member's request line, the turns it started, and
 // its questions to bots on paired computers.
-import { useCallback, useMemo, useState, useSyncExternalStore, type ComponentProps } from 'react'
-import { View } from 'react-native'
+import {
+  useCallback,
+  useContext,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ComponentProps
+} from 'react'
+import { Pressable, Text, View } from 'react-native'
 import { botGroupMentionDisplayText } from '../../../src/shared/bots/groups/bot-group-mention-prose'
 import { botGroupOwnerMessageBlocks } from '../../../src/shared/bots/groups/bot-group'
-import type { NativeChatMessage } from '../../../src/shared/native-chat/native-chat-types'
+import {
+  isImageRefBlock,
+  type NativeChatMessage
+} from '../../../src/shared/native-chat/native-chat-types'
 import { stripSentImagePromptMarkers } from '../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+import { ArrivalFade } from '../components/motion/ArrivalFade'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { MobileNativeChatOpenFileContext } from '../session/native-chat/links/mobile-native-chat-open-file-context'
 import { MobileNativeChatMessage } from '../session/native-chat/transcript/messages/MobileNativeChatMessage'
 import { MobileNativeChatMessageTime } from '../session/native-chat/transcript/messages/MobileNativeChatMessageTime'
-import { stylesSheet as messageStylesSheet } from '../session/native-chat/transcript/messages/mobile-native-chat-message-styles'
-import { spacing } from '../theme/mobile-theme'
+import {
+  chatMetaType,
+  stylesSheet as messageStylesSheet
+} from '../session/native-chat/transcript/messages/mobile-native-chat-message-styles'
+import { MobileNativeChatDeliveryNotice } from '../session/native-chat/transcript/notices/MobileNativeChatDeliveryNotice'
+import { pressedStyle, radii, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import type { PendingBotGroupPost } from './bot-group-pending-posts'
 import { MobileBotGroupPeerRequestLine } from './MobileBotGroupPeerRequestLine'
 import {
   MobileBotGroupQuotedQuestion,
@@ -31,7 +48,9 @@ import {
   MobileBotGroupPostMenuButton
 } from './MobileBotGroupPostMarks'
 import { useMobileBotGroupPostMark } from './use-mobile-bot-group-marks'
+import { MobileBotGroupLandedContext } from './use-mobile-bot-group-post-landing'
 import type { RoomSessionUpdates } from './MobileBotGroupReader'
+import type { PendingBotGroupPostActions } from './use-mobile-bot-group-send'
 
 function MobileBotGroupLiveTurn({
   updates,
@@ -61,8 +80,42 @@ function MobileBotGroupLiveTurn({
   )
 }
 
+function MobileBotGroupUnsentLine({
+  post,
+  actions,
+  fontScale
+}: {
+  post: PendingBotGroupPost
+  actions: PendingBotGroupPostActions
+  fontScale: number
+}) {
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  return (
+    <View style={[styles.unsent, styles.ownerTime]}>
+      <MobileNativeChatDeliveryNotice
+        notice={{
+          text: t('chat.sharedHeld.notSent', 'Not sent'),
+          waiting: false,
+          onSendAgain: () => actions.sendAgain(post)
+        }}
+        fontScale={fontScale}
+      />
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => actions.edit(post)}
+        style={({ pressed }) => [styles.edit, pressed && pressedStyle]}
+      >
+        <Text style={[styles.editText, chatMetaType(fontScale)]}>{t('common.edit', 'Edit')}</Text>
+      </Pressable>
+    </View>
+  )
+}
+
 export function MobileBotGroupPost({
   message,
+  pending,
+  pendingActions,
   client,
   hostKey,
   visible = true,
@@ -76,6 +129,9 @@ export function MobileBotGroupPost({
   onOpenFile
 }: {
   message: BotGroupRoomRow
+  /** Set until the room lists the post. */
+  pending?: PendingBotGroupPost
+  pendingActions: PendingBotGroupPostActions
   client: RpcClient
   hostKey?: string
   visible?: boolean
@@ -93,6 +149,9 @@ export function MobileBotGroupPost({
   const [userMessageOpen, setUserMessageOpen] = useState(false)
   const toggleUserMessage = useCallback(() => setUserMessageOpen((open) => !open), [])
   const edit = useMobileBotGroupPostMark(message.id)?.edit?.text
+  const landed = useContext(MobileBotGroupLandedContext) === message.id
+  // The phone's own pictures stay up as the post is listed, so its photos don't load again.
+  const [previews] = useState(() => pending?.images.map(({ previewUri }) => previewUri))
   // Memoized on the message and its edit so pinch-zoom fontScale steps never rescan text or rebuild blocks.
   const ownerPost = useMemo(() => {
     if (message.author.kind !== 'owner') {
@@ -102,34 +161,49 @@ export function MobileBotGroupPost({
     const original: NativeChatMessage = {
       id: message.id,
       role: 'user',
-      blocks: botGroupOwnerMessageBlocks({ ...message, text }),
+      blocks: withPreviews(botGroupOwnerMessageBlocks({ ...message, text }), previews),
       timestamp: message.createdAt,
       source: 'transcript',
       ...(message.automationRun ? { automationRun: message.automationRun } : {})
     }
     return { message: original, groupPostText: botGroupMentionDisplayText(text) }
-  }, [message, edit])
+  }, [message, edit, previews])
   return (
-    <View ref={(view) => (view ? jump.drawn(message.id, view) : undefined)}>
+    <View
+      ref={(view) => (view ? jump.drawn(message.id, view) : undefined)}
+      style={landed ? styles.landed : undefined}
+    >
       {message.detached ? null : ownerPost ? (
-        <View style={styles.owner}>
-          <MobileNativeChatMessage
-            {...ownerPost}
-            fontScale={fontScale}
-            userMessageOpen={userMessageOpen}
-            onToggleUserMessage={toggleUserMessage}
-            withoutMeta
-          />
-          {/* A room is read later, so your own posts keep their time, as the bots' turns do. */}
-          <View style={[messageStyles.meta, styles.ownerTime]}>
-            <MobileNativeChatMessageTime timestamp={message.createdAt} fontScale={fontScale} />
-            <MobileBotGroupPostMenuButton
-              postId={message.id}
-              editText={message.automationRun || message.command ? undefined : message.text}
+        <ArrivalFade animate={pending?.failed === false}>
+          <View style={styles.owner}>
+            <MobileNativeChatMessage
+              {...ownerPost}
+              fontScale={fontScale}
+              userMessageOpen={userMessageOpen}
+              onToggleUserMessage={toggleUserMessage}
+              withoutMeta
             />
+            {pending?.failed ? (
+              <MobileBotGroupUnsentLine
+                post={pending}
+                actions={pendingActions}
+                fontScale={fontScale}
+              />
+            ) : (
+              // A room is read later, so your own posts keep their time, as the bots' turns do.
+              <View style={[messageStyles.meta, styles.ownerTime]}>
+                <MobileNativeChatMessageTime timestamp={message.createdAt} fontScale={fontScale} />
+                {pending ? null : (
+                  <MobileBotGroupPostMenuButton
+                    postId={message.id}
+                    editText={message.automationRun || message.command ? undefined : message.text}
+                  />
+                )}
+              </View>
+            )}
+            <MobileBotGroupPostMarks postId={message.id} alignEnd fontScale={fontScale} />
           </View>
-          <MobileBotGroupPostMarks postId={message.id} alignEnd fontScale={fontScale} />
-        </View>
+        </ArrivalFade>
       ) : message.posted ? (
         <MobileBotGroupPostedRow message={message} fontScale={fontScale} />
       ) : phoneRowHasPeerLine(message) ? (
@@ -173,11 +247,33 @@ export function MobileBotGroupPost({
   )
 }
 
-const stylesSheet = themedStyleSheet(() => ({
+function withPreviews(
+  blocks: NativeChatMessage['blocks'],
+  previews: readonly string[] | undefined
+): NativeChatMessage['blocks'] {
+  let at = 0
+  return blocks.map((block) => {
+    const url = isImageRefBlock(block) ? previews?.[at++] : undefined
+    return url ? { ...block, url } : block
+  })
+}
+
+const stylesSheet = themedStyleSheet((colors) => ({
   owner: { paddingTop: spacing.lg },
+  landed: {
+    backgroundColor: colors.bgPanel,
+    borderRadius: radii.surface,
+    outlineWidth: 1,
+    outlineColor: colors.borderSubtle,
+    outlineStyle: 'solid'
+  },
   ownerTime: {
     alignSelf: 'flex-end',
     paddingHorizontal: spacing.lg,
     marginTop: spacing.md
-  }
+  },
+  unsent: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm },
+  // The page ignores hitSlop, so the target is real padding around the word.
+  edit: { paddingVertical: spacing.sm, marginVertical: -spacing.sm },
+  editText: { color: colors.textPrimary, fontWeight: '500' }
 }))

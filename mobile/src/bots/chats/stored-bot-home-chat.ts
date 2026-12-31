@@ -34,7 +34,7 @@ async function opensAsChat(
 }
 
 /** Whether the phone holds the chat a bot's Home opens on while its computer is away, picked as the session
- *  page picks it (use-mobile-session-stored-chat-tab). */
+ *  page picks it (use-mobile-session-stored-tab). */
 export async function holdsStoredBotHomeChat(place: BotHomePlace, bot: HostBot): Promise<boolean> {
   const hostId = place.pairedHostId
   const worktreeId = botHomeWorktreeId(bot)

@@ -13,6 +13,7 @@ export function useDrawerPageLayers(_args: {
   progress: SharedValue<number>
   fade: SharedValue<number>
   sheetHeight: SharedValue<number>
+  lift: SharedValue<number>
   screenHeight: number
 }): { sheetRef?: (node: unknown) => void; backdropRef?: (node: unknown) => void } {
   return NO_LAYERS

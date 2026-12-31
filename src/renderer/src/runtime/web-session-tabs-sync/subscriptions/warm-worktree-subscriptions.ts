@@ -18,7 +18,7 @@ import type {
 } from './active-session-subscription'
 
 // Match selected plus hot-retained mounted worktrees; a smaller pool resubscribes on every switch among panes that never park.
-export const WARM_WORKTREE_SESSION_SUBSCRIPTION_LIMIT = 1 + TERMINAL_WORKTREE_HOT_RETAIN_LIMIT
+const WARM_WORKTREE_SESSION_SUBSCRIPTION_LIMIT = 1 + TERMINAL_WORKTREE_HOT_RETAIN_LIMIT
 
 type StreamIdentity = {
   connectionGeneration: number

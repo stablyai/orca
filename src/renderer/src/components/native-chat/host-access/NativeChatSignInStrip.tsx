@@ -57,7 +57,7 @@ export function useAntigravityChatSignInStrip(
     : null
 }
 
-export const nativeChatSignInTitle = (agentLabel: string, t: Translate = translate): string =>
+const nativeChatSignInTitle = (agentLabel: string, t: Translate = translate): string =>
   t('components.native-chat.signIn.title', 'Sign in to {{agent}} to start chatting', {
     agent: agentLabel
   })

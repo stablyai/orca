@@ -6,7 +6,7 @@ type IndexedRepo = {
   repo: Repo
 }
 
-export type GitHubRepoLookupIndex = {
+type GitHubRepoLookupIndex = {
   findById: (repoId: string) => Repo | undefined
   findByPath: (repoPath: string) => Repo | undefined
   findByIdOrPath: (repoId: string | undefined, repoPath: string) => Repo | undefined

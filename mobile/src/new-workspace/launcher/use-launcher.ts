@@ -1,7 +1,7 @@
 import { useLauncherAttachments } from './use-launcher-attachments'
 import type { useLauncherDraft } from './use-launcher-draft'
 import { useLayoutEffect, useRef } from 'react'
-import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { LastVisitedWorktreeOnHost } from '../../worktree/row-presentation/host-list-highlight'
@@ -53,14 +53,22 @@ export function useLauncher(args: {
 }) {
   const t = useMobileTranslation()
   const { client, desktopClient, hostId, repo, repoServer, startsThreads } = args
+  const { shownPlace } = args.draft
   const workspace = useLauncherPlace({
     catalog: args.catalog,
     lastVisit: args.open === 'form' ? args.lastVisit : null,
-    hasSource: args.hasSource
+    hasSource: args.hasSource,
+    // One picked with no text was only for that opening.
+    saved: args.draft.status === 'loaded' && !args.draft.knownEmpty ? args.draft.place : '',
+    setSaved: args.draft.setPlace
   })
+  const { shown } = workspace
+  useLayoutEffect(() => {
+    shownPlace.current = shown
+  }, [shown, shownPlace])
   const { setPicked } = args.catalog
   const draftKey = args.draft.task.key
-  // A recovered create belongs in New workspace, even if the last visit is in the same repo.
+  // A recovered text goes back to its own place, even if the last visit is in the same repo.
   useLayoutEffect(
     () =>
       onLauncherProjectRestored((key) => {
@@ -130,6 +138,8 @@ export function useLauncher(args: {
     repoServer,
     place,
     placeName: place ? launcherPlaceName(place, repo?.kind !== 'folder', t) : '',
+    project: repo?.displayName ?? '',
+    hostLabelById: args.hostLabelById,
     bot: bots.bot,
     agent: args.agentSelection.selectedAgent.id,
     prompt: attachments.prompt,

@@ -34,9 +34,9 @@ export const BROWSER_NETWORK_TUNNEL_WINDOW_V2_FLOW_CONTROL: BrowserNetworkTunnel
 // What a tunnel sharing its socket with terminals lets its host have in flight per stream: every
 // byte in flight can sit ahead of a terminal's echo. ~0.2 s of queue at 20 Mbps; caps one stream
 // at ~10 MB/s over a 50 ms link.
-export const BROWSER_NETWORK_TUNNEL_SHARED_SOCKET_STREAM_WINDOW_BYTES = 512 * 1024
+const BROWSER_NETWORK_TUNNEL_SHARED_SOCKET_STREAM_WINDOW_BYTES = 512 * 1024
 // The same, across every stream of the tunnel: ~1.7 s of queue at 20 Mbps however many are busy.
-export const BROWSER_NETWORK_TUNNEL_SHARED_SOCKET_CONNECTION_WINDOW_BYTES = 4 * 1024 * 1024
+const BROWSER_NETWORK_TUNNEL_SHARED_SOCKET_CONNECTION_WINDOW_BYTES = 4 * 1024 * 1024
 
 // A tunnel on a socket other traffic shares (a relayed WSL host's, on its machine's relay). The host
 // may still grant this side the v2 window, and starts with the v2 connection window, so only what

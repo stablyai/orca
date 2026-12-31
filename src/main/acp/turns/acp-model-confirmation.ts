@@ -3,8 +3,8 @@ import {
   providerDiagnostic,
   withProviderDiagnostic,
   type SubmissionRejectionFact
-} from '../../../shared/agent-session/failures/agent-session-failure'
-import type { AgentSessionExecutionOptions } from '../../../shared/agent-session/options/protocol/agent-session-execution-options'
+} from '#shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionExecutionOptions } from '#shared/agent-session/options/protocol/agent-session-execution-options'
 import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
 import { acpCommandName } from '#shared/agent-session/requests/acp-command-text'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'

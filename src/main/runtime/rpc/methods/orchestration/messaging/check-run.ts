@@ -15,7 +15,7 @@ import {
 import { interruptedAcknowledgedCheck } from '../routing'
 import { routeAllMailboxPages } from './mailbox-page-routing'
 import { resolveRunScope } from '../runs/run-scope'
-import type { CheckParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
+import type { CheckParams } from '#shared/rpc-contract/orchestration/orchestration-params'
 import type { z } from 'zod'
 import type { MessageWake } from '../../../../orchestration/mailbox/runtime-message-waiters'
 import type {
@@ -28,7 +28,7 @@ import { withTakenRunCheckNext } from '../receipt-next'
 import { FEDERATION_RELAY_WAIT_REARM_MS } from '../../../../orchestration/federation/relay/federation-relay-scheduler'
 import { currentRunCoordinatorOrcaSessionId } from '../../../../orchestration/db/runs/run-coordinator-orca-session'
 import { resolveRunMailboxAudienceReader } from './check-mail-audience'
-import { ORCHESTRATION_MESSAGE_WAIT_DEFAULT_TIMEOUT_MS } from '../../../../../../shared/orchestration/mailbox/orchestration-message-wait-timeout'
+import { ORCHESTRATION_MESSAGE_WAIT_DEFAULT_TIMEOUT_MS } from '#shared/orchestration/mailbox/orchestration-message-wait-timeout'
 
 export async function checkRunMailbox(
   args: {

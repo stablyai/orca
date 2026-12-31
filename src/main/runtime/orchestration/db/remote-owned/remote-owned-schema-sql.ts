@@ -119,7 +119,9 @@ CREATE TABLE IF NOT EXISTS remote_owned_questions (
   conversation_id  TEXT NOT NULL,
   run_id           TEXT NOT NULL,
   environment_id   TEXT NOT NULL,
-  dispatch_id      TEXT NOT NULL
+  dispatch_id      TEXT NOT NULL,
+  -- Who sent the worker mail that holds the question open; it counts while they coordinate the Run.
+  held_by          TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_remote_owned_questions_run ON remote_owned_questions(run_id);
 `

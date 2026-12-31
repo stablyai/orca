@@ -122,7 +122,7 @@ export function SnoozeTimeWheel(props: {
 const stylesSheet = themedStyleSheet((colors) => ({
   frame: {
     height: STEP * 3 + 8,
-    borderRadius: radii.surface,
+    borderRadius: radii.group,
     backgroundColor: colors.sheetGroup,
     overflow: 'hidden'
   },

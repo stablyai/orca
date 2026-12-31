@@ -1,9 +1,9 @@
 import { powerMonitor, type BrowserWindow, type WebContents } from 'electron'
-import { BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD } from '../../../shared/backend/backend-control-lane'
+import { BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD } from '#shared/backend/backend-control-lane'
 import type {
   BackendWindowTableRow,
   BackendWindowVisibilityState
-} from '../../../shared/backend/backend-window-host-contract'
+} from '#shared/backend/backend-window-host-contract'
 import { mainI18n, translateMain } from '../../i18n/main-i18n'
 import {
   appWindowFocusRank,

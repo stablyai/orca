@@ -76,7 +76,7 @@ export function editorSaveRefusalMessage(result: EditorSaveResult | undefined): 
 }
 
 /** Require a known baseline or explicit overwrite; older hosts fall back to client compare-before-write. */
-export type EditorSavePrecondition =
+type EditorSavePrecondition =
   | {
       kind: 'guarded'
       signature: string
@@ -87,7 +87,7 @@ export type EditorSavePrecondition =
   | { kind: 'explicit-overwrite'; convertToUtf8: boolean }
   | { kind: 'blocked'; reason: 'no-baseline' }
 
-export type EditorSaveWrite = Exclude<EditorSavePrecondition, { kind: 'blocked' }>
+type EditorSaveWrite = Exclude<EditorSavePrecondition, { kind: 'blocked' }>
 
 export function isEditorModelDirty(state: AppState, file: OpenFile): boolean {
   return editorModelSiblingTabs(state, file).some((tab) => tab.isDirty)
@@ -144,7 +144,7 @@ export function editorSavePrecondition(
 }
 
 /** The tab's host grant for a file outside every workspace; a renewed grant is kept on the tab. */
-export type EditorSaveGrant = {
+type EditorSaveGrant = {
   grantId: string
   onRenewed: (grantId: string) => void
   /** Captured before any await so a same-id re-pair cannot retarget the save. */

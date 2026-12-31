@@ -7,6 +7,7 @@ import {
   parseAccountLinkDeepLink,
   type BotAccessRequestDeepLink,
   type BotDeepLink,
+  type BotDeepLinkOutcome,
   type ConnectorLinkDeepLink,
   type ConnectorLinkSource,
   type AccountLinkDeepLink
@@ -66,7 +67,7 @@ export class DeepLinkState {
   // Skill and bot shares keep the shared repeat-click and burst guard.
   private readonly skillShares: PendingDeepLinkState
   private readonly botShares: PendingDeepLinkState
-  private pendingBotLink: BotDeepLink | null = null
+  private pendingBotLink: { link: BotDeepLink; resolving: boolean } | null = null
   private pendingGroupPost: BotGroupPostLink | null = null
   // The latest link of each service, so a GitHub link never replaces a Linear one.
   private readonly pendingConnectorLinks = new Map<ConnectorLinkSource, ConnectorLinkDeepLink>()
@@ -96,7 +97,7 @@ export class DeepLinkState {
         continue
       }
       if (link.kind === 'bot') {
-        this.pendingBotLink = link.link
+        this.pendingBotLink = { link: link.link, resolving: false }
       } else if (link.kind === 'group-post') {
         this.pendingGroupPost = link.link
       } else if (link.kind === 'access-request') {
@@ -119,10 +120,35 @@ export class DeepLinkState {
     return this.botShares.consume()
   }
 
+  hasPendingBotLink(): boolean {
+    return this.pendingBotLink?.resolving === false
+  }
+
+  // Keep the link through a lost read, without consuming a newer click on return.
+  async resolveBotLink(
+    resolve: (link: BotDeepLink) => Promise<BotDeepLinkOutcome>
+  ): Promise<BotDeepLinkOutcome | null> {
+    const pending = this.pendingBotLink
+    if (!pending || pending.resolving) {
+      return null
+    }
+    pending.resolving = true
+    try {
+      const outcome = await resolve(pending.link)
+      if (this.pendingBotLink !== pending) {
+        return null
+      }
+      this.pendingBotLink = null
+      return outcome
+    } finally {
+      pending.resolving = false
+    }
+  }
+
   consumeBotLink(): BotDeepLink | null {
-    const link = this.pendingBotLink
+    const pending = this.pendingBotLink
     this.pendingBotLink = null
-    return link
+    return pending?.link ?? null
   }
 
   consumeGroupPost(): BotGroupPostLink | null {

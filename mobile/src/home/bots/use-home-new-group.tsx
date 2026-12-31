@@ -3,7 +3,7 @@ import type { useRouter } from 'expo-router'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { canCreateBotGroup } from '../../bots/bot-group-menu-actions'
 import { botGroupRouteHref } from '../../bots/bot-group-room-host'
 import { readHostBots } from '../../bots/core/host-bots-read'

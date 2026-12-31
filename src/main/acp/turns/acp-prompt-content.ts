@@ -1,27 +1,27 @@
-import { acpCommandName } from '../../../shared/agent-session/requests/acp-command-text'
+import { acpCommandName } from '#shared/agent-session/requests/acp-command-text'
 import { isAbsolute } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   agentSessionFailureFact,
   type AgentSessionAttachmentProblem,
   type SubmissionRejectionFact
-} from '../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 import {
   agentSessionFailureWords,
   type AgentJournalDispatchRejection
-} from '../../../shared/agent-session/failures/agent-session-failure-words'
-import { formatNativeChatFileReference } from '../../../shared/native-chat/input/composer/agent-image-paste'
-import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/failures/agent-session-failure-words'
+import { formatNativeChatFileReference } from '#shared/native-chat/input/composer/agent-image-paste'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   agentInlineImageMimeType,
   isAgentInlineImageMimeType
-} from '../../../shared/native-chat/input/composer/agent-inline-image-types'
+} from '#shared/native-chat/input/composer/agent-inline-image-types'
 import { detectImageFileSignature } from '#shared/file-content/image-file-signature'
-import type { NativeChatImageRefBlock } from '../../../shared/native-chat/native-chat-types'
+import type { NativeChatImageRefBlock } from '#shared/native-chat/native-chat-types'
 import {
   NodeFileReadTooLargeError,
   readNodeFileWithinLimit
-} from '../../../shared/file-content/node-bounded-file-reader'
+} from '#shared/file-content/node-bounded-file-reader'
 import type { AgentSessionPrependedContext } from '../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { isAcpWithheldCommand } from '../options/acp-session-slash-command'
@@ -42,7 +42,7 @@ const MAX_IMAGE_COUNT = 20
 const READ_TIMEOUT_MS = 15_000
 
 /** A local dispatch refusal, distinct from an agent rejection. */
-export class AcpPromptContentError extends Error {
+class AcpPromptContentError extends Error {
   constructor(readonly failure: SubmissionRejectionFact) {
     super(`ACP prompt refused: ${failure.kind}`)
     this.name = 'AcpPromptContentError'
