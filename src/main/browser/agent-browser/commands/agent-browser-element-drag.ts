@@ -55,6 +55,8 @@ export async function dragElement(
     return
   }
   try {
+    // Finding the middle can scroll once more, so the pointer may not be on it.
+    await moveTo(start.x, start.y)
     await run(['mouse', 'down'])
     // The drag must begin while the source is still under the pointer.
     await moveTo(start.x + DRAG_START_PIXELS, start.y)
