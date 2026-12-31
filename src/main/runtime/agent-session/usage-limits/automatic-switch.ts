@@ -24,6 +24,32 @@ import { automaticSwitchTerminals } from './automatic-switch-terminals'
 
 export type AutomaticSwitch = ReturnType<typeof createAutomaticSwitch>
 
+export function createAutomaticSwitchStateKey(
+  settings: () => AccountSwitchSettings,
+  accountWitness: (provider: string) => string
+) {
+  const ids = new WeakMap<object, number>()
+  let nextId = 0
+  const idOf = (value: object | undefined): number => {
+    if (!value) {
+      return 0
+    }
+    let id = ids.get(value)
+    if (id === undefined) {
+      id = ++nextId
+      ids.set(value, id)
+    }
+    return id
+  }
+  return (provider: AutomaticAccountSwitchProvider, extra = '') => {
+    const s = settings()
+    const order =
+      provider === 'claude' || provider === 'codex' ? s.providerAccountOrder?.[provider] : undefined
+    const share = provider === 'codex' ? s.codexShareHistoryAcrossAccounts !== false : ''
+    return `${accountWitness(provider)}:${idOf(s.pausedAccounts?.[provider])}:${idOf(order)}:${share}${extra}`
+  }
+}
+
 /** Everything that moves work off an account at its limit: each provider's adapter, the pane mover,
  *  and what is known of the accounts and their cooldowns. */
 export function createAutomaticSwitch(
@@ -49,8 +75,9 @@ export function createAutomaticSwitch(
     (provider) => chatHost.structuredAgentLaunchEnv(provider, settings()),
     host.accounts
   )
-  const stateKey = (provider: AutomaticAccountSwitchProvider, now: number, extra = '') =>
-    `${accountSources.accountWitness(provider)}:${recovery.activeCooldownKeys(provider, now).join(',')}${extra}`
+  const stateKey = createAutomaticSwitchStateKey(settings, accountSources.accountWitness)
+  const cooldownKeys = (provider: AutomaticAccountSwitchProvider, now: number) =>
+    recovery.activeCooldownKeys(provider, now)
   const paneMover = createPaneMover(deps, settings)
   host.requireStore().onSettingsChanged?.((updates) => {
     if (
@@ -69,6 +96,7 @@ export function createAutomaticSwitch(
     isAgyHost: agyHost.isHost,
     isAgyHostReady: agyHost.whenKnown,
     stateKey,
+    cooldownKeys,
     launchAccountId: accountSources.launchAccountId,
     hostAccountSelection: (provider) => host.accounts.hostAccountSelection(provider),
     usageRateLimits: () => host.accounts.usageRateLimits(),

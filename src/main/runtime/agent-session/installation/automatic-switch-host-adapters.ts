@@ -51,7 +51,8 @@ export type HostAutomaticSwitchAdapterDeps = {
   settings: () => AccountSwitchSettings
   isAgyHost: () => boolean
   isAgyHostReady?: () => Promise<boolean>
-  stateKey: (provider: AutomaticAccountSwitchProvider, now: number, extra?: string) => string
+  stateKey: (provider: AutomaticAccountSwitchProvider, extra?: string) => string
+  cooldownKeys: (provider: AutomaticAccountSwitchProvider, now: number) => readonly string[]
   launchAccountId?: (record: AgentSessionRecord) => string | undefined
   hostAccountSelection: (
     provider: OrderedAccountProvider
@@ -138,7 +139,8 @@ export function createHostAutomaticSwitchAdapters(
       label,
       ...managedSwitchHistory(provider, deps.settings, deps.usageRateLimits),
       idle: () => deps.hostAccountSelection(provider)?.accountMutationIdle() ?? true,
-      stateKey: (now) => deps.stateKey(provider, now),
+      stateKey: () => deps.stateKey(provider),
+      cooldownKeys: (now) => deps.cooldownKeys(provider, now),
       hasOtherAccount: () => otherSavedAccount(deps.settings()),
       ...onwardAdapterMethods(provider, deps.settings),
       ...(terminal ? { terminal } : {}),
@@ -233,8 +235,12 @@ export function createHostAutomaticSwitchAdapters(
     after: () =>
       deps.isAgyHost() ? automaticAccountSwitchAfter(deps.settings(), 'antigravity') : Infinity,
     idle: () => true,
-    stateKey: (now) =>
-      deps.stateKey('antigravity', now, `:${antigravityChatSignIn.get().revision}`),
+    stateKey: () =>
+      deps.stateKey(
+        'antigravity',
+        `:${antigravityChatSignIn.get().revision}:${AGY_HOST_SELECTION.rosterKey()}`
+      ),
+    cooldownKeys: (now) => deps.cooldownKeys('antigravity', now),
     ...onwardAdapterMethods('antigravity', deps.settings, deps.launchAccountId),
     terminal: agyTerminal,
     followHostMove: followAgyHostMove(deps, AGY_HOST_SELECTION.target),
@@ -276,7 +282,8 @@ export function createHostAutomaticSwitchAdapters(
       settings: deps.settings,
       saveState: (patch) => deps.requireStore().updateSettings?.(patch),
       service: getManagedDataAccountService,
-      stateKey: (now, extra) => deps.stateKey(provider, now, extra),
+      stateKey: (_now, extra) => deps.stateKey(provider, extra),
+      cooldownKeys: (now) => deps.cooldownKeys(provider, now),
       now: Date.now
     })
 

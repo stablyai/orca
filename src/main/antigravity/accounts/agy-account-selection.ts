@@ -8,6 +8,7 @@ import { AgyAccountProcessTracker, type TrackedAgyProcess } from './agy-account-
 type SelectionChangedListener = (committed: () => boolean) => void
 type Vault = {
   selectedAccountId: string | null
+  accountOrder?: readonly string[]
   driftingAccountIds?: readonly string[]
   accounts: readonly {
     id: string
@@ -36,6 +37,7 @@ export class AgyAccountSelection {
   private emails = new Map<string, string>()
   private labels = new Map<string, string>()
   private updatedAts = new Map<string, number>()
+  private roster = ''
   private readonly tracked = new AgyAccountProcessTracker()
   private readVault: (() => Promise<unknown>) | null = null
   private readingVault: Promise<void> | null = null
@@ -87,6 +89,10 @@ export class AgyAccountSelection {
           : []
       )
     )
+    this.roster = JSON.stringify([
+      vault.accounts.map((account) => [account.id, account.updatedAt ?? 0]),
+      vault.accountOrder ?? []
+    ])
     const nextSelected = vault.selectedAccountId ?? NONE
     const clearedPreReadStuck =
       before === undefined &&
@@ -122,6 +128,11 @@ export class AgyAccountSelection {
   /** Monotonic counter bumped on every host selection or login change. */
   selectionRevision(): number {
     return this.revision
+  }
+
+  /** Saved account ids, save times and order from the last noted vault. */
+  rosterKey(): string {
+    return this.roster
   }
 
   /** Marks an account ID as removed while any live tracked invocation still references it. */

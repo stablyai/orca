@@ -72,6 +72,10 @@ async function canonicalHome(raw: string): Promise<string> {
 type AccountSettings = Partial<
   Pick<
     GlobalSettings,
+    | 'activeClaudeManagedAccountId'
+    | 'activeClaudeManagedAccountIdsByRuntime'
+    | 'activeCodexManagedAccountId'
+    | 'activeCodexManagedAccountIdsByRuntime'
     | 'claudeManagedAccounts'
     | 'codexManagedAccounts'
     | 'nativeChatInheritShellEnvironment'
@@ -82,17 +86,11 @@ type AccountSettings = Partial<
   >
 >
 
-/** A source replaced, never mutated, when it changes; its identity is its version. */
-type WitnessedSource =
-  | AccountSettings
-  | NonNullable<ReturnType<RateLimitService['usageReadingAccount']>>
-
 export type UsageLimitAccountSourceDeps = {
   rateLimits: () => Pick<
     RateLimitService,
     'usageReadingAccount' | 'usageReading' | 'requestUsageReading'
   > | null
-  /** Replaced, never mutated, on every write, so its identity names the settings it holds. */
   settings: () => AccountSettings
   /** The cached login-shell capture launches start from; never starts a shell. */
   shellEnvironment: () => Promise<NodeJS.ProcessEnv>
@@ -103,16 +101,15 @@ export type UsageLimitAccountSourceDeps = {
   processEnvironment?: NodeJS.ProcessEnv
 }
 
-/** The account a chat would launch on and its polled usage, with a synchronous witness of every
- *  source that decides it: the settings snapshot, the cached shell capture, and the reading's
- *  source. An attribution counts only while the witness it was computed under still holds. */
+/** The account a chat would launch on and its polled usage, with a synchronous witness of the
+ *  settings, cached shell capture, and reading source that decide it. */
 export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
   accountWitness: (provider: string) => string
   accountUsage: AccountUsageReader
 } {
-  const ids = new WeakMap<WitnessedSource, number>()
+  const ids = new WeakMap<object, number>()
   let nextId = 0
-  const idOf = (source: WitnessedSource | null | undefined): number => {
+  const idOf = (source: object | null | undefined): number => {
     if (!source) {
       return 0
     }
@@ -127,9 +124,36 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
     provider === 'claude' || provider === 'codex'
       ? deps.rateLimits()?.usageReadingAccount(provider)
       : null
+  const providerDefaultEnv = (
+    env: AccountSettings['agentDefaultEnv'],
+    provider: string
+  ): object | undefined => {
+    if (!env || !Object.hasOwn(env, provider)) {
+      return undefined
+    }
+    const value: unknown = Object.getOwnPropertyDescriptor(env, provider)?.value
+    return typeof value === 'object' && value !== null ? value : undefined
+  }
   return {
-    accountWitness: (provider) =>
-      `${idOf(deps.settings())}:${deps.shellEnvironmentRevision()}:${idOf(readingSource(provider))}`,
+    accountWitness: (provider) => {
+      const s = deps.settings()
+      const managed =
+        provider === 'claude'
+          ? [hostSelectionId('claude', s), idOf(s.claudeManagedAccounts)]
+          : provider === 'codex'
+            ? [hostSelectionId('codex', s), idOf(s.codexManagedAccounts)]
+            : []
+      return JSON.stringify([
+        s.nativeChatInheritShellEnvironment !== false,
+        idOf(s.nativeChatShellEnvironmentVariables),
+        idOf(providerDefaultEnv(s.agentDefaultEnv, provider)),
+        s.httpProxyUrl ?? '',
+        s.httpProxyBypassRules ?? '',
+        ...managed,
+        deps.shellEnvironmentRevision(),
+        idOf(readingSource(provider))
+      ])
+    },
     accountUsage: async (provider, accountHome) => {
       const path = agentSessionAccountHomePath(accountHome)
       const service = deps.rateLimits()

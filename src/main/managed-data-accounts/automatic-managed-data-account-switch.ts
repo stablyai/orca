@@ -31,6 +31,7 @@ export type ManagedDataSwitchDeps = {
     'list' | 'environmentForAccount' | 'select' | 'onChanged'
   >
   stateKey: (now: number, extra: string) => string
+  cooldownKeys?: (now: number) => readonly string[]
   now: () => number
 }
 
@@ -85,6 +86,7 @@ export function createManagedDataSwitchAdapter(
     after: () => automaticAccountSwitchAfter(deps.settings(), provider),
     idle: () => true,
     stateKey: (now) => deps.stateKey(now, `:${profileRevision()}`),
+    ...(deps.cooldownKeys ? { cooldownKeys: deps.cooldownKeys } : {}),
     switch: async ({ cuts, isCurrent, commitAtCut }) => {
       profileRevision()
       let settings = deps.settings()
