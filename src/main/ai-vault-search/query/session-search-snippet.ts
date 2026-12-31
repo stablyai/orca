@@ -31,7 +31,8 @@ export type SessionSearchSnippet = {
   truncated: boolean
 }
 
-type MatchedSnippet = SessionSearchSnippet & { identifiersOnly?: boolean }
+type RenderedSnippet = SessionSearchSnippet & { highlighted?: boolean }
+type MatchedSnippet = RenderedSnippet & { identifiersOnly?: boolean }
 
 export const EMPTY_SNIPPET: SessionSearchSnippet = { text: '', truncated: false }
 
@@ -49,7 +50,8 @@ export function sessionSearchSnippet(
   }
   const tokens = proseTokensHolding(db, rowid, plan.terms)
   const prose = matchedSnippet(db, scope, rowid, orExpression(tokens))
-  return prose.text.includes(SESSION_SEARCH_SNIPPET_MARK_OPEN) ? prose : matched
+  // The text can hold literal brackets, so ask the renderer whether a highlight fitted.
+  return prose.highlighted ? prose : matched
 }
 
 /** Words as written, such as "login." or a path, with split pieces matching the most terms. */
@@ -57,7 +59,8 @@ function proseTokensHolding(db: SyncDatabase, rowid: number, terms: readonly str
   const row = db
     .prepare('SELECT user_text, assistant_text, tool_text FROM messages_fts WHERE rowid = ?')
     .get(rowid)
-  const wanted = terms.map((term) => term.toLowerCase())
+  // The index matches without accents, and split pieces have none.
+  const wanted = terms.map((term) => term.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase())
   let tokens: string[] = []
   let most = 1
   for (const token of new Set(indexTokens(Object.values(row ?? {}).join(' ')))) {
@@ -179,14 +182,16 @@ function splitMarks(marked: string, plain: string): SnippetPiece[] | null {
 }
 
 /** Count content code points only and discard any highlight crossing the character ceiling. */
-function renderSnippet(pieces: SnippetPiece[]): SessionSearchSnippet {
+function renderSnippet(pieces: SnippetPiece[]): RenderedSnippet {
   let text = ''
+  let highlighted = false
   let shown = 0
   let openedAt: number | null = null
   for (const piece of pieces) {
     if (piece.kind === 'mark') {
       const open = piece.value === MARK_OPEN
       openedAt = open ? text.length : null
+      highlighted ||= !open
       text += open ? SESSION_SEARCH_SNIPPET_MARK_OPEN : SESSION_SEARCH_SNIPPET_MARK_CLOSE
       continue
     }
@@ -197,7 +202,11 @@ function renderSnippet(pieces: SnippetPiece[]): SessionSearchSnippet {
       continue
     }
     text += points.slice(0, SNIPPET_MAX_CHARS - shown).join('')
-    return { text: openedAt === null ? text : text.slice(0, openedAt), truncated: true }
+    return {
+      text: openedAt === null ? text : text.slice(0, openedAt),
+      truncated: true,
+      highlighted
+    }
   }
-  return { text, truncated: false }
+  return { text, truncated: false, highlighted }
 }
