@@ -31416,6 +31416,7 @@
       "earlierRunQueued": "先前的排程執行仍在等待啟動，因此 Orca 略過了這次執行。",
       "mailSenderNotConfirmed": "有新郵件符合此規則，但 Orca 無法根據 Gmail 的檢查結果確認寄件者，因此已略過。",
       "chatMoveInProgress": "此聊天正在移轉中。未傳送訊息。",
+      "gitIndexLocked": "Git 的 index.lock 檔案正在阻擋此工作區，因此 Orca 略過了這次執行。請等待 Git 完成。如果此處沒有正在執行的 Git 指令，請刪除該檔案後再試。若要尋找該檔案，請在此工作區中執行：git rev-parse --git-path index.lock",
       "sessionBusy": "工作階段忙碌中",
       "precheckDidNotExit": "預檢未在 {{seconds}} 秒內結束。",
       "newWorkspaceDidNotStart": "新工作區及其代理程式未在 {{seconds}} 秒內啟動。",
