@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, readdir, realpath, stat } from 'node:fs/promises'
-import { isAbsolute, join, normalize } from 'node:path'
+import { mkdir, readdir, stat } from 'node:fs/promises'
+import { isAbsolute, join } from 'node:path'
 import { DEFAULT_REPO_BADGE_COLOR } from '#shared/repository/appearance/repo-badge-color'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -26,7 +26,10 @@ import type { RepoCreateFailure } from '#shared/repository/creation/repo-create-
 import { errorMessage } from '#shared/errors/error-message'
 import { getDefaultCreateProjectParent } from './default-create-project-parent'
 import { admitProjectFolder } from '../../wsl/host-lifecycle/wsl-offline-project-admission'
-import { withoutWin32Namespace } from '../../filesystem/win32-namespaced-project-path'
+import {
+  withoutDotSegments,
+  withoutWin32Namespace
+} from '../../filesystem/win32-namespaced-project-path'
 import { hasGitMarker } from '../files/server-browse/browse-git-repo-marker'
 
 type RuntimeRepositoryRegistrationDependencies = {
@@ -61,10 +64,6 @@ export class RuntimeRepositoryRegistrationController {
       const { assertExistingLocalFolder } =
         await import('../../workspaces/catalog/existing-local-folder')
       await assertExistingLocalFolder(path, store)
-      // A search returns files without the dots. Off Windows, `link/..` is the link target's parent, so only the disk can tell.
-      if (/(^|[\\/])\.\.?([\\/]|$)/.test(path)) {
-        path = process.platform === 'win32' ? normalize(path) : await realpath(path)
-      }
     }
     if (kind === 'git') {
       await awaitWindowsHostGitEnvironmentReady({ cwd: path })
@@ -87,7 +86,7 @@ export class RuntimeRepositoryRegistrationController {
         : ((await gitRepoAccessDenied(path)) ?? new Error(`Not a valid git repository: ${path}`))
     }
     // Store Git's resolved toplevel; symlink aliases/subfolders hide the main checkout as external.
-    const repoPath = gitInfo?.rootPath ?? path
+    const repoPath = await withoutDotSegments(gitInfo?.rootPath ?? path)
     const sameHostRepos = (): Repo[] =>
       store.getRepos().filter((repo) => runtimeRepoIsRegistrationCandidate(repo, executionHostId))
     // Resolved toplevel lets symlink aliases find existing registrations.
