@@ -1,5 +1,12 @@
 import React, { useRef } from 'react'
-import { DndContext, PointerSensor, closestCenter, useSensor, useSensors } from '@dnd-kit/core'
+import {
+  DndContext,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type CollisionDetection
+} from '@dnd-kit/core'
 import {
   SortableContext,
   arrayMove,
@@ -43,6 +50,27 @@ type Recorder = {
 }
 
 const TAB_BAR_CUSTOMIZER_POINTER_SENSOR_OPTIONS = { activationConstraint: { distance: 4 } }
+const DROP_OUTSIDE_SLOP_PX = 24
+
+// Why: closestCenter always finds a row, so a drop far outside the menu would hide or reorder the item.
+const closestCenterWithinMenu: CollisionDetection = (args) => {
+  const pointer = args.pointerCoordinates
+  const menu = args.droppableContainers
+    .find((container) => container.node.current)
+    ?.node.current?.closest('[data-slot="dropdown-menu-sub-content"]')
+  if (pointer && menu) {
+    const rect = menu.getBoundingClientRect()
+    if (
+      pointer.x < rect.left - DROP_OUTSIDE_SLOP_PX ||
+      pointer.x > rect.right + DROP_OUTSIDE_SLOP_PX ||
+      pointer.y < rect.top - DROP_OUTSIDE_SLOP_PX ||
+      pointer.y > rect.bottom + DROP_OUTSIDE_SLOP_PX
+    ) {
+      return []
+    }
+  }
+  return closestCenter(args)
+}
 
 export function TabBarCreateRowCustomizer({
   visible,
@@ -185,7 +213,7 @@ export function TabBarCreateRowCustomizer({
       </div>
       <DndContext
         sensors={sensors}
-        collisionDetection={closestCenter}
+        collisionDetection={closestCenterWithinMenu}
         onDragEnd={({ active, over }) => {
           if (!over || active.id === over.id) {
             return
