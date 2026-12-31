@@ -1,14 +1,16 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdir, open, readdir, readFile, rm } from 'node:fs/promises'
+import { mkdir, open, readdir, readFile, realpath, rm } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 import type {
   ManagedSkillInstall,
   SkillPlacementResult
-} from '../../../shared/skills/installation/skill-install-contract'
+} from '#shared/skills/installation/skill-install-contract'
 import { isPlainRecord } from '#shared/validation/plain-record'
 import type { SkillInstalledFileMode } from '../filesystem/skill-install-filesystem'
 import { nativeSkillInstallFilesystem } from '../filesystem/skill-install-filesystem'
 import { renameWithWindowsRetry } from '../../filesystem/windows-rename-retry'
+import { stablePathId } from '../discovery/skill-discovery-classification'
+import { isWslBackedPath } from '../../wsl/filesystem/wsl-mapped-drive-last-known-read'
 
 export type SkillInstallReceiptV1 = {
   schemaVersion: 1
@@ -108,6 +110,34 @@ export function parseStoredSkillReceipt(
     : null
 }
 
+// Same identity as native discovery's row id, so Share matches this install, not a namesake.
+async function discoveredSkillIds(receipt: SkillInstallReceiptV1): Promise<string[]> {
+  const directories = [
+    receipt.canonicalPath,
+    // An independent copy is its own discovery row; an alias resolves to the canonical path.
+    ...receipt.placements
+      .filter(
+        (placement) =>
+          placement?.topology === 'independent-copy' &&
+          (placement.status === 'installed' || placement.status === 'unchanged') &&
+          typeof placement.path === 'string'
+      )
+      .map((placement) => placement.path)
+  ]
+  const ids = await Promise.all(
+    directories.map(async (directory) => {
+      const skillFilePath = join(directory, 'SKILL.md')
+      // The stopped-distro check covers only the canonical path; resolving a copy could start a distro.
+      const canonicalPath =
+        directory !== receipt.canonicalPath && isWslBackedPath(directory)
+          ? skillFilePath
+          : await realpath(skillFilePath).catch(() => skillFilePath)
+      return stablePathId(canonicalPath)
+    })
+  )
+  return [...new Set(ids)].slice(0, 64)
+}
+
 export async function listManagedSkillInstalls(
   stateDirectory: string,
   options?: {
@@ -141,6 +171,11 @@ export async function listManagedSkillInstalls(
           : await nativeSkillInstallFilesystem
               .observeSkill(parsed.canonicalPath, parsed.fileModes)
               .catch(() => null)
+      const state = observed
+        ? observed.observedDigest === parsed.packageDigest
+          ? 'unchanged'
+          : 'modified'
+        : 'missing'
       return {
         name: basename(parsed.canonicalPath),
         packageId: parsed.packageId,
@@ -152,11 +187,11 @@ export async function listManagedSkillInstalls(
         installedAt: parsed.installedAt,
         ...(parsed.providers ? { providers: parsed.providers } : {}),
         ...(unchecked ? { unchecked } : {}),
-        state: observed
-          ? observed.observedDigest === parsed.packageDigest
-            ? 'unchanged'
-            : 'modified'
-          : 'missing'
+        // WSL discovery hashes the Linux path, which this side cannot name, so Share matches by name.
+        ...(unchecked || parsed.wslDistro || state === 'missing'
+          ? {}
+          : { discoveredSkillIds: await discoveredSkillIds(parsed) }),
+        state
       }
     })
   )

@@ -10,7 +10,7 @@ export const WslDistroNameSchema = lazyZodSchema(() =>
 )
 
 /** Lowercase unbraced Lxss registration GUID. Distro names can be reused; unregister/import changes this identity. */
-export const WslDistroIdSchema = lazyZodSchema(() =>
+const WslDistroIdSchema = lazyZodSchema(() =>
   z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
 )
 

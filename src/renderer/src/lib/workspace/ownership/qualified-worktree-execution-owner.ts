@@ -1,12 +1,12 @@
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import {
   canonicalExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   resolveWorktreeExecutionHost,
   type ExecutionHostOwnerRow
-} from '../../../../../shared/execution-host/worktree-execution-host-resolution'
+} from '#shared/execution-host/worktree-execution-host-resolution'
 import {
   findIndexedWorktreeOwnerForHost,
   resolveIndexedWorktreeOwner

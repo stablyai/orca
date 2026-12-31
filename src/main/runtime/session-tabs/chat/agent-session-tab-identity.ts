@@ -1,10 +1,10 @@
 import { normalizeMobileSessionTabSelection } from '../layout/mobile-session-tab-selection'
-import { isReopenedChatTabId } from '../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
+import { isReopenedChatTabId } from '#shared/agent-session/view/structured-agent-session-host-tab-id'
 import { randomUUID } from 'node:crypto'
-import { isAgentSessionSurfaceTabId } from '../../../../shared/agent-session/view/agent-session-surface-tab-id'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { isAgentSessionSurfaceTabId } from '#shared/agent-session/view/agent-session-surface-tab-id'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { namesSameLocalWorktreePath } from '../../../../shared/worktree/id'
+import { namesSameLocalWorktreePath } from '#shared/worktree/id'
 
 const REOPENED_TAB_PREFIX = 'agent-chat-tab-v1-'
 

@@ -18,7 +18,7 @@ import { resolveGitHubPRStackMergeDecision } from '../../github/pull-requests/me
 import type { SourceControlCommitAreaPrimaryActionDecision } from './source-control-primary-action-decision-types'
 
 // What the branch's hosted review creation offers once nothing local is left to do.
-export type SourceControlNextStepReviewCreation = 'unavailable' | 'create' | 'push_and_create'
+type SourceControlNextStepReviewCreation = 'unavailable' | 'create' | 'push_and_create'
 
 export type SourceControlNextStepReview =
   | { kind: 'loading' }
@@ -27,7 +27,7 @@ export type SourceControlNextStepReview =
   | { kind: 'gitlab'; review: GitLabMRMergeStateInput; failedChecks: number; pendingChecks: number }
   | { kind: 'gitea'; review: GiteaPRMergeStateInput; failedChecks: number; pendingChecks: number }
 
-export type SourceControlNextStepInputs = {
+type SourceControlNextStepInputs = {
   // Desktop's commit-area decision: commit, stage, push, pull, sync or publish.
   local: SourceControlCommitAreaPrimaryActionDecision
   conflictOperation: GitConflictOperation | null | undefined

@@ -10,14 +10,15 @@ import { rawGuestSender, type GuestCdpCommandOptions } from './guest-cdp-raw-sen
 import { isEmbedderSizedScreencastGuest } from '../screencast/browser-screencast-guest-view-limit'
 import { runDebuggerCommandWithTimeout } from '../screencast/browser-screencast-debugger-command'
 import type { WebContents } from 'electron'
-import type { BrowserViewportOverride } from '../../../../shared/browser/workspaces/browser-workspace-types'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import type { BrowserViewportOverride } from '#shared/browser/workspaces/browser-workspace-types'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { BrowserError } from '../../browser-error'
 import {
   captureOffscreenPage,
   changeOffscreenPageViewport
 } from '../../backends/offscreen-page-viewport-capture-gate'
 import { withAgentInputInjection } from '../input/agent-input-injection'
+import { sendFrameSessionMouseInput } from '../input/frame-session-mouse-input'
 import { invalidateWheelRouteCache } from '../input/cross-site-frame-wheel-flush'
 import {
   prepareOffscreenPagePointerInput,
@@ -119,10 +120,12 @@ export function sendGuestCdpCommand(
       )
     }
     const inputParams = prepareGuestCdpInput(guest, method, params, sessionId)
-    if (method === 'Input.dispatchMouseEvent' && sessionId === undefined && inputParams) {
-      return sendOffscreenPagePointerInput(guest, sendRaw, inputParams, {
-        readDeviceMetricsEpoch: () => readGuestDeviceMetricsEpoch(guest)
-      })
+    if (method === 'Input.dispatchMouseEvent' && inputParams) {
+      return sessionId === undefined
+        ? sendOffscreenPagePointerInput(guest, sendRaw, inputParams, {
+            readDeviceMetricsEpoch: () => readGuestDeviceMetricsEpoch(guest)
+          })
+        : sendFrameSessionMouseInput(guest, sendRaw, inputParams, sessionId)
     }
     return sendRaw(method, inputParams, sessionId)
   }

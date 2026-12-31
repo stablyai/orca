@@ -4,11 +4,11 @@ import type { StructuredLaunchFailure } from './structured-agent-session-launch-
 import type {
   StructuredAgentSessionForkSource,
   StructuredAgentSessionResumeSource
-} from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
+} from '#shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   hasStructuredAgentLaunchCancellationTombstonePersisted,
   readStructuredAgentLaunchRecord

@@ -8,7 +8,7 @@ import { sayNativeChatSessionOptionTranslated as say } from '../native-chat/sess
 import type {
   AgentPickerDraft,
   AgentPickerEntry
-} from '../../../../shared/agent-launch/picker/agent-launch-picker'
+} from '#shared/agent-launch/picker/agent-launch-picker'
 import { AgentLaunchSetupPanel } from './AgentLaunchSetupPanel'
 import {
   agentLaunchSetupSummaryParts,

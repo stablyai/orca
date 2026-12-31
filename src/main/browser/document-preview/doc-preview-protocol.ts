@@ -1,13 +1,13 @@
 import { session } from 'electron'
-import { DOC_PREVIEW_CONTENT_SECURITY_POLICY } from '../../../shared/document-preview/doc-preview-content-security-policy'
+import { DOC_PREVIEW_CONTENT_SECURITY_POLICY } from '#shared/document-preview/doc-preview-content-security-policy'
 import {
   DOC_PREVIEW_PARTITION,
   DOC_PREVIEW_SCHEME,
   parseDocPreviewUrl
-} from '../../../shared/document-preview/doc-preview-scheme'
+} from '#shared/document-preview/doc-preview-scheme'
 import { installBrowserSessionPartitionPoliciesSync } from '../sessions/partition-policies/browser-session-partition-policies'
 import { holdBrowserSessionWebRequest } from '../sessions/requests/browser-session-web-request-owner'
-import { MAX_FILE_RANGE_READ_BYTES } from '../../../shared/file-content/file-range-read'
+import { MAX_FILE_RANGE_READ_BYTES } from '#shared/file-content/file-range-read'
 
 let docPreviewSession: Electron.Session | null = null
 

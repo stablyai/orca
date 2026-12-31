@@ -6,7 +6,7 @@ import {
 import type { ResumeRun } from '../runs/native-chat-resume-run'
 import { resumeRunView } from '../runs/native-chat-resume-run-view'
 
-export type ResumeToastRowState = 'stopped' | 'resuming' | 'resumed' | 'needs-you'
+type ResumeToastRowState = 'stopped' | 'resuming' | 'resumed' | 'needs-you'
 
 export type ResumeToastRow = Readonly<{
   candidate: ResumeCandidate

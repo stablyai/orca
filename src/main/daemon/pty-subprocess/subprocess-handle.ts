@@ -191,12 +191,15 @@ export function createDaemonPtySubprocessHandle(args: {
     // Windows proves the agent pid on a full read; POSIX reads carry it in their evidence instead.
     foregroundAgent: () => (process.platform === 'win32' ? foreground.cachedAgent() : null),
     pendingForegroundRefresh: foreground.pendingForegroundRefresh,
-    write: (data) => {
+    write: (data): void | false => {
       if (dead || ioFailed || masterRetired) {
         return
       }
       try {
-        proc.write(data)
+        const result: unknown = proc.write(data)
+        if (rustPtyMeta && result === false) {
+          return false
+        }
       } catch (error) {
         failIo('write', error)
       }

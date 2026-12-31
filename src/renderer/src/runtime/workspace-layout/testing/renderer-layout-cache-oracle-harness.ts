@@ -11,7 +11,7 @@ import {
   diffJsonValues,
   diffStringSets,
   MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
-} from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
+} from '#shared/workspace-layout/layout-cache-oracle-diff'
 import { isTabPaneTreeHeld } from '../intents/layout-owner-pane-tree-holds'
 import {
   fullLayoutFrameBuildPatch,

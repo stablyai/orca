@@ -7,7 +7,7 @@ import type {
   MobileRichMarkdownEditorTransport
 } from './mobile-rich-markdown-editor-contract'
 
-export function normalizeExternalEditorUrl(value: string): string | null {
+function normalizeExternalEditorUrl(value: string): string | null {
   const url = value.trim()
   if (!url) {
     return null
@@ -32,7 +32,7 @@ export function normalizeExternalEditorUrl(value: string): string | null {
   }
 }
 
-export type RichMarkdownEditorLinkAction =
+type RichMarkdownEditorLinkAction =
   | { kind: 'external'; url: string }
   | { kind: 'file'; pathText: string }
   | { kind: 'none' }
@@ -49,6 +49,7 @@ export function classifyRichMarkdownEditorLink(rawUrl: string): RichMarkdownEdit
 
 export function useMobileRichMarkdownEditorController({
   content,
+  savedFrom,
   editable,
   onChange,
   onFormatStateChange,
@@ -70,10 +71,15 @@ export function useMobileRichMarkdownEditorController({
   )
 
   useEffect(() => {
-    if (readyRef.current && currentEditorContentRef.current !== content) {
-      applyContent(content)
+    if (!readyRef.current || currentEditorContentRef.current === content) {
+      return
     }
-  }, [applyContent, content])
+    if (currentEditorContentRef.current === savedFrom) {
+      currentEditorContentRef.current = content
+      return
+    }
+    applyContent(content)
+  }, [applyContent, content, savedFrom])
 
   useEffect(() => {
     if (readyRef.current) {

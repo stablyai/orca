@@ -22,7 +22,7 @@ import type { RuntimeDesktopSurface } from '../runtime/construction/runtime-desk
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 
 export function createBackendNoticeSurface(
-  notifyHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<void>,
+  askHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>,
   readAway: (signal: AbortSignal) => Promise<unknown>
 ): Pick<
   RuntimeDesktopSurface,
@@ -30,16 +30,13 @@ export function createBackendNoticeSurface(
 > {
   return {
     translateNotification: translateMain,
-    showNotification(notice) {
-      // Plugin requests have no owner notice id and still require a synchronous result.
-      if (!notice.id) {
-        return false
-      }
-      void notifyHost({ op: 'desktopNotice', notice: { ...notice, id: notice.id } })
-      return true
-    },
+    showNotification: (notice) =>
+      askHost({ op: 'desktopNotice', notice }).then(
+        (shown) => shown === true,
+        () => false
+      ),
     removeNotifications(paneKey, ids) {
-      void notifyHost({ op: 'removeNotices', paneKey, ids })
+      void askHost({ op: 'removeNotices', paneKey, ids }).catch(() => {})
     },
     async requestDesktopAway(signal) {
       const deadline = AbortSignal.any([signal, AbortSignal.timeout(5 * 60_000)])

@@ -43,6 +43,75 @@ it('matches across styled text runs but never across an inline object', () => {
   ])
 })
 
+it('numbers list items as the doc shows them', () => {
+  const item = (content: string, listId?: string, nestingLevel?: number) => ({
+    paragraph: {
+      elements: [{ textRun: { content: `${content}\n` } }],
+      ...(listId ? { bullet: { listId, nestingLevel } } : {})
+    }
+  })
+  const numbered = {
+    listProperties: { nestingLevels: [{ glyphType: 'DECIMAL' }, { glyphType: 'ALPHA' }] }
+  }
+  const fromZero = (glyphType: string) => ({
+    listProperties: { nestingLevels: [{ glyphType, startNumber: 0 }] }
+  })
+  const doc = DocumentSchema.parse({
+    documentId: 'runbook',
+    tabs: [
+      {
+        documentTab: {
+          lists: {
+            steps: numbered,
+            checks: numbered,
+            options: fromZero('ALPHA'),
+            phases: fromZero('DECIMAL'),
+            notes: {}
+          },
+          body: {
+            content: [
+              item('Stop', 'steps'),
+              item('Back up', 'steps'),
+              item('Database', 'steps', 1),
+              item('Files', 'steps', 1),
+              item('Restart', 'steps'),
+              item('Web', 'steps', 1),
+              item('If step 2 fails, stop.'),
+              item('Tell the team', 'steps'),
+              item('Logs', 'checks'),
+              item('Alerts', 'checks'),
+              item('Retry', 'options'),
+              item('Roll back', 'options'),
+              item('Plan', 'phases'),
+              item('Build', 'phases'),
+              item('Bullet', 'notes'),
+              item('Bullet', 'notes')
+            ]
+          }
+        }
+      }
+    ]
+  })
+  expect(renderDocument(doc).text.split('\n')).toEqual([
+    '1. Stop',
+    '2. Back up',
+    '  1. Database',
+    '  2. Files',
+    '3. Restart',
+    '  1. Web',
+    'If step 2 fails, stop.',
+    '4. Tell the team',
+    '1. Logs',
+    '2. Alerts',
+    '1. Retry',
+    '2. Roll back',
+    '0. Plan',
+    '1. Build',
+    '- Bullet',
+    '- Bullet'
+  ])
+})
+
 it('reads person and date chips while edits still split text at them', () => {
   const doc = DocumentSchema.parse({
     documentId: 'handoff',

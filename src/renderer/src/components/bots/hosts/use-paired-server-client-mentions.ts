@@ -7,15 +7,15 @@ import { z } from 'zod'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   PairedServerServersResult,
   type PairedServerListItem
-} from '../../../../../shared/rpc-contract/paired-server-asks-params'
+} from '#shared/rpc-contract/paired-server-asks-params'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { useLiveBotHostIds } from '@/lib/bot-host-views'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { createPairedServerHostStore } from '../../../../../shared/bots/hosts/paired-server-host-store'
+import { createPairedServerHostStore } from '#shared/bots/hosts/paired-server-host-store'
 import { botMentionServer } from './bot-mention-server'
 import { resolvePairedServerClients, type PairedServerHostRead } from './paired-server-host-match'
 import { readsPairedServerAsks } from './paired-server-read-hosts'

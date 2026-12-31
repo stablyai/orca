@@ -44,7 +44,7 @@ function endRemoteAsk(db: OrchestrationDb, messageId: string, ended: 'unanswered
 export function remoteAskNotices(runtime: RemoteOwnedRuntime, taker: string): QuestionNoticeWriter {
   const db = runtime.parts.orchestration.getOrchestrationDb()
   const dropped = taker.startsWith('dropped:') ? taker.slice('dropped:'.length) : null
-  return ({ messageId }) => {
+  return ({ messageId, takerStillReads }) => {
     const question = getRemoteOwnedQuestion(db, messageId)
     if (!question) {
       return 'told'
@@ -55,10 +55,14 @@ export function remoteAskNotices(runtime: RemoteOwnedRuntime, taker: string): Qu
       endRemoteAsk(db, messageId, 'dropped')
       return 'told'
     }
+    if (dropped === null && question.held === 1) {
+      return 'held'
+    }
     if (sending.has(messageId)) {
       return 'sending'
     }
     sending.add(messageId)
+    const why = dropped ?? (takerStillReads ? 'turn-ended' : 'unanswered')
     // A reset while it was out leaves nothing here to record.
     const ended = (outcome: 'unanswered' | 'dropped') => {
       if (runtime.parts.orchestration.getOrchestrationDb() === db) {
@@ -73,7 +77,7 @@ export function remoteAskNotices(runtime: RemoteOwnedRuntime, taker: string): Qu
         params: {
           to: `dispatch:${question.dispatch_id}`,
           subject: 'Re: Question',
-          body: workerAskNoticeText(question.run_id, dropped ?? 'unanswered'),
+          body: workerAskNoticeText(question.run_id, why),
           type: 'status',
           threadId: messageId
         },

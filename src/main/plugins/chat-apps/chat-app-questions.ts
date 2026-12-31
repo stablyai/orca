@@ -220,7 +220,7 @@ export class ChatAppQuestions {
     deliveryId: string,
     { asker, reply }: ConnectorStartInput,
     message: ChatIncoming,
-    mayAnswer: boolean
+    mayAnswer: () => boolean
   ): Promise<boolean> {
     const { replyTo, sender, sentAt, addressed } = message
     const { kind, account } = parsePluginConversation(key.externalId)
@@ -235,7 +235,7 @@ export class ChatAppQuestions {
       replyTo.id === card?.at.message &&
       message.chat.id === card.at.chat
     const answers = (card: Card) =>
-      mayAnswer &&
+      mayAnswer() &&
       !sender.bot &&
       (replyTo
         ? isReplyTo(card)
@@ -277,6 +277,7 @@ export class ChatAppQuestions {
       deliveryId,
       message: { text, asker, reply },
       mayAnswer: answers,
+      mayStillAnswer: mayAnswer,
       sendsItself: ({ isAside }) => isAside,
       choice,
       retire: this.retire,
@@ -299,7 +300,8 @@ export class ChatAppQuestions {
     seam: ExternalConversationSeam,
     { id: account, appName, binding }: ChatAppInboxAccount,
     { id, at, button, sender }: ChatPress,
-    roleNow: () => SenderRole | null
+    roleNow: () => SenderRole | null,
+    mayStillAnswer: () => boolean
   ): Promise<ChatPressed> {
     const [token = ''] = button.split('-')
     const card = this.cards.find(token) ?? (await this.onTheWay.get(token))
@@ -340,7 +342,8 @@ export class ChatAppQuestions {
           text: choice.label,
           context: []
         },
-        reply: { account: localReplyAccount(key)!, bindingId: binding }
+        reply: { account: localReplyAccount(key)!, bindingId: binding },
+        mayStillAnswer
       })
       if (result.outcome !== 'accepted') {
         // Whoever was faster says so in the post.
@@ -430,6 +433,8 @@ export class ChatAppQuestions {
     const choices = takesTypedChoice(prompt) ? prompt.options : undefined
     const takesWords = choices || (prompt.kind === 'unsupported' && prompt.byReply)
     const asksIn = this.linkedTo(conversation)
+    // It may close while the post waits for another one of the chat.
+    const before = async () => isOpen()
     // The same post again: an app may have it already, and knows it by its id.
     const again = async (afterMs = LATER_MS) => {
       await delay(Math.min(Math.max(afterMs, 1_000), HOUR_MS))
@@ -449,12 +454,13 @@ export class ChatAppQuestions {
     const shown = decides ? (whole ?? NOT_SHOWN) : text
     const inWords = masked ? text : [shown, list, how].filter(Boolean).join('\n\n')
     const beside = decides || isAllOnButtons(options) ? shown : `${shown}\n\n${list}`
-    const pressed = buttons && (await this.say(externalId, beside, { asksIn, again, buttons }))
+    const pressed =
+      buttons && (await this.say(externalId, beside, { asksIn, again, before, buttons }))
     const hasButtons = pressed !== undefined && pressed.kind !== 'never'
     const byReply = inReply(buttons ? null : whole, options, token, limits, isDirect)
     const result = hasButtons
       ? pressed
-      : await this.say(externalId, byReply?.said ?? inWords, { asksIn, again })
+      : await this.say(externalId, byReply?.said ?? inWords, { asksIn, again, before })
     const { chat = state.chatNow(account, first) } = result
     if (chat !== state.chatNow(account, first)) {
       // The group got its new id meanwhile, and nobody can answer in the old one.
