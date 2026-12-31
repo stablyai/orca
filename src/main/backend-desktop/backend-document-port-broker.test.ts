@@ -381,9 +381,16 @@ it('rejects and closes ports smuggled on an unrelated call or a companion start'
     const { rpc } = openDocument(role)
     const transfer = createMockPortPair().rendererSide
     const channel = role === 'main' ? 'git:status' : 'speech:startDictation'
-    await expect(
-      rpc.call('runtime-ipc.invoke', { channel, args: [] }, undefined, { transfer })
-    ).rejects.toThrow('Invalid document port transfer')
+    // Force the transfer through the wait queue as well as immediate delivery.
+    const busy =
+      role === 'main'
+        ? Array.from({ length: 256 }, () =>
+            rpc.call('runtime-ipc.invoke', { channel: 'git:status', args: [] })
+          )
+        : []
+    const call = rpc.call('runtime-ipc.invoke', { channel, args: [] }, undefined, { transfer })
+    await expect(call).rejects.toThrow('Invalid document port transfer')
+    await Promise.all(busy)
     expect(transfer.closed).toBe(true)
     rpc.close()
   }

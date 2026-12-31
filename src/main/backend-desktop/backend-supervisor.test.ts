@@ -401,22 +401,26 @@ describe('BackendSupervisor runtime role state machine', () => {
     expect(delivered).toEqual(['last words', 'closed'])
   })
 
-  it('keeps a replacement speech model out until the old process is confirmed gone even without exit', async () => {
+  it('allows CPU fallback immediately but holds a new core until the old recognizer is gone', async () => {
     const start = { op: 'start', id: 1, cpuOnly: true }
     const old = createBackendSpeechProcesses(new state.FakeChild(), () => true)
-    await old.handle(start)
+    await old.handle({ ...start, cpuOnly: false })
     const speech = state.children[0]
     speech.pid = 2147483647
     speech.emit('spawn')
     speech.kill.mockImplementation(() => true)
+    void old.handle({ op: 'stop', id: 1 })
+    await old.handle({ ...start, id: 2 })
+    expect(state.children).toHaveLength(2)
+    state.children[1].emit('exit', 0)
     old.dispose()
     const next = createBackendSpeechProcesses(new state.FakeChild(), () => true)
     const replacement = next.handle(start)
     await vi.advanceTimersByTimeAsync(0)
-    expect(state.children).toEqual([speech])
+    expect(state.children).toHaveLength(2)
     await vi.advanceTimersByTimeAsync(1000)
     await replacement
-    expect(state.children[1].posted[0].message).toBe('speech-control')
+    expect(state.children[2].posted[0].message).toBe('speech-control')
     next.dispose()
   })
 
