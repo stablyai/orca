@@ -14,7 +14,6 @@ import {
 } from './config-toml-key-path'
 import { findProjectTrustLevelEntries } from '../../trust/toml/config-toml-project-trust-level'
 import { CODEX_HOOK_TRUST_KEY, isTomlContentLine } from './config-toml-syntax'
-import '../../trust/toml/config-toml-trust'
 import {
   codexTrustSourcePathsEqual as codexHookSourcePathsEqual,
   getResolvedHomeCodexHookSourcePath,
