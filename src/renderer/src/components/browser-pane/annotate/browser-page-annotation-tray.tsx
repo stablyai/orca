@@ -1,5 +1,5 @@
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
-import { useId, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import {
   ChevronDown,
   ChevronRight,
@@ -88,25 +88,49 @@ export function BrowserPageAnnotationTray({
     editImages.resetImages()
   }
 
-  const canSaveEdit = Boolean(editComment.trim()) && !editImages.saving
-  const handleSaveEdit = (): void => {
-    if (!canSaveEdit || !editingAnnotationId) {
-      return
-    }
-    handleUpdateBrowserAnnotation(
-      editingAnnotationId,
-      editComment.trim(),
-      editIntent,
-      editImages.imagePaths
-    )
-    handleCancelEdit()
-  }
   const editedAnnotation = browserAnnotations.find(({ id }) => id === editingAnnotationId)
   const hasUnsavedEdit =
     editedAnnotation !== undefined &&
+    Boolean(editComment.trim()) &&
     (editComment.trim() !== editedAnnotation.comment ||
       editIntent !== editedAnnotation.intent ||
       editImages.imagePaths.join('\n') !== (editedAnnotation.imagePaths ?? []).join('\n'))
+  const canSaveEdit = Boolean(editComment.trim()) && !editImages.saving
+  const handleSaveEdit = (): void => {
+    if (editedAnnotation && hasUnsavedEdit) {
+      handleUpdateBrowserAnnotation(
+        editedAnnotation.id,
+        editComment.trim(),
+        editIntent,
+        editImages.imagePaths
+      )
+    }
+    // A picture that is still being saved arrives in the open edit.
+    if (canSaveEdit) {
+      handleCancelEdit()
+    }
+  }
+
+  const editFormRef = useRef<HTMLDivElement>(null)
+  const saveWhenMovingOn = useEffectEvent((focused: EventTarget | null) => {
+    if (
+      focused instanceof Element &&
+      !editFormRef.current?.contains(focused) &&
+      // The user can look at the page while writing; a picture's preview returns to the edit.
+      !focused.closest('webview, [role="dialog"]')
+    ) {
+      handleSaveEdit()
+    }
+  })
+  useEffect(() => {
+    if (!hasUnsavedEdit) {
+      return
+    }
+    // Send, Copy and the pencil of another note must see the typed text, also after a click on the page.
+    const onFocusIn = (event: FocusEvent): void => saveWhenMovingOn(event.target)
+    document.addEventListener('focusin', onFocusIn)
+    return () => document.removeEventListener('focusin', onFocusIn)
+  }, [hasUnsavedEdit])
   // Another tool, tab or workspace takes the list away.
   useSaveOnClose(hasUnsavedEdit ? handleSaveEdit : null)
 
@@ -229,20 +253,9 @@ export function BrowserPageAnnotationTray({
                 </div>
                 {isEditing ? (
                   <div
+                    ref={editFormRef}
                     className="min-w-0 flex-1"
                     data-slot="annotation-edit"
-                    onBlur={({ currentTarget, relatedTarget }) => {
-                      // Send, Copy and the pencil of another note must see the typed text. A click on the page
-                      // has no target, and an image preview returns here.
-                      if (
-                        hasUnsavedEdit &&
-                        relatedTarget &&
-                        !currentTarget.contains(relatedTarget) &&
-                        !relatedTarget.closest('[role="dialog"]')
-                      ) {
-                        handleSaveEdit()
-                      }
-                    }}
                     onKeyDown={(event) => {
                       // Why: useGrabMode's bail-out lets this reach any focused child; an image preview's portal only closes itself.
                       if (
@@ -272,7 +285,9 @@ export function BrowserPageAnnotationTray({
                         if (isScreenSubmitShortcut(event)) {
                           event.preventDefault()
                           event.stopPropagation()
-                          handleSaveEdit()
+                          if (canSaveEdit) {
+                            handleSaveEdit()
+                          }
                         }
                       }}
                     />
