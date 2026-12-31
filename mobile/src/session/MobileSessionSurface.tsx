@@ -138,10 +138,7 @@ export function MobileSessionSurface({
       ? Math.max(0, (layout.width - layout.contentMaxWidth) / 2)
       : 0
   return (
-    <View
-      ref={setMobileSessionRootRef}
-      style={[styles.container, margin > 0 && { paddingHorizontal: margin }]}
-    >
+    <View ref={setMobileSessionRootRef} style={styles.container}>
       <MobileSessionSidebarStage
         sidebar={sidebar}
         cardLabel={
@@ -165,7 +162,11 @@ export function MobileSessionSurface({
           tabId={controller.tabState.activeSessionTabId}
           step={controller.fileActions.chatReturn.stepRef}
         >
-          <KeyboardYieldingHeader column={columnRef} keeps={controller.screenLayout.insets.top}>
+          <KeyboardYieldingHeader
+            column={columnRef}
+            keeps={controller.screenLayout.insets.top}
+            margin={margin}
+          >
             <MobileSessionHeader
               controller={controller}
               summaries={summaries}
@@ -186,6 +187,7 @@ export function MobileSessionSurface({
                       <MobileSessionContentRow
                         controller={controller}
                         columnRef={columnRef}
+                        margin={margin}
                         motion={motion}
                         connectionIssue={connectionIssue}
                       />

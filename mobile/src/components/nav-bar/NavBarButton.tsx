@@ -125,7 +125,12 @@ export function NavBarButton({
   const draw = (Drawn: ComponentType<IconProps>) => (
     <Drawn
       size={iconSize}
-      color={iconColor ?? (prominent && !disabled ? colors.onAccent : colors.textPrimary)}
+      color={
+        // As the strip's picked tab.
+        inRail && active
+          ? colors.accentBlue
+          : (iconColor ?? (prominent && !disabled ? colors.onAccent : colors.textPrimary))
+      }
       strokeWidth={(ICON_STROKE * LUCIDE_BOX) / iconSize}
     />
   )
@@ -161,7 +166,7 @@ export function NavBarButton({
             styles.button,
             size !== NAV_BAR_BUTTON_SIZE && { width: size, height: size },
             place === 'bar' && styles.glass,
-            active && styles.active,
+            active && (inRail ? { backgroundColor: colors.translucentFill } : styles.active),
             prominent && (disabled ? styles.prominentOff : styles.prominent),
             pressFeedbackStyle('glass', pressed, { fill: colors.translucentFill, reduceMotion })
           ]}

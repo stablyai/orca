@@ -14,8 +14,7 @@ import {
   MobileSessionHeaderMoreMenu,
   type MobileSessionHeaderMoreMenuController
 } from './MobileSessionHeaderMoreMenu'
-import { useIsStepping } from '../navigation/open-beside'
-import { useAgentViewSwitch } from './use-agent-view-switch'
+import { useAgentViewSwitch, useSwitchInMenu } from './use-agent-view-switch'
 import { MobileSessionTitleBlock, sessionTitleTabMark } from './MobileSessionTitleBlock'
 import { MobileSessionTabMark } from './tabs/MobileSessionTabMark'
 import { isForkedChatTab, type MobileSessionTabSummary } from './tabs/mobile-session-tab-rows'
@@ -80,10 +79,10 @@ const AgentViewButton = asNavBarButton(function AgentViewButton({
 }) {
   const { showNativeChat } = controller.nativeChat.nativeChatController
   const overKeyboard = useNavRailRoomOverKeyboard() !== null
-  const stepping = useIsStepping()
+  const inMenu = useSwitchInMenu(controller.screenLayout.canDockPanel)
   const view = useAgentViewSwitch(controller)
-  // Over the keyboard the strip holds Back and what the message needs, one button each; beside Feed's steps it is in ⋯.
-  if (!view || stepping || (overKeyboard && showNativeChat)) {
+  // Over the keyboard the strip holds Back and what the message needs, one button each; with the strip full it is in ⋯.
+  if (!view || inMenu || (overKeyboard && showNativeChat)) {
     return null
   }
   return (
