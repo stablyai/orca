@@ -14,7 +14,7 @@ import {
   type RuntimePtyWorktreeRecord
 } from '../../terminal/records/runtime-terminal-state-records'
 
-export type StatusTabListLookupHost = {
+type StatusTabListLookupHost = {
   getBots(): Bot[]
   getChatPerson(sessionId: string): TabPerson
   getPtyIdForHandle(handle: string): string | null

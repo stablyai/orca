@@ -30,8 +30,8 @@ import { BotItemAnswerSentContext } from '@/components/bots/items/questions/bot-
 import { BotItemOfflineContext } from '@/components/bots/items/bot-item-offline-context'
 import { BotItemLinkOpenedContext } from '@/components/bots/items/links/bot-item-link-opened'
 import { ActivityItemLinkBotContext } from '@/components/native-chat/markdown/native-chat-markdown-item-links'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItem } from '../../../../../shared/bots/items/bot-items'
+import type { Bot } from '#shared/bot-types'
+import type { BotItem } from '#shared/bots/items/bot-items'
 import {
   activityPopoverCollisionPadding,
   readAppHeaderHeight

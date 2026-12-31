@@ -1,4 +1,4 @@
-import { throwIfSignalAborted } from '../../../../src/shared/concurrency/abort-signal-reason'
+import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
 import { isLogicalClientCutoverError } from '../connection/logical-client-cutover-error'
 import type { RpcClient } from './rpc-client-contract'
 import { waitForRpcClientReconnected } from './rpc-client-reconnect-wait'

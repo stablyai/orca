@@ -1,11 +1,11 @@
 import { useCallback, useContext, useRef, useSyncExternalStore } from 'react'
-import type { AgentMessageSource } from '../../../../../../src/shared/agent-session/journal/agent-session-message-source'
+import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
 import {
   isFolderSenderWorkspace,
   isLocalBotSender,
   senderBotMark,
   resolveSameHostSenderBot
-} from '../../../../../../src/shared/bots/core/agent-message-sender-bot'
+} from '#shared/bots/core/agent-message-sender-bot'
 import {
   mobileBotAvatarSource,
   type MobileBotAvatarSource
@@ -15,7 +15,7 @@ import {
   MobileAgentMessageContext,
   type createMobileAgentMessageSource
 } from './mobile-agent-message-context'
-import { subscribeToNothing } from '../../../../../../src/shared/collections/subscribe-to-nothing'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 type Sender = AgentMessageSource['senders'][number]
 type MessageSource = ReturnType<typeof createMobileAgentMessageSource>

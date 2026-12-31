@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { ProjectGroup } from '../../../src/shared/project/groups/project-group-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
 import { hostProjectGroupsRead } from '../worktree/project-sections/project-sections-operations'
 import type { ProjectAdmissionHost } from './use-project-admission-hosts'
 

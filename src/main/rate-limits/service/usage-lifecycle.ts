@@ -1,6 +1,6 @@
 import type { BrowserWindow } from 'electron'
 import { hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
-import type { RateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { RateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { getManagedDataAccountService } from '../../managed-data-accounts/service'
 import type { ActiveReadings } from './active-readings'
 import type { AntigravityUsage } from './antigravity-usage'

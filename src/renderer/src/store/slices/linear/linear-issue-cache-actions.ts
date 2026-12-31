@@ -1,4 +1,4 @@
-import { clampLinearIssueListLimit } from '../../../../../shared/linear/issue-read-limits'
+import { clampLinearIssueListLimit } from '#shared/linear/issue-read-limits'
 import type { LinearIssueReadArgs, LinearSlice, LinearFetchOptions } from './linear-slice-contract'
 import { getSelectedWorkspaceId, linearListCacheKey, linearSearchCacheKey } from './linear-cache'
 import { consumeLinearIssueRead } from './linear-issue-read-lifecycle'

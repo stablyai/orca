@@ -46,7 +46,7 @@ export type WorktreeVisibilityListItem =
   | { kind: 'source'; key: string; source: WorktreeVisibilityListSource }
   | { kind: 'worktree'; key: string; worktree: DetectedWorktree; detail: string }
 
-export type WorktreeVisibilitySourceModel = {
+type WorktreeVisibilitySourceModel = {
   sources: WorktreeVisibilityListSource[]
   sourceKeyOf: (worktree: DetectedWorktree) => string
 }
@@ -161,7 +161,7 @@ function comparableName(value: string): string {
 }
 
 /** The path worth reading next to the name: relative to its source, empty when it only repeats the name. */
-export function getHiddenWorktreeDetail(
+function getHiddenWorktreeDetail(
   repo: Repo,
   row: WorktreeVisibilitySourceRow,
   worktree: DetectedWorktree

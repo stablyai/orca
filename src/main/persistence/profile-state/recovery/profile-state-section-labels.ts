@@ -1,7 +1,7 @@
 // @protected-copy — Labels appear in native profile-recovery dialogs.
 import { WORKSPACE_SESSION_DOMAINS } from '../../workspace-session-domains'
 
-export type ProfileStateSectionLabelTranslate = (key: string, englishFallback: string) => string
+type ProfileStateSectionLabelTranslate = (key: string, englishFallback: string) => string
 
 const englishLabel: ProfileStateSectionLabelTranslate = (_key, englishFallback) => englishFallback
 

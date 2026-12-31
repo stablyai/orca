@@ -14,7 +14,7 @@ import {
   StateIndicatorTooltip,
   type StateIndicatorTooltipSide
 } from '@/components/agent/status/StateIndicatorTooltip'
-import type { AgentListStatus } from '../../../../../shared/agent-status/presentation/agent-list-status'
+import type { AgentListStatus } from '#shared/agent-status/presentation/agent-list-status'
 
 // Share state glyphs across agent surfaces. Keep the agent identity icon separate; completion uses a check while sidebar StatusIndicator uses an emerald dot/tooltip.
 

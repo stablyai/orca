@@ -1,9 +1,10 @@
 import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
-import type { WindowOwnershipSnapshot } from '../../../../../shared/window-ownership/window-claims'
+import type { WindowOwnershipSnapshot } from '#shared/window-ownership/window-claims'
 import { findFirstIndexedWorktree } from '../../../lib/workspace/ownership/worktree-runtime-owner-index'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { findFolderWorkspaceRecord } from '../../workspaces/catalog/folder-workspace-record-index'
 import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
+import { isWorktreeRetiredByRemoval } from '#shared/worktree/removal/removal-visibility'
 import {
   selectWorkspaceByHostTarget,
   type WorkspaceRecordState
@@ -25,8 +26,10 @@ export function isLiveWorkspaceHistoryEntry(
   const { worktreeId, executionHostId } = readWorkspaceHistoryEntry(entry)
   if (executionHostId) {
     const target = hostWorktreeTarget({ id: worktreeId, hostId: executionHostId })
+    const worktree = selectWorkspaceByHostTarget(state, target)
     return (
-      selectWorkspaceByHostTarget(state, target) !== undefined &&
+      worktree !== undefined &&
+      !isWorktreeRetiredByRemoval(worktree) &&
       isWorkspaceOwnedByThisWindow(worktreeId, executionHostId, ownershipSnapshot)
     )
   }
@@ -44,6 +47,7 @@ export function isLiveWorkspaceHistoryEntry(
   const worktree = findFirstIndexedWorktree(selectWorktreesByRepo(state), worktreeId)
   return (
     worktree !== undefined &&
+    !isWorktreeRetiredByRemoval(worktree) &&
     isWorkspaceOwnedByThisWindow(worktreeId, worktree.hostId ?? null, ownershipSnapshot)
   )
 }

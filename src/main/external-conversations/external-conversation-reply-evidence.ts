@@ -1,3 +1,4 @@
+import { agentJournalSubmissionProvenUnwritten } from '#shared/agent-session/requests/agent-session-queued-submission'
 import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentJournalRenderItem,
@@ -69,6 +70,7 @@ export const turnVerdictOf = (turn: AgentJournalRenderItem) => {
 
 /** The journal around the rows, and what it proves about each. */
 export async function readReplyEvidence(
+  journal: ConnectorReplyCutJournal,
   chat: Pick<ReplyRecoveryChat, 'journalReads'>,
   sessionId: string,
   rows: readonly Unfilled[],
@@ -78,6 +80,7 @@ export async function readReplyEvidence(
   // them) to the head, without tool output: the whole journal can be hundreds of MB.
   const reads = await chat.journalReads(sessionId)
   const { snapshot } = await reads.operationWindow({
+    caller: 'reply-evidence',
     operationIds: [
       ...new Set(
         rows.flatMap((r) => (r.claimMessageId ? [r.messageId, r.claimMessageId] : r.messageId))
@@ -119,6 +122,28 @@ export async function readReplyEvidence(
     )
     const turn = row && readAgentJournalTurn(row.body)
     return row && turn ? { row, turnId: turn.turnId, verdict: turnVerdictOf(row) } : undefined
+  }
+  // Recovery and the next account can race to see the refusal. Both reread rows after this.
+  const claims = new Map(
+    rows.flatMap((row) =>
+      row.cut?.kind === 'usage_limit' && row.claimMessageId
+        ? [[row.claimMessageId, row.cut] as const]
+        : []
+    )
+  )
+  for (const [claim, cut] of claims) {
+    const send = submissionByKey(agentJournalSubmissionKey(claim))
+    if (
+      send?.origin === 'host' &&
+      send.dispatchState === 'rejected' &&
+      !send.answeredInTurn &&
+      agentJournalSubmissionProvenUnwritten(send) &&
+      !turnOpenedBy(claim)
+    ) {
+      // If no further account takes the cut, its last refusal is why it stopped.
+      const root = send.usageLimitContinuation?.turnItemId
+      await journal.recut(claim, root ? { ...cut, turnId: root } : cut, rejectionOf(send).failure)
+    }
   }
   // Its turn's opener, a send answered into that turn, or the cut send itself (and
   // the sends still pending beside it when the cut is a send's).
@@ -218,7 +243,7 @@ export async function claimCut(
   const rows = await journal.read(sessionId)
   const unfilled = rows.filter((row) => !row.fill)
   if (unfilled.length > 0) {
-    const view = await readReplyEvidence(chat, sessionId, unfilled, rejectionOf)
+    const view = await readReplyEvidence(journal, chat, sessionId, unfilled, rejectionOf)
     const members = unfilled.filter(
       (row) => !row.cut && row.claimMessageId === undefined && view.inCut(row, cut.turnId)
     )
@@ -228,7 +253,12 @@ export async function claimCut(
     // A claim is cut again when its continuation's turn is the cut, or, cut before any turn took it,
     // when the continuation is the cut send itself.
     for (const claim of new Set(unfilled.flatMap((row) => row.claimMessageId ?? []))) {
-      if (claim === cut.turnId || view.turnOpenedBy(claim)?.turnId === cut.turnId) {
+      const opened = view.turnOpenedBy(claim)
+      if (
+        claim === cut.turnId ||
+        opened?.turnId === cut.turnId ||
+        opened?.row.itemId === cut.turnId
+      ) {
         await journal.recut(claim, cut)
       }
     }

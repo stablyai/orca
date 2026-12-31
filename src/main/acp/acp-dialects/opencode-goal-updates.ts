@@ -1,9 +1,9 @@
 // OpenCode 2.4.6+ reports each /goal change as `opencode/goal` metadata on `session_info_update`, null once cleared.
 
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { AcpDialectNotification, AcpThreadGoalReport } from './acp-dialect'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const GOAL_META = 'opencode/goal'
 

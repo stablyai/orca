@@ -17,8 +17,7 @@ import type {
   AutomaticAccountSwitchCooldownRoom,
   AutomaticAccountSwitchReason,
   AutomaticAccountSwitchRuntime,
-  AutomaticAccountSwitchSurface,
-  AutomaticAccountSwitchingSettingSource
+  AutomaticAccountSwitchSurface
 } from '../../shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import {
   clampAutomaticSwitchHop,
@@ -105,17 +104,20 @@ export class AutomaticSwitchLimitReachedDeduper {
   }
 
   private reportLimit(limit: Limit): boolean {
-    if (limit.surface === 'chat' && !limit.switchingOn(limit.provider)) {
-      return false
-    }
+    const enabled =
+      limit.surface === 'terminal'
+        ? limit.automaticSwitchingEnabled
+        : limit.switchingOn(limit.provider)
     if (!limit.reported) {
+      // Keep the existing chat sample scoped to hosts with the main switch on.
+      if (limit.surface === 'chat' && !enabled && !limit.switchingOn()) {
+        return false
+      }
       limit.reported = true
-      trackAutomaticAccountSwitchLimitReached(
-        limit.surface === 'terminal' ? limit : { ...limit, automaticSwitchingEnabled: true }
-      )
+      trackAutomaticAccountSwitchLimitReached({ ...limit, automaticSwitchingEnabled: enabled })
       limit.repeatAccount = undefined
     }
-    return true
+    return enabled
   }
 
   attempt(
@@ -244,17 +246,6 @@ export class AutomaticSwitchLimitReachedDeduper {
   }
 }
 
-export function trackAutomaticAccountSwitchingSettingChanged(
-  enabled: boolean,
-  source: AutomaticAccountSwitchingSettingSource
-): void {
-  try {
-    track('automatic_account_switching_setting_changed', { enabled, source })
-  } catch {
-    // Telemetry never breaks settings persistence.
-  }
-}
-
 export function noteChatUsageLimitReached(
   deduper: AutomaticSwitchLimitReachedDeduper,
   id: string,
@@ -295,21 +286,4 @@ export function noteChatUsageLimitReached(
     runtime: record.location.executionHostId === LOCAL_EXECUTION_HOST_ID ? 'local' : 'remote',
     switchingOn: (provider) => auto?.isAutomaticAccountSwitchingOn?.(provider) === true
   })
-}
-
-export function trackAutomaticAccountSwitchingSettingUpdate(
-  before: { automaticAccountSwitching?: boolean },
-  after: { automaticAccountSwitching?: boolean },
-  updates: { automaticAccountSwitching?: boolean | null; experimentalAccountSwitching?: boolean },
-  source: AutomaticAccountSwitchingSettingSource = 'settings'
-): void {
-  const touched =
-    updates.automaticAccountSwitching !== undefined ||
-    updates.experimentalAccountSwitching === false
-  if (
-    touched &&
-    (before.automaticAccountSwitching === true) !== (after.automaticAccountSwitching === true)
-  ) {
-    trackAutomaticAccountSwitchingSettingChanged(after.automaticAccountSwitching === true, source)
-  }
 }

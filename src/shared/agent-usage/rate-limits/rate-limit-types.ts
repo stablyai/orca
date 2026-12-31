@@ -209,6 +209,12 @@ export type CodexRateLimitResetResult = {
   state: RateLimitState
 }
 
+/** A null outcome means the shown account or offer was no longer current, so nothing was spent. */
+export type ShownCodexResetResult = {
+  outcome: CodexRateLimitResetOutcome | null
+  state: RateLimitState
+}
+
 export type RateLimitRuntimeTarget = {
   runtime: 'host' | 'wsl'
   wslDistro: string | null

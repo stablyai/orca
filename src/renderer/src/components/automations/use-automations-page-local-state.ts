@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Automation } from '../../../../shared/automations/automation-definition'
+import type { Automation } from '#shared/automations/automation-definition'
 import type {
   ExternalAutomationJob,
   ExternalAutomationManager
-} from '../../../../shared/automations/external/external-automation'
-import type { OrcaHooks } from '../../../../shared/workspace-setup/orca-yaml-hook-types'
+} from '#shared/automations/external/external-automation'
+import type { OrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
 import { useContextualTour } from '@/components/contextual-tours/use-contextual-tour'
 import { useAppStore } from '@/store/index'
 import type { AutomationDraft } from './authoring/AutomationEditorDialog'
@@ -12,6 +12,7 @@ import { AUTOMATION_DEFAULT_TIME } from './authoring/automation-draft-model'
 import type { AutomationActionNotice } from './hosts/automation-row-action-dispatch'
 import type { AutomationHostCatalogEntry } from './hosts/automation-host-catalog-types'
 import type { AutomationCreateDestination } from './authoring/automation-create-destination'
+import type { AutomationMoveAttempt } from './authoring/automation-move-attempt'
 import type { AutomationListRow } from './listing/automation-list-row-identity'
 import {
   botListFilter,
@@ -82,7 +83,7 @@ export function useAutomationsPageLocalState(store: AutomationsPageStoreState) {
     destination: AutomationCreateDestination
   } | null>(null)
   const [editingHostStableKey, setEditingHostStableKey] = useState<string | null>(null)
-  const moveCreationKeysRef = useRef(new Map<string, string>())
+  const moveAttemptsRef = useRef(new Map<string, AutomationMoveAttempt>())
   const [relativeNow, setRelativeNow] = useState(() => Date.now())
   const [pageView, setPageView] = useState<AutomationsPageView>('automations')
   const [runPageOrigin, setRunPageOrigin] = useState<AutomationRunPageOrigin>('runs')
@@ -217,7 +218,7 @@ export function useAutomationsPageLocalState(store: AutomationsPageStoreState) {
     setEditingDestination,
     editingHostStableKey,
     setEditingHostStableKey,
-    moveCreationKeysRef,
+    moveAttemptsRef,
     relativeNow,
     setRelativeNow,
     pageView,

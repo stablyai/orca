@@ -166,7 +166,7 @@ export function createPendingProviderSnapshot(providerId: UsageProviderId): Prov
   }
 }
 
-export function isAntigravityUsageConfigured(options: {
+function isAntigravityUsageConfigured(options: {
   remoteOwned: boolean
   isWslOwner: boolean
   detectedAgentIds: readonly TuiAgent[] | null

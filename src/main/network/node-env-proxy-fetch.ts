@@ -1,4 +1,4 @@
-import { resolveEnvProxyForUrl } from '../../shared/network/websocket/env-proxy-websocket-agent'
+import { resolveEnvProxyForUrl } from '#shared/network/websocket/env-proxy-websocket-agent'
 import { abortReason, REDIRECT_STATUSES, sendProxiedHttpRequest } from './node-env-proxy-request'
 import { directFetchWithOsTrust, getOsTrustCa } from './node-system-ca'
 

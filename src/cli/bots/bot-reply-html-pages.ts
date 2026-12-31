@@ -2,9 +2,9 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { escapeWindowsDeviceName } from '#shared/browser/downloads/browser-download-filename'
-import { splitSlackHtmlReply } from '../../shared/connectors/slack-html-reply'
-import { decodeHtmlEntities } from '../../shared/text/html-entities'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import { splitSlackHtmlReply } from '#shared/connectors/slack-html-reply'
+import { decodeHtmlEntities } from '#shared/text/html-entities'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { LocalFile } from '../slack/slack-action-files'
 
 // A quoted attribute may hold `>` and title text a `<`; a `<title>` before another is only a mention in a comment or script.

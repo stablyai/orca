@@ -12,7 +12,7 @@ import { effectiveCutCooldownResetAt } from '#shared/agent-accounts/account-cool
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import type { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
-import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
 import { publishedUsageLimitContinue } from './structured-agent-session-usage-limit-published'
 
 /** Whether the connector requests a usage-limit cut owes still wait for its automatic continue. */
@@ -251,11 +251,19 @@ export function readUsageLimitCutDispositionForController(
   deps: UsageLimitContinueDeps,
   cold: UsageLimitColdCuts,
   holds: UsageLimitAccountHolds,
-  attempts: ReadonlyMap<string, UsageLimitContinueAttempt>
+  attempts: ReadonlyMap<string, UsageLimitContinueAttempt>,
+  switching: (id: string, cut: HostUsageLimitCut) => boolean
 ): Promise<UsageLimitCutDisposition> {
   return cold.read(id, true, 'fresh').then((raw) => {
     const record = deps.host.store.getRecord(id)
     const active = activeUsageLimitCut(record, raw)
+    if (
+      active?.signedOut &&
+      (active.turnItemId === turnItemId || active.signedOut.turnItemId === turnItemId) &&
+      switching(id, active)
+    ) {
+      return 'pending'
+    }
     const cut = active && !active.signedOut ? active : null
     const attempt = attempts.get(id)
     return usageLimitCutDisposition({

@@ -177,7 +177,7 @@ export const workspaceSessionStateSchema: z.ZodType<WorkspaceSessionState> = laz
   })
 )
 
-export type ParsedWorkspaceSession =
+type ParsedWorkspaceSession =
   | { ok: true; value: WorkspaceSessionState }
   | { ok: false; error: string }
 

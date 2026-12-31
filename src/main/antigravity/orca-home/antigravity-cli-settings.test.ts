@@ -8,9 +8,9 @@ import { SessionMcpTools } from '../../mcp-servers/session-mcp-tools'
 import { argumentProblemOf } from '../../native-chat/agent-launch/structured-agent-arguments-error'
 import { NO_LINKED_SKILLS } from '../../native-chat/native-chat-skill-roots'
 import type { StructuredAgentLaunchBasis } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
-import { readAgentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
-import { readAgentSessionRefusalDetails } from '../../../shared/agent-session/failures/agent-session-refusal-details'
-import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { readAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { readAgentSessionRefusalDetails } from '#shared/agent-session/failures/agent-session-refusal-details'
+import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../acp/antigravity-acp-launch-spec'
 import {
   ANTIGRAVITY_AGY_CHAT_HOME_FOLDER,

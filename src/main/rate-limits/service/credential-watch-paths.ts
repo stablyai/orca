@@ -1,6 +1,6 @@
 import { codebuddyCredentialWatchPaths } from '../providers/codebuddy/codebuddy-credentials'
 import { join } from 'node:path'
-import { resolveGrokHomeDir } from '../../../shared/agent-hook-listener/providers/grok/grok-session-paths'
+import { resolveGrokHomeDir } from '#shared/agent-hook-listener/providers/grok/grok-session-paths'
 import { getCodexHomePath } from '../providers/codex/codex-backend-auth'
 
 export type CredentialWatchedProvider = 'claude' | 'codex' | 'kimi' | 'grok' | 'codebuddy'
