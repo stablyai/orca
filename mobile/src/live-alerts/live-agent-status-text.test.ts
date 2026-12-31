@@ -82,7 +82,8 @@ describe('waiting and finished lines', () => {
     ['external_directory', 'F:/demo-outside/*', 'Allow outside access: demo-outside'],
     ['bash', 'rm -rf build\necho done', 'Allow command: rm -rf build'],
     ['edit', 'src\\app.js', 'Allow edit: app.js'],
-    ['custom_tool', null, 'Allow custom tool']
+    ['custom_tool', null, 'Allow custom tool'],
+    ['__proto__', null, 'Allow proto']
   ]
   it.each(approvalCases)('asks to allow %s', (toolName, toolInput, expected) => {
     expect(approvalLine(toolName, toolInput)).toBe(expected)
@@ -107,5 +108,6 @@ describe('waiting and finished lines', () => {
     expect(agentLabel(null)).toBe('Agent')
     expect(permissionLabel('doom_loop')).toBe('repeated call')
     expect(permissionLabel('some_new_permission')).toBe('some new permission')
+    expect(permissionLabel('__proto__')).toBe('proto')
   })
 })

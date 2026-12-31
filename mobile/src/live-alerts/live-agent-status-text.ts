@@ -7,32 +7,34 @@ export const STATUS_TEXT_MAX = 120
 export const SUB_TEXT_MAX = 60
 const ELLIPSIS = '…'
 
-const PERMISSION_LABELS: Record<string, () => string> = {
-  bash: () => translate('liveAlerts.status.permission.command', 'command'),
-  edit: () => translate('liveAlerts.status.permission.edit', 'edit'),
-  write: () => translate('liveAlerts.status.permission.edit', 'edit'),
-  read: () => translate('liveAlerts.status.permission.read', 'read'),
-  external_directory: () =>
-    translate('liveAlerts.status.permission.outsideAccess', 'outside access'),
-  webfetch: () => translate('liveAlerts.status.permission.webFetch', 'web fetch'),
-  websearch: () => translate('liveAlerts.status.permission.webSearch', 'web search'),
-  doom_loop: () => translate('liveAlerts.status.permission.repeatedCall', 'repeated call'),
-  task: () => translate('liveAlerts.status.permission.subagent', 'subagent')
-}
+const PERMISSION_LABELS = new Map<string, () => string>([
+  ['bash', () => translate('liveAlerts.status.permission.command', 'command')],
+  ['edit', () => translate('liveAlerts.status.permission.edit', 'edit')],
+  ['write', () => translate('liveAlerts.status.permission.edit', 'edit')],
+  ['read', () => translate('liveAlerts.status.permission.read', 'read')],
+  [
+    'external_directory',
+    () => translate('liveAlerts.status.permission.outsideAccess', 'outside access')
+  ],
+  ['webfetch', () => translate('liveAlerts.status.permission.webFetch', 'web fetch')],
+  ['websearch', () => translate('liveAlerts.status.permission.webSearch', 'web search')],
+  ['doom_loop', () => translate('liveAlerts.status.permission.repeatedCall', 'repeated call')],
+  ['task', () => translate('liveAlerts.status.permission.subagent', 'subagent')]
+])
 const PATH_PERMISSIONS = new Set(['edit', 'write', 'read', 'external_directory'])
 
-const AGENT_LABELS: Record<string, string> = {
-  opencode: 'OpenCode',
-  opencode2: 'OpenCode',
-  claude: 'Claude Code',
-  codex: 'Codex',
-  gemini: 'Gemini',
-  cursor: 'Cursor',
-  copilot: 'Copilot',
-  amp: 'Amp',
-  aider: 'Aider',
-  kiro: 'Kiro'
-}
+const AGENT_LABELS = new Map<string, string>([
+  ['opencode', 'OpenCode'],
+  ['opencode2', 'OpenCode'],
+  ['claude', 'Claude Code'],
+  ['codex', 'Codex'],
+  ['gemini', 'Gemini'],
+  ['cursor', 'Cursor'],
+  ['copilot', 'Copilot'],
+  ['amp', 'Amp'],
+  ['aider', 'Aider'],
+  ['kiro', 'Kiro']
+])
 
 const COMMAND_TOOLS = new Set(['bash', 'shell', 'command', 'exec_command', 'local_shell'])
 const EDIT_TOOLS = new Set(['edit', 'write', 'patch', 'multiedit', 'apply_patch', 'notebookedit'])
@@ -100,8 +102,8 @@ export function pathBasename(value: string): string {
 
 export function permissionLabel(toolName: string): string {
   const name = toolName.trim()
-  const label = PERMISSION_LABELS[name.toLowerCase()]
-  return label ? label() : name.replace(/_/g, ' ')
+  const label = PERMISSION_LABELS.get(name.toLowerCase())
+  return label ? label() : name.replace(/_/g, ' ').trim()
 }
 
 /** "Allow outside access: note.txt" for a permission prompt. */
@@ -124,7 +126,7 @@ export function agentLabel(agentType: string | null): string {
   if (!name || name.toLowerCase() === 'unknown') {
     return translate('liveAlerts.status.agent.generic', 'Agent')
   }
-  return AGENT_LABELS[name.toLowerCase()] ?? `${name.charAt(0).toUpperCase()}${name.slice(1)}`
+  return AGENT_LABELS.get(name.toLowerCase()) ?? `${name.charAt(0).toUpperCase()}${name.slice(1)}`
 }
 
 function toolLine(toolName: string, input: string): string {
