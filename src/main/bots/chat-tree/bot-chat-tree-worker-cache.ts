@@ -11,9 +11,9 @@ const SETTLED_STATES = new Set<OrchestrationSessionWorker['state']>([
 ])
 
 /** Per bot, so one bot's many chats never evict another's. */
-const BOT_CHAT_TREE_WORKER_CACHE_MAX = 4096
+const BOT_CHAT_TREE_WORKER_CACHE_MAX = 1024
 /** Global cap across all bots so many bots cannot pin unbounded cloned worker summaries. */
-const BOT_CHAT_TREE_WORKER_CACHE_GLOBAL_MAX = 8192
+const BOT_CHAT_TREE_WORKER_CACHE_GLOBAL_MAX = 2048
 
 type CachedWorker = { worker: OrchestrationSessionWorker; evidence: string }
 

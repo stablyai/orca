@@ -94,9 +94,15 @@ export class PluginIconThemeRegistry {
     }
     let loading = this.loaded.get(id)
     if (!loading) {
+      // Keep only the currently active icon theme in memory (up to 4 MiB of SVGs each).
+      this.loaded.clear()
       loading = materialize(descriptor)
       this.loaded.set(id, loading)
-      void loading.catch(() => this.loaded.delete(id))
+      void loading.catch(() => {
+        if (this.loaded.get(id) === loading) {
+          this.loaded.delete(id)
+        }
+      })
     }
     return loading
   }

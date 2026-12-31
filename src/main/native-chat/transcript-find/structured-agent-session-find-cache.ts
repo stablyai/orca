@@ -40,10 +40,10 @@ type FindCache = {
   idle?: ReturnType<typeof setTimeout>
 }
 
-const IDLE_MS = 60_000
+const IDLE_MS = 15_000
 const caches = new Map<string, FindCache>()
 const recentTextCaches = new BoundedMap<string, FindCache['texts']>({
-  maxEntries: 4,
+  maxEntries: 2,
   onEvict: (texts) => texts.clear()
 })
 
@@ -53,8 +53,8 @@ export function holdFindCache(sessionId: string): { cache: FindCache; release: (
     cache = {
       sessionId,
       texts: new BoundedMap({
-        maxEntries: 100_000,
-        maxBytes: 32 * 2 ** 20,
+        maxEntries: 32_768,
+        maxBytes: 8 * 2 ** 20,
         sizeOf: (text, key) => 2 * ((text?.length ?? 0) + key.length)
       }),
       counts: new BoundedMap({ maxEntries: 4 }),

@@ -13,7 +13,7 @@ import {
 // Bound retained characters as well as entries: each diff can contain two entire files.
 export const MAX_SETTLED_DIFF_CACHE_ENTRIES = 32
 export const MAX_SETTLED_DIFF_CACHE_RESULT_CHARACTERS = 1_000_000
-export const MAX_SETTLED_DIFF_CACHE_TOTAL_CHARACTERS = 8_000_000
+export const MAX_SETTLED_DIFF_CACHE_TOTAL_CHARACTERS = 4_000_000
 
 export type SettledDiffCacheStats = {
   hits: number
@@ -49,7 +49,7 @@ export const FILE_DIFF_CACHE_LIMITS: SettledDiffCacheLimits<GitDiffResult> = {
 /** Status numstat passes: two per worktree, each a path-keyed count map. */
 export const NUMSTAT_CACHE_LIMITS: SettledDiffCacheLimits<Map<string, GitLineStats>> = {
   maxEntries: 256,
-  maxCharacters: 8_000_000,
+  maxCharacters: 2_000_000,
   maxEntryCharacters: 1_000_000,
   // Paths dominate; the counts are a few digits each.
   characterCount: (stats) => {
@@ -63,7 +63,7 @@ export const NUMSTAT_CACHE_LIMITS: SettledDiffCacheLimits<Map<string, GitLineSta
 
 type CacheEntry<T> = { stamp: string; result: T; characters: number }
 
-const SETTLED_DIFF_CACHE_IDLE_EVICT_MS = 10 * 60_000
+const SETTLED_DIFF_CACHE_IDLE_EVICT_MS = 5 * 60_000
 
 export class SettledDiffCache<T> {
   private readonly entries: BoundedMap<string, CacheEntry<T>>

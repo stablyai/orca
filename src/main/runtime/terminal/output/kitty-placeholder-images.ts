@@ -7,7 +7,7 @@ import type { TerminalBufferKind } from '#shared/terminal/predictive-echo/contra
 import { INLINE_IMAGE_STORAGE_LIMIT_MB } from '#shared/terminal/images/terminal-inline-images-settings'
 
 const MAX_TERMINAL_CHARS = 8 * 1024 * 1024
-const MAX_TOTAL_CHARS = 32 * 1024 * 1024
+const MAX_TOTAL_CHARS = 12 * 1024 * 1024
 /** The image addon's own caps, so nothing is kept that a rebuilt view would refuse. */
 const MAX_TERMINAL_IMAGES = 256
 const MAX_REPLAY_PIXELS = (INLINE_IMAGE_STORAGE_LIMIT_MB * 1_000_000) / 4

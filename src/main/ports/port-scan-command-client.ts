@@ -9,7 +9,6 @@ import {
 } from '../worker-threads/worker-thread-entry-path'
 import { WorkerThreadRequestQueue } from '../worker-threads/worker-thread-request-queue'
 import {
-  DIRECT_LINUX_PORTS,
   PORT_SCAN_COMMAND_TIMEOUT_MS,
   PortScanCommandTimeoutError,
   type DarwinPortScanOperation,
@@ -112,8 +111,8 @@ function defaultWorkerFactory(): Worker {
   }
   return spawnWorkerThread(workerPath, {
     name: 'orca-port-scan',
-    // The direct walk creates many short-lived descriptor names.
-    ...(DIRECT_LINUX_PORTS ? { resourceLimits: { maxYoungGenerationSizeMb: 1 } } : {})
+    // Short-lived port-probe subprocesses and descriptor walks do not need an 8 MiB V8 nursery.
+    resourceLimits: { maxYoungGenerationSizeMb: 1 }
   })
 }
 

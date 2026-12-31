@@ -24,8 +24,8 @@ const MAX_ATTRIBUTE_STAMP_PATHS = 4096
 
 const BRANCH_CHANGE_LIST_CACHE_LIMITS: SettledDiffCacheLimits<CachedBranchChanges> = {
   maxEntries: 16,
-  maxCharacters: 16_000_000,
-  maxEntryCharacters: 4_000_000,
+  maxCharacters: 4_000_000,
+  maxEntryCharacters: 2_000_000,
   // Paths are slices of Git's stdout (raw + numstat records name each path twice), which they keep alive.
   characterCount: ({ entries, attributePaths }) => {
     let characters = 0

@@ -10,9 +10,9 @@ import { noteRepositoryRateLimitResponse } from './rate-limit'
 
 type Representation = { etag: string; body: string }
 const representations = new BoundedMap<string, Representation>({
-  maxEntries: 512,
-  maxBytes: 16 * 1024 * 1024,
-  maxEntryBytes: 2 * 1024 * 1024,
+  maxEntries: 256,
+  maxBytes: 4 * 1024 * 1024,
+  maxEntryBytes: 1024 * 1024,
   sizeOf: (value, key) =>
     Buffer.byteLength(key) + Buffer.byteLength(value.etag) + Buffer.byteLength(value.body)
 })

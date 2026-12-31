@@ -19,11 +19,11 @@ const MAX_IMAGE_BYTES = 1024 * 1024
 // A document image is as large as its base64 data URL can be in one reply to a phone.
 const MAX_DOCUMENT_IMAGE_BYTES = Math.floor(((REMOTE_RPC_MAX_CONTENT_BYTES - 1024) * 3) / 4)
 const MAX_FAVICON_BYTES = 64 * 1024
-const PAGE_TTL_MS = 10 * 60_000
+const PAGE_TTL_MS = 5 * 60_000
 const UNAVAILABLE_TTL_MS = 60_000
-const MAX_CACHE_ENTRIES = 300
+const MAX_CACHE_ENTRIES = 150
 // Preview images are kept as data URLs; bound their total, not just their count.
-const MAX_CACHE_BYTES = 20 * 1024 * 1024
+const MAX_CACHE_BYTES = 4 * 1024 * 1024
 const PAGE_TYPES = new Set(['text/html', 'application/xhtml+xml'])
 const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif'])
 const FAVICON_TYPES = new Set([
