@@ -88,7 +88,9 @@ async function runEditCommand(
     case 'delete':
       webContents.delete()
       return
-    default: {
+    case 'undo':
+    case 'redo':
+    case 'selectAll': {
       // Electron's own methods edit nothing in a page without focus, where an agent usually works.
       const expression = `document.execCommand(${JSON.stringify(command)})`
       const params = { expression, userGesture: true, ...(contextId ? { contextId } : {}) }
