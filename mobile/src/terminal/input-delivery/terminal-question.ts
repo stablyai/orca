@@ -13,6 +13,9 @@ export function noteTerminalQuestion(terminal: string, at: number | null, prompt
   shown.set(terminal, { at, digest })
 }
 
+export const terminalAsks = (terminal: string): boolean =>
+  typeof shown.get(terminal)?.at === 'number'
+
 /**
  * Bytes answer whatever their terminal asks as they arrive, so all that is sent to one comes by here. Null when
  * it asks something that could not be read yet as the press began; else what lets the computer drop them if it

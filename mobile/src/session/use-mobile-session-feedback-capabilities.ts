@@ -7,7 +7,7 @@ import { reconcileMobileSessionCreateWarningState } from './tabs/mobile-session-
 import { NO_MOBILE_BROWSER_HOST_SUPPORT } from '../browser/mobile-browser-host-support'
 import type { StructuredAgentSessionHostSupport } from './native-chat/agent-session/mobile-structured-agent-session-host-support'
 import { failToast } from '../components/feedback/fail-toast'
-import { terminalQuestionSeen } from '../terminal/input-delivery/terminal-question'
+import { terminalAsks, terminalQuestionSeen } from '../terminal/input-delivery/terminal-question'
 
 // As long as toasts stay elsewhere on the phone.
 const TOAST_MS = 3_000
@@ -129,17 +129,22 @@ export function useMobileSessionFeedbackCapabilities(
       showToast(translate('session.terminalInput.notSentReconnecting', 'Not sent, reconnecting')),
     [showToast]
   )
+  const showNotSentAsking = useCallback(
+    () =>
+      showToast(
+        translate('session.terminalInput.notSentAsking', 'Not sent, the agent has a question')
+      ),
+    [showToast]
+  )
   /** For what was pressed before the agent's question could be read, which it might answer. */
   const refusesUnreadAnswer = useCallback(() => {
     const { current: terminal } = activeHandleRef
     if (terminal === null || terminalQuestionSeen(terminal)) {
       return false
     }
-    showToast(
-      translate('session.terminalInput.notSentAsking', 'Not sent, the agent has a question')
-    )
+    showNotSentAsking()
     return true
-  }, [activeHandleRef, showToast])
+  }, [activeHandleRef, showNotSentAsking])
   const refusesInputWhileReconnecting = useCallback(() => {
     if (connStateRef.current === 'connected') {
       return false
@@ -157,7 +162,8 @@ export function useMobileSessionFeedbackCapabilities(
         showNotSent()
         return
       }
-      if (failure === 'refused' && refusesUnreadAnswer()) {
+      if (failure === 'refused' && terminalAsks(activeHandleRef.current ?? '')) {
+        showNotSentAsking()
         return
       }
       failToast(
@@ -177,7 +183,7 @@ export function useMobileSessionFeedbackCapabilities(
     return () => {
       onLiveInputSendFailureRef.current = () => {}
     }
-  }, [onLiveInputSendFailureRef, refusesUnreadAnswer, showNotSent, showToast])
+  }, [activeHandleRef, onLiveInputSendFailureRef, showNotSent, showNotSentAsking, showToast])
   return {
     hostFeatures: {
       browserScreencastSupported,
