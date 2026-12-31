@@ -1,6 +1,5 @@
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { forgetBotGroupNewsBefore } from './bot-group-read'
 
 /** A member answered, here or on another computer: its group's row is unread. */
 export async function markGroupUnread(
@@ -8,7 +7,6 @@ export async function markGroupUnread(
   folderWorkspaceId: string,
   at: number
 ): Promise<void> {
-  forgetBotGroupNewsBefore(runtime, folderWorkspaceId, at)
   const facts = runtime.parts.sidebar.sidebarFacts
   if (facts) {
     return facts.sortStamps.noteWorkspaceNews(folderWorkspaceKey(folderWorkspaceId), at)

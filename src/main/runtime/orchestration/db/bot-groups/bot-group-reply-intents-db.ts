@@ -128,12 +128,9 @@ export class BotGroupReplyIntentStore {
     return row ? intentFromRow(row) : intent
   }
 
-  listBotGroupReplyIntents(afterOrder: number, groupId?: string): BotGroupReplyIntent[] {
-    const select = `SELECT ${INTENT_COLUMNS} FROM bot_group_reply_intents WHERE reply_order > ?1 AND group_id = coalesce(?2, group_id) ORDER BY reply_order LIMIT 32`
-    return this.db
-      .prepare(select)
-      .all(afterOrder, groupId ?? null)
-      .map(intentFromRow)
+  listBotGroupReplyIntents(afterOrder: number): BotGroupReplyIntent[] {
+    const select = `SELECT ${INTENT_COLUMNS} FROM bot_group_reply_intents WHERE reply_order > ? ORDER BY reply_order LIMIT 32`
+    return this.db.prepare(select).all(afterOrder).map(intentFromRow)
   }
 
   deleteBotGroupReplyIntent(order: number): void {

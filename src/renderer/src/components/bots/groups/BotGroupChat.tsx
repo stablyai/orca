@@ -106,8 +106,8 @@ export function BotGroupChat({
   const headerMembers = useMemo(() => (group ? botGroupMemberBots(group, bots) : []), [group, bots])
   const fileContexts = useBotGroupFileContexts(bots, group, tabId)
   const roomContext = (group && fileContexts.get(group.id)) ?? null
+  useBotGroupRoomRead(group?.folderWorkspaceId, isVisible)
   const loaded = data?.messages ?? EMPTY_MESSAGES
-  useBotGroupRoomRead(group, roomId, loaded, isVisible)
   const timeline = useMemo(
     () => botGroupRoomTimeline(loaded, data?.replies, data?.hasEarlier),
     [loaded, data?.replies, data?.hasEarlier]

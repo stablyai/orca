@@ -19,7 +19,6 @@ import {
 } from './workspace-marker-raises'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '#shared/sidebar-list/feed/sidebar-inputs-switch'
 import { ownerHostOwnsSidebarInputs } from '../worktrees/listing/owner-host-sidebar-inputs'
-import { hostSettlesWorkspaceUnread } from '@/lib/bot-group-unread-owner'
 import { folderRowOnHost, folderRowToMark } from './workspace-unread-flag-reads'
 import type { AppStoreGet, AppStoreSet } from '../../types'
 
@@ -267,9 +266,6 @@ export function settleWorkspaceUnreadFlag(
   // Why only downward: raising here would override another client's Mark as read with this
   // renderer's local markers; marking already raises the flag together with its marker.
   const state = get()
-  if (hostSettlesWorkspaceUnread(worktreeId, executionHostId, state.runtimeStatusByEnvironmentId)) {
-    return
-  }
   if (cause === 'markers') {
     for (const identity of markerRaiseIdentities(state, worktreeId, executionHostId)) {
       const hostId = getExecutionHostIdFromWorktreeHostIdentity(identity)

@@ -1,31 +1,30 @@
-import { useMemo } from 'react'
-import type { HostInstance } from 'react-native'
-import type { BotGroupTranscript } from '#shared/bots/groups/bot-group-transcript'
-import { botGroupNews } from '#shared/bots/groups/bot-group-news'
-import { BOTS_GROUP_READS_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
-import { sendAgentActivity } from '../agents/use-agent-activity-writes'
-import { useReadOnScreen } from '../session/native-chat/status/use-mobile-chat-attention-read'
+import { useEffect } from 'react'
+import type { BotGroupMessage } from '#shared/bots/groups/bot-group'
+import { botGroupTurnHasSavedEnd } from '#shared/bots/groups/bot-group-turn-end'
+import { useAppActive } from '../hooks/use-now'
+import { worktreeReadStateWrite } from '../host-screen/workspace-actions/workspace-row-menu-operations'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
 
-/** Marks a room's chats read up to the replies shown once its newest line is on screen; the group's
- *  host then decides whether its dot goes. */
+/** Reads the group's unread when it opens or comes back to the front, and at each reply while it is
+ *  there. As on the desktop, that is the whole group's, wherever the room is scrolled. */
 export function useMobileBotGroupRead(
   client: RpcClient,
-  roomId: string,
-  room: BotGroupTranscript | null,
-  visible: boolean,
-  endMark: HostInstance | null
+  worktreeId: string | undefined,
+  messages: readonly BotGroupMessage[] | undefined,
+  visible: boolean
 ): void {
-  const settles = useRouteCapability(BOTS_GROUP_READS_RUNTIME_CAPABILITY)
-  const news = useMemo(
-    () => (settles && visible && room ? botGroupNews(roomId, room.messages) : null),
-    [settles, visible, room, roomId]
-  )
-  const send = async (): Promise<void> => {
-    for (const [paneKey, at] of news ?? []) {
-      await sendAgentActivity(client, [paneKey], { unread: false }, { upToTimestamp: at || 1 })
+  const front = useAppActive() && visible
+  // A reply lands under the newest post or as a line of its own.
+  const last = messages?.at(-1)
+  const newest = JSON.stringify([
+    last?.id,
+    last?.turns.filter(botGroupTurnHasSavedEnd).length,
+    last?.remoteAsks?.map((ask) => ask.reply?.kind)
+  ])
+  useEffect(() => {
+    if (front && worktreeId) {
+      const read = { worktree: `id:${worktreeId}`, isUnread: false }
+      void worktreeReadStateWrite.request(client, read).catch(() => {})
     }
-  }
-  useReadOnScreen(news && JSON.stringify(news), endMark, () => void send().catch(() => {}))
+  }, [client, front, newest, worktreeId])
 }

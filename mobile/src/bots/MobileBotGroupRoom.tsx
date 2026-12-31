@@ -3,7 +3,7 @@ import type { BotGroupRoomPlace } from './bot-group-room-host'
 import type { ListedBotGroup } from './listed-bot-group'
 import type { BotGroupRoomRow } from '#shared/bots/groups/bot-group-room-order'
 import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
-import { hostBotsKey } from './core/host-bots-read'
+import { botHomeWorktreeId, hostBotsKey } from './core/host-bots-read'
 import { botErrorText } from './core/bot-failure-message'
 import { MobileBotGroupTranscript } from './MobileBotGroupTranscript'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -161,7 +161,8 @@ export function MobileBotGroupRoom({
   const { data, apply, bots, readers, loadEarlier, timeline } = transcript
   // The list's copy stands in until a room has been read.
   const anyRoomGroup = transcript.group ?? listed?.group
-  useMobileBotGroupRead(client, roomId, data, visible && connected, endMark)
+  const homeId = anyRoomGroup && botHomeWorktreeId(anyRoomGroup)
+  useMobileBotGroupRead(client, homeId, data?.messages, visible && connected)
   // Until every member has loaded, the request shown can give way to an earlier member's.
   const allLoaded = readers.every((turn) => loaded.has(turn.sessionId))
   // Null until the paired desktop reports it, so the execution host applies its own.

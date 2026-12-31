@@ -61,7 +61,6 @@ export function presentPageAnswers(messages: readonly BotGroupMessage[]): BotGro
           reply: {
             kind: 'answer' as const,
             text: answer,
-            newsAt: ask.reply.newsAt,
             ...(answer.length < ask.reply.text.length || ask.reply.truncated
               ? { truncated: true as const }
               : {})
@@ -167,7 +166,7 @@ function placeAnswer(
   const first = ask.reply?.kind !== 'answer'
   if (!isBotAnswer(row, requestId)) {
     if (!ask.reply) {
-      save({ kind: 'notice', newsAt: Date.now() })
+      save({ kind: 'notice' })
       return { changed: true, news: true }
     }
     return { changed: !first }
@@ -176,14 +175,13 @@ function placeAnswer(
   if (!first && row.read !== 0) {
     return { changed: true }
   }
-  const text = quietBotResultText(row.body).trim()
-  const news = text !== ''
   const reply = {
     kind: 'answer' as const,
     text: sliceAtCodeUnitLimit(row.body, SAVED_ANSWER_MAX),
-    ...(row.body.length > SAVED_ANSWER_MAX ? { truncated: true as const } : {}),
-    ...(news && row.read === 0 ? { newsAt: Date.now() } : {})
+    ...(row.body.length > SAVED_ANSWER_MAX ? { truncated: true as const } : {})
   }
+  const text = quietBotResultText(row.body).trim()
+  const news = text !== ''
   const showLatest = () => {
     if (news && row.read === 0) {
       const latest = { authorName: ask.name, text, at: receivedAt(row) }

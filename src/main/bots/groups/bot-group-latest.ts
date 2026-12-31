@@ -275,8 +275,7 @@ async function saveEnd(
       reply: nextReply,
       ...(ended.outcome !== undefined ? { outcome: ended.outcome } : {}),
       ...(ended.durationMs !== undefined ? { durationMs: ended.durationMs } : {}),
-      ...(ended.endedAt !== undefined ? { endedAt: ended.endedAt } : {}),
-      newsAt: endedAt
+      ...(ended.endedAt !== undefined ? { endedAt: ended.endedAt } : {})
     }
     saved = source
     if (

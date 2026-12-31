@@ -16,7 +16,6 @@ import {
 import { activityMarkRegistryForStore } from '../../../client/activity-marks/activity-mark-registry'
 import { teammateActivityMarkRegistry } from '../../../client/activity-marks/teammate-activity-marks'
 import type { RpcCallerScope } from '../../callers/rpc-caller-scope'
-import { readBotGroupChats } from '../../../../bots/groups/bot-group-read'
 import { ownsHostReadMarks } from '../../../../bots/team-share/teammate-rules'
 import type {
   ActivityMarkPatch,
@@ -195,15 +194,6 @@ export const AGENT_ACTIVITY_METHODS = [
     callers: { phone: 'execution-host', teammate: MEMBER_OWN },
     params: AgentActivitySetReadParams,
     handler: async (params, context) => {
-      const { paneKeys, read, upToTimestamp: upTo } = params
-      if (
-        read &&
-        upTo !== undefined &&
-        ownsHostReadMarks(context.callerScope) &&
-        (await readBotGroupChats(context.runtime, paneKeys, upTo))
-      ) {
-        return { applied: true }
-      }
       const change = {
         kind: params.read ? ('read' as const) : ('unread' as const),
         paneKeys: params.paneKeys,

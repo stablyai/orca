@@ -205,12 +205,7 @@ export const BOTS_TIDY_UP_TIME_RUNTIME_CAPABILITY = 'bots.tidy-up-time.v1' as co
 // Host's phone page picks a bot in the form behind Home's +; an older host's form has no bots, so there + lists them itself.
 export const BOTS_IN_LAUNCHER_RUNTIME_CAPABILITY = 'bots.in-launcher.v1' as const
 
-// Host clears a group's unread dot itself once no chat of it has news past its read mark (agentActivity.setRead);
-// for an older host the window clears it, and a phone leaves it.
-export const BOTS_GROUP_READS_RUNTIME_CAPABILITY = 'bots.group-reads.v1' as const
-
 export const BOT_RUNTIME_CAPABILITIES = [
-  BOTS_GROUP_READS_RUNTIME_CAPABILITY,
   BOTS_GROUPS_RUNTIME_CAPABILITY,
   BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY,
   BOTS_GROUP_COMPACT_RUNTIME_CAPABILITY,
