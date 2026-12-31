@@ -17,7 +17,7 @@ type OmpModelNames = {
 const THINKING_SUFFIX = /:(?:inherit|off|minimal|low|medium|high|xhigh|max|persistent|auto)$/
 // As in OMP, only these are tried as part of a model's own id first, so such a glob can run twice.
 const LITERAL_FIRST_SUFFIX = /:(?:max|auto)$/
-const WILDCARD = /[*?[]/
+const WILDCARD = /[*?[{]/
 // Bun.Glob syntax the matcher below lacks: a leading `!` and groups such as `@(a|b)`.
 const UNSUPPORTED_GLOB = /^!|[!@?*+]\(/
 // Models x globs x length after a glob's first wildcard: caps how long a repo's config can block main.
@@ -35,10 +35,14 @@ function ompModelNames(model: CommitMessageModel): OmpModelNames {
 
 /** Matches provider/id and the bare id; `provider/*` also takes ids that contain a slash. */
 function globMatcher(globs: string[]): (names: OmpModelNames) => boolean {
-  const providerOnly = /^([a-z0-9][a-z0-9._-]*)\/\*$/.exec(globs.length === 1 ? globs[0] : '')?.[1]
+  const providerOnly = new Set(
+    globs
+      .map((glob) => /^([a-z0-9][a-z0-9._-]*)\/\*$/.exec(glob)?.[1])
+      .filter((provider): provider is string => provider !== undefined)
+  )
   const compiled = globs.map((glob) => compilePathSegments(toWildmatchBytes(glob)))
   return ({ provider, paths }) =>
-    provider === providerOnly ||
+    providerOnly.has(provider) ||
     compiled.some((segments) => paths.some((path) => pathSegmentsMatch(segments, path, true)))
 }
 
