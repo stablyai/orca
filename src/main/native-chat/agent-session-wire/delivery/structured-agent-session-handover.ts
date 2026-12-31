@@ -40,6 +40,7 @@ import {
 } from '../operations/structured-agent-session-provider-handoff'
 import { structuredAgentSessionRideAlong } from '../structured-agent-session-ride-along'
 import {
+  markStructuredAgentSessionHandoverPrepared,
   markStructuredAgentSessionInputUnadmitted,
   beginStructuredAgentSessionHandover,
   whileStructuredAgentSessionHandingOver
@@ -161,6 +162,8 @@ export async function beginSubmissionHandover(
   }
   try {
     await prepare(ctx.fence, turnScope)
+    markStructuredAgentSessionHandoverPrepared(ctx.journal, clientMessageId, released)
+    ctx.handoverBegan?.()
   } catch (error) {
     attempt?.end()
     release?.()
