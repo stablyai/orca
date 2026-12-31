@@ -29,6 +29,13 @@ vi.mock('@/runtime/rpc/subscriptions/runtime-rpc-subscribe', () => ({
 vi.mock('@/lib/agent-session/launch/inventory/agent-detection-target-inventory', () => ({
   readAgentInventoryForTarget: () => ({ state: 'successful', ids: [] })
 }))
+vi.mock('@/runtime/hosted-terminals/creation/web-runtime-terminal-creation', () => ({
+  createWebRuntimeSessionTerminalOnHost: async () => ({
+    status: 'created',
+    mirroredTabId: 'remote-tab',
+    leafId: INSTALLER
+  })
+}))
 vi.mock('@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection', () => ({
   inspectRuntimeTerminalProcess: async (ptyId: string) =>
     ptyId === 'installer-pty'
@@ -38,6 +45,7 @@ vi.mock('@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspecti
         : { foregroundProcess: null, hasChildProcesses: false, idleShellProven: true }
 }))
 
+import { STRUCTURED_AGENT_SESSION_AVAILABILITY_RUNTIME_CAPABILITY as AVAILABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { dispatchTerminalCommandFinishedEvent } from '@/lib/terminal/output/terminal-command-finished-event'
 import { useAppStore } from '@/store'
 import {
@@ -143,6 +151,67 @@ it('captures the installer pane at creation so splitting and closing it before a
 
     await lookAgainForAgent(subject)
     expect(phase()).toBe('failed')
+  } finally {
+    unmount()
+  }
+})
+
+it('binds leafId from hosted terminal creation before the mirrored tab layout reaches the store', async () => {
+  const remoteSubject = {
+    target: { kind: 'environment' as const, environmentId: 'env-1' },
+    agent: 'pi',
+    worktreeId: 'wt'
+  }
+  const { result, unmount } = renderHook(() =>
+    useNativeChatHostCommandTerminal({ target: remoteSubject.target, worktreeId: 'wt' })
+  )
+  try {
+    const installCmd = 'curl -fsSL https://pi.dev/install.sh | sh'
+    expect(useAppStore.getState().terminalLayoutsByTabId['remote-tab']).toBeUndefined()
+    expect(await result.current?.open(installCmd)).toBe(true)
+
+    const commandTab = readHostCommandTab(remoteSubject.target, 'wt', installCmd)
+    expect(commandTab).toBeDefined()
+    expect(commandTab!.tabId).toBe('remote-tab')
+    expect(commandTab!.leafId).toBe(INSTALLER)
+    expect(isHostCommandPane(commandTab!, `remote-tab:${INSTALLER}`)).toBe(true)
+    expect(isHostCommandPane(commandTab!, `remote-tab:${SPLIT}`)).toBe(false)
+
+    startAgentTerminalInstall(remoteSubject, commandTab)
+
+    commandTab!.createdAt = 0
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the fields the install reads.
+    useAppStore.setState({
+      tabsByWorktree: { wt: [{ id: 'remote-tab', ptyId: 'busy-split-pty' }] },
+      pendingStartupByTabId: {},
+      terminalLayoutsByTabId: {
+        'remote-tab': {
+          root: { type: 'leaf', leafId: SPLIT },
+          ptyIdsByLeafId: { [SPLIT]: 'busy-split-pty' }
+        }
+      },
+      runtimeStatusByEnvironmentId: new Map([
+        [
+          'env-1',
+          {
+            status: { runtimeId: 'rt-1', capabilities: [AVAILABILITY] },
+            checkedAt: 1
+          }
+        ]
+      ]),
+      refreshRuntimeDetectedAgents: async () => {
+        setTimeout(publish, 0)
+        return []
+      }
+    } as never)
+
+    expect(isHostCommandPane(commandTab!, `remote-tab:${SPLIT}`)).toBe(false)
+    expect(commandTab!.leafId).toBe(INSTALLER)
+
+    await lookAgainForAgent(remoteSubject)
+    expect(readAgentTerminalInstall(agentInstallKey(remoteSubject.target, 'pi'))?.phase).toBe(
+      'failed'
+    )
   } finally {
     unmount()
   }
