@@ -1,3 +1,4 @@
+import type { DaemonPtyEventRouting } from './daemon-pty-event-routing'
 import {
   isDaemonRestartInFlight,
   LocalPtyProviderChangedError
@@ -38,6 +39,7 @@ function forwardedSpawnIntent(intent: SpawnIntent, claim: unknown): SpawnIntent 
 }
 
 export type DaemonPtySpawnContext = {
+  minted: boolean
   opts: PtySpawnOptions
   operation: PendingDaemonSpawnOperation
   historyRecovery: HistoryRecoveryContext
@@ -60,6 +62,7 @@ export type DaemonPtySpawnContext = {
 }
 
 type SpawnRequestParts = {
+  routing: Pick<DaemonPtyEventRouting, 'screenFirst'>
   client: DaemonClient
   closure: Pick<DaemonPtyClosure, 'adoptionClosed'>
   focusTracker: Pick<DaemonPtyFocusTracker, 'trackCreateOrAttach'>
@@ -139,7 +142,7 @@ export class DaemonPtySpawnRequest {
       }
       // A reply settles only on the connection that carried its request.
       const answeringConnection = daemonConnectionOrdinal(this.parts.client)
-      const created = await this.parts.focusTracker.trackCreateOrAttach(context.sessionId, () =>
+      const request = () =>
         opts.signal
           ? this.parts.client.request<CreateOrAttachResult>(
               'createOrAttach',
@@ -148,6 +151,11 @@ export class DaemonPtySpawnRequest {
               opts.signal
             )
           : this.parts.client.request<CreateOrAttachResult>('createOrAttach', payload)
+      const created = await this.parts.focusTracker.trackCreateOrAttach(
+        context.sessionId,
+        opts.isNewSession || context.minted
+          ? request
+          : () => this.parts.routing.screenFirst(context.sessionId, answeringConnection, request)
       )
       return { ...created, answeringConnection }
     }

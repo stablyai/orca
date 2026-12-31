@@ -19,7 +19,18 @@ export type PtyTransientFact =
   | { kind: '2031-unsubscribe' }
   | { kind: 'foreground-changed' }
 
+export type PtyAttachScreen = {
+  data: string
+  cols: number
+  rows: number
+  connection?: number
+  pendingEscapeTailAnsi?: string
+  kittyKeyboardFlags?: number
+  terminalOwner?: 'shell'
+}
+
 export type PtyBackgroundStreamEvent =
+  | { kind: 'attachScreen'; id: string; screen: PtyAttachScreen }
   | {
       id: string
       kind: 'backgroundMarker'

@@ -43,6 +43,7 @@ export class PtyHostPart implements PtyHost {
     hasMainTerminalState: (ptyId) =>
       this.deps.screens().headlessTerminals.has(ptyId) ||
       this.deps.screens().prefersProviderSnapshot(ptyId),
+    forgetAttachScreen: (ptyId) => this.deps.screens().headlessSeeds.forgetAttachScreen(ptyId),
     attachProvider: (ptyId) => this.ptyController?.attach?.(ptyId) ?? null
   })
   readonly endpointReattachWait: EndpointReattachWait

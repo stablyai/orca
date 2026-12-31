@@ -59,6 +59,10 @@ export function bindProviderListeners(session: PtyIpcSession): void {
         )
         return
       }
+      if (payload.kind === 'attachScreen') {
+        session.runtime?.parts.screens.headlessSeeds.noteAttachScreen(payload.id, payload.screen)
+        return
+      }
       if (payload.kind === 'dataGap') {
         providerSnapshotRequiredPtys.add(payload.id)
         // The kept tail may start inside an escape whose head the provider dropped.

@@ -88,6 +88,8 @@ export function createAgentPromptControls(
 
   const permissionGuards = new AgentPromptPermissionGuards(
     {
+      catchUpRestoringScreen: (ptyId) =>
+        screens.isHydrating(ptyId) ? screens.trustedScreens.catchUp(ptyId) : null,
       getActivity: readActivity,
       getModel: (ptyId) => screens.headlessTerminals.get(ptyId),
       getOutputSequence,

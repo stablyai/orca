@@ -1,3 +1,5 @@
+import { resumeParserTail } from '../../../daemon/protocol/terminal-snapshot'
+import type { PtyAttachScreen } from '../../../providers/pty/events'
 import type { HeadlessSeedMetadata } from '../records/runtime-terminal-state-records'
 import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
 import type { HeadlessTerminalRetention } from './headless-terminal-retention'
@@ -17,11 +19,31 @@ type HeadlessTerminalSeedsHost = {
 
 /** Fills a new headless model with the history a daemon or a mounted renderer still holds. */
 export class HeadlessTerminalSeeds {
+  private readonly attachScreens = new Map<string, PtyAttachScreen>()
+
   constructor(
     private readonly host: HeadlessTerminalSeedsHost,
     private readonly models: HeadlessTerminalModels,
     private readonly retention: HeadlessTerminalRetention
   ) {}
+
+  noteAttachScreen(ptyId: string, screen: PtyAttachScreen): void {
+    if (!this.models.live.has(ptyId)) {
+      this.attachScreens.set(ptyId, screen)
+    }
+  }
+
+  forgetAttachScreen(ptyId: string): void {
+    this.attachScreens.delete(ptyId)
+  }
+
+  // A later history overlay can include the very bytes we are about to write.
+  startFromAttachScreen(ptyId: string): void {
+    const screen = this.attachScreens.get(ptyId)
+    if (screen) {
+      this.seed(ptyId, screen.data, screen, screen)
+    }
+  }
 
   // Create emulator state synchronously and chain renderer hydration first so concurrent live bytes cannot be overwritten by a late seed.
   hydrateFromRenderer(ptyId: string): Promise<boolean> | null {
@@ -122,7 +144,9 @@ export class HeadlessTerminalSeeds {
     size?: { cols: number; rows: number },
     metadata: HeadlessSeedMetadata = {}
   ): void {
-    if (!data) {
+    const attached = this.attachScreens.get(ptyId)
+    this.attachScreens.delete(ptyId)
+    if (!data && !attached) {
       return
     }
     const existing = this.models.live.get(ptyId)
@@ -137,6 +161,10 @@ export class HeadlessTerminalSeeds {
     const dims = size ?? this.models.sizeOf(ptyId)
     const state = this.models.create(ptyId, dims)
     const seededSequence = this.host.getOutputSequence(ptyId)
+    if (attached) {
+      state.attachedConnection = attached.connection
+      this.host.hydration.set(ptyId, 'pending')
+    }
     this.models.live.set(ptyId, state)
     this.host.recordOutput(ptyId, data)
     state.writeChain = state.writeChain
@@ -159,6 +187,13 @@ export class HeadlessTerminalSeeds {
             return
           }
         }
+        const tail = attached?.pendingEscapeTailAnsi
+        if (tail) {
+          await state.emulator.write(tail.startsWith('\x1b') ? resumeParserTail(tail) : tail)
+          if (this.models.live.get(ptyId) !== state) {
+            return
+          }
+        }
         if (metadata.cwd !== undefined) {
           state.emulator.setCwd(metadata.cwd)
         }
@@ -176,6 +211,11 @@ export class HeadlessTerminalSeeds {
       .catch(() => {
         // Seeding is best-effort; live data will continue to populate the
         // emulator even if the snapshot replay fails.
+      })
+      .finally(() => {
+        if (attached && this.models.live.get(ptyId) === state) {
+          this.host.hydration.set(ptyId, 'done')
+        }
       })
   }
 }

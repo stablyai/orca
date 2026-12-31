@@ -44,6 +44,7 @@ export class PtyOutputIngestionPart implements PtyOutputIngestion {
       // A new process can print before its spawn reply arrives.
       pruning().resetStateLeftByExitedProcess(ptyId)
     }
+    screens.headlessSeeds.startFromAttachScreen(ptyId)
     const outputSequence = output.outputSequences.advance(ptyId, sequenceChars)
     output.scanProviderModeTrackers(ptyId, data)
     const { cwd, cwdChanged } = records.terminalCwds.recordOutput(ptyId, data)
@@ -90,6 +91,7 @@ export class PtyOutputIngestionPart implements PtyOutputIngestion {
     this.chunkTails.noteGap(ptyId)
     output.forgetScanState(ptyId)
     records.terminalCwds.dropPartialReport(ptyId)
+    screens.headlessSeeds.forgetAttachScreen(ptyId)
     screens.headlessRetention.dispose(ptyId)
     // The gap may hold the program's end, and the fresh parser no longer knows its records.
     const entry = output.titleTrackers.get(ptyId)

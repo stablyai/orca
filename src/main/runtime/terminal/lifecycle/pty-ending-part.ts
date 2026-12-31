@@ -43,6 +43,7 @@ export class PtyEndingPart implements PtyEnding {
       // Tells viewers too, so a dead pane cannot keep its mobile lock banner.
       views.terminalDrivers.clear(ptyId)
       views.remoteDesktopFloor.clearPty(ptyId)
+      screens.headlessSeeds.forgetAttachScreen(ptyId)
       screens.headlessRetention.disposeOnExit(ptyId)
       screens.trustDialogStatus.forget(ptyId)
       this.recordEnd(exit)

@@ -82,6 +82,51 @@ async function claudeWithMail(composer = claudeComposer, launchAgent: TuiAgent =
   }
 }
 
+it('keeps mail out of an unsent draft when the first output after restart announces idle', async () => {
+  vi.useFakeTimers()
+  const db = createDatabase('orca-mail-restart-')
+  try {
+    const size = { cols: 160, rows: 40 }
+    const { runtime, write } = await createRuntime(db, {
+      headless: true,
+      launchAgent: 'claude',
+      size
+    })
+    const { ptyHost, screens, ingestion, mail } = runtime.parts
+    const run = createBoundRun(db, 'Restart')
+    insertDirectRunMessage(db, run.id, 'Worker finished')
+    const data = claudeComposer('do not deploy unless ')
+    ptyHost.setPtyController({
+      ...ptyHost.ptyController!,
+      attach: async (id) => {
+        await new Promise((resolve) => setTimeout(resolve, 100))
+        screens.headlessSeeds.noteAttachScreen(id, { data, ...size, connection: 1 })
+        ingestion.onPtyData(id, '\x1b7\x1b[19;1HFinished\x1b8\x1b]0;✳ Claude Code\x07', 1)
+        await new Promise((resolve) => setTimeout(resolve, 100))
+        screens.synchronizePtyOutputSequenceFromProvider(
+          id,
+          { generation: 'continued', value: data.length, connection: 1 },
+          0
+        )
+        screens.seedHeadlessTerminal(id, data, size)
+        return true
+      }
+    })
+    ptyHost.mainDaemonAttachments.forget(PTY_ID)
+    ptyHost.mainDaemonAttachments.ensure(PTY_ID)
+    await vi.advanceTimersByTimeAsync(5_000)
+    mail.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    await vi.advanceTimersByTimeAsync(5 * MINUTE)
+    expect(write).not.toHaveBeenCalled()
+    ingestion.onPtyData(PTY_ID, claudeComposer(), 2)
+    await screens.serializeMainTerminalBuffer(PTY_ID)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(pointerCount(write)).toBe(1)
+  } finally {
+    db.close()
+  }
+})
+
 it.each([
   { box: 'focused', composer: claudeComposer },
   { box: 'full-screen, unfocused', composer: unfocusedComposer }

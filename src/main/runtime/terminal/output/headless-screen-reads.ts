@@ -58,6 +58,7 @@ export function createHeadlessScreenReads(
     {
       getModel,
       prefersProvider,
+      pendingAttach: (ptyId) => ptyHost.mainDaemonAttachments.pending(ptyId),
       isHydrating: (ptyId) => state.hydration.get(ptyId) === 'pending',
       getOutputSequence,
       getLifecycleGeneration,

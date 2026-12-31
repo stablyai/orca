@@ -13,6 +13,7 @@ type TrustedTerminalScreensHost = {
   getModel(ptyId: string): RuntimeHeadlessTerminal | undefined
   /** Main's model holds only part of this terminal, so only the provider's frame counts. */
   prefersProvider(ptyId: string): boolean
+  pendingAttach(ptyId: string): Promise<boolean> | undefined
   isHydrating(ptyId: string): boolean
   getOutputSequence(ptyId: string): number
   getLifecycleGeneration(ptyId: string): number
@@ -39,6 +40,16 @@ export class TrustedTerminalScreens {
   /** Bounded async catch-up of the trusted screen before sending a sensitive keystroke like Enter.
    *  Never uses readVisible's primary-screen empty fallback on provider-preferred PTYs. */
   async catchUp(ptyId: string): Promise<void> {
+    const pending = this.host.pendingAttach(ptyId)
+    let budget = TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS
+    if (pending) {
+      const start = performance.now()
+      await withTimeout(pending, budget, false)
+      budget -= performance.now() - start
+      if (budget <= 0) {
+        return
+      }
+    }
     if (!this.host.prefersProvider(ptyId)) {
       const state = this.host.getModel(ptyId)
       if (
@@ -57,18 +68,14 @@ export class TrustedTerminalScreens {
                 : null,
             () => null
           ),
-          TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS,
+          budget,
           null
         )
       }
       return
     }
     if (!this.screens.currentProviderFrame(ptyId)) {
-      await withTimeout(
-        this.screens.captureProviderFrame(ptyId),
-        TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS,
-        null
-      )
+      await withTimeout(this.screens.captureProviderFrame(ptyId), budget, null)
     }
   }
 

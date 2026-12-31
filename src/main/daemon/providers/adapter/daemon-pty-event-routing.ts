@@ -1,3 +1,5 @@
+import type { DaemonCreateOrAttachResult } from '../../protocol/daemon-create-or-attach-result'
+import { daemonAttachScreen } from './daemon-spawn-result-identity'
 import { isProvenProcessExit } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { supportsMode2031UnsubscribeFact } from '../../protocol/daemon-protocol-version'
 import type { DaemonEvent } from '../../protocol/daemon-stream-events'
@@ -11,7 +13,10 @@ import type { DaemonPtySessions } from './daemon-pty-sessions'
 
 type EventRoutingParts = {
   client: Pick<DaemonClient, 'protocolVersion'>
-  sessions: Pick<DaemonPtySessions, 'inputClosed' | 'inventory' | 'wslBootIdentity' | 'wslDistros'>
+  sessions: Pick<
+    DaemonPtySessions,
+    'incarnations' | 'inputClosed' | 'inventory' | 'wslBootIdentity' | 'wslDistros'
+  >
   events: Pick<DaemonPtyEventSubscriptions, 'eachDataListener' | 'emitBackgroundStreamEvent'>
   focusTracker: Pick<DaemonPtyFocusTracker, 'invalidate'>
   pendingSpawns: Pick<DaemonPtyPendingSpawns, 'noteExit'>
@@ -22,7 +27,44 @@ type EventRoutingParts = {
 
 /** Hands each event on the daemon's stream to whoever owns it. */
 export class DaemonPtyEventRouting {
+  private readonly held = new Map<string, DaemonEvent[]>()
+
   constructor(private readonly parts: EventRoutingParts) {}
+
+  // The stream socket can beat the control socket carrying the screen that precedes it.
+  async screenFirst(
+    id: string,
+    connection: number | undefined,
+    request: () => Promise<DaemonCreateOrAttachResult>
+  ): Promise<DaemonCreateOrAttachResult> {
+    if (this.parts.sessions.incarnations.has(id) || this.held.has(id)) {
+      return request()
+    }
+    const queue: DaemonEvent[] = []
+    this.held.set(id, queue)
+    try {
+      const reply = await request()
+      const screen = daemonAttachScreen(id, reply, connection)
+      if (screen && this.held.get(id) === queue) {
+        this.parts.events.emitBackgroundStreamEvent({ kind: 'attachScreen', id, screen })
+      }
+      return reply
+    } finally {
+      if (this.held.get(id) === queue) {
+        this.release(id)
+      }
+    }
+  }
+
+  releaseAll(): void {
+    this.held.forEach((_, id) => this.release(id))
+  }
+
+  private release(id: string): void {
+    const queue = this.held.get(id)
+    this.held.delete(id)
+    queue?.forEach((event) => this.dispatch(event))
+  }
 
   handle(raw: unknown): void {
     const event = raw as DaemonEvent
@@ -30,6 +72,18 @@ export class DaemonPtyEventRouting {
       return
     }
 
+    const queue = 'sessionId' in event && this.held.get(event.sessionId)
+    if (queue) {
+      queue.push(event)
+      if (event.event === 'exit') {
+        this.release(event.sessionId)
+      }
+      return
+    }
+    this.dispatch(event)
+  }
+
+  private dispatch(event: DaemonEvent): void {
     if (event.event === 'data') {
       this.parts.markSessionDirty(event.sessionId)
       this.parts.events.eachDataListener((listener) =>

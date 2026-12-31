@@ -1,3 +1,4 @@
+import type { PtyAttachScreen } from '../../../providers/pty/events'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import type { DaemonCreateOrAttachResult as CreateOrAttachResult } from '../../protocol/daemon-create-or-attach-result'
 import { parseTerminalKittyKeyboardFlags } from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
@@ -48,5 +49,25 @@ export function daemonReattachSnapshotFields(
     ...(reattachSnapshot.pendingEscapeTailAnsi
       ? { pendingEscapeTailAnsi: reattachSnapshot.pendingEscapeTailAnsi }
       : {})
+  }
+}
+
+export function daemonAttachScreen(
+  id: string,
+  { isNew, snapshot, agentSessionEnsure }: CreateOrAttachResult,
+  connection?: number
+): PtyAttachScreen | undefined {
+  if (isNew || !snapshot || (agentSessionEnsure && agentSessionEnsure.owner.ptyId !== id)) {
+    return
+  }
+  const fields = daemonReattachSnapshotFields(snapshot, undefined)
+  return {
+    data: fields.snapshot ?? '',
+    cols: snapshot.cols,
+    rows: snapshot.rows,
+    connection,
+    pendingEscapeTailAnsi: snapshot.pendingEscapeTailAnsi,
+    kittyKeyboardFlags: fields.snapshotKittyKeyboardFlags,
+    terminalOwner: fields.snapshotTerminalOwner
   }
 }

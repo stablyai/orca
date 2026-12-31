@@ -13,6 +13,7 @@ import type { DaemonPtyProducers } from './daemon-pty-producers'
 import type { DaemonPtySessions } from './daemon-pty-sessions'
 
 type ConnectionWatchParts = {
+  releaseHeldEvents: () => void
   client: DaemonClient
   closure: Pick<DaemonPtyClosure, 'adoptionClosed'>
   sessions: Pick<DaemonPtySessions, 'inventory'>
@@ -42,6 +43,8 @@ export function watchDaemonConnection(parts: ConnectionWatchParts): {
   trackDaemonConnectionOrdinal(client)
   const stops = [
     meterDaemonBusyReply(client),
+    client.onConnectionClosed(parts.releaseHeldEvents),
+    parts.releaseHeldEvents,
     client.connectedListeners.add(() => {
       const identity = client.getDaemonIdentity()
       if (identity) {
