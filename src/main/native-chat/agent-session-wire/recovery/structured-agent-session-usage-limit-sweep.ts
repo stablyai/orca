@@ -7,7 +7,8 @@ import {
   attemptIdentity,
   USAGE_LIMIT_CONTINUE_CHAIN_LIMIT,
   usageLimitContinueIdentity as identity,
-  type HostUsageLimitCut
+  type HostUsageLimitCut,
+  type SwitchReset
 } from './structured-agent-session-usage-limit-chain'
 import type { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
@@ -128,6 +129,56 @@ function deferSwitchForChildWork(
   return undefined
 }
 
+function recordOwedUsageLimitCut(args: {
+  deps: UsageLimitSweepDeps
+  holds: UsageLimitAccountHolds
+  owed?: Map<string, string | undefined>
+  onOwedChange?: (id: string) => void
+  id: string
+  cut: (HostUsageLimitCut & SwitchReset) | null
+  cutId: string | undefined
+  attempt: send.UsageLimitTrackedAttempt | undefined
+}): boolean {
+  const { deps, holds, owed, onOwedChange, id, cut, cutId, attempt } = args
+  const schedulable = Boolean(
+    cut &&
+    disp.canRetryUsageLimitAttempt(attempt) &&
+    disp.usageLimitCutStanding(deps.host, id, cut) &&
+    isSignedOutContinueAllowed(deps.host, id, cut) &&
+    holds.schedulable(id, cut, deps.now())
+  )
+  // Before the pause check: a paused or sleeping chat still gives up.
+  if (owed && (cut || owed.has(id))) {
+    const next = schedulable ? cutId : undefined
+    if (!owed.has(id) || owed.get(id) !== next) {
+      owed.set(id, next)
+      onOwedChange?.(id)
+    }
+  }
+  return schedulable
+}
+
+function clearExhaustedOwedUsageLimitCuts(
+  due: readonly send.UsageLimitDueEntry[],
+  attempts: ReadonlyMap<string, send.UsageLimitTrackedAttempt>,
+  owed: Map<string, string | undefined> | undefined,
+  onOwedChange: ((id: string) => void) | undefined
+): void {
+  if (!owed) {
+    return
+  }
+  for (const entry of due) {
+    if (
+      entry.kind === 'continue' &&
+      !disp.canRetryUsageLimitAttempt(attempts.get(entry.id)) &&
+      (!owed.has(entry.id) || owed.get(entry.id) !== undefined)
+    ) {
+      owed.set(entry.id, undefined)
+      onOwedChange?.(entry.id)
+    }
+  }
+}
+
 export async function runUsageLimitContinueSweep(args: {
   deps: UsageLimitSweepDeps
   holds: UsageLimitAccountHolds
@@ -170,13 +221,6 @@ export async function runUsageLimitContinueSweep(args: {
     (id, cut) => continuable(id, cut) && holds.spentHost(id, cut, deps.now())
   )
   const due: send.UsageLimitDueEntry[] = []
-  const syncOwed = (id: string, next: string | undefined): void => {
-    if (!args.owed || (args.owed.has(id) && args.owed.get(id) === next)) {
-      return
-    }
-    args.owed.set(id, next)
-    args.onOwedChange?.(id)
-  }
   for (const id of candidates) {
     if (!deps.sessions.has(id) && !cold.has(id)) {
       continue
@@ -239,17 +283,16 @@ export async function runUsageLimitContinueSweep(args: {
         }
       }
     }
-    const schedulable = Boolean(
-      cut &&
-      disp.canRetryUsageLimitAttempt(attempt) &&
-      disp.usageLimitCutStanding(deps.host, id, cut) &&
-      isSignedOutContinueAllowed(deps.host, id, cut) &&
-      holds.schedulable(id, cut, deps.now())
-    )
-    // Before the pause check: a paused or sleeping chat still gives up.
-    if (cut || args.owed?.has(id)) {
-      syncOwed(id, schedulable ? cutId : undefined)
-    }
+    const schedulable = recordOwedUsageLimitCut({
+      deps,
+      holds,
+      owed: args.owed,
+      onOwedChange: args.onOwedChange,
+      id,
+      cut,
+      cutId,
+      attempt
+    })
     const retryAt =
       attempt && attempt.count > 0 ? attempt.at + 60_000 * 2 ** (attempt.count - 1) : 0
     const paused = read !== null && deps.host.chatPaused?.(id) === true
@@ -369,11 +412,7 @@ export async function runUsageLimitContinueSweep(args: {
     send: (id, _cut, entry) =>
       entry.kind === 'mail' ? entry.wake() : (entry.send?.() ?? sendContinue(id, entry.cut))
   })
-  for (const entry of due) {
-    if (entry.kind === 'continue' && !disp.canRetryUsageLimitAttempt(attempts.get(entry.id))) {
-      syncOwed(entry.id, undefined)
-    }
-  }
+  clearExhaustedOwedUsageLimitCuts(due, attempts, args.owed, args.onOwedChange)
   resetContinue?.finishPass(scopedIds)
   return movedAny ? 'moved' : stale ? 'stale' : undefined
 }

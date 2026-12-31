@@ -203,6 +203,13 @@ export async function observeAutomationChatRun(
 
 type ChatRunState = { settled: boolean; turnItemId: string | null }
 
+function chatRunDeadlineSince(
+  followed: ReturnType<typeof createLimitFollower>['followed'],
+  submission: ReturnType<typeof resolveChatAutomationRun>['submission']
+): number | undefined {
+  return followed ? (submission?.handedOverAt ?? submission?.submittedAt ?? Date.now()) : undefined
+}
+
 function createChatRunReader({
   host,
   sessionId,
@@ -314,20 +321,15 @@ function createChatRunReader({
           }
         }
         if (!observation) {
-          armDeadline(
-            limit.followed
-              ? (submission?.handedOverAt ?? submission?.submittedAt ?? Date.now())
-              : undefined
-          )
+          armDeadline(chatRunDeadlineSince(limit.followed, submission))
+          continue
         }
-        if (observation) {
-          const result = await withProviderDetail(observation, turnItem, host, sessionId)
-          if (!current()) {
-            continue
-          }
-          finish(result)
-          return
+        const result = await withProviderDetail(observation, turnItem, host, sessionId)
+        if (!current()) {
+          continue
         }
+        finish(result)
+        return
       } while (dirty && !state.settled)
     } catch (error) {
       if (!dirty) {
