@@ -1,3 +1,4 @@
+import { WORKER_TITLE_QUERY_MAX } from '../../orchestration/workers/worker-title-search'
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { requiredString } from '../rpc-param-primitives'
@@ -33,5 +34,9 @@ export const WorkerListParams = lazyZodSchema(() =>
 
 /** A native chat's own Orca session id: the workers it started. */
 export const SessionWorkersParams = lazyZodSchema(() =>
-  z.object({ session: requiredString('Missing --session') })
+  z.object({
+    session: requiredString('Missing --session'),
+    /** Only workers whose title matches, of any age. Older hosts ignore it and answer the recent list. */
+    query: z.string().max(WORKER_TITLE_QUERY_MAX).optional()
+  })
 )

@@ -1,4 +1,5 @@
 // Electron-free read-only creator query shared by the orchestration reader thread and OrchestrationDb.
+import { workerTitleMatcher } from '#shared/orchestration/workers/worker-title-search'
 import type { DispatchContextRow } from '../orchestration-records'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 
@@ -38,18 +39,48 @@ export const DISPATCHES_CREATED_BY_ANY_SQL = `
   )
   ORDER BY rowid DESC`
 
-/** In one query: every unsettled Dispatch these chats or panes created, and their newest `recentLimit` of any status, newest first. */
+// Titles come from the tasks display index, so no wide Task row is read. Binds the same three values.
+const TITLED_DISPATCHES_CREATED_BY_ANY_SQL = `
+  SELECT d.id, d.creator_orca_session_id, d.creator_pane_key, d.creator_turn_source,
+    COALESCE(t.task_title, t.display_name, d.task_id) AS title
+  FROM dispatch_contexts d LEFT JOIN tasks t ON t.id = d.task_id
+  WHERE ?3 > 0 AND d.rowid IN (
+    SELECT rowid FROM dispatch_contexts INDEXED BY idx_dispatch_creator_orca_session_id
+    WHERE creator_orca_session_id IN (SELECT value FROM json_each(?1))
+    UNION
+    SELECT rowid FROM dispatch_contexts INDEXED BY idx_dispatch_creator_pane_key
+    WHERE creator_pane_key IN (SELECT value FROM json_each(?2))
+  )
+  ORDER BY d.rowid DESC`
+
+/** In one query: every unsettled Dispatch these chats or panes created, and their newest `recentLimit` of any status, newest first.
+ *  With `titleQuery`, instead their newest `recentLimit` of any age whose title matches. */
 export function listDispatchesCreatedByAny(
   connection: OrchestrationDbConnection,
   creators: { orcaSessionIds: readonly string[]; paneKeys: readonly string[] },
-  recentLimit: number
+  recentLimit: number,
+  titleQuery?: string
 ): CreatedDispatch[] {
   if (creators.orcaSessionIds.length === 0 && creators.paneKeys.length === 0) {
     return []
   }
-  const rows = connection.db
-    .prepare(DISPATCHES_CREATED_BY_ANY_SQL)
+  const matches = titleQuery ? workerTitleMatcher(titleQuery) : null
+  const all = connection.db
+    .prepare(matches ? TITLED_DISPATCHES_CREATED_BY_ANY_SQL : DISPATCHES_CREATED_BY_ANY_SQL)
     .all(JSON.stringify(creators.orcaSessionIds), JSON.stringify(creators.paneKeys), recentLimit)
+  // Matched here, not in SQL, whose lower() folds only ASCII.
+  const rows = matches
+    ? all
+        .filter(
+          (row) =>
+            typeof row === 'object' &&
+            row !== null &&
+            'title' in row &&
+            typeof row.title === 'string' &&
+            matches(row.title)
+        )
+        .slice(0, recentLimit)
+    : all
   return rows.flatMap((row) =>
     typeof row === 'object' && row !== null && 'id' in row && typeof row.id === 'string'
       ? [

@@ -32594,6 +32594,8 @@
       "idle": "Idle",
       "working": "Working",
       "openInTab": "Open in a tab",
+      "searchWorkers": "Search workers",
+      "searchFailed": "Could not search older workers",
       "status": "Status",
       "needsYou": "Needs you",
       "askedCoordinator": "Asked {{name}} a question",

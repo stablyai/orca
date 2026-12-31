@@ -8,6 +8,7 @@ import {
   openWorkerBesideChat,
   useOpenedWorker
 } from '@/lib/worker-chat-panel'
+import { useWorkerSearch } from '@/lib/worker-search'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import {
   sessionWorkerIsRunning,
@@ -17,6 +18,7 @@ import {
 import { ActivitySection } from './ActivitySection'
 import { WorkerActivityRow } from './WorkerActivityRow'
 import { WorkerChatPane } from './WorkerChatPane'
+import { WorkerSearchField } from './WorkerSearchField'
 import { CHAT_WORKER_GROUPS, chatWorkerGroupLabel, groupChatWorkers } from './chat-worker-groups'
 
 /** The focused chat's workers by what they need, or the one opened from the list, beside the chat. */
@@ -24,7 +26,11 @@ export function ChatWorkersActivity(): React.JSX.Element | null {
   const t = useTranslate()
   const { tab, target, workers } = useFocusedChatWorkers(true)
   const opened = useOpenedWorker(tab?.entityId)
-  const openedWorker = opened ? workers.find((worker) => worker.dispatchId === opened) : undefined
+  const search = useWorkerSearch(tab?.entityId, target, workers)
+  const openedWorker = opened
+    ? (workers.find((worker) => worker.dispatchId === opened) ??
+      search.shown.find((worker) => worker.dispatchId === opened))
+    : undefined
   const openedTab = useAppStoreFields(
     ['unifiedTabsByWorktree', 'groupsByWorktree', 'activeWorktreeId'],
     (state) => selectWorkerChatBeside(state, openedWorker)
@@ -68,20 +74,42 @@ export function ChatWorkersActivity(): React.JSX.Element | null {
       }
     />
   )
-  const groups = groupChatWorkers(workers)
+  const groups = groupChatWorkers(search.shown)
+  const openFirst = (): void => {
+    const first = CHAT_WORKER_GROUPS.flatMap((group) => groups[group]).find(
+      (worker) => !sessionWorkerNeverStarted(worker)
+    )
+    if (first) {
+      openWorkerBesideChat(tab.entityId, first, target)
+    }
+  }
   return (
-    <div className="scrollbar-sleek flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2 py-3">
-      {CHAT_WORKER_GROUPS.map((group) =>
-        groups[group].length > 0 ? (
-          <ActivitySection
-            key={group}
-            title={chatWorkerGroupLabel(group, t)}
-            count={groups[group].length}
-          >
-            {groups[group].map(row)}
-          </ActivitySection>
-        ) : null
-      )}
+    <div className="flex min-h-0 flex-1 flex-col">
+      <WorkerSearchField
+        query={search.query}
+        onQueryChange={search.setQuery}
+        onOpenFirst={openFirst}
+      />
+      <div className="scrollbar-sleek flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2 py-3">
+        {CHAT_WORKER_GROUPS.map((group) =>
+          groups[group].length > 0 ? (
+            <ActivitySection
+              key={group}
+              title={chatWorkerGroupLabel(group, t)}
+              count={groups[group].length}
+            >
+              {groups[group].map(row)}
+            </ActivitySection>
+          ) : null
+        )}
+        <p role="status" className="px-2 text-xs text-muted-foreground empty:hidden">
+          {search.failed
+            ? t('bots.activity.searchFailed', 'Could not search older workers')
+            : search.shown.length === 0 && !search.pending
+              ? t('bots.search.noMatches', 'No matches')
+              : null}
+        </p>
+      </div>
     </div>
   )
 }

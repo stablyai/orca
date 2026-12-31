@@ -62,7 +62,10 @@ export const ORCHESTRATION_SESSION_WORKERS_METHODS = [
     callers: { phone: 'refused', teammate: 'refused', viewWindow: 'own-fact' },
     params: SessionWorkersParams,
     handler: async (params, { runtime }): Promise<OrchestrationSessionWorkersResult> => ({
-      workers: await readSessionWorkers(runtime, params.session, { lostTerminalsEnded: true }),
+      workers: await readSessionWorkers(runtime, params.session, {
+        lostTerminalsEnded: true,
+        query: params.query
+      }),
       workerNotices: true
     })
   })
@@ -90,15 +93,15 @@ export type DispatchWorkersReadOptions = {
 }
 
 /** The workers a chat started, newest first, as its execution host sees them; with `connectorOnly`,
- *  only those a turn its connector conversation woke started. */
+ *  only those a turn its connector conversation woke started; with `query`, those whose title matches. */
 export async function readSessionWorkers(
   runtime: SessionWorkersRuntime,
   session: string,
-  options: { connectorOnly?: boolean } & DispatchWorkersReadOptions = {}
+  options: { connectorOnly?: boolean; query?: string } & DispatchWorkersReadOptions = {}
 ): Promise<OrchestrationSessionWorker[]> {
   return readSelectedWorkers(
     runtime,
-    { session, connectorOnly: options.connectorOnly === true },
+    { session, connectorOnly: options.connectorOnly === true, query: options.query },
     options
   )
 }

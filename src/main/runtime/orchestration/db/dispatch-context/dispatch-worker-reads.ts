@@ -22,18 +22,19 @@ import type { WorkerLineage } from './worker-follow-up-lineage'
 
 export type DispatchWorkerSelector =
   | { dispatchIds: readonly string[] }
-  | { session: string; connectorOnly: boolean }
+  /** With `query`, the session's Dispatches of any age whose title matches. */
+  | { session: string; connectorOnly: boolean; query?: string }
 
 function sessionDispatchIds(
   connection: OrchestrationDbConnection,
-  session: string,
-  connectorOnly: boolean
+  { session, connectorOnly, query }: Extract<DispatchWorkerSelector, { session: string }>
 ): string[] {
   // Every open Dispatch plus the recent limit; filter connector workers after so an open one is never cut.
   return listDispatchesCreatedByAny(
     connection,
     { orcaSessionIds: [session], paneKeys: [] },
-    ORCHESTRATION_SESSION_WORKERS_LIMIT
+    ORCHESTRATION_SESSION_WORKERS_LIMIT,
+    query
   ).flatMap((dispatch) =>
     !connectorOnly || dispatch.creatorTurnSource === 'connector' ? [dispatch.id] : []
   )
@@ -53,9 +54,7 @@ export function readDispatchWorkerListing(
   selector: DispatchWorkerSelector & { now: number }
 ): DispatchWorkerListing {
   const dispatchIds =
-    'dispatchIds' in selector
-      ? selector.dispatchIds
-      : sessionDispatchIds(connection, selector.session, selector.connectorOnly)
+    'dispatchIds' in selector ? selector.dispatchIds : sessionDispatchIds(connection, selector)
   const rows =
     dispatchIds.length > 0
       ? listWorkerTerminalResources(connection, { dispatchIds: [...dispatchIds] })
