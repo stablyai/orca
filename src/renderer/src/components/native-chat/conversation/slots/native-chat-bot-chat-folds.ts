@@ -353,6 +353,10 @@ export function retainBotUpdateKeys(
   const previousByMember = new Map<string, string>()
   const previousFolds = new Map<string, readonly NativeChatMessage[]>()
   for (const slot of previous) {
+    if (slot.kind === 'message' && slot.opensResult) {
+      // Once no longer chosen it can lead its old fold again, which stays open under this key.
+      previousByMember.set(slot.message.id, slot.message.id)
+    }
     if (slot.kind !== 'message' || !slot.botUpdateKey) {
       continue
     }
