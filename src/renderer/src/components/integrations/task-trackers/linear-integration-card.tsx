@@ -1,4 +1,7 @@
-import { taskProviderErrorMessage } from '@/lib/work-items/task-provider-error-copy'
+import {
+  taskProviderErrorMessage,
+  taskProviderErrorText
+} from '@/lib/work-items/task-provider-error-copy'
 import { UnsealedCredentialNotice } from '../../provider-accounts/UnsealedCredentialNotice'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -136,9 +139,9 @@ function LinearIntegrationCardView({
   }, [hostKey])
 
   const workspaces = linearStatus.workspaces ?? []
-  const needsAccess = !connected || Boolean(linearStatus.credentialError)
   const works =
-    connected && (!needsAccess || workspaces.some((workspace) => !workspace.credentialError))
+    connected &&
+    (!linearStatus.credentialError || workspaces.some((workspace) => !workspace.credentialError))
   const subordinateRowClass = useIntegrationSubordinateRowClass(
     'flex flex-wrap items-center gap-x-3 gap-y-2'
   )
@@ -210,6 +213,9 @@ function LinearIntegrationCardView({
                   {workspaces.map((workspace) => {
                     const testResult = testResultByWorkspace[workspace.id]
                     const testing = testingWorkspaceId === workspace.id
+                    const accessError = workspace.credentialError
+                      ? taskProviderErrorText(workspace.credentialError, undefined, t)
+                      : null
                     return (
                       <div key={workspace.id} className={subordinateRowClass}>
                         <div className="min-w-0 grow basis-48">
@@ -220,6 +226,9 @@ function LinearIntegrationCardView({
                             {workspace.displayName}
                             {workspace.email ? ` · ${workspace.email}` : ''}
                           </p>
+                          {accessError ? (
+                            <p className="wrap-anywhere text-xs text-destructive">{accessError}</p>
+                          ) : null}
                         </div>
                         <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-3">
                           {' '}
@@ -232,7 +241,7 @@ function LinearIntegrationCardView({
                               )}
                             </span>
                           ) : null}
-                          {testResult?.state === 'error' ? (
+                          {testResult?.state === 'error' && testResult.error !== accessError ? (
                             <span className="flex min-w-0 max-w-[220px] shrink items-center gap-1 truncate text-xs text-destructive">
                               <AlertCircle className="size-3.5 shrink-0" />
                               <span className="truncate">{testResult.error}</span>
@@ -326,7 +335,7 @@ function LinearIntegrationCardView({
                 )
       }
       checking={checking}
-      statusTone={!needsAccess ? 'connected' : 'attention'}
+      statusTone={works ? 'connected' : 'attention'}
       statusLabel={
         works
           ? t(
@@ -345,19 +354,19 @@ function LinearIntegrationCardView({
           <RecheckButton onClick={connection.canRecheck === false ? null : connection.recheck} />
         ) : !checking ? (
           <Button
-            variant={needsAccess ? 'default' : 'outline'}
+            variant={works ? 'outline' : 'default'}
             size="sm"
             disabled={writeBlockedNote !== null}
             onClick={() => setDialogOpen(true)}
           >
-            {needsAccess
+            {works
               ? t(
-                  'auto.components.settings.task.tracker.integration.cards.1a12e33fe5',
-                  'Add Linear access'
-                )
-              : t(
                   'auto.components.settings.task.tracker.integration.cards.622c224082',
                   'Add workspace access'
+                )
+              : t(
+                  'auto.components.settings.task.tracker.integration.cards.1a12e33fe5',
+                  'Add Linear access'
                 )}
           </Button>
         ) : null

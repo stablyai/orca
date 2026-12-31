@@ -120,6 +120,21 @@ export function useLinearWorkspaceContext({
       const teams = linearWorkspaceTeamListRead.interpret(teamsReply)
       setLinearTeams(teams)
       setSelectedLinearTeamIds(reconcileTeamSelection(teams, defaultLinearTeamSelectionRef.current))
+      if (!needsReconnect) {
+        return
+      }
+      // Linear may have accepted the login again for the teams, which clears the refusal on the host.
+      const recheckReply = await linearAccountStatusRead.request(client)
+      if (!isCurrent()) {
+        return
+      }
+      const recheck = linearAccountStatusRead.interpret(recheckReply)
+      const linearNeedsReconnect = recheck.connected === true && Boolean(recheck.credentialError)
+      setLinearNeedsReconnect(linearNeedsReconnect)
+      syncTaskHydrationLinear(queryClient, hostId, {
+        linearWorkspaceId: workspaceId,
+        linearNeedsReconnect
+      })
     } catch (err) {
       if (isCurrent()) {
         throw err
