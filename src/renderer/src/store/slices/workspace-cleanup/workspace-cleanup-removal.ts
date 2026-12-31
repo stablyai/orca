@@ -133,7 +133,7 @@ export async function removeWorkspaceCleanupCandidates(
       {
         id: candidate.worktreeId,
         executionHostId: target.executionHostId,
-        checkoutId: candidate.checkoutId ?? null
+        checkoutId: target.approvedCandidate?.checkoutId ?? candidate.checkoutId ?? null
       },
       shouldForceWorkspaceCleanupRemoval(candidate),
       // Why: cleanup reports outcomes in its own summary toasts; per-row

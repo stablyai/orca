@@ -11,6 +11,7 @@ import {
   getNestedWorktreeRemovalPlan,
   assertNestedWorktreeRemovalApproval,
   removeNestedWorktreePlanChildren,
+  withReviewedCheckoutIds,
   type NestedWorktreeChildrenRemovalResult
 } from '../nested-worktree-removal-plan'
 import type { RemoveWorktreeArgs, WorktreeRemovalContext } from './worktree-removal-request'
@@ -56,7 +57,8 @@ export async function removeApprovedNestedWorktrees(args: {
     plan.map((entry) => composeWorktreeId(repo.id, entry.path)),
     hostId
   )
-  return removeNestedWorktreePlanChildren(repo.id, plan, (worktreeId, child) =>
+  const reviewed = withReviewedCheckoutIds(plan, removalArgs.approvedNestedWorktrees)
+  return removeNestedWorktreePlanChildren(repo.id, reviewed, (worktreeId, child) =>
     remove({
       ...removalArgs,
       hostId,

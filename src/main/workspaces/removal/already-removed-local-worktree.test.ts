@@ -100,6 +100,7 @@ function deleteThroughRuntime(
     allowUnverifiedPtyStop: false,
     deleteBranch: true,
     isArchive: false,
+    assertShown: async () => {},
     acquireWatcherRemoval: gate,
     stopPtys: async () => void calls.push('stopPtys'),
     closeWatchers: async () => {},

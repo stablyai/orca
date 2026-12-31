@@ -122,17 +122,19 @@ async function removeRuntimeApprovedNestedWorktrees(args: {
   }
   await args.target.checkoutGuard?.verify()
   const [
-    plan,
+    listed,
     {
       assertNestedWorktreeRemovalApproval,
       removeNestedWorktreePlanChildren,
-      withNestedBranchContext
+      withNestedBranchContext,
+      withReviewedCheckoutIds
     }
   ] = await Promise.all([
     previewRuntimeNestedWorktreeRemoval(args.store, args.target, args.hostId),
     import('../../../workspaces/removal/nested-worktree-removal-plan')
   ])
-  assertNestedWorktreeRemovalApproval(plan, args.approved)
+  assertNestedWorktreeRemovalApproval(listed, args.approved)
+  const plan = withReviewedCheckoutIds(listed, args.approved)
   const repo = args.hostId
     ? undefined
     : args.target.owner?.kind === 'resolved'
