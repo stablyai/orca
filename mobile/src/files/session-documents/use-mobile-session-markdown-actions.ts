@@ -228,7 +228,7 @@ export function useMobileSessionMarkdownActions(
           worktree: `id:${scopeRef.current.route.worktreeId}`,
           tabId: tab.id,
           baseVersion: current.baseVersion,
-          content: withSourceStyle(current.content, current.localContent)
+          content: await withSourceStyle(current.content, current.localContent)
         })
         const result = markdownTabSave.interpret(response)
         if (scopeRef.current.markdownSaves.markdownSaveSeqRef.current.get(tab.id) !== saveSeq) {
@@ -247,6 +247,7 @@ export function useMobileSessionMarkdownActions(
             status: 'ready',
             content: result.content,
             localContent,
+            savedFrom: current.localContent,
             baseVersion: result.version,
             isDirty: localContent !== result.content,
             editable: true

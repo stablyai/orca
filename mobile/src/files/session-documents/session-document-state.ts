@@ -13,6 +13,8 @@ export type MarkdownDocState =
       stale?: boolean
       saving?: boolean
       saveError?: string
+      /** The editor's text that `content` saved in the file's own spelling; both open alike. */
+      savedFrom?: string
       /** Changes only on phone edits and saves, not host metadata updates. */
       localRevision?: number
       readOnlyReason?: string

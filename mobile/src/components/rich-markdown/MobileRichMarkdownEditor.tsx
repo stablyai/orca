@@ -42,6 +42,7 @@ const IDLE_FORMAT_STATE: MobileRichMarkdownFormatState = { focused: false, activ
 // Link/Image ask TextInputModal because both native shells’ window.prompt returns null (no dialog delegate).
 function MobileRichMarkdownEditorWebInner({
   content,
+  savedFrom,
   editable,
   onChange,
   onOpenLink,
@@ -107,6 +108,7 @@ function MobileRichMarkdownEditorWebInner({
 
   const { handleMessage, runCommand } = useMobileRichMarkdownEditorController({
     content,
+    savedFrom,
     editable,
     onChange,
     onFormatStateChange: setFormatState,

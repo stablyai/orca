@@ -292,7 +292,7 @@ describe('the editor document, from markdown and back', () => {
     expect(currentMarkdown(scope)).toBe(markdown)
   })
 
-  it('saves an edited note with every line nobody edited as the file spells it', () => {
+  it('saves an edited note with every line nobody edited as the file spells it', async () => {
     const file = [
       '---\ntitle: "Shop"\n---\n',
       'Books, records.\r\n',
@@ -311,7 +311,7 @@ describe('the editor document, from markdown and back', () => {
     const head = file.slice(0, file.indexOf('Books'))
     const edited = `${head}${currentMarkdown(scope).replace(/\n/g, '\r\n')}\r\n`
 
-    expect(withSourceStyle(file, edited)).toBe(
+    expect(await withSourceStyle(file, edited)).toBe(
       file.replace('records.', 'records. Tickets.').replace('* Small', '* Small\r\n* New')
     )
   })
