@@ -311,6 +311,7 @@ export function MarkdownReader({
       <MobileRichMarkdownEditor
         key={documentId}
         content={orphanedSelfDraft ? orphanedSelfDraft.content : ready!.localContent}
+        savedFrom={ready?.savedFrom}
         editable={!orphaned && ready !== null && ready.editable && !ready.saving}
         onChange={onChange}
         onOpenLink={handleOpenLink}
