@@ -1288,9 +1288,9 @@
       "busy": "Ein anderer Chat oder ein Terminal wird geöffnet. Warte und zweige dann den {{agent}}-Chat erneut ab.",
       "unconfirmed": "{{agent}} konnte das Abzweigen nicht bestätigen. Der Chat wurde möglicherweise dennoch geöffnet; prüfe den Agentenverlauf, bevor du erneut abzweigst.",
       "failed": "{{agent}} konnte diesen Chat nicht abzweigen. {{detail}}",
-      "mark": "Zweig ·",
+      "mark": "Abzweigung ·",
       "markedName": "{{mark}} {{name}}",
-      "accessibleName": "Zweig: {{name}}"
+      "accessibleName": "Abzweigung: {{name}}"
     },
     "selectionQuote": {
       "action": "Zitieren",
@@ -3774,7 +3774,8 @@
     "worktreeDelete": {
       "trustArchiveScriptFailed": "Archivierungsskript konnte nicht als vertrauenswürdig eingestuft werden.",
       "keptUnconfirmed": "Die Prüfung mit Git war nicht möglich, daher hat Orca den Arbeitsbereich behalten.",
-      "keptListed": "Git listet an diesem Pfad einen Checkout auf, daher hat Orca den Arbeitsbereich behalten."
+      "keptListed": "Git listet an diesem Pfad einen Checkout auf, daher hat Orca den Arbeitsbereich behalten.",
+      "archiveScriptChanged": "Archivierungsskript nicht ausgeführt: orca.yaml wurde nach deiner Genehmigung geändert. Der Arbeitsbereich wurde behalten. Lösche ihn erneut, um das neue Skript zu prüfen."
     }
   },
   "navigation": {
@@ -6693,6 +6694,8 @@
       "loadGitLabTasksFailed": "GitLab-Aufgaben konnten nicht geladen werden",
       "loadGitHubTasksFailed": "GitHub-Aufgaben konnten nicht geladen werden",
       "loadLinearContextFailed": "Linear-Kontext konnte nicht geladen werden",
+      "linearCredentialLocked": "Gespeicherte Linear-Zugangsdaten konnten nicht entschlüsselt werden. Erlaube den Zugriff auf den Schlüsselbund oder verbinde Linear erneut.",
+      "loadLinearIssuesFailed": "Linear-Issues konnten nicht geladen werden. Versuche es erneut.",
       "loadMoreGitHubTasksFailed": "Weitere GitHub-Aufgaben konnten nicht geladen werden",
       "loadTasksFailed": "Aufgaben konnten nicht geladen werden",
       "updateIssueSourceFailed": "Issue-Quelle konnte nicht aktualisiert werden",
@@ -7149,6 +7152,7 @@
       "earlierRunQueued": "Eine frühere geplante Ausführung wartete noch auf ihren Start. Deshalb hat Orca die aktuelle Ausführung übersprungen.",
       "mailSenderNotConfirmed": "Eine neue E-Mail passte zu dieser Regel, aber Orca konnte den Absender anhand der Prüfungen von Gmail nicht bestätigen. Sie wurde deshalb übersprungen.",
       "chatMoveInProgress": "Dieser Chat wird gerade verschoben. Es wurde keine Nachricht gesendet.",
+      "gitIndexLocked": "Die Git-Datei index.lock blockiert diesen Arbeitsbereich, daher hat Orca diese Ausführung übersprungen. Warte, bis Git fertig ist. Wenn hier kein Git-Befehl läuft, lösche die Datei und versuche es erneut. Um sie zu finden, führe im Arbeitsbereich Folgendes aus: git rev-parse --git-path index.lock",
       "sessionBusy": "Sitzung beschäftigt",
       "precheckDidNotExit": "Die Vorprüfung wurde nicht innerhalb von {{seconds}} s beendet.",
       "newWorkspaceDidNotStart": "Der neue Arbeitsbereich und sein Agent sind nicht innerhalb von {{seconds}} s gestartet.",
