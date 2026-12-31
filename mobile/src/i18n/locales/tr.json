@@ -5021,6 +5021,7 @@
       "pendingWork": "Bu komutu kullanmadan önce bekleyen işlerin tamamlanmasını ve mesajların iletilmesini bekleyin.",
       "promptPending": "Ajan, bir soruya yanıt veya onay bekliyor.",
       "questionChanged": "Bu soru zaten yanıtlandı veya değişti.",
+      "botPaused": "Bu bot duraklatıldı.",
       "queueTooLarge": "Kuyrukta çok fazla metin bekliyor.",
       "quitTerminalAgent": "Sohbete burada devam etmek için o ajandan çıkın.",
       "reattachFile": "Kaldırıp yeniden ekleyin.",

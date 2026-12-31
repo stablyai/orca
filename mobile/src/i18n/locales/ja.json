@@ -5086,6 +5086,7 @@
       "pendingWork": "このコマンドを使用する前に、保留中の作業とメッセージの送信が完了するまでお待ちください。",
       "promptPending": "Agent は質問または承認依頼への回答を待っています。",
       "questionChanged": "この質問はすでに回答済みか、変更されています。",
+      "botPaused": "このボットは一時停止中です。",
       "queueTooLarge": "キューで待機中のテキストが多すぎます。",
       "quitTerminalAgent": "ここでチャットを続けるには、その Agent を終了してください。",
       "reattachFile": "削除してから、もう一度添付してください。",

@@ -1,4 +1,4 @@
-// A paused bot's own chats take no orchestration mail; resuming delivers what they held.
+// A paused bot's own chats start no turn and take no orchestration mail; resuming delivers what they held.
 import type { Bot } from '#shared/bot-types'
 import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -16,17 +16,20 @@ type BotMailRuntime = {
   }
 }
 
-/** Whether `sessionId` is one of a paused bot's own chats: its mail waits unread until the bot is
- *  resumed. Workers running in the bot's home keep taking theirs. */
-export function pausedBotChatHoldsMail(runtime: BotMailRuntime, sessionId: string): boolean {
-  if (!botOfSession(runtime.parts.bots.records, sessionId)?.paused) {
-    return false
+/** The paused bot `sessionId` is an own chat of: nothing starts there and its mail waits unread until
+ *  the bot is resumed. Workers running in the bot's home go on and keep taking theirs. */
+export function pausedBotOfChat(runtime: BotMailRuntime, sessionId: string): Bot | null {
+  const bot = botOfSession(runtime.parts.bots.records, sessionId)
+  if (!bot?.paused) {
+    return null
   }
   const store = readAgentSessionRecordStore()
   const record = store?.getRecord(sessionId)
-  return Boolean(
-    store && record && isBotOwnChat(record, runtime.parts.orchestration.getOrchestrationDb(), store)
-  )
+  return store &&
+    record &&
+    isBotOwnChat(record, runtime.parts.orchestration.getOrchestrationDb(), store)
+    ? bot
+    : null
 }
 
 /** On resume a bot's chats take the mail they held as after any busy period: each gets its idle

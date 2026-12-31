@@ -22486,6 +22486,7 @@
         "waitForBackgroundTasks": "バックグラウンドタスクが終わるまでお待ちください。",
         "messagesUnsettled": "以前に送信したメッセージはまだ確認されていません。",
         "settleEarlierMessage": "以前のメッセージが届くまで待つか、再試行してください。",
+        "botPaused": "このボットは一時停止中です。",
         "queueTooLarge": "キューで待機中のテキストが多すぎます。",
         "shrinkQueue": "キュー内のメッセージを削除するか、送信されるまで待ってから、もう一度お試しください。",
         "messageTooLarge": "1 件のメッセージの上限である 256 KB を超えています。",

@@ -46,7 +46,7 @@ import {
   hostCanStartRecord
 } from '../providers/structured-agent-session-provider-support'
 
-import { assertUpdateAllowsSend } from '../termination/structured-agent-session-update-admission'
+import { assertChatTakesSend } from '../termination/structured-agent-session-update-admission'
 import { performSend } from '../operations/structured-agent-session-turns'
 
 import { observedReceipt } from '../operations/structured-agent-session-operation-settlement'
@@ -222,7 +222,7 @@ export async function foundConversation(
       if (first) {
         await options.beforeFirstMessage?.()
         const send = () => {
-          assertUpdateAllowsSend(context, sessionId, true)
+          assertChatTakesSend(context, sessionId, true)
           return performSend(
             {
               sessionId,

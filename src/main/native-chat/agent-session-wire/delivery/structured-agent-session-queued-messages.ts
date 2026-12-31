@@ -33,6 +33,7 @@ export { maybeQueueStructuredAgentSessionSend } from './structured-agent-session
 
 export type QueuedMessageDrainDeps = {
   assertQueuedMessageAllowed?: (sessionId: string, messageId: string) => void
+  chatPaused?: (sessionId: string) => boolean
   getRecord: (sessionId: string) => AgentSessionRecord | null
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
   serialize: <T>(sessionId: string, task: () => Promise<T>) => Promise<T>
@@ -118,7 +119,12 @@ export class StructuredAgentSessionQueuedMessageDrain {
 
   private async step(sessionId: string): Promise<void> {
     const session = this.deps.sessions.get(sessionId)
-    if (this.disposed || !session || moving.has(session.journal)) {
+    if (
+      this.disposed ||
+      !session ||
+      moving.has(session.journal) ||
+      this.deps.chatPaused?.(sessionId)
+    ) {
       return
     }
     // Without its kept agent the chat looks idle, and a card claimed now would start a second turn.

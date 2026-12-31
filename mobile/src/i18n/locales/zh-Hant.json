@@ -5017,6 +5017,7 @@
       "pendingWork": "請等候待處理的工作和訊息處理完畢，再使用此命令。",
       "promptPending": "代理程式正在等待你回答問題或回應核准要求。",
       "questionChanged": "此問題已被回答或已更改。",
+      "botPaused": "這個 bot 已暫停。",
       "queueTooLarge": "佇列中等待的文字過多。",
       "quitTerminalAgent": "請結束該代理程式，以便在此處繼續聊天。",
       "reattachFile": "請將其移除後重新附加。",

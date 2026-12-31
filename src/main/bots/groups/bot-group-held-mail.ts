@@ -11,7 +11,7 @@ import {
 } from './bot-group-runtime-registry'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { botGroupSessionMembershipCurrent } from './bot-group-session-access'
-import { pausedBotChatHoldsMail } from '../chats/bot-paused-mail'
+import { pausedBotOfChat } from '../chats/bot-paused-mail'
 
 const rechecking = new WeakSet<OrchestrationDb>()
 
@@ -21,7 +21,7 @@ export function groupMailHeld(
   mailbox?: string
 ): boolean {
   if (botGroupSessionMembershipCurrent(runtime, sessionId)) {
-    return pausedBotChatHoldsMail(runtime, sessionId)
+    return pausedBotOfChat(runtime, sessionId) !== null
   }
   holdGroupMailForRecheck(runtime, sessionId, mailbox)
   return true
@@ -112,7 +112,7 @@ export function releaseVerifiedGroupMail(
     try {
       const bot = groups.runtime.parts.bots.records.list().find((bot) => bot.id === botId)
       held.delete(sessionId)
-      if (bot && !bot.paused && !pausedBotChatHoldsMail(groups.runtime, sessionId)) {
+      if (bot && !bot.paused && !pausedBotOfChat(groups.runtime, sessionId)) {
         groups.runtime.parts.bots.redriveVerifiedGroupMail(sessionId, handles)
       }
     } catch (error) {

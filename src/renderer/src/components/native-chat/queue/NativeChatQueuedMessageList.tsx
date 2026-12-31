@@ -244,6 +244,7 @@ export function NativeChatQueuedMessageList({
             listId={listId}
             onToggle={toggle}
             onClearAll={() => refocusAfter(controller.clear())}
+            resumeHeld={steerHeld}
             onResume={() => refocusAfter(controller.resume())}
             sendAll={
               sendAll && !usageLimitHoldsCard(limitHeld, cards[0])

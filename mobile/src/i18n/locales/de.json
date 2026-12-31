@@ -5093,6 +5093,7 @@
       "pendingWork": "Diesen Befehl erst verwenden, wenn alle ausstehenden Aufgaben abgeschlossen und alle Nachrichten verarbeitet sind.",
       "promptPending": "Der Agent wartet auf eine Antwort auf eine Frage oder Genehmigungsanfrage.",
       "questionChanged": "Diese Frage wurde bereits beantwortet oder hat sich geändert.",
+      "botPaused": "Dieser Bot ist pausiert.",
       "queueTooLarge": "In der Warteschlange befindet sich zu viel Text.",
       "quitTerminalAgent": "Diesen Agenten beenden, um den Chat hier fortzusetzen.",
       "reattachFile": "Den Anhang entfernen und erneut anhängen.",

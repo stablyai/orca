@@ -23802,6 +23802,7 @@
         "waitForBackgroundTasks": "Arka plan görevlerinin tamamlanmasını bekleyin.",
         "messagesUnsettled": "Daha önce gönderdiğiniz bir mesaj henüz doğrulanmadı.",
         "settleEarlierMessage": "Önceki mesajınızın iletilmesini bekleyin veya yeniden deneyin.",
+        "botPaused": "Bu bot duraklatıldı.",
         "queueTooLarge": "Kuyrukta çok fazla metin bekliyor.",
         "shrinkQueue": "Kuyruktaki bir mesajı silin veya birinin gönderilmesini bekleyin, ardından yeniden deneyin.",
         "messageTooLarge": "Tek mesaj için 256 KB sınırını aşıyor.",

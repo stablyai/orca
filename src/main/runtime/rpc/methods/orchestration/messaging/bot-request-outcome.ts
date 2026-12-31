@@ -347,8 +347,8 @@ export async function dropUnreadBotRequests(
         droppedById.set(message.id, message)
       }
     }
-    // Pausing only holds new unread mail and does not abort running turns or workers, so only
-    // terminal chat/bot drops settle read-but-unanswered handoffs.
+    // A pause's Stop ends the turn, which settles a handoff it had read, and workers go on; so only
+    // terminal chat/bot drops settle read-but-unanswered handoffs here.
     if (why !== 'paused') {
       const ownedRuns = onlyTo ? ownedRunMailboxes(db, onlyTo) : null
       for (const { message } of db.botRequestOutcomes.listOpenBotHandoffs(botId)) {

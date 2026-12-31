@@ -9,6 +9,7 @@ import { createBotUpdateSwitchTracker } from '../../../telemetry/bot-outcomes'
 import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
 import { changedBotAnswer } from '../../../bots/team-share/bot-share-scoped-view'
 import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
+import { stopPausedBot } from '../../../bots/chats/bot-pause-stop'
 import { releaseHeldBotMail } from '../../../bots/chats/bot-paused-mail'
 import { InvalidArgumentError, type RpcContext } from '../core'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
@@ -167,6 +168,8 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     void linkBotOwnSkills(botHomeFolder(bot), { agent: bot.agent }).catch(() => {})
   }
   if (params.updates.paused === true) {
+    // Not awaited: a bot pausing itself hears its answer, and a slow Stop shows in its own chat.
+    void stopPausedBot(context.runtime, bot)
     await dropUnreadBotRequests(context.runtime, bot.id, 'paused')
   } else if (params.updates.paused === false && !bot.paused) {
     // Every resume, not only a seen transition: a pause still being saved reads as unpaused here.

@@ -22370,6 +22370,7 @@
         "waitForBackgroundTasks": "请等待后台任务完成",
         "messagesUnsettled": "你之前发送的一条消息尚未确认",
         "settleEarlierMessage": "请等待之前的消息送达，或重试该消息",
+        "botPaused": "这个机器人已暂停",
         "queueTooLarge": "队列中等待的文本过多",
         "shrinkQueue": "请删除一条排队的消息，或等待其送达，然后重试",
         "messageTooLarge": "超过了单条消息 256 KB 的上限",

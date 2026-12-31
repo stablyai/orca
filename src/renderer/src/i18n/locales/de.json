@@ -23803,6 +23803,7 @@
         "waitForBackgroundTasks": "Warten, bis die Hintergrundaufgaben abgeschlossen sind.",
         "messagesUnsettled": "Eine zuvor gesendete Nachricht ist noch nicht bestätigt.",
         "settleEarlierMessage": "Warten, bis die vorherige Nachricht übermittelt wurde, oder sie erneut senden.",
+        "botPaused": "Dieser Bot ist pausiert.",
         "queueTooLarge": "In der Warteschlange befindet sich zu viel Text.",
         "shrinkQueue": "Eine Nachricht aus der Warteschlange löschen oder warten, bis eine Nachricht übermittelt wurde, und anschließend erneut versuchen.",
         "messageTooLarge": "Sie überschreitet das Limit von 256 KB pro Nachricht.",

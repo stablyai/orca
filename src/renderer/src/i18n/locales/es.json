@@ -22720,6 +22720,7 @@
         "waitForBackgroundTasks": "Espera a que terminen las tareas en segundo plano.",
         "messagesUnsettled": "Un mensaje que enviaste antes todavía no está confirmado.",
         "settleEarlierMessage": "Espera a que se entregue tu mensaje anterior o vuelve a enviarlo.",
+        "botPaused": "Este bot está en pausa.",
         "queueTooLarge": "Hay demasiado texto esperando en la cola.",
         "shrinkQueue": "Elimina un mensaje de la cola o espera a que se entregue uno y vuelve a intentarlo.",
         "messageTooLarge": "Supera el límite de 256 KB por mensaje.",

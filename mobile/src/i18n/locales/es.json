@@ -5219,6 +5219,7 @@
       "pendingWork": "Espera a que terminen el trabajo y los mensajes pendientes antes de usar este comando.",
       "promptPending": "El agente está esperando una respuesta a una pregunta o solicitud de aprobación.",
       "questionChanged": "Esta pregunta ya se respondió o ha cambiado.",
+      "botPaused": "Este bot está en pausa.",
       "queueTooLarge": "Hay demasiado texto esperando en la cola.",
       "quitTerminalAgent": "Cierra ese agente para continuar el chat aquí.",
       "reattachFile": "Quítalo y vuelve a adjuntarlo.",

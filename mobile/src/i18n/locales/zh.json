@@ -5017,6 +5017,7 @@
       "pendingWork": "在使用此命令之前，请等待挂起的工作和消息完成",
       "promptPending": "智能体正在等待你回答问题或审批",
       "questionChanged": "此问题已被回答或已更改",
+      "botPaused": "这个机器人已暂停",
       "queueTooLarge": "队列中等待的文本过多",
       "quitTerminalAgent": "请退出该智能体，以便在此处继续聊天",
       "reattachFile": "请将其移除后重新附加",
